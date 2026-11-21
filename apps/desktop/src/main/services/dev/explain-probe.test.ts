@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -62,14 +62,17 @@ describe("the explanation probe knob", () => {
       );
   });
 
-  it("is refused outside a clone in .cache/profiles/: it writes explanations and withdraws relations", () => {
+  it("is refused outside a scratch profile: it writes explanations and withdraws relations", () => {
     for (const userDataPath of [
       "/Users/someone/Library/Application Support/Memora Eterna",
       workspaceRoot,
       join(workspaceRoot, ".cache"),
       join(workspaceRoot, ".cache/profiles"),
       join(workspaceRoot, ".cache/profiles/../elsewhere"),
-      join(workspaceRoot, ".cache/f3/scratch/clone")
+      join(workspaceRoot, ".cache/f3/scratch"),
+      join(workspaceRoot, ".cache/f3/other/clone"),
+      join(workspaceRoot, ".cache/fx/scratch/clone"),
+      join(workspaceRoot, ".cache/profiles-sibling/clone")
     ]) {
       const refused = () =>
         readExplainProbeKnob(knob(".cache/probe.json"), { ...dev, userDataPath });
@@ -84,12 +87,15 @@ describe("the explanation probe knob", () => {
         userDataPath
       ).toBe(false);
     }
-    expect(
-      readExplainProbeKnob(knob(".cache/probe.json"), {
-        ...dev,
-        userDataPath: join(workspaceRoot, ".cache/profiles/env-f/nested")
-      })
-    ).not.toBeNull();
+    for (const userDataPath of [
+      join(workspaceRoot, ".cache/profiles/env-f/nested"),
+      join(workspaceRoot, ".cache/f3/scratch/clone"),
+      join(workspaceRoot, ".cache/f6/scratch/nightly/20261128T003000Z/base")
+    ])
+      expect(
+        readExplainProbeKnob(knob(".cache/probe.json"), { ...dev, userDataPath }),
+        userDataPath
+      ).not.toBeNull();
     // Without the knob there is nothing to refuse, wherever the app runs.
     expect(readExplainProbeKnob({}, { ...dev, userDataPath: "/anywhere" })).toBeNull();
   });
@@ -330,5 +336,58 @@ describe("running the probe from the app", () => {
     );
     expect(query).not.toHaveBeenCalled();
     expect(runDefaultTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("the explanation probe's scratch gate on disk (F6 D27)", () => {
+  let directory = "";
+  afterEach(async () => {
+    if (directory) await rm(directory, { recursive: true, force: true });
+    directory = "";
+  });
+
+  const quiet = { info: vi.fn(), error: vi.fn() };
+
+  async function attempt(userDataPath: string, root: string) {
+    const query = vi.fn(async (statement: string) => ({
+      rows: statement.includes("order by md5") ? [{ id: id(1) }] : []
+    }));
+    const outcome = await runExplainProbe({
+      env: knob(".cache/f6/probe.json", { [explainProbeOpensKnob]: "1" }),
+      isPackaged: false,
+      workspaceRoot: root,
+      userDataPath,
+      pool: { query } as unknown as PgPool,
+      ai: { runDefaultTask: vi.fn(async () => null) } as never,
+      getContentLanguage: async () => "en",
+      resolveWriter: async () => ({ promptRevision: "prompt-3", model: "model-a" }),
+      logger: quiet,
+      now: () => new Date("2026-11-28T00:30:00.000Z")
+    });
+    return { outcome, query };
+  }
+
+  it("refuses the default userData, a sibling and a link out of the scratch root; accepts a nightly base", async () => {
+    directory = await realpath(await mkdtemp(join(tmpdir(), "memora-explain-gate-")));
+    const nightly = join(directory, ".cache/f6/scratch/nightly/20261128T003000Z");
+    const base = join(nightly, "base");
+    const sibling = join(directory, ".cache/f6/scratch-sibling/nightly/run/base");
+    const outside = join(directory, "outside/owner-profile");
+    await mkdir(base, { recursive: true });
+    await mkdir(sibling, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await symlink(outside, join(nightly, "escape"));
+    // The default userData is named by a string only: the folder is never touched.
+    const defaultPath = join(directory, "home/Library/Application Support/@app/desktop");
+
+    for (const refused of [defaultPath, sibling, join(nightly, "escape"), outside]) {
+      quiet.error.mockClear();
+      const { outcome, query } = await attempt(refused, directory);
+      expect(outcome, refused).toBe("refused");
+      expect(query, refused).not.toHaveBeenCalled();
+    }
+    const accepted = await attempt(base, directory);
+    expect(accepted.outcome).toBe("done");
+    expect(accepted.query).toHaveBeenCalled();
   });
 });

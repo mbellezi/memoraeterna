@@ -5,7 +5,7 @@ import { shownNoteRelationSql, type PgPool, type RelationExplanationWriter } fro
 import { isRelationUnrelated, isRelationVeto, type RelationExplainOutcome } from "@app/domain";
 
 import type { AiService } from "../ai-service.js";
-import { isMeasurementProfilePath, profilesDirectory } from "../profile-reset.js";
+import { isScratchProfilePath } from "../matching-profile.js";
 import { RelationExplanationService } from "../relation-explanation-service.js";
 
 /**
@@ -16,7 +16,8 @@ import { RelationExplanationService } from "../relation-explanation-service.js";
  *
  * It spends the tokens of `MEMORA_DEV_EXPLAIN_PROBE_OPENS` explanations (10 by default, about 10k
  * tokens on a remote writer), writes the explanations it gets and withdraws the relations the writer
- * finds unrelated, so it runs only on a clone inside `<workspace>/.cache/profiles/`, never on the
+ * finds unrelated, so it runs only on a scratch profile inside `<workspace>/.cache/profiles/` or
+ * `<workspace>/.cache/f<N>/scratch/` (D27), never on the
  * owner's library. It is refused when packaged, outside such a clone, with a cassette or another
  * measurement run, and for a report outside `<workspace>/.cache`; a refusal leaves the app as it
  * was. The job supervisor stays stopped while it runs, so nothing else uses the writer, and the app
@@ -70,14 +71,27 @@ type Env = Readonly<Record<string, string | undefined>>;
 interface ExplainProbeEnvironment {
   isPackaged: boolean;
   workspaceRoot: string;
-  /** The profile folder the app runs on: only a clone inside `.cache/profiles/` may be probed. */
+  /** The profile folder the app runs on: only a scratch profile (`.cache/profiles/`, `.cache/f<N>/scratch/`) may be probed. */
   userDataPath: string;
+}
+
+/**
+ * The cheap, synchronous half of the scratch gate: by its path alone, the folder lies strictly
+ * inside `<workspaceRoot>/.cache/profiles/` or `<workspaceRoot>/.cache/f<N>/scratch/`. Links are
+ * not followed here; `isScratchProfilePath` decides that at the run (D27).
+ */
+function isScratchProfileShape(workspaceRoot: string, userDataPath: string): boolean {
+  const inside = relative(resolve(workspaceRoot, ".cache"), resolve(userDataPath));
+  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) return false;
+  const [first, second, third] = inside.split(sep);
+  if (first === "profiles") return second !== undefined;
+  return /^f\d+$/u.test(first ?? "") && second === "scratch" && third !== undefined;
 }
 
 /**
  * Reads the knobs: the absolute path of the JSON report and the number of relations to open, or
  * null when the probe is not asked for. Refused when packaged, on a profile that is not inside
- * `<workspaceRoot>/.cache/profiles/` (the probe writes explanations and withdraws relations),
+ * `<workspaceRoot>/.cache/profiles/` or `<workspaceRoot>/.cache/f<N>/scratch/` (the probe writes explanations and withdraws relations),
  * together with another DEV measurement knob, for a path that is not a `.json` file under
  * `<workspaceRoot>/.cache` and for a count that is not 1 to 50.
  */
@@ -89,12 +103,10 @@ export function readExplainProbeKnob(
   if (!raw) return null;
   if (options.isPackaged)
     throw new ExplainProbeRefusal("packaged", `${explainProbeKnob} is refused in packaged builds`);
-  const profiles = resolve(options.workspaceRoot, ...profilesDirectory);
-  const inside = relative(profiles, resolve(options.userDataPath));
-  if (inside === "" || inside.startsWith("..") || isAbsolute(inside))
+  if (!isScratchProfileShape(options.workspaceRoot, options.userDataPath))
     throw new ExplainProbeRefusal(
       "outsideProfiles",
-      `${explainProbeKnob} only runs on a clone inside .cache/profiles/ (set MEMORA_USER_DATA_DIR)`
+      `${explainProbeKnob} only runs on a clone inside .cache/profiles/ or .cache/f<N>/scratch/ (set MEMORA_USER_DATA_DIR)`
     );
   const conflict = conflictingKnobs.find((name) => env[name]?.trim());
   if (conflict)
@@ -374,10 +386,10 @@ export async function runExplainProbe(
     return "refused";
   }
   if (settings === null) return "off";
-  // The folder may be a link out of the profiles (the read above only compares paths).
-  if (!(await isMeasurementProfilePath(options.userDataPath, options.workspaceRoot))) {
+  // The folder may be a link out of the scratch roots (the read above only compares paths).
+  if (!(await isScratchProfilePath(options.userDataPath, options.workspaceRoot))) {
     logger.error(
-      `EXPLAIN_PROBE refused: ${explainProbeKnob} only runs on a clone inside .cache/profiles/`
+      `EXPLAIN_PROBE refused: ${explainProbeKnob} only runs on a clone inside .cache/profiles/ or .cache/f<N>/scratch/`
     );
     return "refused";
   }

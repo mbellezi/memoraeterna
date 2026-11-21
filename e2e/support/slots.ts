@@ -3,6 +3,11 @@
 // runs (DEV, a packaged copy, another journey) or while `LOCAL_MODEL_BUSY` of the main checkout is
 // held by another task, then creates that file with its own task id and removes it when it ends.
 // It never waits: the slot plan decides when a run starts, not this harness.
+//
+// A delegated hold (F6 D25): the nightly runner writes `nightly:<run-id> pid <pid> run <run-id>` itself
+// and passes `MEMORA_SLOT_HOLDER=nightly:<run-id>` to every step. Under that variable the slot only
+// reads the lock and accepts it when its owner equals the holder; it never rewrites or removes it, and
+// its release does nothing. Without a holder a `nightly:` lock is another task's and is refused.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -73,6 +78,15 @@ export function isOwnLock(text: string, owner: string, run: string): boolean {
   return match !== null && match[1] === owner && match[2] === run;
 }
 
+/** The variable the nightly runner exports to its steps: the owner of the lock it holds for them. */
+export const slotHolderKnob = "MEMORA_SLOT_HOLDER";
+
+/** The owner (first word) of a lock's first line: `<owner>` or `<owner> pid <pid> run <run>`. */
+export function lockOwner(text: string): string | null {
+  const first = text.split("\n", 1)[0]?.trim() ?? "";
+  return /^(\S+)(?:\s|$)/u.exec(first)?.[1] ?? null;
+}
+
 export interface SlotOptions {
   lockPath: string;
   /** `journeys:<run>`. */
@@ -80,11 +94,45 @@ export interface SlotOptions {
   run: string;
   processes?: () => readonly ProcessRow[];
   pid?: number;
+  /** The delegated holder (default: `MEMORA_SLOT_HOLDER`); empty or unset means no delegation. */
+  holder?: string;
+  /** Where the "delegated" line goes (default: the console). */
+  log?: (line: string) => void;
+}
+
+/**
+ * The delegated hold: the lock must exist and name `holder` as its owner. Nothing is written; the
+ * returned release is a no-op, so the lock stays the runner's line byte for byte.
+ */
+async function acceptDelegatedHold(
+  options: SlotOptions,
+  holder: string
+): Promise<() => Promise<void>> {
+  let held: string;
+  try {
+    held = await readFile(options.lockPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      throw new SlotRefusal(
+        `${slotHolderKnob}=${holder} names a delegated hold, but ${options.lockPath} does not exist`
+      );
+    throw error;
+  }
+  if (lockOwner(held) !== holder)
+    throw new SlotRefusal(
+      `${options.lockPath} is held by another task (${held.split("\n", 1)[0]?.slice(0, 120)}), ` +
+        `not by the delegated holder ${slotHolderKnob}=${holder}`
+    );
+  (options.log ?? console.log)(
+    `slots: delegated to ${holder}; the lock is the runner's and stays untouched`
+  );
+  return async () => undefined;
 }
 
 /**
  * Refuses when a Memora Electron runs or another task holds the lock; otherwise writes the lock and
- * returns its remover (idempotent; it removes the file only while it is still this run's).
+ * returns its remover (idempotent; it removes the file only while it is still this run's). Under a
+ * delegated hold (`MEMORA_SLOT_HOLDER`) it writes nothing and its remover does nothing.
  */
 export async function acquireJourneySlots(options: SlotOptions): Promise<() => Promise<void>> {
   const running = memoraElectrons((options.processes ?? processRows)());
@@ -92,6 +140,8 @@ export async function acquireJourneySlots(options: SlotOptions): Promise<() => P
     throw new SlotRefusal(
       `Another Memora Electron runs; a journey needs the DEV-app slot:\n  ${running.join("\n  ")}`
     );
+  const holder = (options.holder ?? process.env[slotHolderKnob])?.trim();
+  if (holder) return acceptDelegatedHold(options, holder);
   const pid = options.pid ?? process.pid;
   await mkdir(dirname(options.lockPath), { recursive: true });
   let held: string | null = null;

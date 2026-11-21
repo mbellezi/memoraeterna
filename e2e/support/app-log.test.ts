@@ -56,6 +56,41 @@ describe("redactSecrets", () => {
     expect(redacted).toContain(expected);
   });
 
+  // Made-up strings that only have the shape of the credential: no real value is here.
+  const fakeApiKey = "sk-proj-made0up0key0123456789abcdef";
+  it.each([
+    ["a Bearer header", `fetch failed (Bearer ${secret})`, "(Bearer [redacted])"],
+    ["an sk- key", `OpenAI rejected ${fakeApiKey} (401)`, "OpenAI rejected [redacted] (401)"],
+    [
+      "an sk- key in a URL",
+      `https://x.test/?k=${fakeApiKey}&n=1`,
+      "https://x.test/?k=[redacted]&n=1"
+    ],
+    [
+      "access_token",
+      `{"access_token":"${secret}","expires_in":1}`,
+      `{"access_token":[redacted],"expires_in":1}`
+    ],
+    ["refresh_token", `refresh_token: ${secret}`, "refresh_token: [redacted]"],
+    ["id_token", `{"id_token": "${secret}"}`, `{"id_token": [redacted]}`],
+    ["api_key", `api_key=${secret} retried`, "api_key=[redacted] retried"],
+    ["apiKey", `{"apiKey":"${secret}"}`, `{"apiKey":[redacted]}`],
+    ["authorization", `authorization: ${secret}`, "authorization: [redacted]"]
+  ])("hides %s", (_pattern, line, expected) => {
+    const redacted = redactSecrets(line);
+    expect(redacted).not.toContain(secret);
+    expect(redacted).not.toContain(fakeApiKey);
+    expect(redacted).toContain(expected);
+  });
+
+  it("does not take an ordinary word that contains sk- for a key", () => {
+    for (const line of [
+      "risk-aware-scheduling-of-the-queue",
+      "a task-list-with-long-hyphenated-name"
+    ])
+      expect(redactSecrets(line)).toBe(line);
+  });
+
   it("hides each literal value it is given, wherever it appears, and ignores too short ones", () => {
     const account = "made-up-account-0a1b2c3d";
     const line = `request for ${account} failed; retry ${account}/abc`;
@@ -87,6 +122,49 @@ describe("the app log", () => {
     expect(text.endsWith("no newline at the end\n")).toBe(true);
     expect(text).not.toContain(secret);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it("splits each stream's lines on its own, so an interleaved chunk cannot cut a line past the redaction", async () => {
+    const path = join(folder, "evidence", "interleaved", "app.log");
+    const sink = await createAppLogSink(path);
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    pipeToLog({ stdout, stderr }, sink);
+    // stdout's line is cut in the middle of a Bearer value; stderr's chunk lands between the halves.
+    const half = Math.floor(secret.length / 2);
+    stdout.write(`request failed with Bearer ${secret.slice(0, half)}`);
+    await new Promise((done) => setImmediate(done));
+    stderr.write("a whole line of stderr\n");
+    await new Promise((done) => setImmediate(done));
+    stdout.write(`${secret.slice(half)}\nnext stdout line\n`);
+    await new Promise((done) => setImmediate(done));
+    await sink.end();
+    const text = await readFile(path, "utf8");
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain(secret.slice(0, half));
+    expect(text).not.toContain(secret.slice(half));
+    expect(text.split("\n")).toEqual([
+      "a whole line of stderr",
+      "request failed with Bearer [redacted]",
+      "next stdout line",
+      ""
+    ]);
+  });
+
+  it("keeps a multi-byte character whole when a chunk cuts it, and flushes each stream's last partial line", async () => {
+    const path = join(folder, "evidence", "decoder", "app.log");
+    const sink = await createAppLogSink(path);
+    const bytes = Buffer.from("coração aberto", "utf8");
+    // Cut inside the two bytes of the first "ç".
+    const cut = bytes.indexOf(0xc3) + 1;
+    sink.write(bytes.subarray(0, cut), "stdout");
+    sink.write(Buffer.from("stderr partial", "utf8"), "stderr");
+    sink.write(bytes.subarray(cut), "stdout");
+    await sink.end();
+    const text = await readFile(path, "utf8");
+    expect(text).toContain("coração aberto\n");
+    expect(text).toContain("stderr partial\n");
+    expect(text).not.toContain("\uFFFD");
   });
 
   it("hides the literal values it was made with", async () => {

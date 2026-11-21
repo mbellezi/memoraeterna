@@ -49,6 +49,18 @@ describe("the soak's paths", () => {
     expect(paths.setupFile("f3")).toBe(join(worktree, ".cache", "f3", "soak", "setup.json"));
   });
 
+  it("name the f6 run family's folders (F6 D27)", () => {
+    const dataRoot = folder("soak-data-f6-");
+    const paths = resolveSoakPaths(
+      { [soakDataRootKnobName]: dataRoot },
+      { workspaceRoot: folder("soak-worktree-"), isPackaged: false }
+    );
+    expect(paths.runDirectory("f6", "nightly-I-01")).toBe(
+      join(dataRoot, "f6", "soak", "nightly-I-01")
+    );
+    expect(paths.setupFile("f6")).toBe(join(dataRoot, "f6", "soak", "setup.json"));
+  });
+
   it("move together to the data root: profiles, corpus, run folder and the lock, none under the worktree", () => {
     const worktree = folder("soak-worktree-");
     const dataRoot = folder("soak-data-");

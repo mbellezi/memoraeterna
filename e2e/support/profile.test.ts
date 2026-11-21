@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   assertJourneysScratchPath,
   cloneProfile,
+  currentJourneysPhase,
   emptyProfile,
   journeysRun,
   journeysScratchRoot,
@@ -46,12 +47,23 @@ describe("assertJourneysScratchPath", () => {
     ["the run folder itself", () => join(journeysScratchRoot(repo), run)],
     ["the journeys root", () => journeysScratchRoot(repo)],
     ["a folder whose run id is not one", () => join(journeysScratchRoot(repo), "latest", "a")],
-    ["another scratch folder", () => join(repo, ".cache", "f5", "scratch", "seed30k")],
+    ["another scratch folder", () => join(repo, ".cache", "f6", "scratch", "seed30k")],
+    ["a run of another phase", () => join(journeysScratchRoot(repo, "f5"), run, "profiles", "a")],
     ["a measurement profile", () => join(repo, ".cache", "profiles", "env-c")],
     ["a folder outside the cache", () => outside],
     ["a symbolic link out of the run", () => join(journeysScratchRoot(repo), run, "escape", "p")]
   ])("refuses %s", async (_case, path) => {
     await expect(assertJourneysScratchPath(path(), repo)).rejects.toThrow(/Refusing/u);
+  });
+});
+
+describe("assertJourneysScratchPath with a phase", () => {
+  it("is judged against the phase it is given: the default phase's root is not another's", async () => {
+    const f5 = join(journeysScratchRoot(repo, "f5"), run, "profiles", "a");
+    await expect(assertJourneysScratchPath(f5, repo, "f5")).resolves.toBe(f5);
+    await expect(assertJourneysScratchPath(f5, repo)).rejects.toThrow(/Refusing/u);
+    const f6 = join(journeysScratchRoot(repo), run, "profiles", "a");
+    await expect(assertJourneysScratchPath(f6, repo, "f5")).rejects.toThrow(/Refusing/u);
   });
 });
 
@@ -92,8 +104,14 @@ describe("runs and names", () => {
     const first = journeysRun(env, "/repo", new Date("2026-11-16T12:00:00Z"));
     expect(env.MEMORA_JOURNEYS_RUN).toBe(first.id);
     expect(journeysRun(env, "/repo", new Date("2027-01-01T00:00:00Z")).id).toBe(first.id);
-    expect(first.profilesDir).toBe("/repo/.cache/f5/scratch/journeys/20261116T120000Z/profiles");
-    expect(first.evidenceDir).toBe("/repo/.cache/f5/journeys/20261116T120000Z");
+    expect(first.phase).toBe(currentJourneysPhase);
+    expect(first.profilesDir).toBe("/repo/.cache/f6/scratch/journeys/20261116T120000Z/profiles");
+    expect(first.evidenceDir).toBe("/repo/.cache/f6/journeys/20261116T120000Z");
+    // The phase is a parameter (D27): F5's evidence folders stay reachable by naming it.
+    const earlier = journeysRun({ MEMORA_JOURNEYS_RUN: first.id }, "/repo", new Date(), "f5");
+    expect(earlier.profilesDir).toBe("/repo/.cache/f5/scratch/journeys/20261116T120000Z/profiles");
+    expect(earlier.evidenceDir).toBe("/repo/.cache/f5/journeys/20261116T120000Z");
+    expect(() => journeysScratchRoot("/repo", "../x")).toThrow(/phase/u);
     expect(() => journeysRun({ MEMORA_JOURNEYS_RUN: "../x" }, "/repo")).toThrow();
   });
 

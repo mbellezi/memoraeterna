@@ -15,11 +15,55 @@
 // It never prints, logs or returns the password: every message is a fixed sentence, and a parse
 // failure is reported without the text of the file (a SyntaxError can quote it).
 // The pure part is exported for the unit tests, which inject a fake `safeStorage`.
-const { chmodSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
-const { join } = require("node:path");
+const { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } = require("node:fs");
+const { homedir } = require("node:os");
+const { basename, dirname, isAbsolute, join, relative, resolve } = require("node:path");
+
+// The repository this file lives in (`<repo>/e2e/support`).
+const repositoryRoot = resolve(__dirname, "..", "..");
 
 const descriptorName = "dev-connection.json";
 const credentialsName = "credentials.json";
+
+/** The real path of `path`, or of its nearest existing ancestor with the missing tail appended. */
+function realpathOfNearestAncestor(path) {
+  const missing = [];
+  let current = resolve(path);
+  for (;;) {
+    try {
+      return join(realpathSync(current), ...missing.reverse());
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+function isInside(parent, child) {
+  const path = relative(parent, child);
+  return path === "" || (!path.startsWith("..") && !isAbsolute(path));
+}
+
+/**
+ * Refuses a folder whose real path is inside `<repo>/.cache/profiles` (the measurement profiles) or
+ * the owner's `~/Library/Application Support` (the default userData): this tool rewrites a
+ * `credentials.json`, so it only ever runs on a scratch clone. `repoRoot` and `home` are for tests.
+ */
+function assertNotProtectedFolder(cloneDir, repoRoot = repositoryRoot, home = homedir()) {
+  const real = realpathOfNearestAncestor(cloneDir);
+  const roots = [
+    join(repoRoot, ".cache", "profiles"),
+    join(home, "Library", "Application Support")
+  ];
+  for (const root of roots)
+    if (isInside(realpathOfNearestAncestor(root), real))
+      throw new Error(
+        "the clone folder is inside a protected root (.cache/profiles or Application Support)"
+      );
+}
 
 /**
  * Re-keys the clone's database credential with `safeStorage` (`isEncryptionAvailable`, `encryptString`
@@ -27,7 +71,8 @@ const credentialsName = "credentials.json";
  * `dev-connection.json` (nothing is written), `{ rekeyed: true, message }` after the write, and throws
  * with a password-free message otherwise.
  */
-function rekeyDatabaseDirectory(cloneDir, safeStorage, now = new Date()) {
+function rekeyDatabaseDirectory(cloneDir, safeStorage, now = new Date(), protectedRoots = {}) {
+  assertNotProtectedFolder(cloneDir, protectedRoots.repoRoot, protectedRoots.home);
   const databaseDir = join(cloneDir, "database");
   const descriptorPath = join(databaseDir, descriptorName);
   if (!existsSync(descriptorPath))
@@ -70,14 +115,13 @@ function rekeyDatabaseDirectory(cloneDir, safeStorage, now = new Date()) {
   return { rekeyed: true, message: `${credentialsName} re-keyed for ${descriptor.user}` };
 }
 
-module.exports = { rekeyDatabaseDirectory };
+module.exports = { assertNotProtectedFolder, rekeyDatabaseDirectory };
 
 // Runs only as the main file of an Electron process. (`require.main === module` is false there, so it
 // cannot be the test: under Node, as in the unit tests, `process.versions.electron` is not set.)
 if (process.versions.electron) {
   const { mkdtempSync, rmSync } = require("node:fs");
   const { tmpdir } = require("node:os");
-  const { isAbsolute } = require("node:path");
   const { app, safeStorage } = require("electron");
   const cloneDir = process.argv[process.argv.length - 1];
   // A throwaway userData, so the one-shot never creates `~/Library/Application Support/Electron`; the

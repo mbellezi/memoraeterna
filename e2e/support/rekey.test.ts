@@ -14,14 +14,24 @@ interface SafeStorageLike {
   encryptString(plain: string): Buffer;
   decryptString(encrypted: Buffer): string;
 }
+interface ProtectedRoots {
+  repoRoot?: string;
+  home?: string;
+}
 type Rekey = (
   cloneDir: string,
   safeStorage: SafeStorageLike,
-  now?: Date
+  now?: Date,
+  roots?: ProtectedRoots
 ) => { rekeyed: boolean; message: string };
-const { rekeyDatabaseDirectory } = createRequire(import.meta.url)(rekeyScript) as {
+const script = createRequire(import.meta.url)(rekeyScript) as {
   rekeyDatabaseDirectory: Rekey;
+  assertNotProtectedFolder: (cloneDir: string, repoRoot?: string, home?: string) => void;
 };
+// The tests never look at the real home: a temporary folder stands in for it (set in beforeAll).
+let fakeHome: string;
+const rekeyDatabaseDirectory = (cloneDir: string, storage: SafeStorageLike, now?: Date) =>
+  script.rekeyDatabaseDirectory(cloneDir, storage, now, { repoRoot: repo, home: fakeHome });
 
 // A made-up password: no real credential is in this file.
 const fakePassword = "made-up-password-0123456789abcdef";
@@ -41,6 +51,8 @@ beforeAll(async () => {
   run = journeysRun({ MEMORA_JOURNEYS_RUN: runId }, repo);
   await mkdir(run.profilesDir, { recursive: true });
   await mkdir(join(repo, ".cache", "profiles", "env-c", "database"), { recursive: true });
+  fakeHome = join(repo, "home");
+  await mkdir(join(fakeHome, "Library", "Application Support"), { recursive: true });
 });
 
 afterAll(async () => {
@@ -151,6 +163,60 @@ describe("rekeyDatabaseDirectory (what the one-shot Electron file does)", () => 
     expect(message).not.toContain(fakePassword);
     await writeFile(join(clone, "database", "dev-connection.json"), `{"database":"d","user":"u"}`);
     expect(() => rekeyDatabaseDirectory(clone, fakeStorage())).toThrow(/lacks/u);
+  });
+});
+
+describe("the re-key refuses the protected roots (FU-25)", () => {
+  const refused = /protected root/u;
+
+  it("refuses a folder inside <repo>/.cache/profiles, and writes nothing", async () => {
+    const clone = join(repo, ".cache", "profiles", "env-c");
+    await writeFile(
+      join(clone, "database", "dev-connection.json"),
+      JSON.stringify({ database: "d", user: "u", password: fakePassword })
+    );
+    expect(() => rekeyDatabaseDirectory(clone, fakeStorage())).toThrow(refused);
+    expect(existsSync(join(clone, "database", "credentials.json"))).toBe(false);
+    expect(() =>
+      script.assertNotProtectedFolder(join(clone, "not-made-yet"), repo, fakeHome)
+    ).toThrow(refused);
+  });
+
+  it("refuses a folder inside ~/Library/Application Support (a temporary folder stands in for the home)", async () => {
+    const owner = join(fakeHome, "Library", "Application Support", "@app", "desktop");
+    await mkdir(join(owner, "database"), { recursive: true });
+    await writeFile(
+      join(owner, "database", "dev-connection.json"),
+      JSON.stringify({ database: "d", user: "u", password: fakePassword })
+    );
+    expect(() => rekeyDatabaseDirectory(owner, fakeStorage())).toThrow(refused);
+    expect(existsSync(join(owner, "database", "credentials.json"))).toBe(false);
+    expect(() =>
+      script.assertNotProtectedFolder(
+        join(fakeHome, "Library", "Application Support"),
+        repo,
+        fakeHome
+      )
+    ).toThrow(refused);
+  });
+
+  it("refuses a symbolic link that leads into either root", async () => {
+    const intoProfiles = join(repo, "link-to-profiles");
+    const intoSupport = join(repo, "link-to-support");
+    await symlink(join(repo, ".cache", "profiles", "env-c"), intoProfiles);
+    await symlink(join(fakeHome, "Library", "Application Support"), intoSupport);
+    expect(() => script.assertNotProtectedFolder(intoProfiles, repo, fakeHome)).toThrow(refused);
+    expect(() => script.assertNotProtectedFolder(join(intoSupport, "x"), repo, fakeHome)).toThrow(
+      refused
+    );
+  });
+
+  it("accepts a journeys clone and a sibling whose name only starts like a root", async () => {
+    const clone = await makeClone("not-protected");
+    expect(() => script.assertNotProtectedFolder(clone, repo, fakeHome)).not.toThrow();
+    const sibling = join(repo, ".cache", "profiles-other", "p");
+    await mkdir(sibling, { recursive: true });
+    expect(() => script.assertNotProtectedFolder(sibling, repo, fakeHome)).not.toThrow();
   });
 });
 
