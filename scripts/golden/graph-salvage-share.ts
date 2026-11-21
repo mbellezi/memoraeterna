@@ -570,14 +570,6 @@ export async function listGraphAnswerEntities(
   return found;
 }
 
-function aliasMapOf(prompt: string, markers: readonly string[]): Map<string, string> {
-  for (const marker of markers) {
-    const found = aliasesOfPrompt(prompt, marker);
-    if (found.size > 0) return found;
-  }
-  return new Map();
-}
-
 /**
  * The guard's figure for one arm (4.3): (repair calls + first answers kept only by salvage) / first extraction calls,
  * from the arm's call rows (`ai_task_runs.is_repair`) and its cassette. Null when the arm made no first call.
