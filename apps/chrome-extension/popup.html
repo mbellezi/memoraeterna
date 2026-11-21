@@ -4,74 +4,72 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Memora Eterna</title>
-    <style>
-      body {
-        width: 340px;
-        margin: 0;
-        padding: 16px;
-        color: #172033;
-        background: #f8fafc;
-        font:
-          13px system-ui,
-          sans-serif;
-      }
-      h1 {
-        margin: 0 0 14px;
-        font-size: 18px;
-      }
-      label {
-        display: grid;
-        gap: 5px;
-        margin: 9px 0;
-        font-weight: 600;
-      }
-      input {
-        height: 32px;
-        border: 1px solid #cbd5e1;
-        border-radius: 6px;
-        padding: 0 9px;
-      }
-      .actions {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-        margin-top: 14px;
-      }
-      button {
-        min-height: 34px;
-        border: 0;
-        border-radius: 6px;
-        background: #0e7490;
-        color: white;
-        font-weight: 650;
-        cursor: pointer;
-      }
-      button.secondary {
-        background: #475569;
-      }
-      #save {
-        width: 100%;
-        margin-top: 8px;
-        background: #7c3aed;
-      }
-      #status {
-        min-height: 18px;
-        margin: 12px 0 0;
-        color: #475569;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/popup.css" />
   </head>
   <body>
-    <h1 data-i18n="extensionName"></h1>
-    <label><span data-i18n="gatewayAddress"></span><input id="gatewayBaseUrl" type="url" /></label>
-    <label><span data-i18n="clientId"></span><input id="clientId" /></label>
-    <label><span data-i18n="pairingToken"></span><input id="pairingToken" type="password" /></label>
-    <button id="save" data-i18n="saveConnection"></button>
-    <div class="actions">
-      <button id="capturePage" data-i18n="capturePage"></button>
-      <button id="captureSelection" class="secondary" data-i18n="captureSelection"></button>
-    </div>
-    <p id="status" role="status"></p>
+    <main class="popup">
+      <header class="head">
+        <h1 data-i18n="popupTitle"></h1>
+        <p id="connection" class="chip" hidden></p>
+      </header>
+
+      <section id="pairing" hidden>
+        <form id="pairForm" autocomplete="off">
+          <label for="code" data-i18n="codeLabel"></label>
+          <input
+            id="code"
+            type="password"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <p class="hint" data-i18n="codeHint"></p>
+          <button id="connect" type="submit" class="primary" data-i18n="connect"></button>
+        </form>
+        <details id="advanced" class="advanced">
+          <summary data-i18n="advanced"></summary>
+          <form id="manualForm" autocomplete="off">
+            <label for="gatewayBaseUrl" data-i18n="gatewayAddress"></label>
+            <input
+              id="gatewayBaseUrl"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <label for="clientId" data-i18n="clientId"></label>
+            <input
+              id="clientId"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <label for="pairingToken" data-i18n="pairingToken"></label>
+            <input id="pairingToken" type="password" autocomplete="off" spellcheck="false" />
+            <button id="save" type="submit" data-i18n="saveConnection"></button>
+          </form>
+        </details>
+      </section>
+
+      <section id="capture" hidden>
+        <div class="actions">
+          <button id="capturePage" type="button" class="primary" data-i18n="capturePage"></button>
+          <button id="captureSelection" type="button" data-i18n="captureSelection"></button>
+        </div>
+        <p class="hint" data-i18n="youtubeNote"></p>
+      </section>
+
+      <p id="status" class="status" role="status"></p>
+      <p id="alert" class="alert" role="alert"></p>
+      <ul id="notices" class="notices"></ul>
+      <a id="open" class="link" href="memora://" target="_blank" rel="noopener" hidden></a>
+
+      <div>
+        <button id="disconnect" type="button" class="quiet" data-i18n="disconnect" hidden></button>
+      </div>
+    </main>
     <script type="module" src="/src/popup.ts"></script>
   </body>
 </html>
