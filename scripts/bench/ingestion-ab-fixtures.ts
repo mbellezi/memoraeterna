@@ -33,6 +33,8 @@ export interface ArmShape {
   summaryText?: (path: string) => string;
   /** Leave these paths without a summary. */
   withoutSummary?: readonly string[];
+  /** Drop one kept entity from each of the first N chapters (a recall a little under the reference's). */
+  dropTotal?: number;
 }
 
 let tick = 0;
@@ -116,9 +118,10 @@ export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport 
   const extra = shape.extra ?? 0;
   const entities: ArmExport["entities"] = [];
   const mentions: ArmExport["mentions"] = [];
-  for (const id of fixture.chapters) {
+  for (const [chapterIndex, id] of fixture.chapters.entries()) {
     const node = byId.get(id)!;
-    for (let i = 0; i < kept; i += 1) {
+    const keptHere = chapterIndex < (shape.dropTotal ?? 0) ? kept - 1 : kept;
+    for (let i = 0; i < keptHere; i += 1) {
       const entityId = `${arm}:${node.path}:${i}`;
       entities.push({
         id: entityId,
