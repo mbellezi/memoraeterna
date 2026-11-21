@@ -1,0 +1,437 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
+import { armFactsFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
+import { PanelInputError } from "./ingestion-ab-panel.ts";
+import { armSpecs, type ArmName } from "./ingestion-ab-registration.ts";
+import {
+  buildArmReport,
+  initRun,
+  loadEvidence,
+  parseRound,
+  readPanelRounds,
+  renderArmMarkdown,
+  roundId,
+  writeArmReport,
+  writeFinalReport,
+  writePanelRound,
+  writePanelVerdict
+} from "./ingestion-ab-run.ts";
+import { ArmInputError } from "./ingestion-ab-validity.ts";
+
+const commit = "9207f945".padEnd(40, "1");
+const helper = "20153469".padEnd(64, "b");
+const run = "ab-pipeline";
+let root = "";
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "memora-ab-run-"));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+const lever = (extra: ArmShape = {}): ArmShape => ({
+  graph: (chunks) => Math.ceil(chunks / 3),
+  summaryCalls: 1,
+  ...extra
+});
+
+const entityJson = (key: string) => ({
+  key,
+  type: "Concept",
+  identityDescription: "A concept.",
+  canonicalName: key,
+  aliases: [],
+  confidence: 0.9,
+  evidenceChunkIds: ["c1"]
+});
+
+/** A cassette whose first extraction answers match the arm's succeeded first calls; some kept only by salvage. */
+async function writeCassette(directory: string, firstAnswers: number, salvageKept: number) {
+  await mkdir(join(directory, "entries", "00"), { recursive: true });
+  await writeFile(
+    join(directory, "cassette.json"),
+    JSON.stringify({
+      format: "memora-ai-cassette",
+      version: 1,
+      createdAt: "2026-11-23T20:00:00.000Z"
+    })
+  );
+  for (let index = 0; index < firstAnswers; index += 1) {
+    const key = index.toString(16).padStart(64, "0");
+    const salvaged = index < salvageKept;
+    const output = salvaged
+      ? {
+          entities: [entityJson("e1")],
+          relations: [
+            {
+              subjectEntityKey: "e1",
+              predicate: "relates_to",
+              displayLabel: "Relates to",
+              definition: "A relation.",
+              objectEntityKey: "ghost",
+              confidence: 0.8,
+              evidenceChunkIds: ["c1"]
+            }
+          ]
+        }
+      : { entities: [entityJson("e1")], relations: [] };
+    await writeFile(
+      join(directory, "entries", "00", `${key}.json`),
+      JSON.stringify({
+        format: "memora-ai-cassette-entry",
+        version: 1,
+        key,
+        taskType: "knowledge-graph-generation",
+        request: {
+          input:
+            `Extract knowledge graph elements only from the source excerpts below.\n` +
+            `The only allowed evidence aliases in this batch are: ["c1"]. Never output any other alias. #${index}`
+        },
+        responses: [{ output: JSON.stringify(output) }]
+      })
+    );
+  }
+}
+
+interface Filing extends ArmShape {
+  attempt?: 1 | 2;
+  salvageKept?: number;
+  cap?: number;
+  capDoubled?: boolean;
+}
+
+/** Files an arm the way the runner and the export leave it under the run folder. */
+async function fileArm(arm: ArmName, filing: Filing = {}) {
+  const attempt = filing.attempt ?? 1;
+  const folderName = armFolderName(arm, attempt);
+  const folder = join(abFolder(root, run), folderName);
+  const cap = filing.cap ?? armSpecs[arm].maxLiveTokens;
+  const facts = armFactsFixture(arm, filing, {
+    attempt,
+    cap,
+    ...(filing.capDoubled ? { capDoubled: true } : {})
+  });
+  await mkdir(folder, { recursive: true });
+  const cassette = `.cache/f6/ab/${run}/${folderName}/cassette`;
+  await writeFile(
+    join(folder, "arm.json"),
+    JSON.stringify({
+      format: "memora-ab-arm",
+      version: 1,
+      run,
+      arm,
+      attempt,
+      capDoubled: filing.capDoubled ?? false,
+      commit,
+      root,
+      profile: join(root, ".cache", "f6", "scratch", "ab", run, folderName),
+      env: { MEMORA_AI_CASSETTE: "record" },
+      cap,
+      graphWindow: armSpecs[arm].graphWindow,
+      cassette,
+      ca1: arm === "A1" ? null : `.cache/f6/ab/${run}/A1/cassette`,
+      helperSha256: helper,
+      attestations: { rankerValidated: true, credentialSynced: true },
+      cumulativeBefore: 0,
+      cumulativeStopTokens: 3_500_000,
+      startedAt: "2026-11-23T23:00:00.000Z",
+      finishedAt: "2026-11-24T00:00:00.000Z",
+      exitCode: 0,
+      summary: "golden-summary.json"
+    })
+  );
+  await writeFile(join(folder, "golden-summary.json"), JSON.stringify(facts.summary));
+  await writeFile(join(folder, "export.json"), JSON.stringify(facts.export));
+  if (facts.log) await writeFile(join(folder, "app.log"), facts.log);
+  const first = facts.export.calls.filter(
+    (call) =>
+      call.operation === "graph_source_chunks" && !call.isRepair && call.status === "succeeded"
+  ).length;
+  await writeCassette(join(root, cassette), first, filing.salvageKept ?? 0);
+  return folder;
+}
+
+async function init() {
+  return initRun({
+    root,
+    run,
+    commit,
+    helperSha256: helper,
+    floorThreshold: 0.85,
+    floorSource: "0.85 (O1 found no pair)",
+    noLeverDryRun: 27.4,
+    now: () => new Date("2026-11-23T19:00:00.000Z")
+  });
+}
+
+/** Judges that answer every page the same way, from the round's key. */
+async function answerFiles(round: string, answerFor: (arm: string, item: string) => string) {
+  const key = JSON.parse(
+    await readFile(join(abFolder(root, run), "panel", round, "key.json"), "utf8")
+  ) as { key: Array<{ page: number; item: string; arm: string }> };
+  const files: string[] = [];
+  for (const judge of ["j1", "j2", "j3"]) {
+    const file = join(root, `${judge}.json`);
+    await writeFile(
+      file,
+      JSON.stringify({
+        judge,
+        answers: Object.fromEntries(
+          key.key.map((entry) => [String(entry.page), answerFor(entry.arm, entry.item)])
+        )
+      })
+    );
+    files.push(file);
+  }
+  return files;
+}
+
+describe("initRun", () => {
+  it("writes the build commit, the helper, the floor threshold and the dry run once, before the first arm", async () => {
+    const record = await init();
+    expect(record).toMatchObject({
+      commit,
+      helperSha256: helper,
+      floorThreshold: 0.85,
+      noLeverDryRun: 27.4,
+      cumulativeStopTokens: 3_500_000,
+      ca1: "A1/cassette"
+    });
+    expect(JSON.parse(await readFile(join(abFolder(root, run), "run.json"), "utf8"))).toEqual(
+      record
+    );
+    await expect(init()).rejects.toThrow(/already has a run\.json/);
+  });
+
+  it("takes the floor threshold and the dry run from O1's report, and refuses without a threshold", async () => {
+    const o1 = {
+      floor: { threshold: 0.7933 },
+      toRecord: { floor: "floor pre-estimate: 0.8433 between r1 and r2" },
+      dryRun: { r30: 27.1, e2Reading: { value: 27.4 } }
+    };
+    const record = await initRun({ root, run, commit, helperSha256: helper, o1 });
+    expect(record).toMatchObject({ floorThreshold: 0.7933, noLeverDryRun: 27.4 });
+    expect(record.floorSource).toContain("0.8433");
+    await expect(initRun({ root, run: "other", commit, helperSha256: helper })).rejects.toThrow(
+      /floor threshold is needed/
+    );
+    await expect(
+      initRun({ root, run: "x", commit: "abc", helperSha256: helper, floorThreshold: 0.85 })
+    ).rejects.toThrow(/40-character build commit/);
+    await expect(
+      initRun({ root, run: "y", commit, helperSha256: "short", floorThreshold: 0.85 })
+    ).rejects.toThrow();
+  });
+});
+
+describe("the pipeline on synthetic arms: filed arms, panel pages, judges, report", () => {
+  it("reaches green: A1, A2 and B1 valid, the panel judged, E2 met", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2");
+    await fileArm("B1", lever());
+
+    // Before the panel: the report asks for it and decides nothing.
+    const pending = await writeFinalReport(root, run);
+    expect(pending.markdown.split("\n")[0]).toBe("PENDING: judge B1:A2");
+    expect(pending.report.decision.status).toBe("pending");
+
+    // The blind pages: one per item and arm, in files that name no arm; the key is apart.
+    const pages = await writePanelRound(root, run, parseRound("B1:A2"));
+    expect(pages).toMatchObject({ pages: 78, skipped: 0, candidateMissing: 0, seed: commit });
+    const folder = join(abFolder(root, run), "panel", "B1-A2");
+    expect((await readdir(join(folder, "pages"))).length).toBe(78);
+    const page = await readFile(join(folder, "pages", "001.txt"), "utf8");
+    expect(page).toMatch(/^You are one of three independent judges\./);
+    // The invented texts name their arm; with them out, the page holds the frozen prompt and nothing else.
+    expect(page.replace(/(A1|A2|B1) summary of \S+/g, "")).not.toMatch(
+      /\b(B1|A2|ab-pipeline|panel)\b/
+    );
+    expect(existsSync(join(folder, "key.json"))).toBe(true);
+    await expect(writePanelRound(root, run, parseRound("B1:A2"))).rejects.toThrow(
+      /never drawn again/
+    );
+
+    // Three judges that call every candidate the same as the reference: m = 0, a pass.
+    const files = await answerFiles("B1-A2", () => "same");
+    const round = await writePanelVerdict(root, run, parseRound("B1:A2"), files);
+    expect(round.items).toHaveLength(39);
+    expect(await readPanelRounds(root, run)).toHaveLength(1);
+
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n").slice(0, 2)).toEqual([
+      "VERDICT: green",
+      expect.stringMatching(/^E2: E2 met: R30 \d+\.\d+ at B1/)
+    ]);
+    expect(final.report.decision).toMatchObject({ status: "final", verdict: "green", e3: "holds" });
+    expect(final.report.arms.map((arm) => arm.arm)).toEqual(["A1", "A2", "B1"]);
+    expect(final.markdown).toContain("### B1 against A2: pass");
+    expect(final.markdown).toContain("| A1 | 1 | yes |");
+    expect(JSON.parse(await readFile(join(abFolder(root, run), "report.json"), "utf8")).run).toBe(
+      run
+    );
+  });
+
+  it("turns red when the judges find B1's summaries worse than A2's, and asks for L2a", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2");
+    await fileArm("B1", lever());
+    await writePanelRound(root, run, parseRound("B1:A2"));
+    const files = await answerFiles("B1-A2", (arm) => (arm === "B1" ? "worse" : "same"));
+    await writePanelVerdict(root, run, parseRound("B1:A2"), files);
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n")[0]).toBe("PENDING: run L2a");
+    expect(final.report.decision.comparisons[0]).toMatchObject({ outcome: "fail" });
+    expect(final.markdown).toContain("the summary panel failed");
+  });
+
+  it("counts a repair and salvage share from the cassette against the arm's call rows", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2");
+    // B1's cassette has 30 of its 75 first answers kept only by salvage: 40 per cent, far above A1's 0.
+    await fileArm("B1", lever({ salvageKept: 30 }));
+    await writePanelRound(root, run, parseRound("B1:A2"));
+    await writePanelVerdict(
+      root,
+      run,
+      parseRound("B1:A2"),
+      await answerFiles("B1-A2", () => "same")
+    );
+    const final = await writeFinalReport(root, run);
+    const comparison = final.report.decision.comparisons[0]!;
+    expect(comparison.salvage).toMatchObject({ holds: false });
+    expect(comparison.salvage.lever).toBeCloseTo(30 / 75);
+    expect(comparison.e3.reasons.join(" ")).toMatch(/repair and salvage share/);
+  });
+});
+
+describe("an arm report", () => {
+  it("writes validity.json, report.json and report.md for one arm, with the live calls table", async () => {
+    await init();
+    await fileArm("A1");
+    const { report, folder } = await writeArmReport(root, run, "A1", 1);
+    expect(report).toMatchObject({
+      arm: "A1",
+      attempt: 1,
+      commit,
+      helperSha256: helper,
+      cap: 1_200_000
+    });
+    expect(report.validity.valid).toBe(true);
+    expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8")).valid).toBe(true);
+    const markdown = await readFile(join(folder, "report.md"), "utf8");
+    expect(markdown).toContain("# A1: valid");
+    expect(markdown).toContain(`helper sha256 ${helper}`);
+    expect(markdown).toContain("| graph_source_chunks | 197 |");
+    expect(markdown).toContain("X7N");
+  });
+
+  it("names a void arm and why, and files the classification the rerun rule reads", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("B1", {
+      ...lever(),
+      extraCalls: [
+        { id: "x", status: "failed", error: "AI provider request failed (429)." }
+      ] as never
+    });
+    const { report, folder } = await writeArmReport(root, run, "B1", 1);
+    expect(report.validity.valid).toBe(false);
+    expect(renderArmMarkdown(report)).toContain("# B1: VOID");
+    expect(renderArmMarkdown(report)).toContain("provider incident: http_429");
+    expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8")).valid).toBe(false);
+    // A report on the run asks for the rerun and nothing else.
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n")[0]).toMatch(/^PENDING: (rerun B1|run A2)/);
+    expect(buildArmReport((await loadEvidence(root, run)).slots.B1![0]!).arm).toBe("B1");
+  });
+
+  it("refuses an arm that is not filed", async () => {
+    await init();
+    await expect(writeArmReport(root, run, "A2", 1)).rejects.toThrow(/not filed/);
+  });
+});
+
+describe("evidence the tools cannot trust is refused", () => {
+  it("a missing export, a missing cassette and a missing golden summary name what to run", async () => {
+    await init();
+    const folder = await fileArm("A1");
+    await rm(join(folder, "export.json"));
+    await expect(loadEvidence(root, run)).rejects.toThrow(
+      /A1's export \(run --export\) is missing/
+    );
+    await writeFile(join(folder, "export.json"), JSON.stringify(armFactsFixture("A1").export));
+    await rm(join(folder, "golden-summary.json"));
+    await expect(loadEvidence(root, run)).rejects.toThrow(/golden summary/);
+    await writeFile(
+      join(folder, "golden-summary.json"),
+      JSON.stringify(armFactsFixture("A1").summary)
+    );
+    await rm(join(folder, "cassette"), { recursive: true });
+    await expect(loadEvidence(root, run)).rejects.toThrow(/cassette is missing/);
+  });
+
+  it("a stripped arm filed while A1 has no valid attempt, and a run with no run.json", async () => {
+    await expect(loadEvidence(root, run)).rejects.toThrow(/no run\.json/);
+    await init();
+    await fileArm("A1", {
+      extraCalls: [
+        { id: "x", status: "failed", error: "AI provider stream stalled for 20000 ms." }
+      ] as never
+    });
+    await fileArm("A2");
+    await expect(loadEvidence(root, run)).rejects.toThrow(ArmInputError);
+  });
+
+  it("a cassette that is not of the arm's run", async () => {
+    await init();
+    await fileArm("A1");
+    const folder = await fileArm("A2");
+    await rm(join(folder, "cassette"), { recursive: true });
+    await writeCassette(join(folder, "cassette"), 3, 0);
+    await expect(writeArmReport(root, run, "A2", 1)).rejects.toThrow(/not of the same run/);
+  });
+});
+
+describe("the panel's commands", () => {
+  it("reads a round as candidate:control and refuses anything else", () => {
+    expect(parseRound("B1:A2")).toEqual({ candidate: "B1", control: "A2" });
+    expect(roundId("B2", "A3")).toBe("B2-A3");
+    for (const bad of ["B1", "B1:A2:A3", "X1:A2", "B1:"])
+      expect(() => parseRound(bad)).toThrow(PanelInputError);
+  });
+
+  it("refuses to judge an arm that has no valid attempt, and answers that do not cover the pages", async () => {
+    await init();
+    await fileArm("A1");
+    await expect(writePanelRound(root, run, parseRound("B1:A2"))).rejects.toThrow(
+      /B1 has no valid attempt/
+    );
+    await fileArm("A2");
+    await fileArm("B1", lever());
+    await writePanelRound(root, run, parseRound("B1:A2"));
+    const file = join(root, "short.json");
+    await writeFile(file, JSON.stringify({ judge: "j1", answers: { "1": "same" } }));
+    await expect(
+      writePanelVerdict(root, run, parseRound("B1:A2"), [file, file, file])
+    ).rejects.toThrow(/same judge/);
+    const files = await answerFiles("B1-A2", () => "same");
+    await writeFile(files[0]!, JSON.stringify({ judge: "j1", answers: { "1": "same" } }));
+    await expect(writePanelVerdict(root, run, parseRound("B1:A2"), files)).rejects.toThrow(
+      /did not answer page/
+    );
+    await writeFile(files[1]!, JSON.stringify({ nope: true }));
+    await expect(writePanelVerdict(root, run, parseRound("B1:A2"), files)).rejects.toThrow(
+      /is not \{judge, answers\}/
+    );
+  });
+});
