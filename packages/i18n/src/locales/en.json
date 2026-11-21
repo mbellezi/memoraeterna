@@ -4828,6 +4828,116 @@
       "label": "Display",
       "table": "Table only"
     },
+    "grafo": {
+      "center": {
+        "announce": {
+          "cleared": "No connection selected.",
+          "focus": "{title}. {relation}, {confidence}. {index} of {count}.",
+          "selected": "Selected: {title}."
+        },
+        "card": {
+          "here": "You are here",
+          "thisNote": "this note"
+        },
+        "chart": {
+          "help": "Arrows move through the connections clockwise; Page Up and Page Down jump between kinds; Enter opens the note; Space selects it; Esc clears.",
+          "label": "Graph centred on the note: {connections} by kind and confidence",
+          "listLabel": "The connections of this note"
+        },
+        "footer": {
+          "suggestedOne": "{count} suggested",
+          "suggestedOther": "{count} of them suggested",
+          "suggestedZero": "none suggested"
+        },
+        "header": {
+          "dependsOnInOne": "depends on this note · {count}",
+          "dependsOnInOther": "depend on this note · {count}",
+          "exampleOfOutOne": "has this note as an example · {count}",
+          "exampleOfOutOther": "have this note as an example · {count}",
+          "extendsOutOne": "extended by this note · {count}",
+          "extendsOutOther": "extended by this note · {count}",
+          "mixed": "{kind} · {count}",
+          "supportsOutOne": "supported by this note · {count}",
+          "supportsOutOther": "supported by this note · {count}"
+        },
+        "key": {
+          "arc": "arc = kind of connection",
+          "decided": "decided",
+          "otherBranch": "other branch",
+          "ring": "nearer the centre, more confidence",
+          "suggested": "suggested",
+          "unknown": "confidence unknown"
+        },
+        "kicker": "Graph · note in {topic} · {connections}",
+        "kickerNoPlace": "Graph · note with no place · {connections}",
+        "kickerPlain": "Graph · one note",
+        "meta": {
+          "inPlace": "in {place}",
+          "noDirection": "no direction given",
+          "suggested": "suggested",
+          "unknownConfidence": "confidence unknown",
+          "unnamedTopic": "unnamed topic"
+        },
+        "phrase": {
+          "dependsOnIn": "depends on this note",
+          "exampleOfOut": "has this note as an example",
+          "extendsOut": "extended by this note",
+          "supportsOut": "supported by this note"
+        },
+        "readout": {
+          "byKind": "By kind, clockwise",
+          "centre": "Centre on this note",
+          "confidencePercent": "{band} confidence ({percent}%)",
+          "decidedByGardener": "the Gardener decided it",
+          "keptOn": "you kept it on {date}",
+          "list": "The same connections as a list",
+          "listConfidence": "confidence",
+          "namesBody": "With many connections, a long title takes one or two lines. The whole title is in the list below.",
+          "namesInDrawing": "Names in the drawing",
+          "noData": "unknown",
+          "noDecider": "no record of who decided",
+          "open": "Open beside",
+          "selected": "Selected",
+          "strongest": "The same connections as a list · strongest first",
+          "suggestedByGardener": "the Gardener suggested it; nobody has decided yet",
+          "suggestionsBody": "Open dot: the Gardener suggested it and nobody has decided yet. Decide in Connections or in the Inbox.",
+          "suggestionsInDrawing": "Suggestions in the drawing"
+        },
+        "scope": {
+          "branchHint": "The notes of one topic and the links among them",
+          "center": "Centre: one note",
+          "centerHint": "The drawing around one note",
+          "centerNone": "Open the Graph from a note to centre it there",
+          "menu": "Choose what the Graph shows"
+        },
+        "seeAll": "See all {count} in Connections",
+        "standfirst": {
+          "contradictedBy": "contradicted by {count}",
+          "contradicts": "contradicts {count}",
+          "none": "No support or contradiction decided",
+          "otherBranchesOne": "linked to {count} other branch (↗)",
+          "otherBranchesOther": "linked to {count} other branches (↗)",
+          "pendingOne": "{count} suggestion awaits a decision: {kinds}",
+          "pendingOther": "{count} suggestions await a decision: {kinds}",
+          "supportedByOne": "supported by {count} note",
+          "supportedByOther": "supported by {count} notes",
+          "supportsOne": "supports {count} note",
+          "supportsOther": "supports {count} notes",
+          "supportsUndirectedOne": "{count} support with no direction given",
+          "supportsUndirectedOther": "{count} supports with no direction given"
+        },
+        "states": {
+          "emptyAction": "Open the note",
+          "emptyBody": "They appear when the Gardener suggests a link or when you link two notes; the list shows them too.",
+          "emptyHeadline": "This note has no connections yet",
+          "error": "The connections of this note could not be drawn.",
+          "missing": "This note is no longer in the library",
+          "missingBody": "Open another note in the Graph, or see a branch."
+        },
+        "truncationOne": "The {shown} strongest connections of {total}. The weakest one is not drawn; it is in Connections.",
+        "truncationOther": "The {shown} strongest connections of {total}. The {rest} weakest are not drawn; they are all in Connections."
+      }
+    },
     "health": {
       "attention": "needs attention",
       "good": "balanced",
@@ -6002,6 +6112,19 @@
       "error": "This chart could not be drawn.",
       "errorKept": "Your data is untouched.",
       "zoomOut": "You are looking at {place}. Esc goes back to {back}."
+    }
+  },
+  "context": {
+    "graph": {
+      "chipsNote": "The whole list, with each note’s path, is beside it in Connections; the drawing, in the Graph.",
+      "hint": "Nearer the centre, more confidence.",
+      "label": "Graph of this note: {connections}, numbered",
+      "listLabel": "The numbered connections",
+      "more": "and {count} more",
+      "openMap": "Open in the Map",
+      "showList": "Show as a list",
+      "suggested": "suggested",
+      "title": "Graph of this note"
     }
   }
 }

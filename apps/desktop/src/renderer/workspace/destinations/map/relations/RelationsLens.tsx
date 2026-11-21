@@ -43,9 +43,12 @@ import {
 } from "./branch-reads";
 import { RelationsCanvas, type BranchLayoutFactory } from "./RelationsCanvas";
 import { superNodeRatio } from "./branch-sigma";
-import { BranchNotices, DisplayToggle, type RelationsDisplay } from "./lens-controls";
+import { BranchNotices, DisplayToggle, ScopePicker, type RelationsDisplay } from "./lens-controls";
 import { RelationsAside, relationsBlockHeight } from "./RelationsTable";
 import { MapEmpty } from "../shape/ShapeView";
+import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
+import { useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
+import { useObjectChanged } from "../../../../lib/object-events";
 
 export const surfaceId = "map-relations";
 
@@ -87,12 +90,20 @@ export function relationsState(load: Load, model: BranchModel | null): PanelLoad
 const refreshDelayMs = 1_000;
 const defaultSensitivity = 1;
 
+/** What Grafo is drawn for: a note (the dial, "Centro: uma nota"), or a branch's topic or source. */
+export type LensScope = BranchScope | { kind: "note"; id: string };
+
 export interface RelationsLensProps {
   t: Translator;
   /** False while the Map or this tab is hidden: nothing loads and nothing listens. */
   active: boolean;
-  /** The topic or source the Map was opened for; none picks the largest area of the tree. */
-  scope: BranchScope | null;
+  /**
+   * The note, topic or source the Map was opened for: a note centres the dial on it (F6 T212); a
+   * topic or source draws its branch; none picks the largest area of the tree.
+   */
+  scope: LensScope | null;
+  /** Centres the dial on a note: the host writes the note scope into the address. */
+  onCenter?: ((noteId: string) => void) | undefined;
   onOpenNote: (noteId: string) => void;
   /** Shows the Map's Tree tab. */
   onShowTree: () => void;
@@ -105,7 +116,13 @@ export interface RelationsLensProps {
   /** The canvas's layout engine (the worker by default). */
   createLayout?: BranchLayoutFactory;
   /** What the screens tool names this frame, and how it opens (a screen module's business). */
-  frame?: { surface: string; display?: RelationsDisplay; selected?: BranchCursorItem | null };
+  frame?: {
+    surface: string;
+    display?: RelationsDisplay;
+    selected?: BranchCursorItem | null;
+    /** The dial's opening selection (a screen's 13-40 selected capture). */
+    dialSelection?: string | null;
+  };
 }
 
 /** The read of the largest area, the Grafo's branch when the Map was opened without one. */
@@ -127,21 +144,107 @@ async function sourceTitle(scope: BranchScope): Promise<string | null> {
 }
 
 /**
- * The Map's Grafo tab (F5 D19, design record 7.5): the description, the colour depth and the branch
- * picker, then the canvas with its legend. The lens loads only while shown; a pushed change to the
- * notes or the tree reads the branch again in place once the burst settles.
+ * The Map's Grafo tab: the dial around a note ("Centro: uma nota", F6 T212) when the scope is a
+ * note, else the branch graph.
  */
-export function RelationsLens({
+export function RelationsLens(props: RelationsLensProps) {
+  const { scope } = props;
+  return scope?.kind === "note" ? (
+    <CenterLens {...props} noteId={scope.id} />
+  ) : (
+    <BranchLens {...props} scope={scope} />
+  );
+}
+
+/**
+ * "Centro: uma nota" (F6 T212, D-V5): the scope picker and the display switch, then the dial of the
+ * note and its readout. "Ramo: …" in the picker shows the note's own topic as a branch.
+ */
+function CenterLens({
+  t,
+  active,
+  noteId,
+  onOpenNote,
+  onScopeChange,
+  onCenter,
+  onState,
+  frame
+}: RelationsLensProps & { noteId: string }) {
+  const [display, setDisplay] = useState<RelationsDisplay>(frame?.display ?? "both");
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<DialState>("loading");
+  useObjectChanged(
+    [formatObjectAddress({ kind: "note", id: noteId })],
+    () => setRevision((value) => value + 1),
+    active
+  );
+  const { load, retry } = useNeighbourhood(noteId, active, revision);
+  useEffect(() => {
+    onState?.(state);
+  }, [onState, state]);
+  const focus =
+    load.status === "ready"
+      ? load.answer.nodes.find((node) => node.id === load.answer.focus)
+      : undefined;
+  const place = focus?.place ?? null;
+  return (
+    <section
+      data-surface={frame?.surface ?? surfaceId}
+      data-state={state}
+      aria-label={t("map.lens.relations")}
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <ScopePicker
+          t={t}
+          value="center"
+          branchLabel={
+            place
+              ? t("mapRelations.scope.label", {
+                  values: { title: place.topicTitle ?? t("mapRelations.untitledTopic") }
+                })
+              : null
+          }
+          onBranch={
+            place && onScopeChange
+              ? () => onScopeChange({ kind: "topic", id: place.topicId })
+              : undefined
+          }
+        />
+        <DisplayToggle t={t} value={display} onChange={setDisplay} disabled={state === "loading"} />
+      </div>
+      <DialView
+        t={t}
+        load={load}
+        onRetry={retry}
+        onOpenNote={onOpenNote}
+        onCentre={(id) => onCenter?.(id)}
+        view={display === "table" ? "table" : "chart"}
+        onViewChange={(next) => setDisplay(next === "table" ? "table" : "both")}
+        onState={setState}
+        {...(frame?.dialSelection === undefined ? {} : { initialSelection: frame.dialSelection })}
+      />
+    </section>
+  );
+}
+
+/**
+ * The Grafo's branch scope (F5 D19, design record 7.5): the description, the colour depth and the
+ * branch picker, then the canvas with its legend. The lens loads only while shown; a pushed change
+ * to the notes or the tree reads the branch again in place once the burst settles.
+ */
+function BranchLens({
   t,
   active,
   scope,
   onOpenNote,
   onShowTree,
   onScopeChange,
+  onCenter,
   onState,
   createLayout,
   frame
-}: RelationsLensProps) {
+}: RelationsLensProps & { scope: BranchScope | null }) {
   const [chosen, setChosen] = useState<BranchScope | null>(null);
   const [depth, setDepth] = useState<ColourDepth>(1);
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -376,6 +479,14 @@ export function RelationsLens({
               })}
             </ToggleGroup>
           </div>
+          <ScopePicker
+            t={t}
+            value="branch"
+            branchLabel={modelLabel ?? pending?.label ?? null}
+            onCenter={
+              selected?.type === "node" && onCenter ? () => onCenter(selected.id) : undefined
+            }
+          />
           {/* In every state, so the controls keep one layout and the mode stays readable. */}
           <DisplayToggle
             t={t}

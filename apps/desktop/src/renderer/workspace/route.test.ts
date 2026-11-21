@@ -157,6 +157,8 @@ describe("formatView", () => {
     ...inboxKinds.map((kind) => ({ view: "inbox", kind }) as ViewAddress),
     { view: "map", lens: "relations" },
     { view: "map", lens: "relations", scope: { kind: "source", id } },
+    // The Grafo centred on one note (F6 T212).
+    { view: "map", lens: "relations", scope: { kind: "note", id } },
     { view: "map", lens: "shape", scope: { kind: "topic", id: topic } },
     { view: "settings" },
     ...settingsSectionIds.map((section) => ({ view: "settings", section }) as ViewAddress),

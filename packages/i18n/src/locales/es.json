@@ -4828,6 +4828,116 @@
       "label": "Visualización",
       "table": "Solo tabla"
     },
+    "grafo": {
+      "center": {
+        "announce": {
+          "cleared": "Ninguna conexión seleccionada.",
+          "focus": "{title}. {relation}, {confidence}. {index} de {count}.",
+          "selected": "Seleccionada: {title}."
+        },
+        "card": {
+          "here": "Estás aquí",
+          "thisNote": "esta nota"
+        },
+        "chart": {
+          "help": "Las flechas recorren las conexiones en el sentido del reloj; Re Pág y Av Pág saltan de tipo; Intro abre la nota; Espacio la selecciona; Esc limpia.",
+          "label": "Grafo centrado en la nota: {connections} por tipo y confianza",
+          "listLabel": "Las conexiones de esta nota"
+        },
+        "footer": {
+          "suggestedOne": "{count} sugerida",
+          "suggestedOther": "{count} de ellas sugeridas",
+          "suggestedZero": "ninguna sugerida"
+        },
+        "header": {
+          "dependsOnInOne": "depende de esta nota · {count}",
+          "dependsOnInOther": "dependen de esta nota · {count}",
+          "exampleOfOutOne": "tiene esta nota como ejemplo · {count}",
+          "exampleOfOutOther": "tienen esta nota como ejemplo · {count}",
+          "extendsOutOne": "extendida por esta nota · {count}",
+          "extendsOutOther": "extendidas por esta nota · {count}",
+          "mixed": "{kind} · {count}",
+          "supportsOutOne": "apoyada por esta nota · {count}",
+          "supportsOutOther": "apoyadas por esta nota · {count}"
+        },
+        "key": {
+          "arc": "arco = tipo de conexión",
+          "decided": "decidida",
+          "otherBranch": "otra rama",
+          "ring": "más cerca del centro, más confianza",
+          "suggested": "sugerida",
+          "unknown": "confianza desconocida"
+        },
+        "kicker": "Grafo · nota en {topic} · {connections}",
+        "kickerNoPlace": "Grafo · nota sin lugar · {connections}",
+        "kickerPlain": "Grafo · una nota",
+        "meta": {
+          "inPlace": "en {place}",
+          "noDirection": "sin dirección dada",
+          "suggested": "sugerida",
+          "unknownConfidence": "confianza desconocida",
+          "unnamedTopic": "tema sin nombre"
+        },
+        "phrase": {
+          "dependsOnIn": "depende de esta nota",
+          "exampleOfOut": "tiene esta nota como ejemplo",
+          "extendsOut": "extendida por esta nota",
+          "supportsOut": "apoyada por esta nota"
+        },
+        "readout": {
+          "byKind": "Por tipo, en el sentido del reloj",
+          "centre": "Centrar en esta nota",
+          "confidencePercent": "confianza {band} ({percent}%)",
+          "decidedByGardener": "el Jardinero la decidió",
+          "keptOn": "la mantuviste el {date}",
+          "list": "Las mismas conexiones en lista",
+          "listConfidence": "confianza",
+          "namesBody": "Con muchas conexiones, un título largo ocupa una o dos líneas. El título entero está en la lista de abajo.",
+          "namesInDrawing": "Nombres en el dibujo",
+          "noData": "sin dato",
+          "noDecider": "sin registro de quién decidió",
+          "open": "Abrir al lado",
+          "selected": "Seleccionada",
+          "strongest": "Las mismas conexiones en lista · las más fuertes primero",
+          "suggestedByGardener": "el Jardinero la sugirió; nadie ha decidido aún",
+          "suggestionsBody": "Punto hueco: el Jardinero lo sugirió y nadie ha decidido aún. Decide en Conexiones o en la Bandeja de entrada.",
+          "suggestionsInDrawing": "Sugerencias en el dibujo"
+        },
+        "scope": {
+          "branchHint": "Las notas de un tema y los vínculos entre ellas",
+          "center": "Centro: una nota",
+          "centerHint": "El dibujo alrededor de una nota",
+          "centerNone": "Abre el Grafo desde una nota para centrarlo en ella",
+          "menu": "Elegir qué muestra el Grafo"
+        },
+        "seeAll": "Ver las {count} en Conexiones",
+        "standfirst": {
+          "contradictedBy": "contradicha por {count}",
+          "contradicts": "contradice {count}",
+          "none": "Ningún apoyo ni contradicción decidido",
+          "otherBranchesOne": "vinculada a {count} otra rama (↗)",
+          "otherBranchesOther": "vinculada a {count} otras ramas (↗)",
+          "pendingOne": "{count} sugerencia espera una decisión: {kinds}",
+          "pendingOther": "{count} sugerencias esperan una decisión: {kinds}",
+          "supportedByOne": "apoyada por {count} nota",
+          "supportedByOther": "apoyada por {count} notas",
+          "supportsOne": "apoya {count} nota",
+          "supportsOther": "apoya {count} notas",
+          "supportsUndirectedOne": "{count} apoyo sin dirección dada",
+          "supportsUndirectedOther": "{count} apoyos sin dirección dada"
+        },
+        "states": {
+          "emptyAction": "Abrir la nota",
+          "emptyBody": "Aparecen cuando el Jardinero sugiere un vínculo o cuando vinculas dos notas; la lista también las muestra.",
+          "emptyHeadline": "Esta nota aún no tiene conexiones",
+          "error": "No se pudieron dibujar las conexiones de esta nota.",
+          "missing": "Esta nota ya no está en la biblioteca",
+          "missingBody": "Abre otra nota en el Grafo, o mira una rama."
+        },
+        "truncationOne": "Las {shown} conexiones más fuertes de {total}. La más débil no entra en el dibujo; está en Conexiones.",
+        "truncationOther": "Las {shown} conexiones más fuertes de {total}. Las {rest} más débiles no entran en el dibujo; están todas en Conexiones."
+      }
+    },
     "health": {
       "attention": "necesita atención",
       "good": "equilibrado",
@@ -6002,6 +6112,19 @@
       "error": "No se pudo dibujar este gráfico.",
       "errorKept": "Tus datos siguen intactos.",
       "zoomOut": "Estás viendo {place}. Esc vuelve a {back}."
+    }
+  },
+  "context": {
+    "graph": {
+      "chipsNote": "La lista completa, con el camino de cada nota, está al lado en Conexiones; el dibujo, en el Grafo.",
+      "hint": "Más cerca del centro, más confianza.",
+      "label": "Grafo de esta nota: {connections}, numeradas",
+      "listLabel": "Las conexiones numeradas",
+      "more": "y {count} más",
+      "openMap": "Abrir en el Mapa",
+      "showList": "Ver como lista",
+      "suggested": "sugerida",
+      "title": "Grafo de esta nota"
     }
   }
 }

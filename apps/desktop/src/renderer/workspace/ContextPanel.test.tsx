@@ -548,7 +548,7 @@ describe("the graph tab", () => {
     expect(html).toContain("relacionada");
   });
 
-  it("says why a note's graph is not drawn when the window cannot, and offers the list", () => {
+  it("draws a note's connections as the small dial, numbered, with the way to the Map and the list", () => {
     const answer = {
       focus: uuid(22),
       depth: 1 as const,
@@ -591,17 +591,17 @@ describe("the graph tab", () => {
       <NoteGraphView
         t={pt}
         load={{ status: "ready", answer }}
-        webgl={false}
-        onDepth={noop}
         onRetry={noop}
         onOpenNote={noop}
-        onUnavailable={noop}
+        onOpenMap={noop}
         onShowList={noop}
       />
     );
-    expect(html).toContain("Este computador não consegue desenhar o grafo.");
-    expect(html).toContain("Ver como lista");
     expect(html).toContain('data-state="success"');
+    expect(html).toContain("data-small-dial");
+    expect(html).toContain("B");
+    expect(html).toContain("Abrir no Mapa");
+    expect(html).toContain("Ver como lista");
   });
 
   it("says so and offers the list when there is nothing to draw, instead of the graph's controls", () => {
@@ -629,11 +629,9 @@ describe("the graph tab", () => {
             truncated: false
           }
         }}
-        webgl
-        onDepth={noop}
         onRetry={noop}
         onOpenNote={noop}
-        onUnavailable={noop}
+        onOpenMap={noop}
         onShowList={noop}
       />
     );
@@ -660,11 +658,9 @@ describe("the graph tab", () => {
             truncated: false
           }
         }}
-        webgl
-        onDepth={noop}
         onRetry={noop}
         onOpenNote={noop}
-        onUnavailable={noop}
+        onOpenMap={noop}
         onShowList={noop}
         onLink={noop}
       />
@@ -679,11 +675,9 @@ describe("the graph tab", () => {
         <NoteGraphView
           t={pt}
           load={load}
-          webgl
-          onDepth={noop}
           onRetry={noop}
           onOpenNote={noop}
-          onUnavailable={noop}
+          onOpenMap={noop}
           onShowList={noop}
         />
       );
