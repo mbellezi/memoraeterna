@@ -13,8 +13,9 @@
 # local-model lock of the data root if the lock still names this run (the app releases it itself on a
 # clean end). Runs at background priority: a soak is measured, and so is the Mac it runs on (D2).
 #
-# A plan with an `endState` section (the soak-style run) stops only on a FAIL "Soak-style ..." (a
-# gating check) and at the hard stop; the checks below are then reported, not stops. The run's power
+# A plan with an `endState` section (the soak-style run) stops only on a FAIL of the exact-undo drill
+# or E1 blocked (final the moment they fail; the end-state ratios are final only at the end) and at
+# the hard stop; the checks below are then reported, not stops. The run's power
 # record <run>/pmset-sleep.log starts with a `# pmset-read-at <UTC>` stamp of the last successful read.
 #
 # Stop checks (spec 5.4; STOP, then D38): calls past deadline; jobs stuck or past twice their
@@ -61,7 +62,7 @@ ENDSTATE=$(node -e '
   console.log(plan.profiles[process.argv[2]]?.endState ? 1 : 0);
 ' "$PLAN" "$PROFILE" 2>/dev/null) || ENDSTATE=0
 if [[ $ENDSTATE == 1 ]]; then
-  STOP_RE="^FAIL Soak-style "
+  STOP_RE="^FAIL Soak-style (exact-undo drill|E1 blocked)"
 else
   STOP_RE="^FAIL (Calls past deadline|Jobs|Swap|P0 wait|Breaker|Helper restarts|Remote deadlines|E1 blocked|Tokens)"
 fi
@@ -140,7 +141,13 @@ record_sleep() {
 cd $ROOT
 record_sleep
 while kill -0 $PID 2>/dev/null; do
-  sleep $INTERVAL
+  # Waits the interval in one-second steps and stops waiting the moment the app is gone, so the
+  # final power read below happens at the run's end, not up to an interval later.
+  waited=0
+  while kill -0 $PID 2>/dev/null && (( waited < INTERVAL )); do
+    sleep 1
+    waited=$(( waited + 1 ))
+  done
   record_sleep
   kill -0 $PID 2>/dev/null || break
   out=$(nice -n 19 npm run -s soak:report -- "$RUN" --status ${=FLAGS} 2>&1)

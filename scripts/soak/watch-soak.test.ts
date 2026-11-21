@@ -153,7 +153,11 @@ describe("the watchdog of a soak", () => {
     ["FAIL P0 wait: 2 lane/class group(s) over the bound"],
     ["FAIL Helper restarts: 3 restart(s) for 2 injected kill(s)"],
     ["FAIL Remote deadlines: 1 of 3 stalls did not end at the 20000 ms bound"],
-    ["FAIL Jobs stuck over 1 h: 1"]
+    ["FAIL Jobs stuck over 1 h: 1"],
+    // The end-state ratios are final only at the end: a mid-run 1.7 % is not the run's 0.6 %.
+    ["FAIL Soak-style end: quarantine share: 1 quarantined of 60 input(s) = 1.67 %"],
+    ["FAIL Soak-style end: stuck jobs: 2 of 14 listed job(s)"],
+    ["FAIL Soak-style end: tree shape: mean depth 4.80"]
   ])(
     "leaves %s as reported for a plan with an endState section: no STOP",
     async (line) => {
@@ -172,8 +176,7 @@ describe("the watchdog of a soak", () => {
 
   it.each([
     ["FAIL Soak-style exact-undo drill: 3 exact, 1 failed"],
-    ["FAIL Soak-style E1 blocked by another: 1 blocked task(s)"],
-    ["FAIL Soak-style end: stuck jobs: 2 of 14 listed job(s)"]
+    ["FAIL Soak-style E1 blocked by another: 1 blocked task(s)"]
   ])(
     "writes STOP on %s for a plan with an endState section",
     async (line) => {
@@ -189,6 +192,23 @@ describe("the watchdog of a soak", () => {
     },
     20_000
   );
+
+  it("makes its final power read the moment the app is gone, not an interval later", async () => {
+    const setup = rehearsal("Soak run: PASS so far", 0.01);
+    const target = app();
+    // An hour between wakes: only noticing the end at once can stamp a read after it.
+    const child = watch(setup, "quick", target.pid!, { WATCH_INTERVAL_SECONDS: "3600" });
+    await new Promise((done) => setTimeout(done, 1_500));
+    const killedAt = Date.now();
+    process.kill(target.pid!, "SIGKILL");
+    expect(await exited(child)).toBe(0);
+    expect(Date.now() - killedAt).toBeLessThan(15_000);
+    const stamp = /^# pmset-read-at (\S+)$/mu.exec(
+      readFileSync(join(setup.run, "pmset-sleep.log"), "utf8")
+    );
+    // The stamp has whole-second resolution: one second of slack.
+    expect(Date.parse(stamp![1]!)).toBeGreaterThanOrEqual(killedAt - 1_000);
+  }, 40_000);
 
   it("still writes STOP on a Swap FAIL for a plan without an endState section", async () => {
     const setup = rehearsal("Soak run: FAIL so far\nFAIL Swap: worst 24 h 80.0 MB", 0.01);

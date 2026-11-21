@@ -26,7 +26,7 @@ import type {
 import { z } from "zod";
 
 import { maxOf, minOf } from "./extremes.ts";
-import { computeE1, e2Check, type F4Context } from "./report-f4.ts";
+import { computeE1, e1BlockedMinutes, e2Check, type F4Context } from "./report-f4.ts";
 import type { Check, CheckStatus, LoadedRun } from "./report.ts";
 
 const minute = 60_000;
@@ -205,9 +205,11 @@ function e1Reading(run: LoadedRun): Check {
             scopedExposure: Math.round(scoped * 100) / 100,
             ...(events > 0
               ? {
+                  // The confirmation, not the start of the blocked window: a sleep inside the
+                  // window may have caused the block, so it is not "after the failure".
                   firstFailureAt: new Date(
                     minOf([
-                      ...result.events.map((event) => event.since),
+                      ...result.events.map((event) => event.since + e1BlockedMinutes * minute),
                       ...result.lockEvents.map((event) => event.at)
                     ])
                   ).toISOString()
@@ -391,7 +393,15 @@ export function sleepCheck(
 ): Check | null {
   if (run.sleepLines === undefined) return null;
   const start = toMs(run.meta.startedAt);
-  const end = run.meta.endedAt ? toMs(run.meta.endedAt) : Number.POSITIVE_INFINITY;
+  // The run's end: its end time, or the last sample's when it never wrote one (a dead run). A Sleep
+  // line after it is no part of the run, so it cannot soften a dead run's verdict.
+  const runEnd = run.meta.endedAt
+    ? toMs(run.meta.endedAt)
+    : maxOf(
+        run.samples.map((sample) => toMs(sample.at)),
+        start
+      );
+  const end = runEnd;
   const powerLines = run.sleepLines.filter((line) => !line.startsWith("#"));
   const stampMatch = run.sleepLines.map((line) => powerStampPattern.exec(line)).find(Boolean);
   const stampMs = stampMatch ? Date.parse(stampMatch[1]!) : Number.NaN;
@@ -407,12 +417,7 @@ export function sleepCheck(
   const firstSleep = sleeps
     .filter((entry) => !Number.isNaN(entry.at))
     .toSorted((a, b) => a.at - b.at)[0];
-  // The record must reach the run's end (the last sample's time when the run never wrote an end).
-  const lastSample = maxOf(
-    run.samples.map((sample) => toMs(sample.at)),
-    start
-  );
-  const runEnd = run.meta.endedAt ? end : lastSample;
+  // The record must reach the run's end.
   const stampProblem =
     options.requireStamp !== true || options.inProgress === true
       ? null
@@ -518,6 +523,21 @@ function demoted(check: Check): Check {
     : check;
 }
 
+/** An end-state ratio read mid-run: a FAIL is not final, so it reads REVIEW. */
+function midRun(check: Check): Check {
+  return check.status === "fail"
+    ? {
+        ...check,
+        status: "review",
+        value: `mid-run reading: ${check.value}`,
+        details: [
+          "mid-run reading: the end state is final only at the end of the run",
+          ...check.details
+        ]
+      }
+    : check;
+}
+
 export interface SoakStyleOptions {
   /** A run still going (`--status`): its end is not yet expected. */
   inProgress?: boolean;
@@ -530,23 +550,26 @@ export function soakStyleChecks(
   options: SoakStyleOptions = {}
 ): Check[] | null {
   const spec = endStateSpecOf(run);
+  const inProgress = options.inProgress === true;
   if (!spec) {
     const sleep = sleepCheck(run);
     return sleep ? [sleep] : null;
   }
-  const inProgress = options.inProgress === true;
   const sleep =
     sleepCheck(run, { requireStamp: true, inProgress }) ?? missingPowerRecord(inProgress);
   const complete = completeCheck(run, options.inProgress === true);
   const incomplete = complete.status === "fail";
   const gate = (check: Check) => (incomplete ? demoted(check) : check);
+  // Mid-run (`--status`) the end-state ratios are not final: a FAIL then reads REVIEW (1 quarantined
+  // of 60 inputs at minute 60 is 1.7 %, and the run would end near 0.6 %). The drill and E1 are final.
+  const final = (check: Check) => (inProgress ? midRun(check) : check);
   return [
     complete,
-    gate(stuckAtEnd(run, spec)),
-    gate(quarantineCheck(run, context)),
+    final(gate(stuckAtEnd(run, spec))),
+    final(gate(quarantineCheck(run, context))),
     gate(e1Reading(run)),
     gate(undoDrillCheck(run, spec)),
-    ...shapeChecks(run, spec),
+    ...shapeChecks(run, spec).map(final),
     topicAreasCheck(run, spec),
     sleep
   ];
@@ -569,12 +592,12 @@ export function styleVerdictOf(run: LoadedRun, checks: readonly Check[]): StyleV
   if (endStateSpecOf(run) === null) return null;
   const gating = checks.filter((check) => check.gating === true);
   const power = gating.find((check) => check.id === "host-sleep");
-  if (power?.status === "review") {
+  // With at least one Sleep line in the window the time rule applies; a record that is missing, stale
+  // or short (no Sleep line) says nothing of when the Mac slept, so it only stops a PASS below.
+  if (power?.status === "review" && Number(power.data?.sleepLines ?? 0) > 0) {
     const sleptAt = Date.parse(String(power.data?.firstSleepAt ?? ""));
-    const slept = Number(power.data?.sleepLines ?? 0) > 0;
     // A timestamped failure before the first Sleep line is red whatever the Mac did afterwards.
     if (
-      slept &&
       !Number.isNaN(sleptAt) &&
       gating.some(
         (check) =>
@@ -611,92 +634,110 @@ const isoTime = z.string().datetime();
  * record. `firstFailureAt` is the time of the earliest failure, when the check has one.
  */
 export const styleCheckSchema = z.discriminatedUnion("id", [
-  z.object({
-    id: z.literal("style-complete"),
-    ...checkBase,
-    data: z
-      .object({ endReason: z.string(), endedAt: isoTime.optional(), endState: z.boolean() })
-      .strict()
-  }),
-  z.object({
-    id: z.literal("style-stuck"),
-    ...checkBase,
-    data: z.object({ count: count.optional(), thresholdMinutes: z.number().positive() }).strict()
-  }),
-  z.object({
-    id: z.literal("style-quarantine"),
-    ...checkBase,
-    data: z.object({ quarantined: count, inputs: count }).strict()
-  }),
-  z.object({
-    id: z.literal("style-e1"),
-    ...checkBase,
-    data: z
-      .object({
-        blocked: count,
-        lockEvents: count,
-        exposure: z.number().nonnegative(),
-        scopedExposure: z.number().nonnegative(),
-        firstFailureAt: isoTime.optional()
-      })
-      .strict()
-      .optional()
-  }),
-  z.object({
-    id: z.literal("style-undo-drill"),
-    ...checkBase,
-    data: z
-      .object({
-        scheduled: count.optional(),
-        recorded: count,
-        exact: count,
-        failed: count,
-        inconclusive: count,
-        unrecorded: count,
-        firstFailureAt: isoTime.optional()
-      })
-      .strict()
-  }),
-  z.object({
-    id: z.literal("style-unsorted"),
-    ...checkBase,
-    data: z
-      .object({ items: count, share: z.number().min(0).max(1).optional() })
-      .strict()
-      .optional()
-  }),
-  z.object({
-    id: z.literal("style-shape"),
-    ...checkBase,
-    data: z
-      .object({
-        meanDepth: z.number().nonnegative(),
-        fanOutInTarget: z.number().min(0).max(1).optional(),
-        singleChildChains: count,
-        internalNodes: count,
-        internalAt4to9: count,
-        topics: count
-      })
-      .strict()
-      .optional()
-  }),
-  z.object({
-    id: z.literal("style-areas"),
-    ...checkBase,
-    data: z.object({ jobs: count, asked: count, calls: count, repairCalls: count }).strict()
-  }),
-  z.object({
-    id: z.literal("host-sleep"),
-    ...checkBase,
-    data: z
-      .object({
-        sleepLines: count,
-        firstSleepAt: isoTime.optional(),
-        recordEndsAt: isoTime.optional()
-      })
-      .strict()
-      .optional()
-  })
+  z
+    .object({
+      id: z.literal("style-complete"),
+      ...checkBase,
+      data: z
+        .object({ endReason: z.string(), endedAt: isoTime.optional(), endState: z.boolean() })
+        .strict()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-stuck"),
+      ...checkBase,
+      data: z.object({ count: count.optional(), thresholdMinutes: z.number().positive() }).strict()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-quarantine"),
+      ...checkBase,
+      data: z.object({ quarantined: count, inputs: count }).strict()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-e1"),
+      ...checkBase,
+      data: z
+        .object({
+          blocked: count,
+          lockEvents: count,
+          exposure: z.number().nonnegative(),
+          scopedExposure: z.number().nonnegative(),
+          firstFailureAt: isoTime.optional()
+        })
+        .strict()
+        .optional()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-undo-drill"),
+      ...checkBase,
+      data: z
+        .object({
+          scheduled: count.optional(),
+          recorded: count,
+          exact: count,
+          failed: count,
+          inconclusive: count,
+          unrecorded: count,
+          firstFailureAt: isoTime.optional()
+        })
+        .strict()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-unsorted"),
+      ...checkBase,
+      data: z
+        .object({ items: count, share: z.number().min(0).max(1).optional() })
+        .strict()
+        .optional()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-shape"),
+      ...checkBase,
+      data: z
+        .object({
+          meanDepth: z.number().nonnegative(),
+          fanOutInTarget: z.number().min(0).max(1).optional(),
+          singleChildChains: count,
+          internalNodes: count,
+          internalAt4to9: count,
+          topics: count
+        })
+        .strict()
+        .optional()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("style-areas"),
+      ...checkBase,
+      data: z.object({ jobs: count, asked: count, calls: count, repairCalls: count }).strict()
+    })
+    .strict(),
+  z
+    .object({
+      id: z.literal("host-sleep"),
+      ...checkBase,
+      data: z
+        .object({
+          sleepLines: count,
+          firstSleepAt: isoTime.optional(),
+          recordEndsAt: isoTime.optional()
+        })
+        .strict()
+        .optional()
+    })
+    .strict()
 ]);
 
 const otherCheckSchema = z.object({

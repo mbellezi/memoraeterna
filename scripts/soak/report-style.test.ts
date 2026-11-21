@@ -944,14 +944,24 @@ describe("the soak-style end state", () => {
         shape?: Partial<NonNullable<EndStateRecord["shape"]>>;
         plan?: object;
         sleep?: string | null;
+        /** A run that died: no end time, no end reason, no end state, its last sample at minute 30. */
+        dead?: boolean;
       } = {}
     ) {
       const directory = mkdtempSync(join(tmpdir(), "soak-style-run-"));
       scratch.push(directory);
-      const events = [...(options.events ?? goodEvents()), shapeRecord(options.shape)];
+      const events = [
+        ...(options.events ?? goodEvents()),
+        ...(options.dead ? [] : [shapeRecord(options.shape)])
+      ];
       writeFileSync(
         join(directory, "meta.json"),
-        JSON.stringify(metaOf(options.plan ?? planProfile))
+        JSON.stringify(
+          metaOf(
+            options.plan ?? planProfile,
+            options.dead ? { endedAt: null, endReason: null } : {}
+          )
+        )
       );
       writeFileSync(
         join(directory, "events.ndjson"),
@@ -959,7 +969,7 @@ describe("the soak-style end state", () => {
       );
       writeFileSync(
         join(directory, "samples.ndjson"),
-        `${[sample(0), sample(90 * minute)].map((entry) => JSON.stringify(entry)).join("\n")}\n`
+        `${[sample(0), sample((options.dead ? 30 : 90) * minute)].map((entry) => JSON.stringify(entry)).join("\n")}\n`
       );
       writeFileSync(join(directory, "task-runs.ndjson"), "");
       // A run meant to pass has its power record kept to the end; `sleep: null` writes none.
@@ -1107,10 +1117,143 @@ describe("the soak-style end state", () => {
       expect(data("style-shape")).toMatchObject({ meanDepth: 3.4, fanOutInTarget: 0.9 });
       expect(data("style-unsorted")).toEqual({ items: 180, share: 0.012 });
       expect(data("host-sleep")).toMatchObject({ sleepLines: 0 });
-      // A style check with a field the schema does not name, or the wrong type, does not parse.
-      const broken = structuredClone(result.json);
-      broken.checks.find((check) => check.id === "style-e1")!.data = { events: 0 };
-      expect(styleReportSchema.safeParse(broken).success).toBe(false);
+    });
+
+    it("rejects an invalid report, one rule at a time", async () => {
+      const result = await reported();
+      const fresh = () =>
+        structuredClone(result.json) as unknown as {
+          styleVerdict: string;
+          checks: Array<Record<string, unknown> & { id: string }>;
+        };
+      expect(styleReportSchema.safeParse(fresh()).success).toBe(true);
+      // An unknown field in a style check's data.
+      const data = fresh();
+      (data.checks.find((check) => check.id === "style-e1")!.data as Record<string, unknown>) = {
+        events: 0
+      };
+      expect(styleReportSchema.safeParse(data).success).toBe(false);
+      // An unknown field on the style check itself: rejected, not dropped.
+      const field = fresh();
+      field.checks.find((check) => check.id === "style-stuck")!.extra = true;
+      expect(styleReportSchema.safeParse(field).success).toBe(false);
+      // A style verdict that is none of the three.
+      const verdict = fresh();
+      verdict.styleVerdict = "green";
+      expect(styleReportSchema.safeParse(verdict).success).toBe(false);
+      // A missing verdict (a run with no endState) is no style report either.
+      const missing = fresh() as Record<string, unknown>;
+      missing.styleVerdict = null;
+      expect(styleReportSchema.safeParse(missing).success).toBe(false);
+    });
+
+    it("keeps a dead run red: a Sleep line after its death is no part of the run", async () => {
+      // Died at minute 30; the Mac slept at minute 70 (03:40).
+      const result = await reported({
+        dead: true,
+        sleep: `${powerStamp}\n${sleepAt("03:40:00")}\n`
+      });
+      expect(result.json.styleVerdict).toBe("fail");
+      expect(result.code).toBe(1);
+      expect(result.json.checks.find((entry) => entry.id === "host-sleep")!.data).toMatchObject({
+        sleepLines: 0
+      });
+      // A Sleep line before its death still counts: inside the run, so the run is inconclusive.
+      const before = await reported({
+        dead: true,
+        sleep: `${powerStamp}\n${sleepAt("02:50:00")}\n`
+      });
+      expect(before.json.styleVerdict).toBe("inconclusive");
+      expect(before.code).toBe(2);
+    });
+
+    it("keeps a dead run red with no power record, and a failed drill red with a stale one", async () => {
+      const dead = await reported({ dead: true, sleep: null });
+      expect(dead.json.styleVerdict).toBe("fail");
+      expect(dead.code).toBe(1);
+      // A clean run with no record cannot claim a pass.
+      const clean = await reported({ sleep: null });
+      expect(clean.json.styleVerdict).toBe("inconclusive");
+      expect(clean.code).toBe(2);
+      const failed = await reported({
+        events: failingDrillAt(20),
+        sleep: `# pmset-read-at ${at(60 * minute)}\n`
+      });
+      expect(failed.json.styleVerdict).toBe("fail");
+      expect(failed.code).toBe(1);
+    });
+
+    describe("E1's failure time is the confirmation of its blocked window", () => {
+      // Due and unclaimed from minute 30, every worker idle: the window opens at 30 and is
+      // confirmed 15 minutes later. E1 needs three idle samples first, so it opens at minute 32 and
+      // is confirmed at minute 47.
+      const blocked = Array.from({ length: 21 }, (_, index) =>
+        sample((30 + index) * minute, [
+          job("x", { type: "note-embedding", lane: "heavy", scopeKey: "root:1" })
+        ])
+      );
+      const verdictWith = (sleepLine: string) => {
+        const loaded = run({ samples: blocked, sleepLines: [powerStamp, sleepLine] });
+        const checks = soakStyleChecks(loaded, context)!;
+        return { checks, verdict: styleVerdictOf(loaded, checks) };
+      };
+
+      it("dates the failure at the confirmation, not at the window's start", () => {
+        const { checks } = verdictWith(sleepAt("03:10:00"));
+        expect(checkOf(checks, "style-e1")!.data).toMatchObject({
+          firstFailureAt: at(47 * minute)
+        });
+      });
+
+      it("reads inconclusive when the Mac slept inside the window (minute 40), fail when after it (minute 50)", () => {
+        expect(verdictWith(sleepAt("03:10:00")).verdict).toBe("inconclusive");
+        expect(verdictWith(sleepAt("03:20:00")).verdict).toBe("fail");
+      });
+    });
+
+    describe("a mid-run reading (--status)", () => {
+      const finished = (index: number, quarantined: boolean): JobDoneRecord => ({
+        type: "job_done",
+        id: `j${index}`,
+        jobType: "relation-link",
+        lane: "light",
+        status: "succeeded",
+        outcome: "done",
+        scopeKey: null,
+        subjectKey: `s${index}`,
+        attempts: 1,
+        createdAt: at(minute),
+        finishedAt: at(2 * minute),
+        quarantinedAt: quarantined ? at(3 * minute) : null,
+        resultStatus: "completed",
+        inputFingerprint: `f${index}`
+      });
+      // One of 60 inputs quarantined: 1.7 %, over the bar, though the run would end near 0.6 %.
+      const jobs = Array.from({ length: 60 }, (_, index) => finished(index, index === 0));
+      const stuckSample = sample(90 * minute, [
+        job("s", { status: "running", updatedAt: start + 10 * minute })
+      ]);
+      const loaded = () =>
+        run({ events: [...jobs], samples: [sample(0), stuckSample], sleepLines: [powerStamp] });
+
+      it("reads the end-state ratios as REVIEW, never FAIL, and a drill or E1 FAIL stays", () => {
+        const mid = soakStyleChecks(loaded(), context, { inProgress: true })!;
+        expect(checkOf(mid, "style-quarantine")).toMatchObject({ status: "review" });
+        expect(checkOf(mid, "style-quarantine")!.value).toContain("mid-run reading");
+        expect(checkOf(mid, "style-stuck")!.status).toBe("review");
+        // The same reading at the end of the run is the bar's.
+        const end = soakStyleChecks(loaded(), context)!;
+        expect(checkOf(end, "style-quarantine")!.status).toBe("fail");
+        expect(checkOf(end, "style-stuck")!.status).toBe("fail");
+        // A drill that failed is final the moment it fails.
+        const failed = drill(0, "failed", "not_exact", "The undo did not restore");
+        const midDrill = soakStyleChecks(
+          run({ events: [failed], samples: [sample(0)], sleepLines: [powerStamp] }),
+          context,
+          { inProgress: true }
+        )!;
+        expect(checkOf(midDrill, "style-undo-drill")!.status).toBe("fail");
+      });
     });
 
     it("carries no event count for E1 with no sample, and a review", () => {
