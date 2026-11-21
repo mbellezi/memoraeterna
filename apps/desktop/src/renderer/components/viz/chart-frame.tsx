@@ -72,6 +72,15 @@ export interface ChartFrameProps {
    * sentence again). The region is mounted in every state, so the first selection is spoken.
    */
   announcement?: VizAnnouncement | string | null;
+  /**
+   * The height the caller reserves for the frame, in CSS px, kept in all four states, so the frame
+   * does not jump when a load ends in empty or error (T200 review round 4, item 3). It is the
+   * frame's minimum height, not the body's alone: a ready frame has a standfirst and a footer that
+   * empty and error have not, so one body minimum would still leave them about 110 px apart. The
+   * body takes what the header and footer leave (the grid's 1fr row): empty and error sit at its
+   * top left, a ready chart may centre itself in it (`flex-1`). None by default.
+   */
+  reservedHeight?: number;
   className?: string;
 }
 
@@ -102,6 +111,7 @@ export function ChartFrame({
   skeleton,
   footer,
   announcement,
+  reservedHeight,
   className
 }: ChartFrameProps) {
   const bodyId = useId();
@@ -117,6 +127,7 @@ export function ChartFrame({
       aria-label={label}
       data-viz-state={state.status}
       className={cn("m-0 grid min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4", className)}
+      {...(reservedHeight === undefined ? {} : { style: { minHeight: reservedHeight } })}
     >
       <header className="grid min-w-0 gap-2">
         {kicker ? (
@@ -143,7 +154,7 @@ export function ChartFrame({
       ) : (
         <div aria-hidden="true" />
       )}
-      <div id={bodyId} className="min-h-0 min-w-0">
+      <div id={bodyId} className="flex min-h-0 min-w-0 flex-col" data-viz-frame-body="">
         {state.status === "loading" ? (
           <LoadingState t={t}>
             {kicker || headline ? null : <HeaderSkeleton />}

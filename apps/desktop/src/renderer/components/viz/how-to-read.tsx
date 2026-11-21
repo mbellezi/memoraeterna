@@ -7,10 +7,11 @@ import { kind as kindScale, type RelationKind } from "./scales";
 /**
  * "Como ler" (F6 T200, D17; design §4.6 round 3-4): the one-line legend under a chart that draws
  * every mark it explains and then says it in words ("disc and spoke · decidida", the three cell
- * swatches, the dashed box). One line at 1440, two at most at 960 (A11). Each item keeps its mark,
- * its words and the separator after it together, so a " · " never starts a wrapped line, and the
- * words between two marks are one run (no measured gap before a separator). A swatch whose fill is
- * under 1.5:1 on the sheet carries a 1 px `--thread` outline (`outlined`), so it still reads as a box.
+ * swatches, the dashed box). One line at 1440, two at most at 960 (A11). Each item keeps its mark
+ * and its words together; the " · " belongs to the start of the item after it and is clipped when
+ * that item starts a line, so no line ends or starts on a separator (T200 review round 4, item 9).
+ * A swatch whose fill is under 1.5:1 on the sheet carries a 1 px `--thread` outline (`outlined`), so
+ * it still reads as a box.
  */
 export interface HowToReadItem {
   id: string;
@@ -30,25 +31,38 @@ export function HowToRead({
   items: readonly HowToReadItem[];
   className?: string;
 }) {
+  // The items sit 16 px to the left of a clipping box; each draws its " · " in the 16 px before
+  // it, so the separator of an item that starts a line falls outside the box and is not seen.
   return (
     <p
       data-viz-how-to-read=""
       className={cn(
-        "m-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
+        "m-0 flex min-w-0 items-start gap-x-3 text-xs text-muted-foreground",
         className
       )}
     >
-      <span className="font-semibold text-secondary-foreground">{label}</span>
-      {items.map((item, index) => (
-        <span key={item.id} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          {item.mark ? (
-            <span aria-hidden="true" className="inline-flex items-center">
-              {item.mark}
+      <span className="shrink-0 py-0.5 font-semibold text-secondary-foreground">{label}</span>
+      <span className="min-w-0 flex-1 overflow-hidden">
+        <span className="-ml-4 flex flex-wrap items-center gap-y-1">
+          {items.map((item) => (
+            <span
+              key={item.id}
+              className="relative inline-flex items-center gap-1.5 whitespace-nowrap py-0.5 pl-4"
+              data-viz-how-to-read-item=""
+            >
+              <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">
+                ·
+              </span>
+              {item.mark ? (
+                <span aria-hidden="true" className="inline-flex items-center">
+                  {item.mark}
+                </span>
+              ) : null}
+              <span>{item.text}</span>
             </span>
-          ) : null}
-          <span>{index < items.length - 1 ? `${item.text} ·` : item.text}</span>
+          ))}
         </span>
-      ))}
+      </span>
     </p>
   );
 }
@@ -58,6 +72,7 @@ export function SwatchBox({
   token,
   outlined = false,
   dashed = false,
+  strong = false,
   width = 14,
   height = 10
 }: {
@@ -66,10 +81,12 @@ export function SwatchBox({
   outlined?: boolean;
   /** A dashed outline in `--border-strong` (the direct-notes box). */
   dashed?: boolean;
+  /** A solid 1 px `--border-strong` outline, for a fill that vanishes on the light card. */
+  strong?: boolean;
   width?: number;
   height?: number;
 }) {
-  const stroke = dashed ? "var(--border-strong)" : outlined ? "var(--thread)" : "none";
+  const stroke = dashed || strong ? "var(--border-strong)" : outlined ? "var(--thread)" : "none";
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
       <rect
@@ -184,22 +201,45 @@ export function KindMark({
       ) : (
         <circle cx={at(cx)} cy={at(cy)} r={r} style={{ fill: scale.color }} />
       )}
-      <g
-        transform={`translate(${at(cx - glyph / 2)} ${at(cy - glyph / 2)})`}
-        style={{ color: hollow ? scale.color : `var(${sheet})` }}
-        data-viz-mark-glyph={scale.glyph}
-      >
-        <StanceGlyph stance={scale.glyph} size={glyph} />
-      </g>
+      {glyph > 0 ? (
+        <g
+          transform={`translate(${at(cx - glyph / 2)} ${at(cy - glyph / 2)})`}
+          style={{ color: hollow ? scale.color : `var(${sheet})` }}
+          data-viz-mark-glyph={scale.glyph}
+        >
+          <StanceGlyph stance={scale.glyph} size={glyph} />
+        </g>
+      ) : null}
     </g>
   );
 }
 
-/** `KindMark` as a legend or list swatch (16 px square). */
-export function SwatchKindMark({ kind, hollow = false }: { kind: RelationKind; hollow?: boolean }) {
+/**
+ * `KindMark` as a legend or list swatch, `size` px square (16 by default; a list row takes 18, so
+ * the glyph is 12 px and its strokes stay apart). In a key, `glyph={false}` draws the hollow
+ * suggestion as an open ring, so it reads as hollow beside the solid disc at 1x (round 4, item 1).
+ */
+export function SwatchKindMark({
+  kind,
+  hollow = false,
+  size = 16,
+  glyph = true
+}: {
+  kind: RelationKind;
+  hollow?: boolean;
+  size?: number;
+  glyph?: boolean;
+}) {
   return (
-    <svg width={16} height={16} viewBox="0 0 16 16" className="block">
-      <KindMark kind={kind} cx={8} cy={8} hollow={hollow} />
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block shrink-0">
+      <KindMark
+        kind={kind}
+        cx={size / 2}
+        cy={size / 2}
+        r={size / 2}
+        hollow={hollow}
+        glyph={glyph ? Math.round(size * 0.65) : 0}
+      />
     </svg>
   );
 }
@@ -252,29 +292,42 @@ export function SwatchArc({ tokens }: { tokens: readonly [string, string] }) {
   );
 }
 
+/** The dial's three confidence fills, centre outward: the alta band, the média band, the sheet. */
+export const bandFills = ["--viz-band-1", "--viz-band-2", "--surface-raised"] as const;
+
 /**
- * The three confidence steps (round 4): the alta band, the média band and the sheet, as three
- * separate cells in that order, each outlined in `--border-strong`, with a 2 px gap between them.
- * The band tokens are the dial's own, one step of 1.10-1.17:1 apart (design §3.2), and no other
- * token pair would still mean "the bands": the outlines make the three steps read as three boxes
- * (T200 review round 3, item 8).
+ * The confidence key (design §4.6, round 4): ONE strip of three joined cells in the dial's own
+ * fills (the alta band, the média band, the sheet), outlined in `--border-strong` with `--thread`
+ * dividers, and the three confidence words under their cells ("alta · média · baixa"). The fills
+ * are 1.10-1.17:1 apart, so the words carry what the fills cannot (T200 review round 4, item 2).
+ * Without `words` it is the strip alone.
  */
-export function BandStrip() {
-  const cells = ["--viz-band-1", "--viz-band-2", "--surface-raised"] as const;
+export function BandStrip({ words }: { words?: readonly [string, string, string] }) {
   return (
-    <svg width={40} height={12} viewBox="0 0 40 12" className="block">
-      {cells.map((token, index) => (
-        <rect
+    <span
+      className="inline-grid grid-cols-[repeat(3,minmax(1.75rem,auto))] gap-y-0.5"
+      data-viz-band-strip=""
+    >
+      {bandFills.map((token, index) => (
+        <span
           key={token}
-          x={0.5 + index * 14}
-          y={0.5}
-          width={11}
-          height={11}
-          rx={2}
-          style={{ fill: `var(${token})`, stroke: "var(--border-strong)", strokeWidth: 1 }}
+          className={cn(
+            "block h-2.5 border-y border-border-strong",
+            index === 0 && "rounded-l-sm border-l",
+            index === 2 && "rounded-r-sm border-r"
+          )}
+          style={{
+            background: `var(${token})`,
+            ...(index > 0 ? { borderLeft: "1px solid var(--thread)" } : {})
+          }}
         />
       ))}
-    </svg>
+      {words?.map((word) => (
+        <span key={word} className="px-1 text-center leading-none text-secondary-foreground">
+          {word}
+        </span>
+      ))}
+    </span>
   );
 }
 

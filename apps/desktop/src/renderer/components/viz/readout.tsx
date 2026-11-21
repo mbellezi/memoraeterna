@@ -161,7 +161,8 @@ export function ReadoutList({
               {row.meta ? <span className="text-xs text-muted-foreground">{row.meta}</span> : null}
             </span>
             {row.trailing ? (
-              <span className="shrink-0 text-xs tabular-nums text-secondary-foreground">
+              // 16 px from the title (8 px of row gap and 8 here), so a word never runs into it.
+              <span className="ml-2 shrink-0 text-xs tabular-nums text-secondary-foreground">
                 {row.trailing}
               </span>
             ) : null}
