@@ -84,11 +84,12 @@ describe("serializing a DOM subtree", () => {
       dom(
         `<main><ul aria-activedescendant="${id}-option-0"><li id="${id}-option-0"></li></ul></main>`
       );
-    for (const [first, second] of [
+    const pairs: [string, string][] = [
       ["inbox-r0", "inbox-r8"],
       ["inbox-ro", "inbox-r1g"],
       ["inbox-r2g", "inbox-r2o"]
-    ])
+    ];
+    for (const [first, second] of pairs)
       expect(
         firstLineDifference(serializeDom(option(first)), serializeDom(option(second)))
       ).toBeNull();
