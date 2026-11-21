@@ -252,6 +252,10 @@ const keyBuilders: readonly (readonly [string, string])[] = [
     "contextPanel.errors.kept.${kept}"
   ],
   [
+    "apps/desktop/src/renderer/workspace/destinations/map/branch/ramo-model.ts",
+    "map.ramo.phrase.${mode}.${stem}${dir}${number}"
+  ],
+  [
     "apps/desktop/src/renderer/workspace/destinations/map/shape/ShapeView.tsx",
     "map.shape.readout.open.${level}"
   ],
