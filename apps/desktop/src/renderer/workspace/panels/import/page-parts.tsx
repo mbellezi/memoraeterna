@@ -218,7 +218,10 @@ export function SideSheet({
           type="button"
           aria-label={t("ui.close")}
           onClick={onClose}
-          className="inline-flex size-7 items-center justify-center rounded-md text-secondary-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&>svg]:size-4"
+          className={cn(
+            "inline-flex size-7 items-center justify-center rounded-md text-secondary-foreground",
+            "hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&>svg]:size-4"
+          )}
         >
           <X aria-hidden="true" />
         </button>

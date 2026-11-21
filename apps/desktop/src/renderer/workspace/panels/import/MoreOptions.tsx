@@ -9,6 +9,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
+import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { importModes, modeCopy, planOfMode, type ImportMode } from "../../add/add-model";
 import { optionalStages, planWithStageToggled } from "../../add/plan-options";
 import { SectionLabel } from "./page-parts";
@@ -212,7 +213,8 @@ export function MoreOptions({
           <section className="grid gap-2" aria-labelledby="options-plans">
             <SectionLabel id="options-plans">{t("import.options.savedPlans")}</SectionLabel>
             {savedState === "error" ? (
-              <p role="alert" className="m-0 text-sm text-danger">
+              <p role="alert" className="m-0 flex items-start gap-2 text-sm text-foreground">
+                <SolidTriangle className="mt-0.5 text-danger" />
                 {t("import.options.plansFailed")}
               </p>
             ) : saved.length === 0 && savedState === "ready" ? (

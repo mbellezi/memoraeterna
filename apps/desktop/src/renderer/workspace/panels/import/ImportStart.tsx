@@ -80,7 +80,10 @@ function OriginCard({
     <button
       type="button"
       onClick={onClick}
-      className="grid min-w-0 gap-1 rounded-lg border border-border-strong bg-surface px-3.5 py-3 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className={cn(
+        "grid min-w-0 gap-1 rounded-lg border border-border-strong bg-surface",
+        "px-3.5 py-3 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      )}
     >
       <span className="flex items-center justify-between gap-2 text-secondary-foreground [&>svg]:size-4">
         {icon}

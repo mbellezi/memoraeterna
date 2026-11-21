@@ -16,7 +16,8 @@ import type {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const intro =
-  "Grandes rios, de fato, que ali nasceram, correm para o sul e para o norte, e os sertões descem em degraus para o vale do São Francisco. O clima regula tudo: a terra é feita pelo céu que a castiga. ";
+  "Grandes rios, de fato, que ali nasceram, correm para o sul e para o norte, e os sertões descem em degraus " +
+  "para o vale do São Francisco. O clima regula tudo: a terra é feita pelo céu que a castiga. ";
 const drought =
   "V. A seca. As secas aparecem num ciclo que os sertanejos sabem de cor; vêm, demoram e vão, deixando a caatinga como um cemitério de árvores. ";
 
@@ -236,7 +237,9 @@ export const alienistaFile: FileMetadataExtractionResult = {
     }
   },
   preview: {
-    text: "Capítulo I — De como Itaguaí ganhou uma casa de orates\n\nAs crônicas da vila de Itaguaí dizem que em tempos remotos vivera ali um certo médico, o Dr. Simão Bacamarte, filho da nobreza da terra e o maior dos médicos do Brasil, de Portugal e das Espanhas.",
+    text:
+      "Capítulo I — De como Itaguaí ganhou uma casa de orates\n\nAs crônicas da vila de Itaguaí dizem que em tempos remotos vivera ali " +
+      "um certo médico, o Dr. Simão Bacamarte, filho da nobreza da terra e o maior dos médicos do Brasil, de Portugal e das Espanhas.",
     truncated: true
   }
 };
@@ -275,7 +278,8 @@ export const lectureNote = [
   "# Aula 7 — Memória de trabalho e atenção",
   "Prof.ª Helena Duarte · Psicologia Cognitiva II · 12 de novembro",
   "",
-  "A memória de trabalho é o sistema que mantém e manipula, por alguns segundos, a informação de que precisamos para pensar. Diferente da memória de curto prazo, ela não só guarda: trabalha sobre o que guarda.",
+  "A memória de trabalho é o sistema que mantém e manipula, por alguns segundos, a informação de que precisamos " +
+    "para pensar. Diferente da memória de curto prazo, ela não só guarda: trabalha sobre o que guarda.",
   "",
   "## O modelo de Baddeley e Hitch (1974)",
   "- **Alça fonológica**: mantém sons e palavras por repetição subvocal.",

@@ -14,6 +14,7 @@ import { readErrorKeys, readErrorOf, type ReadError } from "./import-model";
 import { DropZone } from "./ImportStart";
 import { SectionLabel } from "./page-parts";
 import { savedStatus } from "./ImportPanelNext";
+import { cn } from "../../../lib/cn";
 
 const thread: readonly MessageKey[] = [
   "import.firstStep.thread.read",
@@ -195,7 +196,10 @@ export function FirstImportStep({
         ) : failure ? (
           <p
             role={failure === "noText" ? "status" : "alert"}
-            className="m-0 flex items-start gap-2.5 rounded-lg border border-border border-l-2 border-l-danger bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
+            className={cn(
+              "m-0 flex items-start gap-2.5 rounded-lg border border-border border-l-2 border-l-danger",
+              "bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
+            )}
           >
             <AlertTriangle aria-hidden="true" />
             <span>

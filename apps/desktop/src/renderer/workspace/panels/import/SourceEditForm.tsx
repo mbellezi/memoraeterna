@@ -257,7 +257,10 @@ export function SourceEditForm({
         {block === "processing" ? (
           <p
             role="status"
-            className="m-0 mb-5 flex max-w-[37.5rem] items-start gap-2 rounded-lg border border-border bg-soft px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
+            className={cn(
+              "m-0 mb-5 flex max-w-[37.5rem] items-start gap-2 rounded-lg border border-border",
+              "bg-soft px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
+            )}
           >
             <Lock aria-hidden="true" />
             <span>

@@ -506,7 +506,10 @@ export function StructureEditor({
                   <div
                     role="group"
                     aria-label={t("import.structureEditor.rowActions")}
-                    className="relative flex flex-wrap items-center gap-0 border-b border-border bg-surface-selected py-1 pr-2 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
+                    className={cn(
+                      "relative flex flex-wrap items-center gap-0 border-b border-border",
+                      "bg-surface-selected py-1 pr-2 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
+                    )}
                     style={{ paddingLeft: `${2.25 + depth * 1.5}rem` }}
                   >
                     <Button
@@ -643,7 +646,12 @@ function Excerpt({
           : t("import.structureEditor.excerptStart")}
       </p>
       <p className="m-0 line-clamp-6 font-reading text-base leading-7 text-foreground">{head}</p>
-      <p className="m-0 flex items-center gap-2 text-xs text-accent before:h-px before:flex-1 before:border-t before:border-dashed before:border-border-strong after:h-px after:flex-1 after:border-t after:border-dashed after:border-border-strong">
+      <p
+        className={cn(
+          "m-0 flex items-center gap-2 text-xs text-accent before:h-px before:flex-1",
+          "before:border-t before:border-dashed before:border-border-strong after:h-px after:flex-1 after:border-t after:border-dashed after:border-border-strong"
+        )}
+      >
         {boundary.page !== undefined
           ? t("import.structureEditor.boundaryPage", { values: { page: boundary.page } })
           : t("import.structureEditor.boundary")}

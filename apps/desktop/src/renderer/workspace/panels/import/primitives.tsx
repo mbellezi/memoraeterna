@@ -5,6 +5,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
+import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { Dialog, DialogContent } from "../../../components/ui/dialog";
 
 /**
@@ -131,7 +132,7 @@ export function Disclosure({
   const [own, setOwn] = useState(defaultOpen);
   const open = controlled ?? own;
   const toggle = () => {
-    setOwn(!open);
+    if (controlled === undefined) setOwn(!open);
     onOpenChange?.(!open);
   };
   return (
@@ -162,6 +163,13 @@ export function Disclosure({
 }
 
 /**
+ * What `onConfirm` answers synchronously (T198's `ConfirmOutcome`): null closes, a sentence stays
+ * and shows it, nothing (`undefined`) leaves closing to the caller. An async handler resolves null
+ * or a sentence.
+ */
+export type ConfirmOutcome = string | null | void;
+
+/**
  * The step before something that cannot be taken back (D17): the dialog names what happens, the
  * destructive button outlined first and the safe choice filled last with the focus, Esc and the
  * scrim cancel. `onConfirm` answers null when it worked (the dialog closes) or the sentence that
@@ -178,6 +186,7 @@ export function ConfirmDialog({
   onConfirm,
   danger = false,
   busy = false,
+  busyLabel,
   portal = true,
   children
 }: {
@@ -188,22 +197,33 @@ export function ConfirmDialog({
   description?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
-  onConfirm: () => Promise<string | null>;
+  onConfirm: () => ConfirmOutcome | Promise<string | null>;
   danger?: boolean;
   busy?: boolean;
+  /** Said in a status line beside the buttons while the action runs (the button keeps its label). */
+  busyLabel?: string;
   portal?: boolean;
   children?: ReactNode;
 }) {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const blocked = busy || working;
-  const proceed = async () => {
-    setWorking(true);
-    setFailure(null);
-    const result = await onConfirm();
-    setWorking(false);
+  const settle = (result: string | null) => {
     if (result === null) onOpenChange(false);
     else setFailure(result);
+  };
+  const proceed = async () => {
+    setFailure(null);
+    const outcome = onConfirm();
+    if (outcome === undefined) return;
+    if (!(outcome instanceof Promise)) {
+      settle(outcome);
+      return;
+    }
+    setWorking(true);
+    const result = await outcome;
+    setWorking(false);
+    settle(result);
   };
   return (
     <Dialog
@@ -224,11 +244,17 @@ export function ConfirmDialog({
       >
         {children}
         {failure ? (
-          <p role="alert" className="m-0 text-sm text-danger">
+          <p role="alert" className="m-0 flex items-start gap-2 text-sm text-foreground">
+            <SolidTriangle className="mt-0.5 text-danger" />
             {failure}
           </p>
         ) : null}
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+          {blocked && busyLabel ? (
+            <p role="status" className="m-0 mr-auto text-sm text-secondary-foreground">
+              {busyLabel}
+            </p>
+          ) : null}
           <Button
             variant={danger ? "danger-outline" : "secondary"}
             disabled={blocked}

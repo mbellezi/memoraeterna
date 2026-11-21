@@ -7,6 +7,7 @@ import { Kbd } from "../../../components/ui/kbd";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { readErrorKeys, type ReadError } from "./import-model";
 import { ImportFooter, ImportPageFrame, PageTitle, PlaceLine } from "./page-parts";
+import { cn } from "../../../lib/cn";
 
 const stageKeys = {
   selecting_file: "import.progress.stages.selectingFile",
@@ -166,7 +167,10 @@ export function FileReadError({
         <PageTitle>{fileName ?? t("import.readError.title")}</PageTitle>
         <p
           role={reason === "noText" ? "status" : "alert"}
-          className="m-0 mt-3 flex items-start gap-2.5 rounded-lg border border-border border-l-2 border-l-danger bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
+          className={cn(
+            "m-0 mt-3 flex items-start gap-2.5 rounded-lg border border-border border-l-2",
+            "border-l-danger bg-surface px-4 py-3 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-danger"
+          )}
         >
           <AlertTriangle aria-hidden="true" />
           <span>

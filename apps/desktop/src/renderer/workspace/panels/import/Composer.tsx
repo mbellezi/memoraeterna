@@ -160,7 +160,12 @@ export function KindChip({
           aria-label={t("import.composer.kindLabel", {
             values: { kind: t(`import.sourceTypes.${kind}` as MessageKey) }
           })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 text-sm font-medium text-foreground hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 [&>svg]:size-3.5 [&>svg]:shrink-0"
+          className={cn(
+            "inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 text-sm",
+            "font-medium text-foreground hover:bg-surface-hover [&>svg]:size-3.5 [&>svg]:shrink-0",
+            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "disabled:cursor-not-allowed disabled:bg-soft disabled:text-secondary-foreground"
+          )}
         >
           {createElement(kindIcon(kind), { "aria-hidden": true })}
           {t(`import.sourceTypes.${kind}` as MessageKey)}
@@ -495,7 +500,10 @@ export function Composer({
                 placeholder={t("import.composer.titlePlaceholder")}
                 aria-invalid={(attempted && !values.title?.trim()) || undefined}
                 onChange={(event) => set("title", event.target.value)}
-                className="w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
+                className={cn(
+                  "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
+                  "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
+                )}
               />
               <MetaLine>
                 <KindChip
