@@ -1338,12 +1338,7 @@ export function VizPrimitivesSheet({
                     >
                       <span>{countPhrase(translator, "andMore", rows.length - readoutRows)}</span>
                       <span aria-hidden="true">·</span>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="px-1"
-                        onClick={() => setView("table")}
-                      >
+                      <Button variant="link" size="sm" onClick={() => setView("table")}>
                         {translator("viz.chart.showList")}
                       </Button>
                     </p>

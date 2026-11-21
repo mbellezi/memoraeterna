@@ -488,12 +488,7 @@ export function Composer({
                           values: { provider: applied.provider }
                         })}
                   </span>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="min-h-0 px-0 py-0"
-                    onClick={undoRecord}
-                  >
+                  <Button variant="link" size="sm" onClick={undoRecord}>
                     {t("import.catalogue.undo")}
                   </Button>
                 </>

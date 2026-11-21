@@ -155,7 +155,7 @@ export function PartsEditor({
               values: { number: removed.index + 1 }
             })}
           </span>
-          <Button variant="link" size="sm" className="min-h-0 px-0 py-0" onClick={restore}>
+          <Button variant="link" size="sm" onClick={restore}>
             {t("import.catalogue.undo")}
             <Kbd>⌘Z</Kbd>
           </Button>
