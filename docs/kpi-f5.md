@@ -13,7 +13,7 @@ under the proof worktree `memoraeterna-f5-proof/.cache/f5/journeys/<run>/` (P be
 The exit run is the chain of Fri 2026-11-20 19:43 → 21:39 on `81283b1c` (`summary.txt`: "chain EXIT start: exit
 commit 81283b1c" … "chain EXIT end; red (rc): none; not green (parsed): none; not run: none"). An earlier run of the
 same chain on `34231eb0` (15:02 → 16:57, logs in `night-1120/rehearsal-1502/`) was a rehearsal: it is cited below only
-for the two defects it found before the exit, never as a result.
+for the two defects it found before the exit and for the X3(b) window-mode comparison, never as a result.
 
 ## Exit subject
 
@@ -45,18 +45,21 @@ would have failed on any upgraded library; ENV-G held 108 such relations, ENV-C 
 | U1 (per card, before merge) | each UI card merged after an Opus (high) UX reviewer and the orchestrator read its captures (4 states, both themes, 960 and 1440 px) | the merge entries of `.cache/f4/RUN.md` (plan boxes below) |
 | U2 (per group, live) | **passed on 2026-11-20**: Settings at readings 1 and 3; destinations at reading 6; workspace at reading 7; interactions at reading 8; each later pass confirmed the earlier ones by file comparison | table below |
 
-Gate U2's readings. Readings 1-7 capture the 31 screens (29 in the first) of `.cache/f5/night-1118/u2c-screens.json`
-on the borrowed 11-12 base (`wf_f7dd8a2d-ecd-1`); two independent Opus (high) critics read each group; scores are
+Gate U2's readings. Readings 1-8 capture the 31 screens (29 in the first) of `.cache/f5/night-1118/u2c-screens.json`
+on the borrowed 11-12 base (`wf_f7dd8a2d-ecd-1`). Two captures missed a screen: reading 2's lost screen 24
+(`settings-ai`, an `electron.launch` timeout when the machine slept; Settings, already passed, was not read; RUN.md
+2026-11-17, the U2B capture), and from the sixth capture on each live capture logs the Topic screen's known overview
+miss (below); two independent Opus (high) critics read each group; scores are
 intuitive / beautiful / professional; the bar is 8 on every axis from both critics with no "fix" finding (the owner's
 rule of 2026-11-14). Raw records: `.cache/f5/u2/<reading>/critics-raw.json`.
 
 | Reading | Capture, build | Settings (45-58) | Workspace (01-22) | Destinations (23-44, 59-62) | Interactions |
 | --- | --- | --- | --- | --- | --- |
-| 1 `u2a-1117` | `20261117T045630Z-u2a`, P `5ffaf921` | **pass** 8/8/9, 8/8/8 | fix 5.5/7/6, 5/6/5 (13 fix each) | fix 6.5/7/6.5, 6/6.5/6 (6 each) | — |
+| 1 `u2a-1117` | `20261117T045630Z-u2a` (the run the critics read), P `343f2934` (the confirming run `…051913Z-u2a` was at P `5ffaf921`) | **pass** 8/8/9, 8/8/8 | fix 5.5/7/6, 5/6/5 (13 fix each) | fix 6.5/7/6.5, 6/6.5/6 (6 each) | — |
 | 2 `u2b-1117` | `20261117T083112Z-u2b`, P `cb89d8a5` | not read | fix 7/7.5/7 twice (6 each) | 8/8/8 pass and 7.5/7.5/7.5 fix (2) | — |
 | 3 `u2c-1117` | `20261117T174100Z-u2c`, P `b59dd532` | **pass** 8/8/9, 8/8/8 | fix 8/8/7.5 twice (1 and 2) | fix 7/7.5/7, 7.5/7/7 (4 each) | — |
 | 4 `u2f-1118` | `20261118T131409Z-u2f`, P `72429206` | not read | 8.5/8/8 pass and 8.5/8.5/7.5 fix (1) | fix 8/7.5/7.5, 8/7.5/7 (1 each) | — |
-| 5 `u2g-1118` | `20261118T133718Z-u2g`, P `a73832b9` | not read | pass 8.5/8.5/8, 8.5/8/8.5 (0 fix) | 8/7.5/7.5 fix (1) and 8.5/8/8 pass | — |
+| 5 `u2g-1118` | `20261118T133718Z-u2g`, P `a73832b9` | not read | pass 8.5/8.5/8, 8.5/8/8.5 (0 fix) | 8/7.5/7.5 fix (1) and 8.5/8/8 pass (1 fix) | — |
 | 6 `u2h-1120` | `20261120T173420Z-u2h`, P `34231eb0`; supplement J3 `20261120T173706Z-j3h` | not read | fix 8.5/8.5/7.5 twice (1 each: a regression) | **pass** 8.5/8/8.5 twice (0 fix) | — |
 | 7 `u2i-1120` | `20261120T195823Z-u2i` and journeys `…200035Z-ia`, `…201101Z-ib`, P `eafdbec5`; offline screens `P/.cache/f5/screens/20261120-201351` | not read | **pass** 8.5/8.5/8.5 twice (0 fix) | stands: the 11 changed files compared (antialiasing and the graph's force layout; 8.5/8/8.5) | fix 7/7.5/7 (6 fix), 7.5/8/7.5 (1) |
 | 8 `u2l-1120` | `20261120T221354Z-u2l` and journeys `…221604Z-ma`, `…222626Z-mb`, P `81283b1c`; offline pt-BR screens `P/.cache/f5/screens/20261120-214449` at `013e30a9` | not read | stands: 17 changed files compared, one polish regression | stands: 11 changed files compared | **pass** 8/8/8 twice (0 fix) |
@@ -69,9 +72,11 @@ call on the borrowed base (each capture's one rc 1 check from the sixth on); the
 no live capture path (`.cache/f5/night-1117/u2a-screens.md`, lines 52, 203, 207-210): T124, T144, T146 and T150. Its
 critics read the journeys' own live captures (J1 and J2 for the first run, Add and the import path; J4 for the hover
 card and the suggestions; J5; J6 for Ask, the streaming answer, the Question page and the citation's landing; J8) and,
-**on offline captures only** (`npm run screens` over a fake `window.app`, not the running app), the surfaces
-`primitives`, `object-card`, `quick-look`, `add-menu`, `drop-overlay`, `import`, `import-edit`, `ask`, `question`,
-`question-live`, `onboarding`, `search` and `source-delete` in their four states (RUN.md 2026-11-20 17:23). The hover
+**on offline captures only** (`npm run screens` over a fake `window.app`, not the running app), the 15
+surfaces `primitives`, `object-card`, `quick-look`, `add-menu`, `drop-overlay`, `import`, `import-edit`, `ask`,
+`question`, `question-live`, `onboarding`, `search`, `source-delete`, `source-passage` and `context-connections`; the
+eighth reading's set is in pt-BR, every surface in its four states, both themes, 960 and 1440 px (240 captures, 0
+failures; `memoraeterna-f5-proof/.cache/f5/screens/20261120-214449/check.json`). The hover
 card was judged both live (J4) and offline (`object-card`); Ask and the Question page both live (J6) and offline. The eighth reading's offline
 screens are the pt-BR set of `013e30a9`; the seventh's were English only.
 
@@ -88,8 +93,8 @@ Every "exit" value below is read from `night-1120/exit-results.json` and, for th
 | --- | --- | --- | --- | --- |
 | X1 import to notes and path | **≤2** gestures from the file choice at Add (J2); J1 records the first run | J2: 0 gestures from the file choice in xa1 and xa2 (1 from Cmd-N), the Source pushed 143 and 151 ms after Cmd-N; J1: 5 from the file choice in both (the picker's Abrir included) | **met with a recorded exception**: met at Add; the first run holds 5 against the design's 2 under D32 (amended 2026-11-18), open until F6 | J2 and J1 annotations of xa1, xa2 |
 | X2 path with 0 clicks | **5/5 kinds, 0 gestures, segments equal** (a note below level 1 shows ≥2) | xa1 and xa2: 5 kinds read by both routes (deep link and Cmd-K), segments equal for source (1), note (2), topic (1), entity (1) and question (2); 0 of the first 200 entities by id without a place before the one read; the ribbon in every object panel's success state by `screens --check` (960 captures, 0 failures) | **met** | J3 X2 annotations; SCREENS.log |
-| X3(a) Cmd-K service p95 | reported, ≤60 ms expected *(cal.)*; the EXPLAIN gate counts on ENV-C and ENV-G (decision of 2026-11-16) | ENV-C p50 2.6 / p95 25.3 ms, EXPLAIN passed; ENV-G 1.6 / 2.4 ms, EXPLAIN passed; SEED30K 13.0 / 122.1 ms with its EXPLAIN gate failed on the synthetic "Note n" titles (a sequential scan of `atomic_notes`), reported only | **met with a recorded exception** (SEED30K reported, by the decision of 2026-11-16) | `night-1120/OMNI.log`, `night-1120/omni/` |
-| X3(b) Cmd-K end-to-end p95 | **≤100 ms** | run `20261121T001713Z-x3b`, background window: p95 51 ms, p50 15.5 ms over 878 keys, 0 unresolved, `idleKeys` 31. The rehearsal's run `20261120T193511Z-x3b` (34231eb0), with the old window (inactive but in front), read p95 50.2 ms: the two window modes agree | **met** | `P/.cache/f5/journeys/20261121T001713Z-x3b/cmdk-latency/report.json` |
+| X3(a) Cmd-K service p95 | reported, ≤60 ms expected *(cal.)*; the EXPLAIN gate counts on ENV-C and ENV-G (decision of 2026-11-16) | ENV-C p50 2.6 / p95 25.3 ms, EXPLAIN passed; ENV-G 1.6 / 2.4 ms, EXPLAIN passed; SEED30K 13.0 / 122.1 ms with its EXPLAIN gate failed on the synthetic "Note n" titles (a sequential scan of `atomic_notes`), reported only | **met with a recorded exception** (SEED30K reported, by the decision of 2026-11-16) | `night-1120/OMNI.log`; the exit's JSON in `night-1120/omni/` (stamps `T23-26`, `T23-27` UTC) |
+| X3(b) Cmd-K end-to-end p95 | **≤100 ms** | run `20261121T001713Z-x3b`, background window: p95 51 ms, p50 15.5 ms over 878 keys, 0 unresolved, `idleKeys` 31 | **met** | `P/.cache/f5/journeys/20261121T001713Z-x3b/cmdk-latency/report.json` |
 | X4(a) renderer pollers | **0 and 0**, pinned | the ratchet inside CHECK: `rendererSetIntervals` 0, `rendererPollLoops` 0 | **met** | CHECK.log |
 | X4(b) J-idle | **0** uncaused invocations in 60 s idle in each of the 5 destinations and Settings | xa1 and xa2: uncaused 0; invocations home 0 (1 bus), explore, library, inbox, map, settings 0 (0 bus) | **met** | J-idle annotations |
 | X5 four states | **100 %** of implemented surfaces, 0 check failures; U1 and U2 records | `npm run screens -- --check`: 960 captures, 0 failures (`P/.cache/f5/screens/20261120-224945`); `screens.test.tsx` inside CHECK; U1 for every UI card; U2 for every group (passed 2026-11-20) | **met with a recorded exception**: T124, T144, T146 and T150 are judged on the journeys' live captures and on offline captures (the interactions group) | SCREENS.log; gate U above |
@@ -104,6 +109,11 @@ Every "exit" value below is read from `night-1120/exit-results.json` and, for th
 X1's first-run value is not a pass of the design's bar: the first run's import step is D32's advanced import panel until
 F6 (Q19), 5 gestures from the file choice for a paper with sections (choose, Abrir, Continuar, Continuar, Importar).
 J1 holds 5 so it cannot regress; the bar of 2 is read at Add, where J2 measures it.
+
+X3(b)'s window mode: the exit run's X3B ran with the background window (BGWIN) and read p95 51 ms. For comparison only,
+the rehearsal's X3B (`20261120T193511Z-x3b`, `34231eb0`) ran with the window of before, which the log calls "front-ish",
+and read p95 50.2 ms (`night-1120/rehearsal-1502/X3B.log`; RUN.md 2026-11-20 21:40). The two modes agree, so no
+separate front-window run was made.
 
 ## Non-regression (spec 5.4, at exit)
 
@@ -135,7 +145,7 @@ checkout as on 11-16 (EXIT.md, assumption 3).
 | --- | --- | --- |
 | J1 T0 → T1 | 1:28 and 1:34 of served calls (xa1, xa2): not a time reading; E6's ten minutes stay on `firstrun:e2e` (6:09 above) | J1 annotations |
 | X1's count from Cmd-N | 1 (`Meta+N`) in xa1 and xa2 | J2 annotations |
-| Omni full mode p95 and degraded share | not measured: `bench:omni` runs quick mode only (`mode` in its JSON); no F5 run reads full mode | `night-1120/omni/*.json` |
+| Omni full mode p95 and degraded share | not measured: `bench:omni` runs quick mode only (`mode` in its JSON); no F5 run reads full mode | the exit's `night-1120/omni/omni-omni-*-2026-11-20T23-26-*.json` and `…T23-27-*.json` (the `T18-*` files are the rehearsal's) |
 | X3(b) queue wait and never-sent share | queue wait p50 1.4 / p95 3.7 ms (733 sent keys); service p95 43 ms; never-sent share 0.165 | `cmdk-latency/report.json` of `20261121T001713Z-x3b` |
 | `relations.branch` p95 (≤150 ms expected) | ENV-C root 71.8 ms, ENV-G root 4.4 ms, both PASS, EXPLAIN PASS on both | BRANCH.log, `night-1120/branch-<p>.json` |
 | Canvas frame time p95 (≤33 ms expected) | 12.9 ms (mean 11.8) over 120 frames, 400 notes and 2,000 relations | WEBGL.log |
@@ -151,6 +161,9 @@ checkout as on 11-16 (EXIT.md, assumption 3).
 
 ### R1: live X7-REF at Codex c = 2 (D24), and the paid clause (Q17)
 
+R1, R2 and R3 here are D24's and the Codex budget's runs; the repair cards of SOAK24B with the same names are in
+the next section.
+
 Run `R1-1117T2347`, Tue 2026-11-17 23:47:22 → Wed 00:03:52, P at `dbce7567`, on a clone of `env-g-m2b` with helper
 `44d081e0` (the pairing of X7's replays; `env-g-m2c`, re-validated on the helper of record, does not exist while R6
 waits for the helper's rebuild). Verdict `.cache/f5/x7ref/LIVE-R1-1117T2347-verdict.json`: 20 checks, none failed.
@@ -163,17 +176,18 @@ waits for the helper's rebuild). Verdict `.cache/f5/x7ref/LIVE-R1-1117T2347-verd
 | Live tokens | 203,416 of the 300,000 cap |
 | Rate-limit lines, failed AI calls, failed jobs | 0, 0, 0 (a 429 absorbed by a retry is not logged) |
 | Per task, p50 | 45 knowledge-graph calls 21.2 s, 7 atomic-note 19.6 s, 12 summaries 10.2 s, 8 structured-output 6.6 s, 9 Codex rerankings 3.1 s; queue waits under 10 ms |
-| Statistic M (F4 C1's method) | **64** (237 identity rows, 173 entities): +6 against the per-batch baseline's 58, +0 against X7G2's accepted 64 ("within" ±5 %); canonical partition F1 95.9 % (`.cache/f4/out/LIVER1/vs-x7g2.md`, computed 2026-11-20). The same report warns that the extraction is not identical (245 rows against 237), so M is compared across different extractions |
+| Statistic M (F4 C1's method) | **64** (237 identity rows, 173 entities), computed 2026-11-20. **Against the per-batch baseline's 58: +6 = +10.3 %, a miss** of the ±5 % band (±2.90 merges): `mVerdict` "miss", `mWithinFivePercent` false, partition F1 89.2 % (precision 82.6 %, recall 97.0 %), `secondRunDue` true (`.cache/f4/out/LIVER1/c1.json`, `identity-compare.md`). **Against X7G2's 64: +0, "within"**, partition F1 95.9 % (`vs-x7g2.md`): "within" holds only against X7G2. X7G2 read the same +6 over the per-batch baseline in F4, under the owner's acceptance of M = 64 against 58 (`docs/f4-decisions.md`, "Owner decisions of 10-24 (afternoon)": "C1 is accepted: … M = 64 against 58, the extra merges being correct cross-batch duplicates"; `docs/kpi-f4.md`, C1 and T87). Both reports warn that the extraction is not identical (245 rows against 237), so M is compared across different extractions; F5 sets no bar on M (a reported value) |
 
 Live time is no forecast from the replay: R1's wall is 2.15 times the c = 2 replay of 11-16 (455.9 s) and 1.66 times
-the serial one (591.0 s); the live calls are slower than the recorded ones. **The paid clause stays open (Q17):** R3,
-the API-key import at c = 4 (about 204k tokens at that route's price), was not run; no money was spent on a paid
-route. No forecast of the paid route's time was written: the one candidate, the replay's speed-up, does not forecast
-live time. R2 (the lane probe) was not due: R1 logged no rate-limit line.
+the serial one (591.0 s); the live calls are slower than the recorded ones. **The paid clause stays open (Q17):** R3
+of D24 (the paid API-key import at c = 4, about 204k tokens at that route's price; not the repair card R3) was not
+run; no money was spent on a paid route. No forecast of the paid route's time was written: the one candidate, the
+replay's speed-up, does not forecast live time. R2 of the Codex budget (the lane probe; not the repair card R2) was
+not due: R1 logged no rate-limit line.
 
 ### Atlas (T153, D21)
 
-**No-go on the frozen criterion** (registered in `d6058f49` before any run; result `b9ff8f78`): level-1 contiguity
+**No-go on the frozen criterion** (registered in `bdf58900` before any run; result `b9ff8f78`): level-1 contiguity
 passes on both datasets (golden-small 0.761, ENV-C 0.958; bar ≥0.70), seed-to-seed Procrustes disparity fails on both
 (0.476 and 0.910; bar ≤0.20). Golden-small is weak (7 level-1 branches, 160 notes). No re-registration was made.
 Report: `docs/spikes/atlas-f5.md`. F6's Atlas box stays unbuilt unless a re-registration is reported as one.
@@ -188,7 +202,7 @@ in `docs/f5-decisions.md` ("Repairs of SOAK24B").
 | R0 | merged (`ea0bcc4e` … `b7dcfc38`), exports run 11-16 | `.cache/f5/repairs/replay-inputs/` |
 | R1 | merged; R1c replay 63 of 63 usable, repair calls 21 of 63 against a bar of 3 (a missed cost target, recorded) | decisions, R1 line |
 | R2 | merged (an undecided judge pair no longer fails its job) | decisions, R2 line |
-| R3 | **not merged**: its gate failed on McNemar (re-asks 18.5 % against 19.0 %, p 0.125); R3b goes to F6 W1 | decisions, R3 line; `w1-followups.md`, R3b |
+| R3 (repair: the judge's grammar) | **not merged**: its gate failed on McNemar (re-asks 18.5 % against 19.0 %, p 0.125); R3b goes to F6 W1 | decisions, R3 line; `w1-followups.md`, R3b |
 | R4 | merged (naming records its rejection kinds) | decisions, R4 line |
 | R5 | merged; stage 2 passed every bar but two on the held parent (17 of 64 first answers repeat it, bar 10 %; 1 final, bar 0) | decisions, R5 lines |
 | R6 | **waits for the helper's rebuild**: outcome 1 proven with the old helper; the comparison with the new helper is owed | decisions, "Night of 2026-11-17" |
@@ -236,11 +250,11 @@ included.
 | Gate U2's polish lists: destinations (sixth reading), workspace (seventh, with the eighth's one polish regression: the "·" before "seção …" on the source's note rows), interactions (eighth, 14 findings from each critic) | F6's design tracks | `w1-followups.md`, "Gate U2, sixth / seventh / eighth reading" |
 | T124, T144, T146 and T150 were read partly on offline captures (no live capture path) | a live capture path for these surfaces: no card named | the interactions decision of 2026-11-20 |
 | R3b (the judge's same-root refusals) | F6 W1 (owner, 2026-11-17: "Pode deixá-lo entrar na F6") | `w1-followups.md`, R3b |
-| R6 (the lost `<`): the comparison with the rebuilt helper; R1 again on a re-validated base, decided when R6M lands; ranker parity after the rebuild | waits for the helper's rebuild (Metal Toolchain); F6's provisioning | decisions, "Night of 2026-11-17"; `w1-followups.md` |
+| R6 (the lost `<`): the comparison with the rebuilt helper; the live X7-REF run R1 again on a re-validated base, decided when R6M lands; ranker parity after the rebuild | waits for the helper's rebuild (Metal Toolchain); F6's provisioning | decisions, "Night of 2026-11-17"; `w1-followups.md` |
 | "New this week": in a week when the whole library arrives or the tree is rebuilt, the root's `topics.tree` 42-50 ms, `topics.page` 96-100 ms, `topics.shape` 46-50 ms per call; accepted (F2 T16's per-endpoint bars hold, TOPICREAD above) | per-topic daily counts kept by the writer (a migration): an F6 option for the owner | D20 (amended 2026-11-20, cost) |
 | The live-screens Topic screen misses its overview on the borrowed 11-12 base (rc 1 on that one check from the sixth capture on); J3 on the gate's base draws it | not built in F5 | RUN.md 2026-11-20 13:05; `w1-followups.md` |
 | The local writer's naming request (R5) has no replay on a real local model: `topics:e2e` moved to the Hybrid route on 2026-11-20 because the recording's local writer (Qwen3.5-9B) was deleted on the owner's word | a replay needs an installed local writer: a model change needs the owner (decision 26) | decisions, "2026-11-20: the exit batch" |
-| R5's held parent: first answers still repeat it (26.6 %, bar 10 %); R1's second Areas calls (21 of 63) | follow-ups: the re-ask's wording for a held parent; a floor that covers small inputs | decisions, R1 and R5 lines |
+| R5's held parent: first answers still repeat it (26.6 %, bar 10 %); the repair card R1's second Areas calls (21 of 63) | follow-ups: the re-ask's wording for a held parent; a floor that covers small inputs | decisions, R1 and R5 lines |
 | R7: the notes prompt still carries chunk UUIDs (deviates from `rules/ai.md`) | aliases `c1..cN` with re-recorded cassettes, after F6's exit runs | decisions, R7 line |
 | Routed at U2's first reading: the context panel's default visibility, the Inbox's "Resolvidas hoje" and "Ver resolvidas", a notes-only count in the tree's read, Settings' 20 polish items, the graph labels | cards of their own (graph labels: F6's design track); the log records no merge of the first four | decisions, "Night of 2026-11-17" |
 | The Help menu is an empty submenu; `sourceDetailSchema.graph` has no renderer reader; "add a child source" has no host; the v1 half of `shared/settings-registry.ts` has no caller; `monitoring.detail` | not built in F5; F6 (import rebuild; T206, T207; T203) | decisions, "Morning of 2026-11-18"; RUN.md 2026-11-20 13:05 |
@@ -253,7 +267,7 @@ included.
 | Tree quality and Inbox volume seen on the captures (142 "decisões" after two sources; the second source under the first paper's topic); entities without a place | the owner's review after F6; a reading by day | `w1-followups.md` |
 | X10: non-advanced entries below the fold at 1440×900 on the rail-then-section path | F7 triage | decisions, X10 row |
 | The X7 serial arm's worktree (`5aa8effb`) has no window knob and opens its window the old way | none needed while it stays a reported arm | RUN.md 2026-11-20 19:30 |
-| The paid-route import time (R3) | only if the owner approves | Q17 |
+| The paid-route import time (R3 of D24, Q17; not the repair card R3) | only if the owner approves | Q17 |
 | Q38 (the Inbox count with thousands of routed suggestions) and the gate D defaults Q22-Q37 | the owner, in F7 at the latest | decisions, owner questions |
 
 ## Spend
