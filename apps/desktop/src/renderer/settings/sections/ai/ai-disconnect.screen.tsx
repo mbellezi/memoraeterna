@@ -125,7 +125,8 @@ function Screen() {
   const notice = snap.notices.disconnect ? t(snap.notices.disconnect) : undefined;
   return (
     <SettingsContext.Provider value={context}>
-      <div ref={root} className="min-h-full bg-surface text-foreground">
+      {/* The window bounds the settings content and it scrolls inside (SettingsSurface): the same chain here. */}
+      <div ref={root} className="h-full min-h-0 overflow-auto bg-surface text-foreground">
         <div className="max-w-[45rem] px-10 pb-10 pt-2">
           <GroupHeading id="settings-ai-disconnect-group" first>
             {groupLabelOf(t, "ai", providerEntries[0]?.group ?? "providers")}
