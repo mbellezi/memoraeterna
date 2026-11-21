@@ -24,7 +24,13 @@ import type {
 } from "@app/ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { RecordRetry, firstRunLaneRuntime, recordRetryDelaysMs } from "./record-retry.js";
+import {
+  RecordRetry,
+  firstRunLaneRuntime,
+  goldenRecordLanes,
+  goldenRecordLanesName,
+  recordRetryDelaysMs
+} from "./record-retry.js";
 
 const descriptor = (runtime: AiModelDescriptor["runtime"]): AiModelDescriptor => ({
   providerId: runtime === "remote" ? "openai-codex" : "local-mlx",
@@ -346,5 +352,55 @@ describe("the record's retry of a transient remote failure (FRMISS)", () => {
       expect(run.breaker).toMatchObject({ opened: 1 });
       expect(run.breaker?.refused).toBeGreaterThanOrEqual(2);
     });
+  });
+});
+
+describe("which lanes a golden record runs under (index.ts's one decision)", () => {
+  const golden = "scripts/golden/manifest.json";
+
+  it("gives the first-run lanes only to an unpackaged golden RECORD", () => {
+    expect(goldenRecordLanes({ packaged: false, goldenRun: golden, cassetteMode: "record" })).toBe(
+      firstRunLaneRuntime
+    );
+    expect(goldenRecordLanesName).toBe("product+record-breaker");
+  });
+
+  it.each<[string, Parameters<typeof goldenRecordLanes>[0]]>([
+    ["a replay", { packaged: false, goldenRun: golden, cassetteMode: "replay" }],
+    [
+      "a DEV run that is not golden",
+      { packaged: false, goldenRun: undefined, cassetteMode: "record" }
+    ],
+    [
+      "a DEV run with an empty golden knob",
+      { packaged: false, goldenRun: "", cassetteMode: "record" }
+    ],
+    [
+      "a golden record in a packaged app",
+      { packaged: true, goldenRun: golden, cassetteMode: "record" }
+    ],
+    ["no cassette", { packaged: false, goldenRun: golden, cassetteMode: null }],
+    ["an unset cassette", { packaged: false, goldenRun: golden, cassetteMode: undefined }]
+  ])("leaves the product's lanes untouched for %s", (_name, context) => {
+    const decided = goldenRecordLanes(context);
+    expect(decided).toBeUndefined();
+    // index.ts spreads `{}` then: AiService gets no `lanes` and resolves today's configuration, deep-equal.
+    const input = decided ? { lanes: decided } : {};
+    expect(input).toEqual({});
+    expect(resolveAiLaneRuntimeConfig(undefined, { environment: {} })).toEqual(
+      resolveAiLaneRuntimeConfig(undefined, { environment: {}, packaged: true })
+    );
+  });
+
+  it("changes the breaker's threshold and nothing else of the resolved lanes", () => {
+    const environment = { MEMORA_AI_LANES: "product" };
+    const today = resolveAiLaneRuntimeConfig(undefined, { environment });
+    const record = resolveAiLaneRuntimeConfig(
+      goldenRecordLanes({ packaged: false, goldenRun: "m", cassetteMode: "record" }),
+      { environment }
+    );
+    expect(record.breaker).toEqual({ ...today.breaker, failureThreshold: 1_000 });
+    expect({ ...record, breaker: today.breaker }).toEqual(today);
+    expect(record.mode).toBe("product");
   });
 });
