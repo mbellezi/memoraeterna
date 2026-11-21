@@ -150,6 +150,7 @@ import { createNoteMatchRequests } from "./services/relations/relation-match.js"
 import { RelationMatchBacklog } from "./services/relations/relation-match-backlog.js";
 import { createRouteSpaceResolver } from "./services/topic-tree/topic-space.js";
 import { immediateDebounce } from "./services/topic-tree/topic-triggers.js";
+import { goldenRecordLanes, goldenRecordLanesName } from "./services/topics-e2e/record-retry.js";
 import {
   explainBackfillExecutor,
   relationExplainBackfillJobType,
@@ -531,6 +532,13 @@ void app.whenReady().then(() => {
     ...(soakPreparation ? { priceTable: soakPreparation.priceTable(defaultPriceTable) } : {}),
     logger: console
   });
+  const goldenRecordLaneInput = goldenRecordLanes({
+    packaged: app.isPackaged,
+    goldenRun: process.env.MEMORA_GOLDEN_RUN,
+    cassetteMode: aiCassette?.mode ?? null
+  });
+  if (goldenRecordLaneInput)
+    console.info(`golden_record_lanes ${goldenRecordLanesName} (breaker failureThreshold 1000)`);
   aiService = new AiService({
     monitoring: monitoringService,
     remoteBudget,
@@ -561,6 +569,10 @@ void app.whenReady().then(() => {
     // Decision 30: a DEV cassette replay needs no Decisions key; `MEMORA_RELATIONS_DECISIONS=on`
     // (DEV only) turns the opt-in decider on for a proof run.
     ...(aiCassette ? { cassetteMode: aiCassette.mode } : {}),
+    // A golden RECORD pairs the record's retry with the first-run lanes (breaker at its top, F6 T182): without it one
+    // retried stall opens the product's breaker and the entries waiting on the lane fail. Nothing else changes; a replay,
+    // a DEV run that is not golden and a packaged app keep the product's lanes (`goldenRecordLanes`).
+    ...(goldenRecordLaneInput ? { lanes: goldenRecordLaneInput } : {}),
     ...decisionsDevOptions(process.env, app.isPackaged),
     ...(backgroundPolicy ? { backgroundAdmission: backgroundPolicy.admission } : {}),
     // A job's call the budget refused sets the task aside even when its executor went on (D7).

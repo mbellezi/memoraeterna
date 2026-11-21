@@ -341,6 +341,18 @@ describe("a windowed arm with a failed coverage repair is not replayable (T183's
   });
 });
 
+describe("the record ran under the golden record's lanes (review S8)", () => {
+  it("refuses a summary that names no record lanes: the build lacks the breaker patch", () => {
+    const facts = armFactsFixture("A1");
+    expect(facts.summary.lanes).toBe("product+record-breaker");
+    expect(() => classifyArm(facts)).not.toThrow();
+    delete facts.summary.lanes;
+    expect(() => classifyArm(facts)).toThrow(/lanes none stated, not product\+record-breaker/);
+    facts.summary.lanes = "product";
+    expect(() => classifyArm(facts)).toThrow(/lanes product, not product\+record-breaker/);
+  });
+});
+
 describe("A1 must be replayable", () => {
   it("is void with a failed AI call that no incident names, and a stripped arm with one is not", () => {
     const row = [

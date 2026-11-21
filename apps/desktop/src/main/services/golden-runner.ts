@@ -57,7 +57,11 @@ import {
   type StrictProbePlan
 } from "./strict-probe.js";
 import { relationsConfigForRun } from "./dev/relations-dev-options.js";
-import { RecordRetry, type RecordRetryOptions } from "./topics-e2e/record-retry.js";
+import {
+  RecordRetry,
+  goldenRecordLanesName,
+  type RecordRetryOptions
+} from "./topics-e2e/record-retry.js";
 import type { LibraryResetService } from "./library-reset-service.js";
 
 /**
@@ -1341,7 +1345,11 @@ async function runGolden(
   // A golden run pins its extraction and replays a recording: the catalog-header refresh is off in
   // it (T53h), and the summary says so and counts the refresh jobs the app run queued (none).
   // A recording's retries of transient remote failures: an exhausted call is a provider incident (4.3 validity).
-  if (options.recordRetry) summary.recordRetries = options.recordRetry.stats();
+  if (options.recordRetry) {
+    summary.recordRetries = options.recordRetry.stats();
+    // The lanes the record ran under (index.ts `goldenRecordLanes`): the product's, with the breaker at its top.
+    summary.lanes = goldenRecordLanesName;
+  }
   summary.catalogHeaders = await readCatalogHeaderFacts(options.pool, {
     ...(options.env ? { env: options.env } : {})
   }).catch((): CatalogHeaderFacts => ({ ...catalogHeaderPolicy(options.env), jobs: 0 }));

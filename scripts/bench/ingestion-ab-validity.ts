@@ -20,6 +20,8 @@
  * not run under, or a summary without the digests the guards read.
  */
 import { defaultDecisionsLimits } from "@app/ai";
+
+import { goldenRecordLanesName } from "../../apps/desktop/src/main/services/topics-e2e/record-retry.ts";
 import { waitingForDeciderSkipReason } from "@app/domain";
 import { z } from "zod";
 
@@ -63,6 +65,8 @@ export const goldenSummaryFactsSchema = z
     /** The golden manifest's name (`golden-small`) and the extraction pin the run used (`off`, `extraction`). */
     manifest: z.object({ name: z.string() }).passthrough().optional(),
     pin: z.string().optional(),
+    /** The lanes the record ran under (`product+record-breaker`: the golden record's first-run breaker, index.ts). */
+    lanes: z.string().optional(),
     startedAt: z.string(),
     finishedAt: z.string().optional(),
     cassette: z
@@ -390,6 +394,10 @@ export function requireArmRecord(facts: ArmFacts): void {
   if (summary.cassette.mode !== "record")
     throw new ArmInputError(
       `${facts.arm}: the run was a ${summary.cassette.mode}, not a record (MEMORA_AI_CASSETTE=record)`
+    );
+  if (summary.lanes !== goldenRecordLanesName)
+    throw new ArmInputError(
+      `${facts.arm}: the record ran under lanes ${summary.lanes ?? "none stated"}, not ${goldenRecordLanesName}: the build lacks the golden record's lanes, so one retried stall could open the product's breaker and void the arm`
     );
   const allowed = facts.capDoubled ? spec.maxLiveTokens * 2 : spec.maxLiveTokens;
   if (facts.capDoubled && facts.attempt !== 2)

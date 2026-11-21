@@ -59,6 +59,8 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
         no-lever R30 and X7N), and the floor pre-estimate between two replayed recordings (or "none"). The reference
         summary must be of golden-small recorded with MEMORA_GOLDEN_PIN=extraction; its path and start are named in
         the report, in run.json and in the E2 text.
+        The summary calls are forecast within the product's own summary budget (summary-batching.ts fallback) unless
+        --summary-budget-characters overrides it.
 
   --init-run --run <id> --commit <40 hex> --helper-sha256 <64 hex>
        (--o1-report <o1.json> | --floor-threshold 0.85)

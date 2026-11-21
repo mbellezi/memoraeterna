@@ -252,6 +252,7 @@ describe("planning an arm writes and starts nothing", () => {
       MEMORA_GOLDEN_MAX_TOKENS: "1200000",
       MEMORA_GRAPH_WINDOW: "off"
     });
+    expect(plan.record.lanes).toBe("product+record-breaker");
     expect(plan.command).toContain("npm run dev -w @app/desktop");
     expect(plan.strip).toBeNull();
     expect(plan.checks.join("\n")).toMatch(/helper 20153469 is the run's/);

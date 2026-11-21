@@ -35,6 +35,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { defaultDecisionsLimits } from "@app/ai";
 import { z } from "zod";
 
+import { goldenRecordLanesName } from "../../apps/desktop/src/main/services/topics-e2e/record-retry.ts";
 import { otherLocalModelJobs } from "../spikes/topic-tree/local-model-slot.ts";
 import {
   createNonRegressionCassette,
@@ -106,6 +107,8 @@ export const armRecordSchema = z.object({
   attestations: z.object({ rankerValidated: z.boolean(), credentialSynced: z.boolean() }),
   /** Every name in the child's environment (values only for `env`, the arm's own lines): nothing else reached it. */
   childEnvironment: z.array(z.string()).optional(),
+  /** The lanes the record runs under (index.ts `goldenRecordLanes`): the product's with the breaker at its top. */
+  lanes: z.string().optional(),
   /** The wall-clock stop in force, and how the app ended: exit, done, wall-clock, signal:<name>, arm-finish. */
   maxWallMinutes: z.number().positive().optional(),
   stoppedBy: z.string().nullable().optional(),
@@ -673,6 +676,7 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     helperSha256: request.helperSha256,
     attestations: { rankerValidated: true, credentialSynced: true },
     childEnvironment: Object.keys(childEnv).sort(),
+    lanes: goldenRecordLanesName,
     maxWallMinutes,
     stoppedBy: null,
     cumulativeBefore: before,
@@ -941,7 +945,7 @@ export async function findGoldenSummary(root: string, since: Date): Promise<stri
     const path = join(runs, name, "summary.json");
     if (!existsSync(path)) continue;
     // The golden runner writes its summary without a rename: a file that does not parse yet is not there yet.
-    let startedAt = Number.NaN;
+    let startedAt: number;
     try {
       startedAt = Date.parse(
         (JSON.parse(await readFile(path, "utf8")) as { startedAt?: string }).startedAt ?? ""

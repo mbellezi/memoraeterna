@@ -247,6 +247,7 @@ export function summaryFixture(
     status: shape.status ?? "completed",
     manifest: { name: "golden-small" },
     pin: shape.pin ?? "off",
+    lanes: "product+record-breaker",
     startedAt: new Date(startAt + (shape.startOffsetMs ?? 0)).toISOString(),
     cassette: {
       mode: "record",
