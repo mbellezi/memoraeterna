@@ -15,6 +15,29 @@
  * the others sit on a 1 rem stand. `--check` exits 1 unless every surface reported `[data-surface=<id>][data-state=<mode>]` within
  * five seconds in every combination (an object panel also shows its path ribbon in success).
  *
+ * The capture harness (F6 T201) is the same tool with more flags, all additive: a run that uses none
+ * of them is the run above, byte for byte in its output names. A run that uses any of them is a
+ * harness run: it implies `--check`, writes into the MAIN checkout's `.cache/f6/screens/<out>/`
+ * (`<out>` is `--out`, default the run id; found from the git common directory, so a worktree's
+ * captures land where the orchestrator looks), names each file by every dimension it rendered
+ * (`<mode>-<theme>-<width>.<locale>[.<variant>][.<state>][.<motion>][.<vision>].png`) and writes a
+ * `.json` sidecar of the same stem with what the page reported it rendered.
+ *   --variant <name|family-*>[,…]  render a named fixture variant (`neighbours-5|11|24|40`, `panel-8|20`,
+ *                                  `topics-30|300|1975`, `ramo-19|40topics|300rows`, `diff-6|12`,
+ *                                  `density-10|100|1000`); an unknown name is refused, and a surface
+ *                                  that never read the variant fails (it defaults to --mode success)
+ *   --vision greyscale|deutan|protan|all   an extra PNG per capture through the filter (Machado 2009, severity 1)
+ *   --reduced-motion               emulate prefers-reduced-motion: reduce; any transition or animation left fails
+ *   --interact <name>=<step>[;…]   an extra success-state PNG after steps: hover:<sel>, click:<sel>, focus:<sel>,
+ *                                  key:<Key>[+…], wait:<ms>; repeatable
+ *   --determinism                  render every capture twice from scratch, compare the DOM and the pixels,
+ *                                  and fail naming the first place they differ
+ *   --contact-sheet                one contact sheet PNG per surface (beside the record's frame where it has one)
+ *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
+ *   --list-variants                print the variant names and exit
+ * Every harness capture also logs its timing (`<surface>/timing.jsonl`: time to the state and to the
+ * first paint after it, and the `data-label-drift-px` a surface sets, which fails above 2 px).
+ *
  * One capture runs at a time on the machine: the lock file lives in the repository's shared git
  * directory, so the worktrees of parallel cards take the same one. Run it at background QoS
  * (`taskpolicy -b`) while an F4 run holds the slots. It starts no Memora process and loads no model.
@@ -49,7 +72,21 @@ import {
   type LanguageCode
 } from "../../packages/i18n/src/index";
 import { buildBundle, rendererRoot, repositoryRoot } from "./build-bundle";
+import { filterMatrices, parseVisionFilters } from "./filters";
+import { expandVariants, variantNames } from "./fixtures/variants";
+import {
+  type CaptureJob,
+  isHarnessRun,
+  noHarness,
+  plannedFiles,
+  type HarnessOptions
+} from "./harness-plan";
 import type { MountResult, ScreenTheme } from "./harness";
+import { parseInteraction } from "./names";
+import { selfTestSurface } from "./selftest/index";
+import { writeHarnessOutputs } from "./harness-output";
+import { mainCheckoutRoot, outputPlace, validateOutName } from "./outputs";
+import type { CaptureLine, DeterminismLine } from "./verify";
 
 export const allThemes: readonly ScreenTheme[] = ["light", "dark"];
 export const allWidths: readonly number[] = [960, 1440];
@@ -57,7 +94,7 @@ const viewportHeight = 900;
 /** The capture prints a line per finished job; this long without one (a job gives up at 20 s) kills it. */
 export const idleLimitMs = 90 * 1000;
 
-export interface ScreensArgs {
+export interface ScreensArgs extends HarnessOptions {
   screens: string[];
   check: boolean;
   shots: boolean;
@@ -67,6 +104,8 @@ export interface ScreensArgs {
   locale: LanguageCode;
   /** A CSS selector to focus before each shot, or null. */
   focus: string | null;
+  /** `--list-variants`: print the names and exit. */
+  listVariants: boolean;
 }
 
 export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
@@ -78,8 +117,12 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
     themes: [],
     widths: [],
     locale: defaultLanguageCode,
-    focus: null
+    focus: null,
+    listVariants: false,
+    ...noHarness()
   };
+  const requestedVariants: string[] = [];
+  const requestedVision: string[] = [];
   const values = (flag: string, index: number): string => {
     const value = argv[index + 1];
     if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
@@ -105,6 +148,19 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
       args.widths.push(width);
     } else if (flag === "--focus") {
       args.focus = values(flag, index++);
+    } else if (flag === "--variant") {
+      requestedVariants.push(...values(flag, index++).split(",").filter(Boolean));
+    } else if (flag === "--vision") {
+      requestedVision.push(values(flag, index++));
+    } else if (flag === "--reduced-motion") args.reducedMotion = true;
+    else if (flag === "--interact") {
+      args.interactions.push(parseInteraction(values(flag, index++)));
+    } else if (flag === "--contact-sheet") args.contactSheet = true;
+    else if (flag === "--determinism") args.determinism = true;
+    else if (flag === "--plant-nondeterminism") args.plant = true;
+    else if (flag === "--list-variants") args.listVariants = true;
+    else if (flag === "--out") {
+      args.out = validateOutName(values(flag, index++));
     } else if (flag === "--locale") {
       const locale = values(flag, index++);
       if (!isSupportedLanguageCode(locale))
@@ -112,6 +168,11 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
       args.locale = locale;
     } else throw new Error(`Unknown argument ${flag}`);
   }
+  args.variants = expandVariants(requestedVariants);
+  args.vision = parseVisionFilters(requestedVision);
+  const names = args.interactions.map((interaction) => interaction.name);
+  if (new Set(names).size !== names.length)
+    throw new Error("Two --interact states have the same name");
   return args;
 }
 
@@ -134,26 +195,35 @@ export function selectSurfaces(
   });
 }
 
-export interface CaptureJob {
-  surface: string;
-  mode: ScreenMode;
-  theme: ScreenTheme;
-  width: number;
-}
+export type { CaptureJob };
 
-/** Width is the outer loop, so the window is resized as seldom as possible. */
+/**
+ * Width is the outer loop, so the window is resized as seldom as possible. A run with `--variant`
+ * renders the success state of each variant unless `--mode` says otherwise (the other states draw no
+ * dataset, so a variant has nothing to show in them).
+ */
 export function captureJobs(
   selected: readonly SurfaceEntry[],
-  args: Pick<ScreensArgs, "modes" | "themes" | "widths">
+  args: Pick<ScreensArgs, "modes" | "themes" | "widths"> & { variants?: readonly string[] }
 ): CaptureJob[] {
-  const modes = args.modes.length > 0 ? args.modes : screenModes;
+  const variants = args.variants ?? [];
+  const modes =
+    args.modes.length > 0 ? args.modes : variants.length > 0 ? (["success"] as const) : screenModes;
   const themes = args.themes.length > 0 ? args.themes : allThemes;
   const widths = args.widths.length > 0 ? args.widths : allWidths;
   const jobs: CaptureJob[] = [];
   for (const width of widths)
     for (const entry of selected)
-      for (const mode of modes)
-        for (const theme of themes) jobs.push({ surface: entry.id, mode, theme, width });
+      for (const variant of variants.length > 0 ? variants : [null])
+        for (const mode of modes)
+          for (const theme of themes)
+            jobs.push({
+              surface: entry.id,
+              mode,
+              theme,
+              width,
+              ...(variant === null ? {} : { variant })
+            });
   return jobs;
 }
 
@@ -203,27 +273,53 @@ export function summarize(
   };
 }
 
-/** The results file: one JSON line per finished capture or blocked request (a cut last line is ignored). */
-export function readCaptureLines(text: string): {
+export interface CapturedLines {
   results: (MountResult & { width: number })[];
   blocked: string[];
-} {
-  const results: (MountResult & { width: number })[] = [];
-  const blocked: string[] = [];
+  /** The same results by the job's index in the plan (harness runs). */
+  indexed: Map<number, MountResult & { width: number }>;
+  /** One per PNG a harness run wrote. */
+  captures: CaptureLine[];
+  /** One per job a determinism run rendered twice. */
+  determinism: DeterminismLine[];
+  /** Contact sheets the capture process could not render. */
+  sheetErrors: string[];
+}
+
+/** The results file: one JSON line per finished capture or blocked request (a cut last line is ignored). */
+export function readCaptureLines(text: string): CapturedLines {
+  const captured: CapturedLines = {
+    results: [],
+    blocked: [],
+    indexed: new Map(),
+    captures: [],
+    determinism: [],
+    sheetErrors: []
+  };
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
     try {
       const parsed = JSON.parse(line) as {
         result?: MountResult & { width: number };
+        index?: number;
         blocked?: string;
+        capture?: CaptureLine;
+        determinism?: DeterminismLine;
+        sheet?: { png: string; error?: string };
       };
-      if (parsed.result) results.push(parsed.result);
-      else if (typeof parsed.blocked === "string") blocked.push(parsed.blocked);
+      if (parsed.result) {
+        captured.results.push(parsed.result);
+        if (typeof parsed.index === "number") captured.indexed.set(parsed.index, parsed.result);
+      } else if (typeof parsed.blocked === "string") captured.blocked.push(parsed.blocked);
+      else if (parsed.capture) captured.captures.push(parsed.capture);
+      else if (parsed.determinism) captured.determinism.push(parsed.determinism);
+      else if (parsed.sheet?.error)
+        captured.sheetErrors.push(`${parsed.sheet.png}: ${parsed.sheet.error}`);
     } catch {
       // The last line of a capture that was killed can be cut.
     }
   }
-  return { results, blocked };
+  return captured;
 }
 
 /** Calls `onIdle` once when `touch` has not been called for `limitMs`. */
@@ -339,17 +435,30 @@ async function runCapture(planFile: string, total: number): Promise<number> {
 
 export async function main(argv: readonly string[]): Promise<number> {
   const args = parseScreensArgs(argv);
-  const selected = selectSurfaces(args.screens, (path) => existsSync(join(rendererRoot, path)));
+  if (args.listVariants) {
+    console.log(variantNames.join("\n"));
+    return 0;
+  }
+  // The harness's own surface is bundled only when it is asked for by id.
+  const entries = args.screens.includes(selfTestSurface.id)
+    ? [...surfaces, selfTestSurface]
+    : surfaces;
+  const selected = selectSurfaces(
+    args.screens,
+    (path) => existsSync(join(rendererRoot, path)),
+    entries
+  );
   if (selected.length === 0)
     throw new Error("No surface has an implementation and a screen module");
   const jobs = captureJobs(selected, args);
+  const harness = isHarnessRun(args);
 
-  const base = join(repositoryRoot, ".cache/f5/screens");
-  mkdirSync(base, { recursive: true });
+  const run = runId();
+  const place = outputPlace(repositoryRoot, harness, args.out, run);
+  mkdirSync(place.base, { recursive: true });
   const release = takeLock(sharedLockFile(repositoryRoot));
   const scratch = mkdtempSync(join(tmpdir(), "memora-screens-bundle-"));
-  const run = runId();
-  const outDirectory = join(base, run);
+  const outDirectory = place.directory;
   try {
     mkdirSync(outDirectory, { recursive: true });
     const bundle = await buildBundle(selected, scratch, rendererRoot, args.locale);
@@ -358,17 +467,32 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
     const resultsFile = join(scratch, "results.json");
     const planFile = join(scratch, "plan.json");
+    const planned = harness
+      ? jobs.map((job) => ({
+          ...job,
+          files: plannedFiles(job, args, args.locale, args.focus !== null)
+        }))
+      : jobs;
     writeFileSync(
       planFile,
       JSON.stringify({
         bundle: bundle.file,
         outDirectory,
         resultsFile,
-        jobs,
+        jobs: planned,
         locale: args.locale,
         focus: args.focus,
         shots: args.shots,
-        height: viewportHeight
+        height: viewportHeight,
+        ...(harness
+          ? {
+              harness: true,
+              reducedMotion: args.reducedMotion,
+              determinism: args.determinism,
+              plant: args.plant,
+              filters: filterMatrices
+            }
+          : {})
       })
     );
     const code = await runCapture(planFile, jobs.length);
@@ -377,6 +501,49 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
     if (captured.results.length === 0) throw new Error(`The capture process failed (${code})`);
     const summary = summarize(captured.results, jobs.length, code, args.locale);
+    let harnessSummary: string[] = [];
+    let timings: unknown[] = [];
+    if (harness) {
+      const written = writeHarnessOutputs({
+        outDirectory,
+        run,
+        locale: args.locale,
+        reducedMotion: args.reducedMotion,
+        focus: args.focus,
+        contactSheet: args.contactSheet,
+        shots: args.shots,
+        root: repositoryRoot,
+        mainRoot: mainCheckoutRoot(repositoryRoot),
+        jobs: planned,
+        results: captured.indexed,
+        captures: captured.captures,
+        determinism: captured.determinism
+      });
+      summary.failures.push(...written.failures);
+      if (written.sheets.length > 0) {
+        const sheetPlan = join(scratch, "sheets.json");
+        const sheetResults = join(scratch, "sheets-results.json");
+        writeFileSync(
+          sheetPlan,
+          JSON.stringify({
+            sheets: written.sheets,
+            resultsFile: sheetResults,
+            height: viewportHeight
+          })
+        );
+        const sheetCode = await runCapture(sheetPlan, 0);
+        const sheetLines = readCaptureLines(
+          existsSync(sheetResults) ? readFileSync(sheetResults, "utf8") : ""
+        );
+        summary.failures.push(...sheetLines.sheetErrors.map((error) => `contact sheet ${error}`));
+        if (sheetCode !== 0)
+          summary.failures.push(`the contact sheet process exited with ${sheetCode}`);
+      }
+      summary.failed = summary.failures.length;
+      summary.passed = summary.failures.length === 0 && captured.results.length > 0;
+      harnessSummary = written.summary;
+      timings = written.timings;
+    }
     writeFileSync(
       join(outDirectory, "check.json"),
       `${JSON.stringify(
@@ -386,7 +553,25 @@ export async function main(argv: readonly string[]): Promise<number> {
           surfaces: selected.map((entry) => entry.id),
           ...summary,
           blockedRequests: captured.blocked,
-          results: captured.results
+          results: captured.results,
+          ...(harness
+            ? {
+                harness: {
+                  variants: args.variants,
+                  vision: args.vision,
+                  reducedMotion: args.reducedMotion,
+                  interactions: args.interactions.map(({ name, source }) => ({
+                    name,
+                    steps: source
+                  })),
+                  determinism: args.determinism,
+                  contactSheet: args.contactSheet
+                },
+                captures: captured.captures,
+                determinismResults: captured.determinism,
+                timings
+              }
+            : {})
         },
         null,
         2
@@ -395,9 +580,11 @@ export async function main(argv: readonly string[]): Promise<number> {
     console.log(
       `screens: ${summary.failed} failure(s) in ${summary.total} capture(s); ${outDirectory}`
     );
+    for (const line of harnessSummary) console.log(line);
     for (const failure of summary.failures.slice(0, 30)) console.log(`  FAIL ${failure}`);
     if (summary.failures.length > 30) console.log(`  ... ${summary.failures.length - 30} more`);
-    return args.check && !summary.passed ? 1 : 0;
+    // A harness run is a check: a capture that is not what was asked for never passes in silence.
+    return (args.check || harness) && !summary.passed ? 1 : 0;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
     release();
