@@ -1,0 +1,63 @@
+/**
+ * The extension's numbers, in one place (RULES.md: numbers live in typed configuration).
+ * Nothing here is a secret.
+ */
+
+/** The longest each kind of request may take before it is abandoned (`AbortSignal.timeout`). */
+export const gatewayTimeoutMs = {
+  /** A handshake touches the pairing store only: a slow one means something is wrong. */
+  handshake: 10_000,
+  /**
+   * A capture is answered after the desktop stored it. A YouTube one reads the video's page and
+   * transcript first, so it gets the longest allowance.
+   */
+  capture: 120_000,
+  /** The token-less liveness check (`GET /health`) the popup shows as "connected". */
+  health: 1_500,
+  /** One token-less probe of a neighbouring port; they run in parallel. */
+  probe: 1_200
+} as const;
+
+/** After this long a running capture is shown as "taking longer than usual" (never a silent spinner). */
+export const slowNoticeMs = 8_000;
+
+/** A stored session closer than this to its expiry is renewed before it is used. */
+export const sessionRenewMarginMs = 60_000;
+
+/** How long a badge set by the shortcut or the context menu stays up. */
+export const badgeClearMs = 6_000;
+
+/**
+ * The largest request body the gateway reads: its `networkConfig.gateway.bodyMaxBytes`, 10 MiB
+ * (`apps/desktop/src/main/config/network.ts`). The extension cannot import the desktop's
+ * configuration, so the number is restated here; `integration-gateway.clients.test.ts` drives the
+ * real client against a gateway with a smaller limit, so a change on either side shows up there.
+ */
+export const gatewayBodyLimitBytes = 10 * 1024 * 1024;
+
+/** Kept free below the gateway's limit for headers and anything the measure cannot see. */
+export const bodyMarginBytes = 256 * 1024;
+
+/** What one request body may weigh, measured as the UTF-8 bytes of its JSON. */
+export const captureBodyBudgetBytes = gatewayBodyLimitBytes - bodyMarginBytes;
+
+/** What the injected extractor and the payload builders keep (characters, not bytes). */
+export const captureLimits = {
+  /** The contract's title bound (`captureBaseShape`). */
+  titleMaxChars: 1_000,
+  /**
+   * The text around a selection that is sent with it: the selection's own paragraph (its nearest
+   * block element), and never more than this; a longer block is cut to a window around the
+   * selection. A selection in a big container never carries the whole page.
+   */
+  surroundingMaxChars: 1_500,
+  /** A page whose HTML is longer than this is sent as text only. */
+  htmlMaxChars: 6_000_000,
+  /** The page's visible text is cut here. */
+  textMaxChars: 2_000_000,
+  /** Each metadata value (description, author, ...). */
+  metadataValueMaxChars: 2_000
+} as const;
+
+/** The name the extension gives the gateway in its handshake. */
+export const clientDisplayName = "Memora Chrome";
