@@ -122,6 +122,8 @@ describe.skipIf(!sidecarAvailable)("re-stamping a borrowed base's ranker on Post
   }
 
   const stored = async () => (await createLocalModelRepository(pool).findByCatalogId(catalogId))!;
+  /** A strict replay of the journeys cassette. */
+  const replay = { recording: false, localMissesLive: false, cassette: "journeys-f5" };
 
   beforeEach(async () => {
     await pool.query("delete from local_models");
@@ -132,13 +134,20 @@ describe.skipIf(!sidecarAvailable)("re-stamping a borrowed base's ranker on Post
     const before = await stored();
 
     const record = await restampRankerOn(pool, {
-      recording: false,
+      ...replay,
       catalogId,
       helper,
       now: () => new Date("2026-11-21T20:00:00Z")
     });
 
-    expect(record).toEqual({ catalogId, helper, was: older, at: "2026-11-21T20:00:00.000Z" });
+    expect(record).toEqual({
+      catalogId,
+      helper,
+      was: older,
+      at: "2026-11-21T20:00:00.000Z",
+      cassette: "journeys-f5",
+      mode: "replay"
+    });
     const after = await stored();
     expect(after.metadata).toEqual({
       ...before.metadata,
@@ -158,33 +167,38 @@ describe.skipIf(!sidecarAvailable)("re-stamping a borrowed base's ranker on Post
   it("writes nothing for a current validation", async () => {
     await ranker(helper, 0);
     const before = await stored();
-    await expect(
-      restampRankerOn(pool, { recording: false, catalogId, helper })
-    ).resolves.toBeNull();
+    await expect(restampRankerOn(pool, { ...replay, catalogId, helper })).resolves.toBeNull();
     expect((await stored()).updatedAt).toEqual(before.updatedAt);
   });
 
-  it("refuses an uncalibrated or not-ready ranker and a record run, writing nothing", async () => {
+  it("refuses an uncalibrated or not-ready ranker, a record run and a fill pass, writing nothing", async () => {
     await ranker(older, 1);
     let before = await stored();
-    await expect(restampRankerOn(pool, { recording: false, catalogId, helper })).rejects.toThrow(
+    await expect(restampRankerOn(pool, { ...replay, catalogId, helper })).rejects.toThrow(
       /uncalibrated/u
     );
     expect((await stored()).metadata).toEqual(before.metadata);
 
     await ranker(older, 0, "failed");
     before = await stored();
-    await expect(restampRankerOn(pool, { recording: false, catalogId, helper })).rejects.toThrow(
+    await expect(restampRankerOn(pool, { ...replay, catalogId, helper })).rejects.toThrow(
       /not ready/u
     );
-    await expect(restampRankerOn(pool, { recording: true, catalogId, helper })).rejects.toThrow(
-      /record run/u
-    );
+    await expect(
+      restampRankerOn(pool, { ...replay, recording: true, catalogId, helper })
+    ).rejects.toThrow(/record run/u);
+    expect((await stored()).metadata).toEqual(before.metadata);
+
+    await ranker(older, 0);
+    before = await stored();
+    await expect(
+      restampRankerOn(pool, { ...replay, localMissesLive: true, catalogId, helper })
+    ).rejects.toThrow(/fill pass/u);
     expect((await stored()).metadata).toEqual(before.metadata);
   });
 
   it("refuses a base without the ranker's row", async () => {
-    await expect(restampRankerOn(pool, { recording: false, catalogId, helper })).rejects.toThrow(
+    await expect(restampRankerOn(pool, { ...replay, catalogId, helper })).rejects.toThrow(
       /has no/u
     );
   });

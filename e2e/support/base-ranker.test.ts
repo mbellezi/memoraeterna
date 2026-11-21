@@ -60,6 +60,7 @@ function validation(runtimeBuild: string, shift?: number) {
 const verdict = (overrides: Partial<Parameters<typeof restampVerdict>[0]> = {}) =>
   restampVerdict({
     recording: false,
+    localMissesLive: false,
     catalogId: mlx,
     helper,
     row: { status: "ready", validation: validation(older, 0.0625) },
@@ -97,10 +98,30 @@ describe("whether a borrowed base's ranker validation is re-stamped", () => {
   });
 
   it("refuses a record run first, whatever else holds", () => {
-    expect(verdict({ recording: true, catalogId: gguf, helper: null, row: null })).toMatchObject({
+    expect(
+      verdict({ recording: true, localMissesLive: true, catalogId: gguf, helper: null, row: null })
+    ).toMatchObject({
       action: "refuse",
       reason: expect.stringContaining("a record run never borrows a base")
     });
+  });
+
+  it("refuses a fill pass next, naming what such a run needs instead", () => {
+    const refused = verdict({ localMissesLive: true, catalogId: gguf, helper: null, row: null });
+    expect(refused).toMatchObject({ action: "refuse" });
+    const reason = (refused as { reason: string }).reason;
+    expect(reason).toContain("MEMORA_JOURNEYS_LOCAL_MISSES=live");
+    expect(reason).toContain("a base built in the run");
+    expect(reason).toContain(
+      "a real model test after the ranker row's managed_path points into the clone"
+    );
+    // A fill pass is refused even when the validation already names the helper.
+    expect(
+      verdict({
+        localMissesLive: true,
+        row: { status: "ready", validation: validation(helper, 0) }
+      })
+    ).toMatchObject({ action: "refuse" });
   });
 
   it("refuses a missing or foreign validation, never stamping an unvalidated ranker", () => {
@@ -137,16 +158,23 @@ describe("whether a borrowed base's ranker validation is re-stamped", () => {
   });
 
   it("refuses a missing helper and a GGUF ranker before reading the base", () => {
-    expect(restampPreflight({ recording: false, catalogId: mlx, helper: null })).toBe(
-      "the MLX helper the launches use is missing"
-    );
-    expect(restampPreflight({ recording: false, catalogId: gguf, helper })).toMatch(
-      /GGUF ranker: its runtime build .* known only by loading the llama\.cpp runtime/u
-    );
-    expect(restampPreflight({ recording: false, catalogId: "not-a-model", helper })).toMatch(
-      /no entry/u
-    );
-    expect(restampPreflight({ recording: false, catalogId: mlx, helper })).toBeNull();
+    expect(
+      restampPreflight({ recording: false, localMissesLive: false, catalogId: mlx, helper: null })
+    ).toBe("the MLX helper the launches use is missing");
+    expect(
+      restampPreflight({ recording: false, localMissesLive: false, catalogId: gguf, helper })
+    ).toMatch(/GGUF ranker: its runtime build .* known only by loading the llama\.cpp runtime/u);
+    expect(
+      restampPreflight({
+        recording: false,
+        localMissesLive: false,
+        catalogId: "not-a-model",
+        helper
+      })
+    ).toMatch(/no entry/u);
+    expect(
+      restampPreflight({ recording: false, localMissesLive: false, catalogId: mlx, helper })
+    ).toBeNull();
     expect(verdict({ catalogId: gguf })).toMatchObject({ action: "refuse" });
   });
 });
@@ -163,9 +191,10 @@ describe("the re-stamp", () => {
   });
 
   it("is logged in honest words, and a current validation in one short line", () => {
-    expect(restampLine({ helper, was: older })).toBe(
+    expect(restampLine({ helper, was: older, mode: "replay", cassette: "journeys-f5" })).toBe(
       "borrowed base's ranker validation re-stamped for helper 7c390032 (was 20153469): replay " +
-        "answers the ranker's calls from the cassette, the helper's scores are NOT checked by this run"
+        "answers the ranker's calls from the cassette, the helper's scores are NOT checked by this " +
+        "run (mode replay, cassette journeys-f5)"
     );
     expect(currentLine(helper)).toBe("ranker validation current for helper 7c390032");
   });
