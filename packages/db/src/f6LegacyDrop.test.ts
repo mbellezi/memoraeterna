@@ -59,6 +59,27 @@ describe("F6 legacy drop (migration 0068)", () => {
     ]);
   });
 
+  it("refuses a statement it does not recognise, so nothing the verifier cannot see runs", () => {
+    const breakpoint = "--> statement-breakpoint\n";
+    for (const statement of [
+      'DROP TABLE IF EXISTS "claims";',
+      'DROP INDEX "claims_hash_idx";',
+      'UPDATE "entities" SET "confidence" = 0;',
+      'DELETE FROM "entities";',
+      'ALTER TABLE "claims" RENAME TO "old_claims";',
+      'DROP TABLE "claims"; DROP TABLE "entities";'
+    ])
+      expect(() => droppedBy(`DROP TABLE "claims";${breakpoint}${statement}`)).toThrow(
+        /does not recognise/u
+      );
+    // Comment lines and blank parts are not statements.
+    expect(droppedBy(`-- header\n\n${breakpoint}DROP TABLE "claims";${breakpoint}`)).toEqual({
+      tables: ["claims"],
+      columns: [],
+      constraints: []
+    });
+  });
+
   it("follows 0067 in the journal and closes the seed manifest", async () => {
     const journal = JSON.parse(
       await readFile(join(drizzleFolder, "meta/_journal.json"), "utf8")

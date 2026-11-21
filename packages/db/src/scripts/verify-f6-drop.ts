@@ -58,24 +58,36 @@ interface Dropped {
   constraints: Array<{ table: string; name: string }>;
 }
 
-/** The objects 0068 drops, from its statements; refuses a `CASCADE` in any statement. */
+const statementForms = {
+  table: /^DROP TABLE "([a-z_]+)";?$/u,
+  column: /^ALTER TABLE "([a-z_]+)" DROP COLUMN "([a-z_]+)";?$/u,
+  constraint: /^ALTER TABLE "([a-z_]+)" DROP CONSTRAINT "([a-z0-9_]+)";?$/u
+} as const;
+
+/**
+ * The objects 0068 drops, from its statements. Every statement (between breakpoints, comment lines
+ * left out) must be one of the three forms above: an unrecognised one, or a `CASCADE`, fails.
+ */
 export function droppedBy(sql: string): Dropped {
-  const statements = sql
-    .split("\n")
-    .filter((line) => !line.startsWith("--"))
-    .join("\n");
-  assert.doesNotMatch(statements, /\bcascade\b/iu, "0068 uses no CASCADE");
-  const all = (pattern: RegExp) => [...statements.matchAll(pattern)];
-  return {
-    tables: all(/^DROP TABLE "([a-z_]+)";/gmu).map((match) => match[1]!),
-    columns: all(/^ALTER TABLE "([a-z_]+)" DROP COLUMN "([a-z_]+)";/gmu).map((match) => ({
-      table: match[1]!,
-      column: match[2]!
-    })),
-    constraints: all(/^ALTER TABLE "([a-z_]+)" DROP CONSTRAINT "([a-z0-9_]+)";/gmu).map(
-      (match) => ({ table: match[1]!, name: match[2]! })
-    )
-  };
+  const dropped: Dropped = { tables: [], columns: [], constraints: [] };
+  for (const part of sql.split("--> statement-breakpoint")) {
+    const statement = part
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("--"))
+      .join(" ")
+      .replace(/\s+/gu, " ")
+      .trim();
+    if (statement === "") continue;
+    assert.doesNotMatch(statement, /\bcascade\b/iu, "0068 uses no CASCADE");
+    const table = statementForms.table.exec(statement);
+    const column = statementForms.column.exec(statement);
+    const constraint = statementForms.constraint.exec(statement);
+    if (table) dropped.tables.push(table[1]!);
+    else if (column) dropped.columns.push({ table: column[1]!, column: column[2]! });
+    else if (constraint) dropped.constraints.push({ table: constraint[1]!, name: constraint[2]! });
+    else assert.fail(`0068 holds a statement the verifier does not recognise: ${statement}`);
+  }
+  return dropped;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -145,18 +157,19 @@ async function shape(db: PgPool): Promise<Shape> {
   };
 }
 
-const word = (name: string) => new RegExp(`\\b${name}\\b`, "u");
+/** Definitions on the dropped columns, read from the catalog before the migration. */
+interface OnDropped {
+  /** Constraint names: the listed foreign keys and the columns' NOT NULL constraints. */
+  constraints: string[];
+}
 
 /** The shape before minus what 0068 drops: the dropped tables, columns and definitions on them. */
-function withoutDropped(before: Shape, dropped: Dropped): Shape {
+function withoutDropped(before: Shape, dropped: Dropped, on: OnDropped): Shape {
   const droppedTable = (table: string) => dropped.tables.includes(table);
   const columnsOf = (table: string) =>
     dropped.columns.filter((entry) => entry.table === table).map((entry) => entry.column);
-  // A line `<table> <rest>` (or `<table>.<column> …`) of a dropped table, or one whose definition
-  // names a dropped column of its own table.
-  const gone = (table: string, definition: string) =>
-    droppedTable(table) || columnsOf(table).some((column) => word(column).test(definition));
   const head = (line: string) => line.split(" ")[0]!;
+  const second = (line: string) => line.split(" ")[1] ?? "";
   const indexTable = (line: string) => / ON (?:ONLY )?public\.([a-z_0-9]+) /u.exec(line)?.[1] ?? "";
   return {
     tables: before.tables.filter((table) => !droppedTable(table)),
@@ -164,11 +177,11 @@ function withoutDropped(before: Shape, dropped: Dropped): Shape {
       const [table, column] = head(line).split(".") as [string, string];
       return !droppedTable(table) && !columnsOf(table).includes(column);
     }),
-    constraints: before.constraints.filter((line) => {
-      const table = head(line);
-      return !gone(table, line.slice(table.length));
-    }),
-    indexes: before.indexes.filter((line) => !gone(indexTable(line), line)),
+    constraints: before.constraints.filter(
+      (line) => !droppedTable(head(line)) && !on.constraints.includes(second(line))
+    ),
+    // `verifyBefore` failed on any index over a dropped column, so only the tables' own go.
+    indexes: before.indexes.filter((line) => !droppedTable(indexTable(line))),
     triggers: before.triggers.filter((line) => !droppedTable(head(line))),
     functions: before.functions,
     views: before.views,
@@ -201,8 +214,14 @@ async function droppedRows(db: PgPool, dropped: Dropped): Promise<Record<string,
   return rows;
 }
 
-/** The dropped objects exist before the migration, and nothing outside them references a table. */
-async function verifyBefore(db: PgPool, dropped: Dropped): Promise<void> {
+/**
+ * The dropped objects exist before the migration, and nothing kept depends on them, read from the
+ * catalog: every foreign key into a dropped table sits on a dropped table or a dropped column; the
+ * only definitions on a dropped column are the listed foreign keys and its NOT NULL constraint (no
+ * index, no other constraint, no view); no view reads a dropped table; no function body in
+ * `public` names a dropped table or column.
+ */
+async function verifyBefore(db: PgPool, dropped: Dropped): Promise<OnDropped> {
   const before = await shape(db);
   for (const table of dropped.tables)
     assert.ok(before.tables.includes(table), `${table} exists before the migration`);
@@ -211,8 +230,6 @@ async function verifyBefore(db: PgPool, dropped: Dropped): Promise<void> {
       before.columns.some((line) => line.startsWith(`${table}.${column} `)),
       `${table}.${column} exists before the migration`
     );
-  // Every foreign key into a dropped table sits on a dropped table or a dropped column: without
-  // CASCADE, anything else would fail the migration.
   const into = await db.query<{ owner: string; definition: string }>(
     `select conrelid::regclass::text as owner, pg_get_constraintdef(oid) as definition
        from pg_constraint where contype = 'f' and confrelid::regclass::text = any($1::text[])`,
@@ -228,6 +245,99 @@ async function verifyBefore(db: PgPool, dropped: Dropped): Promise<void> {
       `a kept reference into a dropped table: ${row.owner} ${row.definition}`
     );
   }
+
+  const keys = dropped.columns.map(({ table, column }) => `${table}.${column}`);
+  const listed = dropped.constraints.map((entry) => entry.name);
+  const constraints = await db.query<{ key: string; name: string; type: string }>(
+    `select t.relname || '.' || a.attname as key, c.conname as name, c.contype::text as type
+       from pg_constraint c
+       join pg_class t on t.oid = c.conrelid
+       join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
+      where t.relnamespace = 'public'::regnamespace and t.relname || '.' || a.attname = any($1::text[])`,
+    [keys]
+  );
+  for (const row of constraints.rows)
+    assert.ok(
+      (row.type === "f" && listed.includes(row.name)) || row.type === "n",
+      `a definition on the dropped column ${row.key} that 0068 does not list: constraint ${row.name} (${row.type})`
+    );
+  const indexes = await db.query<{ key: string; name: string }>(
+    `select t.relname || '.' || a.attname as key, i.relname as name
+       from pg_index x
+       join pg_class i on i.oid = x.indexrelid
+       join pg_class t on t.oid = x.indrelid
+       join pg_attribute a on a.attrelid = t.oid
+      where t.relnamespace = 'public'::regnamespace
+        and t.relname || '.' || a.attname = any($1::text[])
+        and (a.attnum = any(x.indkey::int2[])
+             or pg_get_expr(x.indexprs, x.indrelid) ~ ('\\m' || a.attname || '\\M')
+             or pg_get_expr(x.indpred, x.indrelid) ~ ('\\m' || a.attname || '\\M'))`,
+    [keys]
+  );
+  assert.deepEqual(
+    indexes.rows.map((row) => `${row.key}: ${row.name}`),
+    [],
+    "no index reads a dropped column"
+  );
+  const views = await db.query<{ view: string; target: string }>(
+    `select distinct r.ev_class::regclass::text as view,
+            d.refobjid::regclass::text || coalesce('.' || a.attname, '') as target
+       from pg_depend d
+       join pg_rewrite r on r.oid = d.objid and d.classid = 'pg_rewrite'::regclass
+       join pg_class t on t.oid = d.refobjid
+       left join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid and d.refobjsubid > 0
+      where d.refclassid = 'pg_class'::regclass and r.ev_class <> d.refobjid
+        and t.relnamespace = 'public'::regnamespace
+        and (t.relname = any($1::text[]) or t.relname || '.' || a.attname = any($2::text[]))`,
+    [dropped.tables, keys]
+  );
+  assert.deepEqual(views.rows, [], "no view reads a dropped table or column");
+  const names = [...dropped.tables, ...dropped.columns.map((entry) => entry.column)];
+  const functions = await db.query<{ name: string }>(
+    `select proname as name from pg_proc
+      where pronamespace = 'public'::regnamespace and prosrc ~* $1 order by 1`,
+    [`\\m(${names.join("|")})\\M`]
+  );
+  assert.deepEqual(
+    functions.rows.map((row) => row.name),
+    [],
+    "no function body in public names a dropped table or column"
+  );
+  return {
+    constraints: [...new Set(constraints.rows.map((row) => row.name))]
+  };
+}
+
+/** Kept tables above this many rows are counted but not checksummed (said in the output). */
+export const checksumRowBound = 1_000_000;
+
+/**
+ * An order-independent checksum of each kept table's rows over its kept columns (the sum of a
+ * 64-bit hash of each row's JSON without the dropped columns), for tables at or under the bound.
+ */
+async function keptChecksums(
+  db: PgPool,
+  dropped: Dropped,
+  counts: Record<string, number>
+): Promise<{ sums: Record<string, string>; skipped: Array<{ table: string; rows: number }> }> {
+  const sums: Record<string, string> = {};
+  const skipped: Array<{ table: string; rows: number }> = [];
+  for (const [table, rows] of Object.entries(counts)) {
+    if (dropped.tables.includes(table)) continue;
+    if (rows > checksumRowBound) {
+      skipped.push({ table, rows });
+      continue;
+    }
+    const columns = dropped.columns.filter((entry) => entry.table === table).map((e) => e.column);
+    sums[table] = (
+      await db.query<{ sum: string }>(
+        `select coalesce(sum(hashtextextended((to_jsonb(t) - $1::text[])::text, 0)::numeric), 0)::text
+                as sum from "${table}" t`,
+        [columns]
+      )
+    ).rows[0]!.sum;
+  }
+  return { sums, skipped };
 }
 
 async function verifyAfter(db: PgPool, dropped: Dropped, label: string): Promise<void> {
@@ -418,9 +528,10 @@ async function historyCount(db: PgPool): Promise<number> {
 
 /** Before, migrate (timed), after, on a database already at the migration before 0068. */
 async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped: Dropped) {
-  await verifyBefore(db, dropped);
+  const on = await verifyBefore(db, dropped);
   const before = await shape(db);
   const countsBefore = await tableCounts(db);
+  const sumsBefore = await keptChecksums(db, dropped, countsBefore);
   const rowsBefore = await droppedRows(db, dropped);
   const historyBefore = await historyCount(db);
 
@@ -436,16 +547,22 @@ async function verifyDrop(db: PgPool, journal: Journal, workDir: string, dropped
     Object.entries(countsBefore).filter(([table]) => !dropped.tables.includes(table))
   );
   assert.deepEqual(countsAfter, keptCounts, "the row count of every kept table is equal");
+  const sumsAfter = await keptChecksums(db, dropped, countsAfter);
+  assert.deepEqual(sumsAfter.sums, sumsBefore.sums, "every kept table's rows are equal (checksum)");
   const after = await shape(db);
-  const expected = withoutDropped(before, dropped);
+  const expected = withoutDropped(before, dropped, on);
   for (const key of Object.keys(expected) as Array<keyof Shape>)
     assertSameLines(after[key], expected[key], `only the dropped definitions left: ${key}`);
   return {
     migrationMs,
+    definitionsOnDroppedColumns: on.constraints,
     droppedRows: rowsBefore,
     keptTables: Object.keys(keptCounts).length,
     keptRows: Object.values(keptCounts).reduce((sum, n) => sum + n, 0),
     keptTablesWithRows: Object.values(keptCounts).filter((n) => n > 0).length,
+    checksummedTables: Object.keys(sumsBefore.sums).length,
+    checksumRowBound,
+    checksumSkipped: sumsBefore.skipped,
     final: after
   };
 }
@@ -514,6 +631,10 @@ async function sidecarMode(journal: Journal, dropped: Dropped) {
       keptTables: drop.keptTables,
       keptTablesWithRows: drop.keptTablesWithRows,
       migrationMs: drop.migrationMs,
+      definitionsOnDroppedColumns: drop.definitionsOnDroppedColumns,
+      checksummedTables: drop.checksummedTables,
+      checksumRowBound: drop.checksumRowBound,
+      checksumSkipped: drop.checksumSkipped,
       graphPresent,
       graphAbsent
     };
@@ -661,6 +782,10 @@ async function profileMode(path: string, journal: Journal, dropped: Dropped) {
       keptTablesWithRows: drop.keptTablesWithRows,
       keptRows: drop.keptRows,
       migrationMs: drop.migrationMs,
+      definitionsOnDroppedColumns: drop.definitionsOnDroppedColumns,
+      checksummedTables: drop.checksummedTables,
+      checksumRowBound: drop.checksumRowBound,
+      checksumSkipped: drop.checksumSkipped,
       graph: (await graphCounts(pool)).graph,
       ...cleanup
     };
