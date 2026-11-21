@@ -105,7 +105,9 @@ export const goldenSummaryFactsSchema = z
         liveTokens: z.number(),
         /** The paid Decisions route's tokens, which neither cap counts: any above 0 refuses the arm. */
         liveDecisionsTokens: z.number().optional(),
-        maxLiveTokens: z.number().nullable()
+        maxLiveTokens: z.number().nullable(),
+        /** Calls the cassette refused at the cap (F6 D54); present only when above 0: the stop is final. */
+        tokenLimitRefusals: z.number().int().nonnegative().optional()
       })
       .passthrough(),
     /** A record with a cap file (F6 D54): the start cap, the cap in force at the end and every raise the app read. */
@@ -465,14 +467,24 @@ export function requireArmRecord(facts: ArmFacts): void {
         `${facts.capDoubled ? " (doubled after a token_limit)" : ""}`
     );
   // A raised cap is the arm's own (D54): the run started under the registered cap and ended under the last raise it read.
+  // The runner refreshes the cassette's facts when it files the cap record, but a cassette snapshot taken earlier in the
+  // run may show a cap between the two: anything from the start cap up to the final one is the run's own.
   if (summary.tokenCap) {
-    if (summary.tokenCap.start !== facts.cap)
+    const { start, final } = summary.tokenCap;
+    if (start !== facts.cap)
       throw new ArmConfigurationError(
-        `${facts.arm}: the run's summary says it started under a cap of ${summary.tokenCap.start}, not ${facts.cap}`
+        `${facts.arm}: the run's summary says it started under a cap of ${start}, not ${facts.cap}`
       );
-    if (summary.cassette.maxLiveTokens !== summary.tokenCap.final)
+    const reported = summary.cassette.maxLiveTokens;
+    if (
+      final === null ||
+      final < start ||
+      reported === null ||
+      reported < start ||
+      reported > final
+    )
       throw new ArmConfigurationError(
-        `${facts.arm}: the run's summary ends under a cap of ${summary.tokenCap.final} but its cassette reports ${summary.cassette.maxLiveTokens}`
+        `${facts.arm}: the run's summary ends under a cap of ${final} but its cassette reports ${reported}, outside ${start}..${final}`
       );
   } else if (summary.cassette.maxLiveTokens !== facts.cap)
     throw new ArmConfigurationError(
@@ -540,7 +552,10 @@ export function classifyArm(facts: ArmFacts): ArmValidity {
       count: incident.count,
       source: incident.source
     });
-  if (summary.status === "token_limit") reasons.push({ kind: "token_limit" });
+  // A call the cassette refused at the cap is a stop already taken (D54): a raise read after it does not undo it, so a
+  // summary with refusals is a token_limit whatever status it carries.
+  if (summary.status === "token_limit" || (summary.cassette.tokenLimitRefusals ?? 0) > 0)
+    reasons.push({ kind: "token_limit" });
 
   const failedCalls: Record<string, number> = {};
   for (const call of calls)

@@ -91,9 +91,12 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
 
   --raise-cap <arm> --run <id> --tokens <n> [--attempt 1|2]
         Raises a running arm's live-token cap (F6 D54): writes <arm>/cap atomically (the app re-reads it at every check
-        through MEMORA_GOLDEN_MAX_TOKENS_FILE and logs token_limit_raised) and appends the raise to arm.json's capRaises.
-        Refuses a value not above the cap in force, an arm that is not running (a stop already taken is final), an arm
-        launched without a cap file, and any run under the paid-route stop (exit 6). The cumulative stop is unchanged.
+        through MEMORA_GOLDEN_MAX_TOKENS_FILE and logs token_limit_raised) and appends the raise to <arm>/cap-raises.json,
+        under an exclusive lock (<arm>/cap-raises.lock); it never writes arm.json. Refuses a value not above the cap in
+        force, an arm that is not running (a stop already taken is final; a rerun after a token_limit starts at 2 x the
+        registered cap and can itself be raised), a run whose build cannot read a cap file, an arm launched without one,
+        a lock another raise holds (one older than 60 s is reported, never taken over) and any run under the paid-route
+        stop (exit 6). The cumulative stop is unchanged: a raise that could pass it prints a WARNING line.
 
   --export <arm> --run <id> --db <connection.json|postgres url> [--attempt 1|2]
         Reads the arm's scratch database (read-only SQL) into its export.json (written once, never overwritten). A
@@ -129,6 +132,8 @@ export interface IngestionAbIo {
   /** Whether a build commit holds T183's levers, for --init-run (tests replace it). */
   commitHasLevers?: (root: string, commit: string) => Promise<boolean>;
   commitHasLanes?: (root: string, commit: string) => Promise<boolean>;
+  /** Whether the run's build commit holds the cap-file module, for --arm and --raise-cap (tests replace it). */
+  commitHasCapFile?: (root: string, commit: string) => Promise<boolean>;
   /** Whether a process lives, for --arm-finish (tests replace it). */
   alive?: (pid: number) => boolean;
   /** Whether the app's process group lives, and other Memora apps, for --arm-finish (tests replace them). */
@@ -352,9 +357,11 @@ export async function runIngestionAb(
         arm,
         attempt: await attemptOf(root, run, arm, values.attempt),
         tokens,
-        now: io.now
+        now: io.now,
+        commitHasCapFile: io.commitHasCapFile
       });
-      return ok(raised.message);
+      // A warning never refuses the raise: it is printed above the message.
+      return ok([...raised.warnings, raised.message].join("\n"));
     }
     if (values.export !== undefined) return ok(await exportMode(values, root, run, io));
     if (values["arm-report"] !== undefined) {
@@ -513,7 +520,8 @@ async function armMode(
     head: io.head,
     lockFile: values["lock-file"],
     parentEnv: io.env ?? process.env,
-    maxWallMinutes: positive(values["max-wall-minutes"], "--max-wall-minutes")
+    maxWallMinutes: positive(values["max-wall-minutes"], "--max-wall-minutes"),
+    commitHasCapFile: io.commitHasCapFile
   };
   if (!values.launch) {
     const plan = await planArm(request);

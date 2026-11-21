@@ -479,7 +479,12 @@ describe("an arm report", () => {
       { at: "2026-11-23T23:30:00.000Z", from: 1_200_000, to: 1_500_000 },
       { at: "2026-11-23T23:40:00.000Z", from: 1_500_000, to: 2_000_000 }
     ];
-    await patch("arm.json", (record) => ({ ...record, capRaises: raises }));
+    const fileRaises = (filed: typeof raises) =>
+      writeFile(
+        join(folder, "cap-raises.json"),
+        JSON.stringify({ format: "memora-ab-cap-raises", version: 1, raises: filed })
+      );
+    await fileRaises(raises);
     await patch("golden-summary.json", (summary) => ({
       ...summary,
       cassette: { ...(summary.cassette as object), maxLiveTokens: 2_000_000 },
@@ -493,9 +498,47 @@ describe("an arm report", () => {
     const { report } = await writeArmReport(root, run, "A1", 1);
     expect(report.validity.valid).toBe(true);
     expect(report.cap).toBe(1_200_000);
-    expect(report.capRaises).toEqual(raises);
-    expect(renderArmMarkdown(report)).toContain(
-      "Cap raised while the arm ran (D54, not a token_limit): 1200000 -> 1500000 at 2026-11-23T23:30:00.000Z; 1500000 -> 2000000 at 2026-11-23T23:40:00.000Z."
+    // The report lists the raises the APP recorded; the filed ones agree, so nothing is flagged.
+    expect(report.capRaises).toEqual(raises.map((raise) => ({ ...raise, liveTokens: 1_000_000 })));
+    expect(report.capRaisesFiled).toEqual(raises);
+    expect(report).not.toHaveProperty("capRaisesDiffer");
+    const markdown = renderArmMarkdown(report);
+    expect(markdown).toContain(
+      "Cap raised while the arm ran, as the app recorded it (D54, not a token_limit): 1200000 -> 1500000 at 2026-11-23T23:30:00.000Z (1000000 live tokens spent); 1500000 -> 2000000 at 2026-11-23T23:40:00.000Z (1000000 live tokens spent)."
+    );
+    expect(markdown).not.toContain("differ");
+
+    // A raise filed after the app's last check: the app never read it, and the report says the lists differ.
+    await fileRaises([
+      ...raises,
+      { at: "2026-11-23T23:59:00.000Z", from: 2_000_000, to: 2_600_000 }
+    ]);
+    const late = (await writeArmReport(root, run, "A1", 1)).report;
+    expect(late.validity.valid).toBe(true);
+    expect(late.capRaises?.map((raise) => raise.to)).toEqual([1_500_000, 2_000_000]);
+    expect(late.capRaisesDiffer).toBe(
+      "the app recorded raises to 1500000, 2000000, cap-raises.json files raises to 1500000, 2000000, 2600000"
+    );
+    expect(renderArmMarkdown(late)).toContain(
+      "WARNING: the raises filed by --raise-cap differ from the app's: the app recorded raises to 1500000, 2000000, cap-raises.json files raises to 1500000, 2000000, 2600000"
+    );
+  });
+
+  it("flags raises filed for an arm whose app kept no cap record (a build before TCAP)", async () => {
+    await init();
+    await fileArm("A1");
+    await writeFile(
+      join(abFolder(root, run), "A1", "cap-raises.json"),
+      JSON.stringify({
+        format: "memora-ab-cap-raises",
+        version: 1,
+        raises: [{ at: "x", from: 1_200_000, to: 1_500_000 }]
+      })
+    );
+    const { report } = await writeArmReport(root, run, "A1", 1);
+    expect(report).not.toHaveProperty("capRaises");
+    expect(report.capRaisesDiffer).toBe(
+      "the app recorded raises to none (its summary has no cap record), cap-raises.json files raises to 1500000"
     );
   });
 
@@ -504,6 +547,8 @@ describe("an arm report", () => {
     await fileArm("A1");
     const { report } = await writeArmReport(root, run, "A1", 1);
     expect(report).not.toHaveProperty("capRaises");
+    expect(report).not.toHaveProperty("capRaisesFiled");
+    expect(report).not.toHaveProperty("capRaisesDiffer");
     expect(renderArmMarkdown(report)).not.toContain("Cap raised");
   });
 
