@@ -39,7 +39,11 @@ describe("the network caps (F6 D34, T190)", () => {
         followedJobsPerSessionMax: 200,
         followedJobMissesMax: 2
       },
-      youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
+      youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 },
+      captureIdentity: {
+        droppedQueryParameters: ["fbclid", "gclid", "mc_cid", "mc_eid"],
+        droppedQueryPrefixes: ["utm_"]
+      }
     });
     expect(Object.isFrozen(networkConfig)).toBe(true);
   });

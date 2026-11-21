@@ -1,5 +1,6 @@
 // The caps and clocks of what main fetches and serves (F6 D34, T190): metadata enrichment (book and
-// cover lookups), the URL preview of a page, the integration gateway and YouTube capture. No
+// cover lookups), the URL preview of a page, the integration gateway, YouTube capture and the
+// address that identifies a captured page. No
 // environment override exists for them (the services' constructor options still override the
 // enrichment clocks, as before).
 import { z } from "zod";
@@ -90,6 +91,17 @@ export const NetworkConfigSchema = z
         /** The caption tracks of a video read and recorded at most. */
         captionTracksMax: positive(1_000)
       })
+      .strict(),
+    captureIdentity: z
+      .object({
+        /**
+         * The query parameters a captured page's address loses before it identifies the page: click
+         * and campaign trackers that say nothing about the page itself.
+         */
+        droppedQueryParameters: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(100),
+        /** The prefixes of further such parameters (`utm_source`, `utm_medium` …). */
+        droppedQueryPrefixes: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(100)
+      })
       .strict()
   })
   .strict();
@@ -136,6 +148,10 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       followedJobsPerSessionMax: 200,
       followedJobMissesMax: 2
     },
-    youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
+    youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 },
+    captureIdentity: {
+      droppedQueryParameters: ["fbclid", "gclid", "mc_cid", "mc_eid"],
+      droppedQueryPrefixes: ["utm_"]
+    }
   })
 );

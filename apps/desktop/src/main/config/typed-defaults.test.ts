@@ -583,9 +583,12 @@ const valueAt = (key: string): unknown => {
 const leaves = (module: string, node: unknown, path: string[] = []): string[] =>
   typeof node === "number"
     ? [[module, ...path].join(".")]
-    : Object.entries(node as Record<string, unknown>).flatMap(([part, child]) =>
-        leaves(module, child, [...path, part])
-      );
+    : node !== null && typeof node === "object"
+      ? Object.entries(node as Record<string, unknown>).flatMap(([part, child]) =>
+          leaves(module, child, [...path, part])
+        )
+      : // A word list (the capture identity's dropped parameters) holds no number.
+        [];
 
 /** What a row requires of the text it is read from: every read present, the old literal gone. */
 const holds = (constant: Constant, text: string): boolean =>

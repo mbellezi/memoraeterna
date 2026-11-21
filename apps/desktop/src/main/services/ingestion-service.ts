@@ -71,6 +71,7 @@ import { readPublicHtml, youtubeIdFromUrl, type ExternalPageFetch } from "./sour
 import { AssetStorageService, type StoredAsset } from "./asset-storage-service.js";
 import { publishObjectKindChanged } from "./object-events.js";
 import { YouTubeService } from "./youtube-service.js";
+import { normalizeCaptureUrl } from "./capture-url.js";
 import {
   HierarchicalIngestionService,
   structureBoundaries
@@ -577,18 +578,20 @@ export class IngestionService {
   }
 
   /**
-   * Stores a captured web page. Its identity is its address or its content, never its title: a page
-   * already in the Library (same address or same text) is not stored again and the result says
-   * `duplicate` with the existing ids.
+   * Stores a captured web page. Its identity is its address (normalised: `normalizeCaptureUrl`) or
+   * its content, never its title: a page already in the Library (same address or same text) is not
+   * stored again and the result says `duplicate` with the existing ids. The address as captured is
+   * kept in the source's metadata (`captureUrl`) when normalising changed it.
    */
   public async captureWebPage(
     input: CaptureWebPageRequest,
     options: CaptureOptions = {}
   ): Promise<CaptureResult> {
     const conversion = await this.convertWebCapture(input);
+    const address = normalizeCaptureUrl(input.url);
     const descriptor = descriptorDraftFromWebMetadata({
       title: input.title,
-      url: input.url,
+      url: address,
       metadata: { ...input.metadata, ...conversion.metadata }
     });
     const { plan, notices } = await this.capturePlan(options);
@@ -602,6 +605,7 @@ export class IngestionService {
         capturedAt: input.capturedAt,
         captureRequestId: input.requestId,
         captureNotices: notices,
+        ...(address === input.url ? {} : { captureUrl: input.url }),
         descriptor: { ...descriptor.values, provenance: descriptor.provenance }
       },
       conversion,
@@ -611,7 +615,7 @@ export class IngestionService {
   }
 
   /**
-   * Stores a selection as its own source: its address is the page's with the request id
+   * Stores a selection as its own source: its address is the page's (normalised) with the request id
    * (`#selection=<id>`), so two selections of one page, or a page and a selection of it, are distinct
    * sources; the same selected text again is a duplicate by content.
    */
@@ -619,6 +623,7 @@ export class IngestionService {
     input: CaptureSelectionRequest,
     options: CaptureOptions = {}
   ): Promise<CaptureResult> {
+    const address = normalizeCaptureUrl(input.url);
     const markdown = [
       `# ${input.title}`,
       `> ${input.selection.replace(/\n/g, "\n> ")}`,
@@ -632,21 +637,22 @@ export class IngestionService {
       descriptor: SourceDescriptorSchema.parse({
         type: "WebArticle",
         title: input.title,
-        url: input.url,
+        url: address,
         language: readMetadataLanguage(input.metadata),
         creators: [],
         tags: [],
         provenance: { title: { source: "extracted", evidence: "selection capture" } }
       }),
       sourceOrigin: "web_capture",
-      sourceUriOverride: `${input.url}#selection=${input.requestId}`,
+      sourceUriOverride: `${address}#selection=${input.requestId}`,
       duplicatePolicy: "ignore",
       duplicateMatch: "identity",
       metadata: {
         ...input.metadata,
         capturedAt: input.capturedAt,
         selectionCapture: true,
-        captureNotices: notices
+        captureNotices: notices,
+        ...(address === input.url ? {} : { captureUrl: input.url })
       },
       conversion: markdownResult(markdown, "chrome-selection"),
       processingPlan: plan

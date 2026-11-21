@@ -288,6 +288,33 @@ describe.skipIf(!sidecarInstalled)("captures on a real PostgreSQL database", () 
     });
   });
 
+  it("knows a page reached through a tracker, an anchor or a trailing slash by its normalised address", async () => {
+    const capture = service({ ready: true });
+    const before = await count();
+    const first = await capture.captureWebPage(
+      page("https://Example.com/guide/?utm_source=news#intro", "Guide", "The guide's first text.")
+    );
+    const again = await capture.captureWebPage(
+      page("https://example.com/guide?fbclid=abc", "Guide", "The guide, changed since.")
+    );
+    expect(again).toMatchObject({ duplicate: true, sourceItemId: first.sourceItemId });
+    // http and https stay two addresses.
+    const insecure = await capture.captureWebPage(
+      page("http://example.com/guide", "Guide", "The guide over http.")
+    );
+    expect(insecure.duplicate).toBe(false);
+    expect(await count()).toBe(before + 2);
+    const stored = await pool!.query<{ sourceUri: string; captureUrl: string }>(
+      `select source_uri as "sourceUri", metadata->>'captureUrl' as "captureUrl"
+       from source_items where id = $1`,
+      [first.sourceItemId]
+    );
+    expect(stored.rows[0]).toEqual({
+      sourceUri: "https://example.com/guide",
+      captureUrl: "https://Example.com/guide/?utm_source=news#intro"
+    });
+  });
+
   it("answers a duplicate capture with the stored source's notices", async () => {
     const first = await service({ ready: false }).captureWebPage(
       page("https://example.com/stored-only", "Stored only", "Kept, not searchable.")
