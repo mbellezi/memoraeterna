@@ -33,28 +33,51 @@ const ELEMENT = 1;
  * structure it makes is: which element an `aria-labelledby`, `htmlFor` or `aria-controls` points at.
  * Each snapshot therefore renumbers these tokens in order of first appearance (`⟨id1⟩`, `⟨id2⟩`…):
  * the same structure gets the same numbers in both renders, and ids swapped between two targets
- * do not. The tokens are React's own forms (`_r_1_`, `:r1:`, `«r1»`) and the form the inbox builds by
- * stripping the punctuation (`inbox-r0-option-0`: `r` and digits between dashes); a stripped id that
- * carries letters (`r8a`) is not recognised and shows as a difference, to be fixed at its source.
- * Nothing else is touched: `bg-red-500` and `bg-rose-500` stay different.
+ * do not.
+ *
+ * Two kinds of token. React's own forms (`_r_1_`, `:r1:`, `«r1»`) are recognised in any attribute.
+ * The form a component builds by stripping the punctuation from a `useId` (`inbox-r0-option-0`,
+ * `inbox-r1g-option-0`: `r` and one or two base-32 characters, or three starting with a digit, between
+ * dashes) is recognised only in the attributes that hold ids or point at them (`id`, `for`, `form`,
+ * `list`, `headers`, `href`, `aria-controls`, `aria-labelledby`, `aria-describedby`,
+ * `aria-activedescendant`, `aria-owns`, `aria-flowto`, `aria-details`, `aria-errormessage`), never in
+ * `class` or a style: `bg-red-500` and `bg-rose-500` stay different. An id that happens to look like
+ * the stripped form (`-red-`) is renumbered too; a stripped id with three letters is not recognised.
  */
-const idToken = /_r_[0-9a-v]+_|:r[0-9a-v]+:|«r[0-9a-v]+»|(?<=-)r[0-9]{1,3}(?=-)/gu;
+const reactIdToken = /_r_[0-9a-v]+_|:r[0-9a-v]+:|«r[0-9a-v]+»/gu;
+const strippedIdToken = /(?<=-)r(?:[0-9a-v]{1,2}|[0-9][0-9a-v]{2})(?=-)/gu;
+const idAttributes = new Set([
+  "id",
+  "for",
+  "form",
+  "list",
+  "headers",
+  "href",
+  "aria-controls",
+  "aria-labelledby",
+  "aria-describedby",
+  "aria-activedescendant",
+  "aria-owns",
+  "aria-flowto",
+  "aria-details",
+  "aria-errormessage"
+]);
 
-export function renumberIds(lines: readonly string[]): string[] {
+/** A mapper that numbers id tokens by first appearance, one per snapshot. */
+function idRenumberer(): (attribute: string, value: string) => string {
   const seen = new Map<string, number>();
-  return lines.map((line) =>
-    // Only element lines: attribute values. A text run is compared as it is.
-    line.trimStart().startsWith("<")
-      ? line.replace(idToken, (token) => {
-          let number = seen.get(token);
-          if (number === undefined) {
-            number = seen.size + 1;
-            seen.set(token, number);
-          }
-          return `⟨id${number}⟩`;
-        })
-      : line
-  );
+  const number = (token: string): string => {
+    let n = seen.get(token);
+    if (n === undefined) {
+      n = seen.size + 1;
+      seen.set(token, n);
+    }
+    return `⟨id${n}⟩`;
+  };
+  return (attribute, value) => {
+    const replaced = value.replace(reactIdToken, number);
+    return idAttributes.has(attribute) ? replaced.replace(strippedIdToken, number) : replaced;
+  };
 }
 const TEXT = 3;
 
@@ -67,6 +90,7 @@ function label(element: NodeLike, index: number): string {
 }
 
 export function serializeDom(root: NodeLike): DomSnapshot {
+  const renumber = idRenumberer();
   const lines: string[] = [];
   const paths: string[] = [];
   const visit = (node: NodeLike, trail: string[], depth: number): void => {
@@ -79,7 +103,7 @@ export function serializeDom(root: NodeLike): DomSnapshot {
     }
     if (node.nodeType !== ELEMENT) return;
     const attributes = Array.from(node.attributes ?? [])
-      .map((attribute) => `${attribute.name}="${attribute.value}"`)
+      .map((attribute) => `${attribute.name}="${renumber(attribute.name, attribute.value)}"`)
       .join(" ");
     lines.push(
       `${" ".repeat(depth)}<${(node.tagName ?? "").toLowerCase()}${attributes ? ` ${attributes}` : ""}>`
@@ -90,7 +114,7 @@ export function serializeDom(root: NodeLike): DomSnapshot {
     );
   };
   visit(root, [label(root, 0)], 0);
-  return { lines: renumberIds(lines), paths };
+  return { lines, paths };
 }
 
 export interface LineDifference {

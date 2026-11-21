@@ -55,14 +55,47 @@ describe("serializing a DOM subtree", () => {
     ).not.toBeNull();
   });
 
-  it("does not turn two different class names into the same token", () => {
-    const swatch = (name: string) => dom(`<main><i class="${name}"></i></main>`);
+  it("does not turn two different class names or styles into the same token", () => {
+    const swatch = (attribute: string, name: string) =>
+      dom(`<main><i ${attribute}="${name}"></i></main>`);
     expect(
-      firstLineDifference(serializeDom(swatch("bg-red-500")), serializeDom(swatch("bg-rose-500")))
+      firstLineDifference(
+        serializeDom(swatch("class", "bg-red-500")),
+        serializeDom(swatch("class", "bg-rose-500"))
+      )
+    ).not.toBeNull();
+    // Even a class that has the shape of a stripped id: only id-holding attributes are renumbered.
+    expect(
+      firstLineDifference(
+        serializeDom(swatch("class", "ring-r2-x")),
+        serializeDom(swatch("class", "ring-r9-x"))
+      )
     ).not.toBeNull();
     expect(
-      firstLineDifference(serializeDom(swatch("ring-r2-x")), serializeDom(swatch("ring-r9-x")))
-    ).toBeNull();
+      firstLineDifference(
+        serializeDom(swatch("style", "grid-r1-a")),
+        serializeDom(swatch("style", "grid-r2-a"))
+      )
+    ).not.toBeNull();
+  });
+
+  it("renumbers a stripped useId, with letters or not, only where an id lives", () => {
+    const option = (id: string) =>
+      dom(
+        `<main><ul aria-activedescendant="${id}-option-0"><li id="${id}-option-0"></li></ul></main>`
+      );
+    for (const [first, second] of [
+      ["inbox-r0", "inbox-r8"],
+      ["inbox-ro", "inbox-r1g"],
+      ["inbox-r2g", "inbox-r2o"]
+    ])
+      expect(
+        firstLineDifference(serializeDom(option(first)), serializeDom(option(second)))
+      ).toBeNull();
+    // A real id difference still shows.
+    expect(
+      firstLineDifference(serializeDom(option("inbox-r0")), serializeDom(option("outbox-r0")))
+    ).not.toBeNull();
   });
 
   it("numbers ids by first appearance, so ids swapped between two targets show", () => {
