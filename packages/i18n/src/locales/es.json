@@ -2755,6 +2755,7 @@
       "type": "Tipo de relación",
       "atomic_notes": "Extraer de notas",
       "source_chunks": "Extraer de pasajes",
+      "source_window": "Extraer de ventanas de pasajes",
       "catalog_metadata": "Extraer de metadatos de catálogo",
       "relation_identity": "Equivalencia de tipos de relación",
       "entity_identity": "Identidad de entidades",

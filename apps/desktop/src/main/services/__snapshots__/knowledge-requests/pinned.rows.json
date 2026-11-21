@@ -1,0 +1,530 @@
+{
+  "graphExtractions": [
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+      "language": "pt-BR",
+      "batches": [
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 6",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001000"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 7",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001002"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 8",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001004"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 9",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001006"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 10",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001008"
+              ]
+            }
+          ],
+          "relations": []
+        }
+      ],
+      "generationReceipt": {
+        "documentRevisionId": "revision-1",
+        "ingestionRunId": null,
+        "jobId": null,
+        "aiTaskRunId": "00000000-0000-4000-8000-000000000010",
+        "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
+        "metadata": {
+          "graphModes": [
+            "source_chunks"
+          ],
+          "batchLimits": {
+            "maxEntities": 12,
+            "maxRelations": 12
+          },
+          "promptVersion": "knowledge-graph-v8",
+          "promptFingerprint": "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94"
+        }
+      },
+      "generation": {
+        "profileId": "profile-1",
+        "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010"
+        ],
+        "provider": "fixture",
+        "model": "fixture",
+        "runtime": "fixture",
+        "promptVersion": "knowledge-graph-v8",
+        "displayLanguage": "en"
+      }
+    },
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+      "language": "pt-BR",
+      "batches": [
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 11",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001000"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 12",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001002"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 13",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001004"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 14",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001006"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 15",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001008"
+              ]
+            }
+          ],
+          "relations": []
+        },
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 16",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001000"
+              ]
+            }
+          ],
+          "relations": []
+        }
+      ],
+      "generationReceipt": {
+        "documentRevisionId": "revision-1",
+        "ingestionRunId": null,
+        "jobId": null,
+        "aiTaskRunId": "00000000-0000-4000-8000-000000000016",
+        "inputHash": "d4ff9a4cfa820621d5bf9485490c8df072fa13725f144c44eac21f510e56bd14",
+        "metadata": {
+          "graphModes": [
+            "source_chunks",
+            "atomic_notes"
+          ],
+          "batchLimits": {
+            "maxEntities": 12,
+            "maxRelations": 12
+          },
+          "promptVersion": "knowledge-graph-v8",
+          "promptFingerprint": "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94"
+        }
+      },
+      "generation": {
+        "profileId": "profile-1",
+        "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000016"
+        ],
+        "provider": "fixture",
+        "model": "fixture",
+        "runtime": "fixture",
+        "promptVersion": "knowledge-graph-v8",
+        "displayLanguage": "en"
+      }
+    },
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+      "language": "pt-BR",
+      "batches": [
+        {
+          "entities": [
+            {
+              "key": "e1",
+              "identityDescription": "A concept defined in the supplied evidence.",
+              "type": "Concept",
+              "canonicalName": "Entity 17",
+              "aliases": [],
+              "confidence": 0.9,
+              "evidenceChunkIds": [
+                "4f1c2d3e-0000-4000-8000-000000001000"
+              ]
+            }
+          ],
+          "relations": []
+        }
+      ],
+      "generationReceipt": {
+        "documentRevisionId": "revision-1",
+        "ingestionRunId": null,
+        "jobId": null,
+        "aiTaskRunId": "00000000-0000-4000-8000-000000000017",
+        "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
+        "metadata": {
+          "graphModes": [
+            "catalog_metadata"
+          ],
+          "batchLimits": {
+            "maxEntities": 12,
+            "maxRelations": 12
+          },
+          "promptVersion": "knowledge-graph-v8",
+          "promptFingerprint": "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94"
+        }
+      },
+      "generation": {
+        "profileId": "profile-1",
+        "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "provider": "fixture",
+        "model": "fixture",
+        "runtime": "fixture",
+        "promptVersion": "knowledge-graph-v8",
+        "displayLanguage": "en",
+        "processingMode": "catalog_metadata"
+      }
+    }
+  ],
+  "graphProjections": [
+    [
+      "4f1c2d3e-0000-4000-8000-000000000001"
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000001"
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000001"
+    ]
+  ],
+  "documentRevisions": [
+    [
+      "4f1c2d3e-0000-4000-8000-000000000101",
+      "hash-chapter"
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000102",
+      "hash-note"
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000101",
+      "hash-chapter"
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000101",
+      "hash-chapter"
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000101",
+      "hash-chapter"
+    ]
+  ],
+  "knowledgeGenerations": [
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+      "documentRevisionId": "revision-1",
+      "stage": "summarization",
+      "ingestionRunId": null,
+      "jobId": null,
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000003",
+      "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
+      "metadata": {
+        "promptVersion": "summary-v3",
+        "promptFingerprint": "9ab38f5feede4ed889f83796b8e46b2bb49784c1adefa9b6500e00585f4bfa49"
+      }
+    },
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000002",
+      "documentRevisionId": "revision-1",
+      "stage": "summarization",
+      "ingestionRunId": null,
+      "jobId": null,
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000004",
+      "inputHash": "dcf20d08e678f7ca55d0e4d00a43bb74186a33901f19c1251843642ac5c6ebcc",
+      "metadata": {
+        "promptVersion": "summary-v3",
+        "promptFingerprint": "9ab38f5feede4ed889f83796b8e46b2bb49784c1adefa9b6500e00585f4bfa49"
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+      "generationId": "generation-1",
+      "summary": "Summary 3.",
+      "language": "en",
+      "profileId": "profile-1",
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000003",
+      "provider": "fixture",
+      "model": "fixture",
+      "runtime": "fixture",
+      "promptVersion": "summary-v3",
+      "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
+      "outputHash": "a2f31aef9eda0944bb1a84829134eac8a19c1d1fda23665c5287bc23e0318336",
+      "metadata": {
+        "mapReduce": true,
+        "executionCount": 3,
+        "concepts": [],
+        "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ]
+      }
+    },
+    {
+      "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000002",
+      "generationId": "generation-1",
+      "summary": "Summary 4.",
+      "language": "en",
+      "profileId": "profile-1",
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000004",
+      "provider": "fixture",
+      "model": "fixture",
+      "runtime": "fixture",
+      "promptVersion": "summary-v3",
+      "inputHash": "dcf20d08e678f7ca55d0e4d00a43bb74186a33901f19c1251843642ac5c6ebcc",
+      "outputHash": "0d04aa294f864ea8b152367adec3fa133fc4e1b663fcb1ef8300047c28d87279",
+      "metadata": {
+        "mapReduce": false,
+        "executionCount": 1,
+        "concepts": [],
+        "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000004"
+        ]
+      }
+    }
+  ],
+  "summaryClears": [],
+  "sourceUpdates": [
+    [
+      "4f1c2d3e-0000-4000-8000-000000000001",
+      {
+        "summary": "Summary 3.",
+        "summaryGeneratedAt": "1970-01-01T00:00:00.000Z"
+      }
+    ],
+    [
+      "4f1c2d3e-0000-4000-8000-000000000002",
+      {
+        "summary": "Summary 4.",
+        "summaryGeneratedAt": "1970-01-01T00:00:00.000Z"
+      }
+    ]
+  ],
+  "monitoringOperations": [
+    {
+      "operation": "entity_canonicalization",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {
+        "entities": 5,
+        "batches": 5
+      }
+    },
+    {
+      "operation": "relation_canonicalization",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {
+        "relations": 0,
+        "batches": 5
+      }
+    },
+    {
+      "operation": "graph_relations_persistence",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {}
+    },
+    {
+      "operation": "entity_canonicalization",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {
+        "entities": 6,
+        "batches": 6
+      }
+    },
+    {
+      "operation": "relation_canonicalization",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {
+        "relations": 0,
+        "batches": 6
+      }
+    },
+    {
+      "operation": "graph_relations_persistence",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {}
+    },
+    {
+      "operation": "entity_canonicalization",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {
+        "entities": 1,
+        "batches": 1
+      }
+    },
+    {
+      "operation": "relation_canonicalization",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {
+        "relations": 0,
+        "batches": 1
+      }
+    },
+    {
+      "operation": "graph_relations_persistence",
+      "context": {
+        "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
+        "documentId": "4f1c2d3e-0000-4000-8000-000000000101"
+      },
+      "details": {}
+    }
+  ]
+}
