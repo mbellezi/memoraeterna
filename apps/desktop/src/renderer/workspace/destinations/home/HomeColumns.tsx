@@ -12,6 +12,7 @@ import {
   objectName,
   riskLabels
 } from "../../../components/inbox/inbox-model";
+import { Meter } from "../../../components/ui/meter";
 import { RiskMeter, riskTone } from "../../../components/inbox/inbox-marks";
 import { cn } from "../../../lib/cn";
 import type { HomeInboxRow, HomeQuestion } from "../../../../shared/ipc-home";
@@ -466,32 +467,33 @@ export function ArrivedColumn({
 
 function Progress({ t, progress }: { t: Translator; progress: ArrivalRow["progress"] }) {
   const numbers = new Intl.NumberFormat(t.locale);
-  const share =
-    progress && progress.estimate ? Math.min(1, progress.done / progress.estimate) : null;
+  const estimate = progress?.estimate ?? 0;
+  const label = t("home.arrived.generating");
+  if (progress && estimate > 0)
+    return (
+      <Meter
+        label={label}
+        value={progress.done}
+        max={estimate}
+        valueText={t("home.arrived.progressOf", {
+          values: { done: numbers.format(progress.done), total: numbers.format(estimate) }
+        })}
+        className="w-full"
+      />
+    );
+  // No estimate: the share is unknown, so the meter counts instead of filling.
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      <span>{t("home.arrived.generating")}</span>
-      {share !== null ? (
-        <span aria-hidden="true" className="h-1 w-16 overflow-hidden rounded-full bg-soft">
-          <span
-            className="block h-full rounded-full bg-accent"
-            style={{ width: `${Math.round(share * 100)}%` }}
-          />
-        </span>
-      ) : null}
-      {progress ? (
-        <span className="tabular-nums">
-          {progress.estimate
-            ? t("home.arrived.progressOf", {
-                values: {
-                  done: numbers.format(progress.done),
-                  total: numbers.format(progress.estimate)
-                }
-              })
-            : t("home.arrived.progressSoFar", { values: { done: numbers.format(progress.done) } })}
-        </span>
-      ) : null}
-    </span>
+    <Meter
+      label={label}
+      indeterminate
+      value={0}
+      valueText={
+        progress
+          ? t("home.arrived.progressSoFar", { values: { done: numbers.format(progress.done) } })
+          : label
+      }
+      className="w-full"
+    />
   );
 }
 

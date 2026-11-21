@@ -3,6 +3,7 @@ import { Circle, CircleCheck, LoaderCircle, Minus, TriangleAlert } from "lucide-
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../ui/button";
+import { Meter } from "../ui/meter";
 import { testErrorText } from "../../settings/sections/ai/ai-model";
 import type {
   BlockedView,
@@ -232,19 +233,17 @@ function DownloadRow({ t, download }: { t: Translator; download: DownloadView })
       </div>
       {download.state === "downloading" || download.state === "verifying" ? (
         <>
-          <div
-            role="progressbar"
-            aria-label={name}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            {...(share === null ? {} : { "aria-valuenow": Math.round(share * 100) })}
-            className="h-1.5 overflow-hidden rounded-full bg-soft"
-          >
-            <div
-              className="h-full rounded-full bg-accent"
-              style={{ width: `${Math.round((share ?? 0) * 100)}%` }}
-            />
-          </div>
+          <Meter
+            label={name}
+            hideLabel
+            value={Math.round((share ?? 0) * 100)}
+            indeterminate={share === null}
+            valueText={
+              share === null
+                ? t(downloadStateKeys[download.state])
+                : new Intl.NumberFormat(t.locale, { style: "percent" }).format(share)
+            }
+          />
           {download.totalBytes > 0 ? (
             <p className="text-xs text-muted-foreground">
               {t("onboarding.setup.models.progress", {
