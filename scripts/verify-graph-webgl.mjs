@@ -19,19 +19,23 @@ const relations = (file) =>
   );
 const graphModule = (file) =>
   fileURLToPath(new URL(`../apps/desktop/src/renderer/components/graph/${file}`, import.meta.url));
+const vizModule = (file) =>
+  fileURLToPath(new URL(`../apps/desktop/src/renderer/components/viz/${file}`, import.meta.url));
 const fixture = `
 import Sigma from "sigma";
 import { buildBranchSigmaGraph, branchEdgeDisplay, branchNodeDisplay, drawMidpointGlyph } from ${JSON.stringify(relations("branch-sigma.ts"))};
 import { fallbackGraphPalette } from ${JSON.stringify(graphModule("graph-tokens.ts"))};
-import { drawHaloLabel } from ${JSON.stringify(graphModule("labels.ts"))};
+import { drawPlacedLabel } from ${JSON.stringify(graphModule("labels.ts"))};
+import { layoutBranchLabels } from ${JSON.stringify(relations("branch-labels.ts"))};
+import { tableMeasure } from ${JSON.stringify(vizModule("font-metrics.ts"))};
 import { GraphNodeProgram, GraphEdgeProgram, GraphDashedEdgeProgram, createGraphArrowProgram, createGraphDashedArrowProgram } from ${JSON.stringify(programs)};
 import { NodeCircleProgram, EdgeRectangleProgram } from "sigma/rendering";
 
 /**
  * The Map › Grafo frame time (F5 T151, spec 3.9): a branch of 400 notes in 12 topic groups and
  * 2,000 relations, drawn as the canvas draws it (topic dots, stance lines with a dashed share,
- * halo labels and midpoint glyphs), at 1200 x 800. Each of 120 frames moves the camera and
- * re-runs the reducers (an emphasis changes), the heaviest redraw a pointer causes.
+ * LabelBoard labels and midpoint glyphs), at 1200 x 800. Each of 120 frames moves the camera and
+ * re-runs the reducers (an emphasis changes) and the label board, the heaviest redraw a pointer causes.
  */
 export function branchFrames() {
   const stances = ["supports", "contradicts", "extends", "depends_on", "example_of", "related"];
@@ -80,12 +84,10 @@ export function branchFrames() {
     nodeHoverProgramClasses: { circle: GraphNodeProgram },
     edgeProgramClasses: { line: GraphEdgeProgram, dashed: GraphDashedEdgeProgram },
     renderEdgeLabels: true,
+    // The LabelBoard names the notes, as the canvas does (F6 D8): Sigma's own grid is off.
+    renderLabels: false,
     zIndex: true,
-    labelDensity: 0.7,
-    labelGridCellSize: 150,
-    labelRenderedSizeThreshold: 3,
     itemSizesReference: "screen",
-    defaultDrawNodeLabel: (context, data) => { drawHaloLabel(context, data, palette); },
     defaultDrawEdgeLabel: (context, edge, source, targetData) => {
       if (!graph.hasEdge(edge.key)) return;
       const attributes = graph.getEdgeAttributes(edge.key);
@@ -94,6 +96,19 @@ export function branchFrames() {
     },
     nodeReducer: (node, attributes) => ({ ...attributes, ...branchNodeDisplay(graph, node, target, false, palette) }),
     edgeReducer: (edge, attributes) => ({ ...attributes, ...branchEdgeDisplay(graph, edge, target, false, palette) })
+  });
+  renderer.on("afterRender", () => {
+    const context = renderer.getCanvases().labels.getContext("2d");
+    const { width, height } = renderer.getDimensions();
+    const marks = [];
+    graph.forEachNode((key, attributes) => {
+      const display = renderer.getNodeDisplayData(key);
+      if (!display || display.hidden) return;
+      const point = renderer.framedGraphToViewport(display);
+      marks.push({ id: key, text: attributes.label, x: point.x, y: point.y, r: renderer.scaleSize(display.size), weight: 10 });
+    });
+    const result = layoutBranchLabels({ width, height, locale: "en", measure: tableMeasure, marks });
+    for (const label of result.placed) drawPlacedLabel(context, label, palette.label, palette);
   });
   const camera = renderer.getCamera();
   // A frame is timed to the end of the GPU's work: reading one pixel back from each WebGL layer

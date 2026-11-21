@@ -1,0 +1,136 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { createTranslator } from "@app/i18n";
+
+import { branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
+import { buildBranchModel } from "./branch-model";
+import { BranchKey, TopicKey, branchKeyItems, packKeyLines, type KeyItemWidth } from "./branch-key";
+
+const en = createTranslator("en");
+const pt = createTranslator("pt-BR");
+const scope = { kind: "topic", id: branchTopics.fermentation } as const;
+const built = (t = en, answer = sampleBranch()) =>
+  buildBranchModel(answer, { scope, colourDepth: 1, t });
+
+const item = (id: string, text: number, mark = 12): KeyItemWidth => ({ id, mark, text });
+
+describe("packing a key into lines", () => {
+  it("keeps every item once, in order, and fills a line before it starts the next", () => {
+    const items = [item("a", 60), item("b", 60), item("c", 60), item("d", 60)];
+    // Each item takes 16 + 12 + 6 + 62.4 = 96.4 px, the first without its separator room.
+    expect(packKeyLines(items, 400)).toEqual([["a", "b", "c", "d"]]);
+    expect(packKeyLines(items, 250)).toEqual([
+      ["a", "b"],
+      ["c", "d"]
+    ]);
+    expect(packKeyLines([], 100)).toEqual([[]].slice(0, 0));
+  });
+
+  it("never ends in a lone item when the line before can give one up", () => {
+    // Four items fit a line, the fifth would stand alone: the last line takes one from the line before.
+    const items = ["a", "b", "c", "d", "e"].map((id) => item(id, 60));
+    expect(packKeyLines(items, 400)).toEqual([
+      ["a", "b", "c"],
+      ["d", "e"]
+    ]);
+    // A line of two cannot spare one: the lone last item stays (there is nothing better to do).
+    expect(
+      packKeyLines(
+        ["a", "b", "c"].map((id) => item(id, 60)),
+        200
+      )
+    ).toEqual([["a", "b"], ["c"]]);
+  });
+
+  it("holds for any widths and rooms: all items once in order, no empty line, no lone last item after a long line", () => {
+    let seed = 17;
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let round = 0; round < 300; round += 1) {
+      const count = 1 + Math.floor(next() * 14);
+      const items = Array.from({ length: count }, (_, index) =>
+        item(`i${index}`, 20 + next() * 160, next() < 0.2 ? 0 : 12 + next() * 20)
+      );
+      const room = 120 + next() * 700;
+      const lines = packKeyLines(items, room);
+      expect(lines.flat(), `round ${round}`).toEqual(items.map((entry) => entry.id));
+      for (const line of lines) expect(line.length).toBeGreaterThan(0);
+      if (lines.length > 1 && lines.at(-1)!.length === 1)
+        expect(lines.at(-2)!.length, `round ${round}: a lone last item`).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
+describe("the Grafo's key", () => {
+  it("draws the line at rest, each kind's glyph and word, the dashed suggestion and the zoom note, in one run", () => {
+    const model = built(en, largeBranch());
+    const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
+    expect(html).toContain("How to read");
+    expect(html).toContain(en("mapRelations.key.line"));
+    for (const stance of model.stances)
+      expect(html).toContain(en(`notePage.stance.${stance}` as never));
+    expect(html).toContain(en("mapRelations.legend.suggested"));
+    expect(html).toContain(en("mapRelations.legend.thickness").replaceAll("'", "&#x27;"));
+    // A kind's hue is on its glyph; the line sample at rest is the boundary token (no hue).
+    expect(html).toContain("var(--stance-supports)");
+    expect(html).toContain("var(--border-strong)");
+  });
+
+  it("keeps the topic swatches in a group apart from the kind key, each topic named beside its colour", () => {
+    const model = built(en, largeBranch());
+    const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
+    const kind = html.indexOf("data-viz-how-to-read");
+    const topics = html.indexOf("data-branch-topic-key");
+    expect(kind).toBeGreaterThan(-1);
+    expect(topics).toBeGreaterThan(kind);
+    // The topic group is its own section, not an item of the kind key's list.
+    const kindEnd = html.indexOf("</p>", kind);
+    expect(topics).toBeGreaterThan(kindEnd);
+    const group = html.slice(topics);
+    expect(group).toContain(en("mapRelations.legend.topics"));
+    for (const entry of model.groups) {
+      expect(group).toContain(entry.legendLabel);
+      expect(group).toContain(`var(--graph-topic-${(entry.colourIndex % 12) + 1})`);
+    }
+    // And the kind key carries no topic colour.
+    expect(html.slice(kind, kindEnd)).not.toContain("--graph-topic-");
+    // Relation hues stay out of the topic group.
+    expect(group).not.toContain("--stance-");
+  });
+
+  it("names the notes the tree has not placed with the ink, never with a hue", () => {
+    const model = built(en);
+    model.unplaced = 2;
+    const html = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
+    expect(html).toContain(en("mapRelations.legend.unplaced"));
+    expect(html).toContain("bg-secondary-foreground");
+  });
+
+  it("is the Ramo's disclosure under 1200 px: closed at first, the topic group inside it", () => {
+    const html = renderToStaticMarkup(<BranchKey t={pt} model={built(pt)} folds />);
+    expect(html).toContain('data-ramo-key-disclosure="closed"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("data-viz-how-to-read");
+    expect(html).not.toContain("data-branch-topic-key");
+  });
+
+  it("starts a line where the packer breaks it, so a wrapped key never ends in a lone item", () => {
+    const model = built(en, largeBranch());
+    const loose = branchKeyItems(en, model, null);
+    expect(loose.some((entry) => entry.breakBefore)).toBe(false);
+    for (const width of [300, 360, 420, 520, 640, 760]) {
+      const items = branchKeyItems(en, model, width);
+      const breaks = items.flatMap((entry, index) => (entry.breakBefore ? [index] : []));
+      const starts = [0, ...breaks];
+      const sizes = starts.map((start, index) => (starts[index + 1] ?? items.length) - start);
+      // The rule of `packKeyLines`: a lone last item only after a line too short to spare one.
+      if (sizes.length > 1 && sizes.at(-1) === 1)
+        expect(sizes.at(-2)!, `at ${width} px: ${sizes.join("+")}`).toBeLessThanOrEqual(2);
+    }
+    expect(branchKeyItems(en, model, 360).some((entry) => entry.breakBefore)).toBe(true);
+    // A wide room needs no break.
+    expect(branchKeyItems(en, model, 2400).some((entry) => entry.breakBefore)).toBe(false);
+  });
+});

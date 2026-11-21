@@ -5275,7 +5275,7 @@
       "plainOther": "{connections} ligam {notes}"
     },
     "key": {
-      "line": "linha = conexão; na cor do tipo ao apontar"
+      "line": "linha = conexão, na cor do tipo ao apontar"
     },
     "kicker": {
       "branch": "Grafo · ramo {title}",
@@ -5286,7 +5286,7 @@
       "label": "Legenda",
       "lines": "Linha = conexão:",
       "suggested": "tracejada = sugerida",
-      "thickness": "De longe, cada tópico vira uma etiqueta e a espessura da linha conta as conexões.",
+      "thickness": "De longe, a espessura da linha conta as conexões.",
       "topics": "Cor do ponto = tópico:",
       "unplaced": "sem lugar na árvore"
     },
@@ -5323,8 +5323,8 @@
       "sourceUnnamed": "esta fonte"
     },
     "standfirst": {
-      "one": "{count} sugestão do Jardineiro aguarda decisão e aparece tracejada.",
-      "other": "{count} sugestões do Jardineiro aguardam decisão e aparecem tracejadas."
+      "one": "{count} sugestão do Jardineiro aguarda decisão e aparece tracejada.",
+      "other": "{count} sugestões do Jardineiro aguardam decisão e aparecem tracejadas."
     },
     "untitledTopic": "Tópico sem nome"
   },

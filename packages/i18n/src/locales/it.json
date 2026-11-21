@@ -5275,7 +5275,7 @@
       "plainOther": "{connections} collegano {notes}"
     },
     "key": {
-      "line": "linea = connessione; del colore del tipo al passaggio"
+      "line": "linea = connessione, del colore del tipo al passaggio"
     },
     "kicker": {
       "branch": "Grafo · ramo {title}",
@@ -5286,7 +5286,7 @@
       "label": "Legenda",
       "lines": "Linea = connessione:",
       "suggested": "tratteggiata = suggerita",
-      "thickness": "Da lontano, ogni argomento diventa un’etichetta e lo spessore della linea conta le connessioni.",
+      "thickness": "Da lontano, lo spessore della linea conta le connessioni.",
       "topics": "Colore del punto = argomento:",
       "unplaced": "senza posto nell’albero"
     },
@@ -5323,8 +5323,8 @@
       "sourceUnnamed": "questa fonte"
     },
     "standfirst": {
-      "one": "{count} suggerimento del Giardiniere attende una decisione ed è tratteggiato.",
-      "other": "{count} suggerimenti del Giardiniere attendono una decisione e sono tratteggiati."
+      "one": "{count} suggerimento del Giardiniere attende una decisione ed è tratteggiato.",
+      "other": "{count} suggerimenti del Giardiniere attendono una decisione e sono tratteggiati."
     },
     "untitledTopic": "Argomento senza nome"
   },

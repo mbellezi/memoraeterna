@@ -5275,7 +5275,7 @@
       "plainOther": "{connections} link {notes}"
     },
     "key": {
-      "line": "line = connection; in its kind’s colour when pointed at"
+      "line": "line = connection, in its kind’s colour on hover"
     },
     "kicker": {
       "branch": "Graph · branch {title}",
@@ -5286,7 +5286,7 @@
       "label": "Legend",
       "lines": "Line = connection:",
       "suggested": "dashed = suggested",
-      "thickness": "Zoomed out, each topic becomes a label and a line's thickness counts the connections.",
+      "thickness": "Zoomed out, line thickness counts connections.",
       "topics": "Dot colour = topic:",
       "unplaced": "no place in the tree"
     },
@@ -5323,8 +5323,8 @@
       "sourceUnnamed": "this source"
     },
     "standfirst": {
-      "one": "{count} suggestion from the Gardener awaits a decision and is drawn dashed.",
-      "other": "{count} suggestions from the Gardener await a decision and are drawn dashed."
+      "one": "{count} suggestion from the Gardener awaits a decision and is drawn dashed.",
+      "other": "{count} suggestions from the Gardener await a decision and are drawn dashed."
     },
     "untitledTopic": "Untitled topic"
   },

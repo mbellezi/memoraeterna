@@ -5275,7 +5275,7 @@
       "plainOther": "{connections} relient {notes}"
     },
     "key": {
-      "line": "ligne = connexion ; de la couleur du type au survol"
+      "line": "ligne = connexion, de la couleur du type au survol"
     },
     "kicker": {
       "branch": "Graphe · branche {title}",
@@ -5286,7 +5286,7 @@
       "label": "Légende",
       "lines": "Ligne = connexion :",
       "suggested": "pointillés = suggérée",
-      "thickness": "De loin, chaque thème devient une étiquette et l’épaisseur de la ligne compte les connexions.",
+      "thickness": "De loin, l’épaisseur de la ligne compte les connexions.",
       "topics": "Couleur du point = thème :",
       "unplaced": "sans place dans l’arbre"
     },
@@ -5323,8 +5323,8 @@
       "sourceUnnamed": "cette source"
     },
     "standfirst": {
-      "one": "{count} suggestion du Jardinier attend une décision et se dessine en pointillés.",
-      "other": "{count} suggestions du Jardinier attendent une décision et se dessinent en pointillés."
+      "one": "{count} suggestion du Jardinier attend une décision et se dessine en pointillés.",
+      "other": "{count} suggestions du Jardinier attendent une décision et se dessinent en pointillés."
     },
     "untitledTopic": "Thème sans nom"
   },

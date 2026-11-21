@@ -10,9 +10,11 @@ import {
   buildBranchModel,
   colourGroups,
   connectionCounts,
+  directionFrom,
   groupDescription,
   hasConnections,
   keptCursor,
+  readingOrder,
   topicLabel
 } from "./branch-model";
 
@@ -194,5 +196,74 @@ describe("the grouping levels of a branch (gate U2)", () => {
     // A source's root topics stand at 1.
     expect(branchLevels([{ id: branchTopics.lactic, parentId: null }], 1)).toBe(1);
     expect(branchLevels([], 0)).toBe(1);
+  });
+});
+
+describe("the direction of a relation (F6 ND17)", () => {
+  const withDirection = (
+    id: string,
+    direction: "lo_to_hi" | "hi_to_lo" | "symmetric" | "unknown"
+  ) => {
+    const answer = sampleBranch();
+    return model({
+      ...answer,
+      edges: answer.edges.map((edge) => (edge.id === id ? { ...edge, direction } : edge))
+    });
+  };
+  const supports = sampleBranch().edges.find((edge) => edge.type === "supports")!;
+  const titleOf = (built: ReturnType<typeof model>) => (id: string) =>
+    built.nodes.find((node) => node.id === id)?.title ?? "";
+  const edgeOf = (built: ReturnType<typeof model>) =>
+    built.edges.find((entry) => entry.id === supports.id)!;
+
+  it("reads from the subject to the object when a direction was given, and in the stored order when none was", () => {
+    for (const direction of ["lo_to_hi", "hi_to_lo"] as const) {
+      const edge = edgeOf(withDirection(supports.id, direction));
+      expect(edge.directed).toBe(true);
+      expect(edge.from).toBe(direction === "lo_to_hi" ? edge.a : edge.b);
+      expect(edge.to).toBe(direction === "lo_to_hi" ? edge.b : edge.a);
+      expect(readingOrder(edge)).toEqual({ from: edge.from, to: edge.to, directed: true });
+    }
+    for (const direction of ["symmetric", "unknown"] as const) {
+      const edge = edgeOf(withDirection(supports.id, direction));
+      expect(edge.directed).toBe(false);
+      expect([edge.from, edge.to]).toEqual([edge.a, edge.b]);
+    }
+  });
+
+  it("flips the sentence with the direction and never states one that was not given", () => {
+    const forward = withDirection(supports.id, "lo_to_hi");
+    const edge = edgeOf(forward);
+    const sentence = (built: ReturnType<typeof model>, t = en) =>
+      branchEdgeDescription(edgeOf(built), titleOf(built), t);
+    const first = titleOf(forward)(edge.a);
+    const second = titleOf(forward)(edge.b);
+    expect(sentence(forward)).toBe(`“${first}” supports “${second}”.`);
+    expect(sentence(withDirection(supports.id, "hi_to_lo"))).toBe(
+      `“${second}” supports “${first}”.`
+    );
+    // No direction given (the typer's guess is never shown): neither subject nor verb.
+    const unknown = withDirection(supports.id, "unknown");
+    expect(sentence(unknown)).toBe(`“${first}” and “${second}”: one supports the other.`);
+    expect(sentence(unknown, pt)).toContain("uma apoia a outra");
+    expect(sentence(unknown)).not.toContain("” supports “");
+    // A relation that reads both ways keeps its plain verb.
+    const related = sampleBranch().edges.find((entry) => entry.type === "related")!;
+    const built = model();
+    expect(
+      branchEdgeDescription(
+        built.edges.find((entry) => entry.id === related.id)!,
+        titleOf(built),
+        en
+      )
+    ).toMatch(/is related to/u);
+  });
+
+  it("seen from one of its notes, points in, out or nowhere", () => {
+    const edge = edgeOf(withDirection(supports.id, "lo_to_hi"));
+    expect(directionFrom(edge, edge.a)).toBe("out");
+    expect(directionFrom(edge, edge.b)).toBe("in");
+    const none = edgeOf(withDirection(supports.id, "unknown"));
+    expect(directionFrom(none, none.a)).toBe("none");
   });
 });

@@ -3,10 +3,10 @@ import {
   anchorsAround,
   type Box,
   type LabelRequest,
-  type MeasureText,
-  type PlacedLabel,
-  type LabelSide
-} from "../../../../components/viz";
+  type LabelSide,
+  type PlacedLabel
+} from "../../../../components/viz/label-board";
+import type { MeasureText } from "../../../../components/viz/font-metrics";
 import {
   graphLabelFocusFont,
   graphLabelFont,
