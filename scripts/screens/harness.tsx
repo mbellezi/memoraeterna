@@ -33,6 +33,7 @@ import {
 } from "./determinism";
 import { readEvidence } from "./evidence";
 import { createFakeApi } from "./fake-api";
+import type { OverflowBox, PageOverflowReading } from "./page-overflow";
 import { buildVariant, type ScreenVariantPayload } from "./fixtures/variants";
 import {
   resolveFrame,
@@ -58,6 +59,8 @@ export interface RenderedFacts {
   reducedMotion: boolean;
   /** The surface says it expects a blank page (`[data-expects-blank]`): the flat-capture check stands down. */
   expectsBlank: boolean;
+  /** The width a scrollbar takes from a scrolling box on this page: 0 in every capture (`harnessScrollbarCss`). */
+  scrollbarGutterPx: number;
 }
 
 /** One read of the variant through `screenVariant(family)`: the family asked for and the name handed over. */
@@ -285,7 +288,46 @@ function readRendered(): RenderedFacts {
     innerHeight: window.innerHeight,
     devicePixelRatio: window.devicePixelRatio,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    expectsBlank: document.querySelector("[data-expects-blank]") !== null
+    expectsBlank: document.querySelector("[data-expects-blank]") !== null,
+    scrollbarGutterPx: readScrollbarGutter()
+  };
+}
+
+/** The width or height a scrollbar takes from a scrolling box here, measured on a throwaway box. */
+function readScrollbarGutter(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;left:-9999px;top:0;width:100px;height:100px;overflow:scroll;visibility:hidden";
+  const inner = document.createElement("div");
+  inner.style.cssText = "width:300px;height:300px";
+  probe.append(inner);
+  document.body.append(probe);
+  const gutter = Math.max(
+    probe.offsetWidth - probe.clientWidth,
+    probe.offsetHeight - probe.clientHeight
+  );
+  probe.remove();
+  return gutter;
+}
+
+const boxOf = (element: Element): OverflowBox => ({
+  scrollHeight: element.scrollHeight,
+  clientHeight: element.clientHeight,
+  scrollWidth: element.scrollWidth,
+  clientWidth: element.clientWidth
+});
+
+/**
+ * How big the page is and how big its content is, now (F6 OVF): the document's scrolling element,
+ * the harness stand around the surface and the surface's own root element. `page-overflow.ts` judges it.
+ */
+function readPageOverflow(): PageOverflowReading {
+  const stand = host?.querySelector("[data-harness]") ?? null;
+  const frame = stand?.querySelector("[data-surface]") ?? null;
+  return {
+    document: boxOf(document.scrollingElement ?? document.documentElement),
+    stand: stand ? boxOf(stand) : null,
+    frame: frame ? boxOf(frame) : null
   };
 }
 
@@ -507,6 +549,8 @@ export interface ScreensApi {
   jobErrors(): string[];
   /** What still moves now, over the whole body (portals included). */
   motion(): MotionReading;
+  /** The size of the page and of its content now (the page-overflow check reads it after each shot). */
+  overflow(): PageOverflowReading;
 }
 
 /** Called by the generated entry: publishes the screens the bundle holds. */
@@ -526,7 +570,8 @@ export function registerScreens(
     },
     jobErrors: () => [...jobErrors],
     errors: () => [...pageErrors],
-    motion: () => readMotion(document.body)
+    motion: () => readMotion(document.body),
+    overflow: readPageOverflow
   };
   (window as unknown as { __screens: ScreensApi }).__screens = api;
 }

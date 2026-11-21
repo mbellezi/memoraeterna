@@ -9,6 +9,12 @@ import { describePixelDifference } from "./determinism";
 import type { VisionFilter } from "./filters";
 import { fixtureLanguage } from "./fixtures/lang";
 import type { MountResult, TimingReading } from "./harness";
+import {
+  judgePageOverflow,
+  overflowFailures,
+  type PageOverflowReading,
+  type PageOverflowVerdict
+} from "./page-overflow";
 
 /** The largest canvas-versus-table label drift a surface may report (design "must be seen" item 2). */
 export const labelDriftLimitPx = 2;
@@ -35,6 +41,10 @@ export function verifyRendered(result: CheckedResult, expected: Expected): strin
     reasons.push(`theme class is ${rendered.themeClass}, expected ${result.theme}`);
   if (rendered.innerWidth !== result.width)
     reasons.push(`viewport is ${rendered.innerWidth} px wide, expected ${result.width}`);
+  if (rendered.scrollbarGutterPx !== 0)
+    reasons.push(
+      `a scrollbar takes ${rendered.scrollbarGutterPx} px of layout: the capture did not get the one scrollbar mode (none), so its widths depend on the system`
+    );
   if (rendered.reducedMotion !== expected.reducedMotion)
     reasons.push(
       `prefers-reduced-motion is ${rendered.reducedMotion ? "reduce" : "no-preference"}, expected ${expected.reducedMotion ? "reduce" : "no-preference"}`
@@ -64,6 +74,8 @@ export interface CaptureLine {
   state: string | null;
   vision: VisionFilter | null;
   steps?: string;
+  /** The page and its content as the page read them after the shot (F6 OVF); absent in older runs. */
+  overflow?: PageOverflowReading | null;
   size: { width: number; height: number } | null;
   /** The base shot a vision copy derives from. */
   source?: string;
@@ -94,6 +106,8 @@ export interface Sidecar {
   /** For a vision copy, the base shot whose pixels it filters. */
   derivedFrom: string | null;
   reducedMotion: boolean;
+  /** The page-overflow check's reading and verdict for this capture; null when the page read none. */
+  pageOverflow: PageOverflowVerdict | null;
   /** What the page said it had: language, theme class, viewport, motion preference. */
   rendered: MountResult["rendered"] | null;
   timing: TimingReading | null;
@@ -111,6 +125,8 @@ export interface SidecarContext {
   locale: LanguageCode;
   reducedMotion: boolean;
   focus: string | null;
+  /** The surfaces registered as scrolling pages (default: `scrollingPages`); the tests hand their own. */
+  scrollingPages?: Readonly<Record<string, string>>;
 }
 
 export function buildSidecar(
@@ -118,12 +134,16 @@ export function buildSidecar(
   result: CheckedResult,
   context: SidecarContext
 ): Sidecar {
+  const pageOverflow = capture.overflow
+    ? judgePageOverflow(result.surface, capture.overflow, context.scrollingPages)
+    : null;
   const problems = [
     ...verifyRendered(result, { locale: context.locale, reducedMotion: context.reducedMotion }).map(
       (reason) => reason.slice(reason.indexOf(": ") + 2)
     ),
     ...(result.ok ? [] : result.reasons),
-    ...(capture.problems ?? [])
+    ...(capture.problems ?? []),
+    ...(pageOverflow ? overflowFailures(pageOverflow) : [])
   ];
   return {
     schema: 1,
@@ -148,6 +168,7 @@ export function buildSidecar(
     vision: capture.vision,
     derivedFrom: capture.source ? capture.source.slice(capture.source.lastIndexOf("/") + 1) : null,
     reducedMotion: context.reducedMotion,
+    pageOverflow,
     rendered: result.rendered ?? null,
     timing: result.timing ?? null,
     labelDriftPx: result.driftPx ?? null,

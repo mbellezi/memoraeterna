@@ -13,6 +13,7 @@ import { build } from "vite";
 
 import type { LanguageCode } from "../../packages/i18n/src/index";
 import type { SurfaceEntry } from "../../apps/desktop/src/renderer/workspace/surfaces";
+import { harnessScrollbarCss } from "./page-overflow";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repositoryRoot = resolve(here, "../..");
@@ -66,7 +67,9 @@ export function pageHtml(code: string, css: string, locale: LanguageCode = "en")
   return (
     `<!doctype html><html lang="${locale}" class="light"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<style>${safe(css, "</style")}</style></head><body>` +
+    `<style>${safe(css, "</style")}</style>` +
+    // After the app's CSS, so it wins: every capture has the same scrollbar mode (none).
+    `<style data-harness-scrollbars>${harnessScrollbarCss}</style></head><body>` +
     `<script>window.__screenLocale=${JSON.stringify(locale)}</script>` +
     `<script>${safe(code, "</script")}</script></body></html>`
   );

@@ -48,7 +48,8 @@ const okResult = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
     innerHeight: 900,
     devicePixelRatio: 1,
     reducedMotion: false,
-    expectsBlank: false
+    expectsBlank: false,
+    scrollbarGutterPx: 0
   },
   variant: { requested: "neighbours-40", consumed: "neighbours-40" },
   timing: { frameMs: 20, layoutMs: 30, paintMs: 90, source: "frame" },
@@ -57,6 +58,12 @@ const okResult = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
   ...patch
 });
 
+const fitting = {
+  document: { scrollHeight: 900, clientHeight: 900, scrollWidth: 1440, clientWidth: 1440 },
+  stand: { scrollHeight: 868, clientHeight: 868, scrollWidth: 1408, clientWidth: 1408 },
+  frame: { scrollHeight: 868, clientHeight: 868, scrollWidth: 1408, clientWidth: 1408 }
+};
+
 const base: CaptureLine = {
   index: 0,
   kind: "base",
@@ -64,7 +71,8 @@ const base: CaptureLine = {
   sidecar: files.base.sidecar,
   state: null,
   vision: null,
-  size: { width: 1440, height: 900 }
+  size: { width: 1440, height: 900 },
+  overflow: fitting
 };
 const grey: CaptureLine = {
   ...base,
@@ -266,5 +274,65 @@ describe("every check that was asked for leaves a result per job", () => {
     ) as { verified: boolean; problems: string[] };
     expect(sidecar.verified).toBe(false);
     expect(sidecar.problems).toContain("the capture is empty");
+  });
+
+  describe("the page-overflow check", () => {
+    const outgrowing = {
+      ...fitting,
+      frame: { scrollHeight: 1200, clientHeight: 868, scrollWidth: 1408, clientWidth: 1408 }
+    };
+
+    it("writes the page's reading and the verdict into the sidecar of a fitting capture", () => {
+      const given = input();
+      expect(writeHarnessOutputs(given).failures).toEqual([]);
+      const sidecar = JSON.parse(readFileSync(join(given.outDirectory, base.sidecar), "utf8")) as {
+        pageOverflow: { ok: boolean; reading: unknown; overflowPx: unknown; allowedBy: unknown };
+      };
+      expect(sidecar.pageOverflow).toMatchObject({
+        ok: true,
+        reading: fitting,
+        overflowPx: { x: 0, y: 0 },
+        allowedBy: null
+      });
+    });
+
+    it("fails a capture whose page outgrows its window, once, on the base shot, and marks both sidecars", () => {
+      const given = input({
+        captures: [
+          { ...base, overflow: outgrowing },
+          { ...grey, overflow: outgrowing }
+        ]
+      });
+      expect(writeHarnessOutputs(given).failures).toEqual([
+        `${base.file}: the page outgrows its window by 332 px vertically (frame: content 1200 px in 868 px)`
+      ]);
+      for (const name of [base.sidecar, grey.sidecar])
+        expect(
+          JSON.parse(readFileSync(join(given.outDirectory, name), "utf8")) as { verified: boolean }
+        ).toMatchObject({ verified: false });
+    });
+
+    it("passes a registered scrolling page and reports it in the run's summary", () => {
+      const given = input({
+        captures: [
+          { ...base, overflow: outgrowing },
+          { ...grey, overflow: outgrowing }
+        ],
+        scrollingPages: { dial: "designed to scroll as a page" }
+      });
+      const out = writeHarnessOutputs(given);
+      expect(out.failures).toEqual([]);
+      expect(out.summary).toContain(
+        "  page scroll allowed dial: designed to scroll as a page (up to 332 px)"
+      );
+    });
+
+    it("fails a capture the page never measured", () => {
+      const unmeasured: CaptureLine = { ...base, overflow: null };
+      const out = writeHarnessOutputs(input({ captures: [unmeasured, grey] }));
+      expect(out.failures).toEqual([
+        `${base.file}: the page reported no size of its page (no overflow check)`
+      ]);
+    });
   });
 });

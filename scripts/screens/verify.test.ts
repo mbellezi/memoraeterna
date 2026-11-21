@@ -36,7 +36,8 @@ const result = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
     innerHeight: 900,
     devicePixelRatio: 1,
     reducedMotion: false,
-    expectsBlank: false
+    expectsBlank: false,
+    scrollbarGutterPx: 0
   },
   variant: { requested: "neighbours-40", consumed: "neighbours-40" },
   timing: { frameMs: 31.04, layoutMs: 40.26, paintMs: 210, source: "frame" },
@@ -50,6 +51,15 @@ const expected = { locale: "pt-BR", reducedMotion: false } as const;
 describe("what the page must say it rendered", () => {
   it("passes a capture whose reading matches the plan", () => {
     expect(verifyRendered(result(), expected)).toEqual([]);
+  });
+
+  it("fails a capture whose page has a scrollbar that takes layout width (11 px classic bar)", () => {
+    const rendered = result().rendered!;
+    expect(
+      verifyRendered(result({ rendered: { ...rendered, scrollbarGutterPx: 11 } }), expected)
+    ).toEqual([
+      "dial success dark 1440 neighbours-40: a scrollbar takes 11 px of layout: the capture did not get the one scrollbar mode (none), so its widths depend on the system"
+    ]);
   });
 
   it("fails a silent fallback to another locale, theme, width or motion setting", () => {
