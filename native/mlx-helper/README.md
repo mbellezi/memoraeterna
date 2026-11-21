@@ -24,6 +24,20 @@ The build requires full Xcode and the Metal Toolchain component:
 xcodebuild -downloadComponent MetalToolchain
 ```
 
+Without it (no download; F6 D25 route (b)), SwiftPM's native build system
+compiles no Metal, and the existing `mlx.metallib`, built from the same pinned
+MLX Swift checkout, is cloned beside the executable; it stays valid only while
+MLX Swift stays at `0.31.6`:
+
+```bash
+swift build -c release --build-system native --disable-automatic-resolution \
+  --package-path native/mlx-helper
+cp -c <the existing mlx.metallib> native/mlx-helper/.build/release/mlx.metallib
+```
+
+The executable keeps its build folder's source paths, so a build in another
+folder has another sha256, and the local ranker's validation names that sha256.
+
 The script compiles the executable with SwiftPM, generates shaders through the
 official MLX Swift Xcode project, and places these files together:
 
