@@ -24,7 +24,6 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
   name: "Profile",
   description: null,
   isDefault: false,
-  privacyMode: "allow_remote",
   outputLanguage: "ui",
   providerConfigId: "provider-1",
   localModelId: null,
@@ -42,7 +41,6 @@ const local = (overrides: Record<string, unknown> = {}) =>
     providerConfigId: null,
     localModelId: "local-model",
     runtime: "mlx",
-    privacyMode: "offline_only",
     ...overrides
   });
 

@@ -175,7 +175,6 @@ function profile(id: string, overrides: Record<string, unknown> = {}) {
     name: id,
     description: null,
     isDefault: false,
-    privacyMode: "allow_remote",
     outputLanguage: "ui",
     providerConfigId: "provider-1",
     localModelId: null,
@@ -241,7 +240,6 @@ function addRanker(kind: "mlx" | "gguf", options: { route?: boolean } = {}) {
       localModelId: model.id,
       modelId: model.modelId,
       runtime: model.runtime,
-      privacyMode: "offline_only",
       capabilities: ["reranking", "offline", "local-files"],
       createdAt: new Date(kind === "mlx" ? "2026-02-01T00:00:00Z" : "2026-01-15T00:00:00Z")
     })
@@ -837,8 +835,6 @@ describe("the DEV install knob (MEMORA_LOCAL_MODEL_INSTALL)", () => {
     const created = db.profiles.find((candidate) => candidate.localModelId === ids.mlxRanker)!;
     expect(created).toMatchObject({
       name: "Qwen3-Reranker-0.6B (MLX)",
-      // privacy_mode is no longer written (F5 T172): the fake keeps the column default.
-      privacyMode: "allow_remote",
       runtime: "mlx",
       capabilities: ["reranking", "offline", "local-files"],
       isDefault: false

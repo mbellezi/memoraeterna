@@ -54,9 +54,10 @@ pgvector, AGE, projection views, provenance storage or data wipes.
   verified; command success alone is not verification.
 - Take a verified backup (restored into a scratch database with matching key-table counts) before any
   destructive migration or data wipe.
-- A migration that drops tables or columns is verified on rows in them: no kept table references a
-  dropped one (`CASCADE` would drop the reference silently), and the row counts and definitions of
-  every kept table are equal before and after.
+- A migration that drops tables or columns lands after their last reader and writer, drops a
+  referencing column before its table and never uses `CASCADE` (it would drop a kept reference
+  silently). It is verified on rows in them: no kept table references a dropped one, and the row
+  counts and definitions of every kept table are equal before and after.
 
 ## PostgreSQL sidecar
 

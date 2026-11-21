@@ -104,8 +104,7 @@ try {
     providerConfigId: provider.id,
     modelId: "probe-embed",
     runtime: "remote",
-    capabilities: ["embedding"],
-    privacyMode: "allow_remote"
+    capabilities: ["embedding"]
   });
 
   // The provider answers at once; the time it spends is the model's, not the slot's overhead.

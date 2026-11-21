@@ -218,8 +218,6 @@ export class SourceDeletionService {
       const entityIds = (
         await client.query<IdRow>(
           `select entity_id as id from entity_mentions where source_item_id = any($1::uuid[])
-         union select link.entity_id from claim_entity_links link
-           join claims claim on claim.id = link.claim_id where claim.source_item_id = any($1::uuid[])
          union select subject_entity_id from entity_relations where source_item_id = any($1::uuid[])
          union select object_entity_id from entity_relations where source_item_id = any($1::uuid[])
          union select link.entity_id from atomic_note_entity_links link
@@ -298,7 +296,6 @@ export class SourceDeletionService {
           `delete from entities entity
          where entity.id = any($1::uuid[])
            and not exists (select 1 from entity_mentions mention where mention.entity_id = entity.id)
-           and not exists (select 1 from claim_entity_links link where link.entity_id = entity.id)
            and not exists (select 1 from atomic_note_entity_links link where link.entity_id = entity.id)
            and not exists (select 1 from entity_relations relation where relation.subject_entity_id = entity.id or relation.object_entity_id = entity.id)
          returning entity.id`,

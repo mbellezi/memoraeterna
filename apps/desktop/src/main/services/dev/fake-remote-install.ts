@@ -151,12 +151,10 @@ export async function installProvider(
   profile ??= await repository.createProfile({
     name: install.displayName,
     isDefault: false,
-    privacyMode: "allow_remote",
     outputLanguage: "ui"
   });
   profile = await repository.updateProfile({
     id: profile.id,
-    privacyMode: "allow_remote",
     providerConfigId: config.id,
     modelId: install.modelId,
     runtime: "remote",

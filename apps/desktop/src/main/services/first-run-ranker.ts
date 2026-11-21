@@ -283,7 +283,6 @@ export class FirstRunRanker {
         name,
         // A ranker never becomes the default profile: it serves only `class:decide`.
         isDefault: false,
-        privacyMode: "offline_only",
         outputLanguage: "ui"
       }));
     await ai.updateProfile({

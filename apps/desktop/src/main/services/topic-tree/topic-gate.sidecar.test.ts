@@ -270,7 +270,7 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
     });
     await models.updateModel(model.id, { status: "ready", managedPath: join(workDir, "ranker") });
     const ai = createAiConfigRepository(pool);
-    const profile = await ai.createProfile({ name: "Ranker", privacyMode: "offline_only" });
+    const profile = await ai.createProfile({ name: "Ranker" });
     await ai.updateProfile({
       id: profile.id,
       localModelId: model.id,

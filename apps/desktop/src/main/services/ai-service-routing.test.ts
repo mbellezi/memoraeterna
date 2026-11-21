@@ -38,7 +38,6 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
   name: "Profile",
   description: null,
   isDefault: false,
-  privacyMode: "allow_remote",
   outputLanguage: "ui",
   providerConfigId: "provider-1",
   localModelId: null,

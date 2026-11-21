@@ -332,7 +332,6 @@ describe.skipIf(!sidecarInstalled)("the soak on a real PostgreSQL database", () 
     const realProfile = await repository.createProfile({
       name: "Hybrid writer",
       isDefault: true,
-      privacyMode: "allow_remote",
       outputLanguage: "ui"
     });
     await repository.updateProfile({

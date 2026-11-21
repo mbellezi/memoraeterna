@@ -138,14 +138,13 @@ describe.skipIf(!sidecarInstalled)("a routed local model still arriving (F4 D7)"
       licenseUrl: "https://example.test/license"
     });
     localModelId = model.id;
-    const profile = await config.createProfile({ name: "local", privacyMode: "offline_only" });
+    const profile = await config.createProfile({ name: "local" });
     await config.updateProfile({
       id: profile.id,
       localModelId: model.id,
       modelId: model.modelId,
       runtime: "mlx",
-      capabilities: ["embedding", "summarization", "text-generation"],
-      privacyMode: "offline_only"
+      capabilities: ["embedding", "summarization", "text-generation"]
     });
     for (const task of ["embedding", "summarization"]) {
       await config.setProfileTask({ profileId: profile.id, task });

@@ -58,7 +58,7 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
 - Repeated derivations of the same passage are not independent corroboration.
 - Entities and semantic relations are canonical in SQL with evidence. Names are retrieval signals, never identity;
   identity reuse needs conservative confirmation and ambiguity creates a new entity. Graph extraction runs once per
-  source over its chunks, for entities and relations; old claims are read-only.
+  source over its chunks, for entities and relations.
 - Human accept or reject of a relation survives reruns, in both directions.
 
 ## Relations

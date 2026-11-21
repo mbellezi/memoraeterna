@@ -175,7 +175,6 @@ describe("writer route loading", () => {
               ...profile,
               name: "Profile",
               description: null,
-              privacyMode: "allow_remote",
               outputLanguage: "ui",
               runtime: "remote"
             }) as Awaited<ReturnType<WriterRouteClient["listProfiles"]>>[number]
@@ -233,7 +232,6 @@ describe("writer route loading", () => {
       localModelId: localModel,
       name: "Local",
       description: null,
-      privacyMode: "offline_only",
       outputLanguage: "ui",
       runtime: "mlx"
     } as Awaited<ReturnType<WriterRouteClient["listProfiles"]>>[number];

@@ -18,6 +18,8 @@ import type {
 } from "./types.js";
 
 const graphName = "memora_knowledge";
+/** The vertex label of the claims an earlier build projected (removed by `removeLegacyClaimNodes`). */
+const legacyClaimLabel = "Claim";
 
 export interface ExtractedEntityInput {
   key: string;
@@ -56,7 +58,6 @@ export interface ReplaceKnowledgeGraphInput {
 
 export interface AtomicNoteGraphElements {
   entities: Array<{ id: string; type: string; name: string; confidence: number }>;
-  claims: Array<{ id: string; text: string; confidence: number }>;
   relations: Array<{
     id: string;
     subject: string;
@@ -127,12 +128,6 @@ interface RelationProjectionRow extends QueryResultRow {
   subjectEntityId: string;
   objectEntityId: string;
   confidence: number;
-}
-
-interface ClaimProjectionRow extends QueryResultRow {
-  id: string;
-  evidenceChunkId: string;
-  entityId: string | null;
 }
 
 interface AtomicProjectionRow extends QueryResultRow {
@@ -452,12 +447,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
            from entity_relations where source_item_id = $1`,
           [sourceItemId]
         );
-        const claims = await client.query<ClaimProjectionRow>(
-          `select c.id, c.evidence_chunk_id as "evidenceChunkId", l.entity_id as "entityId"
-           from claims c left join claim_entity_links l on l.claim_id = c.id
-           where c.source_item_id = $1`,
-          [sourceItemId]
-        );
         const atomicLinks = await client.query<AtomicProjectionRow>(
           `select l.atomic_note_id as "atomicNoteId", l.entity_id as "entityId", l.confidence
            from atomic_note_entity_links l
@@ -469,10 +458,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
         await writeCypher(
           client,
           `MATCH (c:Chunk {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
-        );
-        await writeCypher(
-          client,
-          `MATCH (c:Claim {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
         );
         await writeCypher(
           client,
@@ -502,22 +487,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
             client,
             `MATCH (s:Entity {id: '${uuid(relation.subjectEntityId)}'}), (o:Entity {id: '${uuid(relation.objectEntityId)}'}) MERGE (s)-[r:RELATED {id: '${uuid(relation.id)}'}]->(o) SET r.sourceItemId = '${uuid(sourceItemId)}', r.confidence = ${score(relation.confidence)} RETURN r.id`
           );
-        }
-        for (const claim of claims.rows) {
-          await writeCypher(
-            client,
-            `MERGE (c:Claim {id: '${uuid(claim.id)}'}) SET c.sourceItemId = '${uuid(sourceItemId)}' RETURN c.id`
-          );
-          await writeCypher(
-            client,
-            `MATCH (c:Claim {id: '${uuid(claim.id)}'}), (chunk:Chunk {id: '${uuid(claim.evidenceChunkId)}'}) MERGE (c)-[:SUPPORTED_BY]->(chunk) RETURN c.id`
-          );
-          if (claim.entityId) {
-            await writeCypher(
-              client,
-              `MATCH (c:Claim {id: '${uuid(claim.id)}'}), (e:Entity {id: '${uuid(claim.entityId)}'}) MERGE (c)-[:ABOUT]->(e) RETURN c.id`
-            );
-          }
         }
         for (const link of atomicLinks.rows) {
           await writeCypher(
@@ -551,10 +520,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
           await writeCypher(
             client,
             `MATCH (c:Chunk {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
-          );
-          await writeCypher(
-            client,
-            `MATCH (c:Claim {sourceItemId: '${uuid(sourceItemId)}'}) DETACH DELETE c RETURN count(c)`
           );
           await writeCypher(
             client,
@@ -814,20 +779,6 @@ export function createKnowledgeGraphRepository(pool: PgPool) {
       );
       for (const row of entityRows.rows) {
         result.get(row.noteId)?.entities.push({ ...row, confidence: Number(row.confidence) });
-      }
-      const claimRows = await pool.query<{
-        noteId: string;
-        id: string;
-        text: string;
-        confidence: number;
-      }>(
-        `select distinct l.atomic_note_id as "noteId", c.id, c.text, c.confidence
-         from atomic_note_source_links l join claims c on c.evidence_chunk_id = l.chunk_id
-         where l.atomic_note_id = any($1::uuid[]) order by c.text`,
-        [noteIds]
-      );
-      for (const row of claimRows.rows) {
-        result.get(row.noteId)?.claims.push({ ...row, confidence: Number(row.confidence) });
       }
       const relationRows = await pool.query<{
         noteId: string;
@@ -1110,7 +1061,7 @@ export function inverseEntityFrequency(totalNotes: number, linkedNotes: number):
 }
 
 function emptyAtomicNoteElements(): AtomicNoteGraphElements {
-  return { entities: [], claims: [], relations: [] };
+  return { entities: [], relations: [] };
 }
 
 function mapEntity(row: EntityRow): GraphEntityRecord {
@@ -1134,6 +1085,9 @@ function normalizeEntityName(value: string): string {
     .toLocaleLowerCase();
 }
 
+/** Whether this process has run the removal of the legacy `Claim` nodes (D31): once is enough. */
+let legacyClaimNodesChecked = false;
+
 async function initializeAge(client: PoolClient): Promise<void> {
   await prepareAge(client);
   const existing = await client.query("select 1 from ag_catalog.ag_graph where name = $1", [
@@ -1141,6 +1095,40 @@ async function initializeAge(client: PoolClient): Promise<void> {
   ]);
   if (existing.rowCount === 0)
     await client.query("select ag_catalog.create_graph($1)", [graphName]);
+  if (!legacyClaimNodesChecked) {
+    legacyClaimNodesChecked = true;
+    await deleteLegacyClaimVertices(client);
+  }
+}
+
+/**
+ * Removes the `Claim` vertices (and their edges) an earlier build projected into the graph from the
+ * `claims` rows, which migration 0068 dropped (F6 D31). Nothing reads them; they leave in code
+ * because the graph is created at runtime, not by a migration. Idempotent: no graph, an absent
+ * label or an empty one remove nothing. Returns how many vertices it removed. It loads AGE on this
+ * session (as every graph statement does) and never creates the extension or the graph.
+ */
+export async function removeLegacyClaimNodes(client: PoolClient): Promise<number> {
+  const extension = await client.query("select 1 from pg_extension where extname = 'age'");
+  if (extension.rowCount === 0) return 0;
+  await prepareAge(client);
+  return deleteLegacyClaimVertices(client);
+}
+
+/** `removeLegacyClaimNodes` on a session that has loaded AGE. */
+async function deleteLegacyClaimVertices(client: PoolClient): Promise<number> {
+  const label = await client.query(
+    `select 1 from ag_catalog.ag_label l join ag_catalog.ag_graph g on g.graphid = l.graph
+      where g.name = $1 and l.name = $2`,
+    [graphName, legacyClaimLabel]
+  );
+  if (label.rowCount === 0) return 0;
+  const removed = await readCypher<{ removed: unknown } & QueryResultRow>(
+    client,
+    `MATCH (c:${legacyClaimLabel}) DETACH DELETE c RETURN count(c)`,
+    `removed agtype`
+  );
+  return Number(agString(removed.rows[0]?.removed ?? 0)) || 0;
 }
 
 async function prepareAge(client: PoolClient): Promise<void> {

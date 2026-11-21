@@ -144,7 +144,6 @@ const existingProfile = (overrides: Partial<AiProfile> = {}): AiProfile =>
     name: "Writer",
     description: null,
     isDefault: true,
-    privacyMode: "allow_remote",
     outputLanguage: "ui",
     providerConfigId: "00000000-0000-4000-8000-000000000b01",
     localModelId: null,
@@ -261,7 +260,6 @@ describe("installing a ranker", () => {
     expect(ai.createProfile).toHaveBeenCalledWith({
       name: "Qwen3-Reranker-0.6B (MLX)",
       isDefault: false,
-      privacyMode: "offline_only",
       outputLanguage: "ui"
     });
     expect(ai.updateProfile).toHaveBeenCalledWith({

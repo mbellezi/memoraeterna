@@ -193,7 +193,6 @@ beforeEach(() => {
     name: "Profile",
     description: null,
     isDefault: false,
-    privacyMode: "offline_only",
     outputLanguage: "ui",
     providerConfigId: null,
     localModelId: modelId,
