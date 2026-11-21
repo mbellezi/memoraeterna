@@ -99,7 +99,7 @@ import {
   summarizePoints
 } from "./calibration.js";
 import type { StabilityPoint } from "./calibration.js";
-import type { NamingSimulator } from "./naming-sim.js";
+import { NamingSimulator } from "./naming-sim.js";
 import { createRealEngineFactory, neutralStability, replayGates } from "./real-engine.js";
 import type { RealEngineOptions } from "./real-engine.js";
 import { createReferenceEngine } from "./reference-engine.js";
@@ -801,6 +801,8 @@ Options:
   --gate <mode>           real engine: baseline (gated items take the best candidate, default) | off (they wait)
                           | fallback (decision 19: the gate's "none", new-topic candidates REBALANCE may group)
   --undo-check            real engine: undo every REBALANCE change-set on a copy and compare the dump
+  --naming                weekly: simulate naming at the configured naming.renameDrift and write it in each week of the
+                          report (rename drift; the KPI collector reads it; the tree and the churn are unchanged)
   --areas <on|off>        real engine: the root's children are Areas (D12: Area-level operations are proposals; default on)
   --neutral               daily budgets that constrain nothing (lambda stays: it also picks between fixes)
   --set <group.key=value> override one configuration value (repeatable, after --neutral), e.g. stability.churnWeight=2
@@ -889,6 +891,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       engine: { type: "string" },
       gate: { type: "string" },
       "undo-check": { type: "boolean" },
+      naming: { type: "boolean" },
       neutral: { type: "boolean" },
       set: { type: "string", multiple: true },
       points: { type: "string" },
@@ -946,6 +949,10 @@ export async function main(argv: readonly string[]): Promise<number> {
   let config = defaultTopicTreeConfig;
   if (values.neutral) config = neutralStability(config);
   if (values.set) config = topicTreeConfigWith(parseConfigOverrides(values.set), config);
+  if (values.naming && command !== "weekly") {
+    console.error("--naming is for the weekly command");
+    return 2;
+  }
   const areas = values.areas ?? "on";
   if (
     (areas !== "on" && areas !== "off") ||
@@ -1089,7 +1096,11 @@ export async function main(argv: readonly string[]): Promise<number> {
         console.error(`--arrival for weekly is one of ${arrivalOrders.join(", ")}`);
         return 2;
       }
-      const weekly = weeklyRun(run, weeklyOptions(order));
+      // The simulator keeps state per run, so every seed gets its own.
+      const naming = values.naming
+        ? new NamingSimulator([config.naming.renameDrift], config.naming.maxTopicsPerCall)
+        : undefined;
+      const weekly = weeklyRun(run, { ...weeklyOptions(order), ...(naming ? { naming } : {}) });
       await record(run, weekly.report, suffixOf(order));
       if (values.audit) {
         await record(run, auditRun(run, weekly.state, weekly.rows), suffixOf(order));

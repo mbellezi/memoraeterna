@@ -617,6 +617,30 @@ describe("reports and the command line", () => {
     expect(await main(["weekly", ...base, "--gate", "sometimes"])).toBe(2);
   });
 
+  it("writes the simulated naming of each week only with --naming, and leaves the tree alone", async () => {
+    const base = ["--dataset", "synthetic", "--vectors-dir", vectors, "--seed", "9"];
+    const plain = join(dir, "plain");
+    const named = join(dir, "named");
+    expect(await main(["weekly", ...base, "--out", plain, "--max-churn", "1"])).toBe(0);
+    expect(await main(["weekly", ...base, "--out", named, "--max-churn", "1", "--naming"])).toBe(0);
+    const file = "weekly-replay-synthetic-9-chronological.json";
+    const without = await readReport(join(plain, file));
+    const withNaming = await readReport(join(named, file));
+    if (without.kind !== "weekly-replay" || withNaming.kind !== "weekly-replay")
+      throw new Error("expected weekly reports");
+    expect(without.weeks.some((week) => week.naming !== undefined)).toBe(false);
+    expect(withNaming.weeks.every((week) => week.naming !== undefined)).toBe(true);
+    const threshold = String(defaultTopicTreeConfig.naming.renameDrift);
+    expect(Object.keys(withNaming.weeks[0]?.naming?.renamed ?? {})).toEqual([threshold]);
+    // Naming is simulated after the tree's changes: the churn and the end tree are the same.
+    expect(withNaming.weeks.map((week) => week.churn)).toEqual(
+      without.weeks.map((week) => week.churn)
+    );
+    expect(withNaming.final).toEqual(without.final);
+    // It belongs to the weekly command.
+    expect(await main(["parity", ...base, "--out", named, "--naming"])).toBe(2);
+  });
+
   it("calibrates on calibration seeds only and applies the registered rule", async () => {
     const out = join(dir, "calibration");
     const base = ["--dataset", "synthetic", "--vectors-dir", vectors, "--out", out];
