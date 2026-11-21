@@ -73,6 +73,15 @@ export const changeSetLabelSchema = z
     kind: z.string().min(1),
     risk: z.enum(["low", "medium", "high"]),
     verdict: changeSetVerdictSchema,
+    /**
+     * True only for a change-set the owner dismissed and for a relation pass the owner kept
+     * (`review_status = 'kept'`); false for an automatic apply, an `undo` change-set and anything the
+     * engine or the Gardener closed. A kept pass that was undone later reads `reverted` (the view
+     * checks the outcome first) with `ownerVerdict: true`. A topic or overview proposal the owner
+     * applied is not told from an automatic apply by the stores: it reads false. Filter labels on
+     * this field and `findings[].by`.
+     */
+    ownerVerdict: z.boolean(),
     /** When the change-set was made: the view keeps no decision time (a review stores none). */
     at: instant
   })

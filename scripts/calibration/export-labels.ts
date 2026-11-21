@@ -40,33 +40,50 @@ import {
  *   relation; the review writer appends one per verdict and a verdict is final) with the pair's
  *   `relation_decisions`;
  * - `changeSets`: the `change_sets` view, `applied` -> applied, `dismissed` -> declined, `undone` ->
- *   reverted; `pending_review` is open and not exported, any other value is excluded with a reason;
+ *   reverted; `pending_review` is open and not exported, any other value is excluded with a reason.
+ *   A topic change-set the ENGINE rejected (`recordRejectedChangeSet`: stored `dismissed`, its summary
+ *   holds `rejected`) is excluded as "engine-rejected rebuild". `ownerVerdict` says who decided: true
+ *   for a change-set the owner dismissed and for a relation pass the owner kept (a kept pass undone
+ *   later reads `reverted`, still `ownerVerdict: true`), false for everything automatic;
  * - `findings`: `gardener_findings` closed by a dismissal or by the Gardener (`divergence` included);
  * - `inbox.<kind>`: each F4 D29 kind (and `suggestion`, F5 D33) as the Inbox listed it, see below.
  *
  * Inbox sections, by the rule of `resolvedSql` in `inboxRepository.ts`:
  * - `review`: a change-set the owner dismissed, or a relation pass the owner kept;
  * - `quarantined`: a quarantine dismissal, `jobs.payload.inboxDismissedAt` of the job that
- *   quarantined the subject, latest per subject and `durable: false` (a newer quarantine of the
- *   subject supersedes it, and a subject whose job was pruned keeps no trace);
+ *   quarantined the subject, latest per subject and `durable: false`. A newer quarantine of the
+ *   subject supersedes it (counted in `excluded`), and a dismissal on a job that was pruned leaves no
+ *   trace at all (the Inbox then releases the quarantine mark instead of stamping it);
  * - `contradiction`: a `contradicts` suggestion the owner kept or removed, and a closed `divergence`;
  * - `suggestion`: a suggestion below the "high" band or with no probability that the owner decided;
  * - `withdrawn`: a withdrawn relation the owner kept or removed;
  * - `duplicate`, `budget`, `backlog`: findings of that kind that were dismissed or resolved;
  * - `obsidian_conflict`: a conflict the vault side closed: an editorial operation that a later
- *   `synced` / `ignored` operation resolved (with the owner's choice), and a projection revision in
- *   `conflict` / `error` that a later `written` revision of the same file replaced. The Inbox itself
- *   offers no verb on them; an open conflict is not exported.
+ *   `synced` / `ignored` operation resolved (with the owner's choice), and the last projection
+ *   revision in `conflict` / `error` before the `written` revision of the same file that replaced it
+ *   (earlier conflicts of that file are superseded, and a file whose `obsidian_sync_files` row was
+ *   retired is hidden, as the product does; both are counted in `excluded`). The Inbox itself offers
+ *   no verb on them; an open conflict is not exported.
+ *
+ * Safety: the connection must name a loopback host, a connection file must sit under
+ * `.cache/f<N>/scratch/` (`--allow-outside-scratch`), and the session is set read-only by a statement
+ * after connecting (a URL's `options` can override the client's). A section that cannot be read (a
+ * missing table, a timed-out or failed statement) is a gap: the CLI prints it, writes nothing and exits
+ * 1 unless `--allow-gaps`. Order is plain code-unit order, never `localeCompare`.
  */
 
 const execFileAsync = promisify(execFile);
 
 export const exportUsage = `Usage: npx tsx scripts/calibration/export-labels.ts --db <connection.json | postgres url> [options]
 
-  --db <value>        Scratch connection file or a postgres:// URL. Read-only.
+  --db <value>        Scratch connection file or a postgres:// URL on a loopback host. Read-only.
   --out <file.json>   Write the memora-labels/v1 document here (default: stdout).
   --profile <name>    Name of the clone in the document (default: the connection file's slug or the database name).
   --commit <sha>      The commit the export was made on (default: git rev-parse HEAD).
+  --allow-gaps        A section that could not be read (a missing table, a failed or timed-out statement) is a
+                      warning, not a failure (default: it is printed and the exit code is 1; nothing is written).
+  --allow-outside-scratch
+                      Accept a connection file outside .cache/f<N>/scratch/ (default: refused).
   --help              Show this text.
 
 The document holds ids, scores and hashes only. The password in a connection file or URL is never printed.`;
@@ -97,16 +114,12 @@ const inboxSections = (): Record<LabelInboxKind, InboxLabel[]> => ({
   backlog: []
 });
 
+/** Plain code-unit order (never `localeCompare`): the same on every machine and locale. */
+const codeUnitOrder = (first: string, second: string) =>
+  first < second ? -1 : first > second ? 1 : 0;
+
 const byTime = <T extends { at: string }>(first: T, second: T, key: (value: T) => string) =>
-  first.at < second.at
-    ? -1
-    : first.at > second.at
-      ? 1
-      : key(first) < key(second)
-        ? -1
-        : key(first) > key(second)
-          ? 1
-          : 0;
+  codeUnitOrder(first.at, second.at) || codeUnitOrder(key(first), key(second));
 
 /** The change-set view's status in the export's words; null when the row is not a label. */
 export function changeSetVerdict(status: string): ChangeSetLabel["verdict"] | "open" | null {
@@ -187,11 +200,8 @@ class Exporter {
     try {
       return await run();
     } catch (error) {
-      const code =
-        error && typeof error === "object" && "code" in error
-          ? String((error as { code: unknown }).code)
-          : "";
-      this.gaps.push(`${name}: query failed${code ? ` (${code})` : ""}`);
+      // A failed statement (a timeout, a permission, a syntax error) is a failure, never "missing".
+      this.gaps.push(`${name}: query failed (${describeError(error)})`);
       return null;
     }
   }
@@ -296,7 +306,7 @@ class Exporter {
                     d.lo_content_hash as "loHash", d.hi_content_hash as "hiHash"
                from relation_decisions d
               where d.pair_key = any($1::text[])
-              order by d.pair_key, d.decider_key`,
+              order by d.pair_key collate "C", d.decider_key collate "C"`,
             [[...new Set(kept.map((row) => row.pairKey))]]
           )
       );
@@ -361,15 +371,24 @@ class Exporter {
       risk: "low" | "medium" | "high";
       status: string;
       at: string;
+      engineRejected: boolean;
     }
+    // `summary ? 'rejected'` is read as a boolean only: a topic change-set the ENGINE rejected
+    // (`recordRejectedChangeSet`, a rebuild that would leave the tree worse) is stored `dismissed`
+    // like an owner's dismissal, and its summary says why. The summary's text is never selected.
     const rows = await this.read(
       "changeSets",
-      [["change_sets", "kind", "id", "origin", "risk", "status", "at"]],
+      [
+        ["change_sets", "kind", "id", "origin", "risk", "status", "at"],
+        ["topic_change_sets", "id", "summary"]
+      ],
       () =>
         this.query<ViewRow>(
           `select cs.id::text as id, cs.kind as store, cs.origin as kind, cs.risk::text as risk,
-                  cs.status::text as status, ${utc("cs.at")} as at
-             from change_sets cs`
+                  cs.status::text as status, ${utc("cs.at")} as at,
+                  coalesce(t.summary ? 'rejected', false) as "engineRejected"
+             from change_sets cs
+             left join topic_change_sets t on cs.kind = 'topic' and t.id = cs.id`
         )
     );
     if (!rows) return [];
@@ -400,15 +419,22 @@ class Exporter {
         );
         continue;
       }
+      if (row.engineRejected) {
+        this.exclude("change_sets", "engine-rejected rebuild");
+        continue;
+      }
+      const ownerVerdict =
+        verdict === "declined" || (row.store === "relation" && keptPasses.has(row.id));
       labels.push({
         id: row.id,
         store: row.store,
         kind: row.kind,
         risk: row.risk,
         verdict,
+        ownerVerdict,
         at: row.at
       });
-      if (verdict === "declined" || (row.store === "relation" && keptPasses.has(row.id)))
+      if (ownerVerdict)
         inbox.review.push({
           key: `review:${row.store}:${row.id}`,
           verdict,
@@ -493,6 +519,25 @@ class Exporter {
               and (j.payload ->> 'inboxDismissedAt')::timestamptz >= o.quarantined_at`
         )
     );
+    // A dismissal on a job that no quarantine points at any more: a newer quarantine of the subject
+    // (or a cleared quarantine) superseded it. A dismissal on a job that was pruned leaves no trace.
+    const superseded = await this.read(
+      "inbox.quarantined.superseded",
+      [
+        ["gardener_outcomes", "last_job_id", "quarantined_at"],
+        ["jobs", "id", "payload"]
+      ],
+      () =>
+        this.query<{ n: number }>(
+          `select count(*)::int as n from jobs j
+            where j.payload ->> 'inboxDismissedAt' is not null
+              and not exists (
+                select 1 from gardener_outcomes o
+                 where o.last_job_id = j.id and o.quarantined_at is not null
+                   and (j.payload ->> 'inboxDismissedAt')::timestamptz >= o.quarantined_at)`
+        )
+    );
+    this.exclude("jobs", "superseded by a newer quarantine", superseded?.[0]?.n ?? 0);
     for (const row of rows ?? [])
       inbox.quarantined.push({
         key: `${row.taskKind}|${row.subjectKey}`,
@@ -589,7 +634,8 @@ class Exporter {
           "rendered_hash",
           "editable_hash",
           "created_at"
-        ]
+        ],
+        ["obsidian_sync_files", "memora_id", "status"]
       ],
       () =>
         this.query<{
@@ -600,11 +646,23 @@ class Exporter {
           editableHash: string;
           resolvedBy: string | null;
           at: string | null;
+          superseded: boolean;
+          retired: boolean;
         }>(
-          // A conflict or error revision is closed by the next `written` revision of the same file.
+          // The product lists one conflict per file, the latest revision (`obsidianWikiRepository.
+          // conflicts`), and hides the files that were retired. A conflict or error revision is a label
+          // when the next conflict or error revision of its file does not come before the `written`
+          // revision that closed it: only the last one before each `written` is kept.
           `select r.id::text as id, r.memora_id::text as "memoraId", r.status,
                   r.rendered_hash as "renderedHash", r.editable_hash as "editableHash",
-                  n.id::text as "resolvedBy", ${utc("n.created_at")} as at
+                  n.id::text as "resolvedBy", ${utc("n.created_at")} as at,
+                  exists (select 1 from obsidian_projection_revisions m
+                           where m.memora_id = r.memora_id and m.binding_hash = r.binding_hash
+                             and m.status in ('conflict', 'error')
+                             and (m.created_at, m.id) > (r.created_at, r.id)
+                             and (n.id is null or (m.created_at, m.id) < (n.created_at, n.id))) as superseded,
+                  exists (select 1 from obsidian_sync_files f
+                           where f.memora_id = r.memora_id and f.status::text = 'retired') as retired
              from obsidian_projection_revisions r
              left join lateral (
                select n.id, n.created_at from obsidian_projection_revisions n
@@ -615,6 +673,17 @@ class Exporter {
         )
     );
     for (const row of projection ?? []) {
+      if (row.retired) {
+        this.exclude("obsidian_projection_revisions", "its file was retired");
+        continue;
+      }
+      if (row.superseded) {
+        this.exclude(
+          "obsidian_projection_revisions",
+          "superseded by a later conflict revision of the same file"
+        );
+        continue;
+      }
       if (row.resolvedBy === null || row.at === null) {
         this.exclude(
           "obsidian_projection_revisions",
@@ -661,10 +730,87 @@ export async function exportLabels(db: Db, options: ExportLabelsOptions): Promis
     changeSets,
     findings,
     excluded: [...exporter.excluded.values()].sort((a, b) =>
-      `${a.source}\u0000${a.reason}`.localeCompare(`${b.source}\u0000${b.reason}`)
+      codeUnitOrder(`${a.source}\u0000${a.reason}`, `${b.source}\u0000${b.reason}`)
     ),
     gaps: exporter.gaps
   });
+}
+
+/**
+ * A content-free description of a failure for a gap or an error line: its code and the first line of
+ * its message when that is plain text (an `AggregateError`, which a refused connection throws and
+ * whose own message is empty, lists the codes of its members). A connection URL is never repeated.
+ */
+export function describeError(error: unknown): string {
+  const parts: string[] = [];
+  const add = (value: unknown) => {
+    if (!value || typeof value !== "object") return;
+    const code = "code" in value ? String((value as { code: unknown }).code) : "";
+    const raw = "message" in value ? String((value as { message: unknown }).message) : "";
+    const line = raw.split("\n")[0] ?? "";
+    const message = /^[\w .,:'"()=/-]{1,120}$/u.test(line)
+      ? line.replace(/postgres(ql)?:\/\/\S+/giu, "")
+      : "";
+    const text = [code, message.trim()].filter(Boolean).join(": ");
+    if (text && !parts.includes(text)) parts.push(text);
+  };
+  add(error);
+  if (error instanceof AggregateError) for (const member of error.errors) add(member);
+  return parts.length > 0 ? parts.join("; ") : "unexpected error";
+}
+
+const loopbackHosts = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+/** Refuses a connection that does not name a loopback host: the export reads scratch clones only. */
+export function assertLoopbackConnection(connectionString: string): void {
+  let host: string;
+  try {
+    host = new URL(connectionString).hostname;
+  } catch {
+    throw new Error("The connection string is not a valid postgres:// URL.");
+  }
+  if (!loopbackHosts.has(host))
+    throw new Error(`Refusing a database on ${host || "an unnamed host"}: only loopback is read.`);
+}
+
+/**
+ * A connection file is a scratch clone's when it sits under `.cache/f<N>/scratch/` (or is one of F0's
+ * `.cache/f<N>/scratch-<name>.json` files); anything else may be a real profile.
+ */
+export function isScratchConnectionFile(path: string): boolean {
+  const normal = resolve(path).split("\\").join("/");
+  return /\/\.cache\/f\d+\/(scratch\/|scratch-[^/]+\.json$)/u.test(normal);
+}
+
+/**
+ * Opens a read-only session. A URL's own `options` can override the client's (the connection string
+ * wins in `pg`), so the session is also set read-only with a statement, and read back.
+ */
+export async function openReadOnlyClient(connectionString: string): Promise<pg.Client> {
+  assertLoopbackConnection(connectionString);
+  const client = new pg.Client({
+    connectionString,
+    options: "-c default_transaction_read_only=on -c statement_timeout=120000",
+    connectionTimeoutMillis: 10_000
+  });
+  try {
+    await client.connect();
+  } catch (error) {
+    throw new Error(`Could not connect (${describeError(error)})`, { cause: error });
+  }
+  try {
+    await client.query("set default_transaction_read_only = on");
+    await client.query("set statement_timeout = 120000");
+    const state = await client.query<{ default_transaction_read_only: string }>(
+      "show default_transaction_read_only"
+    );
+    if (state.rows[0]?.default_transaction_read_only !== "on")
+      throw new Error("The session could not be made read-only.");
+  } catch (error) {
+    await client.end().catch(() => undefined);
+    throw error;
+  }
+  return client;
 }
 
 /** Opens a read-only session on a connection string, exports, and closes it. */
@@ -672,12 +818,7 @@ export async function exportLabelsFromConnection(
   connectionString: string,
   options: ExportLabelsOptions
 ): Promise<LabelsDocument> {
-  const client = new pg.Client({
-    connectionString,
-    options: "-c default_transaction_read_only=on -c statement_timeout=120000",
-    connectionTimeoutMillis: 10_000
-  });
-  await client.connect();
+  const client = await openReadOnlyClient(connectionString);
   try {
     return await exportLabels(client, options);
   } finally {
@@ -690,6 +831,8 @@ export interface ExportArgs {
   readonly out: string | null;
   readonly profile: string | null;
   readonly commit: string | null;
+  readonly allowGaps: boolean;
+  readonly allowOutsideScratch: boolean;
 }
 
 export function parseExportArgs(
@@ -702,6 +845,8 @@ export function parseExportArgs(
       out: { type: "string" },
       profile: { type: "string" },
       commit: { type: "string" },
+      "allow-gaps": { type: "boolean" },
+      "allow-outside-scratch": { type: "boolean" },
       help: { type: "boolean", short: "h" }
     },
     strict: true,
@@ -714,8 +859,22 @@ export function parseExportArgs(
     db: values.db,
     out: values.out ?? null,
     profile: values.profile ?? null,
-    commit: values.commit ?? null
+    commit: values.commit ?? null,
+    allowGaps: values["allow-gaps"] === true,
+    allowOutsideScratch: values["allow-outside-scratch"] === true
   };
+}
+
+/** What a document's gaps mean for the exit code: a gap fails the export unless it is allowed. */
+export function gapOutcome(
+  gaps: readonly string[],
+  allowGaps: boolean
+): { exitCode: 0 | 1; lines: string[] } {
+  if (gaps.length === 0) return { exitCode: 0, lines: [] };
+  const lines = gaps.map((gap) => `[labels] ${allowGaps ? "warning" : "gap"}: ${gap}`);
+  if (!allowGaps)
+    lines.push("[labels] the export is incomplete and was not written; --allow-gaps accepts it.");
+  return { exitCode: allowGaps ? 0 : 1, lines };
 }
 
 async function headCommit(): Promise<string> {
@@ -729,13 +888,21 @@ async function headCommit(): Promise<string> {
   }
 }
 
-export async function runExportCli(argv: readonly string[]): Promise<void> {
+/** Runs the command line; resolves to the exit code. */
+export async function runExportCli(argv: readonly string[]): Promise<number> {
   const command = parseExportArgs(argv);
   if (command.kind === "help") {
     console.info(exportUsage);
-    return;
+    return 0;
   }
+  const isUrl = /^postgres(ql)?:\/\//iu.test(command.db);
+  if (!isUrl && !command.allowOutsideScratch && !isScratchConnectionFile(command.db))
+    throw new Error(
+      "Refusing a connection file outside .cache/f<N>/scratch/ (it may be a real profile); " +
+        "--allow-outside-scratch accepts it."
+    );
   const connection = await resolveConnection(command.db);
+  assertLoopbackConnection(connection.connectionString);
   const profile = command.profile ?? connection.label ?? connection.info.name;
   console.error(
     `[labels] reading ${connection.info.host}:${connection.info.port ?? "?"}/${connection.info.name}`
@@ -744,6 +911,9 @@ export async function runExportCli(argv: readonly string[]): Promise<void> {
     profile,
     commit: command.commit ?? (await headCommit())
   });
+  const outcome = gapOutcome(document.gaps, command.allowGaps);
+  for (const line of outcome.lines) console.error(line);
+  if (outcome.exitCode !== 0) return outcome.exitCode;
   const text = `${JSON.stringify(document, null, 2)}\n`;
   if (command.out) {
     const target = resolve(command.out);
@@ -753,14 +923,19 @@ export async function runExportCli(argv: readonly string[]): Promise<void> {
   } else {
     console.info(text);
   }
+  return 0;
 }
 
 if (import.meta.main) {
-  runExportCli(process.argv.slice(2)).catch((error: unknown) => {
-    // Driver errors can echo the connection string; report only a content-free summary.
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`[labels] ${message.replace(/postgres(ql)?:\/\/\S+/giu, "postgres://***")}`);
-    console.error("Run with --help for usage.");
-    process.exitCode = 1;
-  });
+  runExportCli(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error: unknown) => {
+      // Driver errors can echo the connection string; report only a content-free summary.
+      console.error(`[labels] ${describeError(error)}`);
+      console.error("Run with --help for usage.");
+      process.exitCode = 1;
+    }
+  );
 }
