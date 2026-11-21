@@ -780,7 +780,7 @@ function GraphControl({
     <Button
       type="button"
       variant="secondary"
-      className="size-8 min-h-0 p-0"
+      size="icon"
       aria-label={label}
       title={label}
       onClick={onClick}

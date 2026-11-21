@@ -40,7 +40,8 @@ export function SourceMenu({
         <Button
           ref={triggerRef}
           variant="ghost"
-          className="-mr-2 size-8 min-h-0 shrink-0 px-0"
+          size="icon"
+          className="-mr-2 shrink-0"
           aria-label={label}
           title={label}
           data-source-menu=""

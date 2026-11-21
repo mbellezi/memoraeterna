@@ -2,15 +2,29 @@ import type { ComponentPropsWithRef } from "react";
 import { Check } from "lucide-react";
 import { cn } from "../../lib/cn";
 
+export const buttonSizes = {
+  // 36 px is a field's height (`h-9`): a button and a field in one row share their top and bottom edges.
+  default: "min-h-9 px-3 py-1.5",
+  compact: "min-h-8 px-2.5 py-1",
+  sm: "min-h-7 px-2.5 py-0.5",
+  icon: "size-8 p-0",
+  iconSm: "size-6 p-0"
+} as const;
+
+export type ButtonSize = keyof typeof buttonSizes;
+
 /** A native button; `ref` reaches it (React 19 passes refs as props). */
 type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: "primary" | "secondary" | "ghost" | "link" | "danger" | "danger-outline" | "chip";
   /**
-   * `sm` is the 28 px button of a dense row of chips (design record 5.11); the default is 36, the height
-   * of a field. A button beside a field (an input, a select, a number field in one row) is always the
-   * default size: the small one is never placed next to a field, because their edges would not line up.
+   * The height is the size's alone: a caller never passes `h-*`, `min-h-*`, `size-*` or padding in
+   * `className` (the compiled stylesheet puts the larger class last, so an override loses; a test keeps
+   * every caller clean). Text sizes: `default` 36 px (the height of a field), `compact` 32 px (a dense
+   * toolbar row), `sm` 28 px (a dense row of chips, design record 5.11). Icon-only sizes, square: `icon`
+   * 32 x 32 and `iconSm` 24 x 24. A button beside a field (an input, a select, a number field in one row)
+   * is always `default`: the others are never placed next to a field, their edges would not line up.
    */
-  size?: "default" | "sm";
+  size?: ButtonSize;
   /**
    * Not available now, but the person is on it: the disabled look (soft fill, dashed `--border-strong`
    * edge, secondary ink, the not-allowed cursor) with `aria-disabled` instead of `disabled`, so the
@@ -72,12 +86,6 @@ const unavailableLook = cn(
   "aria-pressed:font-semibold"
 );
 
-// 36 px is a field's height (`h-9`): a button and a field in one row share their top and bottom edges.
-const sizes = {
-  default: "min-h-9 px-3 py-1.5",
-  sm: "min-h-7 px-2.5 py-0.5"
-};
-
 export function Button({
   className,
   type = "button",
@@ -107,12 +115,13 @@ export function Button({
       className={cn(
         "inline-flex min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg border",
         // Labels break at word boundaries only, never inside a word by hyphenation; a single word longer than
-        // the button is the last resort for `break-words`.
-        "whitespace-normal break-words hyphens-manual",
+        // the button (a URL, a file name) breaks anywhere as the last resort. `anywhere`, not `break-word`:
+        // only `anywhere` lowers the min-content width, so such a word cannot overflow a grid or auto cell.
+        "whitespace-normal [overflow-wrap:anywhere] hyphens-manual",
         "text-xs font-medium leading-5 transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "[&>svg]:size-3.5 [&>svg]:shrink-0",
-        sizes[size],
+        buttonSizes[size],
         off ? (variant === "link" ? unavailableLinkLook : unavailableLook) : variants[variant],
         busy ? "cursor-wait" : null,
         className

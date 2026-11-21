@@ -11,14 +11,25 @@ describe("button markup", () => {
     expect(renderToStaticMarkup(<Button>Salvar</Button>)).not.toContain("min-h-[34px]");
   });
 
-  it("wraps at word boundaries only: no automatic hyphenation, break-word as the last resort", () => {
+  it("wraps at word boundaries only: no automatic hyphenation, a single long word breaks anywhere", () => {
     const html = renderToStaticMarkup(<Button>Apagar tudo e recomeçar</Button>);
-    expect(html).toContain("break-words");
+    expect(html).toContain("[overflow-wrap:anywhere]");
+    expect(html).not.toContain("break-words");
     expect(html).toContain("hyphens-manual");
     expect(html).not.toContain("hyphens-auto");
     expect(html).not.toContain("hyphenate-limit-chars");
     expect(html).toContain("whitespace-normal");
-    expect(html).not.toContain("overflow-wrap:anywhere");
+  });
+
+  it("sizes: default 36, compact 32, sm 28, icon 32 square, iconSm 24 square; none passes a caller's class", () => {
+    const html = (size: "default" | "compact" | "sm" | "icon" | "iconSm") =>
+      renderToStaticMarkup(<Button size={size}>x</Button>);
+    expect(html("default")).toContain("min-h-9");
+    expect(html("compact")).toContain("min-h-8");
+    expect(html("sm")).toContain("min-h-7");
+    expect(html("icon")).toMatch(/size-8 p-0/u);
+    expect(html("iconSm")).toMatch(/size-6 p-0/u);
+    for (const size of ["icon", "iconSm"] as const) expect(html(size)).not.toContain("min-h-");
   });
 
   it("types by variant: a submit is primary, the rest secondary", () => {
