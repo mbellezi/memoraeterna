@@ -1,12 +1,12 @@
 import type { ChangesDiff, ObjectNeighborhood, TopicDiffFlow, TopicDiffNode } from "@app/domain";
 
-import { fixtureDiffSummary } from "./diff-adapter";
-import { nameId } from "./fixture-ids";
+import { fixtureDiffSummary } from "./diff-fixtures";
+import { nameId } from "./id-fixtures";
 import {
   placeOfPath,
   toObjectNeighborhood,
   type NeighboursFixtureInput
-} from "./neighbours-adapter";
+} from "./neighbours-fixtures";
 
 /**
  * The contract's edge cases the harness's shared library does not hold (it reproduces the design

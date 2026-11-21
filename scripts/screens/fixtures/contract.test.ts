@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { ChangesDiffSchema, ObjectNeighborhoodSchema, objectNeighborhoodLimits } from "@app/domain";
 
-import { toTopicDiff } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/diff-adapter";
-import { toObjectNeighborhood } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/neighbours-adapter";
+import { toTopicDiff } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/diff-fixtures";
+import { toObjectNeighborhood } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/neighbours-fixtures";
 import { buildDiff, diffVariantNames } from "./diff";
 import { buildNeighbours, neighboursVariantNames } from "./neighbours";
 import { families } from "./variants";

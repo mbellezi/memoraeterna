@@ -5,7 +5,7 @@ import type {
   ObjectNeighborhoodPlace
 } from "@app/domain";
 
-import { nameId, topicIdOfPath } from "./fixture-ids";
+import { nameId, topicIdOfPath } from "./id-fixtures";
 
 /**
  * `toObjectNeighborhood`: the harness's dial fixtures (`scripts/screens/fixtures/neighbours.ts`:

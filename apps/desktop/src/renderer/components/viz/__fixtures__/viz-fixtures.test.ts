@@ -15,10 +15,10 @@ import {
   unnamedTopicDiff,
   unnamedTopicNeighbourhood,
   type TopicDiff
-} from "./contract-edge-cases";
-import { toTopicDiff, type DiffFixtureInput } from "./diff-adapter";
-import { nameId, topicIdOfPath } from "./fixture-ids";
-import { toObjectNeighborhood, type NeighboursFixtureInput } from "./neighbours-adapter";
+} from "./contract-edge-fixtures";
+import { toTopicDiff, type DiffFixtureInput } from "./diff-fixtures";
+import { nameId, topicIdOfPath } from "./id-fixtures";
+import { toObjectNeighborhood, type NeighboursFixtureInput } from "./neighbours-fixtures";
 
 // The adapters and edge cases of the dial, the branch lens and the alluvial hold the contracts
 // they were written for. The harness's whole library (`neighbours-*`, `panel-*`, `diff-*`) is run

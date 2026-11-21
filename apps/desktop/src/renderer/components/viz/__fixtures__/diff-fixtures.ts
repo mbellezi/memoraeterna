@@ -1,7 +1,7 @@
 import type { ChangeSetSummary, TopicDiffFlow, TopicDiffNode } from "@app/domain";
 import type { ChangesDiff } from "@app/domain";
 
-import { nameId } from "./fixture-ids";
+import { nameId } from "./id-fixtures";
 
 /**
  * `toTopicDiff`: the harness's alluvial fixtures (`scripts/screens/fixtures/diff.ts`: `diff-6`,
