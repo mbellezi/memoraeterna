@@ -21,7 +21,6 @@ export const questionsChannels = {
   cancel: "app:questions:cancel",
   get: "app:questions:get",
   list: "app:questions:list",
-  delete: "app:questions:delete",
   askAgain: "app:questions:ask-again",
   clear: "app:questions:clear"
 } as const;
@@ -174,9 +173,6 @@ export const QuestionViewSchema = z
   .strict();
 export type QuestionView = z.infer<typeof QuestionViewSchema>;
 
-export const QuestionsDeleteResultSchema = z.object({ deleted: z.boolean() }).strict();
-export type QuestionsDeleteResult = z.infer<typeof QuestionsDeleteResultSchema>;
-
 /** `questions.askAgain`: the request of the new answer version; its Question is the same. */
 export const QuestionsAskAgainResultSchema = z.object({ requestId: z.string().uuid() }).strict();
 export type QuestionsAskAgainResult = z.infer<typeof QuestionsAskAgainResultSchema>;
@@ -198,7 +194,6 @@ export interface QuestionsApi {
   get: (input: QuestionsIdInput) => Promise<QuestionView | null>;
   list: (input?: QuestionsListInput) => Promise<QuestionsListResult>;
   /** Deletes the Question with its answers; an Ask still writing it is canceled. */
-  delete: (input: QuestionsIdInput) => Promise<QuestionsDeleteResult>;
   /** Writes a new answer version for the same Question; refused while an Ask is writing it. */
   askAgain: (input: QuestionsIdInput) => Promise<QuestionsAskAgainResult>;
   /** Deletes every Question in one transaction (Privacy > Clear questions). */

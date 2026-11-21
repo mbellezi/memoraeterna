@@ -168,7 +168,6 @@ export const ipcChannels = {
   questionsCancel: questionsChannels.cancel,
   questionsGet: questionsChannels.get,
   questionsList: questionsChannels.list,
-  questionsDelete: questionsChannels.delete,
   questionsAskAgain: questionsChannels.askAgain,
   questionsClear: questionsChannels.clear,
   /** The W2 areas (F5 D30, T171): each `app:<area>:*` channel, named by area here. */

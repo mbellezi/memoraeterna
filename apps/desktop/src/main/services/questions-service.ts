@@ -44,7 +44,6 @@ import {
   type QuestionsAskResult,
   type QuestionsCancelInput,
   type QuestionsClearResult,
-  type QuestionsDeleteResult,
   type QuestionsListResult,
   type QuestionView
 } from "../../shared/ipc-questions.js";
@@ -250,19 +249,6 @@ export class QuestionsService {
       })),
       ...(page.nextCursor === null ? {} : { next: page.nextCursor })
     };
-  }
-
-  /**
-   * Deletes the Question with its answers and citations. An Ask still writing it is canceled: it
-   * stores nothing, and says it was canceled.
-   */
-  public async delete(raw: unknown): Promise<QuestionsDeleteResult> {
-    const { id } = QuestionsIdInputSchema.parse(raw);
-    const deleted = await this.repository().delete(id);
-    if (deleted)
-      this.publish({ type: "object.changed", refs: [{ kind: "question", id, change: "deleted" }] });
-    await this.stopAsks((ask) => ask.questionId === id);
-    return { deleted };
   }
 
   /**

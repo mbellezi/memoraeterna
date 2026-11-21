@@ -923,28 +923,6 @@ describe("Ask persistence reads (F5 T129)", () => {
     ).rejects.toThrow("connection lost");
   });
 
-  it("deletes one Question, says so, and cancels the Ask still writing it", async () => {
-    const h = harness();
-    const { consultation, release } = held();
-    const service = make(h, consultation);
-    const { questionId, requestId } = await service.ask({ text: "To be deleted while running" });
-    await expect(service.delete({ id: questionId })).resolves.toEqual({ deleted: true });
-    expect(consultation.cancel).toHaveBeenCalledWith(requestId);
-    release();
-    await service.idle();
-    expect(h.raw).toContainEqual({
-      type: "object.changed",
-      refs: [{ kind: "question", id: questionId, change: "deleted" }]
-    });
-    expect(h.answers).toEqual([]);
-    expect(stagesOf(h.raw).at(-1)).toBe("canceled");
-    // Nothing is left to delete the second time, and nothing is published for it.
-    const before = h.raw.length;
-    await expect(service.delete({ id: questionId })).resolves.toEqual({ deleted: false });
-    expect(h.raw).toHaveLength(before);
-    await expect(service.delete({ id: "nope" })).rejects.toThrow();
-  });
-
   it("clears every Question in one call with one overflow event, canceling running Asks", async () => {
     const h = harness();
     const { consultation, release } = held();
