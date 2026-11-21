@@ -134,9 +134,11 @@ Add exact versions here when the owning phase adopts them (see `docs/plan.md`).
 - bge-reranker-v2-m3 Q8_0 GGUF (gpustack), pinned by SHA-256 (F0 spike): Spike A
   rejected it for matching and F3 retired it as decision 3's second fallback
   (Q18; a bake-off control only), so it is not in the catalog.
-- `@sigma/layer-webgl` `3.0.0` for the Atlas, only after its spike (F6). `umap-js`
-  `1.4.0` stays a dev dependency of the F5 spike, which recorded no-go on its frozen
-  criterion (`docs/spikes/atlas-f5.md`); it enters the product only on an F6 go.
+- No Atlas lens in F6 (F6 D12): F5's UMAP spike was a no-go, and F6 prototypes a
+  deterministic tree-order layout, record only, against the gate in
+  `docs/spikes/atlas-f6.md`. A lens comes only after F7, on a go and the owner's
+  call. `umap-js` `1.4.0` stays a dev dependency of the F5 spike until after F7
+  (removing it changes `package-lock.json`).
   Stay on `sigma` `3.0.3` until a sigma 4 spike decides otherwise.
 
 Avoid `@cosmograph/*` while it is licensed CC-BY-NC-4.0; use `@cosmos.gl/graph`
