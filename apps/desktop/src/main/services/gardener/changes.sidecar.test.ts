@@ -11,7 +11,6 @@ import {
   PostgresSidecarManager,
   closePgPool,
   createAtomicNoteRelationRepository,
-  createChangeSetRepository,
   createPgPool,
   createRelationMatchRunRepository,
   createSourceItemRepository,
