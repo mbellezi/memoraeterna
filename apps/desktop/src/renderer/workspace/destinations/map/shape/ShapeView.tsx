@@ -55,6 +55,7 @@ import { MapTable } from "./MapTable";
 import type { ShapeSnapshot } from "./shape-controller";
 import {
   arvHeadline,
+  arvHeadlineKeys,
   arvKeyNotes,
   arvKicker,
   arvNodeReadout,
@@ -477,6 +478,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     )
   );
 
+  const headlineKeys = useMemo(
+    () => (viewRoot ? arvHeadlineKeys(viewRoot) : new Set<string>()),
+    [viewRoot]
+  );
   const layoutInput = useMemo(
     () =>
       viewRoot && measure && chartWidth !== null
@@ -488,12 +493,24 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
               openAll || column === 0 || openKids.has(node.key),
             originKey,
             pathKeys,
+            alsoKeep: headlineKeys,
             measure,
             words: arvWords(t),
             maxLevels: chartWidth < arvoreTwoLevelWidth ? 2 : 3
           }
         : null,
-    [viewRoot, measure, chartWidth, chartHeight, openAll, openKids, originKey, pathKeys, t]
+    [
+      viewRoot,
+      measure,
+      chartWidth,
+      chartHeight,
+      openAll,
+      openKids,
+      originKey,
+      pathKeys,
+      headlineKeys,
+      t
+    ]
   );
   // The layout without a selection; a selection only lays the tree out again when it would sit in
   // a roll there (a selected part is never rolled), so clicking a drawn row costs no layout.

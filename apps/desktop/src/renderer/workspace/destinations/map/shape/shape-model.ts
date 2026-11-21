@@ -597,6 +597,21 @@ const grower = (node: ArvNode): ArvNode | null =>
   );
 
 /**
+ * The parts the headline names (the area with most new notes and its topic with most), kept as
+ * their own blocks so the sentence and the drawing agree (round 3, §1).
+ */
+export function arvHeadlineKeys(root: ArvNode): ReadonlySet<string> {
+  const keys = new Set<string>();
+  if (root.grow <= 0) return keys;
+  const area = grower(root);
+  if (!area || area.grow <= 0) return keys;
+  keys.add(area.key);
+  const sub = grower(area);
+  if (sub && sub.grow > 0) keys.add(sub.key);
+  return keys;
+}
+
+/**
  * The headline (D9's rule; design §5.2): the part of the first column with most new notes; walking
  * down to the child with most new notes, the deepest part drawn as its own row that holds at least
  * half of it is named alone ("Medida de savings recebeu 9 das 25 notas novas da semana"); else the

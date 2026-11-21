@@ -369,6 +369,8 @@ export interface ArvInput {
   selectedKey: string | null;
   originKey: string | null;
   pathKeys: ReadonlySet<string>;
+  /** Other parts drawn as their own blocks (the ones the headline names). */
+  alsoKeep?: ReadonlySet<string>;
   measure: MeasureText;
   words: ArvWords;
   /** At most this many columns (2 in a narrow frame, so the first keeps 40 % of the width). */
@@ -402,50 +404,69 @@ interface Plan {
   whole: boolean;
 }
 
-/** The rows and the roll of a list of siblings, at `k` px per note (see the file's comment). */
+/**
+ * The rows and the roll of a list of siblings, at `k` px per note (see the file's comment).
+ *
+ * Round 3 rules: a kept part (the selection, the origin, the way to it) is never small, so it is
+ * always its own block; kept parts that fall in the small tail move to its front, so the roll stays
+ * one run; only parts that are small themselves are ever rolled (a large sibling is never pulled in,
+ * whatever its kind). A roll too short to read stays a roll: the layout widens it to 16 px. Where
+ * widening would not fit (`allowShort` false) a deeper list with a short roll folds its parent
+ * instead, unless the parent is kept or the list is the first column (`forced`). Parts with no notes
+ * take no height: they join the roll by name, or are only counted by their parent.
+ */
 export function planSiblings(
   nodes: readonly ArvNode[],
   k: number,
   keep: (node: ArvNode) => boolean,
-  forced = false
+  forced = false,
+  allowShort = true
 ): Plan {
+  const drawn = nodes.filter((node) => node.notes > 0);
+  const empty = nodes.filter((node) => node.notes <= 0);
+  const isSmall = (node: ArvNode) => !keep(node) && small(node.notes * k - arvoreGap);
+  const tops = drawn.filter((node) => node.kind === "topic");
+  const directs = drawn.filter((node) => node.kind === "direct");
+  // The first small topic starts the tail; kept topics inside it move to its front.
+  const first = tops.findIndex(isSmall);
+  const head = first < 0 ? tops : tops.slice(0, first);
+  const tail = first < 0 ? [] : tops.slice(first);
+  const ordered = [...head, ...tail.filter((node) => !isSmall(node)), ...tail.filter(isSmall)];
+  const smallTops = tail.filter(isSmall);
+  const smallDirects = directs.filter(isSmall);
   const placed: Placed[] = [];
   let cum = 0;
-  for (const node of nodes) {
+  for (const node of [...ordered, ...directs]) {
     placed.push({ node, off: cum, h: node.notes * k });
     cum += node.notes;
   }
-  const isSmall = (p: Placed) => small(p.h - arvoreGap);
-  const kept = (p: Placed) => keep(p.node) && !isSmall(p);
-  const tops = placed.filter((p) => p.node.kind === "topic");
-  const directs = placed.filter((p) => p.node.kind === "direct");
+  const at = (node: ArvNode) => placed.find((p) => p.node === node)!;
   const one = (p: Placed): PlanItem => ({ roll: false, p });
-  const withDirect = directs.length > 0 && isSmall(directs.at(-1)!);
-  let f = tops.findIndex(isSmall);
-  if (f < 0 && withDirect) f = tops.length;
-  if (f < 0) return { ok: true, out: placed.map(one), whole: false };
-  const sum = (run: readonly Placed[]) => run.reduce((total, p) => total + p.h, 0);
-  const tail = (from: number, direct: boolean) => [...tops.slice(from), ...(direct ? directs : [])];
-  const short = (run: readonly Placed[]) => run.length < 2 || small(sum(run) - arvoreGap);
-  // A sibling that would open (it has topics below and the height to show them) is never pulled into
-  // a roll, and the first column (`forced`) never absorbs: a short roll stays short (B3).
-  const opens = (p: Placed) =>
-    p.node.children.some((child) => child.kind === "topic") && p.h >= arvoreOpenMin;
-  let blocked = forced;
-  while (!blocked && f > 0 && short(tail(f, withDirect))) {
-    const before = tops[f - 1]!;
-    if (kept(before) || opens(before)) blocked = true;
-    else f -= 1;
+  const runNodes = [...smallTops, ...smallDirects];
+  if (runNodes.length === 0) return { ok: true, out: placed.map(one), whole: false };
+  // The roll is the small topics at the end of the topics, then the direct notes when they are
+  // small too: one run, since the direct notes stand right after the topics.
+  const run = [...smallTops.map(at), ...smallDirects.map(at)];
+  // Direct notes alone are a direct part (dashed), never a roll; one small topic alone is its own
+  // row (the layout gives it 16 px), never a roll of one.
+  if (run.every((p) => p.node.kind === "direct") || (run.length === 1 && empty.length === 0))
+    return { ok: true, out: placed.map(one), whole: false };
+  const sum = run.reduce((total, p) => total + p.h, 0);
+  const short = small(sum - arvoreGap);
+  const whole = run.length === placed.length;
+  if (short && !whole && !forced && !allowShort) return { ok: false, out: [], whole: false };
+  // Parts with no notes are named in the roll (they take no height).
+  const runAll: Placed[] = [...run, ...empty.map((node) => ({ node, off: cum, h: 0 }))];
+  const rolled: PlanItem = { roll: true, run: runAll, off: run[0]!.off, h: sum };
+  const inRun = new Set(run.map((p) => p.node));
+  const out: PlanItem[] = [];
+  for (const p of placed) {
+    if (inRun.has(p.node)) {
+      if (p === run[0]) out.push(rolled);
+      continue;
+    }
+    out.push(one(p));
   }
-  let directIn = withDirect;
-  // The direct notes stand after the tail in the sort order: taking them keeps the run in one piece.
-  if (short(tail(f, directIn)) && !directIn && directs.length > 0) directIn = true;
-  const run = tail(f, directIn);
-  const whole = f === 0 && (directIn || directs.length === 0);
-  if (short(run) && !whole && !forced && !blocked) return { ok: false, out: [], whole: false };
-  const rolled: PlanItem = { roll: true, run, off: run[0]!.off, h: sum(run) };
-  const out: PlanItem[] = [...tops.slice(0, f).map(one), rolled];
-  if (!directIn) out.push(...directs.map(one));
   return { ok: true, out, whole };
 }
 
@@ -494,13 +515,16 @@ function layoutList(
           { text: ` ${words.number(member.notes)}`, font: metaFont, ink: options.ink }
         ]);
   const minShown = Math.min(1, tops.length);
+  // Measured once (a roll of 500 siblings tries every count).
+  const topParts = tops.map(memberPart);
+  const directPart = direct ? memberPart(direct) : null;
   for (let shown = tops.length; shown >= minShown; shown -= 1) {
-    const parts = tops.slice(0, shown).map(memberPart);
+    const parts = topParts.slice(0, shown);
     if (shown < tops.length)
       parts.push(
         part([{ text: words.andMore(tops.length - shown), font: metaFont, ink: options.ink }])
       );
-    if (direct) parts.push(memberPart(direct));
+    if (directPart) parts.push(directPart);
     const lines: ListPart[][] = [[]];
     let used = 0;
     let ok = true;
@@ -635,8 +659,8 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
     const rest = own ? room : room - reserve;
     const maxLines = own ? lineCount - 1 : lineCount;
     const lay = layoutList(part.members, { first, rest, maxLines, ink }, measure, words);
-    // A roll of two or more lines names at least two members; "+N" on the last line needs it filled.
-    if (lay && (lay.lines.length < 2 || lay.shown >= Math.min(2, lay.total))) {
+    // One whole member and "e mais N" over two lines beats any cut name (S1, round 3).
+    if (lay && lay.shown >= Math.min(1, lay.total)) {
       chosen = { lay, plus: option };
       break;
     }
@@ -900,8 +924,31 @@ function labelRow(
       }
     }
   }
-  // Nothing whole fits: one line, the name cut at a word, the count and the fold kept.
+  // The whole name alone before any cut (S2): the count stays in the readout and the table.
   const font = ui(12, weight);
+  const aloneLines = Math.max(1, Math.min(3, Math.floor((part.h - 2) / 16)));
+  const alone = wrapTextBalanced(node.name, room / measureMargin, {
+    measure,
+    font,
+    locale: words.locale,
+    maxLines: aloneLines
+  });
+  if (!alone.cut && alone.lines.length > 0) {
+    const top = part.y + Math.max(0, (part.h - alone.lines.length * 16) / 2);
+    part.lines = alone.lines.map((text, index) =>
+      line(part.x + arvorePad, top + index * 16, 16, [{ text, font, ink: "primary" }], measure)
+    );
+    const shown = part.lines.at(-1)!;
+    part.marks = marksAfter(part, shown.x + shown.width + 6, shown.top, 16, words, measure);
+    part.labelled = true;
+    if (part.inline) stats.inlineCounted += 1;
+    if (part.grow > 0) {
+      part.plus = plusLine(part, top, plusText(part.grow, words), measure);
+      part.printed = part.grow;
+    }
+    return;
+  }
+  // Nothing whole fits: one line, the name cut at a word, the count and the fold kept.
   const tail = tailRuns(false, false, false);
   const cut = wrapTextBalanced(node.name, room / measureMargin - runsWidth(tail, measure), {
     measure,
@@ -1115,6 +1162,64 @@ function rulerTicks(
   return ticks;
 }
 
+/** A span of notes (from the top) and the height it needs. */
+interface NeedSpan {
+  a: number;
+  b: number;
+  need: number;
+}
+
+/**
+ * Nested or disjoint spans as disjoint segments, in order: an inner span keeps its need, and its
+ * outer span's need beyond its children's goes to the rest of its notes, evenly.
+ */
+export function flattenSpans(spans: readonly NeedSpan[]): NeedSpan[] {
+  type Tree = { span: NeedSpan; kids: Tree[] };
+  const sorted = [...spans].sort((x, y) => x.a - y.a || y.b - y.a - (x.b - x.a));
+  const roots: Tree[] = [];
+  const stack: Tree[] = [];
+  const inside = (inner: NeedSpan, outer: NeedSpan) =>
+    inner.a >= outer.a - 1e-9 && inner.b <= outer.b + 1e-9;
+  for (const each of sorted) {
+    while (stack.length > 0 && !inside(each, stack.at(-1)!.span)) stack.pop();
+    const siblings = stack.length > 0 ? stack.at(-1)!.kids : roots;
+    // A partial overlap with the sibling before (not met in a tree's parts): start after it.
+    const before = siblings.at(-1)?.span;
+    const a = before && before.b > each.a ? before.b : each.a;
+    if (each.b - a <= 1e-9) continue;
+    const tree: Tree = { span: { a, b: each.b, need: each.need }, kids: [] };
+    siblings.push(tree);
+    stack.push(tree);
+  }
+  const resolve = (tree: Tree): NeedSpan[] => {
+    const { span, kids } = tree;
+    if (kids.length === 0) return [{ ...span }];
+    const inner = kids.map(resolve);
+    const innerNeed = inner.flat().reduce((sum, each) => sum + each.need, 0);
+    const innerLength = kids.reduce((sum, kid) => sum + (kid.span.b - kid.span.a), 0);
+    const restLength = span.b - span.a - innerLength;
+    const remainder = Math.max(0, span.need - innerNeed);
+    if (restLength <= 1e-9) {
+      // Children fill the span: they share any need beyond theirs.
+      const scale = innerNeed > 0 && span.need > innerNeed ? span.need / innerNeed : 1;
+      return inner.flat().map((each) => ({ ...each, need: each.need * scale }));
+    }
+    const out: NeedSpan[] = [];
+    let at = span.a;
+    const gap = (to: number) => {
+      if (to - at > 1e-9) out.push({ a: at, b: to, need: (remainder * (to - at)) / restLength });
+    };
+    for (const [index, kid] of kids.entries()) {
+      gap(kid.span.a);
+      out.push(...inner[index]!);
+      at = kid.span.b;
+    }
+    gap(span.b);
+    return out;
+  };
+  return roots.flatMap(resolve);
+}
+
 /** The parts of the tree's drawing, every label fitted (see the file's comment). */
 export function layoutArvore(input: ArvInput): ArvLayout {
   const { roots, measure, words } = input;
@@ -1165,8 +1270,20 @@ export function layoutArvore(input: ArvInput): ArvLayout {
   const shares = arvoreColumnSharesFor(levels);
   const columnX = [x0];
   for (const share of shares) columnX.push(columnX.at(-1)! + share * (x1 - x0));
-  const keep = (node: ArvNode) =>
-    node.key === input.selectedKey || node.key === input.originKey || input.pathKeys.has(node.key);
+  // Kept: the selection and the way to it, where the person was and the way there. They are always
+  // their own blocks, and a kept row opens whatever the view's own rule says (round 3).
+  const keptKeys = new Set<string>(input.pathKeys);
+  for (const key of [input.selectedKey, input.originKey, ...(input.alsoKeep ?? [])]) {
+    if (!key) continue;
+    for (const root of roots) {
+      const path = arvPath(root, key);
+      if (path.length > 0) for (const node of path) keptKeys.add(node.key);
+    }
+  }
+  /** How many columns keep their kept rows open: all, until the needs pass the frame (then one). */
+  let keptLevels = Number.POSITIVE_INFINITY;
+  const rootDepth = roots[0]?.depth ?? 1;
+  const keep = (node: ArvNode) => keptKeys.has(node.key) && node.depth - rootDepth < keptLevels;
 
   const parts: ArvPart[] = [];
   const newPart = (
@@ -1211,9 +1328,17 @@ export function layoutArvore(input: ArvInput): ArvLayout {
     };
   };
 
-  /** Spans (in notes from the top) of rolls drawn too short, and the spans widened so far. */
-  const thin: { a: number; b: number }[] = [];
-  const widened: { a: number; b: number }[] = [];
+  /**
+   * Spans (in notes from the top) drawn too short for their words, with the height each needs, and
+   * the spans widened so far.
+   */
+  type Span = { a: number; b: number; need: number };
+  const thin: Span[] = [];
+  const widened: Span[] = [];
+  /** Whether a deeper list may keep a roll too short to read (the layout then widens it). */
+  let allowShort = true;
+  /** Each part's notes span, for the widening. */
+  const partSpans = new Map<string, { a: number; b: number }>();
   const place = (
     items: readonly PlanItem[],
     column: number,
@@ -1239,11 +1364,12 @@ export function layoutArvore(input: ArvInput): ArvLayout {
           parentId
         );
         parts.push(part);
+        partSpans.set(part.id, { a: start, b: start + notes });
         stats.rolls += 1;
         stats.sharedTopics += item.run.filter((p) => p.node.kind === "topic").length;
         if (small(part.h)) {
           stats.aloneSmall += 1;
-          thin.push({ a: start, b: start + notes });
+          thin.push({ a: start, b: start + notes, need });
         }
         continue;
       }
@@ -1252,9 +1378,10 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       if (node.kind === "direct") {
         const part = newPart("direct", column, top, h, x1, node, [], parentId);
         parts.push(part);
+        partSpans.set(part.id, { a: start, b: start + notes });
         if (small(part.h)) {
           stats.aloneSmall += 1;
-          thin.push({ a: start, b: start + notes });
+          thin.push({ a: start, b: start + notes, need });
         }
         continue;
       }
@@ -1264,8 +1391,10 @@ export function layoutArvore(input: ArvInput): ArvLayout {
         node.complete &&
         column < shares.length - 1 &&
         h >= arvoreOpenMin &&
-        input.open(node, column);
-      let sub: Plan | null = canOpen ? planSiblings(kids, k, keep) : null;
+        (input.open(node, column) || keep(node));
+      let sub: Plan | null = canOpen
+        ? planSiblings(kids, k, keep, false, allowShort || keep(node))
+        : null;
       if (sub && !sub.ok) sub = null;
       const inline = sub?.whole ? kids : null;
       if (inline) sub = null;
@@ -1283,23 +1412,35 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       part.inline = inline;
       part.folded = sub || inline ? 0 : node.subtopics;
       parts.push(part);
+      partSpans.set(part.id, { a: start, b: start + notes });
       stats.rowTopics += 1;
       if (inline) {
         stats.sharedTopics += inline.filter((child) => child.kind === "topic").length;
         stats.rolls += 1;
       }
-      if (small(part.h)) stats.aloneSmall += 1;
+      if (small(part.h)) {
+        stats.aloneSmall += 1;
+        // A row is never small: a kept row (the selection, the origin, the way there) or a lone small
+        // sibling gets 16 px.
+        thin.push({ a: start, b: start + notes, need });
+      }
       if (sub) place(sub.out, column + 1, base + item.p.off, part.id);
     }
   };
   // B3: no column folds a large sibling (or, in the first column, any area) into a roll to make a
-  // tiny tail readable. A roll (or a direct part) too short for its words gets the 16 px it needs,
-  // taken evenly from every other note: the mapping from notes to y is one scale with those spans
-  // widened, monotonic, so every column below stays inside its row; the ruler follows it.
+  // tiny tail readable. A part too short for its words (a roll, a direct part, a kept row, or a
+  // name that would be cut) gets the height it needs, taken evenly from every other note: the
+  // mapping from notes to y is one scale with those spans widened, monotonic, so every column below
+  // stays inside its row; the ruler follows it. The last step is always a placement, so the ticks
+  // and the parts share one mapping; if the needs pass the frame, short rolls fold their parent.
   const need = arvoreRowMin + arvoreGap;
-  for (let pass = 0; pass < 4; pass += 1) {
+  const twoLines = 2 * 16 + 2 + arvoreGap;
+  let areaSize: 17 | 15 | 13 = 13;
+  let hereId: string | null = null;
+  const placeAll = () => {
     parts.length = 0;
     thin.length = 0;
+    partSpans.clear();
     Object.assign(stats, {
       unlabelled: 0,
       aloneSmall: 0,
@@ -1310,68 +1451,129 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       rolls: 0,
       sumErrors: []
     });
-    place(planSiblings(roots, k, keep, true).out, 0, 0, null);
+    place(planSiblings(roots, k, keep, true, allowShort).out, 0, 0, null);
+  };
+  const spanOf = (part: ArvPart) => partSpans.get(part.id) ?? null;
+  const label = () => {
+    // Where the person was: the path's rows get the accent bar, the deepest one the "aqui" pill.
+    hereId = null;
+    let hereDepth = -1;
+    for (const part of parts) {
+      if (part.kind !== "row" || !part.node || !input.pathKeys.has(part.node.key)) continue;
+      part.path = true;
+      if (part.node.depth > hereDepth) {
+        hereDepth = part.node.depth;
+        hereId = part.id;
+      }
+    }
+    if (hereId !== null) parts.find((part) => part.id === hereId)!.here = true;
+
+    // One serif size for every area in the frame: the largest at which all of them fit.
+    const areas = parts.filter((part) => part.kind === "row" && part.node!.depth === 1);
+    areaSize =
+      ([17, 15, 13] as const).find((size) =>
+        areas.every((part) => areaFits(part, size, measure, words))
+      ) ?? 13;
+    for (const part of parts) {
+      if (small(part.h)) continue;
+      if (part.kind === "roll") {
+        labelRoll(part, measure, words);
+        warnAfterRoll(part);
+      } else if (part.kind === "direct") labelDirect(part, measure, words);
+      else if (part.node!.depth === 1) {
+        if (!labelArea(part, areaSize, measure, words, stats))
+          labelRow(part, measure, words, input.pathKeys, stats);
+      } else labelRow(part, measure, words, input.pathKeys, stats);
+      if (part.cut) stats.cutNames += 1;
+    }
+    for (const part of parts) if (!part.labelled) stats.unlabelled += 1;
+  };
+  for (let pass = 0; ; pass += 1) {
+    placeAll();
+    // The origin and the selection are never cut (S2): a kept leaf row gets two lines' height.
+    // Heights alone decide it (never the words), so every language draws the same blocks.
+    for (const part of parts)
+      if (
+        part.kind === "row" &&
+        part.node &&
+        (part.node.key === input.originKey || part.node.key === input.selectedKey) &&
+        part.leaf &&
+        part.h + arvoreGap < twoLines
+      ) {
+        const span = spanOf(part);
+        if (span) thin.push({ ...span, need: twoLines });
+      }
+    // A kept row too short to open toward the origin or the selection gets the height to open.
+    for (const part of parts)
+      if (
+        part.kind === "row" &&
+        part.node &&
+        part.leaf &&
+        part.column < shares.length - 1 &&
+        part.h < twoLines - arvoreGap &&
+        part.node.children.some((child) => child.kind === "topic" && keep(child))
+      ) {
+        const span = spanOf(part);
+        if (span) thin.push({ ...span, need: twoLines });
+      }
     const fresh = thin.filter(
       (span) =>
         !widened.some(
-          (each) => Math.abs(each.a - span.a) < 1e-9 && Math.abs(each.b - span.b) < 1e-9
+          (each) =>
+            Math.abs(each.a - span.a) < 1e-6 &&
+            Math.abs(each.b - span.b) < 1e-6 &&
+            each.need >= span.need
         )
     );
-    if (fresh.length === 0) break;
-    widened.push(...fresh);
+    // Stuck: nothing more to widen, yet a part is still too short to name.
+    const stuck = fresh.length === 0 && parts.some((part) => small(part.h));
+    if (fresh.length === 0 && !stuck) break;
+    for (const span of fresh) {
+      const same = widened.find(
+        (each) => Math.abs(each.a - span.a) < 1e-6 && Math.abs(each.b - span.b) < 1e-6
+      );
+      if (same) same.need = Math.max(same.need, span.need);
+      else widened.push({ ...span });
+    }
     widened.sort((one, two) => one.a - two.a);
-    const narrow = widened.reduce((sum, span) => sum + (span.b - span.a), 0);
-    const room = y1 - y0 - need * widened.length;
-    if (room <= 0) break;
+    // Nested spans (a kept row and the origin inside it) resolve to disjoint segments first.
+    const flat = flattenSpans(widened);
+    const narrow = flat.reduce((sum, span) => sum + (span.b - span.a), 0);
+    const needs = flat.reduce((sum, span) => sum + span.need, 0);
+    const room = y1 - y0 - needs;
+    if (stuck || room < (y1 - y0) * 0.15 || pass >= 12) {
+      // The needs pass the frame: fold the short rolls' parents instead, at one scale; then the kept
+      // rows below the first column fold too (their names go to the readout), never a part unnamed.
+      if (!allowShort) {
+        if (keptLevels === 1) break;
+        keptLevels = 1;
+      }
+      allowShort = false;
+      widened.length = 0;
+      k = (y1 - y0) / total;
+      yOf = (off: number) => y0 + off * k;
+      continue;
+    }
     const k2 = room / Math.max(1e-9, total - narrow);
     k = k2;
-    const spans = [...widened];
+    const spans = flat;
     yOf = (off: number) => {
       let y = y0;
       let at = 0;
       for (const span of spans) {
         if (off <= span.a) return y + (off - at) * k2;
         y += (span.a - at) * k2;
-        if (off <= span.b) return y + ((off - span.a) / Math.max(1e-9, span.b - span.a)) * need;
-        y += need;
+        if (off <= span.b)
+          return y + ((off - span.a) / Math.max(1e-9, span.b - span.a)) * span.need;
+        y += span.need;
         at = span.b;
       }
       return y + (off - at) * k2;
     };
   }
 
-  // Where the person was: the path's rows get the accent bar, the deepest one the "aqui" pill.
-  let hereId: string | null = null;
-  let hereDepth = -1;
-  for (const part of parts) {
-    if (part.kind !== "row" || !part.node || !input.pathKeys.has(part.node.key)) continue;
-    part.path = true;
-    if (part.node.depth > hereDepth) {
-      hereDepth = part.node.depth;
-      hereId = part.id;
-    }
-  }
-  if (hereId !== null) parts.find((part) => part.id === hereId)!.here = true;
-
-  // One serif size for every area in the frame: the largest at which all of them fit.
-  const areas = parts.filter((part) => part.kind === "row" && part.node!.depth === 1);
-  const areaSize: 17 | 15 | 13 =
-    ([17, 15, 13] as const).find((size) =>
-      areas.every((part) => areaFits(part, size, measure, words))
-    ) ?? 13;
-  for (const part of parts) {
-    if (small(part.h)) continue;
-    if (part.kind === "roll") {
-      labelRoll(part, measure, words);
-      warnAfterRoll(part);
-    } else if (part.kind === "direct") labelDirect(part, measure, words);
-    else if (part.node!.depth === 1) {
-      if (!labelArea(part, areaSize, measure, words, stats))
-        labelRow(part, measure, words, input.pathKeys, stats);
-    } else labelRow(part, measure, words, input.pathKeys, stats);
-    if (part.cut) stats.cutNames += 1;
-  }
-  for (const part of parts) if (!part.labelled) stats.unlabelled += 1;
+  // Heights alone decided the blocks; the words come once, on the last placement.
+  label();
 
   // The sums the drawing promises: a row's parts print its "+N" and hold its notes.
   for (const part of parts) {
