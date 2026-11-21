@@ -160,6 +160,45 @@ export const EXTRACTION_RULES: readonly Rule[] = [
   }
 ];
 
+/**
+ * Extraction mode only: the summarization and knowledge-graph-generation prompts the copy KEEPS by name. Any other entry
+ * of those two task types is a prompt whose opening matches no rule (a catalog edit moved one of the six), and `--strict`
+ * refuses it, so a drifted extraction prompt cannot silently replay in an arm (T182 review S5).
+ */
+export const EXTRACTION_KEPT_RULES: readonly Rule[] = [
+  {
+    kind: "entity-identity",
+    probe: "prompt",
+    startsWith: ["Match entities only when the evidence establishes the SAME real-world identity"]
+  },
+  {
+    kind: "relation-identity",
+    probe: "prompt",
+    startsWith: ["Match directed relation types only when their FULL meanings are interchangeable"]
+  },
+  {
+    kind: "relation-labels",
+    probe: "prompt",
+    startsWith: ["Describe each directed knowledge-graph relation"]
+  },
+  {
+    kind: "graph-atomic-notes",
+    probe: "prompt",
+    startsWith: [
+      "Extract knowledge graph elements only from the atomic notes below",
+      "The previous knowledge-graph response was invalid or incomplete. Correct it using only the atomic notes below"
+    ]
+  },
+  {
+    kind: "graph-catalog-metadata",
+    probe: "prompt",
+    startsWith: [
+      "Extract knowledge graph elements only from the source catalog metadata below",
+      "The previous knowledge-graph response was invalid or incomplete. Correct it using only the source catalog metadata below"
+    ]
+  }
+];
+
 /** Kept entries that need more than their task type to be told apart from a matching one. */
 export const KEPT_RULES: readonly Rule[] = [
   {
@@ -277,6 +316,18 @@ export function classifyCassetteEntry(
       if (text !== null && rule.startsWith.some((start) => text.startsWith(start)))
         return { kind: rule.kind, matching: false, recognized: true };
     }
+  }
+  if (
+    mode === "extraction" &&
+    ["summarization", "knowledge-graph-generation"].includes(entry.taskType)
+  ) {
+    if (input !== null)
+      for (const rule of EXTRACTION_KEPT_RULES) {
+        const text = probeText(rule, input);
+        if (text !== null && rule.startsWith.some((start) => text.startsWith(start)))
+          return { kind: rule.kind, matching: false, recognized: true };
+      }
+    return { kind: `other:${entry.taskType}`, matching: false, recognized: false };
   }
   if (KEPT_TASK_TYPES.has(entry.taskType))
     return { kind: entry.taskType, matching: false, recognized: true };

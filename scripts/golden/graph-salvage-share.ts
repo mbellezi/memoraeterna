@@ -161,22 +161,72 @@ export async function measureSalvageShare(cassetteDirectory: string): Promise<Sa
 
 // --- The A/B's guard: repair and salvage share by prompt id (spec 4.3; F6 T182) --------------------------------------
 
-/**
- * The extraction prompts of the arms by id: `graph.source_chunks` (today's) and `graph.source_window` (T183's windowed
- * prompt; its id is the spec's, and a catalog without it simply has no windowed entries), each with its `.repair`.
- */
-export const graphExtractionPromptIds = [
-  "graph.source_chunks",
-  "graph.source_chunks.repair",
-  "graph.source_window",
-  "graph.source_window.repair"
-] as const;
+/** One prompt id the guard knows: how it is told apart, where its aliases are listed and which parser reads its answers. */
+export interface GraphPromptEntry {
+  id: string;
+  repair: boolean;
+  /** The sentence before the JSON list of the passage aliases in the rendered prompt. */
+  aliasMarker: string;
+  /** `graph`: today's strict graph contract; `window`: T183's contract (the `empty` list, item-by-item salvage). */
+  parser: "graph" | "window";
+  /** What `%input_kind%` renders as for this id (`graphInputLabel`): part of what tells the ids apart. */
+  inputKind: string;
+}
 
-/** The rendered `%input_kind%` of an id whose label is fixed (`graphInputLabel`); other ids take any text there. */
-const renderedInputKind: Readonly<Record<string, string>> = {
-  "graph.source_chunks": "source excerpts",
-  "graph.source_chunks.repair": "source excerpts"
-};
+/**
+ * THE ONE TABLE of the registered extraction prompts (T182 review M4). Every recognition, alias and parser decision of
+ * the guard comes from it; `assertGraphPromptTable` renders each template's first line and fails loudly when a registered
+ * id that the catalog holds is not recognised as itself. Strings are T183's (`graph.source_window` and its repair,
+ * `knowledge-processing.ts` `buildKnowledgeGraphWindowPrompt`/`...RepairPrompt`, the windowed operation names stay
+ * `graph_source_chunks` and `graph_source_chunks_repair`); on a base without T183 the window ids are absent from the
+ * catalog, which `measureGraphShare` reports unless a lever arm requires them.
+ */
+export const graphPromptTable: readonly GraphPromptEntry[] = [
+  {
+    id: "graph.source_chunks",
+    repair: false,
+    aliasMarker: aliasMarker,
+    parser: "graph",
+    inputKind: "source excerpts"
+  },
+  {
+    id: "graph.source_chunks.repair",
+    repair: true,
+    aliasMarker: aliasMarker,
+    parser: "graph",
+    inputKind: "source excerpts"
+  },
+  {
+    id: "graph.source_window",
+    repair: false,
+    aliasMarker: "The passages of this window have the evidence aliases ",
+    parser: "window",
+    inputKind: "source excerpts"
+  },
+  {
+    id: "graph.source_window.repair",
+    repair: true,
+    aliasMarker: "The passages below have the evidence aliases ",
+    parser: "window",
+    inputKind: "source excerpts"
+  }
+];
+
+/** Extraction prompts that are recognised and kept apart from the share: other input kinds of the same sentence. */
+export const excludedGraphPrompts: ReadonlyArray<Pick<GraphPromptEntry, "id" | "inputKind">> = [
+  { id: "graph.atomic_notes", inputKind: "atomic notes" },
+  { id: "graph.atomic_notes.repair", inputKind: "atomic notes" },
+  { id: "graph.catalog_metadata", inputKind: "source catalog metadata" },
+  { id: "graph.catalog_metadata.repair", inputKind: "source catalog metadata" }
+];
+
+/** The ids of the table (and the excluded ones) a catalog can recognise. */
+export const registeredGraphPromptIds: readonly string[] = graphPromptTable.map(
+  (entry) => entry.id
+);
+export const windowedPromptIds: readonly string[] = graphPromptTable
+  .filter((entry) => entry.parser === "window")
+  .map((entry) => entry.id);
 
 export interface GraphPromptTemplate {
   id: string;
@@ -184,8 +234,16 @@ export interface GraphPromptTemplate {
   template: string;
 }
 
+let catalogOverride: GraphPromptTemplate[] | null = null;
+
+/** Tests only: reads a catalog that holds T183's window templates before the build has them (null restores). */
+export function overrideGraphCatalogForTests(catalog: GraphPromptTemplate[] | null): void {
+  catalogOverride = catalog;
+}
+
 /** The shipped catalog's templates (the `body` field of each definition). */
 export function shippedGraphCatalog(): GraphPromptTemplate[] {
+  if (catalogOverride) return catalogOverride;
   return promptDefinitions.map((definition) => ({
     id: definition.id,
     template: definition.fields.find((field) => field.id === "body")?.template ?? ""
@@ -194,92 +252,166 @@ export function shippedGraphCatalog(): GraphPromptTemplate[] {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
+const firstLineOf = (text: string) => text.split("\n", 1)[0] ?? "";
+
 interface PromptMatcher {
   id: string;
   repair: boolean;
+  excluded: boolean;
+  /** The whole first line of the rendered template: a prefix of another id's line cannot claim it. */
   pattern: RegExp;
-  /** How many variable markers the pattern leaves open: fewer means a more specific match. */
-  open: number;
+}
+
+/** The anchored pattern of an id's first line, `%input_kind%` rendered and every other variable open. */
+function patternOf(template: string, inputKind: string): RegExp | null {
+  const line = firstLineOf(template);
+  let source = "";
+  let last = 0;
+  for (const marker of line.matchAll(/%([a-z_]+)%/gu)) {
+    source += escapeRegExp(line.slice(last, marker.index));
+    source += marker[1] === "input_kind" ? escapeRegExp(inputKind) : "[^\\n]*?";
+    last = marker.index + marker[0].length;
+  }
+  source += escapeRegExp(line.slice(last));
+  return source === "" ? null : new RegExp(`^${source}$`, "u");
 }
 
 function matchersOf(catalog: readonly GraphPromptTemplate[]): PromptMatcher[] {
   const matchers: PromptMatcher[] = [];
-  for (const id of graphExtractionPromptIds) {
-    const entry = catalog.find((candidate) => candidate.id === id);
-    if (!entry) continue;
-    // The first line of the template names the prompt; the rest of a prompt changes with its batch.
-    const firstLine = entry.template.split("\n", 1)[0] ?? "";
-    let open = 0;
-    let source = "";
-    let last = 0;
-    for (const marker of firstLine.matchAll(/%([a-z_]+)%/gu)) {
-      source += escapeRegExp(firstLine.slice(last, marker.index));
-      const fixed = marker[1] === "input_kind" ? renderedInputKind[id] : undefined;
-      if (fixed !== undefined) source += escapeRegExp(fixed);
-      else {
-        source += "[^\\n]*?";
-        open += 1;
-      }
-      last = marker.index + marker[0].length;
-    }
-    source += escapeRegExp(firstLine.slice(last));
-    if (source === "") continue;
-    matchers.push({
-      id,
-      repair: id.endsWith(".repair"),
-      pattern: new RegExp(`^${source}`, "u"),
-      open
-    });
+  const entries: Array<{ id: string; repair: boolean; inputKind: string; excluded: boolean }> = [
+    ...graphPromptTable.map((entry) => ({ ...entry, excluded: false })),
+    ...excludedGraphPrompts.map((entry) => ({
+      ...entry,
+      repair: entry.id.endsWith(".repair"),
+      excluded: true
+    }))
+  ];
+  for (const entry of entries) {
+    const found = catalog.find((candidate) => candidate.id === entry.id);
+    if (!found) continue;
+    const pattern = patternOf(found.template, entry.inputKind);
+    if (pattern)
+      matchers.push({ id: entry.id, repair: entry.repair, excluded: entry.excluded, pattern });
   }
   return matchers;
 }
 
 export type GraphPromptRecognition =
-  | { kind: "known"; id: string; repair: boolean }
+  | { kind: "known"; id: string; repair: boolean; excluded: boolean }
   | { kind: "ambiguous"; ids: string[] }
   | { kind: "unknown" };
 
 /**
- * Which extraction prompt a recorded request is, by the opening line of each catalog template (the output-language
- * paragraph aside). The most specific match wins; two ids that match equally are ambiguous, never guessed.
+ * Which extraction prompt a recorded request is, by the whole first line of each catalog template (the output-language
+ * paragraph aside). Two ids that match are ambiguous, never guessed.
  */
 export function recogniseGraphPrompt(
   prompt: string,
   catalog: readonly GraphPromptTemplate[] = shippedGraphCatalog()
 ): GraphPromptRecognition {
-  const body = promptBody(prompt);
-  const hits = matchersOf(catalog).filter((matcher) => matcher.pattern.test(body));
+  const line = firstLineOf(promptBody(prompt));
+  const hits = matchersOf(catalog).filter((matcher) => matcher.pattern.test(line));
   if (hits.length === 0) return { kind: "unknown" };
-  const best = Math.min(...hits.map((hit) => hit.open));
-  const top = hits.filter((hit) => hit.open === best);
-  if (top.length > 1) return { kind: "ambiguous", ids: top.map((hit) => hit.id).sort() };
-  return { kind: "known", id: top[0]!.id, repair: top[0]!.repair };
+  if (hits.length > 1) return { kind: "ambiguous", ids: hits.map((hit) => hit.id).sort() };
+  return { kind: "known", id: hits[0]!.id, repair: hits[0]!.repair, excluded: hits[0]!.excluded };
 }
 
-/** A prompt's own parser: it throws on an answer its contract rejects. */
-export type GraphAnswerParser = (output: unknown, aliases: ReadonlyMap<string, string>) => unknown;
+export class GraphPromptTableError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = "GraphPromptTableError";
+  }
+}
 
 /**
- * The windowed prompt's answer is the graph plus the `empty` list (aliases of passages with nothing to extract, D15):
- * its parser takes `empty` out and applies the graph contract. T183's own parser replaces this one through
- * `options.parsers` when it merges; until then this is the documented reading of the spec's contract.
+ * Fails loudly when a registered id the catalog holds is not recognised as itself by its own first line: a template
+ * edit, a renamed label or a colliding opening would otherwise misfile answers silently. `required` names ids that must
+ * be in the catalog (a lever arm's build must hold the window ids).
  */
-export function parseWindowedGraphAnswer(
-  output: unknown,
-  aliases: ReadonlyMap<string, string>
-): unknown {
-  const value = parseJsonOutput(output);
-  if (value !== null && typeof value === "object" && !Array.isArray(value) && "empty" in value) {
-    const rest = { ...(value as Record<string, unknown>) };
-    delete rest.empty;
-    return parseKnowledgeGraphOutput(rest, aliases);
+export function assertGraphPromptTable(
+  catalog: readonly GraphPromptTemplate[] = shippedGraphCatalog(),
+  required: readonly string[] = []
+): void {
+  for (const id of required)
+    if (!catalog.some((entry) => entry.id === id))
+      throw new GraphPromptTableError(
+        `the build's prompt catalog has no ${id}: a windowed arm cannot be read (the build does not hold T183's levers)`
+      );
+  const ids = [...registeredGraphPromptIds, ...excludedGraphPrompts.map((entry) => entry.id)];
+  for (const id of ids) {
+    const found = catalog.find((entry) => entry.id === id);
+    if (!found) continue;
+    const inputKind =
+      graphPromptTable.find((entry) => entry.id === id)?.inputKind ??
+      excludedGraphPrompts.find((entry) => entry.id === id)!.inputKind;
+    const rendered = firstLineOf(found.template)
+      .replace(/%input_kind%/gu, inputKind)
+      .replace(/%[a-z_]+%/gu, "x");
+    const recognised = recogniseGraphPrompt(rendered, catalog);
+    if (recognised.kind !== "known" || recognised.id !== id)
+      throw new GraphPromptTableError(
+        `the guard's prompt table does not recognise ${id} as itself (it reads ${recognised.kind === "known" ? recognised.id : recognised.kind}): the first line of its template changed`
+      );
   }
-  return parseKnowledgeGraphOutput(value, aliases);
 }
 
-export const defaultGraphParsers: Readonly<Record<string, GraphAnswerParser>> = {
-  "graph.source_chunks": parseKnowledgeGraphOutput,
-  "graph.source_window": parseWindowedGraphAnswer
+/** A prompt's own parser: it throws on an answer its contract rejects; `salvagedItems` counts items kept by salvage. */
+export type GraphAnswerParser = (
+  output: unknown,
+  aliases: ReadonlyMap<string, string>
+) => { salvagedItems: number };
+
+/** Today's strict graph contract: any rejection throws, nothing is salvaged by the parser itself. */
+const strictGraphParser: GraphAnswerParser = (output, aliases) => {
+  parseKnowledgeGraphOutput(output, aliases);
+  return { salvagedItems: 0 };
+};
+
+/**
+ * T183's window parser (`parseKnowledgeGraphWindowOutput`), imported from the build when it exists; else a stand-in with
+ * the same contract (a strict null `description` reads as none, valid items are kept with the rest dropped, it throws when
+ * nothing is valid or the answer is not JSON). `source` says which one read the cassette, and the report names it.
+ */
+export async function loadWindowParser(): Promise<{
+  parser: GraphAnswerParser;
+  source: "build" | "stand-in";
+}> {
+  const module =
+    (await import("../../apps/desktop/src/main/services/knowledge-processing.ts")) as unknown as Record<
+      string,
+      unknown
+    >;
+  const imported = module.parseKnowledgeGraphWindowOutput;
+  if (typeof imported === "function") {
+    const read = imported as (
+      output: unknown,
+      aliases: ReadonlyMap<string, string>
+    ) => { salvage: { salvagedItems: number } };
+    return {
+      source: "build",
+      parser: (output, aliases) => ({ salvagedItems: read(output, aliases).salvage.salvagedItems })
+    };
+  }
+  return { source: "stand-in", parser: standInWindowParser };
+}
+
+const standInWindowParser: GraphAnswerParser = (output, aliases) => {
+  const value = parseJsonOutput(output);
+  const record =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  const entities = Array.isArray(record?.entities)
+    ? record.entities.map((entity: unknown) => {
+        if (entity === null || typeof entity !== "object" || Array.isArray(entity)) return entity;
+        const rest = { ...(entity as Record<string, unknown>) };
+        if (rest.description === null) delete rest.description;
+        return rest;
+      })
+    : record?.entities;
+  const salvage = salvageKnowledgeGraph(record ? { ...record, entities } : value, aliases);
+  if (salvage.nothingValid) throw new Error("knowledge_graph_nothing_valid");
+  return { salvagedItems: salvage.salvagedItems };
 };
 
 export interface PromptTally {
@@ -287,11 +419,11 @@ export interface PromptTally {
   firstAnswers: number;
   /** Answers to repair prompts. */
   repairAnswers: number;
-  /** First answers its own parser rejects. */
+  /** First answers its own parser rejects (a window's: throws, nothing valid). */
   firstStrictFailures: number;
   /** Of those, the answers that are not JSON at all. */
   firstInvalidJson: number;
-  /** First answers its parser rejects that salvage keeps (at least one valid entity) with no further call. */
+  /** First answers kept only by salvage, with no further call (a window's: the parser reports salvaged items). */
   firstSalvageKept: number;
   firstSalvageEmpty: number;
 }
@@ -312,13 +444,18 @@ export interface GraphShareReport {
   totals: PromptTally;
   /** Graph extraction entries whose opening matches no id, or two ids equally (listed by their opening). */
   unrecognized: { count: number; examples: string[] };
+  /** Recognised extraction prompts of other input kinds (atomic notes, catalog metadata): kept apart, counted by id. */
+  excluded: Record<string, number>;
+  /** Which parser read the windowed answers: T183's from the build, or the stand-in. */
+  windowParser: "build" | "stand-in";
 }
 
 export interface GraphShareOptions {
   catalog?: readonly GraphPromptTemplate[];
+  /** Replaces a parser by base id (tests); the default reads windows with T183's parser when the build has it. */
   parsers?: Readonly<Record<string, GraphAnswerParser>>;
-  /** Alias markers (the sentence before the alias list) of the prompts; the default is today's. */
-  aliasMarkers?: readonly string[];
+  /** Ids the build's catalog must hold (a windowed arm requires the window ids). */
+  requireIds?: readonly string[];
 }
 
 const extractionOpenings = [
@@ -328,20 +465,27 @@ const extractionOpenings = [
 
 /**
  * Reads an arm's cassette: for each extraction and repair entry, recognised by prompt id, the answers its own parser
- * rejects and the ones salvage keeps with no further call. Read-only and offline; counts only, never text.
+ * rejects and the ones kept only by salvage with no further call. Read-only and offline; counts only, never text.
  */
 export async function measureGraphShare(
   cassetteDirectory: string,
   options: GraphShareOptions = {}
 ): Promise<GraphShareReport> {
   const catalog = options.catalog ?? shippedGraphCatalog();
-  const parsers = { ...defaultGraphParsers, ...options.parsers };
-  const aliasMarkers = options.aliasMarkers ?? [aliasMarker];
+  assertGraphPromptTable(catalog, options.requireIds ?? []);
+  const window = await loadWindowParser();
+  const parsers: Record<string, GraphAnswerParser> = {
+    "graph.source_chunks": strictGraphParser,
+    "graph.source_window": window.parser,
+    ...options.parsers
+  };
   const report: GraphShareReport = {
     cassette: cassetteDirectory,
     byPrompt: {},
     totals: emptyTally(),
-    unrecognized: { count: 0, examples: [] }
+    unrecognized: { count: 0, examples: [] },
+    excluded: {},
+    windowParser: window.source
   };
   for (const name of await entryFiles(cassetteDirectory)) {
     const parsed = entrySchema.safeParse(
@@ -351,25 +495,29 @@ export async function measureGraphShare(
     const prompt = typeof parsed.data.request.input === "string" ? parsed.data.request.input : "";
     const body = promptBody(prompt);
     const recognised = recogniseGraphPrompt(prompt, catalog);
+    if (recognised.kind === "known" && recognised.excluded) {
+      report.excluded[recognised.id] =
+        (report.excluded[recognised.id] ?? 0) + parsed.data.responses.length;
+      continue;
+    }
     // An entry no id claims is listed only when it still opens like an extraction prompt: identity prompts are not.
     if (
-      recognised.kind !== "known" &&
-      (recognised.kind === "unknown"
-        ? !extractionOpenings.some((opening) => body.startsWith(opening))
-        : false)
+      recognised.kind === "unknown" &&
+      !extractionOpenings.some((opening) => body.startsWith(opening))
     )
       continue;
     if (recognised.kind !== "known") {
       report.unrecognized.count += parsed.data.responses.length;
       if (report.unrecognized.examples.length < 3)
-        report.unrecognized.examples.push(body.split("\n", 1)[0]!.slice(0, 80));
+        report.unrecognized.examples.push(firstLineOf(body).slice(0, 80));
       continue;
     }
+    const entry = graphPromptTable.find((candidate) => candidate.id === recognised.id)!;
     const baseId = recognised.id.replace(/\.repair$/u, "");
     const parse = parsers[baseId];
     if (!parse) throw new Error(`No parser is registered for ${baseId}`);
     const tally = (report.byPrompt[baseId] ??= emptyTally());
-    const aliases = aliasMapOf(prompt, aliasMarkers);
+    const aliases = aliasesOfPrompt(prompt, entry.aliasMarker);
     for (const response of parsed.data.responses) {
       if (recognised.repair) {
         tally.repairAnswers += 1;
@@ -378,6 +526,28 @@ export async function measureGraphShare(
       }
       tally.firstAnswers += 1;
       report.totals.firstAnswers += 1;
+      if (entry.parser === "window") {
+        // T183's parser is itself the salvage: it keeps valid items and throws only when nothing is valid.
+        try {
+          const read = parse(response.output, aliases);
+          if (read.salvagedItems > 0) {
+            tally.firstSalvageKept += 1;
+            report.totals.firstSalvageKept += 1;
+          }
+        } catch {
+          tally.firstStrictFailures += 1;
+          report.totals.firstStrictFailures += 1;
+          try {
+            parseJsonOutput(response.output);
+            tally.firstSalvageEmpty += 1;
+            report.totals.firstSalvageEmpty += 1;
+          } catch {
+            tally.firstInvalidJson += 1;
+            report.totals.firstInvalidJson += 1;
+          }
+        }
+        continue;
+      }
       try {
         parse(response.output, aliases);
         continue;
@@ -392,11 +562,6 @@ export async function measureGraphShare(
         tally.firstInvalidJson += 1;
         report.totals.firstInvalidJson += 1;
         continue;
-      }
-      if (baseId === "graph.source_window" && value !== null && typeof value === "object") {
-        const rest = { ...(value as Record<string, unknown>) };
-        delete rest.empty;
-        value = rest;
       }
       if (salvageKnowledgeGraph(value, aliases).nothingValid) {
         tally.firstSalvageEmpty += 1;

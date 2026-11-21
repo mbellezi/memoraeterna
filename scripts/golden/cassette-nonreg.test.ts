@@ -747,7 +747,8 @@ describe("the extraction strip mode (A/B arms, F6 T182)", () => {
   });
 
   const extractionLibrary: SyntheticEntry[] = [
-    ...library,
+    // The matching library's generic summary prompt is no prompt of the catalog: extraction mode refuses it (below).
+    ...library.filter((entry) => entry.label !== "summary"),
     ...[
       "summary.short",
       "summary.partial",
@@ -801,6 +802,52 @@ describe("the extraction strip mode (A/B arms, F6 T182)", () => {
     );
     // The base is untouched.
     expect(await snapshot(base)).toEqual(before);
+  });
+
+  it("refuses, under --strict, a summary or graph entry whose opening matches no rule: a drifted prompt cannot replay silently (review S5)", async () => {
+    const drifted: SyntheticEntry[] = [
+      ...extractionLibrary,
+      {
+        label: "drifted-summary",
+        taskType: "summarization",
+        input: generative("Summarize this source quickly and faithfully.")
+      },
+      {
+        label: "drifted-graph",
+        taskType: "knowledge-graph-generation",
+        input: generative("Pull entities from the source excerpts below.")
+      }
+    ];
+    await writeCassette(base, drifted);
+    await expect(
+      createNonRegressionCassette({
+        base,
+        out,
+        workspaceRoot: workspace,
+        strict: true,
+        mode: "extraction"
+      })
+    ).rejects.toThrow(/1 other:knowledge-graph-generation, 1 other:summarization fit no rule/);
+    expect(existsSync(out)).toBe(false);
+    // Not strict: both are kept and reported as unrecognised, so a plan can see them.
+    const report = await createNonRegressionCassette({
+      base,
+      out,
+      workspaceRoot: workspace,
+      mode: "extraction"
+    });
+    expect(report.unrecognized).toEqual({
+      "other:knowledge-graph-generation": 1,
+      "other:summarization": 1
+    });
+    expect(report.stripped.summary).toBe(1);
+    // The matching mode is unchanged by the same entries (they were kept by task type there).
+    expect(
+      classifyCassetteEntry({
+        taskType: "summarization",
+        request: { input: generative("Summarize this source quickly and faithfully.") }
+      })
+    ).toMatchObject({ kind: "summarization", recognized: true });
   });
 
   it("refuses an unknown mode on the command line and reports a dry run without writing", async () => {
