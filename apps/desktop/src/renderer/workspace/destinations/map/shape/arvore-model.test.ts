@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { buildArvTree, findArvNode, arvPath, topicKey } from "./map-icicle";
 import { sample, sampleShape, shapeId } from "./shape-fixtures";
-import { arvKicker, arvNodeReadout, arvWholeReadout, arvWords, nodeName } from "./shape-model";
+import {
+  arvKicker,
+  arvNodeReadout,
+  arvWholeReadout,
+  arvWords,
+  fanOutLimits,
+  nodeName
+} from "./shape-model";
 
 /** The Árvore's words (F6 D9, design §5.2): forms with plural and zero in every language. */
 const pt = createTranslator("pt-BR");
@@ -14,6 +22,13 @@ const quietShape = sampleShape({
 });
 const tree = (t = pt, source = shape) =>
   buildArvTree(source.nodes, (node) => nodeName(t, node, true))!;
+
+describe("the fan-out band the renderer mirrors (S5)", () => {
+  it("is the topic-tree configuration's own", () => {
+    const { min, max, hardMax } = defaultTopicTreeConfig.fanOut;
+    expect(fanOutLimits).toEqual({ min, max, hardMax });
+  });
+});
 
 describe("the Árvore's words", () => {
   it("says the direct notes in one form, without a separator, and the roll's group growth", () => {

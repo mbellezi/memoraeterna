@@ -5278,7 +5278,7 @@
       "key": {
         "direct": "note dirette",
         "here": "dove eri, e la strada fin lì",
-        "lead": "altezza = note · colore = parte delle note arrivata in 7 giorni:",
+        "lead": "altezza = note · colore = parte nuova in 7 giorni:",
         "loud": "{share} o più",
         "none": "nessuna (niente +N)",
         "openOnly": "sottoargomenti solo in {name} (↵ apre un’altra area)",
@@ -5316,6 +5316,7 @@
         "directTopicsOne": "argomento diretto",
         "directTopicsOther": "argomenti diretti",
         "fanOut": "{count}; il limite è {limit}.",
+        "fanOutLow": "{count}; il minimo è {limit}.",
         "growth": "in 7 giorni ({share})",
         "growthZero": "niente di nuovo in 7 giorni",
         "inArea": "argomento in {name}",

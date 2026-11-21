@@ -515,14 +515,14 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     if (!box || !card || typeof window === "undefined") return;
     const boxRect = box.getBoundingClientRect();
     const cardRect = card.getBoundingClientRect();
+    // From the top of the scrolling page, not the window: a scroll never changes it, so the
+    // measure settles in one step and two renders of one state end at one height.
+    const scroller = card.closest<HTMLElement>("[data-surface]");
     const next = {
-      top: Math.round(boxRect.top),
+      top: Math.round(boxRect.top + (scroller?.scrollTop ?? 0)),
       below: Math.round(cardRect.bottom - boxRect.bottom)
     };
-    if (
-      next.top > 0 &&
-      (!chrome || Math.abs(chrome.top - next.top) > 2 || Math.abs(chrome.below - next.below) > 2)
-    )
+    if (next.top > 0 && (!chrome || chrome.top !== next.top || chrome.below !== next.below))
       setChrome(next);
   }, [chrome, layout, viewportHeight, snapshot.load.status]);
 
@@ -587,8 +587,20 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const shownKey =
     hoverId ?? (focusId !== null && layout?.byId.has(focusId) ? focusId : null) ?? selectedKey;
   const shownPart = shownKey && layout ? layout.byId.get(shownKey) : undefined;
-  const shownNode =
-    tree && shownKey && shownPart?.kind !== "roll" ? findArvNode(tree, shownKey) : null;
+  // A roll reads out the part that holds its members (the view itself in the first column).
+  const rollHolder =
+    tree && shownPart?.kind === "roll" && shownPart.members[0]
+      ? arvPath(tree, shownPart.members[0].key).at(-2)
+      : undefined;
+  const shownNode = !tree
+    ? null
+    : rollHolder
+      ? rollHolder === viewRoot
+        ? null
+        : rollHolder
+      : shownKey
+        ? findArvNode(tree, shownKey)
+        : null;
   const readout: ArvNodeReadout | ArvWholeReadout | null =
     tree && viewRoot
       ? shownNode && shownNode.kind === "topic"
@@ -1016,10 +1028,10 @@ function ArvReadout({
                   <th scope="col" className="pb-1 text-left font-normal">
                     <span className="sr-only">{t("map.shape.table.name")}</span>
                   </th>
-                  <th scope="col" className="pb-1 pl-3 text-right font-normal">
+                  <th scope="col" className="pb-1 pl-3 text-right font-normal whitespace-nowrap">
                     {t("map.shape.table.growth")}
                   </th>
-                  <th scope="col" className="pb-1 pl-3 text-right font-normal">
+                  <th scope="col" className="pb-1 pl-3 text-right font-normal whitespace-nowrap">
                     {t("map.shape.readout.share")}
                   </th>
                 </tr>

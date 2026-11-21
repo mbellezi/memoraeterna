@@ -5278,7 +5278,7 @@
       "key": {
         "direct": "direct notes",
         "here": "where you were, and the way there",
-        "lead": "height = notes · colour = share of the notes that arrived in 7 days:",
+        "lead": "height = notes · colour = share new in 7 days:",
         "loud": "{share} or more",
         "none": "none (no +N)",
         "openOnly": "subtopics only in {name} (↵ opens another area)",
@@ -5316,6 +5316,7 @@
         "directTopicsOne": "direct topic",
         "directTopicsOther": "direct topics",
         "fanOut": "{count}; the limit is {limit}.",
+        "fanOutLow": "{count}; the least is {limit}.",
         "growth": "in 7 days ({share})",
         "growthZero": "nothing new in 7 days",
         "inArea": "topic in {name}",

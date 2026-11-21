@@ -77,7 +77,7 @@ describe("the Árvore", () => {
     );
     expect(html).toContain("received");
     expect(html).toContain("How to read");
-    expect(html).toContain("height = notes · colour = share of the notes that arrived in 7 days:");
+    expect(html).toContain("height = notes · colour = share new in 7 days:");
     expect(html).toContain("none (no +N)");
     expect(html).toContain("The same numbers as a table");
     expect(html).toContain('aria-label="Display"');
@@ -170,9 +170,7 @@ describe("round 2: level-aware actions, the footer, the key and the empty tree",
     const html = view(snapshot());
     const items = html.split("data-viz-how-to-read-item").length - 1;
     expect(items).toBeGreaterThanOrEqual(3);
-    expect(html).toMatch(
-      /height = notes · colour = share of the notes that arrived in 7 days:<\/span>/u
-    );
+    expect(html).toMatch(/height = notes · colour = share new in 7 days:<\/span>/u);
     // One percent style, through the formatter: "15%" in English.
     expect(html).toContain("15% or more");
     expect(html).toContain("under 15%");

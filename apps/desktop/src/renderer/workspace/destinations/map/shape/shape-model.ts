@@ -8,7 +8,6 @@ import type {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 import { countLabel, type HealthTone } from "../../../../components/topic-page/topic-page-model";
 import { countPhrase, formatCount, sentenceCase } from "../../../../components/viz";
 import { isSingular } from "../../../../lib/plural";
@@ -801,6 +800,14 @@ export interface ArvNodeReadout {
 }
 
 /** The fan-out warning of a topic, with its limit when the read gives one (`params.limit`). */
+/**
+ * I3's fan-out band, the topic-tree configuration's defaults (`defaultTopicTreeConfig.fanOut`,
+ * `@app/domain/topic-tree`). The renderer's bundle has no alias for that subpath (the main
+ * process's has), so the numbers are mirrored here and `arvore-model.test.ts` holds them equal to
+ * the configuration's; the read's warnings carry the value only (S5).
+ */
+export const fanOutLimits = { min: 2, max: 12, hardMax: 16 } as const;
+
 function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
   const warning = warnings.find(
     (each) =>
@@ -810,14 +817,19 @@ function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
   if (!warning) return null;
   const value = warning.params.value;
   // S5: the invariant reports the value only; its limit is the topic-tree configuration's own
-  // (`fanOut.max`, or `hardMax` past the hard limit: invariants.ts I3), read here, never sent.
-  const { fanOut } = defaultTopicTreeConfig;
-  // Below the band (one child) the generic reason reads better than a limit (single-child, I6).
-  if (typeof value === "number" && value < fanOut.min) return null;
+  // (`fanOut.max`, or `hardMax` past the hard limit: invariants.ts I3), never the read's.
+  const fanOut = fanOutLimits;
+  // Below the band (one child): measured against the least, "1 tópico direto; o mínimo é 2."
+  const low = typeof value === "number" && value < fanOut.min;
   return {
     warning,
     value: typeof value === "number" ? value : null,
-    limit: warning.code === "fan-out-above-hard-max" ? fanOut.hardMax : fanOut.max
+    low,
+    limit: low
+      ? fanOut.min
+      : warning.code === "fan-out-above-hard-max"
+        ? fanOut.hardMax
+        : fanOut.max
   };
 }
 
@@ -887,14 +899,16 @@ export function arvNodeReadout(
     const shown = fan?.value ?? children;
     if (fan) {
       warning = {
-        word: t("map.shape.readout.tooBig"),
-        text: t("map.shape.readout.fanOut", {
+        word: t(fan.low ? arvHealthWordKeys[node.health] : "map.shape.readout.tooBig"),
+        text: t(fan.low ? "map.shape.readout.fanOutLow" : "map.shape.readout.fanOut", {
           values: {
             count: `${formatCount(t.locale, shown)} ${directChildrenLabel(t, shown, childDepth)}`,
             limit: formatCount(t.locale, fan.limit)
           }
         })
       };
+    }
+    if (fan && !fan.low) {
       meter = {
         label: sentenceCase(directChildrenLabel(t, 2, childDepth), t.locale),
         value: shown,
@@ -904,7 +918,7 @@ export function arvNodeReadout(
           values: { count: formatCount(t.locale, shown), limit: formatCount(t.locale, fan.limit) }
         })
       };
-    } else {
+    } else if (!fan) {
       const own = input.warnings.find((each) => each.topicId === node.topicId);
       warning = {
         word: t(arvHealthWordKeys[node.health]),
@@ -1018,7 +1032,7 @@ export function arvWholeReadout(
       name: node.name,
       where: whereText(t, node, path.at(-2)),
       measure: fan
-        ? t("map.shape.readout.fanOut", {
+        ? t(fan.low ? "map.shape.readout.fanOutLow" : "map.shape.readout.fanOut", {
             values: {
               count: `${formatCount(t.locale, shown)} ${directChildrenLabel(t, shown, node.depth + 1)}`,
               limit: formatCount(t.locale, fan.limit)

@@ -134,6 +134,15 @@ describe("the hoisted view of topics-1975 (the page's default over 300 topics)",
         const drawn = layout.byId.get(child.key);
         if (drawn) expect(drawn.marks.some((mark) => mark.kind === "warn")).toBe(true);
       }
+      // A folded row 34 px or taller keeps 9 px under its words for the subtopic strip (§3 b).
+      for (const part of layout.parts) {
+        if (part.kind !== "row" || part.folded === 0 || part.h < 34) continue;
+        const bottom = Math.max(...part.lines.map((line) => line.top + line.lh));
+        expect(
+          part.y + part.h - 9 - bottom,
+          `${part.node!.name} h=${part.h}`
+        ).toBeGreaterThanOrEqual(2);
+      }
     });
   }
 });

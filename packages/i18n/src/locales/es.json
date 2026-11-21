@@ -5278,7 +5278,7 @@
       "key": {
         "direct": "notas directas",
         "here": "donde estabas, y el camino hasta allí",
-        "lead": "altura = notas · color = parte de las notas que llegó en 7 días:",
+        "lead": "altura = notas · color = parte nueva en 7 días:",
         "loud": "{share} o más",
         "none": "ninguna (sin +N)",
         "openOnly": "subtemas solo en {name} (↵ abre otra área)",
@@ -5316,6 +5316,7 @@
         "directTopicsOne": "tema directo",
         "directTopicsOther": "temas directos",
         "fanOut": "{count}; el límite es {limit}.",
+        "fanOutLow": "{count}; el mínimo es {limit}.",
         "growth": "en 7 días ({share})",
         "growthZero": "nada nuevo en 7 días",
         "inArea": "tema en {name}",

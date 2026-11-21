@@ -182,8 +182,9 @@ function SubtopicStrip({ part }: { part: ArvPart }) {
             height={6}
             style={{
               fill: `var(${cell(cellStepOf(child.grow, child.notes))})`,
-              stroke: "var(--thread)",
-              strokeWidth: 0.5
+              // Outlined: a no-growth segment has the block's own fill, so its edge is what shows.
+              stroke: "var(--border-strong)",
+              strokeWidth: 1
             }}
           />
         );
@@ -235,7 +236,7 @@ function Part({
             tabIndex: focused ? 0 : -1
           }
         : { "aria-hidden": true })}
-      className={focusable ? "cursor-pointer outline-none" : undefined}
+      className={focusable ? "group cursor-pointer outline-none" : undefined}
     >
       {part.cut ? <title>{title}</title> : null}
       <rect
@@ -244,12 +245,12 @@ function Part({
         width={part.w}
         height={part.h}
         rx={3}
-        // A 1 px edge, so two blocks of one step never read as one (light mode above all).
-        style={{
-          fill: `var(${cell(part.step)})`,
-          stroke: direct ? "none" : "var(--thread)",
-          strokeWidth: 1
-        }}
+        // A 1 px edge, so two blocks of one step never read as one (light mode above all); under
+        // the pointer it darkens, the part the readout now describes.
+        className={
+          direct ? undefined : "[stroke:var(--thread)] group-hover:[stroke:var(--text-secondary)]"
+        }
+        style={{ fill: `var(${cell(part.step)})`, strokeWidth: direct ? 0 : 1 }}
       />
       <SubtopicStrip part={part} />
       {direct ? (

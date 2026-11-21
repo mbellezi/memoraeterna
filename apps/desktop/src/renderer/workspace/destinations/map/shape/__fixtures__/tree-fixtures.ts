@@ -1,7 +1,7 @@
 import type { TopicShape, TopicShapeNode, TopicShapeWarning } from "@app/domain";
-import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 
 import type { TopicHistorySeries } from "../../../../../../shared/ipc-topics-history";
+import { fanOutLimits } from "../shape-model";
 
 /**
  * `toArvoreFixture`: the harness's Árvore fixtures (`scripts/screens/fixtures/tree.ts`: `topics-30`,
@@ -69,7 +69,7 @@ export function fixtureDay(index: number, today = "2026-11-21"): string {
 
 /** I3 on a node's fan-out (not the root's: the Areas band is its own rule): the warning code, or null. */
 function fanOutCode(count: number): TopicShapeWarning["code"] | null {
-  const { fanOut } = defaultTopicTreeConfig;
+  const fanOut = fanOutLimits;
   if (count === 0) return null;
   if (count > fanOut.hardMax) return "fan-out-above-hard-max";
   return count < fanOut.min || count > fanOut.max ? "fan-out-outside-range" : null;
