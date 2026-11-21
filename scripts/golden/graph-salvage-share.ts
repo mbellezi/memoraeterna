@@ -410,6 +410,50 @@ export async function measureGraphShare(
   return report;
 }
 
+/**
+ * The entities of every first extraction answer of a cassette that parses as JSON with an entities list (names, types
+ * and aliases, unfolded and without source): the cassette-only figure of O1's floor pre-estimate, reported and never
+ * used. Answers are read as they are, with no parser: a rejected answer's entities still count here.
+ */
+export async function listGraphAnswerEntities(
+  cassetteDirectory: string,
+  options: Pick<GraphShareOptions, "catalog"> = {}
+): Promise<Array<{ name: string; type: string; aliases: string[] }>> {
+  const catalog = options.catalog ?? shippedGraphCatalog();
+  const found: Array<{ name: string; type: string; aliases: string[] }> = [];
+  for (const name of await entryFiles(cassetteDirectory)) {
+    const parsed = entrySchema.safeParse(
+      JSON.parse(await readFile(join(cassetteDirectory, "entries", name), "utf8"))
+    );
+    if (!parsed.success || parsed.data.taskType !== "knowledge-graph-generation") continue;
+    const prompt = typeof parsed.data.request.input === "string" ? parsed.data.request.input : "";
+    const recognised = recogniseGraphPrompt(prompt, catalog);
+    if (recognised.kind !== "known" || recognised.repair) continue;
+    for (const response of parsed.data.responses) {
+      let value: unknown;
+      try {
+        value = parseJsonOutput(response.output);
+      } catch {
+        continue;
+      }
+      const entities = (value as { entities?: unknown } | null)?.entities;
+      if (!Array.isArray(entities)) continue;
+      for (const entity of entities) {
+        const item = entity as { canonicalName?: unknown; type?: unknown; aliases?: unknown };
+        if (typeof item.canonicalName !== "string" || typeof item.type !== "string") continue;
+        found.push({
+          name: item.canonicalName,
+          type: item.type,
+          aliases: Array.isArray(item.aliases)
+            ? item.aliases.filter((alias): alias is string => typeof alias === "string")
+            : []
+        });
+      }
+    }
+  }
+  return found;
+}
+
 function aliasMapOf(prompt: string, markers: readonly string[]): Map<string, string> {
   for (const marker of markers) {
     const found = aliasesOfPrompt(prompt, marker);

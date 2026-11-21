@@ -35,6 +35,11 @@ export interface ArmShape {
   withoutSummary?: readonly string[];
   /** Drop one kept entity from each of the first N chapters (a recall a little under the reference's). */
   dropTotal?: number;
+  /** The run's start, in milliseconds after the fixture's (O1 picks the most recent recordings). */
+  startOffsetMs?: number;
+  /** The extraction pin of the run (the fixture's default is `off`) and its graph prompt fingerprint. */
+  pin?: string;
+  fingerprint?: string;
 }
 
 let tick = 0;
@@ -178,7 +183,7 @@ export function armExportFixture(arm: ArmName, shape: ArmShape = {}): ArmExport 
     entityRelations: [],
     summaries,
     stages,
-    graphPromptFingerprints: ["graph-fingerprint-1"],
+    graphPromptFingerprints: [shape.fingerprint ?? "graph-fingerprint-1"],
     noteRelations: shape.noteRelations ?? 30
   };
 }
@@ -195,7 +200,9 @@ export function summaryFixture(
     format: "memora-golden-run",
     version: 1,
     status: shape.status ?? "completed",
-    startedAt: new Date(startAt).toISOString(),
+    manifest: { name: "golden-small" },
+    pin: shape.pin ?? "off",
+    startedAt: new Date(startAt + (shape.startOffsetMs ?? 0)).toISOString(),
     cassette: {
       mode: "record",
       recorded: 400,

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   aliasesOfPrompt,
+  listGraphAnswerEntities,
   measureGraphShare,
   measureSalvageShare,
   recogniseGraphPrompt,
@@ -329,6 +330,45 @@ describe("measureGraphShare", () => {
       firstAnswers: 1,
       firstStrictFailures: 1,
       firstSalvageKept: 1
+    });
+  });
+});
+
+describe("listGraphAnswerEntities (O1's cassette-only figure)", () => {
+  it("lists the entities of first extraction answers as they are, without a parser or an identity", async () => {
+    const withName = (name: string, aliases: string[]) => ({
+      ...entity("k"),
+      canonicalName: name,
+      aliases
+    });
+    await addEntry(
+      "knowledge-graph-generation",
+      extraction(),
+      JSON.stringify({ entities: [withName("UNESCO", ["ONU"]), { key: "bad" }], relations: [] })
+    );
+    // A rejected answer's entities still count; a repair and another task's entry do not.
+    await addEntry(
+      "knowledge-graph-generation",
+      `${extraction()} b`,
+      JSON.stringify({ entities: [withName("Paris", [])], relations: [{ junk: true }] })
+    );
+    await addEntry(
+      "knowledge-graph-generation",
+      "The previous knowledge-graph response was invalid or incomplete. Correct it using only the source excerpts below.",
+      JSON.stringify({ entities: [withName("Repaired", [])], relations: [] })
+    );
+    await addEntry(
+      "summarization",
+      extraction(),
+      JSON.stringify({ entities: [withName("X", [])] })
+    );
+    await addEntry("knowledge-graph-generation", `${extraction()} c`, "not json");
+    const listed = await listGraphAnswerEntities(directory);
+    expect(listed.map((item) => item.name).sort()).toEqual(["Paris", "UNESCO"]);
+    expect(listed.find((item) => item.name === "UNESCO")).toEqual({
+      name: "UNESCO",
+      type: "Concept",
+      aliases: ["ONU"]
     });
   });
 });

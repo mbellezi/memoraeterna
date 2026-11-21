@@ -43,6 +43,9 @@ export const goldenSummaryFactsSchema = z
     version: z.literal(1),
     status: z.string(),
     error: z.string().optional(),
+    /** The golden manifest's name (`golden-small`) and the extraction pin the run used (`off`, `extraction`). */
+    manifest: z.object({ name: z.string() }).passthrough().optional(),
+    pin: z.string().optional(),
     startedAt: z.string(),
     finishedAt: z.string().optional(),
     cassette: z
