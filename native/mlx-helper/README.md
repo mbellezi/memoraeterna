@@ -24,10 +24,17 @@ The build requires full Xcode and the Metal Toolchain component:
 xcodebuild -downloadComponent MetalToolchain
 ```
 
-Without it (no download; F6 D25 route (b)), SwiftPM's native build system
-compiles no Metal, and the existing `mlx.metallib`, built from the same pinned
-MLX Swift checkout, is cloned beside the executable; it stays valid only while
-MLX Swift stays at `0.31.6`:
+The script compiles the executable with SwiftPM, generates shaders through the
+official MLX Swift Xcode project, and places these files together:
+
+- `.build/release/memora-mlx-helper`;
+- `.build/release/mlx.metallib`.
+
+With no Metal Toolchain (no download; F6 D51, D25 route (b)), and only in a
+checkout whose `.build` is its own (not a link to another checkout's):
+SwiftPM's native build system compiles no Metal, and the existing
+`mlx.metallib`, built from the same pinned MLX Swift checkout, is cloned beside
+the executable; it stays valid only while MLX Swift stays at `0.31.6`:
 
 ```bash
 swift build -c release --build-system native --disable-automatic-resolution \
@@ -35,14 +42,15 @@ swift build -c release --build-system native --disable-automatic-resolution \
 cp -c <the existing mlx.metallib> native/mlx-helper/.build/release/mlx.metallib
 ```
 
-The executable keeps its build folder's source paths, so a build in another
-folder has another sha256, and the local ranker's validation names that sha256.
-
-The script compiles the executable with SwiftPM, generates shaders through the
-official MLX Swift Xcode project, and places these files together:
-
-- `.build/release/memora-mlx-helper`;
-- `.build/release/mlx.metallib`.
+`.build/release` is a symlink that the last release build re-points:
+`npm run mlx:build` (the default build system) points it back at
+`out/Products/Release`, and a native build run in a worktree whose `.build`
+links to another checkout overwrites that checkout's binary. The executable
+keeps its build folder's source paths, so a build in another folder has another
+sha256, and the local ranker's validation and the decider cache name the
+binary's sha256: after any build and before any ranker step, check
+`shasum -a 256 native/mlx-helper/.build/release/memora-mlx-helper` against the
+helper of record (`docs/kpi-f6.md`).
 
 Run real inference with an already installed model:
 
@@ -109,11 +117,16 @@ that announces nothing as an older build and kills it instead.
   the same with or without `stream` (the same chat input, cache and token loop
   as MLX Swift LM's `ChatSession`), so a fixed seed gives the same text.
 - The text is assembled from the sampled token ids (`MemoraGrammar`'s
-  `TextAssembly`, F5 R6): every Unicode scalar of the tokenizer's decode of
-  the ids, a piece held back only while it ends in an incomplete character.
-  No tool-call processing (MLX Swift LM's dropped the text before a `<` that
-  ended a piece) and only the model configuration's own stop strings; the
-  stop token writes no text. `outputTokens` is the answer re-encoded.
+  `TextAssembly`, F5 R6, F6 D51): every Unicode scalar of the tokenizer's
+  decode of the ids, a piece held back only while it ends in an incomplete
+  character. No tool-call processing (MLX Swift LM's dropped the text before a
+  `<` that ended a piece) and only the model configuration's own stop strings
+  (none for a model loaded from a directory unless its `generation_config.json`
+  lists `stop_strings` or `stop`; none of the installed Qwen models does); the
+  stop token writes no text. `outputTokens` is the answer re-encoded. The
+  assembly relies on a byte-level tokenizer whose decode applies no clean-up
+  (`clean_up_tokenization_spaces: false`, true of the installed Qwen models); a
+  catalog model without that key must be checked before it is validated.
 
 ### `generate` with a `schema` (JSON-constrained decoding)
 
