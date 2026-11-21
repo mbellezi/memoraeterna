@@ -12,6 +12,7 @@ import { PanelInputError } from "./ingestion-ab-panel.ts";
 import { armSpecs, type ArmName } from "./ingestion-ab-registration.ts";
 import {
   buildArmReport,
+  gitCommitHasLevers,
   initRun,
   loadEvidence,
   parseRound,
@@ -170,15 +171,27 @@ async function fileArm(arm: ArmName, filing: Filing = {}) {
   return folder;
 }
 
+/** O1's report for a recorded golden-small run with no floor pair: 0.85 and a no-lever R30 of 27.4. */
+const o1NoPair = {
+  floor: { threshold: 0.85, preEstimate: null },
+  toRecord: { floor: "0.85 (O1 found no pair)" },
+  dryRun: {
+    r30: 27.1,
+    e2Reading: { value: 27.4 },
+    named:
+      "no-lever R30 of a recorded golden-small run (pin extraction; ref-summary.json, started 2026-11-16T06:54:41.531Z), not an arm"
+  }
+};
+const hasLevers = async () => true;
+
 async function init() {
   return initRun({
     root,
     run,
     commit,
     helperSha256: helper,
-    floorThreshold: 0.85,
-    floorSource: "0.85 (O1 found no pair)",
-    noLeverDryRun: 27.4,
+    o1: o1NoPair,
+    commitHasLevers: hasLevers,
     now: () => new Date("2026-11-23T19:00:00.000Z")
   });
 }
@@ -221,24 +234,84 @@ describe("initRun", () => {
     await expect(init()).rejects.toThrow(/already has a run\.json/);
   });
 
-  it("takes the floor threshold and the dry run from O1's report, and refuses without a threshold", async () => {
+  it("takes the floor threshold and the dry run from O1's report, checked against the registered formula", async () => {
     const o1 = {
-      floor: { threshold: 0.7933 },
+      floor: { threshold: 0.7933, preEstimate: 0.8433, pair: { earlier: "r1", later: "r2" } },
       toRecord: { floor: "floor pre-estimate: 0.8433 between r1 and r2" },
-      dryRun: { r30: 27.1, e2Reading: { value: 27.4 } }
+      dryRun: o1NoPair.dryRun
     };
-    const record = await initRun({ root, run, commit, helperSha256: helper, o1 });
-    expect(record).toMatchObject({ floorThreshold: 0.7933, noLeverDryRun: 27.4 });
+    const record = await initRun({
+      root,
+      run,
+      commit,
+      helperSha256: helper,
+      o1,
+      commitHasLevers: hasLevers
+    });
+    expect(record).toMatchObject({
+      floorThreshold: 0.7933,
+      noLeverDryRun: 27.4,
+      noLeverSource: expect.stringContaining("ref-summary.json")
+    });
     expect(record.floorSource).toContain("0.8433");
-    await expect(initRun({ root, run: "other", commit, helperSha256: helper })).rejects.toThrow(
-      /floor threshold is needed/
+  });
+
+  it("refuses a typed threshold, a threshold that is not the formula's, and a dry run that is not O1's", async () => {
+    const give = (extra: object) =>
+      initRun({
+        root,
+        run: "z",
+        commit,
+        helperSha256: helper,
+        commitHasLevers: hasLevers,
+        ...extra
+      });
+    // No O1: only the registered 0.85, and no dry run.
+    await expect(give({ floorThreshold: 0.5 })).rejects.toThrow(
+      /other than the registered 0\.85 needs --o1-report/
+    );
+    const bare = await give({ run: "bare" });
+    expect(bare).toMatchObject({ floorThreshold: 0.85, noLeverDryRun: null, noLeverSource: null });
+    expect(bare.floorSource).toContain("no O1 report was given");
+    // With O1: the threshold is the formula's for its pre-estimate, with its pair.
+    const wrong = {
+      ...o1NoPair,
+      floor: { threshold: 0.5, preEstimate: 0.84, pair: { earlier: "a", later: "b" } }
+    };
+    await expect(give({ o1: wrong })).rejects.toThrow(/not the registered formula's 0\.7900/);
+    const unpaired = { ...o1NoPair, floor: { threshold: 0.79, preEstimate: 0.84 } };
+    await expect(give({ o1: unpaired })).rejects.toThrow(/names no recorded pair/);
+    await expect(give({ o1: o1NoPair, floorThreshold: 0.7 })).rejects.toThrow(
+      /is not O1's 0\.85: the threshold is O1's, never typed/
     );
     await expect(
       initRun({ root, run: "x", commit: "abc", helperSha256: helper, floorThreshold: 0.85 })
     ).rejects.toThrow(/40-character build commit/);
     await expect(
-      initRun({ root, run: "y", commit, helperSha256: "short", floorThreshold: 0.85 })
+      initRun({
+        root,
+        run: "y",
+        commit,
+        helperSha256: "short",
+        floorThreshold: 0.85,
+        commitHasLevers: hasLevers
+      })
     ).rejects.toThrow();
+  });
+
+  it("refuses a build commit whose tree lacks T183's levers: every lever arm would run as a control", async () => {
+    await expect(
+      initRun({ root, run: "w", commit, helperSha256: helper, commitHasLevers: async () => false })
+    ).rejects.toThrow(
+      /does not hold apps\/desktop\/src\/main\/config\/ingestion-levers\.ts naming MEMORA_GRAPH_WINDOW/
+    );
+  });
+
+  it("reads the real repository: the merged build holds the levers file, an older commit does not", async () => {
+    const worktree = new URL("../..", import.meta.url).pathname;
+    expect(await gitCommitHasLevers(worktree, "HEAD")).toBe(true);
+    // The first commit of the T182 branch (the base of refactoring before T183) has no such file.
+    expect(await gitCommitHasLevers(worktree, "237691b0")).toBe(false);
   });
 });
 

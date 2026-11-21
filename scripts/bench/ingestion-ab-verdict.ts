@@ -571,6 +571,8 @@ export interface AbEvidence {
   panelRounds: readonly PanelRound[];
   /** F4's recorded golden-small run's no-lever R30 (pinned extraction), for "A1 void twice" (4.3 (a)). */
   noLeverDryRun: number | null;
+  /** O1's naming of the recorded run behind it (path, start, pin); null when none. */
+  noLeverSource?: string | null;
 }
 
 export type Need =
@@ -713,8 +715,8 @@ export function decideAb(ev: AbEvidence): AbDecision {
         status: "not_met_no_valid_control",
         r30: ev.noLeverDryRun,
         step: "no-valid-control",
-        basis: "no-lever R30 of F4's recorded golden-small run (GOLDN2, pinned extraction)",
-        text: `E2 ${rebased}: no valid control, at the no-lever R30 ${ev.noLeverDryRun.toFixed(2)} (F4's recorded golden-small run, pinned extraction)`
+        basis: `no-lever R30 of ${ev.noLeverSource ?? "F4's recorded golden-small run (pinned extraction)"}`,
+        text: `E2 ${rebased}: no valid control, at the no-lever R30 ${ev.noLeverDryRun.toFixed(2)} (${ev.noLeverSource ?? "F4's recorded golden-small run, pinned extraction"})`
       }
     };
   }

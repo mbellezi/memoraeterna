@@ -326,7 +326,14 @@ export interface O1Report {
   format: "memora-ab-o1";
   version: 1;
   createdAt: string;
-  reference: { id: string; chunks: number; items: number; sources: number };
+  reference: {
+    id: string;
+    chunks: number;
+    items: number;
+    sources: number;
+    /** The golden summary of the recorded run (review S4): which run it was, with which manifest and pin. */
+    summary: { id: string; startedAt: string; manifest: string; pin: string };
+  };
   /** The dry run on the recorded run: the no-lever R30 and X7N that 4.3's no-control rule reads. */
   dryRun: {
     r30: R30Result["r30"];
@@ -342,8 +349,29 @@ export interface O1Report {
   toRecord: { t184: string; floor: string };
 }
 
+/** The recorded run's pin that makes it a no-lever run: its extraction is pinned (D5), so no lever acts on it. */
+export const requiredReferencePin = "extraction";
+export const requiredReferenceManifest = "golden-small";
+
+/** Refuses a reference summary that is not a golden-small run recorded with pinned extraction. */
+export function checkReferenceSummary(summary: {
+  manifest?: { name: string } | undefined;
+  pin?: string | undefined;
+}): { manifest: string; pin: string } {
+  if (summary.manifest?.name !== requiredReferenceManifest)
+    throw new ArmInputError(
+      `the reference summary is of manifest ${summary.manifest?.name ?? "none"}, not ${requiredReferenceManifest}: the dry run's no-lever R30 is that of F4's recorded golden-small run`
+    );
+  if (summary.pin !== requiredReferencePin)
+    throw new ArmInputError(
+      `the reference summary was recorded with pin ${summary.pin ?? "none"}, not ${requiredReferencePin}: only a run with pinned extraction is a no-lever run`
+    );
+  return { manifest: summary.manifest.name, pin: summary.pin };
+}
+
 export function buildO1Report(input: {
   referenceId: string;
+  referenceSummary: { id: string; startedAt: string; manifest: string; pin: string };
   reference: ArmExport;
   floor: FloorEstimate;
   forecast?: ForecastOptions;
@@ -364,7 +392,8 @@ export function buildO1Report(input: {
       id: input.referenceId,
       chunks: tree.leaves.reduce((sum, id) => sum + tree.nodes.get(id)!.chunks, 0),
       items: tree.nodes.size,
-      sources: tree.leaves.length
+      sources: tree.leaves.length,
+      summary: input.referenceSummary
     },
     dryRun: {
       r30: dry.r30,
@@ -372,7 +401,7 @@ export function buildO1Report(input: {
       check: dry.check,
       x7n: dry.x7n.generative.perChapter,
       unresolvedRows: dry.attribution.unresolved.length,
-      named: "no-lever R30 of a recorded golden-small run (pinned extraction), not an arm"
+      named: `no-lever R30 of a recorded golden-small run (pin ${input.referenceSummary.pin}; ${input.referenceSummary.id}, started ${input.referenceSummary.startedAt}), not an arm`
     },
     forecast,
     floor: input.floor,

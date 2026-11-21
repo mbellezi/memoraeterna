@@ -20,6 +20,7 @@ import {
   type RunRecord
 } from "./ingestion-ab-arm-runner.ts";
 import { parseArmExport } from "./ingestion-ab-export.ts";
+import { floorThresholdFor } from "./ingestion-ab-o1.ts";
 import {
   buildPanelPages,
   pageVerdicts,
@@ -33,6 +34,7 @@ import {
   armNames,
   armSpecs,
   cumulativeStopTokens,
+  recallRegistration,
   type ArmName
 } from "./ingestion-ab-registration.ts";
 import {
@@ -59,18 +61,37 @@ export interface InitRunInput {
   run: string;
   commit: string;
   helperSha256: string;
+  /**
+   * Only the registered 0.85 may be given without O1's report; any other threshold is O1's (the pre-estimate minus 0.05,
+   * with its pair), checked against the formula. The no-lever dry run comes from O1's report only (review S3).
+   */
   floorThreshold?: number | undefined;
-  floorSource?: string | undefined;
-  noLeverDryRun?: number | null | undefined;
-  /** O1's report (`o1.json`): its floor threshold and no-lever dry run fill the two fields above. */
+  /** O1's report (`o1.json`): its floor threshold and no-lever dry run fill the fields. */
   o1?:
     | {
-        floor: { threshold: number };
+        floor: { threshold: number; preEstimate?: number | null; pair?: unknown };
         toRecord: { floor: string };
-        dryRun: { r30: number; e2Reading: { value: number } };
+        dryRun: { r30: number; e2Reading: { value: number }; named?: string };
       }
     | undefined;
+  /** Whether the build commit's tree holds T183's levers; the command reads the repository, tests replace it. */
+  commitHasLevers?: ((root: string, commit: string) => Promise<boolean>) | undefined;
   now?: () => Date;
+}
+
+export const leversFile = "apps/desktop/src/main/config/ingestion-levers.ts";
+
+/** True when `commit`'s tree holds the levers file naming `MEMORA_GRAPH_WINDOW` (T183's merge is in the build). */
+export async function gitCommitHasLevers(root: string, commit: string): Promise<boolean> {
+  const { execFile } = await import("node:child_process");
+  return new Promise<boolean>((resolveHas) => {
+    execFile(
+      "git",
+      ["show", `${commit}:${leversFile}`],
+      { cwd: root, maxBuffer: 1_000_000 },
+      (error, stdout) => resolveHas(!error && stdout.includes("MEMORA_GRAPH_WINDOW"))
+    );
+  });
 }
 
 /** Writes `run.json`: the build commit, the helper, the floor threshold and the no-lever dry run, before the first arm. */
@@ -82,12 +103,40 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
     throw new ArmRunnerError(
       `${input.run} already has a run.json: the commit, the helper and the threshold are written once, before the first arm`
     );
-  const floorThreshold = input.floorThreshold ?? input.o1?.floor.threshold;
-  if (floorThreshold === undefined)
+  if (!(await (input.commitHasLevers ?? gitCommitHasLevers)(input.root, input.commit)))
     throw new ArmRunnerError(
-      "the floor threshold is needed: pass --o1-report (O1's output) or --floor-threshold"
+      `the build commit ${input.commit.slice(0, 8)} does not hold ${leversFile} naming MEMORA_GRAPH_WINDOW: it is a build before T183's merge, on which every lever arm would run as a control`
     );
-  const noLever = input.noLeverDryRun ?? input.o1?.dryRun.e2Reading.value ?? null;
+  let floorThreshold: number;
+  let floorSource: string;
+  if (input.o1) {
+    const formula = floorThresholdFor(input.o1.floor.preEstimate ?? null);
+    if (Math.abs(input.o1.floor.threshold - formula) > 1e-9)
+      throw new ArmRunnerError(
+        `O1's floor threshold ${input.o1.floor.threshold} is not the registered formula's ${formula.toFixed(4)} for its pre-estimate ${input.o1.floor.preEstimate ?? "none"}`
+      );
+    if (input.o1.floor.threshold < recallRegistration.floorThreshold && !input.o1.floor.pair)
+      throw new ArmRunnerError(
+        "O1's floor threshold is below the registered 0.85 but names no recorded pair behind its pre-estimate"
+      );
+    if (
+      input.floorThreshold !== undefined &&
+      Math.abs(input.floorThreshold - input.o1.floor.threshold) > 1e-9
+    )
+      throw new ArmRunnerError(
+        `--floor-threshold ${input.floorThreshold} is not O1's ${input.o1.floor.threshold}: the threshold is O1's, never typed`
+      );
+    floorThreshold = input.o1.floor.threshold;
+    floorSource = input.o1.toRecord.floor;
+  } else {
+    floorThreshold = input.floorThreshold ?? recallRegistration.floorThreshold;
+    if (floorThreshold !== recallRegistration.floorThreshold)
+      throw new ArmRunnerError(
+        `a floor threshold other than the registered ${recallRegistration.floorThreshold} needs --o1-report: it is the pre-estimate minus ${recallRegistration.floorPreEstimateMargin}, with the pair behind it`
+      );
+    floorSource = `${recallRegistration.floorThreshold} (registered; no O1 report was given)`;
+  }
+  const noLever = input.o1?.dryRun.e2Reading.value ?? null;
   const record = runRecordSchema.parse({
     format: "memora-ab-run",
     version: 1,
@@ -96,8 +145,9 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
     createdAt: (input.now ?? (() => new Date()))().toISOString(),
     helperSha256: input.helperSha256,
     floorThreshold,
-    floorSource: input.floorSource ?? input.o1?.toRecord.floor ?? "given on the command line",
+    floorSource,
     noLeverDryRun: noLever,
+    noLeverSource: input.o1?.dryRun.named ?? null,
     cumulativeStopTokens
   });
   await mkdir(folder, { recursive: true });
@@ -251,7 +301,8 @@ export function toAbEvidence(evidence: RunEvidence): AbEvidence {
     ),
     floorThreshold: evidence.run.floorThreshold,
     panelRounds: evidence.panelRounds,
-    noLeverDryRun: evidence.run.noLeverDryRun
+    noLeverDryRun: evidence.run.noLeverDryRun,
+    noLeverSource: evidence.run.noLeverSource
   };
 }
 

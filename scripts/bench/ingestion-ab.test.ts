@@ -22,7 +22,11 @@ afterEach(async () => {
 });
 
 const cli = (args: string[], io: IngestionAbIo = {}) =>
-  runIngestionAb(["--root", root, ...args], { env: { PATH: "/usr/bin" }, ...io });
+  runIngestionAb(["--root", root, ...args], {
+    env: { PATH: "/usr/bin" },
+    commitHasLevers: async () => true,
+    ...io
+  });
 
 describe("usage", () => {
   it("prints every mode and exits 0 on --help", async () => {
@@ -77,8 +81,63 @@ describe("--o1", () => {
     return path;
   };
 
+  const writeReferenceSummary = async (overrides: Record<string, unknown> = {}) => {
+    const path = join(root, "reference-summary.json");
+    await writeFile(
+      path,
+      JSON.stringify({
+        ...summaryFixture("A1"),
+        manifest: { name: "golden-small" },
+        pin: "extraction",
+        ...overrides
+      })
+    );
+    return path;
+  };
+
+  it("refuses a reference summary that is not golden-small with pinned extraction, and names the one it was given", async () => {
+    const reference = await writeReference();
+    const off = await cli([
+      "--o1",
+      "--reference-export",
+      reference,
+      "--reference-summary",
+      await writeReferenceSummary({ pin: "off" })
+    ]);
+    expect(off.exitCode).toBe(1);
+    expect(off.stderr).toContain("pin off, not extraction");
+    const other = await cli([
+      "--o1",
+      "--reference-export",
+      reference,
+      "--reference-summary",
+      await writeReferenceSummary({ manifest: { name: "other" } })
+    ]);
+    expect(other.stderr).toContain("manifest other, not golden-small");
+    expect((await cli(["--o1", "--reference-export", reference])).exitCode).toBe(2);
+    const ok = await cli([
+      "--o1",
+      "--reference-export",
+      reference,
+      "--reference-summary",
+      await writeReferenceSummary()
+    ]);
+    expect(ok.exitCode).toBe(0);
+    const report = JSON.parse(
+      await readFile(join(root, ".cache", "f6", "ab", "o1", "o1.json"), "utf8")
+    );
+    expect(report.reference.summary).toMatchObject({ manifest: "golden-small", pin: "extraction" });
+    expect(report.dryRun.named).toContain("reference-summary.json");
+  });
+
   it("writes o1.json and o1.md with the forecast, the dry run and 'none' for the floor, and exits 0", async () => {
-    const result = await cli(["--o1", "--reference-export", await writeReference()]);
+    const result = await cli([
+      "--o1",
+      "--reference-export",
+      await writeReference(),
+      "--reference-summary",
+      await writeReferenceSummary()
+    ]);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("## R30 forecast of L1 + L2b");
     expect(result.stdout).toContain("pair: **none**");
@@ -110,6 +169,8 @@ describe("--o1", () => {
       "--o1",
       "--reference-export",
       await writeReference(),
+      "--reference-summary",
+      await writeReferenceSummary(),
       "--recording",
       files[0]!,
       "--recording",
@@ -130,19 +191,35 @@ describe("--o1", () => {
   });
 
   it("refuses a missing reference, a reference of another shape and a malformed recording", async () => {
-    const missing = await cli(["--o1", "--reference-export", join(root, "none.json")]);
+    const missing = await cli([
+      "--o1",
+      "--reference-export",
+      join(root, "none.json"),
+      "--reference-summary",
+      await writeReferenceSummary()
+    ]);
     expect(missing.exitCode).toBe(1);
     expect(missing.stderr).toContain("the reference export is missing");
     const wrong = join(root, "wrong.json");
     await writeFile(wrong, JSON.stringify({ format: "other" }));
-    expect((await cli(["--o1", "--reference-export", wrong])).stderr).toContain(
-      "is not an arm export"
-    );
+    expect(
+      (
+        await cli([
+          "--o1",
+          "--reference-export",
+          wrong,
+          "--reference-summary",
+          await writeReferenceSummary()
+        ])
+      ).stderr
+    ).toContain("is not an arm export");
     const reference = await writeReference();
     const bad = await cli([
       "--o1",
       "--reference-export",
       reference,
+      "--reference-summary",
+      await writeReferenceSummary(),
       "--recording",
       "only-one-part"
     ]);
@@ -156,16 +233,7 @@ describe("--init-run and --arm", () => {
   const initArgs = ["--run", "r1", "--commit", commit, "--helper-sha256", helper];
 
   it("registers the run once and plans an arm without writing or starting anything", async () => {
-    const init = await cli([
-      "--init-run",
-      ...initArgs,
-      "--floor-threshold",
-      "0.85",
-      "--floor-source",
-      "O1 found no pair",
-      "--no-lever-dry-run",
-      "27.4"
-    ]);
+    const init = await cli(["--init-run", ...initArgs, "--floor-threshold", "0.85"]);
     expect(init.exitCode).toBe(0);
     expect(init.stdout).toContain(`build commit ${commit}`);
     expect((await cli(["--init-run", ...initArgs, "--floor-threshold", "0.85"])).stderr).toContain(

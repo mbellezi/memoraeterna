@@ -80,6 +80,8 @@ export const runRecordSchema = z.object({
   floorSource: z.string(),
   /** F4's recorded golden-small run's no-lever R30 (O1's dry run), for 4.3's no-control rule. */
   noLeverDryRun: z.number().nullable(),
+  /** Where the no-lever R30 came from (O1's naming of the recorded golden-small run); null when there is none. */
+  noLeverSource: z.string().nullable().default(null),
   cumulativeStopTokens: z.number().int().positive()
 });
 export type RunRecord = z.infer<typeof runRecordSchema>;

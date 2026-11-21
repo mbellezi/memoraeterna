@@ -4,6 +4,7 @@ import { R30InputError } from "../golden/r30.ts";
 import { armExportFixture, summaryFixture, type ArmShape } from "./ingestion-ab-fixtures.ts";
 import {
   buildO1Report,
+  checkReferenceSummary,
   floorEstimate,
   floorIneligibility,
   floorThresholdFor,
@@ -209,12 +210,49 @@ describe("the floor pre-estimate", () => {
   });
 });
 
+const recorded = {
+  id: "ref-summary.json",
+  startedAt: "2026-11-16T06:54:41.531Z",
+  manifest: "golden-small",
+  pin: "extraction"
+};
+
+describe("the reference summary of the dry run (review S4)", () => {
+  it("is accepted only for golden-small recorded with pinned extraction, and named in the report", () => {
+    expect(
+      checkReferenceSummary({ manifest: { name: "golden-small" }, pin: "extraction" })
+    ).toEqual({
+      manifest: "golden-small",
+      pin: "extraction"
+    });
+    expect(() =>
+      checkReferenceSummary({ manifest: { name: "golden-large" }, pin: "extraction" })
+    ).toThrow(/manifest golden-large, not golden-small/);
+    expect(() => checkReferenceSummary({ manifest: { name: "golden-small" }, pin: "off" })).toThrow(
+      /pin off, not extraction/
+    );
+    expect(() => checkReferenceSummary({ manifest: { name: "golden-small" } })).toThrow(/pin none/);
+    expect(() => checkReferenceSummary({})).toThrow(/manifest none/);
+    const report = buildO1Report({
+      referenceId: "ref",
+      referenceSummary: recorded,
+      reference: armExportFixture("A1"),
+      floor: floorEstimate(pickFloorPair([]))
+    });
+    expect(report.dryRun.named).toBe(
+      "no-lever R30 of a recorded golden-small run (pin extraction; ref-summary.json, started 2026-11-16T06:54:41.531Z), not an arm"
+    );
+    expect(report.reference.summary).toEqual(recorded);
+  });
+});
+
 describe("the O1 report", () => {
   it("holds the dry run, the forecast and the floor, and the lines to record", () => {
     const reference = armExportFixture("A1");
     const floor = floorEstimate(pickFloorPair([]));
     const report = buildO1Report({
       referenceId: "golden-small run (fixture)",
+      referenceSummary: recorded,
       reference,
       floor,
       now: () => new Date("2026-11-22T10:00:00.000Z")
@@ -253,6 +291,7 @@ describe("the O1 report", () => {
     ]);
     const report = buildO1Report({
       referenceId: "ref",
+      referenceSummary: recorded,
       reference: armExportFixture("A1"),
       floor: floorEstimate(pair)
     });

@@ -29,6 +29,7 @@ import {
 import { ArmExportError, parseArmExport, readArmExport, type Db } from "./ingestion-ab-export.ts";
 import {
   buildO1Report,
+  checkReferenceSummary,
   floorEstimate,
   pickFloorPair,
   renderO1Markdown,
@@ -51,14 +52,20 @@ export const ingestionAbUsage = `Usage: npm run ab:ingestion -- <mode> [options]
 Every mode refuses, with a named reason and a non-zero exit, an input that is missing, stale or of another shape.
 Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --root defaults to the working directory.
 
-  --o1 --reference-export <export.json> [--recording <summary.json>:<export.json>[:<cassette>]]...
-       [--out <dir>] [--window <chars>] [--summary-budget-characters <n>]
+  --o1 --reference-export <export.json> --reference-summary <summary.json>
+       [--recording <summary.json>:<export.json>[:<cassette>]]... [--out <dir>] [--window <chars>]
+       [--summary-budget-characters <n>]
         O1 ($0): the R30 forecast of L1 + L2b on the recorded per-call sizes, the dry run on that recorded run (the
-        no-lever R30 and X7N), and the floor pre-estimate between two replayed recordings (or "none").
+        no-lever R30 and X7N), and the floor pre-estimate between two replayed recordings (or "none"). The reference
+        summary must be of golden-small recorded with MEMORA_GOLDEN_PIN=extraction; its path and start are named in
+        the report, in run.json and in the E2 text.
 
   --init-run --run <id> --commit <40 hex> --helper-sha256 <64 hex>
-       (--o1-report <o1.json> | --floor-threshold <n> --floor-source <text>) [--no-lever-dry-run <n>]
-        Writes run.json before the first arm: the build commit, the helper, the floor threshold, the dry run.
+       (--o1-report <o1.json> | --floor-threshold 0.85)
+        Writes run.json before the first arm: the build commit, the helper, the floor threshold, the dry run. The
+        threshold and the no-lever dry run come from O1's report (the threshold is checked against the registered formula);
+        without a report only the registered 0.85 is accepted and there is no dry run. The commit's tree must hold
+        apps/desktop/src/main/config/ingestion-levers.ts naming MEMORA_GRAPH_WINDOW (a build with T183).
 
   --arm <A1|A2|B1|B2|A3|L2a> --run <id> --profile <clone> --helper-sha256 <64 hex>
        --ranker-validated --credential-synced [--launch] [--cumulative-stop <n>] [--lock-file <path>]
@@ -108,6 +115,8 @@ export interface IngestionAbIo {
   runDeps?: RunDeps;
   /** The launching shell's environment (process.env unless a test names another). */
   env?: Readonly<Record<string, string | undefined>>;
+  /** Whether a build commit holds T183's levers, for --init-run (tests replace it). */
+  commitHasLevers?: (root: string, commit: string) => Promise<boolean>;
   /** Whether a process lives, for --arm-finish (tests replace it). */
   alive?: (pid: number) => boolean;
   /** The worktree's HEAD, injected by tests. */
@@ -149,8 +158,7 @@ const options = {
   commit: { type: "string" },
   "o1-report": { type: "string" },
   "floor-threshold": { type: "string" },
-  "floor-source": { type: "string" },
-  "no-lever-dry-run": { type: "string" },
+  "reference-summary": { type: "string" },
   "reference-export": { type: "string" },
   summary: { type: "string" },
   recording: { type: "string", multiple: true },
@@ -287,8 +295,7 @@ export async function runIngestionAb(
         commit: need(values.commit, "--commit"),
         helperSha256: need(values["helper-sha256"], "--helper-sha256"),
         floorThreshold: positive(values["floor-threshold"], "--floor-threshold"),
-        floorSource: values["floor-source"],
-        noLeverDryRun: positive(values["no-lever-dry-run"], "--no-lever-dry-run"),
+        commitHasLevers: io.commitHasLevers,
         o1: o1 as never,
         ...(io.now ? { now: io.now } : {})
       });
@@ -389,6 +396,13 @@ async function o1Mode(values: Values, root: string, io: IngestionAbIo): Promise<
     await readJsonFile(referencePath, "the reference export"),
     "the reference export"
   );
+  // The no-lever dry run is only that of a golden-small run recorded with pinned extraction (review S4).
+  const referenceSummaryPath = resolve(need(values["reference-summary"], "--reference-summary"));
+  const referenceSummary = parseGoldenSummary(
+    await readJsonFile(referenceSummaryPath, "the reference summary"),
+    referenceSummaryPath
+  );
+  const referenceChecked = checkReferenceSummary(referenceSummary);
   const candidates: FloorCandidate[] = [];
   for (const spec of values.recording ?? []) {
     const [summaryPath, exportPath, cassette] = spec.split(":");
@@ -417,6 +431,12 @@ async function o1Mode(values: Values, root: string, io: IngestionAbIo): Promise<
   const budget = positive(values["summary-budget-characters"], "--summary-budget-characters");
   const report = buildO1Report({
     referenceId: referencePath,
+    referenceSummary: {
+      id: referenceSummaryPath,
+      startedAt: referenceSummary.startedAt,
+      manifest: referenceChecked.manifest,
+      pin: referenceChecked.pin
+    },
     reference,
     floor,
     forecast: {
