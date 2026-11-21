@@ -421,6 +421,23 @@ export const legacyScope: LegacyScope = {
         "T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes)"
     },
     {
+      pattern: `${R}/components/ui/{primitives-controls,primitives-settings,primitives-feedback}.tsx`,
+      reachedBy: "screens",
+      reason: "the controls, settings and feedback galleries their `*.screen.tsx` draw (T199)"
+    },
+    {
+      pattern: `${R}/components/ui/{gallery-format,primitives-controls-copy,primitives-sheet-copy,use-gallery-load}.ts`,
+      reachedBy: "screens",
+      reason:
+        "what the primitives galleries share: sample copy per language, formatters and the load helper (T199)"
+    },
+    {
+      pattern: `${R}/components/ui/{meter,number-field,slider,table,text-field,toggle-switch}.tsx`,
+      reachedBy: "screens",
+      reason:
+        "T199's primitives, drawn on the galleries; the app reaches them when T219 moves the Settings kits and the chart and import cards land (the entry then matches nothing and goes)"
+    },
+    {
       pattern: `${R}/workspace/test-dom.ts`,
       reachedBy: "tests",
       reason: "the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom)"

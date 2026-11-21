@@ -32,12 +32,14 @@ import { ScrollArea } from "./scroll-area";
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from "./sheet";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 import { Tooltip } from "./tooltip";
+import type { SheetCopy } from "./primitives-sheet-copy";
 
 /**
  * The primitives sheet: every first-party primitive of `components/ui` on the tokens, in one place,
  * for the screens tool and for anyone choosing a control. It is a developer reference, not product
  * UI: nothing imports it except its screen module, so its labels are not product copy and it is
- * not part of the shipped bundle. The "States" block is live: it loads a short sample list and
+ * not part of the shipped bundle. Its words come from the screen module (`SheetCopy`, in the capture's
+ * language), not from the product's locales. The "States" block is live: it loads a short sample list and
  * shows the loading, empty, error or success state that load is in, which is what the frame reports.
  */
 export interface PrimitiveSample {
@@ -85,65 +87,66 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function ControlsBlock() {
+function ControlsBlock({ copy }: { copy: SheetCopy["controls"] }) {
   const [density, setDensity] = useState("comfortable");
   return (
-    <Block title="Buttons, keys and the segmented control">
+    <Block title={copy.heading}>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary">
-          Add <Kbd tone="on-solid">⌘N</Kbd>
+          {copy.add} <Kbd tone="on-solid">⌘N</Kbd>
         </Button>
-        <Button variant="secondary">Secondary</Button>
-        <Button variant="ghost">Quiet</Button>
-        <Button variant="link">Link</Button>
-        <Tooltip label="Search the library" shortcut="⌘K" side="top">
-          <Button variant="ghost" aria-label="Search the library">
+        <Button variant="secondary">{copy.secondary}</Button>
+        <Button variant="ghost">{copy.quiet}</Button>
+        <Button variant="link">{copy.link}</Button>
+        <Tooltip label={copy.searchLabel} shortcut="⌘K" side="top">
+          <Button variant="ghost" aria-label={copy.searchLabel}>
             <Search aria-hidden="true" />
           </Button>
         </Tooltip>
         {/* Held open, so a capture shows the tooltip itself: label, shortcut, side. */}
-        <Tooltip label="Open beside" shortcut="⌥↵" side="right" open portal={false}>
-          <Button variant="ghost" aria-label="Open beside">
+        <Tooltip label={copy.openBesideLabel} shortcut="⌥↵" side="right" open portal={false}>
+          <Button variant="ghost" aria-label={copy.openBesideLabel}>
             <PanelRight aria-hidden="true" />
           </Button>
         </Tooltip>
       </div>
-      <ToggleGroup label="Density" value={density} onValueChange={setDensity}>
-        <ToggleGroupItem value="comfortable">Comfortable</ToggleGroupItem>
-        <ToggleGroupItem value="compact">Compact</ToggleGroupItem>
+      <ToggleGroup label={copy.density} value={density} onValueChange={setDensity}>
+        <ToggleGroupItem value="comfortable">{copy.comfortable}</ToggleGroupItem>
+        <ToggleGroupItem value="compact">{copy.compact}</ToggleGroupItem>
       </ToggleGroup>
       <p className="m-0 flex flex-wrap items-center gap-1 text-sm text-secondary-foreground">
-        <Kbd>Esc</Kbd> close · <Kbd>↵</Kbd> open · <Kbd>⌥↵</Kbd> open here · <Kbd>Space</Kbd> peek
+        <Kbd>Esc</Kbd> {copy.keys.close} · <Kbd>↵</Kbd> {copy.keys.open} · <Kbd>⌥↵</Kbd>{" "}
+        {copy.keys.openHere} · <Kbd>Space</Kbd> {copy.keys.peek}
       </p>
     </Block>
   );
 }
 
-function MenusBlock() {
+function MenusBlock({ copy }: { copy: SheetCopy["menus"] }) {
   return (
-    <Block title="Menu and context menu">
+    <Block title={copy.heading}>
       <div className="flex flex-wrap items-start gap-3">
         <DropdownMenu open modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="secondary">Add</Button>
+            <Button variant="secondary">{copy.add}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent portal={false} align="start" side="bottom" className="w-56">
             <DropdownMenuItem icon={<FileText />} shortcut="⌘N">
-              Add a file
+              {copy.addFile}
             </DropdownMenuItem>
-            <DropdownMenuItem icon={<Link2 />} description="A web page or an article">
-              Add a link
+            <DropdownMenuItem icon={<Link2 />} description={copy.addLinkHelp}>
+              {copy.addLink}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem icon={<FolderPlus />}>More ways to add…</DropdownMenuItem>
+            <DropdownMenuItem icon={<FolderPlus />}>{copy.moreWays}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <ContextMenu>
           <ContextMenuTrigger className="rounded-md border border-dashed border-border-strong px-3 py-2 text-sm text-secondary-foreground">
-            Right-click a row
+            {copy.rightClick}
           </ContextMenuTrigger>
           <ContextMenuContent portal={false}>
-            <ContextMenuItem>Open beside</ContextMenuItem>
+            <ContextMenuItem>{copy.openBeside}</ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
       </div>
@@ -152,21 +155,19 @@ function MenusBlock() {
   );
 }
 
-function HoverCardBlock() {
+function HoverCardBlock({ copy }: { copy: SheetCopy["hoverCard"] }) {
   return (
-    <Block title="Hover card">
+    <Block title={copy.heading}>
       <HoverCard open>
         <HoverCardTrigger asChild>
           <a href="#primitives" className="text-sm text-accent underline underline-offset-2">
-            Hover or focus this link
+            {copy.trigger}
           </a>
         </HoverCardTrigger>
         <HoverCardContent portal={false} side="bottom" className="w-72">
-          <p className="m-0 text-xs text-muted-foreground">Note</p>
-          <p className="m-0 font-reading text-base font-semibold">Lactic fermentation</p>
-          <p className="m-0 text-sm text-secondary-foreground">
-            Opens after 300 ms, closes with Esc.
-          </p>
+          <p className="m-0 text-xs text-muted-foreground">{copy.kind}</p>
+          <p className="m-0 font-reading text-base font-semibold">{copy.title}</p>
+          <p className="m-0 text-sm text-secondary-foreground">{copy.body}</p>
         </HoverCardContent>
       </HoverCard>
       <div className="h-24" aria-hidden="true" />
@@ -174,22 +175,22 @@ function HoverCardBlock() {
   );
 }
 
-function PaletteBlock() {
+function PaletteBlock({ copy }: { copy: SheetCopy["palette"] }) {
   return (
-    <Block title="Command (Cmd-K)">
+    <Block title={copy.heading}>
       <div className="overflow-hidden rounded-xl border border-border-strong">
-        <Command shouldFilter={false} label="Command palette" value="Lactic fermentation">
-          <CommandInput placeholder="Search or type a command" />
+        <Command shouldFilter={false} label={copy.label} value={copy.item}>
+          <CommandInput placeholder={copy.placeholder} />
           <CommandList>
-            <CommandGroup heading="Best match">
-              <CommandItem value="Lactic fermentation">
-                <FileText aria-hidden="true" /> Lactic fermentation
-                <CommandShortcut>Note</CommandShortcut>
+            <CommandGroup heading={copy.bestMatch}>
+              <CommandItem value={copy.item}>
+                <FileText aria-hidden="true" /> {copy.item}
+                <CommandShortcut>{copy.itemKind}</CommandShortcut>
               </CommandItem>
             </CommandGroup>
-            <CommandGroup heading="Do">
-              <CommandItem value="Go to the Map">
-                Go to the Map <CommandShortcut>⌘5</CommandShortcut>
+            <CommandGroup heading={copy.doGroup}>
+              <CommandItem value={copy.goToMap}>
+                {copy.goToMap} <CommandShortcut>⌘5</CommandShortcut>
               </CommandItem>
             </CommandGroup>
           </CommandList>
@@ -199,44 +200,42 @@ function PaletteBlock() {
   );
 }
 
-function QuickLookBlock() {
+function QuickLookBlock({ copy }: { copy: SheetCopy["quickLook"] }) {
   return (
-    <Block title="Sheet (quick-look, not modal)">
+    <Block title={copy.heading}>
       <Sheet open>
         <SheetContent
-          title="Lactic fermentation"
+          title={copy.title}
           portal={false}
           lift
           className="static! mx-auto max-w-full! translate-x-0!"
         >
           <SheetHeader className="flex-wrap gap-x-4 gap-y-1">
-            <span>Peeking</span>
+            <span>{copy.peeking}</span>
             <span>
-              <Kbd>Space</Kbd> closes
+              <Kbd>Space</Kbd> {copy.closes}
             </span>
             <span>
-              <Kbd>↵</Kbd> opens beside
+              <Kbd>↵</Kbd> {copy.opensBeside}
             </span>
             <span>
-              <Kbd>↑↓</Kbd> peek the next
+              <Kbd>↑↓</Kbd> {copy.peekNext}
             </span>
             <span>
-              <Kbd>⌥↵</Kbd> open in this panel
+              <Kbd>⌥↵</Kbd> {copy.openHere}
             </span>
           </SheetHeader>
           <SheetBody>
-            <p className="m-0 text-xs text-muted-foreground">Note · 3 min</p>
-            <p className="m-0 font-reading text-xl font-semibold">Lactic fermentation</p>
-            <p className="m-0 font-reading text-reading text-secondary-foreground">
-              Bacteria turn sugars into acid, which keeps the food for months.
-            </p>
-            <p className="m-0 text-xs text-muted-foreground">2 connections · 1 source</p>
+            <p className="m-0 text-xs text-muted-foreground">{copy.meta}</p>
+            <p className="m-0 font-reading text-xl font-semibold">{copy.title}</p>
+            <p className="m-0 font-reading text-reading text-secondary-foreground">{copy.body}</p>
+            <p className="m-0 text-xs text-muted-foreground">{copy.counts}</p>
           </SheetBody>
           <SheetFooter>
             <span>
-              <Kbd>Esc</Kbd> close
+              <Kbd>Esc</Kbd> {copy.close}
             </span>
-            <span className="text-muted-foreground">The list stays here; nothing was opened.</span>
+            <span className="text-muted-foreground">{copy.note}</span>
           </SheetFooter>
         </SheetContent>
       </Sheet>
@@ -246,15 +245,17 @@ function QuickLookBlock() {
 
 function StatesBlock({
   t,
+  copy,
   state,
   retry
 }: {
   t: Translator;
+  copy: SheetCopy["states"];
   state: SampleState;
   retry: () => void;
 }) {
   return (
-    <Block title="States: loading, empty, error, success">
+    <Block title={copy.heading}>
       {state.status === "loading" ? (
         <LoadingState t={t}>
           <SkeletonRows rows={5} className="h-40" />
@@ -262,17 +263,17 @@ function StatesBlock({
       ) : state.status === "error" ? (
         <ErrorState
           t={t}
-          message="The samples did not load."
-          kept="Nothing was changed."
+          message={copy.errorMessage}
+          kept={copy.errorKept}
           onRetry={retry}
           details={state.message}
         />
       ) : state.rows.length === 0 ? (
         <EmptyState
-          headline="No samples yet"
-          action={<Button variant="primary">Add a sample</Button>}
+          headline={copy.emptyHeadline}
+          action={<Button variant="primary">{copy.emptyAction}</Button>}
         >
-          A sample appears here as soon as one exists. Add the first one to see the list.
+          {copy.emptyBody}
         </EmptyState>
       ) : (
         <ScrollArea className="h-40">
@@ -296,9 +297,11 @@ function StatesBlock({
 /** The sheet. `load` answers the sample list of the States block (the screen module's fake `window.app`). */
 export function PrimitivesSheet({
   t,
+  copy,
   load
 }: {
   t: Translator;
+  copy: SheetCopy;
   load: () => Promise<readonly PrimitiveSample[]>;
 }) {
   const { state, retry } = useSamples(load);
@@ -308,17 +311,17 @@ export function PrimitivesSheet({
       data-state={frameState(state)}
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
-      <h1 className="m-0 font-reading text-2xl font-semibold">Primitives</h1>
+      <h1 className="m-0 font-reading text-2xl font-semibold">{copy.title}</h1>
       <div className="grid min-w-0 grid-cols-2 gap-4">
         <div className="grid min-w-0 content-start gap-4">
-          <ControlsBlock />
-          <StatesBlock t={t} state={state} retry={retry} />
-          <PaletteBlock />
+          <ControlsBlock copy={copy.controls} />
+          <StatesBlock t={t} copy={copy.states} state={state} retry={retry} />
+          <PaletteBlock copy={copy.palette} />
         </div>
         <div className="grid min-w-0 content-start gap-4">
-          <MenusBlock />
-          <HoverCardBlock />
-          <QuickLookBlock />
+          <MenusBlock copy={copy.menus} />
+          <HoverCardBlock copy={copy.hoverCard} />
+          <QuickLookBlock copy={copy.quickLook} />
         </div>
       </div>
     </div>

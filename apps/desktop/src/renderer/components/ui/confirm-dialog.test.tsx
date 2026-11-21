@@ -235,9 +235,12 @@ describe("the confirm dialog", () => {
     expect(status().className).toContain("min-h-5");
     expect(status().parentElement?.className).not.toContain("flex-wrap");
     expect(status().querySelector("span:not([aria-hidden])")?.className).toContain("min-w-0");
-    expect(row().outerHTML.replace(/ (?:data-state|aria-disabled)="[^"]*"/gu, "")).toBe(
-      before.replace(/ aria-disabled="[^"]*"/gu, "")
-    );
+    // Working changes no size or place: only the busy flags and the wait cursor come and go.
+    const settled = (html: string) =>
+      html
+        .replace(/ (?:data-state|aria-disabled|data-busy)="[^"]*"/gu, "")
+        .replaceAll(" cursor-wait", "");
+    expect(settled(row().outerHTML)).toBe(settled(before));
     await settle(work, null);
   });
 
@@ -318,13 +321,35 @@ describe("the confirm dialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("rests the action at half strength until the form allows it: unlike working, it is disabled", async () => {
-    await dom.render(dialog({ error: "A contagem falhou.", canConfirm: false }));
+  it("rests the action in the disabled look until the form allows it, still focusable and doing nothing", async () => {
+    const onConfirm = vi.fn();
+    await dom.render(dialog({ error: "A contagem falhou.", canConfirm: false, onConfirm }));
     expect(alertText()).toBe("A contagem falhou.");
-    expect(action().disabled).toBe(true);
-    expect(action().hasAttribute("aria-disabled")).toBe(false);
+    // `aria-disabled`, never `disabled`: a natively disabled button that holds the focus loses it.
+    expect(action().disabled).toBe(false);
+    expect(action().getAttribute("aria-disabled")).toBe("true");
+    expect(action().className).toContain("border-dashed");
+    expect(action().className).toContain("bg-soft");
+    expect(action().className).not.toContain("opacity");
+    expect(action().hasAttribute("data-busy")).toBe(false);
     expect(cancel().disabled).toBe(false);
+    expect(cancel().hasAttribute("aria-disabled")).toBe(false);
     expect(statusText()).toBe("");
+    await press(action());
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps the focused action focused when a run ends with the form no longer allowing it (R2-11)", async () => {
+    const work = pending<string | null>();
+    await dom.render(dialog({ onConfirm: () => work.promise }));
+    dom.focus(action());
+    await press(action());
+    expect(dom.document.activeElement).toBe(action());
+    await dom.render(dialog({ onConfirm: () => work.promise, canConfirm: false }));
+    expect(action().disabled).toBe(false);
+    expect(action().getAttribute("aria-disabled")).toBe("true");
+    expect(dom.document.activeElement).toBe(action());
+    await settle(work, "Falhou.");
   });
 
   it("says what the caller is still preparing on the status line, closable, the action waiting", async () => {
@@ -335,7 +360,7 @@ describe("the confirm dialog", () => {
     expect(statusText()).toBe("Contando os registros…");
     expect(dom.host.querySelector('[role="status"] [aria-hidden="true"]')).not.toBeNull();
     expect(dom.host.querySelectorAll('[role="status"]')).toHaveLength(1);
-    expect(action().disabled).toBe(true);
+    expect(action().getAttribute("aria-disabled")).toBe("true");
     expect(cancel().hasAttribute("aria-disabled")).toBe(false);
     expect(dom.host.querySelector('[role="dialog"]')?.hasAttribute("data-busy")).toBe(false);
     // × hides only while working, so it stays while preparing.

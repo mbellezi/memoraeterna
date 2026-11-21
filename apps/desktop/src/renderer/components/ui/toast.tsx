@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Info, X } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { SolidCheck, SolidTriangle } from "./solid-glyphs";
 
 export type ToastTone = "success" | "error" | "info";
 
@@ -48,23 +49,53 @@ export function useToasts(): ToastController {
   return { toasts, push, dismiss };
 }
 
-const toneStyles: Record<ToastTone, { container: string; icon: typeof Info }> = {
-  success: {
-    container:
-      "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100",
-    icon: CheckCircle2
-  },
-  error: {
-    container:
-      "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100",
-    icon: AlertTriangle
-  },
-  info: {
-    container:
-      "border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100",
-    icon: Info
-  }
+/**
+ * A toast says its tone by a glyph the shape of which differs (the solid check, the solid triangle, the
+ * outlined "i") and its hue on that glyph alone; the surface, the boundary and the words are the same
+ * tokens for all three, so no tone leans on colour and none is a tinted slab behind text.
+ */
+const toneGlyphs: Record<ToastTone, ReactNode> = {
+  success: <SolidCheck className="mt-0.5 text-success" />,
+  error: <SolidTriangle className="mt-0.5 text-danger" />,
+  info: <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
 };
+
+/** One toast, in the flow (the viewport stacks these; the gallery draws one per tone). */
+export function ToastCard({
+  toast,
+  dismissLabel,
+  onDismiss,
+  announce = true
+}: {
+  toast: ToastItem;
+  dismissLabel: string;
+  onDismiss: (id: number) => void;
+  /** A live toast is announced (`alert` for an error, `status` otherwise); a drawn sample is not. */
+  announce?: boolean;
+}) {
+  return (
+    <div
+      {...(announce ? { role: toast.tone === "error" ? "alert" : "status" } : {})}
+      className="motion-toast-in pointer-events-auto flex items-start gap-3 rounded-xl border border-border-strong bg-surface p-3 text-foreground [box-shadow:var(--shadow-pop)]"
+    >
+      {toneGlyphs[toast.tone]}
+      <p className="min-w-0 flex-1 text-sm leading-5 [text-wrap:pretty]">{toast.text}</p>
+      <button
+        type="button"
+        className={cn(
+          "grid size-6 shrink-0 place-items-center rounded-md text-secondary-foreground transition-colors",
+          "hover:bg-surface-hover hover:text-foreground",
+          "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-accent"
+        )}
+        aria-label={dismissLabel}
+        title={dismissLabel}
+        onClick={() => onDismiss(toast.id)}
+      >
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 export function ToastViewport({
   toasts,
@@ -81,32 +112,9 @@ export function ToastViewport({
       data-toast-viewport
       className="pointer-events-none fixed bottom-4 right-4 z-[60] grid w-80 gap-2"
     >
-      {toasts.map((toast) => {
-        const tone = toneStyles[toast.tone];
-        const Icon = tone.icon;
-        return (
-          <div
-            key={toast.id}
-            role={toast.tone === "error" ? "alert" : "status"}
-            className={cn(
-              "motion-toast-in pointer-events-auto flex items-start gap-3 rounded-xl border p-3 shadow-lg shadow-slate-950/10 backdrop-blur",
-              tone.container
-            )}
-          >
-            <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p className="min-w-0 flex-1 text-sm leading-5">{toast.text}</p>
-            <button
-              type="button"
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-md opacity-70 transition hover:opacity-100"
-              aria-label={dismissLabel}
-              title={dismissLabel}
-              onClick={() => onDismiss(toast.id)}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        );
-      })}
+      {toasts.map((toast) => (
+        <ToastCard key={toast.id} toast={toast} dismissLabel={dismissLabel} onDismiss={onDismiss} />
+      ))}
     </div>
   );
 }
