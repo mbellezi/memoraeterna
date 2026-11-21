@@ -44,6 +44,10 @@ function rehearsal(status: string, durationHours = 0.0006) {
   writeFileSync(join(root, "status.txt"), `${status}\n`);
   writeFileSync(join(bin, "npm"), `#!/bin/sh\ncat "${join(root, "status.txt")}"\n`);
   chmodSync(join(bin, "npm"), 0o755);
+  // A `pmset` of the rehearsal: the real one would read the machine's power log (F6 T195).
+  writeFileSync(join(root, "pmset.txt"), "");
+  writeFileSync(join(bin, "pmset"), `#!/bin/sh\ncat "${join(root, "pmset.txt")}"\n`);
+  chmodSync(join(bin, "pmset"), 0o755);
   const plan = join(root, "plan.json");
   writeFileSync(
     plan,
@@ -174,6 +178,44 @@ describe("the watchdog of a soak", () => {
     expect(existsSync(join(setup.run, "STOP"))).toBe(true);
     expect(alive(target.pid!)).toBe(false);
   }, 30_000);
+
+  it("keeps the Sleep, Wake and DarkWake lines of the power log since it started, beside the run (FU-25)", async () => {
+    const setup = rehearsal("Soak run: PASS so far", 0.01);
+    const stamp = (offsetMs: number) => {
+      const date = new Date(Date.now() + offsetMs);
+      const pad = (value: number) => String(value).padStart(2, "0");
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} -0300`;
+    };
+    const hourMs = 3_600_000;
+    const before = `${stamp(-hourMs)} Sleep               \tEntering Sleep state due to 'Idle Sleep'`;
+    const lines = [
+      before,
+      `${stamp(hourMs)} Sleep               \tEntering Sleep state due to 'Clamshell Sleep'`,
+      `${stamp(hourMs + 30_000)} DarkWake            \tDarkWake from Deep Idle [CDNP]`,
+      `${stamp(hourMs + 40_000)} Wake                \tDarkWake to FullWake from Deep Idle`,
+      // Not power events: an assertion about a wake lock, and a wake request.
+      `${stamp(hourMs)} Assertions          \tPID 15017(Brave) Created NoDisplaySleepAssertion "Video Wake Lock"`,
+      `${stamp(hourMs)} Wake Requests       \t[process=dasd request=SleepService deltaSecs=936]`
+    ];
+    writeFileSync(join(setup.root, "pmset.txt"), `${lines.join("\n")}\n`);
+    const target = app();
+    const child = watch(setup, "quick", target.pid!);
+    await new Promise((done) => setTimeout(done, 1_800));
+    process.kill(target.pid!, "SIGKILL");
+    await exited(child);
+    const kept = readFileSync(join(setup.run, "pmset-sleep.log"), "utf8").trimEnd().split("\n");
+    expect(kept).toEqual(lines.slice(1, 4));
+  }, 20_000);
+
+  it("writes an empty power record for a run that never slept, so a missing file means no watchdog", async () => {
+    const setup = rehearsal("Soak run: PASS so far", 0.01);
+    const target = app();
+    const child = watch(setup, "quick", target.pid!);
+    await new Promise((done) => setTimeout(done, 1_800));
+    process.kill(target.pid!, "SIGKILL");
+    await exited(child);
+    expect(readFileSync(join(setup.run, "pmset-sleep.log"), "utf8")).toBe("");
+  }, 20_000);
 
   it("gives up the lock when it names the run, and leaves another holder's lock alone", async () => {
     for (const [content, kept] of [

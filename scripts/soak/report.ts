@@ -24,6 +24,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { parseArgs } from "node:util";
 
 import { defaultAiRuntimeConfig } from "../../packages/ai/src/remote-execution.ts";
+import { maxOf } from "./extremes.ts";
 import { defaultAiLaneRuntimeConfig } from "../../packages/ai/src/runtime-config.ts";
 import {
   e1PlanOf,
@@ -33,6 +34,7 @@ import {
   relationsLine,
   type F4Report
 } from "./report-f4.ts";
+import { soakStyleChecks } from "./report-style.ts";
 import {
   parseNdjson,
   soakEventSchema,
@@ -60,6 +62,11 @@ export interface LoadedRun {
   rows: TaskRunRecord[];
   /** Lines that could not be read, by file. */
   invalid: Record<string, number>;
+  /**
+   * The Sleep, Wake and DarkWake lines of `pmset -g log` the watchdog kept for the run
+   * (`pmset-sleep.log`); undefined when the run has no such file (it was not watched, or before it).
+   */
+  sleepLines?: string[];
 }
 
 export type CheckStatus = "pass" | "fail" | "review" | "n/a";
@@ -383,7 +390,10 @@ function pastDeadlineCheck(run: LoadedRun): { check: Check; wedged: string[] } {
   const maxDeadline = new Map<string, number>();
   for (const row of run.rows) {
     const lane = row.lane ?? "local";
-    finishes.set(lane, [...(finishes.get(lane) ?? []), rowEnd(row)]);
+    // Appended in place: a copy per row is quadratic in the run's length.
+    const ended = finishes.get(lane) ?? [];
+    ended.push(rowEnd(row));
+    finishes.set(lane, ended);
     maxDeadline.set(lane, Math.max(maxDeadline.get(lane) ?? 0, row.deadlineMs ?? 0));
   }
   const watchdog: string[] = [];
@@ -391,11 +401,11 @@ function pastDeadlineCheck(run: LoadedRun): { check: Check; wedged: string[] } {
   const sampleIntervalMs = run.meta.sampleIntervalMs;
   const byLane = new Map<string, Array<{ at: number; running: number; held: number }>>();
   for (const sample of run.samples)
-    for (const lane of sample.lanes)
-      byLane.set(lane.lane, [
-        ...(byLane.get(lane.lane) ?? []),
-        { at: toMs(sample.at), running: lane.running, held: lane.held }
-      ]);
+    for (const lane of sample.lanes) {
+      const points = byLane.get(lane.lane) ?? [];
+      points.push({ at: toMs(sample.at), running: lane.running, held: lane.held });
+      byLane.set(lane.lane, points);
+    }
   for (const [lane, points] of byLane) {
     const limit = (maxDeadline.get(lane) || 350_000) + 2_000 + sampleIntervalMs;
     const done = (finishes.get(lane) ?? []).toSorted((a, b) => a - b);
@@ -405,7 +415,7 @@ function pastDeadlineCheck(run: LoadedRun): { check: Check; wedged: string[] } {
     for (const point of points) {
       if (point.running > 0) {
         busySince ??= point.at;
-        const last = Math.max(busySince, ...done.filter((time) => time <= point.at).slice(-1));
+        const last = maxOf(done.filter((time) => time <= point.at).slice(-1), busySince);
         if (!flagged && point.at - last > limit) {
           flagged = true;
           watchdog.push(
@@ -591,7 +601,10 @@ function repairsCheck(
 
 /** Jobs: running without any change for twice the longest class deadline, stuck for an hour, held up by an unrelated job. */
 function jobChecks(run: LoadedRun, explanations: Record<string, string>): Check[] {
-  const longest = Math.max(350_000, ...run.rows.map((row) => row.deadlineMs ?? 0));
+  const longest = maxOf(
+    run.rows.map((row) => row.deadlineMs ?? 0),
+    350_000
+  );
   const inactivityLimit = 2 * longest;
   const stuckLimit = hour;
   const blockedAfter = 15 * minute;
@@ -770,25 +783,25 @@ function swapCheck(run: LoadedRun): {
         metric: "helper RSS (MB)",
         p50: percentile(helperRss, 0.5) ?? "-",
         p95: percentile(helperRss, 0.95) ?? "-",
-        max: helperRss.length ? Math.max(...helperRss) : "-"
+        max: helperRss.length ? maxOf(helperRss) : "-"
       },
       {
         metric: "app RSS (MB)",
         p50: percentile(appRss, 0.5) ?? "-",
         p95: percentile(appRss, 0.95) ?? "-",
-        max: appRss.length ? Math.max(...appRss) : "-"
+        max: appRss.length ? maxOf(appRss) : "-"
       },
       {
         metric: "event-loop lag p99 (ms)",
         p50: percentile(lag, 0.5) ?? "-",
         p95: percentile(lag, 0.95) ?? "-",
-        max: lag.length ? Math.max(...lag) : "-"
+        max: lag.length ? maxOf(lag) : "-"
       },
       {
         metric: "database pool waiting",
         p50: percentile(waits, 0.5) ?? "-",
         p95: percentile(waits, 0.95) ?? "-",
-        max: waits.length ? Math.max(...waits) : "-"
+        max: waits.length ? maxOf(waits) : "-"
       }
     ]
   };
@@ -810,7 +823,9 @@ function retryAfterPauses(run: LoadedRun): Map<string, Array<[number, number]>> 
       from +
         Math.min(exchange.retryAfterSeconds * 1_000, defaultAiLaneRuntimeConfig.lanes.maxPauseMs)
     ];
-    found.set(lane, [...(found.get(lane) ?? []), window]);
+    const windows = found.get(lane) ?? [];
+    windows.push(window);
+    found.set(lane, windows);
   }
   const merged = new Map<string, Array<[number, number]>>();
   for (const [lane, windows] of found) {
@@ -904,7 +919,8 @@ function p0Check(run: LoadedRun): { check: Check; table: Array<Record<string, st
     const waits = waited.map((entry) => entry.waitMs);
     const raw = waited.map((entry) => entry.row.queueMs!);
     const bound = (longest.get(lane) ?? 0) + 2_000;
-    const worst = Math.max(...waits);
+    const worst = maxOf(waits);
+    const rawWorst = maxOf(raw);
     table.push({
       lane,
       class: workloadClass,
@@ -912,12 +928,12 @@ function p0Check(run: LoadedRun): { check: Check; table: Array<Record<string, st
       "p50 wait (ms)": percentile(waits, 0.5)!,
       "p95 wait (ms)": percentile(waits, 0.95)!,
       "p100 wait (ms)": worst,
-      "raw queue p100 (ms)": Math.max(...raw),
+      "raw queue p100 (ms)": rawWorst,
       "bound (ms)": bound
     });
     if (worst > bound)
       exceeding.push(
-        `${lane} ${workloadClass}: p100 ${worst} ms > ${bound} ms (raw queue p100 ${Math.max(...raw)} ms)`
+        `${lane} ${workloadClass}: p100 ${worst} ms > ${bound} ms (raw queue p100 ${rawWorst} ms)`
       );
   }
   return {
@@ -1727,7 +1743,9 @@ function callsTable(run: LoadedRun) {
   const groups = new Map<string, TaskRunRecord[]>();
   for (const row of run.rows) {
     const key = `${row.lane ?? "?"}|${row.workloadClass ?? "?"}|${row.taskType}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    const grouped = groups.get(key) ?? [];
+    grouped.push(row);
+    groups.set(key, grouped);
   }
   return [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -1744,7 +1762,7 @@ function callsTable(run: LoadedRun) {
         repairs: rows.filter((row) => row.isRepair).length,
         "p50 (ms)": percentile(durations, 0.5)!,
         "p95 (ms)": percentile(durations, 0.95)!,
-        "max (ms)": Math.max(...durations)
+        "max (ms)": maxOf(durations)
       };
     });
 }
@@ -1797,7 +1815,9 @@ export function analyzeRun(
       details: [...audit.check.details, ...wedged.map((text) => `wedged: ${text}`)]
     },
     remoteDeadlinesCheck(run),
-    ...(f4?.checks ?? [])
+    ...(f4?.checks ?? []),
+    // A soak-style run (F6 T195): the end state's reads; none for a run with no `endState` plan.
+    ...(soakStyleChecks(run, { injected, injectedJobs: injectedJobFailures(run, injected) }) ?? [])
   ];
   const presoak = options.presoak
     ? [
@@ -2004,6 +2024,9 @@ export function renderReport(report: SoakReport): string {
   return lines.join("\n");
 }
 
+/** The file `watch-soak.sh` writes beside a run: its Sleep, Wake and DarkWake lines (F6 T195). */
+export const pmsetSleepFile = "pmset-sleep.log";
+
 /** Reads a run directory. */
 export async function loadRun(directory: string): Promise<LoadedRun> {
   const read = async (name: string) => {
@@ -2019,12 +2042,17 @@ export async function loadRun(directory: string): Promise<LoadedRun> {
   const events = parseNdjson(await read(soakFiles.events), soakEventSchema);
   const samples = parseNdjson(await read(soakFiles.samples), soakSampleSchema);
   const rows = parseNdjson(await read(soakFiles.taskRuns), taskRunRecordSchema);
+  // The watchdog's record of the Mac's power lines; a missing file is not an empty one.
+  const sleep = await readFile(join(directory, pmsetSleepFile), "utf8").catch(() => null);
   return {
     meta: soakMetaSchema.parse(JSON.parse(metaText)),
     events: events.records,
     samples: samples.records,
     rows: rows.records,
-    invalid: { events: events.invalid, samples: samples.invalid, taskRuns: rows.invalid }
+    invalid: { events: events.invalid, samples: samples.invalid, taskRuns: rows.invalid },
+    ...(sleep === null
+      ? {}
+      : { sleepLines: sleep.split("\n").filter((line) => line.trim() !== "") })
   };
 }
 
@@ -2054,7 +2082,7 @@ export function statusDigest(run: LoadedRun, report: SoakReport): string[] {
   // Measured as the stuck-job check measures it (jobs v2): from its last write, its due time or the run's start.
   const since = toMs(run.meta.startedAt);
   const oldest = queued.length
-    ? Math.max(...queued.map((job) => at - Math.max(job.updatedAt, job.runAfter, since)))
+    ? maxOf(queued.map((job) => at - Math.max(job.updatedAt, job.runAfter, since)))
     : 0;
   const pageouts = pageoutWindows(run.samples, toMs(run.meta.startedAt) + run.meta.warmupMs);
   const pageoutLine =

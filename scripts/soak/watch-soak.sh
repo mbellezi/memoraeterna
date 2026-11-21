@@ -20,7 +20,8 @@
 #
 # Knobs for a rehearsal: WATCH_INTERVAL_SECONDS (3600), WATCH_GRACE_HOURS (1), WATCH_STOP_WAIT_SECONDS
 # (600), WATCH_FAIL_WAIT_SECONDS (1200), WATCH_TERM_WAIT_SECONDS (60), WATCH_REPORT_FLAGS (e.g.
-# --count-local-writer), WATCH_PLAN, and
+# --count-local-writer), WATCH_PLAN, WATCH_PMSET (the `pmset` that supplies the Sleep lines of
+# <run>/pmset-sleep.log), and
 # WATCH_KILL_PATTERN (the command-line pattern of this checkout's dev server and its app that the hard
 # stop ends beside the pid; empty ends the pid only).
 set -u
@@ -79,9 +80,23 @@ wait_gone() {
   return 0
 }
 
+record_sleep() {
+  # The Sleep, Wake and DarkWake lines of `pmset -g log` since the watchdog started, kept beside the
+  # run (F6 T195, FU-25): a Sleep line voids the timings after it, and the log rolls over in days.
+  # Rewritten whole each time through a temporary file, so the report never reads half of it.
+  command -v ${WATCH_PMSET:-pmset} >/dev/null 2>&1 || return 0
+  local from=$(date -r $START '+%Y-%m-%d %H:%M:%S')
+  ${WATCH_PMSET:-pmset} -g log 2>/dev/null \
+    | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} [+-][0-9]{4} (Sleep|Wake|DarkWake)[[:space:]]{2,}' \
+    | awk -v from="$from" '($1 " " $2) >= from' > $RUN/pmset-sleep.log.tmp \
+    && mv $RUN/pmset-sleep.log.tmp $RUN/pmset-sleep.log
+}
+
 cd $ROOT
+record_sleep
 while kill -0 $PID 2>/dev/null; do
   sleep $INTERVAL
+  record_sleep
   kill -0 $PID 2>/dev/null || break
   out=$(nice -n 19 npm run -s soak:report -- "$RUN" --status ${=FLAGS} 2>&1)
   { print "==== $(date '+%Y-%m-%d %H:%M:%S')"; print -r -- "$out"; } >> $RUN/status-hourly.log
@@ -106,4 +121,5 @@ while kill -0 $PID 2>/dev/null; do
   fi
 done
 print "watch: the app is gone at $(date '+%H:%M:%S')"
+record_sleep
 release_lock
