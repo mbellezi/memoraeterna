@@ -1,11 +1,13 @@
 import type { ControlsGalleryCopy } from "./primitives-controls";
+import { galleryNow } from "./gallery-format";
 import type { TableRecord } from "./primitives-feedback";
 
 // The galleries' sample words in the capture's language (pt-BR, or English for every other locale): a
 // developer reference, not product copy, so they live beside the galleries and not in the locales.
 export const english: ControlsGalleryCopy = {
   title: "Controls",
-  feedbackTitle: "Settings and feedback",
+  settingsTitle: "Settings",
+  feedbackTitle: "Feedback",
   locale: "en",
   buttons: {
     heading: "Buttons",
@@ -32,7 +34,13 @@ export const english: ControlsGalleryCopy = {
       books: "Books",
       articles: "Articles",
       videos: "Videos",
-      off: "Podcasts"
+      podcasts: "Podcasts",
+      states: {
+        selected: "selected",
+        rest: "rest",
+        disabled: "disabled",
+        disabledSelected: "disabled, selected"
+      }
     },
     working: { heading: "Working", action: "Import", words: "Importing 3 of 12…" },
     unavailable: {
@@ -44,8 +52,7 @@ export const english: ControlsGalleryCopy = {
       heading: "Beside a field",
       field: "Title",
       placeholder: "A title",
-      save: "Save",
-      small: "More"
+      save: "Save"
     },
     wrap: { heading: "A long name wraps", label: "Also import the attachments and images" }
   },
@@ -62,6 +69,7 @@ export const english: ControlsGalleryCopy = {
     languageHelp: "Set by the source.",
     origin: "Origin",
     originValue: "fermentation.pdf",
+    readOnlyHelp: "Read-only.",
     author: "Author",
     authorPlaceholder: "Name and surname"
   },
@@ -78,7 +86,10 @@ export const english: ControlsGalleryCopy = {
     cap: "Passes",
     capHelp: "Set by the import mode.",
     count: "Notes in the topic",
-    countValue: "32",
+    countHelp: "Read-only.",
+    countEmpty: "No notes in this topic yet. Read-only.",
+    countErrorMessage: "The count did not load.",
+    countErrorKept: "Nothing was changed.",
     unreadable: "Type digits only."
   },
   slider: {
@@ -96,19 +107,16 @@ export const english: ControlsGalleryCopy = {
     sendUsage: "Share anonymous usage",
     sendUsageHelp: "Off while the app stays offline.",
     lock: "Protect the library",
-    lockHelp: "Required by the policy of this Mac.",
+    lockHelp: "Required by this Mac's policy.",
     on: "On",
     off: "Off"
   },
   meter: {
     heading: "Meters",
     importing: "Importing",
-    importingValue: "42 %",
     inProgress: "In progress",
     done: "Backup",
-    doneValue: "100 %",
     finished: "Done",
-    counting: "Counting the records",
     countingValue: "Counting…",
     topics: "Direct topics",
     within: "4 · limit 6",
@@ -120,7 +128,6 @@ export const english: ControlsGalleryCopy = {
   },
   table: {
     heading: "Table",
-    states: { loading: "loading", error: "failed", empty: "empty", success: "ready" },
     caption: "Topics by notes",
     name: "Topic",
     kind: "Kind",
@@ -133,13 +140,11 @@ export const english: ControlsGalleryCopy = {
     emptyAction: "Add a source"
   },
   tags: {
-    heading: "Tags",
-    label: "Tags",
-    states: { loading: "loading", error: "failed", empty: "none yet", success: "ready" },
+    heading: "Tag field",
     errorMessage: "The tags did not load.",
     errorKept: "Nothing was changed.",
     values: ["fermentation", "error", "danger", "microbiology"],
-    off: "Tags of the source",
+    off: "Source tags",
     offValues: ["imported", "pdf"],
     offHelp: "Set by the import; edit them on the source."
   },
@@ -148,13 +153,15 @@ export const english: ControlsGalleryCopy = {
     dismiss: "Dismiss",
     success: "Source imported.",
     error: "The change could not be saved. Try again.",
-    info: "3 new notes arrived in the inbox."
+    info: "3 new notes arrived in the inbox.",
+    long: "The import of “Complete streets” finished with 2 notes waiting for review in the inbox."
   }
 };
 
 export const portuguese: ControlsGalleryCopy = {
   title: "Controles",
-  feedbackTitle: "Ajustes e retorno",
+  settingsTitle: "Ajustes",
+  feedbackTitle: "Retorno",
   locale: "pt-BR",
   buttons: {
     heading: "Botões",
@@ -181,7 +188,13 @@ export const portuguese: ControlsGalleryCopy = {
       books: "Livros",
       articles: "Artigos",
       videos: "Vídeos",
-      off: "Podcasts"
+      podcasts: "Podcasts",
+      states: {
+        selected: "selecionado",
+        rest: "repouso",
+        disabled: "desativado",
+        disabledSelected: "desativado, selecionado"
+      }
     },
     working: { heading: "Em andamento", action: "Importar", words: "Importando 3 de 12…" },
     unavailable: {
@@ -193,8 +206,7 @@ export const portuguese: ControlsGalleryCopy = {
       heading: "Ao lado de um campo",
       field: "Título",
       placeholder: "Um título",
-      save: "Salvar",
-      small: "Mais"
+      save: "Salvar"
     },
     wrap: { heading: "Um nome longo quebra", label: "Importar também os anexos e as imagens" }
   },
@@ -211,6 +223,7 @@ export const portuguese: ControlsGalleryCopy = {
     languageHelp: "Definido pela fonte.",
     origin: "Origem",
     originValue: "fermentacao.pdf",
+    readOnlyHelp: "Somente leitura.",
     author: "Autor",
     authorPlaceholder: "Nome e sobrenome"
   },
@@ -227,7 +240,10 @@ export const portuguese: ControlsGalleryCopy = {
     cap: "Passadas",
     capHelp: "Definido pelo modo de importação.",
     count: "Notas no tópico",
-    countValue: "32",
+    countHelp: "Somente leitura.",
+    countEmpty: "Nenhuma nota neste tópico ainda. Somente leitura.",
+    countErrorMessage: "A contagem não carregou.",
+    countErrorKept: "Nada foi alterado.",
     unreadable: "Escreva só números."
   },
   slider: {
@@ -252,12 +268,9 @@ export const portuguese: ControlsGalleryCopy = {
   meter: {
     heading: "Medidores",
     importing: "Importando",
-    importingValue: "42 %",
     inProgress: "Em andamento",
     done: "Cópia de segurança",
-    doneValue: "100 %",
     finished: "Concluído",
-    counting: "Contando os registros",
     countingValue: "Contando…",
     topics: "Tópicos diretos",
     within: "4 · limite 6",
@@ -269,7 +282,6 @@ export const portuguese: ControlsGalleryCopy = {
   },
   table: {
     heading: "Tabela",
-    states: { loading: "carregando", error: "falhou", empty: "vazia", success: "pronta" },
     caption: "Tópicos por notas",
     name: "Tópico",
     kind: "Tipo",
@@ -282,13 +294,11 @@ export const portuguese: ControlsGalleryCopy = {
     emptyAction: "Adicionar uma fonte"
   },
   tags: {
-    heading: "Etiquetas",
-    label: "Etiquetas",
-    states: { loading: "carregando", error: "falhou", empty: "nenhuma", success: "pronta" },
-    errorMessage: "As etiquetas não carregaram.",
+    heading: "Campo de tags",
+    errorMessage: "As tags não carregaram.",
     errorKept: "Nada foi alterado.",
     values: ["fermentação", "erro", "perigo", "microbiologia"],
-    off: "Etiquetas da fonte",
+    off: "Tags da fonte",
     offValues: ["importada", "pdf"],
     offHelp: "Definidas pela importação; edite-as na fonte."
   },
@@ -297,41 +307,43 @@ export const portuguese: ControlsGalleryCopy = {
     dismiss: "Dispensar",
     success: "Fonte importada.",
     error: "Não foi possível salvar a alteração. Tente de novo.",
-    info: "3 notas novas chegaram na caixa de entrada."
+    info: "3 notas novas chegaram na caixa de entrada.",
+    long: "A importação de “Ruas completas” terminou, com 2 notas esperando revisão na caixa de entrada."
   }
 };
 
-/** The table's records, named in the language of `copy`. */
+/** The table's records, named in the language of `copy`; each says when it was updated as an instant. */
 export const recordsFor = (copy: ControlsGalleryCopy): readonly TableRecord[] => {
   const pt = copy.locale === "pt-BR";
+  const ago = (hours: number) => new Date(galleryNow - hours * 3_600_000).toISOString();
   return [
     {
       id: "r1",
       name: pt ? "Conservação de alimentos" : "Food preservation",
       kind: pt ? "Área" : "Area",
       notes: 32,
-      updated: pt ? "hoje" : "today"
+      updatedAt: ago(2)
     },
     {
       id: "r2",
       name: pt ? "Fermentação lática" : "Lactic fermentation",
       kind: pt ? "Tópico" : "Topic",
       notes: 18,
-      updated: pt ? "ontem" : "yesterday"
+      updatedAt: ago(24)
     },
     {
       id: "r3",
       name: pt ? "Salmoura e concentração" : "Brine and concentration",
       kind: pt ? "Subtópico" : "Subtopic",
       notes: 9,
-      updated: pt ? "3 dias" : "3 days"
+      updatedAt: ago(72)
     },
     {
       id: "r4",
       name: pt ? "Microbiologia dos alimentos" : "Microbiology of foods",
       kind: pt ? "Tópico" : "Topic",
       notes: 6,
-      updated: pt ? "1 semana" : "1 week"
+      updatedAt: ago(168)
     }
   ];
 };

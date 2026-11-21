@@ -3,30 +3,33 @@ import type { Translator } from "@app/i18n";
 import { Button } from "./button";
 import { ErrorState } from "./error-state";
 import { Input } from "./input";
-import { NumberField } from "./number-field";
 import { Block } from "./primitives-forms";
 import { Select } from "./select";
 import { LoadingState, SkeletonRows } from "./skeleton";
 import { RunningRing } from "./solid-glyphs";
 import { TagInput } from "./tag-input";
 import { galleryFrame, useGalleryLoad, type GalleryLoad } from "./use-gallery-load";
-import { Field, FieldDescription, FieldError, TextField } from "./text-field";
+import { FieldDescription, TextField } from "./text-field";
 
 /**
- * The controls gallery (T199): the second half of D17's primitives (text and number fields, tag field) and the button in every state it can rest in (rest,
- * disabled, working, unavailable, pressed; focus with `--focus`; hover is not capturable), for the
- * captures and for anyone choosing a control. Like the other galleries it is a developer reference:
+ * The controls gallery (T199): the button in every state it can rest in (rest, disabled, selected chip,
+ * working, unavailable; focus with `--focus`; hover is not capturable), the text fields and the tag
+ * field, for the captures and for anyone choosing a control. Like the other galleries it is a developer reference:
  * nothing imports it except its screen module, and its words come from that module
  * (`ControlsGalleryCopy`, in the capture's language), not from the product's locales.
  *
  * The tag field is live: it loads the source's tags and shows the state that load is in, which is what
  * the frame reports (loading, failed, no tags yet, the tags); every other control rests in its states at once.
- * The sliders, switches, Meter, table and toasts are in the feedback gallery (`primitives-feedback.tsx`).
+ * Two columns with a fixed set of cards each, in every state and at both widths. The number fields,
+ * sliders, switches and toasts are in `primitives-settings.tsx`; the Meter and the table in
+ * `primitives-feedback.tsx`.
  */
 /** Every word the gallery shows. */
 export interface ControlsGalleryCopy {
   title: string;
-  /** The title of the feedback gallery (meters, table, toasts). */
+  /** The title of the settings gallery (numbers, sliders, switches, toasts). */
+  settingsTitle: string;
+  /** The title of the feedback gallery (meters, table). */
   feedbackTitle: string;
   /** The language of numbers (the decimal mark): `pt-BR` or `en`. */
   locale: string;
@@ -51,10 +54,18 @@ export interface ControlsGalleryCopy {
       danger: string;
       dangerOutline: string;
     };
-    chips: { heading: string; books: string; articles: string; videos: string; off: string };
+    chips: {
+      heading: string;
+      books: string;
+      articles: string;
+      videos: string;
+      podcasts: string;
+      /** What each chip's state is called, under it, as the columns above are. */
+      states: { selected: string; rest: string; disabled: string; disabledSelected: string };
+    };
     working: { heading: string; action: string; words: string };
     unavailable: { heading: string; action: string; reason: string };
-    row: { heading: string; field: string; placeholder: string; save: string; small: string };
+    row: { heading: string; field: string; placeholder: string; save: string };
     wrap: { heading: string; label: string };
   };
   text: {
@@ -70,6 +81,8 @@ export interface ControlsGalleryCopy {
     languageHelp: string;
     origin: string;
     originValue: string;
+    /** The caption under a read-only field: read-only is told by words, not by the fill alone. */
+    readOnlyHelp: string;
     author: string;
     authorPlaceholder: string;
   };
@@ -85,8 +98,13 @@ export interface ControlsGalleryCopy {
     yearError: string;
     cap: string;
     capHelp: string;
+    /** The read-only count of notes, which loads; its caption says it cannot be edited. */
     count: string;
-    countValue: string;
+    countHelp: string;
+    /** The caption when there is no count yet. */
+    countEmpty: string;
+    countErrorMessage: string;
+    countErrorKept: string;
     unreadable: string;
   };
   slider: {
@@ -111,12 +129,10 @@ export interface ControlsGalleryCopy {
   meter: {
     heading: string;
     importing: string;
-    importingValue: string;
     inProgress: string;
     done: string;
-    doneValue: string;
     finished: string;
-    counting: string;
+    /** What the first meter says while its share is not known yet. */
     countingValue: string;
     topics: string;
     within: string;
@@ -128,7 +144,6 @@ export interface ControlsGalleryCopy {
   };
   table: {
     heading: string;
-    states: { loading: string; error: string; empty: string; success: string };
     caption: string;
     name: string;
     kind: string;
@@ -142,8 +157,6 @@ export interface ControlsGalleryCopy {
   };
   tags: {
     heading: string;
-    label: string;
-    states: { loading: string; error: string; empty: string; success: string };
     errorMessage: string;
     errorKept: string;
     values: readonly string[];
@@ -157,6 +170,7 @@ export interface ControlsGalleryCopy {
     success: string;
     error: string;
     info: string;
+    long: string;
   };
 }
 
@@ -171,14 +185,19 @@ const buttonVariants = [
   ["dangerOutline", "danger-outline"]
 ] as const;
 
+function Caption({ children }: { children: ReactNode }) {
+  return <h3 className="m-0 text-xs font-medium text-secondary-foreground">{children}</h3>;
+}
+
 function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
   const [books, setBooks] = useState(true);
   const [articles, setArticles] = useState(false);
   const [kind, setKind] = useState<string | null>("pdf");
   const reasonId = useId();
+  const chips = copy.chips;
   return (
     <Block title={copy.heading}>
-      <div className="grid min-w-0 grid-cols-[minmax(0,5.5rem)_repeat(2,minmax(0,1fr))] items-center gap-x-3 gap-y-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,6.5rem)_repeat(2,minmax(0,1fr))] items-center gap-x-3 gap-y-1.5">
         <span />
         <span className="text-xs text-muted-foreground">{copy.rest}</span>
         <span className="text-xs text-muted-foreground">{copy.disabled}</span>
@@ -199,69 +218,85 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
         ))}
       </div>
       <div className="grid min-w-0 gap-2">
-        <h3 className="m-0 text-xs font-medium text-secondary-foreground">{copy.chips.heading}</h3>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Caption>{chips.heading}</Caption>
+        {/* Each chip carries the name of its state under it, as the columns above name theirs. */}
+        <div className="grid min-w-0 grid-cols-4 items-start gap-x-2 gap-y-1">
           <Button
             variant="chip"
             size="sm"
             data-sample="chip"
             aria-pressed={books}
             onClick={() => setBooks((value) => !value)}
+            className="justify-self-start"
           >
-            {copy.chips.books}
+            {chips.books}
           </Button>
           <Button
             variant="chip"
             size="sm"
             aria-pressed={articles}
             onClick={() => setArticles((value) => !value)}
+            className="justify-self-start"
           >
-            {copy.chips.articles}
+            {chips.articles}
           </Button>
-          <Button variant="chip" size="sm" aria-pressed="false" disabled>
-            {copy.chips.videos}
+          <Button
+            variant="chip"
+            size="sm"
+            aria-pressed="false"
+            disabled
+            className="justify-self-start"
+          >
+            {chips.videos}
           </Button>
-          <Button variant="chip" size="sm" aria-pressed="true" disabled>
-            {copy.chips.off}
+          <Button
+            variant="chip"
+            size="sm"
+            aria-pressed="true"
+            disabled
+            className="justify-self-start"
+          >
+            {chips.podcasts}
           </Button>
+          <span className="text-xs text-muted-foreground">{chips.states.selected}</span>
+          <span className="text-xs text-muted-foreground">{chips.states.rest}</span>
+          <span className="text-xs text-muted-foreground">{chips.states.disabled}</span>
+          <span className="text-xs text-muted-foreground [text-wrap:balance]">
+            {chips.states.disabledSelected}
+          </span>
         </div>
       </div>
-      <div className="grid min-w-0 gap-2">
-        <h3 className="m-0 text-xs font-medium text-secondary-foreground">
-          {copy.working.heading}
-        </h3>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <Button variant="primary" busy>
+      <div className="grid min-w-0 grid-cols-2 items-start gap-x-3">
+        <div className="grid min-w-0 gap-2">
+          <Caption>{copy.working.heading}</Caption>
+          <Button variant="primary" busy className="justify-self-start">
             {copy.working.action}
           </Button>
           <span
             role="status"
-            className="flex min-w-0 items-center gap-2 text-sm text-secondary-foreground"
+            className="flex min-w-0 items-center gap-2 text-xs text-secondary-foreground"
           >
             <RunningRing />
             {copy.working.words}
           </span>
         </div>
-      </div>
-      <div className="grid min-w-0 gap-2">
-        <h3 className="m-0 text-xs font-medium text-secondary-foreground">
-          {copy.unavailable.heading}
-        </h3>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="grid min-w-0 gap-2">
+          <Caption>{copy.unavailable.heading}</Caption>
           <Button
             variant="danger"
             unavailable
             aria-describedby={reasonId}
             data-sample="unavailable"
+            className="justify-self-start"
           >
             {copy.unavailable.action}
           </Button>
+          <FieldDescription id={reasonId}>{copy.unavailable.reason}</FieldDescription>
         </div>
-        <FieldDescription id={reasonId}>{copy.unavailable.reason}</FieldDescription>
       </div>
       <div className="grid min-w-0 gap-2">
-        <h3 className="m-0 text-xs font-medium text-secondary-foreground">{copy.row.heading}</h3>
-        {/* A field and a button in one row: one height, so the edges line up. */}
+        <Caption>{copy.row.heading}</Caption>
+        {/* A button beside a field is always the default 36 px: one height, so the edges line up. */}
         <div className="flex min-w-0 items-center gap-2" data-sample="field-row">
           <Input
             aria-label={copy.row.field}
@@ -282,13 +317,12 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
             className="flex-1"
           />
           <Button>{copy.row.save}</Button>
-          <Button size="sm">{copy.row.small}</Button>
         </div>
       </div>
       <div className="grid min-w-0 gap-2">
-        <h3 className="m-0 text-xs font-medium text-secondary-foreground">{copy.wrap.heading}</h3>
+        <Caption>{copy.wrap.heading}</Caption>
         <div className="w-44 min-w-0">
-          <Button variant="secondary" className="w-full">
+          <Button variant="secondary" className="w-full" data-sample="wrap">
             {copy.wrap.label}
           </Button>
         </div>
@@ -318,7 +352,7 @@ function TextBlock({ copy }: { copy: ControlsGalleryCopy["text"] }) {
         onValueChange={setSummary}
         error={copy.summaryError}
       />
-      <div className="grid min-w-0 grid-cols-2 gap-3">
+      <div className="grid min-w-0 grid-cols-2 items-start gap-3">
         <TextField
           label={copy.language}
           value={copy.languageValue}
@@ -326,7 +360,13 @@ function TextBlock({ copy }: { copy: ControlsGalleryCopy["text"] }) {
           disabled
           description={copy.languageHelp}
         />
-        <TextField label={copy.origin} value={copy.originValue} onValueChange={noop} readOnly />
+        <TextField
+          label={copy.origin}
+          value={copy.originValue}
+          onValueChange={noop}
+          readOnly
+          description={copy.readOnlyHelp}
+        />
       </div>
       <TextField
         label={copy.author}
@@ -334,127 +374,6 @@ function TextBlock({ copy }: { copy: ControlsGalleryCopy["text"] }) {
         onValueChange={setAuthor}
         placeholder={copy.authorPlaceholder}
       />
-    </Block>
-  );
-}
-
-function NumberBlock({ copy, locale }: { copy: ControlsGalleryCopy["number"]; locale: string }) {
-  const [from, setFrom] = useState<number | null>(1);
-  const [to, setTo] = useState<number | null>(24);
-  const [budget, setBudget] = useState<number | null>(12.5);
-  const [confidence, setConfidence] = useState<number | null>(80);
-  const yearErrorId = useId();
-  return (
-    <Block title={copy.heading}>
-      <div className="grid min-w-0 grid-cols-2 gap-3">
-        <Field label={copy.from}>
-          {({ id }) => (
-            <NumberField
-              id={id}
-              value={from}
-              onValueChange={setFrom}
-              min={1}
-              max={900}
-              suffix={copy.pages}
-              invalidMessage={copy.unreadable}
-              locale={locale}
-              className="w-full"
-            />
-          )}
-        </Field>
-        <Field label={copy.to}>
-          {({ id }) => (
-            <NumberField
-              id={id}
-              value={to}
-              onValueChange={setTo}
-              min={1}
-              max={900}
-              suffix={copy.pages}
-              invalidMessage={copy.unreadable}
-              locale={locale}
-              className="w-full"
-            />
-          )}
-        </Field>
-        <Field label={copy.budget}>
-          {({ id }) => (
-            <NumberField
-              id={id}
-              data-sample="number"
-              value={budget}
-              onValueChange={setBudget}
-              min={0}
-              step={0.5}
-              prefix={copy.currency}
-              invalidMessage={copy.unreadable}
-              locale={locale}
-              className="w-full"
-            />
-          )}
-        </Field>
-        <Field label={copy.confidence}>
-          {({ id }) => (
-            <NumberField
-              id={id}
-              value={confidence}
-              onValueChange={setConfidence}
-              min={0}
-              max={100}
-              step={5}
-              suffix="%"
-              invalidMessage={copy.unreadable}
-              locale={locale}
-              className="w-full"
-            />
-          )}
-        </Field>
-      </div>
-      <div className="grid min-w-0 grid-cols-2 gap-3">
-        <div className="grid min-w-0 content-start gap-1.5">
-          <Field label={copy.year}>
-            {({ id }) => (
-              <NumberField
-                id={id}
-                aria-describedby={yearErrorId}
-                value={null}
-                invalid
-                onValueChange={noop}
-                invalidMessage={copy.unreadable}
-                locale={locale}
-                className="w-full"
-              />
-            )}
-          </Field>
-          <FieldError id={yearErrorId}>{copy.yearError}</FieldError>
-        </div>
-        <Field label={copy.cap} description={copy.capHelp}>
-          {({ id, describedBy }) => (
-            <NumberField
-              id={id}
-              aria-describedby={describedBy}
-              value={4}
-              disabled
-              onValueChange={noop}
-              invalidMessage={copy.unreadable}
-              locale={locale}
-              className="w-full"
-            />
-          )}
-        </Field>
-      </div>
-      <Field label={copy.count}>
-        {({ id }) => (
-          <NumberField
-            id={id}
-            value={Number(copy.countValue)}
-            readOnly
-            onValueChange={noop}
-            invalidMessage={copy.unreadable}
-            locale={locale}
-          />
-        )}
-      </Field>
     </Block>
   );
 }
@@ -474,11 +393,13 @@ function TagsBlock({
   const [added, setAdded] = useState<string[] | null>(null);
   const offHelpId = useId();
   const tags = added ?? (state.status === "ready" ? [...state.items] : []);
+  const label = "text-xs font-medium text-secondary-foreground";
   return (
-    <Block title={copy.heading} meta={copy.states[galleryFrame(state)]}>
+    <Block title={copy.heading} className="flex-1">
       <div className="grid min-w-0 content-start gap-1.5">
-        <label htmlFor={id} className="text-xs font-medium text-secondary-foreground">
-          {copy.label}
+        {/* The word the import screen uses for this field, in the person's language. */}
+        <label htmlFor={id} className={label}>
+          {t("import.metadataFields.tags")}
         </label>
         {/* The tags of the source are read first: loading, failed, none yet, or the tags. */}
         {state.status === "loading" ? (
@@ -494,7 +415,7 @@ function TagsBlock({
         )}
       </div>
       <div className="grid min-w-0 content-start gap-1.5">
-        <label htmlFor={`${id}-off`} className="text-xs font-medium text-secondary-foreground">
+        <label htmlFor={`${id}-off`} className={label}>
           {copy.off}
         </label>
         <TagInput
@@ -511,7 +432,10 @@ function TagsBlock({
   );
 }
 
-/** The form controls: buttons, text and number fields, sliders, switches and the tag field. */
+/**
+ * The buttons, the text fields and the tag field. `load` answers the tag field's tags (the screen
+ * module's fake `window.app`); the frame follows that load.
+ */
 export function PrimitivesControls({
   t,
   copy,
@@ -529,12 +453,15 @@ export function PrimitivesControls({
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{copy.title}</h1>
-      {/* Balanced columns, two at 960 and three from 1280; a block never breaks across them. */}
-      <div className="min-w-0 columns-2 gap-4 xl:columns-3 [&>section]:mb-4 [&>section]:break-inside-avoid">
-        <ButtonsBlock copy={copy.buttons} />
-        <TextBlock copy={copy.text} />
-        <NumberBlock copy={copy.number} locale={copy.locale} />
-        <TagsBlock t={t} copy={copy.tags} state={state} retry={retry} />
+      {/* Two columns at both widths, the same cards in the same order in every state; the last card of each column grows to the column's end. */}
+      <div className="grid min-w-0 grid-cols-2 items-stretch gap-4">
+        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+          <ButtonsBlock copy={copy.buttons} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+          <TextBlock copy={copy.text} />
+          <TagsBlock t={t} copy={copy.tags} state={state} retry={retry} />
+        </div>
       </div>
     </div>
   );
