@@ -26,7 +26,7 @@ import {
  */
 
 /** The note labels asked for each frame at most: what a canvas can hold is far fewer. */
-export const branchLabelCandidates = 160;
+export const branchLabelCandidates = 100;
 /** Space kept clear along the canvas's edges, in CSS pixels. */
 export const branchLabelMargin = 4;
 

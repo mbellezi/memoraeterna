@@ -257,6 +257,8 @@ async function verify() {
     const bundle = await build({
       configFile: false,
       logLevel: "silent",
+      // The label board's metrics module imports React's hooks, whose CommonJS entry reads the mode.
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
       build: {
         write: false,
         minify: false,
@@ -292,9 +294,12 @@ async function verify() {
     await window.loadURL("data:text/html,<html><body></body></html>");
     console.log("Checking rendered pixels...");
     // A failure inside the renderer reaches here as its own message, not as Electron's generic one.
+    // The bundle is evaluated by a global eval inside a try, so a module that throws as it loads is
+    // reported as its own error too.
     const outcome = await window.webContents.executeJavaScript(
-      output.code +
-        "\n(() => { try { return { results: GraphAlphaCheck.verify(), branch: GraphAlphaCheck.branchFrames() }; } catch (error) { return { failure: String((error && error.stack) || error) }; } })();"
+      "(() => { try { (0, eval)(" +
+        JSON.stringify(output.code) +
+        "); return { results: GraphAlphaCheck.verify(), branch: GraphAlphaCheck.branchFrames() }; } catch (error) { return { failure: String((error && error.stack) || error) }; } })();"
     );
     if (outcome.failure) throw new Error(outcome.failure);
     const { results, branch } = outcome;
