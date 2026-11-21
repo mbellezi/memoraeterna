@@ -667,18 +667,17 @@ export class IngestionService {
    * a video already in the Library (captured or imported, from any of its addresses) is not read or
    * stored again. A video whose details cannot be read is still stored as a stub (what the page gave,
    * its id and address) with notices that say so; capturing it again reads it again and, when that
-   * now succeeds, completes that same source.
+   * now succeeds, completes that same source, unless the person has edited it or it is being
+   * processed (`completableStub`).
    */
   public async captureYouTube(
     input: CaptureYouTubeVideoRequest,
     options: CaptureOptions = {}
   ): Promise<CaptureResult> {
-    const existing = await createSourceItemRepository(this.requirePool()).findVideoDuplicate(
-      input.videoId
-    );
-    const stub = existing && storedCaptureNotices(existing).includes("metadata_unavailable");
-    // A stub that is being processed right now is left alone; the next capture completes it.
-    if (existing && (!stub || (await this.hasActiveRun(existing.id))))
+    const pool = this.requirePool();
+    const existing = await createSourceItemRepository(pool).findVideoDuplicate(input.videoId);
+    // Checked again under the source's row lock before anything is written (completeVideoStub).
+    if (existing && !(await completableStub(pool, existing)))
       return this.captureResult(await this.duplicateResult(existing), []);
     const notices: CaptureNotice[] = [];
     let captured: Awaited<ReturnType<YouTubeService["capture"]>>;
@@ -702,8 +701,10 @@ export class IngestionService {
     });
     const { plan, notices: planNotices } = await this.capturePlan(options);
     const captureNotices = [...new Set([...planNotices, ...notices])];
+    const sourceDescriptor = descriptorFromDraft(descriptor, captured.language);
+    const conversion = markdownResult(captured.markdown, "youtubei.js");
     const values = {
-      descriptor: descriptorFromDraft(descriptor, captured.language),
+      descriptor: sourceDescriptor,
       metadata: {
         ...input.visibleMetadata,
         ...captured.metadata,
@@ -712,9 +713,18 @@ export class IngestionService {
         capturedAt: input.capturedAt,
         captureRequestId: input.requestId,
         captureNotices,
+        // What a stub was stored with: it is completed later only while it still holds exactly this.
+        ...(notices.includes("metadata_unavailable")
+          ? {
+              captureStub: {
+                contentHash: conversion.contentHash,
+                title: sanitizeStoredValue(sourceDescriptor.title).normalize("NFC")
+              }
+            }
+          : {}),
         descriptor: { ...descriptor.values, provenance: descriptor.provenance }
       },
-      conversion: markdownResult(captured.markdown, "youtubei.js"),
+      conversion,
       processingPlan: plan
     };
     if (existing) return this.captureResult(await this.completeVideoStub(existing, values), []);
@@ -731,7 +741,10 @@ export class IngestionService {
   /**
    * Completes a video stored as a stub now that its details could be read: the same source and
    * document get the video's text, title and details (not an editorial revision: nobody edited it)
-   * and are processed again with the capture's plan.
+   * and are processed again with the capture's plan. The source's row is locked and the stub
+   * checked again first (`completableStub`): a stub the person edited meanwhile, one being
+   * processed, or one another capture just completed is left as it is, and the result is the
+   * stored duplicate.
    */
   private async completeVideoStub(
     stub: SourceItemRecord,
@@ -751,14 +764,21 @@ export class IngestionService {
     } as typeof sanitized;
     const metadata = sanitizeStoredValue(input.metadata);
     const document = await withTransaction(pool, async (transaction) => {
+      await transaction.query("select id from source_items where id = $1 for update", [stub.id]);
       const sources = createSourceItemRepository(transaction);
       const documents = createDocumentRepository(transaction);
+      const locked = await sources.findById(stub.id);
+      if (!locked || !(await completableStub(transaction, locked))) return null;
+      // A completed video is no stub any more: its stub snapshot goes.
+      const kept = Object.fromEntries(
+        Object.entries(locked.metadata).filter(([key]) => key !== "captureStub")
+      );
       await sources.update(stub.id, {
         title: descriptor.title,
         subtitle: descriptor.subtitle ?? null,
         language: descriptor.language,
         contentHash: input.conversion.contentHash,
-        metadata: { ...stub.metadata, ...metadata, descriptor }
+        metadata: { ...kept, ...metadata, descriptor }
       });
       const current = (await documents.listBySourceItem(stub.id))[0];
       const values = {
@@ -780,6 +800,7 @@ export class IngestionService {
       if (!written) throw new Error("Document persistence failed.");
       return written;
     });
+    if (!document) return this.duplicateResult(stub);
     publishObjectKindChanged("source", [stub.id], "updated");
     const queued = await this.hierarchical.process({
       plan: { ...input.processingPlan, targetSourceItemIds: [stub.id], scope: "source_only" },
@@ -798,13 +819,6 @@ export class IngestionService {
       requiresStructureReview: false,
       duplicate: true
     };
-  }
-
-  private async hasActiveRun(sourceItemId: string): Promise<boolean> {
-    const runs = await createIngestionRunRepository(this.requirePool()).listBySourceItem(
-      sourceItemId
-    );
-    return runs.some((run) => run.status === "pending" || run.status === "running");
   }
 
   /**
@@ -1439,6 +1453,32 @@ function storedCaptureNotices(source: SourceItemRecord): CaptureNotice[] {
       return parsed.success ? [parsed.data] : [];
     });
   return source.metadata.transcriptAvailable === false ? ["no_transcript"] : [];
+}
+
+/**
+ * Whether a stored video is a stub a capture may complete: its capture could not read its details,
+ * it still holds exactly what the stub was stored with (its title, one document with the stub's
+ * text, no editorial revision: the person's own title and text are never overwritten), and no run
+ * of it is pending or running.
+ */
+async function completableStub(db: Queryable, source: SourceItemRecord): Promise<boolean> {
+  if (!storedCaptureNotices(source).includes("metadata_unavailable")) return false;
+  const stub = source.metadata.captureStub as
+    { contentHash?: unknown; title?: unknown } | undefined;
+  if (!stub || typeof stub.contentHash !== "string" || source.title !== stub.title) return false;
+  const documents = await createDocumentRepository(db).listBySourceItem(source.id);
+  if (documents.length !== 1 || documents[0]!.contentHash !== stub.contentHash) return false;
+  const blocked = await db.query(
+    `select 1 from document_revisions revision
+       join documents document on document.id = revision.document_id
+       where document.source_item_id = $1 and revision.reason::text = 'editorial'
+     union all
+     select 1 from ingestion_runs
+       where source_item_id = $1 and status::text in ('pending', 'running')
+     limit 1`,
+    [source.id]
+  );
+  return blocked.rows.length === 0;
 }
 
 /**

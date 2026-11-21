@@ -315,6 +315,104 @@ describe.skipIf(!sidecarInstalled)("captures on a real PostgreSQL database", () 
     });
   });
 
+  const stubVideo = (videoId: string) => ({
+    requestId: randomUUID(),
+    url: `https://www.youtube.com/watch?v=${videoId}`,
+    videoId,
+    title: "Shown title",
+    capturedAt,
+    visibleMetadata: {}
+  });
+  const readable = (onRead: () => Promise<void> = async () => undefined) =>
+    new YouTubeService(async () => {
+      await onRead();
+      return {
+        basic_info: { title: "Platform title", channel: { id: "UC3", name: "Channel" } },
+        captions: { caption_tracks: [{ language_code: "en", kind: "asr" }] },
+        getTranscript: async () => ({
+          segments: [{ start_ms: 0, snippet: { text: "The platform's transcript." } }]
+        })
+      };
+    });
+  const offlineYouTube = () =>
+    new YouTubeService(async () => {
+      throw new Error("network down");
+    });
+  const reingestions = async (sourceItemId: string) =>
+    Number(
+      (
+        await pool!.query<{ n: number }>(
+          `select count(*)::int as n from ingestion_runs
+           where source_item_id = $1 and run_kind = 'reingestion'`,
+          [sourceItemId]
+        )
+      ).rows[0]?.n
+    );
+
+  it("never overwrites a stub the person edited: their title and text stay", async () => {
+    const stub = await service({ ready: false, youtube: offlineYouTube() }).captureYouTube(
+      stubVideo("eeeeeeeeeee")
+    );
+    const stored = await pool!.query<{ updatedAt: Date; descriptor: Record<string, unknown> }>(
+      `select updated_at as "updatedAt", metadata->'descriptor' as descriptor
+       from source_items where id = $1`,
+      [stub.sourceItemId]
+    );
+    const editor = service({ ready: false });
+    await editor.editSource({
+      sourceItemId: stub.sourceItemId,
+      expectedUpdatedAt: stored.rows[0]!.updatedAt.toISOString(),
+      descriptor: { ...stored.rows[0]!.descriptor, title: "My own title" },
+      content: { documentId: stub.documentId, markdown: "My own text." }
+    } as Parameters<IngestionService["editSource"]>[0]);
+    const again = await service({ ready: true, youtube: readable() }).captureYouTube(
+      stubVideo("eeeeeeeeeee")
+    );
+    expect(again).toMatchObject({
+      duplicate: true,
+      sourceItemId: stub.sourceItemId,
+      notices: ["stored_only", "metadata_unavailable", "no_transcript"]
+    });
+    const after = await pool!.query<{ title: string; markdown: string }>(
+      `select s.title, d.canonical_markdown as markdown
+       from source_items s join documents d on d.source_item_id = s.id
+       where s.id = $1 and d.metadata->>'supersededByDocumentId' is null`,
+      [stub.sourceItemId]
+    );
+    expect(after.rows).toEqual([{ title: "My own title", markdown: "My own text." }]);
+    expect(await reingestions(stub.sourceItemId)).toBe(0);
+  });
+
+  it("completes a stub once when two captures of it arrive together", async () => {
+    const stub = await service({ ready: false, youtube: offlineYouTube() }).captureYouTube(
+      stubVideo("fffffffffff")
+    );
+    // Both captures read the video before either writes: the race the row lock settles.
+    let reads = 0;
+    let release!: () => void;
+    const bothRead = new Promise<void>((resolve) => (release = resolve));
+    const youtube = readable(async () => {
+      reads += 1;
+      if (reads === 2) release();
+      await bothRead;
+    });
+    const results = await Promise.all([
+      service({ ready: true, youtube }).captureYouTube(stubVideo("fffffffffff")),
+      service({ ready: true, youtube }).captureYouTube(stubVideo("fffffffffff"))
+    ]);
+    expect(reads).toBe(2);
+    expect(results.map((result) => result.sourceItemId)).toEqual([
+      stub.sourceItemId,
+      stub.sourceItemId
+    ]);
+    expect(await reingestions(stub.sourceItemId)).toBe(1);
+    const title = await pool!.query<{ title: string }>(
+      `select title from source_items where id = $1`,
+      [stub.sourceItemId]
+    );
+    expect(title.rows[0]?.title).toBe("Platform title");
+  });
+
   it("answers a duplicate capture with the stored source's notices", async () => {
     const first = await service({ ready: false }).captureWebPage(
       page("https://example.com/stored-only", "Stored only", "Kept, not searchable.")
