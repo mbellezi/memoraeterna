@@ -9,13 +9,16 @@ import {
   entitiesByPath,
   metricsOf,
   panelPairs,
+  requireSameWriterRoute,
   resolveSlot,
   verdictOf,
   type AbDecision,
   type AbEvidence,
-  type ArmAttempt
+  type ArmAttempt,
+  type SlotAttempt,
+  type VoidPlaceholder
 } from "./ingestion-ab-verdict.ts";
-import { ArmInputError, classifyArm } from "./ingestion-ab-validity.ts";
+import { ArmInputError, classifyArm, voidValidity } from "./ingestion-ab-validity.ts";
 import { entityCount, scoreAgainstReference } from "../golden/mention-recall.ts";
 
 // --- Arms -----------------------------------------------------------------------------------------------------------
@@ -109,7 +112,7 @@ function round(
 }
 
 const evidence = (
-  slots: Partial<Record<ArmName, ArmAttempt[]>>,
+  slots: Partial<Record<ArmName, SlotAttempt[]>>,
   panelRounds: PanelRound[] = [],
   extra: Partial<AbEvidence> = {}
 ): AbEvidence => ({ slots, floorThreshold: 0.85, panelRounds, noLeverDryRun: null, ...extra });
@@ -461,6 +464,81 @@ describe("each condition that makes the comparison inconclusive", () => {
   });
 });
 
+describe("a void placeholder keeps its place in a slot (round 2, item 1) and the writer route reads valid attempts only (item 7)", () => {
+  const placeholder = (name: ArmName, attempt: 1 | 2): VoidPlaceholder => ({
+    placeholder: true,
+    facts: { arm: name, attempt },
+    validity: voidValidity(name, attempt, [
+      { kind: "no_golden_summary", detail: "the app left none" }
+    ])
+  });
+
+  it("an attempt with no summary and a valid rerun is a valid slot; two are a doubly void one; one is void once", () => {
+    expect(resolveSlot("B1", [placeholder("B1", 1), arm("B1", lever({ attempt: 2 }))]).state).toBe(
+      "valid"
+    );
+    expect(resolveSlot("B1", [placeholder("B1", 1), placeholder("B1", 2)]).state).toBe(
+      "void_twice"
+    );
+    expect(resolveSlot("B1", [placeholder("B1", 1)]).state).toBe("void_once");
+    expect(() => resolveSlot("B1", [arm("B1", lever({ attempt: 2 }))])).toThrow(
+      /not numbered 1, 2/
+    );
+  });
+
+  it("A1 with no summary then a valid A1.2 decides normally; A1 void twice by no summary is the no-control rule", () => {
+    const decision = decideAb(
+      evidence(
+        {
+          A1: [placeholder("A1", 1), arm("A1", { attempt: 2 })],
+          A2: [arm("A2")],
+          B1: [arm("B1", lever())]
+        },
+        [round("B1", "A2")]
+      )
+    );
+    expect(decision.verdict).toBe("green");
+    const twice = decideAb(
+      evidence({ A1: [placeholder("A1", 1), placeholder("A1", 2)] }, [], { noLeverDryRun: 27.4 })
+    );
+    expect(twice.e2?.status).toBe("not_met_no_valid_control");
+  });
+
+  it("the writer route is read from A1's valid attempt, and a void attempt of any arm is not compared", () => {
+    const fellBack = arm("A2", { attempt: 1, extraCalls: [] });
+    fellBack.validity = { ...fellBack.validity, valid: false, remoteRoutes: ["other-provider/m"] };
+    // A void A2 on another route, a valid A2 rerun on the registered one: fine.
+    expect(() =>
+      requireSameWriterRoute({ A1: [arm("A1")], A2: [fellBack, arm("A2", { attempt: 2 })] })
+    ).not.toThrow();
+    // A1's void first attempt on another route does not become the reference of the valid second one.
+    const a1Void = arm("A1");
+    a1Void.validity = {
+      ...a1Void.validity,
+      valid: false,
+      remoteRoutes: ["openai-codex/other-model"]
+    };
+    expect(() =>
+      requireSameWriterRoute({
+        A1: [a1Void, arm("A1", { attempt: 2 })],
+        A2: [arm("A2")]
+      })
+    ).not.toThrow();
+    // A valid arm on another route still refuses.
+    const wrong = arm("A2");
+    wrong.validity = { ...wrong.validity, remoteRoutes: ["openai-codex/another-model"] };
+    expect(() => requireSameWriterRoute({ A1: [arm("A1")], A2: [wrong] })).toThrow(
+      /must share one writer route and model/
+    );
+    // A1's second (valid) attempt is checked against the registered provider.
+    const bad = arm("A1", { attempt: 2 });
+    bad.validity = { ...bad.validity, remoteRoutes: ["somebody-else/m"] };
+    expect(() => requireSameWriterRoute({ A1: [a1Void, bad] })).toThrow(
+      /not the registered openai-codex/
+    );
+  });
+});
+
 describe("a fault of the reference or the control does not fail the lever (D53 R2)", () => {
   const deadline = {
     extraCalls: [
@@ -512,6 +590,44 @@ describe("a fault of the reference or the control does not fail the lever (D53 R
       expect(decision.e2).toBeNull();
     }
   );
+
+  it("a faulty control decides nothing else: its broken entity total cannot fail the lever, and L2a is not judged against it (round 2, item 3)", () => {
+    // A2 has a failed graph stage and so fewer entities: B1/A2 would read over 1.25 and fail on the entity guard.
+    const broken = arm("A2", { failedGraphStages: 1, kept: 3 });
+    const decision = decideAb(
+      evidence({ A1: [arm("A1")], A2: [broken], B1: [arm("B1", lever())] }, [round("B1", "A2")])
+    );
+    const comparison = decision.comparisons[0]!;
+    expect(comparison.entities.holds).toBe(false);
+    expect(comparison.outcome).toBe("inconclusive");
+    expect(comparison.e3.state).toBe("inconclusive");
+    const text = comparison.e3.reasons.join(" | ");
+    expect(text).toMatch(/failed graph stages in A2 1/);
+    expect(text).toMatch(
+      /listed as information, not decisive because of that fault: entities per source/
+    );
+    expect(decision.verdict).toBe("inconclusive");
+    // Not "fail", so the ladder never reaches L2a against that A2.
+    expect(decision.needs.map((need) => (need.kind === "panel" ? need.kind : need.arm))).toEqual([
+      "B2",
+      "A3"
+    ]);
+    expect(decision.comparisons.some((item) => item.label.startsWith("L2a"))).toBe(false);
+  });
+
+  it("a lever with its own fault is still guilty when the control is faulty too", () => {
+    const decision = decideAb(
+      evidence(
+        {
+          A1: [arm("A1")],
+          A2: [arm("A2", { failedGraphStages: 1 })],
+          B1: [arm("B1", lever({ failedGraphStages: 1 }))]
+        },
+        [round("B1", "A2")]
+      )
+    );
+    expect(decision.comparisons[0]!.outcome).toBe("fail");
+  });
 
   it("still fails a lever whose own graph stage or deadline fails, and names it", () => {
     for (const build of [{ failedGraphStages: 1 }, deadline] as Build[]) {

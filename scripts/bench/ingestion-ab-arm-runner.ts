@@ -521,6 +521,7 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
         validity: existsSync(join(candidate.dir, "validity.json"))
           ? (JSON.parse(await readFile(join(candidate.dir, "validity.json"), "utf8")) as {
               valid?: boolean;
+              reasons?: Array<{ kind: string; detail?: string }>;
             })
           : null
       }))
@@ -528,9 +529,19 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     if (!classified.some((item) => item.validity !== null))
       throw new ArmRunnerError("A1 has no classified record: a stripped arm needs A1's cassette");
     const valid = classified.find((item) => item.validity?.valid === true);
-    if (!valid)
+    if (!valid) {
+      const why = classified
+        .flatMap((item) => item.validity?.reasons ?? [])
+        .map((reason) => reason.detail ?? reason.kind)
+        .join("; ");
       throw new ArmRunnerError(
-        "A1 is not valid (CA1 must pass the replayable check): a stripped arm needs a valid A1"
+        `A1 is not valid (CA1 must pass the replayable check): a stripped arm needs a valid A1${why ? ` (${why})` : ""}`
+      );
+    }
+    // A1's report is the proof that every input guard could read it; a validity file alone does not carry that (round 2).
+    if (!existsSync(join(valid.candidate.dir, "report.json")))
+      throw new ArmRunnerError(
+        `A1 has no report.json: run --arm-report A1 first (a stripped arm is planned only on an A1 whose report was built)`
       );
     ca1 = join(root, valid.candidate.record.cassette);
     a1Dir = valid.candidate.dir;

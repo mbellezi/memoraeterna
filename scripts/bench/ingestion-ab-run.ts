@@ -42,16 +42,21 @@ import {
   classifyArm,
   describeVoid,
   parseGoldenSummary,
+  voidValidity,
+  withRefusal,
   type ArmFacts,
-  type ArmValidity
+  type ArmValidity,
+  type InputVoidReason
 } from "./ingestion-ab-validity.ts";
 import {
   decideAb,
+  isPlaceholder,
   metricsOf,
   resolveSlot,
   type AbDecision,
   type AbEvidence,
-  type ArmAttempt
+  type ArmAttempt,
+  type SlotAttempt
 } from "./ingestion-ab-verdict.ts";
 
 const sha1 = /^[0-9a-f]{40}$/u;
@@ -160,8 +165,19 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
 export interface LoadedAttempt {
   dir: string;
   record: ArmRecord;
-  attempt: ArmAttempt;
+  /** A read attempt (valid, or void with its metrics unread) or a void placeholder that holds its place in the slot. */
+  attempt: SlotAttempt;
 }
+
+const placeholderOf = (arm: ArmName, attempt: 1 | 2, reason: InputVoidReason): SlotAttempt => ({
+  placeholder: true,
+  facts: { arm, attempt },
+  validity: voidValidity(arm, attempt, [reason])
+});
+
+/** The attempt behind a loaded one when it was read and is valid; null for a void or a placeholder. */
+const validRead = (loaded: LoadedAttempt | null | undefined): ArmAttempt | null =>
+  loaded && !isPlaceholder(loaded.attempt) && loaded.attempt.validity.valid ? loaded.attempt : null;
 
 async function readJson(path: string, what: string): Promise<unknown> {
   if (!existsSync(path)) throw new ArmInputError(`${what} is missing: ${path}`);
@@ -183,8 +199,17 @@ export async function loadAttempt(
   const dir = join(abFolder(root, run), armFolderName(arm, attempt));
   if (!existsSync(join(dir, "arm.json"))) return null;
   const record = armRecordSchema.parse(await readJson(join(dir, "arm.json"), `${arm}'s record`));
-  // A finished attempt with no golden summary is void and has nothing to read; it stays out of the evidence.
-  if (record.finishedAt !== null && record.summary === null) return null;
+  // A finished attempt with no golden summary is void and has nothing to read; it keeps its place in the slot as a
+  // void placeholder, so a valid rerun is attempt 2 of a slot that holds attempt 1 (review round 2, item 1).
+  if (record.finishedAt !== null && record.summary === null)
+    return {
+      dir,
+      record,
+      attempt: placeholderOf(arm, attempt, {
+        kind: "no_golden_summary",
+        detail: `the app ended by ${record.stoppedBy ?? "an unknown stop"} (exit ${record.exitCode ?? "none"}) and left none`
+      })
+    };
   const summary = parseGoldenSummary(
     await readJson(
       join(dir, "golden-summary.json"),
@@ -209,7 +234,18 @@ export async function loadAttempt(
     log,
     ...(arm === "A1" ? {} : { reference })
   };
-  const validity = classifyArm(facts);
+  let validity: ArmValidity;
+  try {
+    validity = classifyArm(facts);
+  } catch (error) {
+    // A record that is not an arm's (a replay, a cap that is not the registered one): void, and it runs again once.
+    if (!(error instanceof ArmInputError)) throw error;
+    return {
+      dir,
+      record,
+      attempt: placeholderOf(arm, attempt, { kind: "refused_input", detail: error.message })
+    };
+  }
   const cassette = join(resolve(root), record.cassette);
   if (!existsSync(join(cassette, "cassette.json")))
     throw new ArmInputError(`${arm}'s cassette is missing: ${record.cassette}`);
@@ -217,20 +253,28 @@ export async function loadAttempt(
   const share = await measureGraphShare(cassette, {
     requireIds: armSpecs[arm].graphWindow === "off" ? [] : windowedPromptIds
   });
-  return {
-    dir,
-    record,
-    attempt: {
-      facts,
-      validity,
-      share: {
-        cassetteFirstAnswers: share.totals.firstAnswers,
-        salvageKeptFirstAnswers: share.totals.firstSalvageKept,
-        unrecognized: share.unrecognized.count,
-        windowAnswers: share.byPrompt["graph.source_window"]?.firstAnswers ?? 0
-      }
+  const read: ArmAttempt = {
+    facts,
+    validity,
+    share: {
+      cassetteFirstAnswers: share.totals.firstAnswers,
+      salvageKeptFirstAnswers: share.totals.firstSalvageKept,
+      unrecognized: share.unrecognized.count,
+      windowAnswers: share.byPrompt["graph.source_window"]?.firstAnswers ?? 0
     }
   };
+  // The input guards run here, before anything is filed: a lever arm whose knob was silently off, an unresolved
+  // generative row or an unrecognised extraction answer makes the arm void (it runs again once), never "valid" with a
+  // report that can no longer be built (review round 2, item 2).
+  if (validity.valid) {
+    try {
+      metricsOf(read);
+    } catch (error) {
+      if (!(error instanceof ArmInputError)) throw error;
+      read.validity = withRefusal(validity, error.message);
+    }
+  }
+  return { dir, record, attempt: read };
 }
 
 export interface RunEvidence {
@@ -257,7 +301,8 @@ export async function loadSingleAttempt(
   if (arm !== "A1") {
     for (const first of [1, 2] as const) {
       const a1 = await loadAttempt(root, run, "A1", first, undefined);
-      if (a1?.attempt.validity.valid) reference = { noteRelations: noteRelationsOf(a1.attempt) };
+      const valid = validRead(a1);
+      if (valid) reference = { noteRelations: noteRelationsOf(valid) };
     }
   }
   return loadAttempt(root, run, arm, attempt, reference);
@@ -276,8 +321,8 @@ export async function loadEvidence(root: string, run: string): Promise<RunEviden
     }
     if (attempts.length > 0) slots[arm] = attempts;
     if (arm === "A1") {
-      const valid = attempts.find((item) => item.attempt.validity.valid);
-      if (valid) reference = { noteRelations: noteRelationsOf(valid.attempt) };
+      const valid = attempts.map(validRead).find((item) => item !== null);
+      if (valid) reference = { noteRelations: noteRelationsOf(valid) };
     }
     if (arm === "A1" && !reference && Object.keys(slots).length === 1) {
       // A1 void (or absent): a stripped arm cannot be read against it.
@@ -448,6 +493,7 @@ export interface ArmReport {
   graphWindow: string;
   validity: ArmValidity;
   liveTokens: number;
+  /** The measures below are null for a void attempt: a void arm's numbers are never computed or read (round 2, item 6). */
   r30: {
     fit: number;
     e2Reading: number;
@@ -456,10 +502,15 @@ export interface ArmReport {
     within: boolean;
     x7n: number | null;
     unresolved: number;
-  };
-  notesDigest: string;
-  entities: number;
-  share: { firstCalls: number; repairCalls: number; salvageKept: number; value: number | null };
+  } | null;
+  notesDigest: string | null;
+  entities: number | null;
+  share: {
+    firstCalls: number;
+    repairCalls: number;
+    salvageKept: number;
+    value: number | null;
+  } | null;
   /** The record's retries of transient failures (D53 R4): calls, retries, recovered, exhausted, by task. */
   recordRetries: ArmValidity["recordRetries"];
   /** Live embeddings that are not the note layer's, per operation (D53 R1). */
@@ -480,18 +531,75 @@ export interface ArmReport {
   };
 }
 
+const noWindow: ArmReport["window"] = {
+  receipts: 0,
+  sizes: [],
+  answers: 0,
+  coverageOperations: 0,
+  coverageRepairs: 0,
+  failedCoverageRepairs: 0,
+  unaccountedPassages: 0,
+  droppedAtBounds: { entities: 0, relations: 0 }
+};
+
 export function buildArmReport(loaded: LoadedAttempt): ArmReport {
-  const metrics = metricsOf(loaded.attempt);
-  const r30: R30Result = metrics.r30;
-  return {
-    arm: loaded.attempt.facts.arm,
-    attempt: loaded.attempt.facts.attempt,
+  const read = loaded.attempt;
+  const base = {
+    arm: read.facts.arm,
+    attempt: read.facts.attempt,
     commit: loaded.record.commit,
     helperSha256: loaded.record.helperSha256,
     cap: loaded.record.cap,
     graphWindow: loaded.record.graphWindow,
-    validity: loaded.attempt.validity,
-    liveTokens: loaded.attempt.facts.summary.cassette.liveTokens,
+    validity: read.validity,
+    recordRetries: read.validity.recordRetries,
+    liveOtherEmbeddings: read.validity.liveOtherEmbeddings,
+    remoteRoutes: read.validity.remoteRoutes
+  };
+  // A placeholder holds no calls; a void attempt keeps its counts but no measure: its input guards may be the very
+  // reason it is void, and computing them would refuse the whole report (round 2, item 6).
+  if (isPlaceholder(read))
+    return {
+      ...base,
+      liveTokens: 0,
+      r30: null,
+      notesDigest: null,
+      entities: null,
+      share: null,
+      window: noWindow
+    };
+  const coverage = read.facts.export.windowCoverage;
+  const window: ArmReport["window"] = {
+    receipts: read.facts.export.windowReceipts.length,
+    sizes: [
+      ...new Set(read.facts.export.windowReceipts.map((receipt) => receipt.maxInputCharacters))
+    ],
+    answers: read.share.windowAnswers,
+    coverageOperations: coverage.operations,
+    coverageRepairs: coverage.coverageRepairs,
+    failedCoverageRepairs: coverage.failedCoverageRepairs,
+    unaccountedPassages: coverage.unaccountedPassages,
+    droppedAtBounds: {
+      entities: coverage.droppedEntitiesAtBounds,
+      relations: coverage.droppedRelationsAtBounds
+    }
+  };
+  const liveTokens = read.facts.summary.cassette.liveTokens;
+  if (!read.validity.valid)
+    return {
+      ...base,
+      liveTokens,
+      r30: null,
+      notesDigest: null,
+      entities: null,
+      share: null,
+      window
+    };
+  const metrics = metricsOf(read);
+  const r30: R30Result = metrics.r30;
+  return {
+    ...base,
+    liveTokens,
     r30: {
       fit: r30.r30,
       e2Reading: r30.e2Reading.value,
@@ -504,26 +612,7 @@ export function buildArmReport(loaded: LoadedAttempt): ArmReport {
     notesDigest: metrics.notes.sha256,
     entities: metrics.entityTotal,
     share: metrics.share,
-    recordRetries: loaded.attempt.validity.recordRetries,
-    liveOtherEmbeddings: loaded.attempt.validity.liveOtherEmbeddings,
-    remoteRoutes: loaded.attempt.validity.remoteRoutes,
-    window: {
-      receipts: loaded.attempt.facts.export.windowReceipts.length,
-      sizes: [
-        ...new Set(
-          loaded.attempt.facts.export.windowReceipts.map((receipt) => receipt.maxInputCharacters)
-        )
-      ],
-      answers: loaded.attempt.share.windowAnswers,
-      coverageOperations: loaded.attempt.facts.export.windowCoverage.operations,
-      coverageRepairs: loaded.attempt.facts.export.windowCoverage.coverageRepairs,
-      failedCoverageRepairs: loaded.attempt.facts.export.windowCoverage.failedCoverageRepairs,
-      unaccountedPassages: loaded.attempt.facts.export.windowCoverage.unaccountedPassages,
-      droppedAtBounds: {
-        entities: loaded.attempt.facts.export.windowCoverage.droppedEntitiesAtBounds,
-        relations: loaded.attempt.facts.export.windowCoverage.droppedRelationsAtBounds
-      }
-    }
+    window
   };
 }
 
@@ -568,8 +657,14 @@ export function renderArmMarkdown(report: ArmReport): string {
       ? []
       : ["", "Void because:", ...v.reasons.map((reason) => `- ${describeVoid(reason)}`)]),
     "",
-    `R30 ${fixed(report.r30.fit, 2)} (E2 reads ${fixed(report.r30.e2Reading, 2)}); direct check ${fixed(report.r30.direct, 2)} calls, ${fixed(report.r30.scaled, 2)} scaled, ${report.r30.within ? "within" : "OUTSIDE"}; X7N ${fixed(report.r30.x7n, 1)}; unresolved rows ${report.r30.unresolved}`,
-    `Notes digest ${report.notesDigest}; entities ${report.entities}; repair and salvage share ${fixed(report.share.value)} (${report.share.repairCalls} repairs + ${report.share.salvageKept} salvaged over ${report.share.firstCalls} first calls)`,
+    ...(report.r30 && report.share
+      ? [
+          `R30 ${fixed(report.r30.fit, 2)} (E2 reads ${fixed(report.r30.e2Reading, 2)}); direct check ${fixed(report.r30.direct, 2)} calls, ${fixed(report.r30.scaled, 2)} scaled, ${report.r30.within ? "within" : "OUTSIDE"}; X7N ${fixed(report.r30.x7n, 1)}; unresolved rows ${report.r30.unresolved}`,
+          `Notes digest ${report.notesDigest}; entities ${report.entities}; repair and salvage share ${fixed(report.share.value)} (${report.share.repairCalls} repairs + ${report.share.salvageKept} salvaged over ${report.share.firstCalls} first calls)`
+        ]
+      : [
+          "No measures: a void attempt's R30, digest, entities and share are neither computed nor read."
+        ]),
     `Record retries: ${retriesText(report.recordRetries)}`,
     `Writer route: ${report.remoteRoutes.join(", ") || "no remote call"}; window proof: ${report.window.receipts} receipts of ${report.window.sizes.join("/") || "none"} characters, ${report.window.answers} window answers, ${report.window.coverageOperations} coverage operations; coverage repairs ${report.window.coverageRepairs} (${report.window.failedCoverageRepairs} failed), ${report.window.unaccountedPassages} unaccounted passages, dropped at the merge bounds ${report.window.droppedAtBounds.entities} entities and ${report.window.droppedAtBounds.relations} relations (batch arms cannot drop at bounds: subtract before comparing any salvage figure, never add the two records)`,
     `Live embeddings that are not the note layer's (expected, D53 R1): ${
@@ -610,15 +705,11 @@ export async function writeArmReport(
       throw new ArmInputError(
         `${arm} attempt ${attempt} never finished: file it with --arm-finish ${arm} --run ${run} first`
       );
-    if (filed.summary === null)
-      throw new ArmInputError(
-        `${arm} attempt ${attempt} left no golden summary (${filed.stoppedBy ?? "the app failed"}): it is void and runs again with --arm`
-      );
   }
   const loaded = await loadSingleAttempt(root, run, arm, attempt);
   if (!loaded) throw new ArmInputError(`${arm} attempt ${attempt} is not filed under ${run}`);
-  // The classification is filed first: a guard input that cannot be computed (an unresolved row, a window that did
-  // not run) refuses the report below but never leaves the arm unclassified, which would block every later arm.
+  // The classification already holds the input guards (loadAttempt runs them): an arm they refuse is filed void with a
+  // refused_input reason, so it runs again once, as any void, and no later arm is planned on it.
   await writeFile(
     join(loaded.dir, "validity.json"),
     `${JSON.stringify(loaded.attempt.validity, null, 2)}\n`
@@ -685,7 +776,7 @@ export function renderFinalMarkdown(report: FinalReport): string {
     "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ...report.arms.map(
       (arm) =>
-        `| ${arm.arm} | ${arm.attempt} | ${arm.validity.valid ? "yes" : `VOID: ${arm.validity.reasons.map(describeVoid).join("; ")}`} | ${fixed(arm.r30.fit, 2)} (${fixed(arm.r30.e2Reading, 2)}) | ${fixed(arm.r30.scaled, 2)} | ${fixed(arm.r30.x7n, 1)} | ${arm.liveTokens} | ${fixed(arm.share.value)} | ${arm.entities} | ${arm.recordRetries ? `${arm.recordRetries.calls}/${arm.recordRetries.recovered}/${arm.recordRetries.exhausted}` : "none"} |`
+        `| ${arm.arm} | ${arm.attempt} | ${arm.validity.valid ? "yes" : `VOID: ${arm.validity.reasons.map(describeVoid).join("; ")}`} | ${fixed(arm.r30?.fit, 2)} (${fixed(arm.r30?.e2Reading, 2)}) | ${fixed(arm.r30?.scaled, 2)} | ${fixed(arm.r30?.x7n, 1)} | ${arm.liveTokens} | ${fixed(arm.share?.value)} | ${arm.entities ?? "n/a"} | ${arm.recordRetries ? `${arm.recordRetries.calls}/${arm.recordRetries.recovered}/${arm.recordRetries.exhausted}` : "none"} |`
     ),
     "",
     ...(retryFlags(report.arms).length > 0

@@ -163,6 +163,7 @@ async function fileA1(valid: boolean, reasons: Array<{ kind: string }> = []) {
   await writeA1Export(folder);
   await writeFile(join(folder, "arm.json"), JSON.stringify(await fakeRecord("A1", 1, folder)));
   await writeFile(join(folder, "validity.json"), JSON.stringify({ valid, reasons }));
+  if (valid) await writeFile(join(folder, "report.json"), "{}");
   await writeFile(
     join(folder, "golden-summary.json"),
     JSON.stringify({
@@ -340,6 +341,27 @@ describe("what the runner refuses before an arm spends a token", () => {
     await refuses(requestFor("A2"), /A1 is not valid/);
   });
 
+  it("a stripped arm needs A1's report, and names why an A1 an input guard refused is void (round 2, item 2)", async () => {
+    await writeRun();
+    await fileA1(true);
+    await makeScratch("A2");
+    await rm(join(abFolder(root, run), "A1", "report.json"));
+    await refuses(requestFor("A2"), /A1 has no report\.json: run --arm-report A1 first/);
+    await writeFile(
+      join(abFolder(root, run), "A1", "validity.json"),
+      JSON.stringify({
+        valid: false,
+        reasons: [
+          { kind: "refused_input", detail: "A1 has 3 unresolved generative rows (limit 0)" }
+        ]
+      })
+    );
+    await refuses(
+      requestFor("A2"),
+      /A1 is not valid.*A1 has 3 unresolved generative rows \(limit 0\)/
+    );
+  });
+
   it("A1 again after a valid A1 does not run: the first attempt stands", async () => {
     await writeRun();
     await fileA1(true);
@@ -366,6 +388,7 @@ describe("what the runner refuses before an arm spends a token", () => {
     await writeA1Export(second);
     await writeFile(join(second, "arm.json"), JSON.stringify(await fakeRecord("A1", 2, second)));
     await writeFile(join(second, "validity.json"), JSON.stringify({ valid: true, reasons: [] }));
+    await writeFile(join(second, "report.json"), "{}");
     await writeFile(
       join(second, "golden-summary.json"),
       JSON.stringify({ status: "completed", cassette: { liveTokens: 700_000 } })
@@ -383,6 +406,7 @@ describe("what the runner refuses before an arm spends a token", () => {
     await recordCa1(join(folder, "cassette"), 0);
     await writeFile(join(folder, "arm.json"), JSON.stringify(await fakeRecord("A1", 1, folder)));
     await writeFile(join(folder, "validity.json"), JSON.stringify({ valid: true, reasons: [] }));
+    await writeFile(join(folder, "report.json"), "{}");
     await makeScratch("A2");
     await refuses(requestFor("A2"), /none of the six extraction operations/);
   });

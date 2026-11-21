@@ -73,6 +73,22 @@ export interface ArmAttempt {
   share: ShareInputs;
 }
 
+/**
+ * An attempt that has no calls to read: the app left no golden summary, or an input guard refused it before it was
+ * classified. It holds its place in the arm's slot as a void (review round 2, item 1), never as a gap.
+ */
+export interface VoidPlaceholder {
+  placeholder: true;
+  facts: { arm: ArmName; attempt: 1 | 2 };
+  validity: ArmValidity;
+}
+
+/** What a slot holds: a read attempt (valid or void) or a placeholder void. */
+export type SlotAttempt = ArmAttempt | VoidPlaceholder;
+
+export const isPlaceholder = (attempt: SlotAttempt): attempt is VoidPlaceholder =>
+  "placeholder" in attempt;
+
 export type SlotState =
   | { state: "absent" }
   | { state: "valid"; attempt: ArmAttempt }
@@ -80,7 +96,10 @@ export type SlotState =
   | { state: "void_twice" };
 
 /** An arm's attempts (one, or two after a void) as a state; refuses an arm record that contradicts itself. */
-export function resolveSlot(name: ArmName, attempts: readonly ArmAttempt[] | undefined): SlotState {
+export function resolveSlot(
+  name: ArmName,
+  attempts: readonly SlotAttempt[] | undefined
+): SlotState {
   if (!attempts || attempts.length === 0) return { state: "absent" };
   if (attempts.length > 2)
     throw new ArmInputError(
@@ -93,12 +112,15 @@ export function resolveSlot(name: ArmName, attempts: readonly ArmAttempt[] | und
       throw new ArmInputError(`${name}'s attempts are not numbered 1, 2 in order`);
   });
   const [first, second] = attempts;
+  // A placeholder is always void, so a valid attempt is always a read one.
   if (first!.validity.valid) {
     if (second) throw new ArmInputError(`${name} has a rerun although its first attempt was valid`);
-    return { state: "valid", attempt: first! };
+    return { state: "valid", attempt: first as ArmAttempt };
   }
   if (!second) return { state: "void_once" };
-  return second.validity.valid ? { state: "valid", attempt: second } : { state: "void_twice" };
+  return second.validity.valid
+    ? { state: "valid", attempt: second as ArmAttempt }
+    : { state: "void_twice" };
 }
 
 // --- Per-arm measures -----------------------------------------------------------------------------------------------
@@ -219,11 +241,17 @@ export function succeededR30(attempt: ArmAttempt): R30Result {
  * S6): a stale credential that falls back to another route or model would otherwise mix models silently.
  */
 export function requireSameWriterRoute(
-  slots: Partial<Record<ArmName, readonly ArmAttempt[]>>
+  slots: Partial<Record<ArmName, readonly SlotAttempt[]>>
 ): void {
-  const reference = slots.A1?.[0]?.validity.remoteRoutes ?? null;
+  // Valid attempts only: a void attempt is not compared (it may be the very attempt that fell back to another route),
+  // and the reference is the route of A1's valid attempt, first or rerun.
+  const validOnly = (attempts: readonly SlotAttempt[] | undefined) =>
+    (attempts ?? []).filter(
+      (attempt): attempt is ArmAttempt => !isPlaceholder(attempt) && attempt.validity.valid
+    );
+  const reference = validOnly(slots.A1)[0]?.validity.remoteRoutes ?? null;
   for (const [name, attempts] of Object.entries(slots)) {
-    for (const attempt of attempts ?? []) {
+    for (const attempt of validOnly(attempts)) {
       const routes = attempt.validity.remoteRoutes;
       const wrong = routes.filter((route) => !route.startsWith(`${registeredWriterProvider}/`));
       if (wrong.length > 0)
@@ -457,48 +485,62 @@ export function compare(input: ComparisonInput): Comparison {
     holds: r30Value <= r30Registration.bar + epsilon
   };
 
-  // The precedence (see the header): guards, panel fail, floor, recall, panel inconclusive.
+  // The precedence (see the header): the lever's own two counts, then guards, panel fail, floor, recall, panel
+  // inconclusive. D53 R2, round 2: when A1 or a control carries a fault and the lever's own two counts hold, nothing
+  // else decides: the comparison is inconclusive, naming the arm, and the other guards are listed as information. A
+  // broken control moves the entity total, the precision and the salvage share the lever is judged by.
   const reasons: string[] = [];
   const e3 = { state: "holds" as E3State };
   const failBecause = (reason: string) => {
     reasons.push(reason);
     e3.state = "fails";
   };
-  if (!guards.notesDigest.equal) failBecause("the notes digests differ across the arms");
+  const referenceFaults = [
+    ...guards.failedGraphStages.referenceFaults.map((item) => `failed graph stages in ${item}`),
+    ...guards.deadlineFailures.referenceFaults.map(
+      (item) => `remote deadline failures without a provider incident in ${item}`
+    )
+  ];
+  const leverOwnFault = !guards.failedGraphStages.holds || !guards.deadlineFailures.holds;
+  const otherGuardFailures: string[] = [];
+  const noteOther = (reason: string, failed: boolean) => {
+    if (!failed) return;
+    if (referenceFaults.length > 0 && !leverOwnFault) otherGuardFailures.push(reason);
+    else failBecause(reason);
+  };
   if (!guards.failedGraphStages.holds)
     failBecause(`${failedSplit.lever} failed graph stages in ${[...leverNames].join(" and ")}`);
   if (!guards.deadlineFailures.holds)
     failBecause(
       `${deadlineSplit.lever} remote deadline failures without a provider incident in ${[...leverNames].join(" and ")}`
     );
-  if (!salvageHolds)
-    failBecause(
-      leverShare === null || salvageLimit === null
-        ? "the repair and salvage share is undefined (no first extraction call)"
-        : `repair and salvage share ${leverShare.toFixed(4)} above A1's + 2 points (${salvageLimit.toFixed(4)})`
+  noteOther("the notes digests differ across the arms", !guards.notesDigest.equal);
+  noteOther(
+    leverShare === null || salvageLimit === null
+      ? "the repair and salvage share is undefined (no first extraction call)"
+      : `repair and salvage share ${leverShare.toFixed(4)} above A1's + 2 points (${salvageLimit.toFixed(4)})`,
+    !salvageHolds
+  );
+  noteOther(
+    `entities per source ${ratio === null ? "undefined" : ratio.toFixed(3)} x the control's, outside [${recallRegistration.entityCountBand.low}, ${recallRegistration.entityCountBand.high}]`,
+    !entitiesHold
+  );
+  noteOther(
+    `precision ${precLever?.toFixed(4)} below the control's ${precControl?.toFixed(4)} - 0.05`,
+    !precisionHolds
+  );
+  noteOther("the summary panel failed (m - hw above 0.05)", panel?.state === "fail");
+  if (referenceFaults.length > 0 && !leverOwnFault) {
+    e3.state = "inconclusive";
+    reasons.push(
+      `the reference or control arm is faulty, not the lever (${referenceFaults.join("; ")}): the comparison cannot be trusted`
     );
-  if (!entitiesHold)
-    failBecause(
-      `entities per source ${ratio === null ? "undefined" : ratio.toFixed(3)} x the control's, outside [${recallRegistration.entityCountBand.low}, ${recallRegistration.entityCountBand.high}]`
-    );
-  if (!precisionHolds)
-    failBecause(
-      `precision ${precLever?.toFixed(4)} below the control's ${precControl?.toFixed(4)} - 0.05`
-    );
-  if (panel?.state === "fail") failBecause("the summary panel failed (m - hw above 0.05)");
-  if (e3.state !== "fails") {
-    const referenceFaults = [
-      ...guards.failedGraphStages.referenceFaults.map((item) => `failed graph stages in ${item}`),
-      ...guards.deadlineFailures.referenceFaults.map(
-        (item) => `remote deadline failures without a provider incident in ${item}`
-      )
-    ];
-    if (referenceFaults.length > 0) {
-      e3.state = "inconclusive";
+    if (otherGuardFailures.length > 0)
       reasons.push(
-        `the reference or control arm is faulty, not the lever (${referenceFaults.join("; ")}): the comparison cannot be trusted`
+        `listed as information, not decisive because of that fault: ${otherGuardFailures.join("; ")}`
       );
-    } else if (floorLow) {
+  } else if (e3.state !== "fails") {
+    if (floorLow) {
       e3.state = "inconclusive";
       reasons.push(
         `rec(A2|A1) ${recControl!.toFixed(4)} is under the floor threshold ${input.floorThreshold}`
@@ -563,8 +605,8 @@ export function verdictOf(
 // --- The decision ----------------------------------------------------------------------------------------------------
 
 export interface AbEvidence {
-  /** Each arm's attempts, in order. */
-  slots: Partial<Record<ArmName, readonly ArmAttempt[]>>;
+  /** Each arm's attempts, in order (a no-summary attempt is a void placeholder). */
+  slots: Partial<Record<ArmName, readonly SlotAttempt[]>>;
   /** The floor threshold in force: 0.85, or O1's pre-estimate - 0.05 when the pre-estimate is below 0.85. */
   floorThreshold: number;
   /** The panel's judged rounds so far. */

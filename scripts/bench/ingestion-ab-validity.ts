@@ -178,6 +178,7 @@ export function cleanDeadlineFailures(calls: readonly ExportCall[]): ExportCall[
 }
 
 export type VoidReason =
+  | InputVoidReason
   | { kind: "provider_incident"; incident: IncidentKind; count: number; source: string }
   | { kind: "token_limit" }
   | { kind: "live_note_layer_call"; operation: string; calls: number }
@@ -192,12 +193,20 @@ export type VoidReason =
       failedCoverageRepairs?: number;
     };
 
+/** Reasons that are not about the arm's calls: it left no summary, or an input guard refused to read it. */
+export type InputVoidReason =
+  { kind: "no_golden_summary"; detail: string } | { kind: "refused_input"; detail: string };
+
 export type FailedRows = Array<{ task: string; lane: string; calls: number }>;
 
 export function describeVoid(reason: VoidReason): string {
   switch (reason.kind) {
     case "provider_incident":
       return `provider incident: ${reason.incident} x${reason.count} (${reason.source})`;
+    case "no_golden_summary":
+      return `no golden summary: ${reason.detail}`;
+    case "refused_input":
+      return `an input guard refused the arm (it runs again once, as any void): ${reason.detail}`;
     case "token_limit":
       return "stopped on its per-arm token cap (token_limit)";
     case "live_note_layer_call":
@@ -314,6 +323,40 @@ export interface ArmValidity {
   deadlineFailuresWithoutIncident: number;
   /** Stages that were skipped, with their reasons (the summary's own list when it has one). */
   skippedStages: Array<{ path: string; stage: string; skipReason: string | null }>;
+}
+
+/** A void classification that holds no call data: an attempt with no golden summary, or one refused before it was read. */
+export function voidValidity(
+  arm: ArmName,
+  attempt: 1 | 2,
+  reasons: readonly InputVoidReason[]
+): ArmValidity {
+  return {
+    arm,
+    attempt,
+    valid: false,
+    reasons: [...reasons],
+    incidents: [],
+    recordRetries: null,
+    failedCalls: {},
+    failedRows: [],
+    liveOtherEmbeddings: {},
+    unrecordedCalls: 0,
+    remoteRoutes: [],
+    replayable: true,
+    live: liveCallsByOperation([]),
+    deadlineFailuresWithoutIncident: 0,
+    skippedStages: []
+  };
+}
+
+/** The same classification, void because an input guard refused to read the arm (D53-era round 2: a refusal is a void). */
+export function withRefusal(validity: ArmValidity, detail: string): ArmValidity {
+  return {
+    ...validity,
+    valid: false,
+    reasons: [...validity.reasons, { kind: "refused_input", detail }]
+  };
 }
 
 const isMatchingStage = (stage: string) => ["atomicNoteMatching", "sourceMatching"].includes(stage);

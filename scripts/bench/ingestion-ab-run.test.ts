@@ -508,7 +508,87 @@ describe("evidence the tools cannot trust is refused", () => {
     const folder = await fileArm("A2");
     await rm(join(folder, "cassette"), { recursive: true });
     await writeCassette(join(folder, "cassette"), 3, 0);
-    await expect(writeArmReport(root, run, "A2", 1)).rejects.toThrow(/not of the same run/);
+    // An input guard that refuses the arm files it void (it runs again once), never valid and never a crash.
+    const { report } = await writeArmReport(root, run, "A2", 1);
+    expect(report.validity.valid).toBe(false);
+    expect(report.validity.reasons).toEqual([
+      expect.objectContaining({
+        kind: "refused_input",
+        detail: expect.stringMatching(/not of the same run/)
+      })
+    ]);
+    expect(report.r30).toBeNull();
+  });
+});
+
+/** An attempt whose app left no golden summary, as the runner or --arm-finish files it. */
+async function fileNoSummary(arm: ArmName, attempt: 1 | 2 = 1) {
+  const folder = await fileArm(arm, { attempt });
+  const armPath = join(folder, "arm.json");
+  const record = JSON.parse(await readFile(armPath, "utf8"));
+  await writeFile(
+    armPath,
+    JSON.stringify({ ...record, summary: null, exitCode: null, stoppedBy: "wall-clock" })
+  );
+  await rm(join(folder, "golden-summary.json"));
+  await rm(join(folder, "export.json"));
+  return folder;
+}
+
+describe("a void attempt keeps its place in the slot (review round 2, items 1, 2 and 6)", () => {
+  it("an attempt with no summary and a valid rerun decide normally: the slot reads attempts 1 and 2", async () => {
+    await init();
+    await fileArm("A1");
+    await fileNoSummary("A2", 1);
+    await fileArm("A2", { attempt: 2 });
+    await fileArm("B1", lever());
+    const evidence = await loadEvidence(root, run);
+    expect(evidence.slots.A2!.map((item) => item.attempt.facts.attempt)).toEqual([1, 2]);
+    const pending = await writeFinalReport(root, run);
+    expect(pending.markdown.split("\n")[0]).toBe("PENDING: judge B1:A2");
+    expect(pending.markdown).toContain("no golden summary: the app ended by wall-clock");
+    await writePanelRound(root, run, parseRound("B1:A2"));
+    const files = await answerFiles("B1-A2", () => "same");
+    await writePanelVerdict(root, run, parseRound("B1:A2"), files);
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n")[0]).toBe("VERDICT: green");
+    // The void attempt has a row and no measures in the table.
+    expect(final.markdown).toMatch(/\| A2 \| 1 \| VOID: no golden summary[^|]*\| n\/a \(n\/a\)/);
+  });
+
+  it("two attempts with no summary read as a doubly void arm, never as an absent or pending one", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2");
+    await fileNoSummary("B1", 1);
+    await fileNoSummary("B1", 2);
+    const evidence = await loadEvidence(root, run);
+    expect(evidence.slots.B1).toHaveLength(2);
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n")[0]).not.toMatch(/(rerun|run) B1/);
+    expect(final.report.arms.filter((arm) => arm.arm === "B1")).toHaveLength(2);
+    expect(final.report.decision.log.join("\n")).toMatch(/B1.*void twice|void twice.*B1/i);
+  });
+
+  it("a lever arm whose knob was silently off is filed void and runs again, with no measures", async () => {
+    await init();
+    await fileArm("A1");
+    await fileArm("A2");
+    await fileArm("B1", lever({ noWindowReceipts: true }));
+    const { report, folder } = await writeArmReport(root, run, "B1", 1);
+    expect(report.validity.valid).toBe(false);
+    expect(report.validity.reasons).toEqual([
+      expect.objectContaining({
+        kind: "refused_input",
+        detail: expect.stringMatching(/should have run windowed.*the build may not know the knob/)
+      })
+    ]);
+    expect(report.r30).toBeNull();
+    expect(JSON.parse(await readFile(join(folder, "validity.json"), "utf8")).valid).toBe(false);
+    expect(await readFile(join(folder, "report.md"), "utf8")).toContain("No measures");
+    // The verdict reads the same void instead of throwing: B1 is asked to run again.
+    const final = await writeFinalReport(root, run);
+    expect(final.markdown.split("\n")[0]).toBe("PENDING: rerun B1");
   });
 });
 
