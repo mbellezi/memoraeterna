@@ -49,7 +49,17 @@ import {
   SwatchSpoke,
   otherBranchPath
 } from "./how-to-read";
-import { round1, sweepDialLabels, sweepStyles, type Box, type SweepLayout } from "./label-board";
+import {
+  bindFunctionWords,
+  boxesOverlap,
+  distanceToBox,
+  round1,
+  segmentLengthInBox,
+  sweepDialLabels,
+  sweepStyles,
+  type Box,
+  type SweepLayout
+} from "./label-board";
 import { Readout, ReadoutList, ReadoutSection, type ReadoutRow } from "./readout";
 import {
   band,
@@ -198,12 +208,102 @@ export function labelDrift(
   );
 }
 
+/** A confidence word on the dial: centred at `x`, on its knock-out (`box`, filled `fill`). */
+export interface RingWord {
+  text: string;
+  x: number;
+  baseline: number;
+  box: Box;
+  /** The fill under the word: the band its ring sits in, so the ring line stops at the word. */
+  fill: string;
+}
+
+/** The ring words' font: Inter 11, regular, in `--text-tertiary` (≥4.78:1 on every band). */
+export const ringWordFont: VizFont = { family: "ui", size: 11, weight: 400 };
+
+/** How far a ring word keeps from a mark's edge, a leader and a label box (px). */
+const ringWordClearance = 3;
+
+/**
+ * The confidence words where the mock names the bands (design §5.1 round 3): at 12 o'clock, each on
+ * a knock-out of its band over its ring, "confiança baixa" on the outer ring at ≤12; at 13-40
+ * "confiança" stands above the disc and the rings read "baixa", "média", "alta" (T200 review round
+ * 4, item 2b). The knock-out is the word plus 4 px a side (3, 2, then 1 when the spot is tight).
+ * The marks own their positions (they never move for a word): when a mark, a leader or a label sits
+ * on the 12 o'clock spot, the word slides along its ring, half a pixel at a time to either side, up
+ * to 48 px, to the first spot clear of all of them by `ringWordClearance` (at 13-40 the free arc at
+ * 12 o'clock on the média ring is about 52 px, between a contradicting mark and a supporting
+ * leader, which "moyenne" fills). A pure function of the
+ * layout; the test keeps every word clear in every locale.
+ */
+export function ringWordsOf(
+  translator: Translator,
+  dense: boolean,
+  measure: MeasureText,
+  layout: SweepLayout
+): RingWord[] {
+  const { cx, cy } = round3Geometry(dense);
+  const rings = dense ? round3Rings.dense : round3Rings.full;
+  const high = translator("viz.sample.bandHigh");
+  const medium = translator("viz.sample.bandMedium");
+  const low = translator("viz.sample.bandLow");
+  const words: { text: string; r: number | null; y?: number; fill: string }[] = [
+    { text: high, r: rings.alta, fill: band(1) },
+    { text: medium, r: rings.média, fill: band(2) },
+    {
+      text: dense ? low : translator("viz.sample.confidence", { values: { band: low } }),
+      r: rings.baixa,
+      fill: "--surface-raised"
+    }
+  ];
+  if (dense)
+    words.push({
+      text: translator("viz.sample.confidenceWord"),
+      r: null,
+      y: cy - discOf(true) - 12,
+      fill: "--surface-raised"
+    });
+  const boxes = [...layout.labels, ...layout.headers].map((item) => item.box);
+  const clear = (box: Box) =>
+    layout.marks.every((mark) => distanceToBox(mark, box) > mark.outer + ringWordClearance) &&
+    layout.leaders.every((leader) => segmentLengthInBox(leader, box, ringWordClearance) === 0) &&
+    boxes.every((other) => !boxesOverlap(box, other, ringWordClearance));
+  const at = (text: string, x: number, y: number, pad: number, fill: string): RingWord => {
+    const width = measure(text, ringWordFont);
+    const box = {
+      x0: round1(x - width / 2 - pad),
+      y0: round1(y - 7),
+      x1: round1(x + width / 2 + pad),
+      y1: round1(y + 7)
+    };
+    return { text, x: round1(x), baseline: round1(y + 4), box, fill };
+  };
+  return words.map(({ text, r, y, fill }) => {
+    // On its ring the word's centre follows the circle; above the disc it keeps its row.
+    const yAt = (x: number) => (r === null ? y! : cy - Math.sqrt(r * r - (x - cx) ** 2));
+    for (const pad of [4, 3, 2, 1])
+      for (let shift = 0; shift <= 48; shift += 0.5)
+        for (const x of shift === 0 ? [cx] : [cx - shift, cx + shift]) {
+          const word = at(text, x, yAt(x), pad, fill);
+          if (clear(word.box)) return word;
+        }
+    return at(text, cx, yAt(cx), 4, fill);
+  });
+}
+
 /** What the dial draws, padded by 8 px: the viewBox (C1-4), a pure function of the layout. */
-function drawnBox(layout: SweepLayout, cx: number, cy: number, disc: number): Box {
+function drawnBox(
+  layout: SweepLayout,
+  cx: number,
+  cy: number,
+  disc: number,
+  extra: readonly Box[] = []
+): Box {
   const boxes = [
     ...layout.headers.map((header) => header.box),
     ...layout.labels.map((label) => label.box),
-    { x0: cx - disc, y0: cy - disc, x1: cx + disc, y1: cy + disc }
+    { x0: cx - disc, y0: cy - disc, x1: cx + disc, y1: cy + disc },
+    ...extra
   ];
   return {
     x0: Math.floor(Math.min(...boxes.map((box) => box.x0)) - 8),
@@ -226,12 +326,15 @@ export function DialSample({
   list,
   label,
   measure,
+  ringWords = [],
   debug = false
 }: {
   layout: SweepLayout;
   list: readonly FixtureNeighbour[];
   label: string;
   measure: MeasureText;
+  /** The confidence words on the rings (`ringWordsOf`); none by default. */
+  ringWords?: readonly RingWord[];
   debug?: boolean;
 }) {
   const dense = list.length > 12;
@@ -242,7 +345,13 @@ export function DialSample({
   const disc = discOf(dense);
   const kinds = new Map(list.map((item, index) => [fixtureId(item, index), item] as const));
   const { cx, cy } = geometry;
-  const view = drawnBox(layout, cx, cy, disc);
+  const view = drawnBox(
+    layout,
+    cx,
+    cy,
+    disc,
+    ringWords.map((word) => word.box)
+  );
   const width = view.x1 - view.x0;
   const height = view.y1 - view.y0;
   const ink = (token: string) => `var(${token})`;
@@ -272,6 +381,26 @@ export function DialSample({
           r={r}
           style={{ fill: "none", stroke: ink("--thread"), strokeWidth: 1 }}
         />
+      ))}
+      {ringWords.map((word) => (
+        <g key={word.text} data-viz-ring-word="">
+          <rect
+            x={word.box.x0}
+            y={word.box.y0}
+            width={round1(word.box.x1 - word.box.x0)}
+            height={round1(word.box.y1 - word.box.y0)}
+            rx={3}
+            style={{ fill: ink(word.fill) }}
+          />
+          <text
+            x={round1(word.x)}
+            y={word.baseline}
+            textAnchor="middle"
+            style={{ ...vizTextStyle(ringWordFont), fill: ink("--text-tertiary") }}
+          >
+            {word.text}
+          </text>
+        </g>
       ))}
       {layout.leaders.map((leader) => (
         <line
@@ -527,6 +656,15 @@ function Block({
 }
 
 /**
+ * The height the sheet reserves for the sample frame in every state (`ChartFrame.reservedHeight`),
+ * so empty, error and loading match the ready frame (round 4, item 3). Measured in the captures
+ * (pt-BR and en, 960 and 1440): the ready frame's own content is 704 px and the loading skeleton's
+ * 694; at 1440 the details card beside it is up to 814 px in success, so 750 keeps the frame card
+ * (750 + 65 of padding, title and border) the taller of the two and the row one height everywhere.
+ */
+export const sampleFrameHeight = 750;
+
+/**
  * Loading in the dial's own shape and size: the standfirst's line, two label columns around the
  * 424 px disc (C1-13), and the "Como ler" and footer lines, so the frame keeps the loaded height
  * (round 3, item 15: it was 35 px short) and nothing below it jumps.
@@ -559,6 +697,15 @@ const bandWordKey = {
   baixa: "viz.sample.bandLow"
 } as const satisfies Readonly<Record<Band, string>>;
 
+/** The three confidence words, centre outward ("alta", "média", "baixa"): the band key's words. */
+export function bandWordsOf(translator: Translator): readonly [string, string, string] {
+  return [
+    translator(bandWordKey.alta),
+    translator(bandWordKey.média),
+    translator(bandWordKey.baixa)
+  ];
+}
+
 /** The list twin's rows, in the dial's order (kind, then band, then title), each with its band. */
 function rowsOf(translator: Translator, list: readonly FixtureNeighbour[]): ReadoutRow[] {
   const order = round3Groups(list).flatMap((group) => group.items.map((item) => item.id));
@@ -570,10 +717,15 @@ function rowsOf(translator: Translator, list: readonly FixtureNeighbour[]): Read
     const bandWord = translator(bandWordKey[item.band]);
     return {
       id: fixtureId(item, index),
-      title: titleIn(translator.locale, item.title),
-      lead: <SwatchKindMark kind={stanceOf[item.kind]} hollow={item.suggested} />,
-      meta: kindWord(translator, stanceOf[item.kind], 1),
-      trailing: item.suggested ? `${translator("viz.sample.suggested")} · ${bandWord}` : bandWord
+      // The browser wraps a row's title: bound function words keep a line from ending on one.
+      title: bindFunctionWords(titleIn(translator.locale, item.title), translator.locale),
+      lead: <SwatchKindMark kind={stanceOf[item.kind]} hollow={item.suggested} size={18} />,
+      // "sugerida" joins the kind on the meta line, as on the dial, so the right column holds one
+      // short word and the title keeps its width (a 118 px column wrapped "even" alone in en).
+      meta: item.suggested
+        ? `${kindWord(translator, stanceOf[item.kind], 1)} · ${translator("viz.sample.suggested")}`
+        : kindWord(translator, stanceOf[item.kind], 1),
+      trailing: bandWord
     };
   });
 }
@@ -659,17 +811,26 @@ function ScalesBlock({ translator }: { translator: Translator }) {
               <figcaption>{translator("viz.sample.ramp")}</figcaption>
             </figure>
             <figure className="m-0 grid gap-1">
-              {/* Equal columns, so each word sits under its own cell; every key cell keeps the 1 px
-              `--thread` outline the record prescribes, "nenhuma" (1.10:1) included. */}
+              {/* Equal columns, so each word sits under its own cell, and the caption centred under
+              the three. The key cells keep the record's 1 px `--thread` outline; "nenhuma" (1.10:1)
+              takes `--border-strong`, so it does not vanish on the light card (round 4, item 7). */}
               <span className="grid grid-cols-[repeat(3,4rem)] items-start">
                 {cells.map(({ step, key }) => (
                   <span key={step} className="grid justify-items-center gap-1">
-                    <SwatchBox token={cell(step)} outlined width={22} height={14} />
+                    <SwatchBox
+                      token={cell(step)}
+                      outlined
+                      strong={step === 0}
+                      width={22}
+                      height={14}
+                    />
                     <span>{translator(key)}</span>
                   </span>
                 ))}
               </span>
-              <figcaption>{translator("viz.sample.cells")}</figcaption>
+              <figcaption className="text-center" data-viz-cells-caption="">
+                {translator("viz.sample.cells")}
+              </figcaption>
             </figure>
           </div>
           <figure className="m-0 grid gap-1 text-xs text-secondary-foreground">
@@ -724,9 +885,12 @@ function ScalesBlock({ translator }: { translator: Translator }) {
           </figure>
         </div>
         <div className="grid content-start gap-1 border-t border-border pt-3 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-6">
+          {/* The key of the full dial (T212): it draws spokes and arcs the sample above does not,
+              so its "decidida" is a disc and spoke, not the sample's disc (round 4, item 12). */}
           <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
             {translator("viz.sample.blocks.legend")}
           </h3>
+          <p className="m-0 text-xs text-muted-foreground">{translator("viz.sample.legendNote")}</p>
           <HowToRead
             label={translator("viz.howToRead.label")}
             items={[
@@ -745,7 +909,11 @@ function ScalesBlock({ translator }: { translator: Translator }) {
                 mark: <SwatchArc tokens={[kind("supports").token, kind("contradicts").token]} />,
                 text: translator("viz.sample.arc")
               },
-              { id: "band", mark: <BandStrip />, text: translator("viz.sample.ring") },
+              {
+                id: "band",
+                mark: <BandStrip words={bandWordsOf(translator)} />,
+                text: translator("viz.sample.ring")
+              },
               {
                 id: "branch",
                 mark: <SwatchOtherBranch />,
@@ -918,10 +1086,15 @@ export function VizPrimitivesSheet({
       layouts && measure && !canvasFailed
         ? labelDrift(measure, [
             ...drawnTexts(layouts.full, false),
-            ...drawnTexts(layouts.dense, true)
+            ...drawnTexts(layouts.dense, true),
+            ...[false, true].flatMap((dense) =>
+              ringWordsOf(translator, dense, measure, dense ? layouts.dense : layouts.full).map(
+                (word) => ({ text: word.text, font: ringWordFont })
+              )
+            )
           ])
         : null,
-    [layouts, measure, canvasFailed]
+    [layouts, measure, canvasFailed, translator]
   );
 
   const kickerPlain = translator("viz.sample.kickerPlain");
@@ -930,7 +1103,8 @@ export function VizPrimitivesSheet({
     state.status === "error"
       ? {
           status: "error",
-          message: translator("viz.states.error"),
+          // One cause on the whole sheet: the load failed (round 4, item 4).
+          message: translator("viz.sample.loadFailed"),
           kept: translator("viz.states.errorKept"),
           details: state.message,
           onRetry: retry
@@ -1002,7 +1176,9 @@ export function VizPrimitivesSheet({
       data-surface="viz-primitives"
       data-state={sheetState}
       {...(driftAttribute === null ? {} : { "data-label-drift-px": driftAttribute })}
-      className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
+      // The gallery is its own scroll container with a stable gutter, so a state with less to
+      // scroll (error) does not widen every card by the scrollbar's width (round 4, item 3).
+      className="grid h-full min-w-0 content-start gap-4 overflow-y-auto bg-background p-6 text-foreground [scrollbar-gutter:stable]"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{translator("viz.sample.title")}</h1>
       {canvasFailed ? (
@@ -1011,7 +1187,7 @@ export function VizPrimitivesSheet({
         </p>
       ) : null}
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <Block title={translator("viz.sample.blocks.chart")}>
+        <Block id="viz-frame" title={translator("viz.sample.blocks.chart")}>
           <ChartFrame
             t={translator}
             label={translator("viz.sample.blocks.chart")}
@@ -1019,16 +1195,17 @@ export function VizPrimitivesSheet({
             headline={headline}
             standfirst={layouts ? standfirstOf(translator, list) : ""}
             state={chartState}
+            reservedHeight={sampleFrameHeight}
             chart={
               layouts && measure ? (
-                // At least the skeleton's dial height, so a shorter layout (en) does not shrink
-                // the frame when it arrives (round 3, item 15).
-                <div className="flex min-h-[510px] items-center">
+                // Centred in what the reserved height leaves the body (round 4, item 3).
+                <div className="flex flex-1 items-center">
                   <DialSample
                     layout={layouts.full}
                     list={list}
                     label={headline}
                     measure={measure}
+                    ringWords={ringWordsOf(translator, false, measure, layouts.full)}
                   />
                 </div>
               ) : null
@@ -1047,11 +1224,17 @@ export function VizPrimitivesSheet({
                     text: translator("viz.sample.decided")
                   },
                   {
+                    // An open ring in the key, so it reads as hollow beside the solid disc at 1x;
+                    // on the dial the hollow disc keeps its glyph in the hue (round 4, item 1).
                     id: "suggested",
-                    mark: <SwatchKindMark kind="supports" hollow />,
+                    mark: <SwatchKindMark kind="supports" hollow glyph={false} />,
                     text: translator("viz.sample.suggested")
                   },
-                  { id: "ring", mark: <BandStrip />, text: translator("viz.sample.ring") },
+                  {
+                    id: "ring",
+                    mark: <BandStrip words={bandWordsOf(translator)} />,
+                    text: translator("viz.sample.ring")
+                  },
                   {
                     id: "branch",
                     mark: <SwatchOtherBranch />,
@@ -1065,14 +1248,9 @@ export function VizPrimitivesSheet({
           />
         </Block>
         <Block title={translator("viz.sample.blocks.details")}>
-          {/* As tall as its loading skeleton in every language, so nothing moves on arrival. */}
-          <div
-            className={
-              chartState.status === "ready" || chartState.status === "loading"
-                ? "grid min-h-[670px] content-start gap-3"
-                : "grid content-start gap-3"
-            }
-          >
+          {/* As tall in every state and language, so the row it shares with the frame never
+              moves (round 3, item 15; round 4, item 3). */}
+          <div className="grid min-h-[670px] content-start gap-3">
             {selected && layouts ? (
               <Readout
                 label={translator("viz.readout.label")}
@@ -1112,7 +1290,7 @@ export function VizPrimitivesSheet({
                     // The rest is one switch away: the same twin switch as the frame's footer, so
                     // the count in the section's title and what shows agree (round 3, item 3).
                     <p
-                      className="m-0 flex flex-wrap items-center gap-x-1 px-2 text-xs text-secondary-foreground"
+                      className="m-0 flex flex-wrap items-center gap-x-1 text-xs text-secondary-foreground"
                       data-viz-readout-more=""
                     >
                       <span>{countPhrase(translator, "andMore", rows.length - readoutRows)}</span>
@@ -1157,7 +1335,8 @@ export function VizPrimitivesSheet({
               </figure>
             ) : null}
           </div>
-          <figure className="m-0 flex items-center gap-3 text-xs text-secondary-foreground">
+          {/* A pinned 48 px swatch column: the caption starts at the same x in every language. */}
+          <figure className="m-0 grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3 text-xs text-secondary-foreground">
             <svg aria-hidden="true" width={48} height={48} viewBox="0 0 48 48" className="block">
               <circle cx={24} cy={24} r={8} style={{ fill: kind("extends").color }} />
               <SvgFocusRing shape={{ kind: "circle", cx: 24, cy: 24, r: 8 }} />
@@ -1186,6 +1365,7 @@ export function VizPrimitivesSheet({
               list={sample?.neighbours40 ?? []}
               label={translator("viz.sample.blocks.board")}
               measure={measure}
+              ringWords={ringWordsOf(translator, true, measure, layouts.dense)}
               debug
             />
             <HowToRead
@@ -1230,7 +1410,8 @@ export function VizPrimitivesSheet({
       <div
         id="viz-lower"
         tabIndex={-1}
-        className="grid min-w-0 items-start gap-4 focus:outline-none xl:grid-cols-2"
+        // One row, tops aligned, the shorter card stretched to the taller (round 4, item 10).
+        className="grid min-w-0 gap-4 focus:outline-none xl:grid-cols-2"
       >
         <ScalesBlock translator={translator} />
         <HeadlinesBlock translator={translator} />

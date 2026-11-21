@@ -9,13 +9,18 @@ import { tableMeasure } from "./font-metrics";
 import { growShape, SvgFocusRing } from "./focus-ring";
 import { countPhrase } from "./headline";
 import { HowToRead, SwatchDot, SwatchKindMark } from "./how-to-read";
+import { boxesOverlap, distanceToBox, segmentLengthInBox } from "./label-board";
 import { Readout, ReadoutBars, ReadoutList } from "./readout";
+import { delta, kind, kindOrder } from "./scales";
 import { Sparkline, sparklinePaths } from "./sparkline";
 import {
+  bandWordsOf,
   DialSample,
   emptySample,
   fullSample,
   labelDrift,
+  ringWordsOf,
+  sampleFrameHeight,
   sampleLayout,
   standfirstOf,
   VizPrimitivesSheet,
@@ -192,7 +197,7 @@ describe("the readout, the how-to-read line, the focus ring and the sparkline", 
     expect(html).toContain("var(--stance-supports)");
   });
 
-  it("a how-to-read item keeps its separator with it", () => {
+  it("a how-to-read separator starts its item and sits in the clipped gutter, never ending a line (round 4, item 9)", () => {
     const html = renderToStaticMarkup(
       <HowToRead
         label="Como ler"
@@ -202,8 +207,18 @@ describe("the readout, the how-to-read line, the focus ring and the sparkline", 
         ]}
       />
     );
-    expect(html).toContain("um ·");
-    expect(html).not.toContain("dois ·");
+    // No item's words end on a separator.
+    expect(html).not.toMatch(/(um|dois) ·/u);
+    // Each item draws its dot in its own left padding; the row is shifted into a clipping box by
+    // that padding, so the dot of an item that starts a line is cut off.
+    const items = html.match(
+      /data-viz-how-to-read-item=""><span aria-hidden="true" class="absolute left-1\.5" data-viz-separator="">·<\/span>/gu
+    );
+    expect(items).toHaveLength(2);
+    expect(html).toContain(
+      'class="min-w-0 flex-1 overflow-hidden"><span class="-ml-4 flex flex-wrap'
+    );
+    expect(html).toContain("pl-4");
   });
 
   it("the focus ring is the accent outside a gap, 2 px out from the shape", () => {
@@ -452,5 +467,144 @@ describe("the primitives sheet, round 3 of the review", () => {
       expect(ready).toContain(translator("viz.sample.boardNote"));
       expect(ready).not.toContain("data-viz-state-line");
     }
+  });
+});
+
+describe("the primitives sheet, round 4 of the review: a newcomer's key", () => {
+  const sheet = (translator = pt, preloaded?: VizSample | Error) =>
+    renderToStaticMarkup(
+      <VizPrimitivesSheet
+        translator={translator}
+        load={() => new Promise(() => undefined)}
+        {...(preloaded === undefined ? {} : { preloaded })}
+      />
+    );
+  /** The frame's own "Como ler" line (the first one on the sheet). */
+  const frameKey = (html: string) => {
+    const start = html.indexOf("data-viz-how-to-read");
+    return html.slice(start, html.indexOf("</p>", start));
+  };
+
+  it("keys decided as the solid disc with its glyph and suggested as an open ring (item 1)", () => {
+    for (const translator of [pt, en]) {
+      const key = frameKey(sheet(translator, fullSample));
+      const marks = key.match(/data-viz-mark="[a-z_]+"/gu) ?? [];
+      expect(marks).toHaveLength(2);
+      // One glyph only (the decided disc's), and one hollow mark (the suggestion) without one.
+      expect(key.match(/data-viz-mark-glyph=/gu) ?? []).toHaveLength(1);
+      expect(key.match(/data-viz-mark-hollow=""/gu) ?? []).toHaveLength(1);
+      expect(key).toContain(translator("viz.sample.decided"));
+      expect(key).toContain(translator("viz.sample.suggested"));
+    }
+    const ring = renderToStaticMarkup(<SwatchKindMark kind="supports" hollow glyph={false} />);
+    expect(ring).not.toContain("data-viz-mark-glyph");
+    expect(ring).toContain("fill:var(--surface-raised)");
+  });
+
+  it("names the confidence bands in the key and on the dial, clear of every mark and leader (item 2)", () => {
+    for (const translator of [pt, en]) {
+      const html = sheet(translator, fullSample);
+      const words = bandWordsOf(translator);
+      // ONE strip of three joined cells with its three words, in both keys of the sheet.
+      const strips = html.split('data-viz-band-strip=""').slice(1);
+      expect(strips).toHaveLength(2);
+      for (const strip of strips) {
+        const cut = strip.slice(0, strip.indexOf("</span></span>") + 14);
+        expect(
+          cut.match(/var\(--viz-band-1\)|var\(--viz-band-2\)|var\(--surface-raised\)/gu)
+        ).toEqual(["var(--viz-band-1)", "var(--viz-band-2)", "var(--surface-raised)"]);
+        let at = 0;
+        for (const word of words) {
+          const next = strip.indexOf(`>${word}<`, at);
+          expect(next, word).toBeGreaterThan(at);
+          at = next;
+        }
+      }
+    }
+    // On the dial, in every interface language: near 12 o'clock and clear of everything drawn.
+    for (const code of supportedLanguageCodes) {
+      const translator = createTranslator(code, { missingKeyBehavior: "throw" });
+      const words = bandWordsOf(translator);
+      for (const list of [fullSample.neighbours11, fullSample.neighbours40]) {
+        const dense = list.length > 12;
+        const layout = sampleLayout(translator, list, tableMeasure);
+        const ringWords = ringWordsOf(translator, dense, tableMeasure, layout);
+        expect(ringWords).toHaveLength(dense ? 4 : 3);
+        expect(ringWords.map((word) => word.text).join(" ")).toContain(words[1]);
+        expect(ringWords.map((word) => word.fill).slice(0, 3)).toEqual([
+          "--viz-band-1",
+          "--viz-band-2",
+          "--surface-raised"
+        ]);
+        for (const word of ringWords) {
+          expect(Math.abs(word.x - 544), `${code} ${word.text}`).toBeLessThanOrEqual(48);
+          for (const mark of layout.marks)
+            expect(distanceToBox(mark, word.box), `${word.text} / ${mark.id}`).toBeGreaterThan(
+              mark.outer + 2
+            );
+          for (const leader of layout.leaders)
+            expect(segmentLengthInBox(leader, word.box, 2), `${word.text} / ${leader.id}`).toBe(0);
+          for (const other of [...layout.labels, ...layout.headers])
+            expect(boxesOverlap(word.box, other.box, 2)).toBe(false);
+        }
+        const drawn = renderToStaticMarkup(
+          <DialSample
+            layout={layout}
+            list={list}
+            label="dial"
+            measure={tableMeasure}
+            ringWords={ringWords}
+          />
+        );
+        expect(drawn.match(/data-viz-ring-word=""/gu)).toHaveLength(ringWords.length);
+        expect(drawn).toContain("fill:var(--text-tertiary)");
+      }
+    }
+  });
+
+  it("reserves the frame's height in all four states, the same number (item 3)", () => {
+    const states: ChartState[] = [
+      { status: "loading" },
+      { status: "empty", headline: "Nada", body: "Ainda nada." },
+      { status: "error", message: "Falhou.", kept: "Seus dados ficam.", onRetry: () => undefined },
+      { status: "ready" }
+    ];
+    for (const state of states) {
+      const html = renderToStaticMarkup(
+        <ChartFrame
+          t={pt}
+          label="Conexões"
+          kicker="k"
+          headline="h"
+          state={state}
+          chart={<svg data-chart="" />}
+          table={<ul data-twin="" />}
+          twin="list"
+          view="chart"
+          onViewChange={() => undefined}
+          reservedHeight={700}
+        />
+      );
+      expect(/<figure[^>]*style="min-height:700px"/u.test(html), state.status).toBe(true);
+    }
+    // Without the prop nothing is reserved (other callers unchanged).
+    expect(frame({ status: "ready" })).not.toContain("min-height");
+    // The sheet reserves the same height in its four states.
+    for (const preloaded of [undefined, emptySample, new Error("offline"), fullSample]) {
+      const html = sheet(pt, preloaded);
+      expect(html).toContain(`style="min-height:${sampleFrameHeight}px"`);
+    }
+  });
+
+  it("draws a change in the record's delta tokens, never a relation kind's hue (item 6)", () => {
+    const kindTokens = new Set(kindOrder.map((k) => kind(k).token));
+    for (const value of [5, -5]) {
+      const token = delta(value, { locale: "pt-BR" }).token!;
+      expect(kindTokens.has(token)).toBe(false);
+      expect(token).toMatch(/^--viz-(seq|loss)-\d$/u);
+    }
+    // Design §5.5 table (f6-visualizations.md:713): "seq-4 gain / loss-2 loss".
+    expect(delta(1, { locale: "en" }).token).toBe("--viz-seq-4");
+    expect(delta(-1, { locale: "en" }).token).toBe("--viz-loss-2");
   });
 });
