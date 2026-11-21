@@ -64,10 +64,15 @@ export const NetworkConfigSchema = z
         sessionSweepIntervalMs: ms,
         /** The live sessions one paired client keeps; a new handshake drops its oldest beyond. */
         sessionsPerClientMax: positive(1_000),
-        /** Failed authentications within the window after which the gateway refuses for a pause. */
+        /**
+         * Failed handshakes of one presented client id within the window after which that id's
+         * failing handshakes are refused for a pause (a valid pairing token is never refused).
+         */
         authFailureLimit: positive(10_000),
         authFailureWindowMs: ms,
         authLockoutMs: ms,
+        /** The client ids whose failed handshakes are remembered at most (a bound on memory). */
+        authFailureKeysMax: positive(100_000),
         /** How often the jobs a client started are read while it listens for their progress. */
         jobPollIntervalMs: ms,
         /** The jobs one session follows; the oldest are dropped beyond. */
@@ -124,6 +129,7 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       authFailureLimit: 10,
       authFailureWindowMs: 60_000,
       authLockoutMs: 30_000,
+      authFailureKeysMax: 1_000,
       jobPollIntervalMs: 500,
       followedJobsPerSessionMax: 200
     },

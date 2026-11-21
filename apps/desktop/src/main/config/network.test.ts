@@ -34,6 +34,7 @@ describe("the network caps (F6 D34, T190)", () => {
         authFailureLimit: 10,
         authFailureWindowMs: 60_000,
         authLockoutMs: 30_000,
+        authFailureKeysMax: 1_000,
         jobPollIntervalMs: 500,
         followedJobsPerSessionMax: 200
       },

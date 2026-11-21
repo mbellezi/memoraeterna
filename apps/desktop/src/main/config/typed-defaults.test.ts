@@ -421,6 +421,13 @@ const constants: Constant[] = [
     reads: ["this.config.authLockoutMs"]
   },
   {
+    name: "gateway remembered failing client ids",
+    file: gateway,
+    key: "network.gateway.authFailureKeysMax",
+    value: 1_000,
+    reads: ["this.config.authFailureKeysMax"]
+  },
+  {
     name: "gateway job poll",
     file: gateway,
     key: "network.gateway.jobPollIntervalMs",

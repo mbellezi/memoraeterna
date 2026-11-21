@@ -347,32 +347,69 @@ describe("the gateway against a hostile web page (CHX-1)", () => {
     }
   });
 
-  it("pauses authentication after repeated failures, then accepts again", async () => {
-    const { status, gateway } = await startGateway(
-      {},
-      { authFailureLimit: 3, authFailureWindowMs: 60_000, authLockoutMs: 200 }
-    );
+  it("keeps the real client working while another caller fails a hundred times", async () => {
+    const { status, gateway } = await startGateway({}, { authFailureLimit: 10 });
     const pairing = await gateway.createPairing({
       clientType: "chrome-extension",
       displayName: "Chrome"
     });
-    for (let attempt = 0; attempt < 3; attempt += 1)
-      expect(
-        (await post(status.baseUrl!, "wrong-session", "/v1/capture/web-page", {})).status
-      ).toBe(401);
-    const locked = await fetch(`${status.baseUrl}/v1/handshake`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${pairing.token}`, "content-type": "application/json" },
-      body: "{}"
+    const session = await createSession(status.baseUrl!, pairing);
+    const forged = (clientId: string) =>
+      fetch(`${status.baseUrl}/v1/handshake`, {
+        method: "POST",
+        headers: { authorization: "Bearer memora_guess", "content-type": "application/json" },
+        body: JSON.stringify({ clientId })
+      });
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      // Guesses naming the real client, and requests on sessions that do not exist.
+      statuses.push((await forged(pairing.clientId)).status);
+      statuses.push(
+        (await post(status.baseUrl!, "no-such-session", "/v1/capture/web-page", {})).status
+      );
+    }
+    // The guesses naming that client id are paused after ten; unknown sessions are only 401.
+    expect(statuses.filter((code) => code === 429)).toHaveLength(90);
+    expect(statuses.filter((code) => code === 401)).toHaveLength(110);
+    // The real client's session and its pairing token are never refused.
+    const capture = await post(status.baseUrl!, session.sessionToken, "/v1/capture/web-page", {
+      requestId: randomUUID(),
+      url: "https://example.com/article",
+      title: "Article",
+      capturedAt: new Date().toISOString(),
+      textContent: "Body",
+      metadata: {}
     });
-    expect(locked.status).toBe(429);
-    expect(await locked.json()).toEqual({
+    expect(capture.status).toBe(202);
+    await createSession(status.baseUrl!, pairing);
+    // Another client id's failing handshakes are not paused by the first one's.
+    const other = await forged(randomUUID());
+    expect(other.status).toBe(401);
+    const paused = await forged(pairing.clientId);
+    expect(await paused.json()).toEqual({
       code: "rate_limited",
       messageKey: "integrations.errors.rateLimited",
       retryable: true
     });
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    await createSession(status.baseUrl!, pairing);
+  });
+
+  it("ends a restart storm on a stale session with a successful re-handshake", async () => {
+    const store = createMemoryStore();
+    const first = await startGateway({}, { authFailureLimit: 10 }, store);
+    const pairing = await first.gateway.createPairing({
+      clientType: "chrome-extension",
+      displayName: "Chrome"
+    });
+    const stale = await createSession(first.status.baseUrl!, pairing);
+    await first.gateway.stop();
+    const second = await startGateway({}, { authFailureLimit: 10 }, store, first.status.port!);
+    const storm = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        post(second.status.baseUrl!, stale.sessionToken, "/v1/capture/web-page", {})
+      )
+    );
+    expect(storm.map((response) => response.status)).toEqual(Array(20).fill(401));
+    await createSession(second.status.baseUrl!, pairing);
   });
 
   it("sweeps expired sessions and keeps a client's newest sessions only", async () => {

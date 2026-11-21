@@ -189,9 +189,12 @@ export class IntegrationGateway {
   private pollPromise: Promise<void> | null = null;
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   private stopping = false;
-  /** When failed authentications happened, inside the current window. */
-  private authFailures: number[] = [];
-  private lockedUntil = 0;
+  /**
+   * Failed handshakes per presented client id: when they happened inside the window, and until when
+   * that client id's failing handshakes are refused. A handshake with a valid pairing token is never
+   * refused; the map holds at most `authFailureKeysMax` client ids (the oldest go first).
+   */
+  private readonly handshakeFailures = new Map<string, { at: number[]; lockedUntil: number }>();
   private readonly config: GatewayConfig;
   private status: IntegrationGatewayStatus = {
     state: "stopped",
@@ -230,12 +233,9 @@ export class IntegrationGateway {
         socket.destroy();
       };
       if (!this.requestAllowed(request)) return refuse("403 Forbidden");
-      if (this.locked()) return refuse("429 Too Many Requests");
+      // An unknown or expired session is routine after a restart: refused, never counted.
       const session = this.readWebSocketSession(request);
-      if (!session) {
-        this.recordAuthFailure();
-        return refuse("401 Unauthorized");
-      }
+      if (!session) return refuse("401 Unauthorized");
       webSockets.handleUpgrade(request, socket, head, (webSocket) => {
         const client = { socket: webSocket, session };
         this.sockets.add(client);
@@ -285,8 +285,7 @@ export class IntegrationGateway {
     for (const client of this.sockets) client.socket.close(1001, "gateway_stopping");
     this.sockets.clear();
     this.sessions.clear();
-    this.authFailures = [];
-    this.lockedUntil = 0;
+    this.handshakeFailures.clear();
     await this.pollPromise;
     this.webSockets?.close();
     this.webSockets = null;
@@ -367,31 +366,31 @@ export class IntegrationGateway {
     return mode !== "no-cors" && mode !== "navigate" && mode !== "nested-navigate";
   }
 
-  private locked(): boolean {
-    return this.lockedUntil > Date.now();
-  }
-
-  /** Counts a failed authentication; too many within the window refuse every one for a pause. */
-  private recordAuthFailure(): void {
+  /**
+   * A failed handshake for this presented client id: 429 while that id is paused, else counted
+   * (too many within the window pause that id's failing handshakes) and answered 401. A handshake
+   * with a valid pairing token never reaches here, so a caller failing on purpose cannot lock the
+   * real client out; a 256-bit token needs no lock against guessing, this only bounds the work.
+   */
+  private failedHandshake(clientKey: string): GatewayError {
     const now = Date.now();
-    this.authFailures = this.authFailures.filter(
-      (at) => at > now - this.config.authFailureWindowMs
-    );
-    this.authFailures.push(now);
-    if (this.authFailures.length >= this.config.authFailureLimit) {
-      this.lockedUntil = now + this.config.authLockoutMs;
-      this.authFailures = [];
-      this.options.logger?.warn("integration_gateway_auth_throttled");
+    const entry = this.handshakeFailures.get(clientKey) ?? { at: [], lockedUntil: 0 };
+    if (entry.lockedUntil > now)
+      return new GatewayError("rate_limited", "integrations.errors.rateLimited", true, 429);
+    entry.at = entry.at.filter((at) => at > now - this.config.authFailureWindowMs);
+    entry.at.push(now);
+    if (entry.at.length >= this.config.authFailureLimit) {
+      entry.lockedUntil = now + this.config.authLockoutMs;
+      entry.at = [];
+      this.options.logger?.warn("integration_gateway_handshake_throttled");
     }
-  }
-
-  private assertNotLocked(): void {
-    if (this.locked())
-      throw new GatewayError("rate_limited", "integrations.errors.rateLimited", true, 429);
-  }
-
-  private unauthorized(): GatewayError {
-    this.recordAuthFailure();
+    // Re-inserted last: the map's first keys are the oldest, dropped beyond the ceiling.
+    this.handshakeFailures.delete(clientKey);
+    this.handshakeFailures.set(clientKey, entry);
+    for (const oldest of this.handshakeFailures.keys()) {
+      if (this.handshakeFailures.size <= this.config.authFailureKeysMax) break;
+      this.handshakeFailures.delete(oldest);
+    }
     return new GatewayError("unauthorized", "integrations.errors.unauthorized", false, 401);
   }
 
@@ -430,9 +429,10 @@ export class IntegrationGateway {
         await this.handleHandshake(request, response);
         return;
       }
-      this.assertNotLocked();
+      // An unknown or expired session is routine after a restart: 401, never counted or paused.
       const session = this.authenticateSession(request);
-      if (!session) throw this.unauthorized();
+      if (!session)
+        throw new GatewayError("unauthorized", "integrations.errors.unauthorized", false, 401);
       if (request.method !== "POST")
         throw new GatewayError("not_found", "integrations.errors.notFound", false, 404);
       const body = await readJson(request, this.config.bodyMaxBytes);
@@ -654,14 +654,12 @@ export class IntegrationGateway {
   }
 
   private async handleHandshake(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    this.assertNotLocked();
+    const body = await readJson(request, this.config.bodyMaxBytes);
     const token = readBearerToken(request);
-    if (!token) throw this.unauthorized();
-    const client = await this.store().findAuthorizedByTokenHash(hashToken(token));
-    if (!client) throw this.unauthorized();
-    const input = integrationHandshakeSchema.parse(
-      await readJson(request, this.config.bodyMaxBytes)
-    );
+    // The token is looked up first: a valid one is never refused by the throttle.
+    const client = token ? await this.store().findAuthorizedByTokenHash(hashToken(token)) : null;
+    if (!client) throw this.failedHandshake(presentedClientKey(body));
+    const input = integrationHandshakeSchema.parse(body);
     if (client.id !== input.clientId || client.clientType !== input.client.kind) {
       throw new GatewayError("forbidden", "integrations.errors.forbidden", false, 403);
     }
@@ -909,6 +907,15 @@ function capabilitiesForClient(
         obsidianEditingCapability,
         obsidianLayoutCapability
       ];
+}
+
+/** The client id a handshake body names, as the key its failures are counted under. */
+function presentedClientKey(body: unknown): string {
+  const clientId =
+    typeof body === "object" && body !== null ? (body as { clientId?: unknown }).clientId : null;
+  return typeof clientId === "string" && z.string().uuid().safeParse(clientId).success
+    ? clientId.toLowerCase()
+    : "unnamed";
 }
 
 function hashToken(token: string): string {
