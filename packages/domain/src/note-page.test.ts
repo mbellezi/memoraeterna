@@ -129,7 +129,8 @@ describe("notes.page contract", () => {
   });
 
   it("adds decidedAt without breaking a payload that predates it", () => {
-    const { decidedAt: _none, ...old } = relation();
+    const old: Record<string, unknown> = { ...relation() };
+    delete old.decidedAt;
     expect(NotePageRelationSchema.parse(old).decidedAt).toBeNull();
     expect(
       NotePageRelationSchema.parse(relation({ decidedAt: "2026-11-20T23:14:00.000Z" }))

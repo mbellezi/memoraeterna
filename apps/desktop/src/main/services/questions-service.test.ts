@@ -130,7 +130,11 @@ function harness(
     get: async (id) => (questions.get(id) as never) ?? null,
     list: async (input) => {
       if (options.listError) throw options.listError;
-      const items = [...questions.values()].map((question) => ({ ...question, answerCount: 0, citationCount: null }));
+      const items = [...questions.values()].map((question) => ({
+        ...question,
+        answerCount: 0,
+        citationCount: null
+      }));
       return {
         items: items.slice(0, input?.limit ?? 25),
         nextCursor: options.nextCursor ?? null
