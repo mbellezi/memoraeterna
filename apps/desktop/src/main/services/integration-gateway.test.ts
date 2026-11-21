@@ -512,6 +512,33 @@ describe("job progress over the WebSocket (CHX-1)", () => {
     socket.close();
   });
 
+  it("stops reading for a followed job the job list no longer holds after two reads", async () => {
+    // The job list holds the newest hundred jobs only; this capture's job is never among them.
+    const list = vi.fn(async () => jobsOf([{ id: randomUUID() }]));
+    const { status, gateway } = await startGateway({ list }, { jobPollIntervalMs: 20 });
+    const pairing = await gateway.createPairing({
+      clientType: "chrome-extension",
+      displayName: "Chrome"
+    });
+    const session = await createSession(status.baseUrl!, pairing);
+    const socket = await openSocket(session.eventUrl);
+    const events: unknown[] = [];
+    socket.on("message", (data) => events.push(JSON.parse(data.toString())));
+    await post(status.baseUrl!, session.sessionToken, "/v1/capture/web-page", {
+      requestId: randomUUID(),
+      url: "https://example.com/article",
+      title: "Article",
+      capturedAt: new Date().toISOString(),
+      textContent: "Body",
+      metadata: {}
+    });
+    await waitFor(() => list.mock.calls.length >= 2);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(events).toEqual([]);
+    socket.close();
+  });
+
   it("delivers a followed job's events after a WebSocket reconnect", async () => {
     const { status, gateway } = await startGateway();
     const pairing = await gateway.createPairing({

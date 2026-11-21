@@ -443,6 +443,13 @@ const constants: Constant[] = [
     reads: ["this.config.followedJobsPerSessionMax"]
   },
   {
+    name: "gateway reads that may miss a followed job",
+    file: gateway,
+    key: "network.gateway.followedJobMissesMax",
+    value: 2,
+    reads: ["this.config.followedJobMissesMax"]
+  },
+  {
     name: "YouTube details timeout",
     file: `${services}youtube-service.ts`,
     key: "network.youtube.infoTimeoutMs",

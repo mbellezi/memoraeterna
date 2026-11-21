@@ -76,7 +76,9 @@ export const NetworkConfigSchema = z
         /** How often the jobs a client started are read while it listens for their progress. */
         jobPollIntervalMs: ms,
         /** The jobs one session follows; the oldest are dropped beyond. */
-        followedJobsPerSessionMax: positive(10_000)
+        followedJobsPerSessionMax: positive(10_000),
+        /** The reads in a row that may not find a followed job before it is no longer followed. */
+        followedJobMissesMax: positive(100)
       })
       .strict(),
     youtube: z
@@ -131,7 +133,8 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       authLockoutMs: 30_000,
       authFailureKeysMax: 1_000,
       jobPollIntervalMs: 500,
-      followedJobsPerSessionMax: 200
+      followedJobsPerSessionMax: 200,
+      followedJobMissesMax: 2
     },
     youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
   })

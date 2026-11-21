@@ -108,10 +108,12 @@ interface Session {
   createdAt: number;
   expiresAt: number;
   /**
-   * The jobs this session's own commands created, with the last progress published for each: a
-   * session hears about these jobs only, and a job leaves the map once it has ended.
+   * The jobs this session's own commands created, with the last progress published for each and the
+   * reads in a row that did not find it: a session hears about these jobs only, and a job leaves the
+   * map once it has ended or after `followedJobMissesMax` reads that did not find it (a job the job
+   * list no longer holds would otherwise keep the reads going forever).
    */
-  followedJobs: Map<string, string>;
+  followedJobs: Map<string, { published: string; misses: number }>;
 }
 
 interface SocketClient {
@@ -645,7 +647,7 @@ export class IntegrationGateway {
   }
 
   private followJob(session: Session, jobId: string): void {
-    session.followedJobs.set(jobId, "");
+    session.followedJobs.set(jobId, { published: "", misses: 0 });
     for (const oldest of session.followedJobs.keys()) {
       if (session.followedJobs.size <= this.config.followedJobsPerSessionMax) break;
       session.followedJobs.delete(oldest);
@@ -817,13 +819,19 @@ export class IntegrationGateway {
       (await this.options.jobSupervisor.list(100)).map((job) => [job.id, job] as const)
     );
     for (const session of listeners) {
-      for (const [jobId, published] of session.followedJobs) {
+      for (const [jobId, followed] of session.followedJobs) {
         const job = jobs.get(jobId);
-        if (!job) continue;
+        if (!job) {
+          followed.misses += 1;
+          if (followed.misses >= this.config.followedJobMissesMax)
+            session.followedJobs.delete(jobId);
+          continue;
+        }
+        followed.misses = 0;
         const errorCode = jobErrorCode(job);
         const signature = `${job.status}:${job.progress}:${errorCode ?? ""}`;
-        if (signature !== published) {
-          session.followedJobs.set(jobId, signature);
+        if (signature !== followed.published) {
+          followed.published = signature;
           this.publishToSession(session, {
             eventId: randomUUID(),
             type: "job-progress",

@@ -36,7 +36,8 @@ describe("the network caps (F6 D34, T190)", () => {
         authLockoutMs: 30_000,
         authFailureKeysMax: 1_000,
         jobPollIntervalMs: 500,
-        followedJobsPerSessionMax: 200
+        followedJobsPerSessionMax: 200,
+        followedJobMissesMax: 2
       },
       youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 }
     });
