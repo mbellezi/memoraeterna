@@ -110,7 +110,19 @@ describe("window.app.questions", () => {
     };
     const invoke = vi.fn(async () => page);
     const api = createQuestionsApi(invoke);
-    await expect(api.list()).resolves.toEqual(page);
+    // An item from before `citationCount` (ND11) still parses: it reads as no count.
+    await expect(api.list()).resolves.toEqual({
+      ...page,
+      items: [{ ...page.items[0], citationCount: null }]
+    });
+    const counted = { ...page, items: [{ ...page.items[0], citationCount: 3 }] };
+    await expect(createQuestionsApi(async () => counted).list()).resolves.toEqual(counted);
+    await expect(
+      createQuestionsApi(async () => ({
+        ...page,
+        items: [{ ...page.items[0], citationCount: -1 }]
+      })).list()
+    ).rejects.toThrow();
     expect(invoke).toHaveBeenLastCalledWith(questionsChannels.list, {});
     await api.list({ cursor: "c", limit: 50, query: "memory" });
     expect(invoke).toHaveBeenLastCalledWith(questionsChannels.list, {

@@ -393,6 +393,7 @@ describe("the table in the compact tier", () => {
     expect(questionColumns(en, false).map((column) => column.id)).toEqual([
       "text",
       "answers",
+      "citations",
       "status",
       "asked"
     ]);
@@ -551,6 +552,30 @@ describe("loading, empty and error", () => {
   });
 });
 
+describe("the sources with no place (ND4)", () => {
+  const noPlaceButton = (html: string) =>
+    /<button[^>]*aria-pressed="(true|false)"[^>]*>(?:(?!<\/button>)[\s\S])*No place/u.exec(html);
+
+  it("makes Sem lugar a filter chip, pressed while the route's topic is none", () => {
+    const idle = noPlaceButton(render());
+    expect(idle?.[1]).toBe("false");
+    const pressed = noPlaceButton(render({ query: { topic: "none" } }));
+    expect(pressed?.[1]).toBe("true");
+    // An area stays pressed by its own ID only: `none` is not a topic.
+    expect(render({ query: { topic: "none" } })).not.toMatch(
+      /aria-pressed="true"[^>]*title="Nutrition"/u
+    );
+    expect(render({ query: { topic: id(100) } })).toMatch(
+      /aria-pressed="true"[^>]*title="Nutrition"/u
+    );
+  });
+
+  it("asks the filter by its words in every language the bar speaks", () => {
+    expect(render()).toContain('placeholder="Filter by title, author or topic"');
+    expect(render({ t: pt })).toContain('placeholder="Filtrar por título, autor ou tópico"');
+  });
+});
+
 describe("the Questions tab", () => {
   const question = (n: number, over: Partial<QuestionListItemView> = {}): QuestionListItemView => ({
     id: id(300 + n),
@@ -561,6 +586,7 @@ describe("the Questions tab", () => {
     createdAt: "2026-11-10T20:15:00.000Z",
     updatedAt: "2026-11-10T20:20:00.000Z",
     answerCount: n,
+    citationCount: null,
     ...over
   });
   const tab = (
@@ -581,8 +607,28 @@ describe("the Questions tab", () => {
     expect(html).toContain("Topic: Nutrition");
     expect(html).toContain("Answered");
     expect(html).toContain("Answers");
+    expect(html).toContain("Citations");
     expect(html).toContain("2 questions");
     expect(html).toContain('aria-sort="descending"');
+  });
+
+  it("counts the citations of the latest answer, a dash while there is no answer, and 0 for an answer that cites nothing (ND11)", () => {
+    const cells = (items: QuestionListItemView[]) =>
+      [
+        ...tab(en, items).matchAll(
+          /<span class="text-sm leading-5 text-foreground tabular-nums">([^<]*)<\/span>/gu
+        )
+      ].map((match) => match[1]);
+    expect(
+      cells([
+        question(1, { citationCount: 12 }),
+        question(2, { citationCount: 0 }),
+        question(3, { citationCount: null })
+      ])
+    ).toEqual(["12", "0", "—"]);
+    expect(tab(pt)).toContain("Citações");
+    // The compact tier drops it with the answers.
+    expect(render({ tab: "questions", compactTier: true })).not.toContain("Citations");
   });
 
   it("has no state chips or territory bar, only the filter, and reads in Portuguese", () => {

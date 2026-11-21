@@ -284,6 +284,7 @@ describe("note page repository", () => {
       decidedBy: { model: "decider", kind: null },
       typedBy: null,
       explainedBy: { model: "decider", kind: null },
+      decidedAt: null,
       explanation: {
         text: 'Both describe recall in <note-ref id="00000000-0000-4000-8000-000000000001" />.',
         writtenBy: "decider"

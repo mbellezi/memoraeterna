@@ -63,9 +63,19 @@ export const LibraryRowsInputSchema = z
         status: LibraryRowStatusSchema.optional(),
         /** A root topic: the sources placed in it or below it. */
         topicId: z.string().uuid().optional(),
+        /**
+         * `none`: the sources with no place in the tree, the ones the territory bar counts as "Sem
+         * lugar" (the route's `topic=none`). It excludes `topicId`.
+         */
+        place: z.literal("none").optional(),
+        /** The title, the creators and the topics the source is placed in or below. */
         query: z.string().trim().min(1).max(textLimit).optional()
       })
       .strict()
+      .refine((filter) => filter.topicId === undefined || filter.place === undefined, {
+        message: "topicId and place exclude each other",
+        path: ["place"]
+      })
       .optional(),
     cursor: z.string().min(1).max(cursorLimit).optional(),
     limit: z.number().int().min(1).max(libraryRowsLimit.max).optional(),

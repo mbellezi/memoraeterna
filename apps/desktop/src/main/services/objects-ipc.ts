@@ -5,7 +5,8 @@ import {
   ObjectGetInputSchema,
   ObjectLocateInputSchema,
   ObjectNeighborhoodInputSchema,
-  ObjectResolveManyInputSchema
+  ObjectResolveManyInputSchema,
+  RelationDetailInputSchema
 } from "@app/domain";
 import { ipcChannels } from "../../shared/ipc.js";
 import { objectsIpcChannels } from "../../shared/ipc-objects.js";
@@ -27,5 +28,8 @@ export function registerObjectsIpc(ipc: IpcMain, service: ObjectsService) {
   );
   ipc.handle(objectsIpcChannels.objectsBacklinks, (_event, payload: unknown) =>
     service.backlinks(ObjectBacklinksInputSchema.parse(payload))
+  );
+  ipc.handle(objectsIpcChannels.objectsRelationDetail, (_event, payload: unknown) =>
+    service.relationDetail(RelationDetailInputSchema.parse(payload))
   );
 }

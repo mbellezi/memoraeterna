@@ -378,6 +378,12 @@ export const legacyScope: LegacyScope = {
       reason: "the screens' locale (`screenTranslator`)"
     },
     {
+      pattern: `${R}/workspace/screen-variant.ts`,
+      reachedBy: "tests",
+      reason:
+        "the screens' fixture variant (`screenVariant`, T201): a surface's `*.screen.tsx` reads the capture harness's variant through it; no screen does until T212, T213 and T216 land (the entry then moves to `screens`)"
+    },
+    {
       pattern: `${R}/settings/sections/general/section-screen.tsx`,
       reachedBy: "screens",
       reason: "the Settings sections' screen frame"

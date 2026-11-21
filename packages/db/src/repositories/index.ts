@@ -67,4 +67,5 @@ export * from "./entityPageRepository.js";
 export * from "./omniSearchRepository.js";
 export * from "./homeDigestRepository.js";
 export * from "./relationBranchRepository.js";
+export * from "./relationDetailRepository.js";
 export * from "./topicHistoryRepository.js";

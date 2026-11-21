@@ -184,6 +184,7 @@
     "knowledge.graph.entityTypes.Publication",
     "knowledge.notes.status.active",
     "knowledgeEvolution.corrections",
+    "libraryTable.columns.citations",
     "libraryTable.columns.notes",
     "libraryTable.columns.question",
     "libraryTable.columns.source",

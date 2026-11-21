@@ -243,7 +243,8 @@ const recent = (n: number, text: string, createdAt: string): QuestionListItemVie
   status: "complete",
   createdAt,
   updatedAt: createdAt,
-  answerCount: 1
+  answerCount: 1,
+  citationCount: null
 });
 
 export const recentQuestions: QuestionListItemView[] = [

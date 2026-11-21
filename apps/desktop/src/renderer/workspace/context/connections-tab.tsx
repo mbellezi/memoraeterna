@@ -222,6 +222,8 @@ function NoteConnectionsList({
   description: string;
 }) {
   const { groups, suggestions } = groupConnections(paged.items);
+  // The day of a verdict is read against the time the list renders; nothing ticks it (D16).
+  const now = new Date();
   // Not every row is loaded yet: the total says how many connections there are in all.
   const detail = connectionsDetail(t, paged.items, paged);
   return (
@@ -243,7 +245,7 @@ function NoteConnectionsList({
                 t={t}
                 object={{ address: row.address, kind: "note", title: row.title }}
                 resolved={resolved.get(row.address)}
-                meta={connectionMeta(row).map((key) => t(key))}
+                meta={connectionMeta(t, row, now)}
                 onOpen={onOpen}
               />
             ))}
@@ -255,6 +257,7 @@ function NoteConnectionsList({
           key={row.id}
           t={t}
           row={row}
+          now={now}
           resolved={resolved.get(row.address)}
           review={review?.id === row.id ? review : null}
           onOpen={onOpen}
@@ -289,6 +292,7 @@ function NoteConnectionsList({
 function SuggestionBox({
   t,
   row,
+  now,
   resolved,
   review,
   onOpen,
@@ -296,6 +300,7 @@ function SuggestionBox({
 }: {
   t: Translator;
   row: ConnectionRow;
+  now: Date;
   resolved: ObjectResolved | undefined;
   review: ReviewState | null;
   onOpen: ContextTabProps["onOpen"];
@@ -335,10 +340,10 @@ function SuggestionBox({
         object={{ address: row.address, kind: "note", title: row.title }}
         resolved={resolved}
         meta={[
-          "contextPanel.connections.suggestionTag" as const,
-          ...connectionMeta(row),
-          suggestionRouting(row)
-        ].map((key) => t(key))}
+          t("contextPanel.connections.suggestionTag"),
+          ...connectionMeta(t, row, now),
+          t(suggestionRouting(row))
+        ]}
         onOpen={onOpen}
       />
       {/* The small buttons keep Keep and Remove on one row in the 304 px overlay, even beside an

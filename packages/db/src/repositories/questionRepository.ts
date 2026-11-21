@@ -71,6 +71,13 @@ export interface QuestionListItem {
   createdAt: Date;
   updatedAt: Date;
   answerCount: number;
+  /**
+   * The citations of the latest answer version (whatever its status: the one the Question shows; a
+   * failed or canceled latest version reads 0 even when an earlier one cited sources, and a Question
+   * asked again shows the previous version's count until the new one is stored); null when the
+   * Question has no stored answer yet. Zero is a stored answer that cites nothing.
+   */
+  citationCount: number | null;
 }
 
 export interface QuestionPage {
@@ -412,9 +419,16 @@ export function createQuestionRepository(pool: PgPool) {
         conditions.push(questionSearchCondition("q", `$${values.length}`));
       }
       values.push(limit + 1);
-      const result = await pool.query<QuestionRow & { cursorAt: string; answerCount: number }>(
+      // The latest version is one probe of `question_answers_question_id_version_unique` and its
+      // citations the primary key's prefix: the work follows the page (at most `questionListLimits.max`).
+      const result = await pool.query<
+        QuestionRow & { cursorAt: string; answerCount: number; citationCount: number | null }
+      >(
         `select ${questionColumns}, q.created_at::text as "cursorAt",
-                (select count(*)::int from question_answers a where a.question_id = q.id) as "answerCount"
+                (select count(*)::int from question_answers a where a.question_id = q.id) as "answerCount",
+                (select (select count(*)::int from question_citations c where c.answer_id = latest.id)
+                   from (select a.id from question_answers a where a.question_id = q.id
+                          order by a.version desc limit 1) latest) as "citationCount"
            from questions q
           ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
           order by ${questionListOrder}
@@ -432,7 +446,8 @@ export function createQuestionRepository(pool: PgPool) {
           status: row.status,
           createdAt: mapTimestamp(row.createdAt),
           updatedAt: mapTimestamp(row.updatedAt),
-          answerCount: row.answerCount
+          answerCount: row.answerCount,
+          citationCount: row.citationCount === null ? null : Number(row.citationCount)
         })),
         nextCursor: result.rows.length > limit && last ? encodeCursor(last.cursorAt, last.id) : null
       };

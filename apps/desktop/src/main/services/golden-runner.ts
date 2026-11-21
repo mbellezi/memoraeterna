@@ -11,11 +11,12 @@ import {
   SourceRelationSettingsSchema,
   processingPresetStages,
   relationsConfig,
+  waitingForDeciderSkipReason,
   type ProcessingStage,
   type SourceDescriptor
 } from "@app/domain";
 import { captureWebPageRequestSchema } from "@app/integration-contracts";
-import type { AiCassette } from "@app/ai";
+import { setAiAdapterDecorator, type AiCassette } from "@app/ai";
 import type { PgPool } from "@app/db";
 
 import type { AppSettings, IngestionResult } from "../../shared/ipc.js";
@@ -56,6 +57,11 @@ import {
   type StrictProbePlan
 } from "./strict-probe.js";
 import { relationsConfigForRun } from "./dev/relations-dev-options.js";
+import {
+  RecordRetry,
+  goldenRecordLanesName,
+  type RecordRetryOptions
+} from "./topics-e2e/record-retry.js";
 import type { LibraryResetService } from "./library-reset-service.js";
 
 /**
@@ -447,7 +453,7 @@ export interface GoldenRunOptions {
   userDataPath: string;
   workspaceRoot: string;
   pool: Query;
-  cassette: Pick<AiCassette, "stats" | "limitLiveTokens"> | null;
+  cassette: Pick<AiCassette, "stats" | "limitLiveTokens" | "wrap"> | null;
   /** Takes the pre-run database backup; the runner writes nothing before it succeeded. */
   backup: Pick<BackupService, "create">;
   /**
@@ -482,6 +488,8 @@ export interface GoldenRunOptions {
   pollIntervalMs?: number;
   /** Reads the AI routes the run needs (tests replace it). */
   readRoutes?: (pool: Query) => Promise<unknown[]>;
+  /** The record's retry of transient remote failures; set by prepareGoldenRun in record mode only. */
+  recordRetry?: RecordRetry;
 }
 
 export interface GoldenRun {
@@ -641,7 +649,14 @@ export async function prepareGoldenRun(
   // One backup per run: with a reset it was taken before the library was emptied.
   backup ??= await backUpBeforeWriting(options);
   // A recording may spend the remote route: past the cap the cassette makes no further provider call.
-  if (cassette.mode === "record") options.cassette.limitLiveTokens(environment.maxLiveTokens);
+  if (cassette.mode === "record") {
+    options.cassette.limitLiveTokens(environment.maxLiveTokens);
+    options.recordRetry = installGoldenRecordRetry(
+      options.cassette,
+      environment.maxLiveTokens,
+      (event, data) => log(options, event, data)
+    );
+  }
   log(options, "prepared", {
     manifest: manifest.name,
     files: goldenManifestFiles(manifest).length,
@@ -692,6 +707,30 @@ export async function prepareGoldenRun(
         sourcePairs
       )
   };
+}
+
+/**
+ * The record's retry (F6 T182, the first-run harness's FRMISS card): in a recording a transient remote failure is tried
+ * again below the cassette and above the provider's adapter, so the product sees one slow call, the work keeps the
+ * order a replay follows, and a failed call is not left as a gap in the cassette. The decorator is the harness's
+ * cassette.wrap(retry.wrap(adapter)) of firstrun-e2e/run.ts; it adds no field to a request, so the cassette's keys
+ * are the ones cassette.wrap(adapter) gives (asserted in the test). Replays never install it. The decorator is read
+ * as an adapter registers (the first call of a remote route), which is after this preparation.
+ */
+export function installGoldenRecordRetry(
+  cassette: Pick<AiCassette, "stats" | "wrap">,
+  maxLiveTokens: number | null,
+  onEvent: (event: string, data: Record<string, unknown>) => void,
+  /** Waits and clock a test replaces; the run uses the harness's delays. */
+  timing: Pick<RecordRetryOptions, "delaysMs" | "sleep" | "now"> = {}
+): RecordRetry {
+  const retry = new RecordRetry({
+    ...timing,
+    allow: () => maxLiveTokens === null || cassette.stats().liveTokens < maxLiveTokens,
+    onRetry: (event) => onEvent("record_retry", { ...event })
+  });
+  setAiAdapterDecorator((adapter) => cassette.wrap(retry.wrap(adapter)));
+  return retry;
 }
 
 /**
@@ -1305,6 +1344,12 @@ async function runGolden(
   }
   // A golden run pins its extraction and replays a recording: the catalog-header refresh is off in
   // it (T53h), and the summary says so and counts the refresh jobs the app run queued (none).
+  // A recording's retries of transient remote failures: an exhausted call is a provider incident (4.3 validity).
+  if (options.recordRetry) {
+    summary.recordRetries = options.recordRetry.stats();
+    // The lanes the record ran under (index.ts `goldenRecordLanes`): the product's, with the breaker at its top.
+    summary.lanes = goldenRecordLanesName;
+  }
   summary.catalogHeaders = await readCatalogHeaderFacts(options.pool, {
     ...(options.env ? { env: options.env } : {})
   }).catch((): CatalogHeaderFacts => ({ ...catalogHeaderPolicy(options.env), jobs: 0 }));
@@ -2001,6 +2046,18 @@ interface StageRow {
   reused: boolean;
   wallMs: number | null;
   error: string | null;
+  /** `ingestion_run_stages.skip_reason`: why a skipped stage was skipped (null on rows read without it). */
+  skipReason?: string | null;
+}
+
+/** The matching stages a run skips for want of a decider (`waiting_for_decider`, or any reason naming one). */
+export function isDeciderSkip(row: Pick<StageRow, "stage" | "status" | "skipReason">): boolean {
+  if (row.status !== "skipped") return false;
+  const reason = row.skipReason ?? "";
+  return (
+    reason === waitingForDeciderSkipReason ||
+    (["atomicNoteMatching", "sourceMatching"].includes(row.stage) && /decider/iu.test(reason))
+  );
 }
 
 const terminalStageStatuses = new Set(["completed", "skipped", "failed", "canceled"]);
@@ -2125,7 +2182,7 @@ export async function buildGoldenSummary(
   );
   const stages = await pool.query<StageRow>(
     `select r.source_item_id as "sourceItemId", st.stage, st.status::text as status,
-            nullif(st.attempts, 0) as attempts, st.error,
+            nullif(st.attempts, 0) as attempts, st.error, st.skip_reason as "skipReason",
             coalesce((st.metadata->>'reused') = 'true', false) as reused,
             (extract(epoch from (st.completed_at - st.started_at)) * 1000)::float8 as "wallMs"
      from ingestion_run_stages st join ingestion_runs r on r.id = st.ingestion_run_id
@@ -2161,10 +2218,19 @@ export async function buildGoldenSummary(
   const failedRuns = runs.rows.filter((row) => row.status !== "succeeded");
   const unsettledStages = stageRows.filter((row) => !terminalStageStatuses.has(row.status));
   const failedStages = stageRows.filter((row) => ["failed", "canceled"].includes(row.status));
+  // A stage skipped for want of a decider ran no matching: a run that did it is not the run a replay serves (F6 T182,
+  // FU-20; X7c2's void pass read 29.5 calls per chapter against 36.36 with its matching skipped). A failed AI call
+  // leaves no cassette entry, so a recording that holds one is not replayable either.
+  const deciderSkips = stageRows.filter(isDeciderSkip);
+  const failedAiCalls = ai.rows.filter((row) => row.status === "failed");
   const status: GoldenRunStatus =
     run.outcome !== "settled"
       ? run.outcome
-      : failedRuns.length || unsettledStages.length || failedStages.length
+      : failedRuns.length ||
+          unsettledStages.length ||
+          failedStages.length ||
+          deciderSkips.length ||
+          failedAiCalls.length
         ? "completed_with_failures"
         : "completed";
   const titleById = new Map(tree.rows.map((row) => [row.id, row.title]));
@@ -2212,8 +2278,27 @@ export async function buildGoldenSummary(
     stages: summarizeStages(stageRows),
     ai: ai.rows,
     outputs,
+    // Every stage skipped, with its reason (the A/B's validity reads it): a replay or record that skipped matching
+    // for want of a decider is listed here and in `failures.deciderSkips`.
+    skippedStages: stageRows
+      .filter((row) => row.status === "skipped")
+      .map((row) => ({
+        title: titleById.get(row.sourceItemId) ?? row.sourceItemId,
+        stage: row.stage,
+        skipReason: row.skipReason ?? null
+      })),
     failures: {
       runs: failedRuns.length,
+      deciderSkips: deciderSkips.map((row) => ({
+        title: titleById.get(row.sourceItemId) ?? row.sourceItemId,
+        stage: row.stage,
+        skipReason: row.skipReason ?? null
+      })),
+      aiCalls: failedAiCalls.map((row) => ({
+        taskType: String(row.taskType),
+        status: String(row.status),
+        calls: Number(row.calls)
+      })),
       stages: failedStages.map((row) => ({
         title: titleById.get(row.sourceItemId) ?? row.sourceItemId,
         stage: row.stage,

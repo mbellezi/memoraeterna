@@ -4,7 +4,9 @@ import type {
   ObjectGetInput,
   ObjectGetResult,
   ObjectResolveManyInput,
-  ObjectResolveManyResult
+  ObjectResolveManyResult,
+  RelationDetailInput,
+  RelationDetailResult
 } from "@app/domain";
 
 /**
@@ -15,7 +17,8 @@ import type {
 export const objectsIpcChannels = {
   objectsGet: "app:objects:get",
   objectsResolveMany: "app:objects:resolve-many",
-  objectsBacklinks: "app:objects:backlinks"
+  objectsBacklinks: "app:objects:backlinks",
+  objectsRelationDetail: "app:objects:relation-detail"
 } as const;
 
 export interface ObjectsApi {
@@ -25,4 +28,10 @@ export interface ObjectsApi {
   resolveMany: (input: ObjectResolveManyInput) => Promise<ObjectResolveManyResult>;
   /** One page of the links into an object, across the kinds of link. */
   backlinks: (input: ObjectBacklinksInput) => Promise<ObjectBacklinksResult>;
+  /**
+   * The evidence card of up to 20 relations in one read (F6 ND14): type, direction, confidence with
+   * the stored probability, both passages, the decider, the stored explanation and its writer.
+   * Relations that are not shown (unknown, removed, withdrawn) are listed in `missing`. No AI.
+   */
+  relationDetail: (input: RelationDetailInput) => Promise<RelationDetailResult>;
 }

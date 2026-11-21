@@ -80,6 +80,7 @@ describe("the page of rows", () => {
             branchNotes.acid.id < branchNotes.hours.id ? branchNotes.acid.id : branchNotes.hours.id,
           b:
             branchNotes.acid.id < branchNotes.hours.id ? branchNotes.hours.id : branchNotes.acid.id,
+          direction: "unknown" as const,
           type: "supports",
           stance: "supports" as const,
           band: "apply" as const,

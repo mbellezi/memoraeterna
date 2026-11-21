@@ -1,9 +1,14 @@
 import type { PoolClient, QueryResultRow } from "pg";
 
-import type { NoteRelationBand } from "@app/domain";
+import type { NoteRelationBand, NoteRelationDirection } from "@app/domain";
 
 import type { PgPool } from "../client.js";
-import { currentNoteSql, noteRelationStateSql, shownNoteRelationSql } from "./note-relation-sql.js";
+import {
+  currentNoteSql,
+  noteRelationDirectionSql,
+  noteRelationStateSql,
+  shownNoteRelationSql
+} from "./note-relation-sql.js";
 import { topicSubtreeCte } from "./topicScopeSql.js";
 
 /**
@@ -91,9 +96,16 @@ export interface RelationBranchNode {
 
 export interface RelationBranchEdge {
   id: string;
-  /** The stored endpoints (lower ID first); the direction is not part of this read. */
+  /** The stored endpoints (lower ID first); `direction` says how the pair reads. */
   a: string;
   b: string;
+  /**
+   * The direction the relation may be shown in (`noteRelationDirectionSql`, decision 31b): `lo_to_hi`
+   * (a to b) or `hi_to_lo` (b to a) only when the owner or the decider gave it, or on a legacy row
+   * (no band) that reads as it was decided; `symmetric` for a type that reads both ways; else
+   * `unknown`, which a reader draws as a line (F6 ND17). Total: never null.
+   */
+  direction: NoteRelationDirection;
   type: string;
   band: NoteRelationBand | null;
   /**
@@ -232,7 +244,8 @@ with recursive ${scopeCtes},
 -- scope, not the library; then every one of them between two scope notes, by one hash join.
 outgoing as materialized (
   select r.id, r.source_atomic_note_id, r.target_atomic_note_id, r.relation_type, r.band,
-         r.status, r.vetoed_at, r.probability, r.final_score
+         r.status, r.vetoed_at, r.probability, r.final_score,
+         ${noteRelationDirectionSql("r")} as shown_direction
     from scope_notes a
     cross join lateral (
       select r.* from atomic_note_relations r
@@ -242,7 +255,7 @@ outgoing as materialized (
 internal as materialized (
   select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
          coalesce(r.relation_type, 'related') as type, r.band, r.probability, r.final_score,
-         ${noteRelationStateSql.suggested("r")} as suggested
+         r.shown_direction as direction, ${noteRelationStateSql.suggested("r")} as suggested
     from outgoing r
     join scope_notes a on a.id = r.source_atomic_note_id
     join scope_notes b on b.id = r.target_atomic_note_id
@@ -330,8 +343,8 @@ select
   coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'topicId', c.topic_id,
                                                 'degree', c.degree) order by c.ord)
               from chosen c), '[]'::jsonb) as nodes,
-  coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'a', d.lo, 'b', d.hi, 'type', d.type,
-                                                'band', d.band, 'suggested', d.suggested)
+  coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'a', d.lo, 'b', d.hi, 'direction', d.direction,
+                                                'type', d.type, 'band', d.band, 'suggested', d.suggested)
                              order by d.probability desc nulls last, d.final_score desc, d.id)
               from drawn d), '[]'::jsonb) as edges,
   coalesce((select jsonb_agg(jsonb_build_object('topicId', o.topic_id, 'title', o.title,

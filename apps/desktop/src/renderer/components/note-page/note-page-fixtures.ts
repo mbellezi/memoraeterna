@@ -47,6 +47,7 @@ export function relationItem(overrides: Partial<NotePageRelation> = {}): NotePag
     decidedBy: { model: "decider-model", kind: null },
     typedBy: null,
     explainedBy: null,
+    decidedAt: null,
     explanation: null,
     other: {
       id: fixtureId(61),
