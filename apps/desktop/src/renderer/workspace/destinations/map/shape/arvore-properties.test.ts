@@ -312,7 +312,7 @@ function checkScale(
   keys: readonly (string | null)[],
   label: string,
   bound = 0.15,
-  protectedBound = 0.5
+  protectedBound = 0.3
 ): number {
   const k = (layout.y1 - layout.y0) / layout.total;
   const protectedKeys = new Set<string>();
@@ -719,5 +719,22 @@ describe("the record's trees at the one scale (round 4, §1)", () => {
         checkScale(layout, root.children, [originKey, ...headline], label);
         expect(layout.stats.cutNames, label).toBe(0);
         expect(layout.stats.unlabelled, label).toBe(0);
+        // One rule for a row's detail (round 6, §2): a folded row with subtopics names them or
+        // carries their strip from 24 px; under 24 px it shows neither.
+        for (const part of layout.parts) {
+          const node = part.node;
+          // Areas keep their serif form (name, count and list), with no strip.
+          if (part.kind !== "row" || !node || !part.leaf || node.depth === 1) continue;
+          if (!node.children.some((child) => child.kind === "topic" && child.notes > 0)) continue;
+          const detail = part.strip || part.named > 0;
+          if (part.h >= 24 - 0.05) expect(detail, `${label} ${node.name} h=${part.h}`).toBe(true);
+          else expect(part.strip, `${label} ${node.name} h=${part.h}`).toBe(false);
+          // The origin's and the selection's "aqui" pill stays 1 px clear of a 2 px selection line.
+          for (const mark of part.marks)
+            if (mark.kind === "aqui") {
+              expect(mark.y, `${label} pill`).toBeGreaterThanOrEqual(part.y + 3 - 0.05);
+              expect(mark.y + mark.h).toBeLessThanOrEqual(part.y + part.h - 3 + 0.05);
+            }
+        }
       });
 });

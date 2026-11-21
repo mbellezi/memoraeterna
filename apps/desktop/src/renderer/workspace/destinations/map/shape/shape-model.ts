@@ -667,7 +667,7 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
 export function arvKeyNotes(
   t: Translator,
   layout: ArvLayout,
-  openOnly: { name: string; here: boolean } | null
+  openOnly: { name: string } | null
 ): string[] {
   let topics = 0;
   let subtopics = 0;
@@ -688,12 +688,8 @@ export function arvKeyNotes(
   ].filter((each) => each.length > 0);
   if (counts.length > 0)
     notes.push(t("map.shape.key.rolled", { values: { counts: counts.join(", ") } }));
-  if (openOnly)
-    notes.push(
-      t(openOnly.here ? "map.shape.key.openOnlyHere" : "map.shape.key.openOnly", {
-        values: { name: openOnly.name }
-      })
-    );
+  // Where the person was is the path bar's item on line 2 (round 6, §3).
+  if (openOnly) notes.push(t("map.shape.key.openOnly", { values: { name: openOnly.name } }));
   return notes;
 }
 

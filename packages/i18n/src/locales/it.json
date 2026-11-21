@@ -5409,10 +5409,9 @@
         "lead": "altezza = note · colore = % nuova in 7 giorni:",
         "loud": "{share} o più",
         "none": "nessuna (niente +N)",
-        "openOnly": "sottoargomenti solo in {name} (↵ apre un’altra area)",
-        "openOnlyHere": "sottoargomenti solo in {name}, dove eri (↵ apre un’altra area)",
+        "openOnly": "sottoargomenti solo in {name} (↵ altra area)",
         "quiet": "meno di {share}",
-        "rolled": "Le parti piccole appaiono insieme su una riga, per dimensione ({counts})",
+        "rolled": "Parti piccole insieme su una riga, per dimensione ({counts})",
         "strip": "fascia = sottoargomenti: larghezza = note, colore = % nuova",
         "warn": "avviso"
       },

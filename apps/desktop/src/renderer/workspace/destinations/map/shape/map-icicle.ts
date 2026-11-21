@@ -409,6 +409,9 @@ const areaFont = (size: number): VizFont => ({ family: "reading", size, weight: 
 const areaLineHeight: Readonly<Record<17 | 15 | 13, number>> = { 17: 22, 15: 20, 13: 18 };
 /** An area row's least height: its serif name at 13 px on one line (round 3, §4). */
 const areaRowMin = areaLineHeight[13] + 2;
+/** The origin's and the selection's least height: 20 px, the 13 px pill 1.5 px clear of the 2 px
+ * selection line (round 6, §6). */
+const ownRowMin = 20;
 const separator = " · ";
 const small = (drawn: number) => drawn < arvoreRowMin - 0.05;
 
@@ -847,17 +850,19 @@ function marksAfter(
   const marks: ArvMark[] = [];
   let at = x;
   if (rowWarns(part)) {
-    marks.push({ kind: "warn", x: round1(at), y: round1(top + (lh - 14) / 2), w: 14, h: 14 });
+    const size = Math.min(14, lh);
+    marks.push({ kind: "warn", x: round1(at), y: round1(top + (lh - size) / 2), w: size, h: size });
     at += 20;
   }
   if (part.here)
     marks.push({
       kind: "aqui",
       x: round1(at),
-      // 14 px tall, so a 16 px row's 2 px selection inset never clips it.
-      y: round1(top + (lh - 14) / 2),
+      // 13 px tall (round 6, §6): on the origin's 20 px row it sits 1.5 px clear of the 2 px
+      // selection line.
+      y: round1(top + (lh - Math.min(13, lh)) / 2),
       w: round1(pillWidth(words, measure)),
-      h: 14
+      h: Math.min(13, lh)
     });
   return marks;
 }
@@ -1044,10 +1049,12 @@ function pathChildOf(part: ArvPart, pathKeys: ReadonlySet<string>): ArvNode | nu
 }
 
 /** The strip under a folded row 24 px or taller (its subtopics' notes, round 3, §2): 8 px kept. */
-export const arvoreStripMin = 26;
+export const arvoreStripMin = 24;
 /** The strip's geometry (round 5, §1): 6 px high, 4 px above the row's bottom, 8 px inside its sides,
  * segments 2 px apart and at least 4 px wide (narrower ones merge into one tail segment). */
 export const arvoreStripHeight = 6;
+/** The track the segments sit in (round 6, §1): 8 px of `--surface-canvas`, the segments 1 px inside. */
+export const arvoreStripTrack = 8;
 export const arvoreStripBottom = 4;
 export const arvoreStripInset = 8;
 export const arvoreStripGap = 2;
@@ -1058,7 +1065,7 @@ export function arvStripRoom(part: ArvPart): number {
   const node = part.node;
   if (part.kind !== "row" || !node || !part.leaf || part.h < arvoreStripMin) return 0;
   return node.children.some((child) => child.kind === "topic" && child.notes > 0)
-    ? arvoreStripHeight + arvoreStripBottom
+    ? arvoreStripTrack + arvoreStripBottom
     : 0;
 }
 
@@ -1071,8 +1078,9 @@ export function stripSegments(
   if (!node || !part.strip) return [];
   const kids = node.children.filter((child) => child.kind === "topic" && child.notes > 0);
   if (kids.length === 0) return [];
-  const x0 = part.x + arvoreStripInset;
-  const width = part.w - 2 * arvoreStripInset;
+  // Inside the track: 1 px from its ends.
+  const x0 = part.x + arvoreStripInset + 1;
+  const width = part.w - 2 * arvoreStripInset - 2;
   const total = kids.reduce((sum, child) => sum + child.notes, 0);
   const gaps = (count: number) => Math.max(0, count - 1) * arvoreStripGap;
   // Which subtopics stand alone: 4 px or wider at the strip's scale, or the origin.
@@ -1222,7 +1230,10 @@ function labelRowIn(
           [13, 18],
           [12, 16]
         ]
-      : [[12, 16]];
+      : // A thin row over its strip (24 px: the name line, the 8 px track, 4 px): one 12 px line.
+        rowH >= 16 || strip === 0
+        ? [[12, 16]]
+        : [[12, 12]];
   const tailRuns = (colon: boolean, withChild: boolean, withFold = true): ArvRun[] => [
     { text: ` ${words.number(node.notes)}`, font: metaFont, ink },
     ...(foldWords && withFold
@@ -1306,7 +1317,7 @@ function labelRowIn(
         const top =
           part.y +
           (strip > 0
-            ? Math.max(0, Math.min(4, (rowH - totalH) / 2))
+            ? Math.max(rowH < 16 ? 1 : 0, Math.min(4, (rowH - totalH) / 2))
             : rowH < arvoreTallRow
               ? (rowH - totalH) / 2
               : Math.max(0, Math.min(6, (rowH - totalH) / 2)));
@@ -1682,15 +1693,27 @@ export function layoutArvore(input: ArvInput): ArvLayout {
   const floorIn = (column: number) => {
     const width = columnX[column + 1]! - columnX[column]! - arvoreGap;
     return (node: ArvNode, level: FloorLevel = 0): number => {
-      const base =
+      const own = node.key === input.originKey || node.key === input.selectedKey;
+      // The headline's subject, off the origin's path, keeps the 24 px its subtopic strip needs
+      // (round 6, §2: its detail comes first).
+      const headed =
+        !own &&
+        node.kind === "topic" &&
+        (input.alsoKeep?.has(node.key) ?? false) &&
+        !input.pathKeys.has(node.key) &&
+        node.children.some((child) => child.kind === "topic" && child.notes > 0);
+      const base = Math.max(
         node.kind === "direct"
           ? arvoreDirectMin + arvoreGap
           : node.depth === 1
             ? areaRowMin + arvoreGap
-            : arvoreRowMin + arvoreGap;
+            : arvoreRowMin + arvoreGap,
+        // The origin and the selection keep 20 px, so the "aqui" pill clears the selection's line.
+        own && node.kind !== "direct" ? ownRowMin + arvoreGap : 0,
+        headed ? arvoreStripMin + arvoreGap : 0
+      );
       // Only the origin and the selection take their name's lines: a lifted row cannot open, and the
       // cells on the way must open toward them.
-      const own = node.key === input.originKey || node.key === input.selectedKey;
       if (!own || node.kind === "direct" || level === 2) return base;
       const room = Math.max(
         1,

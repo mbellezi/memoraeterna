@@ -139,6 +139,9 @@ export const chartReserve = 320;
 export const chartTail = 73;
 /** Below the drawing's top down to the key: the column heads (24) and the gap to the key (12). */
 const chartKeyHead = 36;
+/** The key's lines at 20 px (round 6, §3): the shared key's 24 px rows and 4 px gaps tightened. */
+const keyDense =
+  "[&>span:first-child]:leading-5 [&_[data-viz-how-to-read-item]]:min-h-5 [&>span:last-child>span]:gap-y-0";
 /** The key's first line before it is measured: one line of the key's type. */
 const keyLineDefault = 20;
 
@@ -803,9 +806,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           })
       : [];
 
-  // The key in two lines at most (round 3, §1): the encodings, then the marks drawn and one
-  // sentence for what shares a line.
+  // The key in three lines of 20 px (round 6, §3): height and fills; the marks drawn (strip, direct
+  // notes, the path bar, aviso); one sentence for what shares a line, with where subtopics open.
   const keyItems: HowToReadItem[] = [];
+  const keyMarks: HowToReadItem[] = [];
   const keyMore: HowToReadItem[] = [];
   if (layout) {
     // The lead words sit in the first item, before its swatch, so no " · " follows "7 dias:".
@@ -834,28 +838,21 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         text: t("map.shape.key.loud", { values: share })
       }
     );
-    // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too). The
-    // first line holds what the drawing needs most (round 5, §3): height, fills, strip, direct notes.
+    // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too).
     if (layout.parts.some((part) => part.strip))
-      keyItems.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
+      keyMarks.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
     if (
       layout.parts.some(
         (part) => part.kind === "direct" || part.lines.some((line) => line.swatches?.length)
       )
     )
-      keyItems.push({ id: "direct", mark: <DashedSwatch />, text: t("map.shape.key.direct") });
+      keyMarks.push({ id: "direct", mark: <DashedSwatch />, text: t("map.shape.key.direct") });
     if (layout.parts.some((part) => part.path))
-      keyMore.push({ id: "here", mark: <PathSwatch />, text: t("map.shape.key.here") });
+      keyMarks.push({ id: "here", mark: <PathSwatch />, text: t("map.shape.key.here") });
     if (layout.parts.some((part) => part.marks.some((mark) => mark.kind === "warn")))
-      keyMore.push({ id: "warn", mark: <WarnSwatch />, text: t("map.shape.key.warn") });
-    for (const [index, note] of arvKeyNotes(
-      t,
-      layout,
-      openArea
-        ? { name: openArea.name, here: originKey !== null && pathKeys.has(openArea.key) }
-        : null
-    ).entries())
-      keyMore.push({ id: `note-${index}`, text: note });
+      keyMarks.push({ id: "warn", mark: <WarnSwatch />, text: t("map.shape.key.warn") });
+    const notes = arvKeyNotes(t, layout, openArea ? { name: openArea.name } : null);
+    if (notes.length > 0) keyMore.push({ id: "notes", text: notes.join(" · ") });
   }
 
   const chart =
@@ -927,17 +924,24 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
                 switchLink={false}
                 howToRead={
                   keyItems.length > 0 ? (
-                    <div ref={keyAllRef} className="grid min-w-0 gap-0.5" data-arvore-key="">
+                    <div ref={keyAllRef} className="grid min-w-0" data-arvore-key="">
                       <div ref={keyLineRef} className="min-w-0">
-                        <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
-                      </div>
-                      {keyMore.length > 0 ? (
                         <HowToRead
                           label={t("viz.howToRead.label")}
-                          items={keyMore}
-                          className="[&>span:first-child]:hidden"
+                          items={keyItems}
+                          className={keyDense}
                         />
-                      ) : null}
+                      </div>
+                      {[keyMarks, keyMore].map((items, index) =>
+                        items.length > 0 ? (
+                          <HowToRead
+                            key={index}
+                            label={t("viz.howToRead.label")}
+                            items={items}
+                            className={`${keyDense} [&>span:first-child]:hidden`}
+                          />
+                        ) : null
+                      )}
                     </div>
                   ) : undefined
                 }
@@ -1379,14 +1383,20 @@ export function arvoreChartHeight(
 
 /** A roll's tooltip (round 4, §4): one member a line, its count and its own "+N". */
 export function arvRollTip(t: Translator, part: ArvLayout["parts"][number]): string[] {
-  return part.members.map((member) => {
+  // Twelve members at most, then "e mais N" (round 6, §4): a 500-member roll fits no side.
+  const shown = part.members.length > arvoreTipMembers ? arvoreTipMembers - 1 : part.members.length;
+  const lines = part.members.slice(0, shown).map((member) => {
     const said =
       member.kind === "direct"
         ? arvWords(t).direct(member.notes)
         : `${member.name} ${formatCount(t.locale, member.notes)}`;
     return member.grow > 0 ? `${said} +${formatCount(t.locale, member.grow)}` : said;
   });
+  if (shown < part.members.length) lines.push(arvWords(t).andMore(part.members.length - shown));
+  return lines;
 }
+/** The most lines a roll's tooltip lists. */
+const arvoreTipMembers = 12;
 
 /** "aqui" after the origin's own name in a list (round 3, §3). */
 function HerePill({ t }: { t: Translator }) {

@@ -21,6 +21,8 @@ import {
   arvoreMove,
   arvoreStripBottom,
   arvoreStripHeight,
+  arvoreStripInset,
+  arvoreStripTrack,
   stripSegments,
   tipSideOf,
   type TipSide,
@@ -186,34 +188,37 @@ interface PartAria {
 }
 
 /**
- * On a folded row 24 px or taller, a strip of its subtopics (round 5, §1): one filled segment per
- * subtopic, its width by its notes, its fill by its own step (`--viz-cell-1/2`; a subtopic with no
- * growth `--viz-cell-0`, or `--thread` on a row that is itself `--viz-cell-0`, so it still shows), 2 px
- * apart on the row's own fill, 6 px high, 8 px inside the row's sides and 4 px above its bottom. No
- * track, no outline, no ticks. Segments narrower than 4 px merge into one tail segment; the origin's
- * segment is never merged (at least 4 px, filled in `--accent`). The row's words keep the room it needs
- * (`arvStripRoom`), and a row whose name would be cut above it draws none (`part.strip`).
+ * On a folded row 24 px or taller, a strip of its subtopics (round 6, §1): an 8 px track in
+ * `--surface-canvas` across the strip's width, 8 px inside the row's sides and 4 px above its
+ * bottom, and in it one 6 px segment per subtopic, its width by its notes, its fill by its own step
+ * (`--viz-cell-1/2`; a subtopic with no growth `--thread`, since `--viz-cell-0` is under 1.25:1 on
+ * the track), 2 px apart, no stroke anywhere. Segments narrower than 4 px merge into one tail; the
+ * origin's segment is never merged (at least 4 px, filled in `--accent`).
  */
 function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string | null }) {
   const segments = stripSegments(part, originKey);
   if (segments.length === 0) return null;
-  const y = part.y + part.h - arvoreStripBottom - arvoreStripHeight;
-  // A subtopic with no growth on a row with none: `--thread` (the blocks' edge), or it would vanish.
-  const quiet = part.step === 0 ? "var(--thread)" : `var(${cell(0)})`;
+  const top = part.y + part.h - arvoreStripBottom - arvoreStripTrack;
+  const inner = top + (arvoreStripTrack - arvoreStripHeight) / 2;
   return (
     <g aria-hidden="true" data-mark="strip">
-      {segments.map((segment) => {
-        if (segment.w < 0.5) return null;
-        // A grown subtopic of the row's own step would vanish into it: the same fill, edged in
-        // `--surface-canvas`, cut into the row (the only edge the strip draws).
-        const same = !segment.origin && segment.step !== 0 && segment.step === part.step;
-        return (
+      <rect
+        x={round1(part.x + arvoreStripInset)}
+        y={round1(top)}
+        width={round1(Math.max(0, part.w - 2 * arvoreStripInset))}
+        height={arvoreStripTrack}
+        rx={2}
+        data-part-track=""
+        style={{ fill: "var(--surface-canvas)" }}
+      />
+      {segments.map((segment) =>
+        segment.w < 0.5 ? null : (
           <rect
             key={segment.key}
-            x={round1(segment.x + (same ? 0.5 : 0))}
-            y={round1(y + (same ? 0.5 : 0))}
-            width={round1(Math.max(0.5, segment.w - (same ? 1 : 0)))}
-            height={arvoreStripHeight - (same ? 1 : 0)}
+            x={round1(segment.x)}
+            y={round1(inner)}
+            width={round1(segment.w)}
+            height={arvoreStripHeight}
             rx={1}
             data-step={segment.step}
             {...(segment.origin ? { "data-origin": "" } : {})}
@@ -221,13 +226,12 @@ function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string |
               fill: segment.origin
                 ? "var(--accent)"
                 : segment.step === 0
-                  ? quiet
-                  : `var(${cell(segment.step)})`,
-              ...(same ? { stroke: "var(--surface-canvas)", strokeWidth: 1 } : {})
+                  ? "var(--thread)"
+                  : `var(${cell(segment.step)})`
             }}
           />
-        );
-      })}
+        )
+      )}
     </g>
   );
 }

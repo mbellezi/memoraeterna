@@ -5409,10 +5409,9 @@
         "lead": "hauteur = notes · couleur = % nouvelle en 7 jours :",
         "loud": "{share} ou plus",
         "none": "aucune (pas de +N)",
-        "openOnly": "sous-sujets seulement dans {name} (↵ ouvre un autre domaine)",
-        "openOnlyHere": "sous-sujets seulement dans {name}, où vous étiez (↵ ouvre un autre domaine)",
+        "openOnly": "sous-sujets seulement dans {name} (↵ autre domaine)",
         "quiet": "moins de {share}",
-        "rolled": "Les petites parties apparaissent ensemble sur une ligne, par taille ({counts})",
+        "rolled": "Petites parties réunies sur une ligne, par taille ({counts})",
         "strip": "bande = sous-sujets : largeur = notes, couleur = % nouvelle",
         "warn": "avertissement"
       },

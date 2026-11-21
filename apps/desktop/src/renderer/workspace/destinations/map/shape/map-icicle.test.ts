@@ -480,9 +480,9 @@ describe("the subtopic strip (round 5, §1)", () => {
       for (const segment of segments) expect(segment.w).toBeGreaterThanOrEqual(4 - 0.01);
       for (let at = 1; at < segments.length; at += 1)
         expect(segments[at]!.x - (segments[at - 1]!.x + segments[at - 1]!.w)).toBeCloseTo(2, 5);
-      expect(segments[0]!.x).toBeCloseTo(part.x + 8, 5);
+      expect(segments[0]!.x).toBeCloseTo(part.x + 9, 5);
       const last = segments.at(-1)!;
-      expect(last.x + last.w).toBeCloseTo(part.x + part.w - 8, 5);
+      expect(last.x + last.w).toBeCloseTo(part.x + part.w - 9, 5);
       expect(segments.filter((segment) => segment.origin)).toHaveLength(1);
       expect(segments.filter((segment) => segment.key.startsWith("tail:")).length).toBe(
         skew ? 1 : 0

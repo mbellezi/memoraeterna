@@ -5409,10 +5409,9 @@
         "lead": "altura = notas · cor = % nova em 7 dias:",
         "loud": "{share} ou mais",
         "none": "nenhuma (sem +N)",
-        "openOnly": "subtópicos só em {name} (↵ abre outra área)",
-        "openOnlyHere": "subtópicos só em {name}, onde você estava (↵ abre outra área)",
+        "openOnly": "subtópicos só em {name} (↵ outra área)",
         "quiet": "menos de {share}",
-        "rolled": "Partes pequenas aparecem juntas numa linha, em ordem de tamanho ({counts})",
+        "rolled": "Partes pequenas juntas numa linha, por tamanho ({counts})",
         "strip": "faixa = subtópicos: largura = notas, cor = % nova",
         "warn": "aviso"
       },

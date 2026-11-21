@@ -5409,10 +5409,9 @@
         "lead": "height = notes · colour = % new in 7 days:",
         "loud": "{share} or more",
         "none": "none (no +N)",
-        "openOnly": "subtopics only in {name} (↵ opens another area)",
-        "openOnlyHere": "subtopics only in {name}, where you were (↵ opens another area)",
+        "openOnly": "subtopics only in {name} (↵ another area)",
         "quiet": "under {share}",
-        "rolled": "Small parts appear together on one line, in size order ({counts})",
+        "rolled": "Small parts share a line, in size order ({counts})",
         "strip": "strip = subtopics: width = notes, colour = % new",
         "warn": "warning"
       },

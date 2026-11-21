@@ -5409,10 +5409,9 @@
         "lead": "altura = notas · color = % nueva en 7 días:",
         "loud": "{share} o más",
         "none": "ninguna (sin +N)",
-        "openOnly": "subtemas solo en {name} (↵ abre otra área)",
-        "openOnlyHere": "subtemas solo en {name}, donde estabas (↵ abre otra área)",
+        "openOnly": "subtemas solo en {name} (↵ otra área)",
         "quiet": "menos de {share}",
-        "rolled": "Las partes pequeñas aparecen juntas en una línea, por tamaño ({counts})",
+        "rolled": "Partes pequeñas juntas en una línea, por tamaño ({counts})",
         "strip": "franja = subtemas: ancho = notas, color = % nueva",
         "warn": "aviso"
       },
