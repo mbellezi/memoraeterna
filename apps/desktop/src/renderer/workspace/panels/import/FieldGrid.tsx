@@ -8,7 +8,8 @@ import { normalizeTags } from "../../../components/ui/tag-input";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { creatorsFromField, creatorsToField, type FormValues } from "./descriptor-values";
 import { fieldLabelKey, widthClass, type KindField } from "./field-registry";
-import { Select, Textarea } from "./primitives";
+import { Select } from "../../../components/ui/select";
+import { Textarea } from "../../../components/ui/textarea";
 
 const languages = ["und", "pt-BR", "en", "es", "fr", "it", "de", "ja", "zh", "ar"];
 
@@ -146,15 +147,12 @@ export function FieldControl({
             id={id}
             disabled={disabled}
             value={value || "und"}
-            className="w-full"
-            onChange={(event) => onChange(event.target.value)}
-          >
-            {options.map((language) => (
-              <option key={language} value={language}>
-                {getLanguageDisplayName(t.locale, language)}
-              </option>
-            ))}
-          </Select>
+            onValueChange={onChange}
+            options={options.map((language) => ({
+              value: language,
+              label: getLanguageDisplayName(t.locale, language)
+            }))}
+          />
           {fromCatalogue ? (
             <span className="sr-only">{t("import.catalogue.fromCatalogue")}</span>
           ) : null}

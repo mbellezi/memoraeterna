@@ -13,7 +13,7 @@ import {
   PageTitle,
   PlaceLine
 } from "./page-parts";
-import { RadioGroup, RadioGroupItem } from "./primitives";
+import { RadioGroup } from "../../../components/ui/radio-group";
 
 /** The duplicate choices, the new source first and preselected (D46: `ignore` never sent unasked). */
 export const duplicateChoices: readonly DuplicatePolicy[] = ["version", "update", "ignore"];
@@ -121,24 +121,17 @@ export function ConfirmStep({
               <AlertTriangle aria-hidden="true" />
               {t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
             </p>
-            <RadioGroup
-              aria-labelledby="confirm-duplicate"
+            <RadioGroup<DuplicatePolicy>
+              label={t("import.confirm.duplicateFound", { values: { title: duplicate.title } })}
+              hideLabel
               value={policy}
-              onValueChange={(value) => onPolicy(value as DuplicatePolicy)}
-              className="gap-1.5 pl-6"
-            >
-              {duplicateChoices.map((choice) => (
-                <div key={choice} className="flex items-center gap-2.5">
-                  <RadioGroupItem id={`confirm-${choice}`} value={choice} />
-                  <label
-                    htmlFor={`confirm-${choice}`}
-                    className="cursor-pointer text-sm text-foreground"
-                  >
-                    {t(choiceKeys[choice])}
-                  </label>
-                </div>
-              ))}
-            </RadioGroup>
+              onValueChange={onPolicy}
+              options={duplicateChoices.map((choice) => ({
+                value: choice,
+                label: t(choiceKeys[choice])
+              }))}
+              className="pl-6"
+            />
           </section>
         ) : checkFailed ? (
           <p role="status" className={noteLine}>
