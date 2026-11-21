@@ -121,6 +121,12 @@ export const armRecordSchema = z.object({
   pgid: z.number().int().positive().nullable().optional(),
   /** The machine's boot time (seconds, `sysctl kern.boottime`) when the group was filed: a pgid of an earlier boot is gone. */
   bootTime: z.number().int().positive().nullable().optional(),
+  /**
+   * The group leader as `ps` reported it just after the spawn: its start time (`ps -o lstart=`, stable whatever title npm
+   * gives the process) and its command line. --arm-finish compares the live leader's start time with this one.
+   */
+  leaderStart: z.string().nullable().optional(),
+  leaderCommand: z.string().nullable().optional(),
   cumulativeBefore: z.number().int().nonnegative(),
   cumulativeStopTokens: z.number().int().positive(),
   startedAt: z.string(),
@@ -277,28 +283,43 @@ export async function readRunRecord(root: string, run: string): Promise<RunRecor
 }
 
 /** The arm attempts already filed under a run: their records, in attempt order. */
+export interface ArmAttemptFiles {
+  dir: string;
+  /** The attempt's cassette folder, wherever the attempt now lives (a moved-aside attempt keeps its cassette). */
+  cassetteDir: string;
+  record: ArmRecord;
+  summaryStatus: string | null;
+  liveTokens: number;
+  decisionsTokens: number;
+  /** A `config-refused.json` marker stands in the folder: the attempt was refused for its configuration. */
+  configRefused: boolean;
+  /** The folder is `<arm>.refused-<n>`: a configuration-refused attempt the tool moved aside (never deleted). */
+  movedAside: boolean;
+}
+
+export const configRefusedFileName = "config-refused.json";
+/** At most this many configuration refusals per arm; the next plan refuses for the orchestrator. */
+export const maxConfigRefusalsPerArm = 2;
+
 export async function readArmAttempts(
   root: string,
   run: string,
-  arm: ArmName
-): Promise<
-  Array<{
-    dir: string;
-    record: ArmRecord;
-    summaryStatus: string | null;
-    liveTokens: number;
-    decisionsTokens: number;
-  }>
-> {
-  const result: Array<{
-    dir: string;
-    record: ArmRecord;
-    summaryStatus: string | null;
-    liveTokens: number;
-    decisionsTokens: number;
-  }> = [];
-  for (const attempt of [1, 2] as const) {
-    const dir = join(abFolder(root, run), armFolderName(arm, attempt));
+  arm: ArmName,
+  options: { includeMovedAside?: boolean } = {}
+): Promise<ArmAttemptFiles[]> {
+  const result: ArmAttemptFiles[] = [];
+  const folders: Array<{ dir: string; movedAside: boolean }> = ([1, 2] as const).map((attempt) => ({
+    dir: join(abFolder(root, run), armFolderName(arm, attempt)),
+    movedAside: false
+  }));
+  if (options.includeMovedAside) {
+    const parent = abFolder(root, run);
+    const names = existsSync(parent) ? await readdir(parent) : [];
+    for (const name of names.sort())
+      if (new RegExp(`^${arm}\\.refused-\\d+$`, "u").test(name))
+        folders.push({ dir: join(parent, name), movedAside: true });
+  }
+  for (const { dir, movedAside } of folders) {
     if (!existsSync(join(dir, "arm.json"))) continue;
     const record = armRecordSchema.parse(JSON.parse(await readFile(join(dir, "arm.json"), "utf8")));
     let summaryStatus: string | null = null;
@@ -314,7 +335,16 @@ export async function readArmAttempts(
       liveTokens = Number(summary.cassette?.liveTokens ?? 0);
       decisionsTokens = Number(summary.cassette?.liveDecisionsTokens ?? 0);
     }
-    result.push({ dir, record, summaryStatus, liveTokens, decisionsTokens });
+    result.push({
+      dir,
+      cassetteDir: join(dir, "cassette"),
+      record,
+      summaryStatus,
+      liveTokens,
+      decisionsTokens,
+      configRefused: existsSync(join(dir, configRefusedFileName)),
+      movedAside
+    });
   }
   return result;
 }
@@ -358,9 +388,10 @@ export async function cassetteSpent(
 export async function cumulativeTokens(root: string, run: string): Promise<number> {
   let total = 0;
   for (const arm of armNames)
-    for (const attempt of await readArmAttempts(root, run, arm)) {
+    // A configuration-refused attempt moved aside still counts: its tokens were spent.
+    for (const attempt of await readArmAttempts(root, run, arm, { includeMovedAside: true })) {
       const recorded = await cassetteSpent(
-        join(resolve(root), attempt.record.cassette),
+        attempt.cassetteDir,
         new Date(attempt.record.startedAt || 0)
       );
       total +=
@@ -406,6 +437,8 @@ export interface ArmPlan {
   cassetteDir: string;
   cassetteAbsolute: string;
   scratch: string;
+  /** A configuration-refused attempt folder of this very attempt number, moved aside (never deleted) when the arm starts. */
+  moveAside: string[];
   /** The arm's own lines (recorded with their values). */
   env: Record<string, string>;
   /** What the child gets: the allowlist from the launching shell plus `env`. */
@@ -475,12 +508,12 @@ export async function findPaidRoute(root: string, run: string): Promise<string |
   const file = join(abFolder(root, run), paidRouteFileName);
   if (existsSync(file)) return `${paidRouteFileName} is filed (${file})`;
   for (const arm of armNames)
-    for (const attempt of await readArmAttempts(root, run, arm)) {
+    for (const attempt of await readArmAttempts(root, run, arm, { includeMovedAside: true })) {
       const name = basename(attempt.dir);
       if (attempt.decisionsTokens > 0)
         return `${name}'s golden summary counts ${attempt.decisionsTokens} Decisions tokens`;
       const recorded = await cassetteSpent(
-        join(resolve(root), attempt.record.cassette),
+        attempt.cassetteDir,
         new Date(attempt.record.startedAt || 0)
       );
       if (recorded.decisions > 0)
@@ -569,7 +602,21 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     );
   checks.push(`the worktree is on the run's build commit ${run.commit.slice(0, 8)}`);
 
-  const previous = await readArmAttempts(root, request.run, request.arm);
+  const every = await readArmAttempts(root, request.run, request.arm, { includeMovedAside: true });
+  // A configuration-refused attempt is not an attempt that ran: its number is planned again (the tool moves its folder
+  // aside when the arm starts), up to two refusals per arm.
+  const pendingRefused = every.filter((item) => item.configRefused && !item.movedAside);
+  const refusals = every.filter((item) => item.movedAside || item.configRefused).length;
+  if (refusals >= maxConfigRefusalsPerArm)
+    throw new ArmRunnerError(
+      `${request.arm} was refused for its configuration ${refusals} times (${every
+        .filter((item) => item.movedAside || item.configRefused)
+        .map((item) => basename(item.dir))
+        .join(
+          ", "
+        )}): the build or the launch is wrong in a way two tries did not fix; the orchestrator must look before anything runs again`
+    );
+  const previous = every.filter((item) => !item.movedAside && !item.configRefused);
   let attempt: 1 | 2 = 1;
   let capDoubled = false;
   if (previous.length > 0) {
@@ -652,7 +699,12 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   }
 
   const folder = join(abFolder(root, request.run), armFolderName(request.arm, attempt));
-  if (existsSync(folder))
+  const moveAside = pendingRefused.map((item) => item.dir).filter((dir) => dir === folder);
+  if (moveAside.length > 0)
+    checks.push(
+      `${relative(root, folder)} was refused for its configuration: it is moved aside to ${request.arm}.refused-<n> when the arm starts, its tokens still count against the stop`
+    );
+  if (existsSync(folder) && moveAside.length === 0)
     throw new ArmRunnerError(
       `${relative(root, folder)} already exists: every arm starts from a fresh folder`
     );
@@ -775,6 +827,7 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
     cassetteDir,
     cassetteAbsolute,
     scratch,
+    moveAside,
     env,
     childEnv,
     command: `cd ${root} && env -i ${Object.entries(childEnv)
@@ -812,6 +865,8 @@ export interface RunDeps {
   }) => Promise<AppOutcome>;
   /** Other local-model processes and Memora apps on the machine (default none: tests; the real deps probe `ps`). */
   otherModelJobs?: () => string[];
+  /** The group leader's start time and command as `ps` reports them (default: `ps`; tests name theirs). */
+  leaderInfo?: (pgid: number) => { start: string; command: string } | null;
 }
 
 export interface SuperviseOptions {
@@ -1081,6 +1136,13 @@ export async function runArm(
   const id = armLockId(request.run, request.arm, plan.record.attempt);
   const release = await takeLock(request.lockFile ?? (await defaultLockFile(root)), id, deps.pid());
   try {
+    for (const dir of plan.moveAside) {
+      const parent = dirname(dir);
+      const taken = (await readdir(parent)).filter((name) =>
+        new RegExp(`^${request.arm}\\.refused-\\d+$`, "u").test(name)
+      ).length;
+      await rename(dir, join(parent, `${request.arm}.refused-${taken + 1}`));
+    }
     await mkdir(plan.folder, { recursive: true });
     if (plan.record.ca1)
       await createNonRegressionCassette({
@@ -1096,6 +1158,7 @@ export async function runArm(
     const logPath = join(plan.folder, "app.log");
     let outcome: AppOutcome;
     let pgid: number | null = null;
+    let leader = null as { start: string; command: string } | null;
     let spawnWrite: Promise<void> = Promise.resolve();
     const bootTime = machineBootTime();
     try {
@@ -1108,9 +1171,11 @@ export async function runArm(
         // The group id is filed the moment the app exists, so --arm-finish can tell a live app from a dead one.
         onSpawn: (pid) => {
           pgid = pid;
+          // The leader as `ps` reports it now: its start time is stable whatever title npm gives the process.
+          leader = (deps.leaderInfo ?? groupLeaderInfo)(pid);
           spawnWrite = writeFile(
             join(plan.folder, "arm.json"),
-            `${JSON.stringify({ ...record, pgid: pid, bootTime }, null, 2)}\n`
+            `${JSON.stringify({ ...record, pgid: pid, bootTime, leaderStart: leader?.start ?? null, leaderCommand: leader?.command ?? null }, null, 2)}\n`
           );
           return spawnWrite;
         }
@@ -1133,13 +1198,16 @@ export async function runArm(
     }
     await writeFile(
       join(plan.folder, "arm.json"),
-      `${JSON.stringify({ ...record, pgid, bootTime, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
+      `${JSON.stringify({ ...record, pgid, bootTime, leaderStart: leader?.start ?? null, leaderCommand: leader?.command ?? null, finishedAt: deps.now().toISOString(), exitCode: outcome.exitCode, summary: copied, stoppedBy }, null, 2)}\n`
     );
     // The paid route is a hard stop of the whole A/B (D53 R8): filed and exit 6, before anything else is said of the arm.
-    if (copied) {
-      const summaryFacts = JSON.parse(await readFile(join(plan.folder, copied), "utf8")) as {
-        cassette?: { liveDecisionsTokens?: number };
-      };
+    // Looked at with or without a summary: an app that ended with none can still have recorded the spend.
+    {
+      const summaryFacts = copied
+        ? (JSON.parse(await readFile(join(plan.folder, copied), "utf8")) as {
+            cassette?: { liveDecisionsTokens?: number };
+          })
+        : {};
       const recorded = await cassetteSpent(plan.cassetteAbsolute, startedAt);
       const tokens = Math.max(
         Number(summaryFacts.cassette?.liveDecisionsTokens ?? 0),
@@ -1155,8 +1223,8 @@ export async function runArm(
         return {
           plan,
           exitCode: armExitCodes.paidRoute,
-          summaryPath: join(plan.folder, copied),
-          message: `${request.arm}: the paid Decisions route was used (${tokens} tokens): HARD STOP of the whole A/B (D53 R8), filed as ${file}; no arm runs and no flag clears it, the orchestrator must look`
+          summaryPath: copied ? join(plan.folder, copied) : null,
+          message: `${request.arm}: the paid Decisions route was used (${tokens} tokens${copied ? "" : ", the app left no summary"}): HARD STOP of the whole A/B (D53 R8), filed as ${file}; no arm runs and no flag clears it, the orchestrator must look`
         };
       }
     }
@@ -1197,6 +1265,8 @@ export interface FinishRequest {
   bootTime?: (() => number | null) | undefined;
   /** The command of a process group's leader, or null when it is gone (tests replace it). */
   leaderCommand?: ((pgid: number) => string | null) | undefined;
+  /** The start time of a process group's leader as `ps -o lstart=` says it, or null (tests replace it). */
+  leaderStart?: ((pgid: number) => string | null) | undefined;
 }
 
 /** The machine's boot time in seconds (`sysctl -n kern.boottime`), or null when it cannot be read. */
@@ -1205,6 +1275,20 @@ export function machineBootTime(): number | null {
     const text = execFileSync("sysctl", ["-n", "kern.boottime"], { encoding: "utf8" });
     const seconds = /sec = (\d+)/u.exec(text)?.[1];
     return seconds ? Number(seconds) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A process group's leader (the leader's pid is the group id): its start time and command, or null when it is gone. */
+export function groupLeaderInfo(pgid: number): { start: string; command: string } | null {
+  const command = groupLeaderCommand(pgid);
+  if (command === null) return null;
+  try {
+    const start = execFileSync("ps", ["-o", "lstart=", "-p", String(pgid)], {
+      encoding: "utf8"
+    }).trim();
+    return start === "" ? null : { start, command };
   } catch {
     return null;
   }
@@ -1222,8 +1306,11 @@ export function groupLeaderCommand(pgid: number): string | null {
   }
 }
 
-/** What the leader of this runner's app group looks like: `npm run dev -w @app/desktop`. */
-export const ownAppLeader = /\brun dev\b.*@app\/desktop/u;
+/**
+ * What the leader of this runner's app group looks like, for a record that filed no start time: npm rewrites its process
+ * title, so `ps` shows `npm run dev` and not the whole command line. The filed start time is the proof; this is a fallback.
+ */
+export const ownAppLeader = /\brun dev\b/u;
 
 /** True while the process group has a member (signal 0 to the negative id). */
 export function groupAlive(pgid: number): boolean {
@@ -1275,11 +1362,22 @@ export async function finishArm(
     const sameBoot = record.bootTime == null || boot === null || record.bootTime === boot;
     if (sameBoot && (request.groupAlive ?? groupAlive)(record.pgid)) {
       const leader = (request.leaderCommand ?? groupLeaderCommand)(record.pgid);
+      const liveStart =
+        leader === null
+          ? null
+          : (request.leaderStart ?? ((pgid: number) => groupLeaderInfo(pgid)?.start ?? null))(
+              record.pgid
+            );
+      // The start time decides when it was filed: the same start time is our app, whatever title npm gave it.
+      const ours =
+        record.leaderStart != null && liveStart !== null
+          ? liveStart === record.leaderStart
+          : ownAppLeader.test(leader ?? "");
       if (leader === null)
         throw new ArmRunnerError(
           `${request.arm}'s process group ${record.pgid} still has a live member and its leader is gone, so nothing says whose it is: look at it (ps -g ${record.pgid}) before finishing the arm; no stop command is offered`
         );
-      if (ownAppLeader.test(leader))
+      if (ours)
         throw new ArmRunnerError(
           `${request.arm}'s app (process group ${record.pgid}, leader "${leader.slice(0, 120)}") is still running and spending: stop it (kill -TERM -${record.pgid}) before finishing the arm`
         );

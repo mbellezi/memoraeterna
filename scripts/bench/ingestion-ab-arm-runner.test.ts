@@ -37,6 +37,7 @@ import {
   finishArm,
   findGoldenSummary,
   findPaidRoute,
+  ownAppLeader,
   planArm,
   superviseChild,
   readRunRecord,
@@ -1525,5 +1526,196 @@ describe("the group id's write is finished before the final record (round 3, not
     });
     expect(outcome.stoppedBy).toBe("exit");
     expect(written).toBe(true);
+  });
+});
+
+describe("the leader's start time proves the app, whatever title npm gives it (round 4, item 1)", () => {
+  const start = "Sat Nov 21 02:00:00 2026";
+  async function filedWith(extra: Record<string, unknown>) {
+    await writeRun();
+    const folder = join(abFolder(root, run), "A1");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      join(folder, "arm.json"),
+      JSON.stringify({
+        ...(await planArmUnchecked("A1", 1)),
+        cassette: ".cache/f6/ab/ab-fixture/A1/cassette",
+        startedAt: "2026-11-23T20:00:00.000Z",
+        finishedAt: null,
+        exitCode: null,
+        summary: null,
+        pgid: 5151,
+        bootTime: 1_763_000_000,
+        ...extra
+      })
+    );
+  }
+  const base = () => ({
+    root,
+    run,
+    arm: "A1" as const,
+    attempt: 1 as const,
+    lockFile,
+    alive: () => false,
+    otherJobs: () => [],
+    bootTime: () => 1_763_000_000,
+    groupAlive: () => true,
+    // What ps really shows for npm's leader: the title is rewritten to `npm run dev`.
+    leaderCommand: () => "npm run dev"
+  });
+
+  it("the same start time is our app, whatever its title says: refused with the stop command", async () => {
+    await filedWith({ leaderStart: start, leaderCommand: "npm run dev" });
+    await expect(finishArm({ ...base(), leaderStart: () => start })).rejects.toThrow(
+      /leader "npm run dev"\) is still running and spending: stop it \(kill -TERM -5151\)/
+    );
+  });
+
+  it("a different start time is a reused id, even when the title looks like npm's: the arm is finished", async () => {
+    await filedWith({ leaderStart: start });
+    await expect(
+      finishArm({ ...base(), leaderStart: () => "Sat Nov 21 03:30:00 2026" })
+    ).resolves.toMatchObject({ summary: false });
+  });
+
+  it("a record that lacks the new fields falls back to the pattern, now /\\brun dev\\b/ (npm's title)", async () => {
+    await filedWith({});
+    await expect(finishArm(base())).rejects.toThrow(/is still running and spending/);
+    expect(ownAppLeader.test("npm run dev")).toBe(true);
+    expect(ownAppLeader.test("npm run dev -w @app/desktop")).toBe(true);
+    expect(ownAppLeader.test("/Applications/Safari.app/Contents/MacOS/Safari")).toBe(false);
+    await expect(
+      finishArm({
+        ...base(),
+        leaderCommand: () => "/Applications/Safari.app/Contents/MacOS/Safari"
+      })
+    ).resolves.toMatchObject({ summary: false });
+  });
+
+  it("the runner files the leader's start time and command next to the group id", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    await runArm(requestFor("A1"), {
+      now: () => new Date(Date.UTC(2026, 10, 23, 23, 0, 0)),
+      pid: () => 4242,
+      leaderInfo: () => ({ start, command: "npm run dev" }),
+      startApp: async ({ logPath, onSpawn }) => {
+        await onSpawn?.(4321);
+        await writeFile(logPath, "log\n");
+        return { exitCode: 0 };
+      }
+    });
+    expect(
+      JSON.parse(await readFile(join(abFolder(root, run), "A1", "arm.json"), "utf8"))
+    ).toMatchObject({ pgid: 4321, leaderStart: start, leaderCommand: "npm run dev" });
+  });
+});
+
+describe("a configuration refusal has a way back that the tool states (round 4, item 2)", () => {
+  async function refusedA2(tokens: number, name = "A2", marker = true) {
+    const folder = join(abFolder(root, run), name);
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "arm.json"), JSON.stringify(await fakeRecord("A2", 1, folder)));
+    await writeFile(
+      join(folder, "golden-summary.json"),
+      JSON.stringify({ status: "completed", cassette: { liveTokens: tokens } })
+    );
+    if (marker)
+      await writeFile(
+        join(folder, "config-refused.json"),
+        JSON.stringify({ arm: "A2", attempt: 1, reason: "lanes none stated", tokens })
+      );
+    return folder;
+  }
+  const deps = (): RunDeps => ({
+    now: () => new Date(Date.UTC(2026, 10, 23, 23, 0, 0)),
+    pid: () => 4242,
+    startApp: async ({ logPath }) => {
+      await writeFile(logPath, "log\n");
+      return { exitCode: 0 };
+    }
+  });
+
+  it("plans the same attempt number again, moves the refused folder aside when the arm starts, and keeps its tokens", async () => {
+    await writeRun();
+    await fileA1(true);
+    const refused = await refusedA2(123_000);
+    await makeScratch("A2");
+    const plan = await planArm(requestFor("A2"));
+    expect(plan.record.attempt).toBe(1);
+    expect(plan.moveAside).toEqual([refused]);
+    expect(plan.checks.join("\n")).toMatch(
+      /refused for its configuration: it is moved aside to A2\.refused-<n>/
+    );
+    // Planning moved nothing.
+    expect(existsSync(join(refused, "config-refused.json"))).toBe(true);
+    const before = await cumulativeTokens(root, run);
+    await runArm(requestFor("A2"), deps());
+    // The refused attempt is kept, never deleted, under its own name, and its tokens still count.
+    const moved = join(abFolder(root, run), "A2.refused-1");
+    expect(existsSync(join(moved, "config-refused.json"))).toBe(true);
+    expect(existsSync(join(abFolder(root, run), "A2", "arm.json"))).toBe(true);
+    expect(await cumulativeTokens(root, run)).toBe(before);
+    expect(before).toBeGreaterThanOrEqual(700_000 + 123_000);
+  });
+
+  it("stops after two configuration refusals of the same arm, with a message for the orchestrator", async () => {
+    await writeRun();
+    await fileA1(true);
+    await refusedA2(1_000, "A2.refused-1", false);
+    await refusedA2(2_000);
+    await makeScratch("A2");
+    await expect(planArm(requestFor("A2"))).rejects.toThrow(
+      /A2 was refused for its configuration 2 times \(A2, A2\.refused-1\).*the orchestrator must look/
+    );
+  });
+
+  it("one refusal still plans", async () => {
+    await writeRun();
+    await fileA1(true);
+    await refusedA2(1_000, "A2.refused-1", false);
+    await makeScratch("A2");
+    await expect(planArm(requestFor("A2"))).resolves.toBeDefined();
+  });
+});
+
+describe("an app that ended with no summary but a Decisions spend is still the hard stop (round 4, item 3)", () => {
+  it("exits 6 and files paid-route.json from the cassette alone", async () => {
+    await writeRun();
+    await makeScratch("A1");
+    const result = await runArm(requestFor("A1"), {
+      now: () => new Date(Date.UTC(2026, 10, 23, 23, 0, 0)),
+      pid: () => 4242,
+      startApp: async ({ env, logPath }) => {
+        await writeFile(logPath, "log\n");
+        const entries = join(
+          env.MEMORA_WORKSPACE_ROOT!,
+          env.MEMORA_AI_CASSETTE_DIR!,
+          "entries",
+          "00"
+        );
+        await mkdir(entries, { recursive: true });
+        await writeFile(
+          join(entries, "k.json"),
+          JSON.stringify({
+            responses: [
+              {
+                runtime: "remote",
+                providerId: defaultDecisionsLimits.providerId,
+                inputTokens: 90,
+                outputTokens: 0,
+                recordedAt: "2026-11-23T23:00:30.000Z"
+              }
+            ]
+          })
+        );
+        return { exitCode: 1 };
+      }
+    });
+    expect(result.exitCode).toBe(armExitCodes.paidRoute);
+    expect(result.message).toMatch(/the app left no summary\): HARD STOP of the whole A\/B/);
+    expect(
+      JSON.parse(await readFile(join(abFolder(root, run), "paid-route.json"), "utf8"))
+    ).toMatchObject({ arm: "A1", tokens: 90 });
   });
 });

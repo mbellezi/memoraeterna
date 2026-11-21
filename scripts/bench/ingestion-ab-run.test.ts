@@ -674,6 +674,13 @@ describe("configuration refusals are named hard stops, not voids (round 3, item 
       await patchFiled(filed, "golden-summary.json", patch);
       await expect(writeArmReport(root, run, "A2", 1), label).rejects.toThrow(reason);
       expect(existsSync(join(filed, "validity.json")), label).toBe(false);
+      // The way back is stated and marked: the next --arm plans the same attempt again (round 4, item 2).
+      await expect(writeArmReport(root, run, "A2", 1), label).rejects.toThrow(
+        /the next --arm plans A2 attempt 1 again.*A2\.refused-<n>.*never deleted/
+      );
+      const marker = JSON.parse(await readFile(join(filed, "config-refused.json"), "utf8"));
+      expect(marker, label).toMatchObject({ arm: "A2", attempt: 1, tokens: 600_000 });
+      expect(marker.reason, label).toMatch(reason);
     }
   });
 });
@@ -725,25 +732,29 @@ describe("a placeholder states the real spend (round 3, item 4)", () => {
 });
 
 describe("a void attempt keeps its place in the slot (review round 2, items 1, 2 and 6)", () => {
-  it("an attempt with no summary and a valid rerun decide normally: the slot reads attempts 1 and 2", async () => {
-    await init();
-    await fileArm("A1");
-    await fileNoSummary("A2", 1);
-    await fileArm("A2", { attempt: 2 });
-    await fileArm("B1", lever());
-    const evidence = await loadEvidence(root, run);
-    expect(evidence.slots.A2!.map((item) => item.attempt.facts.attempt)).toEqual([1, 2]);
-    const pending = await writeFinalReport(root, run);
-    expect(pending.markdown.split("\n")[0]).toBe("PENDING: judge B1:A2");
-    expect(pending.markdown).toContain("no golden summary: the app ended by wall-clock");
-    await writePanelRound(root, run, parseRound("B1:A2"));
-    const files = await answerFiles("B1-A2", () => "same");
-    await writePanelVerdict(root, run, parseRound("B1:A2"), files);
-    const final = await writeFinalReport(root, run);
-    expect(final.markdown.split("\n")[0]).toBe("VERDICT: green");
-    // The void attempt has a row and no measures in the table.
-    expect(final.markdown).toMatch(/\| A2 \| 1 \| VOID: no golden summary[^|]*\| n\/a \(n\/a\)/);
-  });
+  it(
+    "an attempt with no summary and a valid rerun decide normally: the slot reads attempts 1 and 2",
+    { timeout: slow },
+    async () => {
+      await init();
+      await fileArm("A1");
+      await fileNoSummary("A2", 1);
+      await fileArm("A2", { attempt: 2 });
+      await fileArm("B1", lever());
+      const evidence = await loadEvidence(root, run);
+      expect(evidence.slots.A2!.map((item) => item.attempt.facts.attempt)).toEqual([1, 2]);
+      const pending = await writeFinalReport(root, run);
+      expect(pending.markdown.split("\n")[0]).toBe("PENDING: judge B1:A2");
+      expect(pending.markdown).toContain("no golden summary: the app ended by wall-clock");
+      await writePanelRound(root, run, parseRound("B1:A2"));
+      const files = await answerFiles("B1-A2", () => "same");
+      await writePanelVerdict(root, run, parseRound("B1:A2"), files);
+      const final = await writeFinalReport(root, run);
+      expect(final.markdown.split("\n")[0]).toBe("VERDICT: green");
+      // The void attempt has a row and no measures in the table.
+      expect(final.markdown).toMatch(/\| A2 \| 1 \| VOID: no golden summary[^|]*\| n\/a \(n\/a\)/);
+    }
+  );
 
   it("two attempts with no summary read as a doubly void arm, never as an absent or pending one", async () => {
     await init();

@@ -14,6 +14,7 @@ import {
   abFolder,
   armExitCodes,
   armFolderName,
+  configRefusedFileName,
   armRecordSchema,
   cassetteSpent,
   readRunRecord,
@@ -797,6 +798,30 @@ export async function writeArmReport(
         tokens: error.tokens
       });
       throw new ArmRunnerError(`${error.message}; filed as ${file}`, armExitCodes.paidRoute);
+    }
+    // A configuration refusal leaves a marker the next plan reads: the same attempt number is planned again, the
+    // refused folder is moved aside by the tool (never deleted), and its tokens keep counting (round 4, item 2).
+    if (error instanceof ArmConfigurationError) {
+      const dir = join(abFolder(root, run), armFolderName(arm, attempt));
+      let tokens = 0;
+      try {
+        tokens = Number(
+          (
+            JSON.parse(await readFile(join(dir, "golden-summary.json"), "utf8")) as {
+              cassette?: { liveTokens?: number };
+            }
+          ).cassette?.liveTokens ?? 0
+        );
+      } catch {
+        // No summary to read: the attempt's cassette is counted by the cumulative stop anyway.
+      }
+      await writeFile(
+        join(dir, configRefusedFileName),
+        `${JSON.stringify({ format: "memora-ab-config-refused", version: 1, arm, attempt, reason: error.message, tokens, filedAt: new Date().toISOString() }, null, 2)}\n`
+      );
+      throw new ArmRunnerError(
+        `${error.message}. Fix that in the build or the launch; the next --arm plans ${arm} attempt ${attempt} again (this attempt's folder is moved to ${arm}.refused-<n> inside the run, never deleted, and its ${tokens} tokens keep counting against the cumulative stop; a second refusal of the same arm stops for the orchestrator)`
+      );
     }
     throw error;
   }
