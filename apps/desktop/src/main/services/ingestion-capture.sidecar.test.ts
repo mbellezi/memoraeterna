@@ -219,6 +219,90 @@ describe.skipIf(!sidecarInstalled)("captures on a real PostgreSQL database", () 
     });
   });
 
+  it("keeps two videos whose details cannot be read as two sources, then completes a stub", async () => {
+    const before = await count();
+    const video = (videoId: string) => ({
+      requestId: randomUUID(),
+      url: `https://www.youtube.com/watch?v=${videoId}`,
+      videoId,
+      title: "Shown title",
+      capturedAt,
+      visibleMetadata: {}
+    });
+    const offline = service({
+      ready: false,
+      youtube: new YouTubeService(async () => {
+        throw new Error("network down");
+      })
+    });
+    const first = await offline.captureYouTube(video("ccccccccccc"));
+    const second = await offline.captureYouTube(video("ddddddddddd"));
+    expect(first.notices).toEqual(["stored_only", "metadata_unavailable", "no_transcript"]);
+    expect(second.duplicate).toBe(false);
+    expect(second.sourceItemId).not.toBe(first.sourceItemId);
+    expect(await count()).toBe(before + 2);
+    // Still unreadable: the stored stub and its notices, never an empty list.
+    expect(await offline.captureYouTube(video("ccccccccccc"))).toMatchObject({
+      duplicate: true,
+      sourceItemId: first.sourceItemId,
+      notices: ["stored_only", "metadata_unavailable", "no_transcript"]
+    });
+    // Readable now: the same source is completed and made searchable.
+    const online = service({
+      ready: true,
+      youtube: new YouTubeService(async () => ({
+        basic_info: { title: "Real title", channel: { id: "UC2", name: "Channel" } },
+        captions: { caption_tracks: [{ language_code: "en", kind: "asr" }] },
+        getTranscript: async () => ({
+          segments: [{ start_ms: 0, snippet: { text: "The words finally spoken." } }]
+        })
+      }))
+    });
+    const completed = await online.captureYouTube(video("ccccccccccc"));
+    expect(completed).toMatchObject({
+      duplicate: true,
+      sourceItemId: first.sourceItemId,
+      documentId: first.documentId,
+      notices: []
+    });
+    expect(await count()).toBe(before + 2);
+    const stored = await pool!.query<{ title: string; markdown: string; notices: unknown }>(
+      `select s.title, d.canonical_markdown as markdown, s.metadata->'captureNotices' as notices
+       from source_items s join documents d on d.source_item_id = s.id where s.id = $1`,
+      [first.sourceItemId]
+    );
+    expect(stored.rows).toEqual([
+      {
+        title: "Real title",
+        markdown: expect.stringContaining("The words finally spoken."),
+        notices: []
+      }
+    ]);
+    const run = await pool!.query<{ stages: string[]; runKind: string }>(
+      `select effective_stages as stages, run_kind as "runKind" from ingestion_runs where id = $1`,
+      [completed.ingestionRunId]
+    );
+    expect(run.rows[0]).toEqual({
+      stages: [...processingPresetStages.search_ready],
+      runKind: "reingestion"
+    });
+  });
+
+  it("answers a duplicate capture with the stored source's notices", async () => {
+    const first = await service({ ready: false }).captureWebPage(
+      page("https://example.com/stored-only", "Stored only", "Kept, not searchable.")
+    );
+    expect(first.notices).toEqual(["stored_only"]);
+    const again = await service({ ready: true }).captureWebPage(
+      page("https://example.com/stored-only", "Stored only", "Kept, not searchable.")
+    );
+    expect(again).toMatchObject({
+      duplicate: true,
+      sourceItemId: first.sourceItemId,
+      notices: ["stored_only"]
+    });
+  });
+
   it("keeps two Obsidian notes with one file name in two folders as two sources", async () => {
     const capture = service({ ready: true });
     const before = await count();

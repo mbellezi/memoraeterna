@@ -319,7 +319,11 @@ describe("IngestionService captures", () => {
       "metadata_unavailable",
       "no_transcript"
     ]);
+    // The stub carries the video's id and address: two stubs never share a text.
     expect(pool.storedText()).toContain("# Visible title");
+    expect(pool.storedText()).toContain(
+      "YouTube video `dQw4w9WgXcQ`: <https://www.youtube.com/watch?v=dQw4w9WgXcQ>"
+    );
     const silent = createService(typed, {
       hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => typed }),
       captureEmbeddingReady: async () => true,

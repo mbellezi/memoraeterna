@@ -52,6 +52,7 @@ import type {
   ImportObsidianNoteRequest,
   IntegrationCaptureNotice
 } from "@app/integration-contracts";
+import { integrationCaptureNoticeSchema } from "@app/integration-contracts";
 import type {
   SourceEditInput,
   FileImportInput,
@@ -597,12 +598,13 @@ export class IngestionService {
         ...input.metadata,
         capturedAt: input.capturedAt,
         captureRequestId: input.requestId,
+        captureNotices: notices,
         descriptor: { ...descriptor.values, provenance: descriptor.provenance }
       },
       conversion,
       processingPlan: plan
     });
-    return captureResult(result, notices);
+    return this.captureResult(result, notices);
   }
 
   /**
@@ -637,17 +639,24 @@ export class IngestionService {
       sourceUriOverride: `${input.url}#selection=${input.requestId}`,
       duplicatePolicy: "ignore",
       duplicateMatch: "identity",
-      metadata: { ...input.metadata, capturedAt: input.capturedAt, selectionCapture: true },
+      metadata: {
+        ...input.metadata,
+        capturedAt: input.capturedAt,
+        selectionCapture: true,
+        captureNotices: notices
+      },
       conversion: markdownResult(markdown, "chrome-selection"),
       processingPlan: plan
     });
-    return captureResult(result, notices);
+    return this.captureResult(result, notices);
   }
 
   /**
-   * Stores a YouTube video. Its identity is the video id: a video already in the Library (captured
-   * or imported, from any of its addresses) is not read or stored again. A video whose details or
-   * transcript cannot be read is still stored, with what the page gave and a notice that says so.
+   * Stores a YouTube video. Its identity is its video id alone (never its address, title or text):
+   * a video already in the Library (captured or imported, from any of its addresses) is not read or
+   * stored again. A video whose details cannot be read is still stored as a stub (what the page gave,
+   * its id and address) with notices that say so; capturing it again reads it again and, when that
+   * now succeeds, completes that same source.
    */
   public async captureYouTube(
     input: CaptureYouTubeVideoRequest,
@@ -656,26 +665,18 @@ export class IngestionService {
     const existing = await createSourceItemRepository(this.requirePool()).findVideoDuplicate(
       input.videoId
     );
-    if (existing) return captureResult(await this.duplicateResult(existing), []);
+    const stub = existing && storedCaptureNotices(existing).includes("metadata_unavailable");
+    // A stub that is being processed right now is left alone; the next capture completes it.
+    if (existing && (!stub || (await this.hasActiveRun(existing.id))))
+      return this.captureResult(await this.duplicateResult(existing), []);
     const notices: CaptureNotice[] = [];
     let captured: Awaited<ReturnType<YouTubeService["capture"]>>;
     try {
       captured = await this.youtube.capture(input.videoId, input.title);
     } catch {
+      if (existing) return this.captureResult(await this.duplicateResult(existing), []);
       notices.push("metadata_unavailable");
-      const title = input.title ?? input.videoId;
-      captured = {
-        title,
-        markdown: `# ${title}`,
-        language: "und",
-        transcriptAvailable: false,
-        metadata: {
-          videoId: input.videoId,
-          platform: "youtube",
-          transcriptAvailable: false,
-          transcriptOrigin: "none"
-        }
-      };
+      captured = videoStub(input);
     }
     if (!captured.transcriptAvailable) notices.push("no_transcript");
     const descriptor = descriptorDraftFromVideoMetadata({
@@ -689,11 +690,9 @@ export class IngestionService {
       }
     });
     const { plan, notices: planNotices } = await this.capturePlan(options);
-    const result = await this.persist({
+    const captureNotices = [...new Set([...planNotices, ...notices])];
+    const values = {
       descriptor: descriptorFromDraft(descriptor, captured.language),
-      sourceOrigin: "youtube",
-      duplicatePolicy: "ignore",
-      duplicateMatch: "identity",
       metadata: {
         ...input.visibleMetadata,
         ...captured.metadata,
@@ -701,12 +700,122 @@ export class IngestionService {
         platform: "youtube",
         capturedAt: input.capturedAt,
         captureRequestId: input.requestId,
+        captureNotices,
         descriptor: { ...descriptor.values, provenance: descriptor.provenance }
       },
       conversion: markdownResult(captured.markdown, "youtubei.js"),
       processingPlan: plan
+    };
+    if (existing) return this.captureResult(await this.completeVideoStub(existing, values), []);
+    const result = await this.persist({
+      ...values,
+      sourceOrigin: "youtube",
+      duplicatePolicy: "ignore",
+      // Looked up by its video id above; a stub's text or a shared address never matches it.
+      duplicateMatch: "resolved"
     });
-    return captureResult(result, [...planNotices, ...notices]);
+    return this.captureResult(result, captureNotices);
+  }
+
+  /**
+   * Completes a video stored as a stub now that its details could be read: the same source and
+   * document get the video's text, title and details (not an editorial revision: nobody edited it)
+   * and are processed again with the capture's plan.
+   */
+  private async completeVideoStub(
+    stub: SourceItemRecord,
+    input: {
+      descriptor: SourceDescriptor;
+      metadata: Record<string, unknown>;
+      conversion: MarkdownConversionResult;
+      processingPlan: ProcessingPlanRequest;
+    }
+  ): Promise<IngestionResult> {
+    assertConversionHasText(input.conversion);
+    const pool = this.requirePool();
+    const sanitized = sanitizeStoredValue(input.descriptor);
+    const descriptor = {
+      ...sanitized,
+      title: sanitized.title.normalize("NFC")
+    } as typeof sanitized;
+    const metadata = sanitizeStoredValue(input.metadata);
+    const document = await withTransaction(pool, async (transaction) => {
+      const sources = createSourceItemRepository(transaction);
+      const documents = createDocumentRepository(transaction);
+      await sources.update(stub.id, {
+        title: descriptor.title,
+        subtitle: descriptor.subtitle ?? null,
+        language: descriptor.language,
+        contentHash: input.conversion.contentHash,
+        metadata: { ...stub.metadata, ...metadata, descriptor }
+      });
+      const current = (await documents.listBySourceItem(stub.id))[0];
+      const values = {
+        title: descriptor.title,
+        canonicalMarkdown: input.conversion.markdown,
+        contentHash: input.conversion.contentHash,
+        language: descriptor.language
+      };
+      const written = current
+        ? await documents.update(current.id, {
+            ...values,
+            metadata: { ...current.metadata, ...conversionMetadata(input.conversion) }
+          })
+        : await documents.create({
+            ...values,
+            sourceItemId: stub.id,
+            metadata: conversionMetadata(input.conversion)
+          });
+      if (!written) throw new Error("Document persistence failed.");
+      return written;
+    });
+    publishObjectKindChanged("source", [stub.id], "updated");
+    const queued = await this.hierarchical.process({
+      plan: { ...input.processingPlan, targetSourceItemIds: [stub.id], scope: "source_only" },
+      runKind: "reingestion",
+      trigger: "integration"
+    });
+    const first = queued.queued[0];
+    if (!first) throw new Error("ingestion_queue_failed");
+    return {
+      sourceItemId: stub.id,
+      documentId: document.id,
+      ingestionRunId: first.ingestionRunId,
+      jobId: first.jobId,
+      batchId: queued.batchId,
+      structureId: null,
+      requiresStructureReview: false,
+      duplicate: true
+    };
+  }
+
+  private async hasActiveRun(sourceItemId: string): Promise<boolean> {
+    const runs = await createIngestionRunRepository(this.requirePool()).listBySourceItem(
+      sourceItemId
+    );
+    return runs.some((run) => run.status === "pending" || run.status === "running");
+  }
+
+  /**
+   * A capture's result. A duplicate stored nothing new, so its notices are the stored source's:
+   * what its capture recorded (its details or transcript could not be read) and, while no run of it
+   * holds the embedding stage, that it is stored only.
+   */
+  private async captureResult(
+    result: IngestionResult,
+    notices: CaptureNotice[]
+  ): Promise<CaptureResult> {
+    if (!result.duplicate) return { ...result, notices: [...new Set(notices)] };
+    const pool = this.requirePool();
+    const source = await createSourceItemRepository(pool).findById(result.sourceItemId);
+    const runs = await createIngestionRunRepository(pool).listBySourceItem(result.sourceItemId);
+    const searchable = runs.some(
+      (run) => Array.isArray(run.effectiveStages) && run.effectiveStages.includes("embedding")
+    );
+    const stored = (source ? storedCaptureNotices(source) : []).filter(
+      (notice) => notice !== "stored_only"
+    );
+    return { ...result, notices: searchable ? stored : ["stored_only", ...stored] };
   }
 
   /**
@@ -751,9 +860,10 @@ export class IngestionService {
     /**
      * What makes a duplicate: by default the address or content, then the descriptor (type and
      * title, or an identifier). `identity` uses the address or content alone: a capture's title
-     * (a page's `<title>`, a video's name, a note's file name) never identifies it.
+     * (a page's `<title>`, a video's name, a note's file name) never identifies it. `resolved`: the
+     * caller already looked the source up by its own identity (a video by its id) and found none.
      */
-    duplicateMatch?: "descriptor" | "identity";
+    duplicateMatch?: "descriptor" | "identity" | "resolved";
     metadata?: Record<string, unknown>;
     conversion: MarkdownConversionResult;
     originalAsset?: { data?: Uint8Array; sourcePath?: string; fileName: string; mimeType: string };
@@ -785,16 +895,23 @@ export class IngestionService {
     }
     const sourceUri = input.sourceUriOverride ?? descriptorSourceUri(descriptor);
     const duplicate =
-      (await sources.findDuplicate({ sourceUri, contentHash: input.conversion.contentHash })) ??
-      (input.duplicateMatch === "identity"
+      input.duplicateMatch === "resolved"
         ? null
-        : await sources.findDescriptorDuplicate({
-            type: descriptor.type,
-            title: descriptor.title,
-            identifiers: descriptorIdentifiers(descriptor),
-            parentSourceItemId:
-              "parentSourceItemId" in descriptor ? (descriptor.parentSourceItemId ?? null) : null
-          }));
+        : ((await sources.findDuplicate({
+            sourceUri,
+            contentHash: input.conversion.contentHash
+          })) ??
+          (input.duplicateMatch === "identity"
+            ? null
+            : await sources.findDescriptorDuplicate({
+                type: descriptor.type,
+                title: descriptor.title,
+                identifiers: descriptorIdentifiers(descriptor),
+                parentSourceItemId:
+                  "parentSourceItemId" in descriptor
+                    ? (descriptor.parentSourceItemId ?? null)
+                    : null
+              })));
     if (duplicate && input.duplicatePolicy === "ignore") return this.duplicateResult(duplicate);
 
     const updating = Boolean(duplicate && input.duplicatePolicy === "update");
@@ -1299,9 +1416,42 @@ function searchablePlan(): ProcessingPlanRequest {
   return { ...importOnlyPlan(), preset: "search_ready" };
 }
 
-function captureResult(result: IngestionResult, notices: CaptureNotice[]): CaptureResult {
-  // A duplicate stored nothing, so nothing about this capture's storing applies to it.
-  return { ...result, notices: result.duplicate ? [] : [...new Set(notices)] };
+/**
+ * The notices a stored capture recorded. A video captured before notices were recorded says it has
+ * no transcript when its details say so.
+ */
+function storedCaptureNotices(source: SourceItemRecord): CaptureNotice[] {
+  const recorded = source.metadata.captureNotices;
+  if (Array.isArray(recorded))
+    return recorded.flatMap((notice) => {
+      const parsed = integrationCaptureNoticeSchema.safeParse(notice);
+      return parsed.success ? [parsed.data] : [];
+    });
+  return source.metadata.transcriptAvailable === false ? ["no_transcript"] : [];
+}
+
+/**
+ * What a video whose details cannot be read is stored with: the title the page showed, its id and
+ * its address. Two such videos never share a text, so nothing but the id could ever merge them.
+ */
+function videoStub(
+  input: CaptureYouTubeVideoRequest
+): Awaited<ReturnType<YouTubeService["capture"]>> {
+  const title = input.title ?? input.videoId;
+  const address = `https://www.youtube.com/watch?v=${input.videoId}`;
+  return {
+    title,
+    markdown: [`# ${title}`, `YouTube video \`${input.videoId}\`: <${address}>`].join("\n\n"),
+    language: "und",
+    transcriptAvailable: false,
+    metadata: {
+      videoId: input.videoId,
+      platform: "youtube",
+      transcriptAvailable: false,
+      transcriptOrigin: "none",
+      ...(input.url === address ? {} : { captureUrl: input.url })
+    }
+  };
 }
 
 function isHierarchicalSourceType(
