@@ -32,10 +32,13 @@ import {
   pickQuestionTitle,
   pickRelationsToExplain,
   readFailedJobs,
+  readFinishedJobs,
   readJobs,
+  readOutcomeChanges,
   readTaskRuns
 } from "./soak-queries.js";
 import { NdjsonFile, soakFiles } from "./soak-records.js";
+import { createStylePorts, type SoakStyleDeps } from "./soak-style.js";
 
 /**
  * The soak driver's ports on the app's real services (F3 T62): a public corpus article through the
@@ -61,6 +64,21 @@ const corpusArticleSchema = z
   .passthrough();
 export type CorpusArticle = z.infer<typeof corpusArticleSchema>;
 
+/** The two files of the public corpus; a run needs both, or its article order is not the plan's. */
+export const corpusFiles = ["en.jsonl", "pt.jsonl"] as const;
+
+const corpusPath = (file: string, workspaceRoot: string, corpusDirectory?: string) =>
+  corpusDirectory
+    ? resolve(corpusDirectory, file)
+    : resolve(workspaceRoot, ".cache", "corpus", "wikipedia", file);
+
+/** The corpus files that are not there (F6 T195: a run refuses to start without either). */
+export function missingCorpusFiles(workspaceRoot: string, corpusDirectory?: string): string[] {
+  return corpusFiles.filter(
+    (file) => !existsSync(corpusPath(file, workspaceRoot, corpusDirectory))
+  );
+}
+
 /** Articles long enough to hold several notes and short enough to ingest in minutes. */
 const articleLength = { min: 2_500, max: 40_000 };
 
@@ -74,10 +92,8 @@ export function readCorpus(
   corpusDirectory?: string
 ): CorpusArticle[] {
   const articles: CorpusArticle[] = [];
-  for (const file of ["en.jsonl", "pt.jsonl"]) {
-    const path = corpusDirectory
-      ? resolve(corpusDirectory, file)
-      : resolve(workspaceRoot, ".cache", "corpus", "wikipedia", file);
+  for (const file of corpusFiles) {
+    const path = corpusPath(file, workspaceRoot, corpusDirectory);
     if (!existsSync(path)) continue;
     for (const line of readFileSync(path, "utf8").split("\n")) {
       if (line.trim() === "") continue;
@@ -161,6 +177,8 @@ export interface SoakPortsDeps {
   corpusDirectory?: string;
   /** F4: the 7-day profile's ports and sample (T89). */
   f4?: SoakF4PortsDeps;
+  /** F6: the topic services of a soak-style run's undo drill and end-state read (T195). */
+  style?: SoakStyleDeps;
   /** The run directory. */
   directory: string;
   pool: PgPool;
@@ -180,11 +198,19 @@ export interface SoakPortsDeps {
 export async function createSoakPorts(deps: SoakPortsDeps): Promise<SoakPorts> {
   const { profile, directory } = deps;
   const seed = profile.seed;
-  const corpus = readCorpus(deps.workspaceRoot, seed, deps.corpusDirectory);
+  const missing = missingCorpusFiles(deps.workspaceRoot, deps.corpusDirectory);
+  const corpus =
+    missing.length === 0 ? readCorpus(deps.workspaceRoot, seed, deps.corpusDirectory) : [];
   if (corpus.length === 0)
     throw new Error(
-      `The public corpus is missing: ${deps.corpusDirectory ?? ".cache/corpus/wikipedia"}/{en,pt}.jsonl`
+      `The public corpus is missing: ${deps.corpusDirectory ?? ".cache/corpus/wikipedia"}/{en,pt}.jsonl${missing.length > 0 ? ` (no ${missing.join(", ")})` : ""}`
     );
+  // A soak-style plan needs the style services; an `endState` section also turns the job ledger on.
+  if (profile.endState && !deps.style)
+    throw new Error(
+      "The plan profile has end-state reads: this build passed no topic services for them."
+    );
+  const style = deps.style && profile.endState ? createStylePorts(deps.style) : null;
   const f4 = deps.f4 ? createF4Ports(deps.f4) : null;
   const articlesDirectory = join(directory, "articles");
   await mkdir(articlesDirectory, { recursive: true });
@@ -245,6 +271,14 @@ export async function createSoakPorts(deps: SoakPortsDeps): Promise<SoakPorts> {
           editWave: f4.editWave,
           finishedJobs: f4.finishedJobs,
           outcomeChanges: f4.outcomeChanges
+        }
+      : {}),
+    ...(style
+      ? {
+          undoDrill: style.undoDrill,
+          endState: style.endState,
+          finishedJobs: (sinceMs: number) => readFinishedJobs(deps.pool, sinceMs),
+          outcomeChanges: (sinceMs: number) => readOutcomeChanges(deps.pool, sinceMs)
         }
       : {}),
     async importArticle() {

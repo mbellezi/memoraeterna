@@ -23,6 +23,8 @@ const queries = vi.hoisted(() => ({
   pickEditableNote: vi.fn(),
   pickQuestionTitle: vi.fn(),
   readFailedJobs: vi.fn(),
+  readFinishedJobs: vi.fn(),
+  readOutcomeChanges: vi.fn(),
   readJobs: vi.fn(),
   readTaskRuns: vi.fn(),
   relationSourceNotes: vi.fn()
@@ -437,5 +439,51 @@ describe("the ports", () => {
     const { deps: d, root } = deps();
     rmSync(join(root, ".cache", "corpus"), { recursive: true });
     await expect(createSoakPorts(d)).rejects.toThrow(/corpus is missing/u);
+  });
+
+  it("refuses to start when either corpus file is missing, and names it (F6 T195)", async () => {
+    for (const file of ["en.jsonl", "pt.jsonl"]) {
+      const { deps: d, root } = deps();
+      rmSync(join(root, ".cache", "corpus", "wikipedia", file));
+      await expect(createSoakPorts(d)).rejects.toThrow(
+        new RegExp(`corpus is missing.*\\(no ${file.replace(".", "\\.")}\\)`, "u")
+      );
+    }
+  });
+
+  it("gives a soak-style plan its drill, end-state read and job ledger, and only that plan", async () => {
+    const styled = soakProfileSchema.parse({
+      ...profile,
+      runFolder: "f6",
+      driver: { ...profile.driver, undoDrill: { everyMinutes: 25 } },
+      endState: {}
+    });
+    const { deps: d } = deps({ profile: styled });
+    // A build that passes no topic services for it refuses, instead of running a day with no reads.
+    await expect(createSoakPorts(d)).rejects.toThrow(/end-state reads/u);
+    const ports = await createSoakPorts({
+      ...d,
+      style: {
+        topics: {
+          mutate: vi.fn(),
+          undo: vi.fn(),
+          shape: vi.fn(async () => null)
+        } as never,
+        digest: async () => null
+      }
+    });
+    expect(ports.undoDrill).toBeTypeOf("function");
+    expect(ports.endState).toBeTypeOf("function");
+    queries.readFinishedJobs.mockResolvedValue([]);
+    queries.readOutcomeChanges.mockResolvedValue([]);
+    await ports.finishedJobs!(1_000);
+    await ports.outcomeChanges!(2_000);
+    expect(queries.readFinishedJobs).toHaveBeenCalledWith(d.pool, 1_000);
+    expect(queries.readOutcomeChanges).toHaveBeenCalledWith(d.pool, 2_000);
+    // F3's plans have none of these.
+    const plain = await createSoakPorts(deps().deps);
+    expect(plain.undoDrill).toBeUndefined();
+    expect(plain.endState).toBeUndefined();
+    expect(plain.finishedJobs).toBeUndefined();
   });
 });

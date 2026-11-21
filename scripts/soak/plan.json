@@ -1339,6 +1339,197 @@
           "dayOrigin": "warmup_end"
         }
       }
+    },
+    "nightly2h": {
+      "description": "The soak-style run of F6 (T195, D23): a day of an owner's use compressed to 2 h on a clone of env-g-local-m2b (the Local preset, the Qwen3.5-9B writer inside its local-models folder, read only), the two fake remote providers, seeded faults on both sides as the 4 h pre-soak's day (forced bursts of every kind, a Codex-wire outage, a slow window, helper kills, GGUF aborts), the exact-undo drill every 25 minutes, and end-state reads: stuck jobs and quarantine (gating), the tree's shape and Unsorted (reported until I-01 qualifies them), E1's blocked count and exposure. Latencies are fixed: no recorded fit is needed in a runner worktree.",
+      "seed": 20261127,
+      "durationHours": 2,
+      "warmupMinutes": 10,
+      "sampleEveryMinutes": 1,
+      "base": "env-g-local-m2b",
+      "localWriter": {
+        "folder": "local-models/mlx-qwen3.5-9b-4bit"
+      },
+      "runFolder": "f6",
+      "driver": {
+        "article": {
+          "everyMinutes": 6,
+          "offsetMinutes": 1
+        },
+        "ask": {
+          "everyMinutes": 5,
+          "offsetMinutes": 2
+        },
+        "explain": {
+          "everyMinutes": 4,
+          "offsetMinutes": 3
+        },
+        "explainBurst": {
+          "everyMinutes": 30,
+          "offsetMinutes": 7,
+          "count": 6
+        },
+        "noteEdit": {
+          "everyMinutes": 15,
+          "offsetMinutes": 11
+        },
+        "sourceReimport": {
+          "everyMinutes": 40,
+          "offsetMinutes": 37
+        },
+        "typingFault": {
+          "everyMinutes": 30,
+          "offsetMinutes": 23
+        },
+        "undoDrill": {
+          "everyMinutes": 25,
+          "offsetMinutes": 20
+        },
+        "postOutageProbeSeconds": 35
+      },
+      "remote": {
+        "openAiCompatible": {
+          "latency": {
+            "fit": null,
+            "task": null,
+            "fixedMs": 1500,
+            "minMs": 400,
+            "maxMs": 60000,
+            "firstByteFraction": 0.3
+          },
+          "faults": {
+            "rates": {
+              "rateLimit": 0.05,
+              "unavailable": 0.02,
+              "stall": 0.01,
+              "lateFirstByte": 0.01,
+              "malformed": 0.005
+            },
+            "retryAfterSeconds": [1, 10],
+            "stallMs": 25000,
+            "lateFirstByteMs": 35000,
+            "windows": [
+              {
+                "kind": "slow",
+                "startMinute": 70,
+                "durationMinutes": 5,
+                "factor": 10
+              }
+            ],
+            "forced": [
+              {
+                "kind": "unavailable",
+                "afterMinute": 15,
+                "count": 3
+              },
+              {
+                "kind": "stall",
+                "afterMinute": 25,
+                "count": 3
+              },
+              {
+                "kind": "late_first_byte",
+                "afterMinute": 35,
+                "count": 3
+              },
+              {
+                "kind": "rate_limit",
+                "afterMinute": 45,
+                "count": 2
+              },
+              {
+                "kind": "malformed",
+                "afterMinute": 55,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "codexWire": {
+          "notRelatedRate": 0.02,
+          "latency": {
+            "fit": null,
+            "task": null,
+            "fixedMs": 1500,
+            "minMs": 400,
+            "maxMs": 60000,
+            "firstByteFraction": 0.3
+          },
+          "faults": {
+            "rates": {
+              "rateLimit": 0.05,
+              "unavailable": 0.02,
+              "stall": 0.01,
+              "lateFirstByte": 0.01,
+              "malformed": 0.005
+            },
+            "retryAfterSeconds": [1, 10],
+            "stallMs": 25000,
+            "lateFirstByteMs": 35000,
+            "windows": [
+              {
+                "kind": "outage",
+                "startMinute": 85,
+                "durationMinutes": 10
+              }
+            ],
+            "forced": [
+              {
+                "kind": "rate_limit",
+                "afterMinute": 13,
+                "count": 2
+              },
+              {
+                "kind": "unavailable",
+                "afterMinute": 23,
+                "count": 3
+              },
+              {
+                "kind": "stall",
+                "afterMinute": 33,
+                "count": 3
+              },
+              {
+                "kind": "late_first_byte",
+                "afterMinute": 43,
+                "count": 3
+              },
+              {
+                "kind": "malformed",
+                "afterMinute": 53,
+                "count": 1
+              }
+            ]
+          }
+        }
+      },
+      "local": {
+        "mlxKill": {
+          "everyMinutes": 25,
+          "jitterMinutes": 3
+        },
+        "ggufAbort": {
+          "everyMinutes": 30
+        }
+      },
+      "bounds": {
+        "connectMs": 10000,
+        "firstByteMs": 30000,
+        "stallMs": 20000
+      },
+      "endState": {
+        "stuckJobsMax": 0,
+        "stuckAfterMinutes": 30,
+        "areasAtStart": "expected",
+        "shape": {
+          "gating": false,
+          "meanDepthMax": 4.5,
+          "internalAt4to9Min": 0.8,
+          "singleChildChainsMax": 0,
+          "unsortedShareMax": 0.02,
+          "minItems": 50
+        }
+      }
     }
   }
 }

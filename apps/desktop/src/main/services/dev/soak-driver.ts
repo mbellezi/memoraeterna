@@ -11,6 +11,7 @@ import {
   soakRunFormat,
   taskRunRecordSchema,
   soakSampleSchema,
+  type EndStateRecord,
   type JobDoneRecord,
   type JobFailureRecord,
   type OutcomeRecord,
@@ -123,6 +124,10 @@ export interface SoakPorts {
   finishedJobs?(sinceMs: number): Promise<JobDoneRecord[]>;
   /** F4: (kind, subject) outcome rows that changed since `sinceMs`, for E2. */
   outcomeChanges?(sinceMs: number): Promise<OutcomeRecord[]>;
+  /** F6 (soak-style): the exact-undo drill, one human operation applied to the tree and undone. */
+  undoDrill?(index: number): Promise<ActionDetail>;
+  /** F6 (soak-style): the active tree's shape at the end of the run, as a record. */
+  endState?(): Promise<EndStateRecord>;
 }
 
 export interface TimelineEntry {
@@ -170,6 +175,7 @@ export function buildTimeline(profile: SoakProfile): TimelineEntry[] {
   every("source_reimport", driver.sourceReimport);
   every("typing_fault", driver.typingFault);
   if (driver.topicOpen) every("topic_open", driver.topicOpen);
+  if (driver.undoDrill) every("undo_drill", driver.undoDrill);
   if (driver.contentionBurst) {
     const burst = driver.contentionBurst;
     every("contention_burst", burst);
@@ -242,6 +248,7 @@ export function buildTimeline(profile: SoakProfile): TimelineEntry[] {
       "contention_burst",
       "burst_edit",
       "edit_wave",
+      "undo_drill",
       "mlx_kill",
       "gguf_abort"
     ].indexOf(entry.kind);
@@ -395,7 +402,8 @@ export async function runSoak(options: SoakRunOptions): Promise<SoakOutcome> {
     } catch (error) {
       logger.error(`SOAK failed-job dump failed: ${failureText(error)}`);
     }
-    if (!f4) return;
+    // The job ledger (E2, E3): the 7-day soak's, and a soak-style run's end-state reads (F6).
+    if (!f4 && !ports.finishedJobs && !ports.outcomeChanges) return;
     try {
       for (const job of (await ports.finishedJobs?.(finishedCursor - 2 * minute)) ?? []) {
         if (seenFinished.has(job.id)) continue;
@@ -413,6 +421,7 @@ export async function runSoak(options: SoakRunOptions): Promise<SoakOutcome> {
     } catch (error) {
       logger.error(`SOAK job ledger dump failed: ${failureText(error)}`);
     }
+    if (!f4) return;
     try {
       await f4.windows.tick();
     } catch (error) {
@@ -561,6 +570,15 @@ export async function runSoak(options: SoakRunOptions): Promise<SoakOutcome> {
           finish("ok", await ports.editBurstNote(entry.index, entry.index % edits));
           return;
         }
+        case "undo_drill": {
+          if (!ports.undoDrill) throw new Error("This run has no undo-drill port.");
+          const detail = await ports.undoDrill(entry.index);
+          finish(
+            detail.outcome === "no_tree" || detail.outcome === "no_topic" ? "skipped" : "ok",
+            detail
+          );
+          return;
+        }
         case "edit_wave": {
           if (!ports.editWave) throw new Error("This run has no edit-wave port.");
           const wave = profile.driver.editWave;
@@ -690,6 +708,14 @@ export async function runSoak(options: SoakRunOptions): Promise<SoakOutcome> {
   const settle = new AbortController();
   await Promise.race([Promise.all(running.values()), clock.sleep(settleMs, settle.signal)]);
   settle.abort();
+  // The end-state read of a soak-style run, before the last collection so nothing ends after it.
+  if (ports.endState) {
+    try {
+      emit(await ports.endState());
+    } catch (error) {
+      logger.error(`SOAK end-state read failed: ${failureText(error)}`);
+    }
+  }
   await collect(true);
   const endedAt = clock.now();
   await writeFile(join(directory, soakFiles.meta), `${JSON.stringify(meta(endedAt), null, 2)}\n`);
