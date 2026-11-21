@@ -1,7 +1,7 @@
 import { createTranslator } from "@app/i18n";
 import { describe, expect, it, vi } from "vitest";
 
-import { defaultProcessingPlan } from "../ProcessingPlanPicker";
+import { defaultProcessingPlan } from "../../workspace/add/plan-options";
 import {
   charactersPerChunk,
   chunksOfText,

@@ -5,7 +5,7 @@ import type { DesktopApi, SourceDetail } from "../../../../shared/ipc";
 import type { LibrarySourceProgress } from "../../../../shared/ipc-library";
 import type { ViewHistoryRecordInput } from "../../../../shared/view-history";
 import { subscribe } from "../../../lib/app-events";
-import { defaultProcessingPlan } from "../../../components/ProcessingPlanPicker";
+import { defaultProcessingPlan } from "../../add/plan-options";
 import {
   noticeForKinds,
   noticeForTargets,

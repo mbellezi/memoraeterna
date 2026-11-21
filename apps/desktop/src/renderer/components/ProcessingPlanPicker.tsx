@@ -3,10 +3,6 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Check, ChevronRight, Cloud, Search, Sparkles, WandSparkles } from "lucide-react";
 import {
-  ProcessingPlanRequestSchema,
-  defaultInteractivePreset,
-  ProcessingStages,
-  processingStageDependencies,
   resolveProcessingPlan,
   type ProcessingPlanRequest,
   type ProcessingPreset,
@@ -15,6 +11,21 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../lib/cn";
+import {
+  optionalStages,
+  planWithPreset,
+  planWithStageToggled
+} from "../workspace/add/plan-options";
+
+// The helpers moved to `workspace/add/plan-options.ts` (F6 T202, D20); this file keeps their old
+// names for its remaining callers until the swap (T208) deletes it.
+export {
+  defaultProcessingPlan,
+  interactiveProcessingPlan,
+  processingPlanReady,
+  resolveInteractivePlan,
+  toProcessingPlanRequest
+} from "../workspace/add/plan-options";
 
 const presets: Array<{
   id: Exclude<ProcessingPreset, "custom">;
@@ -26,69 +37,6 @@ const presets: Array<{
   { id: "summary", icon: Sparkles, tone: "violet" },
   { id: "full_knowledge", icon: WandSparkles, tone: "amber" }
 ];
-
-const optionalStages = ProcessingStages.filter(
-  (stage) =>
-    ![
-      "conversion",
-      "structureDetection",
-      "structureReview",
-      "materialization",
-      "aggregateSummarization",
-      "obsidianProjection"
-    ].includes(stage)
-);
-
-export function defaultProcessingPlan(
-  preset: ProcessingPreset = "import_only"
-): ProcessingPlanRequest {
-  return toProcessingPlanRequest(
-    resolveProcessingPlan({
-      preset,
-      requestedStages: [],
-      scope: "source_only",
-      targetSourceItemIds: [],
-      forceRegeneration: false,
-      previousArtifactPolicy: "reuse_valid"
-    })
-  );
-}
-
-/**
- * Default plan of an interactive import or Library processing: full knowledge when a writer route
- * is ready, otherwise searchable. Unknown readiness (still loading) never promises generative AI.
- */
-export function interactiveProcessingPlan(writerRouteReady: boolean | null): ProcessingPlanRequest {
-  return defaultProcessingPlan(defaultInteractivePreset(writerRouteReady === true));
-}
-
-/**
- * The plan an interactive import uses. An explicit choice always wins, even when route readiness
- * arrives afterwards; until one is made the default follows readiness.
- */
-export function resolveInteractivePlan(
-  chosen: ProcessingPlanRequest | null,
-  writerRouteReady: boolean | null
-): ProcessingPlanRequest {
-  return chosen ?? interactiveProcessingPlan(writerRouteReady);
-}
-
-export function toProcessingPlanRequest(plan: ProcessingPlanRequest): ProcessingPlanRequest {
-  return {
-    preset: plan.preset,
-    requestedStages: plan.requestedStages,
-    scope: plan.scope,
-    targetSourceItemIds: plan.targetSourceItemIds,
-    forceRegeneration: plan.forceRegeneration,
-    previousArtifactPolicy: plan.previousArtifactPolicy
-  };
-}
-
-export function processingPlanReady(value: ProcessingPlanRequest): boolean {
-  const parsed = ProcessingPlanRequestSchema.safeParse(value);
-  if (!parsed.success) return false;
-  return true;
-}
 
 export function ProcessingPlanPicker({
   value,
@@ -151,34 +99,11 @@ export function ProcessingPlanPicker({
   }
 
   function choosePreset(preset: Exclude<ProcessingPreset, "custom">) {
-    onChange({
-      ...defaultProcessingPlan(preset),
-      scope: value.scope,
-      targetSourceItemIds: value.targetSourceItemIds,
-      forceRegeneration: value.forceRegeneration,
-      previousArtifactPolicy: value.previousArtifactPolicy
-    });
+    onChange(planWithPreset(value, preset));
   }
 
   function toggleStage(stage: ProcessingStage) {
-    const selected = new Set(resolved.requestedStages);
-    if (resolved.effectiveStages.includes(stage)) {
-      selected.delete(stage);
-      for (const candidate of ProcessingStages) {
-        if (dependsOn(candidate, stage) && selected.has(candidate)) selected.delete(candidate);
-      }
-    } else {
-      selected.add(stage);
-    }
-    onChange(
-      toProcessingPlanRequest(
-        resolveProcessingPlan({
-          ...value,
-          preset: "custom",
-          requestedStages: [...selected]
-        })
-      )
-    );
+    onChange(planWithStageToggled(value, stage));
   }
 
   return (
@@ -363,18 +288,6 @@ export function ProcessingPlanPicker({
         )}
       </div>
     </section>
-  );
-}
-
-function dependsOn(
-  stage: ProcessingStage,
-  dependency: ProcessingStage,
-  seen = new Set<ProcessingStage>()
-): boolean {
-  if (seen.has(stage)) return false;
-  seen.add(stage);
-  return processingStageDependencies[stage].some(
-    (candidate) => candidate === dependency || dependsOn(candidate, dependency, seen)
   );
 }
 

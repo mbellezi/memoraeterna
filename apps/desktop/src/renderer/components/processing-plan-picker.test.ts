@@ -3,9 +3,12 @@ import { ProcessingPlanRequestSchema, resolveProcessingPlan } from "@app/domain"
 
 import {
   defaultProcessingPlan,
+  planUsesModels,
+  planWithPreset,
+  planWithStageToggled,
   toProcessingPlanRequest,
   processingPlanReady
-} from "./ProcessingPlanPicker";
+} from "../workspace/add/plan-options";
 
 describe("processing plan picker", () => {
   it("offers full knowledge without the retired legacy wiki stage (F2 D14)", () => {
@@ -33,5 +36,16 @@ describe("processing plan picker", () => {
     expect(() =>
       ProcessingPlanRequestSchema.parse(toProcessingPlanRequest(resolved))
     ).not.toThrow();
+  });
+  it("switches a stage off with what needs it, and a preset keeps the plan's scope", () => {
+    const full = defaultProcessingPlan("full_knowledge");
+    const withoutEmbedding = planWithStageToggled(full, "embedding");
+    const effective = resolveProcessingPlan(withoutEmbedding).effectiveStages;
+    expect(withoutEmbedding.preset).toBe("custom");
+    expect(effective).not.toContain("embedding");
+    const scoped = { ...full, forceRegeneration: true };
+    expect(planWithPreset(scoped, "import_only").forceRegeneration).toBe(true);
+    expect(planUsesModels(defaultProcessingPlan("import_only"))).toBe(false);
+    expect(planUsesModels(full)).toBe(true);
   });
 });
