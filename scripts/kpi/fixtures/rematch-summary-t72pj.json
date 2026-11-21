@@ -1187,7 +1187,7 @@
   },
   "cassette": {
     "mode": "record",
-    "directory": "/Users/marcosbellezi/Projetos/memoraeterna/.cache/golden/cassettes/f4-t72pj",
+    "directory": "/workspace/.cache/golden/cassettes/f4-t72pj",
     "timing": null,
     "served": 261,
     "recorded": 43,

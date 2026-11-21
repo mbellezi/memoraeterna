@@ -338,7 +338,15 @@ describe("gatingProblems", () => {
       [good, other],
       [key("jobs.stuck", "soak-style", "soak"), key("pollers", "tree", "static")]
     );
-    expect(problems).toEqual({ absent: [], missing: [], outOfBar: [], ok: true });
+    expect(problems).toEqual({
+      absent: [],
+      missing: [],
+      outOfBar: [],
+      unexpected: [],
+      unregistered: [],
+      notApplicable: [],
+      ok: true
+    });
   });
 
   it("names the absent, the missing and the out-of-bar lines apart", () => {
@@ -381,6 +389,70 @@ describe("gatingProblems", () => {
         [key("jobs.stuck", "soak-style", "soak")]
       )
     ).toThrow("share the key");
+  });
+
+  it("reports a gating line nobody expected when it is not ok, and ignores one that is", () => {
+    const stray = measuredLine("jobs.stuck", "env-c", "envc", 2);
+    const strayMissing = missingLine("pollers", "env-c", "envc", "no output");
+    const fine = measuredLine("tally.misses", "run", "firstrun", 0);
+    const reported = measuredLine("cmdk.p95", "base-j", "base-j", 9);
+    const problems = gatingProblems(
+      [good, stray, strayMissing, fine, reported],
+      [key("jobs.stuck", "soak-style", "soak")]
+    );
+    expect(problems.unexpected).toEqual([stray, strayMissing]);
+    expect(problems.ok).toBe(false);
+    expect(
+      gatingProblems([good, fine, reported], [key("jobs.stuck", "soak-style", "soak")]).ok
+    ).toBe(true);
+  });
+
+  it("does not count a legitimate not-applicable line as a problem, but lists it", () => {
+    const small = missing(
+      "unsorted.tree",
+      { step: "envg", profile: "env-g", gating: false },
+      "target does not apply under 50 items"
+    );
+    const gap = missingLine("reachability.tree", "env-g", "envg", "no output");
+    const none = missing(
+      "reachability.tree",
+      { step: "envg", profile: "env-c", gating: false },
+      "target does not apply: the tree has no current item to reach"
+    );
+    const problems = gatingProblems(
+      [small, gap, none],
+      [
+        key("unsorted.tree", "env-g", "envg"),
+        key("reachability.tree", "env-g", "envg"),
+        key("reachability.tree", "env-c", "envg")
+      ]
+    );
+    expect(problems.notApplicable).toEqual([small, none]);
+    expect(problems.missing).toEqual([gap]);
+    expect(problems.absent).toEqual([]);
+    expect(problems.ok).toBe(false);
+    const only = gatingProblems([small], [key("unsorted.tree", "env-g", "envg")]);
+    expect(only).toMatchObject({ ok: true, notApplicable: [small], missing: [] });
+    // An id that may not drop its flag is never not-applicable.
+    const wrong = { ...missingLine("jobs.stuck", "soak-style", "soak", "x"), gating: false };
+    expect(gatingProblems([wrong], [key("jobs.stuck", "soak-style", "soak")]).missing).toEqual([
+      wrong
+    ]);
+  });
+
+  it("flags a shape line measured as reported when the plan makes shape gate", () => {
+    const soak = { step: "soak", profile: "soak-style" };
+    const reportedShape = measured("shape.soak.meanDepth", 3.4, soak);
+    const gatedShape = measured("unsorted.soak", 0.01, { ...soak, gating: true });
+    const lines = [reportedShape, gatedShape];
+    expect(gatingProblems(lines, [], false).ok).toBe(true);
+    expect(gatingProblems(lines, []).ok).toBe(true);
+    const problems = gatingProblems(lines, [], true);
+    expect(problems.unregistered).toEqual([reportedShape]);
+    expect(problems.ok).toBe(false);
+    // A missing shape line is not "measured as reported".
+    const gone = missing("shape.soak.meanDepth", soak, "x");
+    expect(gatingProblems([gone], [], true).unregistered).toEqual([]);
   });
 
   it("treats a measured line with no verdict as a problem", () => {

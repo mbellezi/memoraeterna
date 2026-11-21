@@ -86,14 +86,19 @@ export interface SoakStyleFacts {
     readonly quarantined: number | null;
     readonly inputs: number | null;
   };
-  /** `style-e1`: `blocked` tasks, `lockEvents` lock waits, `exposure` lane-minutes. */
+  /**
+   * `style-e1`: `blocked` tasks, `lockEvents` lock waits (the check fails on either), `exposure`
+   * lane-minutes, `firstFailureAt` the first time one happened.
+   */
   readonly e1: CheckFacts & {
+    readonly firstFailureAt: string | null;
     readonly blocked: number | null;
     readonly lockEvents: number | null;
     readonly exposure: number | null;
   };
   /** `style-undo-drill`: the drills scheduled, recorded, exact, failed and inconclusive. */
   readonly undo: CheckFacts & {
+    readonly firstFailureAt: string | null;
     readonly scheduled: number | null;
     readonly recorded: number | null;
     readonly exact: number | null;
@@ -192,10 +197,12 @@ export function parseSoakStyleReport(
         ...facts(e1),
         blocked: number(e1, "blocked"),
         lockEvents: number(e1, "lockEvents"),
+        firstFailureAt: text(e1, "firstFailureAt"),
         exposure: number(e1, "exposure")
       },
       undo: {
         ...facts(undo),
+        firstFailureAt: text(undo, "firstFailureAt"),
         scheduled: number(undo, "scheduled"),
         recorded: number(undo, "recorded"),
         exact: number(undo, "exact"),
@@ -312,11 +319,15 @@ export function soakStyleLines(
     registration("host-sleep", f.hostSleep, true);
 
   const lines: KpiLine[] = [];
-  const emit = (line: KpiLine): void => {
+  const emit = (line: KpiLine, check: CheckFacts): void => {
+    // A gating line that would pass is not read as a pass when the day cannot vouch for it, or when
+    // its own check failed: no failure of the producer can read as a pass.
+    const passes = line.status === "measured" && line.gating && line.within === true;
+    const failed =
+      check.status === "fail" ? `check failed: ${check.value || "no value recorded"}` : null;
+    const why = guard ?? demotion ?? failed;
     lines.push(
-      line.status === "measured" && line.gating && line.within === true && (guard ?? demotion)
-        ? missing(line.id, { ...base, gating: true }, (guard ?? demotion) as string, line.detail)
-        : line
+      passes && why ? missing(line.id, { ...base, gating: true }, why, line.detail) : line
     );
   };
 
@@ -339,19 +350,25 @@ export function soakStyleLines(
     return null;
   };
   const gates = (id: string): boolean => tableRow(id).gating;
-  const need = (reason: string | null, id: string, build: () => KpiLine | string): void => {
+  const need = (
+    reason: string | null,
+    id: string,
+    check: CheckFacts,
+    build: () => KpiLine | string
+  ): void => {
     if (reason) {
       lines.push(missing(id, ctxOf(id), reason));
       return;
     }
     const made = build();
     if (typeof made === "string") lines.push(missing(id, ctxOf(id), made));
-    else emit(made);
+    else emit(made, check);
   };
 
   // The exact-undo drill: the gating line passes when the check's status is pass.
-  need(unreadable("style-undo-drill", f.undo, gates("undoDrill"), true), "undoDrill", () =>
+  need(unreadable("style-undo-drill", f.undo, gates("undoDrill"), true), "undoDrill", f.undo, () =>
     measured("undoDrill", f.undo.status === "pass" ? 1 : 0, base, {
+      firstFailureAt: f.undo.firstFailureAt,
       exact: f.undo.exact,
       failed: f.undo.failed,
       scheduled: f.undo.scheduled
@@ -360,6 +377,7 @@ export function soakStyleLines(
   need(
     unreadable("style-undo-drill", f.undo, gates("undoDrill"), false),
     "undoDrill.exactShare",
+    f.undo,
     () => {
       if (f.undo.exact === null || f.undo.failed === null)
         return "the style-undo-drill check has no exact and failed counts";
@@ -374,19 +392,24 @@ export function soakStyleLines(
   );
 
   // E1: blocked tasks gate, the exposure is reported.
-  need(unreadable("style-e1", f.e1, gates("e1.blocked"), true), "e1.blocked", () =>
-    f.e1.blocked === null
-      ? "the style-e1 check has no blocked count"
-      : measured("e1.blocked", f.e1.blocked, base, { lockEvents: f.e1.lockEvents })
+  need(unreadable("style-e1", f.e1, gates("e1.blocked"), true), "e1.blocked", f.e1, () =>
+    // The check fails on a blocked task or a lock wait, so the line counts both.
+    f.e1.blocked === null || f.e1.lockEvents === null
+      ? "the style-e1 check has no blocked and lockEvents counts"
+      : measured("e1.blocked", f.e1.blocked + f.e1.lockEvents, base, {
+          blocked: f.e1.blocked,
+          lockEvents: f.e1.lockEvents,
+          firstFailureAt: f.e1.firstFailureAt
+        })
   );
-  need(unreadable("style-e1", f.e1, gates("e1.blocked"), false), "e1.exposure", () =>
+  need(unreadable("style-e1", f.e1, gates("e1.blocked"), false), "e1.exposure", f.e1, () =>
     f.e1.exposure === null
       ? "the style-e1 check has no exposure"
       : measured("e1.exposure", f.e1.exposure, base)
   );
 
   // Stuck jobs and the quarantine share.
-  need(unreadable("style-stuck", f.stuck, gates("jobs.stuck"), true), "jobs.stuck", () => {
+  need(unreadable("style-stuck", f.stuck, gates("jobs.stuck"), true), "jobs.stuck", f.stuck, () => {
     if (f.stuck.count === null) return "the style-stuck check has no count";
     if (f.stuck.thresholdMinutes !== 60)
       return `the style-stuck threshold is ${f.stuck.thresholdMinutes ?? "unknown"} minutes, not 60`;
@@ -398,6 +421,7 @@ export function soakStyleLines(
   need(
     unreadable("style-quarantine", f.quarantine, gates("quarantine.share"), true),
     "quarantine.share",
+    f.quarantine,
     () => {
       const { quarantined, inputs } = f.quarantine;
       if (quarantined === null || inputs === null)
@@ -419,16 +443,18 @@ export function soakStyleLines(
       shapeGating && !(f.unsorted.items !== null && f.unsorted.items < 50)
     ),
     "unsorted.soak",
+    f.unsorted,
     () => {
-      if (f.unsorted.share === null || f.unsorted.items === null)
-        return "the style-unsorted check has no share and items";
-      if (f.unsorted.items < 50)
+      // The producer omits `share` under the minimum: the target not applying comes first.
+      if (f.unsorted.items !== null && f.unsorted.items < 50)
         return missing(
           "unsorted.soak",
           { ...base, gating: false },
           "target does not apply under 50 items",
           { items: f.unsorted.items }
         );
+      if (f.unsorted.share === null || f.unsorted.items === null)
+        return "the style-unsorted check has no share and items";
       return measured("unsorted.soak", f.unsorted.share, ctxOf("unsorted.soak"), {
         items: f.unsorted.items
       });
@@ -436,14 +462,14 @@ export function soakStyleLines(
   );
   const shapeReason = (): string | null =>
     unreadable("style-shape", f.shape, shapeGating, shapeGating);
-  need(shapeReason(), "shape.soak.meanDepth", () =>
+  need(shapeReason(), "shape.soak.meanDepth", f.shape, () =>
     f.shape.meanDepth === null
       ? "the style-shape check has no meanDepth"
       : measured("shape.soak.meanDepth", f.shape.meanDepth, ctxOf("shape.soak.meanDepth"), {
           internalNodes: f.shape.internalNodes
         })
   );
-  need(shapeReason(), "shape.soak.fanOutInTarget", () =>
+  need(shapeReason(), "shape.soak.fanOutInTarget", f.shape, () =>
     f.shape.fanOutInTarget === null
       ? "the style-shape check has no fanOutInTarget (no internal node below the root)"
       : measured(
@@ -453,7 +479,7 @@ export function soakStyleLines(
           { internalNodes: f.shape.internalNodes }
         )
   );
-  need(shapeReason(), "shape.soak.singleChildChains", () =>
+  need(shapeReason(), "shape.soak.singleChildChains", f.shape, () =>
     f.shape.singleChildChains === null
       ? "the style-shape check has no singleChildChains"
       : measured(
@@ -467,6 +493,7 @@ export function soakStyleLines(
   need(
     f.hostSleep.present ? null : "the soak-style report has no host-sleep check",
     "soakStyle.hostSleeps",
+    f.hostSleep,
     () =>
       f.hostSleep.sleepLines === null
         ? "the host-sleep check has no sleepLines count"

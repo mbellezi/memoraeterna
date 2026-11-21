@@ -1,0 +1,152 @@
+{
+  "run": "nightly2h-I01",
+  "profile": "env-g-local-m2b",
+  "generatedAt": "2026-11-27T04:30:00.000Z",
+  "styleVerdict": "pass",
+  "verdict": "pass",
+  "window": {
+    "startedAt": "2026-11-27T01:30:00.000Z",
+    "endedAt": "2026-11-27T04:00:00.000Z",
+    "endReason": "duration",
+    "hours": 2.5
+  },
+  "checks": [
+    {
+      "id": "style-complete",
+      "title": "Soak-style run complete",
+      "bar": "ended by its duration, with an end time and an end-state record (gating: an early end cannot pass)",
+      "gating": true,
+      "status": "pass",
+      "value": "ended by duration at 2026-11-27T04:00:00.000Z",
+      "details": [],
+      "data": {
+        "complete": 1,
+        "endReason": "duration",
+        "endedAt": "2026-11-27T04:00:00.000Z",
+        "endState": "read"
+      }
+    },
+    {
+      "id": "style-stuck",
+      "title": "Soak-style end: stuck jobs",
+      "bar": "<= 0 job(s) running or due and unchanged for more than 60 min at the last sample (F4's bar)",
+      "gating": true,
+      "status": "pass",
+      "value": "0 of 14 listed job(s) at 2026-11-27T03:59:30.000Z",
+      "details": [],
+      "data": { "count": 0, "thresholdMinutes": 60 }
+    },
+    {
+      "id": "style-quarantine",
+      "title": "Soak-style end: quarantine share",
+      "bar": "<= 1 % of distinct (kind, subject, fingerprint) inputs with a non-skipped attempt",
+      "gating": true,
+      "status": "pass",
+      "value": "3 quarantined of 400 input(s) = 0.75 %; 1 injected-only input(s) left out",
+      "details": ["review_note 5f2c quarantined"],
+      "data": { "quarantined": 3, "inputs": 400 }
+    },
+    {
+      "id": "style-e1",
+      "title": "Soak-style E1 blocked by another",
+      "bar": "0 tasks blocked by another task for 15 min (gating); contention exposure is reported, not a bar, in a 2 h day",
+      "gating": true,
+      "status": "pass",
+      "value": "0 blocked task(s), 0 lock wait(s); exposure 170 lane-minutes (scoped 40) over the run",
+      "details": [],
+      "data": {
+        "blocked": 0,
+        "lockEvents": 0,
+        "exposure": 170,
+        "scopedExposure": 40,
+        "firstFailureAt": null
+      }
+    },
+    {
+      "id": "style-undo-drill",
+      "title": "Soak-style exact-undo drill",
+      "bar": "every scheduled drill recorded, none failed, at least 3 exact (apply, undo, compare, with no other commit in the window); an overlapped drill is inconclusive",
+      "gating": true,
+      "status": "pass",
+      "value": "5 exact, 0 failed, 1 inconclusive, 0 skipped, 0 unrecorded of 6 scheduled; rate 100.00 % (reported)",
+      "details": [],
+      "data": {
+        "scheduled": 6,
+        "recorded": 6,
+        "exact": 5,
+        "failed": 0,
+        "inconclusive": 1,
+        "unrecorded": 0,
+        "firstFailureAt": null
+      }
+    },
+    {
+      "id": "style-unsorted",
+      "title": "Soak-style end: Unsorted",
+      "bar": "Unsorted share <= 2.00 % from 50 items (reported)",
+      "gating": false,
+      "status": "pass",
+      "value": "0.40 % of 900 placed item(s)",
+      "details": [
+        "I-01 qualification (10.00 % margin, reported only): Unsorted <= 1.80 %: qualifies: yes"
+      ],
+      "data": { "items": 900, "share": 0.004 }
+    },
+    {
+      "id": "style-shape",
+      "title": "Soak-style end: tree shape",
+      "bar": "mean depth <= 4.5, >= 80.00 % of internal nodes at 4-9 children, <= 0 single-child chains (reported)",
+      "gating": false,
+      "status": "pass",
+      "value": "mean depth 3.40, 86.00 % of 40 internal node(s) at 4-9 children, 0 single-child chain(s), 120 topic(s)",
+      "details": [
+        "I-01 qualification (10.00 % margin, reported only): mean depth <= 4.05: qualifies: yes"
+      ],
+      "data": {
+        "meanDepth": 3.4,
+        "fanOutInTarget": 0.86,
+        "singleChildChains": 0,
+        "internalNodes": 40,
+        "internalAt4to9": 34,
+        "topics": 120
+      }
+    },
+    {
+      "id": "host-sleep",
+      "title": "Mac sleep during the run",
+      "bar": "0 Sleep lines in `pmset -g log` between the run's start and end",
+      "gating": true,
+      "status": "pass",
+      "value": "0 Sleep line(s) among 12 power line(s) recorded",
+      "details": [],
+      "data": {
+        "sleeps": 0,
+        "sleepLines": 0,
+        "firstSleepAt": null,
+        "recordEndsAt": "2026-11-27T04:00:00.000Z"
+      }
+    },
+    {
+      "id": "repairs",
+      "title": "Repairs (D35) over non-injected structured generative calls",
+      "bar": "<= 2 %",
+      "status": "pass",
+      "value": "0 of 40 = 0.00 % counted",
+      "details": [],
+      "data": {
+        "countLocalWriter": 1,
+        "naming.jobs": 2,
+        "naming.firstCalls": 14,
+        "naming.asked": 38,
+        "naming.reasks": 8,
+        "naming.reasks.shape": 1,
+        "naming.reasks.bounds": 2,
+        "naming.reasks.quality": 5,
+        "naming.hiddenParent": 3,
+        "naming.hiddenParentPossible": 5,
+        "naming.rejectedFirst.duplicate": 3,
+        "naming.rejectedFinal.duplicate": 1
+      }
+    }
+  ]
+}

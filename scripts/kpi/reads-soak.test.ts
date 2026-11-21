@@ -333,7 +333,7 @@ describe("only pass and fail decide a gating line", () => {
     );
     expect(l.get("e1.blocked")).toMatchObject({
       status: "missing",
-      reason: "the style-e1 check has no blocked count"
+      reason: "the style-e1 check has no blocked and lockEvents counts"
     });
     expect(l.get("quarantine.share")).toMatchObject({ status: "missing" });
     expect(l.get("quarantine.share")?.reason).toContain("no quarantined and inputs counts");
@@ -356,13 +356,78 @@ describe("only pass and fail decide a gating line", () => {
         "style-quarantine": { status: "fail", data: { quarantined: 6, inputs: 120 } }
       })
     );
+    // The check fails on a blocked task or a lock wait: the line counts both.
     expect(l.get("e1.blocked")).toMatchObject({
-      value: 2,
+      value: 3,
       within: false,
-      detail: { lockEvents: 1 }
+      detail: { blocked: 2, lockEvents: 1 }
     });
     expect(l.get("jobs.stuck")).toMatchObject({ value: 3, within: false });
     expect(l.get("quarantine.share")).toMatchObject({ value: 5, within: false });
+  });
+
+  it("counts lock waits as blocked: a failing check with 0 blocked and 2 lock waits is not 0", () => {
+    const l = lines(
+      style({ "style-e1": { status: "fail", data: { blocked: 0, lockEvents: 2, exposure: 90 } } })
+    );
+    expect(l.get("e1.blocked")).toMatchObject({
+      status: "measured",
+      value: 2,
+      within: false,
+      detail: { blocked: 0, lockEvents: 2 }
+    });
+    const noLocks = lines(style({ "style-e1": { data: { blocked: 0, exposure: 1 } } }));
+    expect(noLocks.get("e1.blocked")).toMatchObject({ status: "missing", value: null });
+  });
+
+  it("never lets a failed check read as a pass, whatever its data says", () => {
+    const l = lines(
+      style({
+        "style-e1": {
+          status: "fail",
+          value: "1 blocked task(s)",
+          data: { blocked: 0, lockEvents: 0, exposure: 5 }
+        },
+        "style-stuck": {
+          status: "fail",
+          value: "2 of 9 listed job(s)",
+          data: { count: 0, thresholdMinutes: 60 }
+        },
+        "style-quarantine": { status: "fail", value: "q", data: { quarantined: 0, inputs: 10 } },
+        "style-undo-drill": { status: "fail", value: "1 failed", data: { exact: 5, failed: 0 } }
+      })
+    );
+    for (const id of ["e1.blocked", "jobs.stuck", "quarantine.share"]) {
+      expect(l.get(id), id).toMatchObject({ status: "missing", value: null, gating: true });
+      expect(l.get(id)?.reason, id).toContain("check failed:");
+    }
+    expect(l.get("jobs.stuck")?.reason).toContain("2 of 9 listed job(s)");
+    // The drill's own line is 0 for a fail: out of its bar, never a pass.
+    expect(l.get("undoDrill")).toMatchObject({ status: "measured", value: 0, within: false });
+    // Reported lines of the failed check keep their data.
+    expect(l.get("e1.exposure")).toMatchObject({ status: "measured", value: 5 });
+  });
+
+  it("carries firstFailureAt from the undo drill and E1 into the line's detail", () => {
+    const at = "2026-11-27T02:05:00.000Z";
+    const l = lines(
+      style({
+        "style-e1": {
+          status: "fail",
+          data: { blocked: 1, lockEvents: 0, exposure: 5, firstFailureAt: at }
+        },
+        "style-undo-drill": {
+          status: "fail",
+          data: { exact: 2, failed: 1, scheduled: 6, recorded: 3, firstFailureAt: at }
+        }
+      })
+    );
+    expect(l.get("e1.blocked")?.detail).toMatchObject({ firstFailureAt: at });
+    expect(l.get("undoDrill")?.detail).toMatchObject({ firstFailureAt: at });
+    expect(l.get("undoDrill")).toMatchObject({ status: "measured", value: 0, within: false });
+    expect(l.get("undoDrill")?.detail).toMatchObject({ firstFailureAt: at });
+    const quiet = lines(style());
+    expect(quiet.get("e1.blocked")?.detail).toMatchObject({ firstFailureAt: null });
   });
 
   it("is MISSING when the day made no input with an attempt, or the stuck threshold is not 60", () => {
@@ -574,7 +639,7 @@ describe("Unsorted and shape at the soak-style end", () => {
 
   it("is MISSING with no gating under 50 items: the target does not apply, so it cannot redden a run", () => {
     const l = lines(
-      style({ "style-unsorted": { gating: true, status: "n/a", data: { share: 0.2, items: 12 } } }),
+      style({ "style-unsorted": { gating: true, status: "n/a", data: { items: 12 } } }),
       { shapeGating: true }
     );
     expect(l.get("unsorted.soak")).toMatchObject({
@@ -595,6 +660,60 @@ describe("Unsorted and shape at the soak-style end", () => {
     );
     expect(l.get("shape.soak.fanOutInTarget")).toMatchObject({ status: "missing" });
     expect(l.get("shape.soak.meanDepth")?.status).toBe("measured");
+  });
+});
+
+describe("the producer's real shape", () => {
+  const fixture = async (name: string) =>
+    JSON.parse(await readFile(join(import.meta.dirname, "fixtures", name), "utf8")) as unknown;
+
+  it("parses a report with every extra field the producer writes, and reads the same lines", async () => {
+    const report = await fixture("soak-style-report-full.json");
+    expect(soakStyleReportSchema.safeParse(report).success).toBe(true);
+    const parsed = parseSoakStyleReport(report);
+    if (!("facts" in parsed)) throw new Error(parsed.problem);
+    expect(parsed.facts.shape).toMatchObject({ internalNodes: 40, meanDepth: 3.4 });
+    expect(parsed.facts.e1).toMatchObject({
+      blocked: 0,
+      lockEvents: 0,
+      exposure: 170,
+      firstFailureAt: null
+    });
+    const l = lines(report);
+    for (const id of ["undoDrill", "e1.blocked", "jobs.stuck", "quarantine.share"])
+      expect(l.get(id), id).toMatchObject({ status: "measured", within: true, gating: true });
+    expect(l.get("unsorted.soak")).toMatchObject({ value: 0.4, gating: false });
+    expect(l.get("shape.soak.fanOutInTarget")).toMatchObject({ value: 86 });
+    expect(l.get("naming.reasksBy.quality")).toMatchObject({ value: 5 });
+    expect(l.get("naming.rejectedFirst.duplicate")).toMatchObject({ value: 3 });
+    expect([...l.values()].filter((line) => line.status === "missing")).toEqual([]);
+  });
+
+  it("reads host-sleep as review with no data: every would-pass gating line is missing", async () => {
+    const report = await fixture("soak-style-report-sleep-review.json");
+    const l = lines(report);
+    for (const id of ["undoDrill", "e1.blocked", "jobs.stuck", "quarantine.share"]) {
+      expect(l.get(id), id).toMatchObject({ status: "missing", value: null, gating: true });
+      expect(l.get(id)?.reason, id).toContain("host-sleep review");
+    }
+    expect(l.get("soakStyle.hostSleeps")).toMatchObject({ status: "missing" });
+    // Nothing is left as a pass.
+    expect([...l.values()].some((line) => line.gating && line.within === true)).toBe(false);
+  });
+
+  it("reads a small tree as the producer writes it: no share, only items, and never gating", () => {
+    // Under 50 items the producer sends { items } and no share, and its check is `n/a`.
+    for (const gating of [false, true]) {
+      const l = lines(style({ "style-unsorted": { gating, status: "n/a", data: { items: 12 } } }), {
+        shapeGating: gating
+      });
+      expect(l.get("unsorted.soak"), String(gating)).toMatchObject({
+        status: "missing",
+        gating: false,
+        reason: "target does not apply under 50 items",
+        detail: { items: 12 }
+      });
+    }
   });
 });
 

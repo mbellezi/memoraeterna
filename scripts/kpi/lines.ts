@@ -684,21 +684,41 @@ export const lineKeyOf = (key: LineKey): string =>
 export interface GatingProblems {
   /** Expected keys that no line answers. */
   readonly absent: readonly LineKey[];
-  /** Lines that are not `measured`. */
+  /** Expected lines that are not `measured` (and not a legitimate not-applicable line). */
   readonly missing: readonly KpiLine[];
-  /** Measured lines that are not within a bar that judges them. */
+  /** Expected, measured lines that are not within a bar that judges them. */
   readonly outOfBar: readonly KpiLine[];
+  /** Gating lines nobody expected that are not measured and within their bar. */
+  readonly unexpected: readonly KpiLine[];
+  /** Shape and Unsorted lines measured as reported although the plan makes them gate. */
+  readonly unregistered: readonly KpiLine[];
+  /** Expected keys answered by a target that does not apply (a `missing` line that does not gate): no problem. */
+  readonly notApplicable: readonly KpiLine[];
   readonly ok: boolean;
 }
 
 /**
+ * Whether a line is a legitimate "target does not apply": a `missing` line that does not gate, for
+ * the ids the schema lets differ from the table (Unsorted under 50 items, a tree with no item).
+ */
+export const isNotApplicable = (line: KpiLine): boolean =>
+  line.status === "missing" &&
+  !line.gating &&
+  (notApplicableIds.has(line.id) || shapeOverrideIds.has(line.id));
+
+/**
  * What stops a run from being green on its gating lines. `expected` names every gating line the
- * plan requires, by `(id, profile, step)` (ids repeat per profile). A line that is not `measured`
- * with `within === true` is a problem; two lines with one key are an error, not a choice.
+ * plan requires, by `(id, profile, step)` (ids repeat per profile). An expected line that is not
+ * `measured` with `within === true` is a problem, unless it is a legitimate not-applicable line,
+ * which is listed apart. A gating line nobody expected is a problem when it is not ok. Two lines
+ * with one key are an error, not a choice. `shapeGating` is the plan's `soakStyleShapeGating`: when
+ * true, a shape or Unsorted line measured as reported is a problem ("registered as gating by the
+ * plan"), since the schema lets those ids carry either flag.
  */
 export function gatingProblems(
   lines: readonly KpiLine[],
-  expected: readonly LineKey[]
+  expected: readonly LineKey[],
+  shapeGating?: boolean
 ): GatingProblems {
   const byKey = new Map<string, KpiLine>();
   for (const line of lines) {
@@ -712,17 +732,41 @@ export function gatingProblems(
   const absent: LineKey[] = [];
   const missingLines: KpiLine[] = [];
   const outOfBar: KpiLine[] = [];
+  const notApplicable: KpiLine[] = [];
+  const expectedKeys = new Set(expected.map(lineKeyOf));
   for (const key of expected) {
     const line = byKey.get(lineKeyOf(key));
     if (!line) absent.push(key);
+    else if (isNotApplicable(line)) notApplicable.push(line);
     else if (line.status !== "measured") missingLines.push(line);
     else if (line.within !== true) outOfBar.push(line);
   }
+  const unexpected = lines.filter(
+    (line) =>
+      line.gating &&
+      !expectedKeys.has(lineKeyOf(line)) &&
+      (line.status !== "measured" || line.within !== true)
+  );
+  const unregistered =
+    shapeGating === true
+      ? lines.filter(
+          (line) => shapeOverrideIds.has(line.id) && line.status === "measured" && !line.gating
+        )
+      : [];
   return {
     absent,
     missing: missingLines,
     outOfBar,
-    ok: absent.length + missingLines.length + outOfBar.length === 0
+    unexpected,
+    unregistered,
+    notApplicable,
+    ok:
+      absent.length +
+        missingLines.length +
+        outOfBar.length +
+        unexpected.length +
+        unregistered.length ===
+      0
   };
 }
 

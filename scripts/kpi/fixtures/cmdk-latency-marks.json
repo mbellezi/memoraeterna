@@ -8,21 +8,21 @@
       "detail": { "seq": 1, "requestId": "omni-x1lud2-1" }
     },
     { "name": "omni:paint", "startTime": 11637.299999952316, "detail": { "seq": 1, "tookMs": 64 } },
-    { "name": "omni:key", "startTime": 11658.199999809265, "detail": { "seq": 2, "query": "B" } },
+    { "name": "omni:key", "startTime": 11658.199999809265, "detail": { "seq": 2, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 11660.199999809265,
       "detail": { "seq": 2, "requestId": "omni-x1lud2-2" }
     },
     { "name": "omni:paint", "startTime": 11679.199999809265, "detail": { "seq": 2, "tookMs": 12 } },
-    { "name": "omni:key", "startTime": 11746, "detail": { "seq": 3, "query": "Bu" } },
+    { "name": "omni:key", "startTime": 11746, "detail": { "seq": 3, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 11747.5,
       "detail": { "seq": 3, "requestId": "omni-x1lud2-3" }
     },
     { "name": "omni:paint", "startTime": 11762.599999904633, "detail": { "seq": 3, "tookMs": 8 } },
-    { "name": "omni:key", "startTime": 11834.799999952316, "detail": { "seq": 4, "query": "Bud" } },
+    { "name": "omni:key", "startTime": 11834.799999952316, "detail": { "seq": 4, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 11836.299999952316,
@@ -32,7 +32,7 @@
     {
       "name": "omni:key",
       "startTime": 12269.899999856949,
-      "detail": { "seq": 5, "query": "Budi" }
+      "detail": { "seq": 5, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -40,7 +40,7 @@
       "detail": { "seq": 5, "requestId": "omni-x1lud2-5" }
     },
     { "name": "omni:paint", "startTime": 12278.799999952316, "detail": { "seq": 5, "tookMs": 4 } },
-    { "name": "omni:key", "startTime": 12356.5, "detail": { "seq": 6, "query": "Budis" } },
+    { "name": "omni:key", "startTime": 12356.5, "detail": { "seq": 6, "query": "abcde" } },
     {
       "name": "omni:send",
       "startTime": 12357.899999856949,
@@ -50,7 +50,7 @@
     {
       "name": "omni:key",
       "startTime": 12450.199999809265,
-      "detail": { "seq": 7, "query": "Budism" }
+      "detail": { "seq": 7, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -65,28 +65,28 @@
       "detail": { "seq": 8, "requestId": "omni-yuny79-1" }
     },
     { "name": "omni:paint", "startTime": 12637.699999809265, "detail": { "seq": 8, "tookMs": 70 } },
-    { "name": "omni:key", "startTime": 12648.699999809265, "detail": { "seq": 9, "query": "T" } },
+    { "name": "omni:key", "startTime": 12648.699999809265, "detail": { "seq": 9, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 12650.599999904633,
       "detail": { "seq": 9, "requestId": "omni-yuny79-2" }
     },
     { "name": "omni:paint", "startTime": 12687.899999856949, "detail": { "seq": 9, "tookMs": 32 } },
-    { "name": "omni:key", "startTime": 12739.599999904633, "detail": { "seq": 10, "query": "Te" } },
+    { "name": "omni:key", "startTime": 12739.599999904633, "detail": { "seq": 10, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 12741,
       "detail": { "seq": 10, "requestId": "omni-yuny79-3" }
     },
     { "name": "omni:paint", "startTime": 12754.299999952316, "detail": { "seq": 10, "tookMs": 8 } },
-    { "name": "omni:key", "startTime": 12829.5, "detail": { "seq": 11, "query": "Teo" } },
+    { "name": "omni:key", "startTime": 12829.5, "detail": { "seq": 11, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 12830.799999952316,
       "detail": { "seq": 11, "requestId": "omni-yuny79-4" }
     },
     { "name": "omni:paint", "startTime": 12845.5, "detail": { "seq": 11, "tookMs": 9 } },
-    { "name": "omni:key", "startTime": 12918.5, "detail": { "seq": 12, "query": "Teor" } },
+    { "name": "omni:key", "startTime": 12918.5, "detail": { "seq": 12, "query": "abcd" } },
     {
       "name": "omni:send",
       "startTime": 12919.799999952316,
@@ -96,7 +96,7 @@
     {
       "name": "omni:key",
       "startTime": 13004.799999952316,
-      "detail": { "seq": 13, "query": "Teori" }
+      "detail": { "seq": 13, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -107,12 +107,12 @@
     {
       "name": "omni:key",
       "startTime": 13093.899999856949,
-      "detail": { "seq": 14, "query": "Teoria" }
+      "detail": { "seq": 14, "query": "abcdef" }
     },
     {
       "name": "omni:key",
       "startTime": 13178.799999952316,
-      "detail": { "seq": 15, "query": "Teoria " }
+      "detail": { "seq": 15, "query": "abcdefg" }
     },
     {
       "name": "omni:send",
@@ -123,7 +123,7 @@
     {
       "name": "omni:key",
       "startTime": 13268.299999952316,
-      "detail": { "seq": 16, "query": "Teoria d" }
+      "detail": { "seq": 16, "query": "abcdefgh" }
     },
     {
       "name": "omni:send",
@@ -134,7 +134,7 @@
     {
       "name": "omni:key",
       "startTime": 13354.699999809265,
-      "detail": { "seq": 17, "query": "Teoria da" }
+      "detail": { "seq": 17, "query": "abcdefghi" }
     },
     {
       "name": "omni:send",
@@ -153,7 +153,7 @@
       "startTime": 13529.699999809265,
       "detail": { "seq": 18, "tookMs": 64 }
     },
-    { "name": "omni:key", "startTime": 13547, "detail": { "seq": 19, "query": "P" } },
+    { "name": "omni:key", "startTime": 13547, "detail": { "seq": 19, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 13548,
@@ -164,7 +164,7 @@
       "startTime": 13595.899999856949,
       "detail": { "seq": 19, "tookMs": 38 }
     },
-    { "name": "omni:key", "startTime": 13636.199999809265, "detail": { "seq": 20, "query": "Po" } },
+    { "name": "omni:key", "startTime": 13636.199999809265, "detail": { "seq": 20, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 13637.5,
@@ -178,7 +178,7 @@
     {
       "name": "omni:key",
       "startTime": 13721.199999809265,
-      "detail": { "seq": 21, "query": "Pol" }
+      "detail": { "seq": 21, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -189,7 +189,7 @@
     {
       "name": "omni:key",
       "startTime": 13809.599999904633,
-      "detail": { "seq": 22, "query": "Poli" }
+      "detail": { "seq": 22, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -197,7 +197,7 @@
       "detail": { "seq": 22, "requestId": "omni-pm1sqx-5" }
     },
     { "name": "omni:paint", "startTime": 13820.699999809265, "detail": { "seq": 22, "tookMs": 7 } },
-    { "name": "omni:key", "startTime": 13896, "detail": { "seq": 23, "query": "Polit" } },
+    { "name": "omni:key", "startTime": 13896, "detail": { "seq": 23, "query": "abcde" } },
     {
       "name": "omni:send",
       "startTime": 13897.099999904633,
@@ -211,7 +211,7 @@
       "detail": { "seq": 24, "requestId": "omni-3pzyli-1" }
     },
     { "name": "omni:paint", "startTime": 14054.5, "detail": { "seq": 24, "tookMs": 46 } },
-    { "name": "omni:key", "startTime": 14088.099999904633, "detail": { "seq": 25, "query": "N" } },
+    { "name": "omni:key", "startTime": 14088.099999904633, "detail": { "seq": 25, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 14089.599999904633,
@@ -222,14 +222,14 @@
       "startTime": 14112.799999952316,
       "detail": { "seq": 25, "tookMs": 20 }
     },
-    { "name": "omni:key", "startTime": 14177.299999952316, "detail": { "seq": 26, "query": "Ne" } },
+    { "name": "omni:key", "startTime": 14177.299999952316, "detail": { "seq": 26, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 14178.599999904633,
       "detail": { "seq": 26, "requestId": "omni-3pzyli-3" }
     },
     { "name": "omni:paint", "startTime": 14187.5, "detail": { "seq": 26, "tookMs": 5 } },
-    { "name": "omni:key", "startTime": 14263.5, "detail": { "seq": 27, "query": "Neu" } },
+    { "name": "omni:key", "startTime": 14263.5, "detail": { "seq": 27, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 14264.699999809265,
@@ -239,7 +239,7 @@
     {
       "name": "omni:key",
       "startTime": 14352.099999904633,
-      "detail": { "seq": 28, "query": "Neur" }
+      "detail": { "seq": 28, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -250,7 +250,7 @@
     {
       "name": "omni:key",
       "startTime": 14440.899999856949,
-      "detail": { "seq": 29, "query": "Neuro" }
+      "detail": { "seq": 29, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -269,14 +269,14 @@
       "startTime": 14604.699999809265,
       "detail": { "seq": 30, "tookMs": 57 }
     },
-    { "name": "omni:key", "startTime": 14631.199999809265, "detail": { "seq": 31, "query": "P" } },
+    { "name": "omni:key", "startTime": 14631.199999809265, "detail": { "seq": 31, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 14632.599999904633,
       "detail": { "seq": 31, "requestId": "omni-ntdrua-2" }
     },
     { "name": "omni:paint", "startTime": 14646, "detail": { "seq": 31, "tookMs": 8 } },
-    { "name": "omni:key", "startTime": 14720.399999856949, "detail": { "seq": 32, "query": "Ph" } },
+    { "name": "omni:key", "startTime": 14720.399999856949, "detail": { "seq": 32, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 14721.699999809265,
@@ -286,7 +286,7 @@
     {
       "name": "omni:key",
       "startTime": 14808.699999809265,
-      "detail": { "seq": 33, "query": "Phi" }
+      "detail": { "seq": 33, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -297,7 +297,7 @@
     {
       "name": "omni:key",
       "startTime": 14896.899999856949,
-      "detail": { "seq": 34, "query": "Phil" }
+      "detail": { "seq": 34, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -308,7 +308,7 @@
     {
       "name": "omni:key",
       "startTime": 14985.599999904633,
-      "detail": { "seq": 35, "query": "Philo" }
+      "detail": { "seq": 35, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -316,7 +316,7 @@
       "detail": { "seq": 35, "requestId": "omni-ntdrua-6" }
     },
     { "name": "omni:paint", "startTime": 14995.899999856949, "detail": { "seq": 35, "tookMs": 4 } },
-    { "name": "omni:key", "startTime": 15074.5, "detail": { "seq": 36, "query": "Philos" } },
+    { "name": "omni:key", "startTime": 15074.5, "detail": { "seq": 36, "query": "abcdef" } },
     {
       "name": "omni:send",
       "startTime": 15075.699999809265,
@@ -334,7 +334,7 @@
       "startTime": 15246.099999904633,
       "detail": { "seq": 37, "tookMs": 63 }
     },
-    { "name": "omni:key", "startTime": 15263.099999904633, "detail": { "seq": 38, "query": "C" } },
+    { "name": "omni:key", "startTime": 15263.099999904633, "detail": { "seq": 38, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 15265.199999809265,
@@ -345,7 +345,7 @@
       "startTime": 15280.299999952316,
       "detail": { "seq": 38, "tookMs": 13 }
     },
-    { "name": "omni:key", "startTime": 15353.199999809265, "detail": { "seq": 39, "query": "Cu" } },
+    { "name": "omni:key", "startTime": 15353.199999809265, "detail": { "seq": 39, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 15354.5,
@@ -355,7 +355,7 @@
     {
       "name": "omni:key",
       "startTime": 15441.699999809265,
-      "detail": { "seq": 40, "query": "Cur" }
+      "detail": { "seq": 40, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -372,7 +372,7 @@
     {
       "name": "omni:key",
       "startTime": 15616.899999856949,
-      "detail": { "seq": 41, "query": "Curr\u00ed" }
+      "detail": { "seq": 41, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -383,7 +383,7 @@
     {
       "name": "omni:key",
       "startTime": 15704.199999809265,
-      "detail": { "seq": 42, "query": "Curr\u00edc" }
+      "detail": { "seq": 42, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -402,7 +402,7 @@
       "startTime": 15879.299999952316,
       "detail": { "seq": 43, "tookMs": 60 }
     },
-    { "name": "omni:key", "startTime": 15898.399999856949, "detail": { "seq": 44, "query": "S" } },
+    { "name": "omni:key", "startTime": 15898.399999856949, "detail": { "seq": 44, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 15899.599999904633,
@@ -413,7 +413,7 @@
       "startTime": 15929.199999809265,
       "detail": { "seq": 44, "tookMs": 22 }
     },
-    { "name": "omni:key", "startTime": 15986.099999904633, "detail": { "seq": 45, "query": "Si" } },
+    { "name": "omni:key", "startTime": 15986.099999904633, "detail": { "seq": 45, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 15987.399999856949,
@@ -427,7 +427,7 @@
       "detail": { "seq": 46, "requestId": "omni-dg2lj3-1" }
     },
     { "name": "omni:paint", "startTime": 16154.5, "detail": { "seq": 46, "tookMs": 60 } },
-    { "name": "omni:key", "startTime": 16175.899999856949, "detail": { "seq": 47, "query": "O" } },
+    { "name": "omni:key", "startTime": 16175.899999856949, "detail": { "seq": 47, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 16177.199999809265,
@@ -438,7 +438,7 @@
       "startTime": 16197.099999904633,
       "detail": { "seq": 47, "tookMs": 10 }
     },
-    { "name": "omni:key", "startTime": 16265.199999809265, "detail": { "seq": 48, "query": "Oc" } },
+    { "name": "omni:key", "startTime": 16265.199999809265, "detail": { "seq": 48, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 16266.399999856949,
@@ -448,7 +448,7 @@
     {
       "name": "omni:key",
       "startTime": 16353.899999856949,
-      "detail": { "seq": 49, "query": "Oce" }
+      "detail": { "seq": 49, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -463,14 +463,14 @@
       "detail": { "seq": 50, "requestId": "omni-ebe6hg-1" }
     },
     { "name": "omni:paint", "startTime": 16521, "detail": { "seq": 50, "tookMs": 63 } },
-    { "name": "omni:key", "startTime": 16539.199999809265, "detail": { "seq": 51, "query": "O" } },
+    { "name": "omni:key", "startTime": 16539.199999809265, "detail": { "seq": 51, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 16540.5,
       "detail": { "seq": 51, "requestId": "omni-ebe6hg-2" }
     },
     { "name": "omni:paint", "startTime": 16553.699999809265, "detail": { "seq": 51, "tookMs": 5 } },
-    { "name": "omni:key", "startTime": 16627.199999809265, "detail": { "seq": 52, "query": "Ol" } },
+    { "name": "omni:key", "startTime": 16627.199999809265, "detail": { "seq": 52, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 16628.299999952316,
@@ -480,7 +480,7 @@
     {
       "name": "omni:key",
       "startTime": 16710.199999809265,
-      "detail": { "seq": 53, "query": "Oly" }
+      "detail": { "seq": 53, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -491,7 +491,7 @@
     {
       "name": "omni:key",
       "startTime": 16795.799999952316,
-      "detail": { "seq": 54, "query": "Olym" }
+      "detail": { "seq": 54, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -502,7 +502,7 @@
     {
       "name": "omni:key",
       "startTime": 16882.099999904633,
-      "detail": { "seq": 55, "query": "Olymp" }
+      "detail": { "seq": 55, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -513,7 +513,7 @@
     {
       "name": "omni:key",
       "startTime": 16970.39999985695,
-      "detail": { "seq": 56, "query": "Olympi" }
+      "detail": { "seq": 56, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -524,12 +524,12 @@
     {
       "name": "omni:key",
       "startTime": 17057.199999809265,
-      "detail": { "seq": 57, "query": "Olympic" }
+      "detail": { "seq": 57, "query": "abcdefg" }
     },
     {
       "name": "omni:key",
       "startTime": 17144.599999904633,
-      "detail": { "seq": 58, "query": "Olympic " }
+      "detail": { "seq": 58, "query": "abcdefgh" }
     },
     {
       "name": "omni:send",
@@ -540,7 +540,7 @@
     {
       "name": "omni:key",
       "startTime": 17230.299999952316,
-      "detail": { "seq": 59, "query": "Olympic G" }
+      "detail": { "seq": 59, "query": "abcdefghi" }
     },
     {
       "name": "omni:send",
@@ -551,7 +551,7 @@
     {
       "name": "omni:key",
       "startTime": 17317.89999985695,
-      "detail": { "seq": 60, "query": "Olympic Ga" }
+      "detail": { "seq": 60, "query": "abcdefghij" }
     },
     {
       "name": "omni:send",
@@ -570,7 +570,7 @@
       "startTime": 17488.199999809265,
       "detail": { "seq": 61, "tookMs": 64 }
     },
-    { "name": "omni:key", "startTime": 17504.199999809265, "detail": { "seq": 62, "query": "D" } },
+    { "name": "omni:key", "startTime": 17504.199999809265, "detail": { "seq": 62, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 17505.599999904633,
@@ -581,7 +581,7 @@
       "startTime": 17571.099999904633,
       "detail": { "seq": 62, "tookMs": 57 }
     },
-    { "name": "omni:key", "startTime": 17593.599999904633, "detail": { "seq": 63, "query": "De" } },
+    { "name": "omni:key", "startTime": 17593.599999904633, "detail": { "seq": 63, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 17594.799999952316,
@@ -591,7 +591,7 @@
     {
       "name": "omni:key",
       "startTime": 17679.199999809265,
-      "detail": { "seq": 64, "query": "Dec" }
+      "detail": { "seq": 64, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -602,7 +602,7 @@
     {
       "name": "omni:key",
       "startTime": 17768.299999952316,
-      "detail": { "seq": 65, "query": "Deco" }
+      "detail": { "seq": 65, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -613,7 +613,7 @@
     {
       "name": "omni:key",
       "startTime": 17855.299999952316,
-      "detail": { "seq": 66, "query": "Decol" }
+      "detail": { "seq": 66, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -624,7 +624,7 @@
     {
       "name": "omni:key",
       "startTime": 17945.89999985695,
-      "detail": { "seq": 67, "query": "Decolo" }
+      "detail": { "seq": 67, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -635,7 +635,7 @@
     {
       "name": "omni:key",
       "startTime": 18038.099999904633,
-      "detail": { "seq": 68, "query": "Decolon" }
+      "detail": { "seq": 68, "query": "abcdefg" }
     },
     {
       "name": "omni:send",
@@ -646,7 +646,7 @@
     {
       "name": "omni:key",
       "startTime": 18129.699999809265,
-      "detail": { "seq": 69, "query": "Decoloni" }
+      "detail": { "seq": 69, "query": "abcdefgh" }
     },
     {
       "name": "omni:send",
@@ -657,7 +657,7 @@
     {
       "name": "omni:key",
       "startTime": 18224.099999904633,
-      "detail": { "seq": 70, "query": "Decoloniz" }
+      "detail": { "seq": 70, "query": "abcdefghi" }
     },
     {
       "name": "omni:send",
@@ -668,7 +668,7 @@
     {
       "name": "omni:key",
       "startTime": 18316.299999952316,
-      "detail": { "seq": 71, "query": "Decoloniza" }
+      "detail": { "seq": 71, "query": "abcdefghij" }
     },
     {
       "name": "omni:send",
@@ -679,7 +679,7 @@
     {
       "name": "omni:key",
       "startTime": 18407.699999809265,
-      "detail": { "seq": 72, "query": "Decolonizat" }
+      "detail": { "seq": 72, "query": "abcdefghijk" }
     },
     {
       "name": "omni:send",
@@ -694,7 +694,7 @@
       "detail": { "seq": 73, "requestId": "omni-9uykpv-1" }
     },
     { "name": "omni:paint", "startTime": 18604.39999985695, "detail": { "seq": 73, "tookMs": 66 } },
-    { "name": "omni:key", "startTime": 18614.5, "detail": { "seq": 74, "query": "C" } },
+    { "name": "omni:key", "startTime": 18614.5, "detail": { "seq": 74, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 18616.89999985695,
@@ -707,11 +707,7 @@
       "detail": { "seq": 74, "requestId": "omni-9uykpv-3" }
     },
     { "name": "omni:paint", "startTime": 18720.5, "detail": { "seq": 74, "tookMs": 5 } },
-    {
-      "name": "omni:key",
-      "startTime": 18790.39999985695,
-      "detail": { "seq": 75, "query": "Ci\u00ea" }
-    },
+    { "name": "omni:key", "startTime": 18790.39999985695, "detail": { "seq": 75, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 18792.099999904633,
@@ -721,7 +717,7 @@
     {
       "name": "omni:key",
       "startTime": 18881.199999809265,
-      "detail": { "seq": 76, "query": "Ci\u00ean" }
+      "detail": { "seq": 76, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -729,7 +725,7 @@
       "detail": { "seq": 76, "requestId": "omni-9uykpv-5" }
     },
     { "name": "omni:paint", "startTime": 18896, "detail": { "seq": 76, "tookMs": 6 } },
-    { "name": "omni:key", "startTime": 18972.5, "detail": { "seq": 77, "query": "Ci\u00eanc" } },
+    { "name": "omni:key", "startTime": 18972.5, "detail": { "seq": 77, "query": "abcde" } },
     {
       "name": "omni:send",
       "startTime": 18973.699999809265,
@@ -739,7 +735,7 @@
     {
       "name": "omni:key",
       "startTime": 19060.89999985695,
-      "detail": { "seq": 78, "query": "Ci\u00eanci" }
+      "detail": { "seq": 78, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -754,21 +750,21 @@
       "detail": { "seq": 79, "requestId": "omni-4ehn1o-1" }
     },
     { "name": "omni:paint", "startTime": 19188, "detail": { "seq": 79, "tookMs": 17 } },
-    { "name": "omni:key", "startTime": 19252.299999952316, "detail": { "seq": 80, "query": "J" } },
+    { "name": "omni:key", "startTime": 19252.299999952316, "detail": { "seq": 80, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 19253.799999952316,
       "detail": { "seq": 80, "requestId": "omni-4ehn1o-2" }
     },
     { "name": "omni:paint", "startTime": 19270.299999952316, "detail": { "seq": 80, "tookMs": 9 } },
-    { "name": "omni:key", "startTime": 19342.099999904633, "detail": { "seq": 81, "query": "Jo" } },
+    { "name": "omni:key", "startTime": 19342.099999904633, "detail": { "seq": 81, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 19343.799999952316,
       "detail": { "seq": 81, "requestId": "omni-4ehn1o-3" }
     },
     { "name": "omni:paint", "startTime": 19354.299999952316, "detail": { "seq": 81, "tookMs": 7 } },
-    { "name": "omni:key", "startTime": 19429.39999985695, "detail": { "seq": 82, "query": "Joh" } },
+    { "name": "omni:key", "startTime": 19429.39999985695, "detail": { "seq": 82, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 19431.099999904633,
@@ -778,7 +774,7 @@
     {
       "name": "omni:key",
       "startTime": 19519.799999952316,
-      "detail": { "seq": 83, "query": "Joha" }
+      "detail": { "seq": 83, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -797,7 +793,7 @@
       "startTime": 19696.299999952316,
       "detail": { "seq": 84, "tookMs": 64 }
     },
-    { "name": "omni:key", "startTime": 19714.599999904633, "detail": { "seq": 85, "query": "P" } },
+    { "name": "omni:key", "startTime": 19714.599999904633, "detail": { "seq": 85, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 19716.599999904633,
@@ -808,7 +804,7 @@
       "startTime": 19771.099999904633,
       "detail": { "seq": 85, "tookMs": 48 }
     },
-    { "name": "omni:key", "startTime": 19804.699999809265, "detail": { "seq": 86, "query": "Pr" } },
+    { "name": "omni:key", "startTime": 19804.699999809265, "detail": { "seq": 86, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 19806,
@@ -819,7 +815,7 @@
       "startTime": 19829.099999904633,
       "detail": { "seq": 86, "tookMs": 19 }
     },
-    { "name": "omni:key", "startTime": 19894, "detail": { "seq": 87, "query": "Pre" } },
+    { "name": "omni:key", "startTime": 19894, "detail": { "seq": 87, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 19895.5,
@@ -833,7 +829,7 @@
     {
       "name": "omni:key",
       "startTime": 19980.89999985695,
-      "detail": { "seq": 88, "query": "Pres" }
+      "detail": { "seq": 88, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -844,7 +840,7 @@
     {
       "name": "omni:key",
       "startTime": 20072.099999904633,
-      "detail": { "seq": 89, "query": "Presi" }
+      "detail": { "seq": 89, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -855,7 +851,7 @@
     {
       "name": "omni:key",
       "startTime": 20164.199999809265,
-      "detail": { "seq": 90, "query": "Presid" }
+      "detail": { "seq": 90, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -863,7 +859,7 @@
       "detail": { "seq": 90, "requestId": "omni-9i2um0-7" }
     },
     { "name": "omni:paint", "startTime": 20187.799999952316, "detail": { "seq": 90, "tookMs": 9 } },
-    { "name": "omni:key", "startTime": 20261.5, "detail": { "seq": 91, "query": "Preside" } },
+    { "name": "omni:key", "startTime": 20261.5, "detail": { "seq": 91, "query": "abcdefg" } },
     {
       "name": "omni:send",
       "startTime": 20264.199999809265,
@@ -873,7 +869,7 @@
     {
       "name": "omni:key",
       "startTime": 20356.299999952316,
-      "detail": { "seq": 92, "query": "Presiden" }
+      "detail": { "seq": 92, "query": "abcdefgh" }
     },
     {
       "name": "omni:send",
@@ -888,7 +884,7 @@
       "detail": { "seq": 93, "requestId": "omni-pv1s4n-1" }
     },
     { "name": "omni:paint", "startTime": 20554.39999985695, "detail": { "seq": 93, "tookMs": 66 } },
-    { "name": "omni:key", "startTime": 20563.699999809265, "detail": { "seq": 94, "query": "S" } },
+    { "name": "omni:key", "startTime": 20563.699999809265, "detail": { "seq": 94, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 20565.099999904633,
@@ -899,7 +895,7 @@
       "startTime": 20612.799999952316,
       "detail": { "seq": 94, "tookMs": 39 }
     },
-    { "name": "omni:key", "startTime": 20653.39999985695, "detail": { "seq": 95, "query": "Se" } },
+    { "name": "omni:key", "startTime": 20653.39999985695, "detail": { "seq": 95, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 20654.699999809265,
@@ -909,7 +905,7 @@
     {
       "name": "omni:key",
       "startTime": 20741.299999952316,
-      "detail": { "seq": 96, "query": "Sem" }
+      "detail": { "seq": 96, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -920,7 +916,7 @@
     {
       "name": "omni:key",
       "startTime": 20832.299999952316,
-      "detail": { "seq": 97, "query": "Semi" }
+      "detail": { "seq": 97, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -931,7 +927,7 @@
     {
       "name": "omni:key",
       "startTime": 20924.599999904633,
-      "detail": { "seq": 98, "query": "Semic" }
+      "detail": { "seq": 98, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -950,7 +946,7 @@
       "startTime": 21104.299999952316,
       "detail": { "seq": 99, "tookMs": 52 }
     },
-    { "name": "omni:key", "startTime": 21138.799999952316, "detail": { "seq": 100, "query": "B" } },
+    { "name": "omni:key", "startTime": 21138.799999952316, "detail": { "seq": 100, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 21140.199999809265,
@@ -964,7 +960,7 @@
     {
       "name": "omni:key",
       "startTime": 21228.699999809265,
-      "detail": { "seq": 101, "query": "Bi" }
+      "detail": { "seq": 101, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -975,7 +971,7 @@
     {
       "name": "omni:key",
       "startTime": 21318.299999952316,
-      "detail": { "seq": 102, "query": "Bio" }
+      "detail": { "seq": 102, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -990,7 +986,7 @@
     {
       "name": "omni:key",
       "startTime": 21406.199999809265,
-      "detail": { "seq": 103, "query": "Biom" }
+      "detail": { "seq": 103, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -1009,7 +1005,7 @@
       "startTime": 21611.299999952316,
       "detail": { "seq": 104, "tookMs": 71 }
     },
-    { "name": "omni:key", "startTime": 21752.799999952316, "detail": { "seq": 105, "query": "C" } },
+    { "name": "omni:key", "startTime": 21752.799999952316, "detail": { "seq": 105, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 21754.299999952316,
@@ -1023,7 +1019,7 @@
     {
       "name": "omni:key",
       "startTime": 21839.799999952316,
-      "detail": { "seq": 106, "query": "Ci" }
+      "detail": { "seq": 106, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1041,7 +1037,7 @@
       "startTime": 21947.099999904633,
       "detail": { "seq": 107, "requestId": "omni-1iynwi-1" }
     },
-    { "name": "omni:key", "startTime": 22346.799999952316, "detail": { "seq": 108, "query": "C" } },
+    { "name": "omni:key", "startTime": 22346.799999952316, "detail": { "seq": 108, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 22349,
@@ -1050,7 +1046,7 @@
     {
       "name": "omni:key",
       "startTime": 25019.699999809265,
-      "detail": { "seq": 109, "query": "Co" }
+      "detail": { "seq": 109, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1062,7 +1058,7 @@
       "startTime": 25079.89999985695,
       "detail": { "seq": 109, "tookMs": 47 }
     },
-    { "name": "omni:key", "startTime": 25105.5, "detail": { "seq": 110, "query": "Com" } },
+    { "name": "omni:key", "startTime": 25105.5, "detail": { "seq": 110, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 25106.699999809265,
@@ -1073,7 +1069,7 @@
       "startTime": 25137.39999985695,
       "detail": { "seq": 110, "tookMs": 23 }
     },
-    { "name": "omni:key", "startTime": 25194.5, "detail": { "seq": 111, "query": "Comp" } },
+    { "name": "omni:key", "startTime": 25194.5, "detail": { "seq": 111, "query": "abcd" } },
     {
       "name": "omni:send",
       "startTime": 25195.799999952316,
@@ -1087,7 +1083,7 @@
     {
       "name": "omni:key",
       "startTime": 25283.799999952316,
-      "detail": { "seq": 112, "query": "Compu" }
+      "detail": { "seq": 112, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -1102,7 +1098,7 @@
     {
       "name": "omni:key",
       "startTime": 25374.799999952316,
-      "detail": { "seq": 113, "query": "Comput" }
+      "detail": { "seq": 113, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -1125,7 +1121,7 @@
       "startTime": 25554.299999952316,
       "detail": { "seq": 114, "tookMs": 59 }
     },
-    { "name": "omni:key", "startTime": 25571, "detail": { "seq": 115, "query": "M" } },
+    { "name": "omni:key", "startTime": 25571, "detail": { "seq": 115, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 25572.699999809265,
@@ -1135,7 +1131,7 @@
     {
       "name": "omni:key",
       "startTime": 25661.099999904633,
-      "detail": { "seq": 116, "query": "Ma" }
+      "detail": { "seq": 116, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1158,7 +1154,7 @@
       "startTime": 25829.299999952316,
       "detail": { "seq": 117, "tookMs": 58 }
     },
-    { "name": "omni:key", "startTime": 25845.799999952316, "detail": { "seq": 118, "query": "S" } },
+    { "name": "omni:key", "startTime": 25845.799999952316, "detail": { "seq": 118, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 25846.89999985695,
@@ -1169,7 +1165,7 @@
       "startTime": 25879.099999904633,
       "detail": { "seq": 118, "tookMs": 28 }
     },
-    { "name": "omni:key", "startTime": 25932.39999985695, "detail": { "seq": 119, "query": "So" } },
+    { "name": "omni:key", "startTime": 25932.39999985695, "detail": { "seq": 119, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 25933.89999985695,
@@ -1191,7 +1187,7 @@
       "startTime": 26112.89999985695,
       "detail": { "seq": 120, "tookMs": 64 }
     },
-    { "name": "omni:key", "startTime": 26128.099999904633, "detail": { "seq": 121, "query": "A" } },
+    { "name": "omni:key", "startTime": 26128.099999904633, "detail": { "seq": 121, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 26129.5,
@@ -1205,7 +1201,7 @@
     {
       "name": "omni:key",
       "startTime": 26217.599999904633,
-      "detail": { "seq": 122, "query": "An" }
+      "detail": { "seq": 122, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1220,7 +1216,7 @@
     {
       "name": "omni:key",
       "startTime": 26305.799999952316,
-      "detail": { "seq": 123, "query": "Ani" }
+      "detail": { "seq": 123, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1243,7 +1239,7 @@
       "startTime": 26487.599999904633,
       "detail": { "seq": 124, "tookMs": 62 }
     },
-    { "name": "omni:key", "startTime": 26506.89999985695, "detail": { "seq": 125, "query": "C" } },
+    { "name": "omni:key", "startTime": 26506.89999985695, "detail": { "seq": 125, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 26508.199999809265,
@@ -1257,7 +1253,7 @@
     {
       "name": "omni:key",
       "startTime": 26596.799999952316,
-      "detail": { "seq": 126, "query": "Co" }
+      "detail": { "seq": 126, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1280,7 +1276,7 @@
       "startTime": 26754.39999985695,
       "detail": { "seq": 127, "tookMs": 44 }
     },
-    { "name": "omni:key", "startTime": 26787.5, "detail": { "seq": 128, "query": "B" } },
+    { "name": "omni:key", "startTime": 26787.5, "detail": { "seq": 128, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 26788.699999809265,
@@ -1291,7 +1287,7 @@
       "startTime": 26804.599999904633,
       "detail": { "seq": 128, "tookMs": 12 }
     },
-    { "name": "omni:key", "startTime": 26876.5, "detail": { "seq": 129, "query": "Bu" } },
+    { "name": "omni:key", "startTime": 26876.5, "detail": { "seq": 129, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 26877.89999985695,
@@ -1301,7 +1297,7 @@
     {
       "name": "omni:key",
       "startTime": 26962.39999985695,
-      "detail": { "seq": 130, "query": "Bud" }
+      "detail": { "seq": 130, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1316,7 +1312,7 @@
     {
       "name": "omni:key",
       "startTime": 27052.89999985695,
-      "detail": { "seq": 131, "query": "Budd" }
+      "detail": { "seq": 131, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -1327,7 +1323,7 @@
     {
       "name": "omni:key",
       "startTime": 27142.699999809265,
-      "detail": { "seq": 132, "query": "Buddh" }
+      "detail": { "seq": 132, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -1350,7 +1346,7 @@
       "startTime": 27295.299999952316,
       "detail": { "seq": 133, "tookMs": 45 }
     },
-    { "name": "omni:key", "startTime": 27331.5, "detail": { "seq": 134, "query": "N" } },
+    { "name": "omni:key", "startTime": 27331.5, "detail": { "seq": 134, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 27333.099999904633,
@@ -1364,7 +1360,7 @@
     {
       "name": "omni:key",
       "startTime": 27421.799999952316,
-      "detail": { "seq": 135, "query": "Na" }
+      "detail": { "seq": 135, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1379,7 +1375,7 @@
     {
       "name": "omni:key",
       "startTime": 27511.599999904633,
-      "detail": { "seq": 136, "query": "Nat" }
+      "detail": { "seq": 136, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1398,7 +1394,7 @@
       "startTime": 27687.799999952316,
       "detail": { "seq": 137, "tookMs": 63 }
     },
-    { "name": "omni:key", "startTime": 27706.5, "detail": { "seq": 138, "query": "C" } },
+    { "name": "omni:key", "startTime": 27706.5, "detail": { "seq": 138, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 27708.199999809265,
@@ -1409,7 +1405,7 @@
       "startTime": 27729.599999904633,
       "detail": { "seq": 138, "tookMs": 14 }
     },
-    { "name": "omni:key", "startTime": 27796.39999985695, "detail": { "seq": 139, "query": "Ci" } },
+    { "name": "omni:key", "startTime": 27796.39999985695, "detail": { "seq": 139, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 27798.099999904633,
@@ -1423,7 +1419,7 @@
     {
       "name": "omni:key",
       "startTime": 27887.299999952316,
-      "detail": { "seq": 140, "query": "Cic" }
+      "detail": { "seq": 140, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1435,7 +1431,7 @@
       "startTime": 27903.599999904633,
       "detail": { "seq": 140, "tookMs": 6 }
     },
-    { "name": "omni:key", "startTime": 27979.5, "detail": { "seq": 141, "query": "Cicl" } },
+    { "name": "omni:key", "startTime": 27979.5, "detail": { "seq": 141, "query": "abcd" } },
     {
       "name": "omni:send",
       "startTime": 27982.299999952316,
@@ -1457,7 +1453,7 @@
       "startTime": 28154.39999985695,
       "detail": { "seq": 142, "tookMs": 55 }
     },
-    { "name": "omni:key", "startTime": 28178.39999985695, "detail": { "seq": 143, "query": "R" } },
+    { "name": "omni:key", "startTime": 28178.39999985695, "detail": { "seq": 143, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 28180,
@@ -1479,7 +1475,7 @@
       "startTime": 28345.89999985695,
       "detail": { "seq": 144, "tookMs": 59 }
     },
-    { "name": "omni:key", "startTime": 28372, "detail": { "seq": 145, "query": "C" } },
+    { "name": "omni:key", "startTime": 28372, "detail": { "seq": 145, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 28373.299999952316,
@@ -1493,7 +1489,7 @@
     {
       "name": "omni:key",
       "startTime": 28460.299999952316,
-      "detail": { "seq": 146, "query": "Co" }
+      "detail": { "seq": 146, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1508,7 +1504,7 @@
     {
       "name": "omni:key",
       "startTime": 28547.39999985695,
-      "detail": { "seq": 147, "query": "Con" }
+      "detail": { "seq": 147, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1523,7 +1519,7 @@
     {
       "name": "omni:key",
       "startTime": 28636.39999985695,
-      "detail": { "seq": 148, "query": "Cons" }
+      "detail": { "seq": 148, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -1538,7 +1534,7 @@
     {
       "name": "omni:key",
       "startTime": 28723.099999904633,
-      "detail": { "seq": 149, "query": "Const" }
+      "detail": { "seq": 149, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -1549,7 +1545,7 @@
     {
       "name": "omni:key",
       "startTime": 28813.599999904633,
-      "detail": { "seq": 150, "query": "Consti" }
+      "detail": { "seq": 150, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -1560,7 +1556,7 @@
     {
       "name": "omni:key",
       "startTime": 28904.89999985695,
-      "detail": { "seq": 151, "query": "Constit" }
+      "detail": { "seq": 151, "query": "abcdefg" }
     },
     {
       "name": "omni:send",
@@ -1572,7 +1568,7 @@
       "startTime": 28920.699999809265,
       "detail": { "seq": 151, "tookMs": 10 }
     },
-    { "name": "omni:key", "startTime": 29001, "detail": { "seq": 152, "query": "Constitu" } },
+    { "name": "omni:key", "startTime": 29001, "detail": { "seq": 152, "query": "abcdefgh" } },
     {
       "name": "omni:send",
       "startTime": 29003.5,
@@ -1596,7 +1592,7 @@
       "detail": { "seq": 153, "requestId": "omni-ze5frf-1" }
     },
     { "name": "omni:paint", "startTime": 29271, "detail": { "seq": 153, "tookMs": 58 } },
-    { "name": "omni:key", "startTime": 29295.099999904633, "detail": { "seq": 154, "query": "F" } },
+    { "name": "omni:key", "startTime": 29295.099999904633, "detail": { "seq": 154, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 29296.199999809265,
@@ -1610,7 +1606,7 @@
     {
       "name": "omni:key",
       "startTime": 29381.699999809265,
-      "detail": { "seq": 155, "query": "Fu" }
+      "detail": { "seq": 155, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1625,7 +1621,7 @@
     {
       "name": "omni:key",
       "startTime": 29472.699999809265,
-      "detail": { "seq": 156, "query": "Fut" }
+      "detail": { "seq": 156, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1648,7 +1644,7 @@
       "startTime": 29654.39999985695,
       "detail": { "seq": 157, "tookMs": 65 }
     },
-    { "name": "omni:key", "startTime": 29670.89999985695, "detail": { "seq": 158, "query": "C" } },
+    { "name": "omni:key", "startTime": 29670.89999985695, "detail": { "seq": 158, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 29672.099999904633,
@@ -1659,7 +1655,7 @@
       "startTime": 29737.599999904633,
       "detail": { "seq": 158, "tookMs": 62 }
     },
-    { "name": "omni:key", "startTime": 29759.89999985695, "detail": { "seq": 159, "query": "Co" } },
+    { "name": "omni:key", "startTime": 29759.89999985695, "detail": { "seq": 159, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 29761.799999952316,
@@ -1681,7 +1677,7 @@
       "startTime": 29937.599999904633,
       "detail": { "seq": 160, "tookMs": 67 }
     },
-    { "name": "omni:key", "startTime": 29946.39999985695, "detail": { "seq": 161, "query": "E" } },
+    { "name": "omni:key", "startTime": 29946.39999985695, "detail": { "seq": 161, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 29947.39999985695,
@@ -1692,7 +1688,7 @@
       "startTime": 29970.89999985695,
       "detail": { "seq": 161, "tookMs": 15 }
     },
-    { "name": "omni:key", "startTime": 30046, "detail": { "seq": 162, "query": "Ed" } },
+    { "name": "omni:key", "startTime": 30046, "detail": { "seq": 162, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 30047.5,
@@ -1706,7 +1702,7 @@
     {
       "name": "omni:key",
       "startTime": 30135.699999809265,
-      "detail": { "seq": 163, "query": "Edu" }
+      "detail": { "seq": 163, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1729,7 +1725,7 @@
       "startTime": 30329.599999904633,
       "detail": { "seq": 164, "tookMs": 73 }
     },
-    { "name": "omni:key", "startTime": 30335.89999985695, "detail": { "seq": 165, "query": "E" } },
+    { "name": "omni:key", "startTime": 30335.89999985695, "detail": { "seq": 165, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 30337.599999904633,
@@ -1740,7 +1736,7 @@
       "startTime": 30354.199999809265,
       "detail": { "seq": 165, "tookMs": 8 }
     },
-    { "name": "omni:key", "startTime": 30424.39999985695, "detail": { "seq": 166, "query": "Ef" } },
+    { "name": "omni:key", "startTime": 30424.39999985695, "detail": { "seq": 166, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 30425.89999985695,
@@ -1771,7 +1767,7 @@
     {
       "name": "omni:key",
       "startTime": 30704.299999952316,
-      "detail": { "seq": 168, "query": "N\u00fa" }
+      "detail": { "seq": 168, "query": "ab" }
     },
     {
       "name": "omni:send",
@@ -1783,7 +1779,7 @@
       "startTime": 30721.099999904633,
       "detail": { "seq": 168, "tookMs": 10 }
     },
-    { "name": "omni:key", "startTime": 30794, "detail": { "seq": 169, "query": "N\u00fam" } },
+    { "name": "omni:key", "startTime": 30794, "detail": { "seq": 169, "query": "abc" } },
     {
       "name": "omni:send",
       "startTime": 30795.5,
@@ -1797,7 +1793,7 @@
     {
       "name": "omni:key",
       "startTime": 30881.099999904633,
-      "detail": { "seq": 170, "query": "N\u00fame" }
+      "detail": { "seq": 170, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -1812,7 +1808,7 @@
     {
       "name": "omni:key",
       "startTime": 30971.199999809265,
-      "detail": { "seq": 171, "query": "N\u00famer" }
+      "detail": { "seq": 171, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -1820,11 +1816,11 @@
       "detail": { "seq": 171, "requestId": "omni-0lrl8d-6" }
     },
     { "name": "omni:paint", "startTime": 30987.5, "detail": { "seq": 171, "tookMs": 7 } },
-    { "name": "omni:key", "startTime": 31063, "detail": { "seq": 172, "query": "N\u00famero" } },
+    { "name": "omni:key", "startTime": 31063, "detail": { "seq": 172, "query": "abcdef" } },
     {
       "name": "omni:key",
       "startTime": 31153.39999985695,
-      "detail": { "seq": 173, "query": "N\u00famero " }
+      "detail": { "seq": 173, "query": "abcdefg" }
     },
     {
       "name": "omni:send",
@@ -1839,7 +1835,7 @@
     {
       "name": "omni:key",
       "startTime": 31249.89999985695,
-      "detail": { "seq": 174, "query": "N\u00famero c" }
+      "detail": { "seq": 174, "query": "abcdefgh" }
     },
     {
       "name": "omni:send",
@@ -1847,7 +1843,7 @@
       "detail": { "seq": 174, "requestId": "omni-0lrl8d-8" }
     },
     { "name": "omni:paint", "startTime": 31270.89999985695, "detail": { "seq": 174, "tookMs": 9 } },
-    { "name": "omni:key", "startTime": 31339, "detail": { "seq": 175, "query": "N\u00famero co" } },
+    { "name": "omni:key", "startTime": 31339, "detail": { "seq": 175, "query": "abcdefghi" } },
     {
       "name": "omni:send",
       "startTime": 31341.199999809265,
@@ -1861,7 +1857,7 @@
     {
       "name": "omni:key",
       "startTime": 31434.599999904633,
-      "detail": { "seq": 176, "query": "N\u00famero com" }
+      "detail": { "seq": 176, "query": "abcdefghij" }
     },
     {
       "name": "omni:send",
@@ -1876,7 +1872,7 @@
     {
       "name": "omni:key",
       "startTime": 31525.799999952316,
-      "detail": { "seq": 177, "query": "N\u00famero comp" }
+      "detail": { "seq": 177, "query": "abcdefghijk" }
     },
     {
       "name": "omni:send",
@@ -1895,7 +1891,7 @@
       "startTime": 31704.39999985695,
       "detail": { "seq": 178, "tookMs": 57 }
     },
-    { "name": "omni:key", "startTime": 31723.799999952316, "detail": { "seq": 179, "query": "R" } },
+    { "name": "omni:key", "startTime": 31723.799999952316, "detail": { "seq": 179, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 31725.099999904633,
@@ -1906,7 +1902,7 @@
       "startTime": 31746.39999985695,
       "detail": { "seq": 179, "tookMs": 13 }
     },
-    { "name": "omni:key", "startTime": 31813.5, "detail": { "seq": 180, "query": "Ro" } },
+    { "name": "omni:key", "startTime": 31813.5, "detail": { "seq": 180, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 31814.89999985695,
@@ -1920,7 +1916,7 @@
     {
       "name": "omni:key",
       "startTime": 31903.799999952316,
-      "detail": { "seq": 181, "query": "Rom" }
+      "detail": { "seq": 181, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -1932,7 +1928,7 @@
       "startTime": 31920.299999952316,
       "detail": { "seq": 181, "tookMs": 7 }
     },
-    { "name": "omni:key", "startTime": 31995, "detail": { "seq": 182, "query": "Roma" } },
+    { "name": "omni:key", "startTime": 31995, "detail": { "seq": 182, "query": "abcd" } },
     {
       "name": "omni:send",
       "startTime": 31996.89999985695,
@@ -1942,7 +1938,7 @@
     {
       "name": "omni:key",
       "startTime": 32086.89999985695,
-      "detail": { "seq": 183, "query": "Roman" }
+      "detail": { "seq": 183, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -1957,7 +1953,7 @@
     {
       "name": "omni:key",
       "startTime": 32178.299999952316,
-      "detail": { "seq": 184, "query": "Romant" }
+      "detail": { "seq": 184, "query": "abcdef" }
     },
     {
       "name": "omni:send",
@@ -1972,7 +1968,7 @@
     {
       "name": "omni:key",
       "startTime": 32267.299999952316,
-      "detail": { "seq": 185, "query": "Romanti" }
+      "detail": { "seq": 185, "query": "abcdefg" }
     },
     {
       "name": "omni:send",
@@ -1995,7 +1991,7 @@
       "startTime": 32446.39999985695,
       "detail": { "seq": 186, "tookMs": 63 }
     },
-    { "name": "omni:key", "startTime": 32465.5, "detail": { "seq": 187, "query": "T" } },
+    { "name": "omni:key", "startTime": 32465.5, "detail": { "seq": 187, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 32467,
@@ -2006,7 +2002,7 @@
       "startTime": 32495.89999985695,
       "detail": { "seq": 187, "tookMs": 25 }
     },
-    { "name": "omni:key", "startTime": 32554.5, "detail": { "seq": 188, "query": "Tr" } },
+    { "name": "omni:key", "startTime": 32554.5, "detail": { "seq": 188, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 32556,
@@ -2020,7 +2016,7 @@
     {
       "name": "omni:key",
       "startTime": 32643.199999809265,
-      "detail": { "seq": 189, "query": "Tra" }
+      "detail": { "seq": 189, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -2031,7 +2027,7 @@
     {
       "name": "omni:key",
       "startTime": 32729.299999952316,
-      "detail": { "seq": 190, "query": "Trag" }
+      "detail": { "seq": 190, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -2042,7 +2038,7 @@
     {
       "name": "omni:key",
       "startTime": 32818.799999952316,
-      "detail": { "seq": 191, "query": "Trage" }
+      "detail": { "seq": 191, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -2065,7 +2061,7 @@
       "startTime": 32996.199999809265,
       "detail": { "seq": 192, "tookMs": 68 }
     },
-    { "name": "omni:key", "startTime": 33012.59999990463, "detail": { "seq": 193, "query": "A" } },
+    { "name": "omni:key", "startTime": 33012.59999990463, "detail": { "seq": 193, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 33013.699999809265,
@@ -2076,7 +2072,7 @@
       "startTime": 33037.59999990463,
       "detail": { "seq": 193, "tookMs": 19 }
     },
-    { "name": "omni:key", "startTime": 33101, "detail": { "seq": 194, "query": "Ac" } },
+    { "name": "omni:key", "startTime": 33101, "detail": { "seq": 194, "query": "ab" } },
     {
       "name": "omni:send",
       "startTime": 33102.39999985695,
@@ -2090,7 +2086,7 @@
     {
       "name": "omni:key",
       "startTime": 33187.699999809265,
-      "detail": { "seq": 195, "query": "Aca" }
+      "detail": { "seq": 195, "query": "abc" }
     },
     {
       "name": "omni:send",
@@ -2101,7 +2097,7 @@
     {
       "name": "omni:key",
       "startTime": 33277.699999809265,
-      "detail": { "seq": 196, "query": "Acar" }
+      "detail": { "seq": 196, "query": "abcd" }
     },
     {
       "name": "omni:send",
@@ -2112,7 +2108,7 @@
     {
       "name": "omni:key",
       "startTime": 33365.09999990463,
-      "detail": { "seq": 197, "query": "Acara" }
+      "detail": { "seq": 197, "query": "abcde" }
     },
     {
       "name": "omni:send",
@@ -2131,7 +2127,7 @@
       "startTime": 33546.09999990463,
       "detail": { "seq": 198, "tookMs": 51 }
     },
-    { "name": "omni:key", "startTime": 33572, "detail": { "seq": 199, "query": "B" } },
+    { "name": "omni:key", "startTime": 33572, "detail": { "seq": 199, "query": "a" } },
     {
       "name": "omni:send",
       "startTime": 33573.199999809265,
@@ -2145,7 +2141,7 @@
     {
       "name": "omni:key",
       "startTime": 33661.299999952316,
-      "detail": { "seq": 200, "query": "Ba" }
+      "detail": { "seq": 200, "query": "ab" }
     },
     {
       "name": "omni:send",

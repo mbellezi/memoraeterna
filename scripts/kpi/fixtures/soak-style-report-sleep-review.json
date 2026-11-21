@@ -1,0 +1,72 @@
+{
+  "run": "nightly2h-I01",
+  "profile": "env-g-local-m2b",
+  "generatedAt": "2026-11-27T04:30:00.000Z",
+  "styleVerdict": "inconclusive",
+  "checks": [
+    {
+      "id": "style-complete",
+      "title": "Soak-style run complete",
+      "bar": "ended by its duration",
+      "gating": true,
+      "status": "pass",
+      "value": "ended by duration at 2026-11-27T04:00:00.000Z",
+      "details": [],
+      "data": {
+        "complete": 1,
+        "endReason": "duration",
+        "endedAt": "2026-11-27T04:00:00.000Z",
+        "endState": "read"
+      }
+    },
+    {
+      "id": "style-stuck",
+      "title": "Soak-style end: stuck jobs",
+      "bar": "<= 0 job(s)",
+      "gating": true,
+      "status": "pass",
+      "value": "0 of 14 listed job(s)",
+      "details": [],
+      "data": { "count": 0, "thresholdMinutes": 60 }
+    },
+    {
+      "id": "style-quarantine",
+      "title": "Soak-style end: quarantine share",
+      "bar": "<= 1 %",
+      "gating": true,
+      "status": "pass",
+      "value": "3 quarantined of 400 input(s) = 0.75 %",
+      "details": [],
+      "data": { "quarantined": 3, "inputs": 400 }
+    },
+    {
+      "id": "style-e1",
+      "title": "Soak-style E1 blocked by another",
+      "bar": "0 tasks blocked",
+      "gating": true,
+      "status": "pass",
+      "value": "0 blocked task(s), 0 lock wait(s)",
+      "details": [],
+      "data": { "blocked": 0, "lockEvents": 0, "exposure": 170 }
+    },
+    {
+      "id": "style-undo-drill",
+      "title": "Soak-style exact-undo drill",
+      "bar": "every scheduled drill recorded, none failed",
+      "gating": true,
+      "status": "pass",
+      "value": "5 exact, 0 failed",
+      "details": [],
+      "data": { "scheduled": 6, "recorded": 6, "exact": 5, "failed": 0, "inconclusive": 1 }
+    },
+    {
+      "id": "host-sleep",
+      "title": "Mac sleep during the run",
+      "bar": "0 Sleep lines in `pmset -g log` between the run's start and end",
+      "gating": true,
+      "status": "review",
+      "value": "power record missing",
+      "details": ["no power record was kept for this run: a sleep cannot be ruled out"]
+    }
+  ]
+}
