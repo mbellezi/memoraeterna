@@ -1,12 +1,13 @@
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import type { ScreenModule } from "../../surfaces";
+import { title } from "../import.panel";
 import { sourceFixtureAddress, sourcePanelFixtures } from "../source/source-panel-fixtures";
 import { ImportHost } from "./ImportHost";
 import type { SourceEditFormProps } from "./SourceEditForm";
 import { FramedImportNext, screenT as t } from "./screen-frame";
 import { screenVariant } from "./screen-variant";
 
-export const surface = "import-edit-next";
+export const surface = "import-edit";
 
 /**
  * The variants this module draws in its success mode (see `screen-variant.ts`):
@@ -49,11 +50,7 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 function ImportEditNextScreen() {
   return (
-    <FramedImportNext
-      surface={surface}
-      address={address}
-      title={t("addFlow.importPanel.editTitle")}
-    >
+    <FramedImportNext surface={surface} address={address} title={title(null, t, address)}>
       {(report) => (
         <ImportHost
           t={t}

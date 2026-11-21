@@ -4,11 +4,18 @@ import { writerFixtures } from "../../add/add-screen-fixtures";
 import { screenTranslator } from "../../screen-locale";
 import type { ScreenModule } from "../../surfaces";
 import { FirstImportStep } from "./FirstImportStep";
+import { screenVariant } from "./screen-variant";
 
 export const surface = "first-import-step";
 
 const t = screenTranslator();
 const noop = () => undefined;
+
+/**
+ * The variant this module draws in its success mode (see `screen-variant.ts`): "importing", the
+ * chosen file being read at 42 % (the step after "Escolher arquivo", before the app lands).
+ */
+const importing = screenVariant === "importing";
 
 const noText = () => {
   throw new Error("errors.ingestion.noText");
@@ -58,6 +65,17 @@ function FirstImportScreen() {
           onLink={noop}
           onNote={noop}
           autoChooseFile={choose === true}
+          {...(importing
+            ? {
+                initialProgress: {
+                  requestId: "00000000-0000-4000-8000-000000000001",
+                  stage: "processing_pages",
+                  progress: 0.42,
+                  completedPages: 21,
+                  totalPages: 50
+                }
+              }
+            : {})}
         />
       </div>
     </div>

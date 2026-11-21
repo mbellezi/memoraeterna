@@ -1385,6 +1385,33 @@ describe("review round 4", () => {
     expect(text(), "back on the start page").not.toContain("o-alienista.pdf");
   });
 
+  it("reports an untouched file-details page clean to the panel's guard, and dirty after a change (S4)", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.extractFileMetadata": alienistaFile
+    });
+    const onDirtyChange = vi.fn();
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        onDirtyChange={onDirtyChange}
+        portal={false}
+        autoChooseFile
+      />
+    );
+    await settle(6);
+    expect(text(), "the file's details").toContain("o-alienista.pdf");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    await type(dom.document.getElementById("compose-title")!, "Outro título");
+    await settle();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
   it("processes a source that stayed in the Library again, never asking for the file (B1)", async () => {
     let processes = 0;
     const process = vi.fn(() => {

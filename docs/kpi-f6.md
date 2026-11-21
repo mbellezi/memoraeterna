@@ -1085,7 +1085,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (30; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (29; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1099,9 +1099,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/components/ui/primitives-sheet.tsx` | screens | the primitives sheet that `primitives.screen.tsx` draws |
 | `apps/desktop/src/renderer/components/ui/context-menu.tsx` | screens | a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet |
 | `apps/desktop/src/renderer/components/ui/primitives-forms.tsx` | screens | the forms gallery that `primitives-forms.screen.tsx` draws (T198) |
-| `apps/desktop/src/renderer/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx` | screens | T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes) |
-| `apps/desktop/src/renderer/workspace/panels/import/{CatalogueBlock,Composer,ComposerParts,ConfirmStep,FieldGrid,FileReading,FirstImportStep,ImportHost,ImportPanelNext,ImportStart,ImportTextEditor,KindChip,MoreOptions,RecentImports,SourceEditForm,StructureEditor,StructureRow,page-parts}.tsx` | screens | T202's rebuilt import, drawn by its `*-next` screens; the app reaches it when T208 switches the import panel (the entry then matches nothing and goes) |
-| `apps/desktop/src/renderer/workspace/panels/import/{descriptor-values,field-registry,import-model,import-options,screen-variant,structure-model}.ts` | screens | the rebuilt import's models and page parts (T202), reached with it at T208 |
+| `apps/desktop/src/renderer/workspace/panels/import/screen-variant.ts` | screens | the import screens' fixture variant (T202): only `*.screen.tsx` modules read it |
 | `apps/desktop/src/renderer/components/viz/{viz-primitives-sheet,announcer,backdrop,chart-frame,focus-ring,how-to-read,readout,sparkline}.tsx` | screens | T200's visualization primitives and their gallery sheet, drawn by `viz-primitives.screen.tsx`; the app reaches the primitives when the dial, tree and diff cards land (T212, T213, T216) |
 | `apps/desktop/src/renderer/components/viz/{font-metrics,headline,label-board,scales}.ts` | screens | the measure, wording, label placement and scales the sheet lays out with (T200) |
 | `apps/desktop/src/renderer/components/viz/__fixtures__/round3-dial.ts` | screens | the sheet's sample data, the design record's round-3 dial (T200) |
@@ -1114,20 +1112,19 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/workspace/test-dom.ts` | tests | the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom) |
 | `apps/desktop/src/renderer/lib/fake-app-events.ts` | tests | the test double of the app event bus |
 | `apps/desktop/src/renderer/settings/sections/general/test-kit.tsx` | tests | the shared kit of the Settings section tests |
+| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | tests | the import cost estimate's logic, whose only product reader (`ImportEstimateChip`) went with the ImportView family at T208 (the rebuilt import draws no cost chip; owner question 33); kept because its test and `main/config/typed-defaults.test.ts` (the chunk and preview constants, T190) read it; it goes with its test if the answer is no |
 | `apps/desktop/src/renderer/workspace/test-panels/*.panel.tsx` | tests | the panel the panel-stack tests register; not a surface of the app |
 | `apps/desktop/src/renderer/**/*-fixture{,s}.ts` | tests | test fixtures |
 | `apps/desktop/src/renderer/workspace/palette/omni-latency.ts` | tests | the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26) |
 | `apps/desktop/src/renderer/components/topic-shape/diff-tones.ts` | tests | a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 | `apps/desktop/src/renderer/components/topic-shape/icicle-layout.ts` | nothing | a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 
-**Watch list** (4; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
+**Watch list** (2; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
 
 | Path | Reason |
 | --- | --- |
-| `apps/desktop/src/renderer/components/onboarding/ImportEstimateChip.tsx` | reached only through ImportView at writing: T202's rebuild imports it or T208 deletes it (with `renderer-sources.test.ts:23`) |
-| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | reached only through ImportView at writing: T202 keeps it (spec: re-pointed to `W/add/plan-options.ts`) or T208 deletes it with `import-estimate.test.ts` |
-| `apps/desktop/src/renderer/components/ui/cover-image.tsx` | reached only through ImportView at writing: the import design's real cover (frames 4a/4b) keeps it, else T208 deletes it (and the exclusion at `primitives.test.tsx:417`) |
-| `apps/desktop/src/renderer/lib/cover-cache.ts` | reached only through ImportView at writing: goes or stays with `cover-image.tsx` |
+| `apps/desktop/src/renderer/components/onboarding/import-estimate.ts` | reached only by tests since the swap: the rebuilt import draws no cost chip (owner question 33); it goes with its test if the answer is no |
+| `apps/desktop/src/renderer/lib/cover-cache.ts` | reached only through ImportView at writing; the rebuilt composer reads it (`W/panels/import/Composer.tsx`), so it stays |
 
 <!-- legacy-scope:removal-scope:end -->
 

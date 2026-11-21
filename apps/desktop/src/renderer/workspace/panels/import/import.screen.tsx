@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import type { ScreenModule } from "../../surfaces";
+import { kind, title } from "../import.panel";
 import { ImportHost } from "./ImportHost";
 import { reviewStructureStorageKey } from "./import-options";
 import { FramedImportNext, screenT as t } from "./screen-frame";
 import { alienistaFile, recentLibraryRows, recentProgress } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 
-export const surface = "import-next";
+export const surface = kind;
 
 const address = "memora://import";
 const noop = () => undefined;
@@ -105,7 +106,7 @@ function ImportNextScreen() {
     };
   }, []);
   return (
-    <FramedImportNext surface={surface} address={address} title={t("import.flow.panelTitle")}>
+    <FramedImportNext surface={surface} address={address} title={title(null, t, address)}>
       {(report) => (
         <ImportHost
           key={String(choose)}

@@ -413,9 +413,7 @@ describe("tokens only", () => {
   });
   const primitives = Object.entries(sources).filter(
     ([path]) =>
-      !path.endsWith(".test.tsx") &&
-      !path.endsWith(".screen.tsx") &&
-      !/\/(label|cover-image)\.tsx$/u.test(path)
+      !path.endsWith(".test.tsx") && !path.endsWith(".screen.tsx") && !/\/label\.tsx$/u.test(path)
   );
 
   it("finds the new primitives", () => {

@@ -1,13 +1,14 @@
-import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { createTranslator, supportedLanguageCodes } from "@app/i18n";
-import { ManualContentComposer } from "./ManualContentComposer";
-import { SourceMetadataPreview } from "./SourceMetadataPreview";
-import { CreatorFields, creatorRows } from "./CreatorFields";
-import { ParentPicker, suggestedFileType, suggestSourceTitle } from "./ImportView";
-import { StructureReview } from "./StructureReview";
-import { fileMetadataExtractionResultSchema } from "../../shared/ipc";
 
+import { fileMetadataExtractionResultSchema } from "../../shared/ipc";
+import {
+  parseCreators,
+  suggestedFileType,
+  suggestSourceTitle
+} from "../workspace/panels/import/descriptor-values";
+
+// What the intake path decides from a file or a text, over the rebuilt import's models (D20: the
+// old wizard's components are gone; the rebuilt panels have their own DOM tests).
 describe("intake studio", () => {
   it("suggests hierarchical types from actual file metadata", () => {
     const base = {
@@ -25,95 +26,16 @@ describe("intake studio", () => {
       suggestedFileType({ ...base, draft: { ...base.draft, values: { doi: "10.5555/example" } } })
     ).toBe("AcademicPaper");
   });
-  it("makes an empty file preview explicit without pretending to import it", () => {
-    const html = renderToString(
-      <StructureReview
-        structure={{ rootMarkdown: "Plain source", boundaries: [], divisions: [] }}
-        previewOnly
-        t={createTranslator("en")}
-        busy={false}
-        onSave={async () => {}}
-        onConfirm={async () => {}}
-      />
-    );
-    expect(html).toContain("Only the complete source will be imported");
-    expect(html).toContain("Confirm selection (0)");
-    expect(html).not.toContain("Save draft");
-  });
-  it.each(["BookChapter", "DocumentSection"] as const)(
-    "offers a compatible parent search and creation for %s",
-    (sourceType) => {
-      const html = renderToString(
-        <ParentPicker
-          sourceType={sourceType}
-          values={{}}
-          onChange={() => {}}
-          t={createTranslator("en")}
-        />
-      );
-      expect(html).toContain('id="parent-source"');
-      expect(html).toContain("Search by title");
-      expect(html).toContain("Create parent");
-      expect(html).toContain(sourceType === "BookChapter" ? "Book" : "Academic paper");
-    }
-  );
   it("suggests a bounded title from the first nonempty line", () => {
     expect(suggestSourceTitle("\n## A useful idea\n\nDetails")).toBe("A useful idea");
     expect(suggestSourceTitle("  \n ")).toBe("");
     expect(suggestSourceTitle("x".repeat(300))).toHaveLength(160);
   });
-  it("retains creator roles and affiliations in editable rows", () => {
-    expect(creatorRows("editor: Ana Costa | University\nBruno Lima\nauthor: ")).toEqual([
-      { name: "Ana Costa", affiliation: "University", role: "editor" },
-      { name: "Bruno Lima", affiliation: "", role: "author" },
-      { name: "", affiliation: "", role: "author" }
+  it("retains creator roles and affiliations in the lines a field is read from", () => {
+    expect(parseCreators("editor: Ana Costa | University\nBruno Lima\nauthor: ")).toEqual([
+      { name: "Ana Costa", role: "editor", affiliation: "University" },
+      { name: "Bruno Lima", role: "author" }
     ]);
-  });
-  it.each(supportedLanguageCodes)("offers both views and localized controls in %s", (locale) => {
-    const t = createTranslator(locale);
-    for (const mode of ["document", "subitems"] as const) {
-      const html = renderToString(
-        <ManualContentComposer
-          t={t}
-          sourceType="Book"
-          content="Source draft"
-          onContent={() => {}}
-          mode={mode}
-          onMode={() => {}}
-          subitems={[{ id: "one", title: "Chapter", content: "Chapter draft" }]}
-          onSubitems={() => {}}
-        />
-      );
-      expect(html).toContain(t("intake.sourceView"));
-      expect(html).toContain(t("intake.subitemsView"));
-      expect(html).toContain(mode === "document" ? "Source draft" : "Chapter draft");
-      expect(html).not.toContain("missing:");
-    }
-    expect(renderToString(<CreatorFields value="" onChange={() => {}} t={t} />)).not.toContain(
-      "missing:"
-    );
-  });
-  it("shows true text evidence safely and distinguishes missing previews", () => {
-    const t = createTranslator("en");
-    const text = "# Study\n<script>alert('no')</script>\nEvidence";
-    const html = renderToString(
-      <SourceMetadataPreview
-        text={text}
-        values={{ title: "Study", doi: "not in text" }}
-        t={t}
-        onApply={() => {}}
-        truncated
-      />
-    );
-    expect(html).toContain("Find Title in text");
-    expect(html).not.toContain("Find DOI in text");
-    expect(html).not.toContain("<script>");
-    expect(html).toContain(t("intake.previewTruncated"));
-    expect(html).toContain('disabled=""');
-    const empty = renderToString(
-      <SourceMetadataPreview text="" values={{}} t={t} onApply={() => {}} />
-    );
-    expect(empty).toContain(t("intake.previewEmpty"));
   });
   it("validates and bounds previews at the IPC boundary", () => {
     const data = {

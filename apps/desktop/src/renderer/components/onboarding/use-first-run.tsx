@@ -3,7 +3,7 @@ import { createTranslator, type LanguageCode } from "@app/i18n";
 
 import type { AppSettings, DesktopApi } from "../../../shared/ipc";
 import { onboardingHardwareOf } from "../../../shared/onboarding";
-import { ImportView } from "../ImportView";
+import { FirstImportStep } from "../../workspace/panels/import/FirstImportStep";
 import { OnboardingController, type OnboardingApi } from "./onboarding-controller";
 import { OnboardingView } from "./OnboardingView";
 
@@ -13,7 +13,11 @@ export interface FirstRunOptions {
   language: LanguageCode;
   contentLanguage: LanguageCode;
   dark: boolean;
-  metadataEnrichmentEnabled: boolean;
+  /**
+   * Not read since step 3 is the rebuilt import's (D20): the metadata lookup belongs to the import
+   * panel, not to the first file. The app's call still passes it; its next edit drops it.
+   */
+  metadataEnrichmentEnabled?: boolean;
   /** The settings the first step stored: the app shows the chosen interface language from then on. */
   onSettings: (saved: AppSettings) => void;
   /**
@@ -100,12 +104,11 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
       snapshot={snapshot}
       actions={controller}
       dark={options.dark}
+      // Step 3 is the first source in two gestures (D20): "Escolher arquivo", then the picker's
+      // "Abrir"; the import starts on the choice and the app lands on the source.
       source={
-        <ImportView
+        <FirstImportStep
           t={t}
-          metadataEnrichmentEnabled={options.metadataEnrichmentEnabled}
-          // A first-time user almost always has a file (gate U2, the interactions' first reading).
-          initialOrigin="file"
           onSaved={(sourceItemId) => void controller.sourceSaved(sourceItemId)}
         />
       }

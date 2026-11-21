@@ -180,30 +180,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/components/CreatorFields.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/components/ImportView.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
-    }
-  },
   "apps/desktop/src/renderer/components/ObsidianWikiCard.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/components/StructureReview.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/renderer/components/reading/MarkdownEditor.tsx": {

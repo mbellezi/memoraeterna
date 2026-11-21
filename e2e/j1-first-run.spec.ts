@@ -1,7 +1,8 @@
 // J1 first run (F5 T154, spec 5.3, amendments A6 and A7, bar X7): an empty profile starts in the
 // first-run view and the person walks its three steps there: the languages, the AI setup in Hybrid
 // (the ChatGPT / Codex sign-in included) and the first source, chosen in onboarding's own import
-// step. Choosing it is A6/D9's path (`use-first-run.tsx` onFirstSource -> `App.tsx` openFirstSource
+// step (`FirstImportStep`, D20: "Escolher arquivo", then the picker's "Abrir"; the import starts on
+// the choice). Choosing it is A6/D9's path (`use-first-run.tsx` onFirstSource -> `App.tsx` openFirstSource
 // -> the `firstSource` case of `workspace/state.ts`): the app lands in Explore with that Source
 // pushed, the navigator showing the tree being born and then a note row with its path chip. T0 (the
 // launch) to T1 (that note row) is recorded: F4 E6's replay bar is 10 minutes for the whole first run.
@@ -68,14 +69,12 @@ import { revealTopicRow, topicShown } from "./support/workspace-steps.js";
 const firstSourceKey = "plos-one-murre-dros-2015";
 const contentLanguage = "pt-BR";
 /**
- * X1 for the first source. The design's bar is 2 gestures from the file choice (design 9.1, row 1:
- * the `#empty` drop zone), but until F6 rebuilds it the first run's import step is the advanced
- * import panel (D32, the owner's Q19): choose the file, Abrir, Continuar on the metadata, Continuar
- * on the sections of a paper that has them, Importar. So this journey holds that step to its own
- * five gestures (no regression) and reports the design's bar as open; J2 holds Add to X1 itself.
+ * X1 for the first source: 2 gestures from the file choice, the design's bar (design 9.1, row 1:
+ * the `#empty` drop zone): "Escolher arquivo", then the picker's "Abrir", which the stubbed dialog
+ * plays and the count adds. Hard since T208 swapped the first run to the rebuilt import (D20); J2
+ * holds Add to the same bar.
  */
-const x1Bar = 5;
-const x1DesignBar = 2;
+const x1Bar = 2;
 const minutes = (count: number) => count * 60_000;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -104,6 +103,13 @@ const placedRows = (page: Page): Locator =>
   page
     .locator('[data-surface="source"][data-panel-top] [data-note-rows] li')
     .filter({ has: page.locator("[data-path-chip]") });
+
+/** The glyph the Activity pill draws, as it names it in `data-glyph`; null while there is no pill. */
+async function pillGlyph(page: Page): Promise<string | null> {
+  const pill = page.locator('[data-status] [data-fit="pill"]').first();
+  if ((await pill.count()) === 0) return null;
+  return pill.getAttribute("data-glyph");
+}
 
 /**
  * Waits for the first note row with its path chip. It stops early, with the reason, when the work
@@ -213,7 +219,7 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
         .first()
         .getAttribute("lang")
     );
-    // The last match: the import form's footer holds its primary button after the form's own ones.
+    // The last match: a step's primary button follows its own controls.
     const named = (key: MessageKey) =>
       page.getByRole("button", { name: t(key), exact: true }).last();
     await expect(page.locator('main input[name="onboarding-setup"]')).toHaveCount(3, {
@@ -277,44 +283,25 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     await invokeApp(page, "knowledgeControls.update", { paused: false, autonomy: "auto" });
     await (setupHadProblems ? doneWithProblems : done).click();
 
-    // Step 3, onboarding's own import step: the file origin, the file (the stubbed picker answers
-    // it), then on to the import. Choosing it is A6/D9's first source.
-    await expect(page.locator("main button[aria-pressed]")).toHaveCount(2, { timeout: 60_000 });
+    // Step 3, onboarding's own import step (`FirstImportStep`, F5's `#empty`): one drop zone with
+    // "Escolher arquivo" (the stubbed picker answers it, which is the second gesture, "Abrir"), and
+    // the import starts on the choice. Choosing it is A6/D9's first source. The step settles once
+    // the writer's readiness is known (its mode is then the one the import uses).
+    const firstStep = page.locator('main [data-surface="first-import-step"]');
+    await expect(firstStep).toHaveAttribute("data-state", "success", { timeout: 60_000 });
     lap("sourceStep");
     await captureAndCheck(session, 3, "first-run-source");
     const file = await goldenSource(run.repoRoot, firstSourceKey);
     await stubOpenDialog(session.electronApp, [file.path]);
     await installGestureCounter(page);
-    // The first run starts on the file origin (gate U2's interactions reading): the click keeps it
-    // chosen (the origin cards set, they never toggle) and stays the journey's gesture.
-    const fileOrigin = page.locator("main button[aria-pressed]").nth(1);
-    await expect(fileOrigin, "the first run does not start on the file origin").toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    await fileOrigin.click();
-    await expect(fileOrigin).toHaveAttribute("aria-pressed", "true");
-    await named("import.actions.continue").click();
     const [failedRow] = await db.query<{ failed: number }>(
       "select count(*)::int as failed from jobs where status::text = 'failed'"
     );
     const failedBefore = failedRow?.failed ?? 0;
     await resetGestures(page);
     lap("beforeImport");
-    // The form's own "Escolher arquivo" (the first of the two the content step shows).
-    await page
-      .getByRole("button", { name: t("import.actions.chooseFile"), exact: true })
-      .first()
-      .click();
-    // On through the form with its primary button until the import is the button left.
-    const importButton = named("import.actions.import");
-    for (let step = 0; step < 6 && !(await importButton.isVisible()); step += 1) {
-      await expect(named("import.actions.continue")).toBeEnabled({ timeout: minutes(2) });
-      await named("import.actions.continue").click();
-    }
-    await expect(importButton).toBeEnabled({ timeout: minutes(2) });
     importStarted = true;
-    await importButton.click();
+    await firstStep.locator("[data-drop-zone] button").click();
 
     // A6/D9: the first-run view goes, Explore opens with the Source pushed and the navigator beside it.
     const sourcePanel = page.locator('[data-surface="source"][data-panel-top]');
@@ -341,19 +328,31 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     // X1 from the file choice: the gestures counted since it, plus the picker's Abrir the stub plays.
     const atLanding = await readGestures(page);
     const fromFileChoice = atLanding.total + 1;
-    expect
-      .soft(fromFileChoice, `X1 for the first source (${JSON.stringify(atLanding.log)})`)
-      .toBeLessThanOrEqual(x1Bar);
-    if (fromFileChoice > x1DesignBar)
-      test.info().annotations.push({
-        type: "X1 open until F6",
-        description: `the first run's import step takes ${fromFileChoice} gestures from the file choice (design: ${x1DesignBar}; D32)`
-      });
+    expect(
+      fromFileChoice,
+      `X1 for the first source (${JSON.stringify(atLanding.log)})`
+    ).toBeLessThanOrEqual(x1Bar);
     // A7: no toast over the content at the landing; look again a moment later for a late one.
     await page.waitForTimeout(1_500);
-    expect
-      .soft(await page.locator("[data-toast-viewport]").count(), "A7: a toast at the landing")
-      .toBe(0);
+    expect(await page.locator("[data-toast-viewport]").count(), "A7: a toast at the landing").toBe(
+      0
+    );
+    // R3 (F4 RUN, D39): the knowledge controls this journey turned on before step 3 are still on at
+    // the landing (nothing in the first run's hand-off resets them), and the Activity pill does not
+    // read a hold ("Organização em espera"): while the first source generates it draws the running
+    // ring. The pill's counts are queued and blocked work only: work due later (`scheduled`, the
+    // daily housekeeping) is not waiting (PILL, `S/app-events.ts`).
+    expect(
+      await invokeApp<{ paused: boolean; autonomy: string }>(page, "knowledgeControls.get"),
+      "R3: the knowledge controls were reset by the first run"
+    ).toMatchObject({ paused: false, autonomy: "auto" });
+    await expect
+      .poll(() => pillGlyph(page), {
+        message:
+          "R3: the Activity pill never drew the running ring after onboarding (it read a hold)",
+        timeout: recordTimeout(minutes(2), recording)
+      })
+      .toBe("working");
     await captureAndCheck(session, 4, "source-pushed");
 
     // The first note with its path: T1. The navigator shows the topic the chip names.

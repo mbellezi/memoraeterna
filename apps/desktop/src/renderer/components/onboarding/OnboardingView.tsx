@@ -185,12 +185,9 @@ export function OnboardingView({ t, snapshot, actions, dark, source }: Onboardin
             ) : phase === "testing" ? (
               <SetupStep t={t} setup={snapshot.setup} actions={actions} />
             ) : phase === "source" ? (
-              <div className="grid gap-4">
-                <p className="text-sm text-secondary-foreground">
-                  {t("onboarding.source.description")}
-                </p>
-                {source}
-              </div>
+              // The step carries its own lead (the rebuilt import's `FirstImportStep`): a second one
+              // above it said the same thing twice, and offered a link and a text it does not draw.
+              source
             ) : null}
           </div>
         )}
