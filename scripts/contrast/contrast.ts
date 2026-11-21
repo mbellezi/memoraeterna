@@ -5,12 +5,28 @@
  * theme, the dark theme and the system (prefers-color-scheme) fallback, then asserts that every
  * foreground/background pair declared in `contract` meets its minimum ratio in both themes.
  * Adding a colour token without covering it by a rule is an error, so the contract cannot drift.
+ * Distance rules keep tokens apart in CIEDE2000 under normal and simulated CVD vision (`cvd.ts`),
+ * and `checkRuntimeOpacity` keeps runtime opacity out of the renderer outside its allowlist.
  */
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+import { simulateVision, visions, type Vision } from "./cvd.ts";
 
 /** Minimum ratio for body text (WCAG 2.x AA, success criterion 1.4.3). */
 export const textMinimum = 4.5;
 /** Minimum ratio for large text and for glyph/icon/boundary colours (1.4.3 large, 1.4.11). */
 export const glyphMinimum = 3;
+/** Minimum ratio for names and titles on chart grounds (WCAG AAA, design record F6 3). */
+export const nameMinimum = 7;
+/** Minimum ratio for the dial's 13-40 leaders on every band they cross (F6 D21, A1). */
+export const leaderMinimum = 2;
+/**
+ * Minimum lightness ratio between the alluvial's moved ribbon and the stay ribbon under it, so the
+ * greyscale read keeps them apart (spec F6 4.4 A3); a step between two marks, not a WCAG bar.
+ */
+export const greyscaleStepMinimum = 2;
 
 export type ThemeName = "light" | "dark";
 
@@ -26,6 +42,11 @@ export interface ContrastRule {
   readonly foreground: RegExp;
   readonly background: RegExp;
   readonly minimum: number;
+  /**
+   * A registered exception below WCAG AA, with its basis. Its pairs are still enforced at
+   * `minimum`, but the report prints them apart from the AA summary, never as AA.
+   */
+  readonly exception?: string;
 }
 
 /**
@@ -90,11 +111,78 @@ export const contract: readonly ContrastRule[] = [
     minimum: glyphMinimum
   },
   {
-    id: "border-strong",
-    description: "control boundaries on the surfaces that host controls",
+    id: "stanceWordOnGrounds",
+    description: "relation-kind words on the grounds a kind word sits on (F6 D21)",
+    foreground: /^--stance-[a-z-]+$/u,
+    background: /^--surface-(raised|soft|hover|selected)$/u,
+    minimum: textMinimum
+  },
+  {
+    id: "borderStrongOnSurfaces",
+    description:
+      "control boundaries, spokes and bars on every surface (hover and selected included) and on the dial's bands",
     foreground: /^--border-strong$/u,
-    background: /^--surface-(canvas|raised|soft)$/u,
+    background: /^--(surface-[a-z]+|viz-band-[12])$/u,
     minimum: glyphMinimum
+  },
+  {
+    id: "accentOnStateSoft",
+    description: "accent focus ring and selection bar on the state tints",
+    foreground: /^--accent$/u,
+    background: /^--state-[a-z]+-soft$/u,
+    minimum: glyphMinimum
+  },
+  {
+    id: "vizSeqMarks",
+    description: "sequential and loss marks (ribbons, bars, cells) on the chart ground",
+    foreground: /^--viz-(seq-[345]|loss-[12])$/u,
+    background: /^--surface-raised$/u,
+    minimum: glyphMinimum
+  },
+  {
+    id: "vizNamesOnSheet",
+    description: "chart names and titles on the chart ground (design record F6 3: names 7:1)",
+    foreground: /^--text-(primary|secondary)$/u,
+    background: /^--surface-raised$/u,
+    minimum: nameMinimum
+  },
+  {
+    id: "vizCellNames",
+    description: "names on every Árvore cell step",
+    foreground: /^--text-primary$/u,
+    background: /^--viz-cell-\d+$/u,
+    minimum: nameMinimum
+  },
+  {
+    id: "vizCellCounts",
+    description: 'counts, separators and "+N" in --text-secondary on the two quiet cell steps',
+    foreground: /^--text-secondary$/u,
+    background: /^--viz-cell-[01]$/u,
+    minimum: textMinimum
+  },
+  {
+    id: "vizCellMarks",
+    description: "the ⚠ glyph and the accent inset on the loud cell step",
+    foreground: /^--(accent|state-warning)$/u,
+    background: /^--viz-cell-2$/u,
+    minimum: glyphMinimum
+  },
+  {
+    id: "vizLeaderOnBands",
+    description: "the dial's 13-40 leaders on the sheet, both bands and the selection",
+    foreground: /^--viz-leader$/u,
+    background: /^--(surface-raised|surface-selected|viz-band-[12])$/u,
+    minimum: leaderMinimum,
+    exception:
+      "D21: 2:1, below the 3:1 of WCAG 1.4.11; the dot-label tie is also given by label adjacency, the kind word, the list twin (A4) and the focus readout"
+  },
+  {
+    id: "vizMovedOverStay",
+    description:
+      "the alluvial's moved ribbon over the stay ribbon, by lightness alone (spec F6 4.4 A3, the greyscale read; vizFlowMovedStay holds the hue half)",
+    foreground: /^--viz-seq-3$/u,
+    background: /^--viz-flow-stay$/u,
+    minimum: greyscaleStepMinimum
   },
   {
     id: "graph-topic",
@@ -105,8 +193,24 @@ export const contract: readonly ContrastRule[] = [
   }
 ];
 
-/** Colour tokens that are deliberately not part of any pair (decorative separators). */
-export const decorativeTokens: ReadonlySet<string> = new Set(["--border-subtle", "--thread"]);
+/** Colour tokens that are deliberately not part of any pair, each with its reason. */
+export const decorativeTokens: ReadonlyMap<string, string> = new Map([
+  ["--border-subtle", "a decorative separator; boundaries use --border-strong"],
+  ["--thread", "a decorative structure line; the meaning is carried by shape and text"],
+  ["--viz-seq-1", "the lowest sequential step, a fill that carries nothing alone"],
+  ["--viz-seq-2", "a low sequential step, a fill that carries nothing alone"]
+]);
+
+/**
+ * Custom properties that are not colours. Every other `--*` declared in a theme block is a colour
+ * token, so a new colour under any name is checked (opaque hex or alias, both themes, a rule).
+ */
+const nonColourToken =
+  /^--(type|space|radius|weight|motion|ease|measure|font-family|shadow|scrim)(-|$)/u;
+/** Values that look like colours; a non-colour token (other than shadows and the scrim) holding one is refused. */
+const colourLikeValue =
+  /(?:^#[0-9a-f]{3,8}$|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(|^var\(\s*--)/iu;
+const colourValuedNonColour = /^--(shadow|scrim)(-|$)/u;
 
 /**
  * Neighbouring topic colours (index i and i + 1, the last and the first) differ by at least this
@@ -114,8 +218,8 @@ export const decorativeTokens: ReadonlySet<string> = new Set(["--border-subtle",
  */
 export const topicColourMinimumDeltaE = 20;
 const topicToken = /^--graph-topic-(\d+)$/u;
-const colourFamily = /^--(surface|text|border|accent|object|stance|state|graph)(-|$)/u;
-const hexColour = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
+/** An alias: a colour token whose value is another colour token of the same theme. */
+const aliasValue = /^var\(\s*(--[a-z0-9-]+)\s*\)$/u;
 
 export function parseHexColour(value: string): Rgb | null {
   const text = value.trim();
@@ -154,12 +258,14 @@ interface CssBlock {
   readonly prelude: string;
   readonly declarations: Map<string, string>;
   readonly children: CssBlock[];
+  /** Custom properties declared more than once in this block (the last one wins). */
+  readonly duplicates: string[];
 }
 
 /** Parses nested CSS blocks, ignoring comments; strings and parentheses may contain `;{}`. */
 export function parseCssBlocks(css: string): CssBlock[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//gu, "");
-  const root: CssBlock = { prelude: "", declarations: new Map(), children: [] };
+  const root: CssBlock = { prelude: "", declarations: new Map(), children: [], duplicates: [] };
   const stack: CssBlock[] = [root];
   let buffer = "";
   let parentheses = 0;
@@ -170,8 +276,10 @@ export function parseCssBlocks(css: string): CssBlock[] {
     const colon = declaration.indexOf(":");
     if (colon <= 0) return;
     const name = declaration.slice(0, colon).trim();
-    if (name.startsWith("--"))
-      (stack.at(-1) as CssBlock).declarations.set(name, declaration.slice(colon + 1).trim());
+    if (!name.startsWith("--")) return;
+    const block = stack.at(-1) as CssBlock;
+    if (block.declarations.has(name)) block.duplicates.push(name);
+    block.declarations.set(name, declaration.slice(colon + 1).trim());
   };
   for (const char of text) {
     if (quote) {
@@ -194,7 +302,8 @@ export function parseCssBlocks(css: string): CssBlock[] {
       const block: CssBlock = {
         prelude: buffer.trim().replace(/\s+/gu, " "),
         declarations: new Map(),
-        children: []
+        children: [],
+        duplicates: []
       };
       buffer = "";
       (stack.at(-1) as CssBlock).children.push(block);
@@ -225,8 +334,9 @@ export interface TokenSets {
 const lightSelectors = new Set([":root", ".light", ":root.light"]);
 const systemSelector = ":root:not(.light):not(.dark)";
 
-function isColourToken(name: string, value: string): boolean {
-  return colourFamily.test(name) || hexColour.test(value.trim());
+/** Whether a custom property is a colour token: every name outside the non-colour list is one. */
+function isColourToken(name: string): boolean {
+  return !nonColourToken.test(name);
 }
 
 function selectorsOf(prelude: string): string[] {
@@ -236,36 +346,83 @@ function selectorsOf(prelude: string): string[] {
     .filter(Boolean);
 }
 
-/** Collects the colour tokens of each theme from the stylesheet text. */
+/** Whether the block or any block inside it declares a colour token. */
+function hasColour(block: CssBlock): boolean {
+  return [...block.declarations.keys()].some(isColourToken) || block.children.some(hasColour);
+}
+
+/** The dark media query, exactly: `not (…)` and `and (…)` variants are other at-rules. */
+const darkMediaPrelude = /^@media \(prefers-color-scheme:\s*dark\)$/u;
+
+/**
+ * Collects the colour tokens of each theme from the stylesheet text. Colour tokens may live in
+ * three places only: a top-level `:root` / `.light` block, a top-level `.dark` block, and
+ * `:root:not(.light):not(.dark)` directly under `@media (prefers-color-scheme: dark)`. A colour
+ * token anywhere else (another at-rule, a nested rule, a grouped selector) is a problem, so no
+ * override can escape the check.
+ */
 export function parseTokenSets(css: string): TokenSets {
   const light = new Map<string, string>();
   const dark = new Map<string, string>();
   const systemDark = new Map<string, string>();
   const problems: string[] = [];
   const collect = (into: Map<string, string>, block: CssBlock) => {
+    for (const [name, value] of block.declarations) if (isColourToken(name)) into.set(name, value);
+  };
+  /** Refuses colour tokens in any block below a classified one (nested rules, at-rules). */
+  const refuseInside = (block: CssBlock, path: string) => {
+    for (const child of block.children)
+      if (hasColour(child))
+        problems.push(
+          `colour tokens under "${path} > ${child.prelude}" are outside the three theme blocks`
+        );
+  };
+  const reportDuplicates = (block: CssBlock, path: string) => {
+    for (const name of block.duplicates) problems.push(`${name} declared twice in "${path}"`);
+    for (const child of block.children) reportDuplicates(child, `${path} > ${child.prelude}`);
+  };
+  const reportColourLikeNonColours = (block: CssBlock, path: string) => {
     for (const [name, value] of block.declarations)
-      if (isColourToken(name, value)) into.set(name, value);
+      if (
+        !isColourToken(name) &&
+        !colourValuedNonColour.test(name) &&
+        colourLikeValue.test(value.trim()) &&
+        // An alias is colour-like only when it names a colour token (`var(--space-4)` is not one).
+        isColourToken(aliasValue.exec(value.trim())?.[1] ?? "--colour")
+      )
+        problems.push(
+          `${name}: "${value}" in "${path}" looks like a colour under a non-colour name`
+        );
+    for (const child of block.children)
+      reportColourLikeNonColours(child, `${path} > ${child.prelude}`);
   };
   for (const block of parseCssBlocks(css)) {
+    reportDuplicates(block, block.prelude);
+    reportColourLikeNonColours(block, block.prelude);
     const selectors = selectorsOf(block.prelude);
-    const colours = [...block.declarations].filter(([name, value]) => isColourToken(name, value));
-    if (block.prelude.startsWith("@media")) {
-      if (!/prefers-color-scheme:\s*dark/u.test(block.prelude)) continue;
-      for (const child of block.children) {
-        if (child.prelude === systemSelector) collect(systemDark, child);
-        else if ([...child.declarations].some(([n, v]) => isColourToken(n, v)))
-          problems.push(
-            `colour tokens under "${child.prelude}" in the dark media query must use "${systemSelector}"`
-          );
-      }
+    if (block.prelude.startsWith("@")) {
+      if (darkMediaPrelude.test(block.prelude)) {
+        for (const child of block.children) {
+          if (child.prelude === systemSelector) {
+            collect(systemDark, child);
+            refuseInside(child, `${block.prelude} > ${child.prelude}`);
+          } else if (hasColour(child))
+            problems.push(
+              `colour tokens under "${child.prelude}" in the dark media query must use "${systemSelector}"`
+            );
+        }
+      } else if (hasColour(block))
+        problems.push(`colour tokens under "${block.prelude}" are outside the three theme blocks`);
     } else if (
       selectors.length > 0 &&
       selectors.every((selector) => lightSelectors.has(selector))
     ) {
       collect(light, block);
-    } else if (selectors.includes(".dark")) {
+      refuseInside(block, block.prelude);
+    } else if (selectors.length > 0 && selectors.every((selector) => selector === ".dark")) {
       collect(dark, block);
-    } else if (colours.length > 0) {
+      refuseInside(block, block.prelude);
+    } else if (hasColour(block)) {
       problems.push(`colour tokens under unclassified selector "${block.prelude}"`);
     }
   }
@@ -282,15 +439,120 @@ export interface PairResult {
   readonly ratio: number;
 }
 
+/**
+ * A distance rule: the CIEDE2000 distance between tokens that must stay apart, as normal,
+ * deutan, protan and tritan viewers see them (`cvd.ts`). `all` checks every pair of the matched
+ * tokens, `adjacent` each token against the next in index order (a scale's steps).
+ */
+export interface DistanceRule {
+  readonly id: string;
+  readonly description: string;
+  readonly tokens: RegExp;
+  readonly pairs: "all" | "adjacent";
+  readonly minimum: Readonly<Record<Vision, number>>;
+  /** An enforced rule fails the check; a reported one only prints its pairs below the minimum. */
+  readonly enforced: boolean;
+}
+
+/**
+ * Whether `kindCvd` fails the check. True while `tokens.css` holds the re-pointed kinds that
+ * passed (D6, T197); a palette round that falls back to F5's stance values (which collapse under
+ * deuteranopia) sets it to false in the same commit, so the rule is reported until a round passes.
+ */
+export const kindCvdEnforced = true;
+
+export const distanceContract: readonly DistanceRule[] = [
+  {
+    id: "kindCvd",
+    description:
+      "the six relation kinds apart from each other under normal and CVD vision (D21; topic tokens exempt)",
+    tokens: /^--stance-[a-z-]+$/u,
+    pairs: "all",
+    minimum: { normal: 12, deutan: 8, protan: 8, tritan: 8 },
+    enforced: kindCvdEnforced
+  },
+  {
+    id: "vizCellSteps",
+    description: "adjacent Árvore cell steps apart under normal and CVD vision",
+    tokens: /^--viz-cell-\d+$/u,
+    pairs: "adjacent",
+    minimum: { normal: 5, deutan: 5, protan: 5, tritan: 5 },
+    enforced: true
+  },
+  {
+    id: "vizFlowMovedStay",
+    description:
+      "the alluvial's moved ribbon (--viz-seq-3) apart from the stay ribbon it is drawn over, under every vision (design record F6 3.3: >= 16.9; floor 15 *(cal.)*)",
+    tokens: /^--viz-(seq-3|flow-stay)$/u,
+    pairs: "all",
+    minimum: { normal: 15, deutan: 15, protan: 15, tritan: 15 },
+    enforced: true
+  }
+];
+
+export interface DistanceResult {
+  readonly rule: DistanceRule;
+  readonly theme: ThemeName;
+  readonly vision: Vision;
+  readonly first: string;
+  readonly second: string;
+  readonly firstValue: string;
+  readonly secondValue: string;
+  readonly minimum: number;
+  readonly distance: number;
+}
+
 export interface CheckResult {
   readonly pairs: PairResult[];
   readonly failures: PairResult[];
   /** Structural problems: bad values, missing tokens, uncovered tokens, theme drift. */
   readonly problems: string[];
+  /** Every distance of every distance rule, per theme and vision. */
+  readonly distances: DistanceResult[];
+  /** Distances of enforced rules below their minimum: they fail the check. */
+  readonly distanceFailures: DistanceResult[];
+  /** Distances of reported rules below their minimum: printed, never failing. */
+  readonly reported: DistanceResult[];
+  /** The topic-to-kind distances, reported only (`topicKindReport`). */
+  readonly topicKind: DistanceResult[];
 }
 
 function effectiveTheme(sets: TokenSets, theme: ThemeName): Map<string, string> {
   return new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
+}
+
+/**
+ * The theme's tokens with every alias (`var(--token)`) replaced by the hex value of the token it
+ * names in the same theme. An alias is one level deep: it must name a token whose own value is an
+ * opaque hex colour, so the check always reads the colour that is drawn.
+ */
+export function resolveAliases(
+  tokens: Map<string, string>,
+  theme: ThemeName
+): { tokens: Map<string, string>; problems: string[] } {
+  const resolved = new Map<string, string>();
+  const problems: string[] = [];
+  for (const [name, value] of tokens) {
+    const alias = aliasValue.exec(value.trim());
+    if (!alias) {
+      resolved.set(name, value);
+      continue;
+    }
+    const target = tokens.get(alias[1] as string);
+    if (target === undefined)
+      problems.push(`${theme} ${name}: alias of ${alias[1]}, which is not a colour token`);
+    else if (!parseHexColour(target))
+      problems.push(
+        `${theme} ${name}: alias of ${alias[1]}, whose value "${target}" is not an opaque hex colour (aliases are one level deep)`
+      );
+    else resolved.set(name, target);
+  }
+  return { tokens: resolved, problems };
+}
+
+/** Every colour token of the theme, aliases resolved (the colours as drawn). */
+export function themeTokens(css: string, theme: ThemeName): Map<string, string> {
+  return resolveAliases(effectiveTheme(parseTokenSets(css), theme), theme).tokens;
 }
 
 function sameMap(first: Map<string, string>, second: Map<string, string>): string[] {
@@ -302,7 +564,11 @@ function sameMap(first: Map<string, string>, second: Map<string, string>): strin
 }
 
 /** Checks every contract pair in both themes plus the structural invariants of the token sets. */
-export function checkTokens(css: string, rules: readonly ContrastRule[] = contract): CheckResult {
+export function checkTokens(
+  css: string,
+  rules: readonly ContrastRule[] = contract,
+  distanceRules: readonly DistanceRule[] = rules === contract ? distanceContract : []
+): CheckResult {
   const sets = parseTokenSets(css);
   const problems = [...sets.problems];
   const pairs: PairResult[] = [];
@@ -310,8 +576,13 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
   if (sets.dark.size === 0) problems.push("no colour tokens found under .dark");
 
   for (const [name, value] of [...sets.light, ...sets.dark, ...sets.systemDark]) {
-    if (!parseHexColour(value))
-      problems.push(`${name}: "${value}" is not an opaque #rgb or #rrggbb colour`);
+    if (!parseHexColour(value) && !aliasValue.test(value.trim()))
+      problems.push(
+        `${name}: "${value}" is not an opaque #rgb or #rrggbb colour nor an alias var(--token)` +
+          (colourLikeValue.test(value.trim())
+            ? ""
+            : "; if it is not a colour, add its prefix to nonColourToken in scripts/contrast/contrast.ts")
+      );
   }
 
   const lightOnly = [...sets.light.keys()].filter((name) => !sets.dark.has(name));
@@ -325,12 +596,19 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
   for (const name of sameMap(dark, systemDark))
     problems.push(`${name}: the system dark fallback differs from the .dark theme`);
 
+  const themes = new Map<ThemeName, Map<string, string>>();
+  for (const theme of ["light", "dark"] as const) {
+    const resolved = resolveAliases(effectiveTheme(sets, theme), theme);
+    problems.push(...resolved.problems);
+    themes.set(theme, resolved.tokens);
+  }
+
   for (const theme of ["light", "dark"] as const)
-    problems.push(...topicColourProblems(effectiveTheme(sets, theme), theme));
+    problems.push(...topicColourProblems(themes.get(theme) as Map<string, string>, theme));
 
   const covered = new Set<string>();
   for (const theme of ["light", "dark"] as const) {
-    const tokens = effectiveTheme(sets, theme);
+    const tokens = themes.get(theme) as Map<string, string>;
     for (const rule of rules) {
       const foregrounds = [...tokens.keys()].filter((name) => rule.foreground.test(name));
       const backgrounds = [...tokens.keys()].filter((name) => rule.background.test(name));
@@ -356,6 +634,17 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
     }
   }
 
+  const distances: DistanceResult[] = [];
+  for (const theme of ["light", "dark"] as const) {
+    const tokens = themes.get(theme) as Map<string, string>;
+    for (const rule of distanceRules) {
+      const members = orderedTokens(tokens, rule.tokens);
+      if (members.length < 2) continue;
+      for (const name of members) covered.add(name);
+      distances.push(...ruleDistances(rule, theme, tokens, members));
+    }
+  }
+
   for (const name of [...sets.light.keys()].sort()) {
     if (!covered.has(name) && !decorativeTokens.has(name))
       problems.push(`${name}: colour token is not part of any contrast rule`);
@@ -364,9 +653,112 @@ export function checkTokens(css: string, rules: readonly ContrastRule[] = contra
     if (!pairs.some((pair) => pair.rule === rule))
       problems.push(`rule "${rule.id}" matched no token pair (renamed tokens?)`);
   }
+  for (const rule of distanceRules) {
+    if (!distances.some((distance) => distance.rule === rule))
+      problems.push(`distance rule "${rule.id}" matched fewer than two tokens (renamed tokens?)`);
+  }
 
   const failures = pairs.filter((pair) => pair.ratio < pair.rule.minimum);
-  return { pairs, failures, problems };
+  const below = distances.filter((distance) => distance.distance < distance.minimum);
+  return {
+    pairs,
+    failures,
+    problems,
+    distances,
+    distanceFailures: below.filter((distance) => distance.rule.enforced),
+    reported: below.filter((distance) => !distance.rule.enforced),
+    topicKind: topicKindDistances(themes)
+  };
+}
+
+/** Every failing pair, distance and structural problem of a check: zero means it passed. */
+export function failureCount(result: CheckResult): number {
+  return result.failures.length + result.distanceFailures.length + result.problems.length;
+}
+
+/** The tokens `pattern` matches, in index order when they end in a number (cell 0, 1, 2…). */
+function orderedTokens(tokens: Map<string, string>, pattern: RegExp): string[] {
+  const index = (name: string) => Number(/-(\d+)$/u.exec(name)?.[1] ?? Number.NaN);
+  const names = [...tokens.keys()].filter(
+    (name) => pattern.test(name) && parseHexColour(tokens.get(name) as string) !== null
+  );
+  return names.every((name) => Number.isInteger(index(name)))
+    ? names.sort((a, b) => index(a) - index(b))
+    : names;
+}
+
+function ruleDistances(
+  rule: DistanceRule,
+  theme: ThemeName,
+  tokens: Map<string, string>,
+  members: readonly string[]
+): DistanceResult[] {
+  const results: DistanceResult[] = [];
+  const pairs: [string, string][] = [];
+  for (let first = 0; first < members.length; first += 1)
+    for (let second = first + 1; second < members.length; second += 1)
+      if (rule.pairs === "all" || second === first + 1)
+        pairs.push([members[first] as string, members[second] as string]);
+  for (const [first, second] of pairs)
+    for (const vision of visions)
+      results.push(
+        distanceBetween(rule, theme, vision, tokens, first, second, rule.minimum[vision])
+      );
+  return results;
+}
+
+function distanceBetween(
+  rule: DistanceRule,
+  theme: ThemeName,
+  vision: Vision,
+  tokens: Map<string, string>,
+  first: string,
+  second: string,
+  minimum: number
+): DistanceResult {
+  const firstValue = tokens.get(first) as string;
+  const secondValue = tokens.get(second) as string;
+  return {
+    rule,
+    theme,
+    vision,
+    first,
+    second,
+    firstValue,
+    secondValue,
+    minimum,
+    distance: deltaE2000(
+      simulateVision(parseHexColour(firstValue) as Rgb, vision),
+      simulateVision(parseHexColour(secondValue) as Rgb, vision)
+    )
+  };
+}
+
+/**
+ * The topic-to-kind distances (F6 D6, Q4): every `--graph-topic-*` against every `--stance-*`,
+ * under each vision, in both themes. Reported, never enforced: topics colour only the branch
+ * graph's note dots and legend swatches, kinds only lines, glyphs and words, and both are named.
+ */
+export const topicKindReport: DistanceRule = {
+  id: "topicKindReport",
+  description: "topic dots against relation kinds (reported only)",
+  tokens: /^--graph-topic-\d+$/u,
+  pairs: "all",
+  minimum: { normal: 0, deutan: 0, protan: 0, tritan: 0 },
+  enforced: false
+};
+
+function topicKindDistances(themes: Map<ThemeName, Map<string, string>>): DistanceResult[] {
+  const results: DistanceResult[] = [];
+  for (const [theme, tokens] of themes) {
+    const topics = orderedTokens(tokens, /^--graph-topic-\d+$/u);
+    const kinds = orderedTokens(tokens, /^--stance-[a-z-]+$/u);
+    for (const topic of topics)
+      for (const kind of kinds)
+        for (const vision of visions)
+          results.push(distanceBetween(topicKindReport, theme, vision, tokens, topic, kind, 0));
+  }
+  return results;
 }
 
 /** CIE L*a*b* (D65) of an sRGB colour. */
@@ -484,6 +876,21 @@ function describePair(pair: PairResult): string {
   return `${pair.theme.padEnd(5)} ${pair.foreground} (${pair.foregroundValue}) on ${pair.background} (${pair.backgroundValue}): ${formatRatio(pair.ratio)}`;
 }
 
+function describeDistance(distance: DistanceResult): string {
+  // Truncated like the ratios, so a distance just under its minimum never prints as reaching it.
+  const value = (Math.floor(distance.distance * 100) / 100).toFixed(2);
+  return `${distance.theme.padEnd(5)} ${distance.vision.padEnd(6)} ${distance.first} (${distance.firstValue}) / ${distance.second} (${distance.secondValue}): CIEDE2000 ${value}`;
+}
+
+const lowestOf = (distances: readonly DistanceResult[]) =>
+  distances.reduce<DistanceResult | null>(
+    (worst, distance) =>
+      worst === null || distance.distance - distance.minimum < worst.distance - worst.minimum
+        ? distance
+        : worst,
+    null
+  );
+
 export function formatReport(result: CheckResult, verbose = false): string {
   const lines: string[] = [];
   if (verbose) {
@@ -491,25 +898,440 @@ export function formatReport(result: CheckResult, verbose = false): string {
       lines.push(
         `  ${pair.ratio >= pair.rule.minimum ? "ok  " : "FAIL"} ${describePair(pair)} (needs ${pair.rule.minimum}:1, ${pair.rule.id})`
       );
+    for (const distance of result.distances) {
+      const below = distance.distance < distance.minimum;
+      const mark = !below ? "ok  " : distance.rule.enforced ? "FAIL" : "REPORTED";
+      lines.push(
+        `  ${mark} ${describeDistance(distance)} (needs ${distance.minimum}, ${distance.rule.id})`
+      );
+    }
+    for (const distance of result.topicKind)
+      lines.push(`  TOPIC-KIND ${describeDistance(distance)}`);
   }
   for (const pair of result.failures)
     if (!verbose)
       lines.push(
         `  FAIL ${describePair(pair)} (needs ${pair.rule.minimum}:1, ${pair.rule.id}: ${pair.rule.description})`
       );
+  if (!verbose) {
+    for (const distance of result.distanceFailures)
+      lines.push(
+        `  FAIL ${describeDistance(distance)} (needs ${distance.minimum}, ${distance.rule.id}: ${distance.rule.description})`
+      );
+    for (const distance of result.reported)
+      lines.push(
+        `  REPORTED ${describeDistance(distance)} (needs ${distance.minimum}, ${distance.rule.id}, not enforced)`
+      );
+  }
   for (const problem of result.problems) lines.push(`  PROBLEM ${problem}`);
-  const failed = result.failures.length + result.problems.length;
-  if (failed === 0) {
-    const lowest = result.pairs.reduce((worst, pair) =>
+  for (const rule of new Set(result.distances.map((distance) => distance.rule))) {
+    const lowest = lowestOf(result.distances.filter((distance) => distance.rule === rule));
+    if (lowest)
+      lines.push(
+        `Distance rule ${rule.id} (${rule.enforced ? "enforced" : "reported"}): tightest ${describeDistance(lowest)} (needs ${lowest.minimum}).`
+      );
+  }
+  for (const theme of ["light", "dark"] as const)
+    for (const vision of visions) {
+      const lowest = lowestOf(
+        result.topicKind.filter(
+          (distance) => distance.theme === theme && distance.vision === vision
+        )
+      );
+      if (lowest) lines.push(`Topic to kind (reported only): closest ${describeDistance(lowest)}.`);
+    }
+  // Registered exceptions are enforced at their own bar but never counted as AA.
+  for (const rule of new Set(result.pairs.map((pair) => pair.rule)))
+    if (rule.exception)
+      for (const theme of ["light", "dark"] as const) {
+        const own = result.pairs.filter((pair) => pair.rule === rule && pair.theme === theme);
+        const lowest = own.reduce<PairResult | null>(
+          (worst, pair) => (worst === null || pair.ratio < worst.ratio ? pair : worst),
+          null
+        );
+        if (lowest)
+          lines.push(
+            `Registered exception (not AA): ${rule.id}, ${own.length} pairs, lowest ${describePair(lowest)} (bar ${rule.minimum}:1; ${rule.exception}).`
+          );
+      }
+  if (failureCount(result) === 0) {
+    const aa = result.pairs.filter((pair) => !pair.rule.exception);
+    const lowest = aa.reduce((worst, pair) =>
       pair.ratio / pair.rule.minimum < worst.ratio / worst.rule.minimum ? pair : worst
     );
+    const perTheme = (theme: ThemeName) => aa.filter((pair) => pair.theme === theme).length;
     lines.push(
-      `Contrast check passed: ${result.pairs.length} pairs across light and dark (tightest margin: ${describePair(lowest)}).`
+      `Contrast check passed: ${aa.length} AA pairs (light ${perTheme("light")}, dark ${perTheme("dark")}) plus ${result.pairs.length - aa.length} registered-exception pairs (tightest AA margin: ${describePair(lowest)}).`
     );
   } else {
     lines.push(
-      `Contrast check failed: ${result.failures.length} failing pair(s), ${result.problems.length} structural problem(s) in ${result.pairs.length} pairs.`
+      `Contrast check failed: ${result.failures.length} failing pair(s), ${result.distanceFailures.length} distance(s) below their minimum, ${result.problems.length} structural problem(s) in ${result.pairs.length} pairs.`
     );
   }
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------------------------
+// runtimeOpacityAllowlist: receding marks step down the ink ranks, never a runtime opacity
+// (F6 D6, design record F6 3.6). The renderer's code (`R/**/*.{ts,tsx}`, tests excluded, comments
+// blanked) is scanned for:
+//   everywhere: an opacity property or assignment (`opacity: 0.4`, `fillOpacity={0.3}`,
+//     `plateOpacity = 0.9`, a ternary or call) whose right-hand side holds a literal strictly between
+//     0 and 1 (or 0% and 100%): 0 hides and 1 is full, so a fade (`open ? 1 : 0`) is no receding
+//     mark; rgba(), rgb()/hsl() with a slash alpha, hsla(), assignments to globalAlpha, color-mix(),
+//     a blendGraphColor call with a 4th (opacity) argument that is not a tracked constant, and the
+//     six sigma constants tracked by name;
+//   in the visualization folders (`vizFolders`) also: `#rrggbbaa`, a two-digit alpha suffix after a
+//     colour interpolation (`${palette.x}66`), any JSX/SVG opacity attribute (`opacity={dim}`,
+//     `fill-opacity=`), Tailwind `opacity-NN` / `opacity-[.4]` and colour utilities with `/NN` or
+//     `/[0.4]` (arbitrary colours too; the font-size/line-height shorthand `text-xs/5` is not one).
+// Outside the visualization folders Tailwind opacity utilities are disabled-state and Settings
+// styling, and an 8-digit `#…` there is more often an anchor or an ID than a colour: out of scope.
+// A text scan cannot see an opacity that carries no literal (`style={{ opacity: dim }}`), in the
+// visualization folders as anywhere else; reviews keep that rule.
+// Review-only too (the scan cannot read them): `Object.assign(ctx, { globalAlpha })`,
+// `ctx["globalAlpha"] = …`, `rgb(var(--x) / .4)` (the slash after a nested call), a CSS
+// `filter: opacity()` and alpha helpers such as `withAlpha(colour, 0.4)`.
+// Every hit must be an entry of `scripts/contrast/runtime-opacity-allowlist.json` (an exact source
+// line, once per listed copy, or a tracked constant), and every entry must still match a hit, so
+// the list only shrinks (T212, T213 and T214 remove their own entries; empty at F6's exit). CSS
+// files are out of scope: their shadows, scrim and keyframes are tokens or motion.
+// ---------------------------------------------------------------------------------------------
+
+export interface SourceFile {
+  /** Repository-relative path with forward slashes. */
+  readonly path: string;
+  readonly text: string;
+}
+
+export interface RuntimeOpacityEntry {
+  /** Repository-relative path of the file the entry allows. */
+  readonly path: string;
+  /** A tracked constant: allows its declaration in `path`. */
+  readonly constant?: string;
+  /**
+   * Exact source lines (trimmed) in `path` the entry allows. Each listed string allows one
+   * occurrence; a file that really repeats a line lists it as many times. Each must still be there.
+   */
+  readonly lines?: readonly string[];
+  /** Where the entry was found when it was seeded (`file:line`), for people only. */
+  readonly at?: string;
+  /** The card that removes the entry. */
+  readonly owner: string;
+  readonly reason: string;
+}
+
+export interface RuntimeOpacityAllowlist {
+  readonly entries: readonly RuntimeOpacityEntry[];
+}
+
+export type RuntimeOpacityKind =
+  | "opacity"
+  | "rgba"
+  | "alpha-colour"
+  | "globalAlpha"
+  | "color-mix"
+  | "blendGraphColor"
+  | "viz-opacity"
+  | "constant";
+
+export interface RuntimeOpacityFinding {
+  readonly path: string;
+  /** 1-based line number. */
+  readonly line: number;
+  /** The trimmed source line. */
+  readonly text: string;
+  /** The first kind the line matched (one finding per line, constants apart). */
+  readonly kind: RuntimeOpacityKind;
+  readonly constant?: string;
+}
+
+export interface RuntimeOpacityResult {
+  readonly findings: RuntimeOpacityFinding[];
+  /** Findings no entry allows: they fail the check. */
+  readonly unlisted: RuntimeOpacityFinding[];
+  /** Entries (or lines of an entry) that match nothing any more: they fail the check. */
+  readonly stale: string[];
+  /** Malformed entries. */
+  readonly problems: string[];
+}
+
+/** The six sigma constants tracked by name (spec 3.5); T212 and T214 delete them. */
+export const trackedOpacityConstants = [
+  "branchSuggestionOpacity",
+  "branchBackgroundOpacity",
+  "branchBackgroundLabelOpacity",
+  "egoSuggestionOpacity",
+  "egoSecondRingFade",
+  "egoBackgroundOpacity"
+] as const;
+
+/** Folders (and files) that draw visualizations, where every opacity form is refused. */
+export const vizFolders = [
+  "apps/desktop/src/renderer/components/graph/",
+  "apps/desktop/src/renderer/components/viz/",
+  "apps/desktop/src/renderer/workspace/destinations/map/",
+  "apps/desktop/src/renderer/components/inbox/InboxDiff.tsx",
+  "apps/desktop/src/renderer/components/inbox/inbox-diff-model.ts",
+  "apps/desktop/src/renderer/components/inbox/risk-meter.ts"
+] as const;
+
+/** An opacity property or assignment and its right-hand side up to the next `,` `;` or `}`. */
+const opacityAssignment = /(?<![\w$-])[A-Za-z]*[Oo]pacity\s*(?::|=(?![=>]))\s*([^,;}]*)/gu;
+/** A numeric literal (not part of a name or of another number), with its percent sign if any. */
+const numericLiteral = /(?<![\w.$])(\d*\.\d+|\d+)(%?)(?![\w.])/gu;
+
+/**
+ * Whether an opacity right-hand side holds a literal that recedes: strictly between 0 and 1, or
+ * between 0% and 100%. 0 hides and 1 is full; neither draws a fainter mark.
+ */
+function hasReceding(rhs: string): boolean {
+  return [...rhs.matchAll(numericLiteral)].some((match) => {
+    const value = Number(match[1]);
+    const full = match[2] === "%" ? 100 : 1;
+    return value > 0 && value < full;
+  });
+}
+
+const runtimeOpacityPatterns: readonly {
+  kind: Exclude<RuntimeOpacityKind, "constant" | "blendGraphColor" | "opacity">;
+  pattern: RegExp;
+  vizOnly?: true;
+}[] = [
+  { kind: "rgba", pattern: /\b(?:rgba|hsla)\(/u },
+  { kind: "alpha-colour", pattern: /\b(?:rgb|hsl)\([^)]*\//u },
+  { kind: "alpha-colour", pattern: /#[0-9a-f]{8}\b/iu, vizOnly: true },
+  {
+    kind: "alpha-colour",
+    pattern: /\$\{[^}]*(?:hex|colou?r|stance|palette|token)[^}]*\}[0-9a-f]{2}\b/iu,
+    vizOnly: true
+  },
+  // An assignment, compound ones included; `globalAlpha: number;` and comparisons are not.
+  { kind: "globalAlpha", pattern: /\bglobalAlpha\s*[-+*/]?=(?!=)/u },
+  { kind: "color-mix", pattern: /\bcolor-mix\(/u },
+  { kind: "viz-opacity", pattern: /(?<![\w-])(?:fill|stroke|stop)?[Oo]pacity=\{/u, vizOnly: true },
+  { kind: "viz-opacity", pattern: /\b(?:fill|stroke|stop)-opacity=/u, vizOnly: true },
+  { kind: "viz-opacity", pattern: /(?:^|[\s"'`:])opacity-(?:\d+|\[)/u, vizOnly: true },
+  {
+    kind: "viz-opacity",
+    // A colour utility (named or arbitrary) with an opacity modifier, `/NN` or `/[0.4]`; `text-xs/5`
+    // and the other font-size/line-height shorthands are not colours.
+    pattern:
+      /\b(?:bg|fill|stroke|text(?!-(?:xs|sm|base|lg|\d*xl|reading)\/)|border|ring|outline|divide|from|via|to|shadow|decoration|accent|caret)-(?:[a-z][\w-]*|\[[^\]\s]+\])\/(?:\d{1,3}\b|\[[^\]\s]+\])/u,
+    vizOnly: true
+  }
+];
+
+/**
+ * The text with every comment blanked (newlines kept, so line numbers hold). Strings and template
+ * literals are kept: a colour written in a string is code.
+ */
+export function blankComments(text: string): string {
+  let out = "";
+  let state: "code" | "line" | "block" | "'" | '"' | "`" = "code";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index] as string;
+    const next = text[index + 1];
+    if (state === "line") {
+      if (char === "\n") {
+        state = "code";
+        out += char;
+      } else out += " ";
+    } else if (state === "block") {
+      if (char === "*" && next === "/") {
+        state = "code";
+        out += "  ";
+        index += 1;
+      } else out += char === "\n" ? "\n" : " ";
+    } else if (state === "code") {
+      if (char === "/" && next === "/") {
+        state = "line";
+        out += "  ";
+        index += 1;
+      } else if (char === "/" && next === "*") {
+        state = "block";
+        out += "  ";
+        index += 1;
+      } else {
+        if (char === "'" || char === '"' || char === "`") state = char;
+        out += char;
+      }
+    } else {
+      // Inside a string: a backslash escapes the next character; a line ends a quoted string.
+      out += char;
+      if (char === "\\" && next !== undefined && next !== "\n") {
+        out += next;
+        index += 1;
+      } else if (char === state || (char === "\n" && state !== "`")) state = "code";
+    }
+  }
+  return out;
+}
+
+/** The top-level arguments of a call's argument text (`a, f(b, c), d` → three). */
+function topLevelArguments(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const char of text) {
+    if ("([{".includes(char)) depth += 1;
+    else if (")]}".includes(char)) depth -= 1;
+    if (char === "," && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+    } else current += char;
+  }
+  if (current.trim() !== "") parts.push(current.trim());
+  return parts;
+}
+
+/** A call of blendGraphColor (not its declaration), with its argument text. */
+const blendCall = /(?<!\bfunction\s+)\bblendGraphColor\(([^()]*(?:\([^()]*\)[^()]*)*)\)/gu;
+
+/** Every runtime-opacity use and tracked constant declaration in `files`. */
+export function findRuntimeOpacity(files: readonly SourceFile[]): RuntimeOpacityFinding[] {
+  const declarations = trackedOpacityConstants.map((name) => ({
+    name,
+    pattern: new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`, "u")
+  }));
+  const tracked = new Set<string>(trackedOpacityConstants);
+  const findings: RuntimeOpacityFinding[] = [];
+  for (const file of files) {
+    const viz = vizFolders.some((folder) => file.path.startsWith(folder));
+    const source = file.text.split("\n");
+    const code = blankComments(file.text);
+    const codeLines = code.split("\n");
+    const kinds = new Map<number, RuntimeOpacityKind>();
+    const mark = (line: number, kind: RuntimeOpacityKind) => {
+      if (!kinds.has(line)) kinds.set(line, kind);
+    };
+    codeLines.forEach((text, index) => {
+      if (text.trim() === "") return;
+      const line = index + 1;
+      const constant = declarations.find(({ pattern }) => pattern.test(text));
+      if (constant) {
+        findings.push({
+          path: file.path,
+          line,
+          text: (source[index] as string).trim(),
+          kind: "constant",
+          constant: constant.name
+        });
+        return;
+      }
+      for (const match of text.matchAll(opacityAssignment))
+        if (hasReceding(match[1] as string)) mark(line, "opacity");
+      for (const { kind, pattern, vizOnly } of runtimeOpacityPatterns)
+        if ((!vizOnly || viz) && pattern.test(text)) mark(line, kind);
+    });
+    for (const match of code.matchAll(blendCall)) {
+      const args = topLevelArguments(match[1] as string);
+      if (args.length >= 4 && !tracked.has(args[3] as string))
+        mark(code.slice(0, match.index).split("\n").length, "blendGraphColor");
+    }
+    for (const [line, kind] of [...kinds].sort((a, b) => a[0] - b[0]))
+      findings.push({
+        path: file.path,
+        line,
+        text: (source[line - 1] as string).trim(),
+        kind
+      });
+  }
+  return findings;
+}
+
+/** The scan's findings checked against the allowlist, both ways. */
+export function checkRuntimeOpacity(
+  files: readonly SourceFile[],
+  allowlist: RuntimeOpacityAllowlist
+): RuntimeOpacityResult {
+  const findings = findRuntimeOpacity(files);
+  const problems: string[] = [];
+  const stale: string[] = [];
+  const allowed = new Set<RuntimeOpacityFinding>();
+  for (const entry of allowlist.entries) {
+    const label = `${entry.path} (${entry.constant ?? entry.at ?? "lines"})`;
+    if (!entry.owner?.trim() || !entry.reason?.trim())
+      problems.push(`allowlist entry ${label} needs an owner and a reason`);
+    if ((entry.constant === undefined) === (entry.lines === undefined)) {
+      problems.push(`allowlist entry ${label} needs exactly one of "constant" and "lines"`);
+      continue;
+    }
+    if (entry.constant !== undefined) {
+      if (!(trackedOpacityConstants as readonly string[]).includes(entry.constant))
+        problems.push(`allowlist entry ${label}: "${entry.constant}" is not a tracked constant`);
+      const hits = findings.filter(
+        (finding) =>
+          finding.kind === "constant" &&
+          finding.constant === entry.constant &&
+          finding.path === entry.path
+      );
+      if (hits.length === 0) stale.push(`${label}: the constant is no longer declared there`);
+      for (const hit of hits) allowed.add(hit);
+      continue;
+    }
+    // Each listed string allows one occurrence, in line order.
+    const wanted = new Map<string, number>();
+    for (const line of entry.lines ?? []) wanted.set(line, (wanted.get(line) ?? 0) + 1);
+    for (const [line, count] of wanted) {
+      const hits = findings.filter(
+        (finding) =>
+          finding.kind !== "constant" &&
+          finding.path === entry.path &&
+          finding.text === line &&
+          !allowed.has(finding)
+      );
+      if (hits.length === 0) stale.push(`${label}: "${line}" is no longer there`);
+      else if (hits.length < count)
+        stale.push(`${label}: "${line}" is listed ${count} times but used ${hits.length}`);
+      for (const hit of hits.slice(0, count)) allowed.add(hit);
+    }
+  }
+  return {
+    findings,
+    unlisted: findings.filter((finding) => !allowed.has(finding)),
+    stale,
+    problems
+  };
+}
+
+/** The renderer's TypeScript sources, test files excluded, with repository-relative paths. */
+export function rendererSources(
+  root: string,
+  directory = "apps/desktop/src/renderer"
+): SourceFile[] {
+  const files: SourceFile[] = [];
+  const walk = (absolute: string) => {
+    for (const entry of readdirSync(absolute, { withFileTypes: true })) {
+      const path = join(absolute, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name))
+        files.push({
+          path: relative(root, path).split(sep).join("/"),
+          text: readFileSync(path, "utf8")
+        });
+    }
+  };
+  walk(join(root, directory));
+  return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export function formatRuntimeOpacityReport(result: RuntimeOpacityResult): string {
+  const lines: string[] = [];
+  for (const finding of result.unlisted)
+    lines.push(
+      `  FAIL ${finding.path}:${finding.line} ${finding.kind}: ${finding.text} (no runtime-opacity-allowlist.json entry allows it: draw the receding mark in a lower ink token; if it is an allowlisted use whose line changed, replace the old text in that entry's "lines")`
+    );
+  for (const entry of result.stale)
+    lines.push(
+      `  STALE ${entry} (the code is gone: remove the entry; if the line only changed, replace its text in "lines" with the one in the FAIL line above)`
+    );
+  for (const problem of result.problems) lines.push(`  PROBLEM ${problem}`);
+  const failed = result.unlisted.length + result.stale.length + result.problems.length;
+  lines.push(
+    failed === 0
+      ? `Runtime opacity check passed: ${result.findings.length} allowlisted use(s) left.`
+      : `Runtime opacity check failed: ${result.unlisted.length} unlisted use(s), ${result.stale.length} stale entr(ies), ${result.problems.length} problem(s).`
+  );
   return lines.join("\n");
 }

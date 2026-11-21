@@ -5,13 +5,19 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  checkRuntimeOpacity,
   checkTokens,
   contrastRatio,
   decorativeTokens,
+  failureCount,
   formatReport,
+  formatRuntimeOpacityReport,
   parseCssBlocks,
   parseHexColour,
-  parseTokenSets
+  parseTokenSets,
+  rendererSources,
+  themeTokens,
+  type RuntimeOpacityAllowlist
 } from "./contrast.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -36,7 +42,7 @@ describe("colour tokens", () => {
   it("meet WCAG AA in the light and dark themes", () => {
     const result = checkTokens(tokensCss);
     // On failure the message lists each pair with its ratio, as the CLI does.
-    expect(result.failures.length + result.problems.length, formatReport(result)).toBe(0);
+    expect(failureCount(result), formatReport(result)).toBe(0);
   });
 
   it("define the object-type, relation-stance and state families for both themes", () => {
@@ -183,8 +189,14 @@ describe("control boundaries", () => {
     new RegExp(`(^|[\\s"'\`:])${utility}(?=[\\s"'\`/]|$)`, "u").test(classes);
   const secondaryButton = /secondary:\s*"([^"]*)"/u.exec(ui("button.tsx"))?.[1] ?? "";
 
-  it("exempt only the decorative separator tokens from the contrast check", () => {
-    expect([...decorativeTokens]).toEqual(["--border-subtle", "--thread"]);
+  it("exempt only the decorative separators and the two lowest scale steps, each with a reason", () => {
+    expect([...decorativeTokens.keys()]).toEqual([
+      "--border-subtle",
+      "--thread",
+      "--viz-seq-1",
+      "--viz-seq-2"
+    ]);
+    for (const [name, reason] of decorativeTokens) expect(reason.length, name).toBeGreaterThan(10);
   });
 
   it("are drawn by Input and the secondary Button with the checked token, never the exempt one", () => {
@@ -240,11 +252,17 @@ describe("control boundaries", () => {
       const pairs = result.pairs.filter(
         (pair) => pair.theme === theme && pair.foreground === "--border-strong"
       );
-      // bg-surface (raised) and disabled/hover bg-soft are the fills; the canvas and cards host them.
+      // bg-surface (raised) and disabled/hover bg-soft are the fills; the canvas and cards host
+      // them; a hovered or selected row hosts them too, and the dial's bands carry its spokes
+      // (F6 D21, borderStrongOnSurfaces; light band-1 is the lowest ground, R1-1).
       expect(pairs.map((pair) => pair.background).sort()).toEqual([
         "--surface-canvas",
+        "--surface-hover",
         "--surface-raised",
-        "--surface-soft"
+        "--surface-selected",
+        "--surface-soft",
+        "--viz-band-1",
+        "--viz-band-2"
       ]);
       for (const pair of pairs)
         expect(pair.ratio, `${theme} ${pair.background}`).toBeGreaterThanOrEqual(3);
@@ -456,11 +474,148 @@ describe("the F5 token additions (T124, design record 4.10)", () => {
     expect(tokensCss).not.toContain("--focus:");
   });
 
+  it("declares every custom property of .dark in the system fallback with the same value", () => {
+    // The two dark blocks are one theme written twice: every token, colour or not, is equal.
+    expect(systemBlock).toBeDefined();
+    const normalized = (block: Map<string, string>) =>
+      [...block].map(([name, value]) => [name, value.replace(/\s+/gu, " ")]).sort();
+    expect(normalized(systemBlock!)).toEqual(normalized(darkBlock));
+  });
+
   it("removes every animation and transition under prefers-reduced-motion", () => {
     const reduced = tokensCss.slice(tokensCss.indexOf("@media (prefers-reduced-motion: reduce)"));
     expect(reduced).toMatch(/\*,\s*\*::before,\s*\*::after\s*\{[^}]*animation:\s*none !important/u);
     expect(reduced).toMatch(
       /\*,\s*\*::before,\s*\*::after\s*\{[^}]*transition:\s*none !important/u
     );
+  });
+});
+
+describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => {
+  /** The design record's values (round 4), copied exactly; an alias names the token it follows. */
+  const design: Record<string, { light: string; dark: string }> = {
+    // The five re-pointed kinds are pinned once, in contrast.test.ts's kind table (a palette
+    // round edits it there); related never moves (D6).
+    "--stance-related": { light: "#5a6577", dark: "#9daabd" },
+    "--viz-seq-1": { light: "#cdeaf0", dark: "#1c3f47" },
+    "--viz-seq-2": { light: "#8ccad6", dark: "#185a66" },
+    "--viz-seq-3": { light: "#3fa0b1", dark: "#0f7e8c" },
+    "--viz-seq-4": { light: "#178495", dark: "#22a7b8" },
+    "--viz-seq-5": { light: "var(--accent)", dark: "var(--accent)" },
+    "--viz-loss-1": { light: "#c07a49", dark: "#b4744a" },
+    "--viz-loss-2": { light: "#9a5317", dark: "#f2a066" },
+    "--viz-cell-0": { light: "var(--surface-soft)", dark: "#1d2632" },
+    "--viz-cell-1": { light: "#bfe6ef", dark: "#193233" },
+    "--viz-cell-2": { light: "#7fcbdb", dark: "#01555d" },
+    "--viz-band-1": { light: "var(--border-subtle)", dark: "var(--surface-hover)" },
+    "--viz-band-2": { light: "var(--surface-soft)", dark: "var(--surface-soft)" },
+    "--viz-flow-stay": { light: "var(--thread)", dark: "var(--surface-hover)" },
+    "--viz-leader": { light: "#95a1b2", dark: "#56647a" }
+  };
+
+  it("declares every new token in all three theme blocks with the design's value", () => {
+    for (const [name, value] of Object.entries(design)) {
+      expect(sets.light.get(name), `${name} in :root`).toBe(value.light);
+      expect(sets.dark.get(name), `${name} in .dark`).toBe(value.dark);
+      expect(sets.systemDark.get(name), `${name} in the system fallback`).toBe(value.dark);
+    }
+    // No --viz-* token beyond the design's list, and no new surface or text token (spec 3.5).
+    const viz = [...sets.light.keys()].filter((name) => name.startsWith("--viz-"));
+    expect(viz.sort()).toEqual(
+      Object.keys(design)
+        .filter((name) => name.startsWith("--viz-"))
+        .sort()
+    );
+    expect([...sets.light.keys()].filter((name) => /^--(surface|text)-/u.test(name))).toEqual([
+      "--surface-canvas",
+      "--surface-raised",
+      "--surface-soft",
+      "--surface-hover",
+      "--surface-selected",
+      "--text-primary",
+      "--text-secondary",
+      "--text-tertiary",
+      "--text-on-solid"
+    ]);
+  });
+
+  it("leaves runtime opacity in the renderer only where the allowlist names it, every entry in use", () => {
+    const allowlist = JSON.parse(
+      read("scripts/contrast/runtime-opacity-allowlist.json")
+    ) as RuntimeOpacityAllowlist;
+    const result = checkRuntimeOpacity(rendererSources(root), allowlist);
+    expect(
+      result.unlisted.length + result.stale.length + result.problems.length,
+      formatRuntimeOpacityReport(result)
+    ).toBe(0);
+    // Every entry names the card that removes it (T212, T213 or T214; empty at F6's exit).
+    for (const entry of allowlist.entries) expect(entry.owner).toMatch(/^T21[234]$/u);
+    // The list only shrinks: a new entry or use needs a visible edit of these caps (F6 of T197's
+    // review; seed: 15 entries, 16 uses). Lower them as T212, T213 and T214 delete their code.
+    const cap =
+      "the allowlist only shrinks: lower this cap when an owner removes entries; a new use is drawn in a lower ink token";
+    expect(allowlist.entries.length, cap).toBeLessThanOrEqual(15);
+    expect(result.findings.length, cap).toBeLessThanOrEqual(16);
+  });
+
+  it("resolves each alias to the base token it names in that theme", () => {
+    const light = themeTokens(tokensCss, "light");
+    const dark = themeTokens(tokensCss, "dark");
+    expect(light.get("--viz-band-1")).toBe("#e3e8ee");
+    expect(light.get("--viz-band-2")).toBe("#eef2f6");
+    expect(light.get("--viz-flow-stay")).toBe("#cfd7e1");
+    expect(dark.get("--viz-band-1")).toBe("#283548");
+    expect(dark.get("--viz-band-2")).toBe("#202b39");
+    expect(dark.get("--viz-flow-stay")).toBe("#283548");
+    // The ramp's top step is the accent and the light quiet cell is the soft surface, by alias.
+    expect(light.get("--viz-seq-5")).toBe(light.get("--accent"));
+    expect(dark.get("--viz-seq-5")).toBe(dark.get("--accent"));
+    expect(light.get("--viz-cell-0")).toBe(light.get("--surface-soft"));
+  });
+
+  it("registers the F6 contrast rules, each over the tokens it names", () => {
+    const result = checkTokens(tokensCss);
+    const pairsOf = (id: string, theme: "light" | "dark") =>
+      result.pairs
+        .filter((pair) => pair.rule.id === id && pair.theme === theme)
+        .map((pair) => `${pair.foreground} on ${pair.background}`)
+        .sort();
+    const kinds = stances.map((name) => `--stance-${name}`);
+    const grounds = ["--surface-hover", "--surface-raised", "--surface-selected", "--surface-soft"];
+    for (const theme of ["light", "dark"] as const) {
+      expect(pairsOf("stanceWordOnGrounds", theme)).toEqual(
+        kinds.flatMap((kind) => grounds.map((ground) => `${kind} on ${ground}`)).sort()
+      );
+      expect(pairsOf("accentOnStateSoft", theme)).toEqual(
+        states.map((state) => `--accent on --state-${state}-soft`).sort()
+      );
+      // D21's "danger pair" (the danger button's label on its fill) is text-on-solid's own pair.
+      expect(pairsOf("text-on-solid", theme)).toContain("--text-on-solid on --state-danger");
+      expect(pairsOf("vizNamesOnSheet", theme)).toEqual([
+        "--text-primary on --surface-raised",
+        "--text-secondary on --surface-raised"
+      ]);
+      expect(pairsOf("vizCellCounts", theme)).toEqual([
+        "--text-secondary on --viz-cell-0",
+        "--text-secondary on --viz-cell-1"
+      ]);
+      expect(pairsOf("vizCellMarks", theme)).toEqual([
+        "--accent on --viz-cell-2",
+        "--state-warning on --viz-cell-2"
+      ]);
+      expect(pairsOf("vizSeqMarks", theme)).toEqual(
+        ["--viz-loss-1", "--viz-loss-2", "--viz-seq-3", "--viz-seq-4", "--viz-seq-5"].map(
+          (name) => `${name} on --surface-raised`
+        )
+      );
+      expect(pairsOf("vizCellNames", theme)).toEqual(
+        [0, 1, 2].map((step) => `--text-primary on --viz-cell-${step}`)
+      );
+      expect(pairsOf("vizLeaderOnBands", theme)).toEqual(
+        ["--surface-raised", "--surface-selected", "--viz-band-1", "--viz-band-2"].map(
+          (ground) => `--viz-leader on ${ground}`
+        )
+      );
+    }
   });
 });

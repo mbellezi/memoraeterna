@@ -18,6 +18,11 @@ export const graphTokenNames = {
   note: "--object-note"
 } as const;
 
+/**
+ * Relation kind → token (F6 D6): the hue of a relation's lines (on emphasis), its kind glyph and
+ * its kind word, in every view. The topic colours (`topicColour`) are for Map › Grafo's branch
+ * scope only, on its note dots and legend swatches (owner, Q4); a relation mark never takes them.
+ */
 export const graphStanceTokenNames: Readonly<Record<Stance, string>> = {
   supports: "--stance-supports",
   contradicts: "--stance-contradicts",
@@ -26,6 +31,11 @@ export const graphStanceTokenNames: Readonly<Record<Stance, string>> = {
   example_of: "--stance-example-of",
   related: "--stance-related"
 };
+
+/** The token of a relation kind's hue (`--stance-*`), for SVG and CSS that write `var(...)`. */
+export function relationKindTokenName(kind: Stance): string {
+  return graphStanceTokenNames[kind];
+}
 
 /** How many topic colours there are; a topic group's `colourIndex` i is `--graph-topic-<i + 1>`. */
 export const graphTopicColourCount = 12;
@@ -57,11 +67,11 @@ export const fallbackGraphPalette: GraphPalette = {
   labelMuted: "#4a5668",
   note: "#527017",
   stance: {
-    supports: "#1a7345",
-    contradicts: "#b3261e",
-    extends: "#2a5f9e",
-    depends_on: "#9a4a00",
-    example_of: "#7048b8",
+    supports: "#117950",
+    contradicts: "#9a1f29",
+    extends: "#2b5ac3",
+    depends_on: "#945e02",
+    example_of: "#6a3378",
     related: "#5a6577"
   },
   topic: [
