@@ -43,6 +43,7 @@ import { changesObjectChannels, type ChangesObjectApi } from "./ipc-changes-obje
 import { dropChannels, type PrepareDroppedFiles } from "./ipc-drop.js";
 import { entitiesChannels, type EntitiesApi } from "./ipc-entities.js";
 import { homeChannels, type HomeApi } from "./ipc-home.js";
+import { inboxResolvedChannels, type InboxResolvedApi } from "./ipc-inbox.js";
 import { libraryChannels, type LibraryApi } from "./ipc-library.js";
 import { relationsBranchChannels, type RelationsBranchApi } from "./ipc-relations-branch.js";
 import { searchIpcChannels, type SearchApi } from "./ipc-search.js";
@@ -213,6 +214,8 @@ export const ipcChannels = {
   inboxList: "app:inbox:list",
   inboxCounts: "app:inbox:counts",
   inboxAct: "app:inbox:act",
+  /** F6 FU-10: what the Inbox decided since an instant (`ipc-inbox.ts`), named by area here. */
+  inboxResolved: inboxResolvedChannels.resolved,
   systemGetInfo: "app:system:get-info",
   windowNavigation: "app:window:navigation",
   menuCommand: "app:menu:command",
@@ -1829,6 +1832,8 @@ export interface DesktopApi {
     counts: () => Promise<InboxCounts>;
     /** Carries one verb out (apply or keep, dismiss or remove, retry) or takes the last one back. */
     act: (input: InboxActInput) => Promise<InboxActResult>;
+    /** The items closed since an instant, newest first, with the exact total ("Resolvidas hoje"; F6 FU-10). */
+    resolved: InboxResolvedApi["resolved"];
   };
   /** The source search of the Ask and Obsidian scope pickers. */
   wiki: {

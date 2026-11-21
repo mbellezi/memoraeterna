@@ -115,6 +115,7 @@ import { createChangesObjectApi } from "./changes-object-api.js";
 import { createDropApi } from "./drop-api.js";
 import { createEntitiesApi } from "./entities-api.js";
 import { createHomeApi } from "./home-api.js";
+import { createInboxResolvedApi } from "./inbox-api.js";
 import { createLibraryApi } from "./library-api.js";
 import { createRelationsBranchApi } from "./relations-branch-api.js";
 import { createSearchApi } from "./search-api.js";
@@ -451,7 +452,8 @@ const api: DesktopApi = {
     act: async (input) =>
       InboxActResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.inboxAct, InboxActInputSchema.parse(input))
-      )
+      ),
+    ...createInboxResolvedApi((channel, ...args) => ipcRenderer.invoke(channel, ...args))
   },
   wiki: {
     search: async (input) =>
