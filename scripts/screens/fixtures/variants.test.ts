@@ -7,7 +7,7 @@ import { createRandom, fixtureLanguage } from "./lang";
 import { buildNeighbours, relationKinds, type NeighboursVariantName } from "./neighbours";
 import { buildRamo, type RamoVariantName } from "./ramo";
 import { maxTitleLength, minTitleLength } from "./titles";
-import { buildTree, countNodes, type TreeNode, type TreeVariantName } from "./tree";
+import { buildTree, countNodes, type TreeNode } from "./tree";
 import {
   buildVariant,
   expandVariants,

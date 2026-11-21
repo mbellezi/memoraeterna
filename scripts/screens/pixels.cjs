@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Electron loads this file as CommonJS */
 "use strict";
 // Pixel work of the screens tool, kept free of Electron and of any image library so the capture
 // process (CommonJS) and the tests (TypeScript, through createRequire) run the same code on raw

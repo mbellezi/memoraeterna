@@ -74,7 +74,8 @@ describe("what the page must say it rendered", () => {
   });
 
   it("fails a page that reported nothing", () => {
-    const { rendered: _unused, ...bare } = result();
+    const bare: Partial<CheckedResult> = result();
+    delete bare.rendered;
     expect(verifyRendered(bare as CheckedResult, expected)).toEqual([
       "dial success dark 1440 neighbours-40: the page reported nothing about what it rendered"
     ]);
@@ -243,7 +244,9 @@ describe("the timing log and the determinism verdicts", () => {
         secondLayoutMs: 33.3
       }
     ]);
-    const { timing: _timing, driftPx: _drift, ...bare } = result();
+    const bare: Partial<CheckedResult> = result();
+    delete bare.timing;
+    delete bare.driftPx;
     expect(timingLines([bare as CheckedResult], [])[0]).toMatchObject({
       layoutMs: null,
       source: "none",
