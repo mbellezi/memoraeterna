@@ -1,0 +1,316 @@
+import {
+  SourceDescriptorSchema,
+  type Creator,
+  type MetadataFieldProvenance,
+  type SourceDescriptor,
+  type SourceItemType
+} from "@app/domain";
+import type { MessageKey } from "@app/i18n";
+
+import type { FileMetadataExtractionResult } from "../../../../shared/ipc";
+import { normalizeTags } from "../../../components/ui/tag-input";
+
+/**
+ * The form's values and the descriptor they make (D20). One flat record of strings per form, so
+ * the field registry, the edit form, the composer's "Detalhes" and the catalogue all write the same
+ * shape; `buildDescriptor` turns it into the schema's descriptor, `draftToValues` reads one back.
+ * Creators are one line each, `role: name | affiliation` (the role and affiliation optional).
+ */
+export type FormValues = Record<string, string>;
+export type FieldProvenance = Record<string, MetadataFieldProvenance>;
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The kinds that hold parts: a book's chapters, an issue's articles, a paper's sections. */
+export function isContainerType(
+  type: SourceItemType
+): type is "Book" | "PeriodicalIssue" | "AcademicPaper" {
+  return type === "Book" || type === "PeriodicalIssue" || type === "AcademicPaper";
+}
+
+/** The kinds that cannot exist without a parent; the kind chip leaves them out (D46). */
+export const kindsNeedingParent: readonly SourceItemType[] = ["BookChapter", "DocumentSection"];
+
+/** The kinds the catalogue can look up by title, ISBN or DOI. */
+export function supportsEnrichment(type: SourceItemType): boolean {
+  return type === "Book" || type === "AcademicPaper" || type === "StandaloneArticle";
+}
+
+/** A part's kind under its container (a book's chapter, an issue's article, a paper's section). */
+export function childSourceType(type: SourceItemType): SourceItemType | null {
+  return type === "Book"
+    ? "BookChapter"
+    : type === "AcademicPaper"
+      ? "DocumentSection"
+      : type === "PeriodicalIssue"
+        ? "StandaloneArticle"
+        : null;
+}
+
+/** The values a new form of this kind starts with: a daily note's date is today. */
+export function initialValues(type: SourceItemType, today: Date = new Date()): FormValues {
+  return {
+    language: "und",
+    ...(type === "DailyNote" ? { noteDate: today.toISOString().slice(0, 10) } : {}),
+    ...(type === "PeriodicalIssue" ? { publicationTitle: "" } : {})
+  };
+}
+
+/** The title a text suggests: its first non-empty line, without a heading's marks, at most 160. */
+export function suggestSourceTitle(content: string): string {
+  return (content.split("\n").find((line) => line.trim()) ?? "")
+    .replace(/^\s{0,3}#{1,6}\s+/, "")
+    .trim()
+    .slice(0, 160);
+}
+
+/** The kind a chosen file suggests: an EPUB or a file with an ISBN is a book, a DOI a paper. */
+export function suggestedFileType(file: Pick<FileMetadataExtractionResult, "mimeType" | "draft">) {
+  const values = file.draft.values;
+  if (file.mimeType === "application/epub+zip" || values.isbn13 || values.isbn10) return "Book";
+  if (values.doi) return "AcademicPaper";
+  return "GenericDocument";
+}
+
+const creatorRoles = new Set<Creator["role"]>([
+  "author",
+  "editor",
+  "translator",
+  "organizer",
+  "channel",
+  "host",
+  "contributor"
+]);
+
+export function parseCreators(value: string): Creator[] {
+  return value.split(/\n/).flatMap((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return [];
+    const roleMatch = trimmed.match(/^([a-z]+):\s*(.*)$/i);
+    const possibleRole = roleMatch?.[1]?.toLowerCase() as Creator["role"] | undefined;
+    const role = possibleRole && creatorRoles.has(possibleRole) ? possibleRole : "author";
+    const body =
+      roleMatch && possibleRole && creatorRoles.has(possibleRole) ? roleMatch[2]! : trimmed;
+    const [name, affiliation] = body.split("|", 2).map((part) => part.trim());
+    return name ? [{ name, role, ...(affiliation ? { affiliation } : {}) }] : [];
+  });
+}
+
+/** Creator lines as one field reads them: "Helena Duarte; editor: Ana Souza" (authors bare). */
+export function creatorsToField(value: string): string {
+  return value
+    .split("\n")
+    .map((line) => line.trim().replace(/^author:\s*/i, ""))
+    .filter(Boolean)
+    .join("; ");
+}
+
+/** The field's text back to creator lines. */
+export function creatorsFromField(value: string): string {
+  return value
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+const removeUndefined = (input: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+
+/** The descriptor the values make, parsed by the schema (a failure names what is missing). */
+export function buildDescriptor(
+  type: SourceItemType,
+  values: FormValues,
+  coverAssetId: string | null,
+  fieldProvenance: FieldProvenance = {}
+) {
+  const optional = (key: string) => values[key]?.trim() || undefined;
+  const number = (key: string) => (optional(key) ? Number(optional(key)) : undefined);
+  const list = (key: string) =>
+    optional(key)
+      ?.split(/\n|,/)
+      .map((value) => value.trim())
+      .filter(Boolean) ?? [];
+  const pages = optional("pageStart")
+    ? {
+        start: optional("pageStart")!,
+        ...(optional("pageEnd") ? { end: optional("pageEnd")! } : {})
+      }
+    : undefined;
+  const provenance = {
+    ...Object.fromEntries(
+      Object.entries(values)
+        .filter(([, value]) => value?.trim())
+        .map(([key]) => [key, fieldProvenance[key] ?? { source: "manual" as const }])
+    ),
+    ...(coverAssetId ? { cover: fieldProvenance.cover ?? { source: "manual" as const } } : {})
+  };
+  const base = {
+    type,
+    title: values.title?.trim() ?? "",
+    language: optional("language") ?? "und",
+    creators: parseCreators(values.creators ?? ""),
+    tags: normalizeTags(list("tags")),
+    provenance,
+    ...(optional("subtitle") ? { subtitle: optional("subtitle") } : {}),
+    ...(optional("publicationDate") ? { publicationDate: optional("publicationDate") } : {}),
+    ...(optional("description") ? { description: optional("description") } : {}),
+    ...(coverAssetId ? { cover: { assetId: coverAssetId } } : {})
+  };
+  const specific: Record<string, unknown> =
+    type === "PersonalNote"
+      ? { context: optional("context") }
+      : type === "DailyNote"
+        ? { noteDate: optional("noteDate") }
+        : type === "WebArticle"
+          ? { url: optional("url"), siteName: optional("siteName"), imageUrl: optional("imageUrl") }
+          : type === "Book"
+            ? {
+                edition: optional("edition"),
+                publisher: optional("publisher"),
+                isbn10: optional("isbn10"),
+                isbn13: optional("isbn13"),
+                series: optional("series"),
+                volume: optional("volume"),
+                pageCount: number("pageCount"),
+                subjects: list("subjects")
+              }
+            : type === "BookChapter"
+              ? {
+                  parentSourceItemId: optional("parentSourceItemId"),
+                  chapterNumber: optional("chapterNumber"),
+                  pages
+                }
+              : type === "PeriodicalIssue"
+                ? {
+                    publicationTitle: optional("publicationTitle"),
+                    issn: optional("issn"),
+                    volume: optional("volume"),
+                    issue: optional("issue"),
+                    publisher: optional("publisher"),
+                    pageCount: number("pageCount")
+                  }
+                : type === "AcademicPaper"
+                  ? {
+                      doi: optional("doi"),
+                      venue: optional("venue"),
+                      year: number("year"),
+                      abstract: optional("abstract"),
+                      keywords: list("keywords"),
+                      pages
+                    }
+                  : type === "DocumentSection"
+                    ? {
+                        parentSourceItemId: optional("parentSourceItemId"),
+                        sectionNumber: optional("sectionNumber"),
+                        pages
+                      }
+                    : type === "StandaloneArticle"
+                      ? {
+                          parentSourceItemId: optional("parentSourceItemId"),
+                          doi: optional("doi"),
+                          periodicalTitle: optional("periodicalTitle"),
+                          volume: optional("volume"),
+                          issue: optional("issue"),
+                          pages
+                        }
+                      : type === "Video"
+                        ? {
+                            url: optional("url"),
+                            channel: optional("channel"),
+                            durationSeconds: number("durationSeconds"),
+                            platform: optional("platform"),
+                            videoId: optional("videoId"),
+                            thumbnailUrl: optional("thumbnailUrl")
+                          }
+                        : {
+                            creationDate: optional("creationDate"),
+                            mimeType: optional("mimeType")
+                          };
+  return SourceDescriptorSchema.safeParse(removeUndefined({ ...base, ...specific }));
+}
+
+/** A descriptor (or a file's or the catalogue's draft values) read back as form values. */
+export function draftToValues(values: Record<string, unknown>): FormValues {
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => {
+      if (value === undefined || value === null || key === "cover" || key === "provenance")
+        return [];
+      if (key === "creators" && Array.isArray(value))
+        return [
+          [
+            key,
+            value
+              .map((item) => {
+                if (!isRecord(item) || typeof item.name !== "string") return "";
+                const role = typeof item.role === "string" ? item.role : "author";
+                return `${role}: ${item.name}${typeof item.affiliation === "string" ? ` | ${item.affiliation}` : ""}`;
+              })
+              .filter(Boolean)
+              .join("\n")
+          ]
+        ];
+      if (Array.isArray(value)) return [[key, value.join(", ")]];
+      if (key === "pages" && isRecord(value))
+        return [
+          ["pageStart", String(value.start ?? "")],
+          ["pageEnd", String(value.end ?? "")]
+        ];
+      if (isRecord(value)) return [];
+      return [[key, String(value)]];
+    })
+  );
+}
+
+/** A provenance record with a page range spread to the two page fields that show it. */
+export function expandProvenance(provenance: FieldProvenance): FieldProvenance {
+  return {
+    ...provenance,
+    ...(provenance.pages ? { pageStart: provenance.pages, pageEnd: provenance.pages } : {})
+  };
+}
+
+/** Values merged in from a draft (the file's, a page's, the catalogue's): a typed value is never replaced. */
+export function mergeDraftValues(
+  current: FormValues,
+  incoming: FormValues,
+  provenance: FieldProvenance
+): FormValues {
+  return {
+    ...current,
+    ...Object.fromEntries(
+      Object.entries(incoming).filter(
+        ([key]) => !current[key]?.trim() || provenance[key]?.source !== "manual"
+      )
+    )
+  };
+}
+
+/** The fields the merge filled: what "Desfazer" empties again. */
+export function filledFields(before: FormValues, after: FormValues): string[] {
+  return Object.keys(after).filter(
+    (key) => (before[key] ?? "").trim() === "" && (after[key] ?? "").trim() !== ""
+  );
+}
+
+/** Structured creator details the field does not show (identifiers) are kept when it is unchanged. */
+export function preserveDescriptorDetails(
+  descriptor: SourceDescriptor,
+  original: Record<string, unknown>,
+  values: FormValues
+): SourceDescriptor {
+  const previousValues = draftToValues(original);
+  if (values.creators !== previousValues.creators || !original.creators) return descriptor;
+  // A stored list the schema no longer accepts (an older shape) gives way to the form's own.
+  const kept = SourceDescriptorSchema.safeParse({ ...descriptor, creators: original.creators });
+  return kept.success ? kept.data : descriptor;
+}
+
+/** The message key an IPC error carries, or the plain unknown one. */
+export function errorMessageKey(error: unknown): MessageKey {
+  return error instanceof Error &&
+    (error.message.startsWith("errors.") || error.message.startsWith("sourceWorkspace."))
+    ? (error.message as MessageKey)
+    : "errors.common.unknown";
+}
