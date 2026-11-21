@@ -1,7 +1,8 @@
 // The lean-ingestion levers of a run (F6 D15): the typed flags and graph batches of `@app/domain`,
 // with the A/B's DEV knob applied. `MEMORA_GRAPH_WINDOW` selects the arm of a measurement run (D16)
-// and is read only by an unpackaged build: a person's app takes the typed defaults whatever its
-// environment holds.
+// and is read at the composition root with `app.isPackaged`, as the other DEV knobs: a packaged app
+// takes the typed defaults whatever its environment holds, and a service given no configuration
+// (tests, scripts) takes the typed defaults without reading the environment.
 import {
   defaultIngestionLevers,
   defaultKnowledgeGraphBatching,
@@ -70,24 +71,16 @@ export function ingestionConfigForRun(
 }
 
 /**
- * Whether this process is a packaged app. Outside Electron (a script or a test) there is no app and
- * the knob is not read, as in a packaged one.
+ * The line an unpackaged app logs once at startup when the knob names an arm, so a value inherited
+ * from a shell is never in force unseen; null when the knob is unset or the app is packaged.
  */
-export async function processIsPackaged(
-  versions: Readonly<Record<string, string | undefined>> = process.versions
-): Promise<boolean> {
-  if (!versions.electron) return true;
-  try {
-    const electron = await import("electron");
-    return (electron as { app?: { isPackaged?: boolean } }).app?.isPackaged ?? true;
-  } catch {
-    return true;
-  }
-}
-
-/** The configuration of this process: the typed one, with the knob applied in an unpackaged app. */
-export async function processIngestionConfig(
-  env: Readonly<Record<string, string | undefined>> = process.env
-): Promise<IngestionConfig> {
-  return ingestionConfigForRun(env, { isPackaged: await processIsPackaged() });
+export function graphWindowArmNotice(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { isPackaged: boolean }
+): string | null {
+  const arm = readGraphWindowKnob(env, options);
+  if (arm === null) return null;
+  return arm === "off"
+    ? `[ingestion] ${graphWindowKnob}=off: windowed extraction and one-call summaries off`
+    : `[ingestion] ${graphWindowKnob}=${arm}: windowed extraction (${arm} characters) and one-call summaries on`;
 }

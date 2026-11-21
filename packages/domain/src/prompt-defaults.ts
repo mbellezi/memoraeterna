@@ -431,6 +431,8 @@ export const shippedPromptBodies = [
     // The windowed extraction of a remote writer (F6 D15, L2b): consecutive passages in one call, each
     // accounted for by an entity's evidence or by `empty`. A new id rather than a revision of
     // `graph.source_chunks`, so the local and pinned paths keep their requests and fingerprints.
+    // Coverage counts entity evidence only: a passage cited by a relation alone is asked again,
+    // which can return an entity the window already has (identity resolution merges it).
     id: "graph.source_window",
     template:
       "Extract knowledge graph elements only from the %input_kind% below. They form one window of consecutive passages of the " +

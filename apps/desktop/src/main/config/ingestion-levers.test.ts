@@ -6,10 +6,9 @@ import {
 } from "@app/domain";
 import {
   defaultIngestionConfig,
+  graphWindowArmNotice,
   graphWindowKnob,
   ingestionConfigForRun,
-  processIngestionConfig,
-  processIsPackaged,
   readGraphWindowKnob
 } from "./ingestion-levers.js";
 
@@ -90,19 +89,24 @@ describe("the A/B's DEV knob (F6 D15, section 3.6)", () => {
   });
 });
 
-describe("the process's configuration", () => {
-  it("counts a process outside Electron as packaged, so the knob is not read there", async () => {
-    expect(await processIsPackaged({ node: "24.0.0" })).toBe(true);
-    expect(await processIngestionConfig({ MEMORA_GRAPH_WINDOW: "10500" })).toBe(
-      defaultIngestionConfig
+describe("the startup notice of an arm", () => {
+  it("names the arm an unpackaged app runs", () => {
+    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10500" }, unpackaged)).toBe(
+      "[ingestion] MEMORA_GRAPH_WINDOW=10500: windowed extraction (10500 characters) and one-call summaries on"
     );
-    expect(await processIngestionConfig({ MEMORA_GRAPH_WINDOW: "nonsense" })).toBe(
-      defaultIngestionConfig
+    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "7000" }, unpackaged)).toContain(
+      "(7000 characters)"
+    );
+    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "off" }, unpackaged)).toBe(
+      "[ingestion] MEMORA_GRAPH_WINDOW=off: windowed extraction and one-call summaries off"
     );
   });
 
-  it("counts an Electron process whose app cannot say as packaged", async () => {
-    // Under Node the electron package is the binary's path, with no app: the safe answer is packaged.
-    expect(await processIsPackaged({ node: "24.0.0", electron: "39.0.0" })).toBe(true);
+  it("says nothing when the knob is unset or the app is packaged, and refuses an unknown value", () => {
+    expect(graphWindowArmNotice({}, unpackaged)).toBeNull();
+    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10500" }, packaged)).toBeNull();
+    expect(() => graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10.5k" }, unpackaged)).toThrow(
+      /MEMORA_GRAPH_WINDOW must be/
+    );
   });
 });

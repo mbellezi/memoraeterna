@@ -1,6 +1,8 @@
 import {
   capturePromptPin,
+  promptFingerprint,
   stagePromptFingerprints,
+  windowedGraphPromptIds,
   changedPromptIdentity
 } from "./prompt-runtime.js";
 import { atomicNoteEmbeddingText } from "./note-embedding-text.js";
@@ -101,7 +103,7 @@ import {
   type SummaryGrouping
 } from "./knowledge-processing.js";
 import { summaryBudget, type SummaryBudget } from "./summary-batching.js";
-import { processIngestionConfig, type IngestionConfig } from "../config/ingestion-levers.js";
+import { defaultIngestionConfig, type IngestionConfig } from "../config/ingestion-levers.js";
 
 const maxInlineAssetBytes = 5 * 1024 * 1024;
 
@@ -185,8 +187,9 @@ export interface KnowledgeServiceOptions {
   /** An explicit graph batch size (tests); it keeps the passage batches on every writer. */
   graphMaxInputCharacters?: number;
   /**
-   * The lean-ingestion levers and graph batches (F6 D15). Absent, the typed defaults, with the A/B's
-   * DEV knob (`MEMORA_GRAPH_WINDOW`) applied when this process is an unpackaged app.
+   * The lean-ingestion levers and graph batches (F6 D15), read by the composition root with the A/B's
+   * DEV knob (`MEMORA_GRAPH_WINDOW`, `ingestionConfigForRun` with `app.isPackaged`). Absent (tests,
+   * scripts), the typed defaults: the service itself never reads the environment.
    */
   ingestionConfig?: IngestionConfig;
   userDataPath: string;
@@ -237,7 +240,6 @@ export class KnowledgeService {
   private readonly graphMaxInputCharacters: number | null;
   private readonly sourceDeletionService: SourceDeletionService;
   private readonly relationMatcher: RelationMatcher;
-  private processIngestion: Promise<IngestionConfig> | null = null;
 
   public constructor(private readonly options: KnowledgeServiceOptions) {
     this.summaryMaxInputCharacters = Math.max(2_000, options.summaryMaxInputCharacters ?? 12_000);
@@ -569,14 +571,9 @@ export class KnowledgeService {
     }
   }
 
-  /**
-   * The lean-ingestion levers and graph batches (F6 D15): the options' own, else the typed defaults
-   * with the DEV knob of an unpackaged app, read once per service.
-   */
-  private ingestion(): Promise<IngestionConfig> {
-    if (this.options.ingestionConfig) return Promise.resolve(this.options.ingestionConfig);
-    this.processIngestion ??= processIngestionConfig();
-    return this.processIngestion;
+  /** The lean-ingestion levers and graph batches (F6 D15): the options' own, else the typed defaults. */
+  private ingestion(): IngestionConfig {
+    return this.options.ingestionConfig ?? defaultIngestionConfig;
   }
 
   /**
@@ -588,7 +585,7 @@ export class KnowledgeService {
   private async summaryGrouping(): Promise<SummaryGrouping> {
     if (this.options.summaryMaxInputCharacters !== undefined || isExtractionPinned())
       return this.summaryMaxInputCharacters;
-    const { levers } = await this.ingestion();
+    const { levers } = this.ingestion();
     if (!levers.summaryOneCallOnRemote.enabled) return this.summaryMaxInputCharacters;
     const locality = await (async () => {
       try {
@@ -1264,7 +1261,7 @@ export class KnowledgeService {
             workloadClass: "write-quality"
           })
         : null;
-    const ingestion = await this.ingestion();
+    const ingestion = this.ingestion();
     const batch = knowledgeGraphBatchFor(locality, { pinned }, ingestion.batching);
     // Every call states the same caps; no budget spans the source's batches (F5 D22), so they run up
     // to the writer's lane limit and each prompt depends only on its own input.
@@ -1285,7 +1282,14 @@ export class KnowledgeService {
     const windowLimits = windowBatch
       ? { maxEntities: windowBatch.maxEntities, maxRelations: windowBatch.maxRelations }
       : null;
-    const coverage = { windows: 0, passages: 0, repairs: 0, unaccounted: 0 };
+    const coverage = {
+      windows: 0,
+      passages: 0,
+      repairs: 0,
+      failedRepairs: 0,
+      unaccountedChunkIds: [] as string[],
+      droppedAtBounds: { entities: 0, relations: 0 }
+    };
     const sourceConcurrency = await this.routeConcurrency(
       "knowledge-graph-generation",
       `graph_${sourceInputKind}`,
@@ -1431,11 +1435,14 @@ export class KnowledgeService {
           ? {
               window: {
                 coverageRepairRounds: ingestion.levers.coverageRepair.maxRounds,
-                onCoverage: ({ passages, repairs, unaccounted }) => {
+                onCoverage: (window) => {
                   coverage.windows += 1;
-                  coverage.passages += passages;
-                  coverage.repairs += repairs;
-                  coverage.unaccounted += unaccounted;
+                  coverage.passages += window.passages;
+                  coverage.repairs += window.repairs;
+                  coverage.failedRepairs += window.failedRepairs;
+                  coverage.unaccountedChunkIds.push(...window.unaccountedChunkIds);
+                  coverage.droppedAtBounds.entities += window.droppedAtBounds.entities;
+                  coverage.droppedAtBounds.relations += window.droppedAtBounds.relations;
                 }
               }
             }
@@ -1548,14 +1555,22 @@ export class KnowledgeService {
         normalized: salvaged.normalized,
         dropped: salvaged.dropped
       });
-    // The windows' coverage (F6 D15): the A/B reads its repair calls and what stayed unaccounted for.
+    // The windows' coverage (F6 D15): the A/B reads its repair calls, what stayed unaccounted for and
+    // what the merge bounds left out. Windows reused from checkpoints are not counted again.
+    const windowCoverage = {
+      windows: coverage.windows,
+      passages: coverage.passages,
+      coverage_repairs: coverage.repairs,
+      failed_coverage_repairs: coverage.failedRepairs,
+      unaccounted_passages: coverage.unaccountedChunkIds.length,
+      unaccounted_chunk_ids: [...coverage.unaccountedChunkIds].sort(
+        (left, right) => (positions.get(left) ?? 0) - (positions.get(right) ?? 0)
+      ),
+      dropped_entities_at_bounds: coverage.droppedAtBounds.entities,
+      dropped_relations_at_bounds: coverage.droppedAtBounds.relations
+    };
     if (windowed && coverage.windows > 0)
-      await trace("graph_window_coverage", async () => undefined, {
-        windows: coverage.windows,
-        passages: coverage.passages,
-        coverage_repairs: coverage.repairs,
-        unaccounted_passages: coverage.unaccounted
-      });
+      await trace("graph_window_coverage", async () => undefined, windowCoverage);
     const repository = createKnowledgeGraphRepository(pool);
     const hierarchy = createHierarchicalIngestionRepository(pool);
     const revisionId = await hierarchy.ensureCurrentDocumentRevision(
@@ -1588,7 +1603,15 @@ export class KnowledgeService {
                     maxInputCharacters: windowBatch.maxInputCharacters,
                     maxEntities: windowBatch.maxEntities,
                     maxRelations: windowBatch.maxRelations,
-                    promptVersion: knowledgeGraphWindowPromptVersion
+                    promptVersion: knowledgeGraphWindowPromptVersion,
+                    // The window prompts' own identity: they are outside the stage fingerprint
+                    // (`windowedGraphPromptIds`), and when a window-made graph may be reused is T211's.
+                    promptFingerprint: promptFingerprint(
+                      windowedGraphPromptIds,
+                      capturePromptPin(),
+                      generated.executions.map((e) => e.providerId)
+                    ),
+                    coverage: windowCoverage
                   }
                 }
               : {}),
@@ -1602,7 +1625,10 @@ export class KnowledgeService {
         },
         generation: {
           profileId: finalExecution.profileId,
-          aiTaskRunIds: generated.executions.map((execution) => execution.aiTaskRunId),
+          // A window lists every call it made (F6 D15); a passage batch its one trace, as before.
+          aiTaskRunIds: generated.executions.flatMap(
+            (execution) => execution.aiTaskRunIds ?? [execution.aiTaskRunId]
+          ),
           provider: finalExecution.providerId,
           model: finalExecution.modelId,
           runtime: finalExecution.runtime,

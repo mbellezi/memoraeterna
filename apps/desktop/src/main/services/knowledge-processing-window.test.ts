@@ -1,3 +1,4 @@
+import { AiProviderError } from "@app/ai";
 import { grammarSchemaForContract, outputSchemaForContract } from "@app/domain";
 import { describe, expect, it, vi } from "vitest";
 
@@ -198,7 +199,10 @@ describe("the coverage contract (F6 D15)", () => {
       batchIndex: 0,
       passages: 4,
       repairs: 0,
-      unaccounted: 0
+      failedRepairs: 0,
+      unaccounted: 0,
+      unaccountedChunkIds: [],
+      droppedAtBounds: { entities: 0, relations: 0 }
     });
     expect(result?.batches[0]?.entities.map((item) => item.evidenceChunkIds)).toEqual([
       ["chunk-1", "chunk-2"],
@@ -214,7 +218,8 @@ describe("the coverage contract (F6 D15)", () => {
       index === 0
         ? { entities: [entity("e1", ["c1"]), entity("e3", ["c3"])], relations: [], empty: [] }
         : {
-            entities: [entity("e1", ["c2"]), entity("e4", ["c4"])],
+            // The completion reuses the key e1 for another entity: it is renamed, its relation too.
+            entities: [entity("e1", ["c2"], { canonicalName: "Another" }), entity("e4", ["c4"])],
             relations: [relation("e1", "e4", ["c2"])],
             empty: []
           }
@@ -240,12 +245,9 @@ describe("the coverage contract (F6 D15)", () => {
     expect(repair.prompt).not.toContain("Marcador 3.");
     expect(repair.prompt).toContain("evidence=c2");
     expect(repair.prompt).toContain("evidence=c4");
-    expect(coverage).toHaveBeenCalledWith({
-      batchIndex: 0,
-      passages: 4,
-      repairs: 1,
-      unaccounted: 0
-    });
+    expect(coverage).toHaveBeenCalledWith(
+      expect.objectContaining({ repairs: 1, failedRepairs: 0, unaccounted: 0 })
+    );
     // The completion follows the first answer; its clashing key is renamed with its relation.
     const batch = result!.batches[0]!;
     expect(batch.entities.map((item) => [item.key, item.evidenceChunkIds])).toEqual([
@@ -271,13 +273,140 @@ describe("the coverage contract (F6 D15)", () => {
       onCoverage: coverage
     });
     expect(calls).toHaveLength(2);
-    expect(coverage).toHaveBeenCalledWith({
-      batchIndex: 0,
-      passages: 4,
-      repairs: 1,
-      unaccounted: 1
-    });
+    // The passage still unaccounted for is reported by its chunk, never silently.
+    expect(coverage).toHaveBeenCalledWith(
+      expect.objectContaining({ repairs: 1, unaccounted: 1, unaccountedChunkIds: ["chunk-4"] })
+    );
     expect(result?.batches[0]?.entities.map((item) => item.key)).toEqual(["e1", "e3", "e2"]);
+  });
+
+  it("keeps the first answer when the coverage call fails at the provider, and reports it", async () => {
+    const coverage = vi.fn();
+    const saved = vi.fn(async () => undefined);
+    let index = 0;
+    const run = vi.fn(async () => {
+      if (index++ === 0)
+        return execution(
+          { entities: [entity("e1", ["c1"]), entity("e3", ["c3"])], relations: [], empty: [] },
+          "run-1"
+        );
+      throw new AiProviderError("remote_deadline", { kind: "timeout", transient: true });
+    });
+    const result = await extractWindows(
+      four(),
+      run,
+      { coverageRepairRounds: 1, onCoverage: coverage },
+      { onBatchCompleted: saved }
+    );
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(result?.batches[0]?.entities.map((item) => item.key)).toEqual(["e1", "e3"]);
+    expect(saved).toHaveBeenCalledTimes(1);
+    expect(coverage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repairs: 1,
+        failedRepairs: 1,
+        unaccounted: 2,
+        unaccountedChunkIds: ["chunk-2", "chunk-4"]
+      })
+    );
+    // Only the call that answered is named.
+    expect(result?.executions[0]?.aiTaskRunIds).toEqual(["run-1"]);
+  });
+
+  it("still fails the window when the coverage call fails for any other reason", async () => {
+    let index = 0;
+    const run = vi.fn(async () => {
+      if (index++ === 0)
+        return execution({ entities: [entity("e1", ["c1"])], relations: [], empty: [] }, "run-1");
+      throw new Error("cassette_miss");
+    });
+    await expect(extractWindows(four(), run)).rejects.toThrow("cassette_miss");
+  });
+
+  it("merges a completion entity with the key, type and name of an answer entity", async () => {
+    const { run } = remote((call, index) =>
+      index === 0
+        ? {
+            entities: [entity("plato", ["c1"], { canonicalName: "Platão", aliases: ["Plato"] })],
+            relations: [],
+            empty: ["c3", "c4"]
+          }
+        : {
+            entities: [
+              entity("plato", ["c2"], { canonicalName: " platão ", aliases: ["Platon"] }),
+              entity("idea", ["c2"])
+            ],
+            relations: [relation("plato", "idea", ["c2"])],
+            empty: []
+          }
+    );
+    const result = await extractWindows(four(), run);
+    const batch = result!.batches[0]!;
+    expect(batch.entities.map((item) => [item.key, item.evidenceChunkIds, item.aliases])).toEqual([
+      ["plato", ["chunk-1", "chunk-2"], ["Plato", "Platon"]],
+      ["idea", ["chunk-2"], []]
+    ]);
+    expect(batch.relations.map((item) => [item.subjectEntityKey, item.objectEntityKey])).toEqual([
+      ["plato", "idea"]
+    ]);
+  });
+
+  it("counts the completion items the bounds of one answer leave out, never silently", async () => {
+    const coverage = vi.fn();
+    const salvage = vi.fn();
+    const many = Array.from({ length: 95 }, (_, index) => entity(`a${index}`, ["c1"]));
+    const extra = Array.from({ length: 12 }, (_, index) =>
+      entity(`b${index}`, [index < 6 ? "c2" : "c3"])
+    );
+    const chain = Array.from({ length: 10 }, (_, index) =>
+      relation(`b${index}`, `b${index + 1}`, ["c2"])
+    );
+    const { run } = remote((call, index) =>
+      index === 0
+        ? { entities: many, relations: [], empty: ["c4"] }
+        : { entities: extra, relations: chain, empty: [] }
+    );
+    const result = await extractWindows(
+      four(),
+      run,
+      { coverageRepairRounds: 1, onCoverage: coverage },
+      { onSalvage: salvage }
+    );
+    expect(result?.batches[0]?.entities).toHaveLength(100);
+    // b0-b4 are kept; b5-b11 are left out, and with them six relations that lose an endpoint.
+    expect(result?.batches[0]?.relations).toHaveLength(4);
+    expect(salvage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repaired: true,
+        salvage: expect.objectContaining({
+          dropped: { over_limit: 7, unknown_entity_key: 6 },
+          salvagedItems: 13
+        })
+      })
+    );
+    expect(coverage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        droppedAtBounds: { entities: 7, relations: 6 },
+        unaccounted: 1,
+        unaccountedChunkIds: ["chunk-3"]
+      })
+    );
+  });
+
+  it("names every call of a window in its checkpoint: the first, a whole repair, a coverage call", async () => {
+    const { run } = remote((call, index) =>
+      index === 0
+        ? "{"
+        : index === 1
+          ? { entities: [entity("e1", ["c1", "c2", "c3"])], relations: [], empty: [] }
+          : { entities: [], relations: [], empty: ["c4"] }
+    );
+    const result = await extractWindows(four(), run);
+    expect(result?.executions[0]).toMatchObject({
+      aiTaskRunId: "run-2",
+      aiTaskRunIds: ["run-1", "run-2", "run-3"]
+    });
+    expect(result?.checkpoints[0]?.execution.aiTaskRunIds).toEqual(["run-1", "run-2", "run-3"]);
   });
 
   it("keeps the first answer when the repair's answer is invalid", async () => {

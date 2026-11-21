@@ -20,6 +20,7 @@ import {
 } from "./__fixtures__/knowledge-requests.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { knowledgeGraphWindowPromptVersion } from "./knowledge-processing.js";
+import { capturePromptPin, promptFingerprint, windowedGraphPromptIds } from "./prompt-runtime.js";
 
 /**
  * The windowed extraction and the one-call summaries behind their flags (F6 T183, D15). With the
@@ -284,6 +285,7 @@ describe("a golden-small-like source end to end against a fake remote", () => {
     const persisted = mocks().graph.replaceSourceExtraction.mock.calls.at(-1)?.[0] as {
       batches: Array<{ entities: Array<{ evidenceChunkIds: string[] }> }>;
       generationReceipt: { metadata: Record<string, unknown> };
+      generation: { aiTaskRunIds: string[] };
     };
     return { operations, traces, summary, graph, persisted };
   };
@@ -313,22 +315,38 @@ describe("a golden-small-like source end to end against a fake remote", () => {
       )
     );
     expect([...cited].sort()).toEqual(chunks.map((chunk) => chunk.id).sort());
-    // The receipt names the window; the coverage trace says nothing stayed unaccounted for.
+    // The receipt names the window, the window prompts' own fingerprint and the coverage; the stage
+    // fingerprint stays today's on both runs (the window prompts are outside the stage family).
+    const coverage = {
+      windows: 4,
+      passages: 20,
+      coverage_repairs: 0,
+      failed_coverage_repairs: 0,
+      unaccounted_passages: 0,
+      unaccounted_chunk_ids: [],
+      dropped_entities_at_bounds: 0,
+      dropped_relations_at_bounds: 0
+    };
     expect(on.persisted.generationReceipt.metadata.window).toEqual({
       maxInputCharacters: 10_500,
       maxEntities: 36,
       maxRelations: 36,
-      promptVersion: knowledgeGraphWindowPromptVersion
+      promptVersion: knowledgeGraphWindowPromptVersion,
+      promptFingerprint: promptFingerprint(windowedGraphPromptIds, capturePromptPin(), ["codex"]),
+      coverage
     });
+    expect(on.persisted.generationReceipt.metadata.promptFingerprint).toBe(
+      off.persisted.generationReceipt.metadata.promptFingerprint
+    );
+    expect(on.persisted.generationReceipt.metadata.promptFingerprint).toBe(
+      "e855fbd201ccc92c4a77d9338f87d5816bf69ac042b4e266e5cf55305cb89a94"
+    );
     expect(off.persisted.generationReceipt.metadata).not.toHaveProperty("window");
     expect(on.traces.find((trace) => trace.operation === "graph_window_coverage")?.details).toEqual(
-      {
-        windows: 4,
-        passages: 20,
-        coverage_repairs: 0,
-        unaccounted_passages: 0
-      }
+      coverage
     );
     expect(off.traces.some((trace) => trace.operation === "graph_window_coverage")).toBe(false);
+    // A window names every call it made: four windows, one call each.
+    expect(on.persisted.generation.aiTaskRunIds).toHaveLength(4);
   });
 });
