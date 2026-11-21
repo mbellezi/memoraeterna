@@ -1395,7 +1395,9 @@ export async function collectInPage(
           const beside =
             parent !== null &&
             ((parent.textContent ?? "").trim() !== "" ||
-              (parent.closest("button, a, [role]") === null &&
+              (parent.closest(
+                'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]'
+              ) === null &&
                 (parent.parentElement?.textContent ?? "").trim() !== ""));
           if (unnamed && beside) {
             doneIcon.add(icon);
