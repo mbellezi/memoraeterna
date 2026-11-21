@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  checkRuntimeOpacity,
   checkTokens,
   contract,
   contrastRatio,
@@ -12,11 +13,14 @@ import {
   deltaE2000Lab,
   distanceContract,
   failureCount,
+  findRuntimeOpacity,
   formatReport,
+  formatRuntimeOpacityReport,
   kindCvdEnforced,
   parseCssBlocks,
   parseHexColour,
   parseTokenSets,
+  trackedOpacityConstants,
   type ContrastRule
 } from "./contrast.ts";
 
@@ -486,6 +490,123 @@ describe("the F6 contract rules (T197, D21)", () => {
         "dark --viz-leader on --viz-band-2"
       ])
     );
+  });
+});
+
+describe("runtimeOpacityAllowlist", () => {
+  const file = (path: string, ...lines: string[]) => ({ path, text: lines.join("\n") });
+  const sources = [
+    file(
+      "R/a.ts",
+      "const style = { opacity: 0.4 };",
+      "const full = { opacity: 1 };",
+      "ctx.globalAlpha = 0.5;",
+      "ctx.globalAlpha *= fade;",
+      "interface Plate { globalAlpha: number; }",
+      "if (ctx.globalAlpha === 1) draw();",
+      "// a comment that says rgba( and color-mix( is not code",
+      " * nor is rgba( inside a doc comment",
+      "const fill = `rgba(${r}, ${g}, ${b}, 0.3)`;",
+      'const mix = "color-mix(in srgb, var(--accent) 20%, white)";'
+    ),
+    file(
+      "R/b.ts",
+      "export const egoBackgroundOpacity = 0.16;",
+      "export const somethingElseOpacity = 0.5;"
+    )
+  ];
+
+  it("finds opacity literals other than 1, rgba(), globalAlpha assignments, color-mix() and the tracked constants", () => {
+    expect(
+      findRuntimeOpacity(sources).map(
+        (finding) => `${finding.path}:${finding.line} ${finding.kind}`
+      )
+    ).toEqual([
+      "R/a.ts:1 opacity",
+      "R/a.ts:3 globalAlpha",
+      "R/a.ts:4 globalAlpha",
+      "R/a.ts:9 rgba",
+      "R/a.ts:10 color-mix",
+      "R/b.ts:1 constant"
+    ]);
+  });
+
+  it("fails a use no entry lists, and passes once listed by its exact line or constant", () => {
+    const empty = checkRuntimeOpacity(sources, { entries: [] });
+    expect(empty.unlisted).toHaveLength(6);
+    const listed = checkRuntimeOpacity(sources, {
+      entries: [
+        {
+          path: "R/a.ts",
+          lines: [
+            "const style = { opacity: 0.4 };",
+            "ctx.globalAlpha = 0.5;",
+            "ctx.globalAlpha *= fade;",
+            "const fill = `rgba(${r}, ${g}, ${b}, 0.3)`;",
+            'const mix = "color-mix(in srgb, var(--accent) 20%, white)";'
+          ],
+          owner: "T000",
+          reason: "planted"
+        },
+        { path: "R/b.ts", constant: "egoBackgroundOpacity", owner: "T000", reason: "planted" }
+      ]
+    });
+    expect(listed.unlisted).toEqual([]);
+    expect(listed.stale).toEqual([]);
+    expect(listed.problems).toEqual([]);
+    expect(formatRuntimeOpacityReport(listed)).toContain("Runtime opacity check passed: 6");
+    // The same line in another file is not allowed by the entry.
+    const moved = checkRuntimeOpacity([file("R/c.ts", "ctx.globalAlpha = 0.5;")], {
+      entries: [
+        { path: "R/a.ts", lines: ["ctx.globalAlpha = 0.5;"], owner: "T000", reason: "planted" }
+      ]
+    });
+    expect(moved.unlisted.map((finding) => finding.path)).toEqual(["R/c.ts"]);
+    expect(moved.stale).toEqual(['R/a.ts (lines): "ctx.globalAlpha = 0.5;" is no longer there']);
+  });
+
+  it("fails an entry that matches nothing any more, so the list only shrinks with its code", () => {
+    const result = checkRuntimeOpacity([file("R/b.ts", "export const other = 1;")], {
+      entries: [
+        { path: "R/b.ts", constant: "egoBackgroundOpacity", owner: "T212", reason: "ego sigma" }
+      ]
+    });
+    expect(result.stale).toEqual([
+      "R/b.ts (egoBackgroundOpacity): the constant is no longer declared there"
+    ]);
+    expect(formatRuntimeOpacityReport(result)).toContain("1 stale entr(ies)");
+  });
+
+  it("refuses an entry without an owner and a reason, or with both or neither of constant and lines", () => {
+    const result = checkRuntimeOpacity(sources, {
+      entries: [
+        { path: "R/a.ts", owner: "", reason: "", lines: ["const style = { opacity: 0.4 };"] },
+        {
+          path: "R/b.ts",
+          owner: "T000",
+          reason: "both",
+          constant: "egoBackgroundOpacity",
+          lines: []
+        },
+        { path: "R/b.ts", owner: "T000", reason: "untracked", constant: "somethingElseOpacity" }
+      ]
+    });
+    expect(result.problems).toEqual([
+      "allowlist entry R/a.ts (lines) needs an owner and a reason",
+      'allowlist entry R/b.ts (egoBackgroundOpacity) needs exactly one of "constant" and "lines"',
+      'allowlist entry R/b.ts (somethingElseOpacity): "somethingElseOpacity" is not a tracked constant'
+    ]);
+  });
+
+  it("tracks the six sigma constants of spec 3.5 by name", () => {
+    expect([...trackedOpacityConstants]).toEqual([
+      "branchSuggestionOpacity",
+      "branchBackgroundOpacity",
+      "branchBackgroundLabelOpacity",
+      "egoSuggestionOpacity",
+      "egoSecondRingFade",
+      "egoBackgroundOpacity"
+    ]);
   });
 });
 

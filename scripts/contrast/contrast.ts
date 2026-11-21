@@ -5,7 +5,12 @@
  * theme, the dark theme and the system (prefers-color-scheme) fallback, then asserts that every
  * foreground/background pair declared in `contract` meets its minimum ratio in both themes.
  * Adding a colour token without covering it by a rule is an error, so the contract cannot drift.
+ * Distance rules keep tokens apart in CIEDE2000 under normal and simulated CVD vision (`cvd.ts`),
+ * and `checkRuntimeOpacity` keeps runtime opacity out of the renderer outside its allowlist.
  */
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 import { simulateVision, visions, type Vision } from "./cvd.ts";
 
@@ -844,5 +849,194 @@ export function formatReport(result: CheckResult, verbose = false): string {
       `Contrast check failed: ${result.failures.length} failing pair(s), ${result.distanceFailures.length} distance(s) below their minimum, ${result.problems.length} structural problem(s) in ${result.pairs.length} pairs.`
     );
   }
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------------------------
+// runtimeOpacityAllowlist: receding marks step down the ink ranks, never a runtime opacity
+// (F6 D6, design record F6 3.6). The renderer's code (`R/**/*.{ts,tsx}`, tests excluded) is
+// scanned for opacity literals, rgba(), assignments to globalAlpha and color-mix(), and for the
+// six sigma constants tracked by name; every hit must be an entry of
+// `scripts/contrast/runtime-opacity-allowlist.json`, and every entry must still match a hit, so
+// the list only shrinks (T212, T213 and T214 remove their own entries; empty at F6's exit). CSS
+// files are out of scope: their shadows, scrim and keyframes are tokens or motion.
+// ---------------------------------------------------------------------------------------------
+
+export interface SourceFile {
+  /** Repository-relative path with forward slashes. */
+  readonly path: string;
+  readonly text: string;
+}
+
+export interface RuntimeOpacityEntry {
+  /** Repository-relative path of the file the entry allows. */
+  readonly path: string;
+  /** A tracked constant: allows its declaration in `path`. */
+  readonly constant?: string;
+  /** Exact source lines (trimmed) in `path` the entry allows; each must still be there. */
+  readonly lines?: readonly string[];
+  /** Where the entry was found when it was seeded (`file:line`), for people only. */
+  readonly at?: string;
+  /** The card that removes the entry. */
+  readonly owner: string;
+  readonly reason: string;
+}
+
+export interface RuntimeOpacityAllowlist {
+  readonly entries: readonly RuntimeOpacityEntry[];
+}
+
+export interface RuntimeOpacityFinding {
+  readonly path: string;
+  /** 1-based line number. */
+  readonly line: number;
+  /** The trimmed source line. */
+  readonly text: string;
+  readonly kind: "opacity" | "rgba" | "globalAlpha" | "color-mix" | "constant";
+  readonly constant?: string;
+}
+
+export interface RuntimeOpacityResult {
+  readonly findings: RuntimeOpacityFinding[];
+  /** Findings no entry allows: they fail the check. */
+  readonly unlisted: RuntimeOpacityFinding[];
+  /** Entries (or lines of an entry) that match nothing any more: they fail the check. */
+  readonly stale: string[];
+  /** Malformed entries. */
+  readonly problems: string[];
+}
+
+/** The six sigma constants tracked by name (spec 3.5); T212 and T214 delete them. */
+export const trackedOpacityConstants = [
+  "branchSuggestionOpacity",
+  "branchBackgroundOpacity",
+  "branchBackgroundLabelOpacity",
+  "egoSuggestionOpacity",
+  "egoSecondRingFade",
+  "egoBackgroundOpacity"
+] as const;
+
+const runtimeOpacityPatterns: readonly {
+  kind: Exclude<RuntimeOpacityFinding["kind"], "constant">;
+  pattern: RegExp;
+}[] = [
+  // A literal other than 1: full opacity (the risk meter's `opacity: 1`) recedes nothing.
+  { kind: "opacity", pattern: /\bopacity\s*:\s*(?!1(?:\.0*)?(?![\d.]))-?(?:\d|\.\d)/u },
+  { kind: "rgba", pattern: /\brgba\(/u },
+  // An assignment, compound ones included; `globalAlpha: number;` and comparisons are not.
+  { kind: "globalAlpha", pattern: /\bglobalAlpha\s*[-+*/]?=(?!=)/u },
+  { kind: "color-mix", pattern: /\bcolor-mix\(/u }
+];
+
+const commentLine = /^(?:\/\/|\/\*|\*)/u;
+
+/** Every runtime-opacity use and tracked constant declaration in `files`. */
+export function findRuntimeOpacity(files: readonly SourceFile[]): RuntimeOpacityFinding[] {
+  const declarations = trackedOpacityConstants.map((name) => ({
+    name,
+    pattern: new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`, "u")
+  }));
+  const findings: RuntimeOpacityFinding[] = [];
+  for (const file of files)
+    file.text.split("\n").forEach((source, index) => {
+      const text = source.trim();
+      if (commentLine.test(text)) return;
+      for (const { kind, pattern } of runtimeOpacityPatterns)
+        if (pattern.test(text)) findings.push({ path: file.path, line: index + 1, text, kind });
+      for (const { name, pattern } of declarations)
+        if (pattern.test(text))
+          findings.push({
+            path: file.path,
+            line: index + 1,
+            text,
+            kind: "constant",
+            constant: name
+          });
+    });
+  return findings;
+}
+
+/** The scan's findings checked against the allowlist, both ways. */
+export function checkRuntimeOpacity(
+  files: readonly SourceFile[],
+  allowlist: RuntimeOpacityAllowlist
+): RuntimeOpacityResult {
+  const findings = findRuntimeOpacity(files);
+  const problems: string[] = [];
+  const stale: string[] = [];
+  const allowed = new Set<RuntimeOpacityFinding>();
+  for (const entry of allowlist.entries) {
+    const label = `${entry.path} (${entry.constant ?? entry.at ?? "lines"})`;
+    if (!entry.owner?.trim() || !entry.reason?.trim())
+      problems.push(`allowlist entry ${label} needs an owner and a reason`);
+    if ((entry.constant === undefined) === (entry.lines === undefined)) {
+      problems.push(`allowlist entry ${label} needs exactly one of "constant" and "lines"`);
+      continue;
+    }
+    if (entry.constant !== undefined) {
+      if (!(trackedOpacityConstants as readonly string[]).includes(entry.constant))
+        problems.push(`allowlist entry ${label}: "${entry.constant}" is not a tracked constant`);
+      const hits = findings.filter(
+        (finding) =>
+          finding.kind === "constant" &&
+          finding.constant === entry.constant &&
+          finding.path === entry.path
+      );
+      if (hits.length === 0) stale.push(`${label}: the constant is no longer declared there`);
+      for (const hit of hits) allowed.add(hit);
+      continue;
+    }
+    for (const line of entry.lines ?? []) {
+      const hits = findings.filter(
+        (finding) =>
+          finding.kind !== "constant" && finding.path === entry.path && finding.text === line
+      );
+      if (hits.length === 0) stale.push(`${label}: "${line}" is no longer there`);
+      for (const hit of hits) allowed.add(hit);
+    }
+  }
+  return {
+    findings,
+    unlisted: findings.filter((finding) => !allowed.has(finding)),
+    stale,
+    problems
+  };
+}
+
+/** The renderer's TypeScript sources, test files excluded, with repository-relative paths. */
+export function rendererSources(
+  root: string,
+  directory = "apps/desktop/src/renderer"
+): SourceFile[] {
+  const files: SourceFile[] = [];
+  const walk = (absolute: string) => {
+    for (const entry of readdirSync(absolute, { withFileTypes: true })) {
+      const path = join(absolute, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name))
+        files.push({
+          path: relative(root, path).split(sep).join("/"),
+          text: readFileSync(path, "utf8")
+        });
+    }
+  };
+  walk(join(root, directory));
+  return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export function formatRuntimeOpacityReport(result: RuntimeOpacityResult): string {
+  const lines: string[] = [];
+  for (const finding of result.unlisted)
+    lines.push(
+      `  FAIL ${finding.path}:${finding.line} ${finding.kind}: ${finding.text} (not in runtime-opacity-allowlist.json; step down an ink rank instead)`
+    );
+  for (const entry of result.stale) lines.push(`  STALE ${entry} (remove the entry)`);
+  for (const problem of result.problems) lines.push(`  PROBLEM ${problem}`);
+  const failed = result.unlisted.length + result.stale.length + result.problems.length;
+  lines.push(
+    failed === 0
+      ? `Runtime opacity check passed: ${result.findings.length} allowlisted use(s) left.`
+      : `Runtime opacity check failed: ${result.unlisted.length} unlisted use(s), ${result.stale.length} stale entr(ies), ${result.problems.length} problem(s).`
+  );
   return lines.join("\n");
 }

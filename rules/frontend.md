@@ -20,7 +20,7 @@ accessibility, visualizations or user-visible backend messages.
   colours or arbitrary font sizes (the quality ratchet only lets them decrease).
 - Colour carries meaning (object type, relation kind, state; ordered quantities through `--viz-seq-*`,
   `--viz-cell-*` and `--viz-loss-*`; on the branch graph's note dots, topic) and is never the only signal:
-  pair it with a glyph, icon or label.
+  pair it with a glyph, icon or label. Receding marks step down the ink ranks, never a runtime opacity.
 - Text meets WCAG AA contrast (4.5:1, glyphs, boundaries and large text 3:1) in
   light and dark; `npm run contrast` (part of `npm run check`) enforces it for
   every token pair. Fields and buttons bound themselves with `--border-strong`,

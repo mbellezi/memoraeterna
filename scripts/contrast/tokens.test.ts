@@ -5,15 +5,19 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  checkRuntimeOpacity,
   checkTokens,
   contrastRatio,
   decorativeTokens,
   failureCount,
   formatReport,
+  formatRuntimeOpacityReport,
   parseCssBlocks,
   parseHexColour,
   parseTokenSets,
-  themeTokens
+  rendererSources,
+  themeTokens,
+  type RuntimeOpacityAllowlist
 } from "./contrast.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -533,6 +537,19 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
       "--text-tertiary",
       "--text-on-solid"
     ]);
+  });
+
+  it("leaves runtime opacity in the renderer only where the allowlist names it, every entry in use", () => {
+    const allowlist = JSON.parse(
+      read("scripts/contrast/runtime-opacity-allowlist.json")
+    ) as RuntimeOpacityAllowlist;
+    const result = checkRuntimeOpacity(rendererSources(root), allowlist);
+    expect(
+      result.unlisted.length + result.stale.length + result.problems.length,
+      formatRuntimeOpacityReport(result)
+    ).toBe(0);
+    // Every entry names the card that removes it (T212, T213 or T214; empty at F6's exit).
+    for (const entry of allowlist.entries) expect(entry.owner).toMatch(/^T21[234]$/u);
   });
 
   it("resolves each alias to the base token it names in that theme", () => {
