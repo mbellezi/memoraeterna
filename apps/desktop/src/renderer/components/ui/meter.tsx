@@ -114,7 +114,7 @@ export function Meter({
     : meterGeometry({ value, min, max, ...(limit === undefined ? {} : { limit }) });
   const spoken = stateWord ? `${valueText}, ${stateWord}` : valueText;
   let glyph: ReactNode = null;
-  if (indeterminate) glyph = <RunningRing />;
+  if (indeterminate) glyph = <RunningRing className="size-3.5" />;
   else if (geometry.isOver) glyph = <SolidTriangle className="size-3 text-warning" />;
   else if (done) glyph = <SolidCheck className="size-3 text-success" />;
   return (

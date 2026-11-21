@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 import { Button } from "./button";
+import { ObjectKindGlyph, objectKindTextClass } from "./glyphs";
 import { ErrorState } from "./error-state";
 import { Input } from "./input";
 import { Block } from "./primitives-forms";
@@ -20,7 +21,7 @@ import { FieldDescription, TextField } from "./text-field";
  *
  * The tag field is live: it loads the source's tags and shows the state that load is in, which is what
  * the frame reports (loading, failed, no tags yet, the tags); every other control rests in its states at once.
- * Two columns with a fixed set of cards each, in every state and at both widths. The number fields,
+ * Two columns with a fixed set of cards each, in every state and at both widths; a card takes its own height and the columns align at the top. The number fields,
  * sliders, switches and toasts are in `primitives-settings.tsx`; the Meter and the table in
  * `primitives-feedback.tsx`.
  */
@@ -226,7 +227,7 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
           <div className="grid min-w-0 gap-2">
             <Caption>{chips.heading}</Caption>
             {/* Each chip carries the name of its state under it, as the columns above name theirs. */}
-            <div className="grid min-w-0 grid-cols-4 items-start gap-x-2 gap-y-1">
+            <div className="grid min-w-0 grid-cols-[auto_auto_auto_auto] items-start justify-between gap-x-2 gap-y-1">
               <Button
                 variant="chip"
                 size="sm"
@@ -235,6 +236,7 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
                 onClick={() => setBooks((value) => !value)}
                 className="justify-self-start"
               >
+                <ObjectKindGlyph kind="source" size={14} className={objectKindTextClass.source} />
                 {chips.books}
               </Button>
               <Button
@@ -262,6 +264,7 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
                 disabled
                 className="justify-self-start"
               >
+                <ObjectKindGlyph kind="topic" size={14} className={objectKindTextClass.topic} />
                 {chips.podcasts}
               </Button>
               <span className="text-xs text-muted-foreground">{chips.states.selected}</span>
@@ -403,7 +406,7 @@ function TagsBlock({
   const tags = added ?? (state.status === "ready" ? [...state.items] : []);
   const label = "text-xs font-medium text-secondary-foreground";
   return (
-    <Block title={copy.heading} className="flex-1">
+    <Block title={copy.heading}>
       <div className="grid min-w-0 content-start gap-1.5">
         {/* The word the import screen uses for this field, in the person's language. */}
         <label htmlFor={id} className={label}>
@@ -462,11 +465,11 @@ export function PrimitivesControls({
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{copy.title}</h1>
       {/* Two columns at both widths, the same cards in the same order in every state; the last card of each column grows to the column's end. */}
-      <div className="grid min-w-0 grid-cols-2 items-stretch gap-4">
-        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+      <div className="grid min-w-0 grid-cols-2 items-start gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <ButtonsBlock copy={copy.buttons} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+        <div className="flex min-w-0 flex-col gap-4">
           <TextBlock copy={copy.text} />
           <TagsBlock t={t} copy={copy.tags} state={state} retry={retry} />
         </div>

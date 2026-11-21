@@ -101,14 +101,21 @@ export type TableHeadProps = Omit<ComponentPropsWithRef<"th">, "aria-sort"> & {
   sort?: "ascending" | "descending";
   /** The column can be sorted: its name becomes a button that calls this. */
   onSort?: () => void;
-  /** Numbers sit at the right edge. */
+  /** Numbers sit at the right edge, and never wrap. */
   numeric?: boolean;
+  /**
+   * The column holds short values (a date, a size, a status word): its header and cells never wrap,
+   * so a row never goes ragged ("2 horas / atrás"). Use it on every column of short values that is not
+   * a number; leave free text (names, titles) to wrap. Pair it with `nowrap` on the column's cells.
+   */
+  nowrap?: boolean;
 };
 
 export function TableHead({
   sort,
   onSort,
   numeric,
+  nowrap,
   className,
   children,
   ...props
@@ -124,7 +131,12 @@ export function TableHead({
       scope="col"
       {...props}
       {...(sort ? { "aria-sort": sort } : onSort ? { "aria-sort": "none" as const } : {})}
-      className={cn(tableHeadClass, numeric ? "text-right" : null, className)}
+      className={cn(
+        tableHeadClass,
+        numeric ? "text-right" : null,
+        numeric || nowrap ? "whitespace-nowrap" : null,
+        className
+      )}
     >
       {onSort ? (
         <button
@@ -152,13 +164,24 @@ export function TableHead({
 
 export function TableCell({
   numeric,
+  nowrap,
   className,
   ...props
-}: ComponentPropsWithRef<"td"> & { numeric?: boolean }) {
+}: ComponentPropsWithRef<"td"> & {
+  /** A number: right edge, tabular figures, never wraps. */
+  numeric?: boolean;
+  /** A short value that is not a number (a date): never wraps; see `TableHead`'s `nowrap`. */
+  nowrap?: boolean;
+}) {
   return (
     <td
       {...props}
-      className={cn(tableCellClass, numeric ? "text-right tabular-nums" : null, className)}
+      className={cn(
+        tableCellClass,
+        numeric ? "text-right tabular-nums" : null,
+        numeric || nowrap ? "whitespace-nowrap" : null,
+        className
+      )}
     />
   );
 }

@@ -65,6 +65,35 @@ describe("table markup", () => {
     expect(html).toMatch(/<button[^>]*py-0\.5/u);
   });
 
+  it("a numeric or nowrap header and cell never wrap; free text may", () => {
+    const html = renderToStaticMarkup(
+      <Table caption="x">
+        <TableHeader>
+          <tr>
+            <TableHead>Nome</TableHead>
+            <TableHead nowrap>Atualizado</TableHead>
+            <TableHead numeric>Notas</TableHead>
+          </tr>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>Fermentação lática</TableCell>
+            <TableCell nowrap>há 14 dias</TableCell>
+            <TableCell numeric>12</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    );
+    const classOf = (text: string) =>
+      new RegExp(`<(?:th|td)[^>]*class="([^"]*)"[^>]*>(?:<span[^>]*>)?${text}`, "u").exec(
+        html
+      )?.[1] ?? "";
+    expect(classOf("Nome")).not.toContain("whitespace-nowrap");
+    expect(classOf("Fermentação lática")).not.toContain("whitespace-nowrap");
+    for (const text of ["Atualizado", "há 14 dias", "Notas", "12"])
+      expect(classOf(text), text).toContain("whitespace-nowrap");
+  });
+
   it("a sorted column says so by aria-sort and an arrow; an unsorted sortable one says none", () => {
     const sorted = renderToStaticMarkup(sample({ sort: "ascending" }));
     expect(sorted).toContain('aria-sort="ascending"');

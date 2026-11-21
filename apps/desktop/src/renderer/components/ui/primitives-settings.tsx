@@ -327,12 +327,12 @@ export function PrimitivesSettings({
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{copy.settingsTitle}</h1>
-      <div className="grid min-w-0 grid-cols-2 items-stretch gap-4">
-        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+      <div className="grid min-w-0 grid-cols-2 items-start gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <NumberBlock t={t} copy={copy.number} locale={copy.locale} state={state} retry={retry} />
           <SliderBlock copy={copy.slider} locale={copy.locale} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+        <div className="flex min-w-0 flex-col gap-4">
           <ToggleBlock copy={copy.toggle} />
           <ToastBlock copy={copy.toasts} />
         </div>

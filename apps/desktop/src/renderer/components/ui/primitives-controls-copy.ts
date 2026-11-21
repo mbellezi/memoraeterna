@@ -123,7 +123,7 @@ export const english: ControlsGalleryCopy = {
     over: "7 · limit 6",
     overWord: "Over the limit",
     arrivals: "Arrived this week",
-    arrivalsValue: "7 of ~18",
+    arrivalsValue: "7 of about 18",
     budgetWithin: "Spent last month",
     budgetWithinValue: "$18 · limit $30",
     budget: "Spent this month",
@@ -281,7 +281,7 @@ export const portuguese: ControlsGalleryCopy = {
     over: "7 · limite 6",
     overWord: "Acima do limite",
     arrivals: "Chegou esta semana",
-    arrivalsValue: "7 de ~18",
+    arrivalsValue: "7 de cerca de 18",
     budgetWithin: "Gasto no mês passado",
     budgetWithinValue: "R$ 18 · limite R$ 30",
     budget: "Gasto no mês",
@@ -314,7 +314,7 @@ export const portuguese: ControlsGalleryCopy = {
     heading: "Avisos",
     dismiss: "Dispensar",
     success: "Fonte importada.",
-    error: "Não foi possível salvar a alteração. Tente de novo.",
+    error: "Não foi possível salvar. Tente de novo.",
     info: "3 notas novas chegaram na caixa de entrada.",
     long: "A importação de “Ruas completas” terminou, com 2 notas esperando revisão na caixa de entrada."
   }

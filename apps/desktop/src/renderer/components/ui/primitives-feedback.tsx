@@ -144,7 +144,9 @@ function TableBlock({
                 >
                   {copy.notes}
                 </TableHead>
-                <TableHead numeric>{copy.updated}</TableHead>
+                <TableHead nowrap numeric>
+                  {copy.updated}
+                </TableHead>
               </tr>
             </TableHeader>
             <TableBody>
@@ -157,7 +159,7 @@ function TableBlock({
                   <TableCell className="font-medium">{row.name}</TableCell>
                   <TableCell className="text-secondary-foreground">{row.kind}</TableCell>
                   <TableCell numeric>{row.notes}</TableCell>
-                  <TableCell numeric className="text-secondary-foreground">
+                  <TableCell nowrap numeric className="text-secondary-foreground">
                     {ageText(t, row.updatedAt, galleryNow)}
                   </TableCell>
                 </TableRow>
@@ -191,11 +193,11 @@ export function PrimitivesFeedback({
       className="grid min-w-0 gap-4 bg-background p-6 text-foreground"
     >
       <h1 className="m-0 font-reading text-2xl font-semibold">{copy.feedbackTitle}</h1>
-      <div className="grid min-w-0 grid-cols-2 items-stretch gap-4">
-        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+      <div className="grid min-w-0 grid-cols-2 items-start gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <MeterBlock copy={copy.meter} locale={copy.locale} state={state} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+        <div className="flex min-w-0 flex-col gap-4">
           <TableBlock t={t} copy={copy.table} state={state} retry={retry} />
         </div>
       </div>
