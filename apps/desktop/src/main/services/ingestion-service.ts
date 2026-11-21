@@ -617,7 +617,9 @@ export class IngestionService {
   /**
    * Stores a selection as its own source: its address is the page's (normalised) with the request id
    * (`#selection=<id>`), so two selections of one page, or a page and a selection of it, are distinct
-   * sources; the same selected text again is a duplicate by content.
+   * sources; the same selected text again is a duplicate by content. A normalised address holds at
+   * most one `#` (a kept hash route), so the marker after the last `#` never makes a selection's
+   * identity equal a page's.
    */
   public async captureSelection(
     input: CaptureSelectionRequest,
