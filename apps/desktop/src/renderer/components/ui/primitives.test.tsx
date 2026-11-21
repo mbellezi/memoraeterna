@@ -414,7 +414,7 @@ describe("tokens only", () => {
     ([path]) =>
       !path.endsWith(".test.tsx") &&
       !path.endsWith(".screen.tsx") &&
-      !/\/(button|input|label|toast|tag-input|cover-image)\.tsx$/u.test(path)
+      !/\/(label|cover-image)\.tsx$/u.test(path)
   );
 
   it("finds the new primitives", () => {

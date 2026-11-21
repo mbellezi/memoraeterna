@@ -213,6 +213,42 @@ describe("control boundaries", () => {
     expect(stylesCss).toContain("--color-border: var(--border-subtle);");
   });
 
+  it("bound the Button's chip, the fields and the tag field with the strong boundary, never the subtle one", () => {
+    const chip = /chip:\s*cn\(([\s\S]*?)\n\s*\)/u.exec(ui("button.tsx"))?.[1] ?? "";
+    expect(chip).not.toBe("");
+    expect(uses(chip, "border-border-strong"), "chip").toBe(true);
+    expect(uses(chip, "border-border"), "chip").toBe(false);
+    for (const file of ["textarea.tsx", "select.tsx", "number-field.tsx", "tag-input.tsx"]) {
+      const source = ui(file);
+      expect(uses(source, "border-border-strong"), file).toBe(true);
+      expect(uses(source, "border-border"), file).toBe(false);
+    }
+  });
+
+  it("draw no disabled state with opacity: the soft well, the strong dashed edge and secondary ink", () => {
+    for (const file of [
+      "button.tsx",
+      "input.tsx",
+      "textarea.tsx",
+      "select.tsx",
+      "checkbox.tsx",
+      "radio-group.tsx",
+      "number-field.tsx",
+      "slider.tsx",
+      "switch.tsx",
+      "text-field.tsx",
+      "tag-input.tsx",
+      "toast.tsx"
+    ])
+      expect(ui(file), file).not.toMatch(/(?:^|[\s"'`:])(?:\w+:)*opacity-\d/u);
+    // The disabled look keeps the boundary the contrast rules check: --border-strong on --surface-soft.
+    const disabledButton =
+      /unavailableLook\s*=\s*cn\(([\s\S]*?)\n\);/u.exec(ui("button.tsx"))?.[1] ?? "";
+    expect(uses(disabledButton, "border-border-strong")).toBe(true);
+    expect(uses(disabledButton, "bg-soft")).toBe(true);
+    expect(uses(disabledButton, "text-secondary-foreground")).toBe(true);
+  });
+
   it("keep a solid accent boundary on the pressed secondary Button, checked on every surface", () => {
     const pressed = secondaryButton
       .split(/\s+/u)
