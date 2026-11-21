@@ -10,8 +10,8 @@ deep links.
   requests, WebSocket for events). If the configured port is taken it tries a
   short fixed range after it, then a free port, and Settings shows the actual
   endpoint. It answers only requests addressed to its own loopback host from a
-  paired client's origin (never a web page), and sends a job's progress only to
-  the session that started it.
+  non-web origin (none, a browser extension, the Obsidian app), never a web
+  page, and sends a job's progress only to the session that started it.
 - Commands and events use versioned Zod contracts from
   `@app/integration-contracts` and call the same application services as
   desktop IPC.
@@ -27,11 +27,12 @@ deep links.
 - The Manifest V3 extension is an isolated client. It reconnects after waking
   and tells the user clearly when the desktop is unavailable.
 - It captures pages, selections, metadata and YouTube URLs through contracts;
-  the desktop owns deduplication (by address, content or video id, never by
-  title), persistence, conversion and processing.
+  the desktop owns deduplication (a page by its normalised address or content,
+  a video by its id alone, never by title), persistence, conversion and
+  processing.
 - Non-interactive captures never trigger generative AI the user has not seen;
-  they are made searchable, or stored only with a notice when no embedding
-  model is ready.
+  they are made searchable by a ready local embedding model, or stored only
+  with a notice.
 - YouTube capture records video ID, platform, channel, language, transcript
   origin and capture time. Missing transcripts degrade explicitly.
 

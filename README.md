@@ -241,8 +241,8 @@ The desktop exposes an HTTP/WebSocket gateway on `127.0.0.1`. The default port
 is `47831`; when it is taken the app tries `47832` to `47840` in order, then a
 free port (Settings shows the actual address). `MEMORA_INTEGRATION_GATEWAY_PORT`
 requests another port. The gateway answers only requests addressed to its own
-loopback address from a paired app (the Chrome extension or the Obsidian app),
-never from a web page.
+loopback address from a non-web origin (none, a browser extension, the Obsidian
+app), never a web page.
 
 Build both clients:
 
@@ -265,10 +265,11 @@ Enable the plugin under Community plugins.
 Pair either client from **Settings > Integrations > Local connection**:
 
 1. choose the client type and create a pairing;
-2. copy the connection code, which is shown only once (the endpoint, client ID
-   and token stay available one by one under **Advanced**);
-3. paste it in a client that reads the code, or enter the three values in the
-   extension or plugin.
+2. for the Chrome extension, copy the connection code, which is shown only once
+   (the endpoint, client ID and token stay available one by one under
+   **Advanced**), and paste it in the extension;
+3. for the Obsidian plugin, copy the gateway address, client ID and pairing
+   token, shown only once, into the plugin's fields of the same names.
 
 The token stays valid until the pairing is revoked; the database stores only
 its hash. Revocation ends the client's sessions and blocks future handshakes.
