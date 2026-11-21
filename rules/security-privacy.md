@@ -26,6 +26,10 @@ retention, licensing, or adding dependencies and model artifacts.
   container expansion.
 - The renderer CSP allows no remote scripts, workers, fonts, stylesheets or
   images; remote covers are copied into managed storage.
+- An app window never navigates away from its own entry: `will-navigate` and `will-redirect` allow
+  only the entry the window loads, a prevented navigation is never opened outside the app, no
+  `<webview>` attaches, `window.open` and `target="_blank"` reach the system only for http, https,
+  mailto and obsidian links, and every window factory installs `main/window-navigation-guard.ts`.
 
 ## Network
 
