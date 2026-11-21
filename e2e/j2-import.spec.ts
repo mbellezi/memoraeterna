@@ -17,12 +17,21 @@
 // compared with the titles of the topics of `objects.locate(primary)`; the ribbon of the Note panel
 // (J3) carries the addresses.
 //
+// After the work settles and the knowledge controls are paused, two steps walk the rebuilt import's
+// other doors (D20, T208), both with no AI request: "Mais opções" -> the structure editor -> import
+// (Add's "Mais opções de importação…" opens the panel; "Só guardar" and "Revisar a estrutura antes
+// de importar" are chosen in its options; a generated EPUB with three chapters is the file), then
+// one source edit on the Book that landed, written by the names "Editar fonte", "Título", "Salvar
+// alterações" and the `h1` only, with no route or panel-title assertion, so it passes on the edit
+// screen and on the in-place form of D47.
+//
 // In a record run (`support/record.ts`) the waits on AI-bound work grow and the import is carried to
 // its settled library whatever the journey's bars say: once Cmd-N has started it, a failed assertion
 // still waits for the work to settle (in `finally`) before the app quits. A replay runs as before.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { createTranslator, normalizeLanguageCode } from "@app/i18n";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
@@ -54,6 +63,7 @@ import {
   type ProfileDb
 } from "./support/db.js";
 import { installGestureCounter, readGestures, resetGestures } from "./support/gestures.js";
+import { handbookChapters, handbookEpub } from "./support/handbook-epub.js";
 import { chipAgreesWithLocate } from "./support/path-chip.js";
 import { journeysRun } from "./support/profile.js";
 import { pressShortcut } from "./support/shortcuts.js";
@@ -112,6 +122,14 @@ async function pillGlyph(page: Page): Promise<string | null> {
   // The pill names the glyph it draws: working (the running ring), check, waiting, attention, error, loading.
   return pill.getAttribute("data-glyph");
 }
+
+/** A page of the rebuilt import (`data-import-page`: start, compose, structure, confirm, edit...). */
+const importPage = (page: Page, name: string): Locator =>
+  page.locator(`[data-import-page="${name}"]`);
+
+/** A page's primary button: the one footer button that carries the ⌘↵ key. */
+const pagePrimary = (page: Page, name: string): Locator =>
+  importPage(page, name).locator("button").filter({ hasText: "⌘↵" });
 
 /** One step in both themes, contrast scanned (X12, soft: every step is walked); leaves the dark theme. */
 async function captureAndCheck(session: MemoraSession, index: number, step: string) {
@@ -201,6 +219,11 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     await expect(
       page.locator('[data-surface="destination-home"]:not([data-state="loading"])').first()
     ).toBeVisible({ timeout: 60_000 });
+    // The clone holds the first source, so Home is the day's brief and never the first run's page.
+    await expect(
+      page.locator('[data-surface="destination-home"] [data-first-run]'),
+      "Home drew the first run's page over a library that holds a source"
+    ).toHaveCount(0);
     await resetGestures(page);
     const importedAt = Date.now();
     importStarted = true;
@@ -311,6 +334,73 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
         `(${JSON.stringify(missesAfter.byTask)}): record journeys-f5 (R4)`
     ).toBe(0);
     await captureAndCheck(session, 3, "import-done");
+
+    // The import's other doors, with no AI request (the knowledge controls are paused, the plan is
+    // "Só guardar"). The copy is the app's own, in the language the profile is set to.
+    const { language } = await invokeApp<{ language: string }>(page, "settings.getApp");
+    const t = createTranslator(normalizeLanguageCode(language));
+    const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+    // "Mais opções" -> the structure editor -> import: Add's "Mais opções de importação…" opens
+    // the import panel; its options keep "Só guardar" and the structure review for this and the
+    // next imports; the chosen EPUB is a Book, so its details page offers "Revisar estrutura".
+    await page.getByRole("button", { name: t("workspace.titleBar.addMore"), exact: true }).click();
+    await page.getByRole("menuitem", { name: t("addFlow.menu.more"), exact: true }).click();
+    await expect(importPage(page, "import-start")).toBeVisible({ timeout: 60_000 });
+    await importPage(page, "import-start").locator("button[aria-expanded]").first().click();
+    await page.locator("#options-mode-storeOnly").click();
+    await page.locator("#options-review").click();
+    await expect(page.locator("#options-review")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    const handbook = join(run.evidenceDir, "j2", "fixtures", "handbook.epub");
+    await mkdir(join(run.evidenceDir, "j2", "fixtures"), { recursive: true });
+    await writeFile(handbook, handbookEpub());
+    await stubOpenDialog(session.electronApp, [handbook]);
+    await importPage(page, "import-start").locator("[data-drop-zone] button").click();
+    await expect(
+      importPage(page, "import-compose"),
+      "a file read with the review kept on stops at its details"
+    ).toBeVisible({ timeout: 120_000 });
+    await expect(
+      page.getByRole("button", { name: t("import.flow.reviewStructure") }),
+      "the EPUB is not a Book: its details offer no structure review"
+    ).toBeVisible();
+    await pagePrimary(page, "import-compose").click();
+    await expect(
+      importPage(page, "import-structure"),
+      "the structure editor did not open for a file with three chapters"
+    ).toBeVisible({ timeout: 120_000 });
+    await expect(
+      importPage(page, "import-structure").getByText(handbookChapters[1]).first()
+    ).toBeVisible();
+    await captureAndCheck(session, 4, "structure-editor");
+    await pagePrimary(page, "import-structure").click();
+    // The import lands on the Book: its page is on top.
+    const bookPanel = page.locator('[data-surface="source"][data-panel-top]');
+    const bookHeading = bookPanel.getByRole("heading", { level: 1 }).first();
+    await expect(bookHeading).toBeVisible({ timeout: 120_000 });
+    // The title is whatever the file's package gave the Book: the edit appends to it.
+    const bookTitle = ((await bookHeading.textContent()) ?? "").trim();
+    expect(bookTitle, "the Book landed with no title").not.toBe("");
+
+    // One source edit: "Editar fonte" (in Detalhes), "Título", "Salvar alterações", then the `h1`.
+    await bookPanel
+      .getByRole("tab", { name: new RegExp(`^${escaped(t("sourcePage.tabs.details"))}`, "u") })
+      .click();
+    await bookPanel.getByRole("button", { name: t("sourcePage.edit") }).click();
+    const title = page.getByLabel(t("import.metadataFields.title"), { exact: true }).first();
+    await expect(title).toBeEditable({ timeout: 120_000 });
+    await title.fill(`${bookTitle} (revised)`);
+    await page.getByRole("button", { name: t("import.edit.save") }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: `${bookTitle} (revised)` }).first()
+    ).toBeVisible({ timeout: 60_000 });
+    await captureAndCheck(session, 5, "source-edited");
+    // Neither door made an AI request.
+    expect(
+      (await cassetteMisses(cassetteDir)).total - missesBefore.total,
+      "the import's other doors made a call the cassette does not hold"
+    ).toBe(missed);
   } finally {
     // A record run whose journey stopped after Cmd-N still lets the import's work settle.
     if (recording && importStarted && !settledTake && db)
