@@ -404,6 +404,17 @@ export const legacyScope: LegacyScope = {
         "a vendored primitive (F5 D2) drawn on the primitives sheet; no product surface uses it yet"
     },
     {
+      pattern: `${R}/components/ui/primitives-forms.tsx`,
+      reachedBy: "screens",
+      reason: "the forms gallery that `primitives-forms.screen.tsx` draws (T198)"
+    },
+    {
+      pattern: `${R}/components/ui/{checkbox,confirm-dialog,disclosure,radio-group,select,textarea}.tsx`,
+      reachedBy: "screens",
+      reason:
+        "T198's form primitives, drawn on the forms gallery; the app reaches them when T208 switches the import panel and T219 moves the Settings kits (the entry then matches nothing and goes)"
+    },
+    {
       pattern: `${R}/workspace/test-dom.ts`,
       reachedBy: "tests",
       reason: "the DOM of renderer tests that press keys or wait on timers (STACK.md, linkedom)"
