@@ -569,4 +569,110 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
       await pool.query("delete from atomic_note_relations where id = $1", [legacy.rows[0]!.id]);
     }
   });
+
+  it("gives every edge the direction it may be shown in: symmetric, directed, a typer's guess unknown, a legacy row as stored (F6 ND17)", async () => {
+    interface Extra {
+      key: string;
+      x: keyof typeof n;
+      y: keyof typeof n;
+      type: string;
+      direction: "lo_to_hi" | "hi_to_lo" | "symmetric" | "unknown";
+      source: "typer" | "decider" | "owner" | null;
+      band: "apply" | "suggest" | null;
+    }
+    const extras: Extra[] = [
+      // The owner chose the direction: the lower ID's note is the subject.
+      {
+        key: "owner",
+        x: "n2",
+        y: "n5",
+        type: "supports",
+        direction: "lo_to_hi",
+        source: "owner",
+        band: "apply"
+      },
+      // The Decisions decider gave it, the other way round.
+      {
+        key: "decider",
+        x: "n2",
+        y: "n6",
+        type: "extends",
+        direction: "hi_to_lo",
+        source: "decider",
+        band: "suggest"
+      },
+      // The typer's guess from note position is stored, never shown.
+      {
+        key: "typer",
+        x: "n3",
+        y: "n5",
+        type: "supports",
+        direction: "lo_to_hi",
+        source: "typer",
+        band: "apply"
+      },
+      // The owner's "no direction" on a directed type reads as unknown, not as symmetric.
+      {
+        key: "noDirection",
+        x: "n4",
+        y: "n5",
+        type: "supports",
+        direction: "symmetric",
+        source: "owner",
+        band: "apply"
+      },
+      // From before migration 0056 (no band): the direction reads as it was stored.
+      {
+        key: "legacyDirected",
+        x: "n7",
+        y: "n8",
+        type: "supports",
+        direction: "hi_to_lo",
+        source: null,
+        band: null
+      },
+      {
+        key: "legacyUnknown",
+        x: "n3",
+        y: "n6",
+        type: "related",
+        direction: "unknown",
+        source: null,
+        band: null
+      }
+    ];
+    const ids: Record<string, string> = {};
+    for (const extra of extras) {
+      const [lo, hi] =
+        n[extra.x] < n[extra.y] ? [n[extra.x], n[extra.y]] : [n[extra.y], n[extra.x]];
+      const row = await pool.query<{ id: string }>(
+        `insert into atomic_note_relations (source_atomic_note_id, target_atomic_note_id, relation_type,
+           direction, direction_source, band, probability, final_score, explanation, status, matching_model)
+         values ($1, $2, $3, $4, $5, $6, $7::float4, 0.01, 'Why.', 'pending_review', 'seed') returning id`,
+        [lo, hi, extra.type, extra.direction, extra.source, extra.band, extra.band ? 0.5 : null]
+      );
+      ids[extra.key] = row.rows[0]!.id;
+    }
+    try {
+      const read = await branch.read(request({ topicId: topic.a }));
+      const direction = (key: string) =>
+        read!.edges.find((edge) => edge.id === ids[key])?.direction;
+      expect(direction("owner")).toBe("lo_to_hi");
+      expect(direction("decider")).toBe("hi_to_lo");
+      expect(direction("typer")).toBe("unknown");
+      expect(direction("noDirection")).toBe("unknown");
+      expect(direction("legacyDirected")).toBe("hi_to_lo");
+      expect(direction("legacyUnknown")).toBe("unknown");
+      // The relations the fixture seeded read both ways, and no edge, legacy or not, has none.
+      const seeded = read!.edges.filter((edge) => !Object.values(ids).includes(edge.id));
+      expect(seeded.length).toBeGreaterThan(0);
+      for (const edge of seeded) expect(edge.direction).toBe("symmetric");
+      for (const edge of read!.edges)
+        expect(["lo_to_hi", "hi_to_lo", "symmetric", "unknown"]).toContain(edge.direction);
+    } finally {
+      await pool.query("delete from atomic_note_relations where id = any($1::uuid[])", [
+        Object.values(ids)
+      ]);
+    }
+  });
 });

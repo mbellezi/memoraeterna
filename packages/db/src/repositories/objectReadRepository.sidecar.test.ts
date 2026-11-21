@@ -21,6 +21,7 @@ import { createAtomicNoteRelationRepository } from "./atomicNoteRelationReposito
 import { createAtomicNoteRepository, listedOnSourcePage } from "./atomicNoteRepository.js";
 import { createLibraryRowsRepository } from "./libraryRowsRepository.js";
 import { shownNoteRelationSql } from "./note-relation-sql.js";
+import { createObjectLocateRepository } from "./objectLocateRepository.js";
 import { createObjectReadRepository } from "./objectReadRepository.js";
 import { createQuestionRepository } from "./questionRepository.js";
 import { createSourceEditingRepository } from "./sourceEditingRepository.js";
@@ -1156,6 +1157,125 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
         sorted([tree.keptNote, tree.citing])
       );
       expect(await notes.listBySourceItem(tree.root)).toEqual([]);
+    });
+  });
+
+  describe("a note that was merged or split into a live note (F6 ND5)", () => {
+    const e = {
+      source: randomUUID(),
+      document: randomUUID(),
+      chunk: randomUUID(),
+      merged: randomUUID(),
+      live: randomUUID(),
+      first: randomUUID(),
+      second: randomUUID(),
+      end: randomUUID(),
+      split: randomUUID(),
+      halfA: randomUUID(),
+      halfB: randomUUID(),
+      loopA: randomUUID(),
+      loopB: randomUUID(),
+      dead: randomUUID(),
+      archivedEnd: randomUUID(),
+      current: randomUUID(),
+      other: randomUUID(),
+      untouched: randomUUID()
+    };
+    const evolve = (previous: string, next: string, at: string, kind = "merge") =>
+      pool.query(
+        `insert into atomic_note_evolution (previous_id, next_id, kind, reason, created_at)
+         values ($1, $2, $3, 'test', $4::timestamptz)`,
+        [previous, next, kind, at]
+      );
+    const read = async (id: string) => (await resolve1({ kind: "note", id }))!;
+
+    beforeAll(async () => {
+      await source(e.source, "Evolving");
+      await document(e.document, e.source);
+      await chunk(e.chunk, e.document, e.source, 0, "Seed passage.");
+      const make = (id: string, title: string, superseded: boolean) =>
+        note(id, title, `${title} body.`, e.source, e.chunk, { superseded });
+      for (const [id, title, superseded] of [
+        [e.merged, "Merged", true],
+        [e.live, "Live", false],
+        [e.first, "First", true],
+        [e.second, "Second", true],
+        [e.end, "End", false],
+        [e.split, "Split", true],
+        [e.halfA, "Half A", false],
+        [e.halfB, "Half B", false],
+        [e.loopA, "Loop A", true],
+        [e.loopB, "Loop B", true],
+        [e.dead, "Dead end", true],
+        [e.archivedEnd, "Archived end", true],
+        [e.current, "Current", false],
+        [e.other, "Other", false],
+        [e.untouched, "Untouched", true]
+      ] as const)
+        await make(id, title, superseded);
+      await evolve(e.merged, e.live, "2026-11-09 12:00:00+00");
+      await evolve(e.first, e.second, "2026-11-02 08:00:00+00");
+      await evolve(e.second, e.end, "2026-11-05 09:30:00+00", "evolve");
+      await evolve(e.split, e.halfA, "2026-11-06 10:00:00+00", "split");
+      await evolve(e.split, e.halfB, "2026-11-06 10:00:00+00", "split");
+      await evolve(e.loopA, e.loopB, "2026-11-07 10:00:00+00");
+      await evolve(e.loopB, e.loopA, "2026-11-07 11:00:00+00");
+      await evolve(e.dead, e.archivedEnd, "2026-11-08 10:00:00+00");
+      // A current note that has a handover row is still current: it points nowhere.
+      await evolve(e.current, e.other, "2026-11-08 12:00:00+00");
+    });
+
+    it("names the live note a retired note went to, and when it was handed over", async () => {
+      expect(await read(e.merged)).toMatchObject({
+        status: "retired",
+        redirectTo: at("note", e.live),
+        mergedAt: "2026-11-09T12:00:00.000Z"
+      });
+    });
+
+    it("follows a successor that was itself superseded to the live end, dated by the first handover", async () => {
+      expect(await read(e.first)).toMatchObject({
+        redirectTo: at("note", e.end),
+        mergedAt: "2026-11-02T08:00:00.000Z"
+      });
+      expect(await read(e.second)).toMatchObject({
+        redirectTo: at("note", e.end),
+        mergedAt: "2026-11-05T09:30:00.000Z"
+      });
+    });
+
+    it("names nothing for a split, a loop, a chain that ends out of use, a current note or a note with no handover", async () => {
+      for (const id of [e.split, e.loopA, e.loopB, e.dead, e.untouched, e.current, e.live]) {
+        const summary = await read(id);
+        expect(summary, id).not.toHaveProperty("redirectTo");
+        expect(summary, id).not.toHaveProperty("mergedAt");
+      }
+      expect((await read(e.split)).status).toBe("retired");
+      expect((await read(e.current)).status).toBe("current");
+    });
+
+    it("answers a batch in one read and locates the same successor", async () => {
+      const many = await objects.resolve(
+        [e.merged, e.first, e.split, e.live].map((id) => ({ kind: "note" as const, id }))
+      );
+      expect(
+        [e.merged, e.first, e.split, e.live].map(
+          (id) => many.get(at("note", id))?.redirectTo ?? null
+        )
+      ).toEqual([at("note", e.live), at("note", e.end), null, null]);
+      const locate = createObjectLocateRepository(pool);
+      expect(await locate.locateNote(e.merged)).toMatchObject({
+        object: { kind: "note", id: e.merged },
+        redirectTo: at("note", e.live),
+        mergedAt: "2026-11-09T12:00:00.000Z"
+      });
+      for (const id of [e.live, e.split, e.current, e.untouched]) {
+        const located = await locate.locateNote(id);
+        expect(located, id).not.toBeNull();
+        expect(located, id).not.toHaveProperty("redirectTo");
+        expect(located, id).not.toHaveProperty("mergedAt");
+      }
+      expect(await locate.locateNote(randomUUID())).toBeNull();
     });
   });
 });

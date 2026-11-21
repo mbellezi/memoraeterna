@@ -447,3 +447,118 @@ describe("ObjectsService.get, resolveMany and backlinks (F5 D11)", () => {
     expect(service.backlinks).toHaveBeenCalledWith({ address: note, limit: 50 });
   });
 });
+
+describe("ObjectsService.relationDetail and its IPC registration (F6 ND14)", () => {
+  // The SQL runs against a real database in `relationDetailRepository.sidecar.test.ts`; these pin
+  // the boundary: what is validated, what reaches the repository and what the answer may hold.
+  const relationId = "00000000-0000-4000-8000-0000000000a1";
+  const lo = ids.note;
+  const hi = ids.page;
+  const detailRow = {
+    id: relationId,
+    lo,
+    hi,
+    type: "supports",
+    state: "suggested",
+    direction: "lo_to_hi",
+    semanticSourceId: lo,
+    probability: 0.91,
+    reviewed: false,
+    deciderKey: "decider-key",
+    storedExplanation: "knowledge.relations.explanations.pending",
+    decidedAt: null,
+    loNote: { title: "A", ideaStatement: "Idea A.", passageHash: "ha" },
+    hiNote: { title: "B", ideaStatement: "Idea B.", passageHash: "hb" },
+    loPassage: { sourceId: ids.book, chunkId: ids.chunk, raw: "A **passage**." },
+    hiPassage: null,
+    written: null
+  };
+  const clientOf = (rows: unknown[]) => {
+    const query = vi.fn(async (text: string) =>
+      /^(begin|commit|rollback)/u.test(text) ? { rows: [] } : { rows }
+    );
+    const release = vi.fn();
+    const pool = { connect: async () => ({ query, release }) } as unknown as PgPool;
+    return { service: new ObjectsService(() => pool), query, release };
+  };
+
+  it("answers the card of a shown relation and lists the others in missing, without a model", async () => {
+    const { service, query, release } = clientOf([detailRow]);
+    const other = "00000000-0000-4000-8000-0000000000a2";
+    expect(await service.relationDetail({ relationIds: [relationId, other] })).toEqual({
+      relations: [
+        {
+          id: relationId,
+          kind: "note",
+          lo,
+          hi,
+          direction: "lo_to_hi",
+          type: "supports",
+          state: "suggested",
+          confidence: "high",
+          probability: 0.91,
+          decider: { key: "decider-key", kind: "model" },
+          decidedAt: null,
+          passages: {
+            lo: {
+              sourceId: ids.book,
+              chunkId: ids.chunk,
+              excerpt: "A passage.",
+              anchor: `passage=${ids.chunk}`
+            },
+            hi: null
+          },
+          explanation: null,
+          writer: null,
+          directionShown: true,
+          otherPath: null
+        }
+      ],
+      missing: [other]
+    });
+    // One statement, in one read-only snapshot.
+    expect(query.mock.calls.map(([text]) => String(text).slice(0, 12))).toEqual([
+      "begin transa",
+      "\nselect r.id",
+      "commit"
+    ]);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a request out of its bounds and an unavailable database before reading", async () => {
+    const { service, query } = clientOf([]);
+    for (const bad of [
+      {},
+      { relationIds: [] },
+      { relationIds: [relationId, relationId] },
+      { relationIds: ["nope"] },
+      { relationIds: [relationId], noteId: "nope" },
+      { relationIds: [relationId], extra: true }
+    ])
+      await expect(service.relationDetail(bad)).rejects.toThrow();
+    expect(query).not.toHaveBeenCalled();
+    await expect(
+      new ObjectsService(() => null).relationDetail({ relationIds: [relationId] })
+    ).rejects.toThrow("objects.errors.unavailable");
+  });
+
+  it("registers the channel and validates the payload before the service", async () => {
+    const handlers = new Map<string, (event: unknown, payload: unknown) => unknown>();
+    const ipc = { handle: (channel: string, handler: never) => handlers.set(channel, handler) };
+    const service = {
+      locate: vi.fn(),
+      neighborhood: vi.fn(),
+      get: vi.fn(),
+      resolveMany: vi.fn(),
+      backlinks: vi.fn(),
+      relationDetail: vi.fn()
+    };
+    registerObjectsIpc(ipc as unknown as IpcMain, service as unknown as ObjectsService);
+    const call = (payload: unknown) =>
+      handlers.get(objectsIpcChannels.objectsRelationDetail)!({}, payload);
+    expect(() => call({ relationIds: [] })).toThrow();
+    expect(service.relationDetail).not.toHaveBeenCalled();
+    await call({ relationIds: [relationId] });
+    expect(service.relationDetail).toHaveBeenCalledWith({ relationIds: [relationId] });
+  });
+});

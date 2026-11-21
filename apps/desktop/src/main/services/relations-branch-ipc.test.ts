@@ -117,6 +117,30 @@ describe("readRelationsBranch", () => {
     expect(await readRelationsBranch(async () => null, { scope: { sourceId: id(5) } })).toBeNull();
   });
 
+  it("keeps the direction of each edge as read, and refuses an edge without one (F6 ND17)", async () => {
+    for (const direction of ["lo_to_hi", "hi_to_lo", "symmetric", "unknown"] as const) {
+      const answer = await readRelationsBranch(
+        async () => ({ ...read, edges: [{ ...read.edges[0]!, direction }] }),
+        { scope: { topicId: id(1) } }
+      );
+      expect(answer?.edges[0]?.direction).toBe(direction);
+    }
+    // A reader that forgot the direction (a row read raw) fails loudly rather than drawing an arrow.
+    const { direction: _direction, ...withoutDirection } = read.edges[0]!;
+    void _direction;
+    await expect(
+      readRelationsBranch(async () => ({ ...read, edges: [withoutDirection] as never }), {
+        scope: { topicId: id(1) }
+      })
+    ).rejects.toThrow();
+    await expect(
+      readRelationsBranch(
+        async () => ({ ...read, edges: [{ ...read.edges[0]!, direction: "a_to_b" as never }] }),
+        { scope: { topicId: id(1) } }
+      )
+    ).rejects.toThrow();
+  });
+
   it("never lets an answer out of its shape", async () => {
     const tooMany = { ...read, nodes: Array.from({ length: 401 }, () => read.nodes[0]!) };
     await expect(

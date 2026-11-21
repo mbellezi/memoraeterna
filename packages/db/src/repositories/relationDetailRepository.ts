@@ -107,8 +107,8 @@ select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
        r.decider_key as "deciderKey", r.explanation as "storedExplanation",
        (select max(e.at) from relation_events e
          where e.relation_id = r.id and e.relation_kind = 'note' and e.kind in ('kept', 'removed')) as "decidedAt",
-       jsonb_build_object('title', a.title, 'ideaStatement', a.idea_statement, 'passageHash', ac.content_hash) as loNote,
-       jsonb_build_object('title', b.title, 'ideaStatement', b.idea_statement, 'passageHash', bc.content_hash) as hiNote,
+       jsonb_build_object('title', a.title, 'ideaStatement', a.idea_statement, 'passageHash', ac.content_hash) as "loNote",
+       jsonb_build_object('title', b.title, 'ideaStatement', b.idea_statement, 'passageHash', bc.content_hash) as "hiNote",
        case when ac.id is null then null else jsonb_build_object(
          'sourceId', ac.source_item_id, 'chunkId', ac.id, 'raw', left(ac.content, ${rawExcerptCharacters})) end as "loPassage",
        case when bc.id is null then null else jsonb_build_object(
@@ -148,6 +148,9 @@ chain as (
 select c.relation_id as "relationId",
        jsonb_agg(coalesce(c.title, '') order by c.depth desc) filter (where c.role <> 'root') as path
   from chain c group by c.relation_id`;
+
+/** The two statements `read` runs, for the plan test. */
+export const relationDetailStatements = { detail: detailSql, path: pathSql } as const;
 
 function writerOf(written: NonNullable<DetailRow["written"]>): RelationDetail["writer"] {
   const kind =
