@@ -26,6 +26,7 @@ const cli = (args: string[], io: IngestionAbIo = {}) =>
     env: { PATH: "/usr/bin" },
     commitHasLevers: async () => true,
     commitHasLanes: async () => true,
+    commitHasCapFile: async () => true,
     ...io
   });
 
@@ -37,6 +38,7 @@ describe("usage", () => {
       "--o1",
       "--init-run",
       "--arm",
+      "--raise-cap",
       "--export",
       "--arm-report",
       "--panel-pages",
@@ -444,6 +446,93 @@ describe("--init-run and --arm", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("filed under .cache/f6/ab/r1/A1");
     expect(existsSync(join(abFolder(root, "r1"), "A1", "golden-summary.json"))).toBe(true);
+  });
+
+  it("raises a running arm's cap with --raise-cap and refuses what it must (F6 D54)", async () => {
+    await cli(["--init-run", ...initArgs, "--floor-threshold", "0.85"]);
+    const profile = scratchFolder(root, "r1", "A1", 1);
+    await mkdir(profile, { recursive: true });
+    const raiseCap = (tokens: string, io: IngestionAbIo = {}) =>
+      cli(["--raise-cap", "A1", "--run", "r1", "--tokens", tokens], {
+        now: () => new Date("2026-11-25T22:00:00.000Z"),
+        ...io
+      });
+    const during: Array<Awaited<ReturnType<typeof raiseCap>>> = [];
+    const launched = await cli(
+      [
+        "--arm",
+        "A1",
+        "--run",
+        "r1",
+        "--profile",
+        profile,
+        "--helper-sha256",
+        helper,
+        "--ranker-validated",
+        "--credential-synced",
+        "--launch",
+        "--lock-file",
+        join(root, "lock-raise")
+      ],
+      {
+        head: commit,
+        runDeps: {
+          now: () => new Date("2026-11-25T21:00:00.000Z"),
+          pid: () => 7,
+          startApp: async ({ cwd, logPath, env }) => {
+            await writeFile(logPath, "log\n");
+            expect(env.MEMORA_GOLDEN_MAX_TOKENS_FILE).toBe(".cache/f6/ab/r1/A1/cap");
+            during.push(await raiseCap("1800000"));
+            during.push(await raiseCap("1800000"));
+            during.push(await raiseCap("lots"));
+            during.push(await raiseCap("2400000", { commitHasCapFile: async () => false }));
+            during.push(await raiseCap("4000000"));
+            const folder = join(cwd, ".cache", "golden", "runs", "run-c");
+            await mkdir(folder, { recursive: true });
+            await writeFile(
+              join(folder, "summary.json"),
+              JSON.stringify({ startedAt: "2026-11-25T21:00:01.000Z" })
+            );
+            return { exitCode: 0 };
+          }
+        }
+      }
+    );
+    expect(launched.exitCode).toBe(0);
+    const [raised, again, malformed, preTcap, pastStop] = during;
+    expect(raised).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(raised!.stdout).toContain("cap raised from 1200000 to 1800000 live tokens");
+    expect(raised!.stdout).toContain("filed in cap-raises.json");
+    expect(again!.exitCode).toBe(1);
+    expect(again!.stderr).toContain("is not above A1's cap in force 1800000");
+    expect(malformed!.exitCode).toBe(2);
+    expect(malformed!.stderr).toContain("--tokens must be a positive integer");
+    expect(preTcap!.exitCode).toBe(1);
+    expect(preTcap!.stderr).toContain(
+      "this run's build cannot read a cap file; the registered doubling rule applies"
+    );
+    // A raise past the cumulative stop is filed, with a WARNING line above the message.
+    expect(pastStop).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(pastStop!.stdout.split("\n")[0]).toMatch(
+      /^WARNING: .* above the run's cumulative stop 3500000/
+    );
+    expect(pastStop!.stdout).toContain("cap raised from 1800000 to 4000000 live tokens");
+    const folder = join(abFolder(root, "r1"), "A1");
+    expect(await readFile(join(folder, "cap"), "utf8")).toBe("4000000\n");
+    expect(JSON.parse(await readFile(join(folder, "cap-raises.json"), "utf8")).raises).toEqual([
+      { at: "2026-11-25T22:00:00.000Z", from: 1_200_000, to: 1_800_000 },
+      { at: "2026-11-25T22:00:00.000Z", from: 1_800_000, to: 4_000_000 }
+    ]);
+    // --raise-cap never writes arm.json.
+    expect(JSON.parse(await readFile(join(folder, "arm.json"), "utf8"))).not.toHaveProperty(
+      "capRaises"
+    );
+    // The arm has finished: a raise resumes nothing.
+    const late = await raiseCap("4800000");
+    expect(late.exitCode).toBe(1);
+    expect(late.stderr).toContain("is finished: a raise does not resume");
+    expect(late.stderr).toContain("can itself be raised with --raise-cap");
+    expect((await cli(["--raise-cap", "A1", "--run", "r1"])).exitCode).toBe(2);
   });
 });
 
