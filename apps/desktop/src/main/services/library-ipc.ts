@@ -4,16 +4,20 @@ import { createLibraryRowsRepository, type LibraryRowsRepository, type PgPool } 
 
 import {
   libraryChannels,
+  LibraryPartsInputSchema,
+  LibraryPartsResultSchema,
   LibraryRowsInputSchema,
   LibraryRowsResultSchema,
   LibrarySourceProgressInputSchema,
   LibrarySourceProgressSchema,
+  type LibraryPartsResult,
   type LibraryRowsResult,
   type LibrarySourceProgress
 } from "../../shared/ipc-library.js";
 
 /**
- * The Library's reads (F5 T131): the table's rows and the generation strip's data. Read-only and
+ * The Library's reads (F5 T131, F6 T247): the table's rows, the generation strip's data and a
+ * container's parts. Read-only and
  * model-free: nothing here calls AI or writes.
  */
 export class LibraryService {
@@ -45,6 +49,18 @@ export class LibraryService {
     );
   }
 
+  /** One keyset page of a container's parts; a cursor of another container is refused. */
+  async parts(input: unknown): Promise<LibraryPartsResult> {
+    const { limit, cursor, parentId } = LibraryPartsInputSchema.parse(input);
+    return LibraryPartsResultSchema.parse(
+      await this.repository(this.pool()).parts({
+        parentId,
+        ...(cursor === undefined ? {} : { cursor }),
+        ...(limit === undefined ? {} : { limit })
+      })
+    );
+  }
+
   private pool(): PgPool {
     const pool = this.getPool();
     if (!pool) throw new Error("errors.database.notReady");
@@ -59,12 +75,15 @@ export class LibraryService {
  */
 export function registerLibraryIpc(
   ipc: IpcMain,
-  service: Pick<LibraryService, "rows" | "sourceProgress">
+  service: Pick<LibraryService, "rows" | "sourceProgress" | "parts">
 ) {
   ipc.handle(libraryChannels.rows, (_event, payload: unknown) =>
     service.rows(LibraryRowsInputSchema.parse(payload))
   );
   ipc.handle(libraryChannels.sourceProgress, (_event, payload: unknown) =>
     service.sourceProgress(LibrarySourceProgressInputSchema.parse(payload))
+  );
+  ipc.handle(libraryChannels.parts, (_event, payload: unknown) =>
+    service.parts(LibraryPartsInputSchema.parse(payload))
   );
 }

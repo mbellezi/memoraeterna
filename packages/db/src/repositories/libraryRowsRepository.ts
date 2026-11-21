@@ -11,7 +11,7 @@ import {
   currentNoteSql,
   suggestedNoteRelationSql
 } from "./note-relation-sql.js";
-import { currentDocumentSql, sourcePartDepthLimit } from "./sourceTreeSql.js";
+import { currentDocumentSql, sourcePartDepthLimit, sourceTreeCte } from "./sourceTreeSql.js";
 import { topicPrimarySourcesCte, topicSubtreeCte } from "./topicScopeSql.js";
 import type { Queryable } from "./types.js";
 
@@ -1043,6 +1043,137 @@ select (select count(*)::int from ref) as sources,
 const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const needsPerson = [...gardenerStatusNeedsPerson];
 
+// ---------------------------------------------------------------------------
+// Parts of a container (`library.parts`, F6 T247, D47)
+
+/** The page size of `library.parts`: a container's parts are read 100 at a time. */
+export const libraryPartsLimit = { default: 50, max: 100 } as const;
+
+/** The position key of a part with no materialized structure: after every placed part. */
+const partsUnplacedKey = 2_147_483_647;
+
+export interface LibraryPartsInput {
+  parentId: string;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}
+
+export interface LibraryPart {
+  id: string;
+  title: string;
+  type: string;
+  /** The part's place in its container's materialized structure; null when it has none. */
+  structurePosition: number | null;
+  /** The descriptor's `chapterNumber` or `sectionNumber`; null for an unnumbered part or an article. */
+  number: string | null;
+  /** The descriptor's first page, as written (`pages.start`); null when it has none. */
+  firstPage: string | null;
+  /** Current notes of the part and of its own parts. */
+  noteCount: number;
+  /** The latest ingestion run's status; `pending` when it has had none. */
+  processingStatus: string;
+  updatedAt: string;
+}
+
+export interface LibraryPartsResult {
+  parts: LibraryPart[];
+  /** Present while there are more parts; pass it back with the same `parentId`. */
+  next?: string;
+}
+
+/**
+ * The cursor of `library.parts`: the container, the key (the structure position, or the unplaced
+ * key) and the id of the last part of the page. Bound to its container, so a cursor of another one
+ * is refused; opaque to the renderer.
+ */
+export function encodeLibraryPartsCursor(parentId: string, key: number, id: string): string {
+  return base64url(JSON.stringify(["parts", parentId, key, id]));
+}
+
+/** Decodes a cursor made for this container; anything else is refused. */
+export function decodeLibraryPartsCursor(
+  value: string,
+  parentId: string
+): { key: number; id: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    throw new Error(malformedCursor);
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 4) throw new Error(malformedCursor);
+  const [tag, cursorParent, key, id] = parsed as unknown[];
+  if (
+    tag !== "parts" ||
+    cursorParent !== parentId ||
+    typeof key !== "number" ||
+    !Number.isInteger(key) ||
+    key < 0 ||
+    key > partsUnplacedKey ||
+    typeof id !== "string" ||
+    !uuidPattern.test(id)
+  )
+    throw new Error(malformedCursor);
+  return { key, id };
+}
+
+/**
+ * One keyset page of a container's direct parts. `$1` the container, `$2` and `$3` the cursor's key
+ * and id (null for the first page), `$4` the page size. The children come from
+ * `source_items_parent_source_item_id_idx`, their positions from `document_divisions_child_source_idx`
+ * (the latest materialized structure, as the browse of `libraryRepository` reads it); the order is
+ * (position with unplaced parts last, id), which no index serves, so one page sorts the container's
+ * own parts (a book's chapters, an issue's articles) and nothing else. The status, the title and
+ * descriptor, and the note count (one walk of the page's rows down their own parts, each source's
+ * notes probed by `atomic_notes_source_item_id_idx`) are read for the page's rows only, in this one
+ * statement: no read per part.
+ */
+export const libraryPartsStatement = `with recursive children as (
+    select c.id from source_items c where c.parent_source_item_id = $1::uuid
+  ), placed as (
+    select distinct on (d.child_source_item_id) d.child_source_item_id as id, d.position
+      from document_divisions d join document_structures st on st.id = d.structure_id
+     where st.status = 'materialized' and d.child_source_item_id in (select id from children)
+     order by d.child_source_item_id, st.revision desc
+  ), keyed as (
+    select c.id, h.position, coalesce(h.position, ${partsUnplacedKey}) as key
+      from children c left join placed h on h.id = c.id
+  ), page as (
+    select x.* from keyed x
+     where $2::int is null or (x.key, x.id) > ($2::int, $3::uuid)
+     order by x.key, x.id limit $4::int + 1
+  ), ${sourceTreeCte("(select array_agg(id) from page)", String(sourcePartDepthLimit), "tree", { roots: true })},
+  counted as (
+    select t.root, coalesce(sum((select count(*)::int from atomic_notes n
+                                  where n.created_from_source_item_id = t.id and ${currentNoteSql("n")})), 0)::int as notes
+      from tree t group by t.root
+  )
+  select p.id, s.title, s.type::text as type, p.position as "structurePosition", p.key,
+         coalesce(s.metadata #>> '{descriptor,chapterNumber}', s.metadata #>> '{descriptor,sectionNumber}') as number,
+         s.metadata #>> '{descriptor,pages,start}' as "firstPage",
+         coalesce(counted.notes, 0) as "noteCount", coalesce(run.status, 'pending') as "processingStatus",
+         ${timestampTextSql("s.updated_at")} as "updatedAt"
+    from page p
+    join source_items s on s.id = p.id
+    left join counted on counted.root = p.id
+    left join lateral (
+      select r.status::text as status from ingestion_runs r where r.source_item_id = p.id
+       order by r.created_at desc, r.id desc limit 1) run on true
+   order by p.key, p.id`;
+
+interface PartsRow extends QueryResultRow {
+  id: string;
+  title: string;
+  type: string;
+  structurePosition: number | null;
+  key: number;
+  number: string | null;
+  firstPage: string | null;
+  noteCount: number;
+  processingStatus: string;
+  updatedAt: string;
+}
+
 export function createLibraryRowsRepository(
   db: Queryable,
   options: { estimate?: Partial<typeof sourceProgressEstimate> } = {}
@@ -1196,6 +1327,47 @@ export function createLibraryRowsRepository(
           id: last.id
         });
       if (input.facets) out.facets = await facets(filter);
+      return out;
+    },
+
+    /**
+     * One keyset page of a container's direct parts (a book's chapters, a journal's articles) in
+     * structure order, ties by id. A `parentId` that is no container, does not exist or has no
+     * parts gives an empty page, as `rows` gives for a filter that matches nothing; a cursor made
+     * for another container or malformed is refused (`errors.common.validationFailed`).
+     */
+    async parts(input: LibraryPartsInput): Promise<LibraryPartsResult> {
+      const limit = Math.min(
+        Math.max(1, input.limit ?? libraryPartsLimit.default),
+        libraryPartsLimit.max
+      );
+      const cursor =
+        input.cursor === undefined
+          ? undefined
+          : decodeLibraryPartsCursor(input.cursor, input.parentId);
+      const result = await db.query<PartsRow>(libraryPartsStatement, [
+        input.parentId,
+        cursor?.key ?? null,
+        cursor?.id ?? null,
+        limit
+      ]);
+      const page = result.rows.slice(0, limit);
+      const out: LibraryPartsResult = {
+        parts: page.map((row) => ({
+          id: row.id,
+          title: row.title,
+          type: row.type,
+          structurePosition: row.structurePosition === null ? null : Number(row.structurePosition),
+          number: row.number,
+          firstPage: row.firstPage,
+          noteCount: Number(row.noteCount),
+          processingStatus: row.processingStatus,
+          updatedAt: row.updatedAt
+        }))
+      };
+      const last = page.at(-1);
+      if (result.rows.length > limit && last)
+        out.next = encodeLibraryPartsCursor(input.parentId, Number(last.key), last.id);
       return out;
     },
 
