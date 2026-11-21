@@ -8,12 +8,13 @@ export const guardTests = [
     subject:
       /^(apps\/desktop\/src\/(preload|shared)\/|apps\/desktop\/electron\.vite\.config\.ts$|packages\/(domain|i18n|integration-contracts)\/src\/|scripts\/verify-sandbox-preload\.mjs$)/u
   },
-  // The token tests read the stylesheets, the graph token reader and the runtime-opacity
-  // allowlist from disk (T197's review, F9): a palette round that edits only tokens.css runs them.
+  // The token tests read the stylesheets, the graph token reader, the button and input classes and
+  // the runtime-opacity allowlist from disk (T197's review, F9): a palette round that edits only
+  // tokens.css runs them.
   {
     test: "scripts/contrast/tokens.test.ts",
     subject:
-      /^(apps\/desktop\/src\/renderer\/(tokens|styles)\.css|apps\/desktop\/src\/renderer\/components\/graph\/graph-tokens\.ts|scripts\/contrast\/runtime-opacity-allowlist\.json)$/u
+      /^(apps\/desktop\/src\/renderer\/(tokens|styles)\.css|apps\/desktop\/src\/renderer\/components\/graph\/graph-tokens\.ts|apps\/desktop\/src\/renderer\/components\/ui\/(button|input)\.tsx|scripts\/contrast\/runtime-opacity-allowlist\.json)$/u
   },
   {
     test: "scripts/contrast/contrast.test.ts",

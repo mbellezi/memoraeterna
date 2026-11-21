@@ -17,13 +17,15 @@ describe("guardTestsFor", () => {
     }
   });
 
-  it("names the token tests for the stylesheets, the graph token reader and the allowlist", () => {
+  it("names the token tests for the stylesheets, the graph token reader, the button and input classes and the allowlist", () => {
     const tokens = "scripts/contrast/tokens.test.ts";
     const contrast = "scripts/contrast/contrast.test.ts";
     expect(guardTestsFor(["apps/desktop/src/renderer/tokens.css"])).toEqual([tokens, contrast]);
     for (const file of [
       "apps/desktop/src/renderer/styles.css",
       "apps/desktop/src/renderer/components/graph/graph-tokens.ts",
+      "apps/desktop/src/renderer/components/ui/button.tsx",
+      "apps/desktop/src/renderer/components/ui/input.tsx",
       "scripts/contrast/runtime-opacity-allowlist.json"
     ])
       expect(guardTestsFor([file]), file).toEqual([tokens]);
