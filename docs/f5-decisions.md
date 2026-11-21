@@ -1270,3 +1270,81 @@ free, nothing running, head `802317ea`. [I] marks the orchestrator's decision.
   reading); then the exit commit, the exit chain and `docs/kpi-f5.md`, whose first half (a draft with a marker for
   every value the exit run gives, the plan's exit line and the destinations boxes, this section) was launched at
   15:57 as T168's first half.
+- **U2 for the cards with no live capture path: a third group, "interactions" [I] (16:12).** T124, T144, T146 and
+  T150 have no live capture path (the U2 audit `night-1117/u2a-screens.md` says why). From the seventh reading a
+  group "interactions" is read by two critics on the journeys' own captures (J1 and J2 the Add and import path, J6
+  Ask and the Question page, J4, J5, J8) and on the offline screens of the primitives sheet, the hover card,
+  quick-look, the Add menu and the drop overlay, flagged as offline. X11's named exemptions are accepted as recorded.
+  Q17 (the paid clause) stays the owner's. At about 16:50 the owner, back at the Mac since about 16:40, said a weekly
+  quota reset is available ("pode avançar nas tarefas pois podemos fazer um reset"): quota is no reason to hold work
+  back, and he is told near 98 %.
+- **The rehearsal ended (15:02 → 16:57) red only on CHECK and BRANCH; its logs are in `night-1120/rehearsal-1502/`.**
+  CHECK's two guard tests were fixed in `64b61f0b`. BRANCH was red on ENV-G: `relations.branch` returned
+  `suggested: null` on some edges, which its Zod schema refuses (ENV-C passed; it had passed on 11-16).
+- **BRANCHNULL: a real-user defect the rehearsal found (`27a6fc0d`, follow-up `047aeb1d`; merged 17:23 after a
+  reviewer's "merge").** `noteRelationStateSql.suggested` was SQL NULL on a legacy relation (pending review with band
+  NULL: rows from before migration 0056). Since `567d4156` (11-17) `relations.branch` selects it as each edge's
+  `suggested`, and the schema says boolean, so Map › Grafo would fail on any upgraded library (ENV-G: 108 of 108
+  relations; ENV-C has none). The fix makes the state total (`r.band is not null and …`), and the guard test demands
+  totality of every state; the follow-up proves it over all 18 rows the constraints allow.
+- **Gate U2, seventh reading (chain U2I on `eafdbec5`, 16:57 → 17:21: live capture `20261120T195823Z-u2i`, 31
+  screens, 124 PNGs, 0 contrast failures, rc 1 only on the Topic screen's known overview miss; journeys a
+  `…200035Z-ia` and b `…201101Z-ib`, 5 passed each; offline screens 960 captures, 0 failures,
+  `P/.cache/f5/screens/20261120-201351`; workflow `f5-u2i-critics`, wf_2c0cf91b-3c7, 5 Opus critics, 14.9 min, 1.37M
+  tokens; raw `.cache/f5/u2/u2i-1120/critics-raw.json`).** The orchestrator's look before it (dark): the open source
+  leaf shows no number, the open topic keeps "24" on its last line, and the docked Ask field shows its focus.
+  - **Workspace: pass at the bar with both critics** (8.5 / 8.5 / 8.5 each, no fix; the sixth reading's regression is
+    gone). Accepted on capture `20261120T195823Z-u2i` at `eafdbec5` and frozen for F5 [I]; its polish list is in
+    `.cache/f5/w1-followups.md` for F6.
+  - **Destinations: the sixth reading's pass stands** (41 of 52 files byte-identical with u2h; the 11 that differ,
+    compared pairwise by a critic: 2 to 85 pixels of antialiasing and the graph lens's force layout; no regression).
+  - **Interactions, first reading: 7 / 7.5 / 7 and 7.5 / 8 / 7.5, "fix".** Product fixes: the citation's passage
+    landing had no "Aberto pela citação … · Voltar à resposta ⌘[" banner and marked the whole chunk; the drop overlay
+    promised notes in modes that make none; the delete dialog's "2 connections" against "1 · 1 suggestion"; "Ligadas
+    por exemplo?"; five identical "Tópico sem nome" rows during the first import. The offline screens were English
+    only (the next ones run with `--locale pt-BR`). Card U2INT (one Opus agent, own worktree) builds the fixes and the
+    group's polish; the destinations, the rail, the pill and what the workspace critics accepted stay frozen except
+    the passage landing, the suggestion question and the navigator's unnamed-topic state.
+- **U2INT merged (`013e30a9`, then `9ecf7fb7`; 19:08).** The citation's landing banner ("Aberto pela citação N de … ·
+  Voltar à resposta ⌘["; no sentence mark, because citations store only the chunk's span), the drop card's after-line
+  per mode, the delete dialog's counts apart, whole undirected questions ("Uma é exemplo da outra?"), unnamed sibling
+  topics folded into one row "Organizando · N tópicos" and "Lugar em definição" on chips and ribbon, the first run's
+  texts ("Tudo pronto"), the Ask error, the quick-look and hover-card placement, danger tokens, the import panel on
+  tokens; the journeys it touches adapted (path chips, J1, J3, J4, J6 with hard expectations for the citation's
+  landing). On `013e30a9`: offline screens of the interactions surfaces in pt-BR, 240 captures, 0 failures
+  (`P/.cache/f5/screens/20261120-214449`); live capture `20261120T214801Z-u2k`; journeys a `…215020Z-la` 5 passed, b
+  `…220048Z-lb` 4 passed and J6 failed on a strict-mode locator (two Question tops, one hidden, by design), fixed in
+  `9ecf7fb7` (J6 reads the top panel of the destination on screen; J1 captures the fold closed). A first try (chain
+  U2J) was refused: another offscreen Electron of the session counts as "another Memora Electron" for the harness.
+- **BGWIN: test windows in the background (the owner, 18:50: test windows must open top-left, below every other
+  window, without focus; merged as `81283b1c` at 19:30).** The DEV knob `MEMORA_WINDOW_BACKGROUND=1` is the journeys
+  harness's default, with the opt-out `MEMORA_JOURNEYS_WINDOW=front` (the Measurement section's amendment of this
+  date). Verified on the first launch: the harness logs "window background: bounds 0,30 …, level normal-1, focused
+  false, dock hidden, page focus true", and the OS agrees (a CGWindowList probe: the Electron window at level -1, four
+  normal windows of other apps in front). The orchestrator added the knob beside `MEMORA_DEV_BACKGROUND=1` in the
+  untracked `.cache/f3/gate-r/run-golden.sh` and `.cache/f5/x7ref/run.sh`; X7S's worktree at `5aa8effb` has no such
+  knob, so its one replay still opens the old way.
+- **Gate U2 passed (eighth reading, 19:44; chain U2L on `81283b1c`, 19:13 → 19:29, background window: live capture
+  `20261120T221354Z-u2l`, journeys a `…221604Z-ma` and b `…222626Z-mb`, 5 passed each, with J6's hard expectations
+  for the citation, J4's no-overlap rule for the hover card and J1's fold, 0 "window placement" lines; workflow
+  `f5-u2l-critics`, wf_e8a05116-d69, 4 Opus critics, 12.3 min, 993k tokens; raw
+  `.cache/f5/u2/u2l-1120/critics-raw.json`).** Interactions: 8 / 8 / 8 from both critics, no fix (every fix of its
+  first reading judged fixed; 14 polish findings each), on the journeys ma and mb and the pt-BR offline screens of
+  `013e30a9`. Workspace: the seventh reading's pass stands (17 changed files compared with u2i: the greeting's hour,
+  the interactions fixes; one polish regression, the "·" before "seção …" hugging the topic name on the source's note
+  rows). Destinations: the sixth reading's pass stands (11 changed files compared with u2h). Settings passed twice on
+  11-17. All polish lists are in `.cache/f5/w1-followups.md`. The four groups are frozen, and **the exit commit is
+  `81283b1c` [I].**
+- **The official exit run on `81283b1c`: all green (19:43 → 21:39; "red (rc): none; not green (parsed): none; not
+  run: none"; `night-1120/exit-results.json`).** BUILD ok; CHECK 957 files and 11,845 tests passed, contrast 394
+  pairs; GOLDEN (tag F5X1120b) four pinned digests unchanged, every remote call replayed; SCREENS 960 captures, 0
+  failures (`P/.cache/f5/screens/20261120-224945`); the journeys twice with zero misses, xa1 `20261120T225819Z-xa1`,
+  xb1 `…230848Z-xb1`, xa2 `…231142Z-xa2`, xb2 `…232218Z-xb2` (5 passed each); OMNI ENV-C p95 25.3 ms (SEED30K 122.1
+  reported); `topics:e2e` (TE) 816 served, 0 misses; FR E6 PASSED, 1,067 served, 0 misses, 5:56 + 0:13 = 6:09; C3
+  SOAKDB 32.67 ms, CORP 160.36 ms, 68 migrations; S4A 3.44 / 1.77 / 2.49 ms; S4B 0.75 ms; TOPICREAD three arms
+  passed; X3B `20261121T001713Z-x3b` p95 51 ms; BRANCH ENV-C root 71.8 ms, ENV-G 4.4 ms, EXPLAIN PASS on both; WEBGL
+  p95 12.9 ms; X7E (tag 1120T1943) 36.36 calls per chapter, 724 served, 0 misses, every check green; X7S the same
+  counts, outputs equal across arms. The owner was at the Mac during the run; no timed item suffered.
+- **X3(b) in the two window modes.** The exit run's X3B ran with the background window and read p95 51 ms; the
+  rehearsal's X3B on `34231eb0`, with the window of before (not focused, but in front), read p95 50.2 ms. No
+  difference, so no separate front-window run is needed [I]. The readings are in `docs/kpi-f5.md`.
