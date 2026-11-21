@@ -208,5 +208,7 @@ export const topicDiff = (): ChangesDiff => ({
   ],
   hidden: 3,
   flows: [],
-  flowsHidden: 0
+  flowsHidden: 0,
+  countsClamped: false,
+  siblingsHidden: { topics: 0, items: 0 }
 });

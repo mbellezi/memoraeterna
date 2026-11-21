@@ -7,6 +7,7 @@ import {
   objectNeighborhoodLimits,
   type NeighbourCandidate
 } from "./object-neighborhood.js";
+import { topicReadLimits } from "./topics.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -132,19 +133,29 @@ describe("objects.neighborhood answer", () => {
         edges: [{ ...answer.edges[0], probability: 0.7 }]
       })
     ).toThrow();
-    // The chain is at most as long as the tree is deep (the root left out), and never empty.
-    const chain = (length: number) => Array.from({ length }, (_, n) => id(30 + n));
+    // The chain runs from the area to the topic and is whole at any depth the tree was configured
+    // to: 16 levels below the root is the ceiling, 17 is refused, and the ends must be the area and
+    // the topic (an empty chain too).
+    const chainOf = (length: number) => {
+      const ids = Array.from({ length }, (_, n) => id(30 + n));
+      return { ...placed, areaId: ids[0]!, topicId: ids.at(-1)!, pathIds: ids };
+    };
+    const withPlaceOf = (place: unknown) => ({
+      ...answer,
+      nodes: [{ ...answer.nodes[0]!, place }]
+    });
+    for (const depth of [1, 7, 8, 12, topicReadLimits.depthCeiling])
+      expect(
+        ObjectNeighborhoodSchema.parse(withPlaceOf(chainOf(depth))).nodes[0]?.place?.pathIds
+      ).toHaveLength(depth);
+    expect(topicReadLimits.depthCeiling).toBe(16);
+    expect(() => ObjectNeighborhoodSchema.parse(withPlaceOf(chainOf(17)))).toThrow();
+    expect(() => ObjectNeighborhoodSchema.parse(withPlaceOf({ ...placed, pathIds: [] }))).toThrow();
     expect(() =>
-      ObjectNeighborhoodSchema.parse({
-        ...answer,
-        nodes: [{ ...answer.nodes[0]!, place: { ...placed, pathIds: chain(8) } }]
-      })
+      ObjectNeighborhoodSchema.parse(withPlaceOf({ ...chainOf(3), areaId: id(99) }))
     ).toThrow();
     expect(() =>
-      ObjectNeighborhoodSchema.parse({
-        ...answer,
-        nodes: [{ ...answer.nodes[0]!, place: { ...placed, pathIds: [] } }]
-      })
+      ObjectNeighborhoodSchema.parse(withPlaceOf({ ...chainOf(3), topicId: id(99) }))
     ).toThrow();
     // `place` is always answered: the producer never leaves it out.
     const unplaced: Partial<(typeof answer.nodes)[number]> = { ...answer.nodes[0]! };

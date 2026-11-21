@@ -42,6 +42,8 @@ describe.skipIf(!sidecarInstalled)("objects.neighborhood on a real PostgreSQL da
     art: randomUUID(),
     unnamed: randomUUID()
   };
+  /** A chain of 12 topics below the root (a tree configured to a deeper cap than the default 7). */
+  const deepChain = Array.from({ length: 12 }, () => randomUUID());
 
   beforeAll(async () => {
     workDir = await mkdtemp(join(tmpdir(), "memora-object-neighborhood-"));
@@ -97,7 +99,10 @@ describe.skipIf(!sidecarInstalled)("objects.neighborhood on a real PostgreSQL da
         named(topic.biology, topic.science, "Biology"),
         named(topic.sleep, topic.biology, "Sleep"),
         named(topic.art, topic.root, "Art"),
-        named(topic.unnamed, topic.art, null)
+        named(topic.unnamed, topic.art, null),
+        ...deepChain.map((id, level) =>
+          named(id, level === 0 ? topic.root : deepChain[level - 1]!, `Level ${level + 1}`)
+        )
       ],
       placements: []
     });
@@ -323,6 +328,27 @@ describe.skipIf(!sidecarInstalled)("objects.neighborhood on a real PostgreSQL da
     });
     expect(place.get("Secondary")).toBeNull();
     expect(place.get("Unplaced")).toBeNull();
+  });
+
+  it("gives a deep place its whole chain, the area first: a tree configured deeper than the default cap", async () => {
+    const focus = await seedNote("Focus");
+    const deep = await seedNote("Deep");
+    await relate(focus, deep, "suggested", { probability: 0.8 });
+    await placeNote(deep, deepChain[11]!);
+    await placeNote(focus, topic.sleep);
+    const answer = ObjectNeighborhoodSchema.parse(
+      await service().neighborhood({ objectId: focus })
+    );
+    const place = answer.nodes.find((node) => node.title === "Deep")?.place;
+    expect(place).toEqual({
+      topicId: deepChain[11],
+      topicTitle: "Level 12",
+      areaId: deepChain[0],
+      areaTitle: "Level 1",
+      pathIds: deepChain
+    });
+    // The focus beside it is unharmed: one deep neighbour never fails the whole answer.
+    expect(answer.nodes[0]?.place?.pathIds).toEqual([topic.science, topic.biology, topic.sleep]);
   });
 
   it("answers the focus and 40 neighbours for a note with 41 related notes, truncated, the same twice", async () => {

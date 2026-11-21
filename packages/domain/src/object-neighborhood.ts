@@ -59,9 +59,11 @@ const topicTitle = z
  * Where a note sits in the topic tree: the topic of its primary placement (`topic_placements` rank
  * 0 of the active tree), the area above it and the chain between, for the dial's sectors and the
  * branch lens's row lookup. `pathIds` runs from the area (depth 1) down to the topic itself, the
- * root left out, so it holds at most `topicReadLimits.shapeDepthMax` ids; the area is its first id
- * and the topic its last. A title is null while the topic is still unnamed (the interface writes
- * "Unnamed topic"; never a made-up name).
+ * root left out: the area is its first id and the topic its last (refused otherwise). The chain is
+ * whole whatever depth the tree was configured to (at most `topicReadLimits.depthCeiling` ids, the
+ * ceiling of the depth cap); a read never cuts it. A title is null while the topic is still unnamed
+ * (the interface writes "Unnamed topic"; never a made-up name). A note has no `place` (null) when
+ * it has no primary placement in the active tree, or is placed on the root alone.
  */
 export const ObjectNeighborhoodPlaceSchema = z
   .object({
@@ -69,9 +71,17 @@ export const ObjectNeighborhoodPlaceSchema = z
     topicTitle: topicTitle.nullable(),
     areaId: z.string().uuid(),
     areaTitle: topicTitle.nullable(),
-    pathIds: z.array(z.string().uuid()).min(1).max(topicReadLimits.shapeDepthMax)
+    pathIds: z.array(z.string().uuid()).min(1).max(topicReadLimits.depthCeiling)
   })
-  .strict();
+  .strict()
+  .refine((place) => place.pathIds[0] === place.areaId, {
+    message: "pathIds starts at the area",
+    path: ["pathIds"]
+  })
+  .refine((place) => place.pathIds.at(-1) === place.topicId, {
+    message: "pathIds ends at the topic",
+    path: ["pathIds"]
+  });
 export type ObjectNeighborhoodPlace = z.infer<typeof ObjectNeighborhoodPlaceSchema>;
 
 export const ObjectNeighborhoodNodeSchema = z
@@ -84,7 +94,7 @@ export const ObjectNeighborhoodNodeSchema = z
     language: z.string().min(1).nullable(),
     /** 0 is the focus, 1 a note related to it, 2 a note related to one of those. */
     depth: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-    /** The note's primary place in the topic tree; null for a note without one ("sem lugar"). */
+    /** The note's primary place in the topic tree; null for a note without one ("sem lugar"), or placed on the root alone. */
     place: ObjectNeighborhoodPlaceSchema.nullable()
   })
   .strict();

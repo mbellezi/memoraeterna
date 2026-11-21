@@ -49,7 +49,25 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
     n5: randomUUID(),
     n6: randomUUID(),
     n7: randomUUID(),
-    n8: randomUUID()
+    n8: randomUUID(),
+    n9: randomUUID(),
+    n10: randomUUID(),
+    n11: randomUUID(),
+    n12: randomUUID(),
+    n13: randomUUID(),
+    n14: randomUUID()
+  };
+  /** A second set of topics under the root (the second scenario: net moves, undo, a proposal that was dismissed, a clamp). */
+  const lab = {
+    holder: randomUUID(),
+    x: randomUUID(),
+    y: randomUUID(),
+    y2: randomUUID(),
+    z: randomUUID(),
+    k: randomUUID(),
+    late: randomUUID(),
+    parentOne: randomUUID(),
+    parentTwo: randomUUID()
   };
   const keptSource = randomUUID();
   let treeId = "";
@@ -194,6 +212,75 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
       ],
       "pending_review"
     );
+    await seedLab();
+  }
+
+  const created = (id: string, parent: string, title: string, position = 0): StructureEvent => ({
+    op: "topic.create",
+    topicId: id,
+    before: null,
+    after: (({ id: _id, ...rest }) => rest)(
+      topicRecord(id, parent, {
+        role: "topic",
+        title,
+        nameState: "named",
+        nameSource: "llm",
+        nameLanguage: "en",
+        position
+      })
+    )
+  });
+
+  async function seedLab() {
+    // Lab: Holder > Y (n9 n10), Y2 (n13), and Z (n11) under Holder, X (empty) under Holder.
+    cs.labBuild = await apply("rebalance", [
+      created(lab.holder, rootId, "Lab", 9),
+      created(lab.x, lab.holder, "X", 0),
+      created(lab.y, lab.holder, "Y", 1),
+      created(lab.y2, lab.y, "Y2", 0),
+      created(lab.z, lab.y, "Z", 1),
+      created(lab.k, lab.holder, "K", 2),
+      place(note.n9, lab.y),
+      place(note.n10, lab.y),
+      place(note.n11, lab.z),
+      place(note.n13, lab.y2)
+    ]);
+    // W: an item unplaced and placed again in one change-set is one net move, Y to X.
+    cs.w = await apply("rebalance", [unplace(note.n9, lab.y), place(note.n9, lab.x)]);
+    // U: a move that is undone later: the undo is an applied change-set after it.
+    cs.u = await apply("rebalance", [move(note.n10, lab.y, lab.x)]);
+    const tree = (await trees().tree(treeId))!;
+    const undone = await trees().undoChangeSet({
+      treeId,
+      changeSetId: cs.u!,
+      titleKey: "topics.changeSets.undo"
+    });
+    expect(undone.kind).toBe("applied");
+    cs.undo = (undone as { changeSetId: string }).changeSetId;
+    expect(tree.generation).toBeGreaterThan(0);
+    // D: a proposal the owner dismissed.
+    cs.d = await apply("rebalance", [move(note.n11, lab.z, lab.x)], "pending_review");
+    const dismissed = await trees().resolvePendingChangeSet({
+      treeId,
+      changeSetId: cs.d!,
+      decision: "dismiss",
+      expectedGeneration: (await trees().tree(treeId))!.generation
+    });
+    expect(dismissed.kind).toBe("dismissed");
+    // V: Z moves from under Y to under X (the parent it left, Y, is no ancestor of X); then a sibling
+    // appears later, in Lab, which the diff of V shows as today's tree has it.
+    cs.v = await apply("rebalance", [
+      {
+        op: "topic.move",
+        topicId: lab.z,
+        before: { parentId: lab.y, position: 1 },
+        after: { parentId: lab.x, position: 0 }
+      }
+    ]);
+    cs.late = await apply("rebalance", [created(lab.late, lab.y, "Late", 5)]);
+    // C: a note placed in K, deleted afterwards: its placement left without an event.
+    cs.c = await apply("rebalance", [place(note.n12, lab.k)]);
+    await db().query("delete from atomic_notes where id = $1", [note.n12]);
   }
 
   const place = (id: string, to: string): StructureEvent => ({
@@ -353,7 +440,14 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
     expect(wide.counts(topic.wake)).toEqual([1, 1]);
     // Everything the plain read lists is still there, with the same numbers.
     for (const node of plain.answer.nodes) expect(wide.byId.get(node.id)).toEqual(node);
-    expect(wide.answer.nodes.length).toBe(plain.answer.nodes.length + 1);
+    // Wake stands beside Sleep; Lab, created after the change-set, beside Art and Science, as
+    // today's tree has it.
+    expect(
+      wide.answer.nodes
+        .filter((node) => !plain.byId.has(node.id))
+        .map((node) => node.titleAfter)
+        .sort()
+    ).toEqual(["Lab", "Wake"]);
     expect(wide.answer.flows).toEqual(plain.answer.flows);
     // The shallowest first, ancestors before what hangs from them.
     const order = wide.answer.nodes.map((node) => node.id);
@@ -385,35 +479,58 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
     expect(p.byId.get(topic.biology)?.pathChanged).toBe(1);
   });
 
-  it("caps the flows at 400 pairs, most items first, and counts the items beyond", async () => {
+  /** A change-set written straight into the tables, with events that name topics and items by ID alone (events keep no foreign keys). */
+  async function directSet(
+    generationOffset: number,
+    events: Array<{ op: string; topic: string; before?: unknown; after?: unknown; item?: string }>
+  ): Promise<string> {
     const setId = randomUUID();
     const tree = (await trees().tree(treeId))!;
     await db().query(
       `insert into topic_change_sets (id, tree_id, origin, status, title_key, risk, generation, created_at, applied_at)
        values ($1, $2, 'rebalance', 'applied', 'topics.changeSets.rebalance', 'low', $3, now(), now())`,
-      [setId, treeId, tree.generation + 1000]
+      [setId, treeId, tree.generation + generationOffset]
     );
-    const rows: Array<[number, string | null, string | null, number]> = [];
-    // 450 pairs of one item and one pair of three, each item a distinct note.
-    for (let n = 0; n < 450; n += 1) rows.push([1, randomUUID(), randomUUID(), n]);
-    const crowded = { from: randomUUID(), to: randomUUID() };
-    for (let n = 0; n < 3; n += 1) rows.push([1, crowded.from, crowded.to, 450 + n]);
-    for (const [, from, to, seq] of rows) {
-      const itemId = randomUUID();
-      const image = (topicId: string | null) =>
-        topicId ? JSON.stringify({ topicId, rank: 0 }) : null;
+    for (const [seq, event] of events.entries())
       await db().query(
         `insert into topic_structure_events (change_set_id, seq, op, topic_id, item_kind, item_id, ref_topic_ids, before, after)
-         values ($1, $2, 'item.move', $3, 'note', $4, $5::uuid[], $6::jsonb, $7::jsonb)`,
-        [setId, seq, to, itemId, [from, to], image(from), image(to)]
+         values ($1, $2, $3, $4, $5, $6, $7::uuid[], $8::jsonb, $9::jsonb)`,
+        [
+          setId,
+          seq,
+          event.op,
+          event.topic,
+          event.item ? "note" : null,
+          event.item ?? null,
+          [event.topic],
+          event.before ? JSON.stringify(event.before) : null,
+          event.after ? JSON.stringify(event.after) : null
+        ]
       );
-    }
+    return setId;
+  }
+
+  const moved = (from: string | null, to: string | null, item = randomUUID()) => ({
+    op: "item.move",
+    topic: (to ?? from)!,
+    item,
+    before: from ? { topicId: from, rank: 0 } : null,
+    after: to ? { topicId: to, rank: 0 } : null
+  });
+
+  it("caps the flows at 400 pairs, most items first, and counts the items beyond", async () => {
+    // 20 source topics by 21 target topics, one item in each of the 420 pairs and a second item in
+    // the first pair: 421 items, 41 listed topics, 400 pairs listed hold 401 items.
+    const sources = Array.from({ length: 20 }, () => randomUUID());
+    const targets = Array.from({ length: 21 }, () => randomUUID());
+    const events = sources.flatMap((from) => targets.map((to) => moved(from, to)));
+    events.push(moved(sources[0]!, targets[0]!));
+    const setId = await directSet(1000, events);
     const answer = ChangesDiffSchema.parse(await changes().diff("topic", setId));
     if (answer.kind !== "topic") throw new Error("not a topic diff");
     expect(answer.flows).toHaveLength(changeSetReadLimits.diffFlowsMax);
-    // The pair with three items leads; 451 pairs are 453 items, 400 pairs listed hold 402.
-    expect(answer.flows[0]).toEqual({ from: crowded.from, to: crowded.to, items: 3 });
-    expect(answer.flowsHidden).toBe(51);
+    expect(answer.flows[0]).toEqual({ from: sources[0], to: targets[0], items: 2 });
+    expect(answer.flowsHidden).toBe(20);
     const items = answer.flows.map((flow) => flow.items);
     expect([...items].sort((a, b) => b - a)).toEqual(items);
     for (let n = 2; n < answer.flows.length; n += 1) {
@@ -421,5 +538,156 @@ describe.skipIf(!sidecarInstalled)("the topic diff's flows and counts on Postgre
       expect(key(left) < key(right)).toBe(true);
     }
     expect(answer.nodes.length).toBeLessThanOrEqual(changeSetReadLimits.diffNodesMax);
+  });
+
+  it("lists only flows whose ends are listed topics, and counts the rest in flowsHidden", async () => {
+    // One source and 250 targets: 251 topics, 200 of them listed; the flows into the 51 that are not
+    // listed are cut and counted.
+    const source = randomUUID();
+    const targets = Array.from({ length: 250 }, () => randomUUID());
+    const setId = await directSet(
+      1001,
+      targets.map((to) => moved(source, to))
+    );
+    const answer = ChangesDiffSchema.parse(await changes().diff("topic", setId));
+    if (answer.kind !== "topic") throw new Error("not a topic diff");
+    const listed = new Set(answer.nodes.map((node) => node.id));
+    expect(answer.nodes).toHaveLength(changeSetReadLimits.diffNodesMax);
+    expect(answer.hidden).toBe(51);
+    for (const flow of answer.flows) {
+      expect(flow.from === null || listed.has(flow.from)).toBe(true);
+      expect(flow.to === null || listed.has(flow.to)).toBe(true);
+    }
+    const listedItems = answer.flows.reduce((sum, flow) => sum + flow.items, 0);
+    expect(listedItems + answer.flowsHidden).toBe(250);
+    expect(answer.flowsHidden).toBeGreaterThan(0);
+  });
+
+  it("says when the flow invariant does not hold: flowsHidden above zero, or a count held at zero", async () => {
+    // Items that were never placed (a synthetic change-set): the targets would have had -1 items.
+    const synthetic = ChangesDiffSchema.parse(
+      await changes().diff("topic", await directSet(1002, [moved(randomUUID(), randomUUID())]))
+    );
+    if (synthetic.kind !== "topic") throw new Error("not a topic diff");
+    expect(synthetic.flowsHidden).toBe(0);
+    expect(synthetic.countsClamped).toBe(true);
+    // The note placed in K and deleted since: K would have had -1 items before, held at 0.
+    const clamped = await diff("c");
+    expect(clamped.answer.countsClamped).toBe(true);
+    expect(clamped.counts(lab.k)).toEqual([0, 0]);
+    // Every other scenario keeps its numbers exact.
+    for (const name of ["a", "b", "r", "p", "w", "u", "d", "v"])
+      expect((await diff(name)).answer.countsClamped, name).toBe(false);
+  });
+
+  it("reads an undone change-set back to its own time: the undo is a later applied change-set", async () => {
+    const { answer, counts } = await diff("u");
+    expect(answer.summary.status).toBe("undone");
+    expect(answer.flows).toEqual([{ from: lab.y, to: lab.x, items: 1 }]);
+    // Y holds note 9's old place no more (W moved it to X) and note 10, which U moved and its undo
+    // brought back: at U's time Y held 1 note before and 0 after; X held 1 (note 9) before and 2 after.
+    expect(counts(lab.y)).toEqual([1, 0]);
+    expect(counts(lab.x)).toEqual([1, 2]);
+  });
+
+  it("reads a dismissed change-set as a proposal: the tree as it is plus its net flow", async () => {
+    const { answer, counts } = await diff("d");
+    expect(answer.summary.status).toBe("dismissed");
+    expect(answer.flows).toEqual([{ from: lab.z, to: lab.x, items: 1 }]);
+    const now = async (topicId: string) =>
+      Number(
+        (
+          await db().query<{ n: string }>(
+            "select count(*) n from topic_placements where topic_id = $1 and role = 'primary'",
+            [topicId]
+          )
+        ).rows[0]!.n
+      );
+    expect(counts(lab.z)).toEqual([await now(lab.z), (await now(lab.z)) - 1]);
+    expect(counts(lab.x)).toEqual([await now(lab.x), (await now(lab.x)) + 1]);
+  });
+
+  it("collapses an unplace and a place of one note inside one change-set into one net move", async () => {
+    const { answer } = await diff("w");
+    expect(answer.flows).toEqual([{ from: lab.y, to: lab.x, items: 1 }]);
+    expect(answer.countsClamped).toBe(false);
+  });
+
+  it("gives the stay blocks of the parent a moved topic left, and shows a sibling created later as today's tree has it", async () => {
+    const plain = await diff("v");
+    expect(plain.byId.has(lab.y2)).toBe(false);
+    const wide = await diff("v", true);
+    // Z left Y for X: Y is listed as context (the parent it left) with its other child Y2 as a stay
+    // block; X holds no other topic; Late, created after V, stands beside X as today's tree has it.
+    expect(wide.byId.get(lab.y)).toMatchObject({ change: "context" });
+    expect(wide.byId.get(lab.y2)).toMatchObject({
+      change: "context",
+      parentAfter: lab.y,
+      existedBefore: true,
+      itemsBefore: 1,
+      itemsAfter: 1
+    });
+    expect(wide.byId.get(lab.late)).toMatchObject({
+      change: "context",
+      parentAfter: lab.y,
+      existedBefore: true
+    });
+    expect(wide.answer.siblingsHidden).toEqual({ topics: 0, items: 0 });
+  });
+
+  it("cuts siblings by room fairly across parents, and counts those left out with their items", async () => {
+    // Two parents with 120 children each; one child of each is renamed by the change-set.
+    const parentOne = lab.parentOne;
+    const parentTwo = lab.parentTwo;
+    const children: string[][] = [[], []];
+    const events: StructureEvent[] = [
+      created(parentOne, rootId, "Parent one", 20),
+      created(parentTwo, rootId, "Parent two", 21)
+    ];
+    for (const [index, parent] of [parentOne, parentTwo].entries())
+      for (let position = 0; position < 120; position += 1) {
+        const child = randomUUID();
+        children[index]!.push(child);
+        events.push(created(child, parent, `Child ${index}-${position}`, position));
+      }
+    // A note in the last child of the first parent, which is among those left out.
+    events.push(place(note.n14, children[0]![119]!));
+    await apply("rebalance", events);
+    const rename = (topicId: string) => ({
+      op: "topic.rename",
+      topic: topicId,
+      before: { title: "Old" },
+      after: { title: "New" }
+    });
+    const setId = await directSet(1003, [rename(children[0]![0]!), rename(children[1]![0]!)]);
+    const wide = ChangesDiffSchema.parse(
+      await changes().diff("topic", setId, { includeSiblings: true })
+    );
+    if (wide.kind !== "topic") throw new Error("not a topic diff");
+    expect(wide.nodes).toHaveLength(changeSetReadLimits.diffNodesMax);
+    const byParent = (parent: string) =>
+      wide.nodes.filter((node) => node.change === "context" && node.parentAfter === parent);
+    // 238 siblings, the room left under the bound (200 less the 5 nodes the change-set lists) is
+    // 195: round robin gives each parent its first 97 and the parent that sorts first one more.
+    const [one, two] = [byParent(parentOne).length, byParent(parentTwo).length];
+    expect(one + two).toBe(195);
+    expect(Math.abs(one - two)).toBe(1);
+    expect(byParent(parentOne).some((node) => node.id === children[0]![1])).toBe(true);
+    expect(byParent(parentOne).some((node) => node.id === children[0]![119])).toBe(false);
+    expect(wide.siblingsHidden).toEqual({ topics: 43, items: 1 });
+    // The same rows in the same order twice.
+    expect(await changes().diff("topic", setId, { includeSiblings: true })).toEqual(
+      await changes().diff("topic", setId, { includeSiblings: true })
+    );
+  });
+
+  it("reads a change-set of a retired tree as it reads one of the active tree", async () => {
+    const before = await changes().diff("topic", cs.a!, { includeSiblings: true });
+    await db().query(
+      "update topic_trees set status = 'retired', retired_at = now() where id = $1",
+      [treeId]
+    );
+    const after = await changes().diff("topic", cs.a!, { includeSiblings: true });
+    expect(after).toEqual(before);
   });
 });

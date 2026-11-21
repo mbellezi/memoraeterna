@@ -23,7 +23,9 @@ import {
 
 const uuid = z.string().uuid();
 const isoTimestamp = z.string().datetime({ offset: true });
-const count = z.number().int().min(0);
+/** The largest count a contract carries (items, topics, notes): far above any library, never unbounded. */
+const countMax = 10_000_000;
+const count = z.number().int().min(0).max(countMax);
 const share = z.number().min(0).max(1);
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
 const boundedText = (max: number, min = 0) =>
@@ -284,7 +286,16 @@ const itemTitle = boundedText(topicReadLimits.itemTitleMax);
  * a topic the change-set created has no `before` side and one it retired no `after` side.
  * `changed`: its description or management changed; `items`: only placements moved in or out.
  * `context` topics are the ancestors that hang the affected subtree from the root and, when a read
- * asks `includeSiblings`, the unchanged siblings of each changed topic (`itemsBefore = itemsAfter`).
+ * asks `includeSiblings` (topic change-sets only), the unchanged siblings of each changed topic, on
+ * the side the topic left and the side it reached (`itemsBefore = itemsAfter`).
+ *
+ * Two kinds of numbers live on a node, and they do not mean the same thing:
+ *   - `itemsIn` and `itemsOut` are per event (older readers use them): the primary placements the
+ *     change-set's events moved into and out of the topic. An item moved A to B and on to C counts
+ *     in 1 on B and out 1 on B, and an item moved and moved back counts on both topics.
+ *   - `itemsBefore`, `itemsAfter` and the diff's `flows` are net per item: each item's first
+ *     primary topic before the change-set against its last after it, so an item that came back
+ *     contributes nothing. The diff view reads only these net numbers.
  */
 export const topicDiffChanges = [
   "added",
@@ -306,12 +317,19 @@ export const TopicDiffNodeSchema = z
     parentAfter: uuid.nullable(),
     titleBefore: topicTitle.nullable(),
     titleAfter: topicTitle.nullable(),
-    /** Primary placements the change-set moved into and out of the topic. */
+    /** Per event: primary placements the change-set's events moved into the topic (see above). */
     itemsIn: count,
+    /** Per event: primary placements the change-set's events moved out of the topic. */
     itemsOut: count,
-    /** Primary (rank 0) placements directly in the topic, not its subtree, before the change-set. */
+    /**
+     * Net: primary (rank 0) placements directly in the topic, not its subtree, before the
+     * change-set. Of a proposal (pending or dismissed) it is today's count; of an applied one it is
+     * rebuilt, from today's placements less what later change-sets did, so an item deleted since or
+     * a topic created or retired since shows as today's tree has it (`existedBefore` of a sibling
+     * created later reads true).
+     */
     itemsBefore: count,
-    /** The same after it: `itemsBefore` plus what flowed in, minus what flowed out. */
+    /** Net: the same after the change-set: `itemsBefore` plus what flowed in, minus what flowed out. */
     itemsAfter: count,
     /** Notes in the topic's subtree whose path changes (renamed and moved ancestors included). */
     pathChanged: count
@@ -377,13 +395,18 @@ export type OverviewDiffSide = z.infer<typeof overviewSide>;
  */
 export const TopicDiffFlowSchema = z
   .object({ from: uuid.nullable(), to: uuid.nullable(), items: count.min(1) })
-  .strict();
+  .strict()
+  .refine((flow) => flow.from !== flow.to, {
+    message:
+      "a flow leaves one topic for another (an item that stays, or has no topic on both sides, is no flow)"
+  });
 export type TopicDiffFlow = z.infer<typeof TopicDiffFlowSchema>;
 
 /**
  * `includeSiblings` (optional, default false) adds the unchanged siblings of each changed topic to a
- * topic diff as `context` nodes; only the alluvial asks for it, so every other reader gets the diff
- * it always had. Undo and review keep the plain reference.
+ * topic diff as `context` nodes (it applies to the topic kind only; relation and overview diffs
+ * ignore it); only the alluvial asks for it, so every other reader gets the diff it always had.
+ * Undo and review keep the plain reference.
  */
 export const ChangesDiffInputSchema = ChangeSetRefSchema.extend({
   includeSiblings: z.boolean().optional()
@@ -399,13 +422,35 @@ export const ChangesDiffSchema = z.discriminatedUnion("kind", [
       /** Topics the change-set touched beyond the ones listed (deeper levels summarized). */
       hidden: count,
       /**
-       * The moved items by (from, to) pair, most items first, then `from`, then `to` (null first).
-       * For every listed topic, the items flowing in minus those flowing out equal
-       * `itemsAfter - itemsBefore`.
+       * The moved items by (from, to) pair, net per item, most items first, then `from`, then `to`
+       * (null first). Both ends of a listed flow are among `nodes` (a null end is no topic); the
+       * pairs with an end that is not listed, and the pairs beyond the cap, are counted in
+       * `flowsHidden`.
+       *
+       * The flow invariant: for every listed topic, the items flowing in minus those flowing out
+       * equal `itemsAfter - itemsBefore`. It holds when `flowsHidden` is 0 (otherwise the listed
+       * flows are a part of the moves) and `countsClamped` is false, and it holds for the counts
+       * the way the read builds them (see `itemsBefore`): a change-set applied long ago reads
+       * against today's placements, so drift since then (a deleted note) is not in the flows.
        */
       flows: z.array(TopicDiffFlowSchema).max(changeSetReadLimits.diffFlowsMax),
-      /** Moved items in the pairs beyond the cap. */
-      flowsHidden: count
+      /** Moved items in the pairs not listed: past the cap, or with an end that is not a listed node. */
+      flowsHidden: count,
+      /**
+       * True when a count would have been below zero (an item deleted since the change-set left its
+       * placement without an event) and was held at 0: the invariant does not hold for that topic.
+       * Defaults to false, so an answer written by hand parses.
+       */
+      countsClamped: z.boolean().default(false),
+      /**
+       * The unchanged siblings `includeSiblings` left out for lack of room (zero without it): how
+       * many topics, and how many items they hold now (primary placements directly in them), for
+       * the alluvial's fold line "mais N tópicos sem mudança · X notas". Defaults to zero.
+       */
+      siblingsHidden: z
+        .object({ topics: count, items: count })
+        .strict()
+        .default({ topics: 0, items: 0 })
     })
     .strict(),
   z

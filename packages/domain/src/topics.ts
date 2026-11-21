@@ -209,6 +209,12 @@ export const topicReadLimits = {
   shapeDepthDefault: 4,
   /** The tree's depth cap (invariant I5, root = 0, default 7): a Shape read reaches every level of it. */
   shapeDepthMax: 7,
+  /**
+   * The ceiling of the tree's depth cap (`topic-tree/config.ts`: the cap is configurable from 1 to
+   * 16, default 7, root = 0). A read that walks up from a topic, or down a subtree, to the root and
+   * must not cut a chain, and a contract that lists a chain, bound themselves by this one number.
+   */
+  depthCeiling: 16,
   /** Bounds a read of any depth: more cells than this are cut and `truncated` says so. */
   shapeNodesMax: 2_000,
   /** `topics.history`: topics per request and days of arrivals (the change-set retention is 90). */

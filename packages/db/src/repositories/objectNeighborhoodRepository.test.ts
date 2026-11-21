@@ -121,7 +121,7 @@ describe("the neighbourhood repository", () => {
     expect(statements[0]!.text).toContain("repeatable read, read only");
     expect(statements[1]!.values).toEqual([id(1), 40]);
     expect(statements[2]!.values).toEqual([[id(1), id(2), id(3)]]);
-    expect(statements[3]!.values).toEqual([[id(1), id(2), id(3)], topicReadLimits.shapeDepthMax]);
+    expect(statements[3]!.values).toEqual([[id(1), id(2), id(3)], topicReadLimits.depthCeiling]);
     expect(ObjectNeighborhoodSchema.parse(answer)).toEqual({
       focus: id(1),
       depth: 1,

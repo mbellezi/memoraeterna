@@ -108,7 +108,16 @@ export function sampleTopicDiff(
   nodes: TopicDiffNode[] = sampleDiffNodes(),
   hidden = 0
 ): Extract<ChangesDiff, { kind: "topic" }> {
-  return { kind: "topic", summary: diffSummary, nodes, hidden, flows: [], flowsHidden: 0 };
+  return {
+    kind: "topic",
+    summary: diffSummary,
+    nodes,
+    hidden,
+    flows: [],
+    flowsHidden: 0,
+    countsClamped: false,
+    siblingsHidden: { topics: 0, items: 0 }
+  };
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   addSiblingNodes,
   changeSetMessageParams,
   fillTopicCounts,
+  leftParentIds,
   pathAffectingTopicIds,
   siblingParentIds,
   createChangeSetRepository,
@@ -34,7 +35,8 @@ import {
   relationDiffItems,
   topicDiffNodes,
   type RelationDiffEvent,
-  type TopicDiffCurrent
+  type TopicDiffCurrent,
+  type TopicDiffEvent
 } from "./changeSetRepository.js";
 import { createJobRepository } from "./jobRepository.js";
 import { createRelationEventRepository, humanRelationRunKinds } from "./relationEventRepository.js";
@@ -191,7 +193,26 @@ describe("the topic diff's siblings, counts and path-changing topics", () => {
       node(3, "removed", { existsAfter: false, parentBefore: uuidOf(9), parentAfter: null }),
       node(4, "context", { parentBefore: uuidOf(5), parentAfter: uuidOf(5) })
     ];
-    expect(siblingParentIds(nodes)).toEqual([uuidOf(0), uuidOf(8), uuidOf(9)]);
+    // A moved topic names the parent it reached (8) and the parent it left (7).
+    expect(siblingParentIds(nodes)).toEqual([uuidOf(0), uuidOf(7), uuidOf(8), uuidOf(9)]);
+  });
+
+  it("names the parents the topic moves left, as context for their stay blocks", () => {
+    const move = (topicId: string, parentId: string | null): TopicDiffEvent => ({
+      op: "topic.move",
+      topicId,
+      before: parentId === null ? null : { parentId, position: 0 },
+      after: { parentId: uuidOf(1), position: 0 }
+    });
+    expect(
+      leftParentIds([
+        move(uuidOf(2), uuidOf(9)),
+        move(uuidOf(3), uuidOf(7)),
+        move(uuidOf(4), uuidOf(9)),
+        move(uuidOf(5), null),
+        { op: "topic.rename", topicId: uuidOf(6), before: { title: "a" }, after: { title: "b" } }
+      ])
+    ).toEqual([uuidOf(7), uuidOf(9)]);
   });
 
   it("adds the unchanged siblings as context with equal counts, only under a listed parent and in the room left", () => {
@@ -257,38 +278,34 @@ describe("the topic diff's siblings, counts and path-changing topics", () => {
       pathChanged: new Map([[uuidOf(2), 4]])
     };
     // Pending: before is the count now; after adds what flows in and takes what flows out.
+    const pending = fillTopicCounts(nodes, { ...input, applied: false });
+    expect(pending.clamped).toBe(false);
     expect(
-      fillTopicCounts(nodes, { ...input, applied: false }).map((entry) => [
-        entry.itemsBefore,
-        entry.itemsAfter,
-        entry.pathChanged
-      ])
+      pending.nodes.map((entry) => [entry.itemsBefore, entry.itemsAfter, entry.pathChanged])
     ).toEqual([
       [5, 3, 0],
       [3, 5, 4],
       [9, 9, 0]
     ]);
     // Applied: after is the count now less what later change-sets added; before takes the net flow back.
-    expect(
-      fillTopicCounts(nodes, { ...input, applied: true }).map((entry) => [
-        entry.itemsBefore,
-        entry.itemsAfter
-      ])
-    ).toEqual([
+    const applied = fillTopicCounts(nodes, { ...input, applied: true });
+    expect(applied.clamped).toBe(false);
+    expect(applied.nodes.map((entry) => [entry.itemsBefore, entry.itemsAfter])).toEqual([
       [7, 5],
       [0, 2],
       [9, 9]
     ]);
-    // A count never goes below zero (a deleted item leaves its placement without an event).
-    expect(
-      fillTopicCounts([node(1, "items")], {
-        current: new Map([[uuidOf(1), 0]]),
-        net: new Map([[uuidOf(1), { in: 0, out: 3 }]]),
-        later: new Map(),
-        pathChanged: new Map(),
-        applied: false
-      })[0]
-    ).toMatchObject({ itemsBefore: 0, itemsAfter: 0 });
+    // A count never goes below zero (a deleted item leaves its placement without an event), and the
+    // answer says one was held there.
+    const held = fillTopicCounts([node(1, "items")], {
+      current: new Map([[uuidOf(1), 0]]),
+      net: new Map([[uuidOf(1), { in: 0, out: 3 }]]),
+      later: new Map(),
+      pathChanged: new Map(),
+      applied: false
+    });
+    expect(held.nodes[0]).toMatchObject({ itemsBefore: 0, itemsAfter: 0 });
+    expect(held.clamped).toBe(true);
   });
 });
 

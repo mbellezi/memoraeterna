@@ -38,7 +38,8 @@ import {
  *      rank first (so a hub neighbour costs a bounded read) and its endpoints' currency after
  *   3. every shown relation among the chosen nodes, through the unique pair index
  *   4. the primary place of every chosen note (`topic_placements` rank 0 of the active tree, by the
- *      note index) and the chain of its topic up to the area, bounded by the tree's depth cap
+ *      note index) and the whole chain of its topic up to the area, bounded by the ceiling of the
+ *      tree's depth cap (`topicReadLimits.depthCeiling`), so no chain is ever cut
  *
  * An edge's confidence word comes from the stored probability through `confidenceBand`; the
  * probability is selected only to be turned into that word. Every relation state stays total (the
@@ -182,7 +183,7 @@ select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
  order by r.probability desc nulls last, r.final_score desc, r.id`;
 
 /**
- * $1 the chosen notes, $2 ancestors walked above a topic. The primary placement (`rank = 0`) of each
+ * $1 the chosen notes, $2 ancestors walked above a topic (the depth cap's ceiling: a chain is whole). The primary placement (`rank = 0`) of each
  * note in the active tree by `topic_placements_note_idx`, the topic by primary key, then its
  * parents by primary key, one step each. The root (the one topic with no parent) is no part of the
  * path, which therefore runs from the area (depth 1) to the topic itself, one row per note; a note
@@ -338,7 +339,7 @@ export function createObjectNeighborhoodRepository(pool: PgPool) {
             await client.query<PlaceRow>(
               prepared("places", placesSql, [
                 nodes.map((entry) => entry.id),
-                topicReadLimits.shapeDepthMax
+                topicReadLimits.depthCeiling
               ])
             )
           ).rows.map((row) => [row.noteId, row.path] as const)

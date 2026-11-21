@@ -198,6 +198,53 @@ describe("changes.diff topic flows (T185)", () => {
     ).toBeTruthy();
   });
 
+  it("refuses a flow that goes nowhere: from equal to, or no topic on either side", () => {
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, flows: [{ from: id(1), to: id(1), items: 2 }] })
+    ).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, flows: [{ from: null, to: null, items: 2 }] })
+    ).toThrow();
+    expect(
+      ChangesDiffSchema.parse({ ...diff, flows: [{ from: null, to: id(1), items: 2 }] })
+    ).toBeTruthy();
+  });
+
+  it("bounds every count, so no answer carries an unbounded number", () => {
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, nodes: [{ ...node, itemsAfter: 10_000_001 }] })
+    ).toThrow();
+    expect(() => ChangesDiffSchema.parse({ ...diff, flowsHidden: 10_000_001 })).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, flows: [{ from: id(1), to: id(2), items: 10_000_001 }] })
+    ).toThrow();
+    expect(
+      ChangesDiffSchema.parse({ ...diff, nodes: [{ ...node, itemsAfter: 10_000_000 }] })
+    ).toBeTruthy();
+  });
+
+  it("says when the invariant does not hold and what the siblings left out hold, defaulting to nothing", () => {
+    const parsed = ChangesDiffSchema.parse(diff);
+    expect(parsed).toMatchObject({
+      countsClamped: false,
+      siblingsHidden: { topics: 0, items: 0 }
+    });
+    expect(
+      ChangesDiffSchema.parse({
+        ...diff,
+        countsClamped: true,
+        siblingsHidden: { topics: 44, items: 130 }
+      })
+    ).toMatchObject({ countsClamped: true, siblingsHidden: { topics: 44, items: 130 } });
+    expect(() => ChangesDiffSchema.parse({ ...diff, countsClamped: "yes" })).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, siblingsHidden: { topics: 1, items: 2, x: 1 } })
+    ).toThrow();
+    expect(() =>
+      ChangesDiffSchema.parse({ ...diff, siblingsHidden: { topics: -1, items: 0 } })
+    ).toThrow();
+  });
+
   it("is additive for callers: the plain reference still parses, includeSiblings is optional", () => {
     const ref = { kind: "topic", id: id(1) };
     expect(ChangesDiffInputSchema.parse(ref)).toEqual(ref);
