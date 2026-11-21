@@ -139,6 +139,9 @@ export interface TimelineEntry {
 
 const minute = 60_000;
 
+/** How long the driver lets what is still running finish after the plan's hours (a quit waits less). */
+export const driverSettleMinutes = 10;
+
 /**
  * Every action of the run in time order. Recurring actions repeat from their offset; the helper
  * kills carry a seeded jitter; a probe follows each outage of the Codex-wire fake, long enough after
@@ -703,8 +706,8 @@ export async function runSoak(options: SoakRunOptions): Promise<SoakOutcome> {
   // Let what is running finish (it is bounded by its own deadline), but not forever.
   // An app that is quitting does not wait ten minutes for them.
   const settleMs = options.signal?.aborted
-    ? Math.min(options.settleMs ?? 10 * minute, 30_000)
-    : (options.settleMs ?? 10 * minute);
+    ? Math.min(options.settleMs ?? driverSettleMinutes * minute, 30_000)
+    : (options.settleMs ?? driverSettleMinutes * minute);
   const settle = new AbortController();
   await Promise.race([Promise.all(running.values()), clock.sleep(settleMs, settle.signal)]);
   settle.abort();

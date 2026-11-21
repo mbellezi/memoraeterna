@@ -5,7 +5,10 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { FaultSchedule } from "../../apps/desktop/src/main/services/dev/fault-decorator.ts";
-import { buildTimeline } from "../../apps/desktop/src/main/services/dev/soak-driver.ts";
+import {
+  buildTimeline,
+  driverSettleMinutes
+} from "../../apps/desktop/src/main/services/dev/soak-driver.ts";
 import {
   SoakKnobRefusal,
   fakeRemoteKnobName,
@@ -105,22 +108,28 @@ describe("the nightly2h plan: the compressed schedule", () => {
   const at = (kind: string) =>
     timeline.filter((entry) => entry.kind === kind).map((entry) => entry.atMs / minute);
 
-  it("fits 2 h 30 min with a margin", () => {
-    // The driver lets what runs finish for up to ten minutes after the plan's hours (soak-driver.ts),
-    // and the run's own start (clone, app, models up) and quit take the rest of the half hour.
-    const settleMinutes = 10;
-    const startAndQuitMinutes = 15;
-    const total = plan.durationHours * 60 + settleMinutes + startAndQuitMinutes;
-    expect(total).toBeLessThanOrEqual(150 - 5);
-    // Every action starts inside the plan's hours, and the longest bounded call (350 s, the deadline
-    // the report uses) that one started in the last minute runs is shorter than the settle.
-    const longestCallMinutes = 350_000 / minute;
-    expect(Math.max(...timeline.map((entry) => entry.atMs / minute))).toBeLessThan(
-      plan.durationHours * 60
-    );
-    expect(longestCallMinutes).toBeLessThan(settleMinutes);
+  it("fits 2 h 30 min with a margin, from the plan, the driver's settle and the plan's start-and-quit allowance", () => {
+    const end = plan.endState!;
+    // The plan's hours, what the driver lets run on after them, and the run's own start and quit.
+    const total = plan.durationHours * 60 + driverSettleMinutes + end.startAndQuitMinutes;
+    expect(end.budgetMinutes).toBe(150);
+    expect(total).toBeLessThanOrEqual(end.budgetMinutes - 5);
+    // The last drill, with every retry spaced as far as the seeded draw allows (1.25 x the plan's
+    // seconds), still ends inside the plan's hours: nothing of it runs into the settle.
+    const lastDrill = Math.max(...at("undo_drill"));
+    const retries = ((end.undoDrill.attempts - 1) * end.undoDrill.retrySeconds * 1.25) / 60;
+    expect(lastDrill + retries).toBeLessThan(plan.durationHours * 60);
     // The warm-up is a tenth of the day, so the swap bar counts for most of it.
     expect(plan.warmupMinutes).toBeLessThanOrEqual(plan.durationHours * 6);
+  });
+
+  it("holds the stuck-jobs bar to F4's hour and asks the drill for two exact reads of four", () => {
+    expect(plan.endState).toMatchObject({
+      stuckAfterMinutes: 60,
+      undoDrill: { attempts: 3, retrySeconds: 20 },
+      undoDrillExactMin: 2
+    });
+    expect(at("undo_drill")).toHaveLength(4);
   });
 
   it("plays every action of the day a few times, in order, with the drill four times", () => {

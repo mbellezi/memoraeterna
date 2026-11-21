@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -15,13 +15,21 @@ import type {
   SoakSample,
   TaskRunRecord
 } from "../../apps/desktop/src/main/services/dev/soak-records.ts";
+import { readSoakPlan } from "../../apps/desktop/src/main/services/dev/soak-plan.ts";
 import { maxOf, minOf } from "./extremes.ts";
 import { e1RunLines, setAsideAges } from "./report-e1.ts";
-import { endStateSpecOf, sleepCheck, soakStyleChecks, topicAreasCheck } from "./report-style.ts";
+import {
+  endStateSpecOf,
+  sleepCheck,
+  soakStyleChecks,
+  styleVerdictOf,
+  topicAreasCheck
+} from "./report-style.ts";
 import {
   analyzeRun,
   loadRun,
   pmsetSleepFile,
+  runSoakReport,
   statusDigest,
   type Check,
   type LoadedRun
@@ -40,21 +48,10 @@ afterEach(() => {
   for (const path of scratch.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
-const endState = {
-  stuckJobsMax: 0,
-  stuckAfterMinutes: 30,
-  areasAtStart: "expected",
-  shape: {
-    gating: false,
-    meanDepthMax: 4.5,
-    internalAt4to9Min: 0.8,
-    singleChildChainsMax: 0,
-    unsortedShareMax: 0.02,
-    minItems: 50
-  }
-};
+const planProfile = readSoakPlan(resolve(import.meta.dirname, "plan.json"), "nightly2h").profile;
+const endState = planProfile.endState!;
 
-function metaOf(plan: object = { endState }, overrides: Partial<SoakMeta> = {}): SoakMeta {
+function metaOf(plan: object = planProfile, overrides: Partial<SoakMeta> = {}): SoakMeta {
   return {
     format: "memora-soak-run",
     version: 1,
@@ -111,9 +108,10 @@ function sample(
   };
 }
 
+// A run that reached its end: it read the tree's end state (a gating reading cannot pass without it).
 const run = (overrides: Partial<LoadedRun> = {}): LoadedRun => ({
   meta: metaOf(),
-  events: [],
+  events: [shapeRecord()],
   samples: [],
   rows: [],
   invalid: {},
@@ -318,8 +316,10 @@ describe("the D12 line's labels (FU-25)", () => {
       unrecordedCancels: 0
     });
     expect(recorded.details.join("\n")).toContain("1 forwarded request(s) recorded as abandoned");
-    // A forwarded request that did not complete still reads REVIEW: it may have been billed.
-    expect(recorded.status).toBe("review");
+    // An abandoned forward is listed apart: it is not an unanswered forward (F4's readings stay).
+    expect(recorded.status).toBe("pass");
+    // A forward the fake stopped on, with no answer, still is one.
+    expect(d12([], [forwarded("server_stopped", 3)]).status).toBe("review");
 
     const missing = d12(
       [remoteRow("a", { status: "canceled" }), remoteRow("b", { status: "canceled" })],
@@ -428,6 +428,9 @@ describe("the soak-style end state", () => {
   it("is read from the plan the run recorded, and only from a plan that has it", () => {
     expect(endStateSpecOf(run())).toMatchObject({ stuckJobsMax: 0, areasAtStart: "expected" });
     expect(endStateSpecOf(run({ meta: metaOf({}) }))).toBeNull();
+    expect(
+      endStateSpecOf(run({ meta: metaOf({ ...planProfile, endState: undefined }) }))
+    ).toBeNull();
     expect(soakStyleChecks(run({ meta: metaOf({}) }), context)).toBeNull();
     // A run with only the sleep record gets that one check.
     expect(
@@ -441,6 +444,7 @@ describe("the soak-style end state", () => {
     );
     expect(report.checks.map((entry) => entry.id)).toEqual(
       expect.arrayContaining([
+        "style-complete",
         "style-stuck",
         "style-quarantine",
         "style-e1",
@@ -465,11 +469,15 @@ describe("the soak-style end state", () => {
     it("passes with no running or due job unchanged for the bound, and fails with one", () => {
       const fresh = job("a", { status: "running", updatedAt: start + 80 * minute });
       expect(stuck([fresh]).status).toBe("pass");
-      const old = job("b", { status: "running", updatedAt: start + 40 * minute });
+      // 59 minutes is not stuck; 70 is (F4's bar: an hour).
+      expect(stuck([job("g", { status: "running", updatedAt: start + 31 * minute })]).status).toBe(
+        "pass"
+      );
+      const old = job("b", { status: "running", updatedAt: start + 20 * minute });
       const failed = stuck([fresh, old]);
       expect(failed.status).toBe("fail");
       expect(failed.value).toBe("1 of 2 listed job(s) at " + at(90 * minute));
-      expect(failed.details[0]).toContain("unchanged for 50 min");
+      expect(failed.details[0]).toContain("unchanged for 70 min");
     });
 
     it("measures a queued job from when it came due, and leaves a blocked one out", () => {
@@ -482,7 +490,7 @@ describe("the soak-style end state", () => {
         blockedAt: start
       });
       expect(stuck([dueLate, blocked]).status).toBe("pass");
-      expect(stuck([job("e", { updatedAt: start + 10 * minute, runAfter: start })]).status).toBe(
+      expect(stuck([job("e", { updatedAt: start + 5 * minute, runAfter: start })]).status).toBe(
         "fail"
       );
     });
@@ -494,36 +502,76 @@ describe("the soak-style end state", () => {
 
   describe("the exact-undo drill", () => {
     const verdict = (events: SoakEvent[]) =>
-      checkOf(soakStyleChecks(run({ events }), context), "style-undo-drill")!;
+      checkOf(
+        soakStyleChecks(run({ events: [shapeRecord(), ...events] }), context),
+        "style-undo-drill"
+      )!;
+    // The plan schedules four: minutes 20, 45, 70 and 95.
+    const all = (outcomes: Array<[ActionRecord["status"], string]>) =>
+      outcomes.map(([status, outcome], index) => drill(index, status, outcome));
 
-    it("passes when every drill that could be read is exact, and reports the rate", () => {
-      const check = verdict([
-        drill(0, "ok", "exact"),
-        drill(1, "ok", "exact"),
-        drill(2, "ok", "inconclusive"),
-        drill(3, "skipped", "no_tree")
-      ]);
+    it("passes when every scheduled drill is recorded, none failed and two are exact, and reports the rate", () => {
+      const check = verdict(
+        all([
+          ["ok", "exact"],
+          ["ok", "exact"],
+          ["ok", "inconclusive"],
+          ["skipped", "no_tree"]
+        ])
+      );
       expect(check.status).toBe("pass");
       expect(check.value).toBe(
-        "2 exact, 0 failed, 1 inconclusive, 1 skipped of 4; rate 100.00 % (reported)"
+        "2 exact, 0 failed, 1 inconclusive, 1 skipped, 0 unrecorded of 4 scheduled; rate 100.00 % (reported)"
       );
     });
 
-    it("fails on one failed drill and names why", () => {
+    it("reads REVIEW when a scheduled drill has no record: a hung drill writes none", () => {
       const check = verdict([
         drill(0, "ok", "exact"),
-        drill(1, "failed", "not_exact", "The undo did not restore the stored records of the tree")
+        drill(1, "ok", "exact"),
+        drill(2, "ok", "exact")
       ]);
-      expect(check.status).toBe("fail");
-      expect(check.value).toContain("1 exact, 1 failed");
-      expect(check.value).toContain("rate 50.00 %");
-      expect(check.details[0]).toContain("The undo did not restore");
+      expect(check.status).toBe("review");
+      expect(check.details).toContain("no record for drill(s) 3: a hung or lost drill writes none");
+      expect(check.data).toMatchObject({ scheduled: 4, unrecorded: 1 });
     });
 
-    it("reads REVIEW when no drill ran, or none could be read as exact", () => {
+    it("needs two exact drills: one exact of four recorded is REVIEW", () => {
+      const check = verdict(
+        all([
+          ["ok", "exact"],
+          ["ok", "inconclusive"],
+          ["ok", "inconclusive"],
+          ["ok", "inconclusive"]
+        ])
+      );
+      expect(check.status).toBe("review");
+      expect(check.details).toContain("1 exact of the 2 the bar needs");
+    });
+
+    it("fails on one failed drill, names why and the topic it left in the tree", () => {
+      const failed = drill(
+        1,
+        "failed",
+        "not_exact",
+        "The undo did not restore the stored records of the tree"
+      );
+      failed.detail = { outcome: "not_exact", createdTopicId: "t-77" };
+      const check = verdict([
+        drill(0, "ok", "exact"),
+        failed,
+        drill(2, "ok", "exact"),
+        drill(3, "ok", "exact")
+      ]);
+      expect(check.status).toBe("fail");
+      expect(check.value).toContain("3 exact, 1 failed");
+      expect(check.details[0]).toContain("The undo did not restore");
+      expect(check.details[0]).toContain("the topic t-77 stays in the tree");
+    });
+
+    it("reads REVIEW when no drill ran", () => {
       expect(verdict([]).status).toBe("review");
       expect(verdict([]).details).toContain("no drill ran: the plan's undoDrill step never fired");
-      expect(verdict([drill(0, "ok", "inconclusive")]).status).toBe("review");
     });
   });
 
@@ -588,13 +636,19 @@ describe("the soak-style end state", () => {
 
     it("is E2's own reading under the end state's name: 1 % of inputs is the bar", () => {
       const jobs = Array.from({ length: 200 }, (_, index) => finished(`j${index}`, `s${index}`));
-      const clean = checkOf(soakStyleChecks(run({ events: jobs }), context), "style-quarantine")!;
+      const clean = checkOf(
+        soakStyleChecks(run({ events: [shapeRecord(), ...jobs] }), context),
+        "style-quarantine"
+      )!;
       expect(clean.title).toBe("Soak-style end: quarantine share");
       expect(clean.status).toBe("pass");
       expect(clean.value).toContain("0 quarantined of 200 input(s)");
       const one = [...jobs.slice(1), finished("q", "s0", { quarantinedAt: at(5 * minute) })];
       expect(
-        checkOf(soakStyleChecks(run({ events: one }), context), "style-quarantine")!.status
+        checkOf(
+          soakStyleChecks(run({ events: [shapeRecord(), ...one] }), context),
+          "style-quarantine"
+        )!.status
       ).toBe("pass");
       const outcomes = Array.from({ length: 3 }, (_, index): OutcomeRecord => ({
         type: "outcome",
@@ -610,7 +664,7 @@ describe("the soak-style end state", () => {
       }));
       expect(
         checkOf(
-          soakStyleChecks(run({ events: [...jobs, ...outcomes] }), context),
+          soakStyleChecks(run({ events: [shapeRecord(), ...jobs, ...outcomes] }), context),
           "style-quarantine"
         )!.status
       ).toBe("fail");
@@ -645,17 +699,46 @@ describe("the soak-style end state", () => {
       expect(checkOf(reported, "style-unsorted")!.status).toBe("review");
       const shape = checkOf(reported, "style-shape")!;
       expect(shape.status).toBe("review");
-      expect(shape.details).toEqual([
+      expect(shape.details.slice(0, 3)).toEqual([
         "mean depth 4.80 > 4.5",
         "50.00 % of internal nodes at 4-9 children < 80.00 %",
         "2 single-child chain(s) > 0"
       ]);
+      expect(shape.details[3]).toContain("qualifies: no");
       const gating = read(miss, {
         endState: { ...endState, shape: { ...endState.shape, gating: true } }
       });
       expect(checkOf(gating, "style-unsorted")!.status).toBe("fail");
       expect(checkOf(gating, "style-shape")!.status).toBe("fail");
       expect(checkOf(gating, "style-shape")!.bar).toContain("(gating)");
+    });
+
+    it("prints the I-01 qualification line, figure by figure, with the 10 % margin", () => {
+      const checks = read(shapeRecord());
+      expect(checkOf(checks, "style-shape")!.details[0]).toBe(
+        "I-01 qualification (10.00 % margin, reported only): mean depth <= 4.05: qualifies: yes; internal nodes at 4-9 children >= 88.00 %: qualifies: yes; single-child chains <= 0: qualifies: yes"
+      );
+      expect(checkOf(checks, "style-unsorted")!.details[0]).toBe(
+        "I-01 qualification (10.00 % margin, reported only): Unsorted <= 1.80 %: qualifies: yes"
+      );
+      // In bar, but not with the margin: depth 4.3 passes 4.5 and does not qualify at 4.05.
+      const close = read(shapeRecord({ meanDepth: 4.3, unsortedShare: 0.019 }));
+      expect(checkOf(close, "style-shape")!.status).toBe("pass");
+      expect(checkOf(close, "style-shape")!.details[0]).toContain(
+        "mean depth <= 4.05: qualifies: no"
+      );
+      expect(checkOf(close, "style-unsorted")!.details[0]).toContain("qualifies: no");
+    });
+
+    it("reads REVIEW, not PASS, for a tree with items and no internal topic below the root", () => {
+      const ungrouped = checkOf(
+        read(shapeRecord({ internalNodes: 0, internalAt4to9: 0 })),
+        "style-shape"
+      )!;
+      expect(ungrouped.status).toBe("review");
+      expect(ungrouped.details).toContain(
+        "no internal topic below the root over placed items: the tree was not grouped"
+      );
     });
 
     it("does not read Unsorted from fewer items than the plan's minimum", () => {
@@ -716,6 +799,11 @@ describe("the soak-style end state", () => {
         "3 topic-areas job(s): applied 1, invalid 1, not_due 1; 2 asked the model (3 call(s), 1 repair call(s))"
       );
       expect(check.data).toEqual({ jobs: 3, asked: 2, calls: 3, repairCalls: 1 });
+      // The expected job is listed, the one the first start asks included.
+      expect(check.details[0]).toBe("job a finished 2026-11-28T02:32:00.000Z: applied, 2 call(s)");
+      expect(topicAreasCheck(run(), spec("expected")).details).toEqual([
+        "no Areas job recorded: the first start was expected to ask once"
+      ]);
     });
 
     it("expects the job at the first start, and reads a settled answer asked again as REVIEW", () => {
@@ -729,6 +817,222 @@ describe("the soak-style end state", () => {
       ).toBe("pass");
       expect(topicAreasCheck(run(), spec("expected")).value).toContain(
         "0 topic-areas job(s): none"
+      );
+    });
+  });
+
+  describe("a run that ended early (style-complete)", () => {
+    const fourExact = [0, 1, 2, 3].map((index) => drill(index, "ok", "exact"));
+    const finished = (index: number) => ({
+      type: "job_done" as const,
+      id: `j${index}`,
+      jobType: "relation-link",
+      lane: "light",
+      status: "succeeded" as const,
+      outcome: "done",
+      scopeKey: null,
+      subjectKey: `s${index}`,
+      attempts: 1,
+      createdAt: at(minute),
+      finishedAt: at(2 * minute),
+      quarantinedAt: null,
+      resultStatus: "completed",
+      inputFingerprint: `f${index}`
+    });
+    const good = [...fourExact, ...Array.from({ length: 100 }, (_, index) => finished(index))];
+    const samples = [sample(0), sample(90 * minute)];
+    const read = (overrides: Partial<LoadedRun>) => {
+      const loaded = run({ events: [shapeRecord(), ...good], samples, ...overrides });
+      const checks = soakStyleChecks(loaded, context)!;
+      return { checks, verdict: styleVerdictOf(loaded, checks) };
+    };
+
+    it("is complete, and every gating check passes, for a run that ended by its duration", () => {
+      const { checks, verdict } = read({});
+      expect(checkOf(checks, "style-complete")!.status).toBe("pass");
+      for (const id of ["style-stuck", "style-quarantine", "style-e1", "style-undo-drill"])
+        expect(checkOf(checks, id)!.status).toBe("pass");
+      expect(verdict).toBe("pass");
+    });
+
+    it("fails a run that died at minute 30 with no end state, and no gating check reads PASS", () => {
+      const { checks, verdict } = read({
+        meta: metaOf(planProfile, { endedAt: null, endReason: null, durationMs: 2 * hour }),
+        events: [...good.slice(0, 1)],
+        samples: [sample(0), sample(30 * minute)]
+      });
+      const complete = checkOf(checks, "style-complete")!;
+      expect(complete.status).toBe("fail");
+      expect(complete.details).toEqual([
+        "ended by no end reason (the run did not end)",
+        "no end time in the run's metadata",
+        "no end-state record: the end read never ran"
+      ]);
+      for (const id of ["style-stuck", "style-quarantine", "style-e1", "style-undo-drill"]) {
+        expect(checkOf(checks, id)!.status).not.toBe("pass");
+        expect(checkOf(checks, id)!.gating).toBe(true);
+      }
+      expect(checkOf(checks, "style-stuck")!.status).toBe("review");
+      expect(checkOf(checks, "style-stuck")!.value).toContain("run incomplete");
+      expect(verdict).toBe("fail");
+    });
+
+    it.each(["signal", "stop_file", "token_cap", "error"] as const)(
+      "fails a run ended early by %s even with an end-state record",
+      (reason) => {
+        const { checks, verdict } = read({ meta: metaOf(planProfile, { endReason: reason }) });
+        expect(checkOf(checks, "style-complete")).toMatchObject({
+          status: "fail",
+          details: [`ended by ${reason}`]
+        });
+        expect(checkOf(checks, "style-undo-drill")!.status).toBe("review");
+        expect(verdict).toBe("fail");
+      }
+    );
+
+    it("is not asked of a run still going (--status)", () => {
+      const loaded = run({
+        meta: metaOf(planProfile, { endedAt: null, endReason: null }),
+        events: []
+      });
+      const checks = soakStyleChecks(loaded, context, { inProgress: true })!;
+      expect(checkOf(checks, "style-complete")).toMatchObject({
+        status: "n/a",
+        value: "in progress"
+      });
+    });
+  });
+
+  describe("the style verdict and the exit code", () => {
+    const finished = (index: number): JobDoneRecord => ({
+      type: "job_done",
+      id: `j${index}`,
+      jobType: "relation-link",
+      lane: "light",
+      status: "succeeded",
+      outcome: "done",
+      scopeKey: null,
+      subjectKey: `s${index}`,
+      attempts: 1,
+      createdAt: at(minute),
+      finishedAt: at(2 * minute),
+      quarantinedAt: null,
+      resultStatus: "completed",
+      inputFingerprint: `f${index}`
+    });
+    const goodEvents = (): SoakEvent[] => [
+      ...[0, 1, 2, 3].map((index) => drill(index, "ok", "exact")),
+      ...Array.from({ length: 100 }, (_, index) => finished(index))
+    ];
+
+    /** Writes a run directory the report reads, and reports on it. */
+    async function reported(
+      options: {
+        events?: SoakEvent[];
+        shape?: Partial<NonNullable<EndStateRecord["shape"]>>;
+        plan?: object;
+        sleep?: string;
+      } = {}
+    ) {
+      const directory = mkdtempSync(join(tmpdir(), "soak-style-run-"));
+      scratch.push(directory);
+      const events = [...(options.events ?? goodEvents()), shapeRecord(options.shape)];
+      writeFileSync(
+        join(directory, "meta.json"),
+        JSON.stringify(metaOf(options.plan ?? planProfile))
+      );
+      writeFileSync(
+        join(directory, "events.ndjson"),
+        `${events.map((event) => JSON.stringify(event)).join("\n")}\n`
+      );
+      writeFileSync(
+        join(directory, "samples.ndjson"),
+        `${[sample(0), sample(90 * minute)].map((entry) => JSON.stringify(entry)).join("\n")}\n`
+      );
+      writeFileSync(join(directory, "task-runs.ndjson"), "");
+      if (options.sleep !== undefined)
+        writeFileSync(join(directory, pmsetSleepFile), options.sleep);
+      const result = await runSoakReport([directory]);
+      const json = JSON.parse(readFileSync(join(directory, "report.json"), "utf8")) as {
+        styleVerdict: string | null;
+        checks: Check[];
+      };
+      return { ...result, json };
+    }
+
+    it("leaves the verdict pass and the exit code 0 when only a reported figure misses", async () => {
+      const result = await reported({
+        shape: { meanDepth: 4.9, unsortedShare: 0.08, singleChildChains: 3 }
+      });
+      expect(result.json.checks.find((entry) => entry.id === "style-shape")).toMatchObject({
+        status: "review",
+        gating: false
+      });
+      expect(result.json.checks.find((entry) => entry.id === "style-unsorted")!.status).toBe(
+        "review"
+      );
+      expect(result.json.styleVerdict).toBe("pass");
+      expect(result.code).toBe(0);
+      expect(result.text).toContain("Style verdict: PASS");
+    });
+
+    it("gives inconclusive and exit code 2 for a Sleep line inside the run, with its timestamp", async () => {
+      const result = await reported({
+        sleep:
+          "2026-11-28 03:10:00 +0000 Sleep               \tEntering Sleep state due to 'Clamshell Sleep'\n"
+      });
+      expect(result.json.styleVerdict).toBe("inconclusive");
+      expect(result.code).toBe(2);
+      const sleep = result.json.checks.find((entry) => entry.id === "host-sleep")!;
+      expect(sleep.details[0]).toContain("the Mac slept at 2026-11-28 03:10:00 +0000");
+    });
+
+    it("gives fail and exit code 1 for a gating miss, a failed drill", async () => {
+      const events = goodEvents();
+      events[3] = drill(
+        3,
+        "failed",
+        "not_exact",
+        "The undo did not restore the stored records of the tree"
+      );
+      const result = await reported({ events });
+      expect(result.json.styleVerdict).toBe("fail");
+      expect(result.code).toBe(1);
+    });
+
+    it("lets a plan that gates the shape fail on a shape miss", async () => {
+      const gated = {
+        ...planProfile,
+        endState: { ...endState, shape: { ...endState.shape, gating: true } }
+      };
+      const result = await reported({ plan: gated, shape: { meanDepth: 4.9 } });
+      expect(result.json.styleVerdict).toBe("fail");
+      expect(result.code).toBe(1);
+    });
+
+    it("reads inconclusive, not pass, when a gating reading could not be taken", async () => {
+      const result = await reported({ events: [] });
+      expect(result.json.styleVerdict).toBe("inconclusive");
+      expect(result.code).toBe(2);
+    });
+
+    it("keeps the exit behaviour of a plan with no endState exactly as it was", async () => {
+      const plain = {
+        ...planProfile,
+        endState: undefined,
+        driver: { ...planProfile.driver, undoDrill: undefined }
+      };
+      const result = await reported({ events: [], plan: plain });
+      expect(result.json.styleVerdict).toBeNull();
+      expect(result.text).not.toContain("Style verdict");
+      // The verdict of all checks: this run's p0-wait and the like read REVIEW or pass as before.
+      expect([0, 1, 2]).toContain(result.code);
+      expect(result.code).toBe(
+        result.json.checks.some((entry) => entry.status === "fail")
+          ? 1
+          : result.json.checks.some((entry) => entry.status === "review")
+            ? 2
+            : 0
       );
     });
   });

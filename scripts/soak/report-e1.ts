@@ -269,7 +269,9 @@ export function e1RunLines(
   const cancelled = noTokens.filter((row) => row.status === "canceled");
   const refused = noTokens.filter((row) => row.status !== "canceled");
   // A forwarded request the client abandoned: its exchange record says `client_closed`.
-  const abandoned = forwarded.filter((exchange) => exchange.outcome === "client_closed");
+  const abandoned = forwarded.filter(
+    (exchange) => exchange.kind === "none" && exchange.outcome === "client_closed"
+  );
   // Before the fetch layer wrote a record on abort, a cancelled request left none (FU-25).
   const unrecordedCancels = Math.max(0, cancelled.length - abandoned.length);
   const byKey = new Map<string, number>();
@@ -280,7 +282,9 @@ export function e1RunLines(
     id: "e1-d12",
     title: "E1 run Codex spend under Off (D12)",
     bar: "0 completed Codex exchanges and 0 remote task-run rows with tokens (refusals at admission are listed apart, not counted; a cancelled call is no refusal and is listed apart too)",
-    status: d12Count > 0 || forwarded.length > completed.length ? "review" : "pass",
+    // A forward the client abandoned is listed apart, not an unanswered forward.
+    status:
+      d12Count > 0 || forwarded.length - abandoned.length > completed.length ? "review" : "pass",
     value: `${completed.length} completed Codex exchange(s) (${forwarded.length} forwarded), ${spent.length} remote row(s) with ${spent.reduce((sum, row) => sum + tokensOf(row), 0)} tokens; ${refused.length} refused remote row(s), ${cancelled.length} cancelled by the caller`,
     details: [
       ...[...byKey]

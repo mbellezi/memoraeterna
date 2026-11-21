@@ -217,6 +217,46 @@ describe("the watchdog of a soak", () => {
     expect(readFileSync(join(setup.run, "pmset-sleep.log"), "utf8")).toBe("");
   }, 20_000);
 
+  it("creates the run folder before its first power record", async () => {
+    const setup = rehearsal("Soak run: PASS so far", 0.01);
+    rmSync(setup.run, { recursive: true, force: true });
+    const target = app();
+    const child = watch(setup, "quick", target.pid!);
+    await new Promise((done) => setTimeout(done, 1_200));
+    process.kill(target.pid!, "SIGKILL");
+    await exited(child);
+    expect(existsSync(join(setup.run, "pmset-sleep.log"))).toBe(true);
+  }, 20_000);
+
+  it("leaves the power record alone when pmset fails, and says so", async () => {
+    const setup = rehearsal("Soak run: PASS so far", 0.01);
+    writeFileSync(join(setup.bin, "pmset"), "#!/bin/sh\nexit 1\n");
+    const target = app();
+    const child = watch(setup, "quick", target.pid!);
+    const text = output(child);
+    await new Promise((done) => setTimeout(done, 1_800));
+    process.kill(target.pid!, "SIGKILL");
+    await exited(child);
+    // No file: "not recorded", never an empty record that would read "the Mac never slept".
+    expect(existsSync(join(setup.run, "pmset-sleep.log"))).toBe(false);
+    expect(text()).toContain("pmset failed");
+  }, 20_000);
+
+  it("does not let a hung pmset stall the hard stop", async () => {
+    const setup = rehearsal("Soak run: PASS so far", 0.0006);
+    writeFileSync(join(setup.bin, "pmset"), "#!/bin/sh\nexec sleep 60\n");
+    const target = app();
+    const child = watch(setup, "quick", target.pid!, { WATCH_PMSET_SECONDS: "1" });
+    const text = output(child);
+    const began = Date.now();
+    expect(await exited(child)).toBe(0);
+    expect(Date.now() - began).toBeLessThan(25_000);
+    expect(text()).toContain("pmset did not answer in 1 s");
+    expect(text()).toContain("hard stop reached");
+    expect(existsSync(join(setup.run, "pmset-sleep.log"))).toBe(false);
+    expect(alive(target.pid!)).toBe(false);
+  }, 40_000);
+
   it("gives up the lock when it names the run, and leaves another holder's lock alone", async () => {
     for (const [content, kept] of [
       ["soak:soak7 pid 11 run run1\n", false],

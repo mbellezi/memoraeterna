@@ -1519,7 +1519,14 @@
       },
       "endState": {
         "stuckJobsMax": 0,
-        "stuckAfterMinutes": 30,
+        "stuckAfterMinutes": 60,
+        "undoDrill": {
+          "attempts": 3,
+          "retrySeconds": 20
+        },
+        "undoDrillExactMin": 2,
+        "budgetMinutes": 150,
+        "startAndQuitMinutes": 15,
         "areasAtStart": "expected",
         "shape": {
           "gating": false,
@@ -1527,7 +1534,8 @@
           "internalAt4to9Min": 0.8,
           "singleChildChainsMax": 0,
           "unsortedShareMax": 0.02,
-          "minItems": 50
+          "minItems": 50,
+          "qualifyMargin": 0.1
         }
       }
     }

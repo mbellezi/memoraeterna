@@ -192,6 +192,8 @@ export interface SoakPortsDeps {
   logger?: Pick<Console, "info">;
   /** Kills a process; tests inject a recorder. */
   kill?: (pid: number) => void;
+  /** When the app started (epoch ms); default: the process's own uptime ago. */
+  appStartedAtMs?: number;
 }
 
 /** Builds the ports the driver plays on the app's services. */
@@ -210,7 +212,16 @@ export async function createSoakPorts(deps: SoakPortsDeps): Promise<SoakPorts> {
     throw new Error(
       "The plan profile has end-state reads: this build passed no topic services for them."
     );
-  const style = deps.style && profile.endState ? createStylePorts(deps.style) : null;
+  const style =
+    deps.style && profile.endState
+      ? createStylePorts(deps.style, { drill: profile.endState.undoDrill, seed })
+      : null;
+  // The ledger's first read goes back to the app's start: a job that finished while the app booted
+  // is the run's too (F6 T195). Later reads follow the driver's cursor, which only moves forward.
+  const appStartedAtMs = deps.appStartedAtMs ?? Date.now() - process.uptime() * 1_000;
+  const firstRead = new Set<string>(["jobs", "outcomes"]);
+  const fromAppStart = (sinceMs: number, ledger: "jobs" | "outcomes") =>
+    firstRead.delete(ledger) ? Math.min(sinceMs, appStartedAtMs) : sinceMs;
   const f4 = deps.f4 ? createF4Ports(deps.f4) : null;
   const articlesDirectory = join(directory, "articles");
   await mkdir(articlesDirectory, { recursive: true });
@@ -277,8 +288,10 @@ export async function createSoakPorts(deps: SoakPortsDeps): Promise<SoakPorts> {
       ? {
           undoDrill: style.undoDrill,
           endState: style.endState,
-          finishedJobs: (sinceMs: number) => readFinishedJobs(deps.pool, sinceMs),
-          outcomeChanges: (sinceMs: number) => readOutcomeChanges(deps.pool, sinceMs)
+          finishedJobs: (sinceMs: number) =>
+            readFinishedJobs(deps.pool, fromAppStart(sinceMs, "jobs")),
+          outcomeChanges: (sinceMs: number) =>
+            readOutcomeChanges(deps.pool, fromAppStart(sinceMs, "outcomes"))
         }
       : {}),
     async importArticle() {

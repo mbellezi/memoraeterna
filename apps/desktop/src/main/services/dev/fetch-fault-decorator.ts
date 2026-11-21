@@ -397,7 +397,23 @@ export class FetchFaultInjector {
     // The request goes to the provider (once the cap admitted it); a planned stall wraps the answer.
     call?.beforeForward?.();
     if (call) call.forwardedRequests += 1;
-    const response = await this.real(input, init);
+    let response: Response;
+    try {
+      response = await this.real(input, init);
+    } catch (error) {
+      // The caller cancelled the request in flight (its deadline, a stop): the provider may have
+      // received it, so the ledger keeps an exchange that says the client left (F6 T195, FU-25).
+      if (signal?.aborted)
+        // A planned stall cancelled before the headers keeps its own kind, not `none`.
+        record(fault?.kind === "stall" ? "stall" : "none", {
+          status: 0,
+          injected: fault?.kind === "stall",
+          outcome: "client_closed",
+          forwarded: requestBytes,
+          closedAt: this.now()
+        });
+      throw error;
+    }
     // A refusal by the provider (an HTTP error) bills nothing.
     if (call && !response.ok) call.refusedRequests += 1;
     if (fault?.kind !== "stall" || !response.body || !response.ok) {

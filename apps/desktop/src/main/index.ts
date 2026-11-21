@@ -1355,6 +1355,10 @@ void app.whenReady().then(() => {
         // DEV soak driver (MEMORA_SOAK, F3 T62): the timeline of a day on the real services, until
         // its duration ends or a STOP file appears in its run directory, then the app quits.
         if (soakPreparation?.mode === "soak") {
+          // Captured once: the quit path nulls `topicTreeServices`, and a drill or the end-state read
+          // that races it must not meet null (F6 T195).
+          const styleTopics = topicTreeServices?.service;
+          const styleRead = topicTreeServices?.read;
           void soakPreparation
             .startDriver({
               pool: databaseService!.getPool()!,
@@ -1364,6 +1368,19 @@ void app.whenReady().then(() => {
               consultation: consultationService,
               explanations: relationExplanationService,
               jobs: { wake: () => jobSupervisor?.wake() },
+              // A soak-style plan's exact-undo drill and end-state read (F6 T195): the topic
+              // services' human operations and shape read, nothing written around them.
+              ...(styleTopics && styleRead
+                ? {
+                    style: {
+                      topics: {
+                        mutate: (mutation) => styleTopics.mutate(mutation),
+                        undo: (input) => styleTopics.undo(input),
+                        shape: (input) => styleRead.shape(input)
+                      }
+                    }
+                  }
+                : {}),
               // The 7-day profile's services (F4 T89). `status` is the Gardener's status service
               // (T86): the soak is refused without it.
               ...(backgroundPolicy && remoteBudget && topicTreeServices?.overview

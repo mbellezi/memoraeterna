@@ -34,7 +34,7 @@ import {
   relationsLine,
   type F4Report
 } from "./report-f4.ts";
-import { soakStyleChecks } from "./report-style.ts";
+import { soakStyleChecks, styleVerdictOf, type StyleVerdict } from "./report-style.ts";
 import {
   parseNdjson,
   soakEventSchema,
@@ -81,6 +81,12 @@ export interface Check {
   details: string[];
   /** The numbers behind the value, where a joined report (D38a) sums or compares them. */
   data?: Record<string, number | string>;
+  /**
+   * Whether a miss moves a soak-style run's verdict (F6 T195). Every check of a report carries it
+   * (`analyzeRun` fills it with false where a check does not say); only a plan with an `endState`
+   * section reads it, through `styleVerdict`.
+   */
+  gating?: boolean;
 }
 
 export interface PresoakAssertion {
@@ -110,6 +116,11 @@ export interface SoakReport {
     invalid: Record<string, number>;
   };
   checks: Check[];
+  /**
+   * The verdict of a soak-style run (a plan with an `endState` section), from its gating checks
+   * alone; null for every other run. The process exit code follows it for such a run.
+   */
+  styleVerdict: StyleVerdict | null;
   /** The F4 lines of a 7-day run (E1-E5 and the ledgers); null for F3's runs. */
   f4: F4Report | null;
   /** The relations configuration the run kept (discovery neighbours, judge mode). */
@@ -1792,6 +1803,8 @@ export function analyzeRun(
     now?: Date;
     /** C4's re-run: count every structured call of the local writer in the repair rate. */
     countLocalWriter?: boolean;
+    /** A run still going (`--status`): a soak-style run's end is not yet expected. */
+    inProgress?: boolean;
   } = {}
 ): SoakReport {
   const run = ownRun(loaded);
@@ -1801,7 +1814,7 @@ export function analyzeRun(
   const swap = swapCheck(run);
   const p0 = p0Check(run);
   const audit = failureAudit(run, injected, run.meta.seed);
-  const checks: Check[] = [
+  const collected: Check[] = [
     past,
     repairsCheck(run, injected, options.countLocalWriter === true),
     ...jobChecks(run, options.explanations ?? {}),
@@ -1817,8 +1830,13 @@ export function analyzeRun(
     remoteDeadlinesCheck(run),
     ...(f4?.checks ?? []),
     // A soak-style run (F6 T195): the end state's reads; none for a run with no `endState` plan.
-    ...(soakStyleChecks(run, { injected, injectedJobs: injectedJobFailures(run, injected) }) ?? [])
+    ...(soakStyleChecks(
+      run,
+      { injected, injectedJobs: injectedJobFailures(run, injected) },
+      { inProgress: options.inProgress === true }
+    ) ?? [])
   ];
+  const checks = collected.map((check): Check => ({ ...check, gating: check.gating ?? false }));
   const presoak = options.presoak
     ? [
         ...presoakAssertions(run),
@@ -1873,6 +1891,7 @@ export function analyzeRun(
       invalid: run.invalid
     },
     checks,
+    styleVerdict: styleVerdictOf(run, checks),
     f4,
     relations: f4?.relations ?? relationsOf(run),
     predicates: { ...predicateVersions },
@@ -1918,6 +1937,9 @@ export function renderReport(report: SoakReport): string {
     "",
     `**Verdict: ${mark[report.verdict] === "PASS" ? "PASS" : report.verdict === "fail" ? "FAIL" : "REVIEW"}**`,
     "",
+    ...(report.styleVerdict
+      ? [`**Style verdict (the gating checks alone): ${report.styleVerdict.toUpperCase()}**`, ""]
+      : []),
     ...(report.relations ? [report.relations, ""] : []),
     ...(report.f4
       ? [
@@ -2142,7 +2164,8 @@ export async function runSoakReport(
   const report = analyzeRun(run, {
     presoak: values.presoak,
     explanations,
-    countLocalWriter: values["count-local-writer"]
+    countLocalWriter: values["count-local-writer"],
+    inProgress: values.status
   });
   if (values.status) {
     const lines = [
@@ -2173,9 +2196,26 @@ export async function runSoakReport(
           `${mark[entry.status].padEnd(6)} pre-soak ${entry.provider} ${entry.kind}: ${entry.occurrences} occurrence(s)`
       )
     );
+  // A soak-style run's exit code is its style verdict (the gating checks alone): 0 pass, 1 fail,
+  // 2 inconclusive. Every other plan keeps the verdict of all checks.
+  const styled = report.styleVerdict;
   return {
-    text: [`Soak ${report.run}: ${report.verdict.toUpperCase()}`, ...summary].join("\n"),
-    code: report.verdict === "pass" ? 0 : report.verdict === "review" ? 2 : 1
+    text: [
+      `Soak ${report.run}: ${report.verdict.toUpperCase()}`,
+      ...(styled ? [`Style verdict: ${styled.toUpperCase()}`] : []),
+      ...summary
+    ].join("\n"),
+    code: styled
+      ? styled === "pass"
+        ? 0
+        : styled === "fail"
+          ? 1
+          : 2
+      : report.verdict === "pass"
+        ? 0
+        : report.verdict === "review"
+          ? 2
+          : 1
   };
 }
 

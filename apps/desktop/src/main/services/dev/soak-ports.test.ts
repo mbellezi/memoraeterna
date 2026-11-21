@@ -463,6 +463,7 @@ describe("the ports", () => {
     await expect(createSoakPorts(d)).rejects.toThrow(/end-state reads/u);
     const ports = await createSoakPorts({
       ...d,
+      appStartedAtMs: 400,
       style: {
         topics: {
           mutate: vi.fn(),
@@ -476,10 +477,20 @@ describe("the ports", () => {
     expect(ports.endState).toBeTypeOf("function");
     queries.readFinishedJobs.mockResolvedValue([]);
     queries.readOutcomeChanges.mockResolvedValue([]);
+    // The first read goes back to the app's start (a job that finished while the app booted is the
+    // run's, F6 T195); the next ones follow the cursor the driver passes.
     await ports.finishedJobs!(1_000);
+    await ports.finishedJobs!(3_000);
     await ports.outcomeChanges!(2_000);
-    expect(queries.readFinishedJobs).toHaveBeenCalledWith(d.pool, 1_000);
-    expect(queries.readOutcomeChanges).toHaveBeenCalledWith(d.pool, 2_000);
+    await ports.outcomeChanges!(4_000);
+    expect(queries.readFinishedJobs.mock.calls).toEqual([
+      [d.pool, 400],
+      [d.pool, 3_000]
+    ]);
+    expect(queries.readOutcomeChanges.mock.calls).toEqual([
+      [d.pool, 400],
+      [d.pool, 4_000]
+    ]);
     // F3's plans have none of these.
     const plain = await createSoakPorts(deps().deps);
     expect(plain.undoDrill).toBeUndefined();
