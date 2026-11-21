@@ -71,6 +71,20 @@ function MeterBlock({
         stateWord={copy.overWord}
       />
       <Meter
+        label={copy.arrivals}
+        value={7}
+        max={18}
+        valueText={copy.arrivalsValue}
+        kind="measure"
+      />
+      <Meter
+        label={copy.budgetWithin}
+        value={18}
+        max={40}
+        limit={30}
+        valueText={copy.budgetWithinValue}
+      />
+      <Meter
         label={copy.budget}
         value={31}
         max={40}

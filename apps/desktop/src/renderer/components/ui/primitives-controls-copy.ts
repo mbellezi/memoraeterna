@@ -122,6 +122,10 @@ export const english: ControlsGalleryCopy = {
     within: "4 · limit 6",
     over: "7 · limit 6",
     overWord: "Over the limit",
+    arrivals: "Arrived this week",
+    arrivalsValue: "7 of ~18",
+    budgetWithin: "Spent last month",
+    budgetWithinValue: "$18 · limit $30",
     budget: "Spent this month",
     budgetValue: "$31 · limit $30",
     budgetWord: "Over the limit"
@@ -276,6 +280,10 @@ export const portuguese: ControlsGalleryCopy = {
     within: "4 · limite 6",
     over: "7 · limite 6",
     overWord: "Acima do limite",
+    arrivals: "Chegou esta semana",
+    arrivalsValue: "7 de ~18",
+    budgetWithin: "Gasto no mês passado",
+    budgetWithinValue: "R$ 18 · limite R$ 30",
     budget: "Gasto no mês",
     budgetValue: "R$ 31 · limite R$ 30",
     budgetWord: "Acima do limite"
@@ -344,6 +352,27 @@ export const recordsFor = (copy: ControlsGalleryCopy): readonly TableRecord[] =>
       kind: pt ? "Tópico" : "Topic",
       notes: 6,
       updatedAt: ago(168)
+    },
+    {
+      id: "r5",
+      name: pt ? "Acidez e pH" : "Acidity and pH",
+      kind: pt ? "Tópico" : "Topic",
+      notes: 5,
+      updatedAt: ago(336)
+    },
+    {
+      id: "r6",
+      name: pt ? "Fermentação alcoólica" : "Alcoholic fermentation",
+      kind: pt ? "Tópico" : "Topic",
+      notes: 4,
+      updatedAt: ago(504)
+    },
+    {
+      id: "r7",
+      name: pt ? "Cadeia do frio" : "Cold chain",
+      kind: pt ? "Subtópico" : "Subtopic",
+      notes: 3,
+      updatedAt: ago(720)
     }
   ];
 };

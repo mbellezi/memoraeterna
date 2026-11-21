@@ -138,6 +138,10 @@ export interface ControlsGalleryCopy {
     within: string;
     over: string;
     overWord: string;
+    arrivals: string;
+    arrivalsValue: string;
+    budgetWithin: string;
+    budgetWithinValue: string;
     budget: string;
     budgetValue: string;
     budgetWord: string;
@@ -197,134 +201,138 @@ function ButtonsBlock({ copy }: { copy: ControlsGalleryCopy["buttons"] }) {
   const chips = copy.chips;
   return (
     <Block title={copy.heading}>
-      <div className="grid min-w-0 grid-cols-[minmax(0,6.5rem)_repeat(2,minmax(0,1fr))] items-center gap-x-3 gap-y-1.5">
-        <span />
-        <span className="text-xs text-muted-foreground">{copy.rest}</span>
-        <span className="text-xs text-muted-foreground">{copy.disabled}</span>
-        {buttonVariants.map(([key, variant]) => (
-          <div key={key} className="contents">
-            <span className="min-w-0 text-xs font-medium text-secondary-foreground">
-              {copy.variants[key]}
-            </span>
-            <span className="flex min-w-0">
-              <Button variant={variant}>{copy.labels[key]}</Button>
-            </span>
-            <span className="flex min-w-0">
-              <Button variant={variant} disabled>
-                {copy.labels[key]}
+      <div className="grid min-w-0 gap-3">
+        <div className="grid min-w-0 grid-cols-[minmax(0,6.5rem)_repeat(2,minmax(0,10rem))] content-start items-center gap-x-3 gap-y-1.5">
+          <span />
+          <span className="text-xs text-muted-foreground">{copy.rest}</span>
+          <span className="text-xs text-muted-foreground">{copy.disabled}</span>
+          {buttonVariants.map(([key, variant]) => (
+            <div key={key} className="contents">
+              <span className="min-w-0 text-xs font-medium text-secondary-foreground">
+                {copy.variants[key]}
+              </span>
+              <span className="flex min-w-0">
+                <Button variant={variant}>{copy.labels[key]}</Button>
+              </span>
+              <span className="flex min-w-0">
+                <Button variant={variant} disabled>
+                  {copy.labels[key]}
+                </Button>
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="contents">
+          <div className="grid min-w-0 gap-2">
+            <Caption>{chips.heading}</Caption>
+            {/* Each chip carries the name of its state under it, as the columns above name theirs. */}
+            <div className="grid min-w-0 grid-cols-4 items-start gap-x-2 gap-y-1">
+              <Button
+                variant="chip"
+                size="sm"
+                data-sample="chip"
+                aria-pressed={books}
+                onClick={() => setBooks((value) => !value)}
+                className="justify-self-start"
+              >
+                {chips.books}
               </Button>
-            </span>
+              <Button
+                variant="chip"
+                size="sm"
+                aria-pressed={articles}
+                onClick={() => setArticles((value) => !value)}
+                className="justify-self-start"
+              >
+                {chips.articles}
+              </Button>
+              <Button
+                variant="chip"
+                size="sm"
+                aria-pressed="false"
+                disabled
+                className="justify-self-start"
+              >
+                {chips.videos}
+              </Button>
+              <Button
+                variant="chip"
+                size="sm"
+                aria-pressed="true"
+                disabled
+                className="justify-self-start"
+              >
+                {chips.podcasts}
+              </Button>
+              <span className="text-xs text-muted-foreground">{chips.states.selected}</span>
+              <span className="text-xs text-muted-foreground">{chips.states.rest}</span>
+              <span className="text-xs text-muted-foreground">{chips.states.disabled}</span>
+              <span className="text-xs text-muted-foreground [text-wrap:balance]">
+                {chips.states.disabledSelected}
+              </span>
+            </div>
           </div>
-        ))}
-      </div>
-      <div className="grid min-w-0 gap-2">
-        <Caption>{chips.heading}</Caption>
-        {/* Each chip carries the name of its state under it, as the columns above name theirs. */}
-        <div className="grid min-w-0 grid-cols-4 items-start gap-x-2 gap-y-1">
-          <Button
-            variant="chip"
-            size="sm"
-            data-sample="chip"
-            aria-pressed={books}
-            onClick={() => setBooks((value) => !value)}
-            className="justify-self-start"
-          >
-            {chips.books}
-          </Button>
-          <Button
-            variant="chip"
-            size="sm"
-            aria-pressed={articles}
-            onClick={() => setArticles((value) => !value)}
-            className="justify-self-start"
-          >
-            {chips.articles}
-          </Button>
-          <Button
-            variant="chip"
-            size="sm"
-            aria-pressed="false"
-            disabled
-            className="justify-self-start"
-          >
-            {chips.videos}
-          </Button>
-          <Button
-            variant="chip"
-            size="sm"
-            aria-pressed="true"
-            disabled
-            className="justify-self-start"
-          >
-            {chips.podcasts}
-          </Button>
-          <span className="text-xs text-muted-foreground">{chips.states.selected}</span>
-          <span className="text-xs text-muted-foreground">{chips.states.rest}</span>
-          <span className="text-xs text-muted-foreground">{chips.states.disabled}</span>
-          <span className="text-xs text-muted-foreground [text-wrap:balance]">
-            {chips.states.disabledSelected}
-          </span>
-        </div>
-      </div>
-      <div className="grid min-w-0 grid-cols-2 items-start gap-x-3">
-        <div className="grid min-w-0 gap-2">
-          <Caption>{copy.working.heading}</Caption>
-          <Button variant="primary" busy className="justify-self-start">
-            {copy.working.action}
-          </Button>
-          <span
-            role="status"
-            className="flex min-w-0 items-center gap-2 text-xs text-secondary-foreground"
-          >
-            <RunningRing />
-            {copy.working.words}
-          </span>
-        </div>
-        <div className="grid min-w-0 gap-2">
-          <Caption>{copy.unavailable.heading}</Caption>
-          <Button
-            variant="danger"
-            unavailable
-            aria-describedby={reasonId}
-            data-sample="unavailable"
-            className="justify-self-start"
-          >
-            {copy.unavailable.action}
-          </Button>
-          <FieldDescription id={reasonId}>{copy.unavailable.reason}</FieldDescription>
-        </div>
-      </div>
-      <div className="grid min-w-0 gap-2">
-        <Caption>{copy.row.heading}</Caption>
-        {/* A button beside a field is always the default 36 px: one height, so the edges line up. */}
-        <div className="flex min-w-0 items-center gap-2" data-sample="field-row">
-          <Input
-            aria-label={copy.row.field}
-            placeholder={copy.row.placeholder}
-            className="flex-1"
-          />
-          <Button variant="primary">{copy.row.save}</Button>
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <Select
-            aria-label={copy.row.field}
-            value={kind}
-            onValueChange={setKind}
-            options={[
-              { value: "pdf", label: "PDF" },
-              { value: "epub", label: "EPUB" }
-            ]}
-            className="flex-1"
-          />
-          <Button>{copy.row.save}</Button>
-        </div>
-      </div>
-      <div className="grid min-w-0 gap-2">
-        <Caption>{copy.wrap.heading}</Caption>
-        <div className="w-44 min-w-0">
-          <Button variant="secondary" className="w-full" data-sample="wrap">
-            {copy.wrap.label}
-          </Button>
+          <div className="grid min-w-0 grid-cols-2 items-start gap-x-3">
+            <div className="grid min-w-0 gap-2">
+              <Caption>{copy.working.heading}</Caption>
+              <Button variant="primary" busy className="justify-self-start">
+                {copy.working.action}
+              </Button>
+              <span
+                role="status"
+                className="flex min-w-0 items-center gap-2 text-xs text-secondary-foreground"
+              >
+                <RunningRing />
+                {copy.working.words}
+              </span>
+            </div>
+            <div className="grid min-w-0 gap-2">
+              <Caption>{copy.unavailable.heading}</Caption>
+              <Button
+                variant="danger"
+                unavailable
+                aria-describedby={reasonId}
+                data-sample="unavailable"
+                className="justify-self-start"
+              >
+                {copy.unavailable.action}
+              </Button>
+              <FieldDescription id={reasonId}>{copy.unavailable.reason}</FieldDescription>
+            </div>
+          </div>
+          <div className="grid min-w-0 gap-2">
+            <Caption>{copy.row.heading}</Caption>
+            {/* A button beside a field is always the default 36 px: one height, so the edges line up. */}
+            <div className="flex min-w-0 items-center gap-2" data-sample="field-row">
+              <Input
+                aria-label={copy.row.field}
+                placeholder={copy.row.placeholder}
+                className="flex-1"
+              />
+              <Button variant="primary">{copy.row.save}</Button>
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <Select
+                aria-label={copy.row.field}
+                value={kind}
+                onValueChange={setKind}
+                options={[
+                  { value: "pdf", label: "PDF" },
+                  { value: "epub", label: "EPUB" }
+                ]}
+                className="flex-1"
+              />
+              <Button>{copy.row.save}</Button>
+            </div>
+          </div>
+          <div className="grid min-w-0 gap-2">
+            <Caption>{copy.wrap.heading}</Caption>
+            <div className="w-44 min-w-0">
+              <Button variant="secondary" className="w-full" data-sample="wrap">
+                {copy.wrap.label}
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </Block>
