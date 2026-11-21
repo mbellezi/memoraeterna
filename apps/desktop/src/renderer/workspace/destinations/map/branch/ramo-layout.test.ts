@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator, type Translator } from "@app/i18n";
 
-import { boxesOverlap, labelClearance, tableMeasure } from "../../../../components/viz";
-import { ramoBandStrip } from "./RamoChart";
+import { tableMeasure } from "../../../../components/viz";
 import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
 import { ramoFrame40, toRamoReads } from "./__fixtures__/ramo-fixtures";
 import {
@@ -11,9 +10,11 @@ import {
   gutterOf,
   layoutArcs,
   layoutRamo,
+  ramoBandStrip,
   ramoFade,
   ramoFonts,
   ramoGeometry,
+  ramoThumbClear,
   ramoView,
   scrollToRow,
   wideFits,
@@ -284,7 +285,9 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(wideFits(893, 3)).toBe(true);
     expect(wideFits(530, 3)).toBe(false);
     const [c1, c2, c3] = wide.columns;
-    expect(c2! - c1!).toBe(ramoGeometry.pitch + ramoGeometry.firstExtra);
+    // The first column takes what the gutter (lanes, then 10 px clear of the thumb) leaves, up to 30.
+    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch + 24);
+    expect(c2! - c1!).toBeLessThanOrEqual(ramoGeometry.pitch + ramoGeometry.firstExtra);
     expect(c3! - c2!).toBe(ramoGeometry.pitch);
     expect(wide.notesX - c3!).toBe(ramoGeometry.pitch);
     // The gutter holds the lanes (never squeezed): at least the 58 px minimum.
@@ -415,7 +418,8 @@ describe("arcs past eight merge per kind and side, with a count", () => {
         expect(arc.count.connections).toBe(
           arc.rows.reduce((sum, key) => sum + heavy.find((end) => end.key === key)!.weight, 0)
         );
-    expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(8 + 7 * 5 + 6 + 60 + 6);
+    // The lanes, the count's lead and box, then 10 px clear of the thumb (round 3 item 6).
+    expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(8 + 7 * 5 + 6 + 2 + 60 + 10);
     expect(gutterOf({ lanes: 1, merged: false, widest: 0 })).toBe(ramoGeometry.arcRight);
   });
 
@@ -509,58 +513,168 @@ describe("the compact width (960)", () => {
   });
 });
 
-describe("the edge bands own their strip (round 2 item 3)", () => {
-  it("never meets a row's words: the band box is outside the scrolling rows at every scroll", () => {
-    const viewportH = 420;
-    for (const [model, layout] of [
+describe("the strips, plates and counts over the rows (round 3 items 4-6)", () => {
+  const viewportH = 420;
+  const cases = () =>
+    [
       [frameModel, wide],
       [frameModel, lay(frameModel, figureWidths[960])],
-      ...[5, 17, 42, 61].map((seed) => {
+      ...[5, 17, 42, 61, 88, 120].flatMap((seed) => {
         const branch = generatedBranch(seed);
         const each = ramoModelOf(branch.reads, pt);
-        return [each, lay(each, figureWidths[1440])] as const;
+        return [
+          [each, lay(each, figureWidths[1440])],
+          [each, lay(each, figureWidths[960])]
+        ] as const;
       })
-    ] as const) {
-      if (layout.height <= viewportH) continue;
-      const scrollH = viewportH - 2 * ramoBandStrip;
-      const max = layout.height - scrollH;
-      for (let step = 0; step <= 8; step += 1) {
-        const scrollTop = (max * step) / 8;
-        const view = ramoView(layout, scrollTop, scrollH, model.selectedKey);
-        const texts = [
-          view.above > 0
-            ? pt("map.ramo.edge.aboveOther", { values: { count: String(view.above) } })
-            : "",
-          view.below > 0
-            ? pt("map.ramo.edge.belowOther", { values: { count: String(view.below) } })
-            : ""
-        ];
-        const bandBoxes = texts.flatMap((text, index) => {
-          if (text === "") return [];
-          const w = tableMeasure(text, ramoFonts.meta);
-          const top = index === 0 ? 0 : ramoBandStrip + scrollH;
-          return [{ x0: layout.width - 10 - w, y0: top + 2, x1: layout.width - 10, y1: top + 18 }];
-        });
-        // Every row word in frame coordinates (the scroll area starts under the top strip),
-        // clipped to the scroll area.
-        const rowBoxes = boxes(layout)
-          .map((box) => ({
-            x0: box.x1,
-            x1: box.x2,
-            y0: Math.max(ramoBandStrip, box.y1 - scrollTop + ramoBandStrip),
-            y1: Math.min(ramoBandStrip + scrollH, box.y2 - scrollTop + ramoBandStrip),
-            what: box.what
-          }))
-          .filter((box) => box.y1 > box.y0);
-        expect(rowBoxes.length).toBeGreaterThan(0);
-        for (const band of bandBoxes) {
-          expect(band.y1 <= ramoBandStrip || band.y0 >= ramoBandStrip + scrollH).toBe(true);
-          for (const row of rowBoxes)
-            expect(boxesOverlap(band, row, labelClearance), `${row.what} at ${scrollTop}`).toBe(
-              false
-            );
+    ] as const;
+  const scrolls = (layout: RamoLayout) => {
+    const max = Math.max(0, layout.height - viewportH);
+    return Array.from({ length: 9 }, (_, step) => (max * step) / 8);
+  };
+
+  it("draws no strip and no band at scroll 0: the first row starts 8 px under the heads", () => {
+    for (const [model, layout] of cases()) {
+      const view = ramoView(layout, 0, viewportH, model.selectedKey);
+      expect(view.strip.top).toBe(false);
+      expect(view.fadeTop).toBe(false);
+      expect(view.readable.top).toBe(0);
+      expect(Math.min(...layout.rows.map((entry) => entry.y))).toBe(ramoGeometry.top);
+    }
+  });
+
+  it("shows a strip only when something on its side is out of view, and adds up", () => {
+    for (const [model, layout] of cases()) {
+      const inBranch = model.counts.listed + model.counts.unlisted + model.counts.collapsed;
+      for (const scrollTop of scrolls(layout)) {
+        const view = ramoView(layout, scrollTop, viewportH, model.selectedKey);
+        expect(view.strip.top).toBe(view.fadeTop && (view.above > 0 || view.selected === "above"));
+        expect(view.strip.bottom).toBe(
+          view.fadeBottom && (view.below > 0 || view.selected === "below")
+        );
+        // In view + above + below = the connections that end in the branch.
+        if (model.selectedKey && layout.byKey.has(model.selectedKey)) {
+          let visible = 0;
+          for (const [key, place] of view.where)
+            if (place === "in") visible += layout.byKey.get(key)!.row.target!.members.length;
+          expect(visible + view.above + view.below).toBe(inBranch);
+        }
+        // An end under a strip is never "in" view.
+        for (const entry of layout.rows) {
+          if (!entry.phrase) continue;
+          const y = entry.phrase.y - scrollTop;
+          if (view.strip.top && y < ramoBandStrip) expect(view.where.get(entry.key)).toBe("above");
+          if (view.strip.bottom && y > viewportH - ramoBandStrip)
+            expect(view.where.get(entry.key)).toBe("below");
         }
       }
     }
+  });
+
+  it("sticks every open ancestor whose label scrolled away, each plate in its own column", () => {
+    let stuckSeen = 0;
+    for (const [model, layout] of cases()) {
+      const notes = layout.rows.filter((entry) => entry.row.kind === "note");
+      for (const scrollTop of scrolls(layout)) {
+        const view = ramoView(layout, scrollTop, viewportH, model.selectedKey);
+        stuckSeen += view.stuck.length;
+        const at = scrollTop + (view.strip.top ? ramoBandStrip : 0);
+        const stuck = new Set(view.stuck.map((plate) => plate.key));
+        if (layout.mode === "wide")
+          for (const entry of layout.rows) {
+            if (!entry.plate) continue;
+            if (entry.y < at - 0.5 && entry.bottom > at + 8)
+              expect(stuck.has(entry.key)).toBe(true);
+          }
+        for (const plate of view.stuck) {
+          const entry = layout.byKey.get(plate.key)!;
+          // Never past its subtree, never over a note's words.
+          expect(plate.top + scrollTop + plate.height).toBeLessThanOrEqual(entry.bottom + 0.5);
+          expect(plate.x1).toBeLessThanOrEqual(layout.notesX - 10);
+          for (const note of notes)
+            for (const line of note.lines) expect(line.x).toBeGreaterThanOrEqual(plate.x1);
+          // At 960 a subtopic's words that run past a plate are covered with it: no half rows.
+          if (layout.mode !== "compact") continue;
+          const y0 = plate.top + scrollTop;
+          const y1 = y0 + plate.height;
+          for (const other of layout.rows) {
+            if (other === entry || other.row.kind !== "topic") continue;
+            for (const line of other.lines) {
+              const right = line.x + line.width;
+              if (line.anchor !== "start" || line.x >= plate.x1 || right <= plate.x1) continue;
+              if (line.top >= y1 || line.top + line.lh <= y0) continue;
+              expect(
+                view.covers.some(
+                  (cover) =>
+                    cover.x0 <= plate.x1 + 0.5 &&
+                    cover.x1 >= right &&
+                    cover.top <= Math.max(line.top, y0) - scrollTop + 0.5
+                ),
+                `${other.key} under ${plate.key}`
+              ).toBe(true);
+            }
+          }
+        }
+      }
+    }
+    expect(stuckSeen).toBeGreaterThan(0);
+  });
+
+  it("keeps the outer lane and the counts 10 px clear of the thumb, the counts pinned in view", () => {
+    let pinned = 0;
+    for (const [model, layout] of cases()) {
+      for (const arc of layout.arcs) {
+        expect(layout.arcX + arc.bulge).toBeLessThanOrEqual(layout.width - ramoThumbClear);
+        if (arc.count)
+          expect(arc.count.x - 2 + arc.count.w).toBeLessThanOrEqual(layout.width - ramoThumbClear);
+      }
+      for (const scrollTop of scrolls(layout)) {
+        const view = ramoView(layout, scrollTop, viewportH, model.selectedKey);
+        const ys = [...view.counts.values()].sort((a, b) => a - b);
+        pinned += ys.length;
+        for (const y of ys) {
+          expect(y).toBeGreaterThanOrEqual(view.readable.top + 8);
+          expect(y).toBeLessThanOrEqual(view.readable.bottom - 8);
+        }
+        for (let k = 1; k < ys.length; k += 1)
+          expect(ys[k]! - ys[k - 1]!).toBeGreaterThanOrEqual(countGap - 0.1);
+      }
+    }
+    expect(pinned).toBeGreaterThan(0);
+  });
+});
+
+describe("mixed rows and suggested members (round 3 items 2-3)", () => {
+  it("says a mixed row's kinds before its total and draws its lane neutral", () => {
+    let mixed = 0;
+    let partial = 0;
+    for (let seed = 1; seed <= 120; seed += 1) {
+      const branch = generatedBranch(seed);
+      const model = ramoModelOf(branch.reads, pt);
+      for (const width of [figureWidths[1440], figureWidths[960]]) {
+        const layout = lay(model, width);
+        for (const entry of layout.rows) {
+          const phrase = entry.phrase;
+          if (!phrase || phrase.kind !== "mixed") continue;
+          mixed += 1;
+          const counts = phrase.mix!.items.map((item) => Number(item.text));
+          expect([...counts].sort((a, b) => b - a)).toEqual(counts);
+          expect(counts.reduce((sum, n) => sum + n, 0)).toBe(entry.row.target!.members.length);
+          // On the total's line the kinds end 8 px before it; on their own line, above it.
+          const last = phrase.mix!.items.at(-1)!;
+          const end = last.tx + tableMeasure(last.text, ramoFonts.phrase);
+          const lineStart = phrase.line.x - phrase.line.width;
+          if (phrase.mix!.top === phrase.line.top) expect(end).toBeLessThanOrEqual(lineStart - 7.9);
+          else expect(phrase.mix!.top).toBeLessThan(phrase.line.top);
+        }
+        for (const arc of layout.arcs) {
+          if (arc.ticksDashed.some(Boolean) || arc.endDashed) partial += 1;
+          expect(arc.ticksDashed).toHaveLength(arc.ticks.length);
+          if (arc.dashed) expect(arc.ticksDashed.some(Boolean) || arc.endDashed).toBe(false);
+        }
+      }
+    }
+    expect(mixed).toBeGreaterThan(0);
+    expect(partial).toBeGreaterThan(0);
   });
 });

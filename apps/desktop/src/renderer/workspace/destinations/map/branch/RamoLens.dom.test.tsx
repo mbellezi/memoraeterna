@@ -242,10 +242,118 @@ describe("Ramo keeps its picture through re-reads (round 2 item C)", () => {
   });
 });
 
+describe("Ramo keeps the valid picture when a pick fails (round 3 item B)", () => {
+  it("keeps the last note drawn and selected, with an error and a retry on the crumb line", async () => {
+    enableFocus();
+    let first = true;
+    let failures = 0;
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: {
+        shape: () => Promise.resolve(reads.shape),
+        notes: (input: { id: string; limit?: number }) =>
+          Promise.resolve(ramoNotesPage(reads, input))
+      },
+      objects: {
+        neighborhood: (input: { objectId: string }) => {
+          if (first) {
+            first = false;
+            return Promise.resolve(ramoNeighbourhood(reads, input));
+          }
+          failures += 1;
+          return Promise.reject(new Error("read failed"));
+        }
+      },
+      onAppEvent: () => () => undefined
+    };
+    await dom.render(lens());
+    await settle();
+    const drawn = tree();
+    (current() as SVGGElement).focus();
+    await key("ArrowDown");
+    await key(" ");
+    await settle();
+    expect(failures).toBeGreaterThan(0);
+    expect(tree()).toBe(drawn);
+    expect(dom.document.querySelector("[data-surface]")?.getAttribute("data-state")).toBe(
+      "success"
+    );
+    // The last note stays selected; the error and its retry stand on the crumb line.
+    expect(tree()!.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")).toMatch(
+      /^A medida de savings/u
+    );
+    const error = dom.document.querySelector("[data-ramo-error]");
+    expect(error?.textContent).toContain(pt("map.ramo.states.pickFailed"));
+    expect(error?.querySelector("button")?.textContent).toBe(pt("ui.retry"));
+    expect(dom.document.activeElement?.getAttribute("aria-label")).toMatch(/^Ebbinghaus/u);
+  });
+});
+
+describe("Ramo re-reads a changed tree in place (round 3 item A)", () => {
+  it("coalesces a burst of changes into one re-read a second later, keeping pages and focus", async () => {
+    enableFocus();
+    const calls: string[] = [];
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: {
+        shape: () => {
+          calls.push("shape");
+          return Promise.resolve(reads.shape);
+        },
+        notes: (input: { id: string; limit?: number }) => {
+          calls.push("notes");
+          return Promise.resolve(ramoNotesPage(reads, input));
+        }
+      },
+      objects: {
+        neighborhood: (input: { objectId: string }) =>
+          Promise.resolve(ramoNeighbourhood(reads, input))
+      },
+      onAppEvent: (type: string, listener: (event: unknown) => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)!.add(listener);
+        return () => listeners.get(type)!.delete(listener);
+      }
+    };
+    const fire = (type: string, event: unknown) => {
+      for (const listener of listeners.get(type) ?? []) listener(event);
+    };
+    await dom.render(lens());
+    await settle();
+    const drawn = tree();
+    const items = dom.document.querySelectorAll('[role="treeitem"]').length;
+    const row = item("Ebbinghaus reaprendeu")!;
+    row.focus();
+    await dom.act(() => Promise.resolve());
+    calls.length = 0;
+    const change = {
+      type: "object.changed",
+      refs: [{ kind: "topic", id: reads.areaId, change: "updated" }]
+    };
+    for (let k = 0; k < 5; k += 1) await dom.act(() => fire("object.changed", change));
+    await dom.act(() => fire("tree.changed", { type: "tree.changed", generation: 99 }));
+    await settle();
+    // Nothing yet: the burst waits its second; the picture and the focus stay.
+    expect(calls).toEqual([]);
+    expect(tree()).toBe(drawn);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 1_100)));
+    await settle();
+    expect(calls.filter((call) => call === "shape")).toHaveLength(1);
+    expect(tree()).toBe(drawn);
+    expect(dom.document.querySelectorAll('[role="treeitem"]').length).toBe(items);
+    expect(dom.document.activeElement?.getAttribute("aria-label")).toMatch(/^Ebbinghaus/u);
+  });
+});
+
 describe("Esc in the outline (design §4.3)", () => {
-  it("goes to the parent row, and from the first level back to the tree", async () => {
+  it("goes to the parent row, and from the first level back to the tree, keeping the note", async () => {
     let backToTree = 0;
-    await dom.render(lens({ onShowTree: () => void (backToTree += 1) }));
+    const scopes: unknown[] = [];
+    await dom.render(
+      lens({
+        onShowTree: () => void (backToTree += 1),
+        onScopeChange: (scope) => void scopes.push(scope)
+      })
+    );
     await settle();
     expect(current()?.getAttribute("aria-label")).toMatch(/^A medida de savings/u);
     await key("Escape");
@@ -255,6 +363,8 @@ describe("Esc in the outline (design §4.3)", () => {
     expect(current()?.getAttribute("aria-label")).toMatch(/^Modelos da curva/u);
     expect(backToTree).toBe(0);
     await key("Escape");
+    // Back to the tree, never a new scope: the selected note stays (round 3 D).
     expect(backToTree).toBe(1);
+    expect(scopes).toEqual([]);
   });
 });

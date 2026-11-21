@@ -2,17 +2,21 @@ import type { Translator } from "@app/i18n";
 
 import {
   countPhrase,
+  formatCount,
   measureMargin,
   round1,
   wrapText,
   wrapTextBalanced,
   type MeasureText,
+  type RelationKind,
   type VizFont
 } from "../../../../components/viz";
 import {
+  mixBreakdown,
   plainPhrase,
   ramoPhrase,
   restText,
+  suggestionWords,
   type PhraseRun,
   type RamoModel,
   type RamoRow,
@@ -126,6 +130,16 @@ export interface RamoPhrase {
    * `line`, right-aligned with it; the glyph stands before the first.
    */
   lead: RamoLine[];
+  /**
+   * A mixed row's kinds before its "4 conexões" (round 3 item 2): each kind's glyph (12 px box at
+   * `gx`) and its count (from `tx`), most frequent first, a "·" centred at each `dots` x; on the
+   * phrase's line, or on a line of its own above it when the line cannot hold them.
+   */
+  mix: {
+    items: { kind: RelationKind; gx: number; tx: number; text: string }[];
+    dots: number[];
+    top: number;
+  } | null;
   /** The dotted leader from the row's text to the phrase. */
   leader: { x1: number; x2: number; y: number } | null;
   /** The y the arc ends at (the phrase line's middle). */
@@ -162,6 +176,20 @@ export interface RamoLayoutRow {
   hit: { x: number; y: number; w: number; h: number };
   /** The bottom of the row and everything below it. */
   bottom: number;
+  /**
+   * An open parent's plate when it sticks (round 3 item 4): opaque from `x0` to `x1` (its own
+   * column only, never the notes' text), `h` high from the row's top − 2; its label in `lines`
+   * (at 960 one line, the name cut to the outline column).
+   */
+  plate: {
+    x0: number;
+    x1: number;
+    h: number;
+    cy: number;
+    lines: RamoLine[];
+    /** The one-line form (24 px), for a subtree whose rest in view is shorter than `h`. */
+    short: { h: number; cy: number; lines: RamoLine[] };
+  } | null;
 }
 
 export interface RamoSegment {
@@ -185,7 +213,14 @@ export interface RamoArc {
   rows: string[];
   /** The other members' arc ends: a tick from each end dot to the lane. */
   ticks: number[];
+  /** Per tick: that member is a suggestion (its tick and its end dot are dashed). */
+  ticksDashed: boolean[];
+  /** The whole trunk, and the same split: the port's run and the lane, then the last end's run. */
   d: string;
+  dLane: string;
+  dEnd: string;
+  /** The last member is a suggestion inside a trunk that is not (its end's run is dashed). */
+  endDashed: boolean;
   /**
    * "⊕ ×12" on a merged trunk: the kind glyph at `x`, the connections it holds after it; a box
    * `w` wide from `x - 2`, 16 high centred on `y`, in the count column (the count rule).
@@ -425,17 +460,38 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     const wideW = boxed(measure, plainPhrase(wide), ramoFonts.phrase) + g.phraseClear;
     return room - wideW >= compactText ? wide : ramoPhrase(t, row.target!, true);
   };
-  /** A note row keeps "sugerida" above its phrase; any other row says it after the phrase. */
-  const inlineSuggestion = (row: RamoRow) => row.kind !== "note" && row.target!.suggested;
+  /**
+   * A note row keeps "sugerida" above its phrase; any other row says its suggestions after the
+   * phrase (" · sugerida", or " · 1 sugerida" when only some members are, round 3 item 3).
+   */
+  const inlineSuggestion = (row: RamoRow) => row.kind !== "note" && row.target!.suggestions > 0;
   const phraseRunsOf = (row: RamoRow): RamoTextRun[] => {
-    const runs = phraseTextRuns(phraseOf(row), row.target!.kind === "mixed");
-    if (inlineSuggestion(row))
-      runs.push({ text: ` · ${suggestedWord}`, font: ramoFonts.meta, tone: "tertiary" });
+    const target = row.target!;
+    // A mixed row says its total in the secondary ink after its kinds ("4 conexões").
+    const runs =
+      target.kind === "mixed"
+        ? phraseTextRuns(ramoPhrase(t, target, true), true)
+        : phraseTextRuns(phraseOf(row), false);
+    const words = inlineSuggestion(row) ? suggestionWords(t, target) : null;
+    if (words) runs.push({ text: ` · ${words}`, font: ramoFonts.meta, tone: "tertiary" });
     return runs;
   };
+  /** A mixed row's kinds: glyph, 3 px, the count; 12 px between kinds; 8 px before the total. */
+  const mixOf = (row: RamoRow) =>
+    row.target!.kind === "mixed"
+      ? mixBreakdown(row.target!).map((part) => {
+          const text = formatCount(locale, part.count);
+          return { kind: part.kind, text, w: 15 + measured(measure, text, ramoFonts.phrase) };
+        })
+      : [];
+  const mixWidth = (parts: readonly { w: number }[]) =>
+    parts.length === 0 ? 0 : parts.reduce((sum, part) => sum + part.w, 0) + 12 * (parts.length - 1);
   /** The room a row's phrase takes on its line (for the text's last-line reserve). */
-  const phraseReserve = (row: RamoRow) =>
-    row.target && anchored ? widthOf(phraseRunsOf(row)) * measureMargin + g.phraseClear : 0;
+  const phraseReserve = (row: RamoRow) => {
+    if (!row.target || !anchored) return 0;
+    const mix = mixWidth(mixOf(row));
+    return (widthOf(phraseRunsOf(row)) + (mix > 0 ? mix + 8 : 0)) * measureMargin + g.phraseClear;
+  };
 
   /**
    * The phrase of a target row placed against its text lines (relative tops): on the last line
@@ -452,8 +508,12 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     const mixed = target.kind === "mixed";
     const runs = phraseRunsOf(row);
     const above = target.suggested && !inlineSuggestion(row);
-    const drawn = widthOf(runs);
+    const parts = mixOf(row);
+    const mixW = mixWidth(parts);
+    const runsW = widthOf(runs);
+    const drawn = runsW + (mixW > 0 ? mixW + 8 : 0);
     const room = drawn * measureMargin;
+    let mixOwnLine = false;
     const x0 = cols.wordRight - room;
     const ends = lines.map((line) => line.x + line.width * measureMargin);
     const lastFits = (index: number) => ends[index]! <= x0 - g.phraseClear;
@@ -477,7 +537,15 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       const lastEnd = ends.at(-1) ?? 0;
       let next = h;
       const column = cols.wordRight - textX(row) - 16;
-      if (room > column) {
+      if (room > column && mixW > 0) {
+        // A mixed row's kinds take the line above its total.
+        mixOwnLine = true;
+        if (runsW * measureMargin > column) {
+          const wrapped = wrapRuns(runs, column, measure);
+          lastRuns = wrapped.at(-1)!;
+          leadRuns = wrapped.slice(0, -1);
+        }
+      } else if (room > column) {
         const wrapped = wrapRuns(runs, column, measure);
         lastRuns = wrapped.at(-1)!;
         leadRuns = wrapped.slice(0, -1);
@@ -486,6 +554,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         sugTop = next;
         next += 16;
       } else if (above) sugTop = lines.at(-1)!.top + (lines.at(-1)!.lh - 16) / 2;
+      if (mixOwnLine) next += 16;
       if (leadRuns.length > 0) {
         leadTop = next;
         next += 16 * leadRuns.length;
@@ -507,6 +576,25 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     }));
     const glyphLine =
       lead.length === 0 ? { w: drawn, y } : { w: lead[0]!.width, y: lead[0]!.top + 8 };
+    // The kinds end 8 px before the total's first line, or stand right-aligned on their own line.
+    let mix: RamoPhrase["mix"] = null;
+    if (parts.length > 0) {
+      const lineTop = top + (lh - 16) / 2;
+      const mixTop = mixOwnLine ? lineTop - 16 * (lead.length + 1) : lineTop;
+      const firstW = lead.length > 0 ? lead[0]!.width : lastW;
+      let x = mixOwnLine ? cols.wordRight - mixW : cols.wordRight - firstW - 8 - mixW;
+      const items: NonNullable<RamoPhrase["mix"]>["items"] = [];
+      const dots: number[] = [];
+      parts.forEach((part, index) => {
+        if (index > 0) {
+          dots.push(round1(x + 6));
+          x += 12;
+        }
+        items.push({ kind: part.kind, gx: round1(x), tx: round1(x + 15), text: part.text });
+        x += part.w;
+      });
+      mix = { items, dots, top: mixTop };
+    }
     // The leader runs from the end of the row's own text to the phrase, never under the text.
     const leaderX1 = lineIndex >= 0 ? ends[lineIndex]! + 8 : null;
     const leaderX2 = x0 - g.phraseClear;
@@ -521,6 +609,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         width: lastW
       },
       lead,
+      mix,
       glyph: mixed
         ? null
         : { x: round1(cols.wordRight - glyphLine.w - 16), y: round1(glyphLine.y - 6) },
@@ -565,17 +654,44 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       const text = restText(t, row);
       const more = row.kind === "more";
       const lh = more ? 16 : 20;
-      const lines: RamoLine[] = [
-        {
-          x: tx,
-          top: 0,
-          lh,
-          anchor: "start",
-          runs: [{ text, font: ramoFonts.meta, tone: "secondary" }],
-          width: measured(measure, text, ramoFonts.meta)
+      // A "+k" row whose page the cap left unread offers "carregar" (round 3 D).
+      const load = row.load ? ` · ${t("map.ramo.rows.load")}` : "";
+      // The words wrap in their column (a narrow figure's "+85 notes dans les sous-sujets ›").
+      const full = cols.wordRight - tx;
+      const texts =
+        boxed(measure, text + load, ramoFonts.meta) <= full
+          ? [text]
+          : wrapText(text, full, {
+              measure: (each, f) => measure(each, f) * measureMargin,
+              font: ramoFonts.meta,
+              locale
+            }).lines;
+      const lines: RamoLine[] = (texts.length > 0 ? texts : [text]).map((each, index) => ({
+        x: tx,
+        top: index === 0 ? 0 : lh + (index - 1) * 16,
+        lh: index === 0 ? lh : 16,
+        anchor: "start",
+        runs: [{ text: each, font: ramoFonts.meta, tone: "secondary" }],
+        width: measured(measure, each, ramoFonts.meta)
+      }));
+      if (load) {
+        const last = lines.at(-1)!;
+        if (boxed(measure, last.runs[0]!.text + load, ramoFonts.meta) <= full) {
+          last.runs.push({ text: load, font: ramoFonts.meta, tone: "accent" });
+          last.width = measured(measure, last.runs[0]!.text + load, ramoFonts.meta);
+        } else {
+          const word = load.replace(/^ · /u, "");
+          lines.push({
+            x: tx,
+            top: last.top + last.lh,
+            lh: 16,
+            anchor: "start",
+            runs: [{ text: word, font: ramoFonts.meta, tone: "accent" }],
+            width: measured(measure, word, ramoFonts.meta)
+          });
         }
-      ];
-      let h = lh;
+      }
+      let h = lines.reduce((sum, line) => sum + line.lh, 0);
       let phrase: RamoPhrase | null = null;
       if (row.target && anchored) {
         const placed = placePhrase(row, lines, h);
@@ -801,7 +917,8 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       port: m.port,
       cut: m.cut,
       hit: { x: 0, y: 0, w: 0, h: 0 },
-      bottom: 0
+      bottom: 0,
+      plate: null
     };
     out.push(entry);
     byKey.set(row.key, entry);
@@ -852,6 +969,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       if (p.glyph) p.glyph.y += dy;
       if (p.suggested) p.suggested.top += dy;
       for (const line of p.lead) line.top += dy;
+      if (p.mix) p.mix.top += dy;
       if (p.leader) p.leader.y = round1(p.leader.y + dy);
     }
     const hitH = Math.max(g.hit, entry.h);
@@ -870,6 +988,69 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         : Math.max(...entry.lines.map((line) => line.x + line.width)) + 8;
       entry.hit = { ...entry.hit, w: right - entry.hit.x };
     }
+
+  // ---- plates (an open parent's label when it sticks) ----
+  /**
+   * A one-line plate in a column ending at `x1`: the whole name first, its count when there is
+   * room for it, the name cut only when it alone is wider than the column.
+   */
+  const oneLinePlate = (entry: RamoLayoutRow, x1: number) => {
+    const row = entry.row;
+    const tx = textX(row);
+    const font = nameFont(row);
+    const count = `\u2002${countPhrase(t, "notes", row.count)}`;
+    const countW = measured(measure, count, ramoFonts.meta);
+    const room = Math.max(24, x1 - tx);
+    const nameBox = boxed(measure, row.title, font);
+    const withCount = nameBox + countW * measureMargin <= room;
+    const name =
+      nameBox <= room
+        ? row.title
+        : (wrapText(breakLong(row.title, room, measure, font), room, {
+            measure: (text, f) => measure(text, f) * measureMargin,
+            font,
+            locale,
+            maxLines: 1
+          }).lines[0] ?? row.title);
+    const nameW = measured(measure, name, font);
+    const line: RamoLine = {
+      x: tx,
+      top: entry.y,
+      lh: 20,
+      anchor: "start",
+      runs: [
+        { text: name, font, tone: "primary" },
+        ...(withCount ? [{ text: count, font: ramoFonts.meta, tone: "tertiary" as const }] : [])
+      ],
+      width: nameW + (withCount ? countW : 0)
+    };
+    return { h: 24, cy: entry.y + 10, lines: [line] };
+  };
+  for (const entry of out) {
+    const row = entry.row;
+    if (row.kind !== "topic" || !row.open || row.children.length === 0) continue;
+    const x0 = entry.x - 4;
+    if (!compact) {
+      // Wide: its own column, up to the spine of its children; its whole label, or one line when
+      // the rest of its subtree in view is shorter than that (`short`).
+      const next = row.level < model.levels ? cols.col(row.level + 1) : cols.notesX;
+      const right = Math.max(...entry.lines.map((line) => line.x + line.width));
+      const x1 = Math.max(right + 4, next - 12);
+      entry.plate = {
+        x0,
+        x1,
+        h: entry.h + 4,
+        cy: entry.chevron?.cy ?? entry.y + 10,
+        lines: entry.lines,
+        short: oneLinePlate(entry, x1)
+      };
+      continue;
+    }
+    // Compact: the outline column only, one line.
+    const x1 = cols.notesX - 12;
+    const one = oneLinePlate(entry, x1);
+    entry.plate = { x0, x1, ...one, short: one };
+  }
 
   // ---- elbows ----
   const segments: RamoSegment[] = [];
@@ -982,6 +1163,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
 export interface ArcEnd {
   key: string;
   kind: RamoTargetKind;
+  /** Every connection the row ends is a suggestion. */
   dashed: boolean;
   y: number;
   /** Connections the row ends (a collapsed topic may end several); 1 when absent. */
@@ -1005,7 +1187,7 @@ interface ArcGroup {
   dashed: boolean;
   side: "above" | "below";
   /** Member rows, nearest to the selected row first, with their arc ends. */
-  members: { key: string; y: number; weight: number }[];
+  members: { key: string; y: number; weight: number; dashed: boolean }[];
 }
 
 /** The merge rule: more than `arcsMax` ends merge per side and kind into one trunk. */
@@ -1013,7 +1195,12 @@ function groupEnds(
   ends: readonly (ArcEnd & { side: "above" | "below" })[],
   sy: number
 ): ArcGroup[] {
-  const member = (end: ArcEnd) => ({ key: end.key, y: end.y, weight: end.weight ?? 1 });
+  const member = (end: ArcEnd) => ({
+    key: end.key,
+    y: end.y,
+    weight: end.weight ?? 1,
+    dashed: end.dashed
+  });
   let groups: ArcGroup[] = ends.map((end) => ({
     kind: end.kind,
     dashed: end.dashed,
@@ -1091,9 +1278,12 @@ export function arcPlan(
 /** The gutter right of the arc start: the lanes, then (merged trunks) the count column. */
 export function gutterOf(plan: { lanes: number; merged: boolean; widest: number }): number {
   const lanes = plan.lanes === 0 ? 0 : ramoLanes.first + ramoLanes.gap * (plan.lanes - 1);
-  const counts = plan.merged ? countLead + plan.widest : 0;
-  return Math.max(g.arcRight, lanes + counts + 6);
+  const counts = plan.merged ? countLead + 2 + plan.widest : 0;
+  return Math.max(g.arcRight, lanes + counts + ramoThumbClear);
 }
+
+/** The outermost lane and the count column end this far left of the figure's edge (the thumb's 4 px and 6 clear, round 3 item 6). */
+export const ramoThumbClear = 10;
 
 /**
  * The arcs from the selected row (at `sy`) to the rows that end connections (the nesting rule).
@@ -1160,6 +1350,7 @@ export function layoutArcs(
     const to = round1(last.y);
     const connections = group.members.reduce((sum, each) => sum + each.weight, 0);
     const merged = group.members.length > 1;
+    const [dLane, dEnd] = trunkParts(arcX, port, to, b);
     return {
       key: last.key,
       kind: group.kind,
@@ -1169,7 +1360,11 @@ export function layoutArcs(
       bulge: b,
       rows: group.members.map((each) => each.key),
       ticks: group.members.slice(0, -1).map((each) => round1(each.y)),
+      ticksDashed: group.members.slice(0, -1).map((each) => each.dashed && !group.dashed),
       d: trunkPath(arcX, port, to, b),
+      dLane,
+      dEnd,
+      endDashed: last.dashed && !group.dashed,
       count: merged
         ? {
             text: `×${new Intl.NumberFormat(locale).format(connections)}`,
@@ -1203,6 +1398,21 @@ function trunkPath(arcX: number, port: number, to: number, b: number): string {
   );
 }
 
+/** The trunk in two parts: the port's run and the lane, then the last end's corner and run. */
+function trunkParts(arcX: number, port: number, to: number, b: number): [string, string] {
+  const r = cornerOf(port, to, b);
+  const dir = Math.sign(to - port) || 1;
+  const x = round1(arcX + b);
+  const sweep = dir > 0 ? 1 : 0;
+  return [
+    `M${round1(arcX)} ${port}H${round1(x - r)}` +
+      `A${r} ${r} 0 0 ${sweep} ${x} ${round1(port + dir * r)}` +
+      `V${round1(to - dir * r)}`,
+    `M${x} ${round1(to - dir * r)}` +
+      `A${r} ${r} 0 0 ${sweep} ${round1(x - r)} ${to}H${round1(arcX)}`
+  ];
+}
+
 /**
  * The count rule: the counts stand in one column right of the outermost lane; below the selected
  * row they stack downwards from their trunk's port, above it upwards, `countGap` apart, inside
@@ -1214,8 +1424,8 @@ function placeCounts(
   bounds: { top: number; bottom: number; right?: number }
 ) {
   const counted = arcs.filter((arc) => arc.count !== null);
-  // One column, held inside the frame's right edge.
-  const right = bounds.right ?? Infinity;
+  // One column, held `ramoThumbClear` inside the frame's right edge (clear of the thumb).
+  const right = (bounds.right ?? Infinity) - ramoThumbClear;
   const widest = Math.max(0, ...counted.map((arc) => arc.count!.w));
   for (const arc of counted) arc.count!.x = round1(Math.min(arc.count!.x, right - widest));
   const below = counted.filter((arc) => arc.to >= sy).sort((a, b) => a.bulge - b.bulge);
@@ -1296,15 +1506,27 @@ export function laneX(arc: RamoArc, arcX: number): number {
 
 export interface RamoView {
   /**
-   * Open parents whose label scrolled away while a child is still in view, stuck under the heads
-   * (top in the viewport; the plate covers the label, 2 px above and below).
+   * Open parents whose label scrolled away while a row of theirs is still in view, stuck at the
+   * viewport's top (under the top strip when it shows): `top` in the viewport, the plate `height`
+   * high from `x0` to `x1` (the layout's `plate`). A plate pushed up by the end of its subtree has
+   * its top above the strip, which covers it.
    */
-  stuck: { key: string; top: number; height: number }[];
-  /** The height the stuck parents take under the heads. */
+  stuck: { key: string; top: number; height: number; x0: number; x1: number; short: boolean }[];
+  /**
+   * At 960: the rest of a subtopic's words that a plate hides the start of (its name and count
+   * running past the outline column, and its leader), covered too, so no half a row shows beside
+   * a plate (viewport coordinates). The row's phrase stays.
+   */
+  covers: { x0: number; x1: number; top: number; height: number }[];
+  /** How far below the strip the plates reach (the deepest plate's bottom), for the focus. */
   stuckHeight: number;
-  /** The fade bands: content above and below the viewport. */
+  /** Rows above and below the viewport: the fade bands. */
   fadeTop: boolean;
   fadeBottom: boolean;
+  /** The strips over the rows: only when they have something to say (round 3 item 5). */
+  strip: { top: boolean; bottom: boolean };
+  /** The readable part of the viewport (viewport coordinates): net of the strips and fades. */
+  readable: { top: number; bottom: number };
   /** Where each target row is: in view, above or below. */
   where: Map<string, "in" | "above" | "below">;
   /** Connections (not rows) whose ends are above and below the readable part. */
@@ -1312,14 +1534,32 @@ export interface RamoView {
   below: number;
   /** Where the selected row is (null: none). */
   selected: "in" | "above" | "below" | null;
+  /** The merged trunks' counts, pinned in the readable part (viewport y), by arc key. */
+  counts: Map<string, number>;
 }
 
-/** The fade band's height at a scroll edge (frame, item 4). */
+/** The fade band's height at a scroll edge (frame, item 4); under a strip it is `ramoFadeShort`. */
 export const ramoFade = 24;
+export const ramoFadeShort = 12;
+/** The edge strip's height: the "↑ 5 conexões acima" words over the rows. */
+export const ramoBandStrip = 20;
 
 /**
- * What a viewport of `height` px at `scrollTop` shows (frame items 4-6): the rows' places are the
- * layout's; only which rows stick and which ends are out of view change with the scroll.
+ * What a viewport of `height` px at `scrollTop` shows (frame items 4-6, round 3 items 4-5): the
+ * rows' places are the layout's; only which rows stick and which ends are out of view change with
+ * the scroll.
+ *
+ * - **Strips.** The top strip shows only when the branch is scrolled and something is above (a
+ *   connection's end or the selected note); then it lies over the rows, opaque, with a short fade
+ *   under it. With nothing above, the rows start right under the heads. The same at the bottom.
+ * - **Above and below** are judged against the strips and the fades only: a row is out of view
+ *   when its end is under a strip or in the dense half of a fade. A row beside or under a plate's
+ *   free area is in view; plates never cover an end (they stand in the topic columns only).
+ * - **Plates.** Every open parent whose label scrolled above the viewport's top while its subtree
+ *   still reaches 8 px into it sticks: wide, side by side in their own columns; compact, stacked in
+ *   the outline column. A plate never reaches past its subtree's end (it is pushed up).
+ * - **Counts** stay in the readable part, in their order, `countGap` apart, while their trunk
+ *   crosses it.
  */
 export function ramoView(
   layout: RamoLayout,
@@ -1329,51 +1569,122 @@ export function ramoView(
 ): RamoView {
   const fadeTop = scrollTop > 0.5;
   const fadeBottom = scrollTop + height < layout.height - 0.5;
-  const top = scrollTop + (fadeTop ? ramoFade : 0);
+  const own = selectedKey ? layout.byKey.get(selectedKey) : undefined;
+  const ownY = own ? (own.tag ? own.tag.top + 8 : own.anchor) : null;
+  const cover = (fade: boolean, strip: boolean) =>
+    !fade ? 0 : strip ? ramoBandStrip + ramoFadeShort / 2 : ramoFade / 2;
+  const classify = (stripTop: boolean, stripBottom: boolean) => {
+    const top = scrollTop + cover(fadeTop, stripTop);
+    const bottom = scrollTop + height - cover(fadeBottom, stripBottom);
+    const where = new Map<string, "in" | "above" | "below">();
+    let above = 0;
+    let below = 0;
+    for (const entry of layout.rows) {
+      if (!entry.phrase) continue;
+      const y = entry.phrase.y;
+      const place = y < top ? "above" : y > bottom ? "below" : "in";
+      where.set(entry.key, place);
+      // The bands count connections: a row ends as many as its target holds.
+      const weight = entry.row.target?.members.length ?? 1;
+      if (place === "above") above += weight;
+      else if (place === "below") below += weight;
+    }
+    const selected: RamoView["selected"] =
+      ownY === null ? null : ownY < top ? "above" : ownY > bottom ? "below" : "in";
+    return { top, bottom, where, above, below, selected };
+  };
+  let pass = classify(false, false);
+  const stripTop = fadeTop && (pass.above > 0 || pass.selected === "above");
+  const stripBottom = fadeBottom && (pass.below > 0 || pass.selected === "below");
+  // A strip only widens what it covers: the second pass keeps both strips.
+  if (stripTop || stripBottom) pass = classify(stripTop, stripBottom);
+
+  const at0 = scrollTop + (stripTop ? ramoBandStrip : 0);
   const stuck: RamoView["stuck"] = [];
-  let stackBottom = top;
+  let stack = at0;
+  let reach = at0;
   for (const entry of layout.rows) {
-    const row = entry.row;
-    if (row.kind !== "topic" || !row.open || row.children.length === 0) continue;
-    // The label scrolled above the band while some of its children are still below it. Its
-    // plate covers its whole label (2 px above and below); compact plates stack, wide ones stand
-    // side by side in their columns; the rows under a plate are not "in" view.
-    const at = layout.mode === "compact" ? stackBottom : top;
-    if (entry.y < at - 0.5 && entry.bottom - entry.h > at) {
-      stuck.push({ key: entry.key, top: at - scrollTop, height: entry.h + 4 });
-      stackBottom = Math.max(stackBottom, at + entry.h + 2 + (layout.mode === "compact" ? 2 : 0));
+    const plate = entry.plate;
+    if (!plate) continue;
+    const at = layout.mode === "compact" ? stack : at0;
+    // Its plate's top (the label's top − 2) has reached the strip or the viewport's top: any
+    // label the edge would cut sticks instead.
+    if (entry.y - 2 < at - 0.5 && entry.bottom > at + 8) {
+      // A tall label over a short rest of its subtree takes its one-line form.
+      const short = plate.h > plate.short.h && entry.bottom - at < plate.h;
+      const h = short ? plate.short.h : plate.h;
+      const plateTop = Math.min(at, entry.bottom - h);
+      stuck.push({
+        key: entry.key,
+        top: round1(plateTop - scrollTop),
+        height: h,
+        x0: plate.x0,
+        x1: plate.x1,
+        short
+      });
+      if (layout.mode === "compact") stack = plateTop + h;
+      reach = Math.max(reach, plateTop + h);
     }
   }
-  const visibleTop = Math.max(top, stackBottom);
-  const visibleBottom = scrollTop + height - (fadeBottom ? ramoFade : 0);
-  const where = new Map<string, "in" | "above" | "below">();
-  let above = 0;
-  let below = 0;
-  for (const entry of layout.rows) {
-    if (!entry.phrase) continue;
-    const y = entry.phrase.y;
-    const place = y < visibleTop ? "above" : y > visibleBottom ? "below" : "in";
-    where.set(entry.key, place);
-    // The bands count connections: a row ends as many as its target holds.
-    const weight = entry.row.target?.members.length ?? 1;
-    if (place === "above") above += weight;
-    else if (place === "below") below += weight;
+  const covers: RamoView["covers"] = [];
+  if (layout.mode === "compact")
+    for (const plate of stuck) {
+      const own = layout.byKey.get(plate.key)!;
+      const y0 = plate.top + scrollTop;
+      const y1 = y0 + plate.height;
+      for (const entry of layout.rows) {
+        if (entry === own || entry.row.kind !== "topic" || entry.y >= y1 || entry.y + entry.h <= y0)
+          continue;
+        for (const line of entry.lines) {
+          if (line.anchor !== "start" || line.x >= plate.x1) continue;
+          const top = Math.max(line.top, y0);
+          const bottom = Math.min(line.top + line.lh, y1);
+          if (bottom <= top) continue;
+          const right = Math.max(line.x + line.width, entry.phrase?.leader?.x2 ?? 0) + 4;
+          if (right > plate.x1)
+            covers.push({
+              x0: plate.x1,
+              x1: round1(right),
+              top: round1(top - scrollTop),
+              height: round1(bottom - top)
+            });
+        }
+      }
+    }
+
+  // The counts, pinned in the readable part while their trunk crosses it.
+  const counts = new Map<string, number>();
+  const lo = pass.top - scrollTop + 10;
+  const hi = pass.bottom - scrollTop - 10;
+  const shown = layout.arcs
+    .filter((arc) => {
+      if (!arc.count) return false;
+      const ys = [arc.port, arc.to, ...arc.ticks];
+      return Math.max(...ys) >= pass.top && Math.min(...ys) <= pass.bottom;
+    })
+    .map((arc) => ({ key: arc.key, y: Math.min(hi, Math.max(lo, arc.count!.y - scrollTop)) }))
+    .sort((a, b) => a.y - b.y);
+  for (let i = 1; i < shown.length; i += 1)
+    shown[i]!.y = Math.max(shown[i]!.y, shown[i - 1]!.y + countGap);
+  for (let i = shown.length - 1; i >= 0; i -= 1) {
+    const limit = i === shown.length - 1 ? hi : shown[i + 1]!.y - countGap;
+    shown[i]!.y = Math.min(shown[i]!.y, limit);
   }
-  let selected: RamoView["selected"] = null;
-  const own = selectedKey ? layout.byKey.get(selectedKey) : undefined;
-  if (own) {
-    const y = own.tag ? own.tag.top + 8 : own.anchor;
-    selected = y < visibleTop ? "above" : y > visibleBottom ? "below" : "in";
-  }
+  for (const each of shown) counts.set(each.key, round1(each.y));
+
   return {
     stuck,
-    stuckHeight: Math.max(0, stackBottom - top),
+    covers,
+    stuckHeight: Math.max(0, reach - at0),
     fadeTop,
     fadeBottom,
-    where,
-    above,
-    below,
-    selected
+    strip: { top: stripTop, bottom: stripBottom },
+    readable: { top: pass.top - scrollTop, bottom: pass.bottom - scrollTop },
+    where: pass.where,
+    above: pass.above,
+    below: pass.below,
+    selected: pass.selected,
+    counts
   };
 }
 

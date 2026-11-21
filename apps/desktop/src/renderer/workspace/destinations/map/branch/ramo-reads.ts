@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { topicReadLimits, type TopicShape } from "@app/domain";
 
+import { useAppEvent } from "../../../../lib/app-events";
 import { useObjectKindChanged } from "../../../../lib/object-events";
 import { ramoFillPage, ramoTopicsOf, type RamoNoteLeaf, type RamoTopic } from "./ramo-model";
 
@@ -9,10 +10,58 @@ import { ramoFillPage, ramoTopicsOf, type RamoNoteLeaf, type RamoTopic } from ".
  * T216 "Build"; no new IPC). The tree is read once per mount while the lens is shown, whole (as
  * the Árvore reads it), so the scope's ancestors name the crumb; only when that read was cut by its
  * node limit is the branch read again from its root (and a cut branch read says so: `truncated`).
- * A topic change pushed by the app reads both again in place. The selected note's neighbourhood is
- * the dial's read (`useNeighbourhood`); the notes of an open topic that lists fewer than two are
- * read one short page each, once, at most `ramoPageCap` topics per mount.
+ * The selected note's neighbourhood is the dial's read (`useNeighbourhood`); the notes of an open
+ * topic that lists fewer than two are read one short page each, at most `ramoPageCap` topics per
+ * mount, more on the person's "carregar".
+ *
+ * A change of the tree (`tree.changed` past the generation read, or a topic's `object.changed`)
+ * reads everything again in place, as the Árvore does (`shape-controller.ts`, round 3 item A):
+ * a burst is one re-read a second later (`useRamoRefresh`); the picture on screen, its pages
+ * included, stays until each new answer arrives.
  */
+
+/** How long a burst of tree changes waits before its one re-read (the Árvore's 1 s). */
+export const ramoRefreshDelay = 1_000;
+
+/**
+ * The re-read revision: it moves once, `delayMs` after the first of a burst of tree changes; a
+ * `tree.changed` whose generation the reads have already seen (`seen`) is skipped.
+ */
+export function useRamoRefresh(
+  active: boolean,
+  delayMs: number = ramoRefreshDelay
+): { revision: number; seen: (generation: number) => void } {
+  const [revision, setRevision] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenGeneration = useRef(-1);
+  const schedule = () => {
+    if (timer.current !== null) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setRevision((value) => value + 1);
+    }, delayMs);
+  };
+  useObjectKindChanged(["topic"], schedule, active);
+  useAppEvent(
+    "tree.changed",
+    (event) => {
+      if (event.generation <= seenGeneration.current) return;
+      schedule();
+    },
+    active
+  );
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = null;
+    },
+    []
+  );
+  const seen = useCallback((generation: number) => {
+    seenGeneration.current = Math.max(seenGeneration.current, generation);
+  }, []);
+  return { revision, seen };
+}
 
 export type TreeLoad =
   | { status: "loading" }
@@ -32,16 +81,18 @@ const shapeOf = (rootId: string | null): Promise<TopicShape | null> =>
 
 type Whole = { topics: Map<string, RamoTopic>; truncated: boolean };
 
+const noRefresh = { revision: 0, seen: () => {} };
+
 /** The whole tree as topics (and the branch again when the whole read was cut). */
 export function useRamoTree(
   branchRoot: string | null,
-  active: boolean
+  active: boolean,
+  refresh: { revision: number; seen: (generation: number) => void } = noRefresh
 ): { load: TreeLoad; retry: () => void } {
   const [whole, setWhole] = useState<Whole | "loading" | "error">("loading");
   const [branch, setBranch] = useState<{ root: string; read: Whole } | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [revision, setRevision] = useState(0);
-  useObjectKindChanged(["topic"], () => setRevision((value) => value + 1), active);
+  const { revision, seen } = refresh;
 
   // The whole tree: once per mount, again on a topic change or a retry (never on a scope change).
   useEffect(() => {
@@ -51,7 +102,10 @@ export function useRamoTree(
       (answer) => {
         if (!live) return;
         if (answer === null) setWhole((previous) => (previous === "loading" ? "error" : previous));
-        else setWhole({ topics: ramoTopicsOf(answer.nodes), truncated: answer.truncated });
+        else {
+          if (typeof answer.generation === "number") seen(answer.generation);
+          setWhole({ topics: ramoTopicsOf(answer.nodes), truncated: answer.truncated });
+        }
       },
       () => {
         if (live) setWhole((previous) => (typeof previous === "object" ? previous : "error"));
@@ -60,7 +114,7 @@ export function useRamoTree(
     return () => {
       live = false;
     };
-  }, [active, revision, attempt]);
+  }, [active, revision, attempt, seen]);
 
   // The branch again, only when the whole read was cut.
   const base =
@@ -118,48 +172,65 @@ export interface PageLoad {
   pages: ReadonlyMap<string, readonly RamoNoteLeaf[]>;
   /** Topics asked and not answered yet. */
   waiting: number;
+  /** Wanted topics the cap left unread: their "+k" row offers "carregar". */
+  capped: ReadonlySet<string>;
+  /** Reads one capped topic's page (the person's "carregar"). */
+  load: (topicId: string) => void;
 }
 
 /**
  * The first page of each topic in `topicIds` (`topics.notes`, its direct notes, notes placed there
  * as their primary place only), read once per topic and kept, at most `ramoPageCap` topics per
- * mount; a failed read leaves the topic without a page (its "+k" row says the rest). Answers that
- * arrive after the lens left (a scope change remounts it) are dropped; a topic change pushed by
- * the app drops every page and reads the wanted ones again.
+ * mount and any the person asks for (`load`); a failed read leaves the topic without a page (its
+ * "+k" row says the rest). Answers that arrive after the lens left (a scope change remounts it)
+ * or after a newer re-read began are dropped. A new `revision` reads the wanted topics again; the
+ * pages on screen stay, each replaced when its new answer arrives (round 3 item A).
  */
-export function useTopicPages(topicIds: readonly string[], active: boolean): PageLoad {
+export function useTopicPages(
+  topicIds: readonly string[],
+  active: boolean,
+  revision = 0
+): PageLoad {
   const [pages, setPages] = useState<ReadonlyMap<string, readonly RamoNoteLeaf[]>>(new Map());
   // Topics answered (or failed): the rest of the wanted ones within the cap are waited for, from
   // the render that wants them (not from the effect that asks), so a first picture never shows
-  // before its pages.
+  // before its pages. A re-read keeps them answered: the old page stands in until the new one.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
-  const [revision, setRevision] = useState(0);
-  const asked = useRef(new Set<string>());
+  // Topics the person asked for past the cap.
+  const [extra, setExtra] = useState<ReadonlySet<string>>(new Set());
+  // Every topic this mount has asked for (the cap counts them), as the render sees it.
+  const [read, setRead] = useState<ReadonlySet<string>>(new Set());
+  /** Every topic this mount has read (the cap counts them), and those read in this revision. */
+  const ever = useRef(new Set<string>());
+  const asked = useRef({ revision, ids: new Set<string>() });
   const generation = useRef(0);
-  useObjectKindChanged(
-    ["topic"],
-    () => {
-      generation.current += 1;
-      asked.current = new Set();
-      setPages(new Map());
-      setDone(new Set());
-      setRevision((value) => value + 1);
-    },
-    active
-  );
   useEffect(
     () => () => {
       generation.current += 1;
     },
     []
   );
+  const allowed = (id: string) => ever.current.has(id) || extra.has(id);
   const key = topicIds.join(",");
+  const extraKey = [...extra].join(",");
   useEffect(() => {
     if (!active || typeof window === "undefined" || !window.app) return;
-    const room = Math.max(0, ramoPageCap - asked.current.size);
-    const wanted = topicIds.filter((id) => !asked.current.has(id)).slice(0, room);
+    if (asked.current.revision !== revision) {
+      // A re-read: answers of the older one are dropped, the wanted topics asked again.
+      generation.current += 1;
+      asked.current = { revision, ids: new Set() };
+    }
+    const wanted: string[] = [];
+    for (const id of topicIds) {
+      if (asked.current.ids.has(id)) continue;
+      if (!allowed(id) && ever.current.size >= ramoPageCap) continue;
+      wanted.push(id);
+      ever.current.add(id);
+      asked.current.ids.add(id);
+    }
     if (wanted.length === 0) return;
-    for (const id of wanted) asked.current.add(id);
+    // The render counts these against the cap from the next one on.
+    void Promise.resolve().then(() => setRead((previous) => new Set([...previous, ...wanted])));
     const mine = generation.current;
     const settle = (id: string) => setDone((previous) => new Set([...previous, id]));
     const app = window.app;
@@ -185,9 +256,31 @@ export function useTopicPages(topicIds: readonly string[], active: boolean): Pag
             if (generation.current === mine) settle(id);
           }
         );
-    // `key` stands for the ids.
+    // `key` and `extraKey` stand for the ids.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, key, revision]);
-  const waiting = topicIds.slice(0, ramoPageCap).filter((id) => !done.has(id)).length;
-  return useMemo(() => ({ pages, waiting: active ? waiting : 0 }), [pages, waiting, active]);
+  }, [active, key, extraKey, revision]);
+  // The cap, from the render: the topics read stay inside, then new ones while there is room,
+  // then those the person asked for; the rest keep their "+k" row with "carregar".
+  const capped = new Set<string>();
+  let room = ramoPageCap - read.size;
+  let waiting = 0;
+  for (const id of topicIds) {
+    let inside = read.has(id) || extra.has(id);
+    if (!inside && room > 0) {
+      inside = true;
+      room -= 1;
+    }
+    if (!inside) capped.add(id);
+    else if (!done.has(id)) waiting += 1;
+  }
+  const cappedKey = [...capped].join(",");
+  const load = useCallback((topicId: string) => {
+    setExtra((previous) => new Set([...previous, topicId]));
+  }, []);
+  return useMemo(
+    () => ({ pages, waiting: active ? waiting : 0, capped, load }),
+    // `cappedKey` stands for `capped`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pages, waiting, active, cappedKey, load]
+  );
 }

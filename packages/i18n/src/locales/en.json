@@ -5405,30 +5405,30 @@
         "selectedBelowOther": "↓ [this note] and {count} connections below"
       },
       "headline": {
-        "collapsedOne": "{count} to a note in a collapsed topic",
-        "collapsedOther": "{count} to notes in collapsed topics",
+        "collapsedOne": "{count} to a note in a collapsed topic",
+        "collapsedOther": "{count} to notes in collapsed topics",
         "fullOne": "This note has {count} connection: {parts}",
         "fullOther": "This note has {count} connections: {parts}",
-        "listedOne": "{count} to a listed note",
-        "listedOther": "{count} to listed notes",
+        "listedOne": "{count} to a listed note",
+        "listedOther": "{count} to listed notes",
         "noSelection": "Pick a note of the branch to see its way to the root and its connections",
         "none": "This note has no connections yet",
         "outsideOne": "{count} outside this branch",
         "outsideOther": "{count} outside this branch",
         "shortOne": "{count} connection: {parts}",
-        "shortOther": "{count} connections: {parts}"
+        "shortOther": "{count} connections: {parts}",
+        "unlistedOne": "{count} to an unlisted note",
+        "unlistedOther": "{count} to unlisted notes"
       },
       "key": {
-        "bands": "↑↓ N = out of view",
         "collapsed": "collapsed",
-        "connection": "dashed = suggested · colour = kind (see the label)",
+        "connection": "connection",
         "direct": "direct notes",
-        "line": "line = connection; dot = where it arrives",
-        "merged": "×N = of one kind",
-        "more": "+N notes › = not listed",
+        "merged": "×N = N of one kind",
+        "mixed": "mixed kinds",
         "open": "open",
-        "origin": "where the connections leave",
-        "path": "path to the root"
+        "path": "path to the root",
+        "suggested": "suggested"
       },
       "kicker": "Branch · {notes} in {topics}",
       "kickerSub": "Branch · {notes} in {topics} and {subtopics}",
@@ -5469,6 +5469,8 @@
           "supportsOutOne": "supported by [this one]",
           "supportsOutOther": "{count} supported by [this one]"
         },
+        "mixedAriaOne": "{count} connection with this note: {parts}",
+        "mixedAriaOther": "{count} connections with this note: {parts}",
         "wide": {
           "contradictsInOne": "contradicts [this note]",
           "contradictsInOther": "{count} contradict [this note]",
@@ -5527,16 +5529,20 @@
       "rows": {
         "deeperOne": "+{count} note in subtopics ›",
         "deeperOther": "+{count} notes in subtopics ›",
+        "load": "load",
         "moreOne": "+{count} note ›",
         "moreOther": "+{count} notes ›"
       },
-      "standfirst": "The highlighted line joins the note to the root; each arc leads to a row that names the kind of connection.",
+      "standfirst": "The highlighted line joins the note to the root; each connection arrives at a row that names its kind.",
       "standfirstNone": "The highlighted line joins the note to the root.",
+      "standfirstShort": "Each connection arrives at a row that names its kind.",
       "states": {
         "empty": "This branch has no topics yet",
         "emptyBody": "When notes get topics, Branch shows them here.",
         "noPlace": "This note has no place in the tree yet",
         "noPlaceBody": "Branch shows a note in its branch. This note's connections are in the Graph.",
+        "openTree": "Open in the Tree",
+        "pickFailed": "This note could not be read; the branch shows the previous one.",
         "treeCut": "This branch is too large to read whole: some topics are not shown.",
         "truncation": "The {count} strongest connections of {total}; the others are in the Graph."
       },

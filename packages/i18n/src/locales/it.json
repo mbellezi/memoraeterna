@@ -5405,30 +5405,30 @@
         "selectedBelowOther": "↓ [questa nota] e {count} connessioni sotto"
       },
       "headline": {
-        "collapsedOne": "{count} con una nota in un argomento chiuso",
-        "collapsedOther": "{count} con note in argomenti chiusi",
+        "collapsedOne": "{count} con una nota in un argomento chiuso",
+        "collapsedOther": "{count} con note in argomenti chiusi",
         "fullOne": "Questa nota ha {count} connessione: {parts}",
         "fullOther": "Questa nota ha {count} connessioni: {parts}",
-        "listedOne": "{count} con una nota elencata",
-        "listedOther": "{count} con note elencate",
+        "listedOne": "{count} con una nota elencata",
+        "listedOther": "{count} con note elencate",
         "noSelection": "Scegli una nota del ramo per vedere il suo percorso fino alla radice e le sue connessioni",
         "none": "Questa nota non ha ancora connessioni",
         "outsideOne": "{count} fuori da questo ramo",
         "outsideOther": "{count} fuori da questo ramo",
         "shortOne": "{count} connessione: {parts}",
-        "shortOther": "{count} connessioni: {parts}"
+        "shortOther": "{count} connessioni: {parts}",
+        "unlistedOne": "{count} con una nota non elencata",
+        "unlistedOther": "{count} con note non elencate"
       },
       "key": {
-        "bands": "↑↓ N = fuori dalla vista",
         "collapsed": "chiuso",
-        "connection": "tratteggiata = suggerita · colore = tipo (vedi l’etichetta)",
+        "connection": "connessione",
         "direct": "note dirette",
-        "line": "linea = connessione; punto = dove arriva",
-        "merged": "×N = dello stesso tipo",
-        "more": "+N note › = non elencate",
+        "merged": "×N = N dello stesso tipo",
+        "mixed": "tipi misti",
         "open": "aperto",
-        "origin": "partenza delle connessioni",
-        "path": "percorso fino alla radice"
+        "path": "percorso fino alla radice",
+        "suggested": "suggerita"
       },
       "kicker": "Ramo · {notes} in {topics}",
       "kickerSub": "Ramo · {notes} in {topics} e {subtopics}",
@@ -5469,6 +5469,8 @@
           "supportsOutOne": "sostenuta da [questa]",
           "supportsOutOther": "{count} sostenute da [questa]"
         },
+        "mixedAriaOne": "{count} connessione con questa nota: {parts}",
+        "mixedAriaOther": "{count} connessioni con questa nota: {parts}",
         "wide": {
           "contradictsInOne": "contraddice [questa nota]",
           "contradictsInOther": "{count} contraddicono [questa nota]",
@@ -5527,16 +5529,20 @@
       "rows": {
         "deeperOne": "+{count} nota nei sottoargomenti ›",
         "deeperOther": "+{count} note nei sottoargomenti ›",
+        "load": "carica",
         "moreOne": "+{count} nota ›",
         "moreOther": "+{count} note ›"
       },
-      "standfirst": "La linea evidenziata collega la nota alla radice; ogni arco porta a una riga che dice il tipo di connessione.",
+      "standfirst": "La linea evidenziata unisce la nota alla radice; ogni connessione arriva a una riga che ne dice il tipo.",
       "standfirstNone": "La linea evidenziata collega la nota alla radice.",
+      "standfirstShort": "Ogni connessione arriva a una riga che ne dice il tipo.",
       "states": {
         "empty": "Questo ramo non ha ancora argomenti",
         "emptyBody": "Quando le note avranno argomenti, il Ramo li mostrerà qui.",
         "noPlace": "Questa nota non ha ancora un posto nell’albero",
         "noPlaceBody": "Il Ramo mostra una nota nel suo ramo. Le connessioni di questa nota sono nel Grafo.",
+        "openTree": "Apri nell’Albero",
+        "pickFailed": "Impossibile leggere questa nota; il ramo mostra la precedente.",
         "treeCut": "Questo ramo è troppo grande per leggerlo intero: alcuni argomenti non compaiono.",
         "truncation": "Le {count} connessioni più forti su {total}; le altre sono nel Grafo."
       },

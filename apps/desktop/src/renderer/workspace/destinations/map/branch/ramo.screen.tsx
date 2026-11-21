@@ -20,8 +20,10 @@ const noop = () => undefined;
  * Map › Ramo (F6 T216, design §5.3): one branch as an outline with the selected note's connections.
  * A run with `--variant ramo-19|ramo-40topics|ramo-300rows` draws the harness's branch; a run
  * without one draws the accepted 40-topic frame (the selected note at depth 5, the root in the
- * crumb). The fixture's open topics are the person's (`frame.open`); the default rule is tested in
- * `ramo-model.test.ts`. Read at render and answer time, never at import.
+ * crumb). Every frame opens by the product's default rule (only the selected note's way and one
+ * level elsewhere, `defaultOpen`), except the dense variant: `ramo-300rows` keeps the fixture's
+ * open topics as the person's (`frame.open`), its 300 rows the density case (round 3 ruling).
+ * Read at render and answer time, never at import.
  */
 const built = new Map<string, RamoReads>();
 function reads(): RamoReads {
@@ -35,6 +37,9 @@ function reads(): RamoReads {
   }
   return value;
 }
+
+/** The dense variant: the one frame drawn with the fixture's open topics. */
+const dense = () => screenVariant<RamoFixtureInput>("ramo")?.name === "ramo-300rows";
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
@@ -69,7 +74,7 @@ export function render() {
         onOpenTopic={noop}
         onCenter={noop}
         onShowTree={noop}
-        frame={{ surface, open: data.open }}
+        frame={dense() ? { surface, open: data.open } : { surface }}
       />
     </div>
   );

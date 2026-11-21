@@ -12,6 +12,8 @@ import {
   defaultOpen,
   drawnRootOf,
   listedNotes,
+  mixBreakdown,
+  mixWords,
   phraseRuns,
   plainPhrase,
   ramoHeadline,
@@ -20,6 +22,7 @@ import {
   ramoPhrase,
   ramoTopicsOf,
   restText,
+  suggestionWords,
   targetOf,
   type RamoNoteLeaf,
   type RamoSelected,
@@ -48,12 +51,19 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
   });
 
   it("counts the state in the headline: 3 listed, 11 collapsed, 1 outside = 15 (repair 1)", () => {
-    expect(model.counts).toEqual({ listed: 3, collapsed: 11, outside: 1, total: 15, unread: 0 });
+    expect(model.counts).toEqual({
+      listed: 3,
+      unlisted: 0,
+      collapsed: 11,
+      outside: 1,
+      total: 15,
+      unread: 0
+    });
+    // A count, its preposition and its noun are held together (round 3 item 9).
     expect(ramoHeadline(pt, model)).toBe(
-      "Esta nota tem 15 conexões: 3 com notas listadas, 11 com notas em tópicos recolhidos e 1 fora deste ramo".replace(
-        /(\d+) /gu,
-        "$1 "
-      )
+      nb(
+        "Esta nota tem 15 conexões: 3 com notas listadas, 11 com notas em tópicos recolhidos e 1 fora deste ramo"
+      ).replace(/\u00a0com /gu, "\u00a0com\u00a0")
     );
     expect(ramoHeadline(en, ramoModelOf(toRamoReads(ramoFrame40("en"), "en"), en))).toContain(
       "15 connections"
@@ -543,5 +553,95 @@ describe("the widened generator", () => {
     expect(seen.blank).toBeGreaterThan(20);
     expect(seen.longToken).toBeGreaterThan(20);
     expect(seen.connections).toBeGreaterThan(150);
+  });
+});
+
+describe("round 3", () => {
+  it("(C) ends a neighbour under a topic a cut read left out on a drawn row with its phrase", () => {
+    const topics = tree([
+      ["A", null, 0],
+      ["B1", "A", 0],
+      ["B2", "B1", 2],
+      ["C", "B2", 4]
+    ]);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "B2") };
+    const below = neighbour(topics, "n1", "C");
+    // The read was cut: C is gone, its notes still counted in B2's items.
+    topics.delete("C");
+    topics.get("B2")!.children = [];
+    const built = build(topics, selected, [below]);
+    expect(built.outside).toEqual([]);
+    expect(built.byKey.get("deep:B2")?.target?.members.map((each) => each.id)).toEqual(["n1"]);
+    expect(built.counts).toMatchObject({ unlisted: 1, collapsed: 0, outside: 0, total: 1 });
+    expect(ramoHeadline(pt, built)).toContain(nb("1 com nota não listada"));
+    expect(layOut(built).byKey.get("deep:B2")!.phrase).not.toBeNull();
+  });
+
+  it("says a mixed row's kinds most frequent first, in glyphs and in words", () => {
+    const member = (kind: DialNeighbour["kind"], direction: DialNeighbour["direction"]) =>
+      ({ kind, direction, suggested: false }) as DialNeighbour;
+    const target = targetOf([
+      member("related", "none"),
+      member("supports", "in"),
+      member("depends_on", "in"),
+      member("supports", "in")
+    ]);
+    expect(mixBreakdown(target)).toEqual([
+      { kind: "supports", count: 2 },
+      { kind: "depends_on", count: 1 },
+      { kind: "related", count: 1 }
+    ]);
+    expect(mixWords(pt, target)).toMatch(/^4 conexões com esta nota: 2\u00a0apoiam, /u);
+  });
+
+  it("counts the suggested members a row says after its phrase", () => {
+    const member = (suggested: boolean) =>
+      ({ kind: "supports", direction: "in", suggested }) as DialNeighbour;
+    expect(suggestionWords(pt, targetOf([member(true), member(false), member(false)]))).toBe(
+      nb("1 sugerida")
+    );
+    expect(suggestionWords(pt, targetOf([member(true)]))).toBe("sugerida");
+    expect(suggestionWords(pt, targetOf([member(false)]))).toBeNull();
+    // In the picture: "3 apoiam · 1 sugerida" on a collapsed topic.
+    const topics = tree([
+      ["A", null, 0],
+      ["B", "A", 2],
+      ["C", "A", 5]
+    ]);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "B") };
+    const built = build(topics, selected, [
+      neighbour(topics, "n1", "C"),
+      { ...neighbour(topics, "n2", "C"), suggested: true } as DialNeighbour,
+      neighbour(topics, "n3", "C")
+    ]);
+    const phrase = layOut(built).byKey.get("C")!.phrase!;
+    expect(phrase.line.runs.map((run) => run.text).join("")).toMatch(/ · 1\u00a0sugerida$/u);
+    expect(phrase.dashed).toBe(false);
+  });
+
+  it('offers "carregar" on the "+k" row of a topic the page cap left unread', () => {
+    const topics = tree([
+      ["A", null, 0],
+      ["B", "A", 6]
+    ]);
+    const selected = { id: "s", title: "A nota escolhida", place: placeOf(topics, "B") };
+    const built = buildRamoModel({
+      topics,
+      rootId: "A",
+      selected,
+      neighbours: [],
+      neighbourTotal: 0,
+      pages: new Map(),
+      open: null,
+      untitled: pt("map.grafo.center.untitled"),
+      locale: "pt-BR",
+      capped: new Set(["B"])
+    });
+    expect(built.byKey.get("more:B")?.load).toBe(true);
+    const line = layOut(built).byKey.get("more:B")!.lines.at(-1)!;
+    expect(line.runs.at(-1)).toMatchObject({
+      text: ` · ${pt("map.ramo.rows.load")}`,
+      tone: "accent"
+    });
   });
 });

@@ -2,7 +2,14 @@ import { hierarchy } from "d3-hierarchy";
 import type { MessageKey, Translator } from "@app/i18n";
 import type { ObjectNeighborhoodPlace, TopicShapeNode } from "@app/domain";
 
-import { countPhrase, formatCount, joinPhrases, pluralize } from "../../../../components/viz";
+import {
+  countPhrase,
+  formatCount,
+  joinPhrases,
+  kindOrder,
+  kindPhrase,
+  pluralize
+} from "../../../../components/viz";
 import type { RelationKind } from "../../../../components/viz";
 import type { DialDirection, DialNeighbour } from "../../../../components/viz/dial/dial-model";
 import { isSingular } from "../../../../lib/plural";
@@ -41,8 +48,9 @@ import { isSingular } from "../../../../lib/plural";
  * - **One arc per row.** A row's connections are one group: its kind (or "mixed" when several
  *   kinds end there), the one direction every member shares (else none), and "suggested" only
  *   when every member is a suggestion.
- * - **The headline counts the state**, never the viewport: connections to listed notes, to
- *   collapsed topics and outside the branch (accepted frame, repair 1).
+ * - **The headline counts the state**, never the viewport: connections to listed notes, to notes
+ *   not listed (a "+k", "notas diretas" or "+N em subtópicos" row), to notes in collapsed topics
+ *   and outside the branch (accepted frame, repair 1; round 3 D); a zero part is left out.
  */
 
 /** The topic levels drawn below the root: Tópicos, Subtópicos, 3º nível (accepted frame, item 1). */
@@ -66,6 +74,8 @@ export interface RamoTopic {
   directItems: number;
   /** Its child topics, in the read's order. */
   children: string[];
+  /** The child topics the read says it has (more than `children` when the read was cut). */
+  childCount?: number;
 }
 
 /** The tree's topics by id, from `topics.shape` nodes of the whole tree (or of a branch). */
@@ -82,7 +92,8 @@ export function ramoTopicsOf(
       depth: node.depth + baseDepth,
       items: node.items,
       directItems: node.directItems,
-      children: []
+      children: [],
+      childCount: node.children
     });
   for (const node of nodes) {
     if (node.parentId === null) continue;
@@ -140,6 +151,8 @@ export interface RamoRow {
   selected: boolean;
   target: RamoTarget | null;
   children: RamoRow[];
+  /** A "+k notas" row whose page the mount's cap left unread: it offers "carregar" (round 3 D). */
+  load?: boolean;
 }
 
 export interface RamoOutside {
@@ -151,6 +164,8 @@ export interface RamoOutside {
 export interface RamoCounts {
   /** Connections that end on a listed note. */
   listed: number;
+  /** Connections that end on a "+k notas", "notas diretas" or "+N em subtópicos" row. */
+  unlisted: number;
   /** Connections that end on a collapsed topic. */
   collapsed: number;
   outside: number;
@@ -203,6 +218,8 @@ export interface RamoModelInput {
   /** The name an unnamed topic shows. */
   untitled: string;
   locale: string;
+  /** Topics whose page the cap left unread (`useTopicPages`): their "+k" row offers "carregar". */
+  capped?: ReadonlySet<string>;
 }
 
 /** The ids from `ancestor` (excluded) down to `id` (included), or null when `id` is not below it. */
@@ -247,7 +264,10 @@ export function drawnRootOf(
 ): string {
   const below = selected ? placeBelow(topics, rootId, selected.place) : null;
   if (below === null || below.length <= ramoLevels) return rootId;
-  return below[below.length - ramoLevels - 1]!;
+  // The ancestor three levels above, or (a cut read) the nearest one above it the tree holds.
+  for (let at = below.length - ramoLevels - 1; at >= 0; at -= 1)
+    if (topics.has(below[at]!)) return below[at]!;
+  return rootId;
 }
 
 /** The deepest topic level below `root` (0 for a root with no subtopics), at most `ramoLevels`. */
@@ -304,6 +324,40 @@ export function listedNotes(
     listed.push(note);
   }
   return listed;
+}
+
+/**
+ * A mixed row's kinds, most frequent first (then in the dial's sector order): "⊕ 2 · ⟋ 1 · ⊂⊃ 1"
+ * (round 3 item 2).
+ */
+export function mixBreakdown(target: RamoTarget): { kind: RelationKind; count: number }[] {
+  const counts = new Map<RelationKind, number>();
+  for (const member of target.members) counts.set(member.kind, (counts.get(member.kind) ?? 0) + 1);
+  return [...counts.entries()]
+    .map(([kind, count]) => ({ kind, count }))
+    .sort((a, b) => b.count - a.count || kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind));
+}
+
+/** A mixed row in words: "4 conexões com esta nota: 2 apoiam, 1 relacionada, 1 depende de 1". */
+export function mixWords(t: Translator, target: RamoTarget): string {
+  const parts = mixBreakdown(target).map(({ kind, count }) => kindPhrase(t, kind, count, "chip"));
+  return pluralize(
+    t,
+    { one: "map.ramo.phrase.mixedAriaOne", other: "map.ramo.phrase.mixedAriaOther" },
+    target.members.length,
+    { parts: parts.join(", ") }
+  );
+}
+
+/** The suggestions among a row's members, as the row says them after its phrase. */
+export function suggestionWords(t: Translator, target: RamoTarget): string | null {
+  if (target.suggestions === 0) return null;
+  if (target.members.length === 1) return t("map.ramo.suggested");
+  return pluralize(
+    t,
+    { one: "map.ramo.readout.suggestionsOne", other: "map.ramo.readout.suggestionsOther" },
+    target.suggestions
+  );
 }
 
 /** The connections ending on one row as one group (the "one arc per row" rule). */
@@ -407,12 +461,22 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
         onPath: false,
         selected: false,
         target: null,
-        children: []
+        children: [],
+        ...(!(hasSubtopicRows || topicId === drawnRootId) && input.capped?.has(topicId)
+          ? { load: true }
+          : {})
       });
-    // A topic of the last column with subtopics: the notes below them are one row, where the
-    // connections to those notes end (`targetKeyOf`).
-    const deeper = Math.max(0, topic.items - topic.directItems);
-    if (level > ramoLevels && topic.children.length > 0 && deeper > 0)
+    // The notes below subtopics that draw no row (past the last column, or missing from a cut
+    // read) are one row, where the connections to those notes end (`targetKeyOf`).
+    const drawsChildren = level - 1 < ramoLevels;
+    const drawnBelow = drawsChildren
+      ? topic.children.reduce((sum, child) => sum + (topics.get(child)?.items ?? 0), 0)
+      : 0;
+    const missing = drawsChildren && topic.children.length < (topic.childCount ?? 0);
+    const deeper = Math.max(0, topic.items - topic.directItems - drawnBelow);
+    // Notes counted below the topic that no drawn subtopic holds: past the last column, or under
+    // subtopics a cut read left out (even when it left none of them).
+    if (deeper > 0 || missing)
       rows.push({
         key: `deep:${topicId}`,
         kind: "more",
@@ -420,7 +484,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
         parentKey,
         level,
         title: "",
-        count: deeper,
+        count: Math.max(1, deeper),
         expandable: false,
         open: false,
         subtopics: topic.children.length,
@@ -476,7 +540,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   // Where each connection ends: the deepest drawn row on its path.
   const ending = new Map<string, DialNeighbour[]>();
   for (const { neighbour, path } of inBranch.values()) {
-    const key = targetKeyOf(byKey, path, neighbour.id);
+    const key = targetKeyOf(byKey, path, neighbour.id, drawnRootId);
     if (key === null) {
       outside.push({ neighbour, placeTitle: neighbour.place?.topicTitle ?? null });
       continue;
@@ -493,10 +557,12 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     targets.push(row);
   }
   let listed = 0;
+  let unlisted = 0;
   let collapsed = 0;
   for (const row of targets)
     if (row.kind === "note") listed += row.target!.members.length;
-    else collapsed += row.target!.members.length;
+    else if (row.kind === "topic") collapsed += row.target!.members.length;
+    else unlisted += row.target!.members.length;
   const drawn = input.neighbours.length;
 
   const crumb: RamoTopic[] = [];
@@ -522,7 +588,9 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   // The row that stands for the selected note: its own, or (a topic of its way closed) the deepest
   // drawn topic of its way, which then carries the "esta nota" tag and the arcs' ports.
   const selectedKey =
-    selected && selectedPath !== null ? targetKeyOf(byKey, selectedPath, selected.id) : null;
+    selected && selectedPath !== null
+      ? targetKeyOf(byKey, selectedPath, selected.id, drawnRootId)
+      : null;
   return {
     rootId,
     drawnRootId,
@@ -540,6 +608,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     ),
     counts: {
       listed,
+      unlisted,
       collapsed,
       outside: outside.length,
       total: drawn,
@@ -561,13 +630,15 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
 export function targetKeyOf(
   byKey: ReadonlyMap<string, RamoRow>,
   path: readonly string[],
-  noteId: string
+  noteId: string,
+  rootId?: string
 ): string | null {
   let deepest: string | null = null;
   for (const topicId of path) {
     const row = byKey.get(topicId);
     if (!row) {
-      if (deepest !== null && byKey.has(`deep:${deepest}`)) return `deep:${deepest}`;
+      const holder = deepest ?? rootId ?? null;
+      if (holder !== null && byKey.has(`deep:${holder}`)) return `deep:${holder}`;
       return deepest;
     }
     if (!row.open) return row.key;
@@ -650,6 +721,7 @@ export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): str
 
 const headlineParts = {
   listed: { one: "map.ramo.headline.listedOne", other: "map.ramo.headline.listedOther" },
+  unlisted: { one: "map.ramo.headline.unlistedOne", other: "map.ramo.headline.unlistedOther" },
   collapsed: { one: "map.ramo.headline.collapsedOne", other: "map.ramo.headline.collapsedOther" },
   outside: { one: "map.ramo.headline.outsideOne", other: "map.ramo.headline.outsideOther" }
 } as const;
@@ -666,10 +738,11 @@ export function ramoHeadline(
   short = false
 ): string {
   if (model.selected === null) return t("map.ramo.headline.noSelection");
-  const { listed, collapsed, outside, total } = model.counts;
+  const { listed, unlisted, collapsed, outside, total } = model.counts;
   if (total === 0) return t("map.ramo.headline.none");
   const parts = joinPhrases(t.locale, [
     listed > 0 ? pluralize(t, headlineParts.listed, listed) : "",
+    unlisted > 0 ? pluralize(t, headlineParts.unlisted, unlisted) : "",
     collapsed > 0 ? pluralize(t, headlineParts.collapsed, collapsed) : "",
     outside > 0 ? pluralize(t, headlineParts.outside, outside) : ""
   ]);

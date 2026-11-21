@@ -9,7 +9,7 @@ import {
   type ReactNode
 } from "react";
 import { createPortal } from "react-dom";
-import { CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
+import { ChevronDown, ChevronRight, CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import type { PanelLoadState } from "../../../PanelFrame";
@@ -44,13 +44,15 @@ import { useObjectChanged } from "../../../../lib/object-events";
 import { columnWidth } from "../../columns";
 import { useViewportWidth } from "../../../use-workspace";
 import { useChartTop } from "../shape/ShapeView";
-import { RamoChart, type RamoChartHandle, type RamoCrumb } from "./RamoChart";
+import { MixedGlyph, RamoChart, type RamoChartHandle, type RamoCrumb } from "./RamoChart";
 import { layoutRamo, type RamoLayout, type RamoLayoutRow } from "./ramo-layout";
 import {
   buildRamoModel,
   columnHead,
   defaultOpen,
   drawnRootOf,
+  mixBreakdown,
+  mixWords,
   phraseRuns,
   plainPhrase,
   ramoHeadline,
@@ -58,13 +60,15 @@ import {
   ramoMinListed,
   ramoPhrase,
   restText,
+  suggestionWords,
   type PhraseRun,
   type RamoModel,
   type RamoRow,
   type RamoSelected,
+  type RamoTarget,
   type RamoTopic
 } from "./ramo-model";
-import { useRamoTree, useTopicPages } from "./ramo-reads";
+import { useRamoRefresh, useRamoTree, useTopicPages } from "./ramo-reads";
 
 /**
  * Map › Ramo (F6 T216, D10; design §5.3, the accepted 40-topic frame): one branch of the topic
@@ -166,12 +170,66 @@ function PhraseText({ runs, kind }: { runs: readonly PhraseRun[]; kind: string }
 }
 
 function KindIcon({ kind }: { kind: string }) {
-  if (kind === "mixed") return <span aria-hidden="true" className="inline-block size-3" />;
+  if (kind === "mixed")
+    return (
+      <span aria-hidden="true" className="mt-0.5 flex shrink-0">
+        <svg width={12} height={12} viewBox="0 0 12 12" className="block">
+          <MixedGlyph />
+        </svg>
+      </span>
+    );
   const scale = kindScale(kind as never);
   return (
     <span aria-hidden="true" className="mt-0.5 flex shrink-0" style={{ color: scale.color }}>
       <StanceGlyph stance={scale.glyph} size={12} />
     </span>
+  );
+}
+
+/**
+ * A mixed row's kinds and total, as the chart says them (round 3 item 2): "⊕ 2 · ⟋ 1 · ⊂⊃ 1"
+ * then "4 conexões" in the secondary ink; the words for a screen reader.
+ */
+function MixText({ t, target }: { t: Translator; target: RamoTarget }) {
+  const parts = mixBreakdown(target);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5" data-ramo-mix="">
+      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-x-1.5">
+        {parts.map((part, index) => (
+          <span key={part.kind} className="inline-flex items-center gap-1">
+            {index > 0 ? <span className="mr-0.5 text-muted-foreground">·</span> : null}
+            <span className="inline-flex" style={{ color: kindScale(part.kind).color }}>
+              <StanceGlyph stance={part.kind} size={12} />
+            </span>
+            <span
+              className="font-semibold tabular-nums"
+              style={{ color: kindScale(part.kind).color }}
+            >
+              {formatCount(t.locale, part.count)}
+            </span>
+          </span>
+        ))}
+        <span className="ml-1 font-semibold text-secondary-foreground">
+          {plainPhrase(ramoPhrase(t, target, true))}
+        </span>
+      </span>
+      <span className="sr-only">{mixWords(t, target)}</span>
+    </span>
+  );
+}
+
+/** A row's phrase as the readout and the table say it: the kinds of a mixed row, the suggestions. */
+function TargetText({ t, target }: { t: Translator; target: RamoTarget }) {
+  const suggestions = suggestionWords(t, target);
+  return (
+    <>
+      {target.kind === "mixed" ? (
+        <MixText t={t} target={target} />
+      ) : (
+        <PhraseText runs={ramoPhrase(t, target, false)} kind={target.kind} />
+      )}
+      {suggestions ? <span className="text-muted-foreground">{` · ${suggestions}`}</span> : null}
+    </>
   );
 }
 
@@ -221,57 +279,41 @@ function KeyDirect() {
 }
 function KeyPath() {
   return (
-    <svg width={18} height={10} viewBox="0 0 18 10" className="block">
-      <path d="M0 5h18" style={{ stroke: "var(--accent)", strokeWidth: 2 }} />
+    <svg width={14} height={10} viewBox="0 0 14 10" className="block">
+      <path d="M0 5h14" style={{ stroke: "var(--accent)", strokeWidth: 2 }} />
     </svg>
   );
 }
-/** A connection, solid and dashed, in neutral ink: the colour is the kind, which the row names. */
-function KeyArcs() {
+/** A connection: its line and the dot where it arrives; dashed and hollow for a suggestion. */
+function KeyLine({ dashed = false }: { dashed?: boolean }) {
   return (
-    <svg width={26} height={14} viewBox="0 0 26 14" className="block">
+    <svg width={18} height={10} viewBox="0 0 18 10" className="block">
       <path
-        d="M1 1H5A4 4 0 0 1 9 5V9A4 4 0 0 1 5 13H1"
-        style={{ fill: "none", stroke: "var(--text-secondary)", strokeWidth: 1.75 }}
-      />
-      <path
-        d="M14 1H18A4 4 0 0 1 22 5V9A4 4 0 0 1 18 13H14"
+        d="M1 5H12"
         style={{
-          fill: "none",
           stroke: "var(--text-secondary)",
           strokeWidth: 1.75,
-          strokeDasharray: "3 2"
+          strokeDasharray: dashed ? "4 3" : "none"
         }}
       />
+      {dashed ? (
+        <circle
+          cx={14.5}
+          cy={5}
+          r={2.25}
+          style={{
+            fill: "var(--surface-raised)",
+            stroke: "var(--text-secondary)",
+            strokeWidth: 1.25
+          }}
+        />
+      ) : (
+        <circle cx={14.5} cy={5} r={2.5} style={{ fill: "var(--text-secondary)" }} />
+      )}
     </svg>
   );
 }
-/** The line and the dot where it arrives (at a row's phrase). */
-function KeyLine() {
-  return (
-    <svg width={24} height={10} viewBox="0 0 24 10" className="block">
-      <path d="M1 5H19" style={{ stroke: "var(--text-secondary)", strokeWidth: 1.75 }} />
-      <circle cx={20.5} cy={5} r={2.5} style={{ fill: "var(--text-secondary)" }} />
-    </svg>
-  );
-}
-/** The origin bracket: the accent bar the lines leave the selected note from. */
-function KeyOrigin() {
-  return (
-    <svg width={14} height={16} viewBox="0 0 14 16" className="block">
-      <path d="M1 8H6" style={{ stroke: "var(--accent)", strokeWidth: 1 }} />
-      <path
-        d="M7.5 2.5V13.5"
-        style={{ stroke: "var(--accent)", strokeWidth: 3, strokeLinecap: "round" }}
-      />
-      <path
-        d="M9 4H13M9 8H13M9 12H13"
-        style={{ stroke: "var(--text-secondary)", strokeWidth: 1 }}
-      />
-    </svg>
-  );
-}
-/** A merged trunk's count: the kind glyph and "×N" (neutral here). */
+/** A merged trunk's count: a neutral kind glyph (its colour is the kind's in the chart). */
 function KeyMerged() {
   return (
     <span className="inline-flex items-center text-secondary-foreground">
@@ -279,12 +321,23 @@ function KeyMerged() {
     </span>
   );
 }
+/** A lane of mixed kinds: the neutral double hairline and the "mixed" glyph its count carries. */
+function KeyMixed() {
+  return (
+    <svg width={28} height={12} viewBox="0 0 28 12" className="block">
+      <path d="M1 6H13" style={{ stroke: "var(--text-tertiary)", strokeWidth: 3.5 }} />
+      <path d="M1 6H13" style={{ stroke: "var(--surface-raised)", strokeWidth: 1.5 }} />
+      <MixedGlyph x={16} y={0} />
+    </svg>
+  );
+}
 
 /**
- * "Como ler" for the drawn branch (design round 2 item 7): the marks the picture uses, each said
- * once; the bands only when the branch scrolls.
+ * "Como ler" for the drawn branch (round 3 item 1): the marks the picture uses, each said once, in
+ * this order: open, collapsed, direct notes, the path, a connection and its suggested form, "×N"
+ * (only with a merged lane of one kind), the mixed lane (only when one is drawn).
  */
-function ramoKeyItems(t: Translator, layout: RamoLayout, scrolls: boolean): HowToReadItem[] {
+function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
   const keyItems: HowToReadItem[] = [];
   keyItems.push({ id: "open", mark: <KeyChevron open />, text: t("map.ramo.key.open") });
   keyItems.push({
@@ -294,20 +347,48 @@ function ramoKeyItems(t: Translator, layout: RamoLayout, scrolls: boolean): HowT
   });
   if (layout.rows.some((entry) => entry.box))
     keyItems.push({ id: "direct", mark: <KeyDirect />, text: t("map.ramo.key.direct") });
-  if (layout.rows.some((entry) => entry.row.kind === "more"))
-    keyItems.push({ id: "more", text: t("map.ramo.key.more") });
   if (layout.segments.some((segment) => segment.path))
     keyItems.push({ id: "path", mark: <KeyPath />, text: t("map.ramo.key.path") });
-  if (layout.arcs.length > 0) {
-    keyItems.push({ id: "origin", mark: <KeyOrigin />, text: t("map.ramo.key.origin") });
-    keyItems.push({ id: "line", mark: <KeyLine />, text: t("map.ramo.key.line") });
-    keyItems.push({ id: "arc", mark: <KeyArcs />, text: t("map.ramo.key.connection") });
-  }
-  if (layout.arcs.some((arc) => arc.count))
+  if (layout.arcs.length > 0)
+    keyItems.push({ id: "connection", mark: <KeyLine />, text: t("map.ramo.key.connection") });
+  const suggested =
+    layout.arcs.some((arc) => arc.dashed || arc.endDashed || arc.ticksDashed.some(Boolean)) ||
+    layout.rows.some((entry) => entry.phrase?.dashed);
+  if (suggested)
+    keyItems.push({ id: "suggested", mark: <KeyLine dashed />, text: t("map.ramo.key.suggested") });
+  if (layout.arcs.some((arc) => arc.count && arc.kind !== "mixed"))
     keyItems.push({ id: "merged", mark: <KeyMerged />, text: t("map.ramo.key.merged") });
-  if (layout.arcs.length > 0 && scrolls)
-    keyItems.push({ id: "bands", text: t("map.ramo.key.bands") });
+  if (layout.arcs.some((arc) => arc.kind === "mixed"))
+    keyItems.push({ id: "mixed", mark: <KeyMixed />, text: t("map.ramo.key.mixed") });
   return keyItems;
+}
+
+/**
+ * Under 1200 px of window the key is a one-line disclosure, "Como ler ▸": closed at first, it
+ * opens in place, and its state is not kept (round 3 item 1).
+ */
+function KeyDisclosure({ label, items }: { label: string; items: readonly HowToReadItem[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid min-w-0 gap-1" data-ramo-key-disclosure={open ? "open" : "closed"}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex min-h-6 w-fit items-center gap-1 rounded-sm text-xs font-semibold text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        {label}
+        {open ? (
+          <ChevronDown aria-hidden="true" className="size-3.5" />
+        ) : (
+          <ChevronRight aria-hidden="true" className="size-3.5" />
+        )}
+      </button>
+      {open ? (
+        <HowToRead label={label} items={items} className="[&>span:first-child]:sr-only" />
+      ) : null}
+    </div>
+  );
 }
 
 /** The lines "Como ler" takes in a frame `width` wide (its items' measured widths, wrapped). */
@@ -359,11 +440,11 @@ function RamoScoped(props: RamoLensProps) {
   const hood = useNeighbourhood(selectedId ?? "", active && selectedId !== null, revision);
   const hoodAnswer = selectedId !== null && hood.load.status === "ready" ? hood.load.answer : null;
   // A re-read (another note picked, a change pushed) keeps the last answer drawn until the new one
-  // arrives: the chart never unmounts after its first picture (round 2 item C).
+  // arrives, and a failed one keeps it with an error on the crumb line: the chart never unmounts
+  // after its first picture (round 2 item C, round 3 item B).
   const [lastHood, setLastHood] = useState<typeof hoodAnswer>(null);
   if (hoodAnswer !== null && hoodAnswer !== lastHood) setLastHood(hoodAnswer);
-  const hoodReady =
-    hoodAnswer ?? (selectedId !== null && hood.load.status === "loading" ? lastHood : null);
+  const hoodReady = hoodAnswer ?? (selectedId !== null ? lastHood : null);
   const focusNode = hoodReady?.nodes.find((node) => node.id === hoodReady.focus) ?? null;
 
   // The branch's root: the topic of the scope, the scope note's area, or (no scope) the largest area.
@@ -372,9 +453,11 @@ function RamoScoped(props: RamoLensProps) {
   if (noteRoot === null && scope?.kind === "note" && focusNode?.id === scope.id)
     setNoteRoot(focusNode.place?.areaId ?? "none");
   const scopedRoot = scope?.kind === "topic" ? scope.id : scope?.kind === "note" ? noteRoot : null;
+  const refresh = useRamoRefresh(active);
   const tree = useRamoTree(
     scopedRoot !== null && scopedRoot !== "none" ? scopedRoot : null,
-    active
+    active,
+    refresh
   );
   const topics = tree.load.status === "ready" ? tree.load.topics : null;
   const rootId = useMemo(() => {
@@ -417,7 +500,7 @@ function RamoScoped(props: RamoLensProps) {
   }
   const untitled = t("map.grafo.center.untitled");
   const [pagesWanted, setPagesWanted] = useState<readonly string[]>([]);
-  const pages = useTopicPages(pagesWanted, active);
+  const pages = useTopicPages(pagesWanted, active, refresh.revision);
 
   const model: RamoModel | null = useMemo(() => {
     if (!topics || rootId === null) return null;
@@ -430,12 +513,14 @@ function RamoScoped(props: RamoLensProps) {
       pages: pages.pages,
       open,
       untitled,
-      locale: t.locale
+      locale: t.locale,
+      capped: pages.capped
     });
-  }, [topics, rootId, selected, dial, pages.pages, open, untitled, t]);
+  }, [topics, rootId, selected, dial, pages.pages, pages.capped, open, untitled, t]);
 
-  // An open topic that lists fewer notes than it has reads a short page of its own notes (the
-  // list only grows: a topic asked once stays asked). A render that asks more is still loading.
+  // An open topic that lists fewer notes than it has reads a short page of its own notes; the
+  // wanted list is the open topics' only (a closed one is forgotten, its page kept). A render that
+  // asks a new topic is still loading.
   let askingMore = false;
   if (model && topics) {
     const wanted: string[] = [];
@@ -448,9 +533,10 @@ function RamoScoped(props: RamoLensProps) {
     const root = topics.get(model.drawnRootId);
     const rootListed = model.rows.filter((row) => row.kind === "note").length;
     if (root && rootListed < Math.min(ramoMinListed, root.directItems)) wanted.push(root.id);
-    if (!wanted.every((id) => pagesWanted.includes(id))) {
-      askingMore = true;
-      setPagesWanted([...new Set([...pagesWanted, ...wanted])]);
+    const next = [...new Set(wanted)];
+    if (next.length !== pagesWanted.length || next.some((id, i) => pagesWanted[i] !== id)) {
+      askingMore = next.some((id) => !pagesWanted.includes(id) && !pages.capped.has(id));
+      setPagesWanted(next);
     }
   }
 
@@ -468,18 +554,28 @@ function RamoScoped(props: RamoLensProps) {
   );
 
   const [announcement, setAnnouncement] = useState<VizAnnouncement | null>(null);
+  // A pick is announced when its note's read lands, not while the last one is still drawn.
+  const [announceFor, setAnnounceFor] = useState<string | null>(null);
+  if (announceFor !== null && selected?.id === announceFor) {
+    setAnnounceFor(null);
+    setAnnouncement({
+      id: `pick:${announceFor}`,
+      text: t("map.ramo.announce.selected", { values: { title: selected.title } })
+    });
+  }
+  const retryHood = hood.retry;
   const pick = useCallback(
     (noteId: string) => {
-      if (noteId === selectedId) return;
+      if (noteId === selectedId) {
+        // The same note again after a failed read: read it again.
+        if (hood.load.status === "error") retryHood();
+        return;
+      }
       // The person's open topics stay open; the new note's path opens with them (below).
       setSelectedId(noteId);
-      const title = model?.byKey.get(`note:${noteId}`)?.title ?? "";
-      setAnnouncement({
-        id: `pick:${noteId}`,
-        text: t("map.ramo.announce.selected", { values: { title } })
-      });
+      setAnnounceFor(noteId);
     },
-    [selectedId, model, t]
+    [selectedId, hood.load.status, retryHood]
   );
 
   const measure = useVizMeasure(tableMeasure);
@@ -500,7 +596,11 @@ function RamoScoped(props: RamoLensProps) {
   }, [model, measure, width, t]);
 
   const [chartTop, chartTopRef] = useChartTop(`${model?.drawnRootId ?? ""}:${width ?? 0}`);
-  const keyLines = layout && width ? keyLinesOf(t, ramoKeyItems(t, layout, true), width) : 1;
+  // Under 1200 px of window the key is a one-line disclosure: its closed line is what the drawing
+  // leaves room for, so opening it never moves the chart.
+  const keyFolds = viewportWidth < 1200;
+  const keyItems = layout ? ramoKeyItems(t, layout) : [];
+  const keyLines = keyFolds ? 1 : layout && width ? keyLinesOf(t, keyItems, width) : 1;
   const viewportHeight = layout
     ? Math.max(
         Math.min(viewportMin, layout.height),
@@ -514,8 +614,11 @@ function RamoScoped(props: RamoLensProps) {
   // States.
   const noPlace = scope?.kind === "note" && noteRoot === "none";
   const waitingHood = selectedId !== null && hood.load.status === "loading";
+  // A failed read is the error state only when nothing was drawn yet (round 3 item B).
   const failed =
-    tree.load.status === "error" || (selectedId !== null && hood.load.status === "error");
+    tree.load.status === "error" ||
+    (selectedId !== null && hood.load.status === "error" && lastHood === null);
+  const pickFailed = selectedId !== null && hood.load.status === "error" && lastHood !== null;
   const emptyTree = topics !== null && rootId === null && scopedRoot !== null && !noPlace;
   const noTopics = topics !== null && [...topics.values()].every((topic) => topic.depth !== 1);
   // The skeleton is the first load's only: once drawn, a re-read keeps the picture and marks it
@@ -553,7 +656,12 @@ function RamoScoped(props: RamoLensProps) {
         ? {
             status: "empty",
             headline: t("map.ramo.states.empty"),
-            body: t("map.ramo.states.emptyBody")
+            body: t("map.ramo.states.emptyBody"),
+            action: (
+              <Button type="button" variant="secondary" onClick={props.onShowTree}>
+                {t("map.ramo.states.openTree")}
+              </Button>
+            )
           }
         : !model || !layout || (rereading && !busy)
           ? { status: "loading" }
@@ -579,14 +687,13 @@ function RamoScoped(props: RamoLensProps) {
       })()
     : "";
   const kicker = model ? ramoKicker(t, model) : "";
+  // Under 1200 px the standfirst keeps its second half only (round 3 item 1).
   const standfirst =
     model?.selected && model.counts.total > 0
-      ? t("map.ramo.standfirst")
+      ? t(keyFolds ? "map.ramo.standfirstShort" : "map.ramo.standfirst")
       : model?.selected
         ? t("map.ramo.standfirstNone")
         : undefined;
-
-  const keyItems = layout ? ramoKeyItems(t, layout, layout.height > viewportHeight) : [];
 
   const rowLabel = (entry: RamoLayoutRow): string => {
     const row = entry.row;
@@ -596,9 +703,16 @@ function RamoScoped(props: RamoLensProps) {
     if (row.kind === "topic") parts.push(countPhrase(t, "notes", row.count));
     if (row.selected || entry.key === model?.selectedKey) parts.push(t("map.ramo.thisNote"));
     if (row.target) {
-      parts.push(plainPhrase(ramoPhrase(t, row.target, false)));
-      if (row.target.suggested) parts.push(t("map.ramo.suggested"));
+      // A mixed row in words: "4 conexões com esta nota: 2 apoiam, 1 relacionada, …".
+      parts.push(
+        row.target.kind === "mixed"
+          ? mixWords(t, row.target)
+          : plainPhrase(ramoPhrase(t, row.target, false))
+      );
+      const suggestions = suggestionWords(t, row.target);
+      if (suggestions) parts.push(suggestions);
     }
+    if (row.load) parts.push(t("map.ramo.rows.load"));
     return parts.join(", ");
   };
 
@@ -691,15 +805,20 @@ function RamoScoped(props: RamoLensProps) {
           onOpenNote={props.onOpenNote}
           onOpenTopic={props.onOpenTopic}
           onView={(view) => setWhere(view.where)}
-          onEscape={() => {
-            // Esc at the first level goes up one level (the crumb's parent), or back to the tree.
-            const parent = model.crumb.at(-2);
-            if (parent && props.onScopeChange)
-              props.onScopeChange({ kind: "topic", id: parent.id });
-            else props.onShowTree();
-          }}
+          // Esc at the first level goes back to the tree; the selected note stays the Map's.
+          onEscape={props.onShowTree}
           busy={busy}
           busyLabel={t("map.ramo.busy")}
+          error={
+            pickFailed
+              ? {
+                  text: t("map.ramo.states.pickFailed"),
+                  retryLabel: t("ui.retry"),
+                  onRetry: hood.retry
+                }
+              : null
+          }
+          onLoad={pages.load}
         />
       </div>
     ) : null;
@@ -723,6 +842,8 @@ function RamoScoped(props: RamoLensProps) {
       .join(" ") || null;
 
   const [root, setRoot] = useState<HTMLElement | null>(null);
+  // The readout beside the chart only when it has something to say: no lone divider (round 3 item 8).
+  const hasAside = state.status === "ready" || state.status === "loading";
   const style = {
     // At 960 the side panel keeps 288 px so the branch keeps its phrases (round 2 item 8).
     "--map-inspector-w": `${viewportWidth < 1180 ? 288 : columnWidth("mapInspector", viewportWidth)}px`
@@ -737,27 +858,28 @@ function RamoScoped(props: RamoLensProps) {
       className="@container flex min-w-0 flex-col gap-4"
       style={style}
     >
-      {state.status !== "empty" && state.status !== "error" ? (
-        <HeaderSlot from={root}>
-          <ToggleGroup
-            label={t("map.display.label")}
-            value={display}
-            disabled={state.status === "loading"}
-            onValueChange={(value) => setDisplay(value as "chart" | "table")}
-          >
-            <ToggleGroupItem value="chart">
-              <LayoutPanelLeft aria-hidden="true" />
-              {t("map.display.both")}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="table">
-              <Table2 aria-hidden="true" />
-              {t("map.display.table")}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </HeaderSlot>
-      ) : null}
-      <div className="grid min-w-0 gap-6 @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]">
-        <div className="min-w-0 rounded-lg border border-border bg-surface-raised p-5">
+      {/* The toggle row stays in every state, so the card never moves (round 3 item 8). */}
+      <HeaderSlot from={root}>
+        <ToggleGroup
+          label={t("map.display.label")}
+          value={display}
+          disabled={state.status !== "ready"}
+          onValueChange={(value) => setDisplay(value as "chart" | "table")}
+        >
+          <ToggleGroupItem value="chart">
+            <LayoutPanelLeft aria-hidden="true" />
+            {t("map.display.both")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="table">
+            <Table2 aria-hidden="true" />
+            {t("map.display.table")}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </HeaderSlot>
+      <div
+        className={`grid min-w-0 gap-6 ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
+      >
+        <div className="min-w-0 rounded-lg border border-border bg-surface p-5">
           <div ref={widthRef} className="min-w-0 [&_h2]:[text-wrap:balance]">
             <ChartFrame
               t={t}
@@ -773,9 +895,11 @@ function RamoScoped(props: RamoLensProps) {
               onViewChange={setDisplay}
               switchLink={false}
               howToRead={
-                keyItems.length > 0 ? (
+                keyItems.length === 0 ? undefined : keyFolds ? (
+                  <KeyDisclosure label={t("viz.howToRead.label")} items={keyItems} />
+                ) : (
                   <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
-                ) : undefined
+                )
               }
               {...(truncation ? { truncation } : {})}
               skeleton={<RamoSkeleton />}
@@ -784,30 +908,32 @@ function RamoScoped(props: RamoLensProps) {
             />
           </div>
         </div>
-        <aside
-          aria-label={t("map.ramo.readout.label")}
-          className="flex min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
-        >
-          {state.status === "ready" && model && topics ? (
-            <RamoReadout
-              t={t}
-              model={model}
-              topics={topics}
-              where={where}
-              untitled={untitled}
-              onOpenNote={props.onOpenNote}
-              onCenter={props.onCenter}
-              onShow={(key) => chartRef.current?.scrollTo(key)}
-              showsChart={display === "chart"}
-            />
-          ) : state.status === "loading" ? (
-            <div className="grid content-start gap-3" aria-hidden="true">
-              <Skeleton className="h-6 w-2/3" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="mt-4 h-48 w-full rounded-lg" />
-            </div>
-          ) : null}
-        </aside>
+        {hasAside ? (
+          <aside
+            aria-label={t("map.ramo.readout.label")}
+            className="flex min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+          >
+            {state.status === "ready" && model && topics ? (
+              <RamoReadout
+                t={t}
+                model={model}
+                topics={topics}
+                where={where}
+                untitled={untitled}
+                onOpenNote={props.onOpenNote}
+                onCenter={props.onCenter}
+                onShow={(key) => chartRef.current?.scrollTo(key)}
+                showsChart={display === "chart"}
+              />
+            ) : state.status === "loading" ? (
+              <div className="grid content-start gap-3" aria-hidden="true">
+                <Skeleton className="h-6 w-2/3" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="mt-4 h-48 w-full rounded-lg" />
+              </div>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
     </section>
   );
@@ -870,7 +996,7 @@ function RamoReadout({
         lines={[t("map.ramo.readout.pickBody")]}
       />
     );
-  const inBranch = model.counts.listed + model.counts.collapsed;
+  const inBranch = model.counts.listed + model.counts.unlisted + model.counts.collapsed;
   return (
     <Readout
       label={t("map.ramo.readout.label")}
@@ -973,19 +1099,6 @@ function ConnectionRow({
   onShow: (() => void) | undefined;
 }) {
   const target = row.target!;
-  const runs = ramoPhrase(t, target, false);
-  const suggestions = target.suggested
-    ? t("map.ramo.suggested")
-    : target.suggestions > 0
-      ? t(
-          target.suggestions === 1
-            ? "map.ramo.readout.suggestionsOne"
-            : "map.ramo.readout.suggestionsOther",
-          {
-            values: { count: formatCount(t.locale, target.suggestions) }
-          }
-        )
-      : null;
   const whereText =
     where === "above"
       ? t("map.ramo.readout.above")
@@ -998,10 +1111,7 @@ function ConnectionRow({
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="text-sm text-foreground [overflow-wrap:break-word]">{row.title}</span>
         <span className="text-xs">
-          <PhraseText runs={runs} kind={target.kind} />
-          {suggestions ? (
-            <span className="text-muted-foreground">{` · ${suggestions}`}</span>
-          ) : null}
+          <TargetText t={t} target={target} />
         </span>
       </span>
       {whereText ? (
@@ -1090,12 +1200,7 @@ function RamoTable({
                 {row.selected ? (
                   <span className="font-semibold text-accent">{t("map.ramo.thisNote")}</span>
                 ) : row.target ? (
-                  <>
-                    <PhraseText runs={ramoPhrase(t, row.target, false)} kind={row.target.kind} />
-                    {row.target.suggested ? (
-                      <span className="text-muted-foreground">{` · ${t("map.ramo.suggested")}`}</span>
-                    ) : null}
-                  </>
+                  <TargetText t={t} target={row.target} />
                 ) : null}
               </td>
             </tr>
