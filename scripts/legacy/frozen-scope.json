@@ -1,0 +1,187 @@
+{
+  "frozenAt": "7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf",
+  "modules": [
+    {
+      "path": "apps/desktop/src/renderer/components/ImportView.tsx",
+      "lines": 2470
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/StructureReview.tsx",
+      "lines": 796
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/ProcessingPlanPicker.tsx",
+      "lines": 305
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/ManualContentComposer.tsx",
+      "lines": 278
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/SourceMetadataPreview.tsx",
+      "lines": 127
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/CreatorFields.tsx",
+      "lines": 126
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/ManualContentComposer.test.tsx",
+      "lines": 74
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/StructureReview.test.tsx",
+      "lines": 85
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/inbox/use-inbox-total.ts",
+      "lines": 14
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/inbox/inbox-badge.ts",
+      "lines": 60
+    },
+    {
+      "path": "apps/desktop/src/renderer/components/inbox/inbox-badge.test.ts",
+      "lines": 94
+    },
+    {
+      "path": "packages/db/src/repositories/knowledgeGraphDashboardRepository.ts",
+      "lines": 461
+    },
+    {
+      "path": "packages/db/src/repositories/knowledgeGraphDashboardRepository.test.ts",
+      "lines": 280
+    }
+  ],
+  "ipcChannels": [
+    {
+      "name": "changesPendingCounts",
+      "value": "app:changes:pending-counts"
+    },
+    {
+      "name": "aiTaskRouteSet",
+      "value": "app:ai:task-routes:set"
+    }
+  ],
+  "preloadEntries": [
+    "changes.pendingCounts",
+    "ai.setTaskRoute"
+  ],
+  "identifiers": [
+    "createKnowledgeGraphDashboardRepository",
+    "aiParameterCapabilitiesInputSchema",
+    "AiParameterCapabilitiesInput",
+    "_legacyPrivacy",
+    "isVisibleAutomation",
+    "visibleAutomationSettings"
+  ],
+  "schemaFields": [
+    "sourceDetailSchema.graph"
+  ],
+  "i18nKeys": [
+    "intake.addCreator",
+    "intake.adjustSubitem",
+    "intake.affiliation",
+    "intake.captureApply",
+    "intake.captureField",
+    "intake.captureHint",
+    "intake.confirmSelection",
+    "intake.creatorName",
+    "intake.creatorRole",
+    "intake.creators",
+    "intake.detectingStructure",
+    "intake.fileReviewHint",
+    "intake.fileStep",
+    "intake.fileTypeHint",
+    "intake.filterSubitems",
+    "intake.fixedParent",
+    "intake.metadataHint",
+    "intake.metadataTitle",
+    "intake.originHint",
+    "intake.originTitle",
+    "intake.parentEmpty",
+    "intake.parentError",
+    "intake.parentFirst",
+    "intake.parentSearch",
+    "intake.parentSelected",
+    "intake.previewEmpty",
+    "intake.previewTitle",
+    "intake.previewTruncated",
+    "intake.processing",
+    "intake.properties",
+    "intake.removeCreator",
+    "intake.retryStructure",
+    "intake.rootOnly",
+    "intake.selectAll",
+    "intake.selectMain",
+    "intake.selectNone",
+    "intake.selectionOptions",
+    "intake.sourcePreviewHint",
+    "intake.sourceView",
+    "intake.steps",
+    "intake.structureLoadFailed",
+    "intake.studio",
+    "intake.subitemActions",
+    "intake.subitemsHint",
+    "intake.subitemsTitle",
+    "intake.subitemsView",
+    "intake.titleHint",
+    "intake.viewHint",
+    "intake.viewLabel",
+    "intake.viewOrigin",
+    "processing.aiOptional",
+    "processing.customize",
+    "processing.description",
+    "processing.includedDependency",
+    "processing.invalidPlan",
+    "processing.noAiNotice",
+    "processing.profileNotice",
+    "processing.title",
+    "processing.writerRouteMissing",
+    "shell.states.ready",
+    "structure.actions.confirmCount",
+    "structure.actions.mergePrevious",
+    "structure.actions.moveDown",
+    "structure.actions.moveUp",
+    "structure.actions.redo",
+    "structure.actions.restore",
+    "structure.actions.saveDraft",
+    "structure.actions.split",
+    "structure.actions.undo",
+    "structure.blockingIssues",
+    "structure.boundaryEnd",
+    "structure.boundaryPage",
+    "structure.boundaryStart",
+    "structure.createSubelement",
+    "structure.createSubelementHint",
+    "structure.cutoffLevel",
+    "structure.evidence",
+    "structure.evidenceTitle",
+    "structure.eyebrow",
+    "structure.fields.kind",
+    "structure.fields.range",
+    "structure.fields.title",
+    "structure.noSelection",
+    "structure.pageRange",
+    "structure.previewUnavailable",
+    "structure.ready",
+    "structure.selectAtLeastOne",
+    "structure.selectedCount",
+    "structure.splitBoundary",
+    "structure.treeTitle"
+  ],
+  "i18nPrefixes": [],
+  "tables": [
+    "claims",
+    "claim_entity_links"
+  ],
+  "columns": [
+    "atomic_note_source_links.claim_id",
+    "ai_profile_sets.privacy_mode",
+    "ai_profile_tasks.fallback_policy"
+  ],
+  "envNames": [
+    "MEMORA_LEGACY_WIPE"
+  ]
+}

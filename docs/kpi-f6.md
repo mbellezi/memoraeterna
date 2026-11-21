@@ -946,7 +946,7 @@ orchestrator at O-TAG.
 
 <!-- legacy-scope:removal-scope:start -->
 
-Mode: `pre-removal`. Frozen at: not yet (O-TAG writes the tag's commit).
+Mode: `pre-removal`. Frozen at: `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`.
 
 **Modules** (13 files, 5170 lines):
 
@@ -1187,10 +1187,23 @@ Registered at `9207f945`.
   and T181 (scope list) merge and before T206; kept until F7 closes; pushed only on the owner's request
   (`RULES.md:86-87`; the owner approved the tag, `docs/plan.md:184-186`).
 
-*To fill:* for ENV-G, ENV-F, ENV-C and the soak-style base, the clone, dump and cold-copy paths, the restore root,
-the compared counts (clone and restore), the `runMigrations` result and the hashes; the tag's commit; the link to
-`.cache/f6/proofs/o-tag/<date>/` — the orchestrator at O-TAG (chain link 3), Sat 11-21 (by day or night) or Sun 11-22, after T180 and T181
-merge. On a failure there is no tag and the failing base is re-cloned once (spec 6.1, O-TAG).
+**O-TAG, done Sat 2026-11-21 (the backups 00:21 to 00:26 -03, the tag 04:27 -03).** The four bases were backed up
+with `npx tsx scripts/legacy/backup-references.ts --all` (a clone, a dump, a cold copy, a restore of the dump into a
+scratch cluster, `runMigrations` on the restore, counts and fingerprints compared); every base reads `ok`, 0 problems.
+Each base's files are under `.cache/f6/scratch/backup/<name>/` (`clone/`, `dump/memora-backup-<time>/database.dump`,
+`cold/`, `result.json`), the restores under `.cache/f0/scratch-f6-backup-<name>/` (left stopped), the logs under
+`.cache/f6/otag/`.
+
+| Base | Sources / chunks / notes (clone = restore) | Differences | Fingerprints (source before, clone, source after, cold) | `runMigrations` on the restore | Areas job | Dump sha256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ENV-G (`env-g`) | 30 / 197 / 160 | 0 | equal (`b5af509136b5…`) | 56 → 68 (ok) | succeeded, not_due, repair revision 1 | `c35415025c53…` (11,914,672 bytes) |
+| ENV-F (`env-f`) | 82 / 82 / 138 | 0 | equal (`3670910d6419…`) | 56 → 68 (ok) | succeeded, not_due, repair revision 1 | `ff0ae48d3e7a…` (15,013,747 bytes) |
+| ENV-C (`env-c`) | 800 / 18,632 / 18,632 | 0 | equal (`ae4f8bcfe338…`) | 56 → 68 (ok) | succeeded, rejected, repair revision 1 | `3fe28249eb28…` (556,493,851 bytes) |
+| soak-style base (`env-g-local-m2b`) | 30 / 197 / 160 | 0 | equal (`333572262225…`) | 60 → 68 (ok) | succeeded, not_due, repair revision 1 | `c87598671f35…` (12,024,290 bytes) |
+
+The tag `f6-pre-legacy-removal` is on `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf` (the merge of T202, the commit before
+this record; local only, pushed only on the owner's request). The removal scope is frozen at that commit
+(`scripts/legacy/frozen-scope.json`).
 
 ### Rollback recipe (D32)
 
@@ -1203,8 +1216,9 @@ merge. On a failure there is no tag and the failing base is re-cloned once (spec
   (`rules/data.md:55-56`) and drops `claims` there; its rollback is that backup or F4 Q9's `dev-database-pre-f4` cold
   copy (`docs/plan.md:993-995`).
 
-*To fill:* the tag's commit and the four backups' paths — the orchestrator at O-TAG (Sat 11-21, by day or night, or Sun 11-22). The range
-stays named by its cards, T206 … T210 (D32).
+The tag's commit is `7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf`; the four backups are
+`.cache/f6/scratch/backup/{env-g,env-f,env-c,env-g-local-m2b}/` (the table above). The range stays named by its cards,
+T206 … T210 (D32).
 
 ### Calibrated values after I-01 (`exit-runs.md` 5.1)
 

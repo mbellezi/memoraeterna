@@ -48,7 +48,7 @@ const R = "apps/desktop/src/renderer";
 
 export const legacyScope: LegacyScope = {
   mode: "pre-removal",
-  frozenAt: null,
+  frozenAt: "7b45c9bb5a69bf1c2a9878e1f1507008be2e00cf",
 
   modules: [
     // The ImportView family, kept by F5 D32 until F6 rebuilds the import (T202); T208 swaps the
