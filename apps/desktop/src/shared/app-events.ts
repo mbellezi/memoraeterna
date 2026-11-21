@@ -149,7 +149,7 @@ export const BudgetChangedEventSchema = z
 
 /**
  * `changes.changed`: one change-set of a store changed status (undone, applied or dismissed after
- * review, spec 3.4); Activity and the Inbox read it again (`changes.list`, `changes.pendingCounts`).
+ * review, spec 3.4); Activity and the Inbox read it again (`changes.list`).
  */
 export const ChangeSetChangedEventSchema = ChangeSetRefSchema.extend({
   type: z.literal("changes.changed")

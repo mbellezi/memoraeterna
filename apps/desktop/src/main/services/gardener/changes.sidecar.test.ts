@@ -11,6 +11,7 @@ import {
   PostgresSidecarManager,
   closePgPool,
   createAtomicNoteRelationRepository,
+  createChangeSetRepository,
   createPgPool,
   createRelationMatchRunRepository,
   createSourceItemRepository,
@@ -373,9 +374,6 @@ describe.skipIf(!sidecarInstalled)("changes.* on a real PostgreSQL database", ()
     expect(
       await call(ipcChannels.changesReview, { kind: "overview", id: moved.id, verdict: "apply" })
     ).toEqual({ status: "stale" });
-    const counts = (await call(ipcChannels.changesPendingCounts)) as {
-      byKind: { overview: number };
-    };
-    expect(counts.byKind.overview).toBe(1);
+    expect((await createChangeSetRepository(pool!).pendingCounts()).byKind.overview).toBe(1);
   });
 });

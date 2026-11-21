@@ -99,7 +99,6 @@ import type {
   ChangesDiffInput,
   ChangesList,
   ChangesListInput,
-  ChangesPendingCounts,
   ChangesReviewInput,
   ChangesReviewResult,
   ChangesUndoInput,
@@ -205,7 +204,6 @@ export const ipcChannels = {
   topicsOverview: "app:topics:overview",
   topicsOverviewCancel: "app:topics:overview-cancel",
   changesList: "app:changes:list",
-  changesPendingCounts: "app:changes:pending-counts",
   changesUndo: "app:changes:undo",
   changesReview: "app:changes:review",
   changesDiff: "app:changes:diff",
@@ -1764,8 +1762,6 @@ export interface DesktopApi {
   changes: {
     /** Newest first, by kind, status or risk; `nextCursor` continues the page. */
     list: (input?: ChangesListInput) => Promise<ChangesList>;
-    /** Change-sets that wait for the owner, per store and risk. */
-    pendingCounts: () => Promise<ChangesPendingCounts>;
     /** Undoes one change-set exactly, or names what blocks it. */
     undo: (input: ChangesUndoInput) => Promise<ChangesUndoResult>;
     /** Applies or dismisses a change-set that waits for the owner. */

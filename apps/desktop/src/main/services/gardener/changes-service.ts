@@ -16,7 +16,6 @@ import {
   ChangesDiffSchema,
   ChangesListInputSchema,
   ChangesListSchema,
-  ChangesPendingCountsSchema,
   ChangesReviewInputSchema,
   ChangesReviewResultSchema,
   ChangesUndoInputSchema,
@@ -29,7 +28,6 @@ import {
   type ChangeSetSummary,
   type ChangesDiff,
   type ChangesList,
-  type ChangesPendingCounts,
   type ChangesReviewResult,
   type ChangesUndoResult,
   type TopicReviewInput,
@@ -212,13 +210,6 @@ export class ChangesService {
         throw new Error(errors.invalidCursor, { cause: error });
       throw error;
     }
-  }
-
-  /** Change-sets that wait for the owner, per store and risk. */
-  async pendingCounts(): Promise<ChangesPendingCounts> {
-    return ChangesPendingCountsSchema.parse(
-      await createChangeSetRepository(this.pool()).pendingCounts()
-    );
   }
 
   /** A bounded before and after of one change-set; null when it is not a change-set. */

@@ -87,7 +87,6 @@ import {
   ChangesDiffSchema,
   ChangesListInputSchema,
   ChangesListSchema,
-  ChangesPendingCountsSchema,
   ChangesReviewInputSchema,
   ChangesReviewResultSchema,
   ChangesUndoInputSchema,
@@ -427,8 +426,6 @@ const api: DesktopApi = {
       ChangesListSchema.parse(
         await ipcRenderer.invoke(ipcChannels.changesList, ChangesListInputSchema.parse(input ?? {}))
       ),
-    pendingCounts: async () =>
-      ChangesPendingCountsSchema.parse(await ipcRenderer.invoke(ipcChannels.changesPendingCounts)),
     undo: async (input) =>
       ChangesUndoResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.changesUndo, ChangesUndoInputSchema.parse(input))

@@ -32,11 +32,6 @@ function fakeIpc() {
 describe("the changes IPC (F4 D10)", () => {
   const port = (): { [K in keyof ChangesPort]: ReturnType<typeof vi.fn> } => ({
     list: vi.fn(async () => ({ items: [], nextCursor: null })),
-    pendingCounts: vi.fn(async () => ({
-      total: 0,
-      byKind: { topic: 0, relation: 0, overview: 0 },
-      byRisk: { low: 0, medium: 0, high: 0 }
-    })),
     undo: vi.fn(async () => ({ status: "undone", kind: "topic", id: id(1) })),
     review: vi.fn(async () => ({ status: "applied" })),
     diff: vi.fn(async () => null)
@@ -50,7 +45,6 @@ describe("the changes IPC (F4 D10)", () => {
       [
         ipcChannels.changesDiff,
         ipcChannels.changesList,
-        ipcChannels.changesPendingCounts,
         ipcChannels.changesReview,
         ipcChannels.changesUndo
       ].sort()
