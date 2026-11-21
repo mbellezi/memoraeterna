@@ -1,14 +1,6 @@
 {
   "hierarchy": {
-    "counts": "{workTargets} cibles · {structuralAncestors} ancêtres nécessaires · {changedPages} pages modifiées",
-    "root": "Racine",
-    "entityBinding": "Entité canonique",
-    "link": {
-      "reading": "Lien de lecture",
-      "subtopic": "Index de lecture imbriqué",
-      "source": "Lien de source",
-      "related": "Lien connexe"
-    }
+    "root": "Racine"
   },
   "home": {
     "arrived": {
@@ -241,8 +233,7 @@
     "pill": {
       "label": "Activité : {status}",
       "loading": "Vérification de l’activité…",
-      "unavailable": "Activité indisponible",
-      "badge": "{count} en attente de votre relecture"
+      "unavailable": "Activité indisponible"
     },
     "drawer": {
       "close": "Fermer l’activité",
@@ -269,7 +260,6 @@
       }
     },
     "waiting": {
-      "empty": "Rien n’est en attente.",
       "jobsMany": "{count} tâches attendent leur tour. Raison : les tâches s’exécutent l’une après l’autre.",
       "jobsOne": "1 tâche attend son tour. Raison : les tâches s’exécutent l’une après l’autre."
     },
@@ -316,9 +306,7 @@
     "summaryOne": "1 décision vous attend",
     "title": "Boîte de réception",
     "description": "Les décisions qui demandent votre jugement, la plus risquée d’abord.",
-    "badge": "{count} en attente",
     "states": {
-      "loading": "Chargement de votre boîte de réception...",
       "error": "Impossible de charger votre boîte de réception.",
       "empty": {
         "title": "Rien ne vous attend",
@@ -622,9 +610,6 @@
       "policy": "La politique automatique est suspendue, modifiée ou ne permet pas cette opération."
     }
   },
-  "relationLabel": {
-    "missing": "Description pas encore générée"
-  },
   "app": {
     "title": "Memora Eterna",
     "tagline": "Memoire local-first pour les sources, les notes et les preuves.",
@@ -670,14 +655,7 @@
     "changeFailed": "Impossible d’enregistrer la modification."
   },
   "shell": {
-    "navigation": {
-      "label": "Navigation principale",
-      "knowledgeGraph": "Graphe de connaissances",
-      "settings": "Parametres"
-    },
     "actions": {
-      "expandNavigation": "Développer le menu principal",
-      "collapseNavigation": "Réduire le menu principal",
       "save": "Enregistrer",
       "cancel": "Annuler",
       "close": "Fermer",
@@ -687,9 +665,7 @@
       "disconnect": "Deconnecter"
     },
     "states": {
-      "ready": "Pret",
-      "loading": "Chargement…",
-      "empty": "Rien ici pour le moment."
+      "loading": "Chargement…"
     },
     "toasts": {
       "settingsSaved": "Paramètres enregistrés.",
@@ -1003,103 +979,14 @@
     }
   },
   "jobs": {
-    "title": "Taches",
     "progress": {
       "processingSource": "Traitement de {title}"
-    },
-    "stages": {
-      "chunking": "Decoupage",
-      "embedding": "Embedding",
-      "summarization": "Resume",
-      "atomicNotes": "Notes atomiques",
-      "knowledgeGraph": "Graphe de connaissances",
-      "atomicNoteMatching": "Mise en relation",
-      "sourceMatching": "Relations entre sources"
-    },
-    "stageStatus": {
-      "pending": "En attente",
-      "running": "En cours",
-      "completed": "Terminee",
-      "failed": "Echec",
-      "canceled": "Annulee",
-      "skipped": "Ignoree"
-    },
-    "empty": "Aucune tache pour le moment.",
-    "actions": {
-      "clearCompletedOrFailed": "Effacer les taches terminees et echouees",
-      "clearCompletedOrFailedConfirm": "Supprimer toutes les taches terminees et echouees ?"
-    }
-  },
-  "legacy": {
-    "errors": {
-      "retired": "Les fonctions de l’ancien wiki, du curateur et de la maintenance ont été retirées. Vos sources et vos notes ne sont pas affectées."
     }
   },
   "tagInput": {
     "placeholder": "Ajouter une étiquette",
     "hint": "Appuyez sur Tab ou Entrée pour ajouter.",
     "remove": "Supprimer l’étiquette {tag}"
-  },
-  "intake": {
-    "confirmSelection": "Confirmer la sélection ({count})",
-    "rootOnly": "Aucun sous-élément sélectionné. Seule la source complète sera importée.",
-    "structureLoadFailed": "La source a été enregistrée, mais sa structure n’a pas pu être chargée. Réessayez sans réimporter.",
-    "retryStructure": "Recharger les sous-éléments",
-    "fileReviewHint": "Vérifiez les chapitres et sections avant de confirmer l’importation.",
-    "fileTypeHint": "Pour les chapitres ou sections, choisissez Livre, Article académique ou Numéro de périodique ci-dessus.",
-    "detectingStructure": "Détection des chapitres et sections…",
-    "parentFirst": "Sélectionnez ou créez d’abord la source parente pour continuer.",
-    "fixedParent": "Source parente associée",
-    "parentSearch": "Rechercher par titre (au moins 2 caractères)",
-    "parentSelected": "Source parente : {title}",
-    "parentEmpty": "Aucune source trouvée. Essayez un autre titre ou créez une source.",
-    "parentError": "Recherche impossible. Modifiez la recherche pour réessayer.",
-    "originTitle": "Comment souhaitez-vous commencer ?",
-    "originHint": "Choisissez d’abord l’origine. Le type de source se définit avec le contenu.",
-    "studio": "Écrivez ou collez votre contenu",
-    "properties": "Propriétés",
-    "titleHint": "Si le titre est vide, la première ligne est proposée en quittant l’éditeur.",
-    "fileStep": "Fichier",
-    "steps": "Étapes d’ajout de contenu",
-    "processing": "Options de traitement",
-    "sourceView": "Source",
-    "subitemsView": "Sous-éléments",
-    "viewLabel": "Vue du contenu",
-    "viewHint": "Changez de vue sans perdre les brouillons.",
-    "metadataTitle": "Vérifiez les métadonnées",
-    "metadataHint": "Les métadonnées se trouvent généralement au début. Vérifiez le texte et corrigez les champs à côté.",
-    "previewTitle": "Début du texte",
-    "previewTruncated": "L’aperçu affiche seulement le début. La source complète est conservée.",
-    "previewEmpty": "Aucun aperçu du texte disponible. Vous pouvez saisir les métadonnées manuellement.",
-    "captureHint": "Sélectionnez un passage, choisissez le champ de destination, puis appliquez. Seul ce champ sera remplacé.",
-    "captureField": "Utiliser la sélection comme",
-    "captureApply": "Appliquer la sélection",
-    "viewOrigin": "Localiser {field} dans le texte",
-    "creators": "Auteurs et contributeurs",
-    "creatorName": "Nom",
-    "creatorRole": "Rôle",
-    "affiliation": "Affiliation (facultatif)",
-    "addCreator": "Ajouter une personne",
-    "removeCreator": "Retirer la personne",
-    "subitemsTitle": "Choisissez les sous-éléments à créer",
-    "subitemsHint": "Cochez les éléments à créer. Cliquez sur un titre pour vérifier son texte et ses métadonnées.",
-    "selectMain": "Chapitres / articles / sections",
-    "selectAll": "Tous",
-    "selectNone": "Aucun",
-    "filterSubitems": "Filtrer les sous-éléments",
-    "selectionOptions": "Sélection par niveau",
-    "subitemActions": "Actions du sous-élément",
-    "adjustSubitem": "Titre, auteurs et limites",
-    "sourcePreviewHint": "La source complète est affichée ici. Revenez aux sous-éléments pour poursuivre la sélection.",
-    "roles": {
-      "author": "Auteur",
-      "editor": "Éditeur",
-      "translator": "Traducteur",
-      "organizer": "Organisateur",
-      "channel": "Chaîne",
-      "host": "Présentateur",
-      "contributor": "Contributeur"
-    }
   },
   "onboarding": {
     "skip": "Passer la configuration",
@@ -1245,14 +1132,9 @@
       "titleDoneProblems": "Configuration terminée"
     },
     "source": {
-      "title": "Ajoutez votre première source",
-      "description": "Ajoutez un fichier, collez un texte ou un lien. Memora Eterna le lit, le range dans des sujets et commence à relier les idées."
+      "title": "Ajoutez votre première source"
     },
     "estimate": {
-      "title": "Coût estimé",
-      "loading": "Estimation du coût…",
-      "error": "Le coût n'a pas pu être estimé.",
-      "retry": "Réessayer",
       "subscription": "Non mesuré : cet import utilise votre abonnement ChatGPT, pas d'argent.",
       "local": "S'exécute sur cet ordinateur. Aucun coût.",
       "none": "Aucun modèle de rédaction n'est prêt, cet import rend donc la source seulement consultable. Rien n'est dépensé.",
@@ -1273,39 +1155,6 @@
   },
   "import": {
     "unspecifiedLanguage": "Non spécifiée",
-    "modes": {
-      "manual": "Contenu manuel",
-      "file": "Fichier local"
-    },
-    "steps": {
-      "type": "Type",
-      "origin": "Origine",
-      "metadata": "Metadonnees",
-      "content": "Contenu",
-      "confirm": "Confirmer",
-      "structure": "Structure"
-    },
-    "searchTypes": "Rechercher un type de source",
-    "groups": {
-      "notes": "Notes",
-      "publications": "Publications",
-      "media": "Web, video et fichiers"
-    },
-    "badges": {
-      "container": "Conteneur",
-      "child": "Source parente requise"
-    },
-    "hierarchyHint": "Ce type peut detecter les chapitres, articles et sections avant le traitement.",
-    "fields": {
-      "sourceType": "Type de source",
-      "title": "Titre",
-      "content": "Contenu",
-      "originalUri": "URL d'origine",
-      "workTitle": "Oeuvre associee",
-      "isbn": "ISBN",
-      "doi": "DOI",
-      "pages": "Pages"
-    },
     "sourceTypes": {
       "PersonalNote": "Note personnelle",
       "DailyNote": "Note quotidienne",
@@ -1318,23 +1167,6 @@
       "DocumentSection": "Section de document",
       "Video": "Video",
       "GenericDocument": "Document generique"
-    },
-    "sourceDescriptions": {
-      "PersonalNote": "Une idee, un extrait ou une note ecrite par vous.",
-      "DailyNote": "Une entree de journal associee a une date.",
-      "WebArticle": "Un article capture avec son adresse web d'origine.",
-      "Book": "Un livre complet, avec des chapitres ajoutes maintenant ou plus tard.",
-      "BookChapter": "Un chapitre lie a un livre de votre bibliotheque.",
-      "StandaloneArticle": "Un article autonome ou lie a un numero de periodique.",
-      "PeriodicalIssue": "Un numero de revue ou journal pouvant contenir des articles.",
-      "AcademicPaper": "Un travail scientifique avec DOI, publication, auteurs et sections.",
-      "DocumentSection": "Une section liee a un travail scientifique.",
-      "Video": "Une video avec chaine, plateforme, duree et miniature.",
-      "GenericDocument": "Tout autre document ou fichier sans type plus precis."
-    },
-    "originDescriptions": {
-      "manual": "Saisissez les metadonnees et collez le contenu. Les conteneurs peuvent etre enregistres sans contenu.",
-      "file": "Selectionnez un fichier, extrayez les metadonnees localement, puis verifiez tout avant l'import."
     },
     "metadataFields": {
       "title": "Titre",
@@ -1378,80 +1210,7 @@
       "creationDate": "Date de creation",
       "mimeType": "Type MIME"
     },
-    "parent": {
-      "label": "Source parente",
-      "create": "Creer la source parente",
-      "createTitle": "Creez la source parente sans quitter cet import"
-    },
-    "enrichment": {
-      "title": "Metadonnees suggerees",
-      "waiting": "Les suggestions apparaissent automatiquement avec un titre, ISBN ou DOI.",
-      "apply": "Appliquer la suggestion"
-    },
-    "content": {
-      "hint": "Le contenu Markdown est conservé comme document source.",
-      "containerHint": "Composez les sous-éléments ici ou passez à un document unique. Vous vérifierez la structure détectée avant l’enregistrement.",
-      "editingHierarchyHint": "Ceci modifie le document de la source actuelle. Les sous-éléments existants conservent leur contenu et peuvent être modifiés individuellement depuis la bibliothèque.",
-      "modeLabel": "Organisation du contenu",
-      "modes": {
-        "subitems": "Composer les sous-éléments",
-        "document": "Document unique"
-      },
-      "modeDescriptions": {
-        "subitems": "Rédigez séparément les chapitres, articles ou sections et organisez leur ordre.",
-        "document": "Rédigez ou collez un document Markdown et détectez automatiquement ses titres."
-      },
-      "labels": {
-        "chapters": "Chapitres",
-        "articles": "Articles",
-        "sections": "Sections"
-      },
-      "placeholders": {
-        "chapter": "Titre du chapitre",
-        "article": "Titre de l’article",
-        "section": "Titre de la section"
-      },
-      "subitemsCount": "{count} sous-éléments",
-      "untitledSubitem": "Sous-élément sans titre",
-      "addSubitem": "Ajouter un sous-élément",
-      "subitemTitle": "Titre du sous-élément",
-      "subitemContent": "Contenu du sous-élément",
-      "moveUp": "Déplacer vers le haut",
-      "moveDown": "Déplacer vers le bas",
-      "removeSubitem": "Supprimer le sous-élément",
-      "noSubitems": "Ajoutez un sous-élément ou continuez avec un conteneur de catalogue vide."
-    },
-    "confirmation": {
-      "origin": "Origine",
-      "content": "Contenu",
-      "container": "Conteneur de metadonnees uniquement"
-    },
-    "duplicate": {
-      "found": "Un doublon potentiel a ete trouve : {title}",
-      "none": "Aucun doublon detecte.",
-      "ignore": "Conserver l'existant",
-      "update": "Mettre a jour",
-      "version": "Creer une nouvelle version"
-    },
-    "validation": {
-      "chooseFile": "Choisissez un fichier avant de continuer.",
-      "contentRequired": "Ce type de source exige du contenu.",
-      "subitemsIncomplete": "Chaque sous-élément commencé doit avoir un titre et un contenu."
-    },
-    "actions": {
-      "queue": "Mettre l'import en file",
-      "chooseFile": "Choisir un fichier",
-      "changeFile": "Changer de fichier",
-      "back": "Retour",
-      "continue": "Continuer",
-      "import": "Importer la source"
-    },
-    "file": {
-      "title": "Choisir le fichier original",
-      "description": "L'original est conserve. Pour les livres, periodiques et articles, revise la structure avant tout traitement par IA."
-    },
     "progress": {
-      "title": "Préparation de votre fichier",
       "stages": {
         "selectingFile": "Sélection du fichier local…",
         "inspectingFile": "Inspection du fichier…",
@@ -1463,20 +1222,13 @@
         "storingCover": "Enregistrement de la couverture intégrée…",
         "completed": "Préparation du fichier terminée"
       },
-      "percent": "{percent}%",
-      "pagesProcessed": "{completed} pages traitées sur {total}",
-      "pagesFound": "{total} pages trouvées",
-      "keepOpen": "Gardez cet écran ouvert ; les pages numérisées peuvent prendre plus de temps."
+      "percent": "{percent}%"
     },
-    "startedAt": "Commencé à {time}",
     "status": {
       "queued": "Import en file.",
-      "canceled": "Selection de fichier annulee.",
       "saved": "Source enregistree sans traitement en arriere-plan.",
-      "metadataExtracted": "Metadonnees extraites localement. Verifiez-les avant de continuer.",
       "duplicateHandled": "Politique de doublon appliquee.",
       "reviewStructure": "Structure detectee. Revisez-la avant de continuer.",
-      "draftSaved": "Brouillon de structure enregistre.",
       "queuedChildren": "Structure confirmee et elements selectionnes mis en file.",
       "savedChildren": "Structure confirmee et elements selectionnes enregistres."
     },
@@ -1888,16 +1640,7 @@
     }
   },
   "processing": {
-    "invalidPlan": "Vérifiez les options de traitement avant de continuer.",
-    "title": "Choisir le niveau de traitement",
-    "aiOptional": "L'IA est facultative",
-    "description": "Importez d'abord, puis creez seulement les artefacts necessaires. Les dependances sont incluses automatiquement.",
-    "customize": "Personnaliser les etapes",
-    "includedDependency": "Incluse car une autre etape en depend",
     "stageCount": "{count} etapes dans ce plan",
-    "profileNotice": "Utilise votre profil IA configure",
-    "noAiNotice": "Aucun appel IA necessaire",
-    "writerRouteMissing": "Aucun modèle IA n'est prêt pour la rédaction : le traitement par défaut rend donc les sources consultables. Configurez un modèle dans Paramètres pour construire votre second cerveau.",
     "presets": {
       "import_only": {
         "title": "Simplement conserver",
@@ -1918,45 +1661,6 @@
     }
   },
   "structure": {
-    "eyebrow": "Point de controle humain",
-    "title": "Reviser la structure detectee",
-    "description": "Revisez les segments, ajustez leurs limites et choisissez ceux qui deviennent des sous-elements.",
-    "treeTitle": "Structure du document",
-    "selectedCount": "{count} elements a creer",
-    "fields": {
-      "title": "Titre",
-      "kind": "Type",
-      "range": "Plage source",
-      "behavior": "Inclure et traiter",
-      "metadata": "Sous-element",
-      "creators": "Createurs (role : nom | affiliation)"
-    },
-    "cutoffLevel": "Creer jusqu'au niveau",
-    "createSubelement": "Creer comme sous-element",
-    "createSubelementHint": "Ce segment devient une source enfant avec son propre document.",
-    "previewTitle": "Apercu du contenu",
-    "previewUnavailable": "Aucun apercu textuel n'est disponible pour ce segment base sur les pages.",
-    "splitBoundary": "Diviser a la limite detectee",
-    "boundaryStart": "Limite de debut",
-    "boundaryEnd": "Limite de fin",
-    "boundaryPage": "Page {page} · {label}",
-    "pageRange": "Pages {start}-{end}",
-    "offsetRange": "Texte {start}-{end}",
-    "includeNavigation": "Conserver cette entree",
-    "includeNavigationHint": "Les entrees exclues ne sont ni materialisees ni affichees dans la navigation.",
-    "processable": "Creer une source independante",
-    "processableHint": "Transforme cette division en element selectionnable de la bibliotheque.",
-    "evidenceTitle": "Pourquoi cette division a ete detectee",
-    "evidence": "{source} · confiance {score}%",
-    "noSelection": "Selectionnez un element a reviser.",
-    "blockingIssues": "Resolvez {count} problemes avant de continuer.",
-    "selectAtLeastOne": "Selectionnez au moins un element a creer comme source independante.",
-    "ready": "La structure est valide et prete a confirmer.",
-    "confidence": {
-      "high": "Elevee",
-      "medium": "A reviser",
-      "low": "Faible"
-    },
     "kinds": {
       "part": "Partie",
       "chapter": "Chapitre",
@@ -1967,18 +1671,6 @@
       "backmatter": "Pages finales",
       "appendix": "Annexe",
       "unknown": "Autre"
-    },
-    "actions": {
-      "undo": "Annuler",
-      "redo": "Retablir",
-      "restore": "Restaurer la version detectee",
-      "split": "Diviser",
-      "mergePrevious": "Fusionner avec le precedent",
-      "moveUp": "Monter",
-      "moveDown": "Descendre",
-      "saveDraft": "Enregistrer le brouillon",
-      "confirm": "Confirmer et continuer",
-      "confirmCount": "Importer la source avec {count} sous-elements"
     }
   },
   "library": {
@@ -2052,12 +1744,10 @@
     }
   },
   "settings": {
-    "title": "Parametres",
     "dashboard": {
       "summary": {
         "knowledgeMatching": "Préréglage de matching"
-      },
-      "autoSaveHint": "Les modifications sont enregistrées automatiquement."
+      }
     },
     "language": {
       "title": "Langue",
@@ -2066,70 +1756,26 @@
     "storage": {
       "obsidianVaultPath": "Chemin du vault Obsidian"
     },
-    "integrations": {
-      "title": "Integrations"
-    },
     "matching": {
       "savedAutomatically": "Cette valeur est appliquée automatiquement lorsqu'elle change."
     },
     "ai": {
       "provider": "Fournisseur",
       "google": "Google Gemini",
-      "sections": {
-        "providersDescription": "Identifiants distants et valeurs par defaut",
-        "profilesDescription": "Confidentialite, modele et parametres",
-        "routingDescription": "Choisissez le modèle de chaque charge"
-      },
       "openAiCompatible": "Compatible OpenAI",
       "openAiCodex": "Abonnement ChatGPT (OAuth)",
       "baseUrl": "URL de base",
       "model": "Modele",
       "apiKey": "Cle API",
-      "saveProvider": "Enregistrer le fournisseur",
-      "profiles": "Profils",
-      "defaultProfile": "Par defaut",
-      "cloneProfile": "Cloner le profil",
-      "outputLanguage": "Langue des reponses",
-      "selectProfile": "Selectionner un profil",
       "classes": {
         "setup": {
           "local": "Local",
           "hybrid": "Hybride",
-          "cloud": "Cloud",
-          "localHint": "Tout s'exécute sur ce Mac : embeddings, classement et rédaction.",
-          "hybridHint": "Les embeddings et le classement s'exécutent sur ce Mac ; la rédaction et les réponses utilisent votre modèle distant.",
-          "cloudHint": "La rédaction et les réponses utilisent votre modèle distant. Les relations utilisent le classeur local s'il est installé, sinon le juge génératif."
-        },
-        "classes": {
-          "embed": {
-            "name": "Embeddings"
-          },
-          "decide": {
-            "name": "Classement"
-          },
-          "writeFast": {
-            "name": "Rédaction rapide"
-          },
-          "writeQuality": {
-            "name": "Rédaction soignée"
-          },
-          "answer": {
-            "name": "Réponses"
-          }
-        },
-        "judge": {
-          "title": "Juge génératif"
+          "cloud": "Cloud"
         },
         "errors": {
           "invalidOutput": "Le modèle a répondu, mais pas sous la forme attendue par le test."
         }
-      },
-      "privacy": {
-        "allowRemote": "Autoriser les modeles distants",
-        "offlineOnly": "Modeles locaux uniquement"
-      },
-      "languages": {
-        "interface": "Meme langue que l'interface"
       },
       "oauth": {
         "callbackSuccessTitle": "ChatGPT connecte",
@@ -2184,8 +1830,6 @@
     }
   },
   "integrations": {
-    "title": "Integrations",
-    "chromeExtension": "Extension Chrome",
     "desktopGateway": "Gateway desktop",
     "gatewayAddress": "Adresse de la passerelle",
     "clientId": "ID client",
@@ -2197,17 +1841,10 @@
     },
     "states": {
       "connected": "Connecte",
-      "disconnected": "Deconnecte",
-      "paired": "Associe",
-      "unpaired": "Non associe"
+      "disconnected": "Deconnecte"
     },
     "messages": {
-      "desktopUnavailable": "Le desktop Memora Eterna n'est pas disponible.",
-      "pairingCode": "Code d'association : {code}",
-      "clientAuthorized": "{client} est autorise.",
-      "clientRevoked": "{client} a ete revoque.",
-      "noteSent": "La note a ete envoyee a Memora Eterna.",
-      "reconciliationComplete": "Les notes gerees ont ete reconciliees."
+      "noteSent": "La note a ete envoyee a Memora Eterna."
     },
     "errors": {
       "invalidRequest": "La requete d'integration est invalide.",
@@ -2257,21 +1894,8 @@
     }
   },
   "sourceWorkspace": {
-    "fetchUrl": "Récupérer les métadonnées et le contenu",
-    "save": "Enregistrer",
-    "addChild": "Ajouter un sous-élément",
-    "moreMetadata": "Métadonnées supplémentaires",
-    "enrichmentEmpty": "Aucun résultat. Précisez le titre ou utilisez un ISBN / DOI. Vous pouvez continuer manuellement.",
-    "enrichmentError": "Le catalogue est indisponible. Vous pouvez continuer manuellement.",
-    "editHint": "L’enregistrement conserve le contenu précédent et les preuves révisées. Traitez ensuite la source modifiée pour actualiser les résultats.",
     "conflict": "Cette source a changé depuis son ouverture. Rouvrez-la avant d’enregistrer.",
-    "processing": "Attendez la fin du traitement actif avant de modifier cette source.",
-    "effectiveModel": "Modèle effectif",
-    "newModel": "Nouveau modèle",
-    "savedPresets": "Mes préréglages de traitement",
-    "presetName": "Nom du préréglage",
-    "savePreset": "Enregistrer le préréglage",
-    "removePreset": "Supprimer ce préréglage ?"
+    "processing": "Attendez la fin du traitement actif avant de modifier cette source."
   },
   "sourcePage": {
     "actions": {
@@ -2573,13 +2197,10 @@
       "unsorted": "Sans place",
       "unnamed": "Sujet sans nom",
       "untitled": "Sans titre",
-      "loading": "Chargement des sujets…",
       "loadingBranch": "Chargement…",
-      "error": "Impossible de charger les sujets.",
       "branchError": "Chargement impossible. Réessayer",
       "placesError": "Impossible de charger les éléments épinglés et récents.",
       "preparing": "Votre arbre de sujets est en préparation.",
-      "empty": "Rien n’est encore organisé. Les sujets apparaissent ici à mesure que les notes créées à partir de vos sources sont placées.",
       "moreTopics": "Afficher plus de sujets",
       "moreInTopic": "{count} de plus dans le sujet",
       "moreItems": "Afficher plus · {count} éléments",
@@ -2747,83 +2368,20 @@
       }
     },
     "shape": {
-      "title": "Carte",
-      "lens": {
-        "label": "Angle",
-        "shape": "Forme",
-        "atlas": "Atlas",
-        "later": "plus tard"
-      },
-      "intro": "Forme montre la taille, la profondeur et l’état de l’arbre des sujets. Sélectionnez un bloc pour voir ses détails. Atlas, toutes les notes disposées par sens, arrivera dans une phase ultérieure.",
-      "loading": "Chargement de l’arbre des sujets...",
-      "error": "Impossible de charger l’arbre des sujets.",
       "missing": "Cette branche n’existe plus. Elle a peut-être été fusionnée ou supprimée.",
       "backToTree": "Revenir à l’arbre entier",
-      "empty": "Rien n’est encore organisé. La carte apparaît à mesure que les sujets sont créés à partir de vos notes.",
       "summary": {
         "label": "Forme de l’arbre",
-        "items": "Éléments",
-        "topics": "Sujets",
-        "meanDepth": "Profondeur moyenne",
-        "reachable": "Atteignables",
-        "warnings": "Avertissements",
         "warningsValue": "{soft} mineurs · {hard} graves"
       },
-      "display": {
-        "label": "Graphique ou tableau",
-        "chart": "Graphique",
-        "table": "Tableau"
-      },
-      "zoom": {
-        "out": "Réduire",
-        "in": "Agrandir",
-        "fit": "Ajuster",
-        "level": "Zoom {percent}"
-      },
-      "branch": {
-        "label": "Branche agrandie",
-        "zoomedIn": "Agrandi sur",
-        "wholeTree": "· l’arbre entier"
-      },
       "chart": {
-        "label": "Icicle de l’arbre des sujets. Chaque bloc est un bouton qui sélectionne un sujet.",
-        "level": "Niveau {level}",
         "cell": "{title}, {items}, niveau {level}, état : {health}",
-        "cellPlain": "{title}, {items}, niveau {level}",
-        "legendWidth": "Largeur = éléments · ligne = niveau",
-        "legendAttention": "demande de l’attention",
-        "legendSelected": "sélectionné",
-        "legendDirect": "éléments placés directement dans le sujet",
-        "legendNew": "+n = nouveaux éléments cette semaine",
-        "truncated": "Les niveaux plus profonds ne sont pas dessinés. Agrandissez une branche pour les voir.",
-        "pruned": "Les blocs très étroits ne sont pas dessinés ici. Le tableau liste tous les sujets."
-      },
-      "table": {
-        "caption": "L’arbre des sujets sous forme de tableau, une ligne par sujet, de haut en bas",
-        "topic": "Sujet",
-        "level": "Niveau",
-        "items": "Éléments",
-        "direct": "Directs",
-        "subtopics": "Sous-sujets",
-        "week": "Cette semaine",
-        "coherence": "Cohérence",
-        "health": "État"
+        "cellPlain": "{title}, {items}, niveau {level}"
       },
       "panel": {
         "label": "Sujet sélectionné",
-        "selected": "Sujet sélectionné",
-        "selectedUnsorted": "Éléments en attente d’une place",
-        "items": "Éléments",
-        "level": "Niveau",
-        "children": "Enfants",
         "childrenMixed": "{subtopics} + {direct} directs",
-        "childrenDirect": "{direct} directs",
-        "week": "Cette semaine",
-        "coherence": "Cohérence",
-        "health": "État",
-        "open": "Ouvrir le sujet",
-        "zoomIn": "Agrandir cette branche",
-        "unsortedNote": "Ces éléments sont directement sous la racine et attendent un sujet."
+        "childrenDirect": "{direct} directs"
       },
       "health": {
         "good": "Bon",
@@ -2860,7 +2418,6 @@
           "other": "Ce sujet demande de l’attention."
         },
         "apply": "Appliquer",
-        "dismiss": "Écarter",
         "working": "Un instant...",
         "applied": "Modification appliquée.",
         "dismissed": "Proposition écartée.",
@@ -3338,10 +2895,6 @@
     "sampleProgress": "{completed}/{total} cas validés · {calls}/256 appels utilisés",
     "partial": "Ce lot est terminé. Exécutez un autre lot pour poursuivre la validation enregistrée."
   },
-  "automaticWiki": {
-    "assessment": "Brouillon IA — références originales contrôlées structurellement ; support sémantique non encore vérifié par une personne.",
-    "modelAssessment": "Brouillon IA — références originales et support sémantique vérifiés par le modèle sélectionné ; toujours sans révision humaine."
-  },
   "obsidianLayout": {
     "apply": "Appliquer / reprendre la migration",
     "rollback": "Annuler la migration",
@@ -3370,44 +2923,6 @@
     "legacyConnected": "Fermez ou mettez à jour l’ancien plugin Obsidian connecté avant de migrer. Les modifications hors ligne en attente sont conservées.",
     "rollbackPending": "Le retour à la disposition précédente attend la révision des fichiers modifiés. Leur contenu actuel a été conservé.",
     "migrationPending": "Certains fichiers doivent encore être révisés avant de terminer la migration."
-  },
-  "knowledgeEvolution": {
-    "title": "Interprétation et évolution des notes",
-    "permission": "Les interprétations temporelles et les procédures issues des expériences fournies partagent les limites de cette politique. Fusionner, diviser et créer des notes entre sources exige une révision et conserve les originaux et identités antérieures.",
-    "temporal": "Interpréter dates et changements",
-    "procedure": "Apprendre une procédure",
-    "merge": "Fusionner les notes choisies",
-    "split": "Diviser la note choisie",
-    "cross_source": "Créer une note entre sources",
-    "enableMemory": "Autoriser l’interprétation temporelle et des expériences",
-    "enableNotes": "Autoriser l’évolution révisée des notes",
-    "context": "Contexte",
-    "current": "Interprétation actuelle",
-    "historical": "Contexte historique",
-    "uncertain": "Contexte incertain",
-    "user_statement": "Déclaration de l’utilisateur",
-    "attributed_statement": "Déclaration attribuée",
-    "ai_interpretation": "Interprétation IA",
-    "eventTime": "Date de l’événement",
-    "validFrom": "Valide depuis",
-    "validUntil": "Valide jusqu’au",
-    "publicationTime": "Date de publication",
-    "recordedAt": "Enregistrement/importation",
-    "revisedAt": "Interprétation révisée",
-    "unknown": "Inconnue",
-    "workedWhen": "Quand cela a fonctionné",
-    "assumptions": "Hypothèses",
-    "limits": "Limites",
-    "corrections": "Corrections",
-    "steps": "Étapes",
-    "relationships": "Relations entre interprétations",
-    "supports": "Soutient",
-    "contradicts": "Contredit",
-    "supersedes": "Remplace l’interprétation actuelle",
-    "evidence": "Expériences et originaux à l’appui",
-    "review": "Révisez la modification complète, y compris les identités des notes et les index de lecture concernés.",
-    "noteDate": "Date notée par l’auteur",
-    "openRevision": "Ouvrir cette révision"
   },
   "objects": {
     "kinds": {
@@ -3528,7 +3043,6 @@
       "hint": "les passages et intervalles exacts qui soutiennent la note",
       "passage": "passage {number}",
       "page": "p. {page}",
-      "range": "intervalle {start}–{end}",
       "open": "Ouvrir au passage",
       "showMore": "Afficher plus",
       "showLess": "Afficher moins",
@@ -4313,8 +3827,7 @@
         "discard": "Abandonner et quitter",
         "keep": "Continuer ici",
         "title": "Quitter sans enregistrer ?"
-      },
-      "title": "Importation avancée"
+      }
     },
     "menu": {
       "file": "Choisir un fichier…",
@@ -5882,7 +5395,6 @@
       "on": "Activée",
       "paused": "En pause",
       "pausedNote": "En pause : Memora garde tout et ne synchronise pas tant que vous ne la réactivez pas.",
-      "readFailed": "Impossible de lire l’état de la synchronisation.",
       "reviewMany": "{count} en attente de relecture",
       "reviewOne": "{count} en attente de relecture",
       "runFailed": "La synchronisation n'a pas pu démarrer.",
@@ -6387,8 +5899,7 @@
         "running": "En cours",
         "succeeded": "Terminé"
       },
-      "showMore": "Afficher plus",
-      "title": "Journal des appels d’IA"
+      "showMore": "Afficher plus"
     },
     "debug": {
       "captureBody": "Les prompts et les réponses complets restent dans cette base de données locale. Ils peuvent contenir tout le texte de vos sources et prendre beaucoup de place.",
@@ -6399,7 +5910,6 @@
     },
     "errorKept": "Les enregistrements sont toujours conservés ; rien n’a été supprimé.",
     "errorTitle": "Le diagnostic n’a pas pu être lu.",
-    "intro": "Pour étudier les problèmes. Les noms techniques des tâches apparaissent ici.",
     "jobTypes": {
       "assetStorage": "Enregistrement des fichiers",
       "atomicNoteGeneration": "Rédaction des notes",
@@ -6490,10 +6000,8 @@
         "graphIncomplete": "Terminée, sans le graphe",
         "succeeded": "Terminée"
       },
-      "title": "Historique des tâches",
       "waiting": "Apparaît quand la lecture revient."
     },
-    "title": "Diagnostic",
     "when": {
       "yesterday": "hier {time}"
     }
