@@ -27,7 +27,8 @@ export default defineConfig([
     "packages/db/drizzle/",
     "packages/conversion/sidecar/",
     "apps/desktop/build-resources/",
-    "apps/desktop/release/"
+    "apps/desktop/release/",
+    "docs/design/f6-mockups/"
   ]),
   {
     files: codeFiles,
