@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorState } from "../ui/error-state";
 import { LoadingState, Skeleton } from "../ui/skeleton";
+import { VizAnnouncer, type VizAnnouncement } from "./announcer";
 
 /**
  * The chart frame (F6 T200, D17; design §1, §4.2 and §4.5): every chart is a figure on the sheet.
@@ -37,9 +38,15 @@ export interface ChartFrameProps {
   t: Translator;
   /** The figure's accessible name. */
   label: string;
-  /** Drawn in capitals (uppercased in code, in the interface language). Empty while loading. */
+  /**
+   * Drawn in capitals (uppercased in code, in the interface language). Empty while loading; kept in
+   * empty and error, so the person knows which chart is empty or failed (T200 review C2-12).
+   */
   kicker: string;
-  /** The finding, from the chart's own numbers (`headline.ts`). Empty while loading. */
+  /**
+   * The finding, from the chart's own numbers (`headline.ts`). Empty while loading; in empty and
+   * error, what the chart is about (the note's title), since there is no finding.
+   */
   headline: string;
   standfirst?: string;
   state: ChartState;
@@ -60,6 +67,11 @@ export interface ChartFrameProps {
   skeleton?: ReactNode;
   /** A short line before the switch ("11 conexões, 3 delas sugeridas"). */
   footer?: string;
+  /**
+   * What the chart's live region says now (focus and selection only; `{id, text}` speaks a repeated
+   * sentence again). The region is mounted in every state, so the first selection is spoken.
+   */
+  announcement?: VizAnnouncement | string | null;
   className?: string;
 }
 
@@ -89,6 +101,7 @@ export function ChartFrame({
   zoomOut,
   skeleton,
   footer,
+  announcement,
   className
 }: ChartFrameProps) {
   const bodyId = useId();
@@ -168,7 +181,6 @@ export function ChartFrame({
               size="sm"
               className="px-1"
               aria-controls={bodyId}
-              aria-pressed={showsTable}
               onClick={() => onViewChange(showsTable ? "chart" : "table")}
             >
               {switchText}
@@ -178,6 +190,7 @@ export function ChartFrame({
       ) : (
         <div aria-hidden="true" />
       )}
+      <VizAnnouncer announcement={announcement} />
     </figure>
   );
 }

@@ -1,8 +1,11 @@
 /**
  * The visualization primitives (F6 T200, D17; design §4.6): one LabelBoard, one readout, one "Como
  * ler" line, one set of scales, one chart frame, one focus ring, one motion rule, one headline
- * engine and one sparkline, which every F6 chart is built from. The Meter is `ui/meter` (T198).
+ * engine, one sparkline, one live region and one keyboard cursor, which every F6 chart is built
+ * from. The Meter is `ui/meter` (T198).
  */
+export * from "./announcer";
+export * from "./chart-cursor";
 export * from "./chart-frame";
 export * from "./focus-ring";
 export * from "./font-metrics";

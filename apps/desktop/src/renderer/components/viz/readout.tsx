@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
+import { VizAnnouncer, type VizAnnouncement } from "./announcer";
 
 /**
  * The readout (F6 T200, D17; design §4.3 and §4.6): the inspector block of a chart, one per view.
@@ -41,8 +42,12 @@ export function Readout({
   lines?: readonly string[];
   facts?: readonly ReadoutFact[];
   actions?: ReactNode;
-  /** What the live region says now (focus and selection only). */
-  announcement?: string;
+  /**
+   * What the live region says now (focus and selection only): a sentence, or `{id, text}` so the
+   * same sentence for a new event is spoken again. A chart inside a `ChartFrame` should pass it to
+   * the frame, whose region is mounted in every state; this one speaks on mount too.
+   */
+  announcement?: VizAnnouncement | string | null;
   /** Sections: the list twin, bars, a meter. */
   children?: ReactNode;
   className?: string;
@@ -89,9 +94,7 @@ export function Readout({
       ) : null}
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       {children}
-      <p className="sr-only" aria-live="polite" aria-atomic="true">
-        {announcement ?? ""}
-      </p>
+      {announcement === undefined ? null : <VizAnnouncer announcement={announcement} />}
     </section>
   );
 }
