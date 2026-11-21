@@ -1171,7 +1171,7 @@ weekly. [I] marks the orchestrator's decision.
 
 ### 2026-11-20: the exit batch
 
-Times are -03. The hand-over log `.cache/f4/RUN.md` holds every line, from its entry of Fri 13:05 to that of 15:57. At
+Times are -03. The hand-over log `.cache/f4/RUN.md` holds every line, from its entry of Fri 13:05 to that of 21:40. At
 13:05 the owner opened a holiday window until Mon 11-23 about 11:30 ("Cota restabelecida. Estamos num feriado. O
 nitebook vai permanecer ligado com amphetamine ativa até segunda por volta das 11:30. Pode continuar", then "Aproveite
 esse período para fazer tudo o que puder"): the weekly quota at 0 %, Amphetamine's assertion present, AC power, 208 GiB
@@ -1216,9 +1216,13 @@ free, nothing running, head `802317ea`. [I] marks the orchestrator's decision.
   round 3 took the test, a retention floor of `historyDaysMax` + 1 days, a both-sides test, one week-start
   implementation, the time-zone fallback, D20's wording and cost line, the status filter on the window side and the
   narrowed bench exemption.
-- **LIVE-R1's statistic M = 64** (after-step A, `.cache/f4/out/LIVER1/`: 237 identity rows, 173 entities; against the
-  per-batch baseline 58, +6; against X7G2's accepted 64, +0, "within", `vs-x7g2.md`; partition F1 95.9 %). Calls per
-  chapter 36.82 and yield 2.50 as read on 11-18. Log `.cache/f5/night-1120/LIVER1-post.log`.
+- **LIVE-R1's statistic M = 64** (after-step A, `.cache/f4/out/LIVER1/`: 237 identity rows, 173 entities). Against
+  the per-batch baseline 58: +6 = +10.3 %, a miss of the ±5 % band (`mVerdict` "miss", `mWithinFivePercent` false,
+  partition F1 89.2 %, `secondRunDue` true; `c1.json`, `identity-compare.md`). Against X7G2's accepted 64: +0,
+  "within" (`vs-x7g2.md`, partition F1 95.9 %); "within" holds only against X7G2, which read the same +6 over the
+  per-batch baseline in F4 under the owner's acceptance of M = 64 against 58 (`docs/f4-decisions.md`, "Owner
+  decisions of 10-24 (afternoon)"). Both reports warn that the extraction is not identical (245 rows against 237).
+  Calls per chapter 36.82 and yield 2.50 as read on 11-18. Log `.cache/f5/night-1120/LIVER1-post.log`.
 - **`topics:e2e` moves to the Hybrid route [I].** `e2e-plos-f4` was recorded with the local writer Qwen3.5-9B, which
   was deleted on the owner's word of 11-15, so neither F3 D41's live-miss route nor a re-record as it was is possible
   without installing a model (decision 26). TEROUTE gives `topics:e2e` the Codex record route of `firstrun:e2e`. Chain
@@ -1346,5 +1350,5 @@ free, nothing running, head `802317ea`. [I] marks the orchestrator's decision.
   p95 12.9 ms; X7E (tag 1120T1943) 36.36 calls per chapter, 724 served, 0 misses, every check green; X7S the same
   counts, outputs equal across arms. The owner was at the Mac during the run; no timed item suffered.
 - **X3(b) in the two window modes.** The exit run's X3B ran with the background window and read p95 51 ms; the
-  rehearsal's X3B on `34231eb0`, with the window of before (not focused, but in front), read p95 50.2 ms. No
+  rehearsal's X3B on `34231eb0`, with the window of before (the log's "front-ish" window), read p95 50.2 ms. No
   difference, so no separate front-window run is needed [I]. The readings are in `docs/kpi-f5.md`.
