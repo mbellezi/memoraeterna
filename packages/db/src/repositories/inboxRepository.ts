@@ -4,11 +4,13 @@ import {
   inboxCursor,
   inboxKinds,
   inboxReadLimits,
+  inboxResolvedLimits,
   parseInboxCursor,
   relationConfidenceBands,
   type ChangeSetRisk,
   type InboxKind,
-  type InboxObject
+  type InboxObject,
+  type InboxResolution
 } from "@app/domain";
 
 import {
@@ -77,6 +79,19 @@ export interface InboxQuarantineRecord {
   failures: number;
   lastJobId: string | null;
   quarantinedAt: string;
+}
+
+/** One item closed since a moment, before it is worded (FU-10). `id` is the open item's. */
+export interface InboxResolvedRow {
+  kind: InboxKind;
+  id: string;
+  resolution: InboxResolution;
+  /** `owner` for a verdict a person gave, null when the store does not say who closed it. */
+  by: "owner" | null;
+  /** An ISO UTC time with microseconds. */
+  at: string;
+  /** What the store adds to tell the item's variant: a relation's veto source, a quarantine's task. */
+  hint: string | null;
 }
 
 /** A note relation an item names, with its two notes. */
@@ -216,6 +231,67 @@ const openItemsSql = (bounded: boolean) => {
      and ($1::text[] is null or f.kind = any($1::text[]))`;
 };
 
+/**
+ * The items closed since `$1`, as `(kind, id, resolution, by, at)`, each store's own record of the
+ * verdict and none of them an open item any more:
+ *
+ * - the owner's Keep or Remove of a relation (`relation_events` of a `review` run, which the review
+ *   writer starts for each verdict and `relation_match_runs_started_idx` finds by time). Only a
+ *   relation the Inbox held: no verdict before it (`pending_review`) and a withdrawal, or a suggested (`suggest`)
+ *   contradiction or suggestion that routes there; a relation from before migration 0056 has no
+ *   band and was never an Inbox item, so its Keep is not here (the rule of `suggestionRuleSql`). Its kind comes from the stored row before
+ *   the verdict (a veto: `withdrawn`) and the relation's type, never from the visibility columns;
+ * - a finding the owner dismissed, or one that stopped holding (`resolved`, `closed_at`; the table
+ *   holds the Gardener's findings only, so it is scanned by that time);
+ * - a quarantined subject's dismissal (`inboxDismissedAt` on the job that quarantined it, kept only
+ *   until a newer quarantine of the subject).
+ *
+ * A change-set review keeps no decision time (a dismissal stores none, a kept one only the time it
+ * was applied), so it is not read here: it needs a stored time first.
+ */
+const resolvedSql = `
+  select case when e.before ->> 'veto_source' is not null then 'withdrawn'
+              when r.relation_type = 'contradicts' then 'contradiction'
+              else 'suggestion' end as kind,
+         e.relation_id::text as id, e.kind as resolution, 'owner'::text as by, e.at as at,
+         e.before ->> 'veto_source' as hint
+    from relation_match_runs run
+    join relation_events e on e.run_id = run.id
+    join atomic_note_relations r on r.id = e.relation_id
+   where run.kind = 'review' and run.started_at >= $1::timestamptz
+     and e.relation_kind = 'note' and e.kind in ('kept', 'removed') and e.at >= $1::timestamptz
+     and e.before ->> 'status' = 'pending_review'
+     and (e.before ->> 'veto_source' is not null
+          or (e.before ->> 'band' = 'suggest'
+              and (r.relation_type = 'contradicts' or (${suggestionRuleSql}))))
+  union all
+  select case f.kind when 'divergence' then 'contradiction' else f.kind end,
+         case f.kind when 'divergence' then 'divergence:' || f.id::text else f.id::text end,
+         f.status, case f.status when 'dismissed' then 'owner' end, f.closed_at, null::text
+    from gardener_findings f
+   where f.status in ('dismissed', 'resolved') and f.closed_at >= $1::timestamptz
+     and f.kind in ('duplicate', 'backlog', 'budget', 'divergence')
+  union all
+  select 'quarantined', o.kind || '|' || o.subject_key, 'dismissed', 'owner',
+         (j.payload ->> 'inboxDismissedAt')::timestamptz, o.kind
+    from gardener_outcomes o join jobs j on j.id = o.last_job_id
+   where o.quarantined_at is not null and j.payload ->> 'inboxDismissedAt' is not null
+     and (j.payload ->> 'inboxDismissedAt')::timestamptz >= $1::timestamptz
+     and (j.payload ->> 'inboxDismissedAt')::timestamptz >= o.quarantined_at`;
+
+/**
+ * Newest first, then the key: the order of "Resolvidas hoje"; `$2` is the page's size. One
+ * statement, so the rows and the total are from one moment: `total` is `count(*) over ()` of the
+ * set before the limit. A page with no rows has no total to carry, and the set is then empty (there
+ * is no offset): the reader says 0.
+ */
+export const resolvedPageSql = `
+  select x.kind, x.id, x.resolution, x.by, ${utc("x.at")} as at, x.hint,
+         (count(*) over ())::int as total
+    from (${resolvedSql}) x
+   order by x.at desc, (x.kind || ':' || x.id) collate "C"
+   limit $2::int`;
+
 /** Risk then age: high first, the oldest first, then the key in byte order (`collate "C"`). */
 const rankSql = `(case items.risk when 'high' then 0 when 'medium' then 1 else 2 end)`;
 const keySql = `(items.kind || ':' || items.id)`;
@@ -290,6 +366,35 @@ export function createInboxRepository(db: Queryable) {
         counts.byRisk[row.risk] += Number(row.n);
       }
       return counts;
+    },
+
+    /**
+     * The items closed at or after `since`, newest first (FU-10): at most `limit` of them, and the
+     * exact total. Reads three small stores by time and never the open items.
+     */
+    async resolved(input: {
+      since: Date;
+      limit?: number | undefined;
+    }): Promise<{ rows: InboxResolvedRow[]; total: number }> {
+      const limit = Math.max(
+        1,
+        Math.min(inboxResolvedLimits.max, Math.trunc(input.limit ?? inboxResolvedLimits.default))
+      );
+      const page = await db.query<InboxResolvedRow & { total: number }>(resolvedPageSql, [
+        input.since,
+        limit
+      ]);
+      return {
+        rows: page.rows.map((row): InboxResolvedRow => ({
+          kind: row.kind,
+          id: row.id,
+          resolution: row.resolution,
+          by: row.by,
+          at: row.at,
+          hint: row.hint
+        })),
+        total: Number(page.rows[0]?.total ?? 0)
+      };
     },
 
     /**

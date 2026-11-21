@@ -66,6 +66,7 @@
     "golden:calls": "tsx scripts/golden/calls-per-chapter.ts",
     "golden:recall": "tsx scripts/golden/candidate-recall.ts",
     "golden:cassette-nonreg": "tsx scripts/golden/cassette-nonreg.ts",
+    "ab:ingestion": "tsx scripts/bench/ingestion-ab.ts",
     "relations:rematch-report": "tsx scripts/relations/rematch-report.ts",
     "atlas:spike": "tsx scripts/spikes/atlas/run.ts",
     "bench:branch": "tsx scripts/bench/branch-bench.ts",

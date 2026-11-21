@@ -9,6 +9,7 @@ import {
   connectionCounts,
   connectionMeta,
   connectionsDetail,
+  decidedWhen,
   overlayFocusSelectors,
   noteStripCount,
   stripParts,
@@ -58,6 +59,7 @@ const relation = (
     decidedBy: null,
     typedBy: null,
     explainedBy: null,
+    decidedAt: null,
     explanation: null,
     other: {
       id: uuid(n),
@@ -291,8 +293,8 @@ describe("a note's connections", () => {
   });
 
   describe("the meta line", () => {
-    const words = (row: ReturnType<typeof connectionRow>) =>
-      connectionMeta(row).map((key) => pt(key));
+    const now = new Date(2026, 10, 21, 10, 0);
+    const words = (row: ReturnType<typeof connectionRow>) => connectionMeta(pt, row, now);
 
     it("says the Gardener and a confidence word for an applied relation", () => {
       expect(words(connectionRow(relation(1, { type: "supports", probability: 0.91 })))).toEqual([
@@ -340,6 +342,67 @@ describe("a note's connections", () => {
         relation(1, { type: "contradicts", state: "suggested", probability: 0.99 })
       );
       expect(row.routesToInbox).toBe(true);
+    });
+  });
+
+  describe("when the verdict was given (ND1)", () => {
+    // Local times: the day of a verdict is read in the person's own zone.
+    const now = new Date(2026, 10, 21, 10, 0);
+    const at = (day: number, hour: number, minute: number) =>
+      new Date(2026, 10, day, hour, minute).toISOString();
+    const meta = (t: typeof pt, fields: Partial<NotePageRelation>) =>
+      connectionMeta(t, connectionRow(relation(1, { type: "supports", ...fields })), now);
+
+    it("ends the line with the day and the time, as the design reads it", () => {
+      expect(meta(pt, { decidedAt: at(20, 23, 14) })).toEqual([
+        "Jardineiro",
+        "confiança alta",
+        "ontem, 23:14"
+      ]);
+      expect(meta(pt, { decidedAt: at(21, 9, 5) })).toEqual([
+        "Jardineiro",
+        "confiança alta",
+        "hoje, 09:05"
+      ]);
+      expect(meta(pt, { state: "kept", decidedAt: at(20, 18, 30) })).toEqual([
+        "você manteve",
+        "ontem, 18:30"
+      ]);
+      expect(meta(pt, { state: "suggested", probability: 0.6, decidedAt: at(20, 23, 40) })).toEqual(
+        ["Jardineiro", "confiança média", "ontem, 23:40"]
+      );
+    });
+
+    it("gives the short date with the time for an older verdict, and the year in another year", () => {
+      const plain = (text: string | undefined) => text?.replace(/\s/gu, " ");
+      expect(plain(meta(pt, { decidedAt: at(12, 1, 26) }).at(-1))).toBe("12 nov, 01:26");
+      const lastYear = new Date(2025, 10, 12, 1, 26).toISOString();
+      expect(plain(meta(pt, { decidedAt: lastYear }).at(-1))).toBe("12 nov 2025, 01:26");
+      expect(meta(createTranslator("en"), { decidedAt: at(20, 23, 14) }).at(-1)).toMatch(
+        /^yesterday, 11:14\sPM$/u
+      );
+    });
+
+    it("reads the day in the person's own midnight: 23:59 and 00:01 are two days", () => {
+      // Two minutes apart, either side of local midnight.
+      const lateYesterday = new Date(2026, 10, 20, 23, 59).toISOString();
+      const earlyToday = new Date(2026, 10, 21, 0, 1).toISOString();
+      const justAfter = new Date(2026, 10, 21, 0, 3);
+      expect(decidedWhen(pt, lateYesterday, justAfter)).toBe("ontem, 23:59");
+      expect(decidedWhen(pt, earlyToday, justAfter)).toBe("hoje, 00:01");
+      // And the same pair read late in the next day moves each by a day.
+      const nextEvening = new Date(2026, 10, 22, 21, 0);
+      expect(decidedWhen(pt, earlyToday, nextEvening)).toBe("ontem, 00:01");
+      expect(decidedWhen(pt, lateYesterday, nextEvening)?.replace(/\s/gu, " ")).toBe(
+        "20 nov, 23:59"
+      );
+    });
+
+    it("says no time when none is recorded: a relation from before migration 0056", () => {
+      expect(meta(pt, { decidedAt: null })).toEqual(["Jardineiro", "confiança alta"]);
+      expect(meta(pt, { state: "kept", decidedAt: null })).toEqual(["você manteve"]);
+      // An instant that is not one is no time either, never "Invalid Date".
+      expect(meta(pt, { decidedAt: "soon" })).toEqual(["Jardineiro", "confiança alta"]);
     });
   });
 

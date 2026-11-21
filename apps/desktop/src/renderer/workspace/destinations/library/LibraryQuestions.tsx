@@ -3,7 +3,13 @@ import type { Translator } from "@app/i18n";
 import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import type { Density } from "../../state";
 import { LibraryGrid, RowSkeleton, type GridColumn } from "./LibraryGrid";
-import { NotesCell, DateCell, QuestionStateCell, QuestionTitleCell } from "./library-cells";
+import {
+  CountCell,
+  DateCell,
+  NotesCell,
+  QuestionStateCell,
+  QuestionTitleCell
+} from "./library-cells";
 import type { PagedData } from "./use-library-data";
 
 /**
@@ -55,6 +61,8 @@ export function QuestionsTable({
             return <QuestionTitleCell t={t} question={question} titles={titles} cell={cell} />;
           case "answers":
             return <NotesCell count={question.answerCount} />;
+          case "citations":
+            return <CountCell count={question.citationCount} />;
           case "status":
             return <QuestionStateCell t={t} question={question} />;
           default:

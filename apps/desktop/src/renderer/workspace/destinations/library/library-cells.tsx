@@ -287,6 +287,16 @@ export const NotesCell = ({ count }: { count: number }) => (
   <span className="text-sm leading-5 text-foreground">{count === 0 ? "—" : count}</span>
 );
 
+/**
+ * A count that may be unknown: a dash while there is none to say (null: a question with no stored
+ * answer), else the number itself, zero included (an answer that cites nothing says 0).
+ */
+export const CountCell = ({ count }: { count: number | null }) => (
+  <span className="text-sm leading-5 text-foreground tabular-nums">
+    {count === null ? "—" : count}
+  </span>
+);
+
 export function DateCell({ t, iso, now }: { t: Translator; iso: string; now: Date }) {
   return (
     <span className="block text-sm leading-5 text-muted-foreground">

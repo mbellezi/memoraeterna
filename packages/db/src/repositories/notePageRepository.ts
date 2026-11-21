@@ -102,6 +102,8 @@ interface RelationItem {
   deciderRun: { model: string; runtime: string } | null;
   typerRun: { model: string; runtime: string } | null;
   decisionSource: string | null;
+  /** When the verdict behind the state was given (`decidedAtSql`); null when none is recorded. */
+  decidedAt: Date | string | null;
   explanation: string | null;
   /** An explanation written on demand, with the hash of the inputs it was written from. */
   written: { text: string; inputHash: string; model: string; runtime: string } | null;
@@ -235,6 +237,21 @@ select (select count(*)::int from items) as total,
  * bounds the excerpt in the same unit. The runs behind the decider's verdict and the typer's are
  * read by key for the listed rows only.
  */
+/**
+ * When the verdict behind a listed relation's current state was given (`decidedAt`, ND1): the
+ * owner's Keep (the latest `kept` event) for a kept relation, the automatic veto (`vetoed_at`) for a
+ * withdrawn one, and for the rest the decider's own verdict (the later of the two directions of its
+ * `relation_decisions` row, `d`). A relation from before migration 0056 has no decider and no event:
+ * every branch is null and the read says so, because its row creation time is not a decision time.
+ * Evaluated for the rows of the page only; the event is read by `relation_events_relation_idx`.
+ */
+const decidedAtSql = `(case page.state
+    when 'kept' then (select e.at from relation_events e
+                       where e.relation_id = page.id and e.relation_kind = 'note' and e.kind = 'kept'
+                       order by e.seq desc limit 1)
+    when 'withdrawn' then page.vetoed_at
+    else greatest(d.lo_to_hi_decided_at, d.hi_to_lo_decided_at) end)`;
+
 const self = { alias: "s", current: "s.current" };
 const other = { alias: "o", current: "o.current" };
 const relationsSql = `
@@ -244,7 +261,7 @@ with self as materialized (
 rel as (
   select r.id, coalesce(r.relation_type, 'related') as type, r.final_score, r.probability, r.band,
          r.metadata->>'calibration' as calibration, r.veto_source, r.explanation, r.matching_model,
-         r.decider_key, r.typer_key,
+         r.decider_key, r.typer_key, r.vetoed_at,
          r.source_atomic_note_id::text || ':' || r.target_atomic_note_id::text as pair_key,
          r.metadata->>'decisionSource' as decision_source,
          ${noteRelationStateLabelSql("r")} as state,
@@ -300,6 +317,7 @@ select (select jsonb_build_object('shown', count(*) filter (where rel.grp = 'sho
                   'probability', page.probability, 'vetoSource', page.veto_source,
                   'semanticSourceId', page.semantic_source_id,
                   'matchingModel', page.matching_model, 'decisionSource', page.decision_source,
+                  'decidedAt', ${decidedAtSql},
                   'deciderRun', case when dr.id is null then null else jsonb_build_object(
                     'model', dr.model_id, 'runtime', dr.runtime) end,
                   'typerRun', case when tr.id is null then null else jsonb_build_object(
@@ -456,6 +474,7 @@ function mapRelation(
     typedBy: actor(item.typerRun?.model, item.typerRun?.runtime ?? null),
     // A written explanation names where it ran; one the decider stored does not.
     explainedBy: actor(explanation?.writtenBy, item.written?.runtime ?? null),
+    decidedAt: isoOrNull(item.decidedAt),
     explanation,
     other: {
       id: other.id,

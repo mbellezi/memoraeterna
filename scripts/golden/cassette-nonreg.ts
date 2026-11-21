@@ -32,6 +32,16 @@
  * it. Everything else is kept and named (`KEPT_RULES`, else its task type); an entry that fits no known kind
  * is kept and reported as unrecognised, and `--strict` refuses to write a copy that has any, so a prompt
  * rewrite cannot silently move an entry from one side to the other. `cassette-nonreg.test.ts` pins every rule to the shipped catalog.
+ *
+ * THE EXTRACTION RULE (`extraction-strip-v1`, `--mode extraction`, F6 T182 and the ingestion A/B, spec 4.3): the A/B's
+ * arms A2 and B1 record on a stripped copy of CA1 that keeps the note layer and everything that only recurs when a
+ * request does, and loses the six operations the levers change, so they run live: the four summary operations
+ * (`summary`, `summary_map`, `summary_reduce`, `hierarchy_summary`) and the two graph extraction operations
+ * (`graph_source_chunks` and `graph_source_chunks_repair`), each recognised by the opening of its prompt. Notes (the
+ * generation prompts and their repair), embeddings, entity and relation identity, the topic calls, and every matching
+ * entry (the ranker decide, the source judge, the relation typing) stay: "typing and ranker calls served when the
+ * request recurs and live otherwise" (D16). The mode only changes which entries a copy loses; the copy is made, checked
+ * and reported exactly as in the matching mode.
  */
 import { constants } from "node:fs";
 import {
@@ -53,6 +63,12 @@ import { z } from "zod";
 /** Bump when a rule below changes: the provenance file names the version a copy was made with. */
 // v2: the ranker note decide also carries the F3 bake-off's `relation` instruction.
 export const nonRegressionRuleVersion = "matching-strip-v2";
+
+/** The extraction family's rule version (A/B arms, F6 T182); a copy made in that mode names it in `nonreg.json`. */
+export const extractionRuleVersion = "extraction-strip-v1";
+
+/** What a copy loses: the matching entries (F3 non-regression replays) or the extraction family (F6 A/B arms). */
+export type StripMode = "matching" | "extraction";
 
 export const nonRegressionFileName = "nonreg.json";
 
@@ -99,6 +115,87 @@ export const MATCHING_RULES: readonly Rule[] = [
     kind: "relation-typing",
     probe: "prompt",
     startsWith: ["Classify how each pair of atomic notes is related"]
+  }
+];
+
+/**
+ * The six operations of the extraction family, by the opening of the prompt each sends. The graph prompts open with the
+ * same sentence for every input kind, so they carry the rendered label of the source-excerpt kind (`graphInputLabel`).
+ * A graph prompt of another input kind (atomic notes, catalog metadata) is kept, as is any other summarization prompt.
+ */
+export const EXTRACTION_RULES: readonly Rule[] = [
+  {
+    kind: "summary",
+    probe: "prompt",
+    startsWith: ["Summarize this source faithfully and concisely"]
+  },
+  {
+    kind: "summary_map",
+    probe: "prompt",
+    startsWith: ["Summarize this part of a longer source faithfully and concisely"]
+  },
+  {
+    kind: "summary_reduce",
+    probe: "prompt",
+    startsWith: [
+      "Create one faithful, concise source summary from these substantive partial summaries"
+    ]
+  },
+  {
+    kind: "hierarchy_summary",
+    probe: "prompt",
+    startsWith: ["Create a coherent aggregate summary of the"]
+  },
+  {
+    kind: "graph_source_chunks",
+    probe: "prompt",
+    startsWith: ["Extract knowledge graph elements only from the source excerpts below"]
+  },
+  {
+    kind: "graph_source_chunks_repair",
+    probe: "prompt",
+    startsWith: [
+      "The previous knowledge-graph response was invalid or incomplete. Correct it using only the source excerpts below"
+    ]
+  }
+];
+
+/**
+ * Extraction mode only: the summarization and knowledge-graph-generation prompts the copy KEEPS by name. Any other entry
+ * of those two task types is a prompt whose opening matches no rule (a catalog edit moved one of the six), and `--strict`
+ * refuses it, so a drifted extraction prompt cannot silently replay in an arm (T182 review S5).
+ */
+export const EXTRACTION_KEPT_RULES: readonly Rule[] = [
+  {
+    kind: "entity-identity",
+    probe: "prompt",
+    startsWith: ["Match entities only when the evidence establishes the SAME real-world identity"]
+  },
+  {
+    kind: "relation-identity",
+    probe: "prompt",
+    startsWith: ["Match directed relation types only when their FULL meanings are interchangeable"]
+  },
+  {
+    kind: "relation-labels",
+    probe: "prompt",
+    startsWith: ["Describe each directed knowledge-graph relation"]
+  },
+  {
+    kind: "graph-atomic-notes",
+    probe: "prompt",
+    startsWith: [
+      "Extract knowledge graph elements only from the atomic notes below",
+      "The previous knowledge-graph response was invalid or incomplete. Correct it using only the atomic notes below"
+    ]
+  },
+  {
+    kind: "graph-catalog-metadata",
+    probe: "prompt",
+    startsWith: [
+      "Extract knowledge graph elements only from the source catalog metadata below",
+      "The previous knowledge-graph response was invalid or incomplete. Correct it using only the source catalog metadata below"
+    ]
   }
 ];
 
@@ -196,22 +293,41 @@ function probeText(rule: Rule, input: string): string | null {
   return rule.probe === "prompt" ? promptBody(input) : rankInstruction(input);
 }
 
-/** Which kind an entry is, and whether the non-regression copy loses it. */
+/** Which kind an entry is, and whether the copy loses it (`matching`: true for what the mode strips). */
 export function classifyCassetteEntry(
-  entry: Pick<CassetteEntryFile, "taskType" | "request">
+  entry: Pick<CassetteEntryFile, "taskType" | "request">,
+  mode: StripMode = "matching"
 ): Classification {
   const input = typeof entry.request.input === "string" ? entry.request.input : null;
   if (input !== null) {
+    if (mode === "extraction")
+      for (const rule of EXTRACTION_RULES) {
+        const text = probeText(rule, input);
+        if (text !== null && rule.startsWith.some((start) => text.startsWith(start)))
+          return { kind: rule.kind, matching: true, recognized: true };
+      }
     for (const rule of MATCHING_RULES) {
       const text = probeText(rule, input);
       if (text !== null && rule.startsWith.some((start) => text.startsWith(start)))
-        return { kind: rule.kind, matching: true, recognized: true };
+        return { kind: rule.kind, matching: mode === "matching", recognized: true };
     }
     for (const rule of KEPT_RULES) {
       const text = probeText(rule, input);
       if (text !== null && rule.startsWith.some((start) => text.startsWith(start)))
         return { kind: rule.kind, matching: false, recognized: true };
     }
+  }
+  if (
+    mode === "extraction" &&
+    ["summarization", "knowledge-graph-generation"].includes(entry.taskType)
+  ) {
+    if (input !== null)
+      for (const rule of EXTRACTION_KEPT_RULES) {
+        const text = probeText(rule, input);
+        if (text !== null && rule.startsWith.some((start) => text.startsWith(start)))
+          return { kind: rule.kind, matching: false, recognized: true };
+      }
+    return { kind: `other:${entry.taskType}`, matching: false, recognized: false };
   }
   if (KEPT_TASK_TYPES.has(entry.taskType))
     return { kind: entry.taskType, matching: false, recognized: true };
@@ -229,6 +345,8 @@ export interface NonRegressionOptions {
   strict?: boolean;
   /** Classify and count only: write nothing. */
   dryRun?: boolean;
+  /** What the copy loses: the matching entries (default) or the extraction family (A/B arms). */
+  mode?: StripMode;
   now?: () => Date;
 }
 
@@ -300,7 +418,10 @@ interface BaseEntry {
   classification: Classification;
 }
 
-async function readBase(base: string): Promise<{
+async function readBase(
+  base: string,
+  mode: StripMode
+): Promise<{
   entries: BaseEntry[];
   baseCreatedAt: string;
   carried: string[];
@@ -350,7 +471,7 @@ async function readBase(base: string): Promise<{
         key: entry.key,
         file,
         relativePath: join("entries", shard.name, item),
-        classification: classifyCassetteEntry(entry)
+        classification: classifyCassetteEntry(entry, mode)
       });
     }
   }
@@ -398,7 +519,8 @@ export async function createNonRegressionCassette(
       `--out ${out} and --base ${base} are the same folder or one holds the other`
     );
 
-  const { entries, baseCreatedAt, carried } = await readBase(base);
+  const mode = options.mode ?? "matching";
+  const { entries, baseCreatedAt, carried } = await readBase(base, mode);
   const stripped = entries.filter((entry) => entry.classification.matching);
   const kept = entries.filter((entry) => !entry.classification.matching);
   const unrecognized = tally(
@@ -415,7 +537,7 @@ export async function createNonRegressionCassette(
   const report: NonRegressionReport = {
     format: "memora-cassette-nonreg",
     version: 1,
-    rule: nonRegressionRuleVersion,
+    rule: mode === "extraction" ? extractionRuleVersion : nonRegressionRuleVersion,
     createdAt: (options.now ?? (() => new Date()))().toISOString(),
     base,
     baseCreatedAt,
@@ -480,10 +602,13 @@ export function renderNonRegressionReport(report: NonRegressionReport, out?: str
 
 const usage = `Usage: npm run golden:cassette-nonreg -- --base <cassette> --out <new cassette> [options]
 
-  Copies a base cassette without its matching entries (rule ${nonRegressionRuleVersion}) for a non-regression replay.
+  Copies a base cassette without its matching entries (rule ${nonRegressionRuleVersion}) for a non-regression replay, or
+  with --mode extraction without the six extraction operations (rule ${extractionRuleVersion}) for an A/B arm.
 
   --base <dir>            the cassette to copy (read only); inside <workspace root>/.cache
   --out <dir>             the copy; must not exist; inside <workspace root>/.cache
+  --mode <matching|extraction>
+                          what the copy loses (default matching)
   --strict                refuse when an entry fits no known kind
   --dry-run               print the counts, write nothing
   --json                  print the report as JSON
@@ -498,6 +623,7 @@ export async function runCassetteNonRegression(argv: readonly string[]): Promise
     options: {
       base: { type: "string" },
       out: { type: "string" },
+      mode: { type: "string" },
       strict: { type: "boolean" },
       "dry-run": { type: "boolean" },
       json: { type: "boolean" },
@@ -507,12 +633,15 @@ export async function runCassetteNonRegression(argv: readonly string[]): Promise
   });
   if (values.help) return usage;
   if (!values.base || !values.out) throw new NonRegressionError("--base and --out are required");
+  if (values.mode !== undefined && values.mode !== "matching" && values.mode !== "extraction")
+    throw new NonRegressionError("--mode must be matching or extraction");
   const report = await createNonRegressionCassette({
     base: values.base,
     out: values.out,
     ...(values["workspace-root"] ? { workspaceRoot: values["workspace-root"] } : {}),
     ...(values.strict ? { strict: true } : {}),
-    ...(values["dry-run"] ? { dryRun: true } : {})
+    ...(values["dry-run"] ? { dryRun: true } : {}),
+    ...(values.mode ? { mode: values.mode } : {})
   });
   return values.json
     ? JSON.stringify(report, null, 2)

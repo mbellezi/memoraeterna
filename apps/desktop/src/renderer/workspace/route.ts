@@ -14,7 +14,7 @@ import {
  * renderer-only: an external deep link never reaches a view.
  *
  *   memora://home | memora://explore
- *   memora://library[?tab=sources|questions][&q=…][&sort=…][&dir=asc|desc][&status=…][&topic=<uuid>]
+ *   memora://library[?tab=sources|questions][&q=…][&sort=…][&dir=asc|desc][&status=…][&topic=<uuid>|none]
  *   memora://inbox[?kind=<InboxKind>]
  *   memora://map/relations|shape[?scope=<object address>]
  *   memora://settings[/<section>[#<setting>]]
@@ -50,13 +50,19 @@ export type LibraryTab = (typeof libraryTabs)[number];
 export const mapLenses = ["relations", "shape"] as const;
 export type MapLens = (typeof mapLenses)[number];
 
+/**
+ * The `topic` value of the sources with no place in the tree ("Sem lugar"): the one value that is
+ * not a topic ID (`library.rows` `filter.place: "none"`).
+ */
+export const libraryNoPlace = "none";
+
 /** What the Library table shows: a text filter, a sort, a status and a topic. */
 export interface LibraryQuery {
   text?: string;
   sort?: LibrarySort;
   dir?: "asc" | "desc";
   status?: LibraryStatus;
-  /** A topic ID. */
+  /** A topic ID, or `libraryNoPlace` for the sources with no place. */
   topic?: string;
 }
 
@@ -165,7 +171,7 @@ function readLibrary(fields: Map<string, string>): ViewAddress | null {
   }
   const topic = fields.get("topic");
   if (topic !== undefined) {
-    if (!uuidPattern.test(topic)) return null;
+    if (topic !== libraryNoPlace && !uuidPattern.test(topic)) return null;
     query.topic = topic.toLowerCase();
   }
   if (Object.keys(query).length > 0) view.query = query;

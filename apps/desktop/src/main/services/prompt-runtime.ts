@@ -206,6 +206,21 @@ export function changedPromptIdentity(
   const current = promptFingerprint(ids, pin);
   return current === legacyPromptFingerprint(ids) ? null : current;
 }
+/**
+ * The windowed extraction's prompts (F6 D15), always left out of the knowledgeGraph stage family:
+ * registering them must not move the stage fingerprint stored on every graph receipt and run, nor
+ * the reuse decision that compares it, whether the lever is on or off. A window-made graph records
+ * the fingerprint of these two prompts in its receipt's `metadata.window` instead; when such a graph
+ * may be reused (or must be extracted again after a window prompt edit) is T211's to decide, with the
+ * switch of the default.
+ */
+export const windowedGraphPromptIds = [
+  "graph.source_window",
+  "graph.source_window.repair"
+] as const;
+const stageExcludedPromptIds: Readonly<Record<string, readonly string[]>> = {
+  knowledgeGraph: windowedGraphPromptIds
+};
 export function stagePromptFingerprints(
   pin = capturePromptPin(),
   legacy = false,
@@ -232,10 +247,12 @@ export function stagePromptFingerprints(
       stage,
       (legacy ? legacyPromptFingerprint : promptFingerprint)(
         promptDefinitions
-          .filter((d) =>
-            prefixes.some(
-              (prefix) => d.id === prefix || (prefix.endsWith(".") && d.id.startsWith(prefix))
-            )
+          .filter(
+            (d) =>
+              !stageExcludedPromptIds[stage]?.includes(d.id) &&
+              prefixes.some(
+                (prefix) => d.id === prefix || (prefix.endsWith(".") && d.id.startsWith(prefix))
+              )
           )
           .map((d) => d.id),
         pin,

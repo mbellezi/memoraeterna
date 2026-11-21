@@ -44,6 +44,24 @@ export const firstRunLaneRuntime: AiLaneRuntimeConfigInput = {
   breaker: { failureThreshold: 1_000 }
 };
 
+/** The name the golden summary and an arm's record give the record's lanes. */
+export const goldenRecordLanesName = "product+record-breaker";
+
+/**
+ * The lanes of a golden RECORD run, decided in one place (F6 T182 review S8): the first-run lanes (the product's, with the
+ * breaker at its top) only when the app is not packaged, it runs the golden runner and its cassette records. A replay, a
+ * DEV run that is not golden and a packaged app get `undefined`: the product's lanes, untouched.
+ */
+export function goldenRecordLanes(context: {
+  packaged: boolean;
+  goldenRun: string | undefined;
+  cassetteMode: "record" | "replay" | null | undefined;
+}): AiLaneRuntimeConfigInput | undefined {
+  return !context.packaged && context.goldenRun && context.cassetteMode === "record"
+    ? firstRunLaneRuntime
+    : undefined;
+}
+
 /** What the record's retries did, as the report lists it. */
 export interface RecordRetryStats {
   /** Calls that failed transiently at least once. */

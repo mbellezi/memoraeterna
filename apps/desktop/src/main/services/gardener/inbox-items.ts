@@ -8,6 +8,7 @@ import {
   type GardenerFindingRecord,
   type InboxQuarantineRecord,
   type InboxRelationRecord,
+  type InboxResolvedRow,
   type InboxRowKey,
   type PgPool
 } from "@app/db";
@@ -20,6 +21,7 @@ import {
   type InboxItem,
   type InboxKind,
   type InboxObject,
+  type InboxResolvedItem,
   type InboxVerb
 } from "@app/domain";
 
@@ -313,13 +315,13 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
   const [quarantined, relations, findingRecords] = await Promise.all([
     inbox.quarantined(subjects),
     inbox.relations(relationIds),
-    Promise.all(findingIds.map((id) => findings.get(id)))
+    findings.getMany(findingIds)
   ]);
   // The change-sets of the reviews, and of the overview patches whose Divergences wait.
   const changeRefs = [
     ...ofKind("review").flatMap((row) => parseChangeSetItemId(row.id) ?? []),
     ...findingRecords.flatMap((record) =>
-      record?.kind === "divergence" && typeof record.params.changeSetId === "string"
+      record.kind === "divergence" && typeof record.params.changeSetId === "string"
         ? [{ kind: "overview" as const, id: record.params.changeSetId }]
         : []
     )
@@ -333,9 +335,7 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
       quarantined.map((record) => [`${record.kind}|${record.subjectKey}`, record])
     ),
     relations: new Map(relations.map((relation) => [relation.id, relation])),
-    findings: new Map(
-      findingRecords.flatMap((record) => (record ? [[record.id, record] as const] : []))
-    )
+    findings: new Map(findingRecords.map((record) => [record.id, record]))
   };
 
   const notes = new Set<string>();
@@ -353,7 +353,7 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
     if (subject?.kind === "source") sources.add(subject.id);
   }
   for (const record of findingRecords)
-    for (const address of record?.objectRefs ?? []) {
+    for (const address of record.objectRefs) {
       const id = noteAddress(address);
       if (id) notes.add(id);
       const topic = topicAddress(address);
@@ -378,6 +378,138 @@ export async function inboxItems(pool: PgPool, rows: readonly InboxRowKey[]): Pr
               ? relationItem(row, lookups)
               : findingItem(row, lookups);
     if (item) items.push(item);
+  }
+  return items;
+}
+
+/**
+ * Items closed since a moment, worded from the same variants and parameters as the open items they
+ * were (FU-10): the relations, findings and quarantined subjects of the rows read once for the whole
+ * answer. A row whose subject is gone since (a deleted note or finding) is left out of the items, and
+ * `total` keeps counting it, so a gap between the two says something was removed.
+ */
+export async function inboxResolvedItems(
+  pool: PgPool,
+  rows: readonly InboxResolvedRow[]
+): Promise<InboxResolvedItem[]> {
+  const inbox = createInboxRepository(pool);
+  const findings = createGardenerFindingRepository(pool);
+  const findingId = (row: InboxResolvedRow) => parseDivergenceItemId(row.id) ?? row.id;
+  const isRelation = (row: InboxResolvedRow) =>
+    (row.kind === "suggestion" || row.kind === "withdrawn" || row.kind === "contradiction") &&
+    parseDivergenceItemId(row.id) === null;
+  const isFinding = (row: InboxResolvedRow) =>
+    row.kind === "duplicate" ||
+    row.kind === "backlog" ||
+    row.kind === "budget" ||
+    parseDivergenceItemId(row.id) !== null;
+
+  const subjects = rows.filter((row) => row.kind === "quarantined");
+  const [relations, findingRecords] = await Promise.all([
+    inbox.relations(rows.filter(isRelation).map((row) => row.id)),
+    findings.getMany(rows.filter(isFinding).map(findingId))
+  ]);
+  const relationOf = new Map(relations.map((relation) => [relation.id, relation]));
+  const findingOf = new Map(findingRecords.map((record) => [record.id, record]));
+
+  const notes = new Set<string>();
+  const topics = new Set<string>();
+  const sources = new Set<string>();
+  for (const record of findingOf.values())
+    for (const address of record.objectRefs) {
+      const note = noteAddress(address);
+      if (note) notes.add(note);
+      const topic = topicAddress(address);
+      if (topic) topics.add(topic);
+    }
+  for (const row of subjects) {
+    const subject = subjectObject(parseQuarantineItemId(row.id)?.subjectKey ?? "");
+    if (subject?.kind === "note") notes.add(subject.id);
+    if (subject?.kind === "topic") topics.add(subject.id);
+    if (subject?.kind === "source") sources.add(subject.id);
+  }
+  const lookups: Lookups = {
+    titles: await inbox.titles({ notes: [...notes], sources: [...sources], topics: [...topics] }),
+    summaries: new Map(),
+    quarantined: new Map(),
+    relations: relationOf,
+    findings: findingOf
+  };
+
+  const items: InboxResolvedItem[] = [];
+  for (const row of rows) {
+    const base = {
+      kind: row.kind,
+      id: row.id,
+      resolution: row.resolution,
+      by: row.by,
+      at: row.at
+    } as const;
+    if (isRelation(row)) {
+      const relation = relationOf.get(row.id);
+      if (!relation) continue;
+      items.push({
+        ...base,
+        variant:
+          row.kind === "withdrawn" ? pickVariant("withdrawn", row.hint, "unknown") : "relation",
+        params: { relationType: relation.relationType },
+        objects: [
+          { kind: "note", id: relation.sourceNote.id, title: relation.sourceNote.title },
+          { kind: "note", id: relation.targetNote.id, title: relation.targetNote.title }
+        ],
+        undoable: false
+      });
+    } else if (isFinding(row)) {
+      const finding = findingOf.get(findingId(row));
+      if (!finding) continue;
+      const undoable = row.resolution === "dismissed";
+      if (row.kind === "duplicate") {
+        const pair = finding.objectRefs.flatMap((address) => noteAddress(address) ?? []);
+        items.push({
+          ...base,
+          variant: pickVariant("duplicate", finding.params.reason, "both"),
+          params: findingParams(finding, ["cosine"]),
+          objects: pair.slice(0, 2).map((id) => object(lookups, "note", id)),
+          undoable
+        });
+      } else if (row.kind === "backlog") {
+        items.push({
+          ...base,
+          variant: pickVariant("backlog", finding.params.task, "other"),
+          params: findingParams(finding, ["notes", "pairs", "reason"]),
+          objects: [],
+          undoable
+        });
+      } else if (row.kind === "budget") {
+        items.push({
+          ...base,
+          variant: budgetVariant(finding.fingerprint),
+          params: findingParams(finding, ["month", "spentUsd", "capUsd"]),
+          objects: [],
+          undoable
+        });
+      } else {
+        const topicId = finding.objectRefs.map(topicAddress).find((id) => id !== null) ?? null;
+        items.push({
+          ...base,
+          variant: "divergence",
+          params: findingParams(finding, ["divergences"]),
+          objects: topicId ? [object(lookups, "topic", topicId)] : [],
+          undoable
+        });
+      }
+    } else if (row.kind === "quarantined") {
+      const ref = parseQuarantineItemId(row.id);
+      if (!ref) continue;
+      const subject = subjectObject(ref.subjectKey);
+      items.push({
+        ...base,
+        variant: quarantineVariant(row.hint ?? ref.kind),
+        params: {},
+        objects: subject ? [object(lookups, subject.kind, subject.id)] : [],
+        undoable: true
+      });
+    }
   }
   return items;
 }

@@ -66,7 +66,16 @@ export interface LibraryRowsFilter {
   status?: LibraryRowStatus | undefined;
   /** A root topic of the active tree: the sources placed (primarily) in it or below it. */
   topicId?: string | undefined;
-  /** Matches the title, ignoring case and accents, through the 0067 trigram index. */
+  /**
+   * `none`: the sources with no place in the active tree, the ones the territory bar counts as "Sem
+   * lugar" (no primary placement, or one on the tree's root, where unsorted items wait). A tentative
+   * place (the topic holding most of a source's notes) does not place it.
+   */
+  place?: "none" | undefined;
+  /**
+   * Matches the title, ignoring case and accents, through the 0067 trigram index; also the
+   * source's creators and the titles of the topics it is placed in or below (its place crumbs).
+   */
   query?: string | undefined;
 }
 
@@ -293,21 +302,81 @@ const sortKeys: Record<
 };
 
 /**
- * The root sources that match the filter: narrow rows (the page reads the rest). `$1` kinds, `$2`
- * the query text, `$3` the blocker keys that need a person, `$4` status, `$5` topic. The topic
- * filter is in the statement only when the request has one: `topic` adds the subtree CTEs it reads.
+ * The parts of a request that add to a statement: the topic filter reads the subtree CTEs, the
+ * place filter and the text query add their own predicates and CTEs. Each is in the statement only
+ * when the request has it, so the planner has no more to plan than the request needs.
  */
-const candidatesCte = (topic: boolean, inline = false) => `candidates as ${
+export interface LibraryStatementScope {
+  topic?: boolean | undefined;
+  /** `filter.place === "none"`. */
+  unplaced?: boolean | undefined;
+  /** A text query is set: it also reads the creators and the place crumbs. */
+  query?: boolean | undefined;
+}
+
+/** The `ilike` pattern of the text query `$2`, its wildcards escaped. */
+const queryPattern = `'%' || replace(replace(replace(f_unaccent($2::text), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'`;
+
+/**
+ * True when one of the source's creators has a name that matches the text query: every creator,
+ * whatever the role (a row shows its authors, or every creator when none is an author), each name
+ * on its own, so a query never matches across two creators' names.
+ */
+const creatorMatchSql = (source: string) => `exists (
+      select 1
+        from jsonb_array_elements(case when jsonb_typeof(${source}.metadata #> '{descriptor,creators}') = 'array'
+                                       then ${source}.metadata #> '{descriptor,creators}' else '[]'::jsonb end) c
+       where f_unaccent(c.value ->> 'name') ilike ${queryPattern})`;
+
+/** True when the source has a primary placement on a live topic below the tree's root. */
+const placedSql = (source: string) => `exists (
+       select 1 from topic_placements pl join topics plt on plt.id = pl.topic_id
+        where pl.item_kind = 'source' and pl.source_item_id = ${source} and pl.rank = 0
+          and plt.retired_at is null and plt.role <> 'root'
+          and pl.tree_id = (select id from active))`;
+
+/**
+ * The sources placed in or below a topic whose title matches the text query (`$2`): the topics are
+ * found through the title's trigram index, their subtrees by (tree, parent), the placements by the
+ * topic's index. Only a request with a text query has them.
+ */
+const queryPlaceCtes = `query_topics as (
+      select t.id, t.tree_id from topics t
+       where t.tree_id = (select id from active) and t.retired_at is null and t.role <> 'root'
+         and f_unaccent(t.title) ilike ${queryPattern}
+      union all
+      select k.id, k.tree_id from query_topics q
+        join topics k on k.tree_id = q.tree_id and k.parent_id = q.id and k.retired_at is null
+    ), query_place_sources as (
+      select p.source_item_id as id from topic_placements p
+       where p.item_kind = 'source' and p.rank = 0 and p.tree_id = (select id from active)
+         and p.topic_id in (select id from query_topics)
+    )`;
+
+/**
+ * The root sources that match the filter: narrow rows (the page reads the rest). `$1` kinds, `$2`
+ * the query text, `$3` the blocker keys that need a person, `$4` status, `$5` topic. The text
+ * matches the title (through the trigram index), the creators' names, and the sources placed in or
+ * below a topic whose title matches (`query_place_sources`: the place crumbs). A source with no place
+ * (`unplaced`) has no primary placement on a live topic below the root: the territory bar's "Sem
+ * lugar", read from the same facts.
+ */
+const candidatesCte = (scope: LibraryStatementScope, inline = false) => `candidates as ${
   inline ? "not materialized " : ""
 }(
   select s.id, s.title, s.type::text as type, s.created_at, s.updated_at
     from source_items s
    where s.parent_source_item_id is null
      and ($1::text[] is null or s.type::text = any($1::text[]))
-     and ($2::text is null or f_unaccent(s.title) ilike
-           '%' || replace(replace(replace(f_unaccent($2::text), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')${
-             topic ? "\n     and s.id in (select id from topic_primary_sources)" : ""
-           }
+     and ($2::text is null or f_unaccent(s.title) ilike ${queryPattern}${
+       scope.query
+         ? `
+          or ${creatorMatchSql("s")}
+          or s.id in (select id from query_place_sources)`
+         : ""
+     })${scope.topic ? "\n     and s.id in (select id from topic_primary_sources)" : ""}${
+       scope.unplaced ? `\n     and not ${placedSql("s.id")}` : ""
+     }
 )`;
 
 /**
@@ -315,10 +384,10 @@ const candidatesCte = (topic: boolean, inline = false) => `candidates as ${
  * type, for the statements that read neither; the topic CTEs are there only for a topic filter, so
  * the planner has no more to plan than the request needs.
  */
-const statementHead = (topic: boolean) =>
+const statementHead = (scope: LibraryStatementScope) =>
   `with recursive ${activeTree}, filter_status as (select $4::text as status, $5::uuid as topic)${
-    topic ? `,\n  ${topicSubtreeCte("$5")}, ${topicPrimarySourcesCte()}` : ""
-  }`;
+    scope.topic ? `,\n  ${topicSubtreeCte("$5")}, ${topicPrimarySourcesCte()}` : ""
+  }${scope.query ? `,\n  ${queryPlaceCtes}` : ""}`;
 
 /**
  * The reason that holds a source's work for a person, or null (a Gardener blocker key). `run` has
@@ -455,8 +524,10 @@ export interface LibraryRowsStatementOptions {
   dir: "asc" | "desc";
   /** The statement filters by a status (`$4`). */
   status?: LibraryRowStatus | undefined;
-  /** The statement filters by a root topic (`$5`). */
+  /** The statement filters by a root topic (`$5`), by no place, or by a text query (`$2`). */
   topic?: boolean | undefined;
+  unplaced?: boolean | undefined;
+  query?: boolean | undefined;
   /** The keyset cursor's key and id parameters. */
   cursor?: { key: string; id: string } | undefined;
   /** The page size parameter. */
@@ -483,8 +554,13 @@ export function libraryRowsStatement(options: LibraryRowsStatementOptions): stri
   // The cheap statement reads the candidates twice (the page and the total), each a plain scan: it
   // is cheaper than storing them. The derived-first ones read them many times and keep them.
   const cheap = !key.derived && options.status === undefined;
-  const head = `${statementHead(options.topic === true)},
-  ${candidatesCte(options.topic === true, cheap)}`;
+  const scope: LibraryStatementScope = {
+    topic: options.topic === true,
+    unplaced: options.unplaced === true,
+    query: options.query === true
+  };
+  const head = `${statementHead(scope)},
+  ${candidatesCte(scope, cheap)}`;
   const tail = `select x.id, x.title, x.type, ${timestampTextSql("x.created_at")} as "createdAt",
         ${timestampTextSql("x.updated_at")} as "updatedAt",
         source.metadata #> '{descriptor,creators}' as creators,
@@ -559,19 +635,25 @@ select w.id as "sourceId", best.topic_id as "topicId"
      group by p.topic_id order by count(*) desc, p.topic_id limit 1) best`;
 
 /**
- * Territories and status counts over every candidate, ignoring the facet's own filter (`topic`: the
- * statement filters the status counts by a root topic, `$5`). A source's territory is the root topic
- * above its primary place.
+ * Territories and status counts over every candidate, ignoring the facet's own filter (`topic` and
+ * `unplaced`: the statement filters the status counts by a root topic, `$5`, or by no place). A
+ * source's territory is the root topic above its primary place; "Sem lugar" is a source with none.
  */
-export const libraryFacetsStatement = (topic: boolean) => `${statementHead(topic)},
-${candidatesCte(false)},
+export const libraryFacetsStatement = (scope: LibraryStatementScope) => `${statementHead({
+  topic: scope.topic,
+  query: scope.query
+})},
+${candidatesCte({ query: scope.query })},
 ${derivedCtes("a", "candidates", "exists", true)},
 typed as (
   select c.id, d.status, place.topic_id,
-         ${topic ? "c.id in (select id from topic_primary_sources)" : "true"} as in_topic
+         ${[
+           scope.topic ? "c.id in (select id from topic_primary_sources)" : "true",
+           scope.unplaced ? "(place.topic_id is null or place.role = 'root')" : "true"
+         ].join(" and ")} as in_topic
     from candidates c join a_derived d on d.id = c.id
     left join (
-      select p.source_item_id, p.topic_id
+      select p.source_item_id, p.topic_id, pt.role
         from topic_placements p join topics pt on pt.id = p.topic_id
        where p.item_kind = 'source' and p.rank = 0 and pt.retired_at is null
          and p.tree_id = (select id from active)) place on place.source_item_id = c.id
@@ -996,7 +1078,11 @@ export function createLibraryRowsRepository(
   /** The territory bar and the state chips for a filter (each ignores its own facet's filter). */
   async function facets(filter: LibraryRowsFilter): Promise<LibraryRowsFacets> {
     const { rows } = await db.query<FacetRow>(
-      libraryFacetsStatement(filter.topicId !== undefined),
+      libraryFacetsStatement({
+        topic: filter.topicId !== undefined,
+        unplaced: filter.place === "none",
+        query: filter.query?.trim() ? true : false
+      }),
       filterValues(filter)
     );
     const statuses = Object.fromEntries(libraryRowStatuses.map((status) => [status, 0])) as Record<
@@ -1071,6 +1157,8 @@ export function createLibraryRowsRepository(
         dir,
         status: filter.status,
         topic: filter.topicId !== undefined,
+        unplaced: filter.place === "none",
+        query: filter.query?.trim() ? true : false,
         cursor: cursor ? { key: "$6", id: "$7" } : undefined,
         limit: cursor ? "$8" : "$6"
       });

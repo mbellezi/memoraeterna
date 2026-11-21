@@ -252,6 +252,19 @@ export function createGardenerFindingRepository(db: Queryable) {
       return result.rows[0] ? mapFinding(result.rows[0]) : null;
     },
 
+    /**
+     * The findings with these IDs in one statement; an ID with no finding is absent, and the order
+     * is not the request's (the caller maps by `id`).
+     */
+    async getMany(ids: readonly string[]): Promise<GardenerFindingRecord[]> {
+      if (ids.length === 0) return [];
+      const result = await db.query<FindingRow>(
+        `select ${columns} from gardener_findings f where f.id = any($1::uuid[])`,
+        [[...new Set(ids)]]
+      );
+      return result.rows.map(mapFinding);
+    },
+
     /** A page of findings by risk (high first) and age (oldest first), keyset paged. */
     async list(input: ListFindingsInput = {}): Promise<FindingsPage> {
       const limit = Math.max(1, Math.min(gardenerFindingPageMax, Math.trunc(input.limit ?? 50)));

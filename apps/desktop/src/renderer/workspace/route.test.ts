@@ -39,6 +39,12 @@ describe("parseAddress", () => {
           query: { text: "café au lait", sort: "added", dir: "desc", status: "ready", topic }
         }
       ],
+      // The sources with no place: the one `topic` value that is not a topic ID (ND4).
+      ["memora://library?topic=none", { view: "library", query: { topic: "none" } }],
+      [
+        "memora://library?status=ready&topic=none",
+        { view: "library", query: { status: "ready", topic: "none" } }
+      ],
       ["memora://inbox", { view: "inbox" }],
       [`memora://inbox?kind=${inboxKinds[0]}`, { view: "inbox", kind: inboxKinds[0] }],
       ["memora://map/relations", { view: "map", lens: "relations" }],
@@ -88,6 +94,9 @@ describe("parseAddress", () => {
       "memora://library?dir=up",
       "memora://library?status=lost",
       "memora://library?topic=not-a-uuid",
+      "memora://library?topic=nobody",
+      "memora://library?topic=NONE",
+      "memora://library?topic=none&topic=none",
       "memora://library?unknown=1",
       "memora://library?q=%E0%A4%A",
       "memora://inbox?kind=nothing",
@@ -137,6 +146,8 @@ describe("formatView", () => {
     { view: "explore" },
     { view: "library" },
     { view: "library", tab: "sources" },
+    { view: "library", query: { topic: "none" } },
+    { view: "library", query: { status: "needsYou", topic: "none" } },
     {
       view: "library",
       tab: "questions",
