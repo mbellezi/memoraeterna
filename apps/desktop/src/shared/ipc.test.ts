@@ -427,7 +427,6 @@ describe("desktop IPC contracts", () => {
     expect(ipcChannels.questionsCancel).toBe("app:questions:cancel");
     expect(ipcChannels.questionsGet).toBe("app:questions:get");
     expect(ipcChannels.questionsList).toBe("app:questions:list");
-    expect(ipcChannels.questionsDelete).toBe("app:questions:delete");
     expect(ipcChannels.questionsAskAgain).toBe("app:questions:ask-again");
     expect(ipcChannels.questionsClear).toBe("app:questions:clear");
     // The W2 areas (F5 T171).

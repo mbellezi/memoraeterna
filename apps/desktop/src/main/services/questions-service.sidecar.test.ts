@@ -245,25 +245,11 @@ describe.skipIf(!sidecarInstalled)("Ask persistence reads on a real PostgreSQL d
       await expect(service.list({ cursor })).rejects.toThrow("questions.errors.cursor");
   });
 
-  it("deletes one question with its answers, and clears every question in one call", async () => {
+  it("clears every question in one call", async () => {
     await pool.query("delete from questions");
     events.length = 0;
-    const a = await answered("To delete");
     const b = await answered("To clear");
     const c = await answered("To clear too");
-    await expect(service.delete({ id: a })).resolves.toEqual({ deleted: true });
-    expect(await service.get({ id: a })).toBeNull();
-    expect(
-      (
-        await pool.query("select count(*)::int as n from question_answers where question_id = $1", [
-          a
-        ])
-      ).rows[0].n
-    ).toBe(0);
-    await expect(service.delete({ id: a })).resolves.toEqual({ deleted: false });
-    expect(events).toEqual([
-      { type: "object.changed", refs: [{ kind: "question", id: a, change: "deleted" }] }
-    ]);
     await expect(service.clear()).resolves.toEqual({ deleted: 2 });
     expect(events.at(-1)).toEqual({ type: "object.changed", overflow: true, kinds: ["question"] });
     for (const id of [b, c]) expect(await service.get({ id })).toBeNull();

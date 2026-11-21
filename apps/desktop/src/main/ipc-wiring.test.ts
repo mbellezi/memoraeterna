@@ -66,7 +66,6 @@ describe("the questions area wiring", () => {
         cancel: vi.fn(),
         get: vi.fn(),
         list: vi.fn(),
-        delete: vi.fn(),
         askAgain: vi.fn(),
         clear: vi.fn()
       } as unknown as QuestionsService)
@@ -76,7 +75,6 @@ describe("the questions area wiring", () => {
     expect(ipcChannels.questionsCancel).toBe(questionsChannels.cancel);
     expect(ipcChannels.questionsGet).toBe(questionsChannels.get);
     expect(ipcChannels.questionsList).toBe(questionsChannels.list);
-    expect(ipcChannels.questionsDelete).toBe(questionsChannels.delete);
     expect(ipcChannels.questionsAskAgain).toBe(questionsChannels.askAgain);
     expect(ipcChannels.questionsClear).toBe(questionsChannels.clear);
   });

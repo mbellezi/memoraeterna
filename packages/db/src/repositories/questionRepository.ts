@@ -453,12 +453,6 @@ export function createQuestionRepository(pool: PgPool) {
       };
     },
 
-    /** Deletes one question with its answers and citations; false when it was already gone. */
-    async delete(questionId: string): Promise<boolean> {
-      const result = await pool.query("delete from questions where id = $1", [questionId]);
-      return (result.rowCount ?? 0) > 0;
-    },
-
     /** Deletes every question (one statement, so one transaction); returns how many. */
     async clear(): Promise<number> {
       const result = await pool.query("delete from questions");

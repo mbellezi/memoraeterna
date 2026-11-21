@@ -1,5 +1,5 @@
 // The questions area of the IPC (F5 D14, D30): what the renderer may ask of the main process about
-// Ask: asking and canceling (T121), then reading one Question, listing, deleting, asking again and
+// Ask: asking and canceling (T121), then reading one Question, listing, asking again and
 // clearing (T129). The area is wired into `DesktopApi`, the preload and `registerIpcHandlers` by the
 // wave's wiring card (T170); these are its own channels and its own typed surface, so the schemas,
 // the main handlers and the preload bridge agree on one source.
@@ -21,7 +21,6 @@ export const questionsChannels = {
   cancel: "app:questions:cancel",
   get: "app:questions:get",
   list: "app:questions:list",
-  delete: "app:questions:delete",
   askAgain: "app:questions:ask-again",
   clear: "app:questions:clear"
 } as const;
@@ -174,9 +173,6 @@ export const QuestionViewSchema = z
   .strict();
 export type QuestionView = z.infer<typeof QuestionViewSchema>;
 
-export const QuestionsDeleteResultSchema = z.object({ deleted: z.boolean() }).strict();
-export type QuestionsDeleteResult = z.infer<typeof QuestionsDeleteResultSchema>;
-
 /** `questions.askAgain`: the request of the new answer version; its Question is the same. */
 export const QuestionsAskAgainResultSchema = z.object({ requestId: z.string().uuid() }).strict();
 export type QuestionsAskAgainResult = z.infer<typeof QuestionsAskAgainResultSchema>;
@@ -197,8 +193,6 @@ export interface QuestionsApi {
   /** One Question with its answer versions and their staleness; null when there is no such Question. */
   get: (input: QuestionsIdInput) => Promise<QuestionView | null>;
   list: (input?: QuestionsListInput) => Promise<QuestionsListResult>;
-  /** Deletes the Question with its answers; an Ask still writing it is canceled. */
-  delete: (input: QuestionsIdInput) => Promise<QuestionsDeleteResult>;
   /** Writes a new answer version for the same Question; refused while an Ask is writing it. */
   askAgain: (input: QuestionsIdInput) => Promise<QuestionsAskAgainResult>;
   /** Deletes every Question in one transaction (Privacy > Clear questions). */

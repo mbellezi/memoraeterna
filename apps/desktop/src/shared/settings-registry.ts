@@ -9,18 +9,6 @@ import {
   type MatchingValueControlId
 } from "@app/domain";
 
-/** The scopes of the F4 Settings screen that a v2 entry still names (`SettingEntryV2.scope`). */
-export type SettingsScope =
-  | "overview"
-  | "personalization"
-  | "prompts"
-  | "knowledge"
-  | "intelligence"
-  | "models"
-  | "external-services"
-  | "connections"
-  | "data";
-
 /**
  * What a setting is for (docs/settings-inventory.md section 2). E7 counts `automation`: a value
  * that changes what the app does by itself in the background or how automatic processing decides.
@@ -156,8 +144,6 @@ export interface SettingEntryV2 {
   keywords: string[];
   control: ControlKind;
   store: StoreRef;
-  /** The Settings screen of F4 that shows it today; absent for what has no such control. */
-  scope?: SettingsScope;
   default: DefaultRef;
   reset: ResetAdapterId;
   /** Production code that reads the value (or, with no store, performs the action). */
@@ -419,7 +405,6 @@ const route = (name: string, key: string) =>
     default: { computed: "ai.route.presetDefault" },
     reset: "ai-route",
     reader: read(`${base}/ai-class-routes.ts`, "AiClassRouteService.readView"),
-    scope: "intelligence",
     category: "setup"
   });
 
@@ -466,7 +451,6 @@ const knowledge = (field: keyof typeof knowledgeControlDomIds, group: string, sy
         : `${base}/gardener/background-gate.ts`,
       symbol
     ),
-    scope: "knowledge",
     category: "automation"
   });
 
@@ -480,7 +464,6 @@ const matching = (id: MatchingValueControlId, file: string, symbol: string) =>
     default: { value: matchingDefault(id) },
     reset: "matching-value",
     reader: read(file, symbol),
-    scope: "knowledge",
     category: "automation"
   });
 
@@ -501,10 +484,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "language",
     "select",
     { osLocale: true },
-    read(rendererApp, "App"),
-    {
-      scope: "personalization"
-    }
+    read(rendererApp, "App")
   ),
   preference(
     "contentLanguage",
@@ -512,10 +492,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "language",
     "select",
     { osLocale: true },
-    read(mainIndex, moduleCode),
-    {
-      scope: "personalization"
-    }
+    read(mainIndex, moduleCode)
   ),
   preference(
     "themeMode",
@@ -523,10 +500,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "appearance",
     "segmented",
     { value: "dark" },
-    read(rendererApp, "App"),
-    {
-      scope: "personalization"
-    }
+    read(rendererApp, "App")
   ),
 
   // --- AI: the setup first, then the providers, the machine and the route of each job ---------
@@ -539,7 +513,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { computed: "ai.preset.recommendedForThisMac" },
     reset: "ai-preset",
     reader: read(`${base}/ai-class-routes.ts`, "AiClassRouteService.readState"),
-    scope: "intelligence",
     category: "setup"
   }),
   credential(
@@ -589,7 +562,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "page",
     read(`${base}/local-model-service.ts`, "LocalModelService"),
     {
-      scope: "models",
       page: "models"
     }
   ),
@@ -598,10 +570,9 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "ai",
     "models",
     read(`${base}/local-model-service.ts`, "LocalModelService.getRepositoryToken"),
-    { scope: "models", store: at("settings", "local-models.repository-token-ref") }
+    { store: at("settings", "local-models.repository-token-ref") }
   ),
   tool("ai.profiles", "ai", "models", "page", read(aiService, "AiService.listProfiles"), {
-    scope: "intelligence",
     page: "profiles"
   }),
   entry({
@@ -613,7 +584,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: false },
     reset: "decisions-opt-in",
     reader: read(`${base}/ai-decisions.ts`, "DecisionsRuntime.storedEnabled"),
-    scope: "intelligence",
     category: "setup"
   }),
   credential(
@@ -621,7 +591,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "ai",
     "decisions",
     read(`${base}/ai-decisions.ts`, "DecisionsRuntime.readKey"),
-    { scope: "intelligence", category: "setup" }
+    { category: "setup" }
   ),
 
   // --- Knowledge: the gardener, the tree, when to work -----------------------------------------
@@ -636,8 +606,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "knowledge",
     "connections",
     "action",
-    read(`${base}/relation-explanation-service.ts`, "RelationExplanationService.backfill"),
-    { scope: "personalization" }
+    read(`${base}/relation-explanation-service.ts`, "RelationExplanationService.backfill")
   ),
 
   // --- Library and storage ---------------------------------------------------------------------
@@ -646,10 +615,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "library",
     "data",
     "block",
-    read(`${base}/database-service.ts`, "DatabaseService"),
-    {
-      scope: "data"
-    }
+    read(`${base}/database-service.ts`, "DatabaseService")
   ),
   entry({
     id: "uploadCopies",
@@ -660,7 +626,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: false },
     reset: "upload-copies",
     reader: read(`${base}/ingestion-service.ts`, "IngestionService.stageAssetFiles"),
-    scope: "data",
     category: "data"
   }),
   tool(
@@ -670,7 +635,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "page",
     read(`${base}/backup-service.ts`, "BackupService.create"),
     {
-      scope: "data",
       page: "backup"
     }
   ),
@@ -702,7 +666,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { unset: true },
     reset: "storage-setting",
     reader: read(`${base}/obsidian-sync-service.ts`, "ObsidianSyncService.reconcileVault"),
-    scope: "connections",
     category: "integration"
   }),
   entry({
@@ -714,7 +677,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: "off" },
     reset: "obsidian-sync",
     reader: read(`${base}/obsidian-sync-service.ts`, "isSyncActive"),
-    scope: "connections",
     category: "integration"
   }),
   entry({
@@ -726,7 +688,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { unset: true },
     reset: "obsidian-wiki-scope",
     reader: read(wikiProjection, "ObsidianWikiProjection.scope"),
-    scope: "connections",
     category: "integration"
   }),
   entry({
@@ -738,7 +699,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: true },
     reset: "obsidian-wiki-scope",
     reader: read(wikiProjection, "ObsidianWikiProjection.scope"),
-    scope: "connections",
     category: "integration"
   }),
   entry({
@@ -750,7 +710,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: "omit" },
     reset: "obsidian-layout",
     reader: read(wikiProjection, "ObsidianWikiProjection.layout"),
-    scope: "connections",
     category: "integration"
   }),
   entry({
@@ -762,15 +721,13 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: "auto" },
     reset: "book-lookup",
     reader: read(mainIndex, moduleCode),
-    scope: "external-services",
     category: "integration"
   }),
   credential(
     "metadata:google-books",
     "integrations",
     "books",
-    read(`${base}/metadata-enrichment-service.ts`, "MetadataEnrichmentService.getGoogleBooksKey"),
-    { scope: "external-services" }
+    read(`${base}/metadata-enrichment-service.ts`, "MetadataEnrichmentService.getGoogleBooksKey")
   ),
   tool(
     "integrations.gateway",
@@ -779,7 +736,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "page",
     read(`${base}/integration-gateway.ts`, "IntegrationGateway.getStatus"),
     {
-      scope: "connections",
       page: "gateway"
     }
   ),
@@ -812,10 +768,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "privacy",
     "reset",
     "action",
-    read(`${base}/library-reset-service.ts`, "LibraryResetService.reset"),
-    {
-      scope: "data"
-    }
+    read(`${base}/library-reset-service.ts`, "LibraryResetService.reset")
   ),
 
   // --- Advanced: matching (Q4), processing, local models, the map, Obsidian, prompts, diagnostics -
@@ -828,7 +781,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: recommendedMatchingPresetId },
     reset: "matching-preset",
     reader: read(`${base}/settings-service.ts`, "SettingsService.updateApp"),
-    scope: "knowledge",
     category: "automation"
   }),
   matching("relationTypeSimilarityThreshold", mainIndex, moduleCode),
@@ -883,7 +835,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     { value: 40 },
     read(mainIndex, moduleCode),
     {
-      scope: "knowledge",
       category: "automation"
     }
   ),
@@ -895,7 +846,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     { value: true },
     read(mainIndex, moduleCode),
     {
-      scope: "intelligence",
       category: "automation"
     }
   ),
@@ -908,7 +858,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { unset: true },
     reset: "decider-mode",
     reader: read(`${base}/relations/relation-matcher.ts`, "RelationMatcher.resolveDecider"),
-    scope: "intelligence",
     category: "automation"
   }),
   preference(
@@ -920,10 +869,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     read(
       "apps/desktop/src/renderer/workspace/destinations/map/relations/RelationsLens.tsx",
       "useWheelSensitivity"
-    ),
-    {
-      scope: "personalization"
-    }
+    )
   ),
   entry({
     id: "managedRoot",
@@ -934,7 +880,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { value: "Memora" },
     reset: "storage-setting",
     reader: read(`${base}/obsidian-sync-service.ts`, "ObsidianSyncService.reconcileVault"),
-    scope: "connections",
     category: "integration"
   }),
   entry({
@@ -946,7 +891,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     default: { computed: "obsidian.layout.followsContentLanguage" },
     reset: "obsidian-layout",
     reader: read(wikiProjection, "ObsidianWikiProjection.layout"),
-    scope: "connections",
     category: "integration"
   }),
   tool(
@@ -956,7 +900,6 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "page",
     read(`${base}/prompt-service.ts`, "PromptService"),
     {
-      scope: "prompts",
       page: "prompts"
     }
   ),

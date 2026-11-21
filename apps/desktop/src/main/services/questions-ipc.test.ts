@@ -20,7 +20,6 @@ function register() {
     cancel: vi.fn(async () => null),
     get: vi.fn(async () => null),
     list: vi.fn(async () => ({ items: [] })),
-    delete: vi.fn(async () => ({ deleted: true })),
     askAgain: vi.fn(async () => ({ requestId: randomUUID() })),
     clear: vi.fn(async () => ({ deleted: 3 }))
   };
@@ -64,23 +63,17 @@ describe("the questions area over IPC", () => {
     expect(service.cancel).toHaveBeenCalledWith({ requestId });
   });
 
-  it("reads, lists, deletes, asks again and clears with validated requests", async () => {
+  it("reads, lists, asks again and clears with validated requests", async () => {
     const { call, service } = register();
     const id = randomUUID();
-    for (const channel of [
-      questionsChannels.get,
-      questionsChannels.delete,
-      questionsChannels.askAgain
-    ]) {
+    for (const channel of [questionsChannels.get, questionsChannels.askAgain]) {
       await expect(call(channel, { id: "nope" })).rejects.toThrow();
       await expect(call(channel, { id, extra: true })).rejects.toThrow();
       await expect(call(channel, undefined)).rejects.toThrow();
     }
     await call(questionsChannels.get, { id });
-    await call(questionsChannels.delete, { id });
     await call(questionsChannels.askAgain, { id });
     expect(service.get).toHaveBeenCalledWith({ id });
-    expect(service.delete).toHaveBeenCalledWith({ id });
     expect(service.askAgain).toHaveBeenCalledWith({ id });
     await expect(call(questionsChannels.list, { limit: 51 })).rejects.toThrow();
     await expect(call(questionsChannels.list, { limit: 0 })).rejects.toThrow();

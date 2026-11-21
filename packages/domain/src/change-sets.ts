@@ -192,16 +192,6 @@ export const ChangesListSchema = z
   .strict();
 export type ChangesList = z.infer<typeof ChangesListSchema>;
 
-/** Change-sets that wait for the owner, per store and risk (the Inbox badge). */
-export const ChangesPendingCountsSchema = z
-  .object({
-    total: count,
-    byKind: z.object({ topic: count, relation: count, overview: count }).strict(),
-    byRisk: z.object({ low: count, medium: count, high: count }).strict()
-  })
-  .strict();
-export type ChangesPendingCounts = z.infer<typeof ChangesPendingCountsSchema>;
-
 // ---------------------------------------------------------------------------
 // changes.undo and changes.review
 
