@@ -192,27 +192,46 @@ export function Areas({
       {tree.unsorted > 0 ? (
         <p className="m-0 text-xs">
           {/* "Sem lugar · N" opens the Library on the sources with no place (`topic=none`, ND4). */}
-          <button
-            type="button"
-            title={t("explore.root.unsortedOpen")}
-            onClick={() =>
-              onOpen(formatView({ view: "library", query: { topic: libraryNoPlace } }))
-            }
-            className={cn(
-              "rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            )}
-          >
-            {t(
-              tree.unsorted === 1
-                ? "workspace.navigator.unsortedOne"
-                : "workspace.navigator.unsortedMany",
-              { values: { count: count(t, tree.unsorted) } }
-            )}
-          </button>
+          <UnsortedLink t={t} unsorted={tree.unsorted} onOpen={onOpen} />
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * "Sem lugar · N itens", a button: its visible words come first in its accessible name (WCAG 2.5.3)
+ * and say where it goes ("Sem lugar · 5 itens: abrir as fontes sem lugar na Biblioteca").
+ */
+function UnsortedLink({
+  t,
+  unsorted,
+  onOpen
+}: {
+  t: Translator;
+  unsorted: number;
+  onOpen: PanelProps["onOpen"];
+}) {
+  const words = t(
+    unsorted === 1 ? "workspace.navigator.unsortedOne" : "workspace.navigator.unsortedMany",
+    {
+      values: { count: count(t, unsorted) }
+    }
+  );
+  const name = `${words}: ${t("explore.root.unsortedOpen")}`;
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      onClick={() => onOpen(formatView({ view: "library", query: { topic: libraryNoPlace } }))}
+      className={cn(
+        "rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      )}
+    >
+      {words}
+    </button>
   );
 }
 

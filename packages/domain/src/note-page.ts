@@ -230,7 +230,9 @@ export const NotePageRelationSchema = z
      * relation, the automatic veto for a withdrawn one, the decider's verdict for the rest. Null
      * when none is recorded (a relation from before migration 0056 has no decision row and no event,
      * and its row creation time is not a decision time); never invented. A payload that predates the
-     * field reads as null.
+     * field reads as null. It is the time of the verdict behind the state, whoever gave it; it is
+     * not the relation detail's `ownerVerdictAt` (`objects.relationDetail`), which is the owner's
+     * verdict alone.
      */
     decidedAt: z.string().datetime({ offset: true }).nullable().default(null),
     /** Null when no current explanation exists; one is written when the relation is opened. */

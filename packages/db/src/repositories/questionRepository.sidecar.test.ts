@@ -554,6 +554,25 @@ describe.skipIf(!sidecarInstalled)("question repository on a real PostgreSQL dat
     await questions.setStatus(revised.id, "running");
     await questions.appendAnswer(revised.id, answerOf([{ kind: "note", targetId: cited.noteId }]));
 
+    // A latest version that failed reads 0 although the version before it cited sources; a Question
+    // asked again (running, nothing new stored yet) keeps the previous version's count.
+    const failedLatest = await newQuestion("Latest version failed");
+    await questions.appendAnswer(
+      failedLatest.id,
+      answerOf([
+        { kind: "note", targetId: cited.noteId },
+        { kind: "source", targetId: cited.sourceId }
+      ])
+    );
+    await questions.setStatus(failedLatest.id, "running");
+    await questions.appendAnswer(failedLatest.id, answerOf([], "failed"));
+    const askedAgain = await newQuestion("Asked again");
+    await questions.appendAnswer(
+      askedAgain.id,
+      answerOf([{ kind: "note", targetId: cited.noteId }])
+    );
+    await questions.setStatus(askedAgain.id, "running");
+
     const page = await questions.list({ limit: 50 });
     const counts = Object.fromEntries(
       page.items.map((item) => [item.text, [item.answerCount, item.citationCount]])
@@ -562,13 +581,15 @@ describe.skipIf(!sidecarInstalled)("question repository on a real PostgreSQL dat
       "No answer yet": [0, null],
       "Cites twice": [1, 2],
       "Cites nothing": [1, 0],
-      "Latest version cites one": [2, 1]
+      "Latest version cites one": [2, 1],
+      "Latest version failed": [2, 0],
+      "Asked again": [1, 1]
     });
     expect(none.id).toBeTruthy();
 
-    // A page of two reads the same counts: the probe follows the page, never the library.
-    const first = await questions.list({ limit: 2 });
-    const second = await questions.list({ limit: 2, cursor: first.nextCursor! });
+    // Pages of three read the same counts: the probe follows the page, never the library.
+    const first = await questions.list({ limit: 3 });
+    const second = await questions.list({ limit: 3, cursor: first.nextCursor! });
     expect(
       [...first.items, ...second.items].map((item) => [item.text, item.citationCount])
     ).toEqual(page.items.map((item) => [item.text, item.citationCount]));

@@ -34,10 +34,12 @@ describe("Explore's Sem lugar line", () => {
     const button = [...dom.host.querySelectorAll("button")].find((candidate) =>
       candidate.textContent?.startsWith("Sem lugar")
     )!;
-    // The words are the ones the line always had: one accessible name, no aria-label over it.
+    // The visible words are the ones the line always had; the accessible name starts with them and
+    // says where the button goes (WCAG 2.5.3, label in name).
     expect(button.textContent).toBe("Sem lugar · 3 itens");
-    expect(button.getAttribute("aria-label")).toBeNull();
-    expect(button.getAttribute("title")).toBe("Abrir as fontes sem lugar na Biblioteca");
+    const name = button.getAttribute("aria-label")!;
+    expect(name).toBe("Sem lugar · 3 itens: abrir as fontes sem lugar na Biblioteca");
+    expect(name.startsWith(button.textContent!)).toBe(true);
     await dom.act(() => {
       button.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
     });

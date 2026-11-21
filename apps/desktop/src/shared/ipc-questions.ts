@@ -97,8 +97,11 @@ export const QuestionListItemViewSchema = z
     updatedAt: z.string(),
     answerCount: z.number().int().nonnegative(),
     /**
-     * The citations of the latest stored answer; null while the Question has none (zero is an answer
-     * that cites nothing). A payload that predates the field reads as null.
+     * The citations of the latest stored answer version, whatever its status, as the Question page
+     * shows it: a failed or canceled latest answer reads 0 even when an earlier version cited
+     * sources, and while a Question is asked again the list still shows the previous version's
+     * count (the new version is stored when it ends). Null while the Question has no stored
+     * answer; zero is an answer that cites nothing. A payload that predates the field reads as null.
      */
     citationCount: z.number().int().nonnegative().nullable().default(null)
   })

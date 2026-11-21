@@ -9,6 +9,7 @@ import {
   connectionCounts,
   connectionMeta,
   connectionsDetail,
+  decidedWhen,
   overlayFocusSelectors,
   noteStripCount,
   stripParts,
@@ -379,6 +380,21 @@ describe("a note's connections", () => {
       expect(plain(meta(pt, { decidedAt: lastYear }).at(-1))).toBe("12 nov 2025, 01:26");
       expect(meta(createTranslator("en"), { decidedAt: at(20, 23, 14) }).at(-1)).toMatch(
         /^yesterday, 11:14\sPM$/u
+      );
+    });
+
+    it("reads the day in the person's own midnight: 23:59 and 00:01 are two days", () => {
+      // Two minutes apart, either side of local midnight.
+      const lateYesterday = new Date(2026, 10, 20, 23, 59).toISOString();
+      const earlyToday = new Date(2026, 10, 21, 0, 1).toISOString();
+      const justAfter = new Date(2026, 10, 21, 0, 3);
+      expect(decidedWhen(pt, lateYesterday, justAfter)).toBe("ontem, 23:59");
+      expect(decidedWhen(pt, earlyToday, justAfter)).toBe("hoje, 00:01");
+      // And the same pair read late in the next day moves each by a day.
+      const nextEvening = new Date(2026, 10, 22, 21, 0);
+      expect(decidedWhen(pt, earlyToday, nextEvening)).toBe("ontem, 00:01");
+      expect(decidedWhen(pt, lateYesterday, nextEvening)?.replace(/\s/gu, " ")).toBe(
+        "20 nov, 23:59"
       );
     });
 

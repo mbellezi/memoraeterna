@@ -72,8 +72,10 @@ export interface QuestionListItem {
   updatedAt: Date;
   answerCount: number;
   /**
-   * The citations of the latest answer version (whatever its status: the one the Question shows);
-   * null when the Question has no stored answer yet. Zero is a stored answer that cites nothing.
+   * The citations of the latest answer version (whatever its status: the one the Question shows; a
+   * failed or canceled latest version reads 0 even when an earlier one cited sources, and a Question
+   * asked again shows the previous version's count until the new one is stored); null when the
+   * Question has no stored answer yet. Zero is a stored answer that cites nothing.
    */
   citationCount: number | null;
 }

@@ -64,6 +64,8 @@ describe.skipIf(!sidecarInstalled)("notes.page decidedAt on a real database", ()
     deciderKey?: string;
     /** A decision row, with the two directions' times. */
     decision?: { loToHi: string; hiToLo: string };
+    /** Another decider's row for the same pair, later than the relation's own decider's. */
+    otherDecision?: { key: string; at: string };
     keptAt?: string[];
   }
 
@@ -99,6 +101,15 @@ describe.skipIf(!sidecarInstalled)("notes.page decidedAt on a real database", ()
          values ($1, $2, $3, 'h1', 'h2', $4, 0.7, 'same_as', $5::timestamptz, 0.6, 'same_as',
                  $6::timestamptz)`,
         [`${lo}:${hi}`, lo, hi, seed.deciderKey, seed.decision.loToHi, seed.decision.hiToLo]
+      );
+    if (seed.otherDecision)
+      await pool.query(
+        `insert into relation_decisions (pair_key, lo_atomic_note_id, hi_atomic_note_id,
+           lo_content_hash, hi_content_hash, decider_key, lo_to_hi_score, lo_to_hi_relation_type,
+           lo_to_hi_decided_at, hi_to_lo_score, hi_to_lo_relation_type, hi_to_lo_decided_at)
+         values ($1, $2, $3, 'h1', 'h2', $4, 0.9, 'same_as', $5::timestamptz, 0.9, 'same_as',
+                 $5::timestamptz)`,
+        [`${lo}:${hi}`, lo, hi, seed.otherDecision.key, seed.otherDecision.at]
       );
     for (const at of seed.keptAt ?? [])
       await pool.query(
@@ -171,6 +182,21 @@ describe.skipIf(!sidecarInstalled)("notes.page decidedAt on a real database", ()
       band: null,
       keptAt: ["2026-11-20T12:00:00Z"]
     });
+    // A second decider also decided the pair, later: the relation's own decider's time wins.
+    await relate("Two deciders", {
+      status: "pending_review",
+      band: "suggest",
+      deciderKey: "decider-own",
+      decision: { loToHi: "2026-11-05T08:00:00Z", hiToLo: "2026-11-05T08:30:00Z" },
+      otherDecision: { key: "decider-later", at: "2026-11-19T12:00:00Z" }
+    });
+    // A banded relation in the applied state (an apply band): the decider's verdict time too.
+    await relate("Banded applied", {
+      status: "pending_review",
+      band: "apply",
+      deciderKey: "decider-apply",
+      decision: { loToHi: "2026-11-12T09:00:00Z", hiToLo: "2026-11-12T09:00:00Z" }
+    });
     // A decider key with no decision row stored (the row was pruned): no time, not a guess.
     await relate("Decider without a row", {
       status: "pending_review",
@@ -235,6 +261,15 @@ describe.skipIf(!sidecarInstalled)("notes.page decidedAt on a real database", ()
       state: "kept",
       decidedAt: "2026-11-20T12:00:00.000Z"
     });
+    expect(found["Two deciders"]).toMatchObject({
+      state: "suggested",
+      decidedAt: "2026-11-05T08:30:00.000Z"
+    });
+    expect(found["Banded applied"]).toMatchObject({
+      state: "applied",
+      band: "apply",
+      decidedAt: "2026-11-12T09:00:00.000Z"
+    });
     expect(found["Decider without a row"]).toMatchObject({ state: "suggested", decidedAt: null });
   });
 
@@ -246,7 +281,7 @@ describe.skipIf(!sidecarInstalled)("notes.page decidedAt on a real database", ()
         expect(["applied", "suggested", "withdrawn", "kept"]).toContain(item.state);
       }
     }
-    expect(page.relations.total).toBe(6);
+    expect(page.relations.total).toBe(8);
     expect(page.withdrawn.total).toBe(1);
   });
 

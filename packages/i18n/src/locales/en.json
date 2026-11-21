@@ -3870,7 +3870,7 @@
       "keyPeek": "peeks without opening",
       "keySpace": "Space",
       "keysLabel": "Keys",
-      "unsortedOpen": "Open the sources with no place in the Library"
+      "unsortedOpen": "open the sources with no place in the Library"
     },
     "topic": {
       "error": "Could not open this topic.",
