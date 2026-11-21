@@ -93,8 +93,7 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
     floorThreshold,
     floorSource: input.floorSource ?? input.o1?.toRecord.floor ?? "given on the command line",
     noLeverDryRun: noLever,
-    cumulativeStopTokens,
-    ca1: "A1/cassette"
+    cumulativeStopTokens
   });
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, "run.json"), `${JSON.stringify(record, null, 2)}\n`);

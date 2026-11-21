@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -63,7 +63,6 @@ async function writeRun(overrides: Record<string, unknown> = {}) {
       floorSource: "0.85 (O1 found no pair)",
       noLeverDryRun: 27.4,
       cumulativeStopTokens: 3_500_000,
-      ca1: "A1/cassette",
       ...overrides
     })
   );
@@ -172,7 +171,7 @@ async function fakeRecord(arm: ArmName, attempt: 1 | 2, folder: string) {
     exitCode: 0,
     summary: "golden-summary.json",
     startedAt: "2026-11-23T20:00:00.000Z",
-    cassette: `${folder}/cassette`
+    cassette: join(".cache", "f6", "ab", run, basename(folder), "cassette")
   };
 }
 
@@ -310,17 +309,47 @@ describe("what the runner refuses before an arm spends a token", () => {
     );
   });
 
-  it("a stripped arm without a valid A1, and A1 over an existing CA1", async () => {
+  it("a stripped arm without a valid A1: none classified, or none valid", async () => {
     await writeRun();
     await makeScratch("A2");
     await refuses(requestFor("A2"), /A1 has no classified record/);
     await fileA1(false, [{ kind: "provider_incident" }]);
     await refuses(requestFor("A2"), /A1 is not valid/);
-    await makeScratch("A1");
+  });
+
+  it("A1 again after a valid A1 does not run: the first attempt stands", async () => {
+    await writeRun();
+    await fileA1(true);
+    await mkdir(scratchFolder(root, run, "A1", 2), { recursive: true });
     await refuses(
-      requestFor("A1"),
-      /already exists: every arm starts from a fresh folder|A1\/cassette already exists/
+      requestFor("A1", { profile: scratchFolder(root, run, "A1", 2) }),
+      /first attempt is valid: it does not run again/
     );
+  });
+
+  it("a stripped arm strips the cassette of A1's valid attempt, also when A1 ran again (A1.2)", async () => {
+    await writeRun();
+    const first = join(abFolder(root, run), "A1");
+    await mkdir(first, { recursive: true });
+    await writeFile(join(first, "arm.json"), JSON.stringify(await fakeRecord("A1", 1, first)));
+    await writeFile(join(first, "validity.json"), JSON.stringify({ valid: false, reasons: [] }));
+    await writeFile(
+      join(first, "golden-summary.json"),
+      JSON.stringify({ status: "completed", cassette: { liveTokens: 100_000 } })
+    );
+    const second = join(abFolder(root, run), "A1.2");
+    await mkdir(second, { recursive: true });
+    await recordCa1(join(second, "cassette"));
+    await writeFile(join(second, "arm.json"), JSON.stringify(await fakeRecord("A1", 2, second)));
+    await writeFile(join(second, "validity.json"), JSON.stringify({ valid: true, reasons: [] }));
+    await writeFile(
+      join(second, "golden-summary.json"),
+      JSON.stringify({ status: "completed", cassette: { liveTokens: 700_000 } })
+    );
+    await makeScratch("B1");
+    const plan = await planArm(requestFor("B1"));
+    expect(plan.record.ca1).toBe(".cache/f6/ab/ab-fixture/A1.2/cassette");
+    expect(plan.strip?.entries.stripped).toBe(2);
   });
 
   it("a CA1 that holds none of the six operations: nothing to strip", async () => {

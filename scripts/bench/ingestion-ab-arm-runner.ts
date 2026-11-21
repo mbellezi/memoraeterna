@@ -68,9 +68,7 @@ export const runRecordSchema = z.object({
   floorSource: z.string(),
   /** F4's recorded golden-small run's no-lever R30 (O1's dry run), for 4.3's no-control rule. */
   noLeverDryRun: z.number().nullable(),
-  cumulativeStopTokens: z.number().int().positive(),
-  /** CA1's folder, relative to the root. */
-  ca1: z.string()
+  cumulativeStopTokens: z.number().int().positive()
 });
 export type RunRecord = z.infer<typeof runRecordSchema>;
 
@@ -290,27 +288,30 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   );
   const cap = capDoubled ? spec.maxLiveTokens * 2 : spec.maxLiveTokens;
 
+  // CA1 is the cassette of A1's valid attempt (A1 may have run again after a void, then it is under A1.2).
+  let ca1: string | null = null;
   if (request.arm !== "A1") {
     const a1 = await readArmAttempts(root, request.run, "A1");
-    const validA1 = a1.find((candidate) => existsSync(join(candidate.dir, "validity.json")));
-    if (!validA1)
-      throw new ArmRunnerError("A1 has no classified record: a stripped arm needs A1's cassette");
-    const verdicts = await Promise.all(
-      a1.map(async (candidate) =>
-        existsSync(join(candidate.dir, "validity.json"))
+    const classified = await Promise.all(
+      a1.map(async (candidate) => ({
+        candidate,
+        validity: existsSync(join(candidate.dir, "validity.json"))
           ? (JSON.parse(await readFile(join(candidate.dir, "validity.json"), "utf8")) as {
               valid?: boolean;
             })
-          : { valid: false }
-      )
+          : null
+      }))
     );
-    if (!verdicts.some((verdict) => verdict.valid === true))
+    if (!classified.some((item) => item.validity !== null))
+      throw new ArmRunnerError("A1 has no classified record: a stripped arm needs A1's cassette");
+    const valid = classified.find((item) => item.validity?.valid === true);
+    if (!valid)
       throw new ArmRunnerError(
         "A1 is not valid (CA1 must pass the replayable check): a stripped arm needs a valid A1"
       );
-    checks.push("A1 is valid: CA1 is replayable");
-  } else if (existsSync(join(abFolder(root, request.run), run.ca1)))
-    throw new ArmRunnerError(`${run.ca1} already exists: A1 records into an empty CA1`);
+    ca1 = join(root, valid.candidate.record.cassette);
+    checks.push(`A1 is valid: CA1 (${valid.candidate.record.cassette}) is replayable`);
+  }
 
   const folder = join(abFolder(root, request.run), armFolderName(request.arm, attempt));
   if (existsSync(folder))
@@ -351,7 +352,6 @@ export async function planArm(request: ArmRequest): Promise<ArmPlan> {
   checks.push(`cumulative live tokens ${before} are under the stop ${stop}`);
 
   let strip: NonRegressionReport | null = null;
-  const ca1 = request.arm === "A1" ? null : join(abFolder(root, request.run), run.ca1);
   if (ca1) {
     // A dry run: the same classification as the copy the launch makes; `--strict` refuses an entry no rule names.
     strip = await createNonRegressionCassette({

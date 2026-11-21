@@ -47,7 +47,7 @@ describe("usage", () => {
       [],
       ["--report", "--o1"],
       ["--bogus"],
-      ["--report"],
+      ["--panel-pages"],
       ["--arm", "Z9", "--run", "r"],
       ["--arm-report", "A2", "--run", "r", "--attempt", "3"],
       [
@@ -401,6 +401,37 @@ describe("--export", () => {
     expect(failing.exitCode).toBe(1);
     expect(failing.stderr).toContain("postgres://***");
     expect(failing.stderr).not.toContain("hunter2");
+  });
+});
+
+describe("--report with no run named (the registered E2 command)", () => {
+  const register = (run: string) =>
+    cli([
+      "--init-run",
+      "--run",
+      run,
+      "--commit",
+      commit,
+      "--helper-sha256",
+      helper,
+      "--floor-threshold",
+      "0.85"
+    ]);
+
+  it("reads the only registered run, and refuses none or several without picking one", async () => {
+    const none = await cli(["--report"]);
+    expect(none.exitCode).toBe(1);
+    expect(none.stderr).toContain("no run is registered");
+    await register("only");
+    const one = await cli(["--report"]);
+    expect(one.exitCode).toBe(0);
+    expect(one.stdout.split("\n")[0]).toBe("PENDING: run A1");
+    await register("second");
+    const several = await cli(["--report"]);
+    expect(several.exitCode).toBe(1);
+    expect(several.stderr).toContain("2 runs are registered (only, second)");
+    // Other modes never guess a run.
+    expect((await cli(["--arm-report", "A1"])).exitCode).toBe(2);
   });
 });
 

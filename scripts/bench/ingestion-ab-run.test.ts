@@ -201,8 +201,7 @@ describe("initRun", () => {
       helperSha256: helper,
       floorThreshold: 0.85,
       noLeverDryRun: 27.4,
-      cumulativeStopTokens: 3_500_000,
-      ca1: "A1/cassette"
+      cumulativeStopTokens: 3_500_000
     });
     expect(JSON.parse(await readFile(join(abFolder(root, run), "run.json"), "utf8"))).toEqual(
       record

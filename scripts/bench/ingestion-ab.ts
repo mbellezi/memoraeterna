@@ -9,7 +9,7 @@
  *   npm run ab:ingestion -- --help
  */
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -76,7 +76,8 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
   --panel-verdict --run <id> --round <candidate>:<control> --answers <a.json>,<b.json>,<c.json>
         Combines three judges' answers ({"judge": "...", "answers": {"1": "worse", ...}}) into the round.
 
-  --report --run <id>
+  --report [--run <id>]
+        (the run may be left out when exactly one is registered under the root)
         The verdict or what is still pending: green, red, inconclusive or the next arm/panel, with the tables.
 
   --help
@@ -168,6 +169,26 @@ async function readJsonFile(path: string, what: string): Promise<unknown> {
   }
 }
 
+/**
+ * The registered E2 command is `npm run ab:ingestion -- --report` with no run named: it reads the run when exactly one is
+ * registered under the root, and refuses (naming them) when there are none or several, never picking one.
+ */
+async function soleRun(root: string): Promise<string> {
+  const base = join(root, ".cache", "f6", "ab");
+  const runs = existsSync(base)
+    ? (await readdir(base, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && existsSync(join(base, entry.name, "run.json")))
+        .map((entry) => entry.name)
+        .sort()
+    : [];
+  if (runs.length === 1) return runs[0]!;
+  throw new ArmRunnerError(
+    runs.length === 0
+      ? "no run is registered under .cache/f6/ab/: name one with --run (or --init-run first)"
+      : `${runs.length} runs are registered (${runs.join(", ")}): name one with --run`
+  );
+}
+
 /** The attempt to act on: the one named, else the highest filed. */
 async function attemptOf(
   root: string,
@@ -233,7 +254,8 @@ export async function runIngestionAb(
     // A recorded run outside any A/B run (F4's GOLDN2, a floor recording): its summary and its replayed database.
     if (values.export !== undefined && values.summary !== undefined)
       return ok(await standaloneExportMode(values, io));
-    const run = need(values.run, "--run");
+    const run =
+      values.report && values.run === undefined ? await soleRun(root) : need(values.run, "--run");
     if (values["init-run"]) {
       const o1Path = values["o1-report"];
       const o1 = o1Path ? await readJsonFile(o1Path, "the O1 report") : undefined;
