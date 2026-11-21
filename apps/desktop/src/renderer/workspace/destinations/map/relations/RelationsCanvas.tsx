@@ -654,12 +654,19 @@ export function RelationsCanvas({
               x: (disc.x + disc.r) * unit,
               y: disc.y * unit
             });
+            // The circle is the topic's disc, no bigger than its notes reach: the name stands beside
+            // the notes, never beside empty room the disc was drawn with.
+            const room = Math.hypot(edge.x - centre.x, edge.y - centre.y) * 1.08 + 6;
+            let reach = 0;
+            for (const mark of marks)
+              if (nodesById.get(mark.id)?.groupId === disc.id)
+                reach = Math.max(reach, Math.hypot(mark.x - centre.x, mark.y - centre.y) + mark.r);
             clusters.push({
               id: disc.id,
               text: groupById.get(disc.id)?.legendLabel ?? "",
               x: centre.x,
               y: centre.y,
-              r: Math.hypot(edge.x - centre.x, edge.y - centre.y) * 1.08 + 6
+              r: Math.min(room, Math.max(reach + 6, 12))
             });
           }
         }
@@ -806,6 +813,9 @@ export function RelationsCanvas({
         fitting = true;
         camera.setState({ ...center, ratio: Math.max(0.08, Math.min(8, ratio || 0.5)) });
         fitting = false;
+        // A fit is a new picture, not a little movement of the last: the names are placed afresh, so
+        // the picture a fit leaves is the same however the frames before it went.
+        places = null;
       };
       const allNotes = graph.nodes();
       const fit = () => {
