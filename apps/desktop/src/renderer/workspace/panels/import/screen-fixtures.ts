@@ -1,4 +1,4 @@
-import type { DocumentDivisionCandidate } from "@app/domain";
+import type { DocumentDivisionCandidate, ImportEstimate } from "@app/domain";
 
 import type {
   EnrichmentCandidate,
@@ -291,6 +291,38 @@ export const alienistaFile: FileMetadataExtractionResult = {
 };
 
 const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+/**
+ * What `budget.estimateImport` answers for the screens that draw the cost line (EST), by the variant
+ * the module is captured in: the subscription route the owner uses when no variant names another,
+ * "metered" (a priced model, the price known) and "meteredEstimated" (the price is a guess), "local",
+ * "none" (no writing model), "estimateLoading" (the read never lands) and "estimateError" (it fails).
+ * The sample price is a round number, not a table's.
+ */
+export function estimateFixture(variant: string | null) {
+  return (input: { chunkCount: number }): ImportEstimate | Promise<ImportEstimate> => {
+    switch (variant) {
+      case "metered":
+      case "meteredEstimated":
+        return {
+          billing: "per_token",
+          usd: Math.round(input.chunkCount * 0.011 * 100) / 100,
+          known: variant === "metered",
+          priceTableVersion: "screens"
+        };
+      case "local":
+        return { billing: "local" };
+      case "none":
+        return { billing: "none" };
+      case "estimateLoading":
+        return new Promise<ImportEstimate>(() => undefined);
+      case "estimateError":
+        throw new Error("fake window.app: budget.estimateImport fails");
+      default:
+        return { billing: "subscription" };
+    }
+  };
+}
 
 /**
  * "Adicionadas hoje e ontem" (frame 1b): what `library.rows` answers, newest first, timed from the

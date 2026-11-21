@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { SourceDescriptor } from "@app/domain";
 
 import type { DuplicatePolicy } from "../../../../shared/ipc";
+import { importChunkBasis } from "../../../components/onboarding/import-estimate";
+import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import type { ScreenModule } from "../../surfaces";
 import { Composer } from "./Composer";
@@ -9,7 +11,7 @@ import { ConfirmStep } from "./ConfirmStep";
 import { buildDescriptor } from "./descriptor-values";
 import { ImportErrorPage } from "./page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
-import { lectureNote } from "./screen-fixtures";
+import { estimateFixture, lectureNote } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 
 export const surface = "import-compose-next";
@@ -22,10 +24,24 @@ const noop = () => undefined;
  * confirmation step T202 keeps until T236's direct save:
  * - "confirm": nothing like it in the Library;
  * - "duplicate": a source like it found, with the three choices, the new source first;
- * - "checkFailed": the duplicate check could not run, and the page says so.
+ * - "checkFailed": the duplicate check could not run, and the page says so;
+ * - the confirmation's cost line (EST, owner question 33; "confirm" says it for a subscription route,
+ *   "not metered"): "metered" and "meteredEstimated" (the amount for this note, the price known or
+ *   guessed), "local", "none", "storeOnly" (the mode that calls no model: no line),
+ *   "estimateLoading" and "estimateError" (with its retry).
  */
 const variant = screenVariant;
-const confirming = variant === "confirm" || variant === "duplicate" || variant === "checkFailed";
+const confirming =
+  variant === "confirm" ||
+  variant === "duplicate" ||
+  variant === "checkFailed" ||
+  variant === "metered" ||
+  variant === "meteredEstimated" ||
+  variant === "local" ||
+  variant === "none" ||
+  variant === "storeOnly" ||
+  variant === "estimateLoading" ||
+  variant === "estimateError";
 
 const noteValues = {
   title: "Aula 7 — Memória de trabalho e atenção",
@@ -38,16 +54,19 @@ export const fixtures: ScreenModule["fixtures"] = {
   // A note written (frames 5b and 5d): the text first, the kind chip, "Detalhes" open as a sheet.
   success: {
     ...writerFixtures(true),
+    "budget.estimateImport": estimateFixture(variant),
     "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] }
   },
   // "Escrever uma nota" just opened (frame 5a): nothing written yet.
   empty: {
     ...writerFixtures(true),
+    "budget.estimateImport": estimateFixture(variant),
     "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] }
   }
 };
 
 function Confirm() {
+  const storeOnly = variant === "storeOnly";
   const [policy, setPolicy] = useState<DuplicatePolicy>("version");
   const built = buildDescriptor("PersonalNote", noteValues, null);
   if (!built.success) return null;
@@ -70,7 +89,11 @@ function Confirm() {
       checkFailed={variant === "checkFailed"}
       policy={policy}
       onPolicy={setPolicy}
-      modeName={t("addFlow.modes.secondBrain.name")}
+      modeName={storeOnly ? t("addFlow.modes.storeOnly.name") : t("addFlow.modes.secondBrain.name")}
+      estimate={{
+        plan: planOfMode(storeOnly ? "storeOnly" : "secondBrain"),
+        basis: importChunkBasis({ origin: "manual", content: lectureNote, file: null })
+      }}
       busy={false}
       failure={null}
       onBack={noop}

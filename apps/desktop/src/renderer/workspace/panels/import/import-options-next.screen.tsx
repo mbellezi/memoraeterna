@@ -9,7 +9,7 @@ import { MoreOptions } from "./MoreOptions";
 import { SideSheet } from "./page-parts";
 import { useRecentImports } from "./RecentImports";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
-import { recentLibraryRows, recentProgress } from "./screen-fixtures";
+import { estimateFixture, recentLibraryRows, recentProgress } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 
 export const surface = "import-options-next";
@@ -19,8 +19,12 @@ const noop = () => undefined;
 
 /**
  * The variant this module draws in its success mode (see `screen-variant.ts`):
- * - "1e": "Personalizar etapas" open and the confirmation that removes a saved plan.
- * Null: the sheet as frame 1d draws it, the review ticked and the stages folded.
+ * - "1e": "Personalizar etapas" open and the confirmation that removes a saved plan;
+ * - the cost line under the modes (EST, owner question 33): "metered" (an amount cannot be said before
+ *   a file is read, so the line says its size is not known), "local", "none", "storeOnly" (the mode
+ *   that calls no model: no line), "estimateLoading" and "estimateError" (with its retry).
+ * Null: the sheet as frame 1d draws it, the review ticked and the stages folded, the cost line for a
+ * subscription route ("not metered").
  */
 const variant = screenVariant;
 
@@ -39,6 +43,7 @@ const savedPlans = [
 
 const start = {
   ...writerFixtures(true),
+  "budget.estimateImport": estimateFixture(variant),
   "library.rows": recentLibraryRows,
   "library.sourceProgress": recentProgress
 };
@@ -58,7 +63,9 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 function OptionsScreen() {
-  const [mode, setMode] = useState<ImportMode>("secondBrain");
+  const [mode, setMode] = useState<ImportMode>(
+    variant === "storeOnly" ? "storeOnly" : "secondBrain"
+  );
   const [review, setReview] = useState(true);
   const [customPlan, setCustomPlan] = useState<ProcessingPlanRequest | null>(null);
   const recents = useRecentImports(true);

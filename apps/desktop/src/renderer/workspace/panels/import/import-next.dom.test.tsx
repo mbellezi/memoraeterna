@@ -1522,3 +1522,142 @@ describe("review round 4", () => {
     expect(valueOf(dom.document.getElementById("compose-text")!)).toBe("O planalto central.");
   });
 });
+
+describe("the cost line in the import (owner question 33)", () => {
+  beforeEach(installStorage);
+  const sizes: unknown[] = [];
+  const estimateImport = vi.fn((input: { chunkCount: number }) => {
+    sizes.push(input.chunkCount);
+    return { billing: "subscription" };
+  });
+  beforeEach(() => {
+    sizes.length = 0;
+    estimateImport.mockClear();
+  });
+  const app = (extra: Record<string, unknown> = {}) =>
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "budget.estimateImport": estimateImport,
+      ...extra
+    });
+  const renderPanel = (props: Partial<Parameters<typeof ImportPanelNext>[0]> = {}) =>
+    dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        portal={false}
+        {...props}
+      />
+    );
+  const costLine = () => dom.document.querySelector('section[aria-label="Estimated cost"]');
+
+  it("sits under the modes in “More options”, follows the mode, and keeps the panel clean", async () => {
+    app({ "ingestion.extractFileMetadata": alienistaFile });
+    const onDirtyChange = vi.fn();
+    await renderPanel({ onDirtyChange });
+    await settle();
+    expect(costLine(), "nothing on the start page itself").toBeNull();
+    expect(estimateImport).not.toHaveBeenCalled();
+    await click(button("More options")!);
+    await settle();
+    expect(text()).toContain("Not metered: this import uses your ChatGPT subscription");
+    // The sheet opens before a file is chosen: no size, no invented number.
+    expect(sizes).toEqual([0]);
+    await click(dom.document.getElementById("options-mode-storeOnly")!);
+    await settle();
+    expect(costLine(), "storing alone has no cost to say").toBeNull();
+    await click(dom.document.getElementById("options-mode-secondBrain")!);
+    await settle();
+    expect(costLine()).toBeTruthy();
+    expect(onDirtyChange.mock.calls.every(([dirty]) => dirty === false)).toBe(true);
+  });
+
+  it("says a searchable mode spends nothing, with no call", async () => {
+    storage.set("memora.add.importMode", "searchable");
+    app();
+    await renderPanel();
+    await settle();
+    await click(button("More options")!);
+    await settle();
+    expect(text()).toContain("This plan does not use a writing model. Nothing is spent.");
+    expect(estimateImport).not.toHaveBeenCalled();
+  });
+
+  it("prices the confirmation by the text that was written, on the plan chosen", async () => {
+    app();
+    await renderPanel({ initialKind: "PersonalNote" });
+    await settle();
+    await type(dom.document.getElementById("compose-title")!, "Aula 6");
+    await type(dom.document.getElementById("compose-text")!, "a".repeat(4_000));
+    await click(button("Continue")!);
+    await settle(4);
+    expect(text()).toContain("Not metered: this import uses your ChatGPT subscription");
+    // 4,000 characters are 3 chunks of 1,600.
+    expect(sizes.at(-1)).toBe(3);
+  });
+
+  it("says nothing on the confirmation of a plan that only stores", async () => {
+    storage.set("memora.add.importMode", "storeOnly");
+    app({ "ingestion.findDuplicate": null });
+    await renderPanel({ initialKind: "PersonalNote" });
+    await settle();
+    await type(dom.document.getElementById("compose-title")!, "Aula 6");
+    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
+    await click(button("Continue")!);
+    await settle(4);
+    expect(text()).toContain("No similar source in the Library.");
+    expect(costLine()).toBeNull();
+    expect(estimateImport).not.toHaveBeenCalled();
+  });
+
+  it("prices a read file by its preview, as at least what it shows when the preview was cut", async () => {
+    storage.set(reviewStructureStorageKey, "true");
+    estimateImport.mockImplementationOnce((input) => {
+      sizes.push(input.chunkCount);
+      return { billing: "per_token", usd: 0.3, known: true, priceTableVersion: "v1" };
+    });
+    app({
+      "ingestion.extractFileMetadata": {
+        ...alienistaFile,
+        preview: { text: "a".repeat(3_300), truncated: true }
+      },
+      "ingestion.findDuplicate": null
+    });
+    await renderPanel({ autoChooseFile: true });
+    await settle(6);
+    await click(button("Continue")!);
+    await settle(4);
+    expect(sizes.at(-1)).toBe(3);
+    expect(text()).toContain("At least $0.30 for this import.");
+    expect(text()).toContain("The file is larger than the part read so far.");
+  });
+
+  it("names a failed estimate and still lets the save go ahead", async () => {
+    estimateImport.mockImplementationOnce(() => {
+      throw new Error("offline");
+    });
+    const createManual = vi.fn(() => ({
+      sourceItemId: "s-9",
+      jobId: "j-9",
+      duplicate: false,
+      requiresStructureReview: false
+    }));
+    const onSaved = vi.fn();
+    app({ "ingestion.findDuplicate": null, "ingestion.createManual": createManual });
+    await renderPanel({ initialKind: "PersonalNote", onSaved });
+    await settle();
+    await type(dom.document.getElementById("compose-title")!, "Aula 6");
+    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
+    await click(button("Continue")!);
+    await settle(4);
+    expect(text()).toContain("The cost could not be estimated.");
+    expect(button("Try again")).toBeTruthy();
+    await click(button("Save")!);
+    await settle(4);
+    expect(createManual).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalled();
+  });
+});
