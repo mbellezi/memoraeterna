@@ -89,7 +89,8 @@ export function Button({
       }}
       className={cn(
         "inline-flex min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg border",
-        "whitespace-normal break-words hyphens-auto text-xs font-medium leading-5 transition-colors",
+        "whitespace-normal break-words hyphens-auto [hyphenate-limit-chars:9_4_4]",
+        "text-xs font-medium leading-5 transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "[&>svg]:size-3.5 [&>svg]:shrink-0",
         sizes[size],

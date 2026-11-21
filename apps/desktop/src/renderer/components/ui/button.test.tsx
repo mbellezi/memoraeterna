@@ -15,6 +15,8 @@ describe("button markup", () => {
     const html = renderToStaticMarkup(<Button>Apagar tudo e recomeçar</Button>);
     expect(html).toContain("break-words");
     expect(html).toContain("hyphens-auto");
+    // Only a long word is hyphenated: "anexos" moves to the next line whole.
+    expect(html).toContain("hyphenate-limit-chars:9_4_4");
     expect(html).toContain("whitespace-normal");
     expect(html).not.toContain("overflow-wrap:anywhere");
   });
