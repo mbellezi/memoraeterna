@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { z } from "zod";
+import { styleReportSchema } from "../soak/report-style.js";
 
 import { measured, missing, tableRow, type KpiLine, type LineContext } from "./lines.js";
 
@@ -8,14 +8,16 @@ import { measured, missing, tableRow, type KpiLine, type LineContext } from "./l
  * The reads over the soak-style step's report (`scripts/soak/report.ts`, with the end-state checks
  * of card T195 in `report-style.ts`).
  *
- * `soakStyleReportSchema` is the ONE local schema of that report, and `parseSoakStyleReport` the ONE
- * function that maps its field names onto `SoakStyleFacts`; nothing else in this folder knows a
- * field name. When T195's exported schema replaces the local one, only these two change.
+ * The report is validated with the producer's own `styleReportSchema` (strict on every style check:
+ * a field the producer could not read is ABSENT, never null), so a report the producer could not
+ * have written is refused as "not a soak-style report". `parseSoakStyleReport` is the ONE function
+ * that maps the report's field names onto `SoakStyleFacts`; nothing else in this folder knows a field
+ * name. An omitted field reads as absent: `null` in the facts, and a `missing` line, never a 0.
  *
  * Rules, for every check of the report:
- * - Only the status `pass` or `fail` decides a gating line. Any other status (`review`, `n/a`, an
- *   unknown one) makes the line `missing`, with the check's own `value` text as the reason. A reported
- *   line needs its data, not a status.
+ * - Only the status `pass` or `fail` decides a gating line. Any other status (`review`, `n/a`)
+ *   makes the line `missing`, with the check's own `value` text as the reason. A reported line
+ *   needs its data, not a status.
  * - A check's `gating` flag is cross-checked against the table (and the plan's
  *   `soakStyleShapeGating` for shape and Unsorted); a disagreement is `missing` ("registration
  *   mismatch"): the table is the authority.
@@ -24,36 +26,18 @@ import { measured, missing, tableRow, type KpiLine, type LineContext } from "./l
  *   run's start.
  * - A gating line that would pass becomes `missing` when the day was not complete
  *   (`style-complete` not `pass`) and when it was not conclusive (`styleVerdict` `inconclusive`, or
- *   no `host-sleep` pass: a sleep voids what follows). A failing value stays measured.
+ *   no `host-sleep` pass: a sleep voids what follows), and when its own check failed. A failing
+ *   value stays measured.
  */
 
-const dataValue = z.union([z.number(), z.string(), z.boolean(), z.null()]);
-const checkSchema = z
-  .object({
-    id: z.string(),
-    status: z.string(),
-    gating: z.boolean().optional(),
-    value: z.string().optional(),
-    data: z.record(z.string(), dataValue).optional()
-  })
-  .passthrough();
-
-/**
- * The soak-style report: the `checks` by id (`style-complete`, `style-stuck`, `style-quarantine`,
- * `style-e1`, `style-undo-drill`, `style-unsorted`, `style-shape`, `host-sleep`, and `repairs` for
- * R4's naming counts) and the header T195 writes with them.
- */
-export const soakStyleReportSchema = z
-  .object({
-    run: z.string().min(1),
-    profile: z.string().min(1),
-    generatedAt: z.string().min(1),
-    styleVerdict: z.enum(["pass", "fail", "inconclusive"]),
-    checks: z.array(checkSchema)
-  })
-  .passthrough();
-
-type Check = z.infer<typeof checkSchema>;
+/** A check as the facts read it: the producer's checks, all with these fields and a `data` record. */
+interface Check {
+  readonly id: string;
+  readonly status: string;
+  readonly gating: boolean;
+  readonly value: string;
+  readonly data?: Record<string, unknown> | undefined;
+}
 
 /** A check as the lines read it: whether it is there, its flag, its status and its own words. */
 export interface CheckFacts {
@@ -131,13 +115,12 @@ const text = (check: Check | undefined, key: string): string | null => {
 export function parseSoakStyleReport(
   raw: unknown
 ): { readonly facts: SoakStyleFacts } | { readonly problem: string } {
-  const parsed = soakStyleReportSchema.safeParse(raw);
+  const parsed = styleReportSchema.safeParse(raw);
   if (!parsed.success)
     return {
-      problem:
-        "the file is not a soak-style report (no styleVerdict, run, profile and generatedAt with checks)"
+      problem: "the file is not a soak-style report (the producer's styleReportSchema refuses it)"
     };
-  const report = parsed.data;
+  const report = { ...parsed.data, checks: parsed.data.checks as readonly Check[] };
   const generatedAt = new Date(report.generatedAt);
   if (Number.isNaN(generatedAt.getTime()))
     return { problem: "the soak-style report's generatedAt is not a time" };
