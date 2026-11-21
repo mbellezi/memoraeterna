@@ -74,3 +74,70 @@ describe("source descriptors", () => {
     expect(accepted.provenance.publisher?.source).toBe("manual");
   });
 });
+
+describe("the contents plan (tableOfContents)", () => {
+  const containers = [
+    { type: "Book", title: "The Dispossessed" },
+    { type: "PeriodicalIssue", title: "Issue 4", publicationTitle: "The Journal" },
+    { type: "AcademicPaper", title: "A paper" }
+  ] as const;
+  const entry = (index: number) => ({ title: `Chapter ${index}` });
+  const plan = (count: number) => Array.from({ length: count }, (_, index) => entry(index + 1));
+
+  it.each(containers)("$type accepts a 500-entry plan and refuses 501", (container) => {
+    const accepted = SourceDescriptorSchema.safeParse({ ...container, tableOfContents: plan(500) });
+    expect(accepted.success).toBe(true);
+    if (accepted.success && "tableOfContents" in accepted.data)
+      expect(accepted.data.tableOfContents).toHaveLength(500);
+    expect(
+      SourceDescriptorSchema.safeParse({ ...container, tableOfContents: plan(501) }).success
+    ).toBe(false);
+  });
+
+  it.each(containers)("$type refuses an empty title and an unknown key", (container) => {
+    for (const bad of [
+      { title: "" },
+      { title: "   " },
+      { number: "", title: "One" },
+      { title: "One", unknown: true },
+      { title: "One", pages: { start: "" } }
+    ]) {
+      expect(
+        SourceDescriptorSchema.safeParse({ ...container, tableOfContents: [bad] }).success
+      ).toBe(false);
+    }
+  });
+
+  it.each(containers)("$type keeps number, title and pages of an entry", (container) => {
+    const parsed = SourceDescriptorSchema.parse({
+      ...container,
+      tableOfContents: [
+        { number: " IV ", title: " Four ", pages: { start: "12", end: "30" } },
+        { title: "Preface" }
+      ]
+    });
+    expect("tableOfContents" in parsed && parsed.tableOfContents).toEqual([
+      { number: "IV", title: "Four", pages: { start: "12", end: "30" } },
+      { title: "Preface" }
+    ]);
+  });
+
+  it.each(containers)("$type without the field parses unchanged", (container) => {
+    const parsed = SourceDescriptorSchema.parse(container);
+    expect("tableOfContents" in parsed).toBe(false);
+    expect(SourceDescriptorSchema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+  });
+
+  it("is not accepted on the other types", () => {
+    for (const type of ["PersonalNote", "WebArticle", "BookChapter", "GenericDocument"]) {
+      expect(
+        SourceDescriptorSchema.safeParse({
+          type,
+          title: "Title",
+          parentSourceItemId: "00000000-0000-4000-8000-000000000001",
+          tableOfContents: plan(1)
+        }).success
+      ).toBe(false);
+    }
+  });
+});

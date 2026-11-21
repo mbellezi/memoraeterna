@@ -389,7 +389,9 @@ export function buildCatalogMetadataMarkdown(source: {
     "creators",
     "provenance",
     "cover",
-    "parentSourceItemId"
+    "parentSourceItemId",
+    // The contents plan is the person's own outline, not catalog text: it never enters a request.
+    "tableOfContents"
   ]);
   const metadata = Object.fromEntries(
     Object.entries(descriptor).filter(([key]) => !excluded.has(key))
