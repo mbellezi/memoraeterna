@@ -20,10 +20,17 @@ export const newPart = (): ManualPart => ({ id: crypto.randomUUID(), title: "", 
 
 /** The parts as one text, each under its own heading (the import splits it back by heading). */
 export function compileParts(parts: readonly ManualPart[]): string {
-  return parts
-    .filter((part) => part.title.trim() || part.content.trim())
-    .map((part) => `# ${part.title.trim()}\n\n${part.content.trim()}`.trim())
-    .join("\n\n");
+  return (
+    parts
+      .filter((part) => part.title.trim() || part.content.trim())
+      // A part with no title yet moves as its text alone, never under a bare "#".
+      .map((part) =>
+        part.title.trim()
+          ? `# ${part.title.trim()}\n\n${part.content.trim()}`.trim()
+          : part.content.trim()
+      )
+      .join("\n\n")
+  );
 }
 
 /** A part started needs both its title and its text; no part at all is allowed. */

@@ -1809,6 +1809,7 @@
       "fold": "Replier",
       "unfold": "Déplier",
       "renameLabel": "Titre de la ligne",
+      "renameSaves": "enregistre",
       "lowConfidence": "confiance faible",
       "include": "Inclure",
       "skip": "Ignorer",
@@ -1881,6 +1882,7 @@
       "title": "Quitter sans enregistrer ?",
       "editBody": "Vous avez modifié cette source sans enregistrer. Annulez pour continuer ici, ou abandonnez les modifications et quittez.",
       "draftBody": "Rien n’est encore enregistré : ce que vous avez écrit et choisi ici est perdu.",
+      "lockedBody": "Les notes de cette source sont en cours de génération : les modifications ne peuvent pas être enregistrées maintenant. Quitter les supprime.",
       "confirm": "Abandonner et quitter"
     }
   },

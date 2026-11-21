@@ -161,7 +161,9 @@ export function ancestorIds(divisions: readonly Division[], id: string): string[
 
 export function rename(divisions: Division[], id: string, title: string): Division[] {
   const trimmed = title.trim();
-  if (!trimmed) return divisions;
+  // An empty title, or the same one, changes nothing: the same list, so no undo step is made.
+  if (!trimmed || divisions.find((division) => division.id === id)?.title === trimmed)
+    return divisions;
   return divisions.map((division) =>
     division.id === id ? { ...division, title: trimmed, reviewStatus: "edited" } : division
   );

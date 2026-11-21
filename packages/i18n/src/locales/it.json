@@ -1809,6 +1809,7 @@
       "fold": "Comprimi",
       "unfold": "Espandi",
       "renameLabel": "Titolo della riga",
+      "renameSaves": "salva",
       "lowConfidence": "affidabilità bassa",
       "include": "Includi",
       "skip": "Salta",
@@ -1881,6 +1882,7 @@
       "title": "Uscire senza salvare?",
       "editBody": "Hai modificato questa fonte senza salvare. Annulla per continuare qui, o scarta le modifiche ed esci.",
       "draftBody": "Non è ancora salvato nulla: quello che hai scritto e scelto qui va perso.",
+      "lockedBody": "Le note di questa fonte sono in generazione: le modifiche non si possono salvare ora. Uscire le scarta.",
       "confirm": "Scarta ed esci"
     }
   },

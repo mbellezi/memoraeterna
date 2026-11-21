@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Clock, Copy, Info, Lock, Network, RefreshCw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -132,6 +132,8 @@ export function SourceEditForm({
   const [touched, setTouched] = useState<FieldProvenance>({});
   const [block, setBlock] = useState<EditBlock>(initialBlock);
   const [saving, setSaving] = useState(false);
+  /** A save under way: a second one asked for in the same moment (a click and ⌘↵) does nothing. */
+  const savingNow = useRef(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
   const [copied, setCopied] = useState(false);
   const [textOverNewer, setTextOverNewer] = useState(false);
@@ -157,11 +159,19 @@ export function SourceEditForm({
   // main refuses with an unknown error.
   const textEmpty = contentChanged && !content.trim();
   const canSave = dirty && !block && !saving && descriptor.success && !titleMissing && !textEmpty;
-  /** Leaving with changes asks first (frame 9b); with none, or after a save, it just closes. */
+  /**
+   * Leaving with changes asks first (frame 9b), locked or not: a form a save left locked holds edits
+   * that cannot be saved now, and leaving discards them. With none, or after a save, it just closes.
+   */
   const leave = () => {
     if (!onCancel) return;
-    if (dirty && !locked) setLeaving(true);
+    if (dirty) setLeaving(true);
     else onCancel();
+  };
+  /** "Descartar e sair": the host's guard hears the form is clean first, so it does not ask again. */
+  const discard = () => {
+    onDirtyChange?.(false);
+    onCancel?.();
   };
   const firstChanged = changed.find((name) => name !== "title");
   const showChanged = () => {
@@ -199,7 +209,8 @@ export function SourceEditForm({
   };
 
   async function save() {
-    if (!canSave || !descriptor.success) return;
+    if (!canSave || !descriptor.success || savingNow.current) return;
+    savingNow.current = true;
     setSaving(true);
     setFailure(null);
     try {
@@ -219,6 +230,7 @@ export function SourceEditForm({
       else if (key === "sourceWorkspace.processing") setBlock("processing");
       else setFailure(key);
     } finally {
+      savingNow.current = false;
       setSaving(false);
     }
   }
@@ -285,7 +297,7 @@ export function SourceEditForm({
               ? t("import.edit.textOverNewer")
               : null;
 
-  return (
+  const page = (
     <ImportPageFrame
       surface="import-edit"
       onSubmit={() => void save()}
@@ -347,20 +359,6 @@ export function SourceEditForm({
                 </FooterPrimary>
               </>
             }
-          />
-          <ConfirmDialog
-            t={t}
-            open={leaving}
-            onOpenChange={setLeaving}
-            title={t("import.leave.title")}
-            description={t("import.leave.editBody")}
-            confirmLabel={t("import.leave.confirm")}
-            danger
-            portal={portal}
-            onConfirm={() => {
-              onCancel?.();
-              return null;
-            }}
           />
         </>
       }
@@ -468,6 +466,30 @@ export function SourceEditForm({
         />
       </div>
     </ImportPageFrame>
+  );
+  // Outside the page's frame: no key pressed in the question ever reaches the page (⌘↵ saving the
+  // edits the person chose to discard).
+  const leaveDialog = (
+    <ConfirmDialog
+      t={t}
+      open={leaving}
+      onOpenChange={setLeaving}
+      title={t("import.leave.title")}
+      description={t(locked ? "import.leave.lockedBody" : "import.leave.editBody")}
+      confirmLabel={t("import.leave.confirm")}
+      danger
+      portal={portal}
+      onConfirm={() => {
+        discard();
+        return null;
+      }}
+    />
+  );
+  return (
+    <>
+      {page}
+      {leaveDialog}
+    </>
   );
 }
 

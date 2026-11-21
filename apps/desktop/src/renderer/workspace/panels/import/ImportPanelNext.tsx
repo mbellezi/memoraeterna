@@ -188,6 +188,8 @@ export function ImportPanelNext({
   const confirmToken = useRef(0);
   /** A discard waiting for "Descartar e sair" (the panel's own leave question, frame 9b). */
   const [leaveTo, setLeaveTo] = useState<{ run: () => void } | null>(null);
+  /** Whether a read file's details were changed (its Cancel asks only then). */
+  const [fileDirty, setFileDirty] = useState(false);
   const recents = useRecentImports(active && phase.name === "start");
 
   // The plan (a custom one included) as it is when a file is chosen (F10).
@@ -634,6 +636,8 @@ export function ImportPanelNext({
       danger
       portal={portal}
       onConfirm={() => {
+        // The host's guard hears the panel is clean first, so it does not ask a second time.
+        onDirtyChange?.(false);
         leaveTo?.run();
         return null;
       }}
@@ -711,7 +715,12 @@ export function ImportPanelNext({
             busy={busy}
             failure={failure}
             onContinue={(draft) => void continueFile(phase.file, draft)}
-            onCancel={() => setLeaveTo({ run: () => setPhase({ name: "start" }) })}
+            onCancel={() => {
+              const back = () => setPhase({ name: "start" });
+              if (fileDirty) setLeaveTo({ run: back });
+              else back();
+            }}
+            onDirtyChange={setFileDirty}
             {...(onOpenSettings ? { onOpenSettings } : {})}
           />
         );

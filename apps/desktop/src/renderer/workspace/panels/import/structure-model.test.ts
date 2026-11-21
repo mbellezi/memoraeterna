@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { structureSaveInputSchema } from "../../../../shared/ipc";
+import { structureConfirmInputSchema, structureSaveInputSchema } from "../../../../shared/ipc";
+import { planOfMode } from "../../add/add-model";
 
 import { sertoesMissingParent, sertoesStructure, sertoesWithProblem } from "./screen-fixtures";
 import {
@@ -243,6 +244,16 @@ describe("the structure editor's model, on the detector's shape", () => {
   });
 });
 
+describe("a rename that changes nothing (review r4 A4)", () => {
+  it("returns the same list, so the editor makes no undo step", () => {
+    const row = divisions[1]!;
+    expect(rename(divisions, row.id, row.title)).toBe(divisions);
+    expect(rename(divisions, row.id, `  ${row.title} `)).toBe(divisions);
+    expect(rename(divisions, row.id, "   ")).toBe(divisions);
+    expect(rename(divisions, row.id, "Outro")).not.toBe(divisions);
+  });
+});
+
 describe("frame 3b as the model reaches it (review r3 C5)", () => {
   const withProblem = sertoesWithProblem.divisions.map(toCandidate);
   const pair = byTitle(withProblem, "Capítulos IV e V");
@@ -263,12 +274,12 @@ describe("frame 3b as the model reaches it (review r3 C5)", () => {
   });
 });
 
-/** What the editor sends to `saveStructure` and `confirmStructure`, parsed by the IPC schema. */
+const plan = planOfMode("secondBrain");
+/** What the editor sends to `saveStructure` and `confirmStructure`, parsed by both IPC schemas. */
 function parses(list: readonly Division[]) {
-  structureSaveInputSchema.parse({
-    structureId: "00000000-0000-4000-8000-000000000001",
-    divisions: list
-  });
+  const structureId = "00000000-0000-4000-8000-000000000001";
+  structureSaveInputSchema.parse({ structureId, divisions: list });
+  structureConfirmInputSchema.parse({ structureId, divisions: list, plan });
 }
 
 /** Every single action the editor offers on a list, as the editor would call it. */
@@ -300,7 +311,7 @@ function everyAction(
   return results;
 }
 
-describe("every structure the editor can send parses with the IPC schema (review r3 A3)", () => {
+describe("every structure the editor can send parses with the save and confirm schemas (review r3 A3, r4 A6)", () => {
   const withProblem = sertoesWithProblem.divisions.map(toCandidate);
   const notas = byTitle(withProblem, "Notas à 2ª edição");
   const fixtures: Array<[string, Division[], Parameters<typeof boundariesInside>[0]]> = [
@@ -328,14 +339,12 @@ describe("every structure the editor can send parses with the IPC schema (review
     ]
   ];
 
-  it.each(fixtures)("%s, after any single action and after any two", (_, list, boundaries) => {
+  it.each(fixtures)("%s, after every action and every pair of actions", (_, list, boundaries) => {
     expect(() => parses(list)).not.toThrow();
     for (const [action, next] of everyAction(list, boundaries)) {
       expect(() => parses(next), action).not.toThrow();
-      // A fix or a split opens new actions: one more step from each must still parse.
-      if (action.startsWith("fix") || action.startsWith("split"))
-        for (const [second, after] of everyAction(next, boundaries))
-          expect(() => parses(after), `${action}, then ${second}`).not.toThrow();
+      for (const [second, after] of everyAction(next, boundaries))
+        expect(() => parses(after), `${action}, then ${second}`).not.toThrow();
     }
   });
 });

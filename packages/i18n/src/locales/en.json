@@ -1809,6 +1809,7 @@
       "fold": "Fold",
       "unfold": "Unfold",
       "renameLabel": "Row title",
+      "renameSaves": "saves",
       "lowConfidence": "low confidence",
       "include": "Include",
       "skip": "Skip",
@@ -1881,6 +1882,7 @@
       "title": "Leave without saving?",
       "editBody": "You changed this source and did not save. Cancel to keep working here, or discard the changes and leave.",
       "draftBody": "Nothing is saved yet: what you wrote and chose here is lost.",
+      "lockedBody": "This source's notes are being generated: the changes cannot be saved now. Leaving discards them.",
       "confirm": "Discard and leave"
     }
   },

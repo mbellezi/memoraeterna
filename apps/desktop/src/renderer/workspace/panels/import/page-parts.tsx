@@ -35,6 +35,17 @@ import { isSubmitKey } from "./import-model";
  * `onSubmit`, after the render the key caused: a field that commits what is typed on that key (a
  * tag being written) is saved with it, never left behind.
  */
+const dialogSelector = '[role="dialog"], [role="alertdialog"]';
+/** Whether a key comes from inside a dialog, or lands while one is open in the document. */
+function dialogOpen(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest(dialogSelector)) return true;
+  return Boolean(
+    globalThis.document?.querySelector(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+    )
+  );
+}
+
 export function ImportPageFrame({
   children,
   footer,
@@ -92,6 +103,9 @@ export function ImportPageFrame({
       data-import-page={surface}
       style={{ "--import-drawer": `${room}px` } as CSSProperties}
       onKeyDown={(event) => {
+        // A dialog of the page owns its keys: a key from inside one (a portal's key still bubbles
+        // here through React) or pressed while one is open never submits or undoes the page.
+        if (dialogOpen(event.target)) return;
         onKeyDown?.(event);
         if (onSubmit && isSubmitKey(event.nativeEvent) && !event.defaultPrevented) {
           event.preventDefault();

@@ -214,6 +214,14 @@ export function StructureTreeRow({
               }}
               className="h-8 min-w-0 flex-1 rounded-md border border-accent bg-surface px-2 font-reading text-base text-foreground outline-none"
             />
+          ) : null}
+          {renaming ? (
+            // The field's own keys, as frame 3b prints them beside it.
+            <span className="inline-flex flex-none items-center gap-1 text-xs text-secondary-foreground">
+              <Kbd>↵</Kbd>
+              {t("import.structureEditor.renameSaves")}
+              <Kbd>Esc</Kbd>
+            </span>
           ) : (
             <span
               className={cn(

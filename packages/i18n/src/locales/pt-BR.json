@@ -1809,6 +1809,7 @@
       "fold": "Recolher",
       "unfold": "Abrir",
       "renameLabel": "Título da linha",
+      "renameSaves": "salva",
       "lowConfidence": "confiança baixa",
       "include": "Incluir",
       "skip": "Pular",
@@ -1881,6 +1882,7 @@
       "title": "Sair sem salvar?",
       "editBody": "Você mudou esta fonte e não salvou. Cancele para continuar aqui, ou descarte as alterações e saia.",
       "draftBody": "Nada foi salvo ainda: o que você escreveu e escolheu aqui se perde.",
+      "lockedBody": "As notas desta fonte estão sendo geradas: as alterações não podem ser salvas agora. Sair as descarta.",
       "confirm": "Descartar e sair"
     }
   },

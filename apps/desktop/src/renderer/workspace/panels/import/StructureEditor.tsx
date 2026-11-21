@@ -181,11 +181,15 @@ export function StructureEditor({
   const undo = () => index > 0 && (setIndex(index - 1), setNotices([]));
   const redo = () => index < history.length - 1 && (setIndex(index + 1), setNotices([]));
 
-  function focusRow(id: string) {
+  /** Selects a row and opens the parts above it; `focusRow` also moves the focus to it. */
+  function revealRow(id: string) {
     setSelectedId(id);
     const parents = ancestorIds(divisions, id);
     if (parents.some((parent) => folded.has(parent)))
       setFolded(new Set([...folded].filter((item) => !parents.includes(item))));
+  }
+  function focusRow(id: string) {
+    revealRow(id);
     window.requestAnimationFrame(() => {
       const node = rowRefs.current.get(id);
       node?.scrollIntoView?.({ block: "nearest" });
@@ -203,9 +207,12 @@ export function StructureEditor({
         ? t("import.structureEditor.splitDone", { values: { page: boundary.page } })
         : t("import.structureEditor.splitDoneNoPage")
     );
-    focusRow(result.newId);
-    // The new row is named by the boundary's label: it opens for renaming in place (3b).
-    if (result.newId !== selected.id) setRenaming(result.newId);
+    // The new row is named by the boundary's label: it opens for renaming in place (3b). Its field
+    // keeps the focus: a row focus a frame later would blur it and end the rename unchanged.
+    if (result.newId !== selected.id) {
+      revealRow(result.newId);
+      setRenaming(result.newId);
+    } else focusRow(result.newId);
   }
 
   function fix(id: string) {

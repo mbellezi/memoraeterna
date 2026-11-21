@@ -1809,6 +1809,7 @@
       "fold": "Contraer",
       "unfold": "Expandir",
       "renameLabel": "Título de la fila",
+      "renameSaves": "guarda",
       "lowConfidence": "confianza baja",
       "include": "Incluir",
       "skip": "Omitir",
@@ -1881,6 +1882,7 @@
       "title": "¿Salir sin guardar?",
       "editBody": "Cambiaste esta fuente y no guardaste. Cancela para seguir aquí, o descarta los cambios y sal.",
       "draftBody": "Aún no se guardó nada: lo que escribiste y elegiste aquí se pierde.",
+      "lockedBody": "Se están generando las notas de esta fuente: los cambios no se pueden guardar ahora. Salir los descarta.",
       "confirm": "Descartar y salir"
     }
   },

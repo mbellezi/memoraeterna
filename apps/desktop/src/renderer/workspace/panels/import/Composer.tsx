@@ -244,6 +244,7 @@ export function Composer({
   );
   const dirty =
     Boolean(draft) ||
+    kind !== firstKind ||
     content !== initialContent ||
     parts.some(partFilled) ||
     Object.entries(values).some(
@@ -257,8 +258,8 @@ export function Composer({
   ).length;
 
   useEffect(() => {
-    onDirtyChange?.(dirty || isFile);
-  }, [dirty, isFile, onDirtyChange]);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   useEffect(() => {
     const target =
@@ -312,12 +313,17 @@ export function Composer({
       ...Object.fromEntries(names.map((name) => [name, record.provenance[name]!]))
     }));
     setFromCatalogue((current) => new Set([...current, ...names]));
-    setApplied({
-      provider: record.provider,
-      written,
-      coverBefore: coverAssetId,
-      provenanceBefore: provenance
-    });
+    // A record that writes nothing new (the same one again) keeps the undo of the one that did.
+    setApplied((current) =>
+      names.length === 0 && current
+        ? current
+        : {
+            provider: record.provider,
+            written,
+            coverBefore: coverAssetId,
+            provenanceBefore: provenance
+          }
+    );
     if (record.coverAssetId) {
       setCoverAssetId(record.coverAssetId);
       setProvenance((current) => ({

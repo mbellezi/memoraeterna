@@ -122,6 +122,8 @@ export function CatalogueBlock({
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const sent = useRef<CatalogueEntry>({ kind: "empty" });
+  /** A record being applied (its cover downloading): a second ↵ or click meanwhile does nothing. */
+  const applying = useRef(false);
 
   /** The query a lookup answers; null when nothing goes to the catalogue. */
   const lookupKey =
@@ -161,7 +163,7 @@ export function CatalogueBlock({
       choose(Math.max(0, Math.min(ordered.length - 1, chosen + step)));
     } else if (event.key === "Enter" && ordered[chosen]) {
       event.preventDefault();
-      void apply(ordered[chosen], null);
+      void apply(ordered[chosen], lookupKey);
     }
   };
 
@@ -214,17 +216,23 @@ export function CatalogueBlock({
 
   /** Applies a record; a record whose entry changed while its cover downloaded is dropped. */
   async function apply(candidate: EnrichmentCandidate, key: string | null) {
-    let coverAssetId: string | null = null;
-    if (candidate.coverUrl) {
-      try {
-        coverAssetId = (await window.app.ingestion.applyEnrichmentCover(candidate.coverUrl))
-          .assetId;
-      } catch {
-        coverAssetId = null;
+    if (applying.current) return;
+    applying.current = true;
+    try {
+      let coverAssetId: string | null = null;
+      if (candidate.coverUrl) {
+        try {
+          coverAssetId = (await window.app.ingestion.applyEnrichmentCover(candidate.coverUrl))
+            .assetId;
+        } catch {
+          coverAssetId = null;
+        }
       }
+      if (key !== null && current.current !== key) return;
+      onRecord({ ...recordOf(candidate), coverAssetId });
+    } finally {
+      applying.current = false;
     }
-    if (key !== null && current.current !== key) return;
-    onRecord({ ...recordOf(candidate), coverAssetId });
   }
 
   const sentLabel = (which: CatalogueEntry, tense: "sent" | "sending") =>
@@ -368,7 +376,7 @@ export function CatalogueBlock({
             offset={0}
             chosen={chosen}
             onChoose={choose}
-            onUse={(candidate) => void apply(candidate, null)}
+            onUse={(candidate) => void apply(candidate, lookupKey)}
           />
           {others.length > 0 ? (
             <RecordGroup
@@ -378,7 +386,7 @@ export function CatalogueBlock({
               offset={own.length}
               chosen={chosen}
               onChoose={choose}
-              onUse={(candidate) => void apply(candidate, null)}
+              onUse={(candidate) => void apply(candidate, lookupKey)}
             />
           ) : null}
         </div>
