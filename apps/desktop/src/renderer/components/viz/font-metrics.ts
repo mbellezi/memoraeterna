@@ -116,6 +116,22 @@ export function cssFont(font: VizFont): string {
   return `${font.weight} ${font.size}px ${vizFontFamilies[font.family]}`;
 }
 
+/**
+ * The style of a measured chart text (SVG `<text>` or an HTML label placed by the LabelBoard): the
+ * font, its tracking, and no kerning. The table holds advances only, so a label is drawn as it was
+ * measured; with kerning the drawing is up to ~4 px narrower than its box (Inter's pairs around
+ * quotes and capitals), which the drift bar (≤2 px) does not allow. Caps are already in the text
+ * (`shownText`).
+ */
+export function vizTextStyle(font: VizFont): {
+  font: string;
+  fontKerning: "none";
+  letterSpacing?: string;
+} {
+  const style = { font: cssFont(font), fontKerning: "none" as const };
+  return font.tracking ? { ...style, letterSpacing: `${font.tracking}em` } : style;
+}
+
 /** The y of the baseline of a line box of `lineHeight` whose top is `top` (gen-lib.mjs:204-209). */
 export function baselineOf(top: number, lineHeight: number, font: VizFont): number {
   const { table } = faceIndex[font.family];
@@ -138,12 +154,15 @@ function coveredRuns(text: string, family: VizFontFamily): { text: string; cover
 
 interface MeasureContext {
   font: string;
+  /** Set to "none" where the context has it: labels are drawn without kerning (`vizTextStyle`). */
+  fontKerning?: string;
   measureText(text: string): { width: number };
 }
 
 /**
  * A measure over a 2D canvas context. Characters the bundled faces hold are measured by the canvas
- * (kerning included); the others take `fallbackAdvanceEm`, as in the table. Exported for tests.
+ * (no kerning, as they are drawn); the others take `fallbackAdvanceEm`, as in the table. Exported
+ * for tests.
  */
 export function contextMeasure(context: MeasureContext): MeasureText {
   const cache = new Map<string, number>();
@@ -153,6 +172,7 @@ export function contextMeasure(context: MeasureContext): MeasureText {
     const known = cache.get(key);
     if (known !== undefined) return known;
     context.font = cssFont(font);
+    if ("fontKerning" in context) context.fontKerning = "none";
     let width = 0;
     for (const run of coveredRuns(shown, font.family))
       width += run.covered
