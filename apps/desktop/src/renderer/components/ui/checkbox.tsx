@@ -31,7 +31,8 @@ export type CheckboxProps = Omit<
  * speaks the form primitives' one disabled language, with no opacity: the box keeps its strong
  * boundary on the soft fill (as a locked Select or Textarea does), a checked or mixed box fills with
  * the neutral `--border-strong` instead of the accent, the label steps down to secondary ink, and the
- * description keeps its own, as it is often the reason the box is off. The 2 px accent ring sits
+ * description keeps its own. Usage rule: a disabled box always carries its reason as `description`
+ * ("Sem áudio no arquivo."), so the person learns what would turn it on. The 2 px accent ring sits
  * outside the box (+2). In a grid or flex row the label and description stay together at the top.
  * `ref`, `id`, `name` and `aria-*` reach the box; a caller's `aria-describedby` (its error sentence)
  * is kept and read before the description.

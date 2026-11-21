@@ -35,6 +35,7 @@ const english: FormsGalleryCopy = {
     audio: "Transcribe the audio",
     audioHelp: "The file has no audio.",
     captions: "Keep the captions",
+    captionsHelp: "The file has no captions.",
     parts: "Every part",
     partsHelp: "Set by the import mode.",
     rowBox: "Choose Chapter 1",
@@ -60,7 +61,8 @@ const english: FormsGalleryCopy = {
     visibilityError: "Choose one.",
     summaryLanguage: "Summary language",
     portuguese: "Portuguese",
-    english: "English"
+    english: "English",
+    summaryLanguageHelp: "Follows the source's language."
   },
   textarea: {
     heading: "Long text",
@@ -135,6 +137,7 @@ const portuguese: FormsGalleryCopy = {
     audio: "Transcrever o áudio",
     audioHelp: "Sem áudio no arquivo.",
     captions: "Manter as legendas",
+    captionsHelp: "O arquivo não tem legendas.",
     parts: "Todas as partes",
     partsHelp: "Definido pelo modo de importação.",
     rowBox: "Escolher Capítulo 1",
@@ -160,7 +163,8 @@ const portuguese: FormsGalleryCopy = {
     visibilityError: "Escolha uma opção.",
     summaryLanguage: "Idioma do resumo",
     portuguese: "Português",
-    english: "Inglês"
+    english: "Inglês",
+    summaryLanguageHelp: "Segue o idioma da fonte."
   },
   textarea: {
     heading: "Texto longo",

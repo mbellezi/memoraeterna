@@ -6,7 +6,7 @@ import { ConfirmDialogStage } from "./confirm-dialog";
 import { Disclosure } from "./disclosure";
 import { RadioGroup } from "./radio-group";
 import { Select } from "./select";
-import { RunningRing, SolidTriangle } from "./solid-glyphs";
+import { SolidTriangle } from "./solid-glyphs";
 import { Textarea } from "./textarea";
 
 /**
@@ -52,6 +52,7 @@ export interface FormsGalleryCopy {
     audio: string;
     audioHelp: string;
     captions: string;
+    captionsHelp: string;
     parts: string;
     partsHelp: string;
     /** The accessible name of the bare box in a table row. */
@@ -79,6 +80,8 @@ export interface FormsGalleryCopy {
     summaryLanguage: string;
     portuguese: string;
     english: string;
+    /** Why the summary-language group is off. */
+    summaryLanguageHelp: string;
   };
   textarea: {
     heading: string;
@@ -330,7 +333,13 @@ function CheckboxBlock({ copy }: { copy: FormsGalleryCopy["checkbox"] }) {
           description={copy.chaptersHelp}
         />
         <Checkbox checked={quotes} onCheckedChange={setQuotes} label={copy.quotes} />
-        <Checkbox checked={false} disabled onCheckedChange={noop} label={copy.captions} />
+        <Checkbox
+          checked={false}
+          disabled
+          onCheckedChange={noop}
+          label={copy.captions}
+          description={copy.captionsHelp}
+        />
         <Checkbox
           checked
           disabled
@@ -383,6 +392,7 @@ function CheckboxBlock({ copy }: { copy: FormsGalleryCopy["checkbox"] }) {
 function RadioBlock({ copy }: { copy: FormsGalleryCopy["radio"] }) {
   const [mode, setMode] = useState<"fast" | "full" | "local">("full");
   const visibilityErrorId = useId();
+  const summaryLanguageHelpId = useId();
   return (
     // A focused radio scrolls in with the rest of the block under it (the focus captures at 960).
     <Block title={copy.heading} className="[&_[role=radio]]:scroll-mb-40">
@@ -411,17 +421,23 @@ function RadioBlock({ copy }: { copy: FormsGalleryCopy["radio"] }) {
         />
         <FieldError id={visibilityErrorId}>{copy.visibilityError}</FieldError>
       </div>
-      <RadioGroup
-        label={copy.summaryLanguage}
-        orientation="horizontal"
-        disabled
-        value="pt"
-        onValueChange={noop}
-        options={[
-          { value: "pt", label: copy.portuguese },
-          { value: "en", label: copy.english }
-        ]}
-      />
+      <div className="grid min-w-0 gap-1">
+        <RadioGroup
+          label={copy.summaryLanguage}
+          orientation="horizontal"
+          disabled
+          aria-describedby={summaryLanguageHelpId}
+          value="pt"
+          onValueChange={noop}
+          options={[
+            { value: "pt", label: copy.portuguese },
+            { value: "en", label: copy.english }
+          ]}
+        />
+        <p id={summaryLanguageHelpId} className="m-0 text-xs text-secondary-foreground">
+          {copy.summaryLanguageHelp}
+        </p>
+      </div>
     </Block>
   );
 }
@@ -543,22 +559,13 @@ function ConfirmBlock({
           confirmLabel={copy.action}
           busyLabel={copy.working}
           error={state.status === "error" ? t("ui.confirm.failed") : null}
+          pending={loading ? copy.counting : null}
           canConfirm={!empty && !loading}
           onConfirm={() => {
             if (state.status === "error") retry();
           }}
           className={staged}
-        >
-          {loading ? (
-            <p
-              role="status"
-              className="m-0 flex items-center gap-2 text-sm text-secondary-foreground"
-            >
-              <RunningRing />
-              {copy.counting}
-            </p>
-          ) : undefined}
-        </ConfirmDialogStage>
+        />
       </Stage>
     </Block>
   );

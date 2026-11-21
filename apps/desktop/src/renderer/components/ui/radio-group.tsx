@@ -63,8 +63,9 @@ export function RadioGroupItem({
  * (or the first), the arrows move and choose, Space chooses. A disabled choice is skipped by the
  * arrows; a disabled group disables every choice. Disabled speaks the checkbox's language, with no
  * opacity: the ring keeps its strong boundary on the soft fill, a chosen ring and dot turn neutral
- * (`--border-strong`), the label steps down to secondary ink and the description keeps its own (often
- * the reason the choice is off). Rings are `--border-strong`, the chosen ring and dot `--accent`; the
+ * (`--border-strong`), the label steps down to secondary ink and the description keeps its own.
+ * Usage rule: a disabled choice always carries its reason as its `description`; a disabled group, as
+ * a line under it that the caller links with `aria-describedby`. Rings are `--border-strong`, the chosen ring and dot `--accent`; the
  * 2 px accent focus ring sits outside, 1 px off the ring (the record's +2 drawn around a chosen dot
  * read as a target). In a horizontal group each label stays on top of its description.
  */
