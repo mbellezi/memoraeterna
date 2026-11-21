@@ -1,8 +1,7 @@
 # Memora Eterna 2.0 refactoring plan
 
-**Current phase: F6 (F5 closed on [[EXIT:CLOSE:date]], gate X in `docs/kpi-f5.md`; F4 closed on
-2026-11-16). Sequence: F4 → F5 → F6 →
-F7; the owner tests only in F7, the complete app after legacy removal (decision 34).** Branch: `refactoring`
+**Current phase: F6 (F5 closed on 2026-11-20, gate X in `docs/kpi-f5.md`; F4 closed on 2026-11-16). Sequence:
+F4 → F5 → F6 → F7; the owner tests only in F7, the complete app after legacy removal (decision 34).** Branch: `refactoring`
 (from tag `pre-strangler`). This document holds the target architecture and the roadmap. Durable invariants live
 in `RULES.md` and `rules/`; numbers here are starting points unless marked measured.
 
@@ -869,11 +868,14 @@ Evidence (T167, 2026-11-20). A ticked box names the commit that landed the card 
 commit, or its first commit there when it landed without one); all are under the full check that passed on
 `72429206` (943 files, 11,608 tests; `docs/f5-decisions.md`, "Morning of 2026-11-18"). A UI box adds its gate U
 records: U1 is the merge entry of the hand-over log `.cache/f4/RUN.md` (times GMT), U2 the critics' records in
-`.cache/f5/u2/` (Settings passed in `u2a-1117` and `u2c-1117`, the workspace group in `u2g-1118`, the destinations
-group in `u2h-1120`: both critics 8.5 / 8 / 8.5 with no fix, capture `20261120T173420Z-u2h` at `34231eb0`). The UI
-cards with no U2 capture of their own stay open (T124, T144, T146, T150: `docs/kpi-f5.md`, plan boxes). The
-workspace group's sixth reading held it on one regression, fixed in `eafdbec5`; its seventh reading:
-[[EXIT:U2W:seventh reading]].
+`.cache/f5/u2/`; gate U2 passed on 2026-11-20 (`docs/kpi-f5.md`, gate U): Settings in `u2a-1117` and `u2c-1117`; the
+destinations group in `u2h-1120` (both critics 8.5 / 8 / 8.5 with no fix, capture `20261120T173420Z-u2h` at
+`34231eb0`); the workspace group in `u2i-1120` (both 8.5 / 8.5 / 8.5, capture `20261120T195823Z-u2i` at `eafdbec5`);
+the interactions group in `u2l-1120` (both 8 / 8 / 8, journeys `20261120T221604Z-ma` and `…222626Z-mb` at `81283b1c`,
+offline pt-BR screens `memoraeterna-f5-proof/.cache/f5/screens/20261120-214449` at `013e30a9`). The interactions
+group is the U2 record of T124, T144, T146 and T150, which have no live capture path: they are read on the journeys'
+live captures and on offline captures, flagged as such (the orchestrator's decision of 2026-11-20). Each later
+reading confirmed the earlier passes by file comparison.
 
 Wave 0 (decisions and design, 2026-11-11):
 - [x] T106 Decision record (`docs/f5-decisions.md`) and these task boxes.
@@ -908,7 +910,8 @@ Wave 1 (foundations, model-free, no new dependency; gate M at the end):
 - [x] T170 Wave 1 IPC wiring: `a8341def`.
 
 Wave 2 (services, journey harness and shell; the four new dependencies at its start):
-- [ ] T124 Design-system primitives on the tokens (Radix and cmdk wrappers).
+- [x] T124 Design-system primitives on the tokens (Radix and cmdk wrappers): `e8be6bf4`; U1 (log 11-11 14:45), U2
+      interactions (`u2l-1120`; the primitives sheet on offline captures only).
 - [x] T125 Event consumers; the six side channels retired: `ebc0908f`.
 - [x] T126 Pollers replaced by events; the ratchet at 0 and 0 (X4): `dc75dd54`.
 - [x] T127 `search.omni`: `f388b826`.
@@ -920,35 +923,38 @@ Wave 2 (services, journey harness and shell; the four new dependencies at its st
 - [x] T133 `relations.branch`: `9eb5ae30`.
 - [x] T134 `topics.history` and Shape depth 7: `65bfd06b`.
 - [x] T135 Shell chrome: title bar, five-destination rail, navigator host, menu: `646b45ad`; U1 (log 11-11 21:33),
-      U2 workspace (`u2g-1118`) and destinations (`u2h-1120`).
+      U2 workspace (`u2i-1120`) and destinations (`u2h-1120`).
 - [x] T136 Panel stack with per-panel history and the path ribbon: `488e20d7`; U1 (log 11-11 21:33), U2 workspace
-      (`u2g-1118`).
+      (`u2i-1120`).
 - [x] T137 Playwright-Electron journey harness, gesture counter, IPC trace, contrast scan: `d5665c42`.
 - [x] T171 Wave 2 IPC wiring: `6b568efb`.
 
 Wave 3 (surfaces):
 - [x] T139 Source page extraction: `6bae3951`.
-- [x] T140 Source panel, live: `1aa9f5e4`; U1 (log 11-12 01:53), U2 workspace (`u2g-1118`).
+- [x] T140 Source panel, live: `1aa9f5e4`; U1 (log 11-12 01:53), U2 workspace (`u2i-1120`).
 - [x] T141 Note and Topic panels, Explore, Obsidian deep links: `d76a02a8`; U1 (log 11-12 03:54), U2 workspace
-      (`u2g-1118`) and destinations (`u2h-1120`).
+      (`u2i-1120`) and destinations (`u2h-1120`).
 - [x] T142 Inbox and Map hosting; Map › Shape with growth: `0db1c5f5`; U1 (log 11-12 03:01), U2 destinations
       (`u2h-1120`).
 - [x] T143 Context panel: Connections, Mentions, Evidence, Graph: `0a8df8d9`; U1 (log 11-12 02:56), U2 workspace
-      (`u2g-1118`).
-- [ ] T144 Hover previews, citation passages, quick-look and Markdown links.
+      (`u2i-1120`).
+- [x] T144 Hover previews, citation passages, quick-look and Markdown links: `12b4ac48`; U1 (log 11-12 01:53), U2
+      interactions (`u2l-1120`; the hover card live in J4 and offline, quick-look on offline captures only).
 - [x] T145 Cmd-K and the search results panel (X3b): `8f7cd8d4`; U1 (log 11-12 02:34), U2 destinations
       (`u2h-1120`, the palette).
-- [ ] T146 Ask panel and the Question page.
-- [x] T147 Entity panel: `251dbd45`; U1 (log 11-12 00:56), U2 workspace (`u2g-1118`).
+- [x] T146 Ask panel and the Question page: `3cc5dc53`; U1 (log 11-12 03:23), U2 interactions (`u2l-1120`; J6 live
+      and offline captures).
+- [x] T147 Entity panel: `251dbd45`; U1 (log 11-12 00:56), U2 workspace (`u2i-1120`).
 - [x] T148 Home, with the Shape strip: `c84fc71a`; U1 (log 11-12 01:35), U2 destinations (`u2h-1120`).
 - [x] T149 Library table (Sources and Questions): `3ad73f96`; U1 (log 11-12 02:34), U2 destinations (`u2h-1120`).
-- [ ] T150 Add flow, window drop and the advanced import panel.
+- [x] T150 Add flow, window drop and the advanced import panel: `a1e00c5a`; U1 (log 11-12 04:10), U2 interactions
+      (`u2l-1120`; J1 and J2 live; the Add menu, the drop overlay and the import panel on offline captures only).
 - [x] T151 Map › Relations canvas and topic colour tokens: `721a5e9b`; U1 (log 11-12 03:21), U2 destinations
       (`u2h-1120`).
 - [x] T152 Map › Relations table, super-nodes and the lens: `7db97937`; U1 (log 11-12 04:10), U2 destinations
       (`u2h-1120`).
 - [x] T153 Atlas spike, record only (`docs/spikes/atlas-f5.md`): `b9ff8f78`, no-go on the frozen criterion.
-- [x] T173 Context panel: Activity and Ask: `87ca6f6a`; U1 (log 11-12 04:10), U2 workspace (`u2g-1118`).
+- [x] T173 Context panel: Activity and Ask: `87ca6f6a`; U1 (log 11-12 04:10), U2 workspace (`u2i-1120`).
 - [x] T176 Inbox: suggested relations by confidence (D33): `e0efc345`; U1 (log 11-12 01:06), U2 destinations
       (`u2h-1120`).
 
@@ -975,19 +981,27 @@ Wave 5 (Settings v2 build):
 - [x] T174 Journey J7, Settings (X10, X12): `3418eb0f`; green twice before T166 (`20261118T045034Z-j7c`,
       `20261118T045138Z-j7d`) and in gate J's b runs.
 - [x] T166 Remove the old settings screens, Jobs, Monitoring and the Debug list: `78ef2d54`.
-- [ ] T167 Rules, stack and docs sync.
+- [x] T167 Rules, stack and docs sync: `bb28d4a0`, with its fact-check corrections `8c0c2951`.
 
 Wave 6 (exit):
-- [ ] T168 Exit measurement (`docs/kpi-f5.md`) and phase close.
+- [x] T168 Exit measurement (`docs/kpi-f5.md`) and phase close (gate X, 2026-11-20): the official exit run on
+      `81283b1c` all green (`.cache/f5/night-1120/exit-results.json`), gate U2 passed in its four groups, the record
+      and the close on branch `worktree-agent-ab05ccd216afb8593`.
 
 Exit: import to seeing notes and their path in ≤2 clicks (today ~10-12); any object shows its path with 0
 clicks; Cmd-K p95 ≤100 ms; 0 pollers; every screen covers loading, empty, error and success; i18n parity in
 all 5 locales; 5 destinations; Settings v2 with ≤7 sections, every setting found by its search and reached in
 ≤2 clicks from the rail, 0 settings that no code reads, AA in both themes. F5 exit is automated only
-(decision 34). Read at gate X on [[EXIT:CLOSE:date]] at [[EXIT:BUILD:commit]] (`docs/kpi-f5.md`): X1-X12 and the
-non-regression list as recorded there; import to notes and path is read at Add, J2:
-[[EXIT:JA2:X1 gestures from the file choice]] gestures from the file choice; it stays 5 at the first run, whose
-import step is the advanced import panel until F6 (D32).
+(decision 34). Read at gate X on 2026-11-20 at `81283b1c` (`docs/kpi-f5.md`; the exit run 19:43 → 21:39, every item
+green): import to notes and path 0 gestures from the file choice at Add (J2), and 5 at the first run, whose import
+step is the advanced import panel until F6 (D32: a recorded exception); every object kind shows its path with 0
+gestures (X2, 5 of 5); Cmd-K p95 51 ms end to end (X3b; ENV-C service p95 25.3 ms); 0 pollers (ratchet 0 and 0,
+J-idle 0 uncaused); 960 screen captures with 0 four-state failures; i18n parity with 0 defects; 5 destinations;
+Settings v2 with 7 sections, the held-out queries found in the top 5 for 97.4-99.3 % per locale, 72 of 72 entries
+reached in ≤2 gestures, 0 unread settings outside the test's two named stores (a recorded exception); 0 contrast
+failures in both themes. The non-regression list is green; gate U2 passed in its four groups. The four recorded
+exceptions (with X3(a)'s SEED30K reading and the four UI cards read on offline captures) are in `docs/kpi-f5.md`,
+Close.
 
 ### F6 Lenses, lean ingestion, consolidation (weeks 23-26)
 
