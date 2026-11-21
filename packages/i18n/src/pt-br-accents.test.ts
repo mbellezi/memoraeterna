@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { messages } from "./index.js";
@@ -59,6 +61,8 @@ const wordList = [
   "concluido",
   "concluida",
   "dimensoes",
+  "video",
+  "videos",
   "esta (?:em|pronto|pronta|configurad[oa]|ausente|dispon[ií]vel|instalad[oa]|ocupad[oa]|autorizad[oa])"
 ];
 
@@ -119,6 +123,21 @@ describe("pt-BR values of every namespace", () => {
     );
     expect(stale).toEqual([]);
     for (const entry of skipped) expect(entry.reason.trim()).not.toBe("");
+  });
+});
+
+describe("pt-BR messages of the Chrome extension", () => {
+  it("keep their accents", () => {
+    const file = new URL(
+      "../../../apps/chrome-extension/public/_locales/pt_BR/messages.json",
+      import.meta.url
+    );
+    const chrome = JSON.parse(readFileSync(file, "utf8")) as Record<string, { message: string }>;
+    const catalog = Object.fromEntries(
+      Object.entries(chrome).map(([key, entry]) => [key, entry.message])
+    );
+    expect(Object.keys(catalog).length).toBeGreaterThan(10);
+    expect(lacking(catalog)).toEqual([]);
   });
 });
 
