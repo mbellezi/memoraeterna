@@ -37,7 +37,6 @@ const probeMaxOutputTokens = 256;
 /** Other DEV knobs that change what a call does, which the probe would then measure instead. */
 const conflictingKnobs = [
   "MEMORA_AI_CASSETTE",
-  "MEMORA_LEGACY_WIPE",
   "MEMORA_PROFILE_RESET",
   "MEMORA_GOLDEN_RUN",
   "MEMORA_GOLDEN_SOURCE_PAIRS",
