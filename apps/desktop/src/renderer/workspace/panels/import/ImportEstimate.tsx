@@ -112,7 +112,7 @@ function Line({
         </span>
         {action ? (
           <>
-            <span aria-hidden="true"> · </span>
+            <span aria-hidden="true">{"\u00a0· "}</span>
             {/* A link inside the sentence: the shared button's height would add a line's worth. */}
             <button
               type="button"

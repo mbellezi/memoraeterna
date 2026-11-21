@@ -239,7 +239,7 @@ describe("the import's cost line", () => {
     );
     expect(glyph()).toBe("info");
     expect(text(), "a middle dot keeps the link out of the sentence").toContain(
-      "Sem\u00a0custo. · Configurar modelo"
+      "Sem\u00a0custo.\u00a0· Configurar modelo"
     );
     await click(buttonNamed("Configurar modelo")!);
     expect(onOpenAiSettings).toHaveBeenCalledTimes(1);
