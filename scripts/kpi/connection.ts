@@ -17,7 +17,7 @@ export const kpiUsage = `Usage: npx tsx scripts/kpi/kpi.ts --db <connection.json
   --kpi-step <id>       Also read KPI lines (report.kpis): the step of plan.json that leaves this database.
   --kpi-profile <name>  The profile read (env-c, env-g, env-f, soak-style, fr2, base-j); needed with --kpi-step.
   --kpi-shape-gating    Shape and Unsorted gate on this database (the soak-style end, when the plan says so).
-  --kpi-stuck-jobs      Also read the jobs stuck at the end state.
+  --kpi-stuck-jobs      Also read jobs.stuck.db: jobs stuck 60 minutes in this database (reported).
   --kpi-inbox           Also time the Inbox count (ENV-C, Q38).
   --help                Show this text.
 

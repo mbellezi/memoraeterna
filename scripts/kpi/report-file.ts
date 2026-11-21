@@ -28,6 +28,12 @@ export async function writeKpiReport(path: string, report: KpiReport): Promise<v
 }
 
 export function parseKpiReport(raw: unknown): KpiReport {
+  if (
+    typeof raw === "object" &&
+    raw !== null &&
+    (raw as { schemaVersion?: unknown }).schemaVersion === 1
+  )
+    throw new Error("schemaVersion 1: this report predates the KPI lines (v2); re-run kpi.ts");
   const checked = envelope.parse(raw);
   return { ...(raw as KpiReport), kpis: parseKpiLines(checked.kpis) };
 }

@@ -18,31 +18,55 @@ import { measured, missing, type KpiLine, type LineContext } from "./lines.js";
  * replay (D26). Medians are `distribution(...).p50`, the replay's own `aggregateWeekly` median
  * (the upper median of an even count), so a figure here is the figure the replay prints.
  *
- * Every read needs all six evaluation seeds: a median of fewer would be another number, so a
- * missing seed makes every line of the read MISSING with the seeds named.
+ * A report is this run's only when it was written by the product engine with the baseline gate
+ * for an evaluation seed, after the run started, with the configuration the run expects. The
+ * read needs all six evaluation seeds so identified: a median of fewer would be another number,
+ * and an older or foreign file would be another run's. Otherwise every line of the read is
+ * `missing`, naming what differed.
  */
+
+/** The product engine of the replay (`real-engine.ts`) with the baseline gate: F2's gate C command. */
+export const replayEngine = "t07-t08/gate-baseline";
+export const replayGate = "baseline";
 
 export interface ReplayReadOptions {
   /** The step of `plan.json` that ran the replay. */
   readonly step: string;
   /** The report directory of this replay (a replay keeps its own: the file names do not differ). */
   readonly dir: string;
+  /** Reports written before this instant are not this run's. */
+  readonly notBefore: Date;
+  /** The `configHash` the run's configuration has (the replay prints it at its start). */
+  readonly configHash: string;
   readonly dataset?: string;
   readonly order?: string;
   readonly seeds?: readonly number[];
-  /** Reports written before this instant are ignored: a stale file of an earlier run is not input. */
-  readonly notBefore?: Date;
 }
 
 export interface LoadedReplay {
   readonly reports: readonly WeeklyReport[];
   readonly missingSeeds: readonly number[];
+  /** What differed in the reports that exist but are not this run's, one entry per seed. */
+  readonly differences: readonly string[];
   /** Why nothing could be read, when the directory itself is the problem. */
   readonly problem: string | null;
 }
 
 const median = (values: readonly number[]): number => distribution(values).p50;
-const percentOf = (share: number): number => Number((share * 100).toFixed(6));
+
+function differencesOf(report: WeeklyReport, options: ReplayReadOptions): string[] {
+  return [
+    ...(report.engine === replayEngine ? [] : [`engine ${report.engine}, not ${replayEngine}`]),
+    ...(report.gate === replayGate ? [] : [`gate ${report.gate}, not ${replayGate}`]),
+    ...(report.seedRole === "evaluation" ? [] : [`seed role ${report.seedRole}, not evaluation`]),
+    ...(Date.parse(report.createdAt) >= options.notBefore.getTime()
+      ? []
+      : [`written ${report.createdAt}, before the run started`]),
+    ...(report.configHash === options.configHash
+      ? []
+      : [`config ${report.configHash.slice(0, 12)}, not ${options.configHash.slice(0, 12)}`])
+  ];
+}
 
 /** The weekly reports of a directory for one dataset and arrival order, one per wanted seed. */
 export async function loadWeeklyReports(options: ReplayReadOptions): Promise<LoadedReplay> {
@@ -58,10 +82,11 @@ export async function loadWeeklyReports(options: ReplayReadOptions): Promise<Loa
     return {
       reports: [],
       missingSeeds: [...seeds],
+      differences: [],
       problem: "the replay's report directory is not there"
     };
   }
-  const found = new Map<number, WeeklyReport>();
+  const candidates = new Map<number, WeeklyReport[]>();
   for (const name of names.sort()) {
     let raw: unknown;
     try {
@@ -74,21 +99,34 @@ export async function loadWeeklyReports(options: ReplayReadOptions): Promise<Loa
     const report = parsed.data;
     if (report.dataset.name !== dataset || report.arrival !== order) continue;
     if (!seeds.includes(report.seed)) continue;
-    if (options.notBefore && Date.parse(report.createdAt) < options.notBefore.getTime()) continue;
-    found.set(report.seed, report);
+    candidates.set(report.seed, [...(candidates.get(report.seed) ?? []), report]);
+  }
+  const reports: WeeklyReport[] = [];
+  const differences: string[] = [];
+  for (const seed of seeds) {
+    const own = candidates.get(seed) ?? [];
+    const valid = own.find((report) => differencesOf(report, options).length === 0);
+    if (valid) reports.push(valid);
+    else if (own[0]) differences.push(`seed ${seed}: ${differencesOf(own[0], options).join("; ")}`);
   }
   return {
-    reports: seeds.flatMap((seed) => found.get(seed) ?? []),
-    missingSeeds: seeds.filter((seed) => !found.has(seed)),
+    reports: differences.length === 0 ? reports : [],
+    missingSeeds: seeds.filter((seed) => !candidates.has(seed)),
+    differences,
     problem: null
   };
 }
 
 function incomplete(loaded: LoadedReplay, options: ReplayReadOptions): string | null {
   if (loaded.problem) return loaded.problem;
-  if (loaded.missingSeeds.length === 0) return null;
   const order = options.order ?? "chronological";
-  return `no weekly report (${order}) for seed(s) ${loaded.missingSeeds.join(", ")}`;
+  const reasons = [
+    ...(loaded.missingSeeds.length > 0
+      ? [`no weekly report (${order}) for seed(s) ${loaded.missingSeeds.join(", ")}`]
+      : []),
+    ...loaded.differences
+  ];
+  return reasons.length === 0 ? null : reasons.join("; ");
 }
 
 function allMissing(ids: readonly string[], context: LineContext, reason: string): KpiLine[] {
@@ -100,6 +138,7 @@ const shapeIds = [
   "unsorted.replay",
   "shape.replay.meanDepth",
   "shape.replay.fanOutInTarget",
+  "shape.replay.fanOutLowestSeed",
   "shape.replay.singleChildChains",
   "churn.replay"
 ] as const;
@@ -116,7 +155,7 @@ export function replayShapeLines(loaded: LoadedReplay, options: ReplayReadOption
   const lines: KpiLine[] = [
     measured(
       "reachability.replay",
-      percentOf(Math.min(...shapes.map((shape) => shape.reachability))),
+      Math.min(...shapes.map((shape) => shape.reachability)),
       context,
       { ...seedsDetail, scope: "lowest seed" }
     )
@@ -127,35 +166,30 @@ export function replayShapeLines(loaded: LoadedReplay, options: ReplayReadOption
     smallest < 50
       ? missing(
           "unsorted.replay",
-          context,
-          `a seed's end tree has ${smallest} items: the Unsorted target applies from 50`
+          { ...context, gating: false },
+          `target does not apply under 50 items: a seed's end tree has ${smallest}`
         )
-      : measured(
-          "unsorted.replay",
-          percentOf(median(shapes.map((shape) => shape.unsortedShare))),
-          context,
-          {
-            ...seedsDetail,
-            scope: "median of seeds",
-            minItems: smallest
-          }
-        )
+      : measured("unsorted.replay", median(shapes.map((shape) => shape.unsortedShare)), context, {
+          ...seedsDetail,
+          scope: "median of seeds",
+          minItems: smallest
+        })
   );
+  const fanOuts = shapes.map((shape) => shape.fanOutInTarget);
   lines.push(
     measured("shape.replay.meanDepth", median(shapes.map((shape) => shape.depthMean)), context, {
       ...seedsDetail,
       scope: "median of seeds"
     }),
-    measured(
-      "shape.replay.fanOutInTarget",
-      percentOf(median(shapes.map((shape) => shape.fanOutInTarget))),
-      context,
-      {
-        ...seedsDetail,
-        scope: "median of seeds",
-        lowestSeed: percentOf(Math.min(...shapes.map((shape) => shape.fanOutInTarget)))
-      }
-    ),
+    // F2's bar for E2 is both: the median at 80 % or more AND no seed under 75 %.
+    measured("shape.replay.fanOutInTarget", median(fanOuts), context, {
+      ...seedsDetail,
+      scope: "median of seeds"
+    }),
+    measured("shape.replay.fanOutLowestSeed", Math.min(...fanOuts), context, {
+      ...seedsDetail,
+      scope: "lowest seed"
+    }),
     measured(
       "shape.replay.singleChildChains",
       Math.max(...shapes.map((shape) => shape.singleChildTopics)),
@@ -171,12 +205,12 @@ export function replayShapeLines(loaded: LoadedReplay, options: ReplayReadOption
   const churns = reports.map((report) => report.maxChurn);
   const medianChurn = median(churns);
   lines.push(
-    measured("churn.replay", percentOf(medianChurn), context, {
+    measured("churn.replay", medianChurn, context, {
       ...seedsDetail,
       scope: "median seed's maximum weekly churn",
       medianSeed: reports.find((report) => report.maxChurn === medianChurn)?.seed ?? null,
-      lowestSeed: percentOf(Math.min(...churns)),
-      highestSeed: percentOf(Math.max(...churns))
+      lowestSeed: Number((Math.min(...churns) * 100).toFixed(6)),
+      highestSeed: Number((Math.max(...churns) * 100).toFixed(6))
     })
   );
   return lines;
@@ -200,7 +234,7 @@ export function undoReplayLines(loaded: LoadedReplay, options: ReplayReadOptions
       missing(id, context, "no change-set was undo-checked: the replay ran without --undo-check")
     ];
   return [
-    measured(id, percentOf(exact / checked), context, {
+    measured(id, exact / checked, context, {
       seeds: loaded.reports.length,
       undoChecked: checked,
       undoExact: exact
@@ -237,11 +271,11 @@ export function renameDriftLines(
     perSeed.push(Math.max(0, ...rates));
   }
   return [
-    measured(id, percentOf(median(perSeed)), context, {
+    measured(id, median(perSeed), context, {
       seeds: loaded.reports.length,
       threshold,
       scope: "median seed's largest week",
-      highestSeed: percentOf(Math.max(...perSeed))
+      highestSeed: Number((Math.max(...perSeed) * 100).toFixed(6))
     })
   ];
 }

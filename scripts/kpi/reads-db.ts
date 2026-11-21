@@ -4,7 +4,10 @@ import { createInboxRepository, type PgPool } from "@app/db";
 
 import { measured, missing, type KpiLine, type LineContext } from "./lines.js";
 import type { Db } from "./db.js";
-import type { JobsSection, Section, TopicsKpi } from "./report.js";
+import type { Section, StuckJobsKpi, TopicsKpi } from "./report.js";
+
+/** The threshold of the stuck-jobs KPI (F4 soak bar: stuck over an hour). */
+export const stuckJobsMinutes = 60;
 
 /**
  * The reads over a Memora database: what the active topic tree's audit says (reachability,
@@ -35,8 +38,6 @@ const treeIds = [
   "undo.tree.rate"
 ] as const;
 
-const percentOf = (share: number): number => Number((share * 100).toFixed(6));
-
 /** Reachability, topics on a path, Unsorted, shape and the undo rate of the audited active tree. */
 export function treeLines(topics: Section<TopicsKpi>, options: TreeReadOptions): KpiLine[] {
   const base: LineContext = { step: options.step, profile: options.profile };
@@ -54,8 +55,12 @@ export function treeLines(topics: Section<TopicsKpi>, options: TreeReadOptions):
 
   lines.push(
     audit.items.reachability === null
-      ? missing("reachability.tree", base, "the tree has no current item to reach")
-      : measured("reachability.tree", percentOf(audit.items.reachability), base, {
+      ? missing(
+          "reachability.tree",
+          { ...base, gating: false },
+          "target does not apply: the tree has no current item to reach"
+        )
+      : measured("reachability.tree", audit.items.reachability, base, {
           expected: audit.items.expected,
           reachable: audit.items.reachable,
           itemsWithoutPrimary: audit.orphans.itemsWithoutPrimary
@@ -70,10 +75,10 @@ export function treeLines(topics: Section<TopicsKpi>, options: TreeReadOptions):
     unsorted.share === null || audit.items.expected < unsorted.minItems
       ? missing(
           "unsorted.tree",
-          shape,
-          `the tree has ${audit.items.expected} items: the Unsorted target applies from ${unsorted.minItems}`
+          { ...shape, gating: false },
+          `target does not apply under ${unsorted.minItems} items: the tree has ${audit.items.expected}`
         )
-      : measured("unsorted.tree", percentOf(unsorted.share), shape, {
+      : measured("unsorted.tree", unsorted.share, shape, {
           rootItems: unsorted.rootItems,
           waitingAtAncestor: unsorted.waitingAtAncestor,
           items: audit.items.expected
@@ -89,7 +94,7 @@ export function treeLines(topics: Section<TopicsKpi>, options: TreeReadOptions):
         }),
     fanOut === null
       ? missing("shape.tree.fanOutInTarget", shape, "the tree has no internal topic below the root")
-      : measured("shape.tree.fanOutInTarget", percentOf(fanOut.inTarget), shape, {
+      : measured("shape.tree.fanOutInTarget", fanOut.inTarget, shape, {
           internalBelowRoot: fanOut.count
         }),
     measured("shape.tree.singleChildChains", audit.shape.singleChildTopics, shape)
@@ -102,7 +107,7 @@ export function treeLines(topics: Section<TopicsKpi>, options: TreeReadOptions):
           base,
           `no automatic change-set was applied in the last ${audit.undo.windowDays} days`
         )
-      : measured("undo.tree.rate", percentOf(audit.undo.rate), base, {
+      : measured("undo.tree.rate", audit.undo.rate, base, {
           automatic: audit.undo.automatic,
           undone: audit.undo.undone,
           windowDays: audit.undo.windowDays
@@ -117,15 +122,20 @@ export function treeLines(topics: Section<TopicsKpi>, options: TreeReadOptions):
  * `jobs-stuck` check (`soakStyleLines`) reads the run's log; this one reads the kept database.
  */
 export function stuckJobsLine(
-  jobs: Section<JobsSection>,
+  stuck: StuckJobsKpi | null,
   options: Omit<TreeReadOptions, "shapeGating">
 ): KpiLine {
   const ctx: LineContext = { step: options.step, profile: options.profile };
-  if (!jobs.available) return missing("jobs.stuck", ctx, jobs.reason);
-  const stuck = jobs.data.stuck;
+  const id = "jobs.stuck.db";
   if (stuck === null)
-    return missing("jobs.stuck", ctx, "the jobs table cannot tell stuck jobs (older schema)");
-  return measured("jobs.stuck", stuck.stuckRunning + stuck.queuedOverdue, ctx, {
+    return missing(id, ctx, "the jobs table cannot tell stuck jobs (missing table or columns)");
+  if (stuck.thresholdMinutes !== stuckJobsMinutes)
+    return missing(
+      id,
+      ctx,
+      `the read used ${stuck.thresholdMinutes} minutes, not ${stuckJobsMinutes}`
+    );
+  return measured(id, stuck.stuckRunning + stuck.queuedOverdue, ctx, {
     source: "database",
     stuckRunning: stuck.stuckRunning,
     queuedOverdue: stuck.queuedOverdue,

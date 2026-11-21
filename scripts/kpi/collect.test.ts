@@ -262,13 +262,15 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
       value: 25,
       detail: { automatic: 4, undone: 1 }
     });
-    // One running job past 15 minutes and one queued job overdue.
-    expect(lines.get("jobs.stuck")).toMatchObject({
-      value: 2,
+    // The 60-minute read, reported: the running job was locked at 09:00 and the as-of time is 10:00,
+    // so it is not past the hour; one queued job is overdue and the one a blocker holds is not.
+    expect(lines.get("jobs.stuck.db")).toMatchObject({
+      value: 1,
       within: false,
-      gating: true,
-      detail: { source: "database", stuckRunning: 1, queuedOverdue: 1 }
+      gating: false,
+      detail: { source: "database", stuckRunning: 0, queuedOverdue: 1, thresholdMinutes: 60 }
     });
+    expect(lines.has("jobs.stuck")).toBe(false);
     expect(lines.get("inbox.countMs")).toMatchObject({
       status: "measured",
       gating: false,
@@ -278,7 +280,9 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
     expect(renderMarkdown(read)).toContain(
       "| reachability.tree | env-c | envc-reads | 80 % | percent | =100% | yes | out of bar |"
     );
-    expect(renderMarkdown(read)).toContain("MISSING (the tree has 5 items");
+    expect(renderMarkdown(read)).toContain(
+      "MISSING (target does not apply under 50 items: the tree has 5"
+    );
   });
 
   it("derives the as-of time from the latest activity unless told otherwise", async () => {
@@ -389,7 +393,7 @@ describe.skipIf(!sidecarInstalled)("collectKpi on a real PostgreSQL database", (
       expect(old.kpis.find((line) => line.id === "reachability.tree")?.reason).toBe(
         "missing table topic_trees"
       );
-      expect(old.kpis.find((line) => line.id === "jobs.stuck")?.reason).toContain("cannot tell");
+      expect(old.kpis.find((line) => line.id === "jobs.stuck.db")?.reason).toContain("cannot tell");
       expect(old.kpis.find((line) => line.id === "inbox.countMs")?.reason).toContain("Inbox count");
       expect(() => renderMarkdown(old)).not.toThrow();
       expect(renderMarkdown(old)).toContain("_Not available: missing table topic_trees._");
@@ -600,6 +604,13 @@ async function seed(pool: PgPool): Promise<void> {
       ]
     );
   }
+
+  // A queued job a blocker holds (paused) is waiting, not stuck, however overdue.
+  await q(
+    `insert into jobs (id, type, status, created_at, run_after, blocked_class, blocked_reason, blocked_at)
+     values ($1, 'ingestion', 'queued', $2, $3, 'paused', 'queue paused', $2)`,
+    [uid(59), at(0), new Date("2026-03-11T07:00:00Z")]
+  );
 
   // Ingestion runs and stages.
   await q(

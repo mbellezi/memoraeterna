@@ -5,7 +5,7 @@ import type { TopicAuditSummary } from "../topics/audit-core.js";
 import type { Db } from "./db.js";
 import type { KpiLine } from "./lines.js";
 import { inboxCountLines, stuckJobsLine, treeLines } from "./reads-db.js";
-import type { JobsSection, Section, TopicsKpi } from "./report.js";
+import type { Section, TopicsKpi } from "./report.js";
 
 const summary = (overrides: Partial<TopicAuditSummary> = {}): TopicAuditSummary => ({
   tree: { status: "active", generation: 7, consistent: true, areasActive: true },
@@ -130,8 +130,8 @@ describe("treeLines", () => {
       status: "missing",
       value: null,
       within: null,
-      gating: true,
-      reason: "the tree has 12 items: the Unsorted target applies from 50"
+      gating: false,
+      reason: "target does not apply under 50 items: the tree has 12"
     });
     expect(lines.get("shape.tree.meanDepth")?.status).toBe("missing");
     expect(lines.get("shape.tree.fanOutInTarget")?.reason).toContain(
@@ -147,7 +147,8 @@ describe("treeLines", () => {
         where
       )
     );
-    expect(empty.get("reachability.tree")).toMatchObject({ status: "missing", gating: true });
+    expect(empty.get("reachability.tree")).toMatchObject({ status: "missing", gating: false });
+    expect(empty.get("reachability.tree")?.reason).toContain("target does not apply");
   });
 
   it("is MISSING on every line, with the reason, when the database has no audited tree", () => {
@@ -171,12 +172,8 @@ describe("treeLines", () => {
 });
 
 describe("stuckJobsLine", () => {
-  const jobs = (stuck: JobsSection["stuck"]): Section<JobsSection> => ({
-    available: true,
-    data: { total: 0, byTypeStatus: [], failures: [], stuck }
-  });
-  const stuck = (stuckRunning: number, queuedOverdue: number) => ({
-    thresholdMinutes: 60,
+  const stuck = (stuckRunning: number, queuedOverdue: number, thresholdMinutes = 60) => ({
+    thresholdMinutes,
     running: 4,
     stuckRunning,
     queuedOverdue,
@@ -185,27 +182,31 @@ describe("stuckJobsLine", () => {
   });
   const soak = { step: "soak-style", profile: "soak-style" };
 
-  it("sums the stuck running and the overdue queued jobs against 0", () => {
-    expect(stuckJobsLine(jobs(stuck(0, 0)), soak)).toMatchObject({
-      id: "jobs.stuck",
+  it("is the reported `jobs.stuck.db`, never the gating `jobs.stuck`", () => {
+    expect(stuckJobsLine(stuck(0, 0), soak)).toMatchObject({
+      id: "jobs.stuck.db",
       value: 0,
       within: true,
-      gating: true,
+      gating: false,
       detail: { source: "database", thresholdMinutes: 60 }
     });
-    expect(stuckJobsLine(jobs(stuck(1, 2)), soak)).toMatchObject({ value: 3, within: false });
+    expect(stuckJobsLine(stuck(1, 2), soak)).toMatchObject({
+      value: 3,
+      within: false,
+      gating: false
+    });
   });
 
-  it("is MISSING when the jobs table cannot tell, or cannot be read", () => {
-    expect(stuckJobsLine(jobs(null), soak)).toMatchObject({
+  it("is MISSING when the jobs table cannot tell, or the read used another threshold", () => {
+    expect(stuckJobsLine(null, soak)).toMatchObject({
       status: "missing",
       value: null,
-      gating: true
-    });
-    expect(stuckJobsLine({ available: false, reason: "missing table jobs" }, soak)).toMatchObject({
-      status: "missing",
-      reason: "missing table jobs",
+      gating: false,
       step: "soak-style"
+    });
+    expect(stuckJobsLine(stuck(0, 0, 15), soak)).toMatchObject({
+      status: "missing",
+      reason: "the read used 15 minutes, not 60"
     });
   });
 });

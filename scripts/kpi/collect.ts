@@ -16,7 +16,7 @@ import {
 import type { Db } from "./db.js";
 import { SchemaInfo } from "./db.js";
 import type { KpiLine } from "./lines.js";
-import { inboxCountLines, stuckJobsLine, treeLines } from "./reads-db.js";
+import { inboxCountLines, stuckJobsLine, stuckJobsMinutes, treeLines } from "./reads-db.js";
 import type {
   DatabaseInfo,
   JobsSection,
@@ -58,7 +58,7 @@ export interface KpiReadOptions {
   readonly profile: string;
   /** Shape and Unsorted gate on this database (only the soak-style end, per `soakStyleShapeGating`). */
   readonly shapeGating?: boolean;
-  /** Also read the jobs left stuck at the end state (the soak-style database). */
+  /** Also read `jobs.stuck.db`: the jobs stuck 60 minutes in this database (reported). */
   readonly stuckJobs?: boolean;
   /** Also time the Inbox count (ENV-C, Q38); the number is the timed reads. */
   readonly inboxCount?: boolean | { readonly repeats: number };
@@ -499,7 +499,8 @@ class Collector {
     );
   }
 
-  private stuckJobs(asOf: Date, thresholdMinutes: number): Promise<StuckJobsKpi | null> {
+  /** Running jobs unchanged, and queued jobs overdue (not held by a blocker), for `thresholdMinutes`. */
+  public stuckJobs(asOf: Date, thresholdMinutes: number): Promise<StuckJobsKpi | null> {
     return this.part(
       "jobs.stuck",
       [["jobs", "type", "status", "locked_at", "updated_at", "run_after"]],
@@ -514,7 +515,12 @@ class Collector {
                   count(*) filter (where status = 'running')::int as running,
                   count(*) filter (where status = 'running'
                     and coalesce(locked_at, updated_at) < $1::timestamptz - make_interval(mins => $2::int))::int as stuck_running,
-                  count(*) filter (where status = 'queued'
+                  count(*) filter (where status = 'queued'${
+                    // A job set aside by a blocker (paused, no model, cap ...) is waiting, not stuck.
+                    this.schema.hasColumns("jobs", "blocked_class")
+                      ? " and blocked_class is null"
+                      : ""
+                  }
                     and run_after < $1::timestamptz - make_interval(mins => $2::int))::int as queued_overdue
            from jobs group by type having count(*) filter (where status in ('running', 'queued')) > 0
            order by type`,
@@ -641,7 +647,10 @@ export async function collectKpi(db: Db, options: CollectOptions): Promise<KpiRe
     ? await collector.jobs(asOf.date, options.stuckMinutes)
     : await collector.jobs(now, options.stuckMinutes);
 
-  const kpis = await readKpis(db, options.kpis, { topics, jobs });
+  const stuckHour = options.kpis?.stuckJobs
+    ? await collector.stuckJobs(asOf.date ?? now, stuckJobsMinutes)
+    : null;
+  const kpis = await readKpis(db, options.kpis, { topics, stuckHour });
 
   return {
     schemaVersion: 2,
@@ -662,7 +671,7 @@ export async function collectKpi(db: Db, options: CollectOptions): Promise<KpiRe
 async function readKpis(
   db: Db,
   options: KpiReadOptions | undefined,
-  sections: { topics: Section<TopicsKpi>; jobs: Section<JobsSection> }
+  sections: { topics: Section<TopicsKpi>; stuckHour: StuckJobsKpi | null }
 ): Promise<KpiLine[]> {
   if (!options) return [];
   const where = { step: options.step, profile: options.profile };
@@ -671,7 +680,7 @@ async function readKpis(
       ...where,
       ...(options.shapeGating === undefined ? {} : { shapeGating: options.shapeGating })
     }),
-    ...(options.stuckJobs ? [stuckJobsLine(sections.jobs, where)] : []),
+    ...(options.stuckJobs ? [stuckJobsLine(sections.stuckHour, where)] : []),
     ...(options.inboxCount
       ? await inboxCountLines(db, {
           ...where,

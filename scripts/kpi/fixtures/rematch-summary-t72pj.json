@@ -1,0 +1,1382 @@
+{
+  "format": "memora-relations-rematch",
+  "version": 1,
+  "runId": "2026-10-23T21-10-17-196Z",
+  "outcome": "completed",
+  "error": null,
+  "mode": "arrival",
+  "order": {
+    "kind": "seeded",
+    "seed": 20261032
+  },
+  "background": "none",
+  "discovery": "on",
+  "candidates": "record",
+  "lanes": {
+    "mode": "serial"
+  },
+  "link": "drain",
+  "helperBatchSize": null,
+  "p0Probe": null,
+  "profile": {
+    "name": "env-f",
+    "kind": "env-f"
+  },
+  "startedAt": "2026-10-23T21:10:23.258Z",
+  "finishedAt": "2026-10-23T21:13:21.473Z",
+  "drainedAt": "2026-10-23T21:13:21.473Z",
+  "digest": {
+    "expected": {
+      "notes": 138,
+      "sha256": "238e17368d5bdec5d016d75df610ca528624897f684cbe005c75fd75856f01e2"
+    },
+    "actual": {
+      "notes": 138,
+      "sha256": "238e17368d5bdec5d016d75df610ca528624897f684cbe005c75fd75856f01e2"
+    }
+  },
+  "deciderKey": "3c68d9b93ca372801bd1e76bc7758613dbd3ae276ddd38d0e314e4cfef7f1745",
+  "cleared": {
+    "noteRelations": 137,
+    "decisions": 0,
+    "typings": 0,
+    "noteMatchState": 0,
+    "sourceRelations": 69,
+    "sourceDecisions": 420,
+    "sourceMatchState": 0,
+    "runs": 0,
+    "events": 0
+  },
+  "backgroundSeeded": 0,
+  "backgroundNotesSeeded": 0,
+  "compositeBackfill": {
+    "jobs": 1,
+    "examined": 11,
+    "written": 0,
+    "rebuilt": 0,
+    "current": 11,
+    "incomplete": 0,
+    "failed": 0,
+    "skipped": [],
+    "remaining": 0,
+    "waitedMs": 6017,
+    "placements": {
+      "backfilledRoots": 0,
+      "withCurrentNotes": 0,
+      "moved": 0,
+      "movedWithCurrentNotes": 0,
+      "topicJobsOpen": 0,
+      "moves": []
+    }
+  },
+  "catalogHeaders": {
+    "refresh": "off",
+    "reason": "relations_rematch",
+    "jobs": 0
+  },
+  "plan": {
+    "released": 52,
+    "background": 0,
+    "withoutNotes": 8,
+    "notes": 138
+  },
+  "timeline": [
+    {
+      "index": 0,
+      "rootId": "8330bb51-e097-40f0-8eff-76b87fb96d23",
+      "title": "Recibos perdidos na fila de entregas — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 3,
+      "releasedAtMs": 23,
+      "decideStartedAtMs": 23,
+      "decideCommittedAtMs": 170,
+      "decided": 3,
+      "accepted": 6,
+      "linkEnqueuedAtMs": 173,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 4496,
+        "error": null
+      }
+    },
+    {
+      "index": 1,
+      "rootId": "7634b439-66d8-4350-8e69-5ecab6466c38",
+      "title": "Uma tradução consistente no contexto errado",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 173,
+      "decideStartedAtMs": 173,
+      "decideCommittedAtMs": 256,
+      "decided": 1,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 257,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 4545,
+        "error": null
+      }
+    },
+    {
+      "index": 2,
+      "rootId": "156c8f6a-2aea-46fc-b911-447dabc51a41",
+      "title": "Projeto Aurora de observação estelar",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 4,
+      "releasedAtMs": 257,
+      "decideStartedAtMs": 257,
+      "decideCommittedAtMs": 365,
+      "decided": 4,
+      "accepted": 2,
+      "linkEnqueuedAtMs": 367,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 6670,
+        "error": null
+      }
+    },
+    {
+      "index": 3,
+      "rootId": "239c9fb6-a8b7-44ad-aa39-bf3c8e45d970",
+      "title": "Glossário, recital de Marina Lopes",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 367,
+      "decideStartedAtMs": 367,
+      "decideCommittedAtMs": 416,
+      "decided": 2,
+      "accepted": 3,
+      "linkEnqueuedAtMs": 418,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 9173,
+        "error": null
+      }
+    },
+    {
+      "index": 4,
+      "rootId": "d43cdfd9-602b-4ea2-bfac-be18fd8c3168",
+      "title": "Encosta e Sedimento no festival de poesia",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 418,
+      "decideStartedAtMs": 418,
+      "decideCommittedAtMs": 466,
+      "decided": 2,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 467,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 9244,
+        "error": null
+      }
+    },
+    {
+      "index": 5,
+      "rootId": "b6b37cb9-0291-461a-9a6b-60095880bf8c",
+      "title": "Reflexões numa câmara sonora simulada — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 3,
+      "releasedAtMs": 467,
+      "decideStartedAtMs": 467,
+      "decideCommittedAtMs": 552,
+      "decided": 3,
+      "accepted": 4,
+      "linkEnqueuedAtMs": 553,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 12130,
+        "error": null
+      }
+    },
+    {
+      "index": 6,
+      "rootId": "e4bbf528-91cb-4fbb-9aa4-5352b3cbadb7",
+      "title": "Alertas verdadeiros no simulador de inspeção — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 3,
+      "releasedAtMs": 553,
+      "decideStartedAtMs": 553,
+      "decideCommittedAtMs": 644,
+      "decided": 3,
+      "accepted": 6,
+      "linkEnqueuedAtMs": 645,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 15156,
+        "error": null
+      }
+    },
+    {
+      "index": 7,
+      "rootId": "6dda761f-157c-4050-837a-5176f11a8769",
+      "title": "Íris, catálogo de estampas",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 645,
+      "decideStartedAtMs": 645,
+      "decideCommittedAtMs": 695,
+      "decided": 2,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 696,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 15279,
+        "error": null
+      }
+    },
+    {
+      "index": 8,
+      "rootId": "e6ecf05e-2bfd-4661-a2f5-06bfe3b8ff16",
+      "title": "Aurora, programa do grupo de dança",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 5,
+      "releasedAtMs": 696,
+      "decideStartedAtMs": 696,
+      "decideCommittedAtMs": 820,
+      "decided": 5,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 821,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 15347,
+        "error": null
+      }
+    },
+    {
+      "index": 9,
+      "rootId": "28f07f02-ca97-4e27-a1a2-bd433300d89c",
+      "title": "Dois indicadores que erram juntos",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 821,
+      "decideStartedAtMs": 821,
+      "decideCommittedAtMs": 853,
+      "decided": 1,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 854,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 15445,
+        "error": null
+      }
+    },
+    {
+      "index": 10,
+      "rootId": "3a39a6ac-ce1c-4633-aacc-83bf2cff6092",
+      "title": "Quando uma repetição tardia volta a ser nova",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 854,
+      "decideStartedAtMs": 854,
+      "decideCommittedAtMs": 882,
+      "decided": 1,
+      "accepted": 2,
+      "linkEnqueuedAtMs": 883,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 17512,
+        "error": null
+      }
+    },
+    {
+      "index": 11,
+      "rootId": "145427a0-2e22-4c56-bf07-42110f2ae19d",
+      "title": "Um detector estável com avisos menos informativos",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 883,
+      "decideStartedAtMs": 883,
+      "decideCommittedAtMs": 915,
+      "decided": 1,
+      "accepted": 3,
+      "linkEnqueuedAtMs": 916,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 19646,
+        "error": null
+      }
+    },
+    {
+      "index": 12,
+      "rootId": "a945dab6-a432-415a-aec8-b530d389f84a",
+      "title": "Expiração e eventos em respostas reutilizadas",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 3,
+      "releasedAtMs": 916,
+      "decideStartedAtMs": 916,
+      "decideCommittedAtMs": 1011,
+      "decided": 3,
+      "accepted": 4,
+      "linkEnqueuedAtMs": 1012,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 20739,
+        "error": null
+      }
+    },
+    {
+      "index": 13,
+      "rootId": "8cd3532a-5f88-4a7a-8c8c-27284a1f6dfa",
+      "title": "Consistência de caches",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 8,
+      "releasedAtMs": 1012,
+      "decideStartedAtMs": 1012,
+      "decideCommittedAtMs": 1267,
+      "decided": 8,
+      "accepted": 32,
+      "linkEnqueuedAtMs": 1269,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 29267,
+        "error": null
+      }
+    },
+    {
+      "index": 14,
+      "rootId": "f7eac88f-10a9-46cc-8b9f-04ed5facbb92",
+      "title": "Memória, o nome de uma exposição",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 3,
+      "releasedAtMs": 1269,
+      "decideStartedAtMs": 1269,
+      "decideCommittedAtMs": 1337,
+      "decided": 3,
+      "accepted": 2,
+      "linkEnqueuedAtMs": 1338,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 32461,
+        "error": null
+      }
+    },
+    {
+      "index": 15,
+      "rootId": "15a78625-b6fd-4fbf-aa13-828013cafc64",
+      "title": "Evocação com correção no estudo",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 1338,
+      "decideStartedAtMs": 1338,
+      "decideCommittedAtMs": 1371,
+      "decided": 1,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 1372,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 32532,
+        "error": null
+      }
+    },
+    {
+      "index": 16,
+      "rootId": "01d027b8-b684-4ccd-ac43-8a4ef64f572d",
+      "title": "Projeto Aurora de germinação",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 4,
+      "releasedAtMs": 1372,
+      "decideStartedAtMs": 1372,
+      "decideCommittedAtMs": 1467,
+      "decided": 4,
+      "accepted": 2,
+      "linkEnqueuedAtMs": 1469,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 36085,
+        "error": null
+      }
+    },
+    {
+      "index": 17,
+      "rootId": "4f88dae4-27f1-4843-bafc-5622ff829d5d",
+      "title": "Memória e recuperação de buffers",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 1469,
+      "decideStartedAtMs": 1469,
+      "decideCommittedAtMs": 1521,
+      "decided": 2,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 1522,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 36129,
+        "error": null
+      }
+    },
+    {
+      "index": 18,
+      "rootId": "b93b2db1-a490-46d3-b166-e471d35737fc",
+      "title": "Faixas vegetadas no modelo de encosta — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 5,
+      "releasedAtMs": 1522,
+      "decideStartedAtMs": 1522,
+      "decideCommittedAtMs": 1674,
+      "decided": 5,
+      "accepted": 11,
+      "linkEnqueuedAtMs": 1675,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 39524,
+        "error": null
+      }
+    },
+    {
+      "index": 19,
+      "rootId": "871ab69d-3e2e-4d52-88ba-b5ed6cb85076",
+      "title": "Um aviso produzido pela escala de medição",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 1675,
+      "decideStartedAtMs": 1675,
+      "decideCommittedAtMs": 1729,
+      "decided": 2,
+      "accepted": 4,
+      "linkEnqueuedAtMs": 1731,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 42325,
+        "error": null
+      }
+    },
+    {
+      "index": 20,
+      "rootId": "dc108c1c-8f46-4cf4-8196-3afe4aa6874f",
+      "title": "De onde vêm os avisos de uma triagem fictícia",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 1731,
+      "decideStartedAtMs": 1731,
+      "decideCommittedAtMs": 1760,
+      "decided": 1,
+      "accepted": 2,
+      "linkEnqueuedAtMs": 1762,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 44102,
+        "error": null
+      }
+    },
+    {
+      "index": 21,
+      "rootId": "10faa565-b24c-41e1-b1a6-11d7cd6c3bad",
+      "title": "Farol, fichário de figurinos",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 5,
+      "releasedAtMs": 1762,
+      "decideStartedAtMs": 1762,
+      "decideCommittedAtMs": 1883,
+      "decided": 5,
+      "accepted": 1,
+      "linkEnqueuedAtMs": 1884,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 45293,
+        "error": null
+      }
+    },
+    {
+      "index": 22,
+      "rootId": "f7d45850-c2f7-49c3-83cf-88f3de9df4af",
+      "title": "Deriva do sensor no simulador de manutenção — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 4,
+      "releasedAtMs": 1884,
+      "decideStartedAtMs": 1884,
+      "decideCommittedAtMs": 1994,
+      "decided": 4,
+      "accepted": 17,
+      "linkEnqueuedAtMs": 1996,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 51748,
+        "error": null
+      }
+    },
+    {
+      "index": 23,
+      "rootId": "f992a4c4-13d5-4d9a-a55b-a613c6827af3",
+      "title": "Sentidos locais no glossário de tradução — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 3,
+      "releasedAtMs": 1996,
+      "decideStartedAtMs": 1996,
+      "decideCommittedAtMs": 2073,
+      "decided": 3,
+      "accepted": 9,
+      "linkEnqueuedAtMs": 2074,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 55397,
+        "error": null
+      }
+    },
+    {
+      "index": 24,
+      "rootId": "d8966771-261c-4b53-a3b5-0f6c14672898",
+      "title": "A mesma grafia em documentos diferentes",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 2074,
+      "decideStartedAtMs": 2074,
+      "decideCommittedAtMs": 2128,
+      "decided": 2,
+      "accepted": 6,
+      "linkEnqueuedAtMs": 2130,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 59506,
+        "error": null
+      }
+    },
+    {
+      "index": 25,
+      "rootId": "31b9ea5f-061d-48d7-9fb2-691c37fbdd6c",
+      "title": "Câmara, catálogo de fotografias",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 4,
+      "releasedAtMs": 2130,
+      "decideStartedAtMs": 2130,
+      "decideCommittedAtMs": 2229,
+      "decided": 4,
+      "accepted": 1,
+      "linkEnqueuedAtMs": 2232,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 60745,
+        "error": null
+      }
+    },
+    {
+      "index": 26,
+      "rootId": "6d33da36-a31b-4f04-a8ea-78c57c0903d3",
+      "title": "Identidade e versões no arquivo Aurora — caderno",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 3,
+      "releasedAtMs": 2232,
+      "decideStartedAtMs": 2232,
+      "decideCommittedAtMs": 2324,
+      "decided": 3,
+      "accepted": 2,
+      "linkEnqueuedAtMs": 2325,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 63720,
+        "error": null
+      }
+    },
+    {
+      "index": 27,
+      "rootId": "9d3e9fa1-dd55-4b5d-814c-32d2b96c3b4a",
+      "title": "Decaimento interno e passagem para o ambiente vizinho",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 2325,
+      "decideStartedAtMs": 2325,
+      "decideCommittedAtMs": 2380,
+      "decided": 2,
+      "accepted": 7,
+      "linkEnqueuedAtMs": 2382,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 67330,
+        "error": null
+      }
+    },
+    {
+      "index": 28,
+      "rootId": "9394b12c-8c3b-401e-bd5c-5c2b3cade5ad",
+      "title": "Aprendizagem por recuperação",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 6,
+      "releasedAtMs": 2382,
+      "decideStartedAtMs": 2382,
+      "decideCommittedAtMs": 2547,
+      "decided": 6,
+      "accepted": 12,
+      "linkEnqueuedAtMs": 2548,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 71107,
+        "error": null
+      }
+    },
+    {
+      "index": 29,
+      "rootId": "93487aed-9560-479a-8991-8206520b8130",
+      "title": "Uma sala menos reverberante com uma passagem aberta",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 2548,
+      "decideStartedAtMs": 2548,
+      "decideCommittedAtMs": 2607,
+      "decided": 2,
+      "accepted": 12,
+      "linkEnqueuedAtMs": 2608,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 77168,
+        "error": null
+      }
+    },
+    {
+      "index": 30,
+      "rootId": "7c4148ec-0767-4950-9409-023c565c2cb0",
+      "title": "A citação que mudou depois de uma correção",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 2608,
+      "decideStartedAtMs": 2608,
+      "decideCommittedAtMs": 2673,
+      "decided": 2,
+      "accepted": 6,
+      "linkEnqueuedAtMs": 2675,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 80113,
+        "error": null
+      }
+    },
+    {
+      "index": 31,
+      "rootId": "f37172b9-c22d-4bcf-84e5-c5a92c36bb18",
+      "title": "Uma entrega, várias tentativas",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 2675,
+      "decideStartedAtMs": 2675,
+      "decideCommittedAtMs": 2707,
+      "decided": 1,
+      "accepted": 6,
+      "linkEnqueuedAtMs": 2708,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 84435,
+        "error": null
+      }
+    },
+    {
+      "index": 32,
+      "rootId": "766fa83c-fd17-40e5-a944-b8802e18aca0",
+      "title": "Fila de Entregas, programa de uma performance",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 3,
+      "releasedAtMs": 2708,
+      "decideStartedAtMs": 2708,
+      "decideCommittedAtMs": 2792,
+      "decided": 3,
+      "accepted": 1,
+      "linkEnqueuedAtMs": 2794,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 85964,
+        "error": null
+      }
+    },
+    {
+      "index": 33,
+      "rootId": "a7b5c28f-834f-4175-85d9-b6d639724c29",
+      "title": "Cobertura sem interceptação do escoamento",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 2794,
+      "decideStartedAtMs": 2794,
+      "decideCommittedAtMs": 2820,
+      "decided": 1,
+      "accepted": 4,
+      "linkEnqueuedAtMs": 2821,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 88716,
+        "error": null
+      }
+    },
+    {
+      "index": 34,
+      "rootId": "e2d33803-be00-40fa-8d80-645fd24391da",
+      "title": "Retenção de partículas em uma superfície com hastes",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 2821,
+      "decideStartedAtMs": 2821,
+      "decideCommittedAtMs": 2878,
+      "decided": 2,
+      "accepted": 12,
+      "linkEnqueuedAtMs": 2880,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 94979,
+        "error": null
+      }
+    },
+    {
+      "index": 35,
+      "rootId": "09aabcd7-9f22-4fe5-b92d-1f4a71348119",
+      "title": "Diagnóstico de fissuras em peças de argila",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 3,
+      "releasedAtMs": 2880,
+      "decideStartedAtMs": 2880,
+      "decideCommittedAtMs": 2960,
+      "decided": 3,
+      "accepted": 4,
+      "linkEnqueuedAtMs": 2962,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 97885,
+        "error": null
+      }
+    },
+    {
+      "index": 36,
+      "rootId": "11e6525b-3bae-45d0-9ccc-66d6afd4fde3",
+      "title": "Secagem e queima de cerâmica",
+      "partition": "tuning",
+      "records": 2,
+      "notes": 7,
+      "releasedAtMs": 2962,
+      "decideStartedAtMs": 2962,
+      "decideCommittedAtMs": 3152,
+      "decided": 7,
+      "accepted": 29,
+      "linkEnqueuedAtMs": 3154,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 105183,
+        "error": null
+      }
+    },
+    {
+      "index": 37,
+      "rootId": "51f8aa81-655d-4ec4-a01f-00914879907a",
+      "title": "Uma obra com vários estados textuais",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 3154,
+      "decideStartedAtMs": 3154,
+      "decideCommittedAtMs": 3213,
+      "decided": 2,
+      "accepted": 7,
+      "linkEnqueuedAtMs": 3215,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 110059,
+        "error": null
+      }
+    },
+    {
+      "index": 38,
+      "rootId": "e19428db-17a9-46aa-a52e-7d1694b33d55",
+      "title": "Limites da recuperação sob pressão",
+      "partition": "tuning",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 3215,
+      "decideStartedAtMs": 3215,
+      "decideCommittedAtMs": 3271,
+      "decided": 2,
+      "accepted": 5,
+      "linkEnqueuedAtMs": 3272,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 114230,
+        "error": null
+      }
+    },
+    {
+      "index": 39,
+      "rootId": "068f0b9d-893c-48f6-aa15-518001848e9c",
+      "title": "Endereço do trabalho e endereço da edição consultada",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 3272,
+      "decideStartedAtMs": 3272,
+      "decideCommittedAtMs": 3329,
+      "decided": 2,
+      "accepted": 12,
+      "linkEnqueuedAtMs": 3330,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 118295,
+        "error": null
+      }
+    },
+    {
+      "index": 40,
+      "rootId": "c57a4fd8-208c-4837-b0d8-f1add1021230",
+      "title": "Eco reduzido sem vedar a comunicação entre compartimentos",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 3330,
+      "decideStartedAtMs": 3330,
+      "decideCommittedAtMs": 3359,
+      "decided": 1,
+      "accepted": 5,
+      "linkEnqueuedAtMs": 3360,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 122137,
+        "error": null
+      }
+    },
+    {
+      "index": 41,
+      "rootId": "ecba2352-98ab-4848-b3e3-9e56006a2d95",
+      "title": "Avisos em duas populações de objetos",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 3360,
+      "decideStartedAtMs": 3360,
+      "decideCommittedAtMs": 3389,
+      "decided": 1,
+      "accepted": 3,
+      "linkEnqueuedAtMs": 3390,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 125079,
+        "error": null
+      }
+    },
+    {
+      "index": 42,
+      "rootId": "7211ed35-5cf0-4402-b9c7-032631d3b17e",
+      "title": "Cerâmica, programa de uma leitura",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 3390,
+      "decideStartedAtMs": 3390,
+      "decideCommittedAtMs": 3421,
+      "decided": 1,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 3422,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 125148,
+        "error": null
+      }
+    },
+    {
+      "index": 43,
+      "rootId": "5d3c5d1f-55d9-4e68-8a02-04e0967ad396",
+      "title": "Danos antes e durante o aquecimento da argila",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 5,
+      "releasedAtMs": 3422,
+      "decideStartedAtMs": 3422,
+      "decideCommittedAtMs": 3576,
+      "decided": 5,
+      "accepted": 29,
+      "linkEnqueuedAtMs": 3578,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 145705,
+        "error": null
+      }
+    },
+    {
+      "index": 44,
+      "rootId": "c302bf1d-8ee2-42d0-879d-01f7d901e8f8",
+      "title": "Um padrão que revela o deslocamento do medidor",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 3578,
+      "decideStartedAtMs": 3578,
+      "decideCommittedAtMs": 3638,
+      "decided": 2,
+      "accepted": 11,
+      "linkEnqueuedAtMs": 3640,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 151586,
+        "error": null
+      }
+    },
+    {
+      "index": 45,
+      "rootId": "b23434e2-9f17-40e8-9cf2-ddadaf857864",
+      "title": "Cópias calculadas e o limite de sua validade",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 4,
+      "releasedAtMs": 3640,
+      "decideStartedAtMs": 3640,
+      "decideCommittedAtMs": 3762,
+      "decided": 4,
+      "accepted": 17,
+      "linkEnqueuedAtMs": 3764,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 157009,
+        "error": null
+      }
+    },
+    {
+      "index": 46,
+      "rootId": "9f192dc4-c004-4f0f-b696-d42e97454939",
+      "title": "Percurso da enxurrada em um tabuleiro experimental",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 3764,
+      "decideStartedAtMs": 3764,
+      "decideCommittedAtMs": 3792,
+      "decided": 1,
+      "accepted": 5,
+      "linkEnqueuedAtMs": 3794,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 161402,
+        "error": null
+      }
+    },
+    {
+      "index": 47,
+      "rootId": "e03ec6eb-2270-404a-b4d8-824639be3f89",
+      "title": "Reconstrução de uma explicação antes da consulta",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 3,
+      "releasedAtMs": 3794,
+      "decideStartedAtMs": 3794,
+      "decideCommittedAtMs": 3883,
+      "decided": 3,
+      "accepted": 9,
+      "linkEnqueuedAtMs": 3884,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 166851,
+        "error": null
+      }
+    },
+    {
+      "index": 48,
+      "rootId": "99f0a372-8522-4ec3-82b6-035b1fd71ae5",
+      "title": "Catálogo de canções Recibos",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 3884,
+      "decideStartedAtMs": 3884,
+      "decideCommittedAtMs": 3941,
+      "decided": 2,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 3943,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 166923,
+        "error": null
+      }
+    },
+    {
+      "index": 49,
+      "rootId": "a02d9217-58c6-47fa-aea1-2fb5390a9b34",
+      "title": "Comprovantes que retornam sem repetir uma alteração",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 1,
+      "releasedAtMs": 3943,
+      "decideStartedAtMs": 3943,
+      "decideCommittedAtMs": 3979,
+      "decided": 1,
+      "accepted": 4,
+      "linkEnqueuedAtMs": 3980,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 170361,
+        "error": null
+      }
+    },
+    {
+      "index": 50,
+      "rootId": "72d213fa-f235-400a-83d5-0ad64adc4dd9",
+      "title": "Escolhas terminológicas para duas acepções de rede",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 3980,
+      "decideStartedAtMs": 3980,
+      "decideCommittedAtMs": 4032,
+      "decided": 2,
+      "accepted": 12,
+      "linkEnqueuedAtMs": 4034,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 175600,
+        "error": null
+      }
+    },
+    {
+      "index": 51,
+      "rootId": "bf769e9c-9330-44de-9dcc-beb7c648bccb",
+      "title": "Cache, créditos de uma instalação",
+      "partition": "holdout",
+      "records": 1,
+      "notes": 2,
+      "releasedAtMs": 4034,
+      "decideStartedAtMs": 4034,
+      "decideCommittedAtMs": 4083,
+      "decided": 2,
+      "accepted": 0,
+      "linkEnqueuedAtMs": 4084,
+      "link": {
+        "jobs": 1,
+        "status": "succeeded",
+        "startedAtMs": null,
+        "finishedAtMs": 175654,
+        "error": null
+      }
+    }
+  ],
+  "clock": {
+    "t0Ms": 107,
+    "t1Ms": 175466,
+    "rawMs": 175359,
+    "notesReleased": 138,
+    "normalized200Ms": 254143
+  },
+  "matching": {
+    "decided": 138,
+    "accepted": 331
+  },
+  "cassette": {
+    "mode": "record",
+    "directory": "/Users/marcosbellezi/Projetos/memoraeterna/.cache/golden/cassettes/f4-t72pj",
+    "timing": null,
+    "served": 261,
+    "recorded": 43,
+    "misses": 0,
+    "liveLocalMisses": 0,
+    "liveTokens": 98648,
+    "liveDecisionsTokens": 0,
+    "maxLiveTokens": 110000,
+    "waitedMs": 0,
+    "byTask": {
+      "reranking": {
+        "served": 261,
+        "recorded": 0,
+        "misses": 0,
+        "liveLocalMisses": 0
+      },
+      "structured-output": {
+        "served": 0,
+        "recorded": 43,
+        "misses": 0,
+        "liveLocalMisses": 0
+      }
+    },
+    "missDetails": []
+  },
+  "aiCalls": [
+    {
+      "taskType": "reranking",
+      "workloadClass": "decide",
+      "lane": "local",
+      "calls": 178,
+      "replayed": 0,
+      "failed": 0,
+      "repairs": 0,
+      "inputTokens": 1198142,
+      "outputTokens": 0,
+      "durationMs": {
+        "total": 67,
+        "p50": 0,
+        "p95": 1
+      },
+      "requeueMs": {
+        "p50": 0,
+        "p95": 0
+      }
+    },
+    {
+      "taskType": "reranking",
+      "workloadClass": "decide",
+      "lane": "remote:a96a1aba-26ff-499a-af6b-1fa0d9800fd2",
+      "calls": 83,
+      "replayed": 83,
+      "failed": 0,
+      "repairs": 3,
+      "inputTokens": 109983,
+      "outputTokens": 8590,
+      "durationMs": {
+        "total": 49,
+        "p50": 1,
+        "p95": 1
+      },
+      "requeueMs": {
+        "p50": 0,
+        "p95": 0
+      }
+    },
+    {
+      "taskType": "structured-output",
+      "workloadClass": "write-fast",
+      "lane": "remote:a96a1aba-26ff-499a-af6b-1fa0d9800fd2",
+      "calls": 43,
+      "replayed": 0,
+      "failed": 0,
+      "repairs": 0,
+      "inputTokens": 83752,
+      "outputTokens": 14896,
+      "durationMs": {
+        "total": 169979,
+        "p50": 3493,
+        "p95": 7079
+      },
+      "requeueMs": {
+        "p50": 0,
+        "p95": 0
+      }
+    }
+  ],
+  "noteRelations": [
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "clarifies",
+      "vetoSource": null,
+      "count": 5
+    },
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "contradicts",
+      "vetoSource": null,
+      "count": 1
+    },
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "depends_on",
+      "vetoSource": null,
+      "count": 1
+    },
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "example_of",
+      "vetoSource": null,
+      "count": 24
+    },
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "extends",
+      "vetoSource": null,
+      "count": 131
+    },
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "same_as",
+      "vetoSource": null,
+      "count": 51
+    },
+    {
+      "status": "pending_review",
+      "band": "suggest",
+      "relationType": "supports",
+      "vetoSource": null,
+      "count": 29
+    }
+  ],
+  "typings": [
+    {
+      "relationType": "clarifies",
+      "count": 5
+    },
+    {
+      "relationType": "contradicts",
+      "count": 1
+    },
+    {
+      "relationType": "depends_on",
+      "count": 1
+    },
+    {
+      "relationType": "example_of",
+      "count": 24
+    },
+    {
+      "relationType": "extends",
+      "count": 131
+    },
+    {
+      "relationType": "none",
+      "count": 23
+    },
+    {
+      "relationType": "same_as",
+      "count": 51
+    },
+    {
+      "relationType": "supports",
+      "count": 29
+    }
+  ],
+  "sourceRelations": [
+    {
+      "origin": "judged",
+      "status": "pending_review",
+      "count": 2
+    },
+    {
+      "origin": "promoted",
+      "status": "pending_review",
+      "count": 54
+    }
+  ],
+  "linkJobs": {
+    "total": 52,
+    "byStatus": {
+      "succeeded": 52
+    },
+    "failures": []
+  }
+}

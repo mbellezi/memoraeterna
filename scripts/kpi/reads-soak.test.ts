@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,26 +7,41 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { topicNamingRepairs } from "../soak/report.js";
 
 import type { KpiLine } from "./lines.js";
-import { parseSoakStyleReport, readSoakStyleLines, soakStyleLines } from "./reads-soak.js";
+import {
+  parseSoakStyleReport,
+  readSoakStyleLines,
+  soakStyleLines,
+  soakStyleReportSchema,
+  type SoakStyleOptions
+} from "./reads-soak.js";
 
 const byId = (lines: readonly KpiLine[]) => new Map(lines.map((line) => [line.id, line]));
 
-const check = (id: string, status: string, rest: object = {}) => ({
+const notBefore = new Date("2026-11-27T00:00:00Z");
+const during = "2026-11-27T04:30:00.000Z";
+const options: SoakStyleOptions = {
+  step: "soak-style",
+  run: "nightly2h-I01",
+  profile: "env-g-local-m2b",
+  notBefore,
+  shapeGating: false
+};
+
+interface CheckInit {
+  status?: string;
+  gating?: boolean;
+  value?: string;
+  data?: Record<string, number | string | null>;
+}
+const check = (id: string, init: CheckInit = {}) => ({
   id,
   title: id,
   bar: "",
-  status,
-  value: "",
+  status: init.status ?? "pass",
+  gating: init.gating ?? true,
+  value: init.value ?? `${id} value`,
   details: [],
-  ...rest
-});
-
-/** A soak report as `scripts/soak/report.ts` writes it, reduced to the checks the reads use. */
-const report = (checks: object[]) => ({
-  run: "nightly2h",
-  profile: "soak-style",
-  verdict: "pass",
-  checks
+  data: init.data ?? {}
 });
 
 const namingEvents = [
@@ -55,28 +70,73 @@ const namingEvents = [
     }
   }
 ];
+const namingData = (): Record<string, number> =>
+  topicNamingRepairs(namingEvents as never)?.data as Record<string, number>;
 
-const full = report([
-  check("undo-drill", "pass"),
-  check("e1-blocked", "pass", {
-    value: "0 events; exposure 90, 80 lane-minutes a day",
-    data: { events: 0, lockEvents: 0, exposureLaneMinutes: 170 }
-  }),
-  check("jobs-stuck", "pass", { data: { count: 0 } }),
-  check("e2-quarantine", "pass", { data: { quarantined: 3, inputs: 400 } }),
-  check("repairs", "pass", {
-    data: { countLocalWriter: 1, ...topicNamingRepairs(namingEvents as never)?.data }
-  })
-]);
+type Overrides = Record<string, CheckInit | null>;
+
+/** A soak-style report in the format of card T195's last round: eight checks, a header and R4's `repairs`. */
+function style(overrides: Overrides = {}, header: Record<string, unknown> = {}) {
+  const defaults: Record<string, CheckInit> = {
+    "style-complete": {
+      value: `ended by duration at ${during}`,
+      data: { endReason: "duration", endedAt: during, endState: "read" }
+    },
+    "style-stuck": { data: { count: 0, thresholdMinutes: 60 } },
+    "style-quarantine": { data: { quarantined: 3, inputs: 400 } },
+    "style-e1": { data: { blocked: 0, lockEvents: 0, exposure: 170 } },
+    "style-undo-drill": {
+      data: { scheduled: 6, recorded: 6, exact: 5, failed: 0, inconclusive: 1 }
+    },
+    "style-unsorted": { gating: false, data: { share: 0.004, items: 900 } },
+    "style-shape": {
+      gating: false,
+      data: { meanDepth: 3.4, fanOutInTarget: 0.86, singleChildChains: 0, internalNodes: 40 }
+    },
+    "host-sleep": { data: { sleepLines: 0, firstSleepAt: null, recordEndsAt: during } }
+  };
+  const checks = Object.entries(defaults).flatMap(([id, init]) => {
+    const override = overrides[id];
+    if (override === null) return [];
+    return [check(id, { ...init, ...override })];
+  });
+  return {
+    run: "nightly2h-I01",
+    profile: "env-g-local-m2b",
+    generatedAt: during,
+    styleVerdict: "pass",
+    checks: [
+      ...checks,
+      check("repairs", { gating: false, data: { countLocalWriter: 1, ...namingData() } })
+    ],
+    ...header
+  };
+}
+
+const lines = (report: unknown, extra: Partial<SoakStyleOptions> = {}) =>
+  byId(soakStyleLines(parseSoakStyleReport(report), { ...options, ...extra }));
 
 describe("parseSoakStyleReport", () => {
-  it("reads every fact from its check, and R4's counts under the keys the soak report writes", () => {
-    expect(parseSoakStyleReport(full)).toEqual({
-      undoDrill: "pass",
-      e1: { blocked: 0, lockWaits: 0, exposureLaneMinutes: 170 },
-      stuckJobs: 0,
+  it("reads every fact from its check under the names T195 writes", () => {
+    const parsed = parseSoakStyleReport(style());
+    if (!("facts" in parsed)) throw new Error(parsed.problem);
+    const f = parsed.facts;
+    expect(f).toMatchObject({
+      run: "nightly2h-I01",
+      profile: "env-g-local-m2b",
+      styleVerdict: "pass",
+      complete: { present: true, gating: true, status: "pass" },
+      hostSleep: { sleepLines: 0, firstSleepAt: null, recordEndsAt: during },
+      stuck: { count: 0, thresholdMinutes: 60 },
       quarantine: { quarantined: 3, inputs: 400 },
-      naming: expect.objectContaining({
+      e1: { blocked: 0, lockEvents: 0, exposure: 170 },
+      undo: { scheduled: 6, recorded: 6, exact: 5, failed: 0, inconclusive: 1 },
+      unsorted: { share: 0.004, items: 900 },
+      shape: { meanDepth: 3.4, fanOutInTarget: 0.86, singleChildChains: 0, internalNodes: 40 }
+    });
+    expect(f.generatedAt.toISOString()).toBe(during);
+    expect(f.naming).toEqual(
+      expect.objectContaining({
         firstCalls: 14,
         reasks: 8,
         "reasksBy.shape": 1,
@@ -87,76 +147,107 @@ describe("parseSoakStyleReport", () => {
         "rejectedFirst.tooLong": 1,
         "rejectedFinal.duplicate": 1
       })
+    );
+  });
+
+  it("returns what is not there as absent or null, never a number", () => {
+    const parsed = parseSoakStyleReport(style({ "style-e1": null, "style-stuck": { data: {} } }));
+    if (!("facts" in parsed)) throw new Error(parsed.problem);
+    expect(parsed.facts.e1).toMatchObject({ present: false, blocked: null, exposure: null });
+    expect(parsed.facts.stuck).toMatchObject({
+      present: true,
+      count: null,
+      thresholdMinutes: null
     });
-  });
-
-  it("reads the report as it stands on the base: no data on E1 and quarantine, only their lines", () => {
-    const base = parseSoakStyleReport(
-      report([
-        check("e1-blocked", "fail", { value: "2 blocked task(s), 1 lock wait(s) of 15 min" }),
-        check("e2-quarantine", "fail", {
-          value: "6 quarantined of 120 input(s) = 5.00 %; 1 injected-only input(s) left out"
-        })
-      ])
-    );
-    expect(base?.e1).toEqual({ blocked: 2, lockWaits: null, exposureLaneMinutes: null });
-    expect(base?.quarantine).toEqual({ quarantined: 6, inputs: 120 });
-    const quiet = parseSoakStyleReport(
-      report([
-        check("e1-blocked", "review", {
-          value: "not exercised: 1 of 1 day(s) below 60 lane-minutes (45)"
-        })
-      ])
-    );
-    // A review means no event (an event is a fail): nothing was blocked, the exposure is unknown.
-    expect(quiet?.e1).toEqual({ blocked: 0, lockWaits: null, exposureLaneMinutes: null });
-  });
-
-  it("returns what is not there as null and a file that is not a soak report as null", () => {
-    expect(parseSoakStyleReport(report([]))).toEqual({
-      undoDrill: null,
-      e1: null,
-      stuckJobs: null,
-      quarantine: null,
-      naming: null
+    const noNaming = parseSoakStyleReport({
+      ...style(),
+      checks: style().checks.filter((entry) => entry.id !== "repairs")
     });
-    expect(parseSoakStyleReport({ nothing: 1 })).toBeNull();
-    expect(parseSoakStyleReport("text")).toBeNull();
+    expect("facts" in noNaming && noNaming.facts.naming).toBeNull();
   });
 
-  it("does not read naming counts from a repairs check that recorded none", () => {
-    const noNaming = parseSoakStyleReport(
-      report([check("repairs", "pass", { data: { countLocalWriter: 1 } })])
+  it("is the local schema's: a header and checks, and nothing of the old report's format", () => {
+    expect(soakStyleReportSchema.safeParse(style()).success).toBe(true);
+    for (const field of ["run", "profile", "generatedAt", "styleVerdict"])
+      expect(
+        soakStyleReportSchema.safeParse({ ...style(), [field]: undefined }).success,
+        field
+      ).toBe(false);
+    expect(soakStyleReportSchema.safeParse({ ...style(), styleVerdict: "green" }).success).toBe(
+      false
     );
-    expect(noNaming?.naming).toBeNull();
+    expect(parseSoakStyleReport({ nothing: 1 })).toMatchObject({
+      problem: expect.stringContaining("not a soak-style report")
+    });
+    expect(parseSoakStyleReport("text")).toHaveProperty("problem");
+    expect(parseSoakStyleReport({ ...style(), generatedAt: "tomorrow" })).toMatchObject({
+      problem: "the soak-style report's generatedAt is not a time"
+    });
   });
 });
 
-describe("soakStyleLines", () => {
-  it("measures every line of a complete report, with its step, profile, bar and gating", () => {
-    const lines = byId(soakStyleLines(parseSoakStyleReport(full), "soak-style"));
-    expect(lines.get("undoDrill")).toMatchObject({
-      value: 1,
+describe("a complete, conclusive day", () => {
+  it("measures every gating line with its step, profile, bar and gating", () => {
+    const l = lines(style());
+    expect(l.get("undoDrill")).toMatchObject({ value: 1, within: true, gating: true, bar: "pass" });
+    expect(l.get("e1.blocked")).toMatchObject({ value: 0, within: true, gating: true });
+    expect(l.get("jobs.stuck")).toMatchObject({
+      value: 0,
       within: true,
       gating: true,
-      bar: "pass"
+      detail: { source: "soak report", thresholdMinutes: 60 }
     });
-    expect(lines.get("e1.blocked")).toMatchObject({ value: 0, within: true, gating: true });
-    expect(lines.get("e1.exposure")).toMatchObject({ value: 170, within: null, gating: false });
-    expect(lines.get("jobs.stuck")).toMatchObject({ value: 0, within: true, gating: true });
-    expect(lines.get("quarantine.share")).toMatchObject({
+    expect(l.get("quarantine.share")).toMatchObject({
       value: 0.75,
       unit: "percent",
       within: true,
       gating: true,
       detail: { quarantined: 3, inputs: 400 }
     });
-    for (const line of lines.values())
-      expect(line).toMatchObject({ step: "soak-style", profile: "soak-style", status: "measured" });
+    for (const id of ["undoDrill", "e1.blocked", "jobs.stuck", "quarantine.share"])
+      expect(l.get(id), id).toMatchObject({
+        step: "soak-style",
+        profile: "soak-style",
+        status: "measured"
+      });
+  });
+
+  it("reports the exposure, the exact share of the drills and the host's sleeps", () => {
+    const l = lines(style());
+    expect(l.get("e1.exposure")).toMatchObject({ value: 170, within: null, gating: false });
+    expect(l.get("undoDrill.exactShare")).toMatchObject({
+      value: 100,
+      gating: false,
+      detail: { exact: 5, failed: 0, inconclusive: 1 }
+    });
+    expect(l.get("soakStyle.hostSleeps")).toMatchObject({
+      value: 0,
+      within: null,
+      gating: false,
+      detail: { firstSleepAt: null, recordEndsAt: during }
+    });
+  });
+
+  it("reads the exact share as exact over exact and failed", () => {
+    const l = lines(
+      style({
+        "style-undo-drill": {
+          status: "fail",
+          data: { scheduled: 6, recorded: 6, exact: 3, failed: 1, inconclusive: 2 }
+        }
+      })
+    );
+    expect(l.get("undoDrill")).toMatchObject({ value: 0, within: false });
+    expect(l.get("undoDrill.exactShare")).toMatchObject({ value: 75 });
+    const none = lines(style({ "style-undo-drill": { data: { exact: 0, failed: 0 } } }));
+    expect(none.get("undoDrill.exactShare")).toMatchObject({
+      status: "missing",
+      reason: "no drill was read exact or failed"
+    });
   });
 
   it("reports R4's naming counts, by kind too, with no bar and never gating", () => {
-    const lines = byId(soakStyleLines(parseSoakStyleReport(full), "soak-style"));
+    const l = lines(style());
     const expected: Record<string, number> = {
       "naming.firstCalls": 14,
       "naming.reasks": 8,
@@ -169,86 +260,379 @@ describe("soakStyleLines", () => {
       "naming.rejectedFinal.duplicate": 1
     };
     for (const [id, value] of Object.entries(expected))
-      expect(lines.get(id), id).toMatchObject({
-        value,
-        within: null,
-        gating: false,
-        bar: "reported"
-      });
+      expect(l.get(id), id).toMatchObject({ value, within: null, gating: false, bar: "reported" });
   });
 
-  it("fails what the report says failed", () => {
-    const failing = report([
-      check("undo-drill", "fail"),
-      check("e1-blocked", "fail", { data: { events: 2, lockEvents: 1 } }),
-      check("jobs-stuck", "fail", { data: { count: 3 } }),
-      check("e2-quarantine", "fail", { data: { quarantined: 6, inputs: 120 } })
-    ]);
-    const lines = byId(soakStyleLines(parseSoakStyleReport(failing), "soak-style"));
-    expect(lines.get("undoDrill")).toMatchObject({ value: 0, within: false });
-    expect(lines.get("e1.blocked")).toMatchObject({
-      value: 2,
-      within: false,
-      detail: { lockWaits: 1 }
+  it("is MISSING, not 0, for a naming count the report lacks", () => {
+    const report = style();
+    const repairs = report.checks.find((entry) => entry.id === "repairs");
+    delete (repairs?.data as Record<string, unknown>)["naming.reasks.bounds"];
+    const l = lines(report);
+    expect(l.get("naming.reasksBy.bounds")).toMatchObject({ status: "missing", value: null });
+    expect(l.get("naming.reasksBy.shape")).toMatchObject({ status: "measured", value: 1 });
+    const none = lines({
+      ...style(),
+      checks: style().checks.filter((entry) => entry.id !== "repairs")
     });
-    expect(lines.get("jobs.stuck")).toMatchObject({ value: 3, within: false });
-    expect(lines.get("quarantine.share")).toMatchObject({ value: 5, within: false });
-    // No exposure was recorded: that line is missing, not 0.
-    expect(lines.get("e1.exposure")).toMatchObject({ status: "missing", value: null });
+    expect(none.get("naming.reasks")).toMatchObject({
+      status: "missing",
+      reason: expect.stringContaining("no naming counts")
+    });
   });
+});
 
-  it("is MISSING, never a pass and never 0, for everything an empty report does not hold", () => {
-    const lines = soakStyleLines(parseSoakStyleReport(report([])), "soak-style");
-    expect(lines.map((line) => line.id).sort()).toEqual([
-      "e1.blocked",
-      "e1.exposure",
-      "jobs.stuck",
-      "naming.reasks",
-      "quarantine.share",
-      "undoDrill"
-    ]);
-    for (const line of lines) {
-      expect(line, line.id).toMatchObject({
+describe("only pass and fail decide a gating line", () => {
+  it("makes a review, n/a or unknown status missing, with the check's value as the reason", () => {
+    for (const status of ["review", "n/a", "unknown-status", ""]) {
+      const l = lines(
+        style({
+          "style-e1": { status, value: "not exercised: 1 of 1 day(s) below 60 lane-minutes" },
+          "style-stuck": { status, value: "no sample" },
+          "style-quarantine": { status, value: "no input" },
+          "style-undo-drill": { status, value: "3 unrecorded of 6 scheduled" }
+        })
+      );
+      expect(l.get("e1.blocked"), status).toMatchObject({
         status: "missing",
         value: null,
         within: null,
-        step: "soak-style"
+        gating: true
       });
-      expect(line.reason).toContain("soak-style report has no");
+      expect(l.get("e1.blocked")?.reason).toContain(
+        "not exercised: 1 of 1 day(s) below 60 lane-minutes"
+      );
+      expect(l.get("jobs.stuck")?.reason).toContain("no sample");
+      expect(l.get("quarantine.share")?.reason).toContain("no input");
+      expect(l.get("undoDrill")?.reason).toContain("3 unrecorded of 6 scheduled");
     }
-    expect(lines.find((line) => line.id === "undoDrill")).toMatchObject({ gating: true });
   });
 
-  it("says an undecided drill did not decide, and a day with no input has no quarantine share", () => {
-    const lines = byId(
-      soakStyleLines(
-        parseSoakStyleReport(
-          report([
-            check("undo-drill", "review"),
-            check("e2-quarantine", "review", { data: { quarantined: 0, inputs: 0 } })
-          ])
-        ),
-        "soak-style"
+  it("never reads an unexercised E1 day as 0 blocked, whatever the data says", () => {
+    const l = lines(
+      style({ "style-e1": { status: "review", data: { blocked: 0, lockEvents: 0, exposure: 12 } } })
+    );
+    expect(l.get("e1.blocked")).toMatchObject({ status: "missing", value: null });
+    // The exposure is reported and has its data: it is still read.
+    expect(l.get("e1.exposure")).toMatchObject({ status: "measured", value: 12, gating: false });
+  });
+
+  it("does not read the value text for a count: a fail with no data is missing", () => {
+    const l = lines(
+      style({
+        "style-e1": {
+          status: "fail",
+          value: "2 blocked task(s), 1 lock wait(s) of 15 min",
+          data: {}
+        },
+        "style-quarantine": {
+          status: "fail",
+          value: "6 quarantined of 120 input(s) = 5.00 %",
+          data: {}
+        }
+      })
+    );
+    expect(l.get("e1.blocked")).toMatchObject({
+      status: "missing",
+      reason: "the style-e1 check has no blocked count"
+    });
+    expect(l.get("quarantine.share")).toMatchObject({ status: "missing" });
+    expect(l.get("quarantine.share")?.reason).toContain("no quarantined and inputs counts");
+  });
+
+  it("is MISSING for a check that is not there", () => {
+    const l = lines(style({ "style-e1": null, "style-undo-drill": null }));
+    expect(l.get("e1.blocked")).toMatchObject({
+      status: "missing",
+      reason: "the soak-style report has no style-e1 check"
+    });
+    expect(l.get("undoDrill")).toMatchObject({ status: "missing", gating: true });
+  });
+
+  it("keeps a failing value measured", () => {
+    const l = lines(
+      style({
+        "style-e1": { status: "fail", data: { blocked: 2, lockEvents: 1, exposure: 90 } },
+        "style-stuck": { status: "fail", data: { count: 3, thresholdMinutes: 60 } },
+        "style-quarantine": { status: "fail", data: { quarantined: 6, inputs: 120 } }
+      })
+    );
+    expect(l.get("e1.blocked")).toMatchObject({
+      value: 2,
+      within: false,
+      detail: { lockEvents: 1 }
+    });
+    expect(l.get("jobs.stuck")).toMatchObject({ value: 3, within: false });
+    expect(l.get("quarantine.share")).toMatchObject({ value: 5, within: false });
+  });
+
+  it("is MISSING when the day made no input with an attempt, or the stuck threshold is not 60", () => {
+    const l = lines(
+      style({
+        "style-quarantine": { data: { quarantined: 0, inputs: 0 } },
+        "style-stuck": { data: { count: 0, thresholdMinutes: 15 } }
+      })
+    );
+    expect(l.get("quarantine.share")?.reason).toBe(
+      "the soak-style day made no input with a non-skipped attempt"
+    );
+    expect(l.get("jobs.stuck")).toMatchObject({
+      status: "missing",
+      reason: "the style-stuck threshold is 15 minutes, not 60"
+    });
+    expect(
+      lines(style({ "style-stuck": { data: { count: 0 } } })).get("jobs.stuck")?.reason
+    ).toContain("unknown minutes");
+  });
+});
+
+describe("an incomplete or inconclusive day", () => {
+  it("turns every gating line that would pass into missing when style-complete fails; failing values stay", () => {
+    const l = lines(
+      style({
+        "style-complete": { status: "fail", value: "the run did not complete" },
+        "style-stuck": { status: "fail", data: { count: 2, thresholdMinutes: 60 } }
+      })
+    );
+    for (const id of ["undoDrill", "e1.blocked", "quarantine.share"])
+      expect(l.get(id), id).toMatchObject({ status: "missing", value: null, gating: true });
+    expect(l.get("undoDrill")?.reason).toContain("soak-style day incomplete");
+    expect(l.get("jobs.stuck")).toMatchObject({ status: "measured", value: 2, within: false });
+    // Reported lines are not demoted.
+    expect(l.get("e1.exposure")?.status).toBe("measured");
+  });
+
+  it("treats a style-complete that did not decide, or is absent, as an incomplete day", () => {
+    expect(
+      lines(style({ "style-complete": { status: "n/a", value: "in progress" } })).get("jobs.stuck")
+        ?.status
+    ).toBe("missing");
+    const absent = lines(style({ "style-complete": null }));
+    expect(absent.get("jobs.stuck")).toMatchObject({ status: "missing" });
+    expect(absent.get("jobs.stuck")?.reason).toContain("no style-complete check");
+  });
+
+  it("turns gating lines that would pass into missing, naming host-sleep, when the verdict is inconclusive", () => {
+    const report = style(
+      {
+        "host-sleep": {
+          status: "review",
+          data: { sleepLines: 2, firstSleepAt: "2026-11-27T02:10:00.000Z", recordEndsAt: during }
+        }
+      },
+      { styleVerdict: "inconclusive" }
+    );
+    const l = lines(report);
+    for (const id of ["undoDrill", "e1.blocked", "jobs.stuck", "quarantine.share"]) {
+      expect(l.get(id), id).toMatchObject({
+        status: "missing",
+        value: null,
+        within: null,
+        gating: true
+      });
+      expect(l.get(id)?.reason).toContain("host-sleep");
+    }
+    // The runner registers the host event from this line.
+    expect(l.get("soakStyle.hostSleeps")).toMatchObject({
+      status: "measured",
+      value: 2,
+      gating: false,
+      detail: { firstSleepAt: "2026-11-27T02:10:00.000Z", recordEndsAt: during }
+    });
+    // A value that fails stays measured.
+    const failing = lines(
+      style(
+        {
+          "host-sleep": {
+            status: "review",
+            data: { sleepLines: 1, firstSleepAt: during, recordEndsAt: during }
+          },
+          "style-e1": { status: "fail", data: { blocked: 1, lockEvents: 0, exposure: 5 } }
+        },
+        { styleVerdict: "inconclusive" }
       )
     );
-    expect(lines.get("undoDrill")).toMatchObject({
-      status: "missing",
-      reason: "the undo drill check did not decide (neither pass nor fail)"
-    });
-    expect(lines.get("quarantine.share")).toMatchObject({
-      status: "missing",
-      reason: "the soak-style day made no input with a non-skipped attempt"
+    expect(failing.get("e1.blocked")).toMatchObject({
+      status: "measured",
+      value: 1,
+      within: false
     });
   });
 
-  it("is MISSING for every line when there is no report, with the reason", () => {
-    const lines = soakStyleLines(null, "soak-style");
-    expect(lines).toHaveLength(6);
-    expect(
-      lines.every(
-        (line) => line.status === "missing" && line.reason === "the soak-style report was not found"
+  it("is inconclusive when the report has no host-sleep record: no record, no claim of a quiet host", () => {
+    const l = lines(style({ "host-sleep": null }));
+    expect(l.get("jobs.stuck")).toMatchObject({ status: "missing" });
+    expect(l.get("jobs.stuck")?.reason).toContain("no host-sleep check");
+    expect(l.get("soakStyle.hostSleeps")).toMatchObject({ status: "missing" });
+  });
+
+  it("reads a fail verdict as it is: failing values measured, passing ones still pass", () => {
+    const l = lines(
+      style(
+        { "style-stuck": { status: "fail", data: { count: 1, thresholdMinutes: 60 } } },
+        { styleVerdict: "fail" }
       )
-    ).toBe(true);
+    );
+    expect(l.get("jobs.stuck")).toMatchObject({ value: 1, within: false });
+    expect(l.get("e1.blocked")).toMatchObject({ within: true });
+  });
+});
+
+describe("registration: the table is the authority", () => {
+  it("makes the lines of a check missing when its gating flag disagrees with the table", () => {
+    const l = lines(style({ "style-stuck": { gating: false }, "style-e1": { gating: false } }));
+    expect(l.get("jobs.stuck")).toMatchObject({ status: "missing", gating: true });
+    expect(l.get("jobs.stuck")?.reason).toBe(
+      "registration mismatch: style-stuck says gating false, the table says true"
+    );
+    expect(l.get("e1.blocked")?.reason).toContain("registration mismatch");
+    expect(l.get("e1.exposure")?.reason).toContain("registration mismatch");
+    expect(l.get("quarantine.share")?.status).toBe("measured");
+  });
+
+  it("does the same for a check with no flag, and for style-complete and host-sleep", () => {
+    const report = style();
+    delete (
+      report.checks.find((entry) => entry.id === "style-quarantine") as Record<string, unknown>
+    ).gating;
+    expect(lines(report).get("quarantine.share")?.reason).toContain("says gating null");
+    const l = lines(style({ "style-complete": { gating: false } }));
+    for (const id of ["undoDrill", "e1.blocked", "jobs.stuck", "quarantine.share"])
+      expect(l.get(id)?.reason, id).toContain("registration mismatch: style-complete");
+    expect(lines(style({ "host-sleep": { gating: false } })).get("jobs.stuck")?.reason).toContain(
+      "registration mismatch: host-sleep"
+    );
+  });
+
+  it("expects shape and Unsorted to be registered as the plan's flag says", () => {
+    const reported = lines(
+      style({ "style-shape": { gating: false }, "style-unsorted": { gating: false } }),
+      { shapeGating: false }
+    );
+    expect(reported.get("shape.soak.meanDepth")).toMatchObject({
+      status: "measured",
+      gating: false,
+      value: 3.4
+    });
+    const mismatch = lines(style({ "style-shape": { gating: false } }), { shapeGating: true });
+    expect(mismatch.get("shape.soak.meanDepth")).toMatchObject({ status: "missing", gating: true });
+    expect(mismatch.get("shape.soak.meanDepth")?.reason).toContain("registration mismatch");
+    const back = lines(style({ "style-shape": { gating: true } }), { shapeGating: false });
+    expect(back.get("shape.soak.meanDepth")?.reason).toContain("registration mismatch");
+  });
+});
+
+describe("Unsorted and shape at the soak-style end", () => {
+  it("reports them when the plan does not gate on them, whatever the check's status", () => {
+    const l = lines(
+      style({
+        "style-shape": { gating: false, status: "review" },
+        "style-unsorted": { gating: false, status: "review" }
+      }),
+      { shapeGating: false }
+    );
+    expect(l.get("unsorted.soak")).toMatchObject({
+      status: "measured",
+      value: 0.4,
+      gating: false,
+      bar: "<=2%"
+    });
+    expect(l.get("shape.soak.fanOutInTarget")).toMatchObject({ value: 86, gating: false });
+    expect(l.get("shape.soak.singleChildChains")).toMatchObject({ value: 0, gating: false });
+  });
+
+  it("gates on them when the plan says so, deciding by the checks' status", () => {
+    const gated = { "style-shape": { gating: true }, "style-unsorted": { gating: true } };
+    const pass = lines(style(gated), { shapeGating: true });
+    expect(pass.get("unsorted.soak")).toMatchObject({ gating: true, within: true });
+    expect(pass.get("shape.soak.meanDepth")).toMatchObject({ gating: true, within: true });
+    const undecided = lines(
+      style({
+        ...gated,
+        "style-shape": { gating: true, status: "review", value: "tree never grouped" }
+      }),
+      { shapeGating: true }
+    );
+    expect(undecided.get("shape.soak.meanDepth")).toMatchObject({
+      status: "missing",
+      gating: true
+    });
+    expect(undecided.get("shape.soak.meanDepth")?.reason).toContain("tree never grouped");
+    const failing = lines(
+      style({
+        "style-shape": {
+          gating: true,
+          status: "fail",
+          data: { meanDepth: 5.2, fanOutInTarget: 0.5, singleChildChains: 1, internalNodes: 9 }
+        }
+      }),
+      { shapeGating: true }
+    );
+    expect(failing.get("shape.soak.meanDepth")).toMatchObject({ value: 5.2, within: false });
+    expect(failing.get("shape.soak.fanOutInTarget")).toMatchObject({ value: 50, within: false });
+    expect(failing.get("shape.soak.singleChildChains")).toMatchObject({ value: 1, within: false });
+  });
+
+  it("is MISSING with no gating under 50 items: the target does not apply, so it cannot redden a run", () => {
+    const l = lines(
+      style({ "style-unsorted": { gating: true, status: "n/a", data: { share: 0.2, items: 12 } } }),
+      { shapeGating: true }
+    );
+    expect(l.get("unsorted.soak")).toMatchObject({
+      status: "missing",
+      gating: false,
+      reason: "target does not apply under 50 items",
+      detail: { items: 12 }
+    });
+  });
+
+  it("is MISSING for a tree with no internal node (no fan-out share)", () => {
+    const l = lines(
+      style({
+        "style-shape": {
+          data: { meanDepth: 0.4, fanOutInTarget: null, singleChildChains: 0, internalNodes: 0 }
+        }
+      })
+    );
+    expect(l.get("shape.soak.fanOutInTarget")).toMatchObject({ status: "missing" });
+    expect(l.get("shape.soak.meanDepth")?.status).toBe("measured");
+  });
+});
+
+describe("whose report it is", () => {
+  const allMissing = (report: unknown, reason: string) => {
+    const l = soakStyleLines(parseSoakStyleReport(report), options);
+    expect(l.length).toBeGreaterThan(10);
+    for (const line of l) {
+      expect(line, line.id).toMatchObject({ status: "missing", value: null, within: null });
+      expect(line.reason, line.id).toContain(reason);
+    }
+  };
+
+  it("refuses another run, another profile, and a report older than the run's start", () => {
+    allMissing(
+      style({}, { run: "nightly2h-I00" }),
+      'is of run "nightly2h-I00", not "nightly2h-I01"'
+    );
+    allMissing(style({}, { profile: "env-c" }), 'is of profile "env-c", not "env-g-local-m2b"');
+    allMissing(style({}, { generatedAt: "2026-11-26T23:00:00.000Z" }), "before the run started");
+  });
+
+  it("refuses the old format as a soak-style report (the F4 soak7-tail2 report)", async () => {
+    const old = JSON.parse(
+      await readFile(
+        join(import.meta.dirname, "fixtures", "soak7-tail2-report-old-format.json"),
+        "utf8"
+      )
+    );
+    expect(old.checks.map((entry: { id: string }) => entry.id)).toContain("jobs-stuck");
+    allMissing(old, "not a soak-style report");
+  });
+
+  it("keeps the shape lines' gating at the plan's flag even when everything is missing", () => {
+    const l = byId(soakStyleLines({ problem: "x" }, { ...options, shapeGating: true }));
+    expect(l.get("unsorted.soak")?.gating).toBe(true);
+    expect(l.get("jobs.stuck")?.gating).toBe(true);
+    expect(l.get("e1.exposure")?.gating).toBe(false);
   });
 });
 
@@ -262,19 +646,20 @@ describe("readSoakStyleLines", () => {
   });
 
   it("reads a report file, and says why when it cannot", async () => {
-    await writeFile(join(directory, "report.json"), JSON.stringify(full));
-    const lines = byId(await readSoakStyleLines(join(directory, "report.json"), "soak-style"));
-    expect(lines.get("quarantine.share")?.status).toBe("measured");
+    await mkdir(join(directory, "run"), { recursive: true });
+    await writeFile(join(directory, "run", "report.json"), JSON.stringify(style()));
+    const l = byId(await readSoakStyleLines(join(directory, "run", "report.json"), options));
+    expect(l.get("quarantine.share")?.status).toBe("measured");
 
-    const absent = await readSoakStyleLines(join(directory, "absent.json"), "soak-style");
+    const absent = await readSoakStyleLines(join(directory, "absent.json"), options);
     expect(absent[0]?.reason).toBe("the soak-style report was not found");
     await writeFile(join(directory, "broken.json"), "{ nope");
-    expect(
-      (await readSoakStyleLines(join(directory, "broken.json"), "soak-style"))[0]?.reason
-    ).toBe("the soak-style report is not valid JSON");
+    expect((await readSoakStyleLines(join(directory, "broken.json"), options))[0]?.reason).toBe(
+      "the soak-style report is not valid JSON"
+    );
     await writeFile(join(directory, "other.json"), JSON.stringify({ checks: "none" }));
-    expect((await readSoakStyleLines(join(directory, "other.json"), "soak-style"))[0]?.reason).toBe(
-      "the file is not a soak report (no checks list)"
+    expect((await readSoakStyleLines(join(directory, "other.json"), options))[0]?.reason).toContain(
+      "not a soak-style report"
     );
   });
 });

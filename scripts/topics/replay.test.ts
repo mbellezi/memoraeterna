@@ -641,6 +641,40 @@ describe("reports and the command line", () => {
     expect(await main(["parity", ...base, "--out", named, "--naming"])).toBe(2);
   });
 
+  it("keeps the reported replay out of the default folder when it holds the gating replay's reports", async () => {
+    const cache = join(dir, "cache");
+    const previous = process.env.MEMORA_TOPICS_CACHE;
+    process.env.MEMORA_TOPICS_CACHE = cache;
+    try {
+      const base = [
+        "--dataset",
+        "synthetic",
+        "--vectors-dir",
+        vectors,
+        "--seed",
+        "9",
+        "--max-churn",
+        "1"
+      ];
+      // The gating replay (no flag) takes the default folder.
+      expect(await main(["weekly", ...base])).toBe(0);
+      const reports = join(cache, "topics", "reports");
+      const file = join(reports, "weekly-replay-synthetic-9-chronological.json");
+      expect((await readdir(reports)).some((name) => name.startsWith("weekly-replay-"))).toBe(true);
+      expect(await main(["weekly", ...base, "--naming", "--undo-check"])).toBe(2);
+      expect(await main(["weekly", ...base, "--undo-check"])).toBe(2);
+      // With its own folder it runs, and the gating replay's file is untouched.
+      const before = await readFile(file, "utf8");
+      expect(
+        await main(["weekly", ...base, "--naming", "--undo-check", "--out", join(dir, "own")])
+      ).toBe(0);
+      expect(await readFile(file, "utf8")).toBe(before);
+    } finally {
+      if (previous === undefined) delete process.env.MEMORA_TOPICS_CACHE;
+      else process.env.MEMORA_TOPICS_CACHE = previous;
+    }
+  });
+
   it("calibrates on calibration seeds only and applies the registered rule", async () => {
     const out = join(dir, "calibration");
     const base = ["--dataset", "synthetic", "--vectors-dir", vectors, "--out", out];

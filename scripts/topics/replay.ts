@@ -24,7 +24,7 @@
 // vectors` and the app exports of T22a/T22b in `.cache/topics/vectors`. Reports go to
 // `.cache/topics/reports/` (report-data.ts). Calibration runs (T29a, T29b) use seeds 7-12 and
 // evaluation runs 20261014 and 1-5; a run refuses the other role's seeds.
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -952,6 +952,17 @@ export async function main(argv: readonly string[]): Promise<number> {
   if (values.naming && command !== "weekly") {
     console.error("--naming is for the weekly command");
     return 2;
+  }
+  // The reported replay (--naming, --undo-check) writes the same file names as the gating one: in
+  // the default folder it would overwrite the gating replay's reports, so it needs its own --out.
+  if ((values.naming || values["undo-check"]) && values.out === undefined) {
+    const existing = await readdir(out).catch(() => [] as string[]);
+    if (existing.some((name) => name.startsWith("weekly-replay-") && name.endsWith(".json"))) {
+      console.error(
+        `--naming and --undo-check write the names the gating replay writes, and ${out} already holds weekly reports: pass --out <a folder of its own>`
+      );
+      return 2;
+    }
   }
   const areas = values.areas ?? "on";
   if (

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -66,6 +66,10 @@ const week = (n: number, naming?: WeekRow["naming"]): WeekRow => ({
 
 interface Fixture {
   seed: number;
+  engine?: string;
+  gate?: WeeklyReport["gate"];
+  seedRole?: WeeklyReport["seedRole"];
+  configHash?: string;
   maxChurn?: number;
   final?: Partial<ShapeSummary>;
   engineChecks?: WeeklyReport["engineChecks"];
@@ -89,12 +93,12 @@ function weekly(fixture: Fixture): WeeklyReport {
       spaceKey: null
     },
     seed: fixture.seed,
-    seedRole: "evaluation",
-    configHash: "a".repeat(64),
-    engine: "t07-t08/gate-baseline",
+    seedRole: fixture.seedRole ?? "evaluation",
+    configHash: fixture.configHash ?? "a".repeat(64),
+    engine: fixture.engine ?? "t07-t08/gate-baseline",
     kind: "weekly-replay",
     arrival: fixture.arrival ?? "chronological",
-    gate: "baseline",
+    gate: fixture.gate ?? "baseline",
     schedule: { baseRows: 10_000, weeks: 8, weeklyShare: 0.05, daysPerWeek: 7, frozenTopics: 50 },
     base: { shape: shape(), timings: { knnMs: 1, communitiesMs: 1, repairMs: 1, totalMs: 3 } },
     weeks: fixture.weeks ?? [week(1)],
@@ -108,6 +112,10 @@ function weekly(fixture: Fixture): WeeklyReport {
 }
 
 const step = "replay";
+const emptyDirectory = async (path: string): Promise<void> => {
+  for (const name of await readdir(path)) await rm(join(path, name));
+};
+const base = { notBefore: new Date("2026-11-27T00:00:00Z"), configHash: "a".repeat(64) };
 const byId = (lines: readonly KpiLine[]) => new Map(lines.map((line) => [line.id, line]));
 
 describe("the replay reads", () => {
@@ -138,7 +146,9 @@ describe("the replay reads", () => {
           unsortedShare: (index + 1) / 1000
         }
       }));
-      const lines = byId(replayShapeLines(await loadWeeklyReports({ step, dir }), { step, dir }));
+      const lines = byId(
+        replayShapeLines(await loadWeeklyReports({ step, dir, ...base }), { step, dir, ...base })
+      );
       expect(lines.get("shape.replay.meanDepth")).toMatchObject({
         status: "measured",
         value: 3.4,
@@ -149,9 +159,9 @@ describe("the replay reads", () => {
       });
       expect(lines.get("shape.replay.fanOutInTarget")).toMatchObject({
         value: 84,
-        within: true,
-        detail: { lowestSeed: 81 }
+        within: true
       });
+      expect(lines.get("shape.replay.fanOutLowestSeed")).toMatchObject({ value: 81, within: true });
       expect(lines.get("unsorted.replay")).toMatchObject({ value: 0.4, within: true });
       expect(lines.get("churn.replay")).toMatchObject({
         value: 4,
@@ -168,7 +178,9 @@ describe("the replay reads", () => {
 
     it("takes the most single-child chains of any seed: every seed must have none", async () => {
       await writeAll((seed) => ({ final: { singleChildTopics: seed === 3 ? 2 : 0 } }));
-      const lines = byId(replayShapeLines(await loadWeeklyReports({ step, dir }), { step, dir }));
+      const lines = byId(
+        replayShapeLines(await loadWeeklyReports({ step, dir, ...base }), { step, dir, ...base })
+      );
       expect(lines.get("shape.replay.singleChildChains")).toMatchObject({
         value: 2,
         within: false,
@@ -178,18 +190,25 @@ describe("the replay reads", () => {
 
     it("takes the lowest reachability, so one broken seed fails the bar", async () => {
       await writeAll((seed) => ({ final: { reachability: seed === 2 ? 0.9995 : 1 } }));
-      const lines = byId(replayShapeLines(await loadWeeklyReports({ step, dir }), { step, dir }));
+      const lines = byId(
+        replayShapeLines(await loadWeeklyReports({ step, dir, ...base }), { step, dir, ...base })
+      );
       expect(lines.get("reachability.replay")).toMatchObject({ value: 99.95, within: false });
     });
 
     it("is MISSING for every line, naming the seeds, when one seed has no report", async () => {
       for (const seed of evaluationSeeds.filter((entry) => entry !== 4))
         await writeReport(dir, weekly({ seed }), "chronological");
-      const lines = replayShapeLines(await loadWeeklyReports({ step, dir }), { step, dir });
+      const lines = replayShapeLines(await loadWeeklyReports({ step, dir, ...base }), {
+        step,
+        dir,
+        ...base
+      });
       expect(lines.map((line) => line.id).sort()).toEqual([
         "churn.replay",
         "reachability.replay",
         "shape.replay.fanOutInTarget",
+        "shape.replay.fanOutLowestSeed",
         "shape.replay.meanDepth",
         "shape.replay.singleChildChains",
         "unsorted.replay"
@@ -206,9 +225,9 @@ describe("the replay reads", () => {
     });
 
     it("is MISSING when the directory is not there", async () => {
-      const options = { step, dir: join(dir, "absent") };
+      const options = { step, dir: join(dir, "absent"), ...base };
       const lines = replayShapeLines(await loadWeeklyReports(options), options);
-      expect(lines).toHaveLength(6);
+      expect(lines).toHaveLength(7);
       expect(lines.every((line) => line.status === "missing")).toBe(true);
       expect(lines[0]?.reason).toContain("not there");
     });
@@ -223,27 +242,118 @@ describe("the replay reads", () => {
       await writeReport(dir, weekly({ seed: 99, maxChurn: 0.5 }), "chronological");
       await writeFile(join(dir, "weekly-replay-broken.json"), "{ not json");
       await writeFile(join(dir, "notes.json"), "{}");
-      const loaded = await loadWeeklyReports({ step, dir });
+      const loaded = await loadWeeklyReports({ step, dir, ...base });
       expect(loaded.reports.map((report) => report.seed)).toEqual([...evaluationSeeds]);
       expect(loaded.reports.every((report) => report.maxChurn === 0.02)).toBe(true);
 
       const stale = await loadWeeklyReports({
         step,
         dir,
+        ...base,
         notBefore: new Date("2026-11-28T00:00:00Z")
       });
       expect(stale.reports).toHaveLength(0);
-      expect(stale.missingSeeds).toEqual([...evaluationSeeds]);
-      const other = await loadWeeklyReports({ step, dir, dataset: "corpus-other" });
+      expect(stale.differences).toHaveLength(6);
+      expect(stale.differences[0]).toContain("before the run started");
+      const other = await loadWeeklyReports({ step, dir, ...base, dataset: "corpus-other" });
       expect(other.reports).toHaveLength(0);
     });
 
     it("is MISSING for Unsorted, not a pass, when an end tree is under 50 items", async () => {
       await writeAll((seed) => ({ final: { items: seed === 1 ? 49 : 18_000 } }));
-      const lines = byId(replayShapeLines(await loadWeeklyReports({ step, dir }), { step, dir }));
+      const lines = byId(
+        replayShapeLines(await loadWeeklyReports({ step, dir, ...base }), { step, dir, ...base })
+      );
       expect(lines.get("unsorted.replay")).toMatchObject({ status: "missing", value: null });
-      expect(lines.get("unsorted.replay")?.reason).toContain("49 items");
+      expect(lines.get("unsorted.replay")).toMatchObject({ gating: false });
+      expect(lines.get("unsorted.replay")?.reason).toContain(
+        "target does not apply under 50 items"
+      );
       expect(lines.get("shape.replay.meanDepth")?.status).toBe("measured");
+    });
+  });
+
+  describe("whose report it is", () => {
+    const read = async (extra: object = {}) => {
+      const options = { step, dir, ...base, ...extra };
+      return replayShapeLines(await loadWeeklyReports(options), options);
+    };
+    const reasonsOf = (lines: readonly KpiLine[]) => new Set(lines.map((line) => line.reason));
+    const reset = () => emptyDirectory(dir);
+
+    it("refuses the reports of another engine, gate, seed role or configuration, naming what differed", async () => {
+      await writeAll((seed) => ({ ...(seed === 1 ? { engine: "spike-b-reference" } : {}) }));
+      let lines = await read();
+      expect(lines.every((line) => line.status === "missing")).toBe(true);
+      expect([...reasonsOf(lines)][0]).toContain(
+        "seed 1: engine spike-b-reference, not t07-t08/gate-baseline"
+      );
+
+      await reset();
+      await writeAll((seed) => ({ ...(seed === 2 ? { gate: "off" as const } : {}) }));
+      lines = await read();
+      expect([...reasonsOf(lines)][0]).toContain("seed 2: gate off, not baseline");
+
+      await reset();
+      await writeAll((seed) => ({ ...(seed === 3 ? { seedRole: "calibration" as const } : {}) }));
+      expect([...reasonsOf(await read())][0]).toContain("seed 3: seed role calibration");
+
+      await reset();
+      await writeAll((seed) => ({ ...(seed === 4 ? { configHash: "b".repeat(64) } : {}) }));
+      expect([...reasonsOf(await read())][0]).toContain(
+        "seed 4: config bbbbbbbbbbbb, not aaaaaaaaaaaa"
+      );
+
+      // Every seed on one other configuration is just as refused: the expected hash is the run's.
+      await reset();
+      await writeAll(() => ({ configHash: "b".repeat(64) }));
+      expect((await read()).every((line) => line.status === "missing")).toBe(true);
+      expect(
+        (await read({ configHash: "b".repeat(64) })).every((line) => line.status === "measured")
+      ).toBe(true);
+    });
+
+    it("refuses reports written before the run started", async () => {
+      await writeAll(() => ({ createdAt: "2026-11-26T23:59:59.000Z" }));
+      const lines = await read();
+      expect(lines.every((line) => line.status === "missing")).toBe(true);
+      expect([...reasonsOf(lines)][0]).toContain("before the run started");
+    });
+
+    it("refuses the stale real report of the reference engine (the 2026-10-15 file)", async () => {
+      const fixture = join(import.meta.dirname, "fixtures", "weekly-replay-stale-reference.json");
+      await copyFile(
+        fixture,
+        join(dir, "weekly-replay-corpus-notitle-20261014-chronological.json")
+      );
+      const options = { step, dir, ...base, notBefore: new Date("2026-10-01T00:00:00Z") };
+      const loaded = await loadWeeklyReports(options);
+      expect(loaded.reports).toHaveLength(0);
+      expect(loaded.differences[0]).toContain(
+        "engine spike-b-reference, not t07-t08/gate-baseline"
+      );
+      expect(loaded.differences[0]).toContain("gate off, not baseline");
+      expect(loaded.differences[0]).toContain("config 741a16ada9ae");
+      expect(loaded.missingSeeds).toEqual(evaluationSeeds.filter((seed) => seed !== 20261014));
+      const lines = replayShapeLines(loaded, options);
+      expect(lines.every((line) => line.status === "missing" && line.value === null)).toBe(true);
+    });
+
+    it("gates fan-out on the median and on the lowest seed", async () => {
+      await writeAll((seed) => ({ final: { fanOutInTarget: seed === 5 ? 0.74 : 0.85 } }));
+      const lines = byId(await read());
+      expect(lines.get("shape.replay.fanOutInTarget")).toMatchObject({ value: 85, within: true });
+      expect(lines.get("shape.replay.fanOutLowestSeed")).toMatchObject({
+        value: 74,
+        within: false,
+        gating: true,
+        bar: ">=75%"
+      });
+      await reset();
+      await writeAll((seed) => ({ final: { fanOutInTarget: seed === 5 ? 0.75 : 0.85 } }));
+      expect(
+        (await read()).find((line) => line.id === "shape.replay.fanOutLowestSeed")
+      ).toMatchObject({ within: true });
     });
   });
 
@@ -258,10 +368,14 @@ describe("the replay reads", () => {
           undoExact: index === 0 ? 49 : 50
         }
       }));
-      const [line] = undoReplayLines(await loadWeeklyReports({ step: "replay-undo", dir }), {
-        step: "replay-undo",
-        dir
-      });
+      const [line] = undoReplayLines(
+        await loadWeeklyReports({ step: "replay-undo", dir, ...base }),
+        {
+          step: "replay-undo",
+          dir,
+          ...base
+        }
+      );
       expect(line).toMatchObject({
         id: "undo.replay.exactShare",
         step: "replay-undo",
@@ -275,7 +389,7 @@ describe("the replay reads", () => {
 
     it("is MISSING when the replay ran without --undo-check", async () => {
       await writeAll();
-      const options = { step: "replay-undo", dir };
+      const options = { step: "replay-undo", dir, ...base };
       const [line] = undoReplayLines(await loadWeeklyReports(options), options);
       expect(line).toMatchObject({ status: "missing", value: null, step: "replay-undo" });
       expect(line?.reason).toContain("--undo-check");
@@ -291,7 +405,7 @@ describe("the replay reads", () => {
           undoExact: 0
         }
       }));
-      const options = { step: "replay-undo", dir };
+      const options = { step: "replay-undo", dir, ...base };
       const [line] = undoReplayLines(await loadWeeklyReports(options), options);
       expect(line).toMatchObject({ status: "missing" });
     });
@@ -315,10 +429,14 @@ describe("the replay reads", () => {
           week(3, naming(0, 100))
         ]
       }));
-      const [line] = renameDriftLines(await loadWeeklyReports({ step: "replay-undo", dir }), {
-        step: "replay-undo",
-        dir
-      });
+      const [line] = renameDriftLines(
+        await loadWeeklyReports({ step: "replay-undo", dir, ...base }),
+        {
+          step: "replay-undo",
+          dir,
+          ...base
+        }
+      );
       expect(line).toMatchObject({
         id: "renameDrift.replay",
         status: "measured",
@@ -331,7 +449,7 @@ describe("the replay reads", () => {
 
     it("is MISSING when the replay ran without --naming", async () => {
       await writeAll();
-      const options = { step: "replay-undo", dir };
+      const options = { step: "replay-undo", dir, ...base };
       const [line] = renameDriftLines(await loadWeeklyReports(options), options);
       expect(line).toMatchObject({ status: "missing", value: null });
       expect(line?.reason).toContain("--naming");
@@ -339,7 +457,7 @@ describe("the replay reads", () => {
 
     it("is MISSING when the simulated naming has no such threshold", async () => {
       await writeAll(() => ({ weeks: [week(1, naming(1, 100, "0.3"))] }));
-      const options = { step: "replay-undo", dir };
+      const options = { step: "replay-undo", dir, ...base };
       const [line] = renameDriftLines(await loadWeeklyReports(options), options);
       expect(line).toMatchObject({ status: "missing" });
       expect(line?.reason).toContain("0.5");

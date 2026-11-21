@@ -1,0 +1,208 @@
+{
+  "run": "soak7-tail2-20261110T0442",
+  "profile": "soak7-tail2",
+  "generatedAt": "2026-11-11T02:48:21.385Z",
+  "verdict": "review",
+  "checks": [
+    {
+      "id": "past-deadline",
+      "title": "Calls past deadline",
+      "bar": "0 (duration_ms - requeue_ms > deadline_ms + 2,000, or the watchdog)",
+      "status": "pass",
+      "value": "0 audited, 0 by the watchdog, 0 without a deadline (of 851 calls)",
+      "data": {
+        "audited": 0,
+        "watchdog": 0,
+        "noDeadline": 0,
+        "calls": 851
+      }
+    },
+    {
+      "id": "repairs",
+      "title": "Repairs (D35) over non-injected structured generative calls",
+      "bar": "<= 2 % of the structured calls that count; decision 31a sets aside the local MLX writer's (lane local, runtime mlx, no enforced schema mode), reported apart",
+      "status": "pass",
+      "value": "0 of 101 = 0.00 % counted; set aside by decision 31a: 0 local writer call(s), 0 repair(s) = 0.00 % (information)",
+      "data": {
+        "countLocalWriter": 0,
+        "unconstrained": 0,
+        "counted.answer.calls": 7,
+        "counted.answer.repairs": 0,
+        "apart.answer.calls": 0,
+        "apart.answer.repairs": 0,
+        "counted.decide.calls": 16,
+        "counted.decide.repairs": 0,
+        "apart.decide.calls": 0,
+        "apart.decide.repairs": 0,
+        "counted.write-fast.calls": 24,
+        "counted.write-fast.repairs": 0,
+        "apart.write-fast.calls": 0,
+        "apart.write-fast.repairs": 0,
+        "counted.write-quality.calls": 54,
+        "counted.write-quality.repairs": 0,
+        "apart.write-quality.calls": 0,
+        "apart.write-quality.repairs": 0
+      }
+    },
+    {
+      "id": "jobs-inactive",
+      "title": "Jobs running past twice their class deadline",
+      "bar": "0 (a running job unchanged for 2 x the longest class deadline; time before the run's start, when the app was closed, is not counted)",
+      "status": "pass",
+      "value": "0 (limit 700 s)",
+      "data": {
+        "count": 0,
+        "limitSeconds": 700
+      }
+    },
+    {
+      "id": "jobs-stuck",
+      "title": "Jobs stuck over 1 h",
+      "bar": "0 (an eligible job unchanged for an hour; time before the run's start, when the app was closed, is not waited)",
+      "status": "pass",
+      "value": "0",
+      "data": {
+        "count": 0
+      }
+    },
+    {
+      "id": "jobs-blocked",
+      "title": "Jobs blocked by an unrelated job",
+      "bar": "0 unexplained (candidates are listed for the failure audit)",
+      "status": "pass",
+      "value": "0 candidate(s), 0 explained",
+      "data": {
+        "count": 0,
+        "explained": 0
+      }
+    },
+    {
+      "id": "swap",
+      "title": "Swap",
+      "bar": "pageouts <= 50 MB in any 24 h after warm-up (rolling; the run's total is information)",
+      "status": "pass",
+      "value": "worst 24 h 0.0 MB (from 2026-11-10T05:12:53.361Z); 0.0 MB over the run after warm-up (information)",
+      "data": {
+        "worstMb": 0.015625,
+        "worstFrom": "2026-11-10T05:12:53.361Z",
+        "totalMb": 0.015625
+      }
+    },
+    {
+      "id": "p0-wait",
+      "title": "P0 wait",
+      "bar": "<= one in-flight bounded call (p100 by class, from the head of the lane's P0 queue without Retry-After pauses; the bound is the longest call on the lane, of any priority, without retry sleeps, + 2 s)",
+      "status": "pass",
+      "value": "3 lane/class group(s), 0 over the bound",
+      "data": {
+        "groups": 3,
+        "over": 0
+      }
+    },
+    {
+      "id": "breaker",
+      "title": "Breaker",
+      "bar": "opens during the outage, closes within 1 min after it",
+      "status": "n/a",
+      "value": "no outage in this run"
+    },
+    {
+      "id": "helper-restarts",
+      "title": "Helper restarts",
+      "bar": "equal to the injected kills",
+      "status": "pass",
+      "value": "3 restart(s) for 3 injected kill(s)",
+      "data": {
+        "restarts": 3,
+        "kills": 3
+      }
+    },
+    {
+      "id": "failure-handling",
+      "title": "Failure handling",
+      "bar": "every non-injected failure (call, job or driver action) classified correctly (audited sample of 50); every wedged event explained",
+      "status": "pass",
+      "value": "0 non-injected failed call(s), 0 non-injected failed job(s), 0 failed driver action(s) with no injected fault; 0 in the audited sample, 0 unclassified by the error text"
+    },
+    {
+      "id": "remote-deadlines",
+      "title": "Remote deadlines exercised (R6)",
+      "bar": "the injected first byte ends at the first-byte bound, the stall at the stall bound, Codex-wire calls ran through the Codex adapter, totals are the remote ones (no x3)",
+      "status": "review",
+      "value": "first byte: 2/2 at 30000 ms; stall: 0/0 at 20000 ms; Codex-wire calls 169 (169 audited); remote totals 169/169",
+      "data": {
+        "late": 2,
+        "lateOk": 2,
+        "stalled": 0,
+        "stallOk": 0,
+        "codexWire": 169,
+        "codexAudited": 169,
+        "remote": 169,
+        "remoteOtherTotal": 0,
+        "firstByteMs": 30000,
+        "stallMs": 20000
+      }
+    },
+    {
+      "id": "e1-blocked",
+      "title": "E1 blocked by another",
+      "bar": "0 events over the run, with contention exposure >= 120 lane-minutes a day (below the floor E1 reads \"not exercised\", not passed)",
+      "status": "review",
+      "value": "not exercised: 1 of 1 day(s) below 120 lane-minutes (1)"
+    },
+    {
+      "id": "e2-quarantine",
+      "title": "E2 quarantine",
+      "bar": "<= 1 % of distinct (kind, subject, fingerprint) inputs with a non-skipped attempt (inputs whose failures were all injected are left out of both)",
+      "status": "pass",
+      "value": "0 quarantined of 106 input(s) = 0.00 %; 0 injected-only input(s) left out"
+    },
+    {
+      "id": "e3-within-24h",
+      "title": "E3 within 24 h",
+      "bar": ">= 95 % of non-skipped tasks created in [warm-up end, end - 24 h] completed (done, no change, a pending review or canceled by supersession: a dedupe merge or a source deletion) within 24 h; skipped and legacy rows apart, and failures an injected fault or the harness cap explains set aside (D3)",
+      "status": "review",
+      "value": "0 of 0 = n/a; 0 skipped and 0 legacy apart; 0 failed by an injected fault or the harness cap set aside"
+    },
+    {
+      "id": "e4-cap",
+      "title": "E4 cap within one call",
+      "bar": "(a) harness cap overshoot <= the largest call's tokens (a run that reaches the hard cap is inconclusive); (b) <= 1 background Codex admission in each crossing segment, from a crossing until the budget day rolls over or the window ends (the new day's allowance between segments is not counted; a cap never crossed is not exercised: review); (c) money spend - cap <= one attempt's estimation error, with cap.money_80 then cap.money_100 shown",
+      "status": "review",
+      "value": "a: n/a, b: n/a, c: n/a",
+      "data": {
+        "a": "n/a",
+        "b": "n/a",
+        "c": "n/a"
+      }
+    },
+    {
+      "id": "e5-status",
+      "title": "E5 status coverage",
+      "bar": "(i) 0 samples with a task set aside whose sentence is a fallback; (ii) 100 % of the samples after the settle of every transition show the class the highest-precedence active ground truth expects among the windows whose condition affects work at the sample (a control or a cap always; a provider problem the work on its own lane: a call on it, a remote task whose calls take it; a model check any Gardener work; a missing decider the tasks it set aside; a provider-wait window from the first call that met its fault), and where none affects work no sentence of an active truth's class for its kind of condition; every window and every stage of one compared at least once",
+      "status": "pass",
+      "value": "(i) 0 fallback sample(s) of 59 with a task set aside; (ii) 60 of 60 = 100.00 %, 0 recovery mismatch(es), 0 reason difference(s) at a right class; 4 sample(s) in a window with no work its condition affects; 0 window(s) or stage(s) not exercised"
+    },
+    {
+      "id": "injection-ledger",
+      "title": "Injection ledger",
+      "bar": "every injected exchange is tagged soak-injected; 0 bytes of its request reach the provider for every injected exchange but a stall",
+      "status": "pass",
+      "value": "4 injected of 173 Codex exchange(s); 0 forwarded when they must not be, 0 untagged; bodies are synthetic shapes built from our parser's patterns (4 synthetic)"
+    },
+    {
+      "id": "tokens",
+      "title": "Tokens and cap",
+      "bar": "Codex tokens stay under the harness cap by reservation; the run that reaches it is inconclusive; drop steps are reported",
+      "status": "pass",
+      "value": "464793 tokens in 169 Codex call(s) (0 without a count) against 2118096 expected and a cap of 3130811; 464793 a day; harness cap spent 464793; 0 drop step(s)"
+    },
+    {
+      "id": "load-ledger",
+      "title": "Load ledger",
+      "bar": "information: tells an agent's test run or build from a defect of the product when a stop check fires (D2, D38)",
+      "status": "pass",
+      "value": "1279 sample(s); memory pressure critical in 0; the busiest outside processes are listed by day"
+    }
+  ]
+}
