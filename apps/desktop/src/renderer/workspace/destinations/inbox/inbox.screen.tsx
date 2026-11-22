@@ -9,6 +9,7 @@ import {
 } from "../../../components/inbox/inbox-fixtures";
 import { fixtures as inboxFixtures } from "../../../components/inbox/inbox.screen";
 import { screenTranslator } from "../../screen-locale";
+import { screenVariant } from "../../screen-variant";
 import { formatView } from "../../route";
 import type { ScreenModule } from "../../surfaces";
 import { InboxRoot } from "./InboxRoot";
@@ -78,12 +79,28 @@ const previews: Record<string, string> = {
     "Replicar o experimento clássico com o mesmo método de reaprendizagem, ao longo de 31 dias."
 };
 
+/**
+ * The calibration-sample variants (CALSAMP, `--variant inbox-sample-*`): an Inbox that holds only
+ * the low-confidence samples, the variant's own first. Null without a variant: the default data.
+ */
+interface InboxSampleFixture {
+  items: InboxItem[];
+  previews: Record<string, string>;
+  topic: string;
+}
+const sampleVariant = (): InboxSampleFixture | null =>
+  screenVariant<InboxSampleFixture>("inbox")?.data ?? null;
+const listed = (): InboxItem[] => sampleVariant()?.items ?? items;
+
 /** `objects.resolveMany` for the two note cards: each note's preview and its place in the tree. */
 const resolveMany = (input: { addresses: string[] }) => ({
   items: Object.fromEntries(
     input.addresses.map((address) => {
       const id = address.slice(address.lastIndexOf("/") + 1);
-      const known = Object.values(titles).find((entry) => entry.id === id);
+      const sample = sampleVariant();
+      const known =
+        Object.values(titles).find((entry) => entry.id === id) ??
+        sample?.items.flatMap((entry) => entry.objects).find((entry) => entry.id === id);
       return [
         address,
         {
@@ -91,9 +108,15 @@ const resolveMany = (input: { addresses: string[] }) => ({
           kind: "note",
           title: known?.title ?? "",
           status: "live",
-          preview: previews[id] ?? "",
+          preview: sample?.previews[id] ?? previews[id] ?? "",
           updatedAt: "2026-11-12T01:27:00.000Z",
-          path: [{ kind: "topic", id: uuid(400), title: "Replicação experimental do esquecimento" }]
+          path: [
+            {
+              kind: "topic",
+              id: uuid(400),
+              title: sample?.topic ?? "Replicação experimental do esquecimento"
+            }
+          ]
         }
       ];
     })
@@ -103,8 +126,8 @@ const resolveMany = (input: { addresses: string[] }) => ({
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "inbox.list": page(items),
-    "inbox.counts": countsOf(items),
+    "inbox.list": () => page(listed()),
+    "inbox.counts": () => countsOf(listed()),
     "changes.diff": null,
     "inbox.act": { status: "done" },
     "inbox.resolved": () => resolvedToday(Date.now()),
