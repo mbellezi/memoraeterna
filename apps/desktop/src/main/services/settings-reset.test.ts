@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -203,6 +203,7 @@ async function setup(locale = "pt-BR") {
     logger: { warn }
   };
   return {
+    path,
     settings,
     world,
     pool,
@@ -235,6 +236,24 @@ describe("settings.describe", () => {
     expect(settingsRegistryV2.some((entry) => entry.store.kind === "none")).toBe(true);
     // Saved import plans are the person's work: stored, but never "changed" and never restored.
     expect(result.entries.map((entry) => entry.id)).not.toContain("processingPresets");
+  });
+
+  it("says which stored app settings the read repaired, by key path only, until a save", async () => {
+    const { reset, settings, ports, path } = await setup();
+    expect((await reset.describe()).repaired).toBeUndefined();
+    const fake = "sk-fake-not-a-real-key-0000";
+    // The settings file holds an invalid theme and an invalid cap, among valid values.
+    const app = await settings.getApp();
+    await writeFile(
+      join(path, "app-settings.json"),
+      JSON.stringify({ ...app, themeMode: fake, summaryMinimumWordCount: fake })
+    );
+    const result = await new SettingsReset(ports).describe();
+    expect(SettingsDescribeResultSchema.safeParse(result).success).toBe(true);
+    expect([...(result.repaired ?? [])].sort()).toEqual(["summaryMinimumWordCount", "themeMode"]);
+    expect(JSON.stringify(result.repaired)).not.toContain(fake);
+    await settings.updateApp({ navigationCollapsed: true });
+    expect((await new SettingsReset(ports).describe()).repaired).toBeUndefined();
   });
 
   it("finds every stored entry unchanged on a library nobody touched", async () => {

@@ -71,6 +71,56 @@ async function started(over: Record<string, unknown> = {}, refresh = vi.fn()) {
   return { ...api, controller, release, refresh };
 }
 
+describe("while Settings is hidden (the shell's active contract)", () => {
+  it("takes its listeners back, reads nothing and keeps what was shown, then reads everything again when shown", async () => {
+    const { controller, raw, handlers, calls } = await started();
+    expect(handlers.size).toBe(2);
+    const shown = controller.getSnapshot().core;
+    controller.setActive(false);
+    expect(handlers.size).toBe(0);
+    // A read that something else asks for (the end of a write) is not made either.
+    await controller.loadCore();
+    await controller.loadModels();
+    expect(calls.filter((path) => path === "ai.classRoutes")).toHaveLength(1);
+    expect(controller.getSnapshot().core).toBe(shown);
+    controller.setActive(true);
+    await settle();
+    expect(handlers.size).toBe(2);
+    expect(raw.ai.classRoutes).toHaveBeenCalledTimes(2);
+    expect(raw.hardware.profile).toHaveBeenCalledTimes(2);
+    expect(raw.budget.snapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops an answer that was still on its way when it was hidden", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const api = fake({
+      "ai.classRoutes": () => new Promise((resolve) => void (answer = resolve))
+    });
+    const controller = new AiSettingsController(() => api.app);
+    controller.retain();
+    await settle();
+    expect(controller.getSnapshot().core.status).toBe("loading");
+    controller.setActive(false);
+    answer(routesFixture);
+    await settle();
+    expect(controller.getSnapshot().core.status).toBe("loading");
+  });
+
+  it("does not start reading while hidden before it was ever shown", async () => {
+    const api = fake();
+    const controller = new AiSettingsController(() => api.app);
+    controller.setActive(false);
+    controller.retain();
+    await settle();
+    expect(api.calls).toEqual([]);
+    expect(api.handlers.size).toBe(0);
+    controller.setActive(true);
+    await settle();
+    expect(api.calls).toContain("ai.classRoutes");
+    expect(api.handlers.size).toBe(2);
+  });
+});
+
 describe("reading the section", () => {
   it("reads the core, This Mac, Decisions, the local models and the budget once, on the bus and never on a timer", async () => {
     const { controller, raw, release } = await started();

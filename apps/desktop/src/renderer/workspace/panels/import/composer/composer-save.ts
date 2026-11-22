@@ -4,6 +4,24 @@ import type { MessageKey } from "@app/i18n";
 import type { DuplicateCandidate, DuplicatePolicy } from "../../../../../shared/ipc";
 import type { ComposerDraft, ComposerEvent } from "../Composer";
 import type { ComposerDraftValue } from "./draft-store";
+import type { PartContext } from "./part-context";
+import type { SiblingPart } from "./part-rules";
+
+/**
+ * A part composer's panel (D47, T239): what the import host lends the panel when the address is
+ * `import?parent=<id>`. The panel saves the part as any composer does; where the person goes next
+ * is the host's.
+ */
+export interface PartPanel {
+  context: PartContext;
+  /** ⌘⇧↵ saved a part: the next part's context (the number advanced, the first page after it). */
+  advance: (saved: SiblingPart & { lastPage: string | null }) => void;
+  /** ⌘↵ saved a part: back to its container, the new row focused and the save announced. */
+  onSaved: (partId: string, announcement: string) => void;
+  onOpenSibling?: (id: string) => void;
+  /** "Usar" on the language offer: one `editSource` of the container; true when it went through. */
+  onUseLanguage?: (language: string) => Promise<boolean>;
+}
 
 /**
  * D46's direct save, between the composer and its panel: the composer gathers the draft and shows
@@ -26,7 +44,9 @@ export type SaveOutcome =
 export type ComposerNotice =
   | { kind: "saved"; id: string; title: string; note: boolean }
   | { kind: "kept"; id: string; title: string }
-  | { kind: "discarded" };
+  | { kind: "discarded" }
+  /** A part saved by ⌘⇧↵ "Salvar e escrever o próximo" (D47): "Capítulo 8 salvo · Abrir". */
+  | { kind: "partSaved"; id: string; number: string | null; title: string };
 
 /** The direct-save mode of the composer: everything the panel lends it. */
 export interface DirectSave {

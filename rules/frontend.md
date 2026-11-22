@@ -43,8 +43,8 @@ accessibility, visualizations or user-visible backend messages.
   Cmd-I or Option-Arrow). The localized application menu owns them: Cmd-W closes
   the topmost dialog or panel, does nothing when nothing is open and never closes
   the window; Cmd-[ and Cmd-] follow the history. No move drops unsaved edits unasked.
-  Cmd-Y and Cmd-Shift-N are workspace keymap keys read in the renderer until F7
-  adds their menu rows (D40, D43).
+  Cmd-Y, Cmd-Shift-N and Cmd-Option-N are workspace keymap keys read in the
+  renderer until F7 adds their menu rows (D40, D43, D47).
 - Canvas and WebGL views (graphs, icicles, maps) offer a text or table alternative. Live updates that matter are announced through live regions. Undo affordances stay visible long enough to use and are reachable by keyboard.
 - Use the correct control for the data: toggles for booleans, selects for
   choices, tabs for views, numeric inputs or sliders for numbers.

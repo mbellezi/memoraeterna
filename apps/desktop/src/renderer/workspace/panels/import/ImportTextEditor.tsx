@@ -66,6 +66,7 @@ export type ImportTextEditorHandle = Pick<EditorKeys, "replace">;
  */
 export function ImportTextEditor({
   id,
+  field,
   t,
   label,
   showLabel = false,
@@ -83,6 +84,8 @@ export function ImportTextEditor({
   onFocusChange
 }: {
   id: string;
+  /** The name a lookup inside its own page finds it by (`data-field`), when its id is scoped. */
+  field?: string;
   t: Translator;
   label: string;
   /** "CONTEÚDO" above the toolbar (9a); otherwise the label is for assistive tech only. */
@@ -198,6 +201,7 @@ export function ImportTextEditor({
         <textarea
           ref={area}
           id={id}
+          data-field={field}
           value={value}
           readOnly={readOnly || locked}
           required={required}

@@ -68,8 +68,12 @@ export interface OnboardingDeps {
   api: () => OnboardingApi;
   /** The interface and content languages the app has when the first run starts. */
   initial: () => { language: LanguageCode; contentLanguage: LanguageCode };
-  /** Names stored with the writer (data the person sees later in Settings), already translated. */
-  names: () => { profile: string; codexProvider: string };
+  /**
+   * Names stored with the writer (data the person sees later in Settings), already translated:
+   * the profile's, and the display name of the provider the writer saves (ChatGPT, or the name the
+   * AI section gives the kind of the API key; never a kind with a model id).
+   */
+  names: () => { profile: string; codexProvider: string; keyProvider: Record<KeyProvider, string> };
   /** Told with the stored settings once the languages were saved: the app shows them from then on. */
   onSettings?: (saved: AppSettings) => void;
 }
@@ -634,7 +638,7 @@ export class OnboardingController {
             }
           : {
               provider: writer.key.provider,
-              displayName: `${writer.key.provider} ${modelId}`,
+              displayName: this.deps.names().keyProvider[writer.key.provider],
               ...(writer.key.provider === "openai-compatible" && baseUrl ? { baseUrl } : {}),
               apiKey: this.apiKey,
               modelId,

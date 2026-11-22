@@ -22,6 +22,7 @@ import {
 import { optionalStages, planWithStageToggled } from "../../add/plan-options";
 import { ImportEstimate, unknownBasis } from "./ImportEstimate";
 import { QuietTag, SectionLabel } from "./page-parts";
+import { scopedId, useComposerScope } from "./composer/composer-ids";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { Checkbox } from "../../../components/ui/checkbox";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
@@ -77,6 +78,7 @@ function RadioCards({
 /** A radio choice drawn as a card (frame 1d): the selected one carries the accent's border and fill. */
 function OptionCard({
   id,
+  field,
   value,
   selected,
   name,
@@ -84,6 +86,8 @@ function OptionCard({
   tag = null
 }: {
   id: string;
+  /** The control's name for tests and journeys (`data-field`), as the composer's fields have. */
+  field?: string;
   value: string;
   selected: boolean;
   name: string;
@@ -98,7 +102,7 @@ function OptionCard({
         selected ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-hover"
       )}
     >
-      <RadioGroupItem id={id} value={value} className="mt-0.5" />
+      <RadioGroupItem id={id} data-field={field} value={value} className="mt-0.5" />
       <span className="grid min-w-0 gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-foreground">
           {name}
@@ -151,6 +155,9 @@ export function MoreOptions({
   /** A screen asks to remove this saved plan once the plans are read (frame 1e's dialog). */
   initialRemovingId?: string;
 }) {
+  // Two composers may each open this sheet: every id is the sheet's own (`useId`).
+  const scope = useComposerScope();
+  const oid = (name: string) => scopedId(scope, name);
   const readiness =
     writerRouteReady === null
       ? ({ status: "loading" } as const)
@@ -215,14 +222,14 @@ export function MoreOptions({
 
   return (
     <div className="grid gap-6">
-      <section className="grid gap-2.5" aria-labelledby="options-mode">
+      <section className="grid gap-2.5" aria-labelledby={oid("options-mode")}>
         <GroupHead
-          id="options-mode"
+          id={oid("options-mode")}
           title={t("import.options.modeTitle")}
           scope={t("import.options.keptForNext")}
         />
         <RadioCards
-          labelledBy="options-mode"
+          labelledBy={oid("options-mode")}
           value={customPlan ? "" : mode}
           onValueChange={(value) => {
             onCustomPlan(null);
@@ -232,7 +239,8 @@ export function MoreOptions({
           {importModes.map((item) => (
             <OptionCard
               key={item}
-              id={`options-mode-${item}`}
+              id={oid(`options-mode-${item}`)}
+              field={`options-mode-${item}`}
               value={item}
               selected={!customPlan && mode === item}
               name={t(modeCopy(item, readiness).name)}
@@ -269,15 +277,17 @@ export function MoreOptions({
               {optionalStages.map((stage) => (
                 <Checkbox
                   key={stage}
-                  id={`options-stage-${stage}`}
+                  id={oid(`options-stage-${stage}`)}
                   checked={effective.includes(stage)}
                   onCheckedChange={() => onCustomPlan(planWithStageToggled(plan, stage))}
                   label={t(`import.options.stages.${stage}` as MessageKey)}
                 />
               ))}
             </fieldset>
-            <section className="grid gap-2" aria-labelledby="options-plans">
-              <SectionLabel id="options-plans">{t("import.options.savedPlans")}</SectionLabel>
+            <section className="grid gap-2" aria-labelledby={oid("options-plans")}>
+              <SectionLabel id={oid("options-plans")}>
+                {t("import.options.savedPlans")}
+              </SectionLabel>
               {savedState === "error" ? (
                 <p role="alert" className="m-0 flex items-start gap-2 text-sm text-foreground">
                   <SolidTriangle className="mt-0.5 text-danger" />
@@ -339,14 +349,15 @@ export function MoreOptions({
         </Disclosure>
       </section>
 
-      <section className="grid gap-2.5" aria-labelledby="options-structure">
+      <section className="grid gap-2.5" aria-labelledby={oid("options-structure")}>
         <GroupHead
-          id="options-structure"
+          id={oid("options-structure")}
           title={t("import.options.structureTitle")}
           scope={t("import.options.keptForNext")}
         />
         <Checkbox
-          id="options-review"
+          id={oid("options-review")}
+          data-field="options-review"
           checked={reviewStructure}
           onCheckedChange={onReviewStructure}
           label={t("import.options.reviewStructure")}
@@ -359,9 +370,9 @@ export function MoreOptions({
         />
       </section>
 
-      <section className="grid gap-2.5" aria-labelledby="options-destination">
+      <section className="grid gap-2.5" aria-labelledby={oid("options-destination")}>
         <GroupHead
-          id="options-destination"
+          id={oid("options-destination")}
           title={t("import.options.destinationTitle")}
           scope={t("import.options.thisImportOnly")}
         />

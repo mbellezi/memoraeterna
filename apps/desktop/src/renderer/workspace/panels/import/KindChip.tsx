@@ -71,12 +71,23 @@ const chipClass = cn(
   "font-medium text-foreground [&>svg]:size-3.5 [&>svg]:shrink-0"
 );
 
-/** The kind chip of the edit form: the kind's glyph and name, locked. */
-export function LockedKindChip({ t, kind }: { t: Translator; kind: SourceItemType }) {
+/**
+ * The kind chip of the edit form and of a part composer: the kind's glyph and name, locked. A part
+ * names itself in its container's words when they differ ("Artigo" in an issue, D47).
+ */
+export function LockedKindChip({
+  t,
+  kind,
+  label
+}: {
+  t: Translator;
+  kind: SourceItemType;
+  label?: string;
+}) {
   return (
     <span className={chipClass}>
       {createElement(kindIcon(kind), { "aria-hidden": true })}
-      {t(`import.sourceTypes.${kind}` as MessageKey)}
+      {label ?? t(`import.sourceTypes.${kind}` as MessageKey)}
       <Lock aria-label={t("import.edit.kindLocked")} className="text-secondary-foreground" />
     </span>
   );

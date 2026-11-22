@@ -304,7 +304,11 @@
     "consequence": {
       "keep": "La conexión se queda y cuenta como decisión tuya.",
       "remove": "La conexión se va y el Jardinero no vuelve a sugerirla.",
-      "restore": "La conexión vuelve y cuenta como decisión tuya."
+      "restore": "La conexión vuelve y cuenta como decisión tuya.",
+      "keepSample": "La conexión pasa a valer en tus notas, como decisión tuya.",
+      "removeSample": "La conexión no entra en tus notas y no vuelve a aparecer.",
+      "keepSampleContradiction": "La contradicción queda registrada entre las dos notas, como decisión tuya.",
+      "removeSampleContradiction": "No se registra ninguna contradicción, y esta no vuelve a aparecer."
     },
     "summary": "{count} decisiones · la más arriesgada primero",
     "summaryOne": "1 decisión te espera",
@@ -336,7 +340,8 @@
       "high": "confianza alta ({percent})",
       "medium": "confianza media ({percent})",
       "low": "confianza baja ({percent})",
-      "unknown": "confianza desconocida"
+      "unknown": "confianza desconocida",
+      "sample": "muestra de baja confianza"
     },
     "kind": {
       "review": "Por revisar",
@@ -365,6 +370,7 @@
       "medium": "Riesgo medio",
       "low": "Riesgo bajo"
     },
+    "sampleGroup": "Muestras de calibración",
     "list": {
       "label": "Elementos que te esperan"
     },
@@ -405,12 +411,14 @@
         "title": "Estas notas pueden contradecirse",
         "body": "Una conexión sugerida dice que «{first}» y «{second}» sostienen posturas opuestas. Consérvala para registrar la contradicción o elimínala.",
         "divergenceTitle": "Nuevas pruebas discrepan del resumen de un tema",
-        "divergenceBody": "El resumen de «{topic}» se amplió y algunas pruebas nuevas discrepan de lo que dice. La discrepancia queda junto al texto, nunca mezclada con él. Consérvala ahí o descarta este elemento. Puntos de discrepancia: {count}."
+        "divergenceBody": "El resumen de «{topic}» se amplió y algunas pruebas nuevas discrepan de lo que dice. La discrepancia queda junto al texto, nunca mezclada con él. Consérvala ahí o descarta este elemento. Puntos de discrepancia: {count}.",
+        "sampleBody": "Muestra de baja confianza. Al Jardinero esta contradicción le pareció demasiado débil para sugerirla: «{first}» contradice «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
       },
       "suggestion": {
         "title": "¿Mantener esta conexión?",
         "body": "Sugerencia: «{first}» {relation} «{second}». Consérvala para que cuente como decisión tuya o elimínala.",
-        "hint": "No se borra nada: solo cambia la conexión. Si la eliminas, no se vuelve a sugerir."
+        "hint": "No se borra nada: solo cambia la conexión. Si la eliminas, no se vuelve a sugerir.",
+        "sampleBody": "Muestra de baja confianza. Al Jardinero esta conexión le pareció demasiado débil para sugerirla: «{first}» {relation} «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
       },
       "withdrawn": {
         "title": "Se retiró una conexión",
@@ -462,6 +470,7 @@
       "involves": "Afecta a",
       "open": "Abrir «{name}»",
       "openSettings": "Abrir Conexiones en Ajustes",
+      "sampleWhy": "Aparece porque «Muestras de baja confianza» está activado en {place}.",
       "unnamed": "Sin título",
       "working": "Trabajando...",
       "connection": "Conexión: {type}",
@@ -1576,7 +1585,12 @@
       "discardKeep": "Conservar",
       "costSubscription": "Sin coste extra: esta nota usa tu suscripción de ChatGPT.",
       "titleLiveHint": "El título sigue la primera línea del texto. Edita el título para fijarlo.",
-      "textPlaceholderNote": "Escribe o pega aquí…"
+      "textPlaceholderNote": "Escribe o pega aquí…",
+      "draftDropped": "Se descartó el borrador más antiguo, “{title}”, para que quepa este.",
+      "costSubscriptionText": "Sin coste extra: este texto usa tu suscripción de ChatGPT.",
+      "writeToSave": "Escribe el texto para guardar.",
+      "draftDroppedMany": "Se descartaron {count} borradores antiguos para que quepa este.",
+      "untitledDraft": "sin título"
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1889,6 +1903,139 @@
       "draftBody": "Aún no se guardó nada: lo que escribiste y elegiste aquí se pierde.",
       "lockedBody": "Se están generando las notas de esta fuente: los cambios no se pueden guardar ahora. Salir los descarta.",
       "confirm": "Descartar y salir"
+    },
+    "part": {
+      "article": "Artículo",
+      "change": "Cambiar",
+      "containerTitle": {
+        "AcademicPaper": "Nuevo artículo académico",
+        "PeriodicalIssue": "Nuevo número de revista"
+      },
+      "detected": "detectado",
+      "draftMark": "borrador",
+      "fromPlan": "del plan",
+      "inherited": {
+        "AcademicPaper": "Heredado del artículo",
+        "Book": "Heredado del libro",
+        "PeriodicalIssue": "Heredado del número"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "del artículo",
+        "Book": "del libro",
+        "PeriodicalIssue": "del número"
+      },
+      "inheritedSummary": "{group}: {values}",
+      "languageChip": "Idioma",
+      "languageOffer": {
+        "AcademicPaper": "¿Usar {language} también para el artículo?",
+        "Book": "¿Usar {language} también para el libro?",
+        "PeriodicalIssue": "¿Usar {language} también para el número?"
+      },
+      "languageUse": "Usar",
+      "languageUsed": "Idioma guardado: {language}.",
+      "numberLabel": {
+        "chapters": "Capítulo",
+        "sections": "Sección"
+      },
+      "numberName": {
+        "chapters": "Número del capítulo, {number}",
+        "sections": "Número de la sección, {number}"
+      },
+      "own": {
+        "articles": "De este artículo",
+        "chapters": "De este capítulo",
+        "sections": "De esta sección"
+      },
+      "pageEnd": "Última página",
+      "pageStart": "Primera página",
+      "pages": "Páginas",
+      "panelTitle": {
+        "articles": "Nuevo artículo",
+        "chapters": "Nuevo capítulo",
+        "sections": "Nueva sección"
+      },
+      "place": {
+        "articles": "Artículo de {title}",
+        "chapters": "Capítulo {number} de {title}",
+        "sections": "Sección {number} de {title}"
+      },
+      "saveNext": {
+        "articles": "Guardar y escribir el siguiente",
+        "chapters": "Guardar y escribir el siguiente",
+        "sections": "Guardar y escribir la siguiente"
+      },
+      "saved": {
+        "articles": "Artículo guardado: “{title}”",
+        "chapters": "Capítulo {number} guardado",
+        "sections": "Sección {number} guardada"
+      },
+      "savedRunning": {
+        "articles": "Artículo guardado. Generando notas.",
+        "chapters": "Capítulo {number} guardado. Generando notas.",
+        "sections": "Sección {number} guardada. Generando notas."
+      },
+      "sibling": {
+        "articles": "Ya existe un artículo con este título en este número: “{title}”. Puedes guardarlo de todos modos.",
+        "chapters": "Ya existe un capítulo con este título en este libro: “{title}”. Puedes guardarlo de todos modos.",
+        "sections": "Ya existe una sección con este título en este artículo: “{title}”. Puedes guardarlo de todos modos."
+      },
+      "suggested": "sugerido",
+      "titleFallback": {
+        "chapters": "Capítulo {number}",
+        "sections": "Sección {number}"
+      },
+      "usePlanTitle": "Usar el título del plan",
+      "overCap": {
+        "AcademicPaper": "Este artículo tiene más de {count} secciones: Memora no propone el número. Completa el número y la página.",
+        "Book": "Este libro tiene más de {count} partes: Memora no propone el número. Completa el número y la página.",
+        "PeriodicalIssue": "Este número tiene más de {count} artículos: Memora no propone el título. Completa el título y la página."
+      },
+      "languageFailedFor": {
+        "AcademicPaper": "No se pudo cambiar el idioma del artículo.",
+        "Book": "No se pudo cambiar el idioma del libro.",
+        "PeriodicalIssue": "No se pudo cambiar el idioma del número."
+      },
+      "suggestedHint": {
+        "AcademicPaper": "Sugerido a partir de las secciones que el artículo ya tiene. Edítalo para cambiarlo.",
+        "Book": "Sugerido a partir de los capítulos que el libro ya tiene. Edítalo para cambiarlo.",
+        "PeriodicalIssue": "Sugerido a partir de los artículos que el número ya tiene. Edítalo para cambiarlo."
+      },
+      "planTitleHint": {
+        "AcademicPaper": "Título del plan de secciones de este artículo. Edítalo para cambiarlo.",
+        "Book": "Título del plan de capítulos de este libro. Edítalo para cambiarlo.",
+        "PeriodicalIssue": "Título del plan de artículos de este número. Edítalo para cambiarlo."
+      },
+      "planPagesHint": {
+        "AcademicPaper": "Páginas del plan de secciones de este artículo. Edítalas para cambiarlas.",
+        "Book": "Páginas del plan de capítulos de este libro. Edítalas para cambiarlas.",
+        "PeriodicalIssue": "Páginas del plan de artículos de este número. Edítalas para cambiarlas."
+      },
+      "languageNotNow": "Ahora no",
+      "openExisting": "Abrir el existente",
+      "numberShort": "N.º",
+      "saveTip": {
+        "AcademicPaper": "Guarda y abre el artículo",
+        "Book": "Guarda y abre el libro",
+        "PeriodicalIssue": "Guarda y abre el número"
+      },
+      "saveNextTip": {
+        "articles": "Guarda y abre un artículo nuevo",
+        "chapters": "Guarda y abre el capítulo {number}",
+        "sections": "Guarda y abre la sección {number}"
+      },
+      "saveNextTipNext": {
+        "chapters": "Guarda y abre el capítulo siguiente",
+        "sections": "Guarda y abre la sección siguiente"
+      },
+      "changeTip": {
+        "articles": "Lo cambia solo en este artículo",
+        "chapters": "Lo cambia solo en este capítulo",
+        "sections": "Lo cambia solo en esta sección"
+      },
+      "placeNew": {
+        "chapters": "Nuevo capítulo de {title}",
+        "sections": "Nueva sección de {title}"
+      }
     }
   },
   "processing": {
@@ -4058,6 +4205,35 @@
         "hint": "el archivo queda en la Biblioteca, sin IA",
         "name": "Solo guardar"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continuar artículo en {title}",
+        "chapters": "Continuar capítulo {number} en {title}",
+        "sections": "Continuar sección {number} en {title}"
+      },
+      "draft": "borrador de {when}",
+      "heading": "Continuar",
+      "newPart": {
+        "articles": "Nuevo artículo en {title}",
+        "chapters": "Nuevo capítulo en {title}",
+        "sections": "Nueva sección en {title}"
+      },
+      "next": {
+        "chapters": "capítulo {number}",
+        "sections": "sección {number}"
+      },
+      "noRecent": "Ningún libro reciente: abre un libro o crea uno desde Añadir.",
+      "planned": "del plan: “{title}”",
+      "statusLabel": "Aviso",
+      "continueShort": {
+        "articles": "Continuar artículo",
+        "chapters": "Continuar capítulo {number}",
+        "sections": "Continuar sección {number}"
+      },
+      "draftToday": "borrador de hoy",
+      "draftYesterday": "borrador de ayer",
+      "draftShort": "borrador"
     }
   },
   "entityPage": {
@@ -4123,7 +4299,12 @@
       "goSettings": "Abrir Ajustes",
       "theme": "Cambiar de tema",
       "toggleNavigator": "Mostrar u ocultar el árbol",
-      "writeNote": "Escribir una nota"
+      "writeNote": "Escribir una nota",
+      "newPart": {
+        "articles": "Nuevo artículo en {title}",
+        "chapters": "Nuevo capítulo en {title}",
+        "sections": "Nueva sección en {title}"
+      }
     },
     "foot": {
       "all": "todos los resultados",
@@ -4708,6 +4889,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibración",
         "connections": "Conexiones",
         "diagnostics": "Diagnóstico",
         "localModels": "Modelos locales",
@@ -4856,6 +5038,10 @@
     "processingPresets": {
       "help": "Se crean y editan al importar; aquí los renombras o los eliminas.",
       "label": "Planes de importación guardados"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporal, para calibrar al Jardinero: actívalo mientras evalúas la app y desactívalo cuando quieras. Activado, la Bandeja de entrada muestra, hasta 20 a la vez, conexiones que valoró por debajo del punto de sugerirlas, también entre notas que ya tienes.\n\nNada cambia en tus notas hasta que conserves o elimines una. Desactivado, salen de la Bandeja de entrada y no se guarda nada de las que no decidiste.",
+      "label": "Muestras de baja confianza en la Bandeja de entrada"
     },
     "relationLabels": {
       "help": "Genera las que faltan o reescribe todas en el idioma de las notas, con el modelo de Redacción rápida.",
@@ -5653,6 +5839,9 @@
     "navHitsMany": "{count} resultados",
     "navHitsOne": "{count} resultado",
     "navLabel": "Secciones de los ajustes",
+    "repairedLead": "Algunos ajustes guardados no eran válidos y volvieron a un valor seguro:",
+    "repairedList": "Ajustes que volvieron a un valor seguro",
+    "repairedMore": "y {count} más",
     "row": {
       "changed": "Cambiado",
       "default": "Predeterminado:",
@@ -5775,6 +5964,7 @@
       "graphWheelZoomSensitivity": "zoom grafo sensibilidad velocidad rueda del ratón desplazamiento trackpad mapa más rápido más lento escala pellizco",
       "integrationsGateway": "apps emparejadas emparejamiento extensión chrome plugin obsidian conectar gateway local mcp token navegador clipper dispositivos otra aplicación",
       "keepLocalEmbeddingModelsLoaded": "mantener modelo local búsqueda cargado memoria ram embedding precargar descargar más rápido liberar residente en memoria",
+      "relationCalibrationSample": "muestra baja confianza calibración calibrar bandeja de entrada conexiones por debajo del umbral enseñar jardinero sugerencias débiles etiquetas inciertas",
       "knowledgeControlsV1Autonomy": "autonomía jardinero automatización apagado sugerir automático cuánto trabajar solo sin preguntar confirmar aprobar manual",
       "knowledgeControlsV1MonthlyCapUsd": "límite mensual tope presupuesto gastos coste dinero dólares nube gasto máximo precio",
       "knowledgeControlsV1OnlyIdle": "inactivo reposo solo cuando mac sin uso segundo plano esperar ausente batería cpu horario tranquilo ordenador",
@@ -5795,7 +5985,7 @@
       "obsidianWikiScope": "wiki obsidian páginas fuentes alcance cuáles se convierten elegir límite publicar exportar subconjunto",
       "privacyCallLog": "llamadas de ia registro recientes qué se envió modelos solicitudes proveedores tokens historial auditoría transparencia",
       "privacyClearQuestions": "borrar preguntas respuestas historial conversaciones guardadas quitar chats limpiar",
-      "privacyClearViewHistory": "borrar recientes historial abiertos recientemente lista eliminar elementos recientes",
+      "privacyClearViewHistory": "borrar limpia vista visitas recientes historial abiertos recientemente lista eliminar elementos recientes",
       "privacyReset": "restablecer todo borrar datos de fábrica empezar de cero biblioteca limpiar peligro reiniciar",
       "privacySummary": "privacidad qué sale de este mac datos enviados remoto nube proveedores externos red sin conexión solo local compartir",
       "processingPresets": "planes de importación procesamiento preajustes guardados renombrar borrar plantillas opciones ajustes",

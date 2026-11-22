@@ -52,7 +52,15 @@ export type SettingDescription = z.infer<typeof SettingDescriptionSchema>;
  * simply not drawn; a page, an action or a read-only panel has nothing to describe.
  */
 export const SettingsDescribeResultSchema = z
-  .object({ entries: z.array(SettingDescriptionSchema).max(500) })
+  .object({
+    entries: z.array(SettingDescriptionSchema).max(500),
+    /**
+     * The key paths of the stored app settings the latest read found invalid and repaired to a safe
+     * value, until the next save stores the repair (`sourceRelationSettings.minImportance`). Key
+     * paths only, never a value; absent when nothing was repaired.
+     */
+    repaired: z.array(z.string().min(1).max(200)).max(100).optional()
+  })
   .strict();
 export type SettingsDescribeResult = z.infer<typeof SettingsDescribeResultSchema>;
 

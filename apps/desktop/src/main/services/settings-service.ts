@@ -37,6 +37,9 @@ import {
 import { settingsChangedKeysMax, type AppEvent } from "../../shared/app-events.js";
 import { appEventPort } from "./app-events.js";
 import { validateAbsolutePath, validateManagedRoot } from "./path-validation";
+import { repairAppSettings, type AppSettingsRepairs } from "./settings-repair";
+
+export type { AppSettingsRepairs } from "./settings-repair";
 
 const appSettingsKey = "app.preferences";
 const importDirectoryKey = "import.lastDirectory";
@@ -103,12 +106,19 @@ export function changedSettingPaths(before: unknown, after: unknown, prefix = ""
  * Tells the bus that a store moved, after its save committed (F5 D16). Nothing is sent when no value
  * differs; more keys than an event may name leave out the list, so a consumer reads the store again.
  */
-function publishSettingsChanged(store: "app" | "storage", before: unknown, after: unknown): void {
+function publishSettingsChanged(
+  store: "app" | "storage",
+  before: unknown,
+  after: unknown,
+  always = false
+): void {
   const keys = changedSettingPaths(before, after);
-  if (keys.length === 0) return;
+  if (keys.length === 0 && !always) return;
   const event: AppEvent = { type: "settings.changed", stores: [store] };
   appEventPort.publish(
-    keys.length <= settingsChangedKeysMax ? { ...event, keys: keys.sort() } : event
+    keys.length > 0 && keys.length <= settingsChangedKeysMax
+      ? { ...event, keys: keys.sort() }
+      : event
   );
 }
 
@@ -142,7 +152,7 @@ function withoutRetiredPresetId(value: unknown): unknown {
 /**
  * A stored document that lacks a key the schema has no default for (the language, the theme, the
  * timestamp) takes that key's default; every stored value stays. A key that is present keeps what it
- * holds, valid or not: an invalid value still fails the parse, as it always did.
+ * holds here: an invalid one is repaired field by field after this (`repairAppSettings`).
  */
 function withMissingKeysDefaulted(value: unknown, locale: string | null | undefined): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
@@ -155,10 +165,22 @@ function withMissingKeysDefaulted(value: unknown, locale: string | null | undefi
   return Object.keys(missing).length === 0 ? value : { ...stored, ...missing };
 }
 
-export function parseSavedAppSettings(value: unknown, locale?: string | null): AppSettings {
-  const saved = appSettingsSchema.parse(
-    withoutRetiredPresetId(migrateMatchingSettingsV2(withMissingKeysDefaulted(value, locale)))
+export function parseSavedAppSettings(
+  value: unknown,
+  locale?: string | null,
+  onRepairs?: (repairs: AppSettingsRepairs) => void
+): AppSettings {
+  const {
+    data,
+    value: repaired,
+    repairs
+  } = repairAppSettings(
+    withoutRetiredPresetId(migrateMatchingSettingsV2(withMissingKeysDefaulted(value, locale))),
+    locale
   );
+  // A document that needed no repair was parsed once, by the repair's first look.
+  const saved = data ?? appSettingsSchema.parse(repaired);
+  onRepairs?.(repairs);
   let configuration = MatchingConfigurationSchema.parse(saved);
   const active = saved.matchingPresets.find((preset) => preset.id === saved.activeMatchingPresetId);
   if (active) {
@@ -234,7 +256,8 @@ function validateStorageSettings(settings: StorageSettingsUpdate): void {
 
 function createFileSettingsRepository(
   userDataPath: string,
-  locale?: string | null
+  locale?: string | null,
+  onRepairs?: (fallbacks: AppSettingsRepairs) => void
 ): SettingsRepository {
   const settingsPath = join(userDataPath, "storage-settings.json");
   const appSettingsPath = join(userDataPath, "app-settings.json");
@@ -255,7 +278,7 @@ function createFileSettingsRepository(
     async getAppSettings() {
       try {
         const raw = await readFile(appSettingsPath, "utf8");
-        return parseSavedAppSettings(JSON.parse(raw), locale);
+        return parseSavedAppSettings(JSON.parse(raw), locale, onRepairs);
       } catch {
         return null;
       }
@@ -296,7 +319,8 @@ function createFileSettingsRepository(
 function createDbSettingsRepository(
   pool: Queryable,
   dispose?: () => Promise<void>,
-  locale?: string | null
+  locale?: string | null,
+  onRepairs?: (fallbacks: AppSettingsRepairs) => void
 ): SettingsRepository {
   const appRepository = createSettingsRepository(pool);
   const storageRepository = createStorageSettingsRepository(pool);
@@ -308,7 +332,7 @@ function createDbSettingsRepository(
     },
     async getAppSettings() {
       const value = await appRepository.get(appSettingsKey);
-      return value ? parseSavedAppSettings(value, locale) : null;
+      return value ? parseSavedAppSettings(value, locale, onRepairs) : null;
     },
     async migrateAppSettings() {
       const stored = await appRepository.get(appSettingsKey);
@@ -362,7 +386,8 @@ function createDbSettingsRepository(
 }
 
 async function createEnvDbSettingsRepository(
-  locale?: string | null
+  locale?: string | null,
+  onRepairs?: (fallbacks: AppSettingsRepairs) => void
 ): Promise<SettingsRepository | null> {
   const connectionString = process.env.MEMORA_DATABASE_URL;
   if (!connectionString) {
@@ -370,7 +395,7 @@ async function createEnvDbSettingsRepository(
   }
 
   const pool = createPgPool({ connectionString, max: 2 });
-  return createDbSettingsRepository(pool, () => closePgPool(pool), locale);
+  return createDbSettingsRepository(pool, () => closePgPool(pool), locale, onRepairs);
 }
 
 export class SettingsService {
@@ -378,6 +403,42 @@ export class SettingsService {
   private appSettingsMigration: Promise<void> | null = null;
   private appUpdateQueue: Promise<unknown> = Promise.resolve();
   private readonly defaultLocale: string | undefined;
+  /** The repairs already reported: a read happens often, and the same repair is said once. */
+  private readonly reportedFallbacks = new Set<string>();
+  /** The key paths the latest read of the app settings repaired; a save clears them. */
+  private repaired: readonly string[] = [];
+
+  /**
+   * The settings the latest read repaired because their stored value was invalid, by key path and
+   * never by value, until the next save stores the repaired document. Settings v2 tells the person.
+   */
+  public repairedKeys(): readonly string[] {
+    return this.repaired;
+  }
+
+  /**
+   * Says which stored fields a read repaired, by key path and never by value, once per distinct
+   * line for the life of the service. The read itself writes nothing.
+   */
+  private readonly reportFallbacks = (fallbacks: AppSettingsRepairs): void => {
+    this.repaired = fallbacks.invalid;
+    const logger = this.options.logger ?? console;
+    const say = (message: string, keys: readonly string[]) => {
+      if (keys.length === 0) return;
+      const line = `${message}: ${keys.join(", ")}`;
+      if (this.reportedFallbacks.has(line)) return;
+      this.reportedFallbacks.add(line);
+      logger.warn(line);
+    };
+    say(
+      "Stored app settings hold invalid fields that read as a safe value until the next save",
+      fallbacks.invalid
+    );
+    say(
+      "Stored app settings hold unknown keys that are left out of what is read until the next save",
+      fallbacks.unknown
+    );
+  };
 
   public constructor(
     private readonly userDataPath: string,
@@ -461,7 +522,11 @@ export class SettingsService {
       const validated = appSettingsSchema.parse(next);
       const saved = await (await this.getRepository()).saveAppSettings(validated);
       this.noteMatchingValues(current, saved);
-      publishSettingsChanged("app", current, saved);
+      // The save stores the repaired document: nothing is repaired any more, and the shell that
+      // showed the repairs is told even when this save moved no value.
+      const wasRepaired = this.repaired.length > 0;
+      this.repaired = [];
+      publishSettingsChanged("app", current, saved, wasRepaired);
       return saved;
     });
     this.appUpdateQueue = operation.catch(() => undefined);
@@ -545,7 +610,12 @@ export class SettingsService {
 
     const databasePool = this.options.getDatabasePool?.();
     if (databasePool) {
-      this.repository = createDbSettingsRepository(databasePool, undefined, this.defaultLocale);
+      this.repository = createDbSettingsRepository(
+        databasePool,
+        undefined,
+        this.defaultLocale,
+        this.reportFallbacks
+      );
       return this.repository;
     }
 
@@ -554,8 +624,8 @@ export class SettingsService {
     }
 
     this.repository =
-      (await createEnvDbSettingsRepository(this.defaultLocale)) ??
-      createFileSettingsRepository(this.userDataPath, this.defaultLocale);
+      (await createEnvDbSettingsRepository(this.defaultLocale, this.reportFallbacks)) ??
+      createFileSettingsRepository(this.userDataPath, this.defaultLocale, this.reportFallbacks);
     return this.repository;
   }
 }

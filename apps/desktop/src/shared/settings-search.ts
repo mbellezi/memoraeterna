@@ -119,7 +119,7 @@ const smallWords: Readonly<Record<LanguageCode, string>> = {
     .trim(),
   it: [
     "il lo la i gli le un uno una di del dello della dei degli delle in con su per tra fra a ",
-    "da e o che chi quale quali quando dove come mio mia miei mie tuo suo io mi si sono ",
+    "da dal dallo dalla dai dagli dalle e o che chi quale quali quando dove come mio mia miei mie tuo suo io mi si sono ",
     "essere questo questa piu molto anche solo gia non vedere voglio cambiare fare lasciare ",
     "usare scegliere mettere attivare disattivare "
   ]

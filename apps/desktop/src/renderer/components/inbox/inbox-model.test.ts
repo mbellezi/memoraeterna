@@ -12,6 +12,8 @@ import {
   itemHint,
   itemSubject,
   confidenceText,
+  confidenceWord,
+  inboxGroupOf,
   itemTitle,
   kindLabels,
   kindWords,
@@ -21,6 +23,7 @@ import {
   quarantineReason,
   reviewVariantLabel,
   riskLabels,
+  sampleConsequence,
   verbLabel,
   verbLabels
 } from "./inbox-model";
@@ -324,5 +327,75 @@ describe("a note card's excerpt (gate U2)", () => {
     for (const word of lines.join(" ").replace("…", "").split(" ")) expect(text).toContain(word);
     expect(fitExcerpt(text, measure, 0)).toBeNull();
     expect(fitExcerpt("Short.", measure, 280)).toEqual(["Short."]);
+  });
+});
+
+describe("a calibration sample's words (CALSAMP, D60)", () => {
+  const pt = createTranslator("pt-BR");
+  const sample = (kind: "suggestion" | "contradiction", relationType: string | null) =>
+    item(kind, {
+      id: `${uuid(1)}:${uuid(2)}`,
+      risk: "low",
+      variant: "sample",
+      params: kind === "suggestion" ? { relationType, probability: null } : { relationType },
+      objects: [
+        { kind: "note", id: uuid(1), title: "Retenção" },
+        { kind: "note", id: uuid(2), title: "Espaçamento" }
+      ]
+    });
+
+  it("says low-confidence sample where a suggestion says how sure: never a percentage, never unknown", () => {
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      for (const probability of [null, 0.42]) {
+        const word = confidenceWord(t, probability, "sample");
+        const text = confidenceText(t, probability, "sample");
+        expect(word).toBe(t("inbox.confidence.sample"));
+        expect(text).toBe(word);
+        expect(text).not.toMatch(/\d|%/u);
+        expect(text).not.toBe(t("inbox.confidence.unknown"));
+      }
+    }
+    expect(confidenceWord(pt, null, "sample")).toBe("amostra de baixa confiança");
+    // An ordinary suggestion keeps its words.
+    expect(confidenceWord(pt, null, "relation")).toBeNull();
+    expect(confidenceText(pt, null, "relation")).toBe("confiança desconhecida");
+  });
+
+  it("words a typed, an untyped and a contradiction sample as a question that may stay unanswered (C4)", () => {
+    expect(itemBody(pt, sample("suggestion", "supports"))).toBe(
+      `Amostra de baixa confiança. O Jardineiro achou esta conexão fraca demais para sugerir: “Retenção” ${pt("notePage.card.verbs.supports")} “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas.`
+    );
+    expect(itemBody(pt, sample("suggestion", null))).toBe(
+      itemBody(pt, sample("suggestion", "related"))
+    );
+    expect(itemBody(pt, sample("contradiction", "contradicts"))).toBe(
+      "Amostra de baixa confiança. O Jardineiro achou esta contradição fraca demais para sugerir: “Retenção” contradiz “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
+    );
+    expect(itemTitle(pt, sample("contradiction", "contradicts"))).toBe(
+      pt("inbox.items.contradiction.title")
+    );
+  });
+
+  it("puts the samples in a group of their own, after every risk, at low risk still (B2)", () => {
+    expect(inboxGroupOf(sample("suggestion", "supports"))).toBe("sample");
+    expect(inboxGroupOf(sample("contradiction", "contradicts"))).toBe("sample");
+    expect(sample("suggestion", null).risk).toBe("low");
+    expect(inboxGroupOf(item("suggestion", { risk: "low" }))).toBe("low");
+  });
+
+  it("says what Keep and Remove store, a contradiction's as a contradiction (B4)", () => {
+    expect(pt(sampleConsequence("suggestion").apply)).toBe(
+      "A conexão passa a valer nas suas notas, como decisão sua."
+    );
+    expect(pt(sampleConsequence("suggestion").dismiss)).toBe(
+      "A conexão não entra nas suas notas e não volta a aparecer."
+    );
+    expect(pt(sampleConsequence("contradiction").apply)).toBe(
+      "A contradição fica registrada entre as duas notas, como decisão sua."
+    );
+    expect(pt(sampleConsequence("contradiction").dismiss)).toBe(
+      "Nenhuma contradição é registrada, e esta não volta a aparecer."
+    );
   });
 });

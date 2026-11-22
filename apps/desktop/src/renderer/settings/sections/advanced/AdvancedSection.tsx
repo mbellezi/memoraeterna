@@ -8,6 +8,7 @@ import { useSettings } from "../../settings-context";
 import { groupLabelOf, groupsOf } from "../../settings-model";
 import type { SettingsSectionModule } from "../../sections-registry";
 import {
+  CalibrationSampleRow,
   DeciderRow,
   KeepLoadedRow,
   LayoutLanguageRow,
@@ -58,6 +59,8 @@ function plainRow(entry: SettingEntryV2, saveApp: SaveApp): ReactNode {
       return <SummaryWordsRow key={entry.id} entry={entry} saveApp={saveApp} />;
     case "keepLocalEmbeddingModelsLoaded":
       return <KeepLoadedRow key={entry.id} entry={entry} saveApp={saveApp} />;
+    case "relationCalibrationSample":
+      return <CalibrationSampleRow key={entry.id} entry={entry} saveApp={saveApp} />;
     case "relations.deciderMode":
       return <DeciderRow key={entry.id} entry={entry} />;
     case "graphWheelZoomSensitivity":
@@ -89,7 +92,8 @@ export function AdvancedBody({ app }: { app: AppSettingsState }) {
   }, [app.status, rowsChanged]);
   const saveApp: SaveApp = (update) => app.save(update);
   return (
-    <>
+    // While the document is read again after Settings was shown, an edit waits for that read.
+    <div aria-busy={app.refreshing || undefined}>
       <p className="m-0 mt-3 max-w-[32rem] text-sm text-secondary-foreground [text-wrap:pretty]">
         {t("settingsAdvanced.intro")}
       </p>
@@ -120,7 +124,7 @@ export function AdvancedBody({ app }: { app: AppSettingsState }) {
           </section>
         );
       })}
-    </>
+    </div>
   );
 }
 

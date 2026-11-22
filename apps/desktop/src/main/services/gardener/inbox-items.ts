@@ -6,6 +6,7 @@ import {
   createGardenerFindingRepository,
   createInboxRepository,
   type GardenerFindingRecord,
+  type CalibrationSampleRow,
   type InboxQuarantineRecord,
   type InboxRelationRecord,
   type InboxResolvedRow,
@@ -24,6 +25,8 @@ import {
   type InboxResolvedItem,
   type InboxVerb
 } from "@app/domain";
+
+import { calibrationSampleType } from "../relation-review-writer.js";
 
 type Title = InboxObject["title"];
 
@@ -65,6 +68,44 @@ export function parseQuarantineItemId(id: string): { kind: string; subjectKey: s
 }
 
 export const isUuid = (value: string): boolean => uuidPattern.test(value);
+
+/**
+ * The pair a calibration sample's ID names (CALSAMP): its pair key, `<lo uuid>:<hi uuid>` with
+ * `lo < hi`, as relation decisions key it; else null (a relation's own UUID, a divergence).
+ */
+export function parseSampleItemId(id: string): { lo: string; hi: string; key: string } | null {
+  const [first, second, extra] = id.split(":");
+  if (extra !== undefined || !first || !second) return null;
+  if (!uuidPattern.test(first) || !uuidPattern.test(second)) return null;
+  const lo = first.toLowerCase();
+  const hi = second.toLowerCase();
+  return lo < hi ? { lo, hi, key: `${lo}:${hi}` } : null;
+}
+
+/**
+ * A calibration sample as an item (CALSAMP): low risk, its pair key as its ID, the judged
+ * direction's subject first. A verdict that says `contrasts` (written `contradicts`) is listed as a
+ * `contradiction`, the kind the resolved list and the export give it; any other as a `suggestion`,
+ * whose type is the write type the verdict maps to, or none (stored untyped on Keep). A sample has
+ * no probability: the interface says it is a low-confidence sample, never a number.
+ */
+export function sampleItem(row: CalibrationSampleRow): InboxItem {
+  const type = calibrationSampleType(row).write;
+  const lo = { kind: "note" as const, id: row.loId, title: row.loTitle.slice(0, 300) };
+  const hi = { kind: "note" as const, id: row.hiId, title: row.hiTitle.slice(0, 300) };
+  const contradiction = type === "contradicts";
+  return {
+    kind: contradiction ? "contradiction" : "suggestion",
+    id: row.pairKey,
+    risk: "low",
+    variant: "sample",
+    at: row.at,
+    params: contradiction ? { relationType: type } : { relationType: type, probability: null },
+    objects: row.subjectEnd === "hi" ? [hi, lo] : [lo, hi],
+    changeSet: null,
+    actions: ["apply", "dismiss"]
+  };
+}
 
 /** The object a quarantined subject key (`note:`, `topic:`, `root:` + ID) names, else null. */
 function subjectObject(subjectKey: string): { kind: InboxObject["kind"]; id: string } | null {

@@ -11,7 +11,8 @@ import { ImportHost } from "../ImportHost";
 import { ImportPanelNext } from "../ImportPanelNext";
 import { pasteInto, typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
-import { draftStorageKey } from "./draft-store";
+import { draftStorageKey, readDraft } from "./draft-store";
+import { fieldIn } from "./composer-ids";
 
 /**
  * T236's composer in a real DOM over a fake `window.app` (D46): the kind from the address, the
@@ -102,7 +103,7 @@ const settle = async (rounds = 3) => {
 const wait = (ms: number) =>
   dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 const text = () => dom.document.body.textContent ?? "";
-const byId = (id: string) => dom.document.getElementById(id)!;
+const byId = (id: string) => (fieldIn(dom.document, id) ?? dom.document.getElementById(id))!;
 const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const button = (label: string) =>
@@ -175,7 +176,7 @@ describe("the composer's entry by address (D46, section 3.13)", () => {
       />
     );
     await settle(4);
-    expect(dom.document.getElementById("compose-url"), "the link field").toBeTruthy();
+    expect(fieldIn(dom.document, "compose-url"), "the link field").toBeTruthy();
     expect(text()).not.toContain("Drop a file here");
     expect(text()).toContain("Web article");
   });
@@ -336,7 +337,11 @@ describe("the draft (D46)", () => {
     expect(storage.has(draftStorageKey)).toBe(false);
     await wait(650);
     const draft = JSON.parse(storage.get(draftStorageKey)!) as Record<string, unknown>;
-    expect(draft).toMatchObject({ v: 1, kind: "PersonalNote", text: "Rascunho da aula" });
+    // One draft per key since T239 (`v: 2`): the no-parent composer's is `none`.
+    expect(draft).toMatchObject({
+      v: 2,
+      entries: [{ key: "none", draft: { kind: "PersonalNote", text: "Rascunho da aula" } }]
+    });
     expect(text()).toContain("draft kept");
     await dom.dispose();
 
@@ -370,7 +375,7 @@ describe("the draft (D46)", () => {
     await compose();
     await type(byId("compose-text"), "Fecho logo");
     await dom.dispose();
-    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Fecho logo" });
+    expect(readDraft()).toMatchObject({ text: "Fecho logo" });
     dom = createTestDom();
   });
 });
@@ -455,12 +460,12 @@ describe("the footer's mode chip and the entries", () => {
     await compose();
     await dom.act(() => void composerSession.enter({ kind: "WebArticle" }));
     await settle();
-    expect(dom.document.getElementById("compose-url"), "the link kind").toBeTruthy();
+    expect(fieldIn(dom.document, "compose-url"), "the link kind").toBeTruthy();
     await type(byId("compose-text"), "texto");
     await settle();
     await dom.act(() => void composerSession.enter({ kind: "PersonalNote" }));
     await settle();
-    expect(dom.document.getElementById("compose-url"), "kept its kind").toBeTruthy();
+    expect(fieldIn(dom.document, "compose-url"), "kept its kind").toBeTruthy();
     expect(valueOf(byId("compose-text"))).toBe("texto");
   });
 });
@@ -572,12 +577,12 @@ describe("the save in flight and its answers (T236 round 2)", () => {
     await compose();
     await type(byId("compose-text"), "Não perca isto");
     await wait(650);
-    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Não perca isto" });
+    expect(readDraft()).toMatchObject({ text: "Não perca isto" });
     save();
     await settle(5);
     expect(called("ingestion.createManual")).toHaveLength(1);
     expect(valueOf(byId("compose-text"))).toBe("Não perca isto");
-    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Não perca isto" });
+    expect(readDraft()).toMatchObject({ text: "Não perca isto" });
     expect(readOnly(byId("compose-text"))).toBe(false);
     expect(dom.document.querySelector('[aria-live="polite"]')?.textContent?.trim()).not.toBe("");
   });
@@ -693,6 +698,6 @@ describe("the focus after a confirmed Discard (T219's dialogs return it to their
     await settle(3);
     await wait(60);
     expect(valueOf(byId("compose-text"))).toBe("");
-    expect(dom.document.activeElement?.id).toBe("compose-text");
+    expect(dom.document.activeElement?.getAttribute("data-field")).toBe("compose-text");
   });
 });

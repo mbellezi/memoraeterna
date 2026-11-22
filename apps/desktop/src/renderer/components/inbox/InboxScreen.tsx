@@ -12,6 +12,7 @@ import type { Translator } from "@app/i18n";
 import { closePanelPriority, subscribeClosePanel } from "../../lib/close-panel";
 import { navigationForAddress } from "../../lib/object-navigation";
 import type { PanelLoadState } from "../../workspace/PanelFrame";
+import { formatView } from "../../workspace/route";
 import { useObjectOpener, type OpenableNavigation } from "../reading/WhereIsThis";
 import { InboxController } from "./inbox-controller";
 import { inboxCommand, reclaimsFocus } from "./inbox-keys";
@@ -245,6 +246,19 @@ export function InboxScreen({
       onRetryResolved={() => controller.retryResolved()}
       onOpenObject={openObject}
       onOpenSettings={onOpenConnections}
+      {...(onOpenAddress
+        ? {
+            // A calibration sample's "why" line opens its setting there (CALSAMP).
+            onOpenSampleSetting: () =>
+              onOpenAddress(
+                formatView({
+                  view: "settings",
+                  section: "advanced",
+                  setting: "relationCalibrationSample"
+                })
+              )
+          }
+        : {})}
       compact={compact}
       {...(listWidth === undefined ? {} : { listWidth })}
       keyBar={keyBar}

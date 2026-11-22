@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { presetCatalogIds } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
+import { providerDisplayName } from "../../lib/provider-display-name";
 import { defaultAppSettings } from "../../../shared/ipc";
 import { writerFixtures } from "../../workspace/add/add-screen-fixtures";
 import { FirstImportStep } from "../../workspace/panels/import/FirstImportStep";
@@ -184,7 +185,11 @@ function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" | "set
         const t = createTranslator(screenLocale());
         return {
           profile: t("onboarding.setup.steps.writer"),
-          codexProvider: t("settings.ai.openAiCodex")
+          codexProvider: providerDisplayName(t, "openai-codex"),
+          keyProvider: {
+            google: providerDisplayName(t, "google"),
+            "openai-compatible": providerDisplayName(t, "openai-compatible")
+          }
         };
       }
     });

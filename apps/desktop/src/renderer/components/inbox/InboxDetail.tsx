@@ -1,7 +1,7 @@
 import { Fragment, type Ref } from "react";
 import { Undo2, X } from "lucide-react";
 import { formatObjectAddress, type InboxItem, type InboxObject, type InboxVerb } from "@app/domain";
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
 
 import { ObjectKindGlyph, StanceGlyph } from "../ui/glyphs";
 import { cn } from "../../lib/cn";
@@ -9,7 +9,7 @@ import { Button } from "../ui/button";
 import { structureConsequence } from "../viz/alluvial/alluvial-copy";
 import { alluvialModel } from "../viz/alluvial/alluvial-model";
 import { InboxDiff } from "./InboxDiff";
-import { kindIcon, RiskMark } from "./inbox-marks";
+import { kindIcon, RiskMark, SampleTag } from "./inbox-marks";
 import {
   ageText,
   confidenceText,
@@ -17,10 +17,12 @@ import {
   fitExcerpt,
   itemBody,
   itemHint,
+  isSample,
   itemTitle,
   kindWords,
   objectName,
   probabilityOf,
+  sampleConsequence,
   verbLabel
 } from "./inbox-model";
 import { isConnection, keyHint } from "./inbox-keys";
@@ -61,6 +63,8 @@ export interface InboxDetailProps {
   onVerb: (verb: InboxVerb) => void;
   onOpenObject: (object: InboxObject) => void;
   onOpenSettings: () => void;
+  /** Opens the calibration sample's setting (Ajustes › Avançado e diagnóstico); a sample's "why" line. */
+  onOpenSampleSetting?: () => void;
   onRetryDiff: () => void;
 }
 
@@ -79,6 +83,7 @@ export function InboxDetail({
   onVerb,
   onOpenObject,
   onOpenSettings,
+  onOpenSampleSetting,
   onRetryDiff
 }: InboxDetailProps) {
   if (!item)
@@ -115,6 +120,9 @@ export function InboxDetail({
   // safe default, and each says in a line what it stores (design record §7.4).
   const verdicts =
     isConnection(item) && item.actions.includes("apply") && item.actions.includes("dismiss");
+  // A calibration sample has no relation yet (CALSAMP): Keep creates it, Remove keeps it out; a
+  // contradiction says so of a contradiction.
+  const sample = isSample(item.variant);
   // A structure change says what each verb does to the tree, from its own diff (T215 round 2).
   const structure =
     item.kind === "review" && diff?.status === "ready" && diff.diff.kind === "topic"
@@ -124,13 +132,16 @@ export function InboxDetail({
           diff.diff.summary.origin
         )
       : null;
+  const verdictKeys: Partial<Record<InboxVerb, MessageKey>> = !verdicts
+    ? {}
+    : sample
+      ? sampleConsequence(item.kind)
+      : {
+          apply: item.kind === "withdrawn" ? "inbox.consequence.restore" : "inbox.consequence.keep",
+          dismiss: "inbox.consequence.remove"
+        };
   const consequence: Partial<Record<InboxVerb, string>> = verdicts
-    ? {
-        apply: t(
-          item.kind === "withdrawn" ? "inbox.consequence.restore" : "inbox.consequence.keep"
-        ),
-        dismiss: t("inbox.consequence.remove")
-      }
+    ? Object.fromEntries(Object.entries(verdictKeys).map(([verb, key]) => [verb, t(key)]))
     : (structure ?? {});
   return (
     <section
@@ -142,14 +153,17 @@ export function InboxDetail({
     >
       <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <RiskMark t={t} risk={item.risk} />
+          {/* A sample wears its tag in place of a risk: it is not an item at risk (CALSAMP). */}
+          {sample ? null : <RiskMark t={t} risk={item.risk} />}
           <span className="inline-flex items-center gap-1 text-xs text-secondary-foreground">
             <Icon className="size-3.5" aria-hidden="true" />
             {t(kindWords[item.kind])}
           </span>
-          {item.kind === "suggestion" ? (
+          {sample ? (
+            <SampleTag t={t} />
+          ) : item.kind === "suggestion" ? (
             <span className="text-xs text-secondary-foreground">
-              {confidenceText(t, probabilityOf(item))}
+              {confidenceText(t, probabilityOf(item), item.variant)}
             </span>
           ) : null}
           <span className="text-xs text-muted-foreground">{ageText(t, item.at, now)}</span>
@@ -279,6 +293,7 @@ export function InboxDetail({
           {t(action.message, action.params ? { values: action.params } : undefined)}
         </p>
       ) : null}
+      {sample ? <SampleWhy t={t} onOpen={onOpenSampleSetting} /> : null}
 
       {item.changeSet ? (
         <InboxDiff
@@ -289,6 +304,40 @@ export function InboxDetail({
         />
       ) : null}
     </section>
+  );
+}
+
+/** Stands for the place's link inside the translated sentence, which is split around it. */
+const placeMark = "\u0001";
+
+/**
+ * Why a calibration sample is in the Inbox, at the foot of its detail: the setting that is on, and
+ * where it lives as a link that opens it there (`memora://settings/advanced#…`).
+ */
+function SampleWhy({ t, onOpen }: { t: Translator; onOpen: (() => void) | undefined }) {
+  const place = `${t("settingsShell.title")} › ${t("settingsShell.sections.advanced.name")}`;
+  const [before = "", after = ""] = t("inbox.detail.sampleWhy", {
+    values: { place: placeMark }
+  }).split(placeMark);
+  return (
+    <p
+      data-sample-why=""
+      className="m-0 mt-auto max-w-(--measure) border-t border-border pt-3 text-xs text-muted-foreground [text-wrap:pretty]"
+    >
+      {before}
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="rounded-sm text-left text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {place}
+        </button>
+      ) : (
+        place
+      )}
+      {after}
+    </p>
   );
 }
 

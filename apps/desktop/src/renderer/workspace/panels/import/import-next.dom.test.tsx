@@ -30,6 +30,7 @@ import {
   sertoesStructure,
   sertoesWithProblem
 } from "./screen-fixtures";
+import { fieldIn } from "./composer/composer-ids";
 
 /**
  * The rebuilt import in a real DOM over a fake `window.app`: the default path imports what the
@@ -89,6 +90,8 @@ const settle = async (rounds = 3) => {
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 };
 const text = () => dom.document.body.textContent ?? "";
+/** The options sheet's control by its name (`data-field`); its id carries the sheet's own scope. */
+const optionEl = (name: string) => dom.document.querySelector(`[data-field="${name}"]`)!;
 const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const button = (label: string) =>
@@ -542,7 +545,7 @@ describe("the riskiest paths (review F15)", () => {
       />
     );
     await settle(6);
-    const title = () => dom.document.getElementById("compose-title") as HTMLInputElement;
+    const title = () => fieldIn(dom.document, "compose-title") as HTMLInputElement;
     expect(title().value).toBe("O Alienista");
     await type(title(), "O Alienista (1882)");
     await click(button("Review structure")!);
@@ -657,11 +660,11 @@ describe("the riskiest paths (review F15)", () => {
       />
     );
     await settle();
-    await type(dom.document.getElementById("compose-title")!, "Os sertões");
-    await type(dom.document.getElementById("compose-text")!, "# A terra\n\nO planalto central.");
+    await type(fieldIn(dom.document, "compose-title")!, "Os sertões");
+    await type(fieldIn(dom.document, "compose-text")!, "# A terra\n\nO planalto central.");
     // D46: the composer saves straight away; a failed read of the structure leaves it on the page.
     const saveKey = () =>
-      dom.key(dom.document.getElementById("compose-title")!, "Enter", { metaKey: true });
+      dom.key(fieldIn(dom.document, "compose-title")!, "Enter", { metaKey: true });
     saveKey();
     await settle(4);
     expect(createManual).toHaveBeenCalledTimes(1);
@@ -801,11 +804,10 @@ describe("the composer's catalogue and parts", () => {
       />
     );
     await settle();
-    const field = (name: string) =>
-      dom.document.getElementById(`compose-${name}`) as HTMLInputElement;
-    await type(dom.document.getElementById("catalogue-entry")!, "9788582850350");
+    const field = (name: string) => fieldIn(dom.document, `compose-${name}`) as HTMLInputElement;
+    await type(fieldIn(dom.document, "catalogue-entry")!, "9788582850350");
     await settle();
-    await type(dom.document.getElementById("catalogue-entry")!, "9780306406157");
+    await type(fieldIn(dom.document, "catalogue-entry")!, "9780306406157");
     await settle();
     expect(lookups).toBe(2);
     await type(field("publisher"), "Editora da pessoa");
@@ -844,8 +846,7 @@ describe("the composer's catalogue and parts", () => {
       />
     );
     await settle();
-    const field = (name: string) =>
-      dom.document.getElementById(`compose-${name}`) as HTMLInputElement;
+    const field = (name: string) => fieldIn(dom.document, `compose-${name}`) as HTMLInputElement;
     await type(field("url"), "https://example.org/a");
     await dom.act(() =>
       propsOf(field("url")).onKeyDown?.({ key: "Enter", preventDefault: () => {} })
@@ -964,12 +965,9 @@ describe("review round 3", () => {
     const onSaved = vi.fn();
     await renderPanel({ initialKind: "PersonalNote", onSaved });
     await settle();
-    await type(dom.document.getElementById("compose-title")!, "Aula 6");
-    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
-    const field = typingField(
-      dom,
-      dom.document.getElementById("compose-text") as HTMLTextAreaElement
-    );
+    await type(fieldIn(dom.document, "compose-title")!, "Aula 6");
+    await type(fieldIn(dom.document, "compose-text")!, "A recuperação ativa.");
+    const field = typingField(dom, fieldIn(dom.document, "compose-text") as HTMLTextAreaElement);
     dom.key(field.field, "Enter", { metaKey: true });
     await settle();
     expect(button("Continue"), "no confirmation step").toBeUndefined();
@@ -1037,10 +1035,10 @@ describe("review round 3", () => {
     await settle();
     expect(button("Continue")!.disabled).toBe(true);
     expect(text()).toContain("Saving is possible once there is text.");
-    await type(dom.document.getElementById("compose-text")!, "Uma ideia.");
-    await type(dom.document.getElementById("compose-title")!, "Ideia");
+    await type(fieldIn(dom.document, "compose-text")!, "Uma ideia.");
+    await type(fieldIn(dom.document, "compose-title")!, "Ideia");
     expect(button("Continue")!.disabled).toBe(false);
-    const tags = dom.document.getElementById("compose-tags")!;
+    const tags = fieldIn(dom.document, "compose-tags")!;
     await type(tags, "lecture");
     dom.key(tags, "Enter", { metaKey: true });
     await settle();
@@ -1071,14 +1069,14 @@ describe("review round 3", () => {
     await click(chapters!);
     await settle();
     await type(dom.document.querySelector('input[aria-label="Chapter 1"]')!, "A terra");
-    const partText = dom.document.querySelector('textarea[id^="compose-part-"]')!;
+    const partText = dom.document.querySelector('textarea[data-field^="compose-part-"]')!;
     await type(partText, "O planalto central.");
     const one = [...dom.document.querySelectorAll("button")].find(
       (item) => item.textContent === "One document"
     );
     await click(one!);
     await settle();
-    expect(valueOf(dom.document.getElementById("compose-text")!)).toBe(
+    expect(valueOf(fieldIn(dom.document, "compose-text")!)).toBe(
       "# A terra\n\nO planalto central."
     );
   });
@@ -1321,7 +1319,7 @@ describe("review round 4", () => {
       />
     );
     await settle();
-    const entry = dom.document.getElementById("catalogue-entry")!;
+    const entry = fieldIn(dom.document, "catalogue-entry")!;
     await type(entry, "9788582850350");
     await settle();
     const enter = { key: "Enter", preventDefault: () => {} };
@@ -1331,14 +1329,13 @@ describe("review round 4", () => {
       await dom.act(async () => cover.resolve({ assetId: "00000000-0000-4000-8000-000000000501" }));
       await settle();
     }
-    const field = (name: string) =>
-      dom.document.getElementById(`compose-${name}`) as HTMLInputElement;
+    const field = (name: string) => fieldIn(dom.document, `compose-${name}`) as HTMLInputElement;
     expect(field("title").value).toBe(brasCubasRecord.values.title);
     await click(button("Undo")!);
     await settle();
     // Undo clears what the record wrote; with its title gone the page is the catalogue's again.
     expect(field("title")?.value ?? "", "Undo clears what the record wrote").toBe("");
-    expect(dom.document.getElementById("catalogue-entry")).toBeTruthy();
+    expect(fieldIn(dom.document, "catalogue-entry")).toBeTruthy();
   });
 
   it("leaves a read file's details without asking when nothing changed, and asks after a change (A6)", async () => {
@@ -1360,7 +1357,7 @@ describe("review round 4", () => {
     );
     await settle(6);
     expect(text(), "the file's details").toContain("o-alienista.pdf");
-    await type(dom.document.getElementById("compose-title")!, "Outro título");
+    await type(fieldIn(dom.document, "compose-title")!, "Outro título");
     await click(button("Cancel")!);
     await settle();
     expect(text()).toContain("Leave without saving?");
@@ -1373,7 +1370,7 @@ describe("review round 4", () => {
     // The title as the file gave it: unchanged again.
     const original = alienistaFile.draft.values.title;
     await type(
-      dom.document.getElementById("compose-title")!,
+      fieldIn(dom.document, "compose-title")!,
       typeof original === "string" ? original : ""
     );
     await settle();
@@ -1405,7 +1402,7 @@ describe("review round 4", () => {
     await settle(6);
     expect(text(), "the file's details").toContain("o-alienista.pdf");
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
-    await type(dom.document.getElementById("compose-title")!, "Outro título");
+    await type(fieldIn(dom.document, "compose-title")!, "Outro título");
     await settle();
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
@@ -1514,10 +1511,13 @@ describe("review round 4", () => {
       [...dom.document.querySelectorAll("button")].find((item) => item.textContent === label)!;
     await click(choice("Chapters"));
     await settle();
-    await type(dom.document.querySelector('textarea[id^="compose-part-"]')!, "O planalto central.");
+    await type(
+      dom.document.querySelector('textarea[data-field^="compose-part-"]')!,
+      "O planalto central."
+    );
     await click(choice("One document"));
     await settle();
-    expect(valueOf(dom.document.getElementById("compose-text")!)).toBe("O planalto central.");
+    expect(valueOf(fieldIn(dom.document, "compose-text")!)).toBe("O planalto central.");
   });
 });
 
@@ -1565,8 +1565,8 @@ describe("the cost line in the import (owner question 33)", () => {
   const compose = async (props: Partial<Parameters<typeof ImportPanelNext>[0]> = {}) => {
     await renderPanel({ initialKind: "PersonalNote", ...props });
     await settle();
-    await type(dom.document.getElementById("compose-title")!, "Aula 6");
-    await type(dom.document.getElementById("compose-text")!, "a".repeat(4_000));
+    await type(fieldIn(dom.document, "compose-title")!, "Aula 6");
+    await type(fieldIn(dom.document, "compose-text")!, "a".repeat(4_000));
     // The composer's footer prices the text once typing pauses (D46: no confirmation step).
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 450))));
     await settle(4);
@@ -1589,7 +1589,7 @@ describe("the cost line in the import (owner question 33)", () => {
       "The writer model charges by use. Without the structure review, a file is imported without showing the cost first."
     );
     expect(costLine()?.getAttribute("data-cost")).toBe("meteredAttention");
-    await click(dom.document.getElementById("options-review")!);
+    await click(optionEl("options-review")!);
     await settle();
     expect(costText()).toBe(
       "The writer model charges by use. You see the estimate before importing."
@@ -1610,8 +1610,8 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(text()).toContain(hint);
     // A subscription route, then a plan that writes nothing: no promise of an amount.
     answer = subscription;
-    await click(dom.document.getElementById("options-mode-searchable")!);
-    await click(dom.document.getElementById("options-mode-secondBrain")!);
+    await click(optionEl("options-mode-searchable")!);
+    await click(optionEl("options-mode-secondBrain")!);
     await settle();
     expect(text()).not.toContain(hint);
     expect(text()).toContain("For books and magazines");
@@ -1624,13 +1624,13 @@ describe("the cost line in the import (owner question 33)", () => {
     await click(button("More options")!);
     await settle();
     expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
-    await click(dom.document.getElementById("options-mode-searchable")!);
+    await click(optionEl("options-mode-searchable")!);
     await settle();
     expect(costText()).toBe("This mode does not write notes with AI. No\u00a0cost.");
-    await click(dom.document.getElementById("options-mode-storeOnly")!);
+    await click(optionEl("options-mode-storeOnly")!);
     await settle();
     expect(costText()).toBe("Just keep it does not use AI. No\u00a0cost.");
-    await click(dom.document.getElementById("options-mode-secondBrain")!);
+    await click(optionEl("options-mode-secondBrain")!);
     await settle();
     expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
   });
@@ -1648,7 +1648,7 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle();
     const shown = () => /(\d+) stages in this plan/u.exec(text())?.[1];
     expect(shown()).toBe(String(countIn(planOfMode("searchable"))));
-    await click(dom.document.getElementById("options-mode-searchable")!);
+    await click(optionEl("options-mode-searchable")!);
     await settle();
     expect(shown()).toBe(String(countIn(planOfMode("searchable"))));
     expect(countIn(planOfMode("secondBrain"))).toBeGreaterThan(countIn(planOfMode("searchable")));
@@ -1814,8 +1814,8 @@ describe("the cost line in the import (owner question 33)", () => {
       />
     );
     await settle(4);
-    await type(dom.document.getElementById("compose-title")!, "Aula 6");
-    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
+    await type(fieldIn(dom.document, "compose-title")!, "Aula 6");
+    await type(fieldIn(dom.document, "compose-text")!, "A recuperação ativa.");
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 450))));
     await settle(4);
     await click(button("Set up a model")!);
@@ -1835,7 +1835,7 @@ describe("an entry goes to the composer focused, and one save makes one source (
   }));
   beforeEach(() => createManual.mockClear());
   const inPanel = (id: string) => dom.document.querySelector(`[data-panel-id="${id}"]`)!;
-  const field = (id: string, name: string) => inPanel(id).querySelector(`#${name}`)!;
+  const field = (id: string, name: string) => fieldIn(inPanel(id), name)!;
   const panel = (kind: "PersonalNote" | "WebArticle") => (
     <ImportPanelNext
       t={en}
@@ -1872,7 +1872,10 @@ describe("an entry goes to the composer focused, and one save makes one source (
     expect(valueOf(field("p1", "compose-text")), "the other composer keeps its text").toBe(
       "Texto do primeiro"
     );
-    expect(inPanel("p2").querySelector("#compose-url"), "p2 took the note's kind").toBeNull();
+    expect(
+      inPanel("p2").querySelector('[data-field="compose-url"]'),
+      "p2 took the note's kind"
+    ).toBeNull();
     await type(field("p2", "compose-text"), "Nota da entrada");
     await settle();
     const save = [...inPanel("p2").querySelectorAll("button")].find(

@@ -14,6 +14,7 @@ import {
 } from "../relations/reconcile.ts";
 import {
   assembleLabels,
+  ownerSampleCell,
   attributeVerdict,
   buildRecalibration,
   edgeRules,
@@ -154,6 +155,8 @@ function exportDoc(
     deciderKey?: string | null;
     /** The pair's decisions (default: one log-odds decision of `score`). */
     decisions?: LabelDecision[];
+    /** A calibration sample's stored facts (CALSAMP). */
+    sample?: Record<string, string | number | boolean | null>;
   }>,
   extra: {
     gaps?: string[];
@@ -177,7 +180,8 @@ function exportDoc(
         type: "supports",
         deciderKey: row.deciderKey === undefined ? key : row.deciderKey
       },
-      decisions: row.decisions ?? [decision(row.score)]
+      decisions: row.decisions ?? [decision(row.score)],
+      ...(row.sample ? { sample: row.sample } : {})
     })),
     inbox: {
       review: [],
@@ -656,6 +660,34 @@ describe("classes, splits and hold-outs stay apart", () => {
       { profile: "env-f", class: "panel", reason: "verdict_disagrees_with_export", count: 1 }
     ]);
     expect(() => assembleLabels([seed, seed])).toThrow(RefusedInput);
+  });
+
+  it("reports the owner's calibration-sample verdicts apart, by slice cell, and never fits them (CALSAMP)", () => {
+    const exported = exportDoc("env-j5", [
+      { n: 900, relationId: uuid(20_000), verdict: "kept", score: 2 },
+      {
+        n: 901,
+        relationId: uuid(20_001),
+        verdict: "kept",
+        score: 0.1,
+        sample: { design: "calsamp-v2", slice: 3, listedSlice: 2, ord: 1, eligible: 9 }
+      },
+      {
+        n: 902,
+        relationId: uuid(20_002),
+        verdict: "removed",
+        score: 0.1,
+        sample: { design: "calsamp-v2", slice: 2 }
+      },
+      { n: 903, relationId: uuid(20_003), verdict: "removed", score: 0.1, sample: { design: "x" } }
+    ]);
+    const assembled = assembleLabels([exported], { assumeOwner: ["env-j5"] });
+    expect(assembled.rows.map((row) => row.key)).toEqual([`env-j5:export:${uuid(20_000)}`]);
+    expect(assembled.ownerSamples).toEqual([
+      { profile: "env-j5", cell: "owner-sample:2", kept: 1, removed: 1 },
+      { profile: "env-j5", cell: "owner-sample:unknown", kept: 0, removed: 1 }
+    ]);
+    expect(ownerSampleCell({ slice: 4 })).toBe("owner-sample:4");
   });
 
   it("M3: an export with no seed is unattributed; --fit-class owner refuses it unless assumed", () => {

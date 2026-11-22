@@ -23,7 +23,11 @@ function make(options: RecordedOptions = {}, language: LanguageCode = "en") {
   const deps: OnboardingDeps = {
     api: () => recorded.api,
     initial: () => ({ language, contentLanguage: language }),
-    names: () => ({ profile: "Writer", codexProvider: "ChatGPT" })
+    names: () => ({
+      profile: "Writer",
+      codexProvider: "ChatGPT",
+      keyProvider: { google: "Google Gemini", "openai-compatible": "OpenAI-compatible" }
+    })
   };
   const controller = new OnboardingController(deps);
   return { recorded, controller };

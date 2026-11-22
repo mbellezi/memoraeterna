@@ -10,6 +10,7 @@ import type { PanelLoadState } from "../../PanelFrame";
 import { parseViewAddress } from "../../route";
 import { ImportPanelNext } from "./ImportPanelNext";
 import { ImportErrorPage, ImportSkeleton } from "./page-parts";
+import { PartComposerHost } from "./PartComposerHost";
 import { SourceEditForm, type EditBlock } from "./SourceEditForm";
 
 /** The source an import address edits (`memora://import?source=<id>`), or null for a new import. */
@@ -78,13 +79,39 @@ export const loadStateOf = (data: Data): PanelLoadState =>
         ? "error"
         : "loading";
 
+/** The container a part composer's address writes into (`memora://import?parent=<id>`, D47). */
+export function partParentId(address: string): string | null {
+  const view = parseViewAddress(address);
+  return view?.view === "import" && view.parentId ? view.parentId : null;
+}
+
+type ImportHostProps = Parameters<typeof NewImportHost>[0];
+
 /**
  * The rebuilt import in a panel (D20): the new import at `memora://import`, "Editar fonte" at
- * `memora://import?source=<id>`, with the panel's loading, error and gone states. T208 mounts it
- * in `import.panel.tsx` inside the leave guard it keeps; this host reports dirtiness through
- * `onDirtyChange` and, after a save, replaces itself with the saved Source.
+ * `memora://import?source=<id>`, a new part of a container at `memora://import?parent=<id>` (D47),
+ * with the panel's loading, error and gone states. T208 mounts it in `import.panel.tsx` inside the
+ * leave guard it keeps; this host reports dirtiness through `onDirtyChange` and, after a save,
+ * replaces itself with the saved Source (a part's, with its container).
  */
-export function ImportHost({
+export function ImportHost(props: ImportHostProps) {
+  const parentId = partParentId(props.address);
+  if (!parentId) return <NewImportHost {...props} />;
+  return (
+    <PartComposerHost
+      t={props.t}
+      parentId={parentId}
+      active={props.active}
+      onState={props.onState}
+      onOpen={props.onOpen}
+      {...(props.portal === undefined ? {} : { portal: props.portal })}
+      {...(props.onDirtyChange ? { onDirtyChange: props.onDirtyChange } : {})}
+      {...(props.onCancel ? { onCancel: props.onCancel } : {})}
+    />
+  );
+}
+
+function NewImportHost({
   t,
   address,
   active,

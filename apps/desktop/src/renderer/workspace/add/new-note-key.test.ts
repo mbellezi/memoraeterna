@@ -2,7 +2,7 @@
 import { createTestDom, type TestDom } from "../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { newNoteKeyDown, type NewNoteKeyDown } from "./new-note-key";
+import { newNoteKeyDown, newPartKeyDown, type NewNoteKeyDown } from "./new-note-key";
 
 let dom: TestDom;
 beforeEach(() => {
@@ -55,5 +55,44 @@ describe("⌘⇧N, read in the renderer (D46, D43)", () => {
     expect(press().open).not.toHaveBeenCalled();
     dom.document.body.innerHTML = '<div data-full-window=""><button id="in"></button></div>';
     expect(press({ target: dom.document.getElementById("in")! }).open).not.toHaveBeenCalled();
+  });
+});
+
+describe("⌘⌥N, a new part of the most recent container (D47)", () => {
+  const partEvent = (overrides: Partial<NewNoteKeyDown> = {}) => {
+    const preventDefault = vi.fn();
+    const event = {
+      key: "Dead",
+      code: "KeyN",
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: true,
+      isComposing: false,
+      target: dom.document.body,
+      defaultPrevented: false,
+      repeat: false,
+      preventDefault,
+      ...overrides
+    } as NewNoteKeyDown;
+    const open = vi.fn();
+    return { took: newPartKeyDown(event, open), open, preventDefault };
+  };
+
+  it("takes the key once per press, and only ⌘⌥N", () => {
+    const pressed = partEvent();
+    expect(pressed.took).toBe(true);
+    expect(pressed.open).toHaveBeenCalledTimes(1);
+    expect(pressed.preventDefault).toHaveBeenCalled();
+    expect(partEvent({ repeat: true }).open).not.toHaveBeenCalled();
+    expect(partEvent({ altKey: false, key: "n" }).open).not.toHaveBeenCalled();
+    expect(partEvent({ shiftKey: true }).open).not.toHaveBeenCalled();
+    // ⌘⇧N stays the note's, ⌘⌥N never opens a note.
+    expect(press({ altKey: true, shiftKey: false, key: "Dead" }).open).not.toHaveBeenCalled();
+  });
+
+  it("does nothing behind a dialog", () => {
+    dom.document.body.innerHTML = '<div role="dialog"></div>';
+    expect(partEvent().open).not.toHaveBeenCalled();
   });
 });

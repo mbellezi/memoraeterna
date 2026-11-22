@@ -113,7 +113,20 @@ describe("the import panel's title", () => {
     expect(title(null, pt, "memora://import?kind=WebArticle")).toBe("Novo link");
     expect(title(null, pt, "memora://import?kind=Book")).toBe("Novo livro");
     expect(title(null, en, "memora://import?kind=WebArticle")).toBe("New link");
-    expect(title(null, pt, "memora://import?kind=AcademicPaper")).toBe("Importar");
+    // The header follows the kind (T239, T237's round-4 polish).
+    expect(title(null, pt, "memora://import?kind=PeriodicalIssue")).toBe(
+      "Nova edição de periódico"
+    );
+    expect(title(null, pt, "memora://import?kind=AcademicPaper")).toBe("Novo artigo acadêmico");
+    expect(title(null, pt, "memora://import?kind=GenericDocument")).toBe("Importar");
+  });
+
+  it("names a part composer by its part (D47)", () => {
+    const pt = createTranslator("pt-BR");
+    const book = "00000000-0000-4000-8000-0000000000b1";
+    // A container this window never read is taken for a book.
+    expect(title(null, pt, `memora://import?parent=${book}`)).toBe("Novo capítulo");
+    expect(title(null, en, `memora://import?parent=${book}`)).toBe("New chapter");
   });
 });
 

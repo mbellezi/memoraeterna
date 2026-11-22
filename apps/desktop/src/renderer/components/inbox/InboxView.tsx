@@ -58,6 +58,8 @@ export interface InboxViewProps {
   onRetryResolved: () => void;
   onOpenObject: (object: InboxObject) => void;
   onOpenSettings: () => void;
+  /** Opens the calibration sample's setting, from a sample's "why" line (CALSAMP). */
+  onOpenSampleSetting?: () => void;
   /**
    * The Inbox is the previous panel of a stack (design record §8): its item list alone, the item
    * that opened the panel beside it marked.
@@ -353,6 +355,9 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
             onVerb={props.onVerb}
             onOpenObject={props.onOpenObject}
             onOpenSettings={props.onOpenSettings}
+            {...(props.onOpenSampleSetting
+              ? { onOpenSampleSetting: props.onOpenSampleSetting }
+              : {})}
             onRetryDiff={props.onRetryDiff}
           />
         </div>

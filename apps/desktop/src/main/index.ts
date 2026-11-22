@@ -7,7 +7,8 @@ import {
   defaultPriceTable,
   defaultRemoteBudgetConfig,
   gardenerStatusKinds,
-  relationExplainBackfillConfig
+  relationExplainBackfillConfig,
+  relationsConfig
 } from "@app/domain";
 import { runPromptSamples } from "./services/prompt-samples.js";
 import { PromptService } from "./services/prompt-service.js";
@@ -986,6 +987,13 @@ void app.whenReady().then(() => {
           at: null
         }))
       ];
+    },
+    // CALSAMP: the opt-in calibration sample; while `relationCalibrationSample` is off nothing reads it.
+    calibrationSample: {
+      enabled: async () => (await settingsService!.getApp()).relationCalibrationSample,
+      decider: async () => (await knowledgeService?.calibrationSampleDecider()) ?? null,
+      review: (input) => relationReviewService.reviewSample(input),
+      config: (devRelationsConfig ?? relationsConfig).calibrationSample
     },
     events,
     logger: console

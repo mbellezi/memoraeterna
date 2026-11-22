@@ -83,7 +83,10 @@ describe("parseAddress", () => {
       ["memora://import", { view: "import" }],
       [`memora://import?source=${id}`, { view: "import", sourceId: id }],
       ["memora://import?kind=PersonalNote", { view: "import", kind: "PersonalNote" }],
-      ["memora://import?kind=WebArticle", { view: "import", kind: "WebArticle" }]
+      ["memora://import?kind=WebArticle", { view: "import", kind: "WebArticle" }],
+      // A new part of a container (T239, D47).
+      [`memora://import?parent=${id}`, { view: "import", parentId: id }],
+      [`memora://import?parent=${id.toUpperCase()}`, { view: "import", parentId: id }]
     ];
     for (const [raw, view] of cases) expect(parseAddress(raw), raw).toEqual({ view });
   });
@@ -147,7 +150,15 @@ describe("parseAddress", () => {
       "memora://import?kind=BookChapter",
       "memora://import?kind=DocumentSection",
       "memora://import?kind=Note",
-      "memora://import?kind=PersonalNote&kind=Book"
+      "memora://import?kind=PersonalNote&kind=Book",
+      // A part's kind follows its container: `parent` comes with neither `source` nor `kind`.
+      `memora://import?parent=${id}&source=${id}`,
+      `memora://import?source=${id}&parent=${id}`,
+      `memora://import?parent=${id}&kind=PersonalNote`,
+      `memora://import?kind=BookChapter&parent=${id}`,
+      `memora://import?parent=${id}&parent=${id}`,
+      "memora://import?parent=nope",
+      "memora://import?parent="
     ];
     for (const raw of rejected) expect(parseAddress(raw), raw).toBeNull();
     expect(
@@ -198,7 +209,8 @@ describe("formatView", () => {
     { view: "import" },
     { view: "import", sourceId: id },
     { view: "import", kind: "PersonalNote" },
-    { view: "import", kind: "Video" }
+    { view: "import", kind: "Video" },
+    { view: "import", parentId: id }
   ];
 
   it("round-trips every view", () => {
@@ -228,6 +240,11 @@ describe("formatView", () => {
       TypeError
     );
     expect(() => formatView({ view: "import", kind: "BookChapter" })).toThrow(TypeError);
+    expect(() => formatView({ view: "import", parentId: id, sourceId: id })).toThrow(TypeError);
+    expect(() => formatView({ view: "import", parentId: id, kind: "PersonalNote" })).toThrow(
+      TypeError
+    );
+    expect(() => formatView({ view: "import", parentId: "nope" })).toThrow(TypeError);
     expect(() => formatView({ view: "settings", section: "ai", setting: "has space" })).toThrow(
       TypeError
     );

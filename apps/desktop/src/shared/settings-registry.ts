@@ -313,6 +313,8 @@ const settingKeywords: Readonly<Record<string, string>> = {
     "weak relation types mentions related generic allow include vague connections loose links noise",
   summaryMinimumWordCount:
     "minimum words summary short items skip summaries word count threshold tiny sources save calls zero off",
+  relationCalibrationSample:
+    "calibration sample low confidence below threshold inbox connections teach gardener weak suggestions training labels review uncertain",
   keepLocalEmbeddingModelsLoaded:
     "keep model loaded memory ram local embedding model preload unload faster search free memory resident",
   "relations.deciderMode":
@@ -827,6 +829,15 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
     "sourceDecisionPassesFloors"
   ),
   matching("sourceRelationSettings.includeWeakTypes", sourceJudge, pairIdentity),
+  // CALSAMP: temporary, for calibrating the decider; outside the matching values on purpose.
+  preference(
+    "relationCalibrationSample",
+    "advanced",
+    "calibration",
+    "switch",
+    { value: false },
+    read(mainIndex, moduleCode)
+  ),
   preference(
     "summaryMinimumWordCount",
     "advanced",

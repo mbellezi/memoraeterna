@@ -279,8 +279,8 @@ const heldOutRows = Object.entries(heldOutQueries).flatMap(([id, byLocale]) => {
 });
 
 describe("the held-out queries (X9, held-out part)", () => {
-  it("has 5 locales and 2 queries for each of the 96 ids, and every id is an entry, mapped or marked", () => {
-    expect(Object.keys(heldOutQueries)).toHaveLength(96);
+  it("has 5 locales and 2 queries for each of the 97 ids, and every id is an entry, mapped or marked", () => {
+    expect(Object.keys(heldOutQueries)).toHaveLength(97);
     for (const [id, byLocale] of Object.entries(heldOutQueries)) {
       expect(Object.keys(byLocale).sort(), id).toEqual([...localesOfX9].sort());
       for (const locale of localesOfX9) expect(byLocale[locale], `${id} ${locale}`).toHaveLength(2);
@@ -314,6 +314,24 @@ describe("the held-out queries (X9, held-out part)", () => {
     }
     // 970 searches over the real registry: 1.9 s alone, over 10 times that on a loaded machine.
   }, 30_000);
+
+  it("puts the two queries the review found at rank six in the top five by their entry's keywords (T188 R8)", () => {
+    const ranked = [
+      { locale: "es", entry: "privacy.clearViewHistory", query: "limpiar hsitorial de vistas" },
+      { locale: "it", entry: "privacy.summary", query: "quali dati escono dal mio computer" }
+    ] as const;
+    for (const { locale, entry, query } of ranked) {
+      // They are the fixture's own queries, not copies written to fit the keywords.
+      const fixture = heldOutRows.filter((row) => row.locale === locale && row.entry === entry);
+      expect(
+        fixture.map((row) => row.query),
+        `${locale} ${entry}`
+      ).toContain(query);
+      const rank = searchSettings(query, locale).findIndex((hit) => hit.id === entry);
+      expect(rank, `${locale} ${entry} "${query}"`).toBeGreaterThanOrEqual(0);
+      expect(rank, `${locale} ${entry} "${query}"`).toBeLessThan(5);
+    }
+  });
 
   it("has held-out queries for every registry entry, so the bar is not met by leaving one out", () => {
     // The bar is at least one held-out hit per entry and locale. T109 wrote 85 ids blind; the 12 that

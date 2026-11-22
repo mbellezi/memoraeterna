@@ -34,11 +34,25 @@ import { ExploreNavigator, hoistAction } from "./workspace/destinations/explore/
 import { ContextDockContext } from "./workspace/context-dock";
 import { PanelStack, panelRegistry } from "./workspace/PanelStack";
 import { AddFlowContext, useAddFlow } from "./workspace/add/use-add-flow";
-import { newNoteKeyDown } from "./workspace/add/new-note-key";
+import { newNoteKeyDown, newPartKeyDown } from "./workspace/add/new-note-key";
+import { openMostRecentPart } from "./workspace/add/new-part";
 import {
   composerEntryActions,
-  importPanelActions
+  focusComposerText,
+  importPanelActions,
+  partEntryActions
 } from "./workspace/panels/import/composer/composer-entry";
+import {
+  pruneRecents,
+  readRecents,
+  recentsOnObjectChanged,
+  sourceExists
+} from "./workspace/panels/import/composer/recents";
+import { subscribe } from "./lib/app-events";
+import {
+  WorkbenchStatus,
+  workbenchStatus
+} from "./workspace/panels/import/composer/workbench-status";
 import { composerSession } from "./workspace/panels/import/composer/composer-session";
 import { useSwallowFileDrops } from "./workspace/add/use-window-drop";
 import { showSourceActions } from "./workspace/add/add-navigation";
@@ -334,6 +348,25 @@ export function App({
     if (entry.reused) composerSession.enter({ kind }, entry.target);
   });
 
+  // D47 "the repeated act": Add's "Continuar" rows, Cmd-K's commands and ⌘⌥N open a container's
+  // part composer, or focus the text of the one already open for it (one composer per draft key).
+  const openPart = useStableCallback((parentId: string) => {
+    const entry = partEntryActions(workspace, parentId);
+    for (const action of entry.actions) dispatch(action);
+    if (entry.reused && entry.target) focusComposerText(entry.target);
+  });
+  // ⌘⌥N: the most recent container's next part, pruned first so a deleted latest book never opens
+  // its "gone" page; with none, a status line and nothing opened.
+  const openRecentPart = useStableCallback(() => {
+    void openMostRecentPart({
+      prune: () => pruneRecents(sourceExists).catch(() => readRecents()),
+      open: openPart,
+      noRecent: () => workbenchStatus.show(t("addFlow.continue.noRecent"))
+    });
+  });
+  // A book the app deletes leaves "Continuar" and Cmd-K at once (T239 r3).
+  useEffect(() => subscribe("object.changed", (event) => recentsOnObjectChanged(event)), []);
+
   // Adicionar (D32): the picker, the window's drop and the menu share one flow. The new Source is pushed
   // onto Explore's stack at once, with no toast; the import panel opens beside the focused panel.
   const addFlow = useAddFlow({
@@ -344,7 +377,8 @@ export function App({
       if (kind) return openComposer(kind);
       // D46 "One composer": an open import panel is focused, never opened twice.
       for (const action of importPanelActions(workspace).actions) dispatch(action);
-    }
+    },
+    openPart
   });
 
   // What a shortcut of the workspace does: the commands of a stack that is not there yet do nothing.
@@ -359,6 +393,8 @@ export function App({
       case "newNote":
         // ⌘⇧N and Cmd-K's "Escrever uma nota": the composer on a note (D46).
         return openComposer("PersonalNote");
+      case "newPart":
+        return openRecentPart();
       case "toggleFocusMode":
         return toggleFocusMode();
       case "quickLook":
@@ -405,10 +441,13 @@ export function App({
 
   useEffect(() => window.app.menu.subscribeCommand(handleMenuCommand), [handleMenuCommand]);
 
-  // ⌘⇧N has no menu row yet (D43 counts the File menu): the renderer reads it, as Cmd-Y.
+  // ⌘⇧N and ⌘⌥N have no menu row yet (D43 counts the File menu): the renderer reads them, as Cmd-Y.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) =>
-      void newNoteKeyDown(event, () => handleWorkspaceResult({ type: "newNote" }));
+      void (
+        newNoteKeyDown(event, () => handleWorkspaceResult({ type: "newNote" })) ||
+        newPartKeyDown(event, () => handleWorkspaceResult({ type: "newPart" }))
+      );
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [handleWorkspaceResult]);
@@ -563,10 +602,12 @@ export function App({
           go: goToPlace,
           addSource: () => handleWorkspaceResult({ type: "newImport" }),
           writeNote: () => handleWorkspaceResult({ type: "newNote" }),
+          newPart: openPart,
           toggleTheme: toggleThemeMode,
           toggleFocusMode
         }}
       />
+      <WorkbenchStatus label={t("addFlow.continue.statusLabel")} />
       <ToastViewport
         toasts={toasts}
         dismissLabel={t("shell.toasts.dismiss")}
