@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent
+} from "react";
 import { ChevronDown, ChevronRight, ListTree } from "lucide-react";
 import type { Translator } from "@app/i18n";
 import { formatObjectAddress } from "@app/domain";
@@ -31,6 +38,7 @@ import { useAddSource } from "../../../workspace-bridge";
 import {
   branchLevels,
   buildBranchModel,
+  edgesTouching,
   hasConnections,
   topicLabel,
   type BranchCursorItem,
@@ -53,7 +61,8 @@ import {
 import { branchTopicsFirstAbove } from "./branch-config";
 import { BranchReadout } from "./BranchReadout";
 import { BranchKey } from "./branch-key";
-import { branchHeadline, branchKicker, branchStandfirst } from "./branch-words";
+import { escapeStep, survivingPicture } from "./branch-state";
+import { branchCutNotice, branchHeadline, branchKicker, branchStandfirst } from "./branch-words";
 import {
   DepthControl,
   DisplayToggle,
@@ -64,7 +73,6 @@ import {
   type RelationsDisplay
 } from "./lens-controls";
 import { RelationsTable, TableKeys } from "./RelationsTable";
-import { branchNotices } from "./table-model";
 import { ReadoutScroll } from "../shape/ReadoutScroll";
 import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
 import { useKnownNote, useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
@@ -277,10 +285,10 @@ function BranchLens({
   t,
   active,
   scope,
-  onOpenNote,
-  onShowTree,
+  onOpenNote: openNoteBeyond,
+  onShowTree: showTreeBeyond,
   onScopeChange,
-  onCenter,
+  onCenter: centerBeyond,
   onState,
   createLayout,
   frame
@@ -298,6 +306,21 @@ function BranchLens({
   const [hoveredTopic, setHoveredTopic] = useState<string | null>(null);
   const [showRequest, setShowRequest] = useState<{ topic: string; nonce: number } | null>(null);
   const [fullWindow, setFullWindow] = useState(false);
+  // Going anywhere else closes the full window first, so the page that opens is the one in view (V6).
+  const onOpenNote = (noteId: string) => {
+    setFullWindow(false);
+    openNoteBeyond(noteId);
+  };
+  const onShowTree = () => {
+    setFullWindow(false);
+    showTreeBeyond();
+  };
+  const onCenter = centerBeyond
+    ? (noteId: string) => {
+        setFullWindow(false);
+        centerBeyond(noteId);
+      }
+    : undefined;
   const [, setViewVersion] = useState(0);
   const [display, setDisplay] = useState<RelationsDisplay>(frame?.display ?? "both");
   const [webgl] = useState(() => isWebGLAvailable());
@@ -306,11 +329,20 @@ function BranchLens({
   const viewportWidth = useViewportWidth();
   const sensitivity = useWheelSensitivity(active);
   const scopeKey = scope ? `${scope.kind}:${scope.id}` : "";
+  // Nothing chosen on the picture outlives the picture: a scope change clears all of it (V2).
+  const clearPicture = () => {
+    setSelected(null);
+    setHovered(null);
+    setFilter(null);
+    setTopic(null);
+    setHoveredTopic(null);
+  };
   // Another "Open in Map" is another branch: the branch picked here gives way to it.
   const [seenScope, setSeenScope] = useState(scopeKey);
   if (seenScope !== scopeKey) {
     setSeenScope(scopeKey);
     setChosen(null);
+    clearPicture();
   }
   const wanted = chosen ?? scope;
   const wantedKey = wanted ? `${wanted.kind}:${wanted.id}` : "";
@@ -407,6 +439,24 @@ function BranchLens({
     active
   );
 
+  // A model read again keeps the choices it still holds and drops the rest (V2): a note, a kind or a
+  // topic that is not in the new answer is not on screen as a selection, a filter or a drill-down.
+  const [seenModel, setSeenModel] = useState(model);
+  if (model !== seenModel) {
+    setSeenModel(model);
+    if (model) {
+      const state = { selected, hovered, filter, topic, hoveredTopic };
+      const kept = survivingPicture(state, model);
+      if (kept !== state) {
+        setSelected(kept.selected);
+        setHovered(kept.hovered);
+        setFilter(kept.filter as BranchFilter | null);
+        setTopic(kept.topic);
+        setHoveredTopic(kept.hoveredTopic);
+      }
+    }
+  }
+
   // The chip keeps naming the branch while it is read again (another depth, a retry), so the
   // header does not change width when the answer arrives.
   const modelLabel = model ? scopeLabel(t, model) : null;
@@ -435,13 +485,6 @@ function BranchLens({
     onState?.(state);
   }, [onState, state]);
 
-  const clearPicture = () => {
-    setSelected(null);
-    setHovered(null);
-    setFilter(null);
-    setTopic(null);
-    setHoveredTopic(null);
-  };
   const pick = (next: BranchScope, title: string) => {
     clearPicture();
     setChosen(next);
@@ -455,6 +498,9 @@ function BranchLens({
 
   // "Só tabela" and a window that cannot draw WebGL read the same table, alone.
   const canvasShown = display === "both" && webgl && !unavailable;
+  // The full window is the canvas's: without a canvas (a table alone, no WebGL, a lens put away) it
+  // is over, and stays over when the canvas comes back (V6).
+  if (fullWindow && (!canvasShown || !active)) setFullWindow(false);
   // With no branch on screen (a failure, a gone scope, no topics) or nothing connected in it, the
   // depth has nothing to colour or group: the control rests instead of promising a change.
   const depthRests =
@@ -503,26 +549,6 @@ function BranchLens({
                   body: t("mapRelations.empty.body"),
                   action: <TreeButton t={t} onClick={onShowTree} />
                 };
-  // The table twin follows the kind filter: the connections of that kind, or the suggestions.
-  const tableModel = useMemo(
-    () =>
-      model && filter
-        ? {
-            ...model,
-            edges: model.edges.filter((edge) =>
-              filter.type === "suggested" ? edge.suggested : edge.stance === filter.key
-            )
-          }
-        : model,
-    [model, filter]
-  );
-  // What the notices left out of the key's reach: the group lines' cap (the read's cut has its own words, under the headline).
-  const notices = model
-    ? branchNotices(model)
-        .filter((notice) => notice !== "truncated")
-        .map(() => t("mapRelationsTable.notice.groupLines"))
-        .join(" ")
-    : "";
   const style = {
     // At 960 the side panel keeps 288 px so the card keeps its drawing (the Ramo's rule).
     "--map-inspector-w": `${viewportWidth < 1180 ? 288 : columnWidth("mapInspector", viewportWidth)}px`
@@ -548,6 +574,26 @@ function BranchLens({
     topic !== null &&
     model!.groups.some((group) => group.id === topic);
   const [twinsShown, setTwinsShown] = useState(false);
+  // The table twin follows the kind filter: the connections of that kind, or the suggestions; in one
+  // topic's notes view it lists the connections that touch that topic, and says so (V8c).
+  const drillGroupId = drilled ? topic : null;
+  const tableModel = useMemo(() => {
+    if (!model) return model;
+    const edges = (drillGroupId === null ? model.edges : edgesTouching(model, drillGroupId)).filter(
+      (edge) =>
+        filter === null ||
+        (filter.type === "suggested" ? edge.suggested : edge.stance === filter.key)
+    );
+    return edges.length === model.edges.length ? model : { ...model, edges };
+  }, [model, filter, drillGroupId]);
+  const drillTitle = drillGroupId
+    ? model?.groups.find((group) => group.id === drillGroupId)?.legendLabel
+    : undefined;
+  const tableNote = drillTitle ? (
+    <p className="m-0 text-xs text-muted-foreground" data-branch-table-drill="">
+      {t("mapRelations.table.drill", { values: { topic: drillTitle } })}
+    </p>
+  ) : null;
   /** Out of the drill-down: back to the topics, the topic still chosen. */
   const backToTopics = () => setView("topics");
   const showTopicNotes = (id: string) => {
@@ -575,6 +621,7 @@ function BranchLens({
             </p>
           </div>
         )}
+        {tableNote}
         <RelationsTable
           t={t}
           model={tableModel}
@@ -601,7 +648,6 @@ function BranchLens({
       view={view}
       onViewChange={setView}
       filter={filter}
-      onClearFilter={() => setFilter(null)}
       topic={topic}
       onSelectTopic={setTopic}
       onInspectTopic={setHoveredTopic}
@@ -645,6 +691,7 @@ function BranchLens({
             <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
               {t("mapRelationsTable.title")}
             </h3>
+            {tableNote}
             <RelationsTable
               t={t}
               model={tableModel}
@@ -676,12 +723,31 @@ function BranchLens({
   // The cut read says so right under the headline (D2); otherwise what a dashed line is.
   const standfirst =
     frameState.status === "ready" && model
-      ? model.capped || model.truncated
-        ? t("mapRelationsTable.notice.truncated")
-        : branchStandfirst(t, model)
+      ? (branchCutNotice(t, model) ?? branchStandfirst(t, model))
       : undefined;
+  // The one Esc of the Grafo (V7): it undoes one thing, from a chip, the canvas or a table row, and
+  // is never swallowed when there is nothing to undo, so the full window around closes on it.
+  const onEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // A menu or a dialog opened from the lens is its own to close.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    const step = escapeStep({ selected, hovered, filter, topic, hoveredTopic, drilled });
+    if (step === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (step === "selection") {
+      setSelected(null);
+      setHovered(null);
+    } else if (step === "filter") setFilter(null);
+    else if (step === "drill") setView("topics");
+    else {
+      setTopic(null);
+      setHoveredTopic(null);
+    }
+  };
   const host = (
     <div
+      onKeyDown={onEscape}
       className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto ${
         readoutFolds ? "" : "@3xl:overflow-visible"
       } ${hasAside && !readoutFolds ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""} ${
@@ -738,10 +804,11 @@ function BranchLens({
                 emphasised={selected !== null || hovered !== null || filter !== null}
                 twins={twinsShown}
                 drilled={drilled}
+                drillTopic={drilled ? topic : null}
+                lines={filter}
               />
             ) : undefined
           }
-          {...(notices ? { truncation: notices } : {})}
           skeleton={<RelationsSkeleton />}
           className="h-full gap-3"
         />

@@ -98,10 +98,6 @@ export interface BranchClusterMark {
   outer: { id: string; x: number; y: number; r: number }[];
 }
 
-/** How far from a note a name may stand, tier by tier (nearest free cell first): the leader's length. */
-/** The longest leader a topic's name in the notes view may hang from. */
-const topicLeaderFarthest = 200;
-
 /** A leader from a dot's edge to the nearest point of a box. */
 function leaderTo(dot: { x: number; y: number; r: number }, box: Box): Segment {
   const tx = Math.max(box.x0, Math.min(box.x1, dot.x));
@@ -657,12 +653,6 @@ export const topicOwnership = 1.15;
 
 /** The longest leader a topic's name may hang from (C2). */
 export const topicLeaderMax = 24;
-
-/** The directions between the eight (a name tries sixteen round its note in a crowded cluster). */
-const midDirections = Array.from({ length: 8 }, (_, index) => ({
-  name: `mid${index}`,
-  angle: ((index * 2 + 1) * Math.PI) / 8
-}));
 
 const farDirections = [
   { name: "right", angle: 0 },

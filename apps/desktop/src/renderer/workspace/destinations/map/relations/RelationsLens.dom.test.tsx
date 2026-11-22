@@ -277,6 +277,97 @@ describe("the readout beside the Grafo (F6 D8: no card over the drawing)", () =>
   });
 });
 
+describe("what is chosen on the picture (V2, V7)", () => {
+  const readout = () =>
+    dom.document.querySelector(`[aria-label="${en("mapRelations.readout.label")}"]`);
+  const selectedRow = () => dom.document.querySelector("tr[aria-selected=true]");
+  const chips = () =>
+    [
+      ...readout()!.querySelectorAll("[data-branch-kind-chips] button[aria-pressed]")
+    ] as HTMLButtonElement[];
+
+  it("drops a choice the branch read again no longer holds, and keeps one it still holds (V2)", async () => {
+    const handlers = new Map<string, (event: unknown) => void>();
+    (dom.window as unknown as { app: { onAppEvent: unknown } }).app.onAppEvent = (
+      type: string,
+      handler: (event: unknown) => void
+    ) => {
+      handlers.set(type, handler);
+      return () => handlers.delete(type);
+    };
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    const row = dom.document.querySelector("tr[data-row-id]") as HTMLElement;
+    const chosenId = row.getAttribute("data-row-id")!;
+    await dom.act(() => void row.click());
+    expect(selectedRow()).not.toBeNull();
+    // A pushed change reads the branch again once the burst settles (a second); the relation is still there.
+    const later = (ms: number) =>
+      dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    await dom.act(() => void handlers.get("tree.changed")?.({}));
+    await later(1_150);
+    expect(branch).toHaveBeenCalledTimes(2);
+    expect(selectedRow()?.getAttribute("data-row-id")).toBe(chosenId);
+    // The next answer does not hold it: nothing is chosen, the readout is the overview again.
+    const answer = sampleBranch();
+    branch.mockResolvedValue({
+      ...answer,
+      edges: answer.edges.filter((edge) => edge.id !== chosenId)
+    });
+    await dom.act(() => void handlers.get("tree.changed")?.({}));
+    await later(1_150);
+    expect(branch).toHaveBeenCalledTimes(3);
+    expect(dom.document.querySelector(`tr[data-row-id="${chosenId}"]`)).toBeNull();
+    expect(selectedRow()).toBeNull();
+    expect(readout()?.textContent).toContain(en("mapRelations.readout.kicker.overview"));
+  });
+
+  it("clears every choice when the scope changes (V2)", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    await dom.act(() => void chips()[0]!.click());
+    await dom.act(
+      () => void (dom.document.querySelector("tr[data-row-id]") as HTMLElement).click()
+    );
+    expect(selectedRow()).not.toBeNull();
+    await dom.render(lens({ scope: { kind: "topic", id: branchTopics.lactic } }));
+    await settle();
+    expect(selectedRow()).toBeNull();
+    expect(chips().every((chip) => chip.getAttribute("aria-pressed") === "false")).toBe(true);
+  });
+
+  it("answers one Esc with one undo, from a table row or a chip, and lets it through when there is none (V7)", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens());
+    await settle();
+    const row = () => dom.document.querySelector("tr[data-row-id]") as HTMLElement;
+    await dom.act(() => void chips()[0]!.click());
+    await dom.act(() => void row().click());
+    expect(selectedRow()).not.toBeNull();
+    // First Esc, from the row: the chosen relation. The key is consumed.
+    let passed = true;
+    await dom.act(() => {
+      passed = dom.key(row(), "Escape");
+    });
+    expect(passed).toBe(false);
+    expect(selectedRow()).toBeNull();
+    expect(chips()[0]!.getAttribute("aria-pressed")).toBe("true");
+    // Second Esc, from the chip: the pressed kind.
+    await dom.act(() => {
+      passed = dom.key(chips()[0]!, "Escape");
+    });
+    expect(passed).toBe(false);
+    expect(chips()[0]!.getAttribute("aria-pressed")).toBe("false");
+    // Third Esc: nothing to undo, so it is not swallowed (the full window around closes on it).
+    await dom.act(() => {
+      passed = dom.key(chips()[0]!, "Escape");
+    });
+    expect(passed).toBe(true);
+  });
+});
+
 describe("the Grafo's four states in one card (the frame's, F6 T214)", () => {
   it("shows the headline from its own numbers, then the key, with the topic swatches apart", async () => {
     branch.mockResolvedValue(sampleBranch());
@@ -291,6 +382,16 @@ describe("the Grafo's four states in one card (the frame's, F6 T214)", () => {
     expect(figure?.textContent).toContain(
       en("mapRelations.kicker.branch", { values: { title: "Fermentação" } }).toLocaleUpperCase("en")
     );
+  });
+
+  it("says a read cut truthfully under the same headline: the real total and the limit that applied (V3, V4)", async () => {
+    branch.mockResolvedValue(sampleBranch({ noteTotal: 1000 }));
+    await dom.render(lens({ frame: { surface: "map-relations", display: "both" } }));
+    await settle();
+    const figure = dom.document.querySelector("figure[data-viz-state=ready]");
+    expect(figure?.textContent).toMatch(/link 8 of 1,000\s+notes across 3\s+topics/);
+    expect(figure?.textContent).toContain("Shows up to 80 notes of each topic");
+    expect(figure?.textContent).not.toContain("5 connections and 2 suggestions link 8 of the 8");
   });
 
   it("says a branch with no connection in the card, with a way to the tree", async () => {

@@ -10,7 +10,6 @@ import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures_
 import {
   clusterMarks,
   layoutBranchLabels,
-  topicLeaderMax,
   type BranchLabelMark
 } from "./branch-labels";
 import { buildBranchModel } from "./branch-model";

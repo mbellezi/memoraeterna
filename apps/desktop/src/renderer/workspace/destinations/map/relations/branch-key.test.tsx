@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
-import { buildBranchModel } from "./branch-model";
+import { branchUnplacedId, buildBranchModel } from "./branch-model";
 import { BranchKey, TopicKey, branchKeyItems, packKeyLines, type KeyItemWidth } from "./branch-key";
 
 const en = createTranslator("en");
@@ -112,7 +112,8 @@ describe("the Grafo's key", () => {
     expect(group).toContain(en("mapRelations.legend.topics"));
     for (const entry of model.groups) {
       expect(group).toContain(entry.legendLabel);
-      expect(group).toContain(`var(--graph-topic-${(entry.colourIndex % 12) + 1})`);
+      if (entry.colourIndex !== null)
+        expect(group).toContain(`var(--graph-topic-${(entry.colourIndex % 12) + 1})`);
     }
     // And the kind key carries no topic colour.
     expect(html.slice(kind, kindEnd)).not.toContain("--graph-topic-");
@@ -121,10 +122,19 @@ describe("the Grafo's key", () => {
   });
 
   it("names the notes the tree has not placed with the ink, never with a hue", () => {
-    const model = built(en);
-    model.unplaced = 2;
+    const base = sampleBranch();
+    const model = built(en, {
+      ...base,
+      nodes: base.nodes.map((node, index) => (index < 2 ? { ...node, topicId: null } : node))
+    });
+    // A real, named group, last, with a reserved id (V9).
+    const group = model.groups.at(-1)!;
+    expect(group.unplaced).toBe(true);
+    expect(group.id).toBe(branchUnplacedId);
+    expect(group.title).toBe(en("mapRelations.group.unplaced"));
+    expect(group.colourIndex).toBeNull();
     const html = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
-    expect(html).toContain(en("mapRelations.legend.unplaced"));
+    expect(html).toContain(en("mapRelations.group.unplaced"));
     expect(html).toContain("bg-secondary-foreground");
   });
 

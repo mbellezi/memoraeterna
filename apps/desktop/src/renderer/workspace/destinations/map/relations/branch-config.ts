@@ -35,6 +35,8 @@ export const branchConfig = {
   stretchMax: 2.6,
   /** The stance glyphs at the middle of the lines rest only in a branch with this many connections or fewer. */
   glyphsAtRestMax: 40,
+  /** The dash and gap, in px, of a topic-view line that holds suggestions only (V10). */
+  topicDash: [6, 4],
   /** A topic's notes fit the frame with this much margin, in px, on every side (B4). */
   topicFitMargin: 80
 } as const;

@@ -14,7 +14,7 @@ import {
 } from "../../../../components/viz";
 import { KeyDisclosure } from "../branch/RamoLens";
 import { branchConfig } from "./branch-config";
-import type { BranchModel } from "./branch-model";
+import { linksOutOf, type BranchModel } from "./branch-model";
 import type { BranchView } from "./RelationsCanvas";
 
 /**
@@ -126,6 +126,10 @@ export interface KeyShows {
   glyphs: boolean;
   /** A label with a number in brackets (a shared title) is on screen. */
   twins: boolean;
+  /** The topic view's lines count one kind or the suggestions only (V10). */
+  lines?: { type: "kind" | "suggested"; key: string } | null;
+  /** One topic's notes view: only its notes and the lines among them are drawn (V8c). */
+  drill?: { topic: string; others: number } | null;
 }
 
 function kindEntries(
@@ -153,10 +157,34 @@ function kindEntries(
       32,
       t("mapRelations.key.topicLine")
     );
+    // The lines count what the readout's filter lets through, and say so (V10).
+    if (shows.lines)
+      add(
+        "linesFilter",
+        undefined,
+        0,
+        shows.lines.type === "suggested"
+          ? t("mapRelations.key.linesSuggested")
+          : t("mapRelations.key.linesKind", {
+              values: { kind: t(relationTypeView(shows.lines.key).wordKey) }
+            })
+      );
     // A branch drawn in part: the discs count the notes drawn, not the branch's (C4).
     if (model.capped) add("shown", undefined, 0, t("mapRelations.key.shown"));
     return entries;
   }
+  if (shows.drill)
+    add(
+      "drill",
+      undefined,
+      0,
+      t("mapRelations.key.drill", {
+        values: {
+          topic: shows.drill.topic,
+          count: new Intl.NumberFormat(t.locale).format(shows.drill.others)
+        }
+      })
+    );
   add(
     "line",
     <span style={{ color: "var(--border-strong)" }}>
@@ -232,15 +260,13 @@ interface TopicEntry {
   token: string | null;
 }
 
-function topicEntries(t: Translator, model: BranchModel): TopicEntry[] {
-  const topics: TopicEntry[] = model.groups.map((group) => ({
+function topicEntries(model: BranchModel): TopicEntry[] {
+  // The notes the tree has not placed are a group of their own in the model (V9), in neutral ink.
+  return model.groups.map((group) => ({
     id: group.id,
     text: group.legendLabel,
-    token: graphTopicTokenName(group.colourIndex)
+    token: group.colourIndex === null ? null : graphTopicTokenName(group.colourIndex)
   }));
-  if (model.unplaced > 0)
-    topics.push({ id: "unplaced", text: t("mapRelations.legend.unplaced"), token: null });
-  return topics;
 }
 
 /**
@@ -259,7 +285,7 @@ export function TopicKey({
   /** Connections are emphasised: the canvas shows kinds, not topics, so the swatches step to ink and the line says so. */
   emphasised?: boolean;
 }) {
-  const topics = topicEntries(t, model);
+  const topics = topicEntries(model);
   if (topics.length === 0) return null;
   const lead = t("mapRelations.legend.topics");
   const leadWidth = tableMeasure(lead, { ...keyFont, weight: 650 }) + markGap * 2;
@@ -360,7 +386,9 @@ export function BranchKey({
   view = "notes",
   emphasised = false,
   twins = false,
-  drilled = false
+  drilled = false,
+  drillTopic = null,
+  lines = null
 }: {
   t: Translator;
   model: BranchModel;
@@ -374,6 +402,10 @@ export function BranchKey({
   twins?: boolean;
   /** One topic's notes view: the chip carries its name, the swatches are left out. */
   drilled?: boolean;
+  /** The topic whose notes are open: the key says only its notes and the lines among them are drawn (V8c). */
+  drillTopic?: string | null;
+  /** The kind or the suggestions the topic view's lines count (V10). */
+  lines?: { type: "kind" | "suggested"; key: string } | null;
 }) {
   const [width, ref] = useBoxWidth();
   const [open, setOpen] = useState(false);
@@ -381,9 +413,15 @@ export function BranchKey({
   // The notes view's key is long (every kind, the arrow, the sizes): it stays behind "Como ler ›" at
   // every width and the topic swatches beside it are what shows (B7).
   const fold = folds || view === "notes";
+  const drillGroup = drillTopic ? model.groups.find((group) => group.id === drillTopic) : undefined;
   const shows: KeyShows = {
     glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || emphasised,
-    twins
+    twins,
+    lines: view === "topics" ? lines : null,
+    drill:
+      drillGroup && view === "notes"
+        ? { topic: drillGroup.legendLabel, others: linksOutOf(model, drillGroup.id) }
+        : null
   };
   const items = branchKeyItems(t, model, width, !fold, view, shows);
   const topics = drilled ? null : (

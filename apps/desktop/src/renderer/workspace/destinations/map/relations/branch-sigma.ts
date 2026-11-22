@@ -278,12 +278,14 @@ export function branchNodeDisplay(
   key: string,
   target: BranchTarget | null,
   hidden: boolean,
-  palette: GraphPalette
+  palette: GraphPalette,
+  scope: string | null = null
 ): Partial<BranchNodeAttributes> {
   if (hidden) return { hidden: true };
-  // A topic's notes view draws only that topic's notes (round 4): the rest are not on the canvas.
-  if (target?.type === "topic" && graph.getNodeAttribute(key, "group") !== target.key)
-    return { hidden: true };
+  // A topic's notes view draws only that topic's notes (round 4): the rest are not on the canvas. It
+  // is a SCOPE, not an emphasis (V8): a hover, a selection or a filter never brings the rest back.
+  const only = scope ?? (target?.type === "topic" ? target.key : null);
+  if (only !== null && graph.getNodeAttribute(key, "group") !== only) return { hidden: true };
   const attributes = graph.getNodeAttributes(key);
   const emphasis = nodeEmphasis(graph, key, target);
   const chosen = target?.type === "node" && target.key === key;
@@ -318,14 +320,16 @@ export function branchEdgeDisplay(
   hidden: boolean,
   palette: GraphPalette,
   arrowsAtRest = false,
-  glyphsAtRest = true
+  glyphsAtRest = true,
+  scope: string | null = null
 ): Partial<BranchEdgeAttributes> {
   if (hidden) return { hidden: true };
-  // Under a topic's emphasis only the lines between its own notes are drawn (B4): the topic's notes
-  // and the lines among them are the picture; the rest recedes to dots in the lowest ink, with no lines.
+  // In a topic's notes view only the lines between its own notes are drawn (B4), whatever else is
+  // emphasised (V8): the topic's notes and the lines among them are the picture.
+  const only = scope ?? (target?.type === "topic" ? target.key : null);
   if (
-    target?.type === "topic" &&
-    !graph.extremities(key).every((end) => graph.getNodeAttribute(end, "group") === target.key)
+    only !== null &&
+    !graph.extremities(key).every((end) => graph.getNodeAttribute(end, "group") === only)
   )
     return { hidden: true };
   const attributes = graph.getEdgeAttributes(key);

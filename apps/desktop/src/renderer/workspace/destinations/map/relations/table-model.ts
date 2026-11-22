@@ -214,7 +214,7 @@ export function outsideTopics(model: BranchModel): BranchOutside[] {
   );
 }
 
-export type BranchNotice = "truncated" | "groupLines";
+export type BranchNotice = "truncated";
 
 /**
  * What the read left out, in the order the person should be told. `truncated` is the read's own flag
@@ -225,7 +225,6 @@ export type BranchNotice = "truncated" | "groupLines";
 export function branchNotices(model: BranchModel): BranchNotice[] {
   const notices: BranchNotice[] = [];
   if (model.truncated) notices.push("truncated");
-  if (model.superEdgesCapped) notices.push("groupLines");
   return notices;
 }
 

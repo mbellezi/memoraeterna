@@ -7,12 +7,12 @@ import { cn } from "../../../../lib/cn";
 import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
+import { connectionCountWords } from "../../../../lib/connection-words";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import { boxesOverlap, countPhrase, tableMeasure, type Segment } from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
   readGraphPalette,
-  topicColour,
   watchGraphPalette,
   type GraphPalette
 } from "../../../../components/graph/graph-tokens";
@@ -45,6 +45,7 @@ import {
   branchNodeDescription,
   connectionCounts,
   keptCursor,
+  topicLines,
   type BranchCursorItem,
   type BranchModel
 } from "./branch-model";
@@ -59,6 +60,7 @@ import {
   drawMidpointGlyph,
   landscapeTurn,
   nodeEmphasis,
+  noteColour,
   relationOf,
   superEdgeThickness,
   turnPositions,
@@ -135,7 +137,6 @@ export interface RelationsCanvasProps {
   onViewChange: (view: BranchView) => void;
   /** One kind of relation, or the suggestions, emphasised (the readout's kind rows). */
   filter?: BranchFilter | null;
-  onClearFilter?: () => void;
   /** The topic chosen: its disc in the topic view, its notes (the rest receded) in the notes view. */
   topic?: string | null;
   onSelectTopic?: (topicId: string | null) => void;
@@ -197,7 +198,6 @@ export function RelationsCanvas({
   view,
   onViewChange,
   filter = null,
-  onClearFilter,
   topic = null,
   onSelectTopic,
   onInspectTopic,
@@ -268,11 +268,36 @@ export function RelationsCanvas({
     latest.current = { view, filter, topic, drillChip };
   });
   const titleOf = (id: string) => nodesById.get(id)?.title ?? "";
+  // What a screen reader hears of the picture: what is drawn, connections and suggestions apart (V8c).
+  const canvasLabel = (() => {
+    if (drillGroup) {
+      const inside = (id: string) => nodesById.get(id)?.groupId === drillGroup.id;
+      const own = model.edges.filter((edge) => inside(edge.a) && inside(edge.b));
+      const suggestedOwn = own.filter((edge) => edge.suggested).length;
+      return t("mapRelations.canvas.labelTopic", {
+        values: {
+          topic: drillGroup.legendLabel,
+          notes: countPhrase(t, "notes", drillGroup.notes),
+          connections: connectionCountWords(t, own.length - suggestedOwn, suggestedOwn)
+        }
+      });
+    }
+    const suggested = model.edges.filter((edge) => edge.suggested).length;
+    return t("mapRelations.canvas.label", {
+      values: {
+        scope: model.scopeTitle,
+        notes: countPhrase(t, "notes", model.nodes.length),
+        connections: connectionCountWords(t, model.edges.length - suggested, suggested)
+      }
+    });
+  })();
 
   const describe = (item: BranchCursorItem): string => {
     if (item.type === "node") {
       const node = nodesById.get(item.id);
-      return node ? branchNodeDescription(model, node, counts.get(node.id) ?? 0, t) : "";
+      return node
+        ? branchNodeDescription(model, node, counts.get(node.id) ?? { decided: 0, suggested: 0 }, t)
+        : "";
     }
     const edge = edgesById.get(item.id);
     return edge ? branchEdgeDescription(edge, titleOf, t) : "";
@@ -297,6 +322,14 @@ export function RelationsCanvas({
     api.current?.emphasise(selected ? { type: selected.type, key: selected.id } : null);
   }, [selected]);
   useLayoutEffect(() => api.current?.setView(view), [view]);
+  // The lens clears the choice on Esc (one handler for the whole lens, V7): the keyboard cursor that
+  // stood on it stands on nothing then.
+  useLayoutEffect(() => {
+    if (selected === null && cursorItem.current !== null) {
+      cursorItem.current = null;
+      setCursor(null);
+    }
+  }, [selected]);
   useLayoutEffect(() => api.current?.setFilter(filter), [filter]);
   useLayoutEffect(() => api.current?.setTopic(topic), [topic]);
   useLayoutEffect(() => {
@@ -357,6 +390,8 @@ export function RelationsCanvas({
         chosen ??
         filterTarget ??
         (topicId !== null && currentView === "notes" ? { type: "topic", key: topicId } : null);
+      // One topic's notes view is a scope: only its notes and the lines among them are on the canvas.
+      const drillScope = () => (topicId !== null && currentView === "notes" ? topicId : null);
       const arrowsAtRest = model.nodes.length <= branchTopicsFirstAbove;
       // At this size a glyph rests only where a line is emphasised, like the arrowheads (item 7).
       const glyphsAtRest = model.edges.length <= branchConfig.glyphsAtRestMax;
@@ -415,7 +450,14 @@ export function RelationsCanvas({
             hideLabelsOnMove: false,
             nodeReducer: (node, attributes) => ({
               ...attributes,
-              ...branchNodeDisplay(graph, node, effective(), currentView === "topics", palette)
+              ...branchNodeDisplay(
+                graph,
+                node,
+                effective(),
+                currentView === "topics",
+                palette,
+                drillScope()
+              )
             }),
             edgeReducer: (edge, attributes) => {
               const display = branchEdgeDisplay(
@@ -425,7 +467,8 @@ export function RelationsCanvas({
                 currentView === "topics",
                 palette,
                 arrowsAtRest,
-                glyphsAtRest
+                glyphsAtRest,
+                drillScope()
               );
               return {
                 ...attributes,
@@ -454,7 +497,26 @@ export function RelationsCanvas({
         model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight }))
       );
       const groupById = new Map(model.groups.map((group) => [group.id, group]));
-      const heaviestLink = Math.max(1, ...model.superEdges.map((edge) => edge.weight));
+      // The lines the topic view draws: the drawn relations between the notes drawn, narrowed by a
+      // kind or the suggestions (V1, V10), counted once per filter.
+      const restLines = topicLines(model, null);
+      let linesFor = "";
+      let currentLines = restLines;
+      const lines = () => {
+        const target = filterTarget;
+        const key = target === null ? "" : `${target.type}:${target.key}`;
+        if (key !== linesFor) {
+          currentLines =
+            target === null
+              ? restLines
+              : topicLines(model, {
+                  type: target.type === "suggested" ? "suggested" : "kind",
+                  key: target.key
+                });
+          linesFor = key;
+        }
+        return currentLines;
+      };
       let fittedFor = "";
       let fitted: FittedTopicDisc[] = [];
       let showCounts = true;
@@ -466,7 +528,9 @@ export function RelationsCanvas({
           const plan = planTopicDiscs({
             unit: unitDiscs,
             size: { width, height },
-            links: model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
+            links: restLines
+              .filter((line) => line.count > 0)
+              .map((line) => ({ a: line.a, b: line.b, weight: line.count })),
             measure: tableMeasure,
             locale: t.locale,
             text: topicName,
@@ -565,14 +629,16 @@ export function RelationsCanvas({
         const emphasisId = hoveredTopic ?? cursorTopic ?? topicId;
         const byId = new Map(discs.map((disc) => [disc.id, disc]));
         // The lines: as thick as the connections between the two topics (the key says it).
-        for (const link of model.superEdges) {
+        const drawn = lines();
+        const heaviestLink = Math.max(1, ...drawn.map((line) => line.count));
+        for (const link of drawn) {
           const a = byId.get(link.a);
           const b = byId.get(link.b);
           if (!a || !b) continue;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const length = Math.hypot(dx, dy) || 1;
-          const thickness = superEdgeThickness(link.weight, heaviestLink);
+          const thickness = superEdgeThickness(link.count, heaviestLink);
           const touches = emphasisId !== null && (link.a === emphasisId || link.b === emphasisId);
           context.beginPath();
           context.moveTo(a.x + (dx / length) * a.r, a.y + (dy / length) * a.r);
@@ -580,7 +646,10 @@ export function RelationsCanvas({
           context.lineCap = "butt";
           context.lineWidth = touches ? thickness + 1 : Math.max(topicEdgeRest, thickness);
           context.strokeStyle = palette.edge;
+          // A line of suggestions only is dashed, like every suggestion (V10).
+          context.setLineDash(link.dashed ? [...branchConfig.topicDash] : []);
           context.stroke();
+          context.setLineDash([]);
         }
         // The discs: the topic's hue, its notes' area; what does not take part steps down to the ink.
         for (const disc of discs) {
@@ -590,7 +659,7 @@ export function RelationsCanvas({
           context.arc(disc.x, disc.y, disc.r, 0, Math.PI * 2);
           context.fillStyle = receding
             ? palette.edge
-            : topicColour(palette, group?.colourIndex ?? 0);
+            : noteColour(group?.colourIndex ?? null, palette);
           context.fill();
           if (topicId === disc.id) {
             context.lineWidth = ringWidth;
@@ -604,7 +673,9 @@ export function RelationsCanvas({
         // the eight thickest lines carry theirs; a disc chosen or pointed at shows all of its own (C3).
         const candidates = topicCountCandidates(
           discs,
-          model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
+          drawn
+            .filter((line) => line.count > 0)
+            .map((line) => ({ a: line.a, b: line.b, weight: line.count })),
           tableMeasure
         );
         // The names keep clear of the counts the plan counted on (those at rest); a chosen disc's
@@ -643,7 +714,7 @@ export function RelationsCanvas({
             const receding = emphasisId !== null && label.id !== emphasisId;
             const fill = receding
               ? palette.edge
-              : topicColour(palette, groupById.get(label.id)?.colourIndex ?? 0);
+              : noteColour(groupById.get(label.id)?.colourIndex ?? null, palette);
             context.font = graphLabelCss(graphClusterFont);
             context.textAlign = "center";
             context.textBaseline = "middle";
@@ -1288,8 +1359,24 @@ export function RelationsCanvas({
           renderer.scheduleRefresh();
         },
         setTopic: (next) => {
+          const changed = next !== topicId;
           topicId = next;
           renderer.scheduleRefresh();
+          if (!changed || currentView !== "notes") return;
+          // Another topic chosen while its notes are open (from the readout) is a new picture: the
+          // camera fits its notes (V8a); leaving the drill-down fits the whole branch again.
+          if (next === null) {
+            interacted = false;
+            fit();
+            return;
+          }
+          interacted = true;
+          renderer.refresh();
+          fitTo(
+            allNotes.filter((note) => graph.getNodeAttribute(note, "group") === next),
+            branchConfig.topicFitMargin * 2,
+            true
+          );
         },
         setCursorTopic: (next) => {
           cursorTopic = next;
@@ -1338,29 +1425,6 @@ export function RelationsCanvas({
       className={cn("relative min-h-80 overflow-hidden rounded-lg border border-border", className)}
       onKeyDown={(event) => {
         if (event.target !== containerRef.current) return;
-        if (event.key === "Escape") {
-          // One Esc undoes the last thing the person did on the chart; the key reaches the layer
-          // around it (the full-window one, which closes) only when there was nothing to undo.
-          const consume = () => {
-            event.preventDefault();
-            event.stopPropagation();
-          };
-          if (selected || cursor !== null) {
-            consume();
-            stand(null);
-          } else if (drilled) {
-            consume();
-            onBackToTopics?.();
-          } else if (topic !== null && topic !== undefined) {
-            consume();
-            standTopic(null);
-            onSelectTopic?.(null);
-          } else if (filter) {
-            consume();
-            onClearFilter?.();
-          }
-          return;
-        }
         if (view === "topics" && hasTopics) {
           if (event.key === "Enter") {
             const group = topicCursor === null ? undefined : topicsBySize[topicCursor];
@@ -1394,13 +1458,7 @@ export function RelationsCanvas({
         ref={containerRef}
         className="absolute inset-0 outline-offset-[-3px] focus-visible:outline-2 focus-visible:outline-accent"
         role="application"
-        aria-label={t("mapRelations.canvas.label", {
-          values: {
-            scope: model.scopeTitle,
-            notes: model.nodes.length,
-            relations: model.edges.length
-          }
-        })}
+        aria-label={canvasLabel}
         aria-describedby={hintId}
         tabIndex={0}
         onFocus={() => setFocused(true)}

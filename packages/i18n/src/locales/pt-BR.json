@@ -5257,7 +5257,12 @@
     "canvas": {
       "hint": "As setas percorrem as notas e depois as conexões; Enter abre a nota; Esc limpa.",
       "hintTopics": "As setas percorrem os tópicos; Enter escolhe um tópico e, de novo, mostra as notas dele; Esc limpa.",
-      "label": "Grafo de {scope}: {notes} notas e {relations} conexões."
+      "label": "Grafo de {scope}: {notes}, {connections}.",
+      "labelTopic": "Notas de {topic} no grafo: {notes}, {connections} entre elas."
+    },
+    "cap": {
+      "global": "Mostra as {drawn} notas mais ligadas de {total}. Escolha um ramo menor para ver tudo.",
+      "perTopic": "Mostra até {limit} notas de cada tópico, as mais ligadas: {drawn} de {total}. Escolha um ramo menor para ver tudo."
     },
     "controls": {
       "fit": "Enquadrar",
@@ -5304,10 +5309,9 @@
       "showSuggestions": "Mostrar só as sugestões"
     },
     "group": {
-      "description": "{topic}. Notas no grafo: {notes}. Conexões com outros tópicos: {count}."
+      "unplaced": "Sem tópico"
     },
     "headline": {
-      "capped": "as {drawn} notas mais ligadas de {total}",
       "ofNotes": "{linked} das {total}",
       "one": "{connections} liga {notes} em {topics}",
       "other": "{connections} ligam {notes} em {topics}",
@@ -5318,9 +5322,12 @@
       "arrow": "a ponta indica a nota de destino",
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "disc": "disco = tópico, área = número de notas",
+      "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",
       "emphasis": "pontos claros = notas ligadas à escolha; a cor das linhas é o tipo de conexão · Esc limpa",
       "hueShared": "Há mais tópicos do que cores: alguns repetem uma cor, e os nomes dizem quem é quem.",
       "line": "linha = conexão, na cor do tipo ao apontar",
+      "linesKind": "os números das linhas contam só as conexões de {kind}",
+      "linesSuggested": "os números das linhas contam só as sugestões (tracejadas)",
       "rim": "ponto minúsculo = nota sem conexão neste ramo",
       "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
@@ -5337,11 +5344,10 @@
       "label": "Legenda",
       "suggested": "tracejada = sugerida",
       "thickness": "De longe, a espessura da linha conta as conexões.",
-      "topics": "Cor do ponto = tópico:",
-      "unplaced": "sem lugar na árvore"
+      "topics": "Cor do ponto = tópico:"
     },
     "node": {
-      "description": "{title}. Tópico: {topic}. Conexões: {count}."
+      "description": "{title}. Tópico: {topic}. {connections}."
     },
     "readout": {
       "byKind": "Por tipo de conexão",
@@ -5385,6 +5391,9 @@
       "one": "{count} sugestão do Jardineiro aguarda decisão e aparece tracejada.",
       "other": "{count} sugestões do Jardineiro aguardam decisão e aparecem tracejadas."
     },
+    "table": {
+      "drill": "Só as conexões que tocam {topic}."
+    },
     "topic": {
       "description": "{topic}. Notas: {notes}."
     },
@@ -5405,7 +5414,6 @@
       "all": "Ver as {count}",
       "and": "e",
       "body": "As linhas que o grafo mostra de longe, uma por par de tópicos.",
-      "capped": "Só as ligações mais fortes estão na lista.",
       "fewer": "Ver menos",
       "title": "Entre os tópicos"
     },
@@ -5415,7 +5423,6 @@
     "link": "Conexão",
     "more": "Mostrar mais {count}",
     "notice": {
-      "groupLines": "De longe, só aparecem as ligações mais fortes entre tópicos.",
       "truncated": "Este ramo é maior do que cabe no grafo, que mostra as notas e as conexões mais ligadas. Escolha um ramo menor para ver tudo."
     },
     "outside": {

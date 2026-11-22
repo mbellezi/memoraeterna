@@ -18,9 +18,15 @@ import { Button } from "../ui/button";
  *     layer in the document, never the OS full screen, no new window, no Electron API). The chart
  *     is not mounted again: its DOM is moved into the layer, so its state, its selection and its
  *     renderer carry over both ways and it only re-fits to the larger frame (its own resize
- *     observer). Focus moves into the layer on open and returns to the button on close; the layer
- *     is a dialog for assistive technology named by `title` (the chart's headline) and traps focus;
- *     the page behind does not scroll; there is no transition, so none to turn off for reduced motion.
+ *     observer). The layer is a modal dialog for assistive technology named by `title` (the chart's
+ *     headline): focus moves to the layer's own container (tabIndex -1) on open, Tab stays inside,
+ *     and on close focus returns to the control that opened it; the page behind does not scroll;
+ *     there is no transition, so none to turn off for reduced motion.
+ *
+ *   - The layer has a close button of its own, always present whatever the chart shows (loading,
+ *     empty, failed): a chart that draws no stack still has its way out (V5). It sits in the app's
+ *     z scale BELOW the dialogs, the command palette, the popovers and the toasts (z-40 and over),
+ *     so a dialog opened from the chart, a menu or a toast is never behind it (V6).
  *
  * Esc closes the layer unless the chart consumed the key first: a chart that has something to
  * undo on Esc (a chosen mark, a filter) handles the key and stops its propagation, so the first
@@ -43,6 +49,10 @@ export interface FullWindowProps {
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** The layers the app stacks over the full window: a dialog, the command palette, a menu, a listbox, a popover. */
+const overlayAbove =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]';
+
 /** Puts the chart's host in `place` (the page or the layer) and returns the chart's toggle button. */
 function moveHost(host: HTMLElement, open: boolean, place: HTMLElement | null) {
   host.className = open ? "flex h-full min-h-0 min-w-0 flex-col" : "contents";
@@ -50,7 +60,7 @@ function moveHost(host: HTMLElement, open: boolean, place: HTMLElement | null) {
   return host.querySelector<HTMLElement>("[data-full-window-toggle]");
 }
 
-export function FullWindow({ open, onOpenChange, title, children, className }: FullWindowProps) {
+export function FullWindow({ t, open, onOpenChange, title, children, className }: FullWindowProps) {
   const anchor = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -59,17 +69,27 @@ export function FullWindow({ open, onOpenChange, title, children, className }: F
     typeof document === "undefined" ? null : document.createElement("div")
   );
   const opened = useRef(false);
+  // What had the focus when the layer opened: it gets it back.
+  const opener = useRef<HTMLElement | null>(null);
 
   // It moves between the page and the layer, never re-created.
   useLayoutEffect(() => {
     if (!host) return;
+    // Read before the chart's DOM moves: a node that moves drops its focus.
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const toggle = moveHost(host, open, open ? body.current : anchor.current);
     if (open) {
+      if (!opened.current) {
+        opener.current = focused && focused !== document.body ? focused : toggle;
+        // The layer's own container takes the focus: nothing of the chart is announced before the dialog.
+        layer.current?.focus();
+      }
       opened.current = true;
-      toggle?.focus();
     } else if (opened.current) {
       opened.current = false;
-      toggle?.focus();
+      const back = opener.current?.isConnected ? opener.current : toggle;
+      back?.focus();
+      opener.current = null;
     }
   }, [open, host]);
 
@@ -102,9 +122,14 @@ export function FullWindow({ open, onOpenChange, title, children, className }: F
         first.focus();
       }
     };
+    // Focus that leaves the layer comes back, unless it went to a layer above it (a dialog, the
+    // command palette, a menu opened from the chart): those are over the full window on purpose (V6).
     const onFocusIn = (event: FocusEvent) => {
-      if (event.target instanceof Node && !node.contains(event.target))
-        node.querySelector<HTMLElement>("[data-full-window-toggle]")?.focus();
+      const target = event.target;
+      // A layer already taken out of the page (it is closing) pulls nothing back.
+      if (!node.isConnected || !(target instanceof Element) || node.contains(target)) return;
+      if (target.closest(overlayAbove)) return;
+      node.focus();
     };
     node.addEventListener("keydown", onKey);
     document.addEventListener("focusin", onFocusIn);
@@ -126,9 +151,23 @@ export function FullWindow({ open, onOpenChange, title, children, className }: F
               role="dialog"
               aria-modal="true"
               aria-label={title}
+              tabIndex={-1}
               data-full-window=""
-              className="fixed inset-0 z-[70] flex flex-col bg-background p-6 max-[1199px]:p-4"
+              className="fixed inset-0 z-30 flex flex-col bg-background p-6 outline-none max-[1199px]:p-4"
             >
+              <div className="flex shrink-0 justify-end pb-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  aria-label={t("viz.fullWindow.exit")}
+                  title={`${t("viz.fullWindow.exit")} (Esc)`}
+                  data-full-window-close=""
+                  onClick={() => onOpenChange(false)}
+                >
+                  <Minimize2 aria-hidden="true" />
+                </Button>
+              </div>
               <div ref={body} className="flex min-h-0 flex-1 flex-col" />
             </div>,
             document.body

@@ -213,9 +213,6 @@ describe("the lens controls", () => {
   it("tells what the read left out as notices, one for each, never as a warning", () => {
     expect(branchNotices(built(pt, sampleBranch({ truncated: true })))).toEqual(["truncated"]);
     expect(branchNotices(built(pt))).toEqual([]);
-    const capped = built(pt);
-    capped.superEdgesCapped = true;
-    expect(branchNotices(capped)).toEqual(["groupLines"]);
   });
 
   it("names the outside topics with their counts, each a way to its branch, and says when the list is capped", () => {
@@ -266,6 +263,8 @@ describe("the lens controls", () => {
     expect(renderToString(<GroupLinks t={pt} model={single} />)).toBe("");
     const html = renderToString(<GroupLinks t={pt} model={built(pt)} />);
     expect(html).toContain("Entre os tópicos");
-    expect(html).toContain("2\u00a0conexões");
+    // One connection between the first two topics; between the second pair only a suggestion.
+    expect(html).toContain("1\u00a0conexão");
+    expect(html).toContain("0\u00a0conexões · 1\u00a0sugestão");
   });
 });

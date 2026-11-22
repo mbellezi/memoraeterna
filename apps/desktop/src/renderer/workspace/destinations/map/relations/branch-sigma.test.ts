@@ -546,3 +546,40 @@ describe("a line between two topics rests one step quieter (R3)", () => {
     expect(palette.edgeBetween).not.toBe(palette.edge);
   });
 });
+
+describe("one topic's notes view is a scope, not an emphasis (V8b)", () => {
+  const g = buildBranchSigmaGraph(model, palette);
+  const scope = branchTopics.lactic;
+  const lines = g.edges().filter((key) => g.getEdgeAttribute(key, "interactionTarget") === null);
+  const targets = [
+    null,
+    { type: "node" as const, key: branchNotes.acid.id },
+    { type: "kind" as const, key: "supports" },
+    { type: "suggested" as const, key: "suggested" },
+    { type: "topic" as const, key: scope }
+  ];
+
+  it("hides the other topics' notes and lines under every target, a hover and a toggle included", () => {
+    for (const target of targets) {
+      g.forEachNode((key) => {
+        const inside = g.getNodeAttribute(key, "group") === scope;
+        expect(branchNodeDisplay(g, key, target, false, palette, scope).hidden, key).toBe(!inside);
+      });
+      for (const key of lines) {
+        const inside = g
+          .extremities(key)
+          .every((end) => g.getNodeAttribute(end, "group") === scope);
+        expect(
+          branchEdgeDisplay(g, key, target, false, palette, false, true, scope).hidden,
+          key
+        ).toBe(!inside);
+      }
+    }
+  });
+
+  it("draws everything again once the scope is gone", () => {
+    g.forEachNode((key) =>
+      expect(branchNodeDisplay(g, key, null, false, palette, null).hidden).toBe(false)
+    );
+  });
+});

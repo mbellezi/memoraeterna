@@ -192,15 +192,23 @@ describe("the table's keyboard", () => {
 describe("the lists around the table", () => {
   it("lists the lines between groups, the heaviest first, by the legend's names", () => {
     const links = groupLinks(model());
-    expect(links.map((link) => link.weight)).toEqual([2, 1]);
+    // Counted from the relations drawn (V1): every drawn relation between two topics, once.
+    const built = model();
+    const groupOf = new Map(built.nodes.map((node) => [node.id, node.groupId]));
+    const across = built.edges.filter((edge) => groupOf.get(edge.a) !== groupOf.get(edge.b));
+    expect(links.reduce((sum, link) => sum + link.weight, 0)).toBe(across.length);
+    expect(links.reduce((sum, link) => sum + link.suggested, 0)).toBe(
+      across.filter((edge) => edge.suggested).length
+    );
+    expect(links.map((link) => link.weight)).toEqual([1, 1]);
     expect(links[0]!.first).not.toBe("");
     expect(links[0]!.second).not.toBe("");
-    // A group the canvas does not draw has no line.
+    // The read's own list of lines is not what the canvas, the table and the readout count (V1).
     const answer = sampleBranch();
     answer.superEdges = [
       { a: branchId("topic:gone"), b: branchTopics.lactic, weight: 9, suggested: 0 }
     ];
-    expect(groupLinks(model(answer))).toEqual([]);
+    expect(groupLinks(model(answer))).toEqual(links);
   });
 
   it("lists the topics outside the branch, the most connected first, and drops an empty count", () => {
@@ -229,7 +237,6 @@ describe("what the read left out", () => {
   it("says nothing for a complete read", () => {
     const built = model();
     expect(built.outsideCapped).toBe(false);
-    expect(built.superEdgesCapped).toBe(false);
     expect(branchNotices(built)).toEqual([]);
   });
 
@@ -241,18 +248,6 @@ describe("what the read left out", () => {
     expect(branchNotices(outside)).toEqual([]);
     const short = model(sampleBranch({ outside: list(branchListCaps.outside - 1) }));
     expect(short.outsideCapped).toBe(false);
-    const lines = model(
-      sampleBranch({
-        superEdges: Array.from({ length: branchListCaps.superEdges }, (_, index) => ({
-          a: branchTopics.lactic,
-          b: branchId(`topic:s${index}`),
-          weight: 1,
-          suggested: 0
-        }))
-      })
-    );
-    expect(lines.superEdgesCapped).toBe(true);
-    expect(branchNotices(lines)).toEqual(["groupLines"]);
     expect(
       branchNotices(model(sampleBranch({ truncated: true, outside: list(branchListCaps.outside) })))
     ).toEqual(["truncated"]);

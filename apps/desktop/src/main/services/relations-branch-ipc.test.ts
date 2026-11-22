@@ -39,6 +39,7 @@ const read: RelationBranchRead = {
   ],
   outside: [{ topicId: id(3), title: "Memory", edgeCount: 4, suggestedCount: 1 }],
   superEdges: [{ a: id(1), b: id(2), weight: 3, suggested: 1 }],
+  noteTotal: 5,
   truncated: false
 };
 
@@ -90,6 +91,21 @@ describe("readRelationsBranch", () => {
     });
     expect(answer?.edges).toEqual([{ ...read.edges[0], stance: "contradicts" }]);
     expect(answer?.topics).toEqual(read.topics);
+  });
+
+  it("carries the scope's true note total (V3), and an answer without it still parses", async () => {
+    const answer = await readRelationsBranch(
+      vi.fn<RelationsBranchReader>(async () => read),
+      { scope: { topicId: id(1) } }
+    );
+    expect(answer?.noteTotal).toBe(5);
+    const { noteTotal: _dropped, ...older } = read;
+    const parsed = await readRelationsBranch(
+      vi.fn<RelationsBranchReader>(async () => older as RelationBranchRead),
+      { scope: { topicId: id(1) } }
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.noteTotal).toBeUndefined();
   });
 
   it("refuses a request out of its bounds before reading", async () => {

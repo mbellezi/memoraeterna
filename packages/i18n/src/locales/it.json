@@ -5257,7 +5257,12 @@
     "canvas": {
       "hint": "Le frecce scorrono le note e poi le connessioni; Invio apre la nota; Esc azzera.",
       "hintTopics": "Le frecce scorrono gli argomenti; Invio sceglie un argomento e, di nuovo, ne mostra le note; Esc cancella.",
-      "label": "Grafo di {scope}: {notes} note e {relations} connessioni."
+      "label": "Grafo di {scope}: {notes}, {connections}.",
+      "labelTopic": "Note di {topic} nel grafo: {notes}, {connections} tra loro."
+    },
+    "cap": {
+      "global": "Mostra le {drawn} note più connesse su {total}. Scegli un ramo più piccolo per vedere tutto.",
+      "perTopic": "Mostra fino a {limit} note per argomento, le più connesse: {drawn} su {total}. Scegli un ramo più piccolo per vedere tutto."
     },
     "controls": {
       "fit": "Inquadra",
@@ -5304,10 +5309,9 @@
       "showSuggestions": "Mostra solo i suggerimenti"
     },
     "group": {
-      "description": "{topic}. Note nel grafo: {notes}. Connessioni con altri argomenti: {count}."
+      "unplaced": "Senza argomento"
     },
     "headline": {
-      "capped": "le {drawn} note più connesse su {total}",
       "ofNotes": "{linked} delle {total}",
       "one": "{connections} collega {notes} in {topics}",
       "other": "{connections} collegano {notes} in {topics}",
@@ -5318,9 +5322,12 @@
       "arrow": "la punta indica la nota di destinazione",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
       "disc": "disco = argomento, area = numero di note",
+      "drill": "sono disegnate solo le note di {topic} e le connessioni tra loro; le {count} con altri argomenti sono nell’elenco accanto",
       "emphasis": "punti chiari = note collegate alla scelta; il colore delle linee è il tipo di connessione · Esc cancella",
       "hueShared": "Ci sono più argomenti che colori: alcuni ripetono un colore e i nomi li distinguono.",
       "line": "linea = connessione, del colore del tipo al passaggio",
+      "linesKind": "i numeri sulle linee contano solo le connessioni di {kind}",
+      "linesSuggested": "i numeri sulle linee contano solo i suggerimenti (tratteggiati)",
       "rim": "puntino = nota senza connessioni in questo ramo",
       "shown": "i dischi contano le note mostrate",
       "size": "dimensione del punto = numero di connessioni",
@@ -5337,11 +5344,10 @@
       "label": "Legenda",
       "suggested": "tratteggiata = suggerita",
       "thickness": "Da lontano, lo spessore della linea conta le connessioni.",
-      "topics": "Colore del punto = argomento:",
-      "unplaced": "senza posto nell’albero"
+      "topics": "Colore del punto = argomento:"
     },
     "node": {
-      "description": "{title}. Argomento: {topic}. Connessioni: {count}."
+      "description": "{title}. Argomento: {topic}. {connections}."
     },
     "readout": {
       "byKind": "Per tipo di connessione",
@@ -5385,6 +5391,9 @@
       "one": "{count} suggerimento del Giardiniere attende una decisione ed è tratteggiato.",
       "other": "{count} suggerimenti del Giardiniere attendono una decisione e sono tratteggiati."
     },
+    "table": {
+      "drill": "Solo le connessioni che toccano {topic}."
+    },
     "topic": {
       "description": "{topic}. Note: {notes}."
     },
@@ -5405,7 +5414,6 @@
       "all": "Mostra tutte e {count}",
       "and": "e",
       "body": "Le linee che il grafo disegna da lontano, una per coppia di argomenti.",
-      "capped": "Sono elencati solo i collegamenti più forti.",
       "fewer": "Mostra meno",
       "title": "Tra gli argomenti"
     },
@@ -5415,7 +5423,6 @@
     "link": "Connessione",
     "more": "Mostra altre {count}",
     "notice": {
-      "groupLines": "Da lontano si disegnano solo i collegamenti più forti tra argomenti.",
       "truncated": "Questo ramo è più grande di quanto il grafo possa contenere: mostra le note e le connessioni più collegate. Scegli un ramo più piccolo per vedere tutto."
     },
     "outside": {

@@ -8,6 +8,7 @@ import {
   pluralize,
   type RelationKind
 } from "../../../../components/viz";
+import { relationsBranchLimits } from "../../../../../shared/ipc-relations-branch";
 import { relationTypeView } from "../../../../lib/relation-stance";
 import type { BranchDirection, BranchEdge, BranchModel, BranchNode } from "./branch-model";
 import { directionFrom } from "./branch-model";
@@ -57,26 +58,23 @@ export function branchHeadline(t: Translator, model: BranchModel): string {
     suggested > 0 ? countPhrase(t, "suggestions", suggested) : ""
   ].filter((part) => part !== "");
   const linked = connectedNotes(model);
-  const notes = model.capped
-    ? t("mapRelations.headline.capped", {
-        values: {
-          drawn: formatCount(t.locale, model.nodes.length),
-          total: formatCount(t.locale, model.totalNotes)
-        }
-      })
-    : linked < model.nodes.length
+  // The same sentence whether the read was cut or not (V4): "A of the B notes", B the scope's real
+  // total; the cut says itself in the standfirst, with its own limit.
+  const notes =
+    linked < model.totalNotes
       ? t("mapRelations.headline.ofNotes", {
           values: {
             linked: formatCount(t.locale, linked),
-            total: countPhrase(t, "notes", model.nodes.length)
+            total: countPhrase(t, "notes", model.totalNotes)
           }
         })
       : countPhrase(t, "notes", linked);
   const values = { connections: joinPhrases(t.locale, parts), notes };
   // Two parts ("connections and suggestions") agree with the plural verb whatever their numbers.
   const governing = parts.length > 1 ? 2 : decided > 0 ? decided : suggested;
-  // A branch whose notes the tree has not placed (a source) names no topics.
-  if (model.groups.length === 0)
+  // A branch whose notes the tree has not placed (a source) names no topics; "Sem tópico" is not one.
+  const topics = model.groups.filter((group) => !group.unplaced).length;
+  if (topics === 0)
     return pluralize(
       t,
       { one: "mapRelations.headline.plainOne", other: "mapRelations.headline.plainOther" },
@@ -87,8 +85,28 @@ export function branchHeadline(t: Translator, model: BranchModel): string {
     t,
     { one: "mapRelations.headline.one", other: "mapRelations.headline.other" },
     governing,
-    { ...values, topics: countPhrase(t, "topics", model.groups.length) }
+    { ...values, topics: countPhrase(t, "topics", topics) }
   );
+}
+
+/**
+ * Under the headline, what the read left out, said truthfully (V4): the limit of the whole branch
+ * (400 notes) or the limit for each topic (80), the numbers drawn and total; the read's relation cut
+ * in its own words; nothing when the whole branch is drawn.
+ */
+export function branchCutNotice(t: Translator, model: BranchModel): string | undefined {
+  if (model.capReason !== null)
+    return t(
+      model.capReason === "global" ? "mapRelations.cap.global" : "mapRelations.cap.perTopic",
+      {
+        values: {
+          drawn: formatCount(t.locale, model.nodes.length),
+          total: formatCount(t.locale, model.totalNotes),
+          limit: formatCount(t.locale, relationsBranchLimits.perTopicMax)
+        }
+      }
+    );
+  return model.truncated ? t("mapRelationsTable.notice.truncated") : undefined;
 }
 
 /** What a dashed line is, said once under the headline; nothing when no suggestion is drawn. */

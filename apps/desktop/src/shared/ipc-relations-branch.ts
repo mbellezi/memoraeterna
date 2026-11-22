@@ -167,6 +167,11 @@ export const RelationsBranchResultSchema = z
      * `suggested` of the `weight` are suggestions.
      */
     superEdges: z.array(z.object({ a: uuid, b: uuid, weight: count, suggested: count }).strict()),
+    /**
+     * How many notes the scope holds in all, placed in a topic or not (additive: a result without it
+     * is read as holding the notes it drew, so an older reader or answer still parses).
+     */
+    noteTotal: count.optional(),
     /** A note of the scope or a relation among the nodes was left out by a limit. */
     truncated: z.boolean()
   })

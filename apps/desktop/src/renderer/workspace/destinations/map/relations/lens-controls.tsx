@@ -256,9 +256,6 @@ export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) 
           </Button>
         </div>
       ) : null}
-      {model.superEdgesCapped ? (
-        <p className="m-0 text-xs text-muted-foreground">{t("mapRelationsTable.groups.capped")}</p>
-      ) : null}
     </section>
   );
 }

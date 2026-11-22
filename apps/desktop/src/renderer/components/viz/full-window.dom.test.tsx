@@ -50,6 +50,22 @@ function Chart({ start = false }: { start?: boolean }) {
 const layer = () => dom.document.querySelector("[data-full-window]") as HTMLElement | null;
 const toggle = () => dom.document.querySelector("[data-full-window-toggle]") as HTMLButtonElement;
 const byId = (id: string) => dom.document.getElementById(id) as HTMLElement;
+const close = () => dom.document.querySelector("[data-full-window-close]") as HTMLButtonElement;
+
+/** A chart with nothing to draw and no control stack of its own: loading, empty or failed. */
+function Bare({ start = false }: { start?: boolean }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <>
+      <button type="button" id="opener" onClick={() => setOpen(true)}>
+        open
+      </button>
+      <FullWindow t={en} open={open} onOpenChange={setOpen} title="A headline">
+        <p id="state">Nothing to draw yet</p>
+      </FullWindow>
+    </>
+  );
+}
 
 describe("the full-window layer (G)", () => {
   it("draws the chart in place, with the maximize button named for what it does", async () => {
@@ -77,11 +93,13 @@ describe("the full-window layer (G)", () => {
     expect(dom.document.body.style.overflow).toBe("hidden");
   });
 
-  it("moves the focus into the layer on open and back to the maximize button on close", async () => {
+  it("moves the focus to the layer's own container on open and back to what opened it on close", async () => {
     await dom.render(<Chart />);
+    dom.focus(toggle());
     await dom.act(() => toggle().click());
-    expect(dom.document.activeElement).toBe(toggle());
-    expect(layer()!.contains(dom.document.activeElement)).toBe(true);
+    // The container takes the focus (tabIndex -1), not a control of the chart.
+    expect(layer()!.getAttribute("tabindex")).toBe("-1");
+    expect(dom.document.activeElement).toBe(layer());
     await dom.act(() => toggle().click());
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
@@ -106,6 +124,7 @@ describe("the full-window layer (G)", () => {
   it("closes on Esc when the chart has nothing to undo, and the first Esc undoes the choice instead", async () => {
     await dom.render(<Chart />);
     await dom.act(() => byId("choose").click());
+    dom.focus(toggle());
     await dom.act(() => toggle().click());
     // First Esc, with a choice made: the chart consumes it, the layer stays.
     await dom.act(() => {
@@ -135,9 +154,44 @@ describe("the full-window layer (G)", () => {
     await dom.act(() => toggle().click());
     dom.focus(byId("count"));
     expect(dom.key(byId("count"), "Tab")).toBe(false);
-    expect(dom.document.activeElement).toBe(toggle());
-    expect(dom.key(toggle(), "Tab", { shiftKey: true })).toBe(false);
+    // The layer's own close button is the first stop.
+    expect(dom.document.activeElement).toBe(close());
+    expect(dom.key(close(), "Tab", { shiftKey: true })).toBe(false);
     expect(dom.document.activeElement).toBe(byId("count"));
+  });
+
+  it("has a close button of its own, whatever the chart shows: a chart with no stack still gets out (V5)", async () => {
+    await dom.render(<Bare />);
+    dom.focus(byId("opener"));
+    await dom.act(() => byId("opener").click());
+    expect(layer()).not.toBeNull();
+    expect(dom.document.querySelector("[data-full-window-toggle]")).toBeNull();
+    expect(close().getAttribute("aria-label")).toBe("Back to normal size");
+    expect(layer()!.contains(byId("state"))).toBe(true);
+    await dom.act(() => close().click());
+    expect(layer()).toBeNull();
+    expect(dom.document.activeElement).toBe(byId("opener"));
+    // And Esc closes it too: nothing in the chart takes the key.
+    await dom.act(() => byId("opener").click());
+    await dom.act(() => {
+      dom.key(close(), "Escape");
+    });
+    expect(layer()).toBeNull();
+  });
+
+  it("sits below the dialogs, the palette, the popovers and the toasts, and leaves their focus alone (V6)", async () => {
+    await dom.render(<Chart />);
+    await dom.act(() => toggle().click());
+    // The app's scale: dialogs and the palette z-40, popovers z-50, toasts z-60.
+    const z = /\bz-(\d+)\b/.exec(layer()!.className)?.[1];
+    expect(Number(z)).toBeLessThan(40);
+    const dialog = dom.document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const field = dom.document.createElement("button");
+    dialog.appendChild(field);
+    dom.document.body.appendChild(dialog);
+    dom.focus(field as unknown as HTMLElement);
+    expect(dom.document.activeElement).toBe(field);
   });
 
   it("pulls a focus that strays outside the layer back in", async () => {

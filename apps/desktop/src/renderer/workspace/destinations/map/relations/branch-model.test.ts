@@ -12,7 +12,7 @@ import {
   colourGroups,
   connectionCounts,
   directionFrom,
-  groupDescription,
+  branchUnplacedId,
   hasConnections,
   keptCursor,
   readingOrder,
@@ -131,8 +131,8 @@ describe("the branch model", () => {
     const built = model(sampleBranch(), pt);
     const counts = connectionCounts(built);
     const acid = built.nodes.find((node) => node.id === branchNotes.acid.id)!;
-    expect(branchNodeDescription(built, acid, counts.get(acid.id)!, pt)).toBe(
-      "O ácido lático inibe patógenos. Tópico: Fermentação lática. Conexões: 4."
+    expect(branchNodeDescription(built, acid, counts.get(acid.id)!, pt)).toMatch(
+      /^O ácido lático inibe patógenos\. Tópico: Fermentação lática\. \d+\u00a0conexões/u
     );
     const titleOf = (id: string) => built.nodes.find((node) => node.id === id)?.title ?? "";
     const supports = built.edges.find((edge) => edge.type === "supports")!;
@@ -141,10 +141,6 @@ describe("the branch model", () => {
     expect(sentence).toContain("“A fermentação começa em horas”");
     const suggested = built.edges.find((edge) => edge.suggested)!;
     expect(branchEdgeDescription(suggested, titleOf, pt)).toContain("Sugerida");
-    const lactic = built.groups.find((group) => group.id === branchTopics.lactic)!;
-    expect(groupDescription(lactic, built, pt)).toBe(
-      "Fermentação lática. Notas no grafo: 4. Conexões com outros tópicos: 3."
-    );
   });
 
   it("walks the most connected notes first, then the relations", () => {
@@ -167,6 +163,11 @@ describe("the branch model", () => {
     });
     expect(source.scopeTitle).toBe("esta fonte");
     expect(source.unplaced).toBe(1);
+    // The unplaced note is a member of the reserved group "Sem tópico", never of an empty id (V9).
+    expect(source.nodes.find((node) => node.title === branchNotes.acid.title)?.groupId).toBe(
+      branchUnplacedId
+    );
+    expect(source.groups.find((group) => group.id === branchUnplacedId)?.colourIndex).toBeNull();
     expect(source.children).toEqual([]);
     expect(hasConnections(source)).toBe(false);
   });

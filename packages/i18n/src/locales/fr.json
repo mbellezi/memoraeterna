@@ -5257,7 +5257,12 @@
     "canvas": {
       "hint": "Les flèches parcourent les notes puis les connexions ; Entrée ouvre la note ; Échap efface.",
       "hintTopics": "Les flèches parcourent les thèmes ; Entrée choisit un thème et, de nouveau, montre ses notes ; Échap efface.",
-      "label": "Graphe de {scope} : {notes} notes et {relations} connexions."
+      "label": "Graphe de {scope} : {notes}, {connections}.",
+      "labelTopic": "Notes de {topic} dans le graphe : {notes}, {connections} entre elles."
+    },
+    "cap": {
+      "global": "Affiche les {drawn} notes les plus connectées sur {total}. Choisissez une branche plus petite pour tout voir.",
+      "perTopic": "Affiche jusqu’à {limit} notes par thème, les plus connectées : {drawn} sur {total}. Choisissez une branche plus petite pour tout voir."
     },
     "controls": {
       "fit": "Cadrer",
@@ -5304,10 +5309,9 @@
       "showSuggestions": "Afficher seulement les suggestions"
     },
     "group": {
-      "description": "{topic}. Notes dans le graphe : {notes}. Connexions avec d’autres thèmes : {count}."
+      "unplaced": "Sans thème"
     },
     "headline": {
-      "capped": "les {drawn} notes les plus connectées sur {total}",
       "ofNotes": "{linked} des {total}",
       "one": "{connections} relie {notes} dans {topics}",
       "other": "{connections} relient {notes} dans {topics}",
@@ -5318,9 +5322,12 @@
       "arrow": "la pointe indique la note visée",
       "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
       "disc": "disque = thème, aire = nombre de notes",
+      "drill": "seules les notes de {topic} et les connexions entre elles sont dessinées ; les {count} avec d’autres thèmes sont dans la liste à côté",
       "emphasis": "points clairs = notes liées au choix ; la couleur des lignes est le type de connexion · Échap efface",
       "hueShared": "Il y a plus de thèmes que de couleurs : certains répètent une couleur, et les noms les distinguent.",
       "line": "ligne = connexion, de la couleur du type au survol",
+      "linesKind": "les nombres sur les lignes ne comptent que les connexions de {kind}",
+      "linesSuggested": "les nombres sur les lignes ne comptent que les suggestions (en pointillé)",
       "rim": "tout petit point = note sans connexion dans cette branche",
       "shown": "les disques comptent les notes affichées",
       "size": "taille du point = nombre de connexions",
@@ -5337,11 +5344,10 @@
       "label": "Légende",
       "suggested": "pointillés = suggérée",
       "thickness": "De loin, l’épaisseur de la ligne compte les connexions.",
-      "topics": "Couleur du point = thème :",
-      "unplaced": "sans place dans l’arbre"
+      "topics": "Couleur du point = thème :"
     },
     "node": {
-      "description": "{title}. Thème : {topic}. Connexions : {count}."
+      "description": "{title}. Thème : {topic}. {connections}."
     },
     "readout": {
       "byKind": "Par type de connexion",
@@ -5385,6 +5391,9 @@
       "one": "{count} suggestion du Jardinier attend une décision et se dessine en pointillés.",
       "other": "{count} suggestions du Jardinier attendent une décision et se dessinent en pointillés."
     },
+    "table": {
+      "drill": "Seules les connexions qui touchent {topic}."
+    },
     "topic": {
       "description": "{topic}. Notes : {notes}."
     },
@@ -5405,7 +5414,6 @@
       "all": "Voir les {count}",
       "and": "et",
       "body": "Les lignes que le graphe dessine de loin, une par paire de thèmes.",
-      "capped": "Seuls les liens les plus forts sont listés.",
       "fewer": "Voir moins",
       "title": "Entre les thèmes"
     },
@@ -5415,7 +5423,6 @@
     "link": "Connexion",
     "more": "Afficher {count} de plus",
     "notice": {
-      "groupLines": "De loin, seuls les liens les plus forts entre thèmes sont dessinés.",
       "truncated": "Cette branche est plus grande que ce que le graphe contient : il montre les notes et les connexions les plus liées. Choisissez une branche plus petite pour tout voir."
     },
     "outside": {
