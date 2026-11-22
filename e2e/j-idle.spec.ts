@@ -32,6 +32,8 @@ import {
   stepFailures,
   waitForDatabase
 } from "./support/app.js";
+import { skippedCeilings } from "./j-idle.ceilings.js";
+import type { ContrastResult } from "./support/contrast.js";
 import { installGestureCounter, readGestures } from "./support/gestures.js";
 import { clearIpcTrace, readIpcTrace, uncausedInvocations } from "./support/ipc-trace.js";
 import { journeysRun } from "./support/profile.js";
@@ -133,6 +135,8 @@ interface WindowReport {
     light: number;
     dark: number;
     unverifiable: number;
+    /** What the design's tags left out of each scan, counted with examples (`skippedCeilings` bounds it). */
+    skipped: Record<"light" | "dark", ContrastResult["skipped"]>;
     /** The theme each scan was drawn in (the guard fails a "light" scan drawn dark). */
     drawn: { light: string | undefined; dark: string | undefined };
   };
@@ -193,6 +197,16 @@ test("J-idle: 60 s idle in each destination and Settings, no invocation without 
           `${place.id} (X12)`
         )
         .toEqual([]);
+      // What the tags leave out of the scan is bounded per place: a tag cannot hide a glyph silently.
+      const ceiling = skippedCeilings[place.id];
+      for (const theme of ["light", "dark"] as const)
+        for (const kind of ["drawing", "swatch"] as const)
+          expect
+            .soft(
+              step.contrast[theme].skipped[kind].count,
+              `${place.id} ${theme}: ${kind} reads left out (ceiling in e2e/j-idle.ceilings.ts; ${step.contrast[theme].skipped[kind].examples.join(" | ")})`
+            )
+            .toBeLessThanOrEqual(ceiling?.[kind] ?? 0);
       // The window rests in the product's default theme, dark (Q39), set explicitly, never left to
       // whatever the capture scanned last.
       await setTheme(session, "dark");
@@ -234,6 +248,7 @@ test("J-idle: 60 s idle in each destination and Settings, no invocation without 
           dark: step.contrast.dark.failures.length,
           unverifiable:
             step.contrast.light.unverifiable.length + step.contrast.dark.unverifiable.length,
+          skipped: { light: step.contrast.light.skipped, dark: step.contrast.dark.skipped },
           drawn: { light: step.contrast.light.drawnTheme, dark: step.contrast.dark.drawnTheme }
         }
       });
