@@ -1595,7 +1595,10 @@ export function summaryLines(report: RecalReport): string[] {
       lines.push(
         `[recal]   ${decider.candidate.status} edge ${num(decider.candidate.edge, 4)} (${decider.candidate.edgeRule}; ${decider.candidate.evidence.vetoes} vetoes, ${decider.candidate.evidence.positivesAtOrAboveEdge} related at or above); current ${num(decider.current?.suggestFrom ?? null, 4)} (${decider.current?.kind ?? "none"}, another rule)`
       );
-    if (decider.noProposal) lines.push(`[recal]   no proposal: ${decider.noProposal}`);
+    if (decider.noProposal)
+      lines.push(
+        `[recal]   ${decider.noProposal.startsWith("no proposal:") ? "" : "no proposal: "}${decider.noProposal}`
+      );
     for (const route of decider.routing)
       lines.push(
         `[recal]   ${route.class}/${route.role}${route.inSample ? " (in sample)" : ""} n=${route.routing.total}: Inbox share current ${num(route.routing.current?.inboxShare ?? null)} -> candidate ${num(route.routing.candidate?.inboxShare ?? null)}; shown precision ${num(route.routing.current?.shownPrecision ?? null)} -> ${num(route.routing.candidate?.shownPrecision ?? null)}`

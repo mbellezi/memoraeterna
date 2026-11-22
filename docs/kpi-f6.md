@@ -1491,10 +1491,11 @@ panel's majority type, not with an owner.
   `npx tsx`, which is what `npm run labels:export` and `npm run recal:dry-run` call.
 - The seeded ENV-F and ENV-G clones now hold the panel's Keep and Remove verdicts as relation reviews; they are scratch
   clones and not the bases.
-- To get a fit, the decider must have stored both directions of each pair. The Hybrid decider stores one, so a
-  recalibration of this decider on these bases needs either a decider run that scores both directions or a rule
-  that reads one; neither is in this dry run, and none was forced (`--force`, `--assume-owner` and `--fit-class owner`
-  were not used). The `-m2b` profiles were probed afterwards (next block).
+- To get a fit, the dry run as built for these runs needed both directions of each pair. The Hybrid decider stores
+  one, so a recalibration of this decider on these bases needed either a decider run that scores both directions or a
+  rule that reads one; neither was in this dry run, and none was forced (`--force`, `--assume-owner` and
+  `--fit-class owner` were not used). RECAL-HYBRID added the one-direction rule (block "Hybrid decider" below). The
+  `-m2b` profiles were probed afterwards (next block).
 
 **Local-decider profiles (the fit path on real scores).** Probed Sun 2026-11-22, 01:45 -03, code head `d970f9d4`, on
 read-only probe clones of the stopped profiles `env-f-m2b`, `env-g-m2b`, `env-c-m2b`, `env-f-gguf-m2b`,
@@ -1514,5 +1515,52 @@ never `mlx` or `gguf`. The local rankers' log-odds scores are not stored in thes
 such as `.cache/f3/scores/env-f-mlx-mechanism.json`, exist; they were not opened). Because no profile can be scored,
 no seeded or sibling clone was made, no migration was run, and no `m2b-r1`, `m2b-r1-pooled` or `m2b-r2` run exists:
 the dry run's fit path has still not met real log-odds data. The `-m2b` profiles are the local-ranker route's profiles,
-which is not the product's route today: the product decides with the Hybrid route, whose decisions the dry run cannot
-fit as built.
+which is not the product's route today: the product decides with the Hybrid route. Since RECAL-HYBRID the dry run fits
+that route's one-direction probability decisions (next block); it still writes no proposal for them, because reconcile
+reads log-odds only.
+
+**Hybrid decider (the product's route), fit on the panel labels** (RECAL-HYBRID, Sun 2026-11-22, code `009295b5`;
+reports `.cache/f6/recal/h1/report.json` (one fit per clone) and `.cache/f6/recal/h1-pooled/report.json` (`--pool`); the
+read-only audit of the route is `.cache/f6/recal/hybrid-audit.md`). Inputs: the first run's seed and label files of
+`.cache/f6/scratch/t227/` as they were. Nothing was re-exported, and no server was started.
+
+- **Pair score.** The generative (Hybrid) decider asks one direction (the note being matched → the candidate) and the
+  product reuses that verdict for the reverse direction without writing it (`relation-matcher.ts:1585-1590`,
+  `:1718`). The dry run now reads a pair's score as its one stored direction, and as the `mean` of both when both are
+  stored. Every labelled Hybrid decision was scored from ONE direction: ENV-F 120, ENV-G 66, pooled 186. None had two
+  directions, and none had no stored direction. The score is the model's 0-100 relatedness score divided by 100, not a
+  calibrated probability. The product suggests a pair at or above the uncalibrated pass of **0.65** and never applies
+  one (`relations-config.ts:113`). That pass is the "current" band here: **no frozen entry applies to this decider**.
+- **Status.** No proposal file for any clone. The status reads "no proposal: reconcile reads log-odds only; applying a
+  probability edge is F7's". For the per-clone fits it adds the evidence still missing: ENV-F has 7 unrelated fit labels
+  (10 needed), and ENV-G has 0 synthetic vetoes (5 needed). Those two edges are therefore not routed.
+
+| Unit | Fit labels (related) | Blocks (from score: P) | Note groups (largest) | Out-of-fold AUC / ECE / Brier | Raw-score AUC | D18 p_suggest / p_apply | Candidate edge (status; evidence) | Current edge |
+| ---- | -------------------- | ---------------------- | --------------------- | ----------------------------- | ------------- | ----------------------- | --------------------------------- | ------------ |
+| ENV-F | 50 (43) | 0: 0.5789; 0.50: 0.9412; 0.75: 0.95 | 15 (16) | 0.7741 / 0.1434 / 0.1068 | 0.9502 | 0.5882 (precision 0.86, Wilson 0.7381, 50 labels) / 0.9444 (precision 1, Wilson 0.8668, 25 labels) | 0.50 (probability-scale; 5 vetoes, ceiling 0.35, 33 of 43 related at or above) | 0.65 |
+| ENV-G | 42 (26) | 0: 0.4074; 0.70: 0.8947 | 13 (12) | 0.5565 / 0.2123 / 0.2479 | 0.8582 | 0.8889 (precision 1, Wilson 0.2065, 1 label) / none | 0.70 (probability-scale; 0 vetoes, 16 of 26 related at or above) | 0.65 |
+| Pooled (ENV-F + ENV-G) | 92 (69) | 0: 0.2857; 0.35: 0.6667; 0.50: 0.8148; 0.72: 0.9444; 0.88: 0.9444 | 28 (16) | 0.7817 / 0.0766 / 0.1388 | 0.8844 | 0.7097 (precision 0.8841, Wilson 0.7875, 69 labels) / none | 0.50 (probability-scale; 5 vetoes, ceiling 0.35, 53 of 69 related at or above) | 0.65 |
+
+**Evaluation role** (the eval split and the R_v9 sample, never fitted). Inbox share and shown precision, current pass →
+candidate edge:
+
+| Unit | Evaluation labels (related) | Current 0.65: Inbox share, shown precision, recall | Candidate edge: Inbox share, shown precision, recall | Moves |
+| ---- | --------------------------- | -------------------------------------------------- | ---------------------------------------------------- | ----- |
+| ENV-F | 65 (58) | 0.8462 (55), 0.9455, 0.8966 | not routed (evidence short: 7 unrelated fit labels) | — |
+| ENV-G | 24 (12) | 0.375 (9), 0.8889, 0.6667 | not routed (evidence short: 0 vetoes) | — |
+| Pooled | 89 (70) | 0.7191 (64), 0.9375, 0.8571 | 0.8202 (73), 0.9315, 0.9714 at 0.50 | none→none 16, none→suggest 9, suggest→suggest 64 |
+
+Typer precision on Keeps and the exclusions are unchanged from the first run (they need no score). ENV-C still holds no
+decision.
+
+**Caveats.**
+- These are the decision-21 panel's labels (and 5 synthetic vetoes) written into scratch clones, not the owner's
+  verdicts, and they say nothing about his behaviour.
+- The panel's eval and R_v9 items are mostly related, so shown precision is high under either edge. The R_v9 items are
+  all related by construction.
+- The ENV-F fit holds only 7 unrelated labels.
+- ENV-G's D18 suggest level rests on one label (Wilson 0.2065).
+- The pooled unit mixes ENV-F's vetoes into ENV-G's labels.
+- Owner verdicts from the app would exist only at or above the 0.65 pass (audit, gap 1), so a fit from them alone could
+  not place an edge lower.
+- No proposal exists, nothing is applied, and nothing here gates or changes the product.
