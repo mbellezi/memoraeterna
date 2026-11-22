@@ -4,6 +4,7 @@ import { formatObjectAddress, parseObjectAddress } from "@app/domain";
 import { viewHistoryPinLimitMessage } from "../../shared/view-history";
 import { noteHostAddress } from "../components/topics/topic-actions";
 import { useStableCallback } from "../lib/stable-callback";
+import { anyLayerOpen } from "../lib/page-layers";
 import type { WorkspaceState } from "./state";
 
 /**
@@ -205,7 +206,9 @@ export function usePins(
   useEffect(() => {
     if (!enabled) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || editable(event.target) || !isPinKey(event)) return;
+      // A full-window layer over the stack: the page beneath is inert, and so is its pin key.
+      if (event.defaultPrevented || anyLayerOpen() || editable(event.target) || !isPinKey(event))
+        return;
       if (!top || !historyAddressOf(top)) return;
       event.preventDefault();
       toggleTop();

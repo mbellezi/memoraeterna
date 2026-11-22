@@ -1,14 +1,6 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode
-} from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Sigma from "sigma";
-import { ChevronLeft, Frame, Minus, Plus } from "lucide-react";
+import { ChevronLeft, LocateFixed, Minus, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -95,6 +87,7 @@ import {
   type BandDot,
   type BandSession
 } from "./branch-bands";
+import { useFrameRefit } from "./frame-refit";
 import { inkOn } from "./ink-on";
 import {
   grown,
@@ -198,6 +191,12 @@ const keyboardFocus = (target: Element) => {
   }
 };
 
+/** A camera the person had, to give back when the full window closes. */
+interface CameraSave {
+  camera: { x: number; y: number; ratio: number; angle: number };
+  interacted: boolean;
+}
+
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
 /** The controls' boxes, in CSS pixels, that labels keep out of: the stack at the top right and the view switch at the top left. */
@@ -257,6 +256,10 @@ export function RelationsCanvas({
     fit: () => void;
     /** The frame changed size under a camera the person had moved: fit again once it is laid out. */
     refit: () => void;
+    /** The camera the person has now, to give back when the full window closes (V7). */
+    save: () => CameraSave;
+    /** Gives a saved camera back (a fit again when the person had not moved it). */
+    restore: (saved: CameraSave) => void;
     zoom: (factor: number) => void;
     emphasise: (target: BranchTarget | null) => void;
     setSensitivity: (value: number) => void;
@@ -266,13 +269,8 @@ export function RelationsCanvas({
     setCursorTopic: (topic: string | null) => void;
     showTopic: (topic: string) => void;
   } | null>(null);
-  // The full window opened or closed: the picture is fitted to the frame it now has (not on mount).
-  const refitted = useRef(refitOn);
-  useEffect(() => {
-    if (refitted.current === refitOn) return;
-    refitted.current = refitOn;
-    api.current?.refit();
-  }, [refitOn]);
+  // The full window opened or closed: the camera is fitted to the larger frame and given back (V7).
+  useFrameRefit(refitOn, model, api);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [retry, setRetry] = useState(0);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -1726,6 +1724,25 @@ export function RelationsCanvas({
             scheduleFit();
           });
         },
+        save: () => ({ camera: camera.getState(), interacted }),
+        restore: (saved) => {
+          if (!saved.interacted) {
+            interacted = false;
+            fittedFor = "";
+            requestAnimationFrame(() => {
+              renderer.resize();
+              scheduleFit();
+            });
+            return;
+          }
+          // Set at once, so the resize observer's fit for the frame's new size leaves it alone.
+          interacted = true;
+          requestAnimationFrame(() => {
+            renderer.resize();
+            camera.setState(saved.camera);
+            renderer.scheduleRefresh();
+          });
+        },
         zoom: (factor) => {
           if (currentView === "topics") {
             if (factor > 1) switchView("notes");
@@ -1930,7 +1947,7 @@ export function RelationsCanvas({
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         {view === "notes" ? (
           <CanvasControl label={t("mapRelations.controls.fit")} onClick={() => api.current?.fit()}>
-            <Frame aria-hidden="true" />
+            <LocateFixed aria-hidden="true" />
           </CanvasControl>
         ) : null}
         <CanvasControl

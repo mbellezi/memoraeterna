@@ -81,7 +81,7 @@ describe("the Note page's graph full window (FULLW)", () => {
     expect(toggle()).toBeNull();
     expect(layer()!.querySelector("[data-full-window-close] kbd")?.textContent).toBe("Esc");
     expect($('svg[role="group"]')!.contains(dom.document.activeElement)).toBe(true);
-    expect(heightChainBreaks(layer()!, $("[data-dial-state]")!)).toEqual([]);
+    expect(heightChainBreaks(layer()!, $("[data-readout-scroll]")!.parentElement!)).toEqual([]);
     // Select a neighbour, then open the one Centrar-less readout: no button that goes to a Map that is not here.
     const mark = $("svg [data-dial-item]")!;
     await dom.act(() => {

@@ -179,7 +179,7 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
     expect(aside?.querySelector("[data-readout-scroll]")).toBeTruthy();
   });
 
-  it("leaves the dial's page to its own flow: a note scope is not bounded here", async () => {
+  it("bounds the dial's page too: a note scope scrolls its card inside", async () => {
     // The dial's read never answers: the page's chain is the same in every state.
     (dom.window as unknown as { app: { objects: Record<string, unknown> } }).app.objects = {
       resolveMany: () => Promise.resolve({ items: {} }),
@@ -198,7 +198,8 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
     );
     await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
     const panel = dom.document.querySelector('[role="tabpanel"]');
-    expect(tokens(panel)).not.toContain("flex-1");
+    // The dial's page is bounded like the others (FULLW): its card scrolls inside, with the fade.
+    expect(tokens(panel)).toContain("flex-1");
     expect(tokens(panel)).toContain("min-h-0");
   });
 });

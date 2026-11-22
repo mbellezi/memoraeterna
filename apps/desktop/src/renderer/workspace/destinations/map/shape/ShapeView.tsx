@@ -50,7 +50,6 @@ import { useAddSource } from "../../../workspace-bridge";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle } from "./icicle-layout";
-import { withoutEsc } from "./esc-hint";
 import { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
 export { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
 import { ReadoutScroll } from "./ReadoutScroll";
@@ -761,8 +760,6 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   };
 
   // The table scrolls inside the card; with the full-window button the header leaves room for it.
-  // In the full window Esc closes the layer and the exit says so: the band's own hint is left out.
-  const hint = full.open ? withoutEsc : (text: string) => text;
   const cardScroll = display === "table" ? "@3xl:overflow-y-auto" : "";
   const cardCorner = full.corner ? "[&_header]:pr-10" : "";
 
@@ -784,20 +781,24 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const serverParent = snapshot.zoom.at(-2);
   const band =
     viewRoot && tree && state.status === "ready"
-      ? zoomBand(t, {
-          name: viewRoot.name,
-          hoisted: hoistedDefault,
-          here: hereInView,
-          topics: topicCount,
-          atRoot,
-          parentName,
-          serverParent: zoomed
-            ? !serverParent || serverParent.id === null
-              ? t("map.shape.zoom.whole")
-              : (serverParent.title ?? "")
-            : null,
-          originName: props.onBack ? originName : null
-        })
+      ? zoomBand(
+          t,
+          {
+            name: viewRoot.name,
+            hoisted: hoistedDefault,
+            here: hereInView,
+            topics: topicCount,
+            atRoot,
+            parentName,
+            serverParent: zoomed
+              ? !serverParent || serverParent.id === null
+                ? t("map.shape.zoom.whole")
+                : (serverParent.title ?? "")
+              : null,
+            originName: props.onBack ? originName : null
+          },
+          full.open
+        )
       : null;
   const onBand =
     band?.kind === "server"
@@ -807,13 +808,13 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         : viewUp;
   const zoomOut =
     band && band.kind !== "whole" && onBand
-      ? { text: hint(band.text), action: band.action, onAction: onBand }
+      ? { text: band.text, action: band.action, onAction: onBand }
       : undefined;
   const kickerAside =
     band?.kind === "whole" && onBand ? (
       <Button type="button" variant="link" onClick={onBand} data-band="whole">
         <ArrowLeft aria-hidden="true" />
-        {hint(band.text)}
+        {band.text}
       </Button>
     ) : null;
 

@@ -36,6 +36,7 @@ import { useResolved } from "../../workspace/context/context-reads";
 import { relationTypeView } from "../../lib/relation-stance";
 import { buildDialModel } from "../viz/dial/dial-model";
 import { useNeighbourhood } from "../viz/dial/dial-reads";
+import { graphState } from "../../workspace/context/graph-tab";
 import { SmallDial, SmallDialSkeleton } from "../viz/dial/SmallDial";
 import { SmallDialWindow } from "../viz/dial/SmallDialWindow";
 import { LoadingState } from "../ui/skeleton";
@@ -117,7 +118,7 @@ export function NoteDial({
       {/* The same header-row button and the same full window as the context panel's (FULLW). */}
       <SmallDialWindow
         t={t}
-        state={model ? "success" : "loading"}
+        state={graphState(load, model)}
         load={load}
         scope={noteId}
         title={model?.focus.title ?? ""}

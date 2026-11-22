@@ -76,7 +76,7 @@ import {
   type RelationsDisplay
 } from "./lens-controls";
 import { RelationsTable, TableKeys } from "./RelationsTable";
-import { ReadoutScroll } from "../shape/ReadoutScroll";
+import { ReadoutScroll } from "../../../../components/viz/readout-scroll";
 import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
 import {
   useElementWidth,
@@ -241,7 +241,9 @@ function CenterLens({
       data-surface={frame?.surface ?? surfaceId}
       data-state={state ?? undefined}
       aria-label={t("map.lens.relations")}
-      className="flex min-w-0 flex-col gap-4"
+      // Bounded by its host like the branch scope: the dial's card and readout scroll inside it, with
+      // the readouts' fade, never cut mid-line by the window's edge (FULLW).
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <ScopePicker
@@ -277,25 +279,32 @@ function CenterLens({
         <div
           ref={dialRoot}
           tabIndex={-1}
-          className="@container min-h-0 min-w-0 flex-1 outline-none"
+          className="@container flex min-h-0 min-w-0 flex-1 flex-col outline-none"
         >
-          <DialView
-            t={t}
-            load={load}
-            known={known}
-            onRetry={retry}
-            onOpenNote={full.leave(onOpenNote)}
-            onCentre={onCenter ? full.leave(onCenter) : undefined}
-            view={display === "table" ? "table" : "chart"}
-            onViewChange={(next) => setDisplay(next === "table" ? "table" : "both")}
-            onState={setState}
-            escapeRef={dialEscape}
-            fit={full.open}
-            {...(full.corner ? { corner: <FullWindowButton t={t} {...full.button} /> } : {})}
-            {...(frame?.dialSelection === undefined
-              ? {}
-              : { initialSelection: frame.dialSelection })}
-          />
+          <ReadoutScroll
+            label={t("map.lens.relations")}
+            fade
+            gutter="scrolling"
+            className="min-w-0"
+          >
+            <DialView
+              t={t}
+              load={load}
+              known={known}
+              onRetry={retry}
+              onOpenNote={full.leave(onOpenNote)}
+              onCentre={onCenter ? full.leave(onCenter) : undefined}
+              view={display === "table" ? "table" : "chart"}
+              onViewChange={(next) => setDisplay(next === "table" ? "table" : "both")}
+              onState={setState}
+              escapeRef={dialEscape}
+              fit={full.open}
+              {...(full.corner ? { corner: <FullWindowButton t={t} {...full.button} /> } : {})}
+              {...(frame?.dialSelection === undefined
+                ? {}
+                : { initialSelection: frame.dialSelection })}
+            />
+          </ReadoutScroll>
         </div>
       </FullWindow>
     </section>

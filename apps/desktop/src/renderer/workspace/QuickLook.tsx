@@ -27,6 +27,7 @@ import {
   titleOf
 } from "./ObjectLinkModel";
 import { previewBatcher, type PreviewBatcher } from "./preview-batcher";
+import { anyLayerOpen } from "../lib/page-layers";
 import {
   isEditableElement,
   quickLook,
@@ -427,7 +428,10 @@ export function QuickLookHost({ t, store = quickLook }: { t: Translator; store?:
     // The arrows and Enter are the list's own keys, and a list that owns them cancels them (cmdk
     // does, before the event reaches the document), so the sheet reads them first, in the capture
     // phase and whether or not they are cancelled: it only follows the list after it has moved.
+    // Under a full-window layer the peek is off: its rows are in the inert page beneath, and a sheet
+    // opened there would sit under the layer (FULLW).
     const onKeyDownCapture = (event: KeyboardEvent) => {
+      if (anyLayerOpen()) return;
       const action = actionOf(event);
       if (action === "follow") {
         requestAnimationFrame(() => {
@@ -440,7 +444,7 @@ export function QuickLookHost({ t, store = quickLook }: { t: Translator; store?:
     };
     const onKeyDown = (event: KeyboardEvent) => {
       // A Space or Cmd-Y that something already took is not the sheet's.
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || anyLayerOpen()) return;
       switch (actionOf(event)) {
         case "toggle": {
           event.preventDefault();
@@ -474,7 +478,7 @@ export function QuickLookHost({ t, store = quickLook }: { t: Translator; store?:
     };
     // A click or Tab onto another row moves the peek there as well.
     const onFocusIn = () => {
-      if (store.get() === null) return;
+      if (store.get() === null || anyLayerOpen()) return;
       const next = quickLookTarget(document);
       if (next !== null) store.open(next);
     };

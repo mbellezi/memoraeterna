@@ -28,6 +28,7 @@ import { cursorStep, useChartCursor } from "../chart-cursor";
 import { fullWindowCorner } from "../full-window";
 import { SvgFocusRing } from "../focus-ring";
 import { DenseReading, NothingSelected, SelectedStrip } from "./dial-readout-parts";
+import { useFigureFit } from "./use-figure-fit";
 import {
   baselineOf,
   tableMeasure,
@@ -720,13 +721,13 @@ export function DialFigure({
   stopId,
   label,
   handlers,
-  fit = false
+  height: grown
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours">;
   layout: DialLayout;
-  /** Scale to the height the frame leaves (see `DialView`'s `fit`). */
-  fit?: boolean;
+  /** The height a full window grows the figure to (`useFigureFit`, never under natural); absent, natural. */
+  height?: number | undefined;
   measure: MeasureText;
   selectedId: string | null;
   hoverId: string | null;
@@ -754,10 +755,8 @@ export function DialFigure({
       width={width}
       height={height}
       viewBox={`${view.x0} ${view.y0} ${width} ${height}`}
-      className={
-        fit ? "mx-auto block h-full w-auto max-w-full" : "mx-auto block h-auto max-w-none shrink-0"
-      }
-      {...(fit ? { style: { maxHeight: height, minHeight: Math.round(height * 0.85) } } : {})}
+      className="mx-auto block h-auto max-w-none shrink-0"
+      {...(grown === undefined ? {} : { style: { height: grown, width: "auto" } })}
       data-dial-regime={geometry.regime}
       data-dial-size={geometry.size}
       data-full-window-first=""
@@ -1191,8 +1190,9 @@ export function DialView({
   t: Translator;
   load: ReturnType<typeof useNeighbourhood>["load"];
   /**
-   * In a frame of its own height (the full window): the card fills it, the figure scales down to the
-   * height left (never above its size, never under 85 %) and the inspector scrolls in its column.
+   * In the full window (FULLW): the figure may grow above its natural size where the layer has room
+   * (`figureMaxGrow`), never below it; the inspector beside the card scrolls in its own column, and
+   * narrower the reading panel stacks below the card in flow. The layer scrolls when it is short.
    */
   fit?: boolean;
   /**
@@ -1379,6 +1379,11 @@ export function DialView({
   // chart: a click on the page's text, then a revision, never pulls the focus back (round 3).
   const svgHost = useRef<HTMLDivElement | null>(null);
   const [card, setCard] = useState<HTMLDivElement | null>(null);
+  const grown = useFigureFit(
+    fit ? card : null,
+    layout ? layout.view.y1 - layout.view.y0 : 0,
+    layout ? layout.view.x1 - layout.view.x0 : 0
+  );
   const cardRef = useCallback((element: HTMLDivElement | null) => {
     svgHost.current = element;
     setCard(element);
@@ -1565,8 +1570,7 @@ export function DialView({
       ref={outerRef}
       className={cn(
         "grid min-w-0 gap-6",
-        beside ? "grid-cols-[minmax(0,1fr)_25rem]" : "grid-cols-1",
-        fit && "h-full min-h-0 grid-rows-[minmax(0,1fr)]"
+        beside ? "grid-cols-[minmax(0,1fr)_25rem]" : "grid-cols-1"
       )}
       data-dial-state={reported ?? undefined}
       data-dial-beside={beside ? "" : undefined}
@@ -1580,8 +1584,7 @@ export function DialView({
         className={cn(
           "relative min-w-0 rounded-lg border border-border bg-surface [box-shadow:var(--shadow-sheet)]",
           beside ? "p-6" : "p-4",
-          shownCorner && "[&_header]:pr-10",
-          fit && "h-full min-h-0"
+          shownCorner && "[&_header]:pr-10"
         )}
       >
         {shownCorner ? <div className={fullWindowCorner}>{corner}</div> : null}
@@ -1605,15 +1608,16 @@ export function DialView({
                 }
               : {})}
             state={chartState}
-            {...(fit ? { className: "h-full" } : { reservedHeight: reservedGeometry.height + 190 })}
+            reservedHeight={reservedGeometry.height + 190}
             stateMaxWidth="26.25rem"
             backdrop={<DialBackdrop bands={[146, 182]} rings={[128, 164, 200]} disc={212} />}
             chart={
-              // The figure is drawn at its own size, never scaled: a host narrower than it scrolls,
-              // so no chart text falls under 12 px (round 3).
+              // The figure is drawn at its own size, never scaled down: a host narrower than it scrolls,
+              // so no chart text falls under 12 px (round 3). A full window may grow it, text with it.
               <div
                 ref={widthRef}
-                className={cn("flex w-full flex-1 items-center overflow-x-auto", fit && "min-h-0")}
+                data-dial-slot=""
+                className="flex w-full flex-1 items-center overflow-x-auto"
               >
                 {layout && model && measure ? (
                   <DialFigure
@@ -1626,7 +1630,7 @@ export function DialView({
                     stopId={cursor.stopId}
                     label={figureLabel}
                     handlers={handlers}
-                    fit={fit}
+                    height={grown ?? undefined}
                   />
                 ) : null}
               </div>
@@ -1649,7 +1653,12 @@ export function DialView({
         <p className="sr-only">{t("map.grafo.center.chart.help")}</p>
       </div>
       <aside
-        className={cn("min-w-0", beside ? "" : "max-w-[40rem]", fit && "min-h-0 overflow-y-auto")}
+        className={cn(
+          "min-w-0",
+          beside ? "" : "max-w-[40rem]",
+          // Beside the card in a layer: no height of its own (the card's sets the row), its list scrolls.
+          fit && beside && "[contain:size] overflow-y-auto"
+        )}
       >
         {inspector}
       </aside>

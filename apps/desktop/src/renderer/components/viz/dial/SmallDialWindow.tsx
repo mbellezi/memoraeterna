@@ -3,13 +3,14 @@ import type { Translator } from "@app/i18n";
 
 import type { ChartView } from "../chart-frame";
 import { chartPhase, FullWindow, FullWindowButton, useFullWindow } from "../full-window";
+import { ReadoutScroll } from "../readout-scroll";
 import { DialView } from "./Dial";
 import type { NeighbourhoodLoad } from "./dial-reads";
 
 /**
  * The full window of the small dial (FULLW): the context panel's Grafo tab and the Note page's graph
  * draw a 202 px dial that cannot grow, so its layer shows the Map's own dial of the same note and the
- * same read, with its list and its readout, scaled to the window. `children` draws what stands in
+ * same read, with its list and its readout, at its natural size or larger. `children` draws what stands in
  * place (heading, states, the small dial) and receives the full-window button for the right end of
  * the dial's links row, or nothing when there is no dial to expand or the layer is open: the layer's
  * own exit is the only one in there. The layer is kept over a read of the same note again, and ends
@@ -23,7 +24,6 @@ export function SmallDialWindow({
   title,
   onRetry,
   onOpenNote,
-  onCentre,
   children
 }: {
   t: Translator;
@@ -36,8 +36,6 @@ export function SmallDialWindow({
   title: string;
   onRetry: () => void;
   onOpenNote: (noteId: string) => void;
-  /** "Centrar nesta nota"; absent where there is no Map to centre (the Note page), the button is not offered. */
-  onCentre?: ((noteId: string) => void) | undefined;
   children: (corner: ReactNode | undefined) => ReactNode;
 }) {
   const full = useFullWindow(chartPhase(state), scope);
@@ -55,18 +53,19 @@ export function SmallDialWindow({
         title={title}
       >
         {full.open ? (
-          <div className="min-h-0 min-w-0 flex-1">
-            <DialView
-              t={t}
-              load={load}
-              onRetry={onRetry}
-              onOpenNote={full.leave(onOpenNote)}
-              onCentre={onCentre ? full.leave(onCentre) : undefined}
-              view={view}
-              onViewChange={setView}
-              escapeRef={dialEscape}
-              fit
-            />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <ReadoutScroll label={title} fade gutter="scrolling" className="min-w-0">
+              <DialView
+                t={t}
+                load={load}
+                onRetry={onRetry}
+                onOpenNote={full.leave(onOpenNote)}
+                view={view}
+                onViewChange={setView}
+                escapeRef={dialEscape}
+                fit
+              />
+            </ReadoutScroll>
           </div>
         ) : (
           children(full.corner ? <FullWindowButton t={t} {...full.button} /> : undefined)

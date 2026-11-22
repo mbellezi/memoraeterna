@@ -159,13 +159,9 @@ export function MapRoot({
               id: panelDomId(prefix, lens),
               "aria-labelledby": tabDomId(prefix, lens)
             })}
-        // The Ramo, the Árvore and the Grafo's branch scope are bounded by the page (their card, readout
-        // and tables scroll inside it, F6 T216 round 3b, OVF and T214); the dial keeps its own flow.
-        className={
-          compact || lens === "branch" || lens === "shape" || (lens === "relations" && !center)
-            ? "flex min-h-0 min-w-0 flex-1 flex-col"
-            : "min-h-0 min-w-0"
-        }
+        // The Ramo, the Árvore and the Grafo (both scopes) are bounded by the page: their card, readout
+        // and tables scroll inside it (F6 T216 round 3b, OVF, T214; the dial's, FULLW).
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         {showsTree ? (
           <ShapeScreen

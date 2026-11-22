@@ -55,7 +55,6 @@ export function NoteGraphView({
   onRetry,
   onOpenNote,
   onOpenMap,
-  onCentre,
   onShowList,
   onLink
 }: {
@@ -66,8 +65,6 @@ export function NoteGraphView({
   onRetry: () => void;
   onOpenNote: (noteId: string) => void;
   onOpenMap: () => void;
-  /** "Centrar nesta nota" in the full window's dial: the Map's Grafo centred on that note. */
-  onCentre?: (noteId: string) => void;
   onShowList: () => void;
   /** Starts linking this note to another: what an empty graph offers (the same as an empty Connections). */
   onLink?: () => void;
@@ -91,7 +88,6 @@ export function NoteGraphView({
         title={model?.focus.title ?? t("contextPanel.headings.graph.note.title")}
         onRetry={onRetry}
         onOpenNote={onOpenNote}
-        onCentre={onCentre ?? onOpenMap}
       >
         {(corner) => (
           <>
@@ -171,9 +167,6 @@ function NoteGraph(props: ContextTabProps) {
       onOpenNote={(noteId) => onOpen(`memora://note/${noteId}`)}
       onOpenMap={() =>
         onOpen(formatView({ view: "map", lens: "relations", scope: { kind: "note", id } }))
-      }
-      onCentre={(noteId) =>
-        onOpen(formatView({ view: "map", lens: "relations", scope: { kind: "note", id: noteId } }))
       }
       onShowList={() => onTab?.("connections")}
       {...(onLink ? { onLink: () => onLink(address) } : {})}

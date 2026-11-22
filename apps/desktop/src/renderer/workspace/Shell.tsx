@@ -30,6 +30,7 @@ import {
   type RegionId
 } from "./shell-model";
 import { TitleBar } from "./TitleBar";
+import { anyLayerOpen } from "../lib/page-layers";
 import { useInboxCount, useNavigatorTree } from "./use-shell-data";
 
 export interface ShellProps {
@@ -144,7 +145,8 @@ export interface ShellKeyHandlers {
  * left alone, default included.
  */
 export function shellKeyDown(event: ShellKeyDown, handlers: ShellKeyHandlers): void {
-  if (event.defaultPrevented) return;
+  // Under a full-window layer the regions beneath are inert: their keys do nothing there.
+  if (event.defaultPrevented || anyLayerOpen()) return;
   const result = shellKey(event);
   if (!result) return;
   if (result.type === "cycleRegion") {

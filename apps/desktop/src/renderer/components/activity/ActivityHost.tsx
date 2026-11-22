@@ -148,7 +148,8 @@ export function ActivityHost({
   useEffect(() => {
     if (!undoable) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isUndoKey(event)) return;
+      // Under a full-window layer the pill is in the inert page: its key waits (FULLW).
+      if (!isUndoKey(event) || anyLayerOpen()) return;
       event.preventDefault();
       void notices.undo();
     };

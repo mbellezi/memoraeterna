@@ -1,4 +1,6 @@
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
+
+import { translateWithoutEsc } from "./esc-hint";
 
 import { formatCount } from "../../../../components/viz";
 import { isSingular } from "../../../../lib/plural";
@@ -23,8 +25,12 @@ export function zoomBand(
     parentName: string;
     serverParent: string | null;
     originName: string | null;
-  }
+  },
+  /** In the full window: the sentences without their Esc hint (the layer's exit says it). */
+  withoutHint = false
 ): { kind: "hoist" | "up" | "server" | "whole"; text: string; action: string } | null {
+  const say = (key: MessageKey, values: Record<string, string | number>) =>
+    withoutHint ? translateWithoutEsc(t, key, values) : t(key, { values });
   if (input.hoisted) {
     const key =
       input.topics > arvoreHoistNodes
@@ -36,7 +42,7 @@ export function zoomBand(
           : "map.shape.band.narrowBusy";
     return {
       kind: "hoist",
-      text: t(key, { values: { count: formatCount(t.locale, input.topics), name: input.name } }),
+      text: say(key, { count: formatCount(t.locale, input.topics), name: input.name }),
       action: t("map.shape.band.showWhole")
     };
   }
@@ -44,7 +50,7 @@ export function zoomBand(
     const parent = input.atRoot ? (input.serverParent ?? "") : input.parentName;
     return {
       kind: input.atRoot ? "server" : "up",
-      text: t("map.shape.zoom.text", { values: { name: input.name, parent } }),
+      text: say("map.shape.zoom.text", { name: input.name, parent }),
       action: t("map.shape.zoom.up", { values: { parent } })
     };
   }
@@ -52,7 +58,7 @@ export function zoomBand(
   if (input.originName !== null)
     return {
       kind: "whole",
-      text: t("map.shape.band.back", { values: { name: input.originName } }),
+      text: say("map.shape.band.back", { name: input.originName }),
       action: t("map.band.action")
     };
   return null;

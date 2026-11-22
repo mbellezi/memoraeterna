@@ -1,7 +1,7 @@
 // The DOM globals must exist before anything else loads: keep this import first.
 import { createTestDom, enableFocus, type TestDom } from "../../workspace/test-dom";
-import { useRef, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useEffect, useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { ToastViewport } from "../ui/toast";
@@ -658,5 +658,133 @@ describe("what happens in the layer never reaches the page beneath it (G2)", () 
     await dom.render(<Surface status="empty" scope="b" />);
     expect(layer()).toBeNull();
     expect(dom.host.hasAttribute("inert")).toBe(false);
+  });
+});
+
+/** A layer whose chart draws its first control later, and a toast that comes and goes. */
+function Late({ late = false, toast = false }: { late?: boolean; toast?: boolean }) {
+  const full = useFullWindow("ready", "a");
+  return (
+    <>
+      <FullWindow t={en} {...full.layer} title="Late">
+        <div>
+          {full.corner ? <FullWindowButton t={en} {...full.button} /> : null}
+          {late ? (
+            <button type="button" id="late">
+              late
+            </button>
+          ) : null}
+          <button type="button" id="steady">
+            steady
+          </button>
+        </div>
+      </FullWindow>
+      {toast ? (
+        <ToastViewport
+          toasts={[{ id: 1, text: "Saved", tone: "success" }]}
+          dismissLabel="Dismiss"
+          onDismiss={() => undefined}
+        />
+      ) : null}
+    </>
+  );
+}
+
+describe("a toast that goes while it has the focus (V3)", () => {
+  it("gives the focus back to the layer's last focused control, else its first", async () => {
+    await dom.render(<Late toast />);
+    await dom.act(() => toggle().click());
+    // The person had moved to the chart's second control, then went on to the toast.
+    dom.focus(byId("steady"));
+    dom.focus(viewport().querySelector("button") as unknown as HTMLElement);
+    expect(layers()[0]!.contains(dom.document.activeElement)).toBe(false);
+    // The toast goes (dismissed, or by itself): the focus is not left on the body.
+    await dom.render(<Late />);
+    await dom.act(() => Promise.resolve());
+    expect(dom.document.activeElement).toBe(byId("steady"));
+  });
+
+  it("falls back to the first control when nothing in the layer had the focus", async () => {
+    await dom.render(<Late toast />);
+    await dom.act(() => toggle().click());
+    dom.focus(viewport().querySelector("button") as unknown as HTMLElement);
+    await dom.render(<Late />);
+    await dom.act(() => Promise.resolve());
+    expect(layers()[0]!.contains(dom.document.activeElement)).toBe(true);
+    expect(dom.document.activeElement).not.toBe(dom.document.body);
+  });
+});
+
+describe("the wait for a chart's late first control ends (V4)", () => {
+  const control: { show: (shown: boolean) => void } = { show: () => undefined };
+  /** A chart with no control at all until `control.show(true)`: loading, then its figure. */
+  function Drawing() {
+    const full = useFullWindow("ready", "a");
+    const [late, setLate] = useState(false);
+    useEffect(() => {
+      control.show = setLate;
+    }, []);
+    return (
+      <FullWindow t={en} {...full.layer} title="Drawing">
+        <div>
+          {full.corner ? <FullWindowButton t={en} {...full.button} /> : null}
+          {late ? (
+            <button type="button" id="late">
+              late
+            </button>
+          ) : null}
+        </div>
+      </FullWindow>
+    );
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("takes the control that appears within two seconds", async () => {
+    await dom.render(<Drawing />);
+    await dom.act(() => toggle().click());
+    expect(dom.document.activeElement).toBe(layer());
+    await dom.act(() => void vi.advanceTimersByTime(500));
+    await dom.act(() => control.show(true));
+    expect(dom.document.activeElement).toBe(byId("late"));
+  });
+
+  it("stops after two seconds: a control that comes later does not take the focus", async () => {
+    await dom.render(<Drawing />);
+    await dom.act(() => toggle().click());
+    await dom.act(() => void vi.advanceTimersByTime(2100));
+    await dom.act(() => control.show(true));
+    expect(dom.document.activeElement).toBe(layer());
+  });
+
+  it("stops at the first focus move: a person who went to the exit is not taken from it", async () => {
+    await dom.render(<Drawing />);
+    await dom.act(() => toggle().click());
+    dom.focus(close());
+    await dom.act(() => control.show(true));
+    expect(dom.document.activeElement).toBe(close());
+  });
+});
+
+describe("Esc from the body or a toast reaches the layer before the page's handlers (V2)", () => {
+  it("listens on the document in the capture phase, and closes the layer from the body", async () => {
+    // (This DOM does not order capture and bubble, so the phase is read from the registration.)
+    const added = vi.spyOn(dom.document, "addEventListener");
+    await dom.render(<Late toast />);
+    await dom.act(() => toggle().click());
+    const capture = added.mock.calls.filter(
+      ([type, , options]) => type === "keydown" && options === true
+    );
+    expect(capture).toHaveLength(1);
+    dom.focus(dom.document.body as unknown as HTMLElement);
+    await dom.act(() => {
+      dom.key(dom.document.body as unknown as Element, "Escape");
+    });
+    expect(layers()).toHaveLength(0);
+    added.mockRestore();
   });
 });

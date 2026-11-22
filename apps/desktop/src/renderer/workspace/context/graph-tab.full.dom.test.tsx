@@ -80,10 +80,6 @@ function Panel({ initial }: { initial: NeighbourhoodLoad }) {
           layerAtCall.push(layer() !== null);
           calls.push("map");
         }}
-        onCentre={(id) => {
-          layerAtCall.push(layer() !== null);
-          calls.push(`centre:${id}`);
-        }}
         onShowList={() => void calls.push("list")}
       />
     </>
@@ -179,7 +175,7 @@ describe("the context panel's graph full window (FULLW)", () => {
     expect(layer()).toBeNull();
   });
 
-  it("opening a note, the Map or a centre closes the layer first and restores no focus over the target's", async () => {
+  it("opening a note closes the layer first and restores no focus over the target's", async () => {
     await dom.render(<Panel initial={ready} />);
     await dom.act(() => toggle()!.click());
     await settle();
@@ -192,18 +188,17 @@ describe("the context panel's graph full window (FULLW)", () => {
     expect(layer()).toBeNull();
     expect(dom.host.hasAttribute("inert")).toBe(false);
     expect(dom.document.activeElement).not.toBe(toggle());
-    // "Centrar nesta nota" from the dial's readout opens the Map on that note.
+    // No "Centrar nesta nota" in the layer: the Note page's layer has none (it has no route to the
+    // Map), and the two are the same layer, so neither offers it.
     await dom.act(() => toggle()!.click());
     await settle();
     await click(marks()[2]!);
-    const centre = [...layer()!.querySelectorAll("button")].find((each) =>
-      (each.textContent ?? "").includes(pt("map.grafo.center.readout.centre"))
-    ) as HTMLButtonElement | undefined;
-    expect(centre).toBeDefined();
-    await dom.act(() => centre!.click());
-    expect(calls.at(-1)).toMatch(/^centre:/u);
-    expect(layerAtCall.at(-1)).toBe(false);
-    expect(layer()).toBeNull();
+    expect(
+      [...layer()!.querySelectorAll("button")].some((each) =>
+        (each.textContent ?? "").includes(pt("map.grafo.center.readout.centre"))
+      )
+    ).toBe(false);
+    // The readout's "Abrir ao lado" still opens the note, with the layer already closed.
   });
 
   it("keeps the layer over a read of the same note again, and ends it on a failed read, the focus on the panel body's root", async () => {
@@ -235,7 +230,9 @@ describe("the context panel's graph full window (FULLW)", () => {
     await dom.render(<Panel initial={ready} />);
     await dom.act(() => toggle()!.click());
     await settle();
-    expect(heightChainBreaks(layer()!, $("[data-dial-state]")!)).toEqual([]);
+    // The layer's body hands its height to the dial's scroller (the layer scrolls as a whole when short).
+    expect(heightChainBreaks(layer()!, $("[data-readout-scroll]")!.parentElement!)).toEqual([]);
+    expect($("[data-readout-scroll]")!.contains($("[data-dial-state]"))).toBe(true);
     expect($('svg[role="group"]')!.contains(dom.document.activeElement)).toBe(true);
   });
 });

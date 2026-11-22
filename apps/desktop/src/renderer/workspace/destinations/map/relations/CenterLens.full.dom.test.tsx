@@ -198,32 +198,39 @@ describe("the dial's full window (FULLW)", () => {
     expect(dom.host.hasAttribute("inert")).toBe(false);
   });
 
-  it("fills the layer's height: the card to the window, the figure scaled to it, the list scrolling in its column", async () => {
+  it("scrolls as a whole when short, the figure at its own size, the list in its column beside the card (V1)", async () => {
     await ready();
     await dom.act(() => toggle()!.click());
-    const root = $("[data-dial-state]")!;
-    expect(heightChainBreaks(layer()!, root)).toEqual([]);
+    const scroller = $("[data-readout-scroll]")!;
+    // The layer's body hands its height to the scroller, which holds the dial: nothing collapses.
+    expect(heightChainBreaks(layer()!, scroller.parentElement!)).toEqual([]);
     const tokens = (node: Element | null) =>
       new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
-    expect(tokens(root)).toContain("grid-rows-[minmax(0,1fr)]");
-    // The card is the row's height, not the figure's: no reserved minimum, no scroll of the card.
+    const root = $("[data-dial-state]")!;
+    expect(scroller.contains(root)).toBe(true);
+    // The card is never a row of the layer's height (that is what collapsed at 960): in flow, it keeps its figure.
+    expect(tokens(root)).not.toContain("h-full");
+    expect(tokens(root)).not.toContain("grid-rows-[minmax(0,1fr)]");
     const card = root.firstElementChild as HTMLElement;
-    expect(tokens(card)).toContain("h-full");
-    expect((card.querySelector("figure") as HTMLElement).style.minHeight).toBe("");
-    // The figure takes the height left, never above its size and never under 85 % of it.
+    expect(tokens(card)).not.toContain("h-full");
+    // The figure is drawn at its own size or larger, never scaled down (its labels stay 12 px).
     const svg = card.querySelector('svg[role="group"]') as SVGElement;
-    expect(tokens(svg)).toContain("h-full");
-    const height = Number(svg.getAttribute("height"));
-    expect(svg.style.maxHeight).toBe(`${height}px`);
-    expect(svg.style.minHeight).toBe(`${Math.round(height * 0.85)}px`);
-    // The inspector scrolls in its own column.
-    expect(tokens(root.querySelector("aside"))).toContain("overflow-y-auto");
+    expect(tokens(svg)).toContain("h-auto");
+    expect(tokens(svg)).not.toContain("h-full");
+    expect(
+      svg.style.height === "" ||
+        Number.parseFloat(svg.style.height) >= Number(svg.getAttribute("height"))
+    ).toBe(true);
+    // Beside the card the inspector takes no height of its own and scrolls its list in its column.
+    const aside = root.querySelector("aside")!;
+    expect(tokens(aside)).toContain("overflow-y-auto");
+    expect(tokens(aside)).toContain("[contain:size]");
     // The focus is on the dial's own stop, not on the exit.
     expect(svg.contains(dom.document.activeElement)).toBe(true);
-    // At rest none of that: the figure is drawn at its own size, never scaled.
+    // At rest: the same scroller holds the dial (the host scrolls, with its fade), nothing scaled.
     await dom.act(() => closeButton().click());
     const resting = $('svg[role="group"]') as SVGElement;
-    expect(resting.style.maxHeight).toBe("");
-    expect(tokens(resting)).not.toContain("h-full");
+    expect(resting.style.height).toBe("");
+    expect($("[data-readout-scroll]")!.contains(resting)).toBe(true);
   });
 });

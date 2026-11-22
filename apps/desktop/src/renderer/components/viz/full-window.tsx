@@ -95,7 +95,11 @@ function firstControl(body: HTMLElement): HTMLElement | null {
   const inside = marked?.matches(focusable)
     ? marked
     : marked?.querySelector<HTMLElement>(focusable);
-  return inside ?? [...body.querySelectorAll<HTMLElement>(focusable)].find(isVisible) ?? null;
+  // A scroller that takes the focus only while it scrolls (`data-readout-scroll`) is not a first control.
+  const controls = [...body.querySelectorAll<HTMLElement>(focusable)].filter(
+    (item) => isVisible(item) && !item.hasAttribute("data-readout-scroll")
+  );
+  return inside ?? controls[0] ?? null;
 }
 
 /** The toasts' buttons (a dismiss, an action): the layer's tab order goes through them after its own. */
@@ -130,7 +134,8 @@ export function FullWindow({
     typeof document === "undefined" ? null : document.createElement("div")
   );
   const opened = useRef(false);
-  const watching = useRef<MutationObserver | null>(null);
+  // Stops the wait for a chart's late first control (a function: an observer, a timer, a listener).
+  const watching = useRef<(() => void) | null>(null);
   // What had the focus when the layer opened: it gets it back.
   const opener = useRef<HTMLElement | null>(null);
   // The latest of the caller's choices, read when the layer closes or Esc comes: no stale closure.
@@ -170,25 +175,31 @@ export function FullWindow({
         )
           layer.current?.focus();
         // A chart that draws its first control a moment later (a dial measuring its text) gets the
-        // focus when it appears, if the person has not moved it on.
-        if (document.activeElement === layer.current && body.current && layer.current) {
-          const dialog = layer.current;
+        // focus when it appears, if the person has not moved it on: the wait ends at the first focus
+        // move, after two seconds, or when the layer closes.
+        if (document.activeElement === layer.current && body.current) {
           const watch = new MutationObserver(() => {
-            if (document.activeElement !== dialog) return watch.disconnect();
             const first = body.current ? firstControl(body.current) : null;
-            if (first) {
-              first.focus();
-              watch.disconnect();
-            }
+            if (!first) return;
+            first.focus();
+            stop();
           });
+          const stop = () => {
+            watch.disconnect();
+            clearTimeout(timer);
+            document.removeEventListener("focusin", stop);
+            watching.current = null;
+          };
+          const timer = setTimeout(stop, 2000);
           watch.observe(body.current, { childList: true, subtree: true });
-          watching.current = watch;
+          document.addEventListener("focusin", stop);
+          watching.current = stop;
         }
       }
       opened.current = true;
     } else if (opened.current) {
       opened.current = false;
-      watching.current?.disconnect();
+      watching.current?.();
       hold.current?.();
       hold.current = null;
       // What opened the layer, else the chart's own toggle, else the caller's stated fallback: never `body`. A
@@ -220,7 +231,7 @@ export function FullWindow({
     () => () => {
       if (!opened.current) return;
       opened.current = false;
-      watching.current?.disconnect();
+      watching.current?.();
       hold.current?.();
       hold.current = null;
       const fallback = choices.current.fallbackFocus?.current;
@@ -282,6 +293,7 @@ export function FullWindow({
       if (!inToasts && !lost) return;
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         if (choices.current.onEscape?.() !== true) choices.current.onOpenChange(false);
         return;
       }
@@ -305,30 +317,48 @@ export function FullWindow({
     };
     // Focus that leaves the layer comes back, unless it went to a layer above it (a dialog, the
     // command palette, a menu opened from the chart): those are over the full window on purpose (V6).
+    // What had the focus in the layer last, and the wait for a focused toast to go (V3): a toast
+    // dismissed, or gone by itself, leaves the focus on the body, and the chart's keys would be dead.
+    let lastInside: HTMLElement | null = null;
+    let toastGone: MutationObserver | null = null;
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
+      toastGone?.disconnect();
+      toastGone = null;
       // A layer already taken out of the page, or being closed by its unmount, pulls nothing back.
-      if (
-        !opened.current ||
-        !node.isConnected ||
-        !(target instanceof Element) ||
-        node.contains(target)
-      )
+      if (!opened.current || !node.isConnected || !(target instanceof Element)) return;
+      if (node.contains(target)) {
+        if (target instanceof HTMLElement && target !== node) lastInside = target;
         return;
+      }
       if (target.closest(overlayAbove)) return;
       // A toast is reachable by Tab (its keys are handled above): the focus may rest on it.
-      if (target.closest(pageStaysActive)) return;
+      if (target.closest(pageStaysActive)) {
+        toastGone = new MutationObserver(() => {
+          if (target.isConnected) return;
+          toastGone?.disconnect();
+          toastGone = null;
+          const lost = !document.activeElement || document.activeElement === document.body;
+          if (!lost || !opened.current) return;
+          const back = lastInside?.isConnected ? lastInside : null;
+          (back ?? (body.current ? firstControl(body.current) : null) ?? node).focus();
+        });
+        toastGone.observe(document.body, { childList: true, subtree: true });
+        return;
+      }
       // Another layer's own focus is its trap's to keep, not this one's to pull back.
       if (insideOpenLayer(target)) return;
       node.focus();
     };
     node.addEventListener("keydown", onKey);
-    document.addEventListener("keydown", onOutsideKey);
+    // Capture: Esc and Tab from a toast or the body reach the layer before any handler of the page.
+    document.addEventListener("keydown", onOutsideKey, true);
     document.addEventListener("focusin", onFocusIn);
     return () => {
       node.removeEventListener("keydown", onKey);
-      document.removeEventListener("keydown", onOutsideKey);
+      document.removeEventListener("keydown", onOutsideKey, true);
       document.removeEventListener("focusin", onFocusIn);
+      toastGone?.disconnect();
       hold.current?.();
       hold.current = null;
     };
