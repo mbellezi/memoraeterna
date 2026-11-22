@@ -13,6 +13,8 @@ import { splitSentence } from "./source-panel-model";
 import {
   minutesOf,
   rulerLabelsShown,
+  rulerSegments,
+  type RulerSegment,
   type StripKind,
   type StripModel,
   type StripStep,
@@ -49,7 +51,8 @@ export const inlineLink =
 
 const metaItem = cn(
   "relative ml-4 min-w-0",
-  "before:absolute before:-left-2.5 before:text-muted-foreground before:content-['·']"
+  // The "·" is decoration: its alternative text is empty, so a screen reader never reads it.
+  "before:absolute before:-left-2.5 before:text-muted-foreground before:[content:'·'_/_'']"
 );
 
 /**
@@ -197,12 +200,24 @@ function Ruler({ sections, t }: { sections: readonly StripSection[]; t: Translat
     return () => observer.disconnect();
   }, [sections.length]);
   if (sections.length === 0) return null;
-  const shown = rulerLabelsShown(sections, width);
+  // No segment is drawn under 6 px: the small sections of a long text merge (eighth reading).
+  const segments = rulerSegments(sections, width);
+  const shown = rulerLabelsShown(segments, width);
   const stateWords: Record<StripSection["state"], MessageKey> = {
     done: "sourcePage.strip.ruler.done",
     reading: "sourcePage.strip.ruler.reading",
     pending: "sourcePage.strip.ruler.pending"
   };
+  // A merged segment says "+N seções" and names at most its first three (never the joined titles,
+  // which at 44 px or more would otherwise label the bar); a section on its own keeps its title.
+  const shownName = (segment: RulerSegment) =>
+    segment.merged > 1
+      ? t("sourcePage.strip.ruler.more", { values: { count: segment.merged } })
+      : segment.title;
+  const wordsOf = (segment: RulerSegment) =>
+    segment.merged > 1
+      ? `${shownName(segment)}: ${segment.titles.slice(0, 3).join(" · ")}${segment.titles.length > 3 ? " …" : ""}`
+      : segment.title;
   return (
     <>
       <p className="m-0 mt-4 text-xs text-muted-foreground">
@@ -214,14 +229,15 @@ function Ruler({ sections, t }: { sections: readonly StripSection[]; t: Translat
         aria-label={t("sourcePage.strip.ruler.label")}
         className="mt-1 flex items-start gap-1"
       >
-        {sections.map((section, index) => (
+        {segments.map((section, index) => (
           <div
             key={`${index}:${section.title}`}
             role="listitem"
             data-section-state={section.state}
-            title={`${section.title} · ${t(stateWords[section.state])}`}
-            aria-label={`${section.title}: ${t(stateWords[section.state])}`}
-            className="grid min-w-0 gap-1"
+            {...(section.merged > 1 ? { "data-merged": section.merged } : {})}
+            title={`${wordsOf(section)} · ${t(stateWords[section.state])}`}
+            aria-label={`${wordsOf(section)}: ${t(stateWords[section.state])}`}
+            className="grid min-w-1.5 gap-1"
             style={{ flex: `${section.widthPct} 1 0%` }}
           >
             <i
@@ -235,12 +251,16 @@ function Ruler({ sections, t }: { sections: readonly StripSection[]; t: Translat
             />
             {shown[index] ? (
               <span className="block truncate text-xs leading-4 text-secondary-foreground">
-                {section.title}
+                {shownName(section)}
               </span>
             ) : null}
           </div>
         ))}
       </div>
+      {/* What the bar's three looks mean, in words (the strip is live only while it is generating). */}
+      <p data-ruler-key="" className="m-0 mt-2 text-xs leading-4 text-muted-foreground">
+        {t("sourcePage.strip.ruler.key")}
+      </p>
     </>
   );
 }

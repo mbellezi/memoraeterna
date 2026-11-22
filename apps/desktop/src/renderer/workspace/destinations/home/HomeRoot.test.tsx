@@ -482,6 +482,9 @@ describe("first run", () => {
     expect(words).toContain("Combinado");
     expect(words).toContain("⌘N");
     expect(html).toContain("border-dashed");
+    // The file glyph is on the page icon and the shared button only: the drop line is words.
+    expect(html.match(/lucide-file-plus/gu)).toHaveLength(2);
+    expect(html).not.toContain("lucide-file-down");
     expect(html.match(/border-accent bg-accent/gu)).toHaveLength(1);
     expect(words).not.toContain("Continuar de onde parou");
   });

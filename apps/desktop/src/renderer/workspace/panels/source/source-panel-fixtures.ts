@@ -12,7 +12,7 @@ import type { QuestionView } from "../../../../shared/ipc-questions";
  * fixture is read.
  */
 
-const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 export const sourceFixtureAddress = `memora://source/${uuid(1)}`;
 export const sourceFixtureTitle = "Complete streets: lessons from two Andean cities";
@@ -34,7 +34,7 @@ const chunkIds = paragraphs.map((_, index) => uuid(10 + index));
 const spanIds = paragraphs.map((_, index) => uuid(20 + index));
 
 /** The notes, newest first; `age` is how long before `now` each arrived. */
-const noteSpecs = [
+export const noteSpecs = [
   ["Protected bike lanes attract more women cyclists", 20_000, 3],
   ["A bus-only lane did not worsen traffic in three years", 2.5 * minute, 2],
   ["Tree cover lowers the pavement temperature by up to 8 °C", 3 * minute, 2],
@@ -58,6 +58,8 @@ const partChunkIds = [uuid(15), uuid(16)];
 const topic = (n: number, title: string): ObjectRef => ({ kind: "topic", id: uuid(n), title });
 const urbanPath = [topic(100, ""), topic(101, "Urban planning"), topic(102, "Active mobility")];
 const transitPath = [...urbanPath, topic(103, "Public transport")];
+/** Where the Ebbinghaus paper of the passage screens rests: its own subject, not the article's. */
+const memoryPath = [topic(100, ""), topic(104, "Psychology"), topic(105, "Memory")];
 
 /** The primary path of each note's place; the newest one has none yet. */
 const notePaths = new Map<string, ObjectRef[]>([
@@ -353,7 +355,8 @@ export function paperFixture(now: number = Date.now()): SourceDetail {
 /** The Question whose second citation lands on the paper's Results passage (`#passage`). */
 export const paperQuestionAddress = `memora://question/${uuid(90)}`;
 
-export function paperQuestionFixture(): QuestionView {
+/** `chunk` is the passage its second citation names: the Results passage, or a listed one. */
+export function paperQuestionFixture(chunk: string = paperChunkId): QuestionView {
   const cite = (ordinal: number, chunk: string) => ({
     ordinal,
     address: sourceFixtureAddress,
@@ -381,7 +384,7 @@ export function paperQuestionFixture(): QuestionView {
         paragraphs: [
           {
             markdown: "Most of a list is lost in the first hour [e1], then slowly [e2].",
-            citations: [cite(1, uuid(18)), cite(2, paperChunkId)]
+            citations: [cite(1, uuid(18)), cite(2, chunk)]
           }
         ]
       }
@@ -398,12 +401,16 @@ const summaryOf = (address: string, empty: boolean): ObjectSummary => ({
   updatedAt: iso(Date.now())
 });
 
-function located(address: string, empty: boolean): ObjectLocateResult {
+function located(
+  address: string,
+  empty: boolean,
+  sourcePath: readonly ObjectRef[]
+): ObjectLocateResult {
   const noteId = [...notePaths.keys()].find((id) => address.endsWith(id));
   const own: ObjectRef = noteId
     ? { kind: "note", id: noteId, title: "" }
     : { kind: "source", id: uuid(1), title: sourceFixtureTitle };
-  const path = noteId ? (notePaths.get(noteId) ?? []) : empty ? [] : urbanPath;
+  const path = noteId ? (notePaths.get(noteId) ?? []) : empty ? [] : sourcePath;
   return {
     object: own,
     primaryPath: path.length === 0 ? [] : [...path, own],
@@ -423,8 +430,12 @@ function located(address: string, empty: boolean): ObjectLocateResult {
 export function sourcePanelFixtures(
   empty: boolean,
   progress: () => LibrarySourceProgress = runningProgress,
-  detail: () => SourceDetail = sourceFixture
+  detail: () => SourceDetail = sourceFixture,
+  /** The passage the Question's second citation names (the passage list screen's own). */
+  citedChunk: string = paperChunkId
 ) {
+  // The paper of the passage screens is a psychology paper: the ribbon shows its own place.
+  const sourcePath = detail === paperFixture ? memoryPath : urbanPath;
   return {
     "knowledge.getSourceDetail": () => (empty ? null : detail()),
     "library.sourceProgress": () => (empty ? null : progress()),
@@ -437,7 +448,7 @@ export function sourcePanelFixtures(
       items: Object.fromEntries(addresses.map((address) => [address, summaryOf(address, empty)])),
       missing: []
     }),
-    "objects.locate": ({ address }: { address: string }) => located(address, empty),
-    "questions.get": () => (empty ? null : paperQuestionFixture())
+    "objects.locate": ({ address }: { address: string }) => located(address, empty, sourcePath),
+    "questions.get": () => (empty ? null : paperQuestionFixture(citedChunk))
   };
 }

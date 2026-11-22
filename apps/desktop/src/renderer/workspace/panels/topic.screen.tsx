@@ -74,13 +74,13 @@ function page(id: string): TopicPage {
       {
         id: topicFixtureId(200),
         title: "Food microbiology, ch. 3",
-        subtitle: "Textbook, English",
+        subtitle: "From the culture to the jar",
         noteCount: top ? 12 : 20
       },
       {
         id: topicFixtureId(201),
         title: "Preserves and salting in the 19th century",
-        subtitle: "Book, English",
+        subtitle: null,
         noteCount: top ? 6 : 12
       }
     ],

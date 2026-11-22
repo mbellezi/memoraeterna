@@ -8,7 +8,12 @@ const retiredKeys: readonly string[] = [
   // The Map's "graph is on its way" placeholder; the Grafo lens replaced it (W3T L5, F6 T189).
   "map.relations.action",
   "map.relations.body",
-  "map.relations.headline"
+  "map.relations.headline",
+  // The three "first source" buttons became one shared component reading Home's key, and the
+  // Explore keys list is named by its visible heading (W3T T222).
+  "explore.root.addFirst",
+  "libraryTable.actions.addFirst",
+  "explore.root.keysLabel"
 ];
 
 const has = (node: unknown, key: string): boolean => {

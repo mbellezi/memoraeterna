@@ -1,10 +1,9 @@
-import { Fragment, useEffect } from "react";
-import { Plus } from "lucide-react";
+import { Fragment, useEffect, useId } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
-import { Button } from "../../../components/ui/button";
+import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { ErrorState } from "../../../components/ui/error-state";
 import { Kbd } from "../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../components/ui/skeleton";
@@ -20,8 +19,8 @@ import { WrappedLabel } from "./FittedLabel";
 
 /**
  * Explore's root surface (design record 7.2, 8 rule 7): what the stack shows when no panel is open.
- * It replaces the Wiki screen. In an empty library it says "Nothing open yet" and teaches the three
- * keys; otherwise it shows the areas overview, the top level of the tree as cards that open beside.
+ * It replaces the Wiki screen. In an empty library it leads with the first source (words, the one
+ * button) and then teaches the three keys; otherwise it shows the areas overview, the top level of the tree as cards that open beside.
  * It reads the same top level the navigator host reads (one shared store) and frames itself with
  * the four states, since the stack's frame draws only panels.
  */
@@ -58,7 +57,8 @@ export function areaFacts(t: Translator, area: { items: number; children: number
   return parts;
 }
 
-function Keys({ t }: { t: Translator }) {
+/** The three keys; the list is named by the heading that stands over it (`labelledBy`). */
+function Keys({ t, labelledBy }: { t: Translator; labelledBy: string }) {
   const rows: [string, string][] = [
     ["↵", t("explore.root.keyOpen")],
     [t("explore.root.keySpace"), t("explore.root.keyPeek")],
@@ -66,7 +66,7 @@ function Keys({ t }: { t: Translator }) {
   ];
   return (
     <ul
-      aria-label={t("explore.root.keysLabel")}
+      aria-labelledby={labelledBy}
       className="m-0 grid max-w-(--measure) list-none gap-0 p-0 text-sm text-secondary-foreground"
     >
       {rows.map(([key, what]) => (
@@ -82,8 +82,11 @@ function Keys({ t }: { t: Translator }) {
   );
 }
 
-function Nothing({ t }: { t: Translator }) {
+export function Nothing({ t }: { t: Translator }) {
   const onAddSource = useAddSource();
+  const keysId = useId();
+  // An empty library leads with its first step: what to do, the one button, and only then the keys
+  // that matter once there is something to open (review of the seventh reading).
   return (
     <div className="grid max-w-(--measure) gap-5">
       <h2 className="m-0 font-reading text-2xl font-semibold text-foreground [text-wrap:balance]">
@@ -92,15 +95,15 @@ function Nothing({ t }: { t: Translator }) {
       <p className="m-0 text-sm leading-6 text-secondary-foreground [text-wrap:pretty]">
         {t("explore.root.emptyBody")}
       </p>
-      <Keys t={t} />
       {onAddSource ? (
         <div>
-          <Button variant="primary" onClick={onAddSource}>
-            <Plus aria-hidden="true" />
-            {t("explore.root.addFirst")}
-          </Button>
+          <AddFirstSourceButton t={t} onClick={onAddSource} />
         </div>
       ) : null}
+      <h3 id={keysId} className="m-0 mt-3 text-xs font-semibold text-muted-foreground">
+        {t("explore.root.keysHeading")}
+      </h3>
+      <Keys t={t} labelledBy={keysId} />
     </div>
   );
 }

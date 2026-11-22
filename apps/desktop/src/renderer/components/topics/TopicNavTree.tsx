@@ -35,7 +35,7 @@ export interface NavTreeProps {
   marksOpen?: boolean;
   /** Compact windows: a row's count shows on hover, focus and the open row only. */
   quietCounts?: boolean;
-  /** Place rows (Pinned, Recents) show their whole name on up to two lines (a list that is not windowed). */
+  /** Place rows (Pinned, Recents) show their whole name on up to two lines (a list that is not windowed); a topic of the tree takes three. */
   wrapPlaces?: boolean;
   /** A row to scroll into view once it exists; the token tells repeated requests apart. */
   scrollTo?: { key: string; token: number } | null;
@@ -101,7 +101,7 @@ export function TopicNavTree({
     return (value: number) => numbers.format(value);
   }, [t.locale]);
 
-  // Topics, the open row and its ancestors show their whole name on up to two lines, so they can be
+  // Topics (up to three lines), the open row and its ancestors (two) show their whole name, so they can be
   // taller than the others; the list places every row by what the rows above it drew.
   const openPath = useMemo(
     () => (marksOpen ? openPathKeys(rows, selectedTopicId, selectedLeaf) : new Set<string>()),

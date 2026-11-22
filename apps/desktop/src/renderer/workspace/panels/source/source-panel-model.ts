@@ -102,7 +102,10 @@ export interface NoteRow {
   title: string;
   createdAt: string;
   section: NoteSection | null;
-  /** Arrived within `freshNoteMs` of the read while the source was still being made. */
+  /**
+   * The newest note, arrived within `freshNoteMs` of the read while the source was still being
+   * made; no other row is fresh.
+   */
   fresh: boolean;
 }
 
@@ -205,19 +208,23 @@ export function noteRows(
   const headings = new Map(
     detail.documents.map((document) => [document.id, sectionHeadings(document.canonicalMarkdown)])
   );
-  return detail.atomicNotes
+  const rows = detail.atomicNotes
     .map((note) => ({
       id: note.id,
       address: `memora://note/${note.id}`,
       title: note.title,
       createdAt: note.createdAt,
       section: sectionOf(detail, headings, note, parts),
-      fresh: generating && now - Date.parse(note.createdAt) <= freshNoteMs
+      fresh: false
     }))
     .sort(
       (left, right) =>
         Date.parse(right.createdAt) - Date.parse(left.createdAt) || left.id.localeCompare(right.id)
     );
+  // Only the newest row carries the new-dot (eighth reading: every visible row said "agora mesmo").
+  const [newest] = rows;
+  if (newest) newest.fresh = generating && now - Date.parse(newest.createdAt) <= freshNoteMs;
+  return rows;
 }
 
 // ---------------------------------------------------------------------------

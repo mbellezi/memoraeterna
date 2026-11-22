@@ -331,10 +331,12 @@ describe("a topic's Conexões (gate U2 b review, 4)", () => {
 describe("a meta line", () => {
   it("draws each separator inside the item it leads, so no wrapped line starts or ends on one", () => {
     const html = renderToString(<MetaLine parts={["a", "b", "c"]} />);
-    // The row is clipped and pulled left by one separator's width; every item carries its own dot.
+    // The row is clipped and pulled left by one separator's width (12 px); every item carries its own dot.
     expect(html).toContain("overflow-clip");
-    expect(html).toContain("-ml-4");
-    expect(html.match(/before:content-/g)).toHaveLength(3);
+    expect(html).toContain("-ml-3");
+    expect(html.match(/before:\[content:/g)).toHaveLength(3);
+    // The dot has empty alternative text: it is drawn, never read out.
+    expect(html).toContain("_/_");
     // The dot is drawn by the stylesheet, never written as text that could end a line.
     expect(html).not.toMatch(/>\s*·/);
     expect(html.indexOf(">a<")).toBeLessThan(html.indexOf(">b<"));

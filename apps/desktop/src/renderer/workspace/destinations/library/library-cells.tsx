@@ -16,9 +16,11 @@ import {
   questionStatusTones,
   scopeLabel,
   sourceMeta,
+  sourceMetaForms,
   statusView,
   type StatusTone
 } from "./library-model";
+import { useFittedLines } from "../fitted-lines";
 
 /**
  * What a row of the Library shows in each column (design record §7.3). A title is the person's own
@@ -111,6 +113,46 @@ const toneWord: Readonly<Record<StatusTone, string>> = {
   idle: "text-foreground"
 };
 
+/** The first of `forms` (longest first) that fits `room` px; the shortest when none does. */
+export function fitMetaForm(
+  forms: readonly string[],
+  measure: (text: string) => number,
+  room: number
+): string {
+  return forms.find((form) => measure(form) <= room) ?? forms[forms.length - 1] ?? "";
+}
+
+/**
+ * The meta line under a title: the first of `forms` that fits beside the note count (`tail`, kept
+ * whole), so the authors step down by whole names and never end on ",…"; the full text is the
+ * tooltip. Until the box is laid out, and where nothing measures, the first form shows and the CSS
+ * tail ellipsis is the last resort.
+ */
+function MetaLine({
+  forms,
+  full,
+  tail
+}: {
+  forms: readonly string[];
+  full: string;
+  tail: string | null;
+}) {
+  const after = tail === null ? "" : ` · ${tail}`;
+  const { box, lines } = useFittedLines(`${forms.join("\n")}\n${after}`, (measure, width) => [
+    fitMetaForm(forms, measure, width - measure(after))
+  ]);
+  return (
+    <span
+      ref={box}
+      title={forms.length > 1 ? full : undefined}
+      className="flex min-w-0 text-xs leading-5 text-muted-foreground"
+    >
+      <span className="min-w-0 truncate">{lines?.[0] ?? forms[0]}</span>
+      {tail === null ? null : <span className="shrink-0 whitespace-pre">{after}</span>}
+    </span>
+  );
+}
+
 /**
  * The title cell of a source: glyph, title, then the type and the authors. The title takes two lines
  * in the comfortable density and one in the compact one, cut only after a whole word. When the
@@ -157,10 +199,7 @@ export function SourceTitleCell({
           focused={cell.focused}
           className="text-sm leading-5 font-medium text-foreground"
         />
-        <span className="flex min-w-0 text-xs leading-5 text-muted-foreground">
-          <span className="min-w-0 truncate">{sourceMeta(t, row)}</span>
-          {notes === null ? null : <span className="shrink-0 whitespace-pre">{` · ${notes}`}</span>}
-        </span>
+        <MetaLine forms={sourceMetaForms(t, row)} full={sourceMeta(t, row)} tail={notes} />
       </div>
     </div>
   );
