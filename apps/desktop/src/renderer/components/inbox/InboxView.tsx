@@ -310,7 +310,7 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
                     type="button"
                     variant="secondary"
                     aria-expanded={state.resolvedOpen}
-                    aria-controls={resolvedId}
+                    {...(state.resolvedOpen ? { "aria-controls": resolvedId } : {})}
                     onClick={props.onToggleResolved}
                   >
                     {t(state.resolvedOpen ? "inbox.resolved.hide" : "inbox.resolved.show")}

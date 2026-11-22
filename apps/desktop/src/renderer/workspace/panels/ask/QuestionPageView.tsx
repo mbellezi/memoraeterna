@@ -105,7 +105,7 @@ export function QuestionPageView(props: QuestionPageViewProps) {
           </div>
           <div
             className={cn(
-              "grid min-w-0 content-start gap-3",
+              "grid min-w-0 max-w-(--measure) content-start gap-3 @[58rem]:max-w-none",
               wide ? "@[58rem]:col-start-2 @[58rem]:row-start-1" : ""
             )}
           >

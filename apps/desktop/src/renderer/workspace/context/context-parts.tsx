@@ -120,7 +120,9 @@ export function ContextHeading({
           {detail}
         </p>
       ) : null}
-      <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">{description}</p>
+      {/* The description runs the column's full width: `pretty` would shorten its first line to avoid a
+          short last one, which at 304 px wrapped it at 190 px. */}
+      <p className="m-0 text-xs text-muted-foreground">{description}</p>
     </header>
   );
 }

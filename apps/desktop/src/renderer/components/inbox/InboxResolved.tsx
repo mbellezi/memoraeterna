@@ -1,8 +1,11 @@
+import { useEffect, useRef } from "react";
 import { ChevronDown, ChevronRight, Undo2 } from "lucide-react";
 import type { InboxItem, InboxResolvedItem } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { isSingular } from "../../lib/plural";
+import { useWholeRows, wholeRowsFadeClass } from "../../lib/use-whole-rows";
 import { SeparatedRow } from "../../workspace/context/context-parts";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -35,13 +38,26 @@ const verdictWords = {
 } as const satisfies Record<"kept" | "removed" | "dismissed", MessageKey>;
 
 /**
- * Who decided and what: the owner's own verdicts say so ("Você manteve"); a finding the store only
- * records as closed says it was closed, never "the Gardener" (the store does not know who).
+ * Who decided and what, one sentence pattern: the owner's verdicts read "Você manteve", "Você
+ * removeu", "Você dispensou"; a finding the store only records as closed reads "Foi encerrado",
+ * because the store does not know who closed it (it never says the Gardener did).
  */
 export function resolutionWords(t: Translator, item: InboxResolvedItem): string {
   if (item.by === "owner" && item.resolution !== "resolved")
     return t(verdictWords[item.resolution]);
   return t("inbox.resolved.by.closed");
+}
+
+/** The rows after `key` that offer Undo, then the toggle: where the focus goes when `key` is gone. */
+export function focusAfterUndo(
+  items: readonly InboxResolvedItem[],
+  key: string
+): { row: string } | { row: null } {
+  const index = items.findIndex((item) => keyOf(item) === key);
+  const next = items.slice(index + 1).find((item) => item.undoable);
+  const before = items.slice(0, Math.max(0, index)).findLast((item) => item.undoable);
+  const target = next ?? before;
+  return { row: target ? keyOf(target) : null };
 }
 
 export interface ResolvedTodayProps {
@@ -65,18 +81,50 @@ export interface ResolvedTodayProps {
  * "Resolvidas hoje" (design record 7.4): what was decided today, newest first, each with who decided
  * and, where the store allows it, "Desfazer". A relation's Keep and Remove are final, so those rows
  * carry no Undo. Never struck through: a decision is a fact, not a deletion. The foot of the list
- * column, so the open items above it keep the height; closed until the person opens it.
+ * column, so the open items above it keep the height; closed until the person opens it. Its rows
+ * scroll inside it and end on a whole row.
  */
 export function ResolvedToday(props: ResolvedTodayProps) {
   const { t, resolved, open, bare = false, panelId } = props;
   const total = resolved.status === "ready" ? resolved.total : null;
   const shownOpen = open || bare;
+  const section = useRef<HTMLElement>(null);
+  // Where the focus goes when the row that held it is gone (an Undo took the item out).
+  const pending = useRef<{ key: string; next: string | null } | null>(null);
+  const items = resolved.status === "ready" ? resolved.items : null;
+  useEffect(() => {
+    const wanted = pending.current;
+    if (!wanted || items === null) return;
+    const refused = props.actions[wanted.key]?.status === "refused";
+    const gone = !items.some((item) => keyOf(item) === wanted.key);
+    if (!gone && !refused) return;
+    pending.current = null;
+    if (refused) return;
+    const active = document.activeElement;
+    // The focus is still on something: only a focus that dropped to the page is carried on.
+    if (active && active !== document.body && document.contains(active)) return;
+    const root = section.current;
+    const target =
+      (wanted.next
+        ? [...(root?.querySelectorAll<HTMLElement>("[data-resolved-undo]") ?? [])].find(
+            (button) => button.getAttribute("data-resolved-undo") === wanted.next
+          )
+        : null) ??
+      root?.querySelector<HTMLElement>("[data-resolved-toggle]") ??
+      root;
+    target?.focus({ preventScroll: true });
+  });
   return (
     <section
+      ref={section}
+      tabIndex={-1}
       aria-label={t("inbox.resolved.title")}
       data-inbox-resolved=""
       data-state={resolved.status}
-      className={cn("grid min-w-0 gap-1", bare ? "" : "flex-none border-t border-border pt-2")}
+      className={cn(
+        "grid min-w-0 gap-1 outline-none",
+        bare ? "" : "flex-none border-t border-border pt-2"
+      )}
     >
       {bare ? (
         <h3 className="m-0 text-xs font-medium text-secondary-foreground">
@@ -85,8 +133,9 @@ export function ResolvedToday(props: ResolvedTodayProps) {
       ) : (
         <button
           type="button"
+          data-resolved-toggle=""
           aria-expanded={open}
-          aria-controls={panelId}
+          {...(open ? { "aria-controls": panelId } : {})}
           onClick={props.onToggle}
           className={cn(
             "flex min-h-7 w-full cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1 text-left",
@@ -109,14 +158,29 @@ export function ResolvedToday(props: ResolvedTodayProps) {
       )}
       {shownOpen ? (
         <div id={panelId} className="grid min-w-0 gap-1">
-          <ResolvedBody {...props} />
+          <ResolvedBody
+            {...props}
+            onUndo={(item) => {
+              pending.current = {
+                key: keyOf(item),
+                next: focusAfterUndo(resolved.status === "ready" ? resolved.items : [], keyOf(item))
+                  .row
+              };
+              props.onUndo(item);
+            }}
+          />
         </div>
       ) : null}
     </section>
   );
 }
 
-function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTodayProps) {
+function ResolvedBody({ t, resolved, now, actions, bare, onUndo, onRetry }: ResolvedTodayProps) {
+  const scroller = useRef<HTMLUListElement>(null);
+  useWholeRows(scroller, "[data-resolved-item]", [
+    resolved.status === "ready" ? resolved.items : null,
+    actions
+  ]);
   if (resolved.status === "idle" || resolved.status === "loading")
     return (
       <div role="status" aria-busy="true" className="relative grid gap-2 px-1 py-1">
@@ -144,14 +208,23 @@ function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTo
   const hidden = Math.max(0, resolved.total - shown);
   return (
     <>
-      <ul className="m-0 grid list-none gap-0 p-0">
+      <ul
+        ref={scroller}
+        className={cn(
+          "relative m-0 grid list-none gap-0 overflow-y-auto p-0",
+          bare ? "max-h-96" : "max-h-48",
+          wholeRowsFadeClass
+        )}
+      >
         {resolved.items.map((item) => {
           const key = keyOf(item);
           const open = asOpen(item);
           const pair = connectionPair(t, open);
           const Icon = kindIcon[item.kind];
           const action = actions[key];
+          const busy = action?.status === "pending";
           const fresh = now - Date.parse(item.at) < freshWithinMs;
+          const title = pair ? pair.join(" ↔ ") : itemTitle(t, open);
           return (
             <li
               key={key}
@@ -163,11 +236,16 @@ function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTo
                 <p className="m-0 text-sm text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]">
                   {pair ? <PairWords pair={pair} /> : itemTitle(t, open)}
                 </p>
-                {/* One separated row: a "·" never starts or ends a wrapped line. */}
+                {pair ? null : (
+                  <p className="m-0 text-xs text-secondary-foreground [overflow-wrap:anywhere]">
+                    {itemSubject(t, open)}
+                  </p>
+                )}
+                {/* One separated row: the kind, the decision, when. A "·" never starts or ends a line. */}
                 <SeparatedRow
                   className="text-xs leading-5 text-muted-foreground"
                   items={[
-                    pair ? t(kindWords[item.kind]) : itemSubject(t, open),
+                    t(kindWords[item.kind]),
                     <span key="who" className="text-secondary-foreground">
                       {resolutionWords(t, item)}
                     </span>,
@@ -188,16 +266,15 @@ function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTo
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label={t("inbox.resolved.undoLabel", {
-                        values: { title: pair ? pair.join(" ↔ ") : itemTitle(t, open) }
-                      })}
-                      busy={action?.status === "pending"}
-                      onClick={() => onUndo(item)}
+                      data-resolved-undo={key}
+                      aria-label={t("inbox.resolved.undoLabel", { values: { title } })}
+                      busy={busy}
+                      onClick={() => {
+                        if (!busy) onUndo(item);
+                      }}
                     >
                       <Undo2 aria-hidden="true" />
-                      {action?.status === "pending"
-                        ? t("activity.done.undoing")
-                        : t("activity.done.undo")}
+                      {busy ? t("activity.done.undoing") : t("activity.done.undo")}
                     </Button>
                   </div>
                 ) : null}
@@ -213,7 +290,7 @@ function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTo
       </ul>
       {hidden > 0 ? (
         <p className="m-0 px-1 text-xs text-muted-foreground">
-          {t("inbox.resolved.more", {
+          {t(isSingular(t.locale, hidden) ? "inbox.resolved.moreOne" : "inbox.resolved.moreOther", {
             values: { count: new Intl.NumberFormat(t.locale).format(hidden) }
           })}
         </p>

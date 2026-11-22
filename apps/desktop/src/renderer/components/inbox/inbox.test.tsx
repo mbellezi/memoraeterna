@@ -674,7 +674,12 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
     const html = view(withResolved(everyKind));
     expect(html).toContain("data-inbox-resolved");
     expect(html).toContain("Resolved today");
-    expect(html).toMatch(/aria-expanded="false"[^>]*aria-controls/u);
+    // The toggle names the region it controls only while that region exists.
+    expect(html).toMatch(/aria-expanded="false"/u);
+    expect(html).not.toMatch(/aria-controls="[^"]*-resolved"/u);
+    expect(view(withResolved(everyKind, { type: "resolvedToggle", open: true }))).toMatch(
+      /aria-expanded="true" aria-controls="[^"]*-resolved"/u
+    );
     // Closed: no row of it is drawn.
     expect(html).not.toContain("data-resolved-item");
     // The list's scroll area and the section are siblings: the items keep their height.
@@ -688,7 +693,7 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
     expect(html).toContain("You removed it");
     expect(html).toContain("You dismissed it");
     // A finding the store only records as closed names no actor.
-    expect(html).toContain("Closed");
+    expect(html).toContain("It closed");
     expect(html).not.toContain("line-through");
     // The fresh decision wears the new-dot and "just now".
     expect(html).toContain("just now");
@@ -712,7 +717,13 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
         { type: "resolvedToggle", open: true }
       )
     );
-    expect(html).toContain("Nothing resolved today yet. What you decide appears here, with Undo.");
+    // Only what is true: which decisions are listed, and that only a dismissal can be undone. A
+    // decision on a topic proposal or a relation pass is not listed (no decision time is kept), so
+    // the line promises none of them.
+    expect(html).toContain(
+      "Nothing resolved today yet. Connections you keep or remove and items you dismiss appear here; only a dismissal can be undone."
+    );
+    expect(html).not.toMatch(/what you decide/iu);
   });
 
   it("says when it could not be read, with a Retry of its own, and keeps the list", () => {
@@ -741,6 +752,19 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
       )
     );
     expect(html).toContain("And 56 more resolved today.");
+    // One and many take their own sentences (Portuguese says "resolvida" and "resolvidas").
+    const one = (count: number) =>
+      view(
+        stateOf(
+          everyKind,
+          { type: "resolvedLoaded", resolved: { ...resolved, total: 4 + count } },
+          { type: "resolvedToggle", open: true }
+        ),
+        {},
+        "pt-BR"
+      );
+    expect(one(1)).toContain("E mais 1 resolvida hoje.");
+    expect(one(2)).toContain("E mais 2 resolvidas hoje.");
   });
 
   it("offers Ver resolvidas in the empty Inbox and opens the same section beside it", () => {
@@ -806,8 +830,31 @@ describe("the confidence word in a suggestion's row", () => {
     expect(html).not.toMatch(/data-confidence=""[^>]*>confiança desconhecida</u);
   });
 
-  it("is a suggestion's alone: the other connections carry no confidence in the list", () => {
-    const html = view(stateOf([item("contradiction"), item("withdrawn"), item("duplicate")]));
+  it("is every relation suggestion's, a contradiction between two notes included, with the same words (X3)", () => {
+    const html = view(stateOf([item("suggestion"), item("contradiction")])).replaceAll(
+      "<!-- -->",
+      ""
+    );
+    expect(html.match(/data-confidence/gu)).toHaveLength(2);
+    expect(html).toMatch(/data-confidence=""[^>]*>contradicts · unknown confidence</u);
+    const decided = view(
+      stateOf([
+        item("contradiction", { params: { relationType: "contradicts", probability: 0.8 } })
+      ]),
+      {},
+      "pt-BR"
+    ).replaceAll("<!-- -->", "");
+    expect(decided).toMatch(/data-confidence=""[^>]*>contradiz · confiança média \(80%\)</u);
+  });
+
+  it("is not on a row that is no relation suggestion: a withdrawn connection, a duplicate, a Divergence", () => {
+    const html = view(
+      stateOf([
+        item("withdrawn"),
+        item("duplicate"),
+        item("contradiction", { variant: "divergence" })
+      ])
+    );
     expect(html).not.toContain("data-confidence");
   });
 });

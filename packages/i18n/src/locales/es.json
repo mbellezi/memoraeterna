@@ -557,16 +557,17 @@
     },
     "resolved": {
       "by": {
-        "closed": "Cerrado",
+        "closed": "Se cerró",
         "dismissed": "Lo descartaste",
         "kept": "Lo conservaste",
         "removed": "Lo eliminaste"
       },
-      "empty": "Nada resuelto hoy todavía. Lo que decidas aparece aquí, con Deshacer.",
+      "empty": "Nada resuelto hoy todavía. Aquí aparecen las conexiones que conservas o eliminas y los elementos que descartas; solo lo descartado se puede deshacer.",
       "error": "No se pudo leer lo resuelto hoy.",
       "hide": "Ocultar resueltas",
       "loading": "Leyendo lo resuelto hoy",
-      "more": "Y {count} más resueltas hoy.",
+      "moreOne": "Y {count} más resuelta hoy.",
+      "moreOther": "Y {count} más resueltas hoy.",
       "show": "Ver resueltas",
       "title": "Resueltas hoy",
       "undoLabel": "Deshacer: {title}"

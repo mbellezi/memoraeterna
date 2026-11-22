@@ -114,6 +114,7 @@ export class InboxController {
   private outcome: LoadOutcome | null = null;
   private loadToken = 0;
   private resolvedToken = 0;
+  private dayTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribe: (() => void) | null = null;
   private readonly diffTokens = new Map<string, number>();
 
@@ -180,11 +181,35 @@ export class InboxController {
       void this.load(true);
     };
     this.unsubscribe = this.deps.api().onAppEvent("inbox.changed", handler);
+    this.scheduleDayChange();
+  }
+
+  /**
+   * "Resolvidas hoje" counts from the start of the person's day: when the local day turns while the
+   * Inbox stays shown, the list and the resolved items are read again, so yesterday's decisions
+   * leave the section and the ages are measured to the new day.
+   */
+  private scheduleDayChange(): void {
+    if (this.dayTimer !== null) clearTimeout(this.dayTimer);
+    const now = new Date((this.deps.now ?? Date.now)());
+    const next = new Date(now);
+    next.setHours(24, 0, 1, 0);
+    this.dayTimer = setTimeout(
+      () => {
+        this.dayTimer = null;
+        if (!this.active) return;
+        void this.load(true);
+        this.scheduleDayChange();
+      },
+      Math.max(1_000, next.getTime() - now.getTime())
+    );
   }
 
   private stopListening(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    if (this.dayTimer !== null) clearTimeout(this.dayTimer);
+    this.dayTimer = null;
   }
 
   // -------------------------------------------------------------------------

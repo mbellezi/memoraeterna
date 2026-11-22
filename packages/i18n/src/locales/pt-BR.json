@@ -557,16 +557,17 @@
     },
     "resolved": {
       "by": {
-        "closed": "Encerrado",
+        "closed": "Foi encerrado",
         "dismissed": "Você dispensou",
         "kept": "Você manteve",
         "removed": "Você removeu"
       },
-      "empty": "Nada resolvido hoje ainda. O que você decidir aparece aqui, com Desfazer.",
+      "empty": "Nada resolvido hoje ainda. Aqui aparecem as conexões que você mantém ou remove e os itens que você dispensa; só o que foi dispensado dá para desfazer.",
       "error": "Não deu para ler o que foi resolvido hoje.",
       "hide": "Ocultar resolvidas",
       "loading": "Lendo o que foi resolvido hoje",
-      "more": "E mais {count} resolvidas hoje.",
+      "moreOne": "E mais {count} resolvida hoje.",
+      "moreOther": "E mais {count} resolvidas hoje.",
       "show": "Ver resolvidas",
       "title": "Resolvidas hoje",
       "undoLabel": "Desfazer: {title}"

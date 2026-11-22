@@ -557,16 +557,17 @@
     },
     "resolved": {
       "by": {
-        "closed": "Closed",
+        "closed": "It closed",
         "dismissed": "You dismissed it",
         "kept": "You kept it",
         "removed": "You removed it"
       },
-      "empty": "Nothing resolved today yet. What you decide appears here, with Undo.",
+      "empty": "Nothing resolved today yet. Connections you keep or remove and items you dismiss appear here; only a dismissal can be undone.",
       "error": "Could not read what was resolved today.",
       "hide": "Hide resolved",
       "loading": "Reading what was resolved today",
-      "more": "And {count} more resolved today.",
+      "moreOne": "And {count} more resolved today.",
+      "moreOther": "And {count} more resolved today.",
       "show": "See resolved",
       "title": "Resolved today",
       "undoLabel": "Undo: {title}"

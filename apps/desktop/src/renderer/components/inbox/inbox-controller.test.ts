@@ -727,6 +727,31 @@ describe("Resolvidas hoje", () => {
     expect(h.controller.getSnapshot().resolved).toMatchObject({ status: "ready", total: 4 });
   });
 
+  it("reads the list and the resolved items again when the local day turns while it is shown (W3)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 10, 22, 23, 59, 0));
+      const h = harness();
+      h.controller.show(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const before = h.api.resolved.mock.calls.length;
+      const sinceBefore = new Date(h.api.resolved.mock.calls[0]![0].since);
+      expect(sinceBefore.getDate()).toBe(22);
+      // Midnight passes: today is the 23rd, and what was read for the 22nd is read again.
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(h.api.resolved.mock.calls.length).toBeGreaterThan(before);
+      const sinceAfter = new Date(h.api.resolved.mock.calls.at(-1)![0].since);
+      expect(sinceAfter.getDate()).toBe(23);
+      // Hidden, it reads nothing and holds no timer.
+      h.controller.show(false);
+      const calls = h.api.resolved.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(26 * 3_600_000);
+      expect(h.api.resolved.mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens and closes the section", async () => {
     const h = harness();
     await shown(h);

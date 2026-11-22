@@ -1,9 +1,10 @@
-import { Fragment, type ReactNode, type Ref } from "react";
+import { Fragment, useRef, type ReactNode, type Ref } from "react";
 import type { InboxItem } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { relationTypeView } from "../../lib/relation-stance";
+import { useWholeRows, wholeRowsFadeClass } from "../../lib/use-whole-rows";
 import { Button } from "../ui/button";
 import type { InboxItemAction } from "./inbox-state";
 import { keyOf } from "./inbox-state";
@@ -40,6 +41,14 @@ export interface InboxListProps {
 }
 
 export const optionId = (prefix: string, index: number): string => `${prefix}-option-${index}`;
+
+/**
+ * A row that asks "keep this connection?" of a relation a decider proposed: a suggestion, or a
+ * contradiction between two notes (not a Divergence an overview patch kept). Each says how sure the
+ * decider was, with the same words.
+ */
+const isRelationSuggestion = (item: InboxItem): boolean =>
+  item.kind === "suggestion" || (item.kind === "contradiction" && item.variant !== "divergence");
 
 /** The relation type a suggestion proposes (a word the stance table knows, else "related"). */
 const relationTypeOf = (item: InboxItem): string =>
@@ -117,10 +126,19 @@ export function InboxList({
   footer
 }: InboxListProps) {
   const selectedIndex = items.findIndex((item) => keyOf(item) === selectedKey);
+  // The list ends on a whole row above the footer, the next one under a fade.
+  const scroller = useRef<HTMLDivElement>(null);
+  useWholeRows(scroller, "ul > li", [items, footer, hasMore, moreFailed, loadingMore]);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-2">
       {/* The scroller is `relative`, so the screen-reader labels inside it never lengthen the page. */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      <div
+        ref={scroller}
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto",
+          wholeRowsFadeClass
+        )}
+      >
         <ul
           ref={listRef}
           role="listbox"
@@ -182,7 +200,7 @@ export function InboxList({
                       {/* What the suggestion says of the two notes and how sure the decider was, as
                         the detail's risk line says it: a word, and the percentage where the decider
                         wrote one, never a number made up (D33). */}
-                      {item.kind === "suggestion" ? (
+                      {isRelationSuggestion(item) ? (
                         <p
                           data-confidence=""
                           className="text-xs text-secondary-foreground [overflow-wrap:anywhere]"
@@ -221,7 +239,7 @@ export function InboxList({
           </div>
         ) : null}
       </div>
-      {footer ? <div className="relative max-h-72 flex-none overflow-y-auto">{footer}</div> : null}
+      {footer ? <div className="flex-none">{footer}</div> : null}
     </div>
   );
 }

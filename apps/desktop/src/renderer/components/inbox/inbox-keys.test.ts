@@ -51,6 +51,38 @@ describe("the Inbox keys", () => {
     expect(inboxCommand(press("?", { shiftKey: true }))).toEqual({ type: "help" });
   });
 
+  it('keeps every verb key out of "Resolvidas hoje" and off the screen\'s other buttons (W1)', () => {
+    // A verb acts on the item selected in the list: from the resolved footer, a filter chip or the
+    // load-more button the press is that button's, and a final removal must not follow it.
+    const resolved = target({ tagName: "BUTTON", inside: ["data-inbox-resolved", "button"] });
+    const chip = target({ tagName: "BUTTON", inside: ["button"] });
+    for (const where of [resolved, chip])
+      for (const key of ["a", "x", "r", "e", "u", "Backspace"])
+        expect(inboxCommand(press(key, { target: where })), key).toBeNull();
+    // A non-button inside the footer is the footer's too.
+    expect(
+      inboxCommand(press("Backspace", { target: target({ inside: ["data-inbox-resolved"] }) }))
+    ).toBeNull();
+    // Moving and the key help stay: they act on nothing.
+    expect(inboxCommand(press("j", { target: resolved }))).toEqual({ type: "move", delta: 1 });
+    expect(inboxCommand(press("?", { target: resolved, shiftKey: true }))).toEqual({
+      type: "help"
+    });
+  });
+
+  it("acts from the list, the detail pane's buttons and the screen itself", () => {
+    const list = target({ tagName: "UL", inside: ["listbox"] });
+    const verbButton = target({ tagName: "BUTTON", inside: ["data-inbox-detail", "button"] });
+    for (const where of [list, verbButton, target()]) {
+      expect(inboxCommand(press("Backspace", { target: where }))).toEqual({
+        type: "verb",
+        verb: "remove"
+      });
+      expect(inboxCommand(press("a", { target: where }))).toEqual({ type: "verb", verb: "apply" });
+      expect(inboxCommand(press("u", { target: where }))).toEqual({ type: "undo" });
+    }
+  });
+
   it("leaves the icicle diff its own keys: only Escape and ? are the Inbox's there", () => {
     const icicle = target({ tagName: "BUTTON", inside: ["data-icicle-diff", "button"] });
     for (const key of [
@@ -72,7 +104,7 @@ describe("the Inbox keys", () => {
     expect(inboxCommand(press("Escape", { target: icicle }))).toEqual({ type: "escape" });
     expect(inboxCommand(press("?", { target: icicle, shiftKey: true }))).toEqual({ type: "help" });
     // Outside it, a button of the detail still hears the letters.
-    const verb = target({ tagName: "BUTTON", inside: ["button"] });
+    const verb = target({ tagName: "BUTTON", inside: ["data-inbox-detail", "button"] });
     expect(inboxCommand(press("a", { target: verb }))).toEqual({ type: "verb", verb: "apply" });
   });
 

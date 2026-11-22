@@ -152,8 +152,8 @@ export const resolvedToday = (now: number): InboxResolved => ({
       variant: "relation",
       params: { relationType: "supports", probability: 0.64 },
       objects: [
-        { kind: "note", id: uuid(81), title: "Daylight sets the body clock" },
-        { kind: "note", id: uuid(82), title: "Morning light shifts sleep timing" }
+        { kind: "note", id: uuid(81), title: "A luz do dia ajusta o relógio biológico" },
+        { kind: "note", id: uuid(82), title: "A luz da manhã desloca o horário do sono" }
       ],
       undoable: false
     },
@@ -166,8 +166,8 @@ export const resolvedToday = (now: number): InboxResolved => ({
       variant: "relation",
       params: { relationType: "contradicts" },
       objects: [
-        { kind: "note", id: uuid(21), title: "Naps help" },
-        { kind: "note", id: uuid(22), title: "Naps hurt" }
+        { kind: "note", id: uuid(21), title: "Cochilos ajudam" },
+        { kind: "note", id: uuid(22), title: "Cochilos prejudicam" }
       ],
       undoable: false
     },
@@ -180,8 +180,8 @@ export const resolvedToday = (now: number): InboxResolved => ({
       variant: "vector",
       params: { cosine: 0.98 },
       objects: [
-        { kind: "note", id: uuid(41), title: "Nap" },
-        { kind: "note", id: uuid(42), title: "Siesta" }
+        { kind: "note", id: uuid(41), title: "Cochilo" },
+        { kind: "note", id: uuid(42), title: "Soneca" }
       ],
       undoable: true
     },

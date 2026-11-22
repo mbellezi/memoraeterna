@@ -21,9 +21,54 @@ export const surface = "question-compact";
  * the passage panel beside it was opened from that citation. Empty is a Question that is gone, error
  * a read that failed (one neutral word each, the retry living on the top panel).
  */
+/**
+ * The person's own words in a Portuguese run: the Question, its answer and its sources in the
+ * language of the capture (the shared fixture keeps them in English), so a pt-BR capture reads as a
+ * Portuguese person's library does. Other locales keep the fixture as it is.
+ */
+const pt: Readonly<Record<string, string>> = {
+  "Why do fermented foods keep longer outside the fridge?":
+    "Por que os alimentos fermentados duram mais fora da geladeira?",
+  "Fermented foods keep because the bacteria that ferment them make the food too acid for spoilage organisms [e1].":
+    "Os alimentos fermentados duram porque as bactérias que os fermentam deixam o alimento ácido demais para os organismos que o estragam [e1].",
+  "The acid is only half of it: the fermenting organisms also **take the space** that harmful ones would need [e2], and they keep working after the jar is closed [e3].":
+    "O ácido é só metade da história: os organismos da fermentação também **ocupam o espaço** que os nocivos precisariam [e2], e continuam trabalhando depois que o pote é fechado [e3].",
+  "So the shelf life outside the fridge depends on the acid and the salt, not on the cold.":
+    "Assim, a validade fora da geladeira depende do ácido e do sal, não do frio.",
+  "Food microbiology, ch. 3": "Microbiologia dos alimentos, cap. 3",
+  "Kefir and kombucha at home": "Kefir e kombucha em casa",
+  "Home canning basics": "Noções de conservas caseiras",
+  "Lactic acid bacteria lower the pH of the food below 4.6, a range where most spoilage organisms and pathogens stop growing.":
+    "Bactérias do ácido lático baixam o pH do alimento para menos de 4,6, faixa em que a maioria dos organismos de deterioração e dos patógenos para de crescer.",
+  "Fermentation does not sterilise the food: it fills the space with harmless organisms, so the dangerous ones find no room.":
+    "A fermentação não esteriliza o alimento: ela ocupa o espaço com organismos inofensivos, então os perigosos não encontram lugar.",
+  "A jar of sauerkraut keeps for months in a cool cupboard because the brine and the acid keep working after the jar is closed.":
+    "Um pote de chucrute dura meses num armário fresco porque a salmoura e o ácido continuam agindo depois que o pote é fechado."
+};
+
+const inLocale = (value: unknown): unknown => {
+  if (t.locale !== "pt-BR") return value;
+  if (typeof value === "string") return pt[value] ?? value;
+  if (Array.isArray(value)) return value.map(inLocale);
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, inLocale(entry)]));
+  return value;
+};
+
+/** The shared fixture's answers, with the fixture's person's words put in the run's language. */
+const answered = () => {
+  const base = questionPanelFixtures(questionFixture("done"));
+  const resolve = base["objects.resolveMany"] as (input: never) => unknown;
+  return {
+    ...base,
+    "questions.get": () => inLocale(questionFixture("done")),
+    "objects.resolveMany": (input: never) => inLocale(resolve(input))
+  };
+};
+
 export const fixtures: ScreenModule["fixtures"] = {
-  success: questionPanelFixtures(questionFixture("done")),
-  empty: { ...questionPanelFixtures(questionFixture("done")), "questions.get": null }
+  success: answered(),
+  empty: { ...answered(), "questions.get": null }
 };
 
 /** The address the second citation of the stored answer opens: the passage the top panel holds. */
@@ -62,10 +107,18 @@ function PassageStandIn({ onState }: PanelProps) {
     );
   return (
     <div className="grid max-w-(--measure) gap-3">
-      <h1 className="m-0 font-reading text-xl font-semibold text-foreground">Results</h1>
+      <p className="m-0 text-sm font-medium text-secondary-foreground">
+        {inLocale("Food microbiology, ch. 3") as string}
+      </p>
+      <h1 className="m-0 font-reading text-xl font-semibold text-foreground">
+        {t.locale === "pt-BR" ? "Resultados" : "Results"}
+      </h1>
       <p className="m-0 border-l-2 border-accent pl-4 font-reading text-base leading-relaxed text-foreground">
-        Fermentation does not sterilise the food: it fills the space with harmless organisms, so the
-        dangerous ones find no room.
+        {
+          inLocale(
+            "Fermentation does not sterilise the food: it fills the space with harmless organisms, so the dangerous ones find no room."
+          ) as string
+        }
       </p>
     </div>
   );
@@ -76,7 +129,7 @@ const question = {
   address: askFixture.questionAddress,
   kind: "question",
   kindLabel: t("objects.kinds.question"),
-  title: "Why do fermented foods keep longer outside the fridge?",
+  title: inLocale("Why do fermented foods keep longer outside the fridge?") as string,
   Component
 } as const;
 
@@ -89,7 +142,7 @@ export function render() {
       address={citing()}
       kind="source"
       kindLabel={t("objects.kinds.source")}
-      title="Food microbiology, ch. 3"
+      title={inLocale("Food microbiology, ch. 3") as string}
       Component={PassageStandIn}
       previous={{ ...question, current: citing() }}
     />

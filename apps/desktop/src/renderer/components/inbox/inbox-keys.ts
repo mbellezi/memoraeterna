@@ -42,6 +42,10 @@ export interface InboxKeyEvent {
 /** Elements that act on Enter and Space themselves. */
 const activatable = 'button, a[href], summary, [role="button"], [role="tab"], [role="link"]';
 const listSelector = '[role="listbox"]';
+/** The selected item's detail pane: its verbs and keys are the item's own. */
+const detailSelector = "[data-inbox-detail]";
+/** "Resolvidas hoje": a place of its own, whose buttons act on resolved items and nothing else. */
+const resolvedSelector = "[data-inbox-resolved]";
 /** The icicle diff of the detail (T95): its keys are its own. */
 const icicleSelector = "[data-icicle-diff]";
 /**
@@ -203,6 +207,19 @@ export function reclaimsFocus(input: {
   );
 }
 
+/**
+ * Whether a verb key may reach the selected item from where the focus is. A verb (`a`, `x`, `r`,
+ * Backspace, `u`) acts on the item selected in the list, so it is only the Inbox's with the focus in
+ * the list, in the detail pane or on the screen itself; never in "Resolvidas hoje", and never on
+ * another button of the screen (a filter chip, load more, the key help), where the press is that
+ * button's and a final removal must not follow it.
+ */
+export function verbKeyReaches(target: KeyTarget | EventTarget | null): boolean {
+  if (closest(target, resolvedSelector)) return false;
+  if (closest(target, listSelector) || closest(target, detailSelector)) return true;
+  return !closest(target, activatable);
+}
+
 /** What a key press asks of the Inbox, or null when it is not for it. */
 export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (event.defaultPrevented) return null;
@@ -217,7 +234,9 @@ export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (key === "Escape") return event.shiftKey ? null : { type: "escape" };
   // Backspace removes a connection; a held key never repeats it.
   if (key === "Backspace")
-    return event.shiftKey || event.repeat ? null : { type: "verb", verb: "remove" };
+    return event.shiftKey || event.repeat || !verbKeyReaches(event.target)
+      ? null
+      : { type: "verb", verb: "remove" };
   if (key === "Enter") {
     // On a button or a link Enter is theirs; on the list it opens the detail.
     return event.shiftKey || event.repeat || closest(event.target, activatable)
@@ -235,5 +254,6 @@ export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (!command || key.length !== 1) return null;
   // Moving may repeat while the key is held; a verb or an undo never does.
   if (event.repeat && command.type !== "move") return null;
+  if (command.type !== "move" && !verbKeyReaches(event.target)) return null;
   return command;
 }
