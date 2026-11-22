@@ -308,8 +308,12 @@ export interface ContrastSample {
   bar?: string;
   /** A boundary sample: what the control draws as its edge (its fill is `backgrounds[0]`). */
   control?: ControlFacts;
-  /** A mark sample: the mark's name and paint (`color` is the paint, `paintAlpha` its own opacity). */
-  mark?: { name: string; paintAlpha: number };
+  /**
+   * A mark sample: the mark's name and paint (`color` is the paint, `paintAlpha` its own opacity). A shape that
+   * draws a fill and a stroke also reports the stroke: a hollow mark (a disc filled with the sheet colour and
+   * ringed in its hue) is its stroke, which `contrast-surface.ts` reads when the fill is the ground itself.
+   */
+  mark?: { name: string; paintAlpha: number; stroke?: { color: string; alpha: number } };
   /** A focus sample: what focusing the element changed. */
   focus?: FocusFacts;
   /** A skipped sample: why, and how many. */
@@ -885,11 +889,16 @@ export async function collectInPage(
         setTimeout(done, 25);
       });
   };
-  /** The paint an SVG shape has at a client point: its fill, else its stroke, with the paint's opacity. */
+  /**
+   * The paint an SVG shape has at a client point: its fill, else its stroke, with the paint's opacity. With
+   * `crossings` (the ground of a mark), a stroke under 3 px is a line the mark crosses or ends on (a ring, a
+   * spoke), not a surface it stands on: it paints nothing there.
+   */
   const graphicPaintAt = (
     shape: SVGGeometryElement,
     x: number,
-    y: number
+    y: number,
+    crossings = false
   ): { colour: string; alpha: number; gradient: boolean } | null => {
     const style = getComputedStyle(shape);
     const matrix = shape.getScreenCTM();
@@ -902,7 +911,11 @@ export async function collectInPage(
           alpha: Number(style.fillOpacity),
           gradient: style.fill.startsWith("url(")
         };
-      if (style.stroke !== "none" && shape.isPointInStroke(local))
+      if (
+        style.stroke !== "none" &&
+        shape.isPointInStroke(local) &&
+        !(crossings && Number.parseFloat(style.strokeWidth) < 3)
+      )
         return {
           colour: style.stroke,
           alpha: Number(style.strokeOpacity),
@@ -990,7 +1003,8 @@ export async function collectInPage(
   const groundPoints = (
     element: Element,
     chain: readonly Element[],
-    places: readonly { x: number; y: number }[]
+    places: readonly { x: number; y: number }[],
+    crossings = false
   ): GroundPoint[] | undefined => {
     const index = new Map<Element, number>();
     chain.forEach((node, at) => index.set(node, at));
@@ -1033,7 +1047,7 @@ export async function collectInPage(
         const tag = other.tagName.toLowerCase();
         if (["canvas", "video", "img", "picture"].includes(tag)) layer.media = tag;
         if (isGraphic(other)) {
-          const paint = graphicPaintAt(other, place.x, place.y);
+          const paint = graphicPaintAt(other, place.x, place.y, crossings);
           if (paint) {
             layer.background = paint.colour;
             layer.opacity *= paint.alpha;
@@ -1077,10 +1091,17 @@ export async function collectInPage(
     });
     return any ? found : undefined;
   };
-  /** Up to three places along the first and the last line of a box, an inset from its edges. */
-  const placesOf = (rects: readonly DOMRect[]): { x: number; y: number }[] => {
+  /**
+   * Up to three places along the first and the last line of a box, an inset from its edges. `every` reads
+   * each rect (a mark's own points) instead of the first and the last.
+   */
+  const placesOf = (rects: readonly DOMRect[], every = false): { x: number; y: number }[] => {
     const lines = rects.filter((rect) => rect.width > 0 && rect.height > 0);
-    const picked = lines.length > 1 ? [lines[0], lines[lines.length - 1]] : lines.slice(0, 1);
+    const picked = every
+      ? lines
+      : lines.length > 1
+        ? [lines[0], lines[lines.length - 1]]
+        : lines.slice(0, 1);
     const places: { x: number; y: number }[] = [];
     for (const rect of picked) {
       if (!rect) continue;
@@ -1208,7 +1229,8 @@ export async function collectInPage(
       text: string,
       color: string,
       rects?: readonly DOMRect[],
-      owner: Element = element
+      owner: Element = element,
+      everyPlace = false
     ) => {
       const backgrounds: string[] = [];
       const images: boolean[] = [];
@@ -1268,8 +1290,8 @@ export async function collectInPage(
         const wanted = rects ?? [element.getBoundingClientRect()];
         // Places are read where a person can see the element (not under a scroller's clip or past the window).
         const seenParts = visibleParts(element, wanted);
-        const places = placesOf(seenParts.length > 0 ? seenParts : wanted);
-        const points = groundPoints(element, chain, places);
+        const places = placesOf(seenParts.length > 0 ? seenParts : wanted, everyPlace);
+        const points = groundPoints(element, chain, places, kind === "mark");
         if (points) sample.points = points;
         // An exception is read from the element that carries it, never from an ancestor, and only means
         // something on a mark that also carries `data-contrast-mark`.
@@ -1671,6 +1693,14 @@ export async function collectInPage(
               }
             }
           }
+          // A shape that is filled and stroked reports its stroke too: when the fill is the sheet itself (a
+          // hollow disc), the stroke is the mark. It is read at all of its places, not only the first and the
+          // last: a mark that sits on a ring can have two of its places on the ring's hairline.
+          const stroked =
+            paint === style.fill &&
+            style.stroke !== "none" &&
+            style.stroke !== "" &&
+            Number.parseFloat(style.strokeWidth) > 0;
           const sample = add(
             painter,
             "mark",
@@ -1679,10 +1709,13 @@ export async function collectInPage(
             rects.length > 0
               ? rects
               : [new DOMRect(box.left + 0.25 * box.width, box.top, 0.5 * box.width, box.height)],
-            mark
+            mark,
+            stroked
           );
           if (painter !== mark) sample.name = nameOf(mark) || sample.name || "";
           sample.mark = { name: mark.getAttribute("data-contrast-mark") ?? "", paintAlpha };
+          if (stroked)
+            sample.mark.stroke = { color: style.stroke, alpha: Number(style.strokeOpacity) };
           controls += 1;
         }
         for (const canvas of Array.from(root.querySelectorAll("canvas"))) {

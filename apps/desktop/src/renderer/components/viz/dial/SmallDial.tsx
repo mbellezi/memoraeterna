@@ -43,22 +43,29 @@ function bandFillAt(r: number): string {
       : "--surface-raised";
 }
 
-/** A numbered disc: filled in the kind's hue with the number knocked out, or hollow. */
+/**
+ * A numbered disc: filled in the kind's hue with the number knocked out, or hollow. In the figure (`marked`) the
+ * contrast scan reads the disc (its fill, or the ring of a hollow one) against the band under it at 3:1; the
+ * list's own copy is an icon beside a title and no mark.
+ */
 function NumberDisc({
   mark,
   x,
   y,
   sheet,
-  ring
+  ring,
+  marked = false
 }: {
   mark: Pick<SmallMark, "item" | "number">;
   x: number;
   y: number;
   sheet: string;
   ring?: string | null;
+  marked?: boolean;
 }) {
   const scale = kindScale(mark.item.kind);
   const r = smallDial.markRadius;
+  const markTag = marked ? { "data-contrast-mark": "neighbour" } : {};
   return (
     <g data-small-dial-mark={mark.number}>
       {ring ? (
@@ -71,13 +78,14 @@ function NumberDisc({
       ) : null}
       {mark.item.suggested ? (
         <circle
+          {...markTag}
           cx={x}
           cy={y}
           r={r - 1}
           style={{ fill: ink(sheet), stroke: scale.color, strokeWidth: 2 }}
         />
       ) : (
-        <circle cx={x} cy={y} r={r} style={{ fill: scale.color }} />
+        <circle {...markTag} cx={x} cy={y} r={r} style={{ fill: scale.color }} />
       )}
       <text
         x={x}
@@ -85,7 +93,9 @@ function NumberDisc({
         textAnchor="middle"
         style={{
           ...vizTextStyle(mark.number > 9 ? twoDigitFont : numberFont),
-          fill: ink(mark.item.suggested ? "--text-primary" : sheet)
+          // On the kind's fill the number takes the on-solid ink (4.5:1 on every `--stance-*`, the sheet's band
+          // tone was 4.40:1 on two of them in light); on a hollow disc it is primary ink on the sheet.
+          fill: ink(mark.item.suggested ? "--text-primary" : "--text-on-solid")
         }}
       >
         {mark.number}
@@ -213,6 +223,7 @@ export function SmallDial({
                 y={mark.y}
                 sheet={bandFillAt(mark.ring)}
                 ring={hover === mark.item.id ? "--accent" : null}
+                marked
               />
             ))}
             <rect

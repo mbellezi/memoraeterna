@@ -10,7 +10,9 @@ import { describe, expect, it } from "vitest";
  * listed here, with the count of tags in it, and adding one anywhere else fails until this list is edited in
  * the same commit, by someone who has read the rule that allows it:
  *   - `data-contrast-drawing`: only the root svg of a chart (a figure drawn from data, whose marks are judged
- *     where they carry `data-contrast-mark`); a Ramo's overlay svgs count as parts of the Ramo.
+ *     where they carry `data-contrast-mark`); a Ramo's overlay svgs count as parts of the Ramo. The dial's
+ *     neighbour marks, their knocked-out glyphs, its selection ring and 13-40 leaders, and the Ramo's phrase
+ *     leader are such marks (XFIX).
  *   - `data-contrast-key`: only a key swatch of plain shapes (rect, circle, ellipse) that has a label of its
  *     own beside it, in a "Como ler" key or a readout table (design 3.1: the value is also written in text).
  * Never an icon, a glyph that carries meaning alone (a risk meter, a stance glyph, a pause icon) or a mark.
@@ -37,11 +39,25 @@ const drawingRoots: Record<string, number> = {
  */
 const marks: Record<string, number> = {
   "components/viz/alluvial/AlluvialChart.tsx": 2,
+  "components/viz/dial/Dial.tsx": 4,
+  "components/viz/dial/SmallDial.tsx": 1,
   "components/viz/how-to-read.tsx": 1,
   "components/viz/readout.tsx": 1,
   "components/viz/sparkline.tsx": 1,
+  "workspace/destinations/map/branch/RamoChart.tsx": 1,
   "workspace/destinations/map/relations/branch-key.tsx": 1,
   "workspace/destinations/map/shape/MapChart.tsx": 3
+};
+/**
+ * `data-contrast-exception` names a rule of `scripts/contrast` that registers a bar below 3:1 for one mark (D21's
+ * leaders, 2:1 on the bands): only on a `data-contrast-mark`. The dial's own 13-40 leaders, the Ramo's phrase
+ * leader and the key swatch that shows the dial's leader carry it; the scan lists each as a registered exception,
+ * holds it to the rule's own colour and grounds, and fails a claim that is not true.
+ */
+const exceptions: Record<string, number> = {
+  "components/viz/dial/Dial.tsx": 1,
+  "components/viz/how-to-read.tsx": 1,
+  "workspace/destinations/map/branch/RamoChart.tsx": 1
 };
 /**
  * `SwatchBox` carries `data-contrast-key` into every caller, so the callers are pinned too: each is a key (or a
@@ -90,6 +106,10 @@ describe("who carries the contrast exemption tags", () => {
 
   it("lists every file that carries data-contrast-mark, and no other", () => {
     expect(carriers("data-contrast-mark")).toEqual(marks);
+  });
+
+  it("lists every file that carries data-contrast-exception, and no other", () => {
+    expect(carriers("data-contrast-exception")).toEqual(exceptions);
   });
 
   it("lists every file that renders a SwatchBox, which carries data-contrast-key, and no other", () => {

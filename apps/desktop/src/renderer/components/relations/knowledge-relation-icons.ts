@@ -12,6 +12,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { relationTypeView } from "../../lib/relation-stance";
+import { relationKindTokenName } from "../graph/graph-tokens";
+
 const atomicRelationMessageKeys: Readonly<Record<string, MessageKey>> = {
   supports: "knowledge.relations.types.supports",
   contrasts: "knowledge.relations.types.contrasts",
@@ -28,18 +31,23 @@ const atomicRelationMessageKeys: Readonly<Record<string, MessageKey>> = {
 };
 
 const atomicRelationLegend = [
-  { type: "supports", color: "#34d399", icon: Check },
-  { type: "contrasts", color: "#fb7185", icon: GitCompareArrows },
-  { type: "extends", color: "#60a5fa", icon: GitBranchPlus },
-  { type: "similar_to", color: "#c084fc", icon: EqualApproximately },
-  { type: "depends_on", color: "#fbbf24", icon: Workflow },
-  { type: "clarifies", color: "#facc15", icon: Lightbulb },
-  { type: "mentions", color: "#22d3ee", icon: AtSign },
-  { type: "related", color: "#a78bfa", icon: Link2 }
+  { type: "supports", icon: Check },
+  { type: "contrasts", icon: GitCompareArrows },
+  { type: "extends", icon: GitBranchPlus },
+  { type: "similar_to", icon: EqualApproximately },
+  { type: "depends_on", icon: Workflow },
+  { type: "clarifies", icon: Lightbulb },
+  { type: "mentions", icon: AtSign },
+  { type: "related", icon: Link2 }
 ] as const;
 
+/**
+ * The hue of a relation type's mark: its stance's token (`--stance-*`, F6 D6) as `var(...)`, like every other kind
+ * mark, so the theme decides the value. A type with no stance of its own and an unknown one read as `related`,
+ * the neutral one; the icon, not the hue, tells the types of one stance apart.
+ */
 export function atomicRelationColor(type: string | null): string {
-  return atomicRelationLegend.find((item) => item.type === type)?.color ?? "#cbd5e1";
+  return `var(${relationKindTokenName(relationTypeView(type ?? "").stance)})`;
 }
 
 export function atomicRelationIcon(type: string | null): LucideIcon {

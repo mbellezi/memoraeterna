@@ -300,6 +300,8 @@ function RowMarks({
             <line
               aria-hidden="true"
               data-mark="leader"
+              data-contrast-mark="phrase leader"
+              data-contrast-exception="vizLeaderOnBands"
               x1={phrase.leader.x1}
               y1={phrase.leader.y}
               x2={phrase.leader.x2}

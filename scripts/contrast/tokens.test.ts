@@ -612,6 +612,9 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
       expect(pairsOf("stanceWordOnGrounds", theme)).toEqual(
         kinds.flatMap((kind) => grounds.map((ground) => `${kind} on ${ground}`)).sort()
       );
+      expect(pairsOf("stanceKnockoutInk", theme)).toEqual(
+        kinds.map((kind) => `--text-on-solid on ${kind}`).sort()
+      );
       expect(pairsOf("accentOnStateSoft", theme)).toEqual(
         states.map((state) => `--accent on --state-${state}-soft`).sort()
       );

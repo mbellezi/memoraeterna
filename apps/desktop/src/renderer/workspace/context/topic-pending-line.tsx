@@ -21,8 +21,9 @@ const inboxReview = formatView({ view: "inbox", kind: "review" });
  * The structure change waiting for review, in one line: "Uma reorganização espera por você", its
  * impact numbers once the diff is read ("64 notas com caminho novo · 33 trocam de tópico · 0 conexões
  * perdidas"), and the way to the Inbox's review items, in this window (no "↗", as the Map's links).
- * A failed or gone read leaves the lead and the link: the Inbox says the rest. The topic panel's
- * shape block draws it (chain link 2 of T213's block); on its own surface it reports its state.
+ * A gone read leaves the lead and the link: the Inbox says the rest; a failed one adds a line that says so, with
+ * a retry (an alert), and a read in flight is `aria-busy`. The topic panel's shape block draws it (chain
+ * link 2 of T213's block); on its own surface it reports its state.
  */
 export function PendingLine({
   t,
@@ -46,10 +47,22 @@ export function PendingLine({
       aria-label={t("inbox.structure.pending.label")}
       className="grid min-w-0 gap-1 rounded-sm border border-dashed border-border-strong px-2 py-1.5 text-xs"
       data-topic-shape-pending=""
+      aria-busy={load?.status === "loading" ? "true" : undefined}
     >
       <p className="m-0 text-sm text-foreground">{t("inbox.structure.pending.lead")}</p>
       {load?.status === "loading" ? (
         <Skeleton className="h-4 w-4/5 rounded-sm" />
+      ) : load?.status === "error" ? (
+        // The read failed: the lead and the link stay, and one line says so, with the way to try again.
+        <p
+          role="alert"
+          className="m-0 flex flex-wrap items-center gap-x-2 text-secondary-foreground"
+        >
+          {t("inbox.structure.pending.failed")}
+          <button type="button" onClick={load.onRetry} className={linkClass}>
+            {t("shell.actions.retry")}
+          </button>
+        </p>
       ) : impact ? (
         <p className="m-0 text-secondary-foreground [text-wrap:pretty]">{impact}</p>
       ) : null}

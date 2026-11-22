@@ -273,7 +273,7 @@ export function CatalogueBlock({
           onKeyDown={onEntryKey}
           className={cn(
             "w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug",
-            "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus-visible:border-accent"
+            "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus-ring focus-visible:border-accent"
           )}
         />
       ) : !enabled ? null : (

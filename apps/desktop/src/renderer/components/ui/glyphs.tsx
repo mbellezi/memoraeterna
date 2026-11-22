@@ -4,6 +4,9 @@ import type { ObjectKind } from "@app/domain";
 import { cn } from "../../lib/cn";
 import type { Stance } from "../../lib/relation-stance";
 
+/** A `data-*` attribute a caller puts on the glyph's svg (a chart tags the glyph it draws, for its scans). */
+type DataAttributes = Readonly<Record<`data-${string}`, string | undefined>>;
+
 /**
  * First-party glyphs for object kinds and relation stances (16 px grid, drawn for these meanings;
  * Lucide has no equivalent). They are decorative: the word beside them carries the meaning, and the
@@ -12,14 +15,17 @@ import type { Stance } from "../../lib/relation-stance";
 function Glyph({
   size,
   className,
-  children
+  children,
+  data
 }: {
   size: number;
   className: string | undefined;
   children: ReactNode;
+  data?: DataAttributes;
 }) {
   return (
     <svg
+      {...data}
       viewBox="0 0 16 16"
       width={size}
       height={size}
@@ -131,14 +137,15 @@ export function ObjectKindGlyph({
 export function StanceGlyph({
   stance,
   size = 14,
-  className
+  className,
+  ...data
 }: {
   stance: Stance;
   size?: number;
   className?: string;
-}) {
+} & DataAttributes) {
   return (
-    <Glyph size={size} className={className}>
+    <Glyph size={size} className={className} data={data}>
       {stancePaths[stance]}
     </Glyph>
   );

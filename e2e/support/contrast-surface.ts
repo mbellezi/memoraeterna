@@ -474,23 +474,32 @@ function judgeText(sample: ContrastSample): Outcome & { ratio?: number } {
  * A mark. A registered exception applies only when the mark is tagged, the exception is registered, the mark
  * is painted in the rule's own foreground token (as the capture's theme draws it) and every place it is read
  * sits on one of the rule's ground tokens; otherwise the claim is a failure and the standard bar applies.
+ *
+ * A shape that is filled and stroked is its fill, unless the fill is the ground itself at some place it is
+ * read (a hollow disc: the sheet colour inside a ring of its hue): that fill is the sheet showing through, not
+ * a paint, so the mark is its stroke. Some place, not every one: the dial's marks sit on their ring, so a place
+ * of the outline can lie on the ring's hairline, which the sheet colour is not. A fill that differs from the
+ * ground at every place stays the mark.
  */
 function judgeMark(
   sample: ContrastSample,
   claimed: RegisteredException | undefined,
   theme: ThemeName
 ): Outcome & { ratio?: number; claimProblem?: string } {
-  const paint = parseCssColor(sample.color);
-  if (!paint)
+  const fill = parseCssColor(sample.color);
+  if (!fill)
     return {
       status: "unverifiable",
       entry: { code: "unparsed-colour", reason: `unparsed colour (${sample.color})` }
     };
-  const alpha = paint.a * (sample.mark?.paintAlpha ?? 1) * (sample.opacities[0] ?? 1);
+  const stroke = sample.mark?.stroke ? parseCssColor(sample.mark.stroke.color) : null;
   const grounds: Rgb[] = [];
+  let paint = fill;
+  let alpha = fill.a * (sample.mark?.paintAlpha ?? 1) * (sample.opacities[0] ?? 1);
   const read = () => {
     grounds.length = 0;
-    return atPlaces(sample, (point) => {
+    const ratios: number[] = [];
+    const reading = atPlaces(sample, (point) => {
       const found = groundAt(sample, {
         from: 1,
         ...(point ? { point } : {}),
@@ -499,16 +508,26 @@ function judgeMark(
       if ("code" in found) return { unverifiable: found };
       const painted = found.painted as Rgb;
       grounds.push(found.background);
+      const ratio = contrastRatio(painted, found.background);
+      ratios.push(ratio);
       return {
         value: {
-          ratio: contrastRatio(painted, found.background),
+          ratio,
           foreground: painted,
           background: found.background,
           note: sample.mark?.name ? `mark ${sample.mark.name}` : ""
         }
       };
     });
+    return { reading, ratios };
   };
+  const first = read();
+  let reading = first.reading;
+  if (stroke && first.ratios.some((ratio) => ratio < hollowFillRatio)) {
+    paint = stroke;
+    alpha = stroke.a * Number(sample.mark?.stroke?.alpha ?? 1) * (sample.opacities[0] ?? 1);
+    ({ reading } = read());
+  }
   let rule = claimed;
   let claimProblem: string | undefined;
   if (rule) {
@@ -516,7 +535,6 @@ function judgeMark(
     if (!colours.foregrounds.some((token) => nearColour(token, paint)) || alpha < 0.999)
       claimProblem = `the mark is not painted in the rule's own colour (${colours.foregrounds.map(css).join(" or ") || "no token"} in ${theme})`;
   }
-  let reading = read();
   if (rule && !claimProblem) {
     const colours = exceptionColours(rule.name, theme);
     const off = grounds.find(
@@ -527,7 +545,7 @@ function judgeMark(
   }
   if (claimProblem) {
     rule = undefined;
-    reading = read();
+    ({ reading } = read());
   }
   const outcome = judgeAgainst(
     sample,
@@ -537,6 +555,9 @@ function judgeMark(
   );
   return claimProblem ? { ...outcome, claimProblem } : outcome;
 }
+
+/** A fill closer to the ground than this at some place is the ground showing through: the mark is its stroke. */
+const hollowFillRatio = 1.02;
 
 /** One way a control, or a box that hugs a field, draws its edge. */
 interface Edge {
