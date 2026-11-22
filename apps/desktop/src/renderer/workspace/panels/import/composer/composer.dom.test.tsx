@@ -417,3 +417,82 @@ describe("the footer's mode chip and the entries", () => {
     expect(valueOf(byId("compose-text"))).toBe("texto");
   });
 });
+
+describe("“Repeat from previous” (D46, repeat/notes.md)", () => {
+  const previous = { id: "00000000-0000-4000-8000-0000000000bb", title: "Aula 6" };
+  const repeatOn = (place: "meta" | "sheet") =>
+    dom.document.querySelector(`[data-composer-repeat="${place}"]`);
+
+  it("is absent with no saved source holding a carry value", async () => {
+    app();
+    await compose();
+    expect(repeatOn("meta")).toBeNull();
+    await dom.act(
+      () =>
+        void composerSession.saved({
+          ...previous,
+          values: { title: "Aula 6", subtitle: "não é série" }
+        })
+    );
+    await settle();
+    expect(repeatOn("meta"), "the subtitle is no carry field").toBeNull();
+  });
+
+  it("fills only the empty carry fields, says which, and Undo empties exactly those", async () => {
+    composerSession.saved({
+      ...previous,
+      values: { tags: "memória", context: "Curso de neurociência" }
+    });
+    app();
+    await compose();
+    const meta = repeatOn("meta")!;
+    expect(meta.textContent).toContain("Repeat from previous");
+    expect(meta.getAttribute("aria-label")).toBe("Repeat from previous: “Aula 6”");
+    expect(meta.getAttribute("title")).toContain("“Aula 6”");
+    await click(button("Details")!);
+    await settle();
+    expect(repeatOn("meta"), "one door per view: the sheet's while it is open").toBeNull();
+    expect(repeatOn("sheet")).toBeTruthy();
+    expect(text()).toContain("What you filled in stays.");
+    // A typed value is kept: the context the person wrote stays and is not repeated.
+    await type(byId("compose-context"), "Minha anotação");
+    await click(repeatOn("sheet")!);
+    await settle();
+    expect(valueOf(byId("compose-context"))).toBe("Minha anotação");
+    expect(text()).toContain("Details repeated from “Aula 6”: tags.");
+    const undo = [...dom.document.querySelectorAll("button")].find(
+      (candidate) => candidate.getAttribute("aria-label") === "Undo the repeated details"
+    )!;
+    expect(undo.textContent).toBe("Undo");
+    await click(undo);
+    await settle();
+    expect(valueOf(byId("compose-context"))).toBe("Minha anotação");
+    expect(text()).not.toContain("Details repeated");
+    await wait(150);
+    expect(repeatOn("sheet"), "offered again once the field is empty").toBeTruthy();
+  });
+
+  it("stops offering Undo once a repeated field is edited", async () => {
+    composerSession.saved({ ...previous, values: { context: "Curso" } });
+    app();
+    await compose();
+    await click(repeatOn("meta")!);
+    await settle();
+    expect(button("Undo")).toBeTruthy();
+    await click(button("Details")!);
+    await settle();
+    await type(byId("compose-context"), "Curso de verão");
+    expect(button("Undo")).toBeUndefined();
+  });
+
+  it("shows the Details summary as the hint when empty and as “1 filled” after a repeat", async () => {
+    composerSession.saved({ ...previous, values: { context: "Curso" } });
+    app();
+    await compose();
+    const details = () => button("Details")!.textContent ?? "";
+    expect(details()).toContain("tags…");
+    await click(repeatOn("meta")!);
+    await settle();
+    expect(details()).toContain("1 filled");
+  });
+});

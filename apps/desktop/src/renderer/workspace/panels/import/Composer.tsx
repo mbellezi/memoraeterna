@@ -56,12 +56,15 @@ import {
 } from "./descriptor-values";
 import { composerConfig } from "./composer/composer-config";
 import {
+  carryPlan,
   clockTime,
   draftWhen,
   isYouTubeUrl,
   liveTitle,
   loneLink,
-  saveGate
+  saveGate,
+  undoCarry,
+  type CarryPlan
 } from "./composer/composer-model";
 import type { ComposerNotice, DirectSave, SaveIntent } from "./composer/composer-save";
 import { composerSession } from "./composer/composer-session";
@@ -69,6 +72,7 @@ import { ComposerFooter, DuplicateStrip } from "./composer/ComposerFooter";
 import { htmlToMarkdown } from "./composer/paste-converter";
 import { useComposerDraft } from "./composer/use-composer-draft";
 import type { PasteReport } from "./composer/use-editor-keys";
+import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
 import { FieldControl, FieldGrid } from "./FieldGrid";
 import {
   detailFields,
@@ -143,6 +147,7 @@ type ComposerEvent =
   | { kind: "paste"; report: PasteReport }
   | { kind: "said"; key: MessageKey }
   | { kind: "video"; url: string }
+  | { kind: "repeated"; title: string; fields: string }
   | null;
 
 /** A value as it settles: the cost line is priced on the text once typing pauses. */
@@ -274,6 +279,8 @@ export function Composer({
   /** A YouTube link the person sent back to "Artigo web" is not switched again. */
   const [videoDeclined, setVideoDeclined] = useState<string | null>(null);
   const editor = useRef<ImportTextEditorHandle>(null);
+  /** The last "Repetir da anterior": "Desfazer" empties its fields until one is edited or a save. */
+  const [repeated, setRepeated] = useState<CarryPlan | null>(null);
   const session = useSyncExternalStore(composerSession.subscribe, composerSession.get);
   const [detailsOpen, setDetailsOpen] = useState(
     initialDetailsOpen || Boolean(draft?.fromCatalogue?.length)
@@ -398,6 +405,7 @@ export function Composer({
   }, []);
 
   const set = (name: string, value: string) => {
+    if (repeated?.fields.includes(name)) setRepeated(null);
     setValues((current) => ({ ...current, [name]: value }));
     setProvenance((current) => ({ ...current, [name]: { source: "manual" } }));
     setFromCatalogue((current) => {
@@ -442,6 +450,43 @@ export function Composer({
     }
     void fetchLink(url, isYouTubeUrl(url) ? "Video" : "WebArticle");
     window.requestAnimationFrame(() => document.getElementById("compose-url")?.focus());
+  }
+
+  const repeatPlan = isDirect && !onCatalogue ? carryPlan(kind, values, session.carry) : null;
+
+  /**
+   * "Repetir da anterior": the carry values into the empty carry fields; the focus goes to the text,
+   * or to the sheet's first field still empty while the sheet is open.
+   */
+  function repeatPrevious() {
+    const source = session.carry;
+    if (!repeatPlan || !source) return;
+    const plan = repeatPlan;
+    setValues((current) => ({ ...current, ...plan.values }));
+    setProvenance((current) => ({
+      ...current,
+      ...Object.fromEntries(plan.fields.map((name) => [name, { source: "manual" as const }]))
+    }));
+    setRepeated(plan);
+    setEvent({
+      kind: "repeated",
+      title: source.title,
+      fields: carryFieldNames(t, plan.fields)
+    });
+    window.requestAnimationFrame(() => {
+      const empty = detailsOpen
+        ? details.find((field) => !plan.fields.includes(field.name) && !values[field.name]?.trim())
+        : undefined;
+      document.getElementById(empty ? `compose-${empty.name}` : "compose-text")?.focus();
+    });
+  }
+
+  function undoRepeat() {
+    if (!repeated) return;
+    const plan = repeated;
+    setValues((current) => undoCarry(current, plan));
+    setRepeated(null);
+    setEvent(null);
   }
 
   function onPasted(report: PasteReport) {
@@ -789,6 +834,27 @@ export function Composer({
       }
       case "said":
         return t(event.key);
+      case "repeated":
+        return (
+          <>
+            <CheckCircle2 aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {t("import.composer.repeated", {
+                values: { title: event.title, fields: event.fields }
+              })}
+            </span>
+            {repeated ? (
+              <Button
+                variant="link"
+                size="sm"
+                aria-label={t("import.composer.undoRepeatName")}
+                onClick={undoRepeat}
+              >
+                {t("import.composer.undo")}
+              </Button>
+            ) : null}
+          </>
+        );
       case "video": {
         const url = event.url;
         return (
@@ -1007,6 +1073,15 @@ export function Composer({
             </figcaption>
           </figure>
         ) : null}
+        {isDirect ? (
+          <RepeatAction
+            t={t}
+            plan={repeatPlan}
+            source={session.carry}
+            place="sheet"
+            onRepeat={repeatPrevious}
+          />
+        ) : null}
         <FieldGrid
           t={t}
           idPrefix="compose"
@@ -1167,6 +1242,15 @@ export function Composer({
                         </span>
                       )}
                     </Button>
+                    {isDirect && !detailsOpen ? (
+                      <RepeatAction
+                        t={t}
+                        plan={repeatPlan}
+                        source={session.carry}
+                        place="meta"
+                        onRepeat={repeatPrevious}
+                      />
+                    ) : null}
                   </MetaLine>
                 </>
               )}
