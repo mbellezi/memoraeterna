@@ -1211,7 +1211,7 @@ export function RelationsCanvas({
           if (!band.countLabel) continue;
           const { box, text, at } = band.countLabel;
           context.beginPath();
-          context.roundRect(box.x0 + 2, box.y0 + 2, box.x1 - box.x0 - 4, 18, 4);
+          context.roundRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, 4);
           context.fillStyle = palette.canvas;
           context.fill();
           context.fillStyle = palette.label;

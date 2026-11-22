@@ -390,7 +390,7 @@ describe("a count keeps clear of every other band's stroke, and of the dots as t
       for (const other of bands.filter((entry) => entry !== band))
         for (const point of bandPoints(other, 40))
           expect(distanceToBox(point, band.countLabel!.box)).toBeGreaterThanOrEqual(
-            other.width / 2 + branchConfig.countStrokeGap - 0.01
+            other.width / 2 + (other.thick ? branchConfig.countStrokeGap : 2) - 0.01
           );
     // A dot is taken as drawn: its measured radius and a pixel of antialiasing.
     for (const band of counted)

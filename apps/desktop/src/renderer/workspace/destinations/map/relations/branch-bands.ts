@@ -211,7 +211,7 @@ export interface BandInput {
 const countFont = { family: "ui", size: 12, weight: 500 } as const;
 
 /** The positions along a band a count tries, the middle first. */
-const countStops = Array.from({ length: 17 }, (_, index) => 0.2 + index * 0.0375).sort(
+const countStops = Array.from({ length: 17 }, (_, index) => 0.1 + index * 0.05).sort(
   (p, q) => Math.abs(p - 0.5) - Math.abs(q - 0.5) || p - q
 );
 
@@ -285,12 +285,8 @@ export function planBands(input: BandInput): Band[] {
     const wide = input.measure(text, countFont) + 8;
     for (const stop of countStops) {
       const at = bandAt(band, stop);
-      const box = {
-        x0: at.x - wide / 2 - 2,
-        y0: at.y - 11,
-        x1: at.x + wide / 2 + 2,
-        y1: at.y + 11
-      };
+      // The plate as drawn, with no margin round it: the rules below are about what is on the canvas.
+      const box = { x0: at.x - wide / 2, y0: at.y - 9, x1: at.x + wide / 2, y1: at.y + 9 };
       if (
         box.x0 < 4 ||
         box.y0 < 4 ||
@@ -313,7 +309,9 @@ export function planBands(input: BandInput): Band[] {
           (other, otherIndex) =>
             otherIndex !== index &&
             strokes[otherIndex]!.some(
-              (point) => distanceToBox(point, box) < other.width / 2 + branchConfig.countStrokeGap
+              (point) =>
+                distanceToBox(point, box) <
+                other.width / 2 + (other.thick ? branchConfig.countStrokeGap : 2)
             )
         )
       )

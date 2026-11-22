@@ -350,12 +350,12 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
             if (other !== box)
               expect(boxesOverlap(box, other, branchConfig.countApart - 0.01)).toBe(false);
         }
-        // M2a: nor on a crossing: 6 px from the stroke of every other band.
+        // M2a: nor on a crossing: 6 px from the stroke of every other band (2 px from a hairline).
         for (const band of bands.filter((entry) => entry.countLabel))
           for (const other of bands.filter((entry) => entry !== band))
             for (const point of bandPoints(other, 40))
               expect(distanceToBox(point, band.countLabel!.box)).toBeGreaterThanOrEqual(
-                other.width / 2 + branchConfig.countStrokeGap - 0.01
+                other.width / 2 + (other.thick ? branchConfig.countStrokeGap : 2) - 0.01
               );
         // M1: no band bends in a narrow frame, and none round the enclosed cluster; every control point is in the frame.
         for (const band of bands)
