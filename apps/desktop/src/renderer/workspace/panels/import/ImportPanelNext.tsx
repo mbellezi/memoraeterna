@@ -549,6 +549,13 @@ export function ImportPanelNext({
     setRestore(null);
     setNotice({ kind: "discarded" });
     setComposerKey((key) => key + 1);
+    // The question's opener (the status row's "Descartar") goes with the remount, so the dialog has
+    // nowhere to give the focus back: it goes to the new composer's text (or its link field), after
+    // the dialog's own return on close.
+    const field = composeKind?.focus === "link" ? "compose-url" : "compose-text";
+    window.requestAnimationFrame(() =>
+      document.getElementById(field)?.focus({ preventScroll: true })
+    );
   }
 
   const modeChip = (
@@ -567,6 +574,7 @@ export function ImportPanelNext({
     <ImportEstimate
       t={t}
       variant="caption"
+      note
       plan={plan}
       model={writerModel}
       basis={importChunkBasis({ origin: "manual", content, file: null })}

@@ -1312,7 +1312,7 @@
       "modeLine": "On save, processed as",
       "panelTitle": "New note",
       "panelTitleBook": "New book",
-      "destination": "Goes to No place until it gets a topic",
+      "destination": "Goes to “No place” until it gets a topic",
       "destinationSource": "The place in the tree comes from the notes, when there is text",
       "titlePlaceholder": "Title (follows the first line)",
       "filledOne": "{count} filled",
@@ -1332,7 +1332,7 @@
       "removePart": "Remove part {number}",
       "partText": "Part text",
       "kindHints": {
-        "PersonalNote": "goes to No place until it gets a topic",
+        "PersonalNote": "goes to “No place” until it gets a topic",
         "DailyNote": "asks for the date, today by default",
         "Book": "one text or chapters",
         "PeriodicalIssue": "asks for the publication’s name",
@@ -1431,7 +1431,11 @@
       "conflictLine": "Choose how to continue: reload, copy or discard.",
       "textLabel": "The note's text",
       "discardTitle": "Discard the draft?",
-      "discardBody": "The text cannot be recovered."
+      "discardBody": "The text cannot be recovered.",
+      "discardKeep": "Keep",
+      "costSubscription": "No extra cost: this note uses your ChatGPT subscription.",
+      "titleLiveHint": "The title follows the text's first line. Edit the title to keep it.",
+      "textPlaceholderNote": "Write or paste here…"
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -3949,7 +3953,7 @@
       "modeHeading": "When importing",
       "more": "More import options…",
       "note": "Write a note",
-      "noteHint": "goes to No place until it gets a topic"
+      "noteHint": "goes to “No place” until it gets a topic"
     },
     "modes": {
       "error": "Could not check whether a model is ready to write.",

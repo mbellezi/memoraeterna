@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   CheckCircle2,
+  FileCheck,
   ChevronDown,
   FileText,
   Film,
@@ -24,6 +25,7 @@ import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Input } from "../../../components/ui/input";
 import { Kbd } from "../../../components/ui/kbd";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
+import { Tooltip } from "../../../components/ui/tooltip";
 import {
   CatalogueBlock,
   emptyFieldsFilled,
@@ -272,9 +274,11 @@ export function Composer({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [saveFailure, setSaveFailure] = useState<MessageKey | null>(null);
-  const [duplicate, setDuplicate] = useState<{
+  const [duplicateFound, setDuplicate] = useState<{
     candidate: DuplicateCandidate;
     policy: DuplicatePolicy;
+    /** What the save that found it held: an edit of the text or the title asks again. */
+    asked: { title: string; text: string; kind: SourceItemType };
   } | null>(null);
   const [discardAsked, setDiscardAsked] = useState(false);
   /** A YouTube link the person sent back to "Artigo web" is not switched again. */
@@ -338,6 +342,18 @@ export function Composer({
     () => (titleLive ? { ...values, title: shownTitle } : values),
     [titleLive, values, shownTitle]
   );
+  // The answer to a duplicate holds for the text it was asked about: an edit of the text, the title or
+  // the kind clears it, so "Atualizar existente" is never applied to a text the person did not see
+  // compared.
+  const duplicate =
+    duplicateFound &&
+    duplicateFound.asked.text === text &&
+    duplicateFound.asked.title === shownTitle &&
+    duplicateFound.asked.kind === kind
+      ? duplicateFound
+      : null;
+  /** A save in flight: the editor and the fields are read-only, so nothing typed is lost to it. */
+  const locked = busy || saving;
   const draftStore = useComposerDraft(isDirect, {
     kind,
     title: shownTitle,
@@ -406,6 +422,7 @@ export function Composer({
   }, []);
 
   const set = (name: string, value: string) => {
+    if (savingRef.current) return;
     if (repeated?.fields.includes(name)) setRepeated(null);
     setValues((current) => ({ ...current, [name]: value }));
     setProvenance((current) => ({ ...current, [name]: { source: "manual" } }));
@@ -655,7 +672,11 @@ export function Composer({
     if (!mounted.current) return;
     setSaving(false);
     if (outcome.status === "duplicate")
-      setDuplicate({ candidate: outcome.candidate, policy: "version" });
+      setDuplicate({
+        candidate: outcome.candidate,
+        policy: "version",
+        asked: { title: shownTitle, text, kind }
+      });
     else setSaveFailure(outcome.message);
   }
 
@@ -850,9 +871,21 @@ export function Composer({
       );
     return null;
   })();
+  /** Beside an event, the session's count alone: its title and "Abrir" are the event's (B4). */
+  const sessionCount = session.last ? (
+    <span>
+      {t(
+        session.count === 1
+          ? "import.composer.sessionCountOne"
+          : "import.composer.sessionCountOther",
+        { values: { count: session.count } }
+      )}
+    </span>
+  ) : null;
   const draftLine =
     draftStore.state.kind === "kept" ? (
-      <span>
+      <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
+        <FileCheck aria-hidden="true" />
         {t("import.composer.draftKept", {
           values: { time: clockTime(draftStore.state.at, t.locale) }
         })}
@@ -895,10 +928,9 @@ export function Composer({
         event={eventLine ?? sessionLine}
         eventTone={!saving && (failureKey || gateStatus) ? "warning" : "neutral"}
         aside={
-          eventLine && sessionLine ? (
+          eventLine && sessionCount ? (
             <>
-              {sessionLine}
-              {draftLine ? <span aria-hidden="true">·</span> : null}
+              {sessionCount}
               {draftLine}
             </>
           ) : (
@@ -1055,7 +1087,7 @@ export function Composer({
           values={values}
           onChange={set}
           fromCatalogue={fromCatalogue}
-          disabled={busy}
+          disabled={locked}
         />
       </SideSheet>
     ) : null;
@@ -1112,6 +1144,7 @@ export function Composer({
                   <input
                     id="compose-title"
                     value={isDirect ? shownTitle : (values.title ?? "")}
+                    readOnly={saving}
                     required
                     placeholder={t(
                       container && !isFile
@@ -1122,6 +1155,7 @@ export function Composer({
                       (attempted && !(isDirect ? shownTitle : values.title)?.trim()) || undefined
                     }
                     onChange={(event) => {
+                      if (savingRef.current) return;
                       set("title", event.target.value);
                       // Emptied, the title follows the first line again.
                       if (isDirect) setTitleEdited(event.target.value.trim() !== "");
@@ -1136,7 +1170,7 @@ export function Composer({
                       t={t}
                       kind={kind}
                       onKind={chooseKind}
-                      disabled={busy}
+                      disabled={locked}
                       {...(isFile ? { kinds: fileKinds } : {})}
                     />
                     {required.map((name) => {
@@ -1155,13 +1189,28 @@ export function Composer({
                             id={`compose-${name}`}
                             value={values[name] ?? ""}
                             onChange={(value) => set(name, value)}
-                            disabled={busy}
+                            disabled={locked}
                           />
                         </span>
                       );
                     })}
                     {titleLive && shownTitle ? (
-                      <QuietTag>{t("import.composer.titleLive")}</QuietTag>
+                      // What the chip means, on hover and on focus, and to a screen reader (B7).
+                      <Tooltip
+                        label={t("import.composer.titleLiveHint")}
+                        portal={direct?.portal ?? true}
+                      >
+                        <span
+                          tabIndex={0}
+                          aria-describedby="compose-title-live-hint"
+                          className="focus-ring inline-flex rounded-full"
+                        >
+                          <QuietTag>{t("import.composer.titleLive")}</QuietTag>
+                          <span id="compose-title-live-hint" className="sr-only">
+                            {t("import.composer.titleLiveHint")}
+                          </span>
+                        </span>
+                      </Tooltip>
                     ) : null}
                     {isFile && fileMeta.length > 0 ? (
                       // A read file says who wrote it and how long it is (frame 2b).
@@ -1235,6 +1284,7 @@ export function Composer({
                       <Input
                         id="compose-url"
                         value={values.url ?? ""}
+                        readOnly={saving}
                         placeholder="https://"
                         className="h-9 pl-9 text-sm"
                         onChange={(event) => setLink(event.target.value)}
@@ -1330,8 +1380,17 @@ export function Composer({
                       </ToggleGroupItem>
                     </ToggleGroup>
                   ) : null}
+                  {container && !partsMode && content.trim() ? (
+                    // What "Documento único" does with the text, under the switch that chose it.
+                    <p className="-mt-1 text-xs text-secondary-foreground">
+                      {t("import.composer.containerHint")}
+                    </p>
+                  ) : null}
                   {partsMode ? (
-                    <PartsEditor t={t} parts={parts} onParts={setParts} unit={unitLabel} />
+                    // A save in flight leaves the parts as they are (a disabled fieldset).
+                    <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
+                      <PartsEditor t={t} parts={parts} onParts={setParts} unit={unitLabel} />
+                    </fieldset>
                   ) : (
                     <div
                       onBlur={() => {
@@ -1344,27 +1403,24 @@ export function Composer({
                         t={t}
                         label={t(container ? "import.composer.wholeText" : "import.composer.text")}
                         value={content}
-                        onChange={setContent}
+                        onChange={(next) => {
+                          if (!savingRef.current) setContent(next);
+                        }}
+                        readOnly={saving}
                         required={!container}
                         convertPaste={isDirect}
                         handle={editor}
                         {...(isDirect ? { onPasted } : {})}
-                        {...(container
-                          ? {
-                              placeholder: t(
-                                `import.composer.textPlaceholder.${unitLabel}` as MessageKey
-                              )
-                            }
-                          : {})}
+                        placeholder={t(
+                          container
+                            ? (`import.composer.textPlaceholder.${unitLabel}` as MessageKey)
+                            : "import.composer.textPlaceholderNote"
+                        )}
                         after={
                           container && !content.trim() ? (
                             <p className="m-0 flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
                               <Info aria-hidden="true" />
                               {t(`import.composer.noTextOk.${unitLabel}` as MessageKey)}
-                            </p>
-                          ) : container ? (
-                            <p className="m-0 text-xs text-secondary-foreground">
-                              {t("import.composer.containerHint")}
                             </p>
                           ) : lone ? (
                             <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-secondary-foreground [&>svg]:size-4 [&>svg]:shrink-0">
@@ -1393,6 +1449,8 @@ export function Composer({
           title={t("import.composer.discardTitle")}
           description={t("import.composer.discardBody")}
           confirmLabel={t("import.composer.discard")}
+          // The card's words: "Manter" is the way out (and the first focus of a danger question).
+          cancelLabel={t("import.composer.discardKeep")}
           danger
           portal={direct?.portal ?? true}
           onConfirm={() => {

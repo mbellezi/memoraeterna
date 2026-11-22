@@ -139,8 +139,10 @@ export function ComposerFooter({
         >
           {event}
         </p>
+        {/* One row when it fits (frames 5a/5b/5d); wrapped, the aside starts at the left edge too,
+            under the event. */}
         {aside ? (
-          <p className="m-0 ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs text-secondary-foreground">
+          <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary-foreground">
             {aside}
           </p>
         ) : null}

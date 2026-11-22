@@ -139,6 +139,15 @@ export function ImportPageFrame({
             {children}
           </div>
         </ScrollArea>
+        {room > 0 ? (
+          // The text under an open drawer fades into the page's colour over 14 px instead of being
+          // cut through a line (the drawer's top edge).
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 h-3.5 bg-linear-to-t from-background to-transparent"
+            style={{ bottom: room }}
+          />
+        ) : null}
         {sheet}
       </div>
       {footer}
@@ -227,8 +236,8 @@ export function QuietTag({
 }
 
 /**
- * The footer's primary. Enabled, the accent button with its on-solid keycap; disabled, a neutral
- * outline in the secondary ink (frame 3a), never a faded accent that reads as a weak live button.
+ * The footer's primary. Enabled, the accent button with its on-solid keycap; disabled, the kit's
+ * disabled look (T236 round 2), never a faded accent that reads as a weak live button.
  */
 export function FooterPrimary({
   children,
@@ -243,19 +252,14 @@ export function FooterPrimary({
   onClick: () => void;
   autoFocus?: boolean;
 }) {
+  // The kit's one disabled look (dashed strong edge, soft well, secondary ink, the muted keycap), as
+  // every other button that cannot be used: an outline would read as the enabled secondary beside it.
   if (disabled)
     return (
-      <button
-        type="button"
-        disabled
-        className={cn(
-          "inline-flex min-h-[34px] cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border",
-          "bg-transparent px-3 py-1.5 text-xs font-medium leading-5 text-secondary-foreground [&>svg]:size-3.5"
-        )}
-      >
+      <Button variant="primary" disabled>
         {children}
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
-      </button>
+      </Button>
     );
   return (
     <Button variant="primary" onClick={onClick} {...(autoFocus ? { autoFocus } : {})}>

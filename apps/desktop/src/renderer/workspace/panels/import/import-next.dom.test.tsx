@@ -1680,7 +1680,9 @@ describe("the cost line in the import (owner question 33)", () => {
   it("prices the composer's text in its footer, on the plan chosen", async () => {
     app();
     await compose();
-    expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
+    // The composer's own words: the note uses the subscription, with no dash before the line.
+    expect(costText()).toBe("No extra cost: this note uses your ChatGPT subscription.");
+    expect(dom.document.querySelector('[data-cost] [data-glyph="minus"]')).toBeNull();
     // 4,000 characters are 3 chunks of 1,600.
     expect(sizes.at(-1)).toBe(3);
   });

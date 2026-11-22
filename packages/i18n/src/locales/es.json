@@ -1312,7 +1312,7 @@
       "modeLine": "Al guardar, se procesa como",
       "panelTitle": "Nueva nota",
       "panelTitleBook": "Nuevo libro",
-      "destination": "Va a Sin lugar hasta tener un tema",
+      "destination": "Va a «Sin lugar» hasta tener un tema",
       "destinationSource": "El lugar en el árbol viene de las notas, cuando haya texto",
       "titlePlaceholder": "Título (sigue la primera línea)",
       "filledOne": "{count} completado",
@@ -1332,7 +1332,7 @@
       "removePart": "Quitar parte {number}",
       "partText": "Texto de la parte",
       "kindHints": {
-        "PersonalNote": "va a Sin lugar hasta tener un tema",
+        "PersonalNote": "va a «Sin lugar» hasta tener un tema",
         "DailyNote": "pide la fecha, hoy por defecto",
         "Book": "texto único o capítulos",
         "PeriodicalIssue": "pide el nombre de la publicación",
@@ -1431,7 +1431,11 @@
       "conflictLine": "Elige cómo seguir: recargar, copiar o descartar.",
       "textLabel": "Texto de la nota",
       "discardTitle": "¿Descartar el borrador?",
-      "discardBody": "El texto no se puede recuperar."
+      "discardBody": "El texto no se puede recuperar.",
+      "discardKeep": "Conservar",
+      "costSubscription": "Sin coste extra: esta nota usa tu suscripción de ChatGPT.",
+      "titleLiveHint": "El título sigue la primera línea del texto. Edita el título para fijarlo.",
+      "textPlaceholderNote": "Escribe o pega aquí…"
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -3949,7 +3953,7 @@
       "modeHeading": "Al importar",
       "more": "Más opciones de importación…",
       "note": "Escribir una nota",
-      "noteHint": "va a Sin lugar hasta que tenga un tema"
+      "noteHint": "va a «Sin lugar» hasta que tenga un tema"
     },
     "modes": {
       "error": "No se pudo ver si hay un modelo listo para escribir.",

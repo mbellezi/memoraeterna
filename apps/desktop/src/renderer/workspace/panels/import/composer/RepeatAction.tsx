@@ -66,7 +66,8 @@ export function RepeatAction({
   const button = (
     <Button
       variant={place === "sheet" ? "secondary" : "ghost"}
-      className={cn(place === "meta" && "whitespace-nowrap text-sm")}
+      // On the meta line it reads as the "Detalhes" disclosure beside it: secondary ink, one line.
+      className={cn(place === "meta" && "whitespace-nowrap text-sm text-secondary-foreground")}
       aria-label={t("import.composer.repeatName", { values: { title } })}
       title={t("import.composer.repeatTooltip", { values: { fields, title } })}
       disabled={leaving}
@@ -81,8 +82,9 @@ export function RepeatAction({
     return (
       <span
         className={cn(
-          // The glyph lines up with the text of the line, not with the ghost button's padding.
-          "-ml-2 inline-flex shrink-0 transition-opacity duration-[120ms] motion-reduce:transition-none",
+          // Never squeezed: when the meta line is full it takes a row of its own under the chips,
+          // its box on the kind chip's left edge.
+          "inline-flex shrink-0 transition-opacity duration-[120ms] motion-reduce:transition-none",
           leaving && "opacity-0"
         )}
       >

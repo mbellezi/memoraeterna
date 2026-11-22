@@ -210,9 +210,11 @@ export function ImportTextEditor({
           {...(onFocusChange
             ? { onFocus: () => onFocusChange(true), onBlur: () => onFocusChange(false) }
             : {})}
+          // The focus ring is the kit's (2 px, offset 2) on a box 6 px wider than the text on each side
+          // and rounded as the fields are: 8 px between the ring and the text, which keeps its x.
           className={cn(
-            "w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 pt-1 text-base leading-7 text-foreground",
-            "outline-none placeholder:text-muted-foreground focus-ring"
+            "-mx-1.5 -mb-1.5 w-[calc(100%+0.75rem)] min-w-0 resize-none overflow-hidden rounded-md border-0 bg-transparent px-1.5 pb-1.5 pt-1",
+            "text-base leading-7 text-foreground outline-none placeholder:text-muted-foreground focus-ring"
           )}
         />
       ) : (

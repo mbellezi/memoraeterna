@@ -1,5 +1,5 @@
 // The DOM globals must exist before Radix loads: keep this import first.
-import { createTestDom, type TestDom } from "../../../test-dom";
+import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DOMParser as LinkedomParser } from "linkedom";
 import { createTranslator } from "@app/i18n";
@@ -118,6 +118,8 @@ const propsOf = (element: Element) => {
 const valueOf = (element: Element) => (propsOf(element) as unknown as { value?: string }).value;
 const type = (input: Element, value: string) =>
   dom.act(() => propsOf(input).onChange?.({ target: { value }, currentTarget: { value } }));
+const readOnly = (element: Element) =>
+  Boolean((propsOf(element) as unknown as { readOnly?: boolean }).readOnly);
 const called = (path: string) => calls.filter((call) => call.path === path);
 /** A key in the text, focused as in the app (see `typingField`). */
 const keyInText = (init: Record<string, unknown>) => {
@@ -345,9 +347,17 @@ describe("the draft (D46)", () => {
     expect(text()).toContain("Draft restored");
     await click(button("Discard")!);
     await settle();
-    const confirm = [
+    const dialogButtons = () => [
       ...dom.document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')
-    ].find((candidate) => candidate.textContent?.includes("Discard"))!;
+    ];
+    // The card's words: "Keep" is the way out and takes the first focus; "Discard" is the danger fill.
+    const keep = dialogButtons().find((candidate) => candidate.textContent === "Keep")!;
+    expect(keep, "Keep").toBeTruthy();
+    const confirm = dialogButtons().find((candidate) =>
+      candidate.textContent?.includes("Discard")
+    )!;
+    expect(confirm.className).toContain("bg-danger");
+    expect(keep.className).not.toContain("bg-danger");
     await click(confirm);
     await settle(3);
     expect(storage.has(draftStorageKey)).toBe(false);
@@ -531,5 +541,158 @@ describe("“Repeat from previous” (D46, repeat/notes.md)", () => {
     await click(repeatOn("meta")!);
     await settle();
     expect(details()).toContain("1 filled");
+  });
+});
+
+describe("the save in flight and its answers (T236 round 2)", () => {
+  it("keeps the editor and the fields read-only while a save runs: nothing typed is lost", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    app({
+      "ingestion.createManual": () => new Promise((resolve) => (finish = resolve))
+    });
+    await compose();
+    await type(byId("compose-text"), "Aula 7\n\ncorpo");
+    saveAnother();
+    await settle(4);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(readOnly(byId("compose-text"))).toBe(true);
+    expect(readOnly(byId("compose-title"))).toBe(true);
+    await type(byId("compose-text"), "Aula 7\n\ncorpo e mais");
+    await type(byId("compose-title"), "Outro título");
+    expect(valueOf(byId("compose-text"))).toBe("Aula 7\n\ncorpo");
+    expect(valueOf(byId("compose-title"))).toBe("Aula 7");
+    await dom.act(async () => finish(saved()));
+    await settle(4);
+    expect(valueOf(byId("compose-text"))).toBe("");
+    expect(readOnly(byId("compose-text"))).toBe(false);
+  });
+
+  it("keeps the text and the draft when the save fails, and says so", async () => {
+    app({ "ingestion.createManual": () => Promise.reject(new Error("disk full")) });
+    await compose();
+    await type(byId("compose-text"), "Não perca isto");
+    await wait(650);
+    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Não perca isto" });
+    save();
+    await settle(5);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(valueOf(byId("compose-text"))).toBe("Não perca isto");
+    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Não perca isto" });
+    expect(readOnly(byId("compose-text"))).toBe(false);
+    expect(dom.document.querySelector('[aria-live="polite"]')?.textContent?.trim()).not.toBe("");
+  });
+
+  it("sends update when “Update existing” is chosen", async () => {
+    app({ "ingestion.findDuplicate": existing, "ingestion.createManual": saved(existing.id) });
+    await compose();
+    await type(byId("compose-text"), "Aula 6 revista");
+    save();
+    await settle(4);
+    const update = [
+      ...dom.document.querySelectorAll('[data-composer-duplicate] [role="radio"]')
+    ].find((radio) => radio.getAttribute("value") === "update")!;
+    await click(update);
+    save();
+    await settle(5);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(called("ingestion.createManual")[0]!.args).toMatchObject({
+      duplicatePolicy: "update",
+      content: "Aula 6 revista"
+    });
+  });
+
+  it("clears the duplicate's answer when the text or the title changes, and asks again", async () => {
+    app({ "ingestion.findDuplicate": existing });
+    await compose();
+    await type(byId("compose-text"), "Aula 6");
+    save();
+    await settle(4);
+    const update = [
+      ...dom.document.querySelectorAll('[data-composer-duplicate] [role="radio"]')
+    ].find((radio) => radio.getAttribute("value") === "update")!;
+    await click(update);
+    // An edit of the text: "Update existing" no longer applies to it.
+    await type(byId("compose-text"), "Aula 6, outra versão");
+    expect(dom.document.querySelector("[data-composer-duplicate]")).toBeNull();
+    save();
+    await settle(4);
+    expect(called("ingestion.findDuplicate")).toHaveLength(2);
+    expect(called("ingestion.createManual")).toHaveLength(0);
+    // The title too.
+    await type(byId("compose-title"), "Aula seis");
+    expect(dom.document.querySelector("[data-composer-duplicate]")).toBeNull();
+  });
+});
+
+describe("the draft's bound (T236 round 2)", () => {
+  it("keeps no draft above 1 MB of text: the older one goes and the row says so", async () => {
+    app();
+    await compose();
+    await type(byId("compose-text"), "Rascunho pequeno");
+    await wait(650);
+    expect(storage.has(draftStorageKey)).toBe(true);
+    await type(byId("compose-text"), "a".repeat(1024 * 1024 + 1));
+    await wait(650);
+    expect(storage.has(draftStorageKey), "never restored as if current").toBe(false);
+    expect(text()).toContain(en("import.composer.draftFailed"));
+  });
+
+  it("removes the older draft when the storage refuses the write (its quota)", async () => {
+    app();
+    await compose();
+    await type(byId("compose-text"), "Primeira versão");
+    await wait(650);
+    expect(storage.has(draftStorageKey)).toBe(true);
+    const local = globalThis.localStorage as unknown as { setItem: (k: string, v: string) => void };
+    const setItem = local.setItem;
+    local.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    try {
+      await type(byId("compose-text"), "Segunda versão, maior");
+      await wait(650);
+    } finally {
+      local.setItem = setItem;
+    }
+    expect(storage.has(draftStorageKey)).toBe(false);
+    expect(text()).toContain(en("import.composer.draftFailed"));
+  });
+});
+
+// Last in the file: `enableFocus` makes `focus()` real for the rest of this worker's tests.
+describe("the focus after a confirmed Discard (T219's dialogs return it to their opener)", () => {
+  it("lands in the new composer's text: the opener left with the remount", async () => {
+    enableFocus();
+    // React's old input polyfill watches a focused field through `attachEvent` (see `typingField`).
+    for (const proto of [dom.window.HTMLElement.prototype, dom.window.Element.prototype])
+      Object.assign(proto, { attachEvent: () => undefined, detachEvent: () => undefined });
+    storage.set(
+      draftStorageKey,
+      JSON.stringify({
+        v: 1,
+        kind: "PersonalNote",
+        title: "",
+        titleEdited: false,
+        text: "Rascunho",
+        fields: {},
+        savedAt: new Date().toISOString()
+      })
+    );
+    app();
+    await compose();
+    expect(text()).toContain("Draft restored");
+    const discard = button("Discard")!;
+    discard.focus();
+    await click(discard);
+    await settle();
+    const confirm = [
+      ...dom.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+    ].find((candidate) => candidate.textContent?.includes("Discard"))!;
+    confirm.focus();
+    await click(confirm);
+    await settle(3);
+    await wait(60);
+    expect(valueOf(byId("compose-text"))).toBe("");
+    expect(dom.document.activeElement?.id).toBe("compose-text");
   });
 });
