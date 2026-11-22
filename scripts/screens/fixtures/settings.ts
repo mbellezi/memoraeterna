@@ -8,7 +8,7 @@
  */
 import type { FixtureLanguage } from "./lang";
 
-export const settingsVariantNames = ["settings-repaired-2"] as const;
+export const settingsVariantNames = ["settings-repaired-2", "settings-repaired-object"] as const;
 export type SettingsVariantName = (typeof settingsVariantNames)[number];
 
 export interface SettingsFixture {
@@ -18,11 +18,15 @@ export interface SettingsFixture {
 }
 
 export function buildSettings(
-  _name: SettingsVariantName,
+  name: SettingsVariantName,
   language: FixtureLanguage
 ): SettingsFixture {
   return {
     language,
-    repaired: ["metadataEnrichmentEnabled", "sourceRelationSettings.maxInputTokens"]
+    // A whole object repaired names every row under it: the notice lists five and counts the rest.
+    repaired:
+      name === "settings-repaired-object"
+        ? ["sourceRelationSettings"]
+        : ["metadataEnrichmentEnabled", "sourceRelationSettings.maxInputTokens"]
   };
 }
