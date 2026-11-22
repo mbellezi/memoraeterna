@@ -52,10 +52,20 @@ export function useWholeRows(
     };
     fit();
     element.addEventListener("scroll", mark, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fit());
+    // The fit changes the size the observer watches, so it runs a frame later (a refit inside the
+    // callback is the "ResizeObserver loop" the page reports as an error).
+    let frame = 0;
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(fit);
+          });
     if (element.parentElement) observer?.observe(element.parentElement);
     return () => {
       element.removeEventListener("scroll", mark);
+      cancelAnimationFrame(frame);
       observer?.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `deps` name what changes the rows
