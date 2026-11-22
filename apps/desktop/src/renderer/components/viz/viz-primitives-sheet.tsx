@@ -1454,7 +1454,10 @@ export function VizPrimitivesSheet({
                 },
                 {
                   id: "lines",
-                  mark: <SwatchLine token={leaderToken} strokeWidth={1} />,
+                  // The dial's dense-regime leaders are registered at 2:1 (D21, `vizLeaderOnBands`).
+                  mark: (
+                    <SwatchLine token={leaderToken} strokeWidth={1} exception="vizLeaderOnBands" />
+                  ),
                   text: translator("viz.sample.debugLines")
                 }
               ]}
