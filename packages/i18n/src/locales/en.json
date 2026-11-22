@@ -6181,6 +6181,7 @@
       "presetRecommended": "Balanced (recommended)",
       "presetRename": "Rename",
       "restoreCalibrated": "Restore the calibrated values",
+      "showValue": "Go to “{label}”",
       "subgroups": {
         "identity": {
           "intro": "From the knowledge graph: how the AI joins similar relation types and entities that are the same.",

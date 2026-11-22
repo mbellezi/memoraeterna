@@ -13,6 +13,7 @@ import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { InlineAction } from "../../InlineAction";
 import { RegistryRow } from "../../SettingRow";
 import { useSettings } from "../../settings-context";
+import { requestSettingsTarget } from "../../settings-target";
 import { labelOf } from "../../settings-model";
 import { NumberField, SettingSelect, SettingSwitch, useHeldValue } from "./advanced-controls";
 import {
@@ -104,7 +105,7 @@ function CalibrationNotice({
           </span>
         </span>
       </p>
-      <div className="pl-7">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pl-7">
         <InlineAction
           onClick={() => {
             void app
@@ -117,6 +118,17 @@ function CalibrationNotice({
           <RotateCcw aria-hidden="true" />
           {t("settingsAdvanced.matching.restoreCalibrated")}
         </InlineAction>
+        {/* Where the differing value is: its own row says "Alterado" and the calibrated value. */}
+        {differences.map((difference) => (
+          <InlineAction
+            key={difference.id}
+            onClick={() => requestSettingsTarget({ section: "advanced", setting: difference.id })}
+          >
+            {t("settingsAdvanced.matching.showValue", {
+              values: { label: entryLabelOf(t, difference.id) }
+            })}
+          </InlineAction>
+        ))}
       </div>
     </div>
   );

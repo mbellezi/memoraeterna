@@ -6181,6 +6181,7 @@
       "presetRecommended": "Bilanciata (consigliata)",
       "presetRename": "Rinomina",
       "restoreCalibrated": "Ripristina i valori calibrati",
+      "showValue": "Vai a “{label}”",
       "subgroups": {
         "identity": {
           "intro": "Dal grafo della conoscenza: come l’IA unisce tipi di relazione simili ed entità che sono la stessa.",

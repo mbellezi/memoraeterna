@@ -6181,6 +6181,7 @@
       "presetRecommended": "Equilibrado (recomendado)",
       "presetRename": "Renombrar",
       "restoreCalibrated": "Restaurar los valores calibrados",
+      "showValue": "Ir a “{label}”",
       "subgroups": {
         "identity": {
           "intro": "Del grafo de conocimiento: cómo la IA une tipos de relación parecidos y entidades que son la misma.",

@@ -6181,6 +6181,7 @@
       "presetRecommended": "Équilibré (recommandé)",
       "presetRename": "Renommer",
       "restoreCalibrated": "Rétablir les valeurs calibrées",
+      "showValue": "Aller à « {label} »",
       "subgroups": {
         "identity": {
           "intro": "Du graphe de connaissances : comment l’IA réunit les types de relations proches et les entités identiques.",

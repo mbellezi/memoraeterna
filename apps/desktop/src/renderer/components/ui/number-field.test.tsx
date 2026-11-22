@@ -397,6 +397,37 @@ describe("number field behaviour", () => {
     expect(input().value).toBe("33");
   });
 
+  it("with commitOnKeys off the step keys move the number in the box, clamped, and write nothing; Home and End are the caret's", async () => {
+    const { onValueChange, element } = mount({ commitOnKeys: false, step: 2 });
+    await dom.render(element(10));
+    const prevented = vi.fn();
+    await dom.act(() => handlers().onKeyDown!({ key: "ArrowUp", preventDefault: prevented }));
+    expect(input().value).toBe("12");
+    await dom.act(() => handlers().onKeyDown!({ key: "PageDown", preventDefault: prevented }));
+    // 12 - 20 is below the range: the nearest end, still only in the box.
+    expect(input().value).toBe("1");
+    prevented.mockClear();
+    await dom.act(() => handlers().onKeyDown!({ key: "Home", preventDefault: prevented }));
+    await dom.act(() => handlers().onKeyDown!({ key: "End", preventDefault: prevented }));
+    expect(prevented).not.toHaveBeenCalled();
+    expect(onValueChange).not.toHaveBeenCalled();
+    // The number is written on leaving the field.
+    await blur();
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("with allowEmpty off an emptied box goes through parse like any text, and is not a value", async () => {
+    const { onValueChange, element } = mount({
+      allowEmpty: false,
+      parse: (text: string) => (text.trim() === "" ? null : Number(text))
+    });
+    await dom.render(element(10));
+    await type("  ");
+    await blur();
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(dom.host.textContent).toContain("Escreva só números.");
+  });
+
   it("changes nothing on a read-only field", async () => {
     const { onValueChange, element } = mount({ readOnly: true });
     await dom.render(element(10));
