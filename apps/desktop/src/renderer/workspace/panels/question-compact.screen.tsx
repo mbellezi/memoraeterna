@@ -35,7 +35,19 @@ const citing = (): string => {
 
 /** The passage panel the Question was left for: a stand-in with the words the landing carries. */
 function PassageStandIn({ onState }: PanelProps) {
-  useEffect(() => onState("success"), [onState]);
+  // The stack's frame reports one state for the pair: the Question's own read, which this panel
+  // stands beside (a stand-in has no read of its own to fail).
+  useEffect(() => {
+    let live = true;
+    onState("loading");
+    window.app.questions
+      .get({ id: askFixture.questionId })
+      .then((question) => live && onState(question ? "success" : "empty"))
+      .catch(() => live && onState("error"));
+    return () => {
+      live = false;
+    };
+  }, [onState]);
   return (
     <div className="grid max-w-(--measure) gap-3">
       <h1 className="m-0 font-reading text-xl font-semibold text-foreground">Results</h1>
