@@ -435,3 +435,37 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
     });
   });
 });
+
+// A control focused on mount starts a colour transition when the scan's own input arrives; the scan used to
+// read it halfway and list it as "transition", a count that moved with the machine's load. The page is now
+// read once it rests.
+describe.skipIf(!electronAvailable)("a control whose colour is moving when the scan starts", () => {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; background: #171e28; font: 14px sans-serif; }
+    button { font: inherit; border: 0; background: transparent; color: #3a4658; transition: color 400ms linear; }
+    button.on { color: #e4eaf2; }
+  </style></head><body><button id="go">Settled button</button></body></html>`;
+
+  it("reads as itself, in its final colour, and never as a transition, ten runs in a row", async () => {
+    for (let run = 0; run < 10; run += 1) {
+      const [, found] = (await runInPage(
+        html,
+        [
+          // The class moves, the transition starts, and the scan begins in the same turn.
+          { source: "(() => { document.getElementById('go').className = 'on'; return true; })()" },
+          call(collectInPage, 4000, { layers: true, controls: true, focus: true })
+        ],
+        { timeoutMs: 60_000 }
+      )) as [boolean, ContrastSample[]];
+      const verdict = judgeSurface(
+        found.filter((sample) => sample.name === "Settled button" && sample.kind === "text")
+      );
+      expect(verdict.unverifiable.byReason, `run ${run}`).toEqual({});
+      expect(
+        verdict.failures.filter((failure) => failure.kind !== "capture"),
+        `run ${run}`
+      ).toEqual([]);
+      expect(verdict.checked.text, `run ${run}`).toBe(1);
+    }
+  }, 180_000);
+});

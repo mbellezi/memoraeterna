@@ -890,6 +890,42 @@ export async function collectInPage(
       });
   };
   /**
+   * Waits (at most 3 s) until no finite transition or animation is running at two checks a painted frame
+   * apart, so the page is read as it rests. A control focused on mount starts a colour transition when the
+   * scan's own input arrives (the screens tool turns focus emulation on and presses a key just before), and how
+   * much of it is left at the first read depends on the machine's load: a reading taken mid-transition is
+   * listed as "transition", a count that moves from run to run. Waiting changes no reading that was already
+   * still. What never ends (a spinner) is not finite, and an animation longer than 2 s (a slow pulse, not a
+   * transition settling) is not waited for: it stays listed as moving, as before.
+   */
+  const settleFinite = async () => {
+    const running = () =>
+      document.getAnimations().filter((animation) => {
+        const end = animation.effect?.getComputedTiming().endTime;
+        return (
+          (animation.playState === "running" || animation.pending) &&
+          typeof end === "number" &&
+          Number.isFinite(end) &&
+          end <= 2_000
+        );
+      });
+    const stop = performance.now() + 3_000;
+    for (let quiet = 0; quiet < 2 && performance.now() < stop;) {
+      await frames(1);
+      const pending = running();
+      if (pending.length === 0) {
+        quiet += 1;
+        continue;
+      }
+      quiet = 0;
+      await Promise.race([
+        Promise.allSettled(pending.map((animation) => animation.finished)),
+        new Promise((done) => setTimeout(done, 50))
+      ]);
+    }
+  };
+  await settleFinite();
+  /**
    * The paint an SVG shape has at a client point: its fill, else its stroke, with the paint's opacity. With
    * `crossings` (the ground of a mark), a stroke under 3 px is a line the mark crosses or ends on (a ring, a
    * spoke), not a surface it stands on: it paints nothing there.
