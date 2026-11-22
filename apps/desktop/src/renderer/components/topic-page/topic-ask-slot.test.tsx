@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
@@ -5,6 +6,7 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import { parseViewAddress } from "../../workspace/route";
 import { ObjectLinkProvider } from "../../workspace/ObjectLink";
 import { askAboutTopicAddress, TopicAskSlot, TopicAskView } from "./TopicAskSlot";
+import { TopicSideColumn } from "./TopicSideColumn";
 import { topicFixtureId } from "./topic-page-fixtures";
 
 const topic = { id: topicFixtureId(3), title: "Forgetting curve" };
@@ -15,7 +17,21 @@ const view = (onOpen: (() => void) | undefined, locale = "en") =>
     renderToString(<TopicAskView t={createTranslator(locale)} topic={topic} onOpen={onOpen} />)
   );
 
+/** Compile-time only: `tsc` fails here while a prop the slot ignores is still declared (W3T L6). */
+type AskSlotProps = ComponentProps<typeof TopicAskSlot>;
+type SideColumnProps = ComponentProps<typeof TopicSideColumn>;
+const slotKeepsNoDeadProp: Extract<keyof AskSlotProps, "active" | "actions"> extends never
+  ? true
+  : never = true;
+const sideColumnKeepsNoDeadProp: Extract<keyof SideColumnProps, "active"> extends never
+  ? true
+  : never = true;
+
 describe("Ask about this topic", () => {
+  it("takes only what it reads: no dead active or actions prop (W3T L6)", () => {
+    expect([slotKeepsNoDeadProp, sideColumnKeepsNoDeadProp]).toEqual([true, true]);
+  });
+
   it("offers one button that opens the Ask panel, and imports no dialog", () => {
     const html = view(() => undefined);
     expect(html).toContain(">Ask</h2>");
