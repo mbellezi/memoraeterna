@@ -23,16 +23,8 @@ export const fixtures: ScreenModule["fixtures"] = {
     "inbox.counts": inboxCounts(3),
     "jobs.list": [{ status: "queued" }, { status: "queued" }, { status: "running" }],
     "changes.list": {
-      // Three different changes at three different times, newest first, as the drawer lists them.
+      // Four different changes at four different times, newest first, as the drawer lists them.
       items: [
-        changeSet(1, { at: "2026-10-24T11:30:00.000Z" }),
-        changeSet(2, {
-          titleKey: "topics.changeSets.naming",
-          titleParams: { topics: 3 },
-          origin: "naming",
-          at: "2026-10-24T09:10:00.000Z"
-        }),
-        changeSet(3, { titleParams: { items: 4 }, at: "2026-10-23T18:45:00.000Z" }),
         // A relation-link job whose discovery the input budget stopped and left two pairs undecided
         // (T189): the row says so under its time, the budget warning first.
         changeSet(4, {
@@ -41,14 +33,22 @@ export const fixtures: ScreenModule["fixtures"] = {
           titleParams: {},
           origin: "link",
           jobId: "00000000-0000-4000-8000-0000000000a4",
-          at: "2026-10-23T09:05:00.000Z",
+          at: "2026-10-24T12:05:00.000Z",
           coverage: {
             judgedPairs: 7,
             candidatePairs: 9,
             budgetExhausted: true,
             undecidedPairs: 2
           }
-        })
+        }),
+        changeSet(1, { at: "2026-10-24T11:30:00.000Z" }),
+        changeSet(2, {
+          titleKey: "topics.changeSets.naming",
+          titleParams: { topics: 3 },
+          origin: "naming",
+          at: "2026-10-24T09:10:00.000Z"
+        }),
+        changeSet(3, { titleParams: { items: 4 }, at: "2026-10-23T18:45:00.000Z" })
       ],
       nextCursor: null
     },

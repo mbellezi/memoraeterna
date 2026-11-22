@@ -326,19 +326,6 @@ export function DoneList({
                 <p className="text-xs text-muted-foreground">
                   {formatStatusTime(t.locale, new Date(change.at), new Date(now))}
                 </p>
-                {notices.map((notice, index) => (
-                  <p
-                    key={index}
-                    className={cn(
-                      "text-xs [text-wrap:pretty]",
-                      index === 0 && change.coverage?.budgetExhausted
-                        ? "text-secondary-foreground"
-                        : "text-muted-foreground"
-                    )}
-                  >
-                    {notice}
-                  </p>
-                ))}
               </div>
               {change.undo === "available" ? (
                 <button
@@ -351,6 +338,20 @@ export function DoneList({
                 </button>
               ) : null}
             </div>
+            {/* The coverage notice spans the row, under the title and its time, the budget warning first. */}
+            {notices.map((notice, index) => (
+              <p
+                key={index}
+                className={cn(
+                  "text-xs [text-wrap:pretty]",
+                  index === 0 && change.coverage?.budgetExhausted
+                    ? "text-secondary-foreground"
+                    : "text-muted-foreground"
+                )}
+              >
+                {notice}
+              </p>
+            ))}
             {change.undo === "blocked" && row === undefined ? (
               <p className="text-xs text-muted-foreground">{t("activity.done.undoBlocked")}</p>
             ) : null}
