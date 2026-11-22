@@ -6340,7 +6340,7 @@
     },
     "fullWindow": {
       "enter": "Ocupar a janela inteira",
-      "exit": "Voltar ao tamanho normal"
+      "exit": "Sair da janela cheia"
     },
     "headline": {
       "andMoreOne": "e mais {count}",

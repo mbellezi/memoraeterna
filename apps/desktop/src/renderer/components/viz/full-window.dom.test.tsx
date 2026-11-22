@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { ToastViewport } from "../ui/toast";
-import { anyLayerOpen } from "../../lib/page-layers";
-import { FullWindow, FullWindowButton } from "./full-window";
+import { anyLayerOpen, onLayerOpened } from "../../lib/page-layers";
+import { chartPhase, FullWindow, FullWindowButton, useFullWindow } from "./full-window";
 
 const en = createTranslator("en", { missingKeyBehavior: "throw" });
 let dom: TestDom;
@@ -128,7 +128,9 @@ describe("the layer's Esc, focus and inertness (W2, W3)", () => {
   it("goes from the container to the last control on Shift+Tab, the first on Tab (W2b)", async () => {
     await dom.render(<Choosy undo={() => false} />);
     await dom.act(() => byId("opener").click());
-    expect(dom.document.activeElement).toBe(layer());
+    // The focus lands on the chart's own first control, not on the exit.
+    expect(dom.document.activeElement).toBe(byId("inside"));
+    dom.focus(layer()!);
     dom.key(layer()!, "Tab", { shiftKey: true });
     expect(dom.document.activeElement).toBe(byId("inside"));
     dom.focus(layer()!);
@@ -190,18 +192,19 @@ describe("the full-window layer (G)", () => {
     expect(node.contains(byId("chart"))).toBe(true);
     // The very same element: its state, its renderer and its focus carry over.
     expect(byId("chart")).toBe(before);
-    expect(toggle().getAttribute("aria-label")).toBe("Back to normal size");
-    expect(toggle().getAttribute("title")).toBe("Back to normal size (Esc)");
+    expect(toggle().getAttribute("aria-label")).toBe("Exit full window");
+    expect(toggle().getAttribute("title")).toBe("Exit full window (Esc)");
     expect(dom.document.body.style.overflow).toBe("hidden");
   });
 
-  it("moves the focus to the layer's own container on open and back to what opened it on close", async () => {
+  it("moves the focus to the chart's first control on open, not the exit, and back to what opened it on close", async () => {
     await dom.render(<Chart />);
     dom.focus(toggle());
     await dom.act(() => toggle().click());
-    // The container takes the focus (tabIndex -1), not a control of the chart.
+    // The layer is a dialog with a container of its own (tabIndex -1); the focus is in the chart.
     expect(layer()!.getAttribute("tabindex")).toBe("-1");
-    expect(dom.document.activeElement).toBe(layer());
+    expect(dom.document.activeElement).not.toBe(close());
+    expect(dom.document.activeElement).toBe(toggle());
     await dom.act(() => toggle().click());
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
@@ -268,8 +271,14 @@ describe("the full-window layer (G)", () => {
     await dom.act(() => byId("opener").click());
     expect(layer()).not.toBeNull();
     expect(dom.document.querySelector("[data-full-window-toggle]")).toBeNull();
-    expect(close().getAttribute("aria-label")).toBe("Back to normal size");
+    expect(close().getAttribute("aria-label")).toBe("Exit full window");
+    // The one exit is labelled: the icon, the words and the key.
+    expect(close().textContent).toContain("Exit full window");
+    expect(close().querySelector("kbd")?.textContent).toBe("Esc");
+    expect(close().getAttribute("aria-keyshortcuts")).toBe("Escape");
     expect(layer()!.contains(byId("state"))).toBe(true);
+    // A chart with nothing to focus leaves the focus on the dialog itself, not on the page.
+    expect(layer()!.contains(dom.document.activeElement)).toBe(true);
     await dom.act(() => close().click());
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(byId("opener"));
@@ -313,7 +322,7 @@ describe("the full-window layer (G)", () => {
       expect(t("viz.fullWindow.enter")).not.toBe(t("viz.fullWindow.exit"));
     }
     expect(createTranslator("pt-BR")("viz.fullWindow.enter")).toBe("Ocupar a janela inteira");
-    expect(createTranslator("pt-BR")("viz.fullWindow.exit")).toBe("Voltar ao tamanho normal");
+    expect(createTranslator("pt-BR")("viz.fullWindow.exit")).toBe("Sair da janela cheia");
   });
 });
 
@@ -377,13 +386,46 @@ describe("the toasts over the layer (FULLW gap 1)", () => {
     expect(dom.host.hasAttribute("inert")).toBe(true);
   });
 
-  it("does not pull the focus back when it lands on a toast the layer's trap does not hold", async () => {
+  it("puts the toast's buttons in the layer's tab order, after its last control, and round again (F5)", async () => {
+    await dom.render(<Pair />);
+    await dom.act(() => byId("open-a").click());
+    const exit = closeOf(layers()[0]!);
+    const dismiss = viewport().querySelector("button") as HTMLButtonElement;
+    // The layer's last control is its exit (the chart here has none): Tab goes on to the toast.
+    dom.focus(exit);
+    dom.key(exit, "Tab");
+    expect(dom.document.activeElement).toBe(dismiss);
+    // The focus may rest on the toast: it is not pulled back into the layer.
+    expect(layers()[0]!.contains(dom.document.activeElement)).toBe(false);
+    // From the toast's last button, Tab goes back to the layer's first control; Shift+Tab the other way.
+    dom.key(dismiss, "Tab");
+    expect(dom.document.activeElement).toBe(exit);
+    dom.focus(exit);
+    dom.key(exit, "Tab", { shiftKey: true });
+    expect(dom.document.activeElement).toBe(dismiss);
+    dom.key(dismiss, "Tab", { shiftKey: true });
+    expect(dom.document.activeElement).toBe(exit);
+  });
+
+  it("closes the layer on Esc from a focused toast, and after the focused toast was dismissed", async () => {
     await dom.render(<Pair />);
     await dom.act(() => byId("open-a").click());
     const dismiss = viewport().querySelector("button") as HTMLButtonElement;
-    dom.focus(dismiss as unknown as HTMLElement);
-    // A toast is not a layer above on purpose (it is not a dialog): the trap keeps the focus in the layer.
+    dom.focus(dismiss);
+    await dom.act(() => {
+      dom.key(dismiss, "Escape");
+    });
+    expect(layers()).toHaveLength(0);
+    // Dismissed while focused: the focus fell to the body; Tab comes back into the layer, Esc closes it.
+    await dom.act(() => byId("open-a").click());
+    dom.focus(dom.document.body as unknown as HTMLElement);
+    dom.key(dom.document.body as unknown as HTMLElement, "Tab");
     expect(layers()[0]!.contains(dom.document.activeElement)).toBe(true);
+    dom.focus(dom.document.body as unknown as HTMLElement);
+    await dom.act(() => {
+      dom.key(dom.document.body as unknown as HTMLElement, "Escape");
+    });
+    expect(layers()).toHaveLength(0);
   });
 });
 
@@ -524,5 +566,97 @@ describe("where the focus goes when the layer closes (FULLW)", () => {
     expect(dom.host.hasAttribute("inert")).toBe(false);
     expect(dom.document.activeElement).toBe(byId("fallback"));
     expect(dom.document.activeElement).not.toBe(dom.document.body);
+  });
+});
+
+/** A chart whose surface re-renders (a counter) and keeps its layer state in `useFullWindow`. */
+function Surface({
+  status = "ready",
+  scope = "a",
+  onAncestorKey
+}: {
+  status?: string;
+  scope?: string;
+  onAncestorKey?: (key: string) => void;
+}) {
+  const full = useFullWindow(chartPhase(status), scope);
+  const [count, setCount] = useState(0);
+  return (
+    <div onKeyDown={(event) => onAncestorKey?.(event.key)}>
+      <FullWindow t={en} {...full.layer} title="Surface">
+        <div id="surface">
+          {full.corner ? <FullWindowButton t={en} {...full.button} /> : null}
+          <button type="button" id="bump" onClick={() => setCount(count + 1)}>
+            {`bumped ${count}`}
+          </button>
+        </div>
+      </FullWindow>
+    </div>
+  );
+}
+
+describe("the page hold is taken once per opening (G1)", () => {
+  it("leaves a dialog opened over the layer live through any number of re-renders of the surface", async () => {
+    let announced = 0;
+    const stop = onLayerOpened(() => void (announced += 1));
+    dom.document.body.style.overflow = "scroll";
+    await dom.render(<Surface />);
+    await dom.act(() => toggle().click());
+    expect(announced).toBe(1);
+    // A dialog, portalled to the page, opens over the layer: it is not inert, however often the chart re-renders.
+    const dialog = dom.document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dom.document.body.appendChild(dialog);
+    for (let turn = 0; turn < 4; turn += 1) {
+      await dom.act(() => byId("bump").click());
+      expect(dialog.hasAttribute("inert")).toBe(false);
+      expect(dom.host.hasAttribute("inert")).toBe(true);
+      expect(dom.document.body.style.overflow).toBe("hidden");
+    }
+    expect(byId("bump").textContent).toBe("bumped 4");
+    // The drawer's listener fired once for the opening, the scroll lock was taken once and given back once.
+    expect(announced).toBe(1);
+    await dom.act(() => close().click());
+    expect(dom.document.body.style.overflow).toBe("scroll");
+    expect(dom.host.hasAttribute("inert")).toBe(false);
+    stop();
+    dom.document.body.style.overflow = "";
+  });
+});
+
+describe("what happens in the layer never reaches the page beneath it (G2)", () => {
+  it("does not show an Esc pressed in the layer to a handler of the page, and closes it at once", async () => {
+    const seen: string[] = [];
+    await dom.render(<Surface onAncestorKey={(key) => void seen.push(key)} />);
+    await dom.act(() => toggle().click());
+    await dom.act(() => {
+      dom.key(byId("bump"), "Escape");
+    });
+    expect(layer()).toBeNull();
+    expect(seen).toEqual([]);
+    // A key that is not Esc still reaches the page's handlers, as before.
+    await dom.act(() => toggle().click());
+    await dom.act(() => {
+      dom.key(byId("bump"), "a");
+    });
+    expect(seen).toContain("a");
+  });
+
+  it("keeps a layer open over the chart's own loading, and ends it for an empty chart or another scope (G4)", async () => {
+    await dom.render(<Surface />);
+    await dom.act(() => toggle().click());
+    await dom.render(<Surface status="loading" />);
+    expect(layer()).not.toBeNull();
+    // The corner button is not drawn in the layer, whatever the chart is doing.
+    expect(dom.document.querySelector("[data-full-window-toggle]")).toBeNull();
+    await dom.render(<Surface status="ready" />);
+    expect(layer()).not.toBeNull();
+    await dom.render(<Surface status="loading" scope="b" />);
+    expect(layer()).toBeNull();
+    await dom.render(<Surface status="ready" scope="b" />);
+    await dom.act(() => toggle().click());
+    await dom.render(<Surface status="empty" scope="b" />);
+    expect(layer()).toBeNull();
+    expect(dom.host.hasAttribute("inert")).toBe(false);
   });
 });

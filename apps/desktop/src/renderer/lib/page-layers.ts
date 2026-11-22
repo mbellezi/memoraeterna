@@ -31,6 +31,15 @@ export function insideOpenLayer(node: Node | null): boolean {
   return false;
 }
 
+/**
+ * Whether an event's target is inside a full-window layer (any node under `[data-full-window]`). The
+ * page's own outside-click and Esc handlers (a context panel's overlay, a menu) ask it first: what
+ * happens in a layer never reaches a handler of the page beneath it.
+ */
+export function isInsideLayer(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("[data-full-window]") !== null;
+}
+
 /** Calls `listener` each time a layer opens; returns the way to stop. */
 export function onLayerOpened(listener: () => void): () => void {
   listeners.add(listener);

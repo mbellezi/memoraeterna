@@ -1,8 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject
 } from "react";
@@ -11,8 +13,9 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
-import { holdPage, insideOpenLayer } from "../../lib/page-layers";
+import { holdPage, insideOpenLayer, isInsideLayer, pageStaysActive } from "../../lib/page-layers";
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
 
 /**
  * The full-window layer of a chart (F6 T214 round 2, the owner's rule: every graph window has an icon
@@ -79,6 +82,27 @@ const focusable =
 const overlayAbove =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]';
 
+const isVisible = (item: HTMLElement) =>
+  item.offsetParent !== null || item === document.activeElement;
+
+/**
+ * Where the focus lands when a layer opens: the chart's own first control (`data-full-window-first`
+ * marks the chart's main stop, its drawing), else the first control in the chart, never the exit.
+ */
+function firstControl(body: HTMLElement): HTMLElement | null {
+  const marked = body.querySelector<HTMLElement>("[data-full-window-first]");
+  const inside = marked?.matches(focusable)
+    ? marked
+    : marked?.querySelector<HTMLElement>(focusable);
+  return inside ?? [...body.querySelectorAll<HTMLElement>(focusable)].find(isVisible) ?? null;
+}
+
+/** The toasts' buttons (a dismiss, an action): the layer's tab order goes through them after its own. */
+const toastItems = () =>
+  [...document.querySelectorAll<HTMLElement>(`${pageStaysActive} :is(${focusable})`)].filter(
+    isVisible
+  );
+
 /** Puts the chart's host in `place` (the page or the layer) and returns the chart's toggle button. */
 function moveHost(host: HTMLElement, open: boolean, place: HTMLElement | null) {
   host.className = open ? "flex h-full min-h-0 min-w-0 flex-col" : "contents";
@@ -105,16 +129,27 @@ export function FullWindow({
     typeof document === "undefined" ? null : document.createElement("div")
   );
   const opened = useRef(false);
+  const watching = useRef<MutationObserver | null>(null);
   // What had the focus when the layer opened: it gets it back.
   const opener = useRef<HTMLElement | null>(null);
   // The latest of the caller's choices, read when the layer closes or Esc comes: no stale closure.
   // The page's hold while the layer is open (inert app, scroll lock): given back before the focus is.
   const hold = useRef<(() => void) | null>(null);
-  const choices = useRef({ restoreFocus, fallbackFocus, onEscape });
+  const choices = useRef({ restoreFocus, fallbackFocus, onEscape, onOpenChange });
   // Written before the layer's own layout effect below reads it (effects run in the order declared).
   useLayoutEffect(() => {
-    choices.current = { restoreFocus, fallbackFocus, onEscape };
+    choices.current = { restoreFocus, fallbackFocus, onEscape, onOpenChange };
   });
+  // Esc inside the layer, seen through the React tree (the chart's handlers ran first, deeper down):
+  // handled or closed here and never passed on, so a handler of the page beneath (a context panel's
+  // overlay) does not see it. A dialog opened from the chart is outside the layer's DOM and is left alone.
+  const onLayerKey = useCallback((event: ReactKeyboardEvent) => {
+    if (event.key !== "Escape" || !opened.current || !isInsideLayer(event.target as Node)) return;
+    event.stopPropagation();
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (choices.current.onEscape?.() !== true) choices.current.onOpenChange(false);
+  }, []);
 
   // It moves between the page and the layer, never re-created.
   useLayoutEffect(() => {
@@ -125,12 +160,34 @@ export function FullWindow({
     if (open) {
       if (!opened.current) {
         opener.current = focused && focused !== document.body ? focused : toggle;
-        // The layer's own container takes the focus: nothing of the chart is announced before the dialog.
-        layer.current?.focus();
+        // The chart's own first control takes the focus, not the exit (the layer's container when the
+        // chart has none, a loading or empty state): the dialog is announced, then the chart.
+        (body.current ? firstControl(body.current) : null)?.focus();
+        if (
+          document.activeElement !== layer.current &&
+          !layer.current?.contains(document.activeElement)
+        )
+          layer.current?.focus();
+        // A chart that draws its first control a moment later (a dial measuring its text) gets the
+        // focus when it appears, if the person has not moved it on.
+        if (document.activeElement === layer.current && body.current && layer.current) {
+          const dialog = layer.current;
+          const watch = new MutationObserver(() => {
+            if (document.activeElement !== dialog) return watch.disconnect();
+            const first = body.current ? firstControl(body.current) : null;
+            if (first) {
+              first.focus();
+              watch.disconnect();
+            }
+          });
+          watch.observe(body.current, { childList: true, subtree: true });
+          watching.current = watch;
+        }
       }
       opened.current = true;
     } else if (opened.current) {
       opened.current = false;
+      watching.current?.disconnect();
       hold.current?.();
       hold.current = null;
       // What opened the layer, else the chart's own toggle, else the caller's stated fallback: never `body`. A
@@ -145,6 +202,12 @@ export function FullWindow({
               ? fallback
               : null;
         back?.focus();
+        // The chart may take what had the focus away a moment later (a toggle that goes with a chart
+        // being read again): then the focus goes to the stated fallback, never to `body`.
+        requestAnimationFrame(() => {
+          const lost = !document.activeElement || document.activeElement === document.body;
+          if (lost && fallback?.isConnected) fallback.focus();
+        });
       }
       opener.current = null;
     }
@@ -156,6 +219,7 @@ export function FullWindow({
     () => () => {
       if (!opened.current) return;
       opened.current = false;
+      watching.current?.disconnect();
       hold.current?.();
       hold.current = null;
       const fallback = choices.current.fallbackFocus?.current;
@@ -179,26 +243,63 @@ export function FullWindow({
         event.preventDefault();
         event.stopPropagation();
         // The chart undoes first (a chosen note, a pressed kind); the layer closes on the Esc after.
-        if (choices.current.onEscape?.() !== true) onOpenChange(false);
+        if (choices.current.onEscape?.() !== true) choices.current.onOpenChange(false);
         return;
       }
       if (event.key !== "Tab") return;
-      const items = [...node.querySelectorAll<HTMLElement>(focusable)].filter(
-        (item) => item.offsetParent !== null || item === document.activeElement
-      );
-      if (items.length === 0) return;
-      const first = items[0]!;
-      const last = items[items.length - 1]!;
+      const items = [...node.querySelectorAll<HTMLElement>(focusable)].filter(isVisible);
+      const toasts = toastItems();
+      // The tab order is the layer's controls, then the toasts', then round again: a toast that
+      // appears over the layer is reachable without leaving the trap for good.
+      const ring = [...items, ...toasts];
+      if (ring.length === 0) return;
+      const first = ring[0]!;
+      const last = ring[ring.length - 1]!;
+      const active = document.activeElement;
       // From the layer's own container the way in is the first control, the way back the last (W2b).
-      if (document.activeElement === node) {
+      if (active === node) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && document.activeElement === first) {
+      } else if (event.shiftKey && active === items[0]) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === items.at(-1) && toasts.length > 0) {
+        event.preventDefault();
+        toasts[0]!.focus();
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
+      }
+    };
+    // Keys that come from outside the layer on purpose: a focused toast (its buttons are in the tab
+    // order), or the body after a focused toast was dismissed. Esc closes from there; Tab goes round.
+    const onOutsideKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || node.contains(target) || event.defaultPrevented) return;
+      const inToasts = target.closest(pageStaysActive) !== null;
+      const lost = target === document.body || target === document.documentElement;
+      if (!inToasts && !lost) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (choices.current.onEscape?.() !== true) choices.current.onOpenChange(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = [...node.querySelectorAll<HTMLElement>(focusable)].filter(isVisible);
+      const toasts = toastItems();
+      if (items.length === 0) return;
+      if (lost) {
+        event.preventDefault();
+        (event.shiftKey ? items.at(-1)! : items[0]!).focus();
+        return;
+      }
+      const at = toasts.indexOf(target as HTMLElement);
+      if (event.shiftKey && at === 0) {
+        event.preventDefault();
+        items.at(-1)!.focus();
+      } else if (!event.shiftKey && at === toasts.length - 1) {
+        event.preventDefault();
+        items[0]!.focus();
       }
     };
     // Focus that leaves the layer comes back, unless it went to a layer above it (a dialog, the
@@ -214,24 +315,37 @@ export function FullWindow({
       )
         return;
       if (target.closest(overlayAbove)) return;
+      // A toast is reachable by Tab (its keys are handled above): the focus may rest on it.
+      if (target.closest(pageStaysActive)) return;
       // Another layer's own focus is its trap's to keep, not this one's to pull back.
       if (insideOpenLayer(target)) return;
       node.focus();
     };
     node.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onOutsideKey);
     document.addEventListener("focusin", onFocusIn);
     return () => {
       node.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onOutsideKey);
       document.removeEventListener("focusin", onFocusIn);
       hold.current?.();
       hold.current = null;
     };
-  }, [open, onOpenChange]);
+    // Once per opening and per closing: the callbacks are read from `choices`, so a re-render of the
+    // chart's surface never releases and takes the page again (a dialog opened over the layer would be
+    // made inert by the second hold).
+  }, [open]);
 
   return (
     <>
-      <div ref={anchor} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)} />
-      {host ? createPortal(children, host) : children}
+      <div
+        ref={anchor}
+        className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}
+        onKeyDown={onLayerKey}
+      >
+        {host ? createPortal(children, host) : null}
+      </div>
+      {host ? null : children}
       {open
         ? createPortal(
             <div
@@ -244,17 +358,21 @@ export function FullWindow({
               className="fixed inset-0 z-30 flex flex-col bg-background p-6 outline-none max-[1199px]:p-4"
             >
               <div className="flex shrink-0 justify-end pb-3">
+                {/* The one exit, whatever the chart shows (loading, empty, failed): the icon, the words
+                    and the key. The chart's own corner button is not drawn in here. */}
                 <Button
                   type="button"
                   variant="secondary"
-                  size="icon"
                   aria-label={t("viz.fullWindow.exit")}
-                  title={`${t("viz.fullWindow.exit")} (Esc)`}
+                  aria-keyshortcuts="Escape"
                   data-full-window-close=""
-                  className="focus-ring"
-                  onClick={() => onOpenChange(false)}
+                  size="compact"
+                  className="focus-ring gap-2"
+                  onClick={() => choices.current.onOpenChange(false)}
                 >
                   <Minimize2 aria-hidden="true" />
+                  <span>{t("viz.fullWindow.exit")}</span>
+                  <Kbd aria-hidden="true">Esc</Kbd>
                 </Button>
               </div>
               <div ref={body} className="flex min-h-0 flex-1 flex-col" />
@@ -304,10 +422,12 @@ export const fullWindowCorner = "absolute right-2 top-2 z-10";
  * when what opened the layer is gone.
  */
 export interface FullWindowControl {
-  /** Whether the layer is open now (false whenever the chart is not live). */
+  /** Whether the layer is open now. */
   open: boolean;
-  /** Whether the chart is on screen: the button is shown exactly then. */
+  /** Whether the chart is on screen. */
   live: boolean;
+  /** Whether the chart's corner button is drawn: the chart is on screen at rest. In the layer the layer's own exit is the only one. */
+  corner: boolean;
   /** Props of `FullWindowButton`. */
   button: { open: boolean; onClick: () => void };
   /** Props of `FullWindow` (the caller adds `t`, `title`, `onEscape` and its children). */
@@ -320,49 +440,71 @@ export interface FullWindowControl {
 }
 
 /**
- * The state every graph surface keeps for its full window (FULLW). `live` is whether the chart is on
- * screen: loading, empty, failed or put away (a scope change, a lens left) it is false, the layer
- * closes and the focus goes to the stated fallback (never `body`), and it stays closed when the chart
- * comes back.
+ * What a chart is doing, as far as its layer is concerned: on screen (`ready`), being read again
+ * (`loading`: the layer stays and shows the chart's own loading state), or not a chart now (`gone`:
+ * empty, failed, the table alone, a lens put away).
  */
-export function useFullWindow(live: boolean): FullWindowControl {
-  const [wanted, setWanted] = useState(false);
+export type FullWindowChart = "ready" | "loading" | "gone";
+
+/** A chart's status (loading, empty, error, ready or success) as its layer sees it; `shown` false is never a chart. */
+export function chartPhase(status: string, shown = true): FullWindowChart {
+  if (!shown) return "gone";
+  return status === "ready" || status === "success"
+    ? "ready"
+    : status === "loading"
+      ? "loading"
+      : "gone";
+}
+
+/**
+ * The state every graph surface keeps for its full window (FULLW). A chart that is `gone`, or a
+ * `scope` that changed since the layer opened, ends the layer and the focus goes to the stated
+ * fallback (never `body`); it stays closed when the chart comes back. A re-read of the same scope
+ * (`loading`) keeps the layer open. The handlers are stable: a re-render of the surface never changes
+ * them.
+ */
+export function useFullWindow(chart: FullWindowChart, scope = ""): FullWindowControl {
+  // The scope the layer was opened in, or null while it is closed.
+  const [openedIn, setOpenedIn] = useState<string | null>(null);
   // Going anywhere else closes the layer first, so the page that opens is the one in view (V6).
   const [leaving, setLeaving] = useState(false);
-  if (wanted && !live) {
-    setWanted(false);
+  if (openedIn !== null && (chart === "gone" || openedIn !== scope)) {
+    setOpenedIn(null);
     setLeaving(false);
   }
-  const open = wanted && live;
-  return {
-    open,
-    live,
-    button: {
-      open,
-      onClick: () => {
-        setLeaving(false);
-        setWanted(!open);
-      }
-    },
-    layer: {
-      open,
-      onOpenChange: (next) => {
-        if (next) setLeaving(false);
-        setWanted(next);
-      },
-      restoreFocus: !leaving
-    },
-    leave:
-      (go) =>
-      (...args) => {
-        // Closed for good and at once, before the navigation runs: the layer's focus trap must not pull
-        // the focus back from the page that opens, and it restores nothing over it.
-        if (open)
+  const open = openedIn !== null;
+  const latest = useRef({ open, scope });
+  useLayoutEffect(() => {
+    latest.current = { open, scope };
+  });
+  const onOpenChange = useCallback((next: boolean) => {
+    if (next) setLeaving(false);
+    setOpenedIn(next ? latest.current.scope : null);
+  }, []);
+  const onClick = useCallback(() => {
+    setLeaving(false);
+    setOpenedIn(latest.current.open ? null : latest.current.scope);
+  }, []);
+  const leave = useCallback(
+    <Args extends unknown[]>(go: (...args: Args) => void) =>
+      (...args: Args) => {
+        // Closed for good and at once, before the navigation runs: the layer's focus trap must not
+        // pull the focus back from the page that opens, and it restores nothing over it.
+        if (latest.current.open)
           flushSync(() => {
             setLeaving(true);
-            setWanted(false);
+            setOpenedIn(null);
           });
         go(...args);
-      }
+      },
+    []
+  );
+  return {
+    open,
+    live: chart === "ready",
+    corner: chart === "ready" && !open,
+    button: { open, onClick },
+    layer: { open, onOpenChange, restoreFocus: !leaving },
+    leave
   };
 }
