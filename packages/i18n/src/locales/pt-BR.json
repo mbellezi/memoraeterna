@@ -306,7 +306,9 @@
       "remove": "A conexão sai, e o Jardineiro não volta a sugeri-la.",
       "restore": "A conexão volta e conta como decisão sua.",
       "keepSample": "A conexão passa a valer nas suas notas, como decisão sua.",
-      "removeSample": "A conexão não entra nas suas notas e não volta."
+      "removeSample": "A conexão não entra nas suas notas e não volta a aparecer.",
+      "keepSampleContradiction": "A contradição fica registrada entre as duas notas, como decisão sua.",
+      "removeSampleContradiction": "Nenhuma contradição é registrada, e esta não volta a aparecer."
     },
     "summary": "{count} decisões · a mais arriscada primeiro",
     "summaryOne": "1 decisão aguardando você",
@@ -368,6 +370,7 @@
       "medium": "Risco médio",
       "low": "Risco baixo"
     },
+    "sampleGroup": "Amostras de calibração",
     "list": {
       "label": "Itens aguardando você"
     },
@@ -409,13 +412,13 @@
         "body": "Uma conexão sugerida diz que “{first}” e “{second}” têm posições opostas. Mantenha-a para registrar a contradição ou remova-a.",
         "divergenceTitle": "Novas evidências discordam da visão geral de um tema",
         "divergenceBody": "A visão geral de “{topic}” foi ampliada, e parte das novas evidências discorda do que ela diz. A discordância fica ao lado do texto, nunca misturada a ele. Mantenha-a ali ou descarte este item. Pontos de discordância: {count}.",
-        "sampleBody": "Amostra de baixa confiança: o Jardineiro não sugeriria que “{first}” contradiz “{second}”. Sua resposta ajuda a calibrar o que ele sugere."
+        "sampleBody": "Amostra de baixa confiança. O Jardineiro achou fraca demais para sugerir a ideia de que “{first}” contradiz “{second}”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
       },
       "suggestion": {
         "title": "Manter esta conexão?",
         "body": "Sugestão: “{first}” {relation} “{second}”. Mantenha para que conte como decisão sua, ou remova.",
         "hint": "Nada é apagado: só a conexão muda. Se você a remover, ela não volta a ser sugerida.",
-        "sampleBody": "Amostra de baixa confiança: o Jardineiro não sugeriria que “{first}” {relation} “{second}”. Sua resposta ajuda a calibrar o que ele sugere."
+        "sampleBody": "Amostra de baixa confiança. O Jardineiro achou fraca demais para sugerir a ligação de que “{first}” {relation} “{second}”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
       },
       "withdrawn": {
         "title": "Uma conexão foi retirada",
@@ -467,6 +470,7 @@
       "involves": "Envolve",
       "open": "Abrir “{name}”",
       "openSettings": "Abrir Conexões em Ajustes",
+      "sampleWhy": "Aparece porque “Amostras de baixa confiança” está ligado em {place}.",
       "unnamed": "Sem título",
       "working": "Trabalhando...",
       "connection": "Conexão: {type}",
@@ -4792,7 +4796,7 @@
       "label": "Planos de importação salvos"
     },
     "relationCalibrationSample": {
-      "help": "Temporário, para calibrar o Jardineiro. Ligado, a Caixa de entrada mostra algumas conexões que ele avaliou abaixo do ponto de sugerir, também entre notas que você já tem. Nada muda nas suas notas até você manter ou remover uma. Desligado, elas saem da Caixa de entrada e nada fica guardado das que você não decidiu.",
+      "help": "Temporário, para calibrar o Jardineiro: ligue enquanto estiver avaliando o app e desligue quando quiser. Ligado, a Caixa de entrada mostra, até 20 por vez, conexões que ele avaliou abaixo do ponto de sugerir, também entre notas que você já tem.\n\nNada muda nas suas notas até você manter ou remover uma. Desligado, elas saem da Caixa de entrada e nada fica guardado das que você não decidiu.",
       "label": "Amostras de baixa confiança na Caixa de entrada"
     },
     "relationLabels": {

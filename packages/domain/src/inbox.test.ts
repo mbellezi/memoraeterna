@@ -20,6 +20,7 @@ import {
   inboxResolutions,
   inboxResolvedLimits,
   inboxRiskRank,
+  inboxSampleRank,
   inboxTime,
   inboxVariants,
   inboxVerbs,
@@ -207,9 +208,16 @@ describe("the order of the list", () => {
   it("round-trips a cursor and refuses what is not one", () => {
     const position = { rank: 1, at: "2026-10-24T05:00:00.123456Z", key: "quarantined:a|note:b" };
     expect(parseInboxCursor(inboxCursor(position))).toEqual(position);
+    // Rank 3 is the calibration samples' place, after every risk (CALSAMP).
+    const sample = {
+      rank: inboxSampleRank,
+      at: "2026-10-24T05:00:00.123456Z",
+      key: "suggestion:a:b"
+    };
+    expect(parseInboxCursor(inboxCursor(sample))).toEqual(sample);
     for (const bad of [
       "",
-      "3|2026-10-24T05:00:00.123456Z|k",
+      "4|2026-10-24T05:00:00.123456Z|k",
       "1|yesterday|k",
       "1|2026-10-24T05:00:00Z|k",
       "1|2026-10-24T05:00:00.123456Z|"

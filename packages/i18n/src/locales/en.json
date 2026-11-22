@@ -306,7 +306,9 @@
       "remove": "The connection goes, and the Gardener does not suggest it again.",
       "restore": "The connection comes back and counts as your decision.",
       "keepSample": "The connection takes effect on your notes, as your decision.",
-      "removeSample": "The connection stays off your notes and does not come back."
+      "removeSample": "The connection stays off your notes and does not appear again.",
+      "keepSampleContradiction": "The contradiction is recorded between the two notes, as your decision.",
+      "removeSampleContradiction": "No contradiction is recorded, and this one does not appear again."
     },
     "summary": "{count} decisions · riskiest first",
     "summaryOne": "1 decision waits for you",
@@ -368,6 +370,7 @@
       "medium": "Medium risk",
       "low": "Low risk"
     },
+    "sampleGroup": "Calibration samples",
     "list": {
       "label": "Items waiting for you"
     },
@@ -409,13 +412,13 @@
         "body": "A suggested connection says “{first}” and “{second}” hold opposing positions. Keep it to record the contradiction, or remove it.",
         "divergenceTitle": "New evidence disagrees with a topic overview",
         "divergenceBody": "The overview of “{topic}” was extended, and some new evidence disagrees with what it says. The disagreement is kept beside the text, never merged into it. Keep it there, or dismiss this. Points of disagreement: {count}.",
-        "sampleBody": "Low-confidence sample: the Gardener would not have suggested that “{first}” contradicts “{second}”. Your answer helps calibrate what it suggests."
+        "sampleBody": "Low-confidence sample. The Gardener found the idea that “{first}” contradicts “{second}” too weak to suggest. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
       },
       "suggestion": {
         "title": "Keep this connection?",
         "body": "Suggestion: “{first}” {relation} “{second}”. Keep it to make it your decision, or remove it.",
         "hint": "Nothing is deleted: only the connection changes. If you remove it, it is not suggested again.",
-        "sampleBody": "Low-confidence sample: the Gardener would not have suggested that “{first}” {relation} “{second}”. Your answer helps calibrate what it suggests."
+        "sampleBody": "Low-confidence sample. The Gardener found the link that “{first}” {relation} “{second}” too weak to suggest. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
       },
       "withdrawn": {
         "title": "A connection was withdrawn",
@@ -467,6 +470,7 @@
       "involves": "Involves",
       "open": "Open “{name}”",
       "openSettings": "Open Connections in Settings",
+      "sampleWhy": "Shown because “Low-confidence samples” is on in {place}.",
       "unnamed": "Untitled",
       "working": "Working...",
       "connection": "Connection: {type}",
@@ -4792,7 +4796,7 @@
       "label": "Saved import plans"
     },
     "relationCalibrationSample": {
-      "help": "Temporary, for calibrating the Gardener. When on, the Inbox shows a few connections it judged below the point of suggesting them, including between notes you already have. Nothing changes on your notes until you keep or remove one. When off, they leave the Inbox and nothing is stored for the ones you did not decide.",
+      "help": "Temporary, for calibrating the Gardener: turn it on while you are evaluating the app and off whenever you like. When on, the Inbox shows, up to 20 at a time, connections it judged below the point of suggesting them, including between notes you already have.\n\nNothing changes on your notes until you keep or remove one. When off, they leave the Inbox and nothing is stored for the ones you did not decide.",
       "label": "Low-confidence samples in the Inbox"
     },
     "relationLabels": {

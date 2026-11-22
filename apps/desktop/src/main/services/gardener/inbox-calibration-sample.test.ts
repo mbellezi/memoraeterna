@@ -1,5 +1,5 @@
 import { calibrationSampleSql, type CalibrationSampleRow, type PgPool } from "@app/db";
-import { relationsConfig } from "@app/domain";
+import { inboxSampleRank, relationsConfig } from "@app/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEvent, AppEventType } from "../../../shared/app-events.js";
@@ -315,6 +315,9 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
     expect((await harness.service.list({ risk: "medium" })).items).toHaveLength(0);
     const first = await harness.service.list({ limit: 2 });
     expect(first.items).toHaveLength(2);
+    // The samples are placed after every risk (their own group closes the list), still at low risk.
+    expect(first.nextCursor?.startsWith(`${inboxSampleRank}|`)).toBe(true);
+    expect((await harness.service.list({ risk: "low" })).items).toHaveLength(3);
     const rest = await harness.service.list({ limit: 2, cursor: first.nextCursor! });
     expect(rest.items.map((item) => item.id)).toEqual([row(3).pairKey]);
     expect(rest.nextCursor).toBeNull();
@@ -457,7 +460,7 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
     harness.tick(config.refreshMinIntervalMs);
     await harness.service.list({});
     await harness.service.samplesIdle();
-    expect(harness.warn.mock.calls).toEqual([["inbox.calibrationSample.readFailed"]]);
+    expect(harness.warn.mock.calls).toEqual([["The calibration sample was not read (readFailed)"]]);
     // A later read recovers (the failed one stays stale).
     harness.failArm(false);
     harness.tick(config.refreshMinIntervalMs);
@@ -474,7 +477,9 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
     await harness.service.samplesIdle();
     expect((await harness.service.list({})).items).toEqual([]);
     expect(harness.sampleReads()).toBe(0);
-    expect(harness.warn.mock.calls).toEqual([["inbox.calibrationSample.deciderFailed"]]);
+    expect(harness.warn.mock.calls).toEqual([
+      ["The calibration sample was not read (deciderFailed)"]
+    ]);
     harness.tick(config.refreshMinIntervalMs);
     await harness.service.list({});
     await harness.service.samplesIdle();

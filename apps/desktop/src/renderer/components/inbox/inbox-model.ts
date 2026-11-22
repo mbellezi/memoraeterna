@@ -148,6 +148,32 @@ const confidenceKeys = {
 export const isSample = (variant: string | undefined): boolean => variant === "sample";
 
 /**
+ * The run of the list an item belongs to: its risk, or for a calibration sample the samples' own
+ * group, which closes the list (the service ranks samples after every risk; their risk stays low).
+ */
+export function inboxGroupOf(
+  item: Pick<InboxItem, "risk" | "variant">
+): InboxItem["risk"] | "sample" {
+  return isSample(item.variant) ? "sample" : item.risk;
+}
+
+/**
+ * What Keep and Remove store for a calibration sample, by kind: a suggestion's connection, or a
+ * contradiction between the two notes (CALSAMP).
+ */
+export function sampleConsequence(kind: InboxItem["kind"]): {
+  apply: MessageKey;
+  dismiss: MessageKey;
+} {
+  return kind === "contradiction"
+    ? {
+        apply: "inbox.consequence.keepSampleContradiction",
+        dismiss: "inbox.consequence.removeSampleContradiction"
+      }
+    : { apply: "inbox.consequence.keepSample", dismiss: "inbox.consequence.removeSample" };
+}
+
+/**
  * How sure the decider was, as a word with its number ("confidence medium (64%)"); with no
  * probability only the word "unknown", never a number made up for it. A calibration sample's
  * `variant` makes it "low-confidence sample".

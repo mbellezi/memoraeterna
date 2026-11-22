@@ -51,7 +51,8 @@ describe("the variant names", () => {
         "relation-narrow",
         "inbox-sample-typed",
         "inbox-sample-untyped",
-        "inbox-sample-contradiction"
+        "inbox-sample-contradiction",
+        "inbox-sample-mixed"
       ].sort()
     );
     expect(isVariantName("neighbours-12")).toBe(false);

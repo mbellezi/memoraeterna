@@ -13,6 +13,7 @@ import {
   itemSubject,
   confidenceText,
   confidenceWord,
+  inboxGroupOf,
   itemTitle,
   kindLabels,
   kindWords,
@@ -22,6 +23,7 @@ import {
   quarantineReason,
   reviewVariantLabel,
   riskLabels,
+  sampleConsequence,
   verbLabel,
   verbLabels
 } from "./inbox-model";
@@ -360,18 +362,40 @@ describe("a calibration sample's words (CALSAMP, D60)", () => {
     expect(confidenceText(pt, null, "relation")).toBe("confiança desconhecida");
   });
 
-  it("words a typed, an untyped and a contradiction sample as the Gardener's low-confidence sample (C4)", () => {
+  it("words a typed, an untyped and a contradiction sample as a question that may stay unanswered (C4)", () => {
     expect(itemBody(pt, sample("suggestion", "supports"))).toBe(
-      `Amostra de baixa confiança: o Jardineiro não sugeriria que “Retenção” ${pt("notePage.card.verbs.supports")} “Espaçamento”. Sua resposta ajuda a calibrar o que ele sugere.`
+      `Amostra de baixa confiança. O Jardineiro achou fraca demais para sugerir a ligação de que “Retenção” ${pt("notePage.card.verbs.supports")} “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas.`
     );
     expect(itemBody(pt, sample("suggestion", null))).toBe(
       itemBody(pt, sample("suggestion", "related"))
     );
     expect(itemBody(pt, sample("contradiction", "contradicts"))).toBe(
-      "Amostra de baixa confiança: o Jardineiro não sugeriria que “Retenção” contradiz “Espaçamento”. Sua resposta ajuda a calibrar o que ele sugere."
+      "Amostra de baixa confiança. O Jardineiro achou fraca demais para sugerir a ideia de que “Retenção” contradiz “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
     );
     expect(itemTitle(pt, sample("contradiction", "contradicts"))).toBe(
       pt("inbox.items.contradiction.title")
+    );
+  });
+
+  it("puts the samples in a group of their own, after every risk, at low risk still (B2)", () => {
+    expect(inboxGroupOf(sample("suggestion", "supports"))).toBe("sample");
+    expect(inboxGroupOf(sample("contradiction", "contradicts"))).toBe("sample");
+    expect(sample("suggestion", null).risk).toBe("low");
+    expect(inboxGroupOf(item("suggestion", { risk: "low" }))).toBe("low");
+  });
+
+  it("says what Keep and Remove store, a contradiction's as a contradiction (B4)", () => {
+    expect(pt(sampleConsequence("suggestion").apply)).toBe(
+      "A conexão passa a valer nas suas notas, como decisão sua."
+    );
+    expect(pt(sampleConsequence("suggestion").dismiss)).toBe(
+      "A conexão não entra nas suas notas e não volta a aparecer."
+    );
+    expect(pt(sampleConsequence("contradiction").apply)).toBe(
+      "A contradição fica registrada entre as duas notas, como decisão sua."
+    );
+    expect(pt(sampleConsequence("contradiction").dismiss)).toBe(
+      "Nenhuma contradição é registrada, e esta não volta a aparecer."
     );
   });
 });

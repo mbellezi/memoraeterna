@@ -306,7 +306,9 @@
       "remove": "Il collegamento esce e il Giardiniere non lo suggerisce più.",
       "restore": "Il collegamento torna e conta come tua decisione.",
       "keepSample": "Il collegamento vale nelle tue note, come una tua decisione.",
-      "removeSample": "Il collegamento resta fuori dalle tue note e non torna."
+      "removeSample": "Il collegamento non entra nelle tue note e non ricompare.",
+      "keepSampleContradiction": "La contraddizione resta registrata tra le due note, come una tua decisione.",
+      "removeSampleContradiction": "Nessuna contraddizione viene registrata, e questa non ricompare."
     },
     "summary": "{count} decisioni · la più rischiosa per prima",
     "summaryOne": "1 decisione ti aspetta",
@@ -368,6 +370,7 @@
       "medium": "Rischio medio",
       "low": "Rischio basso"
     },
+    "sampleGroup": "Campioni di calibrazione",
     "list": {
       "label": "Elementi in attesa di te"
     },
@@ -409,13 +412,13 @@
         "body": "Un collegamento suggerito dice che “{first}” e “{second}” sostengono posizioni opposte. Mantienilo per registrare la contraddizione, oppure rimuovilo.",
         "divergenceTitle": "Nuove evidenze non concordano con la panoramica di un argomento",
         "divergenceBody": "La panoramica di “{topic}” è stata ampliata e alcune nuove evidenze non concordano con ciò che dice. Il disaccordo resta accanto al testo, mai fuso con esso. Mantienilo lì oppure scarta questo elemento. Punti di disaccordo: {count}.",
-        "sampleBody": "Campione a bassa confidenza: il Giardiniere non avrebbe suggerito che “{first}” contraddice “{second}”. La tua risposta aiuta a calibrare ciò che suggerisce."
+        "sampleBody": "Campione a bassa confidenza. Il Giardiniere ha trovato troppo debole per suggerirla l'idea che “{first}” contraddica “{second}”. Ha senso per te? La tua risposta calibra ciò che suggerisce; se preferisci, lasciala senza risposta: nelle tue note non cambia nulla."
       },
       "suggestion": {
         "title": "Mantenere questo collegamento?",
         "body": "Suggerimento: “{first}” {relation} “{second}”. Mantienilo perché conti come una tua decisione, oppure rimuovilo.",
         "hint": "Non viene cancellato nulla: cambia solo il collegamento. Se lo rimuovi, non verrà più suggerito.",
-        "sampleBody": "Campione a bassa confidenza: il Giardiniere non avrebbe suggerito che “{first}” {relation} “{second}”. La tua risposta aiuta a calibrare ciò che suggerisce."
+        "sampleBody": "Campione a bassa confidenza. Il Giardiniere ha trovato troppo debole per suggerirlo il collegamento per cui “{first}” {relation} “{second}”. Ha senso per te? La tua risposta calibra ciò che suggerisce; se preferisci, lascialo senza risposta: nelle tue note non cambia nulla."
       },
       "withdrawn": {
         "title": "Un collegamento è stato ritirato",
@@ -467,6 +470,7 @@
       "involves": "Riguarda",
       "open": "Apri “{name}”",
       "openSettings": "Apri Connessioni in Impostazioni",
+      "sampleWhy": "Compare perché “Campioni a bassa confidenza” è attivo in {place}.",
       "unnamed": "Senza titolo",
       "working": "In corso...",
       "connection": "Collegamento: {type}",
@@ -4792,7 +4796,7 @@
       "label": "Piani di importazione salvati"
     },
     "relationCalibrationSample": {
-      "help": "Temporaneo, per calibrare il Giardiniere. Se attivo, la Posta in arrivo mostra alcuni collegamenti che ha valutato sotto la soglia per suggerirli, anche tra note che hai già. Nulla cambia nelle tue note finché non ne mantieni o rimuovi uno. Se disattivo, escono dalla Posta in arrivo e non resta nulla di quelli che non hai deciso.",
+      "help": "Temporaneo, per calibrare il Giardiniere: attivalo mentre valuti l'app e disattivalo quando vuoi. Se attivo, la Posta in arrivo mostra, fino a 20 alla volta, collegamenti che ha valutato sotto la soglia per suggerirli, anche tra note che hai già.\n\nNulla cambia nelle tue note finché non ne mantieni o rimuovi uno. Se disattivo, escono dalla Posta in arrivo e non resta nulla di quelli che non hai deciso.",
       "label": "Campioni a bassa confidenza nella Posta in arrivo"
     },
     "relationLabels": {

@@ -17,9 +17,14 @@ import { fixtureId, text, type FixtureLanguage, type Text } from "./lang";
 export const inboxVariantNames = [
   "inbox-sample-typed",
   "inbox-sample-untyped",
-  "inbox-sample-contradiction"
+  "inbox-sample-contradiction",
+  "inbox-sample-mixed"
 ] as const;
 export type InboxVariantName = (typeof inboxVariantNames)[number];
+type SampleVariantName = Exclude<InboxVariantName, "inbox-sample-mixed">;
+const sampleVariantNames = inboxVariantNames.filter(
+  (name): name is SampleVariantName => name !== "inbox-sample-mixed"
+);
 
 /** What the Inbox screen module reads: the open items, in list order, and each note's preview. */
 export interface InboxSampleFixture {
@@ -48,7 +53,7 @@ interface Sample {
   notes: readonly [Note, Note];
 }
 
-const samples: Readonly<Record<InboxVariantName, Sample>> = {
+const samples: Readonly<Record<SampleVariantName, Sample>> = {
   "inbox-sample-typed": {
     kind: "suggestion",
     relationType: "supports",
@@ -149,19 +154,144 @@ function sampleItem(sample: Sample, language: FixtureLanguage): InboxItem {
   };
 }
 
+/**
+ * The ordinary items of `inbox-sample-mixed`, one at each risk, ahead of the samples: the Inbox as it
+ * is with the setting on, the samples' own group closing the list.
+ */
+interface Ordinary {
+  kind: "contradiction" | "suggestion";
+  risk: "high" | "medium" | "low";
+  relationType: string;
+  probability: number | null;
+  notes: readonly [Note, Note];
+}
+
+const ordinary: readonly Ordinary[] = [
+  {
+    kind: "contradiction",
+    risk: "high",
+    relationType: "contradicts",
+    probability: null,
+    notes: [
+      note(
+        711,
+        ["Releitura é o método mais eficaz", "Rereading is the most effective method"],
+        [
+          "Reler as anotações várias vezes antes da prova é o que mais aumenta a nota.",
+          "Rereading the notes several times before the exam raises the grade the most."
+        ]
+      ),
+      note(
+        712,
+        ["Recuperação ativa supera a releitura", "Active recall beats rereading"],
+        [
+          "Testar-se sem olhar o texto retém mais do que reler o mesmo tempo.",
+          "Testing yourself without looking retains more than rereading for the same time."
+        ]
+      )
+    ]
+  },
+  {
+    kind: "suggestion",
+    risk: "medium",
+    relationType: "depends_on",
+    probability: 0.71,
+    notes: [
+      note(
+        713,
+        ["Cartões de memória com repetição espaçada", "Flashcards with spaced repetition"],
+        [
+          "Um baralho que agenda cada cartão conforme a última resposta.",
+          "A deck that schedules each card by the last answer."
+        ]
+      ),
+      note(
+        714,
+        ["A curva do esquecimento", "The forgetting curve"],
+        [
+          "Sem revisão, metade do que se aprende some em poucos dias.",
+          "Without review, half of what is learned fades within days."
+        ]
+      )
+    ]
+  },
+  {
+    kind: "suggestion",
+    risk: "low",
+    relationType: "related",
+    probability: 0.38,
+    notes: [
+      note(
+        715,
+        ["Intervalos entre sessões de estudo", "Gaps between study sessions"],
+        [
+          "Distribuir o estudo em vários dias rende mais que uma maratona.",
+          "Spreading study over several days pays off more than one marathon."
+        ]
+      ),
+      note(
+        716,
+        ["Sono e memória", "Sleep and memory"],
+        [
+          "Dormir depois de estudar ajuda a fixar o que foi visto.",
+          "Sleeping after studying helps fix what was seen."
+        ]
+      )
+    ]
+  }
+];
+
+function ordinaryItem(entry: Ordinary, index: number, language: FixtureLanguage): InboxItem {
+  const [first, second] = entry.notes;
+  return {
+    kind: entry.kind,
+    id: fixtureId(720 + index),
+    risk: entry.risk,
+    variant: "relation",
+    at: `2026-11-19T0${index + 1}:00:00.000000Z`,
+    params:
+      entry.kind === "suggestion"
+        ? { relationType: entry.relationType, probability: entry.probability }
+        : { relationType: entry.relationType },
+    objects: [first, second].map((each) => ({
+      kind: "note" as const,
+      id: each.id,
+      title: text(each.title, language)
+    })),
+    changeSet: null,
+    actions: ["apply", "dismiss"]
+  };
+}
+
 export function buildInbox(name: InboxVariantName, language: FixtureLanguage): InboxSampleFixture {
+  const previews: Record<string, string> = {};
+  const preview = (notes: readonly Note[]) => {
+    for (const entry of notes) previews[entry.id] = text(entry.preview, language);
+  };
+  const topic = text(["Memória e aprendizagem", "Memory and learning"], language);
+  if (name === "inbox-sample-mixed") {
+    // The service's order: each risk, then the samples' own group.
+    for (const entry of ordinary) preview(entry.notes);
+    const listed = sampleVariantNames.map((each, index) => ({
+      ...samples[each],
+      at: `2026-11-21T0${index + 1}:00:00.000000Z`
+    }));
+    for (const sample of listed) preview(sample.notes);
+    return {
+      items: [
+        ...ordinary.map((entry, index) => ordinaryItem(entry, index, language)),
+        ...listed.map((sample) => sampleItem(sample, language))
+      ],
+      previews,
+      topic
+    };
+  }
   const own = samples[name];
   // The variant's own sample is the oldest, so it leads the list and is selected.
-  const others = inboxVariantNames
+  const others = sampleVariantNames
     .filter((other) => other !== name)
     .map((other, index) => ({ ...samples[other], at: `2026-11-21T0${index + 1}:00:00.000000Z` }));
   const ordered = [{ ...own, at: "2026-11-20T08:00:00.000000Z" }, ...others];
-  const previews: Record<string, string> = {};
-  for (const sample of ordered)
-    for (const entry of sample.notes) previews[entry.id] = text(entry.preview, language);
-  return {
-    items: ordered.map((sample) => sampleItem(sample, language)),
-    previews,
-    topic: text(["Memória e aprendizagem", "Memory and learning"], language)
-  };
+  for (const sample of ordered) preview(sample.notes);
+  return { items: ordered.map((sample) => sampleItem(sample, language)), previews, topic };
 }

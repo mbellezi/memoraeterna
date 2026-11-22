@@ -28,6 +28,7 @@ import {
   inboxKinds,
   inboxReadLimits,
   inboxRiskRank,
+  inboxSampleRank,
   inboxTime,
   parseInboxCursor,
   type BudgetSnapshot,
@@ -866,7 +867,7 @@ export class InboxService {
   private sampleFailed(key: "settingFailed" | "deciderFailed" | "readFailed"): void {
     if (this.sampleFailures.has(key)) return;
     this.sampleFailures.add(key);
-    this.options.logger?.warn(`inbox.calibrationSample.${key}`);
+    this.options.logger?.warn(`The calibration sample was not read (${key})`);
   }
 
   /**
@@ -907,11 +908,8 @@ export class InboxService {
           const item = sampleItem(row);
           return {
             item,
-            position: {
-              rank: inboxRiskRank(item.risk),
-              at: item.at,
-              key: `${item.kind}:${item.id}`
-            },
+            // After every risk: the samples close the list in a group of their own.
+            position: { rank: inboxSampleRank, at: item.at, key: `${item.kind}:${item.id}` },
             listing: {
               slice: row.slice,
               ord: row.ord,

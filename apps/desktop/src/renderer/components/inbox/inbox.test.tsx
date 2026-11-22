@@ -899,3 +899,53 @@ describe("the risk glyph (gate U2)", () => {
     expect(renderToString(<RiskMark t={t} risk="medium" />)).toContain("Risco médio");
   });
 });
+
+describe("the calibration samples in the Inbox (CALSAMP r2)", () => {
+  const pt = createTranslator("pt-BR");
+  const sample = (n: number, kind: "suggestion" | "contradiction"): InboxItem =>
+    item(kind, {
+      id: `${uuid(n)}:${uuid(n + 1)}`,
+      risk: "low",
+      variant: "sample",
+      params:
+        kind === "suggestion"
+          ? { relationType: "supports", probability: null }
+          : { relationType: "contradicts" },
+      objects: [
+        { kind: "note", id: uuid(n), title: `Nota ${n}` },
+        { kind: "note", id: uuid(n + 1), title: `Nota ${n + 1}` }
+      ]
+    });
+  // In the service's order: each risk, then the samples (ranked after every risk).
+  const items = [
+    item("contradiction", { id: uuid(80), risk: "high" }),
+    item("suggestion", {
+      id: uuid(81),
+      risk: "low",
+      params: { relationType: "related", probability: 0.4 }
+    }),
+    sample(90, "suggestion"),
+    sample(92, "contradiction")
+  ];
+
+  it("closes the list with the samples' own group, each row wearing the tag (B1, B2)", () => {
+    const html = view(stateOf(items), {}, "pt-BR");
+    const groups = [...html.matchAll(/data-inbox-group="([a-z]+)"/gu)].map((match) => match[1]);
+    expect(groups).toEqual(["high", "low", "sample"]);
+    expect(html).toContain(pt("inbox.sampleGroup"));
+    const list = html.slice(0, html.indexOf("data-inbox-detail"));
+    expect(list.match(/data-sample-tag=""/gu)).toHaveLength(2);
+  });
+
+  it("shows a sample's detail with the tag and no risk, the contradiction's lines and the why line (B1, B4, B5)", () => {
+    const state = stateOf(items, { type: "select", key: keyOf(items[3]!) } as InboxEvent);
+    const html = view(state, { onOpenSampleSetting: noop }, "pt-BR");
+    const detail = html.slice(html.indexOf("data-inbox-detail"));
+    expect(detail).toContain('data-sample-tag=""');
+    expect(detail).not.toContain(pt("inbox.risk.low"));
+    expect(detail).toContain(pt("inbox.consequence.keepSampleContradiction"));
+    expect(detail).toContain(pt("inbox.consequence.removeSampleContradiction"));
+    expect(detail).toContain('data-sample-why=""');
+    expect(detail).toContain("Ajustes › Avançado e diagnóstico</button>");
+  });
+});

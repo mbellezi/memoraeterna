@@ -306,7 +306,9 @@
       "remove": "La connexion disparaît et le Jardinier ne la suggère plus.",
       "restore": "La connexion revient et compte comme votre décision.",
       "keepSample": "La connexion s'applique à vos notes, comme votre décision.",
-      "removeSample": "La connexion reste hors de vos notes et ne revient pas."
+      "removeSample": "La connexion n'entre pas dans vos notes et ne réapparaît pas.",
+      "keepSampleContradiction": "La contradiction est enregistrée entre les deux notes, comme votre décision.",
+      "removeSampleContradiction": "Aucune contradiction n'est enregistrée, et celle-ci ne réapparaît pas."
     },
     "summary": "{count} décisions · la plus risquée d’abord",
     "summaryOne": "1 décision vous attend",
@@ -368,6 +370,7 @@
       "medium": "Risque moyen",
       "low": "Risque faible"
     },
+    "sampleGroup": "Échantillons de calibrage",
     "list": {
       "label": "Éléments qui vous attendent"
     },
@@ -409,13 +412,13 @@
         "body": "Un lien suggéré indique que « {first} » et « {second} » défendent des positions opposées. Conservez-le pour consigner la contradiction, ou supprimez-le.",
         "divergenceTitle": "De nouvelles preuves divergent de la vue d'ensemble d'un sujet",
         "divergenceBody": "La vue d'ensemble de « {topic} » a été complétée, et de nouvelles preuves divergent de ce qu'elle dit. La divergence reste à côté du texte, sans jamais s'y fondre. Conservez-la, ou écartez cet élément. Points de divergence : {count}.",
-        "sampleBody": "Échantillon de faible confiance : le Jardinier n'aurait pas suggéré que « {first} » contredit « {second} ». Votre réponse aide à calibrer ce qu'il suggère."
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé trop faible, pour la suggérer, l'idée que « {first} » contredit « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "suggestion": {
         "title": "Garder ce lien ?",
         "body": "Suggestion : « {first} » {relation} « {second} ». Conservez-le pour qu'il compte comme votre décision, ou supprimez-le.",
         "hint": "Rien n'est effacé : seul le lien change. Si vous le supprimez, il ne sera plus suggéré.",
-        "sampleBody": "Échantillon de faible confiance : le Jardinier n'aurait pas suggéré que « {first} » {relation} « {second} ». Votre réponse aide à calibrer ce qu'il suggère."
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé trop faible, pour la suggérer, la connexion selon laquelle « {first} » {relation} « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "withdrawn": {
         "title": "Un lien a été retiré",
@@ -467,6 +470,7 @@
       "involves": "Concerne",
       "open": "Ouvrir « {name} »",
       "openSettings": "Ouvrir Connexions dans Paramètres",
+      "sampleWhy": "Affiché parce que « Échantillons de faible confiance » est activé dans {place}.",
       "unnamed": "Sans titre",
       "working": "En cours...",
       "connection": "Lien : {type}",
@@ -4792,7 +4796,7 @@
       "label": "Plans d’import enregistrés"
     },
     "relationCalibrationSample": {
-      "help": "Temporaire, pour calibrer le Jardinier. Activé, la Boîte de réception montre quelques connexions qu'il a jugées sous le seuil de suggestion, y compris entre des notes que vous avez déjà. Rien ne change dans vos notes tant que vous n'en conservez ou n'en supprimez pas une. Désactivé, elles quittent la Boîte de réception et rien n'est gardé de celles que vous n'avez pas décidées.",
+      "help": "Temporaire, pour calibrer le Jardinier : activez-le pendant que vous évaluez l'app et désactivez-le quand vous voulez. Activé, la Boîte de réception montre, jusqu'à 20 à la fois, des connexions qu'il a jugées sous le seuil de suggestion, y compris entre des notes que vous avez déjà.\n\nRien ne change dans vos notes tant que vous n'en conservez ou n'en supprimez pas une. Désactivé, elles quittent la Boîte de réception et rien n'est gardé de celles que vous n'avez pas décidées.",
       "label": "Échantillons de faible confiance dans la Boîte de réception"
     },
     "relationLabels": {
