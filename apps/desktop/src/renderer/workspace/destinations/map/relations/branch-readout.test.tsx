@@ -188,6 +188,14 @@ describe("the overview's most connected notes and its singular rows (B5, C5)", (
     for (const entry of ranked) expect(html).toContain(entry.node.title);
   });
 
+  it("puts the most connected notes above the kinds (round 4, item 4)", () => {
+    const html = readout(null);
+    expect(html.indexOf(en("mapRelations.readout.topNotes"))).toBeGreaterThan(-1);
+    expect(html.indexOf(en("mapRelations.readout.topNotes"))).toBeLessThan(
+      html.indexOf(en("mapRelations.readout.byKind"))
+    );
+  });
+
   it("chooses the note when its row is chosen", () => {
     const first = topNotes(built())[0]!;
     const picked: unknown[] = [];

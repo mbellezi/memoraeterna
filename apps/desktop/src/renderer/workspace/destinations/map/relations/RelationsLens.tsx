@@ -708,6 +708,22 @@ function BranchLens({
                 )
               }
             : {})}
+          {...(frameState.status === "ready" &&
+          view === "notes" &&
+          canvasShown &&
+          model &&
+          model.stances.length > 0 &&
+          selected === null &&
+          hovered === null &&
+          filter === null
+            ? {
+                subhead: (
+                  <p className="m-0 text-sm text-muted-foreground" data-branch-kinds-hint="">
+                    {t("mapRelations.hint.kinds")}
+                  </p>
+                )
+              }
+            : {})}
           state={frameState}
           chart={chart}
           table={table}
@@ -717,7 +733,13 @@ function BranchLens({
           switchLink={false}
           howToRead={
             model && canvasShown ? (
-              <BranchKey t={t} model={model} folds={viewportWidth < 1200} view={view} />
+              <BranchKey
+                t={t}
+                model={model}
+                folds={viewportWidth < 1200}
+                view={view}
+                emphasised={selected !== null || hovered !== null || filter !== null}
+              />
             ) : undefined
           }
           {...(notices ? { truncation: notices } : {})}

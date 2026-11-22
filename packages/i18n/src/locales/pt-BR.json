@@ -5310,16 +5310,21 @@
       "plainOne": "{connections} liga {notes}",
       "plainOther": "{connections} ligam {notes}"
     },
+    "hint": {
+      "kinds": "Escolha um tipo na lista ao lado para ver só essas conexões."
+    },
     "key": {
       "arrow": "a ponta indica a nota de destino",
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "disc": "disco = tópico, área = número de notas",
+      "emphasis": "pontos claros = notas ligadas à escolha; a cor das linhas é o tipo de conexão · Esc limpa",
       "hueShared": "Há mais tópicos do que cores: alguns repetem uma cor, e os nomes dizem quem é quem.",
       "line": "linha = conexão, na cor do tipo ao apontar",
       "rim": "ponto minúsculo = nota sem conexão neste ramo",
       "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
       "topicLine": "linha entre discos: espessura = número de conexões, o número no meio",
+      "twin": "(2) = outra nota com o mesmo título",
       "views": "Tópicos: um disco por tópico · Notas: um ponto por nota"
     },
     "kicker": {

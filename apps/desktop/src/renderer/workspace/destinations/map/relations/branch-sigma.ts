@@ -74,6 +74,8 @@ export interface BranchEdgeAttributes {
   suggested: boolean;
   /** The direction is given: the line ends in an arrowhead at its object (the edge's target). */
   directed: boolean;
+  /** This frame draws the stance glyph at the line's middle. */
+  glyph?: boolean;
   /** This frame draws the arrowhead (the canvas draws it over the line, `arrowHead`). */
   head?: boolean;
   /** A hit area has this set to the relation it stands for. */
@@ -271,6 +273,9 @@ export function branchNodeDisplay(
   palette: GraphPalette
 ): Partial<BranchNodeAttributes> {
   if (hidden) return { hidden: true };
+  // A topic's notes view draws only that topic's notes (round 4): the rest are not on the canvas.
+  if (target?.type === "topic" && graph.getNodeAttribute(key, "group") !== target.key)
+    return { hidden: true };
   const attributes = graph.getNodeAttributes(key);
   const emphasis = nodeEmphasis(graph, key, target);
   const chosen = target?.type === "node" && target.key === key;
@@ -304,7 +309,8 @@ export function branchEdgeDisplay(
   target: BranchTarget | null,
   hidden: boolean,
   palette: GraphPalette,
-  arrowsAtRest = false
+  arrowsAtRest = false,
+  glyphsAtRest = true
 ): Partial<BranchEdgeAttributes> {
   if (hidden) return { hidden: true };
   // Under a topic's emphasis only the lines between its own notes are drawn (B4): the topic's notes
@@ -326,6 +332,8 @@ export function branchEdgeDisplay(
     hidden: false,
     type,
     head: arrow,
+    // A glyph rests only where the branch is small enough for them; an emphasised line always wears it.
+    glyph: glyphsAtRest || emphasised,
     color: emphasised ? relationColour(stance, palette) : palette.edge,
     // The glyphs are in the neutral ink at rest and take the kind's hue only on the emphasised lines.
     glyphColor: emphasised ? relationColour(stance, palette) : palette.quiet,

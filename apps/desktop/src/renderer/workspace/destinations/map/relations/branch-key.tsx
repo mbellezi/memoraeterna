@@ -174,6 +174,9 @@ function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEn
   if (model.edges.some((edge) => edge.directed))
     add("arrow", <ArrowMark />, 22, t("mapRelations.key.arrow"));
   add("size", <SizeMark />, 22, t("mapRelations.key.size"));
+  // A title the branch shares is numbered by its note's id: say what the number is.
+  if (new Set(model.nodes.map((node) => node.title)).size < model.nodes.length)
+    add("twin", undefined, 0, t("mapRelations.key.twin"));
   // The two colour systems take turns on this canvas (D6 amended): said once, in one clause.
   add("colours", undefined, 0, t("mapRelations.key.colours"));
   // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
@@ -233,11 +236,14 @@ function topicEntries(t: Translator, model: BranchModel): TopicEntry[] {
 export function TopicKey({
   t,
   model,
-  width
+  width,
+  emphasised = false
 }: {
   t: Translator;
   model: BranchModel;
   width: number | null;
+  /** Connections are emphasised: the canvas shows kinds, not topics, so the swatches step to ink and the line says so. */
+  emphasised?: boolean;
 }) {
   const topics = topicEntries(t, model);
   if (topics.length === 0) return null;
@@ -259,6 +265,11 @@ export function TopicKey({
       data-branch-topic-key=""
       className="grid min-w-0 gap-y-1 text-xs text-muted-foreground"
     >
+      {emphasised ? (
+        <p className="m-0" data-branch-key-emphasis="">
+          {t("mapRelations.key.emphasis")}
+        </p>
+      ) : null}
       {lines.map((line, index) => (
         <p key={index} className="m-0 flex min-w-0 items-center gap-x-4">
           <span
@@ -282,9 +293,13 @@ export function TopicKey({
                   data-contrast-mark="topic-swatch"
                   className={cn(
                     "size-2.5 shrink-0 rounded-full",
-                    topic.token === null && "bg-secondary-foreground"
+                    (topic.token === null || emphasised) && "bg-secondary-foreground"
                   )}
-                  style={topic.token === null ? undefined : { background: `var(${topic.token})` }}
+                  style={
+                    topic.token === null || emphasised
+                      ? undefined
+                      : { background: `var(${topic.token})` }
+                  }
                 />
                 {topic.text}
               </span>
@@ -328,7 +343,8 @@ export function BranchKey({
   t,
   model,
   folds,
-  view = "notes"
+  view = "notes",
+  emphasised = false
 }: {
   t: Translator;
   model: BranchModel;
@@ -336,6 +352,8 @@ export function BranchKey({
   folds: boolean;
   /** The view on screen: each has its own marks. */
   view?: BranchView;
+  /** A note, a connection, a kind or the suggestions are emphasised (the canvas shows kinds, not topics). */
+  emphasised?: boolean;
 }) {
   const [width, ref] = useBoxWidth();
   const [open, setOpen] = useState(false);
@@ -344,7 +362,9 @@ export function BranchKey({
   // every width and the topic swatches beside it are what shows (B7).
   const fold = folds || view === "notes";
   const items = branchKeyItems(t, model, width, !fold, view);
-  const topics = <TopicKey t={t} model={model} width={width} />;
+  const topics = (
+    <TopicKey t={t} model={model} width={width} emphasised={emphasised && view === "notes"} />
+  );
   return (
     <div
       ref={ref}

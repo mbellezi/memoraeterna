@@ -14,6 +14,7 @@ import { graphLabelFont, graphLabelLayout } from "../../../../components/graph/l
 import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures__/density-fixtures";
 import {
   branchLabelCandidates,
+  clusterMarks,
   distinctTexts,
   layoutBranchLabels,
   layoutTopicLabels,
@@ -370,30 +371,30 @@ describe("a topic's name in the notes view (B2) and the names that follow the ca
       weight: base - index
     }));
 
-  it("stands at the cluster's centroid, or touching its hull when the notes take the centroid", () => {
+  it("stands beside the cluster's medoid note, not between clusters", () => {
     const groups = [
       { id: "a", centre: { x: 220, y: 200 } },
       { id: "b", centre: { x: 640, y: 320 } }
     ];
-    const marks = groups.flatMap((group) => spread(group.centre, 20, 7, group.id));
-    const clusters = groups.map((group) => {
-      const own = marks.filter((mark) => mark.id.startsWith(`${group.id}-`));
-      const x = own.reduce((sum, mark) => sum + mark.x, 0) / own.length;
-      const y = own.reduce((sum, mark) => sum + mark.y, 0) / own.length;
-      const reach = Math.max(...own.map((mark) => Math.hypot(mark.x - x, mark.y - y) + mark.r));
-      return { id: group.id, text: `TÓPICO ${group.id.toUpperCase()}`, x, y, r: reach + 6 };
-    });
+    const marks = groups.flatMap((group) =>
+      spread(group.centre, 20, 7, group.id).map((mark) => ({ ...mark, group: group.id }))
+    );
+    const clusters = clusterMarks(marks, canvas, (group) => `TÓPICO ${group.toUpperCase()}`);
+    expect(clusters.map((cluster) => cluster.id)).toEqual(["a", "b"]);
     const result = layoutBranchLabels(frame(marks, "pt-BR", { clusters }));
     for (const cluster of clusters) {
       const label = result.placed.find((entry) => entry.id === `cluster:${cluster.id}`)!;
       expect(label, `cluster ${cluster.id} unnamed`).toBeDefined();
-      const centre = { x: (label.box.x0 + label.box.x1) / 2, y: (label.box.y0 + label.box.y1) / 2 };
-      const off = Math.hypot(centre.x - cluster.x, centre.y - cluster.y);
-      const touching = distanceToBox(cluster, label.box) - cluster.r;
-      expect(
-        Math.min(off - 24, touching - 8),
-        `${cluster.id}: ${off.toFixed(0)} px off, ${touching.toFixed(0)} from the hull`
-      ).toBeLessThanOrEqual(0);
+      // The medoid has the least total distance to the others of its group.
+      const own = marks.filter((mark) => mark.group === cluster.id);
+      const total = (mark: (typeof own)[number]) =>
+        own.reduce((sum, other) => sum + Math.hypot(mark.x - other.x, mark.y - other.y), 0);
+      expect(total(own.find((mark) => mark.id === cluster.medoid)!)).toBeCloseTo(
+        Math.min(...own.map(total)),
+        9
+      );
+      // And the name is within a leader's reach of that note.
+      expect(distanceToBox(cluster, label.box) - cluster.r).toBeLessThanOrEqual(topicLeaderMax + 1);
     }
   });
 
@@ -511,5 +512,50 @@ describe("the Grafo's labels over generated frames", () => {
         JSON.stringify(layoutBranchLabels(frame(marks)).placed)
       );
     }
+  });
+});
+
+describe("twins, ends and gaps (round 4, items 5 and 8)", () => {
+  const twin = (index: number, id: string) => ({
+    id,
+    text: "Ano 3",
+    x: 100 + index * 180,
+    y: 200,
+    r: 5,
+    weight: 9 - index,
+    twin: index
+  });
+
+  it("numbers a shared title by the note's own place among its twins, whichever of them are in view", () => {
+    const all = [twin(0, "n-a"), twin(1, "n-b"), twin(2, "n-c")];
+    const full = distinctTexts(all, { measure, locale: "pt-BR" });
+    expect(full.get("n-a")).toBe("Ano 3");
+    expect(full.get("n-b")).toBe("Ano 3 (2)");
+    expect(full.get("n-c")).toBe("Ano 3 (3)");
+    // The same notes with a neighbour out of view keep their numbers.
+    const part = distinctTexts([all[1]!, all[2]!], { measure, locale: "pt-BR" });
+    expect(part.get("n-b")).toBe("Ano 3 (2)");
+    expect(part.get("n-c")).toBe("Ano 3 (3)");
+  });
+
+  it("names the ends of a chosen connection in two lines at most", () => {
+    const long =
+      "Os dados abertos contradiz a escala da amostra e o custo de cada repetição nos primeiros dias depois da lista";
+    const marks = [
+      { id: "a", text: long, x: 200, y: 200, r: 6, weight: 5, focus: true, end: true },
+      {
+        id: "b",
+        text: "Outra nota sobre a escala da amostra e o custo de cada repetição nos primeiros dias depois da lista",
+        x: 600,
+        y: 300,
+        r: 6,
+        weight: 4,
+        focus: true,
+        end: true
+      }
+    ];
+    const result = layoutBranchLabels(frame(marks));
+    expect(result.placed).toHaveLength(2);
+    for (const label of result.placed) expect(label.text.lines.length).toBeLessThanOrEqual(2);
   });
 });

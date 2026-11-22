@@ -155,3 +155,31 @@ describe("the Grafo's key", () => {
     expect(branchKeyItems(en, model, 4000).some((entry) => entry.breakBefore)).toBe(false);
   });
 });
+
+describe("the key follows the state (round 4, item 3)", () => {
+  it("steps the topic swatches to ink and says what the canvas now shows while connections are emphasised", () => {
+    const model = built(en, largeBranch());
+    const at = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
+    expect(at).toContain("--graph-topic-");
+    expect(at).not.toContain("data-branch-key-emphasis");
+    const on = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} emphasised />);
+    expect(on).not.toContain("--graph-topic-");
+    expect(on).toContain("data-branch-key-emphasis");
+    expect(on).toContain(en("mapRelations.key.emphasis"));
+    // The names stay: the readout and the clusters still say which topic is which.
+    for (const group of model.groups) expect(on).toContain(group.legendLabel);
+  });
+
+  it("says what a twin's number is, only where the branch has twins", () => {
+    const model = built(en, largeBranch());
+    const twins = (nodes: typeof model.nodes) =>
+      branchKeyItems(en, { ...model, nodes }, null, true, "notes").map((item) => item.text);
+    const first = model.nodes[0]!;
+    expect(twins([...model.nodes, { ...first, id: "twin" }])).toContain(
+      en("mapRelations.key.twin")
+    );
+    expect(
+      twins(model.nodes.map((node, index) => ({ ...node, title: `T${index}` })))
+    ).not.toContain(en("mapRelations.key.twin"));
+  });
+});

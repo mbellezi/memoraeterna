@@ -12,7 +12,6 @@ import {
   boxesOverlap,
   countPhrase,
   tableMeasure,
-  type Box,
   type Segment
 } from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
@@ -76,11 +75,19 @@ import {
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { inkOn } from "./ink-on";
 import {
+  grown,
+  planTopicDiscs,
+  shownCounts,
+  topicCountCandidates,
+  topicNameGap
+} from "./topic-plan";
+import {
   graphClusterFont,
   graphKickerFont,
   kickerTracking,
   layoutBranchLabels,
   layoutTopicLabels,
+  clusterMarks,
   rememberPlaces,
   translateLabels,
   type BranchClusterMark,
@@ -88,7 +95,6 @@ import {
   type TopicDiscMark
 } from "./branch-labels";
 import {
-  fitTopicDiscs,
   gatherNotes,
   layoutTopics,
   type FittedTopicDisc,
@@ -345,6 +351,8 @@ export function RelationsCanvas({
         filterTarget ??
         (topicId !== null && currentView === "notes" ? { type: "topic", key: topicId } : null);
       const arrowsAtRest = model.nodes.length <= branchTopicsFirstAbove;
+      // At this size a glyph rests only where a line is emphasised, like the arrowheads (item 7).
+      const glyphsAtRest = model.edges.length <= branchConfig.glyphsAtRestMax;
       const reducedMotion =
         typeof window.matchMedia === "function" && window.matchMedia(reducedMotionQuery).matches;
       const renderer: Sigma = buildRenderer(
@@ -368,8 +376,14 @@ export function RelationsCanvas({
             defaultDrawNodeHover: () => undefined,
             // The edge-label layer carries each relation's stance glyph at its midpoint.
             defaultDrawEdgeLabel: (context, edge, source, target) => {
-              const data = edge as { glyphColor?: string; glyphScale?: number; key?: string };
+              const data = edge as {
+                glyphColor?: string;
+                glyphScale?: number;
+                glyph?: boolean;
+                key?: string;
+              };
               if (currentView === "topics" || !data.key || !graph.hasEdge(data.key)) return;
+              if (data.glyph === false) return;
               const attributes = graph.getEdgeAttributes(data.key);
               if (attributes.interactionTarget !== null) return;
               drawMidpointGlyph(
@@ -403,7 +417,8 @@ export function RelationsCanvas({
                 effective(),
                 currentView === "topics",
                 palette,
-                arrowsAtRest
+                arrowsAtRest,
+                glyphsAtRest
               );
               return {
                 ...attributes,
@@ -439,19 +454,28 @@ export function RelationsCanvas({
         const { width, height } = renderer.getDimensions();
         const key = `${width}x${height}`;
         if (key !== fittedFor) {
-          fitted = fitTopicDiscs(
-            unitDiscs,
-            { width, height },
-            {
+          // The largest discs at which every name has a clean place (round 4, item 6).
+          fitted = planTopicDiscs({
+            unit: unitDiscs,
+            size: { width, height },
+            links: model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
+            measure: tableMeasure,
+            locale: t.locale,
+            text: topicName,
+            zones: controlZones(),
+            fit: {
               maxShare: branchConfig.disc.maxShare,
               minPx: branchConfig.disc.minPx,
               pad: branchConfig.topicsPadding
             }
-          );
+          }).discs;
           fittedFor = key;
         }
         return fitted;
       };
+      /** A disc's name with its count: "Prática de recuperação · 96 notas". */
+      const topicName = (id: string): string =>
+        `${groupById.get(id)?.legendLabel ?? ""} · ${countPhrase(t, "notes", groupById.get(id)?.notes ?? 0)}`;
       const topicAt = (x: number, y: number): string | null => {
         let found: string | null = null;
         let nearest = Infinity;
@@ -481,6 +505,16 @@ export function RelationsCanvas({
       // The labels: after each frame the board places what there is room for, over the dots.
       const labelLayer = renderer.getCanvases().labels;
       let places: ReturnType<typeof rememberPlaces> | null = null;
+      // Notes that share a title are numbered by their ids, once, so a number means the same note in
+      // every state ("Ano 3 (2)", never "Ano 3" in one state and "(2)" in another).
+      const twinOf = new Map<string, number>();
+      {
+        const byTitle = new Map<string, string[]>();
+        for (const node of model.nodes)
+          byTitle.set(node.title, [...(byTitle.get(node.title) ?? []), node.id]);
+        for (const ids of byTitle.values())
+          if (ids.length > 1) [...ids].sort().forEach((id, index) => twinOf.set(id, index));
+      }
       // The names are placed when the camera settles (D): while it moves they follow their marks by
       // the marks' own movement and the board does not run. `session` is the last settled frame.
       let cameraMovedAt = Number.NEGATIVE_INFINITY;
@@ -537,61 +571,17 @@ export function RelationsCanvas({
         }
         // The count of a line, at its midpoint, when the gap between the discs holds it. At rest only
         // the eight thickest lines carry theirs; a disc chosen or pointed at shows all of its own (C3).
-        context.font = `500 12px ${graphTypography.labelFont}`;
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        const candidates: {
-          text: string;
-          x: number;
-          y: number;
-          box: Box;
-          weight: number;
-          a: string;
-          b: string;
-        }[] = [];
-        for (const link of model.superEdges) {
-          const a = byId.get(link.a);
-          const b = byId.get(link.b);
-          if (!a || !b) continue;
-          const gap = Math.hypot(b.x - a.x, b.y - a.y) - a.r - b.r;
-          if (gap < branchConfig.countMinGapPx) continue;
-          const text = String(link.weight);
-          const wide = tableMeasure(text, { family: "ui", size: 12, weight: 500 }) + 8;
-          // The middle of the part of the line that shows (between the two discs' edges).
-          const run = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-          const along = (a.r + (run - b.r)) / 2 / run;
-          const x = a.x + (b.x - a.x) * along;
-          const y = a.y + (b.y - a.y) * along;
-          // A line whose middle is behind another disc has nowhere to be counted: that disc is on top of it.
-          if (
-            discs.some(
-              (disc) => disc !== a && disc !== b && Math.hypot(disc.x - x, disc.y - y) < disc.r + 14
-            )
-          )
-            continue;
-          candidates.push({
-            text,
-            x,
-            y,
-            box: { x0: x - wide / 2 - 2, y0: y - 11, x1: x + wide / 2 + 2, y1: y + 11 },
-            weight: link.weight,
-            a: link.a,
-            b: link.b
-          });
-        }
-        const thickest = new Set(
-          [...candidates]
-            .sort((p, q) => q.weight - p.weight || (p.a + p.b < q.a + q.b ? -1 : 1))
-            .slice(0, branchConfig.countsAtRest)
-        );
-        const counts = candidates.filter(
-          (count) =>
-            thickest.has(count) ||
-            (emphasisId !== null && (count.a === emphasisId || count.b === emphasisId))
+        const counts = shownCounts(
+          topicCountCandidates(
+            discs,
+            model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
+            tableMeasure
+          ),
+          emphasisId
         );
         const marks: TopicDiscMark[] = discs.map((disc) => ({
           id: disc.id,
-          text: `${groupById.get(disc.id)?.legendLabel ?? ""} · ${countPhrase(t, "notes", groupById.get(disc.id)?.notes ?? 0)}`,
+          text: topicName(disc.id),
           x: disc.x,
           y: disc.y,
           r: disc.r
@@ -603,7 +593,7 @@ export function RelationsCanvas({
           measure: tableMeasure,
           discs: marks,
           focus: emphasisId,
-          zones: [...controlZones(), ...counts.map((count) => count.box)]
+          zones: [...controlZones(), ...counts.map((count) => grown(count.box, topicNameGap))]
         });
         for (const [, leader] of result.leaders) {
           context.beginPath();
@@ -649,7 +639,12 @@ export function RelationsCanvas({
         context.textAlign = "center";
         context.textBaseline = "middle";
         for (const count of counts) {
-          if (result.placed.some((label) => boxesOverlap(label.box, count.box, 0))) continue;
+          if (
+            result.placed.some((label) =>
+              boxesOverlap(label.box, grown(count.box, topicNameGap - 1), 0)
+            )
+          )
+            continue;
           context.beginPath();
           context.roundRect(
             count.box.x0 + 2,
@@ -749,40 +744,23 @@ export function RelationsCanvas({
             ...(node?.groupId ? { topic: groupById.get(node.groupId)?.title ?? "" } : {}),
             focus: state === "focus",
             near: state === "near",
+            end: target?.type === "edge" && state === "focus",
+            group: node?.groupId ?? null,
+            ...(twinOf.has(key) ? { twin: twinOf.get(key)! } : {}),
             // Under a topic only its notes are named: the rest recede to ink and lose their names.
             quiet: target?.type === "topic" && state === "receding"
           });
         });
         const at = new Map(marks.map((mark) => [mark.id, { x: mark.x, y: mark.y }]));
-        // Each topic's name at its cluster's centroid (B2): the circle is what its notes reach.
-        const clusters: BranchClusterMark[] = [];
+        // Each topic's name beside its medoid note (round 4): the note with the least total
+        // distance to its topic's other notes, so the name is at a note of its own topic.
+        let clusters: BranchClusterMark[] = [];
         if (gathers) {
-          for (const group of model.groups) {
-            // Under a topic's emphasis only its own name stands (B4).
-            if (target?.type === "topic" && target.key !== group.id) continue;
-            const own = marks.filter((mark) => nodesById.get(mark.id)?.groupId === group.id);
-            if (own.length === 0) continue;
-            // The cluster's centre is the median of its notes, so a stray does not drag it off.
-            const median = (values: number[]) => {
-              const sorted = [...values].sort((a, b) => a - b);
-              return sorted[Math.floor(sorted.length / 2)]!;
-            };
-            const x = median(own.map((mark) => mark.x));
-            const y = median(own.map((mark) => mark.y));
-            // What the notes reach, without the strays: four fifths of them stand inside it.
-            const reaches = own
-              .map((mark) => Math.hypot(mark.x - x, mark.y - y) + mark.r)
-              .sort((a, b) => a - b);
-            const reach = reaches[Math.min(reaches.length - 1, Math.floor(reaches.length * 0.8))]!;
-            clusters.push({
-              id: group.id,
-              text: (group.legendLabel ?? "").toLocaleUpperCase(t.locale),
-              x,
-              y,
-              r: Math.max(reach + 6, 12)
-            });
-            at.set(`cluster:${group.id}`, { x, y });
-          }
+          clusters = clusterMarks(marks, { width, height }, (group) =>
+            (groupById.get(group)?.legendLabel ?? "").toLocaleUpperCase(t.locale)
+          ).filter((cluster) => target?.type !== "topic" || target.key === cluster.id);
+          for (const cluster of clusters)
+            at.set(`cluster:${cluster.id}`, { x: cluster.x, y: cluster.y });
         }
         // What a name must not lie over: the chosen connection, and the lines of a branch small
         // enough to keep clear of (B1: a name is not put on a bundle where free room is beside the dot).
@@ -866,6 +844,14 @@ export function RelationsCanvas({
         }
         for (const label of placed) {
           if (label.id.startsWith("cluster:")) {
+            if (label.leader) {
+              context.beginPath();
+              context.moveTo(label.leader.x1, label.leader.y1);
+              context.lineTo(label.leader.x2, label.leader.y2);
+              context.lineWidth = 1;
+              context.strokeStyle = palette.label;
+              context.stroke();
+            }
             drawKicker(context, label);
             continue;
           }
@@ -947,9 +933,19 @@ export function RelationsCanvas({
           });
         });
       };
-      const fitTo = (ids: readonly string[], margin = 96) => {
+      const fitTo = (ids: readonly string[], margin = 96, withDots = false) => {
         reshape();
         renderer.refresh();
+        // A topic's notes fit with their own dots inside the margin: no disc crosses the frame.
+        if (withDots)
+          for (const id of ids) {
+            const display = renderer.getNodeDisplayData(id);
+            if (display)
+              margin = Math.max(
+                margin,
+                branchConfig.topicFitMargin * 2 + 2 * renderer.scaleSize(display.size)
+              );
+          }
         const cameraState = camera.getState();
         const points = ids.map((id) =>
           renderer.graphToViewport(graph.getNodeAttributes(id), { cameraState })
@@ -1265,7 +1261,8 @@ export function RelationsCanvas({
           interacted = true;
           fitTo(
             allNotes.filter((note) => graph.getNodeAttribute(note, "group") === id),
-            branchConfig.topicFitMargin * 2
+            branchConfig.topicFitMargin * 2,
+            true
           );
         }
       };

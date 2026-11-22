@@ -149,6 +149,20 @@ describe("the fixtures' pt-BR titles read as Portuguese (F6 T214 D3)", () => {
   });
 
   for (const variant of densityVariantNames)
+    for (const language of languages)
+      it(`${variant} (${language}) holds no title that ends on a function word or a comma (round 4, item 8)`, () => {
+        const ending = {
+          "pt-BR":
+            /(?:^|\s)(?:a|as|o|os|um|uma|de|do|da|dos|das|em|no|na|nos|nas|e|ou|que|com|para|por|ao|segundo|sob|entre)$/iu,
+          en: /(?:^|\s)(?:a|an|the|of|in|on|at|to|and|or|with|for|by|from|than)$/iu
+        }[language];
+        for (const note of buildDensity(variant, language).notes) {
+          expect(note.title, note.title).not.toMatch(ending);
+          expect(note.title, note.title).not.toMatch(/[,;:]$/u);
+        }
+      });
+
+  for (const variant of densityVariantNames)
     it(`${variant} (pt-BR) holds no "de o", "de a", "em o" or "em a" in a note's title`, () => {
       for (const note of buildDensity(variant, "pt-BR").notes)
         expect(note.title, note.title).not.toMatch(/(?<![\p{L}])(de|em) (o|a|os|as)(?![\p{L}])/iu);

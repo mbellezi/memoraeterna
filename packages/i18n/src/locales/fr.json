@@ -5310,16 +5310,21 @@
       "plainOne": "{connections} relie {notes}",
       "plainOther": "{connections} relient {notes}"
     },
+    "hint": {
+      "kinds": "Choisissez un type dans la liste à côté pour ne voir que ces connexions."
+    },
     "key": {
       "arrow": "la pointe indique la note visée",
       "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
       "disc": "disque = thème, aire = nombre de notes",
+      "emphasis": "points clairs = notes liées au choix ; la couleur des lignes est le type de connexion · Échap efface",
       "hueShared": "Il y a plus de thèmes que de couleurs : certains répètent une couleur, et les noms les distinguent.",
       "line": "ligne = connexion, de la couleur du type au survol",
       "rim": "tout petit point = note sans connexion dans cette branche",
       "shown": "les disques comptent les notes affichées",
       "size": "taille du point = nombre de connexions",
       "topicLine": "ligne entre disques : épaisseur = nombre de connexions, le nombre au milieu",
+      "twin": "(2) = une autre note du même titre",
       "views": "Thèmes : un disque par thème · Notes : un point par note"
     },
     "kicker": {

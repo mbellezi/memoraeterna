@@ -229,7 +229,11 @@ describe("the readout beside the Grafo (F6 D8: no card over the drawing)", () =>
     await settle();
     const rows = () => dom.document.querySelectorAll("tr[data-row-id]").length;
     const toggles = () =>
-      [...readout()!.querySelectorAll("button[aria-pressed]")] as HTMLButtonElement[];
+      [
+        ...readout()!.querySelectorAll(
+          `ul[aria-label="${en("mapRelations.readout.byKind")}"] button[aria-pressed]`
+        )
+      ] as HTMLButtonElement[];
     const all = rows();
     expect(all).toBe(sampleBranch().edges.length);
     expect(toggles().length).toBeGreaterThanOrEqual(2);

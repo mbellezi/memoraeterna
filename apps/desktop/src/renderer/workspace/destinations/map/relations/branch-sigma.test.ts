@@ -311,10 +311,10 @@ describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
     const topic = model.groups[0]!;
     const target = { type: "topic" as const, key: topic.id };
     for (const note of model.nodes) {
-      const color = branchNodeDisplay(g, note.id, target, false, palette).color;
-      expect(color).toBe(
-        note.groupId === topic.id ? palette.topic[note.colourIndex!] : palette.edge
-      );
+      const display = branchNodeDisplay(g, note.id, target, false, palette);
+      // A topic's notes view draws that topic's notes only (round 4): the rest are not on the canvas.
+      if (note.groupId === topic.id) expect(display.color).toBe(palette.topic[note.colourIndex!]);
+      else expect(display.hidden).toBe(true);
     }
     for (const key of lines(g)) {
       const display = branchEdgeDisplay(g, key, target, false, palette);
@@ -498,5 +498,21 @@ describe("the notes' layout takes the frame's shape (B1)", () => {
   it("keeps a single note and an empty layout as they are", () => {
     expect(Array.from(shapeToFrame([3, 4], { width: 900, height: 500 }))).toEqual([3, 4]);
     expect(shapeToFrame([], { width: 900, height: 500 })).toHaveLength(0);
+  });
+});
+
+describe("the glyphs rest only in a small branch (round 4, item 7)", () => {
+  const g = buildBranchSigmaGraph(model, palette);
+  const line = g.edges().find((key) => g.getEdgeAttribute(key, "interactionTarget") === null)!;
+
+  it("draws the stance glyph at rest only when the branch is small, and on every emphasised line at any size", () => {
+    expect(branchEdgeDisplay(g, line, null, false, palette, false, true).glyph).toBe(true);
+    expect(branchEdgeDisplay(g, line, null, false, palette, false, false).glyph).toBe(false);
+    const target = { type: "edge" as const, key: line };
+    expect(branchEdgeDisplay(g, line, target, false, palette, false, false).glyph).toBe(true);
+    const other = g
+      .edges()
+      .find((key) => key !== line && g.getEdgeAttribute(key, "interactionTarget") === null)!;
+    expect(branchEdgeDisplay(g, other, target, false, palette, false, false).glyph).toBe(false);
   });
 });

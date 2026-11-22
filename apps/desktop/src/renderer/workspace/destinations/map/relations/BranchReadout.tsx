@@ -223,6 +223,16 @@ function Overview({
           : [])
       ]}
     >
+      {ranked.length > 0 ? (
+        <ReadoutSection title={t("mapRelations.readout.topNotes")}>
+          <ReadoutList
+            label={t("mapRelations.readout.topNotes")}
+            rows={ranked}
+            selectedId={null}
+            onSelect={(id) => onSelect({ type: "node", id: id.slice(5) })}
+          />
+        </ReadoutSection>
+      ) : null}
       <ReadoutSection title={t("mapRelations.readout.byKind")}>
         <ReadoutList
           label={t("mapRelations.readout.byKind")}
@@ -238,16 +248,6 @@ function Overview({
         />
         <p className="m-0 text-xs text-muted-foreground">{t("mapRelations.readout.filterHint")}</p>
       </ReadoutSection>
-      {ranked.length > 0 ? (
-        <ReadoutSection title={t("mapRelations.readout.topNotes")}>
-          <ReadoutList
-            label={t("mapRelations.readout.topNotes")}
-            rows={ranked}
-            selectedId={null}
-            onSelect={(id) => onSelect({ type: "node", id: id.slice(5) })}
-          />
-        </ReadoutSection>
-      ) : null}
     </Readout>
   );
 }

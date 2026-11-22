@@ -5310,16 +5310,21 @@
       "plainOne": "{connections} une {notes}",
       "plainOther": "{connections} unen {notes}"
     },
+    "hint": {
+      "kinds": "Elige un tipo en la lista de al lado para ver solo esas conexiones."
+    },
     "key": {
       "arrow": "la punta señala la nota de destino",
       "colours": "al elegir una nota o un tipo, los colores pasan a indicar el tipo de conexión",
       "disc": "disco = tema, área = número de notas",
+      "emphasis": "puntos claros = notas ligadas a la elección; el color de las líneas es el tipo de conexión · Esc limpia",
       "hueShared": "Hay más temas que colores: algunos repiten un color y los nombres los distinguen.",
       "line": "línea = conexión, del color del tipo al señalar",
       "rim": "punto diminuto = nota sin conexión en esta rama",
       "shown": "los discos cuentan las notas mostradas",
       "size": "tamaño del punto = número de conexiones",
       "topicLine": "línea entre discos: grosor = número de conexiones, el número en el medio",
+      "twin": "(2) = otra nota con el mismo título",
       "views": "Temas: un disco por tema · Notas: un punto por nota"
     },
     "kicker": {
