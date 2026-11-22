@@ -4,6 +4,7 @@ import type { MessageKey } from "@app/i18n";
 import type { AiModelParameterCapabilities, AiModelParameters } from "../../../../shared/ipc";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import { Select } from "../../../components/ui/select";
 
 interface AiParameterFieldsProps {
   value: AiModelParameters;
@@ -69,7 +70,7 @@ export function AiParameterFields({
             onChange={(event) => numberValue("contextWindow", event.target.value)}
           />
           {remote || planningContext ? (
-            <p id={contextHelpId} className="text-xs text-slate-500">
+            <p id={contextHelpId} className="text-xs text-muted-foreground">
               {t(
                 remote
                   ? "settings.ai.parameters.contextPlanning"
@@ -91,18 +92,17 @@ export function AiParameterFields({
         capabilities.dimensions ? (
           <div className="grid min-w-0 gap-1">
             <Label>{t("settings.ai.parameters.dimensions")}</Label>
-            <select
-              value={value.dimensions ?? ""}
-              onChange={(event) => numberValue("dimensions", event.target.value)}
-              className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
-            >
-              <option value="">{t("settings.ai.parameters.inherit")}</option>
-              {capabilities.dimensions.values.map((dimension) => (
-                <option key={dimension} value={dimension}>
-                  {dimension}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={String(value.dimensions ?? "")}
+              onValueChange={(next) => numberValue("dimensions", next)}
+              options={[
+                { value: "", label: t("settings.ai.parameters.inherit") },
+                ...capabilities.dimensions.values.map((dimension) => ({
+                  value: String(dimension),
+                  label: String(dimension)
+                }))
+              ]}
+            />
           </div>
         ) : null
       ) : (
@@ -132,18 +132,17 @@ export function AiParameterFields({
           {capabilities.reasoning ? (
             <div className="grid min-w-0 gap-1">
               <Label>{t("settings.ai.parameters.reasoningLevel")}</Label>
-              <select
+              <Select
                 value={value.reasoningLevel ?? ""}
-                onChange={(event) => reasoningValue(event.target.value)}
-                className="h-9 min-w-0 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
-              >
-                <option value="">{t("settings.ai.parameters.inherit")}</option>
-                {capabilities.reasoning.levels.map((level) => (
-                  <option key={level} value={level}>
-                    {t(`settings.ai.parameters.reasoning.${level}` as MessageKey)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={reasoningValue}
+                options={[
+                  { value: "", label: t("settings.ai.parameters.inherit") },
+                  ...capabilities.reasoning.levels.map((level) => ({
+                    value: level,
+                    label: t(`settings.ai.parameters.reasoning.${level}` as MessageKey)
+                  }))
+                ]}
+              />
             </div>
           ) : null}
           {capabilities.reasoning?.maxTokens ? (

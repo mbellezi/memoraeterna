@@ -607,6 +607,21 @@ export const surfaces: readonly SurfaceEntry[] = [
       "workspace/destinations/map/shape/shape-history.screen.tsx"
     ),
     openLayer
+  ),
+
+  // The raw-colour codemod's captures (F6 T220): the prompt catalog editor of Settings › Advanced
+  // and the connections between sources of the Source page's Connections tab, each on its own.
+  entry(
+    "settings-prompts",
+    "hosted",
+    "settings/sections/ai/PromptsSettingsView.tsx",
+    "settings/sections/ai/prompts.screen.tsx"
+  ),
+  entry(
+    "source-relations",
+    "hosted",
+    "components/relations/SourceRelationsList.tsx",
+    "components/relations/source-relations.screen.tsx"
   )
 ];
 
