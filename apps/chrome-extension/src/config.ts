@@ -24,6 +24,12 @@ export const slowNoticeMs = 8_000;
 /** A stored session closer than this to its expiry is renewed before it is used. */
 export const sessionRenewMarginMs = 60_000;
 
+/**
+ * While a capture runs the worker calls a cheap extension API this often, so Chrome's idle rule
+ * (a service worker with no extension event for about 30 s may be stopped) does not cut it off.
+ */
+export const keepAliveMs = 20_000;
+
 /** How long a badge set by the shortcut or the context menu stays up. */
 export const badgeClearMs = 6_000;
 
@@ -55,6 +61,12 @@ export const captureLimits = {
   htmlMaxChars: 6_000_000,
   /** The page's visible text is cut here. */
   textMaxChars: 2_000_000,
+  /** A page with more elements than this is refused (`too_large`) before its HTML is built. */
+  maxNodes: 150_000,
+  /** A page whose visible text is longer than this is refused (`too_large`) before its HTML is built. */
+  textRefuseChars: 8_000_000,
+  /** The page's language tag. */
+  langMaxChars: 35,
   /** Each metadata value (description, author, ...). */
   metadataValueMaxChars: 2_000
 } as const;

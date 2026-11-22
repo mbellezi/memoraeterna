@@ -1,5 +1,6 @@
-import { isLoopbackGatewayUrl, parseIntegrationConnectionCode } from "@app/integration-contracts";
+import { parseIntegrationConnectionCode } from "@app/integration-contracts";
 
+import { normalizeEndpoint } from "./endpoint.js";
 import { ExtensionError } from "./errors.js";
 import type { GatewayClientSettings, SessionStore, StoredSession } from "./integration-client.js";
 import type { PairingState } from "./messages.js";
@@ -60,14 +61,17 @@ export function createChromeSessionStore(area: Area): SessionStore {
   };
 }
 
-/** What the popup may know of the pairing: never the token. */
+/**
+ * What the popup may know of the pairing: never the token. A stored address that is not an accepted
+ * one (garbage in storage) is no pairing.
+ */
 export function pairingStateOf(settings: GatewayClientSettings | null): PairingState {
-  if (!settings) return { paired: false, endpoint: null, port: null, clientId: null };
-  const port = Number(new URL(settings.gatewayBaseUrl).port);
+  const endpoint = settings ? normalizeEndpoint(settings.gatewayBaseUrl) : null;
+  if (!settings || !endpoint) return { paired: false, endpoint: null, port: null, clientId: null };
   return {
     paired: true,
-    endpoint: settings.gatewayBaseUrl,
-    port: Number.isInteger(port) && port > 0 ? port : null,
+    endpoint,
+    port: Number(new URL(endpoint).port),
     clientId: settings.clientId
   };
 }
@@ -84,8 +88,10 @@ export function settingsFromCode(code: string): GatewayClientSettings {
     throw new ExtensionError("invalid_code", { cause: error });
   }
   if (connection.kind !== "chrome-extension") throw new ExtensionError("wrong_client");
+  const gatewayBaseUrl = normalizeEndpoint(connection.endpoint);
+  if (!gatewayBaseUrl) throw new ExtensionError("endpoint_refused");
   return {
-    gatewayBaseUrl: connection.endpoint,
+    gatewayBaseUrl,
     clientId: connection.clientId,
     pairingToken: connection.token
   };
@@ -99,12 +105,11 @@ export function settingsFromFields(
   fields: { gatewayBaseUrl: string; clientId: string; pairingToken?: string | undefined },
   saved: GatewayClientSettings | null
 ): GatewayClientSettings {
-  const gatewayBaseUrl = fields.gatewayBaseUrl.trim().replace(/\/+$/, "");
   const clientId = fields.clientId.trim();
   const typedToken = fields.pairingToken?.trim() ?? "";
-  if (!gatewayBaseUrl || !clientId) throw new ExtensionError("missing_fields");
-  if (!isLoopbackGatewayUrl(gatewayBaseUrl)) throw new ExtensionError("endpoint_refused");
-  const origin = new URL(gatewayBaseUrl).origin;
+  if (!fields.gatewayBaseUrl.trim() || !clientId) throw new ExtensionError("missing_fields");
+  const origin = normalizeEndpoint(fields.gatewayBaseUrl);
+  if (!origin) throw new ExtensionError("endpoint_refused");
   const keepsSaved = saved && saved.gatewayBaseUrl === origin && saved.clientId === clientId;
   const pairingToken = typedToken || (keepsSaved ? saved.pairingToken : "");
   if (!pairingToken) throw new ExtensionError("missing_fields");

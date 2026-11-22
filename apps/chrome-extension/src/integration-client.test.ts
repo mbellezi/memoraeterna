@@ -178,6 +178,11 @@ describe("where the token may go", () => {
     "http://user:pass@127.0.0.1:47831",
     "http://127.0.0.1",
     "http://127.0.0.1:47831/path",
+    "http://[::1]:47831",
+    "http://127.0.0.1:0",
+    "http://127.0.0.1:65536",
+    "http://0.0.0.0:47831",
+    "ftp://127.0.0.1:47831",
     "not a url"
   ])("refuses %s before any request", async (address) => {
     const { fetcher } = stubFetch(gatewayResponder());
@@ -187,21 +192,44 @@ describe("where the token may go", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("accepts localhost and a trailing slash, and sends to the stored endpoint only", async () => {
+  it("rewrites a typed localhost and a trailing slash to 127.0.0.1 and sends there only", async () => {
     const { requests } = stubFetch(gatewayResponder());
     await newClient({ gatewayBaseUrl: "http://localhost:47831/" }).post(capture, {});
     expect(new Set(requests.map((request) => new URL(request.url).origin))).toEqual(
-      new Set(["http://localhost:47831"])
+      new Set(["http://127.0.0.1:47831"])
     );
   });
 
-  it("never follows a redirect and sends no cookies", async () => {
+  it("accepts every port from 1 to 65535 on 127.0.0.1", async () => {
+    for (const port of [1, 47831, 65535]) {
+      const { requests } = stubFetch(gatewayResponder());
+      await newClient({ gatewayBaseUrl: `http://127.0.0.1:${port}` }).connect();
+      expect(requests[0]!.url).toBe(`http://127.0.0.1:${port}/v1/handshake`);
+    }
+  });
+
+  it("never follows a redirect (manual) and sends no cookies", async () => {
     const { requests } = stubFetch(gatewayResponder());
     await newClient().post(capture, {});
     for (const request of requests) {
-      expect(request.init.redirect).toBe("error");
+      expect(request.init.redirect).toBe("manual");
       expect(request.init.credentials).toBe("omit");
     }
+  });
+
+  it("reads a redirect as a failure that is not 'closed': no token follows it and no port is probed", async () => {
+    const { requests } = stubFetch(
+      () => new Response(null, { status: 302, headers: { location: "http://evil.example/" } })
+    );
+    const error = await failure(newClient().connect());
+    expect(error.code).toBe("failed");
+    expect(error.message).toBe("unexpected_redirect");
+    expect(requests).toHaveLength(1);
+    // Chrome reports a manual redirect as an opaque response with status 0.
+    const opaque = new Response(null, { status: 200 });
+    Object.defineProperty(opaque, "type", { value: "opaqueredirect" });
+    stubFetch(() => opaque);
+    expect((await failure(newClient().connect())).message).toBe("unexpected_redirect");
   });
 
   it("asks for pairing when a value is missing", async () => {
@@ -265,13 +293,87 @@ describe("when the stored endpoint does not answer", () => {
     expect(error.code).toBe("failed");
     expect(requests.filter((request) => request.url.endsWith("/health"))).toHaveLength(0);
   });
+});
 
-  it("reports reachability from the token-less health check", async () => {
+describe("what the token-less health check says", () => {
+  it("answers: a gateway says ready; the saved pairing is connected only with a live session", async () => {
+    const store = memorySessionStore();
     const { requests } = stubFetch(gatewayResponder());
-    expect(await newClient().isReachable()).toBe(true);
+    const client = newClient({}, store);
+    expect(await client.checkHealth()).toEqual({ link: "answered", connected: false });
     expect(requests[0]!.headers.authorization).toBeUndefined();
+    await client.post(capture, {});
+    expect(await client.checkHealth()).toEqual({ link: "answered", connected: true });
+    // A session for another pairing is not "connected".
+    await store.save({
+      endpoint: settings.gatewayBaseUrl,
+      clientId: "99999999-9999-4999-8999-999999999999",
+      sessionToken: "x".repeat(43),
+      expiresAtMs: Date.now() + 3_600_000
+    });
+    expect(await newClient({}, store).checkHealth()).toEqual({
+      link: "answered",
+      connected: false
+    });
+    // An expired session is not either.
+    await store.save({
+      endpoint: settings.gatewayBaseUrl,
+      clientId,
+      sessionToken: "x".repeat(43),
+      expiresAtMs: Date.now() - 1
+    });
+    expect((await newClient({}, store).checkHealth()).connected).toBe(false);
+  });
+
+  it("refused: only a refused connection, with nothing on another port", async () => {
     stubFetch(() => "refused");
-    expect(await newClient().isReachable()).toBe(false);
+    expect(await newClient().checkHealth()).toEqual({ link: "refused", connected: false });
+  });
+
+  it("other_port: refused here, a gateway answers elsewhere", async () => {
+    stubFetch((request) =>
+      request.url === "http://127.0.0.1:47835/health"
+        ? jsonResponse(200, { status: "ready", contractVersion: "1.1.0" })
+        : "refused"
+    );
+    expect(await newClient().checkHealth()).toEqual({
+      link: "other_port",
+      otherPort: 47835,
+      connected: false
+    });
+  });
+
+  it("unknown: a 500, a 404, a body that is not ready, a timeout and a redirect make no claim", async () => {
+    for (const answer of [
+      () => jsonResponse(500, errorBody("internal_error")),
+      () => jsonResponse(404, errorBody("not_found")),
+      () => jsonResponse(200, { status: "starting" }),
+      () => new Response("<html>not a gateway</html>", { status: 200 }),
+      () => new Response(null, { status: 301, headers: { location: "http://x/" } })
+    ]) {
+      const { requests } = stubFetch(answer);
+      expect((await newClient().checkHealth()).link).toBe("unknown");
+      expect(requests).toHaveLength(1);
+    }
+    stubFetch(
+      (request) =>
+        new Promise<Response>((_resolve, reject) => {
+          request.signal?.addEventListener("abort", () => reject(request.signal?.reason));
+        })
+    );
+    const client = new ChromeGatewayClient(async () => settings, {
+      sessionStore: memorySessionStore(),
+      timeouts: { health: 20 }
+    });
+    expect((await client.checkHealth()).link).toBe("unknown");
+  });
+
+  it("refuses an address that is not accepted instead of probing", async () => {
+    const { fetcher } = stubFetch(gatewayResponder());
+    expect(
+      (await failure(newClient({ gatewayBaseUrl: "http://[::1]:47831" }).checkHealth())).code
+    ).toBe("endpoint_refused");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
 
@@ -279,7 +381,7 @@ describe("timeouts", () => {
   it("puts an abort signal with a timeout on every request", async () => {
     const { requests } = stubFetch(gatewayResponder());
     await newClient().post(capture, {});
-    await newClient().isReachable();
+    await newClient().checkHealth();
     expect(requests.length).toBeGreaterThan(2);
     for (const request of requests) expect(request.signal).toBeInstanceOf(AbortSignal);
   });
@@ -296,7 +398,22 @@ describe("timeouts", () => {
       timeouts: { handshake: 20 }
     });
     const error = await failure(client.connect());
-    expect(error.code).toBe("timeout");
+    expect(error.code).toBe("connect_timeout");
+  });
+
+  it("says timeout, not connect_timeout, when a capture is the one that got no answer", async () => {
+    stubFetch((request) =>
+      request.url.endsWith("/v1/handshake")
+        ? jsonResponse(200, handshakeBody())
+        : new Promise<Response>((_resolve, reject) => {
+            request.signal?.addEventListener("abort", () => reject(request.signal?.reason));
+          })
+    );
+    const client = new ChromeGatewayClient(async () => settings, {
+      sessionStore: memorySessionStore(),
+      timeouts: { capture: 20 }
+    });
+    expect((await failure(client.post(capture, {}))).code).toBe("timeout");
   });
 });
 

@@ -9,7 +9,7 @@ import { parseIntegrationError } from "@app/integration-contracts";
  * | --------------------- | --------------------------------------------------------------------- |
  * | `not_paired`          | no connection saved                                                   |
  * | `token_rejected`      | the gateway answered 401 or 403: revoked, wrong client, not granted    |
- * | `desktop_closed`      | the connection was refused (nothing listens on the saved port)         |
+ * | `desktop_closed`      | the request could not be made: refused, reset (never a timeout)        |
  * | `other_port`          | refused, and a Memora answers `/health` on another port of the range   |
  * | `timeout`             | no answer in time; the capture may or may not have been stored         |
  * | `no_selection`        | selection capture with nothing selected                                |
@@ -23,6 +23,10 @@ import { parseIntegrationError } from "@app/integration-contracts";
  * | `invalid_code`        | pasted text is not a connection code                                   |
  * | `wrong_client`        | a code made for another app (the Obsidian plugin)                      |
  * | `missing_fields`      | the advanced form lacks a value                                        |
+ * | `connect_timeout`     | the handshake got no answer in time (nothing was sent yet)            |
+ * | `page_unreadable`     | the page's structure cannot be read safely (clobbered, malformed)      |
+ * | `no_active_tab`       | no tab to capture                                                      |
+ * | `selection_unreadable`| the selection may be in a frame the extension cannot reach             |
  */
 export const extensionErrorCodes = [
   "not_paired",
@@ -40,7 +44,11 @@ export const extensionErrorCodes = [
   "endpoint_refused",
   "invalid_code",
   "wrong_client",
-  "missing_fields"
+  "missing_fields",
+  "connect_timeout",
+  "page_unreadable",
+  "no_active_tab",
+  "selection_unreadable"
 ] as const;
 export type ExtensionErrorCode = (typeof extensionErrorCodes)[number];
 
@@ -61,7 +69,11 @@ export const errorMessageKeys: Record<ExtensionErrorCode, string> = {
   endpoint_refused: "errorEndpointRefused",
   invalid_code: "errorInvalidCode",
   wrong_client: "errorWrongClient",
-  missing_fields: "errorMissingFields"
+  missing_fields: "errorMissingFields",
+  connect_timeout: "errorConnectTimeout",
+  page_unreadable: "errorPageUnreadable",
+  no_active_tab: "errorNoActiveTab",
+  selection_unreadable: "errorSelectionUnreadable"
 };
 
 export interface ExtensionErrorOptions {
@@ -110,7 +122,11 @@ const defaultRetryable: Record<ExtensionErrorCode, boolean> = {
   endpoint_refused: false,
   invalid_code: false,
   wrong_client: false,
-  missing_fields: false
+  missing_fields: false,
+  connect_timeout: true,
+  page_unreadable: false,
+  no_active_tab: false,
+  selection_unreadable: false
 };
 
 /** The error code the gateway's `errors.conversion.emptyResult` message key stands for. */

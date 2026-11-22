@@ -1,14 +1,19 @@
 import {
   integrationContractVersion,
   integrationGatewayPortRange,
-  isLoopbackGatewayUrl,
   parseIntegrationCommandResult,
   parseIntegrationHandshakeResponse,
   type IntegrationCommandResult
 } from "@app/integration-contracts";
 
 import { clientDisplayName, gatewayTimeoutMs, sessionRenewMarginMs } from "./config.js";
-import { ExtensionError, errorFromGatewayResponse, isTimeoutError } from "./errors.js";
+import { isGatewayOrigin, normalizeEndpoint } from "./endpoint.js";
+import {
+  ExtensionError,
+  errorFromGatewayResponse,
+  isTimeoutError,
+  type ExtensionErrorCode
+} from "./errors.js";
 
 export interface GatewayClientSettings {
   gatewayBaseUrl: string;
@@ -30,6 +35,21 @@ export interface SessionStore {
   load(): Promise<StoredSession | null>;
   save(session: StoredSession): Promise<void>;
   clear(): Promise<void>;
+}
+
+/**
+ * What the token-less `GET /health` of the stored address says, as far as it can be known:
+ * `refused` (the connection was refused or cut: nothing listens), `answered` (a gateway answered
+ * ready), `unknown` (a timeout, a non-2xx, a redirect or any other answer: no claim) and
+ * `other_port` (refused, but a gateway answers on another port of the range).
+ */
+export type LinkState = "refused" | "answered" | "unknown" | "other_port";
+
+export interface HealthReport {
+  link: LinkState;
+  otherPort?: number;
+  /** A handshake succeeded with the stored pairing and its session is still valid. */
+  connected: boolean;
 }
 
 export interface ClientOptions {
@@ -80,11 +100,13 @@ export class ChromeGatewayClient {
       await this.forget();
       session = await this.handshake(settings);
       answer = await this.sendCommand(settings, session, path, payload);
+      // A session that is refused straight after it was opened is no session: not "connected".
+      if (answer.status === 401) await this.forget();
     }
     if (answer.status < 200 || answer.status >= 300)
       throw errorFromGatewayResponse(answer.status, answer.body);
     try {
-      return parseIntegrationCommandResult(withSyncStatusKey(answer.body));
+      return parseIntegrationCommandResult(answer.body);
     } catch (error) {
       throw new ExtensionError("failed", { gatewayCode: "unreadable_result", cause: error });
     }
@@ -96,19 +118,35 @@ export class ChromeGatewayClient {
   }
 
   /**
-   * Whether the stored endpoint answers `GET /health`; no token is sent. The popup shows it as
-   * "connected".
+   * What the stored address answers to `GET /health` (no token is sent), and whether the stored
+   * pairing has a live session. "Connected" is the session, never the health answer: any local
+   * process can answer `/health`.
    */
-  public async isReachable(): Promise<boolean> {
+  public async checkHealth(): Promise<HealthReport> {
     const settings = await this.settings();
+    const connected = await this.hasSession(settings);
     try {
       const response = await this.fetchGateway(`${settings.gatewayBaseUrl}/health`, {
         method: "GET",
-        timeoutMs: this.timeouts.health
+        timeoutMs: this.timeouts.health,
+        timeoutCode: "timeout"
       });
-      return response.ok;
-    } catch {
-      return false;
+      const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+      const ready =
+        typeof body === "object" &&
+        body !== null &&
+        (body as { status?: unknown }).status === "ready";
+      return { link: ready ? "answered" : "unknown", connected };
+    } catch (error) {
+      if (!(error instanceof ExtensionError)) return { link: "unknown", connected };
+      if (error.code === "endpoint_refused" || error.code === "not_paired") throw error;
+      if (error.code !== "desktop_closed") return { link: "unknown", connected };
+      const other = await this.findOtherPort(Number(new URL(settings.gatewayBaseUrl).port)).catch(
+        () => null
+      );
+      return other === null
+        ? { link: "refused", connected }
+        : { link: "other_port", otherPort: other, connected };
     }
   }
 
@@ -126,7 +164,8 @@ export class ChromeGatewayClient {
         try {
           const response = await this.fetchGateway(`http://127.0.0.1:${port}/health`, {
             method: "GET",
-            timeoutMs: this.timeouts.probe
+            timeoutMs: this.timeouts.probe,
+            timeoutCode: "timeout"
           });
           const body: unknown = await response.json();
           const ready =
@@ -145,12 +184,23 @@ export class ChromeGatewayClient {
 
   private async settings(): Promise<GatewayClientSettings> {
     const stored = await this.getSettings();
-    const gatewayBaseUrl = stored.gatewayBaseUrl.trim().replace(/\/+$/, "");
     const clientId = stored.clientId.trim();
     const pairingToken = stored.pairingToken.trim();
-    if (!gatewayBaseUrl || !clientId || !pairingToken) throw new ExtensionError("not_paired");
-    if (!isLoopbackGatewayUrl(gatewayBaseUrl)) throw new ExtensionError("endpoint_refused");
-    return { gatewayBaseUrl: new URL(gatewayBaseUrl).origin, clientId, pairingToken };
+    if (!stored.gatewayBaseUrl.trim() || !clientId || !pairingToken)
+      throw new ExtensionError("not_paired");
+    const gatewayBaseUrl = normalizeEndpoint(stored.gatewayBaseUrl);
+    if (!gatewayBaseUrl) throw new ExtensionError("endpoint_refused");
+    return { gatewayBaseUrl, clientId, pairingToken };
+  }
+
+  private async hasSession(settings: GatewayClientSettings): Promise<boolean> {
+    const session = this.session ?? (await this.store.load().catch(() => null));
+    return (
+      session !== null &&
+      session.endpoint === settings.gatewayBaseUrl &&
+      session.clientId === settings.clientId &&
+      session.expiresAtMs > this.now()
+    );
   }
 
   private async activeSession(settings: GatewayClientSettings): Promise<StoredSession> {
@@ -180,6 +230,7 @@ export class ChromeGatewayClient {
       method: "POST",
       token: settings.pairingToken,
       timeoutMs: this.timeouts.handshake,
+      timeoutCode: "connect_timeout",
       body: {
         contractVersion: integrationContractVersion,
         clientId: settings.clientId,
@@ -221,6 +272,7 @@ export class ChromeGatewayClient {
       method: "POST",
       token: session.sessionToken,
       timeoutMs: this.timeouts.capture,
+      timeoutCode: "timeout",
       body: payload
     });
     return { status: response.status, body: await readBody(response) };
@@ -228,34 +280,47 @@ export class ChromeGatewayClient {
 
   /**
    * The only place a request leaves the extension. The address is checked here, before every
-   * request, whatever called; the token header is added only for `token`; a failure to connect is
-   * `desktop_closed` (or `other_port` when a Memora answers elsewhere), a timeout is `timeout`.
+   * request, whatever called: it must be exactly `http://127.0.0.1:<port>`. The token header is
+   * added only for `token`. A redirect is never followed (`manual`) and is a failure that is not
+   * "closed": the token is not sent on and no other port is probed. Any other failure to make the
+   * request is `desktop_closed` (or `other_port` for a request that carried a token, when a gateway
+   * answers elsewhere); a timeout is `timeoutCode`.
    */
   private async fetchGateway(
     url: string,
-    request: { method: "GET" | "POST"; token?: string; body?: unknown; timeoutMs: number }
+    request: {
+      method: "GET" | "POST";
+      token?: string;
+      body?: unknown;
+      timeoutMs: number;
+      timeoutCode: ExtensionErrorCode;
+    }
   ): Promise<Response> {
-    if (!isLoopbackGatewayUrl(new URL(url).origin)) throw new ExtensionError("endpoint_refused");
+    if (!isGatewayOrigin(new URL(url).origin)) throw new ExtensionError("endpoint_refused");
     const headers: Record<string, string> = {};
     if (request.token) headers.authorization = `Bearer ${request.token}`;
     if (request.body !== undefined) headers["content-type"] = "application/json";
+    let response: Response;
     try {
-      return await fetch(url, {
+      response = await fetch(url, {
         method: request.method,
         headers,
         ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
         credentials: "omit",
         cache: "no-store",
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(request.timeoutMs)
       });
     } catch (error) {
-      if (isTimeoutError(error)) throw new ExtensionError("timeout", { cause: error });
+      if (isTimeoutError(error)) throw new ExtensionError(request.timeoutCode, { cause: error });
       // fetch rejects with a TypeError when the connection is refused or cut.
       const closed = new ExtensionError("desktop_closed", { cause: error });
       if (request.token === undefined && request.method === "GET") throw closed;
       throw await this.explainRefusal(url, closed);
     }
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400))
+      throw new ExtensionError("failed", { gatewayCode: "unexpected_redirect" });
+    return response;
   }
 
   /** A refused connection to the stored port: say so, or say Memora is on another port. */
@@ -289,22 +354,6 @@ export function memorySessionStore(): SessionStore {
 
 function extensionId(): string | undefined {
   return (globalThis as { chrome?: { runtime?: { id?: string } } }).chrome?.runtime?.id;
-}
-
-/**
- * `parseIntegrationCommandResult` (contract 1.1.0, `client-readers.ts`) reads `syncStatus` through
- * `z.unknown().transform(...)`, which Zod 4 treats as a required key: a result that leaves the key
- * out, as every capture result does, is refused with "expected nonoptional". Until the reader makes
- * the key optional (CHX-2's report holds the one-line patch), the extension names the key itself,
- * as null, which the reader maps to "absent". It changes nothing once the reader is fixed.
- */
-function withSyncStatusKey(body: unknown): unknown {
-  return typeof body === "object" &&
-    body !== null &&
-    !Array.isArray(body) &&
-    !("syncStatus" in body)
-    ? { ...body, syncStatus: null }
-    : body;
 }
 
 async function readBody(response: Response): Promise<unknown> {
