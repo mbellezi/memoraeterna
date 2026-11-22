@@ -60,8 +60,8 @@ describe("the alluvial's states", () => {
     expect(q("h2")?.textContent?.replace(/\s/gu, " ")).toBe(
       "33 das 168 notas trocam de tópico, e 6 tópicos viram 5"
     );
-    const impact = q("[data-alluvial-impact]")?.textContent ?? "";
-    expect(impact).toContain("64 notas com caminho novo");
+    const impact = (q("[data-alluvial-impact]")?.textContent ?? "").replace(/\s/gu, " ");
+    expect(impact).toContain("64 notas ganham caminho novo: 33 trocam de tópico");
     expect(impact).toContain("0 conexões perdidas");
     const model = alluvialModel(diff(), { unnamed: pt("topics.page.unnamed") });
     expect(dom.document.querySelectorAll("tbody tr").length).toBe(model.rows.length);

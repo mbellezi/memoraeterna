@@ -26,9 +26,10 @@ import {
   blockSentence,
   definitionLine,
   impactFacts,
+  impactSentence,
   truncationLines
 } from "./alluvial-copy";
-import { alluvialGeometry, layoutAlluvial, type AlluvialForm } from "./alluvial-layout";
+import { alluvialForm, alluvialGeometry, layoutAlluvial } from "./alluvial-layout";
 import { alluvialModel, type AlluvialModel } from "./alluvial-model";
 import { AlluvialChart } from "./AlluvialChart";
 import { AlluvialTable, alluvialKeyItems } from "./alluvial-parts";
@@ -49,6 +50,11 @@ export interface AlluvialFigureProps {
   onOpenTopic?: ((topicId: string) => void) | undefined;
   /** Where the focus goes when the full window ends with what opened it gone (never `body`). */
   fallbackFocus?: RefObject<HTMLElement | null>;
+  /**
+   * `chart` (the Inbox): the drawing on the card. `summary` (Map › Árvore's history, a 300 px
+   * column): the words and the table, and one button that opens the drawing in the window.
+   */
+  mode?: "chart" | "summary";
   className?: string;
 }
 
@@ -137,6 +143,7 @@ export function AlluvialFigure({
   load,
   onOpenTopic,
   fallbackFocus,
+  mode = "chart",
   className
 }: AlluvialFigureProps) {
   const diff = load.status === "ready" ? load.diff : null;
@@ -182,8 +189,9 @@ export function AlluvialFigure({
   );
   const chartTop = useRef<HTMLDivElement | null>(null);
   const truncation = model ? truncationLines(t, model) : [];
-  const keyItems = model ? alluvialKeyItems(t, model) : [];
-  const room = useLayerRoom(full.open, chartTop, 96 + truncation.length * 20);
+  const layoutForm = width === null ? null : alluvialForm(width);
+  const keyItems = model ? alluvialKeyItems(t, model, layoutForm === "compact") : [];
+  const room = useLayerRoom(full.open, chartTop, 140 + truncation.length * 20);
   const layout = useMemo(
     () =>
       model && texts && measure && width !== null && !empty
@@ -227,20 +235,23 @@ export function AlluvialFigure({
 
   const tableRef = useRef<HTMLTableElement | null>(null);
   const headline = model && state.status === "ready" ? alluvialHeadline(t, model) : "";
-  const form: AlluvialForm | null = layout?.form ?? null;
+  const sentence = model ? impactSentence(t, model) : null;
   const facts = model ? impactFacts(t, model) : [];
+  // The narrow host (Map › Árvore's history) draws no picture: its words, its table and one
+  // labelled button that opens the whole chart in the window (B1, round 2).
+  const pictureless = mode === "summary" && !full.open;
   const readoutLine =
     shown && model ? blockSentence(t, model, shown) : model ? definitionLine(t, model) : "";
-  const readout =
+  const impact =
     model && state.status === "ready" ? (
-      <Readout label={t("inbox.structure.impact.label")} className="gap-2">
-        {/* The impact numbers as one line that wraps between facts (design §5.5), never a grid
-            of big figures: six of them would push the drawing below the fold. */}
-        <ul
-          className="m-0 flex min-w-0 list-none flex-wrap items-baseline gap-x-5 gap-y-1 p-0 text-sm text-secondary-foreground"
-          data-alluvial-impact=""
-        >
-          {/* No dot between facts: a wrapped line would start on one; the bold numbers part them. */}
+      <div className="grid min-w-0 gap-1" data-alluvial-impact="">
+        {sentence ? (
+          <p className="m-0 max-w-(--measure) text-sm text-foreground [text-wrap:pretty]">
+            {sentence}
+          </p>
+        ) : null}
+        {/* The other figures: no dot between them, so no wrapped line starts or ends on one. */}
+        <ul className="m-0 flex min-w-0 list-none flex-wrap items-baseline gap-x-4 gap-y-0.5 p-0 text-xs text-secondary-foreground">
           {facts.map((fact) => (
             <li key={fact.id} className="whitespace-nowrap">
               <span className="font-semibold tabular-nums text-foreground">{fact.value}</span>{" "}
@@ -248,35 +259,26 @@ export function AlluvialFigure({
             </li>
           ))}
         </ul>
-        {/* At rest the definition; on a block, its sentence. Room for its longest form, so the
-            drawing under it never moves. */}
-        <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
-          <p
-            className={cn(
-              "m-0 min-w-0 max-w-(--measure) flex-1 basis-60 text-xs text-secondary-foreground [text-wrap:pretty]",
-              form === "full" ? "min-h-8" : form === "compact" ? "min-h-12" : "min-h-20"
-            )}
-            data-alluvial-readout-line=""
-          >
-            {readoutLine}
-          </p>
-          {selected?.topicId && selected.side === "after" && openTopic ? (
+        {pictureless ? (
+          <p className="m-0 mt-2">
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => openTopic(selected.topicId!)}
+              aria-expanded={full.open}
+              data-full-window-toggle=""
+              onClick={full.button.onClick}
             >
-              {t("inbox.structure.readout.open")}
+              {t("inbox.structure.openFull")}
             </Button>
-          ) : null}
-        </div>
-      </Readout>
+          </p>
+        ) : null}
+      </div>
     ) : undefined;
 
   const chart =
-    layout && model ? (
-      <div ref={chartTop} className="min-w-0">
+    layout && model && !pictureless ? (
+      <div ref={chartTop} className="grid min-w-0 gap-3">
         <AlluvialChart
           layout={layout}
           label={`${alluvialLabel(t, model)}. ${t("inbox.structure.chartHelp")}`}
@@ -296,6 +298,28 @@ export function AlluvialFigure({
             }
           }}
         />
+        {/* Under the drawing: at rest what "caminho novo" means, on a block its sentence (B2: the
+            header keeps only the headline and the impact line, so the drawing starts high). */}
+        <Readout label={t("inbox.structure.impact.label")} className="gap-2">
+          <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
+            <p
+              className="m-0 min-h-8 min-w-0 max-w-(--measure) flex-1 basis-60 text-xs text-secondary-foreground [text-wrap:pretty]"
+              data-alluvial-readout-line=""
+            >
+              {readoutLine}
+            </p>
+            {selected?.topicId && selected.side === "after" && openTopic ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => openTopic(selected.topicId!)}
+              >
+                {t("inbox.structure.readout.open")}
+              </Button>
+            ) : null}
+          </div>
+        </Readout>
       </div>
     ) : null;
 
@@ -315,14 +339,15 @@ export function AlluvialFigure({
         ref={cardRef}
         tabIndex={-1}
         data-alluvial-card=""
+        data-alluvial-mode={pictureless ? "summary" : "chart"}
         className={cn(
           "relative min-w-0 rounded-lg border border-border bg-surface outline-none",
           narrow ? "p-3" : "p-5",
-          full.corner && "[&_header]:pr-10",
+          full.corner && !pictureless && "[&_header]:pr-10",
           className
         )}
       >
-        {full.corner ? (
+        {full.corner && !pictureless ? (
           <div className={fullWindowCorner}>
             <FullWindowButton t={t} {...full.button} />
           </div>
@@ -343,7 +368,7 @@ export function AlluvialFigure({
             kickerAside={
               // On the kicker's line only where it fits there; narrower, the table follows the
               // chart one tab stop on.
-              form === "full" ? (
+              layout?.form === "full" && !pictureless ? (
                 <Button
                   type="button"
                   variant="link"
@@ -358,21 +383,24 @@ export function AlluvialFigure({
                 </Button>
               ) : null
             }
-            {...(readout ? { subhead: readout } : {})}
+            {...(impact ? { subhead: impact } : {})}
             howToRead={
-              keyItems.length > 0 ? (
+              keyItems.length > 0 && !pictureless ? (
                 <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
               ) : undefined
             }
             {...(truncation.length > 0 ? { truncation: truncation.join(" ") } : {})}
             skeleton={<AlluvialSkeleton />}
             announcement={announcement}
-            className="gap-4"
+            // The frame keeps an empty row for a zoom-out it never has here: 8 px a gap makes the
+            // two around it the 16 px above "Antes" (round 2, B2).
+            className="gap-x-4 gap-y-2"
           />
         </div>
         {/* The table stays with an empty drawing too: it lists the renames the drawing cannot show. */}
         {model && (state.status === "ready" || empty) ? (
-          <div className="mt-6 min-w-0">
+          // Pictureless, the frame's empty rows already stand between the button and the table.
+          <div className={cn("min-w-0", !pictureless && "mt-6")}>
             <AlluvialTable
               t={t}
               model={model}

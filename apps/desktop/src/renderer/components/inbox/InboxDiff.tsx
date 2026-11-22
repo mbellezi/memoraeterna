@@ -23,9 +23,15 @@ export interface InboxDiffProps {
  */
 export function InboxDiff({ t, load, onRetry, onOpenTopic }: InboxDiffProps) {
   const headingId = useId();
+  // A structure change's card has its own kicker: the heading stays for the section's name only,
+  // so the drawing starts higher in the first screen (round 2, B2).
+  const card = load?.status === "ready" && load.diff.kind === "topic";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h3 id={headingId} className="text-xs font-semibold text-secondary-foreground">
+      <h3
+        id={headingId}
+        className={card ? "sr-only" : "text-xs font-semibold text-secondary-foreground"}
+      >
         {t("inbox.diff.title")}
       </h3>
       <DiffBody t={t} load={load} onRetry={onRetry} onOpenTopic={onOpenTopic} />

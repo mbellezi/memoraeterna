@@ -25,11 +25,6 @@ const templates = {
     one: "inbox.structure.headline.topicsOne",
     other: "inbox.structure.headline.topicsOther"
   },
-  newPath: {
-    one: "inbox.structure.impact.newPathOne",
-    other: "inbox.structure.impact.newPathOther"
-  },
-  moved: { one: "inbox.structure.impact.movedOne", other: "inbox.structure.impact.movedOther" },
   newTopics: {
     one: "inbox.structure.impact.newTopicsOne",
     other: "inbox.structure.impact.newTopicsOther"
@@ -47,6 +42,26 @@ const templates = {
     other: "inbox.structure.impact.relocatedOther"
   },
   lost: { one: "inbox.structure.impact.lostOne", other: "inbox.structure.impact.lostOther" },
+  outOfTree: {
+    one: "inbox.structure.impact.outOfTreeOne",
+    other: "inbox.structure.impact.outOfTreeOther"
+  },
+  sentenceNewPath: {
+    one: "inbox.structure.impact.sentence.newPathOne",
+    other: "inbox.structure.impact.sentence.newPathOther"
+  },
+  sentenceMoved: {
+    one: "inbox.structure.impact.sentence.movedOne",
+    other: "inbox.structure.impact.sentence.movedOther"
+  },
+  sentenceFollow: {
+    one: "inbox.structure.impact.sentence.followOne",
+    other: "inbox.structure.impact.sentence.followOther"
+  },
+  sentenceMovedNotes: {
+    one: "inbox.structure.impact.sentence.movedNotesOne",
+    other: "inbox.structure.impact.sentence.movedNotesOther"
+  },
   fold: { one: "inbox.structure.foldOne", other: "inbox.structure.foldOther" },
   to: { one: "inbox.structure.provenance.toOne", other: "inbox.structure.provenance.toOther" },
   toMany: {
@@ -84,13 +99,14 @@ export function alluvialLabel(t: Translator, model: AlluvialModel): string {
 export function alluvialHeadline(t: Translator, model: AlluvialModel): string {
   const { impact, topics, notes } = model;
   const total = Math.max(notes.before, notes.after);
+  const moved = impact.moved - impact.outOfTree;
   const first =
-    impact.moved > 0
-      ? plural(t, "headlineMoved", impact.moved, { total })
+    moved > 0
+      ? plural(t, "headlineMoved", moved, { total })
       : impact.newPath > 0
         ? plural(t, "headlinePathOnly", impact.newPath)
         : t("inbox.structure.headline.none");
-  if (topics.before === topics.after || impact.moved === 0) return sentenceCase(first, t.locale);
+  if (topics.before === topics.after || moved === 0) return sentenceCase(first, t.locale);
   const second = plural(t, "headlineTopics", topics.before, {
     before: countPhrase(t, "topics", topics.before),
     after: formatCount(t.locale, topics.after)
@@ -104,7 +120,42 @@ export interface ImpactFact {
   label: string;
 }
 
-/** The six impact numbers (design §5.5), in its order; "renomeado" and "movido" only when there are. */
+/** What the notes that only follow a topic follow: one renamed topic, one moved one, or several. */
+function followReason(t: Translator, model: AlluvialModel): string {
+  const { renamed, relocated } = model.impact;
+  if (renamed + relocated > 1) return t("inbox.structure.impact.reason.many");
+  return relocated === 1
+    ? t("inbox.structure.impact.reason.move")
+    : t("inbox.structure.impact.reason.rename");
+}
+
+/**
+ * The impact line's sentence (B3, round 2): the notes with a new path, split into those that change
+ * topic and those that only follow a renamed or moved topic, so the two counts never read as a
+ * contradiction ("64 notas ganham caminho novo: 33 trocam de tópico e 31 só acompanham um tópico
+ * renomeado"); with nothing renamed, "33 notas trocam de tópico". Null when no note moves.
+ */
+export function impactSentence(t: Translator, model: AlluvialModel): string | null {
+  const { impact } = model;
+  const moved = impact.moved - impact.outOfTree;
+  const count = (n: number) => formatCount(t.locale, n);
+  if (impact.pathOnly > 0 && impact.newPath > 0) {
+    const lead = plural(t, "sentenceNewPath", impact.newPath, { count: count(impact.newPath) });
+    const follow = plural(t, "sentenceFollow", impact.pathOnly, {
+      count: count(impact.pathOnly),
+      reason: followReason(t, model)
+    });
+    if (moved <= 0) return t("inbox.structure.impact.sentence.only", { values: { lead, follow } });
+    const movedPart = plural(t, "sentenceMoved", moved, { count: count(moved) });
+    return t("inbox.structure.impact.sentence.both", {
+      values: { lead, moved: movedPart, follow }
+    });
+  }
+  if (moved > 0) return plural(t, "sentenceMovedNotes", moved, { count: count(moved) });
+  return null;
+}
+
+/** The other figures after the sentence ("1 tópico novo · 2 tópicos saem · 0 conexões perdidas"). */
 export function impactFacts(t: Translator, model: AlluvialModel): ImpactFact[] {
   const { impact } = model;
   const fact = (id: TemplateName, count: number): ImpactFact => ({
@@ -113,22 +164,54 @@ export function impactFacts(t: Translator, model: AlluvialModel): ImpactFact[] {
     label: plural(t, id, count)
   });
   return [
-    fact("newPath", impact.newPath),
-    fact("moved", impact.moved),
-    fact("newTopics", impact.newTopics),
-    fact("leaving", impact.leaving),
-    ...(impact.renamed > 0 || impact.relocated === 0 ? [fact("renamed", impact.renamed)] : []),
+    ...(impact.newTopics > 0 ? [fact("newTopics", impact.newTopics)] : []),
+    ...(impact.leaving > 0 ? [fact("leaving", impact.leaving)] : []),
+    ...(impact.renamed > 0 ? [fact("renamed", impact.renamed)] : []),
     ...(impact.relocated > 0 ? [fact("relocated", impact.relocated)] : []),
+    ...(impact.outOfTree > 0 ? [fact("outOfTree", impact.outOfTree)] : []),
     fact("lost", impact.lostConnections)
   ];
 }
 
-/** The impact numbers as one line (the context panel's, design §5.5 "Context panel"). */
+/** The impact as one line (the context panel's, design §5.5): the sentence and the lost connections. */
 export function impactLine(t: Translator, model: AlluvialModel): string {
-  return impactFacts(t, model)
-    .filter((fact) => fact.id === "newPath" || fact.id === "moved" || fact.id === "lost")
-    .map((fact) => `${fact.value}\u00a0${fact.label}`)
+  const lost = impactFacts(t, model).find((fact) => fact.id === "lost")!;
+  return [impactSentence(t, model), `${lost.value} ${lost.label}`]
+    .filter((part): part is string => Boolean(part))
     .join(" · ");
+}
+
+/**
+ * What each verb of the structure item does (B4, round 2), only what the code makes true: Apply
+ * moves the notes and changes the topic count, and removes no relation (D11); it can be undone in
+ * Activity while nothing changes those topics again, except a build's, which has no undo
+ * (topic-tree-service `undo`). Dismiss changes nothing and the item leaves the Inbox.
+ */
+export function structureConsequence(
+  t: Translator,
+  model: AlluvialModel,
+  origin: string
+): { apply: string; dismiss: string } {
+  const { impact, topics } = model;
+  const moved = impact.moved - impact.outOfTree;
+  const notes = (n: number) => countPhrase(t, "notes", n);
+  const first =
+    moved > 0
+      ? topics.before === topics.after
+        ? t("inbox.structure.consequence.applySame", { values: { notes: notes(moved) } })
+        : t("inbox.structure.consequence.apply", {
+            values: {
+              notes: notes(moved),
+              after: countPhrase(t, "topics", topics.after),
+              before: countPhrase(t, "topics", topics.before)
+            }
+          })
+      : t("inbox.structure.consequence.applyPaths", { values: { notes: notes(impact.newPath) } });
+  const undo = origin === "build" || origin === "undo" ? "" : t("inbox.structure.consequence.undo");
+  return {
+    apply: undo ? `${first} ${undo}` : first,
+    dismiss: t("inbox.structure.consequence.dismiss")
+  };
 }
 
 /** "Caminho novo: …; 14 das 37 só porque Repetição espaçada vira Espaçamento e revisão." */
@@ -292,6 +375,12 @@ export function alluvialTexts(t: Translator, model: AlluvialModel): AlluvialText
     blocks.set(block.key, {
       name: blockName(t, block),
       meta: blockMeta(t, block),
+      short: [
+        formatCount(t.locale, block.notes),
+        block.kind === "leaves" ? t("inbox.structure.tag.leaves") : null
+      ]
+        .filter(Boolean)
+        .join(" · "),
       tag: null,
       provenance: [],
       delta: null
@@ -300,10 +389,12 @@ export function alluvialTexts(t: Translator, model: AlluvialModel): AlluvialText
     const row =
       block.topicId === null ? null : model.rows.find((entry) => entry.topicId === block.topicId);
     const drawsChange = block.kind === "topic" || block.kind === "new";
+    const tag = blockTag(t, block);
     blocks.set(block.key, {
       name: blockName(t, block),
       meta: blockMeta(t, block),
-      tag: blockTag(t, block),
+      short: [formatCount(t.locale, block.notes), tag].filter(Boolean).join(" · "),
+      tag,
       provenance: row ? provenanceForms(t, row) : [],
       delta: drawsChange ? delta(block.delta ?? 0, { locale: t.locale }).text : null
     });

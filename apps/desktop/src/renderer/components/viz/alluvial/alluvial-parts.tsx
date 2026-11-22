@@ -81,7 +81,12 @@ function SwatchNew() {
 }
 
 /** The key's items, those the drawing has: the scale, moved, stay, path, leaving and new. */
-export function alluvialKeyItems(t: Translator, model: AlluvialModel): HowToReadItem[] {
+export function alluvialKeyItems(
+  t: Translator,
+  model: AlluvialModel,
+  /** Two balanced lines (the compact card): the break falls at a separator, never in an item. */
+  twoLines = false
+): HowToReadItem[] {
   const has = (kind: string) => model.ribbons.some((ribbon) => ribbon.kind === kind);
   const renamedOnly = model.impact.relocated === 0;
   const items: HowToReadItem[] = [{ id: "height", text: t("inbox.structure.key.height") }];
@@ -107,7 +112,9 @@ export function alluvialKeyItems(t: Translator, model: AlluvialModel): HowToRead
     items.push({ id: "leaves", mark: <SwatchLeaves />, text: t("inbox.structure.key.leaves") });
   if (model.after.some((block) => block.kind === "new"))
     items.push({ id: "new", mark: <SwatchNew />, text: t("inbox.structure.key.new") });
-  return items;
+  if (!twoLines || items.length < 4) return items;
+  const half = Math.ceil(items.length / 2);
+  return items.map((item, index) => (index === half ? { ...item, breakBefore: true } : item));
 }
 
 /**

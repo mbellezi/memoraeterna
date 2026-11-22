@@ -71,7 +71,9 @@ describe("the topic panel's pending structure change", () => {
     });
     const text = (pending()?.textContent ?? "").replace(/\s/gu, " ");
     expect(text).toContain("Uma reorganização espera por você");
-    expect(text).toContain("64 notas com caminho novo · 33 trocam de tópico · 0 conexões perdidas");
+    expect(text).toContain(
+      "64 notas ganham caminho novo: 33 trocam de tópico e 31 só acompanham um tópico renomeado · 0 conexões perdidas"
+    );
     const link = [...(pending()?.querySelectorAll("button") ?? [])].find(
       (button) => button.textContent === "Ver na Caixa de entrada"
     ) as HTMLButtonElement;
