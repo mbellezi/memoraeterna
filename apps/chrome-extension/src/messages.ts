@@ -71,7 +71,16 @@ const success = <T extends z.ZodRawShape>(shape: T) =>
 
 export const responseSchemas = {
   "get-state": z.union([success({ state: pairingStateSchema }), failure]),
-  "check-health": z.union([success({ reachable: z.boolean() }), failure]),
+  "check-health": z.union([
+    success({
+      /** What the token-less `/health` of the saved address says (see `LinkState`). */
+      link: z.enum(["refused", "answered", "unknown", "other_port"]),
+      otherPort: z.number().int().min(1).max(65_535).optional(),
+      /** A handshake succeeded with the saved pairing and its session is still valid. */
+      connected: z.boolean()
+    }),
+    failure
+  ]),
   "pair-code": z.union([success({ state: pairingStateSchema }), failure]),
   "pair-manual": z.union([success({ state: pairingStateSchema }), failure]),
   disconnect: z.union([success({}), failure]),

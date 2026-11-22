@@ -1,7 +1,6 @@
 import { encodeIntegrationConnectionCode } from "@app/integration-contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ExtractedPage } from "./capture.js";
 import { captureLimits } from "./config.js";
 import { extractPageInPage } from "./extract.js";
 import { storageKeys } from "./settings.js";
@@ -9,72 +8,13 @@ import {
   clientId,
   commandBody,
   errorBody,
-  fakeArea,
   gatewayResponder,
   jsonResponse,
   pairingToken,
   sourceId,
   stubFetch
 } from "./test-support.js";
-import { createWorker } from "./worker.js";
-
-const extensionId = "abcdefghijklmnopabcdefghijklmnop";
-const origin = `chrome-extension://${extensionId}/`;
-const popup = { id: extensionId, url: `${origin}popup.html` };
-const savedSettings = {
-  [storageKeys.endpoint]: "http://127.0.0.1:47831",
-  [storageKeys.clientId]: clientId,
-  [storageKeys.token]: pairingToken
-};
-const article: ExtractedPage = {
-  url: "https://example.com/a",
-  title: "A",
-  html: "<main>Hello</main>",
-  textContent: "Hello",
-  selection: "",
-  metadata: {}
-};
-
-function setup(options: { settings?: Record<string, unknown>; inject?: () => unknown } = {}) {
-  const local = fakeArea(options.settings ?? {});
-  const session = fakeArea();
-  const executeScript = vi.fn(async () => {
-    const result = options.inject ? options.inject() : article;
-    return [{ frameId: 0, result }];
-  });
-  const listeners: Record<string, (...args: never[]) => unknown> = {};
-  const action = {
-    setBadgeText: vi.fn(async () => undefined),
-    setBadgeBackgroundColor: vi.fn(async () => undefined),
-    setTitle: vi.fn(async () => undefined)
-  };
-  const fakeChrome = {
-    runtime: {
-      id: extensionId,
-      getURL: (path: string) => `${origin}${path}`,
-      onInstalled: { addListener: (fn: never) => (listeners.installed = fn) },
-      onMessage: { addListener: (fn: never) => (listeners.message = fn) }
-    },
-    storage: { local, session },
-    scripting: { executeScript },
-    tabs: { query: vi.fn(async () => [{ id: 7 }]) },
-    action,
-    i18n: {
-      getMessage: (key: string, subs?: string[]) => `${key}${subs?.length ? `:${subs}` : ""}`
-    },
-    contextMenus: {
-      removeAll: vi.fn(async () => undefined),
-      create: vi.fn(),
-      onClicked: { addListener: (fn: never) => (listeners.menu = fn) }
-    },
-    commands: { onCommand: { addListener: (fn: never) => (listeners.command = fn) } }
-  };
-  const worker = createWorker({ chrome: fakeChrome as unknown as typeof chrome });
-  return { worker, local, session, executeScript, fakeChrome, action, listeners };
-}
-
-const ask = (worker: ReturnType<typeof createWorker>, message: unknown, sender: object = popup) =>
-  worker.handleMessage(message, sender) as Promise<Record<string, unknown>>;
+import { article, ask, extensionId, popup, savedSettings, setup } from "./worker-support.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
 afterEach(() => {
@@ -128,8 +68,51 @@ describe("pairing state", () => {
   it("checks reachability without the token", async () => {
     const { requests } = stubFetch(gatewayResponder());
     const answer = await ask(setup({ settings: savedSettings }).worker, { type: "check-health" });
-    expect(answer).toEqual({ ok: true, reachable: true });
+    expect(answer).toEqual({ ok: true, link: "answered", connected: false });
     expect(requests.every((request) => request.headers.authorization === undefined)).toBe(true);
+  });
+
+  it("says connected only after a handshake with the saved pairing, and not after a 401", async () => {
+    stubFetch(gatewayResponder([202, 401]));
+    const { worker } = setup({ settings: savedSettings });
+    const capture = { type: "capture", mode: "page", tabId: 7 };
+    expect(await ask(worker, { type: "check-health" })).toMatchObject({ connected: false });
+    expect(await ask(worker, capture)).toMatchObject({ ok: true });
+    expect(await ask(worker, { type: "check-health" })).toMatchObject({
+      link: "answered",
+      connected: true
+    });
+    // The next command is answered 401 twice (session, then the retry): the pairing is dead.
+    expect(await ask(worker, capture)).toMatchObject({ error: { code: "token_rejected" } });
+    expect(await ask(worker, { type: "check-health" })).toMatchObject({ connected: false });
+  });
+
+  it("tells refused, another port and unknown apart, and a garbage stored address is unpaired", async () => {
+    const { worker } = setup({ settings: savedSettings });
+    stubFetch(() => "refused");
+    expect(await ask(worker, { type: "check-health" })).toMatchObject({ link: "refused" });
+    stubFetch((request) =>
+      request.url === "http://127.0.0.1:47836/health"
+        ? jsonResponse(200, { status: "ready", contractVersion: "1.1.0" })
+        : "refused"
+    );
+    expect(await ask(worker, { type: "check-health" })).toMatchObject({
+      link: "other_port",
+      otherPort: 47836
+    });
+    stubFetch(() => jsonResponse(500, errorBody("internal_error")));
+    expect(await ask(worker, { type: "check-health" })).toMatchObject({ link: "unknown" });
+    const garbage = setup({
+      settings: { ...savedSettings, [storageKeys.endpoint]: "http://[::1]:99999/x" }
+    });
+    expect(await ask(garbage.worker, { type: "get-state" })).toMatchObject({
+      ok: true,
+      state: { paired: false, endpoint: null }
+    });
+    expect(await ask(garbage.worker, { type: "check-health" })).toMatchObject({
+      ok: false,
+      error: { code: "endpoint_refused" }
+    });
   });
 });
 
