@@ -4245,6 +4245,36 @@
       "updated": "ultimo aggiornamento: {date}"
     }
   },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "Il Giardiniere ha deciso",
+        "gardenerSuggested": "Il Giardiniere ha suggerito",
+        "owner": "Hai deciso tu",
+        "unknown": "Nessuna traccia di chi ha deciso",
+        "unknownSuggested": "Suggerita, senza traccia dell’autore"
+      },
+      "explanation": {
+        "local": "Spiegazione scritta dall’IA locale · {when}",
+        "owner": "Spiegazione scritta da te · {when}",
+        "remote": "Spiegazione scritta dall’IA nel cloud · {when}",
+        "stored": "Spiegazione salvata"
+      },
+      "label": "Anteprima della connessione",
+      "missing": "Questa connessione non compare più.",
+      "passage": {
+        "here": "Brano di questa nota",
+        "hereNone": "Questa nota non conserva un brano per questa connessione.",
+        "there": "Brano dell’altra nota",
+        "thereNone": "L’altra nota non conserva un brano per questa connessione."
+      },
+      "passagesNone": "Nessuna delle due note conserva un brano per questa connessione.",
+      "when": {
+        "today": "oggi, {time}",
+        "yesterday": "ieri, {time}"
+      }
+    }
+  },
   "settingsGeneral": {
     "language": {
       "connectionsNote": "Le descrizioni dei collegamenti già scritte si possono rifare in",

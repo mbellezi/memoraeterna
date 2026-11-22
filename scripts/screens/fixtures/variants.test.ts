@@ -41,7 +41,12 @@ describe("the variant names", () => {
         "diff-12",
         "density-10",
         "density-100",
-        "density-1000"
+        "density-1000",
+        "relation-both",
+        "relation-one-passage",
+        "relation-no-explanation",
+        "relation-unknown",
+        "relation-no-direction"
       ].sort()
     );
     expect(isVariantName("neighbours-12")).toBe(false);

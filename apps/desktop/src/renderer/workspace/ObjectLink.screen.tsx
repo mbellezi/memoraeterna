@@ -1,16 +1,57 @@
+import type { ObjectResolveManyInput, ObjectResolveManyResult } from "@app/domain";
+
 import { createPreviewBatcher } from "./preview-batcher";
 import { ObjectLink } from "./ObjectLink";
 import { previewAddresses, previewFixtures } from "./preview-screen-fixtures";
-import { screenTranslator } from "./screen-locale";
+import {
+  defaultRelationCard,
+  relationCardAddress,
+  relationCardIds,
+  relationDetailAnswer,
+  relationObjectOf,
+  screenNow,
+  type RelationCardFixture
+} from "./relation-card-fixtures";
+import { screenLocale, screenTranslator } from "./screen-locale";
+import { screenVariant } from "./screen-variant";
 import type { ScreenModule } from "./surfaces";
 
 export const surface = "object-card";
 
 const t = screenTranslator();
 
+/**
+ * The relation the link into a note's relation reads: the run's `--variant relation-*` (pt-BR and
+ * English text, `scripts/screens/fixtures/relation.ts`), else the design record's own example.
+ */
+const scenario = (): RelationCardFixture =>
+  screenVariant<RelationCardFixture>("relation")?.data ?? defaultRelationCard;
+
+/** The library of the hover card's screens, with the relation's note and facts of the scenario. */
+function answers(empty: boolean) {
+  const library = previewFixtures(empty);
+  return {
+    ...library,
+    "objects.resolveMany": (input: ObjectResolveManyInput): ObjectResolveManyResult => {
+      const answer = library["objects.resolveMany"](input);
+      if (!input.addresses.includes(relationCardAddress)) return answer;
+      const note = relationObjectOf(scenario());
+      return {
+        items: {
+          ...answer.items,
+          [relationCardAddress]: empty ? { ...note, preview: "", counts: {} } : note
+        },
+        missing: answer.missing.filter((missing) => missing !== relationCardAddress)
+      };
+    },
+    "objects.relationDetail": (input: { relationIds: string[]; noteId?: string }) =>
+      relationDetailAnswer(scenario(), input, empty)
+  };
+}
+
 export const fixtures: ScreenModule["fixtures"] = {
-  success: previewFixtures(false),
-  empty: previewFixtures(true)
+  success: answers(false),
+  empty: answers(true)
 };
 
 /** The calls go to the fake `window.app` of the mode: a fresh batcher per mount shares no pending read. */
@@ -22,12 +63,42 @@ function screenBatcher() {
 
 /**
  * Two links in running text with their hover cards held open: a plain object link (the card shows
- * the place, the first lines and the counts) and a relation link (the card says "Vai para" and
- * the place it leads to). The text is a reading column at its measure and each card hangs in the margin beside it,
- * past the end of the paragraph, so no running text is covered.
+ * the place, the first lines and the counts) and a link into a note's relation (the relation's
+ * card: its kind, how sure, who decided, where it goes and the text each note rests on). The text
+ * is a reading column at its measure and each card hangs in the margin beside it, past the end of
+ * the paragraph, so no running text is covered. A run with a `relation-*` variant draws only the
+ * relation's paragraph.
  */
 export function render() {
   const batcher = screenBatcher();
+  const variant = screenVariant<RelationCardFixture>("relation");
+  const pt = screenLocale() === "pt-BR";
+  const relationLink = (
+    <ObjectLink
+      t={t}
+      address={previewAddresses.relatedNote}
+      onOpen={() => undefined}
+      previewOpen
+      portal={false}
+      batcher={batcher}
+      relationFrom={relationCardIds.thisNote}
+      now={screenNow}
+    >
+      {pt ? "sobre o século XIX" : "on the 19th century"}
+    </ObjectLink>
+  );
+  if (variant)
+    return (
+      <div className="max-w-(--measure) font-reading text-reading leading-relaxed">
+        <p className="m-0">
+          {pt
+            ? "A despensa antiga dependia de sal e acidez, como diz a nota "
+            : "The old pantry relied on salt and acid, as the note "}
+          {relationLink}
+          {pt ? "." : " says."}
+        </p>
+      </div>
+    );
   return (
     <div className="grid max-w-(--measure) gap-80 font-reading text-reading leading-relaxed">
       <p className="m-0">
@@ -45,18 +116,7 @@ export function render() {
         , and the same barrier explains the old pantry.
       </p>
       <p className="m-0">
-        The old pantry relied on salt and acid, as the note{" "}
-        <ObjectLink
-          t={t}
-          address={previewAddresses.relatedNote}
-          onOpen={() => undefined}
-          previewOpen
-          portal={false}
-          batcher={batcher}
-        >
-          on the 19th century
-        </ObjectLink>{" "}
-        says.
+        The old pantry relied on salt and acid, as the note {relationLink} says.
       </p>
     </div>
   );

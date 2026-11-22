@@ -4245,6 +4245,36 @@
       "updated": "dernière mise à jour : {date}"
     }
   },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "Le Jardinier a décidé",
+        "gardenerSuggested": "Le Jardinier a suggéré",
+        "owner": "Vous avez décidé",
+        "unknown": "Aucune trace de qui a décidé",
+        "unknownSuggested": "Suggérée, sans trace de son auteur"
+      },
+      "explanation": {
+        "local": "Explication écrite par l’IA locale · {when}",
+        "owner": "Explication écrite par vous · {when}",
+        "remote": "Explication écrite par l’IA dans le cloud · {when}",
+        "stored": "Explication enregistrée"
+      },
+      "label": "Aperçu de la connexion",
+      "missing": "Cette connexion n’apparaît plus.",
+      "passage": {
+        "here": "Passage de cette note",
+        "hereNone": "Cette note ne garde aucun passage pour cette connexion.",
+        "there": "Passage de l’autre note",
+        "thereNone": "L’autre note ne garde aucun passage pour cette connexion."
+      },
+      "passagesNone": "Aucune des deux notes ne garde de passage pour cette connexion.",
+      "when": {
+        "today": "aujourd’hui, {time}",
+        "yesterday": "hier, {time}"
+      }
+    }
+  },
   "settingsGeneral": {
     "language": {
       "connectionsNote": "Les descriptions de liens déjà écrites peuvent être refaites dans",

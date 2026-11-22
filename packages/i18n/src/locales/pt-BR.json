@@ -4245,6 +4245,36 @@
       "updated": "última atualização: {date}"
     }
   },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "Jardineiro decidiu",
+        "gardenerSuggested": "Jardineiro sugeriu",
+        "owner": "Você decidiu",
+        "unknown": "Sem registro de quem decidiu",
+        "unknownSuggested": "Sugerida, sem registro de autor"
+      },
+      "explanation": {
+        "local": "Explicação escrita pela IA local · {when}",
+        "owner": "Explicação escrita por você · {when}",
+        "remote": "Explicação escrita pela IA na nuvem · {when}",
+        "stored": "Explicação guardada"
+      },
+      "label": "Prévia da conexão",
+      "missing": "Esta conexão não aparece mais.",
+      "passage": {
+        "here": "Trecho daqui",
+        "hereNone": "Esta nota não guarda um trecho para esta conexão.",
+        "there": "Trecho de lá",
+        "thereNone": "A outra nota não guarda um trecho para esta conexão."
+      },
+      "passagesNone": "Nenhuma das duas notas guarda um trecho para esta conexão.",
+      "when": {
+        "today": "hoje, {time}",
+        "yesterday": "ontem, {time}"
+      }
+    }
+  },
   "settingsGeneral": {
     "language": {
       "connectionsNote": "As descrições das conexões já escritas podem ser refeitas em",

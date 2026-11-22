@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ChangesDiffSchema, ObjectNeighborhoodSchema, objectNeighborhoodLimits } from "@app/domain";
+import {
+  ChangesDiffSchema,
+  ObjectNeighborhoodSchema,
+  ObjectResolvedSchema,
+  RelationDetailResultSchema,
+  objectNeighborhoodLimits
+} from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
 import {
@@ -21,7 +27,13 @@ import { toTopicDiff } from "../../../apps/desktop/src/renderer/components/viz/_
 import { toObjectNeighborhood } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/neighbours-fixtures";
 import { buildDensity, densityVariantNames } from "./density";
 import { buildDiff, diffVariantNames } from "./diff";
+import {
+  relationCardIds,
+  relationDetailAnswer,
+  relationObjectOf
+} from "../../../apps/desktop/src/renderer/workspace/relation-card-fixtures";
 import { buildNeighbours, neighboursVariantNames } from "./neighbours";
+import { buildRelation, relationVariantNames } from "./relation";
 import { contract } from "./titles";
 import { families } from "./variants";
 
@@ -138,6 +150,59 @@ describe("the density variants through the relations.branch contract (F6 T214)",
         expect(answer.topics).toHaveLength(fixture.topics.length + 1);
         expect(answer.superEdges.every((edge) => edge.a < edge.b && edge.weight > 0)).toBe(true);
       });
+});
+
+describe("the relation variants through the objects.relationDetail contract (F6 T218)", () => {
+  it("lists the five states the card has, as the registry holds them", () => {
+    expect(relationVariantNames).toEqual(families.relation);
+    expect(relationVariantNames).toHaveLength(5);
+  });
+
+  for (const variant of relationVariantNames)
+    for (const language of languages)
+      for (const empty of [false, true])
+        it(`${variant} (${language}${empty ? ", empty" : ""}) parses and is the relation that was asked for`, () => {
+          const fixture = buildRelation(variant, language);
+          const ask = { relationIds: [relationCardIds.relation], noteId: relationCardIds.thisNote };
+          const answer = RelationDetailResultSchema.parse(
+            relationDetailAnswer(fixture, ask, empty)
+          );
+          expect(answer.relations).toHaveLength(1);
+          expect(answer.missing).toEqual([]);
+          const detail = answer.relations[0]!;
+          // The pair is sorted by id, and a typer's guess is never a shown direction.
+          expect(detail.lo < detail.hi).toBe(true);
+          if (!detail.directionShown) expect(detail.direction).toBe("unknown");
+          // Unknown confidence is a null probability, never a number made up for it.
+          expect(detail.confidence === "unknown").toBe(detail.probability === null);
+          expect(detail.explanation === null).toBe(empty || fixture.explanation === null);
+          if (empty) expect([detail.passages.lo, detail.passages.hi]).toEqual([null, null]);
+          // The same twice, and an id that is not the relation's is missing.
+          expect(relationDetailAnswer(buildRelation(variant, language), ask, empty)).toEqual(
+            relationDetailAnswer(fixture, ask, empty)
+          );
+          expect(
+            relationDetailAnswer(fixture, { relationIds: [relationCardIds.otherNote] }, empty)
+          ).toEqual({ relations: [], missing: [relationCardIds.otherNote] });
+          // The note the link points at is a resolved note with its place.
+          const note = ObjectResolvedSchema.parse(relationObjectOf(fixture));
+          expect(note.kind).toBe("note");
+          expect(note.path?.map((crumb) => crumb.title)).toEqual(fixture.otherPath);
+        });
+
+  it("covers each state the card has: one passage, no explanation, unknown confidence, no direction", () => {
+    const by = (name: (typeof relationVariantNames)[number]) => buildRelation(name, "pt-BR");
+    expect(by("relation-both")).toMatchObject({ directionShown: true });
+    expect(by("relation-both").there && by("relation-both").here).toBeTruthy();
+    expect(by("relation-one-passage").there).toBeNull();
+    expect(by("relation-one-passage").here).not.toBeNull();
+    expect(by("relation-no-explanation").explanation).toBeNull();
+    expect(by("relation-unknown").probability).toBeNull();
+    expect(by("relation-no-direction")).toMatchObject({
+      type: "example_of",
+      directionShown: false
+    });
+  });
 });
 
 describe("the fixtures' pt-BR titles read as Portuguese (F6 T214 D3)", () => {
