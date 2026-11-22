@@ -1,0 +1,793 @@
+# 3D map spike: is a 2.5D Atlas of the topic tree (and then a Cidade) worth building after F6? (F6 T249-T250)
+
+**FROZEN 2026-11-20 (Fri, about 19:40 -03), frozen by the orchestrator on the owner's decision A; repaired the same
+evening (about 20:30 -03) after two checks, before any run** (`.cache/f6/reviews/map3d-spike-1120.md`, "Repairs after the
+check"; the text before the repairs is in `reviews/map3d-spike-1120-before-repairs/map3d/`). Nothing below changes after
+the first run of any instrument named in section 5. T249 commits this text word for word as the gate part of
+`docs/spikes/map3d-f6.md`, together with `scripts/spikes/map3d/criterion.ts` (the thresholds) and its pinning test, in
+one commit before any run. A later change of a threshold, a statistic, a dataset or the method is a re-registration:
+it is reported as one, beside the first result, and section 7.3 limits it to one per stage.
+
+**The owner's decision.** He asked on 2026-11-20 for research on 3D knowledge maps with a "UAU" effect (report:
+`.cache/research/reports/Mapas 3D de conhecimento.md`) and a mockup of the two recommended options (private Artifact
+"Atlas e Cidade do Mapa", source `.cache/f6/mockups/map3d/mapa-3d.html`, captures in `.cache/f6/mockups/map3d/shots/`).
+He wrote "Gostei das visualizações Atlas e Cidade". Offered A (a time-boxed spike in F6, criteria frozen before the
+first run, no delivery promise, F6's dates moving by the spike's size), B (a deliverable of F6) or C (after F7), he
+answered **"Pode ser A"**. He did not say one view or both.
+
+**The orchestrator's reading [I].** The spike's subject is the **Atlas**: territories from the topic tree on a stable
+plane, each note placed inside its own territory by its embedding, and the same map raised into a 2.5D relief. It is
+built on a base (the layout module, the instrument, the camera, the labels) that the **Cidade** can share. The Cidade
+is the treemap of the same tree, extruded. It is a second, smaller stage, and it runs only if the Atlas passes its
+stability gate: criteria (a) and (b) of stage 1, measured at milestone M1 (section 7.2). Owner page 30 asked whether he
+wanted the Cidade at all; he answered "yes, as stage 2" on 2026-11-20 ("30 e 32 - OK").
+
+**What a pass means.** A pass is a recommendation to the owner, never a delivery. Nothing of the spike is a product lens
+in F6, and nothing of the lens reaches `refactoring`: the lens, deck.gl and the DEV knob live only in T249's throwaway
+worktree (T229's model, D13), which is never merged. What merges is pure code and documents: the layout module and the
+instrument under `scripts/spikes/map3d/` and the record `docs/spikes/map3d-f6.md`. No packaged build, no lockfile and
+no product IPC changes. A go is put to him with the captures, as an F7-or-later card on his call (D49, section 8).
+
+## 1. The question and the verdicts
+
+**The question.** Can the topic tree give the Map a geography that stays where the person left it as the library
+grows, including under the tree's own operations (splits, merges, re-parents, Area changes), keeps each branch in one
+place, is legible flat and tilted, runs offline at 30,000 notes on this Mac, and is beautiful enough to be the Map's
+"uau"?
+
+F5's Atlas spike (`docs/spikes/atlas-f5.md`) answered the UMAP version of this question no. On ENV-C:
+- local contiguity was good: 0.958;
+- the seed-to-seed Procrustes disparity was up to 0.910, against a limit of 0.20;
+- every level-1 branch split into 9 to 59 islands.
+
+The report's answer, which this spike tests, inverts the order: the tree decides the global arrangement, and the
+embeddings decide only the local one.
+
+**Stage 1 verdicts** (section 7.1 gives the rule):
+- **GO.** Every bar of (a)-(f) is met.
+- **NO-GO FOR 2.5D, FLAT ATLAS FEASIBLE.** Every whole-spike bar is met, and at least one relief-only bar is missed.
+  This is not a pass of what the owner liked: it means **the relief, the "uau" or the flight did not hold**, and only
+  a flat Atlas could be proposed. The owner is told so in those words, in pt-BR ("NÃO para o relevo 2.5D: o relevo não
+  se sustentou; só o Atlas plano é viável").
+- **NO-GO.** A whole-spike bar is missed, or is not measured when the time box runs out. The record names the
+  milestone reached (M1, M2 or M3, section 7.2).
+
+**Stage 2 verdicts.** GO, NO-GO, or NOT RUN. It is NOT RUN when stage 1 misses (a) or (b), when the owner declines the
+Cidade (page 30: he did not, 2026-11-20), or when the stage's calendar window has passed.
+
+## 2. What stage 1 builds (registered method; T249)
+
+### 2.1 Inputs
+
+The instrument's clone readers (`scripts/spikes/map3d/sources.ts`) read each clone and write one **input file** per
+dataset (`export-input.ts`: a JSON header and a raw Float32 body). The Node instrument and the worktree's lens read the
+same file, and the same module computes the layout from it. The lens has no database read of its own (file mode only).
+
+**From the active topic tree:**
+- every live topic: id, parent, depth, title, direct notes, subtree notes, new this week (from the read model of
+  `packages/db/src/repositories/topicReadRepository.ts`);
+- every note's primary placement (rank 0), title and creation time, and its source's id and creation time (the order
+  that (a4) replays);
+- each note's stored vector in the active tree's embedding space (about 1,024 dimensions, unit length).
+
+**The reference "now".** "New this week" is computed against a fixed reference time written into the header: the
+latest note creation time in the clone (`--now` overrides it). The clones hold old data, so a wall-clock "now" would
+give no new-note marks [I]. The lens reads the header's value; it never reads the clock for this.
+
+Notes with no placement are not on the map. They are counted and reported, with the placed count of each dataset.
+
+**Synthetic vectors.** A note without a stored vector in the active space gets a deterministic synthetic vector:
+- each topic has a direction: the unit Gaussian vector seeded by the SHA-256 of its id, mixed 1 : 0.5 with its parent's
+  direction and normalised;
+- each note's vector mixes its topic's direction and its own seeded vector (SHA-256 of the note id) 0.7 : 0.3, then
+  normalised.
+
+On the 30k seed the vectors are expected to be synthetic for every note [I: `scripts/objects/synthetic-library.ts`
+writes random vectors only for its book pair's chunks; T249 counts the seed's note vectors at its start]. So criterion
+(c) and the relief are judged on real vectors only (ENV-C). The seed is the cost and frame dataset.
+
+### 2.2 The layout `map3d-atlas/v1`
+
+The layout is pure TypeScript with no DOM, in `scripts/spikes/map3d/layout/`. It runs in a `worker_threads` worker in
+the instrument and, in T249's worktree only, in a renderer Web Worker (`rules/frontend.md`, Visualizations).
+Coordinates are Float64. It uses no `Math.random`; the only randomness is mulberry32 seeded by stated integers, or
+SHA-256 of ids. Its input rows are sorted by id at its start.
+
+1. **Centroids and weights.** Each topic gets a centroid: the normalised mean of its subtree notes' vectors. Its weight
+   is its subtree note count, with a minimum of 1.
+2. **Sibling order (seriation).** The children of each parent are ordered as follows:
+   - first, the heaviest child (ties broken by id);
+   - then, repeatedly, the unplaced child whose centroid has the highest cosine similarity to the last one placed (ties
+     broken by id).
+
+   A topic's direct notes form one pseudo-child, "notas diretas", which goes last.
+3. **Territories.** Territories are a weighted Voronoi treemap built from clipped power diagrams, computed top-down:
+   - The root region is a 128-gon circle of **unit area**: the layout's frame, which the view fits. (Before the
+     repairs it was "of area proportional to the note count"; under growth that would rescale the whole map.)
+   - The children's sites start on a golden-angle spiral in seriation order. The site weights are adapted (the
+     Nocaj-Brandes rule) until every cell's area is within 1 % of its share, or for at most 60 iterations.
+   - Each child is then partitioned inside its own cell.
+   - The code is in-house (`scripts/spikes/map3d/layout/power-diagram.ts`): no new dependency, and no
+     `d3-voronoi-treemap`, which uses `Math.random` and d3 v4-v6.
+
+   Every topic's territory is one simple polygon, nested inside its parent's: contiguous by construction.
+4. **Notes inside their territory.**
+   - A topic's direct notes are projected onto the two principal axes of their own vectors. Each axis's sign is fixed so
+     that its largest-magnitude component is positive.
+   - They are then mapped into the "notas diretas" cell and spread by 30 iterations of centroidal relaxation inside it.
+     The relaxation keeps their rank order on each axis.
+   - A cell with 1 or 2 notes uses its pole of inaccessibility, then points 0.25 of its inradius from it.
+5. **Relief (2.5D).** The height is derived: it is never a third layout dimension, so the flat and tilted views are the
+   same geography.
+   - **The height variable is within-topic semantic density.** For each note, s = the mean cosine similarity to its
+     k = min(5, n − 1) nearest vectors among the direct notes of its own topic (exact, 1,024-d); a topic with one note
+     takes s = its topic's median over the map. s is rank-normalised over the map to [0, 1].
+   - Why not note density: territories have area proportional to their notes and notes are spread by relaxation, so
+     the density of notes is about constant across the map by construction, and a density estimate of it would be a
+     plateau with dips at borders [I]. Semantic density varies independently of the layout: a tight cluster of very
+     similar notes is a peak, a loose topic is a lowland.
+   - The height field on a 512 × 512 grid is the Gaussian-weighted mean of s (Nadaraya-Watson), with a bandwidth of
+     0.5 × the median territory's equivalent radius. A grid cell whose total weight is under 1 % of the median cell's
+     (outside the map, or an empty territory) has height 0.
+   - The field is normalised to [0, 1] and drawn at most 0.08 D high (D is defined in section 3).
+
+   Height encodes semantic density only, and colour lightness repeats it, because height alone was the worst encoding
+   measured (Tory 2007, in the report).
+6. **Labels.** Each label has a priority, in this order: level-1 areas first, then depth, then weight, then id.
+   - The bundled font is loaded with `document.fonts.load` before the label boxes are measured and before the
+     `TextLayer` is created; the lens shows its loading state until then.
+   - Labels are placed on the CPU by greedy collision, in priority order, in screen space, on each camera settle. The
+     boxes come from the loaded font's measured metrics.
+   - Each label keeps the zoom at which it first appeared and stays shown at closer zooms, so labels do not flicker
+     (Mapbox's rule, in the report).
+   - deck.gl's `TextLayer` draws them as billboards (always facing the camera), at a size of at least 12 CSS px.
+   - The GPU `CollisionFilterExtension` is not used in v1, because its survivors cannot be read back. (e) does not
+     trust the placer: it measures the drawn pixels (section 3 (e)).
+7. **Colour.** Each level-1 area takes the topic hue that Grafo's branch scope uses (`--graph-topic-*`; the owner kept
+   the topic colours, Q4), so the app has one colour language. Children vary in lightness and chroma only, at 6 to 12
+   hues (Munzner, in the report). Borders are drawn in ink. Links are never drawn globally.
+
+**The stored layout and the update path `U(stored layout, delta)`.** This is the product path: the stored layout is
+the state. In the spike, a stored layout is a file (`layout-<dataset>-<step>.bin`: the polygons, the sites and weights
+of every diagram, the note positions, each "notas diretas" cell's note count at its last placement) that the
+instrument writes after every step and that the worktree's lens can open in file mode (section 2.3). The spike
+persists nothing in the app. The terms used below:
+- **The polygon map** of a topic from an old polygon to a new one: a translation of the centroid and a scale of
+  √(new area / old area), applied to its notes and descendants; a point that falls outside the new polygon is clamped
+  inside it at the minimum spacing.
+- **A local re-layout of a scope topic S** (S's own polygon stays where it is): S's children's sites start at the
+  area-weighted centroids of their old content clamped into S's polygon (a child with no old content at the point of
+  S's polygon farthest from the other sites, ties broken by angle, then id); the weights are warm-started and adapted
+  for up to 60 iterations; each child that existed before then follows the polygon map from its old cell to its new
+  one; notes are re-placed (step 4's relaxation, started from their current positions) only in cells whose membership
+  changed.
+
+The delta is a list of events, applied in order:
+- **A new note in an existing topic** is placed at the similarity-weighted mean position of its 5 most similar placed
+  siblings (fixed reference: only the new note moves), then clamped inside its territory at the minimum spacing. A topic
+  with no placed notes uses its pole of inaccessibility.
+- **A "notas diretas" cell holding more than 1.5 × the notes it held at its last placement** has its own notes
+  re-spread inside the same polygon by 30 steps of centroidal relaxation **started from their current positions** (the
+  new notes at their insertion positions). Before the repairs this re-ran step 4's PCA from scratch, which reshuffles
+  the whole topic.
+- **A new leaf topic under an existing parent** (with its notes) gets a site at the point of its parent's polygon
+  farthest from the existing sites (ties broken by angle, then id). The parent's diagram is recomputed with the old
+  sites fixed and their weights warm-started, for up to 20 iterations that adapt weights only. Each sibling follows the
+  polygon map.
+- **A leaf split** (I4, hard above 45 direct items; new child topics take existing notes out of the parent's "notas
+  diretas"): the old "notas diretas" cell is partitioned in place. The new children and the remaining "notas diretas"
+  get sites at the centroids of their notes' current positions; a power diagram is computed inside that cell only
+  (weights adapted, up to 60 iterations); each note is re-placed inside its new cell by relaxation started from its
+  current position. The parent's other children do not move.
+- **A push-down, a sideways split, a merge, a dissolve, a collapse, or a retire with redirect**: a local re-layout of
+  the parent whose children changed (for a push-down, of the node that keeps its id; the new intermediate's site starts
+  at the area-weighted centroid of the children it takes, and those children are then re-laid out inside it, starting
+  from their old centroids). A merged topic's site starts at the weighted centroid of the merged cells.
+- **A re-parent** (a topic moves from parent A to parent B): a local re-layout of A without it and of B with it (its
+  site at B's farthest point); the moved topic's whole subtree follows the polygon map from its old cell to its new
+  one, so its inside keeps its arrangement. It visibly moves across the map, as the person expects when a branch is
+  moved.
+- **An Area change** (a level-2 topic regrouped into another Area, `pending_review` in the plan) is a re-parent at
+  level 2; **a new level-1 Area** is a local re-layout of the root. Level 1 moves only through these events, never
+  through note growth.
+- **A rename** changes no geometry.
+- **The rebalance.** After each delta, every parent where some child's note share differs from its area share by more
+  than 25 % (|note share / area share − 1| > 0.25) has its diagram re-adapted with its sites fixed and its weights
+  warm-started, up to 20 iterations; each child follows the polygon map. Parents are processed top-down. This keeps
+  area proportional to notes as the library grows; without it, the territories of the first days would keep their
+  first sizes.
+- **A shadow rebuild** reaches U as the ordinary operations it emits (`docs/plan.md:254-255`).
+- **A full re-layout** is never automatic. It is what the product would do on an embedding-space change (the plan's
+  "reset Atlas positions", `docs/plan.md:256-258`), on a new tree from bootstrap, and on a layout-version change. It is
+  measured only, as (a3).
+
+**Free parameters.** These are fixed in `scripts/spikes/map3d/layout/config.ts` in the freeze commit: the 128-gon, the
+1 % area tolerance, 60 and 20 iterations, the 0.7 : 0.3 and 1 : 0.5 synthetic mixes, 30 relaxation steps, k = 5 for
+insertion, the 1.5 × re-place rule, the 0.25 rebalance trigger, the 512 grid, the 0.5 bandwidth factor, the 0.08 D
+height, the 1 % empty-cell weight and **the height variable** (registered: within-topic semantic density with k = 5;
+the two named alternatives are recency, the age of the topic's newest notes against the reference "now", and topic
+depth). Changing any of them after the first run is the stage's one re-registration (section 7.3).
+
+### 2.3 The DEV lens and the rendering library (T249's throwaway worktree only)
+
+**Where it lives.** In a throwaway worktree of T249, branched from `refactoring` after T216 merged (or before it, on
+the then-current Map), never merged and moved to `~/.Trash` when the stage's record is written. Nothing of this section
+reaches `refactoring`, a lockfile on it, STACK.md or a packaged build.
+
+**The DEV lens.** "Atlas 3D (DEV)" is an extra tab of the Map in that worktree.
+- It is shown only when the worktree's knob `MEMORA_DEV_MAP3D=1` is set on an unpackaged app (forced false when
+  `app.isPackaged`, the `readWindowBackgroundKnob` rule).
+- **File mode only.** With `MEMORA_DEV_MAP3D_INPUT=<absolute path>` main reads an input file of section 2.1 and, with
+  `MEMORA_DEV_MAP3D_LAYOUT=<absolute path>`, a stored layout of section 2.2 (a path under `.cache/profiles/` is
+  refused). With a stored layout it draws that layout as it is; without one it computes a full layout. So the lens can
+  show the map the person would live with after growth (the (a4) end state), not only a fresh full layout.
+- It offers "Plano" and "Relevo", turntable orbit (the vertical axis fixed), tilt up to the cap that (e) finds, a key
+  back to flat top-down, search to a topic, selection, and fly-to a topic.
+- It covers four states: loading (the font, the file, then the layout's progress), empty (fewer than 2 topics), error
+  (the file refused, the worker failed, or no WebGL2) and success.
+- The transition from "Plano" to "Relevo" is staged and lasts 1.5-2 s (the report): tilt, relief rising, the camera
+  descending. Under `prefers-reduced-motion` it is a crossfade of at most 200 ms (WCAG 2.3.3).
+- Main also holds the worktree's request log (a `session.defaultSession.webRequest.onBeforeRequest` listener that
+  cancels and records every request whose scheme is not `file:`, `devtools:`, `data:` or `blob:`) and a DEV preload
+  member that returns `process.getProcessMemoryInfo()` for (d). The app registers no custom protocol, so `file:` is its
+  only own scheme.
+
+**The rendering library.** It comes from the report's shortlist: **deck.gl 9.4.1, MIT** (OpenJS Foundation; the
+registry's latest at the report). The modules are:
+- `@deck.gl/core`, `@deck.gl/layers` (points, polygons, text) and `@deck.gl/mesh-layers` (the relief mesh, built in the
+  worker), all `9.4.1`;
+- the `@luma.gl/*` packages at the exact versions `@deck.gl/core@9.4.1` declares (no `@luma.gl/webgpu`: WebGPU is
+  reported from `navigator.gpu` alone);
+- `OrbitView` (non-geographic, with no basemap and no tiles).
+
+The orchestrator installs them in the worktree only, as exact `devDependencies` of `@app/desktop` there, after its
+licence and maintenance sweep of the transitive tree (rules/security-privacy.md, Licensing; recorded in
+`.cache/f6/proofs/map3d-deps/<date>/`). Rejected: three.js r187 with r3f and drei; the report keeps it for a free 3D
+galaxy. It has no ready label collision and no cluster LOD, troika fetches fonts from CDNs by default, and drei pulls
+heavy dependencies.
+
+The mockup's three.js r128 from a CDN is a design reference only. Nothing of it is carried over.
+
+## 3. Stage 1 criteria, in order
+
+**Definitions.**
+- **D, the map's diameter**, is the longer side of the layout's axis-aligned bounding box: the extent the initial
+  fit-to-view shows.
+- **Displacement** of a note is the Euclidean distance between its two positions, divided by D of the earlier layout.
+  The coordinates are as stored, with no re-centring or alignment, because the person sees no alignment.
+- **Touched topics** of a delta: every topic that received a note, had its notes re-placed, or whose polygon changed
+  (by a new site, a split, a local re-layout, a rebalance or the polygon map), with their descendants. **The global
+  statistics of (a) are computed over the never-left notes of the touched topics**, not over the whole library, where
+  the untouched majority would pin them at 0. The whole-library values are reported beside them.
+- **Local statistics** of a touched topic T whose notes moved: its **local displacement**, the median over T's
+  never-left notes of their distance divided by T's equivalent radius r_eq = √(area / π) after the delta; and its
+  **rank agreement** ρ, the smaller of the Spearman correlations of the notes' x before and after and of their y
+  before and after. For a topic moved by a re-parent, ρ is computed and the local displacement is not judged (the move
+  is the event).
+- **Disparity** is F5's `procrustesDisparity` (`scripts/spikes/atlas/procrustes.ts`; scipy's statistic: both
+  configurations centred and scaled to unit norm, then the best rotation or reflection fitted).
+- **Neighbours.** Two topics of the same depth are neighbours when their territory polygons share a boundary of length
+  at least 0.001 D. Vertices count as coincident within 1e-9 D.
+- **Thinness** of a territory: its inradius divided by its equivalent radius (1 for a disc, 0.886 for a square, about
+  0.45 for a 4 : 1 rectangle).
+- **Seeds 1, 2, 3** drive mulberry32. Where a criterion runs on several seeds, the worst seed is judged.
+
+**The scale of the bars** comes from the mean territory width. A square map of side D, split into n equal territories,
+has territories of side D/√n:
+- 0.0225 D on ENV-C (1,975 topics);
+- 0.020 D on the 30k seed (2,500 topics).
+
+The mockup's map is about 1,065 px wide at 1440 (`shots/atlas-plano-1440.png`). So 0.005 D is about 5 px (a dot and a
+half), 0.02 D is about 21 px (less than one territory), and 0.03 D is about 32 px.
+
+### (a) Stability under growth (whole spike)
+
+**Data.** The ENV-C clone (the largest reference library [I: 18,632 placed notes in F5's spike; T249 counts rank-0
+placements on each reference clone at its start and, if another holds more, adds it as a third dataset that must also
+pass]) and the 30k seed clone, except where a row says otherwise.
+
+**(a1) Notes grow by 5 %: a check of the construction, not evidence.**
+- Remove round(0.05 n) placed notes, chosen uniformly without replacement by seeds 1, 2 and 3.
+- L95 = the full layout of the rest.
+- L100 = U(L95, the removed notes put back).
+
+Under U a new note moves no other note, and a uniform 5 % removal rarely reaches the 1.5 × re-place rule or the
+rebalance, so most of these bars hold by construction: they check that the code does what section 2.2 says. They are
+still bars (a miss is a defect), but **(a1) is not evidence of stability**, and the record says so. The evidence is
+(a2) and (a4).
+
+On the never-left notes of the touched topics:
+
+| Statistic | Bar |
+| --- | --- |
+| Median displacement | ≤ 0.005 |
+| 95th-percentile displacement | ≤ 0.02 (the maximum is reported) |
+| Disparity between L95 and L100 (the touched topics' never-left notes) | ≤ 0.01 |
+| Level-1 areas whose neighbour set changed | 0 (by construction: note growth never moves level 1) |
+| Topics whose neighbour set changed | ≤ 2 % |
+| Re-inserted notes inside their own topic's territory | 100 % (the clamp, checked) |
+| Each re-placed or rebalanced topic: local displacement | median over those topics ≤ 0.25, 95th percentile ≤ 0.6 (reported if fewer than 10 such topics) |
+| Each re-placed or rebalanced topic: rank agreement ρ | median ≥ 0.9, 5th percentile ≥ 0.6 (reported if fewer than 10) |
+
+**(a2) A new leaf topic arrives with its own notes, 5 % of the topics.**
+- Remove round(0.05 t) topics, chosen by seeds 1-3 among leaf topics at depth ≥ 2, with their direct notes.
+- Lay out the rest.
+- Put them back with U (the new-leaf event).
+
+The app creates topics through operations (a split, mostly), not as blank leaves with their own notes, so (a2) models
+the simplest case; (a4) carries the operations. On the never-left notes and topics of the touched topics:
+
+| Statistic | Bar |
+| --- | --- |
+| Median displacement | ≤ 0.01 |
+| 95th-percentile displacement | ≤ 0.03 |
+| Disparity (the touched topics' never-left notes) | ≤ 0.02 |
+| Level-1 neighbour changes | 0 (by construction: level 1 is not touched) |
+| Topics whose neighbour set changed, new topics excluded from the sets | ≤ 10 % |
+| New topics whose territory is one polygon inside its parent's | 100 % |
+| Each touched topic whose notes moved: local displacement | median ≤ 0.25, 95th percentile ≤ 0.6 |
+| Each touched topic whose notes moved: rank agreement ρ | median ≥ 0.9, 5th percentile ≥ 0.6 |
+
+**(a3) Full re-layout (reported, no bar).** Compare the full layout of the 100 % with L95, both normalised to the view
+frame (bounding-box centre, longer side = 1): the same statistics. (a3) says whether a rare full re-layout (an
+embedding-space change, a new tree, a layout-version change) could ever be adopted without Procrustes or landmark
+alignment (the report's third rule). If (a3) would miss (a1)'s bars, the record says so, as an item for F7 or later.
+
+**(a4) A growth trajectory with the tree's operations (judged on ENV-C; the evidence for a heavy first import).** The
+owner's first use is heavy importing onto an empty library (owner, 2026-11-15). (a4) grows ENV-C from about a tenth.
+- **The start S0**: the notes of ENV-C's sources in source creation order until at least 10 % of the placed notes;
+  the tree is ENV-C's final tree pruned to the topics that hold an S0 note. S0's full layout is the first stored
+  layout. (Bootstrap below about 12 items, `docs/plan.md:247-249`, is not modelled: the record says that the first
+  days are covered only from the 10 % point.)
+- **The batches**: the following sources in creation order, each batch adding at least 10 % of the current note
+  count (about 24 batches). Each note goes to its final topic; a topic appears (the new-leaf event, or a new inner
+  topic as the parent's new child) when its first note arrives. U applies each batch, then the rebalance.
+- **The registered operation mix (route S, judged)**, applied by the instrument once per seed, targets chosen by the
+  seed among the candidates named:
+  - at batch 6, **a 200-note source in one leaf**: 200 synthetic notes (section 2.1's mix, on that leaf's direction)
+    land in the largest leaf, which then holds more than 45 direct notes and splits (I4) into k = ⌈n / 15⌉ children by
+    seeded balanced spherical k-means, taking its existing notes;
+  - at batch 10, **a merge** of the two smallest sibling leaves under one parent (the larger id retires as a redirect);
+  - at batch 14, **an Area change**: the level-2 topic of the largest Area whose centroid is nearest another Area's
+    centroid moves to that Area (a re-parent at level 2);
+  - at batch 18, **a dissolve** of a depth-3 topic with 2-6 children (its children and notes go to its parent);
+  - at batch 20, **a push-down**: in the parent with the most children (at least 8), the three most similar sibling
+    children go under a new intermediate topic.
+- **Route R, reported only**: if T249's start check finds ENV-C's change-set history (generation 327 [I]) replayable
+  from an early generation, the same trajectory is replayed from the clone's own `topic_change_sets` and structure
+  events instead of the mix. It is first on the cut list (section 7.2). **If route R is not run, the record says that
+  stability under real history was not shown, only under the registered mix.**
+
+Per batch (the worst batch and the worst seed are judged), over the notes present before the batch:
+
+| Statistic | Bar |
+| --- | --- |
+| Median displacement over the touched topics' never-left notes, the subtree moved by an Area change excluded | ≤ 0.01 |
+| 95th-percentile displacement, the same notes | ≤ 0.03 |
+| Topics whose neighbour set changed, new topics excluded | ≤ 10 % |
+| Level-1 neighbour changes | 0 on every batch whose events hold no operation at depth ≤ 2; reported otherwise |
+| Each operation's touched topics whose notes moved, and each rebalanced topic: local displacement | median ≤ 0.25, 95th percentile ≤ 0.6 over all events of the trajectory |
+| The same: rank agreement ρ (for the subtree moved by the Area change, its inside) | median ≥ 0.9, 5th percentile ≥ 0.6 over all events |
+| Territories still one simple polygon inside their parent's | 100 % at every step |
+
+At the end state (the whole of ENV-C grown by U, with the mix):
+
+| Statistic | Bar |
+| --- | --- |
+| (c)'s barred statistics | as (c) |
+| **Area drift**: p95 over topics with at least 10 subtree notes of \|note share / area share − 1\| (shares within the parent) | ≤ 0.25 (the maximum reported). It holds by construction only if the fixed-site re-adaptation converges; that is what it tests |
+| **Note spacing**: the 5th percentile of each note's distance to its nearest note, in px at the initial fit at 1440 | ≥ 0.5 × the same statistic for the full layout of the same notes |
+
+Reported: the end state against the full layout of the same notes, with (a3)'s statistics; the cumulative displacement
+from S0; the timeline of per-batch statistics. On the 30k seed, (a4) is not run; its 400 held-back notes (unplaced in
+the seed [I: `scripts/objects/synthetic-library.ts:303-320`]) are placed as one real batch on the stored full layout
+and reported with (a1)'s statistics.
+
+**Why these numbers.**
+- p95 ≤ 0.02 D keeps 95 % of the notes within less than one mean territory of where the person saw them. The median of
+  0.005 D is a quarter of a territory, about 5 px at 1440.
+- The disparity bar is one twentieth of F5's 0.20. F5 compared unstored layouts seed against seed; a stored layout
+  under growth must hold the shape far more tightly.
+- Note growth adds no territory, so only an overfull cell's re-placement or a rebalance can alter an adjacency: 2 % is
+  about 40 of ENV-C's 1,975 topics.
+- A territory has fewer than 6 neighbours on average, because the territories form a planar map. Each new topic can
+  separate about one old pair of touching siblings, which changes 2 topics' sets. So 5 % new topics give about 10 %
+  [I]. A batch of (a4) adds at most about as many topics as (a2), so it takes the same bars.
+- The local bars [I]: a quarter of a territory's radius is about the size of the territory's own note spacing at ENV-C
+  density; ρ ≥ 0.9 means the topic's inside keeps its order, so the person finds a note where its neighbours were. The
+  normalisation by the whole map's D hid exactly these moves (a re-placed topic sits in a cell about 0.02 D wide).
+- The area-drift bar is the rebalance trigger: between rebalances no share may drift past it.
+- The spacing bar: growth by U must not crowd notes to under half the spacing a fresh layout would give.
+
+**Failure.** Any miss on any dataset is a **NO-GO for the whole spike.** (a) is also the stability gate for stage 2,
+together with (b). The report: "Se a estabilidade passar, o resto é design. Se falhar, nenhuma camada de efeito salva o
+mapa."
+
+### (b) Global determinism (whole spike)
+
+F5's UMAP failed exactly here.
+
+**(b1)** The same input, in the same order, laid out in two separate processes gives **byte-identical** Float64
+coordinates and polygons: equal SHA-256 of the serialised layout. This is checked on golden-small, ENV-C and the 30k
+seed.
+
+**(b2)** The same input with its topic and note rows shuffled (three seeded permutations) gives a maximum absolute
+coordinate difference **≤ 1e-9 D**. Disparity is reported; 0 is expected. The layout sorts its input by id at its start,
+so (b2) checks that input step: a check of the construction.
+
+**(b3)** The update path is deterministic: the same stored layout and the same delta (including every event type of
+(a4)), applied twice, give a byte-identical result.
+
+**(b4)** The worktree's renderer worker and the Node instrument agree. The same input file, laid out in the lens and
+exported through its debug hook, differs by at most 1e-9 D on golden-small and ENV-C.
+
+**Failure.** Any miss is a **NO-GO for the whole spike**, and stage 2 does not run.
+
+### (c) Local quality (whole spike; judged on ENV-C, reported on golden-small and the 30k seed)
+
+(c) is judged on three ENV-C layouts: the full layout, (a2)'s L100 (worst seed) and (a4)'s end state (worst seed).
+Every barred statistic must hold on all three.
+
+| Statistic | Bar |
+| --- | --- |
+| **Level-1 contiguity** (F5's statistic exactly: the share of a note's 10 nearest 2-D neighbours, Euclidean among all points, that carry its level-1 branch; note-weighted mean; a note on the root is not measured) | ≥ **0.958**, the UMAP baseline (mean of three seeds on ENV-C, `docs/spikes/atlas-f5.md:12`). A tree-first map that kept branches together worse than UMAP did would refute its own premise. On the full layout it is nearly guaranteed by nested contiguous polygons; the U-grown layouts are where it can fail |
+| **Islands per level-1 area** (F5's measure: connected components of the area's notes in the 2-D 10-NN graph) | exactly **1** for every area (F5: 9 to 59) |
+| **Territory polygons** (each topic's territory one simple polygon, inside its parent's) | **100 %**: the construction, checked |
+| **Islands per topic** (10-NN components among a topic's subtree notes, for topics with at least 10 notes) | share with exactly 1 component **≥ 0.95**. The 5 % allows for the thin territories the report names as the main risk ("países finos demais") |
+| **Thinness** of the territories at depth ≤ 2 | share with inradius / equivalent radius ≥ 0.45 (about 4 : 1 or rounder) **≥ 0.90** [I: the report's main risk made a bar; the Cidade's aspect bar C-b3 is its counterpart] |
+
+**Failure.** Any miss is a **NO-GO for the whole spike.**
+
+**Reported without a bar:**
+- **Sibling agreement:** for notes in topics with at least 20 direct notes, the share of a note's 5 nearest 2-D siblings
+  that are among its 5 nearest-vector siblings (cosine, exact). It is reported beside the same statistic for a seeded
+  random placement in the same territories (seeds 1-3), as the value the embeddings add.
+- The share of a note's 10 nearest 2-D neighbours among its 10 nearest 1,024-d neighbours (the ceiling: F5's purity,
+  0.925).
+- The number of topics whose territory is at least 24 × 24 px at the initial fit at 1440 (a legible area), on the three
+  layouts.
+
+### (d) Cost (this Mac; the load rule below)
+
+**The load rule.** Every timed part records, before it starts and every 10 s, the 1-minute load average
+(`sysctl -n vm.loadavg`) and the HID idle time (`ioreg -c IOHIDSystem`, `HIDIdleTime`). If the 1-minute load average
+at its start exceeds the number of performance cores (`sysctl -n hw.perflevel0.physicalcpu`), or the HID idle time
+drops under 60 s during it (someone is using the Mac), or more than two other agents run commands, the timed part runs
+once more after 10 minutes and **the second result counts**, whatever it is. Every timed part runs in a window the
+owner opened (his go for that night, or a weekend slot he confirmed), never in a quiet time.
+
+**Layout and update cost** is measured in the instrument's worker, with the worktree app's worker reported beside it.
+
+| Statistic | Bar | Failure |
+| --- | --- | --- |
+| Full layout at 3k (a seeded sample of 3,000 ENV-C notes, the tree pruned to topics that hold a sampled note), median of 3 | ≤ **1 s** (a tenth of the 30k bar: the cost is about linear [I]) | whole |
+| Full layout at 30k (the 30k seed), median of 3 | ≤ **10 s** (D12's bar 5) | whole |
+| One note insertion with U at 30k, p95 over 200 seeded insertions | ≤ **16 ms**: one frame, D12's frame bar, so a new note appears without a visible pause. It compares cosine against at most about 45 siblings, so it is expected to hold easily; the costly events are reported below | whole |
+| One new-topic insertion at 30k, p95 over 50 | ≤ **100 ms**: a topic arrives with an import, with no frame budget, so the 100 ms response limit applies [I] | whole |
+| The relief at 30k: the within-topic semantic densities and the 512² grid | ≤ **1 s** [I] | relief only |
+
+Reported: the p95 times of a leaf split, a 1.5 × re-place, a local re-layout of a level-1 Area and a root rebalance at
+30k (30 events each, seeded); the time to write the 30k input file; the ENV-C timings.
+
+**Renderer** is measured in the worktree's built, unpackaged Electron app (`MEMORA_WINDOW_BACKGROUND=1`), with its
+window's content at **1440 × 900 CSS px and the device pixel ratio forced to 2** (`--force-device-scale-factor=2`, a
+launch argument of the worktree's run only), so the canvas is 2,880 × 1,800 device px whatever display the Mac has (the
+lid is closed at night). The canvas size and ratio are recorded. The input is the 30k seed's input file in file mode;
+ENV-C is reported beside it.
+
+**Frame cost** is CPU and GPU time per forced redraw: `deck.redraw` in a timed loop, with a 1-pixel `readPixels`
+fence. It is not the requestAnimationFrame rate (the knob already keeps an occluded window rendering:
+`backgroundThrottling: false` and `disable-backgrounding-occluded-windows`, `M/window-background.ts`; the forced redraw
+is kept because it times each frame alone). The camera follows two scripted 10 s paths:
+- **the flat path**: zoom in and out, pan, and two fly-tos to topics, at 0°;
+- **the relief path**: the "Plano" → "Relevo" transition (1.5-2 s), a turntable orbit at 45°, a fly-to at 45°, then
+  60°.
+
+| Statistic | Bar | Failure |
+| --- | --- | --- |
+| Frame cost p95, the flat path, WebGL2 | ≤ **16.7 ms** (60 Hz) | whole |
+| Frame cost p95, the relief path, WebGL2 | ≤ **16.7 ms** | relief only |
+| Renderer memory: the renderer process's `private` (KB, from `process.getProcessMemoryInfo()`, read through the worktree's DEV preload member; Web Workers live in that process), after a forced garbage collection (`--js-flags=--expose-gc`, a launch argument of the worktree's run only, then `gc()`; the layout worker is terminated once it has delivered its result), the minimum of 30 samples 1 s apart. **Baseline**: the same session, the same scratch profile and window, on the Map's Árvore lens before the Atlas tab first opens, sampled the same way. **Measured**: after the Atlas has laid out the 30k input file | ≤ **+100 MB** (100,000,000 bytes; `private` is reported in KB of 1,024 bytes) over the baseline. The vectors alone are 30,000 × 1,024 × 4 B = 117 MiB, so a retained copy fails it; coordinates, polygons, the 512² grid and the font atlas are a few MB [I] | whole |
+| Network: requests attempted outside `file:`, `devtools:`, `data:` and `blob:`, during the whole renderer run (counted by the worktree's request log in main and by the Playwright context route in the renderer; both cancel). This also catches a CDN fetch by a dependency (loaders.gl workers, fonts) | **0** (the app is offline and local-first) | whole |
+
+Reported:
+- the GPU process's `workingSetSize` (from `app.getAppMetrics()`, the entry of type `GPU`) at the baseline and after
+  the layout, where deck.gl's buffers, the 512² mesh and the font atlas live; the peak of both processes;
+- whether `navigator.gpu.requestAdapter()` returns an adapter in Electron 43 on this Mac (WebGPU is not timed);
+- the lens chunk's size in the worktree's built renderer.
+
+### (e) Legibility
+
+The instrument runs at window widths 1440 and 960 (heights 900 and 800 [I]), in dark and light, on ENV-C's (a4) end
+state (seed 1) in file mode, the device pixel ratio forced to 2. It reads pixels, not the placer's boxes:
+- **the label coverage pass**: the `TextLayer` drawn alone, each character quad writing 1/255 with additive blending,
+  read back with `readPixels` (a pixel at ≥ 2/255 belongs to two labels);
+- **the label id pass**: the `TextLayer` drawn alone with a picking colour per label, giving each label's glyph pixels;
+- **the full capture**, and the same camera with labels hidden (the background).
+
+| Bar | Tilt 0° | 30° and 45° | 60° |
+| --- | --- | --- | --- |
+| Drawn labels overlapping (any pixel of the coverage pass at ≥ 2/255) | 0, **whole** | 0, **relief only** | reported |
+| Every level-1 area named at the initial view | all, **whole** | all at 45°, **relief only** | reported |
+| **Coverage**: of the level-2 territories whose on-screen bounding box is at least 120 × 40 CSS px in the initial view, the share named | ≥ **0.75** [I], **whole** | ≥ 0.75 at 45°, **relief only** | reported |
+| **Text size**: every drawn label's rendered glyph height (from the id pass, cap height of its tallest capital or ascender) | ≥ **8 CSS px**, i.e. a 12 px font [I], **whole** | the same, **relief only** | reported |
+| **Visibility**: each drawn label's share of glyph pixels (id pass) that differ visibly from the label-free capture (ΔE2000 ≥ 10) in the full capture; this catches labels hidden behind relief or under marks | every label ≥ **0.80**, **whole** | the same at 30° and 45°, **relief only** | reported |
+| **Contrast**: each drawn label's ink colour (the median of its glyph pixels in the full capture) against the 5th-percentile luminance-contrast pixel of the ring 1-2 device px outside its glyphs, in the full capture (a halo counts only as drawn) | ≥ 4.5:1 (≥ 3:1 at ≥ 24 px, or ≥ 18.66 px bold; WCAG AA), **whole** | the same, **relief only** | reported |
+
+Before any capture the instrument asserts `document.fonts.check` for the bundled font, so the CPU metrics and the
+`TextLayer`'s glyphs come from the same font.
+
+**The tilt cap.** The product's tilt cap is the largest of 30°, 45° and 60° at which every bar holds. The relief needs
+45°: the report puts the cap at "por volta de 45-60°", and Mapbox switches to raised labels from 60°.
+
+**Reduced motion.** It is emulated with `prefers-reduced-motion: reduce`. After each trigger (fly to a topic, select,
+search, "Plano" ↔ "Relevo"), the camera matrix is recorded for 3 s on every frame. The bar:
+- no camera change on any frame after the first one without input;
+- no animation longer than 200 ms;
+- no pulsing marks (the mockup's pulsing "new this week" dots become static).
+
+A miss in flat mode is a miss for the **whole spike**; a miss only in the relief's transition is **relief only**.
+
+**Reported:** the labels shown per tilt and width, and the level-2 names shown at the initial view.
+
+### (f) Design
+
+**Captures** (all dark first; ENV-C; captures 1-8 on the (a4) end state of seed 1 in file mode, the map the owner
+would live with after growth; the device pixel ratio forced to 2):
+1. flat, the initial view;
+2. flat, mid zoom on the largest area;
+3. flat, close on one topic with note titles;
+4. relief at 45°, the initial view;
+5. relief at 45°, close;
+6. a selected topic;
+7. a search result;
+8. the transition's last frame;
+9. empty;
+10. loading;
+11. error (no WebGL2);
+12. (reported) the full layout's initial view, flat, beside capture 1.
+
+**The scored set is the dark captures 1-11 at 1440.** The same eleven in light and at 960 are taken and read for
+findings only: they go into the fix round and are not scored. All of them are saved under
+`.cache/f6/map3d/runs/<date>/captures/`.
+
+**The critics.** Two independent critics (Opus 5.5, fresh contexts: not the builder, and not shown each other's output)
+open every PNG of the scored set, then the findings-only set. Each scores intuitive, beautiful and professional, 0-10,
+per capture: the axes of F5's gate U2. The reasons for "beautiful" name colour and composition explicitly, and the
+reasons for "intuitive" name usefulness (the owner's criteria of 2026-11-12). Each critic also scores **"uau" 0-10** on
+captures 4, 5 and 8.
+
+**The bar.** For each critic and each axis, **the minimum over the scored captures of a group is at least 8**:
+- the flat group (captures 1-3, 6, 7, 9-11), on intuitive, beautiful and professional: **whole spike**;
+- the relief group (captures 4, 5, 8), on intuitive, beautiful and professional: **relief only**;
+- **"uau"** on captures 4, 5 and 8: **≥ 8 from each critic on each, relief only.** The owner liked the relief; a relief
+  the critics do not find striking does not carry what he liked. (Before the repairs "uau" was reported with no bar.)
+
+**The fix round.** One fix round is booked (D1's pattern): the critics' findings are fixed, the scored set is
+re-captured in the next booked night slot, and both critics read it again in fresh contexts; the second reading's
+scores are the result. There is no second fix round and no new design-candidate round.
+
+**Reported: the relief's variation**, so a flat relief shows in the numbers and not only in the critics' scores: the
+coefficient of variation of the 512² height grid over the map's cells before normalisation, on ENV-C's full layout and
+(a4) end state, beside the same statistic for a Gaussian density of note counts at the same bandwidth (the relief
+variable before the repairs).
+
+**The owner's look is the last word.** After the critics, the orchestrator puts the captures, the verdict and the "uau"
+scores on his private design page, in pt-BR. The verdict is recorded without waiting for him (decision 34), and his
+word decides any later card.
+
+## 4. Data
+
+| Dataset | Source (never started in place: an APFS clone only) | Use |
+| --- | --- | --- |
+| golden-small | `.cache/profiles/env-g/database` → `.cache/f6/scratch/map3d/env-g/database` (160 notes, 7 level-1 branches at F5) | (b); (c) reported; the debug-hook check (b4) |
+| ENV-C | `.cache/profiles/env-c/database` → `.cache/f6/scratch/map3d/env-c/database`; for the app, the whole profile `.cache/profiles/env-c` → `.cache/f6/scratch/map3d/app-env-c` (the scratch profile the worktree app starts on, for the Árvore baseline) | (a1)-(a4), (b), (c) judged, (d) 3k sample and reported timings, (e), (f) |
+| The 30k seed | `.cache/f5/scratch/gate-m/seed30k/database` → `.cache/f6/scratch/map3d/seed30k/database` (DS-S: 30,000 notes, 2,500 topics, 3,000 sources; synthetic vectors, section 2.1; 400 notes held back unplaced [I], so about 29,600 placed: T249 reports the placed count) | (a1), (a2), the 400-note batch reported, (b), (d) 30k; its input file for the app run |
+
+Throwaway PostgreSQL servers start on the clones through `scripts/lib/profile-server.ts`, read only, as in F5's spike,
+only in the M1 block (the export); every later step reads the input files. The scratch folder is moved to `~/.Trash`
+when the stage's record is written.
+
+## 5. Instruments (command shapes)
+
+**Stage 1, M1: the export and geometry block, about 2 h [I].**
+
+```sh
+mkdir -p .cache/f6/scratch/map3d/{env-g,env-c,seed30k}
+cp -cR .cache/profiles/env-g/database .cache/f6/scratch/map3d/env-g/database
+cp -cR .cache/profiles/env-c/database .cache/f6/scratch/map3d/env-c/database
+cp -cR .cache/f5/scratch/gate-m/seed30k/database .cache/f6/scratch/map3d/seed30k/database
+npm run spike:map3d -- --stage atlas --run geometry \
+  --gs-profile "$PWD/.cache/f6/scratch/map3d/env-g" \
+  --profile "$PWD/.cache/f6/scratch/map3d/env-c" --profile "$PWD/.cache/f6/scratch/map3d/seed30k" \
+  --out .cache/f6/map3d/runs/<yyyymmdd>
+```
+
+It writes `input-<dataset>.bin` (section 2.1), one `metrics.json` per dataset with (a1)-(a4), (b1)-(b3), (c) and the
+layout and update costs of (d) with their load records, the stored layouts the app run opens
+(`layout-env-c-a4-end-s1.bin`, `layout-env-c-full.bin`), and `stage1-m1.json` with M1's verdict (section 7.2). With
+`--only <dataset>` it runs one dataset and gives no verdict. `--timed-only` re-runs only (d)'s timed parts (the load
+rule's second run).
+
+**Stage 1, M2 and M3: the app block, about 1.5 h, in the worktree.** A scratch profile is used, the knob is on and the
+window stays in the background:
+
+```sh
+# in T249's throwaway worktree
+npm run build -w @app/desktop          # [I: T249 names the build the journeys use]
+cp -cR .cache/profiles/env-c .cache/f6/scratch/map3d/app-env-c
+MEMORA_WINDOW_BACKGROUND=1 MEMORA_DEV_MAP3D=1 MAP3D_PROFILE="$PWD/.cache/f6/scratch/map3d/app-env-c" \
+  MAP3D_RUN="$PWD/.cache/f6/map3d/runs/<yyyymmdd>" \
+  npx playwright test -c e2e/spikes/map3d/playwright.config.ts
+```
+
+The config's `testMatch` is `*.map3d.ts`. It covers `frames.map3d.ts` ((d) renderer, (b4), the request log),
+`legibility.map3d.ts` ((e)) and `captures.map3d.ts` ((f)); `--grep @m2` runs only the flat part. The launch reuses
+`e2e/support`'s offline setup, with the jobs held and no remote [I: T249 names the knobs at its start], and adds the
+run-only arguments `--force-device-scale-factor=2` and `--js-flags=--expose-gc`. The app takes `MEMORA_USER_DATA_DIR`
+from `MAP3D_PROFILE`; the file mode takes `MEMORA_DEV_MAP3D_INPUT` and `MEMORA_DEV_MAP3D_LAYOUT` from the files under
+`MAP3D_RUN`. One Electron runs at a time, holding the DEV-app slot (`LOCAL_MODEL_BUSY` is not needed: no model runs).
+
+**The verdict** (on `refactoring`'s merged instrument or in the worktree):
+
+```sh
+npm run spike:map3d -- --verdict .cache/f6/map3d/runs/<yyyymmdd>
+```
+
+It reads the run's JSON files and the critics' scores (`critics.json`, written by the orchestrator from the two critics'
+answers, per capture and axis) and writes `verdict.json` with the milestone reached. T249 copies the numbers and the
+verdict into `docs/spikes/map3d-f6.md`.
+
+**Stage 2:** the same commands with `--stage city`. The app files are `city.map3d.ts`, in the same worktree.
+
+## 6. Stage 2: the Cidade (T250; only if stage 1 met (a) and (b))
+
+**What it builds.** The Cidade sits inside the same worktree lens, with a switch "Atlas | Cidade". The same input
+files, camera, labels, colours and instruments are used.
+- **The layout** is d3-hierarchy 3.1.2's treemap (in STACK.md already; no new dependency) with `treemapResquarify`.
+  Children keep the stage-1 seriation order, frozen at the first layout, and a new topic is appended at the end of its
+  parent's order. Level 1 is frozen. Squarify in the seriation order (unsorted) gives worse aspect ratios than d3's
+  usual sorted use; that is the price of the frozen order.
+- **What resquarify keeps, and what it does not.** d3 keeps the row structure on the node objects
+  (`node._squarify` [I: T250 confirms the name in `node_modules/d3-hierarchy`]) and reuses it only while the topology
+  is unchanged. A value change keeps the rows (the rectangles resize in place). **A new topic is in no cached row: its
+  parent's cache is dropped and all that parent's children re-squarify and move.** C-a2 measures exactly that.
+  Value-only growth keeps the rows but lets aspect ratios degrade without limit; C-b4 measures it over a trajectory.
+- **The stored layout.** T250 serialises the row structure with the rectangles into the stored layout file, so U
+  reloads it; if it cannot, every U step re-runs resquarify on the previous step's in-memory hierarchy inside one
+  instrument process, and the record says that the Cidade has no stored layout and that a product would need a second
+  persistence point for its rows (section 8).
+- **The buildings are the leaves plus each topic's "notas diretas" pseudo-child.** `@deck.gl/layers`'
+  `SolidPolygonLayer`, extruded, of height √(notes in the building) × k [I: a square root keeps a 500-note topic from
+  hiding its district]. A non-leaf topic is a district: its cell is outlined on the ground and labelled, not extruded.
+  Colour repeats the area hue; a light roof edge marks the buildings with the most notes new this week (against the
+  reference "now").
+- **Relations** are drawn only for the selection (CodeCharta's rule, in the report).
+- **The baseline**, reported only: plain `treemapSquarify` with children sorted by value (d3's common use), which the
+  report expects to reshuffle.
+- **The one mitigation named now**, used only as the stage's re-registration if resquarify misses (C-a): ordered
+  `treemapSliceDice` in the frozen order below level 1, which is stable by construction and has worse aspect ratios.
+
+**Criteria.** D is the city's bounding-box longer side. Positions are building cell centroids. The datasets, seeds and
+the touched-topic rule are those of (a).
+
+| # | Criterion | Bar | Failure |
+| --- | --- | --- | --- |
+| C-a1 | Notes +5 % (value changes only), on the touched buildings | median displacement ≤ 0.005, p95 ≤ 0.02; district (level-1) neighbour changes 0; building neighbour changes ≤ 2 %. The Atlas's bars: one person, one mental map | Cidade NO-GO |
+| C-a2 | New topics +5 % (as (a2)): each new topic re-squarifies its parent | over the buildings of the re-squarified parents: median ≤ 0.01, p95 ≤ 0.03; district changes 0; building changes ≤ 10 %; no rectangle outside a re-squarified parent moves | Cidade NO-GO |
+| C-b1 | Labels at 0°, 30°, 45° and 60°, at 1440 and 960 | 0 overlaps at 0°, 30° and 45°; every district named at the initial 45° view; text size, visibility and contrast as (e) | Cidade NO-GO |
+| C-b2 | Occlusion at the initial 45° view (the report's tall-hides-low risk) | share of buildings with ≥ 3 notes whose roof is at least half visible (an id-buffer pick of the roof pixels) ≥ 0.90. **Provisional [I]**: fixed now with no measured basis; the record prints the sorted-squarify baseline's value beside it, and a miss is a miss | Cidade NO-GO |
+| C-b3 | Cell aspect ratio (long side / short side) on the full layout | median ≤ 3, p95 ≤ 8. **Provisional [I]**, as C-b2 | Cidade NO-GO |
+| C-b4 | Aspect ratio after growth: (a4)'s trajectory (route S, the same batches and operation mix), at its end state | median ≤ 3, p95 ≤ 8 (C-b3's bars) | Cidade NO-GO |
+| C-c | Frame cost p95 with the 30k seed's buildings, flat and 45° paths, WebGL2, at (d)'s window and ratio; network 0 | ≤ 16.7 ms; 0 requests | Cidade NO-GO |
+| C-d | Design: captures 1, 4, 5, 6, 9-11 of (f) for the Cidade, dark at 1440 scored, the same two-critic protocol and aggregation | 8 / 8 / 8 minimum per critic and axis; "uau" on 4 and 5 reported | Cidade NO-GO |
+
+Stage 2 has no fix round. Stage 2's result never changes stage 1's verdict.
+
+## 7. Verdict rule, milestones, time boxes, re-registration
+
+### 7.1 Stage 1
+
+**Whole-spike bars:**
+- all of (a) and (b);
+- all of (c)'s barred statistics, on the three layouts;
+- in (d): the layout and update costs, the flat path's frame cost, memory and network;
+- in (e): the 0° bars and the flat reduced-motion bar;
+- in (f): the flat group.
+
+**Relief-only bars:**
+- in (d): the relief path's frame cost and the relief's cost;
+- in (e): the 30° and 45° bars and the relief transition's reduced-motion bar;
+- in (f): the relief group and "uau".
+
+**The rule:**
+- GO = every bar met.
+- NO-GO FOR 2.5D, FLAT ATLAS FEASIBLE = every whole-spike bar met and at least one relief-only bar missed.
+- NO-GO = any whole-spike bar missed or unmeasured.
+
+Every reported item is printed with no judgement.
+
+### 7.2 Milestones, early stop, time boxes and the cut order
+
+**Stage 1 is T249: 6.25 agent-days (Opus high), in three milestones with an early stop.**
+
+| Milestone | Cumulative box | What it holds | Measured at its end | A miss |
+| --- | --- | --- | --- | --- |
+| **M1** | 2.75 d | the layout module, U with every event type, the clone readers and input export, the Node instrument, the criterion and the freeze commit (before any run) | the M1 block: (a1)-(a4), (b1)-(b3), (c) on its three layouts, (d)'s layout and update costs | **the stage stops before any lens work**: NO-GO at M1; stage 2 is NOT RUN; T228 is unaffected (section 8) |
+| **M2** | 4.75 d | the throwaway worktree with deck.gl (the orchestrator's sweep and install), the knob, the file mode, the request log, the memory member, the flat lens with its four states, labels, search, selection, fly-to | the app block's flat part (`@m2`): (b4), (d)'s flat path, memory and network, (e) at 0°, flat reduced motion, the flat captures | NO-GO at M2 |
+| **M3** | 6.25 d | the relief, the tilt, the staged transition, the relief path; the critics; the one fix round; the verdict and the record | the app block's relief part, the critics' readings, the re-capture | the verdict by section 7.1 |
+
+The lens work starts only after M1's verdict passes. The record names the milestone reached.
+
+**Calendar** (section 6.2 of the spec; every measured block on the owner's go, never in a quiet time):
+- **M1 code**: from Mon 11-23, text and code, narrow tests by day.
+- **The M1 block** (about 2 h): the Thu 11-26 night after O-L8b (planned), or the Tue 11-24 night after gate M and its
+  arms if M1 is ready, at the latest Sat 11-28 by day (a weekend slot), with (d)'s timed parts re-run by the load rule
+  in the Sat 11-28 night slot if needed. **M1's calendar bound: its verdict by Sat 11-28 18:00.**
+- **M2 and M3 code**: in the worktree, after M1 passes (Fri 11-27 → Sun 11-29).
+- **The app block** (about 1.5 h): the Sat 11-28 night, 20:00 → 00:15 (before I-02's quiet time) if M2 and M3 are
+  ready, else the Sun 11-29 night, 20:00 → 23:15 (before I-03's quiet time).
+- **The critics**: by day after the block (reading PNGs is text work).
+- **The fix round's re-capture** (about 45 min): the next night slot: the Sun 11-29 night before I-03's quiet time if
+  the block ran on Saturday, else the Mon 11-30 night after merges; the critics' second reading the next morning.
+- **Stage 1's calendar bound: the verdict by Tue 12-01 12:00 [I]** (Mon 11-30 20:00 before the repairs, which left
+  no slot for a fix round).
+
+**Stage 2 is T250: 2.0 agent-days (Sonnet high)**, launched once M1 has met (a) and (b), page 30 is not "no", and the
+worktree lens of M2 exists, no later than Tue 12-01 [I]; its blocks are the Mon 11-30 night after merges or the Tue
+12-01 night [I]; its calendar bound is the last-merge cut of the final build's night (21:15).
+
+**The cut order** (registered now; applied in this order when a box or a calendar bound is at risk, each cut named in
+the record):
+1. route R of (a4) (the replay);
+2. the WebGPU line (only `navigator.gpu`'s adapter is reported anyway);
+3. search: capture 7 and the search trigger of reduced motion leave the scored set and the bars;
+4. es, fr and it in the worktree's locale keys (pt-BR and en stay);
+5. the 960 width in (e): **its bars are then not measured, and the record says (e) was judged at 1440 only**;
+6. the fix round: the first critics' reading is then the result.
+
+**When a box runs out**, in agent-days or on a calendar bound, whichever comes first:
+1. The stage stops where it is.
+2. What is not measured counts as not met: the verdict reads "NO-GO (stopped by the time box at M1/M2/M3)", with what
+   was measured.
+3. What merges is only `scripts/spikes/map3d/**` and the record, and only if green. The worktree is never merged.
+4. There is **no extension without the owner's word**, asked in pt-BR with what is left and its cost in agent-days and
+   dates.
+
+**The spike never holds the final build.** A record not written by the last-merge cut is kept in `.cache/f6/map3d/`.
+It is committed with F7's first docs, because gate X's diff check allows only T234's docs after the final build.
+
+### 7.3 Re-registration
+
+Each stage allows one re-registration, before its time box ends:
+- **stage 1:** a change to the free parameters of section 2.2 (the height variable included);
+- **stage 2:** the fallback tiling of section 6.
+
+No threshold, statistic or dataset ever changes. The first result is kept beside the second.
+
+## 8. After the verdict
+
+- **GO, or NO-GO FOR 2.5D with a flat Atlas feasible.** The owner gets the captures and numbers in pt-BR, with the
+  verdict's meaning in plain words. A product lens is an F7-or-later card on his call, sized then. In that card:
+  - **a persisted layout** (the spike persists nothing in the app): either a table with its migration in
+    `packages/db`, or a file under `userData`, to be decided with the owner (section 11 page 32, answered "OK" on 2026-11-20: decided in
+    that card); its **writer in main**, which applies U on the tree's placement and operation events while the lens is
+    closed (an import moves the map without the lens open); and its **invalidation rules**: a full re-layout on an
+    embedding-space change (the plan's "reset Atlas positions"), on a new tree from bootstrap and on a layout-version
+    change; the Cidade's rows (section 6), if it goes too, persisted the same way. Estimate: about 2.5-4 agent-days
+    beyond the lens [I];
+  - deck.gl enters `@app/desktop`'s `dependencies` (its first appearance on `refactoring`'s lockfile, counted), with
+    STACK.md's "Desktop and user interface" row: "3D and 2.5D map rendering: `@deck.gl/core`, `@deck.gl/layers`,
+    `@deck.gl/mesh-layers` `9.4.1` (MIT) on `OrbitView`, offline, WebGL2";
+  - the layout module moves from `scripts/spikes/map3d/layout/` into the renderer;
+  - the read becomes a product IPC read, which is counted work;
+  - plan §6's lens table gains the row.
+- **NO-GO.** Recorded. Nothing to remove from `refactoring`: the worktree goes to `~/.Trash` and no lockfile changed.
+  `scripts/spikes/map3d/` stays as a record, like F5's `scripts/spikes/atlas/`. The trial guide does not name the
+  spike.
+
+  The research and the mockup stay as documents.
+- **T228 (D12's Gosper prototype).** The owner keeps both (his answer to page 31, 2026-11-20): T228 is the flat
+  prototype of D12 and runs unconditionally, whatever any verdict here; this stage is the 3D variant for visualization.
+  Neither verdict stands in for the other. A choice between the two, if one is needed, is his, later, with both
+  results side by side. They share the reference library and may share captures; neither waits for the other.
