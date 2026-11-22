@@ -1130,6 +1130,51 @@ describe("the copy of every entry", () => {
   });
 });
 
+/**
+ * The entries whose help says "Default <number>" with another number than the one the registry
+ * resolves (W3T L3): a help written by hand drifts when the default moves. A default the registry
+ * does not resolve to a number (a computed one, the system language, unset) cannot be stated.
+ */
+function helpDefaultDrift(
+  entries: readonly SettingEntryV2[],
+  helpOf: (entry: SettingEntryV2) => string | undefined
+): string[] {
+  const drift: string[] = [];
+  for (const entry of entries) {
+    const stated = /Default (\d[\d.,]*)/u.exec(helpOf(entry) ?? "")?.[1]?.replace(/[.,]+$/u, "");
+    if (stated === undefined) continue;
+    const resolved = "value" in entry.default ? entry.default.value : undefined;
+    if (typeof resolved !== "number" || Number(stated.replaceAll(",", "")) !== resolved)
+      drift.push(`${entry.id}: help says ${stated}, the default is ${JSON.stringify(resolved)}`);
+  }
+  return drift;
+}
+
+describe("a help text that states a default (W3T L3)", () => {
+  const english = JSON.parse(read("packages/i18n/src/locales/en.json")) as {
+    settingsRegistry?: Record<string, { help?: string } | undefined>;
+  };
+  const helpOf = (entry: SettingEntryV2) => english.settingsRegistry?.[settingSlug(entry.id)]?.help;
+
+  it("says the number the registry resolves", () => {
+    expect(helpDefaultDrift(settingsRegistryV2, helpOf)).toEqual([]);
+  });
+
+  it("finds a stated number that is not the default, and a default that is not a number", () => {
+    const numeric = settingsRegistryV2.find(
+      (entry) => "value" in entry.default && typeof entry.default.value === "number"
+    )!;
+    const value = (numeric.default as { value: number }).value;
+    const say = (text: string) => () => text;
+    expect(helpDefaultDrift([numeric], say(`Default ${value}.`))).toEqual([]);
+    expect(helpDefaultDrift([numeric], say(`Default ${value},`))).toEqual([]);
+    expect(helpDefaultDrift([numeric], say("No default here."))).toEqual([]);
+    expect(helpDefaultDrift([numeric], say(`Default ${value + 1}.`))).toHaveLength(1);
+    const computed = settingsRegistryV2.find((entry) => "computed" in entry.default)!;
+    expect(helpDefaultDrift([computed], say("Default 3."))).toHaveLength(1);
+  });
+});
+
 /** The inventory's spelling of a path: `M/` main, `R/` renderer, `S/` shared, `P/` preload, `D/` domain, `DB/` db. */
 const shorten = (file: string) =>
   file
