@@ -223,8 +223,9 @@ export const RelationsConfigSchema = z
      * The Inbox's calibration sample (CALSAMP, opt-in setting `relationCalibrationSample`): pairs
      * the generative decider scored at or above `lowerScore` and below its uncalibrated pass, in
      * slices of `sliceWidth` on the pair's mean score, at most `perSliceListed` listed per slice in
-     * a stable hash order; the list is read again at most once per `refreshMinIntervalMs` after a
-     * relation was created or the last read aged.
+     * a stable hash order. The Inbox answers from its last read at once; a read of a list whose
+     * data moved since (an event marked it stale) starts a read in the background, at most once per
+     * `refreshMinIntervalMs`; a verdict starts one `rereadAfterVerdictMs` after the last verdict.
      */
     calibrationSample: z
       .object({
@@ -233,7 +234,9 @@ export const RelationsConfigSchema = z
         perSliceListed: int(1, 20).default(4),
         /** The most samples the Inbox holds at once, whatever the slices. */
         maxListed: int(1, 50).default(20),
-        refreshMinIntervalMs: z.number().int().min(0).max(86_400_000).default(60_000)
+        refreshMinIntervalMs: z.number().int().min(0).max(86_400_000).default(60_000),
+        /** The quiet time after a verdict before the one read that follows a burst of them. */
+        rereadAfterVerdictMs: z.number().int().min(0).max(60_000).default(1_500)
       })
       .strict()
       .prefault({}),

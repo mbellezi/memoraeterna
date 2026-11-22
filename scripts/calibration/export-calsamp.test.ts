@@ -30,7 +30,12 @@ const listing = {
   ord: 1,
   eligible: 1,
   listedAt: "2026-11-22T12:00:00.000Z",
-  listVersion: 7
+  listVersion: 7,
+  loToHiScore: 0.47,
+  hiToLoScore: 0.55,
+  loToHiType: "related",
+  hiToLoType: "supports",
+  subjectEnd: "hi" as const
 };
 
 describe.skipIf(!sidecarInstalled)("the calibration sample in the label export", () => {
@@ -139,7 +144,17 @@ describe.skipIf(!sidecarInstalled)("the calibration sample in the label export",
     );
     await seedPair({ score: 0.41, type: "related" }, null);
     await seedPair({ score: 0.8, type: "extends" }, null);
-    await seedPair({ score: 0.72, type: "related" }, null);
+    const vetoed = await seedPair({ score: 0.72, type: "related" }, null);
+    // The typer vetoed that pair before any row existed (twice: one pair counts once).
+    const run = await pool!.query<{ id: string }>(
+      "insert into relation_match_runs (kind) values ('match') returning id::text as id"
+    );
+    for (let index = 0; index < 2; index += 1)
+      await pool!.query(
+        `insert into relation_events (run_id, relation_kind, relation_id, pair_key, kind)
+         values ($1, 'note', null, $2, 'vetoed')`,
+        [run.rows[0]!.id, vetoed.key]
+      );
     await reviewCalibrationSample(pool!, {
       pairKey: kept.key,
       verdict: "keep",
@@ -162,6 +177,13 @@ describe.skipIf(!sidecarInstalled)("the calibration sample in the label export",
       loToHiScore: 0.47,
       hiToLoScore: 0.55
     });
+    // The Inbox's section marks the verdict as a sample's, as noteRelations does.
+    expect(doc.inbox.suggestion).toEqual([
+      expect.objectContaining({
+        verdict: "kept",
+        detail: expect.objectContaining({ sample: true, probability: null })
+      })
+    ]);
     // Below the pass the slice that still holds a pair; above it, the buckets and what they became.
     expect(doc.calibrationSample).toEqual([
       {
@@ -176,7 +198,7 @@ describe.skipIf(!sidecarInstalled)("the calibration sample in the label export",
             lower: 0.7,
             decisions: 1,
             relations: 0,
-            typerVetoes: 0,
+            typerVetoes: 1,
             noRow: 1,
             rawTypes: { related: 1 }
           },

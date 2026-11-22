@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { promisify } from "node:util";
 
-import { calibrationSampleSql } from "@app/db";
+import { calibrationSampleDirectionsSql, calibrationSampleSql } from "@app/db";
 import { relationConfidenceBands, relationsConfig } from "@app/domain";
 import pg from "pg";
 
@@ -191,28 +191,31 @@ export function sampleFacts(
 /**
  * The calibration sample's coverage of one decider key (CALSAMP): the Inbox's own arm with one row
  * per slice (each row says how many pairs its slice holds), and above the pass the buckets of the
- * highest typed direction with what became of their pairs. Read-only.
+ * highest typed direction with what became of their pairs. The top score and the raw type follow
+ * the sample's own typed-direction rule; the typer's row-less vetoes are read once. Read-only.
  */
+const above = calibrationSampleDirectionsSql("d");
 const coverageAboveSql = `
-with d as (
-  select d.pair_key,
-         greatest(d.lo_to_hi_score, d.hi_to_lo_score) as top,
-         case when coalesce(d.hi_to_lo_score, -1) > coalesce(d.lo_to_hi_score, -1)
+with vetoed as (
+  select distinct e.pair_key from relation_events e
+   where e.kind = 'vetoed' and e.relation_id is null
+),
+d as (
+  select d.pair_key, ${above.topScore} as top,
+         case when ${above.subjectEnd} = 'hi'
               then d.hi_to_lo_relation_type else d.lo_to_hi_relation_type end as raw_type,
-         r.id as relation_id, r.veto_source
+         r.id as relation_id, r.veto_source, v.pair_key is not null as vetoed
     from relation_decisions d
     left join atomic_note_relations r
       on r.source_atomic_note_id = d.lo_atomic_note_id and r.target_atomic_note_id = d.hi_atomic_note_id
+    left join vetoed v on v.pair_key = d.pair_key
    where d.decider_key = $1::text and d.score_scale = 'probability'
 )
 select floor((d.top::numeric - $2::numeric) / $3::numeric)::int as bucket, d.raw_type as "rawType",
        count(*)::int as decisions,
        count(d.relation_id)::int as relations,
        (count(*) filter (where d.veto_source = 'typer')
-        + count(*) filter (where d.relation_id is null and exists (
-            select 1 from relation_events e
-             where e.kind = 'vetoed' and e.relation_id is null and e.pair_key = d.pair_key)))::int
-         as "typerVetoes",
+        + count(*) filter (where d.relation_id is null and d.vetoed))::int as "typerVetoes",
        count(*) filter (where d.relation_id is null)::int as "noRow"
   from d
  where d.top >= $2::float8
@@ -411,7 +414,9 @@ class Exporter {
             probability: row.probability,
             type: row.type,
             deciderKey: row.deciderKey,
-            ...(inboxKind === "withdrawn" ? { vetoSource: row.vetoSource } : {})
+            ...(inboxKind === "withdrawn" ? { vetoSource: row.vetoSource } : {}),
+            // A calibration sample's verdict, marked as `noteRelations` marks it (CALSAMP).
+            ...(row.sample ? { sample: true } : {})
           }
         });
     }

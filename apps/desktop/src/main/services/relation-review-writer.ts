@@ -165,7 +165,11 @@ export interface CalibrationSampleDecider {
   pass: number;
 }
 
-/** How the Inbox listed the sample (C1): its place and slice when the person saw it. */
+/**
+ * How the Inbox listed the sample (C1): its place and slice when the person saw it, and the
+ * decision it showed (both directions' scores and raw types, and the judged end). A verdict on a
+ * pair whose decision no longer says this is refused: the person judged what was listed.
+ */
 export interface CalibrationSampleListing {
   slice: number;
   ord: number;
@@ -174,6 +178,25 @@ export interface CalibrationSampleListing {
   listedAt: string;
   /** The Inbox's list version: one per read of the sample. */
   listVersion: number;
+  loToHiScore: number | null;
+  hiToLoScore: number | null;
+  loToHiType: string | null;
+  hiToLoType: string | null;
+  subjectEnd: "lo" | "hi";
+}
+
+/** Whether the decision read again under the lock is still the one the Inbox listed. */
+function listedDecisionHolds(
+  row: CalibrationSampleRow,
+  listing: CalibrationSampleListing
+): boolean {
+  return (
+    row.loToHiScore === listing.loToHiScore &&
+    row.hiToLoScore === listing.hiToLoScore &&
+    row.loToHiType === listing.loToHiType &&
+    row.hiToLoType === listing.hiToLoType &&
+    row.subjectEnd === listing.subjectEnd
+  );
 }
 
 export interface CalibrationSampleVerdictInput {
@@ -226,7 +249,7 @@ export async function reviewCalibrationSample(
         limit: 1,
         pairKey: input.pairKey
       });
-      if (!row) throw new NothingToReview(null);
+      if (!row || !listedDecisionHolds(row, input.listing)) throw new NothingToReview(null);
       const run = await createRelationMatchRunRepository(client).start({ kind: "review" });
       const type = calibrationSampleType(row);
       const subject = row.subjectEnd === "hi" ? row.hiId : row.loId;
@@ -254,13 +277,14 @@ export async function reviewCalibrationSample(
             pass: input.decider.pass,
             lower: input.rule.lowerScore,
             sliceWidth: input.rule.sliceWidth,
+            // The listed decision (the re-check found the same one).
             score: row.score,
             slice: row.slice,
-            loToHiScore: row.loToHiScore,
-            hiToLoScore: row.hiToLoScore,
-            loToHiType: row.loToHiType,
-            hiToLoType: row.hiToLoType,
-            subjectEnd: row.subjectEnd,
+            loToHiScore: input.listing.loToHiScore,
+            hiToLoScore: input.listing.hiToLoScore,
+            loToHiType: input.listing.loToHiType,
+            hiToLoType: input.listing.hiToLoType,
+            subjectEnd: input.listing.subjectEnd,
             rawType: type.raw,
             listedSlice: input.listing.slice,
             ord: input.listing.ord,

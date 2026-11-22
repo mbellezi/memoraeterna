@@ -75,7 +75,11 @@ export const calibrationSampleSettingKey = "relationCalibrationSample";
  * (peeked only while the setting is on), the verdict's writer and the sample's typed rule.
  */
 export interface InboxCalibrationSampleOptions {
-  /** The setting's value; read when the service starts and when `settings.changed` names it. */
+  /**
+   * The setting's value. Never read at start: read on the first `list()` or verdict that needs it,
+   * at once when a `settings.changed` names it, and after a `settings.changed` that names no key
+   * again at once while it is on, else on the next `list()`.
+   */
   enabled(): Promise<boolean>;
   decider(): Promise<CalibrationSampleDecider | null>;
   review(input: CalibrationSampleVerdictInput): Promise<RelationReviewResult | null>;
@@ -186,14 +190,26 @@ export class InboxService {
   private offeredAt = Number.NEGATIVE_INFINITY;
   /** When this process first listed a vault conflict whose time is not stored. */
   private conflictSeen = new Map<string, Date>();
+  /** Set when a published `inbox.changed` must go out although the counts did not move. */
+  private forcePublish = false;
   /**
-   * The calibration sample (CALSAMP). `enabled` is the setting as last read (null: not read yet);
-   * while it is off nothing else here is used: no read, no snapshot, no decider peek.
+   * The calibration sample (CALSAMP). `sampleEnabled` is the setting as last read (null: not read
+   * yet, or a save that named no key made it unknown); while it is off nothing else here is used: no
+   * read, no snapshot, no decider peek. `list()` and `counts()` answer from the snapshot at once and
+   * never wait on its read, which runs in the background, one at a time.
    */
   private sampleEnabled: boolean | null = null;
+  private sampleSettingRead: Promise<void> | null = null;
   private sampleSnapshot: SampleSnapshot | null = null;
-  private sampleRefreshing: Promise<SampleSnapshot | null> | null = null;
-  private sampleTimer: ReturnType<typeof setTimeout> | null = null;
+  /** An event since the last read may have moved the data: the next `list()` reads again. */
+  private sampleStale = false;
+  private sampleRefreshing: Promise<void> | null = null;
+  private sampleAgain = false;
+  private sampleVerdictTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Moves when the setting turns off: a read that began before then is discarded. */
+  private sampleGeneration = 0;
+  /** The failure keys already logged since the last good read (one line per key). */
+  private sampleFailures = new Set<string>();
   /** The list version: one per read of the sample (C1). */
   private sampleVersion = 0;
 
@@ -214,7 +230,13 @@ export class InboxService {
     const events = this.options.events;
     if (!events || this.unsubscribe.length > 0) return;
     for (const type of recountEvents)
-      this.unsubscribe.push(events.subscribe(type, () => this.schedule()));
+      this.unsubscribe.push(
+        events.subscribe(type, () => {
+          // The sample is only marked: the next read of the list starts its read (CALSAMP).
+          this.sampleStale = true;
+          this.schedule();
+        })
+      );
     this.unsubscribe.push(
       events.subscribe("budget.changed", (event) => {
         this.syncBudget(event.budget)
@@ -225,17 +247,17 @@ export class InboxService {
       })
     );
     if (this.options.calibrationSample) {
-      // The setting is read here once, and again only when a save names it.
+      // Not read at start: a save that names the setting reads it at once; one that names no key
+      // reads it at once only while it is on, else leaves it to the next `list()`.
       this.unsubscribe.push(
         events.subscribe("settings.changed", (event) => {
           if (!event.stores.includes("app")) return;
-          if (event.keys && !event.keys.includes(calibrationSampleSettingKey)) return;
-          void this.reloadSampleSetting();
+          if (event.keys) {
+            if (event.keys.includes(calibrationSampleSettingKey)) void this.reloadSampleSetting();
+          } else if (this.sampleEnabled === true) void this.reloadSampleSetting();
+          else this.sampleEnabled = null;
         })
       );
-      // A new relation may take a listed pair: the sample is read again, at most once a period.
-      this.unsubscribe.push(events.subscribe("relation.created", () => this.scheduleSamples()));
-      void this.reloadSampleSetting();
     }
     void this.syncBudgetNow().then(() => this.schedule());
   }
@@ -244,8 +266,8 @@ export class InboxService {
     this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (this.sampleTimer) clearTimeout(this.sampleTimer);
-    this.sampleTimer = null;
+    if (this.sampleVerdictTimer) clearTimeout(this.sampleVerdictTimer);
+    this.sampleVerdictTimer = null;
     for (const stop of this.unsubscribe) stop();
     this.unsubscribe = [];
   }
@@ -281,7 +303,8 @@ export class InboxService {
       after: parsed.cursor ?? null,
       limit: parsed.limit
     });
-    // The calibration sample's snapshot (CALSAMP), read only while the setting is on.
+    // The calibration sample's snapshot (CALSAMP), only while the setting is on; never waits on
+    // the sample's own read.
     const samples = await this.samplesForList();
 
     // The database rows, the vault's conflicts and the sample, merged by the one order of the list.
@@ -532,8 +555,9 @@ export class InboxService {
   /**
    * The owner's verdict on a calibration sample (CALSAMP): only one this service listed, while the
    * setting is on and under the same decider; the writer creates the relation and decides it in one
-   * review run, carrying how the sample was chosen when it was listed (C1). Anything else is gone.
-   * The sample is read again at once, so the list and the counts that follow no longer hold it.
+   * review run, carrying how the sample was listed (C1); a pair whose decision moved since answers
+   * gone. The decided entry leaves the snapshot at once, so the list and the counts that follow no
+   * longer hold it; one read of the sample follows a burst of verdicts, in the background.
    */
   private async sample(input: InboxActInput): Promise<InboxActResult> {
     if (input.action !== "apply" && input.action !== "dismiss") return { status: "unsupported" };
@@ -544,22 +568,35 @@ export class InboxService {
       (candidate) => candidate.item.kind === input.kind && candidate.item.id === input.id
     );
     if (!snapshot?.decider || !entry) return { status: "gone" };
-    const decider = await options.decider();
+    let decider: CalibrationSampleDecider | null;
+    try {
+      decider = await options.decider();
+    } catch {
+      this.sampleFailed("deciderFailed");
+      decider = null;
+    }
     if (!decider || decider.deciderKey !== snapshot.decider.deciderKey) {
-      await this.refreshSamples(true);
+      this.sampleStale = true;
+      this.requestSampleRefresh();
       return { status: "gone" };
     }
     const wanted = input.action === "apply" ? "kept" : "removed";
-    const reviewed = await options.review({
-      pairKey: entry.item.id,
-      verdict: input.action === "apply" ? "keep" : "remove",
-      decider,
-      rule: { lowerScore: options.config.lowerScore, sliceWidth: options.config.sliceWidth },
-      listing: entry.listing
-    });
-    await this.refreshSamples(true);
-    if (!reviewed) return { status: "gone" };
-    return reviewed.outcome === wanted ? { status: "done", undoable: false } : { status: "stale" };
+    try {
+      const reviewed = await options.review({
+        pairKey: entry.item.id,
+        verdict: input.action === "apply" ? "keep" : "remove",
+        decider,
+        rule: { lowerScore: options.config.lowerScore, sliceWidth: options.config.sliceWidth },
+        listing: entry.listing
+      });
+      if (!reviewed) return { status: "gone" };
+      return reviewed.outcome === wanted
+        ? { status: "done", undoable: false }
+        : { status: "stale" };
+    } finally {
+      this.dropSample(entry.position.key);
+      this.scheduleSampleReread();
+    }
   }
 
   /**
@@ -714,100 +751,159 @@ export class InboxService {
   // -------------------------------------------------------------------------
   // The calibration sample (CALSAMP)
 
-  /** The setting as last read; read once when nothing has read it yet. */
+  /** The setting as last read; read once when nothing has read it since it became unknown. */
   private async samplesEnabled(): Promise<boolean> {
     if (!this.options.calibrationSample) return false;
-    if (this.sampleEnabled === null) await this.readSampleSetting();
+    if (this.sampleEnabled === null) {
+      await this.readSampleSetting();
+      // Found on (the first read after a start or a reset): the sample's first read begins.
+      if (this.sampleEnabled && !this.sampleSnapshot) this.requestSampleRefresh(false);
+    }
     return this.sampleEnabled === true;
   }
 
-  private async readSampleSetting(): Promise<void> {
-    try {
-      this.sampleEnabled = (await this.options.calibrationSample?.enabled()) === true;
-    } catch (error) {
-      this.options.logger?.warn("The calibration sample's setting could not be read", error);
-      this.sampleEnabled = false;
-    }
+  /** One read of the setting at a time; a failed read counts as off. */
+  private readSampleSetting(): Promise<void> {
+    this.sampleSettingRead ??= (async () => {
+      try {
+        this.sampleEnabled = (await this.options.calibrationSample?.enabled()) === true;
+      } catch {
+        this.sampleFailed("settingFailed");
+        this.sampleEnabled = false;
+      }
+    })().finally(() => {
+      this.sampleSettingRead = null;
+    });
+    return this.sampleSettingRead;
   }
 
   /**
-   * The setting changed (or the service starts): off drops the snapshot and its timer; on reads the
-   * sample at once. The counts follow either way.
+   * A save named the setting (or named no key while it was on): on starts a read of the sample in
+   * the background; off drops the snapshot, discards a read that is running and recounts.
    */
   private async reloadSampleSetting(): Promise<void> {
     const wasOn = this.sampleEnabled === true;
     await this.readSampleSetting();
     if (this.sampleEnabled) {
-      await this.refreshSamples(true);
-      void this.refreshNow();
+      if (!wasOn || !this.sampleSnapshot) {
+        this.sampleStale = true;
+        this.requestSampleRefresh();
+      }
       return;
     }
-    if (this.sampleTimer) clearTimeout(this.sampleTimer);
-    this.sampleTimer = null;
+    this.sampleGeneration += 1;
+    if (this.sampleVerdictTimer) clearTimeout(this.sampleVerdictTimer);
+    this.sampleVerdictTimer = null;
     const listed = this.sampleSnapshot !== null;
     this.sampleSnapshot = null;
-    // Off and nothing listed (a start with the setting off): nothing changed, nothing is recounted.
+    this.sampleStale = false;
     if (wasOn || listed) void this.refreshNow();
   }
 
-  /** The snapshot `list()` merges: read again when there is none or it is older than the period. */
+  /**
+   * The snapshot `list()` merges, as it is: a missing one, or a stale one read at least the period
+   * ago, starts a read in the background (stale-while-revalidate); the list never waits on it.
+   */
   private async samplesForList(): Promise<SampleSnapshot | null> {
     if (!(await this.samplesEnabled())) return null;
     const snapshot = this.sampleSnapshot;
     const period = this.options.calibrationSample!.config.refreshMinIntervalMs;
-    if (snapshot && this.now() - snapshot.readAt < period) return snapshot;
-    return this.refreshSamples();
+    if (!snapshot) this.requestSampleRefresh(false);
+    else if (this.sampleStale && this.now() - snapshot.readAt >= period)
+      this.requestSampleRefresh();
+    return snapshot;
+  }
+
+  /** The decided entry leaves the snapshot at once (the read that follows confirms it). */
+  private dropSample(key: string): void {
+    const snapshot = this.sampleSnapshot;
+    if (!snapshot) return;
+    this.sampleSnapshot = {
+      ...snapshot,
+      entries: snapshot.entries.filter((entry) => entry.position.key !== key)
+    };
+  }
+
+  /** After a verdict: one read once the verdicts stop for `rereadAfterVerdictMs`. */
+  private scheduleSampleReread(): void {
+    const options = this.options.calibrationSample;
+    if (this.disposed || !options) return;
+    if (this.sampleVerdictTimer) clearTimeout(this.sampleVerdictTimer);
+    this.sampleVerdictTimer = setTimeout(() => {
+      this.sampleVerdictTimer = null;
+      this.sampleStale = true;
+      this.requestSampleRefresh();
+    }, options.config.rereadAfterVerdictMs);
+    this.sampleVerdictTimer.unref?.();
   }
 
   /**
-   * After a new relation: the sample is read again once its period since the last read has passed,
-   * then the counts follow. Off the counts' own path, which only reads the snapshot.
+   * Starts a read of the sample; during one, asks it to read once more when it ends, unless the
+   * running read answers the request (`again: false`: only a snapshot was missing).
    */
-  private scheduleSamples(): void {
-    if (this.disposed || this.sampleTimer || !this.sampleEnabled) return;
-    const period = this.options.calibrationSample!.config.refreshMinIntervalMs;
-    const readAt = this.sampleSnapshot?.readAt ?? Number.NEGATIVE_INFINITY;
-    this.sampleTimer = setTimeout(
-      () => {
-        this.sampleTimer = null;
-        void this.refreshSamples().then(() => this.refreshNow());
-      },
-      Math.max(0, readAt + period - this.now())
-    );
-    this.sampleTimer.unref?.();
-  }
-
-  /**
-   * Reads the sample once (one read at a time; a caller during a read shares it): the generative
-   * decider, peeked only now that the setting is on (C6), then the eligible pairs. With no such
-   * decider the sample is empty; a failed read keeps the last list. Never throws.
-   */
-  private async refreshSamples(fresh = false): Promise<SampleSnapshot | null> {
-    // A fresh read (after a verdict) never shares a read that began before the verdict committed.
-    while (this.sampleRefreshing) {
-      const running = this.sampleRefreshing;
-      if (!fresh) return running;
-      await running;
+  private requestSampleRefresh(again = true): void {
+    if (this.disposed || this.sampleEnabled !== true) return;
+    if (this.sampleRefreshing) {
+      if (again) this.sampleAgain = true;
+      return;
     }
     this.sampleRefreshing = (async () => {
-      const options = this.options.calibrationSample;
-      if (!options || !this.sampleEnabled) return (this.sampleSnapshot = null);
-      const readAt = this.now();
+      do {
+        this.sampleAgain = false;
+        await this.readSamples();
+      } while (this.sampleAgain && !this.disposed && this.sampleEnabled === true);
+    })().finally(() => {
+      this.sampleRefreshing = null;
+    });
+  }
+
+  /** Resolves when no read of the sample runs (tests, and a clean stop). */
+  async samplesIdle(): Promise<void> {
+    while (this.sampleRefreshing) await this.sampleRefreshing;
+  }
+
+  /** One line per failure key (never the content), until a read succeeds again. */
+  private sampleFailed(key: "settingFailed" | "deciderFailed" | "readFailed"): void {
+    if (this.sampleFailures.has(key)) return;
+    this.sampleFailures.add(key);
+    this.options.logger?.warn(`inbox.calibrationSample.${key}`);
+  }
+
+  /**
+   * Reads the sample once: the generative decider, peeked only now that the setting is on (C6),
+   * then the eligible pairs. A failed read leaves no samples (the rest of the Inbox is untouched)
+   * and stays stale, so a later read can recover; a read the setting turned off during is
+   * discarded. When the listed entries changed the Inbox is told, even with the same counts.
+   */
+  private async readSamples(): Promise<void> {
+    const options = this.options.calibrationSample;
+    if (!options) return;
+    const generation = this.sampleGeneration;
+    const readAt = this.now();
+    // Events from here on mark the read that follows, not this one.
+    this.sampleStale = false;
+    let decider: CalibrationSampleDecider | null = null;
+    let entries: SampleEntry[] = [];
+    let failed = false;
+    try {
+      decider = await options.decider();
+    } catch {
+      this.sampleFailed("deciderFailed");
+      failed = true;
+    }
+    if (!failed && decider) {
       try {
-        const decider = await options.decider();
-        const rows = decider
-          ? await createCalibrationSampleRepository(this.pool()).list({
-              deciderKey: decider.deciderKey,
-              lower: options.config.lowerScore,
-              pass: decider.pass,
-              width: options.config.sliceWidth,
-              perSlice: options.config.perSliceListed,
-              limit: options.config.maxListed
-            })
-          : [];
-        this.sampleVersion += 1;
+        const rows = await createCalibrationSampleRepository(this.pool()).list({
+          deciderKey: decider.deciderKey,
+          lower: options.config.lowerScore,
+          pass: decider.pass,
+          width: options.config.sliceWidth,
+          perSlice: options.config.perSliceListed,
+          limit: options.config.maxListed
+        });
+        const version = this.sampleVersion + 1;
         const listedAt = new Date(readAt).toISOString();
-        const entries = rows.map((row): SampleEntry => {
+        entries = rows.map((row): SampleEntry => {
           const item = sampleItem(row);
           return {
             item,
@@ -821,21 +917,34 @@ export class InboxService {
               ord: row.ord,
               eligible: row.eligible,
               listedAt,
-              listVersion: this.sampleVersion
+              listVersion: version,
+              loToHiScore: row.loToHiScore,
+              hiToLoScore: row.hiToLoScore,
+              loToHiType: row.loToHiType,
+              hiToLoType: row.hiToLoType,
+              subjectEnd: row.subjectEnd
             }
           };
         });
-        // The setting may have turned off while the read ran: then nothing is kept.
-        this.sampleSnapshot = this.sampleEnabled ? { readAt, decider, entries } : null;
-      } catch (error) {
-        this.options.logger?.warn("The calibration sample could not be read", error);
-        if (this.sampleSnapshot) this.sampleSnapshot = { ...this.sampleSnapshot, readAt };
+      } catch {
+        this.sampleFailed("readFailed");
+        failed = true;
       }
-      return this.sampleSnapshot;
-    })().finally(() => {
-      this.sampleRefreshing = null;
-    });
-    return this.sampleRefreshing;
+    }
+    // The setting turned off while the read ran: nothing of it is kept.
+    if (generation !== this.sampleGeneration || this.sampleEnabled !== true) return;
+    if (failed) {
+      this.sampleStale = true;
+      decider = null;
+      entries = [];
+    } else {
+      this.sampleFailures.clear();
+      this.sampleVersion += 1;
+    }
+    const before = this.sampleSnapshot?.entries.map((entry) => entry.position.key).join("|");
+    this.sampleSnapshot = { readAt, decider, entries };
+    if (before !== entries.map((entry) => entry.position.key).join("|"))
+      void this.refreshNow({ force: true });
   }
 
   // -------------------------------------------------------------------------
@@ -853,9 +962,13 @@ export class InboxService {
     this.timer.unref?.();
   }
 
-  /** Reads the counts and publishes them when they differ from the last ones published. */
-  async refreshNow(): Promise<void> {
+  /**
+   * Reads the counts and publishes them when they differ from the last ones published, or with
+   * `force` when the list changed under the same counts (a new read of the calibration sample).
+   */
+  async refreshNow(options: { force?: boolean } = {}): Promise<void> {
     if (this.disposed) return;
+    if (options.force) this.forcePublish = true;
     if (this.refreshing) {
       this.again = true;
       return this.refreshing;
@@ -864,8 +977,10 @@ export class InboxService {
       do {
         this.again = false;
         try {
+          const force = this.forcePublish;
+          this.forcePublish = false;
           const counts = await this.counts({ cached: true });
-          if (!sameCounts(this.lastCounts, counts)) {
+          if (force || !sameCounts(this.lastCounts, counts)) {
             this.lastCounts = counts;
             this.options.events?.publish({ type: "inbox.changed", ...counts });
           }

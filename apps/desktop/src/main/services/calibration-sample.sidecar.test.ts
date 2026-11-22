@@ -18,6 +18,7 @@ import {
   resolvePostgresSidecarPaths,
   runMigrations,
   type CalibrationSampleQuery,
+  type CalibrationSampleRow,
   type PgPool
 } from "@app/db";
 import { relationsConfig } from "@app/domain";
@@ -28,6 +29,7 @@ import { RelationReviewService } from "./relation-review-service.js";
 import {
   reviewCalibrationSample,
   type CalibrationSampleDecider,
+  type CalibrationSampleListing,
   type CalibrationSampleVerdictInput
 } from "./relation-review-writer.js";
 
@@ -55,13 +57,21 @@ const query = (overrides: Partial<CalibrationSampleQuery> = {}): CalibrationSamp
   limit: 20,
   ...overrides
 });
-const listing = {
-  slice: 0,
-  ord: 1,
-  eligible: 1,
-  listedAt: "2026-11-22T12:00:00.000Z",
-  listVersion: 7
-};
+const listedAt = "2026-11-22T12:00:00.000Z";
+
+/** How the Inbox would list a row (C1): its place and the decision it shows. */
+const listingOf = (row: CalibrationSampleRow): CalibrationSampleListing => ({
+  slice: row.slice,
+  ord: row.ord,
+  eligible: row.eligible,
+  listedAt,
+  listVersion: 7,
+  loToHiScore: row.loToHiScore,
+  hiToLoScore: row.hiToLoScore,
+  loToHiType: row.loToHiType,
+  hiToLoType: row.hiToLoType,
+  subjectEnd: row.subjectEnd
+});
 
 describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL database", () => {
   let workDir = "";
@@ -193,13 +203,23 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
   const listed = async (overrides: Partial<CalibrationSampleQuery> = {}) =>
     createCalibrationSampleRepository(pool!).list(query(overrides));
 
-  const verdict = (pairKey: string, kind: "keep" | "remove"): CalibrationSampleVerdictInput => ({
-    pairKey,
-    verdict: kind,
-    decider,
-    rule,
-    listing
-  });
+  /** The verdict on a pair as the Inbox lists it now (or as `listing` says it was listed). */
+  const verdict = async (
+    pairKey: string,
+    kind: "keep" | "remove",
+    listing?: CalibrationSampleListing
+  ): Promise<CalibrationSampleVerdictInput> => {
+    let shown = listing;
+    if (!shown) {
+      const [row] = await listed({ pairKey, perSlice: 1, limit: 1 });
+      shown = listingOf(row!);
+    }
+    return { pairKey, verdict: kind, decider, rule, listing: shown };
+  };
+  const relationEvents = async () =>
+    (await pool!.query<{ kind: string }>("select kind from relation_events order by seq")).rows.map(
+      (row) => row.kind
+    );
 
   // --- the arm -------------------------------------------------------------------------------------
 
@@ -312,6 +332,13 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
     expect(bySlice.size).toBe(3);
   });
 
+  it("keeps a score a hair below the pass in the last slice, never in a slice past it (A7)", async () => {
+    // 0.64999999999999991 is below the pass as a double, but rounds to 0.65 as a numeric.
+    const hair = await seedPair({ score: 0.64999999999999991, type: "supports" }, null);
+    const rows = await listed();
+    expect(rows.map((row) => [row.pairKey, row.slice])).toEqual([[hair.key, 4]]);
+  });
+
   it("lists at most the slice's share in a stable hash order, and says how many the slice holds", async () => {
     const pairs = [];
     for (let index = 0; index < 6; index += 1)
@@ -343,7 +370,7 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
       (await pool!.query<{ n: string }>("select count(*) as n from change_sets")).rows[0]!.n
     );
     const since = new Date(Date.now() - 1_000);
-    const reviewed = await reviewCalibrationSample(pool!, verdict(pair.key, "keep"));
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "keep"));
     expect(reviewed?.result).toMatchObject({ outcome: "kept", changed: true });
     const relation = (
       await pool!.query(
@@ -378,10 +405,12 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
         hiToLoScore: 0.55,
         loToHiType: "related",
         hiToLoType: "supports",
+        subjectEnd: "hi",
         rawType: "supports",
+        listedSlice: 2,
         ord: 1,
         eligible: 1,
-        listedAt: listing.listedAt,
+        listedAt,
         listVersion: 7
       }
     });
@@ -416,7 +445,7 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
 
   it("removes an untyped sample: stored untyped and rejected, and never listed again", async () => {
     const pair = await seedPair({ score: 0.5, type: "related" }, { score: 0.44, type: "mentions" });
-    const reviewed = await reviewCalibrationSample(pool!, verdict(pair.key, "remove"));
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "remove"));
     expect(reviewed?.result).toMatchObject({ outcome: "removed", changed: true });
     const relation = (
       await pool!.query(
@@ -439,10 +468,100 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
     expect(await listed()).toEqual([]);
   });
 
+  it("removes a typed sample: stored with its type and rejected, after a `suggested` event", async () => {
+    const pair = await seedPair({ score: 0.5, type: "extends" }, null);
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "remove"));
+    expect(reviewed?.result).toMatchObject({ outcome: "removed", changed: true });
+    const relation = (
+      await pool!.query(
+        "select relation_type, direction, status from atomic_note_relations where id = $1",
+        [reviewed!.result.relationId]
+      )
+    ).rows[0];
+    expect(relation).toEqual({
+      relation_type: "extends",
+      direction: "lo_to_hi",
+      status: "rejected"
+    });
+    expect(await relationEvents()).toEqual(["suggested", "removed"]);
+    expect(await listed()).toEqual([]);
+  });
+
+  it("keeps an untyped sample untyped: no AI call types it, and it is the owner's", async () => {
+    const pair = await seedPair({ score: 0.52, type: "similar_to" }, null);
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "keep"));
+    expect(reviewed?.result).toMatchObject({ outcome: "kept", changed: true });
+    const relation = (
+      await pool!.query(
+        "select relation_type, direction, status from atomic_note_relations where id = $1",
+        [reviewed!.result.relationId]
+      )
+    ).rows[0];
+    expect(relation).toEqual({ relation_type: null, direction: "symmetric", status: "accepted" });
+    expect(await relationEvents()).toEqual(["untyped", "kept"]);
+  });
+
+  it("stores a directed type from the hi end when that direction is the higher one", async () => {
+    const pair = await seedPair(
+      { score: 0.42, type: "related" },
+      { score: 0.58, type: "depends_on" }
+    );
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "keep"));
+    const relation = (
+      await pool!.query<{
+        relation_type: string;
+        direction: string;
+        source: string;
+        target: string;
+        metadata: { calibrationSample: Record<string, unknown> };
+      }>(
+        `select relation_type, direction, source_atomic_note_id::text as source,
+                target_atomic_note_id::text as target, metadata
+           from atomic_note_relations where id = $1`,
+        [reviewed!.result.relationId]
+      )
+    ).rows[0]!;
+    // The hi note depends on the lo note: stored on the canonical pair, pointing hi -> lo.
+    expect(relation).toMatchObject({
+      relation_type: "depends_on",
+      direction: "hi_to_lo",
+      source: pair.lo.id,
+      target: pair.hi.id
+    });
+    expect(relation.metadata.calibrationSample).toMatchObject({
+      subjectEnd: "hi",
+      rawType: "depends_on"
+    });
+  });
+
+  it("answers gone and writes nothing when the decision moved between the listing and the verdict (C1)", async () => {
+    const pair = await seedPair({ score: 0.5, type: "supports" }, { score: 0.46, type: "related" });
+    const [row] = await listed({ pairKey: pair.key, perSlice: 1, limit: 1 });
+    const shown = listingOf(row!);
+    // A new decision on the same pair (the same hashes: still eligible), with another score.
+    await pool!.query(
+      "update relation_decisions set lo_to_hi_score = 0.53 where pair_key = $1 and decider_key = $2",
+      [pair.key, deciderKey]
+    );
+    expect(await listed()).toHaveLength(1);
+    expect(await reviewCalibrationSample(pool!, await verdict(pair.key, "keep", shown))).toBeNull();
+    expect(await relationEvents()).toEqual([]);
+    expect((await pool!.query("select 1 from atomic_note_relations")).rowCount).toBe(0);
+    // A type that changed is refused the same way.
+    await pool!.query(
+      "update relation_decisions set lo_to_hi_score = 0.5, hi_to_lo_relation_type = 'mentions' where pair_key = $1",
+      [pair.key]
+    );
+    expect(await reviewCalibrationSample(pool!, await verdict(pair.key, "keep", shown))).toBeNull();
+    // Listed again, the verdict goes through and stores what was listed.
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "keep"));
+    expect(reviewed?.result.outcome).toBe("kept");
+  });
+
   it("lists a `contrasts` verdict under the kind the resolved list gives it: a contradiction (C4)", async () => {
     const pair = await seedPair({ score: 0.5, type: "contrasts" }, null);
     const since = new Date(Date.now() - 1_000);
-    const reviewed = await reviewCalibrationSample(pool!, verdict(pair.key, "keep"));
+    const reviewed = await reviewCalibrationSample(pool!, await verdict(pair.key, "keep"));
     const resolved = await createInboxRepository(pool!).resolved({ since });
     expect(resolved.rows[0]).toMatchObject({
       kind: "contradiction",
@@ -453,6 +572,7 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
   it("answers gone and writes nothing when a link job stored the pair since it was listed", async () => {
     const pair = await seedPair({ score: 0.5, type: "supports" }, null);
     expect(await listed()).toHaveLength(1);
+    const shown = await verdict(pair.key, "keep");
     const run = await createRelationMatchRunRepository(pool!).start({ kind: "match" });
     await createAtomicNoteRelationRepository(pool!).upsertDecided({
       subjectAtomicNoteId: pair.lo.id,
@@ -473,19 +593,41 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
         (await pool!.query<{ n: string }>("select count(*) as n from relation_events")).rows[0]!.n
       );
     const [runsBefore, eventsBefore] = [await runs(), await events()];
-    expect(await reviewCalibrationSample(pool!, verdict(pair.key, "keep"))).toBeNull();
+    expect(await reviewCalibrationSample(pool!, shown)).toBeNull();
     expect([await runs(), await events()]).toEqual([runsBefore, eventsBefore]);
   });
 
   it("serializes with a link job on the pair's lock: the verdict waits, then finds the pair taken", async () => {
     const pair = await seedPair({ score: 0.5, type: "supports" }, null);
+    const input = await verdict(pair.key, "keep");
     const client = await pool!.connect();
     try {
       await client.query("begin");
+      // The link job holds the pair's lock and has written nothing yet: without the lock the
+      // verdict would create and decide the pair now.
       await client.query("select pg_advisory_xact_lock(hashtext('relation-link:' || $1::text))", [
         pair.key
       ]);
-      const pending = reviewCalibrationSample(pool!, verdict(pair.key, "keep"));
+      let settled = false;
+      const pending = reviewCalibrationSample(pool!, input).finally(() => {
+        settled = true;
+      });
+      // The verdict is queued on the advisory lock...
+      const waiting = async () =>
+        Number(
+          (
+            await client.query<{ n: string }>(
+              "select count(*) as n from pg_locks where locktype = 'advisory' and not granted"
+            )
+          ).rows[0]!.n
+        );
+      for (let tries = 0; (await waiting()) === 0; tries += 1) {
+        if (tries > 100) throw new Error("the verdict never waited on the pair's lock");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      // ...and still waits a while later, with nothing written.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(settled).toBe(false);
       const run = await createRelationMatchRunRepository(client).start({ kind: "match" });
       await createAtomicNoteRelationRepository(client).upsert({
         loAtomicNoteId: pair.lo.id,
@@ -525,6 +667,9 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
         config: relationsConfig.calibrationSample
       }
     });
+    // The first list answers at once, without the sample; its read runs in the background.
+    expect((await inbox.list({})).items).toEqual([]);
+    await inbox.samplesIdle();
     const list = await inbox.list({});
     const byId = new Map(list.items.map((item) => [item.id, item]));
     expect(byId.get(typed.key)).toMatchObject({

@@ -57,8 +57,33 @@ export interface CalibrationSampleRow {
 /** The order inside a slice is the md5 of this prefix and the pair key: stable across reads. */
 export const calibrationSampleHashSeed = "calsamp-v2|";
 
-const typed = (direction: "lo_to_hi" | "hi_to_lo") =>
-  `(d.${direction}_relation_type is not null and d.${direction}_score is not null)`;
+const typedOf = (alias: string, direction: "lo_to_hi" | "hi_to_lo") =>
+  `(${alias}.${direction}_relation_type is not null and ${alias}.${direction}_score is not null)`;
+
+/**
+ * The typed-direction rule of a `relation_decisions` row (alias `alias`), for every read that must
+ * agree with the sample: `score` (the mean of the typed directions, or the one typed direction),
+ * `top_score` (the greatest typed direction) and `subject_end` (the end the higher typed direction
+ * starts from: its raw type is the pair's).
+ */
+export function calibrationSampleDirectionsSql(alias: string): {
+  score: string;
+  topScore: string;
+  subjectEnd: string;
+} {
+  const lo = typedOf(alias, "lo_to_hi");
+  const hi = typedOf(alias, "hi_to_lo");
+  return {
+    score: `case when ${lo} and ${hi} then (${alias}.lo_to_hi_score + ${alias}.hi_to_lo_score) / 2
+              when ${lo} then ${alias}.lo_to_hi_score
+              when ${hi} then ${alias}.hi_to_lo_score end`,
+    topScore: `greatest(case when ${lo} then ${alias}.lo_to_hi_score end,
+                        case when ${hi} then ${alias}.hi_to_lo_score end)`,
+    subjectEnd: `case when ${hi} and (not ${lo} or ${alias}.hi_to_lo_score > ${alias}.lo_to_hi_score)
+                     then 'hi' else 'lo' end`
+  };
+}
+const rule = calibrationSampleDirectionsSql("d");
 
 /** The SQL form of `atomicNoteDecisionContentHash` (the NUL byte is `decode('00','hex')`). */
 export function noteDecisionHashSql(note: string): string {
@@ -66,46 +91,52 @@ export function noteDecisionHashSql(note: string): string {
     || convert_to(${note}.idea_statement, 'UTF8')), 'hex')`;
 }
 
-const lo = currentNoteJoinSql("lo");
-const hi = currentNoteJoinSql("hi");
+const note = currentNoteJoinSql("n");
 
 /**
  * $1 decider key, $2 lower, $3 pass, $4 slice width, $5 per slice, $6 one pair key or null, $7 the
  * read's limit. No visibility column of a relation is compared: any relation row excludes the pair.
+ *
+ * The plan is driven from the decisions, never from the notes: `d` keeps only the decider key's rows
+ * in the score range; `n` reads each note those rows name once, current notes only, with its content
+ * hash computed once per note (not once per pair); the window sorts narrow rows, and the titles join
+ * the few rows listed. The bounds are compared as the matcher compares them (doubles); the slice
+ * comes from the same score, clamped to the slices the range holds (a score a hair below the pass,
+ * which rounds up to it as a numeric, stays in the last slice).
  */
 export const calibrationSampleSql = `
-with d as (
-  select d.pair_key, d.lo_atomic_note_id as lo_id, d.hi_atomic_note_id as hi_id,
-         d.lo_content_hash, d.hi_content_hash,
-         d.lo_to_hi_score, d.hi_to_lo_score, d.lo_to_hi_relation_type, d.hi_to_lo_relation_type,
-         case when ${typed("lo_to_hi")} and ${typed("hi_to_lo")}
-              then (d.lo_to_hi_score + d.hi_to_lo_score) / 2
-              when ${typed("lo_to_hi")} then d.lo_to_hi_score
-              when ${typed("hi_to_lo")} then d.hi_to_lo_score end as score,
-         greatest(case when ${typed("lo_to_hi")} then d.lo_to_hi_score end,
-                  case when ${typed("hi_to_lo")} then d.hi_to_lo_score end) as top_score,
-         case when ${typed("hi_to_lo")}
-               and (not ${typed("lo_to_hi")} or d.hi_to_lo_score > d.lo_to_hi_score)
-              then 'hi' else 'lo' end as subject_end,
-         greatest(d.lo_to_hi_decided_at, d.hi_to_lo_decided_at) as decided_at
-    from relation_decisions d
-   where d.decider_key = $1::text and d.score_scale = 'probability'
-     and ($6::text is null or d.pair_key = $6::text)
+with d as materialized (
+  select s.*
+    from (select d.pair_key, d.lo_atomic_note_id as lo_id, d.hi_atomic_note_id as hi_id,
+                 d.lo_content_hash, d.hi_content_hash,
+                 d.lo_to_hi_score, d.hi_to_lo_score,
+                 d.lo_to_hi_relation_type, d.hi_to_lo_relation_type,
+                 ${rule.score} as score,
+                 ${rule.topScore} as top_score,
+                 ${rule.subjectEnd} as subject_end,
+                 greatest(d.lo_to_hi_decided_at, d.hi_to_lo_decided_at) as decided_at
+            from relation_decisions d
+           where d.decider_key = $1::text and d.score_scale = 'probability'
+             and ($6::text is null or d.pair_key = $6::text)) s
+   where s.score >= $2::float8 and s.top_score < $3::float8
+),
+n as materialized (
+  select n.id, n.created_at, ${noteDecisionHashSql("n")} as content_hash
+    from atomic_notes n
+    ${note.joins}
+   where n.id in (select d.lo_id from d union select d.hi_id from d)
+     and ${note.current}
 ),
 e as (
-  select d.*, floor((d.score::numeric - $2::numeric) / $4::numeric)::int as slice,
-         coalesce(d.decided_at, greatest(lo.created_at, hi.created_at)) as listed_at,
-         lo.title as lo_title, hi.title as hi_title
+  select d.pair_key, d.lo_id, d.hi_id, d.score, d.subject_end,
+         d.lo_to_hi_score, d.hi_to_lo_score, d.lo_to_hi_relation_type, d.hi_to_lo_relation_type,
+         least(greatest(floor((d.score::numeric - $2::numeric) / $4::numeric), 0),
+               greatest(ceil(($3::numeric - $2::numeric) / $4::numeric) - 1, 0))::int as slice,
+         coalesce(d.decided_at, greatest(lo.created_at, hi.created_at)) as listed_at
     from d
-    join atomic_notes lo on lo.id = d.lo_id
-    ${lo.joins}
-    join atomic_notes hi on hi.id = d.hi_id
-    ${hi.joins}
-   where d.score is not null and d.score >= $2::float8 and d.top_score < $3::float8
-     and ${lo.current} and ${hi.current}
-     and d.lo_content_hash = ${noteDecisionHashSql("lo")}
-     and d.hi_content_hash = ${noteDecisionHashSql("hi")}
-     and not exists (select 1 from atomic_note_relations existing
+    join n lo on lo.id = d.lo_id and lo.content_hash = d.lo_content_hash
+    join n hi on hi.id = d.hi_id and hi.content_hash = d.hi_content_hash
+   where not exists (select 1 from atomic_note_relations existing
                       where existing.source_atomic_note_id = d.lo_id
                         and existing.target_atomic_note_id = d.hi_id)
 ),
@@ -118,13 +149,15 @@ ranked as (
     from e
 )
 select ranked.pair_key as "pairKey", ranked.lo_id::text as "loId", ranked.hi_id::text as "hiId",
-       ranked.lo_title as "loTitle", ranked.hi_title as "hiTitle", ranked.score,
+       lo.title as "loTitle", hi.title as "hiTitle", ranked.score,
        ranked.lo_to_hi_score as "loToHiScore", ranked.hi_to_lo_score as "hiToLoScore",
        ranked.lo_to_hi_relation_type as "loToHiType", ranked.hi_to_lo_relation_type as "hiToLoType",
        ranked.subject_end as "subjectEnd", ranked.slice, ranked.ord::int as ord,
        ranked.eligible::int as eligible,
        to_char(ranked.listed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
   from ranked
+  join atomic_notes lo on lo.id = ranked.lo_id
+  join atomic_notes hi on hi.id = ranked.hi_id
  where ranked.ord <= $5::int
  order by ranked.slice, ranked.ord
  limit $7::int`;
