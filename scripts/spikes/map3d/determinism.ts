@@ -122,12 +122,20 @@ export function b2(
 export interface B3Result {
   shas: [string, string];
   identical: boolean;
+  /** The in-memory trajectory step's SHA-256, when given, and whether the reloaded result equals it. */
+  trajectorySha?: string;
+  matchesTrajectory?: boolean;
   events: number;
   kinds: string[];
 }
 
 /** Applies the same delta twice to two copies decoded from the same stored bytes. */
-export function b3(stored: Buffer, events: readonly DeltaEvent[], vectors: VectorSource): B3Result {
+export function b3(
+  stored: Buffer,
+  events: readonly DeltaEvent[],
+  vectors: VectorSource,
+  trajectorySha?: string
+): B3Result {
   const once = deserializeLayout(stored).layout;
   const twice = deserializeLayout(stored).layout;
   applyDelta(once, events, vectors);
@@ -137,6 +145,9 @@ export function b3(stored: Buffer, events: readonly DeltaEvent[], vectors: Vecto
     shas,
     identical: shas[0] === shas[1],
     events: events.length,
-    kinds: [...new Set(events.map((event) => event.kind))].sort()
+    kinds: [...new Set(events.map((event) => event.kind))].sort(),
+    ...(trajectorySha === undefined
+      ? {}
+      : { trajectorySha, matchesTrajectory: shas[0] === trajectorySha })
   };
 }

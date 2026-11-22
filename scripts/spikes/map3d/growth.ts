@@ -434,13 +434,15 @@ export function batchEvents(
   };
   const events: DeltaEvent[] = [...needed]
     .sort((a, b) => depth(a) - depth(b) || compareIds(a, b))
-    .map((topicId) => ({
-      kind: "topic" as const,
-      topicId,
-      parentId: parentOf(topicId)!,
-      title: titleOf.get(topicId) ?? "",
-      noteIds: (newTopics.get(topicId) ?? []).sort(compareIds)
-    }));
+    .map((topicId): DeltaEvent => {
+      const parentId = parentOf(topicId)!;
+      const title = titleOf.get(topicId) ?? "";
+      const topicNotes = (newTopics.get(topicId) ?? []).sort(compareIds);
+      // §2.2: a new level-1 Area is a local re-layout of the root (operation depth 1), not a new leaf.
+      return parentId === layout.rootId
+        ? { kind: "area", topicId, title, noteIds: topicNotes }
+        : { kind: "topic", topicId, parentId, title, noteIds: topicNotes };
+    });
   for (const { noteId, topicId } of later) events.push({ kind: "note", noteId, topicId });
   return events;
 }

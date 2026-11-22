@@ -148,9 +148,14 @@ describe("map3dCriterion", () => {
   it("names the frozen record by its committed hash", () => {
     const record = readFileSync(resolve(import.meta.dirname, "../../../docs/spikes/map3d-f6.md"));
     const gate = record.toString("utf8");
-    // The record may grow a results section after the run; the gate text it starts with never changes.
-    const frozenEnd = gate.indexOf("\n## Results");
-    const text = frozenEnd < 0 ? gate : gate.slice(0, frozenEnd + 1);
+    // The record may grow a disclosures section before the run and a results section after it; the
+    // gate text it starts with never changes.
+    const ends = ["\n## Deviations and disclosures", "\n## Results"]
+      .map((heading) => gate.indexOf(heading))
+      .filter((index) => index >= 0);
+    const frozenEnd = ends.length === 0 ? -1 : Math.min(...ends);
+    // The added heading follows a blank line: the gate text ends at the line before it.
+    const text = frozenEnd < 0 ? gate : gate.slice(0, frozenEnd + 1).replace(/\n\n$/u, "\n");
     expect(createHash("sha256").update(text, "utf8").digest("hex")).toBe(
       map3dCriterion.recordSha256
     );
@@ -175,5 +180,9 @@ describe("map3dCriterion", () => {
     expect(milestonePassed([whole, relief])).toBe(true);
     expect(milestonePassed([whole, unmeasured])).toBe(false);
     expect(milestonePassed([reported("rep", 1)])).toBe(false);
+    // A bar taken out by a named cut of §7.2 leaves the judged set.
+    const cut = { ...unmeasured, outcome: "cut" as const };
+    expect(stage1Verdict([whole, cut])).toBe("GO");
+    expect(milestonePassed([whole, cut])).toBe(true);
   });
 });

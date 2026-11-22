@@ -495,6 +495,18 @@ function unionContent(polygons: readonly Polygon[]): PolygonMap {
   };
 }
 
+/** The tree operations (growth is "note", "topic" and "area"; "rename" moves nothing). */
+const operationKinds: ReadonlySet<DeltaEvent["kind"]> = new Set([
+  "split",
+  "merge",
+  "dissolve",
+  "collapse",
+  "push-down",
+  "sideways-split",
+  "retire",
+  "reparent"
+]);
+
 export function applyDelta(
   layout: AtlasLayout,
   events: readonly DeltaEvent[],
@@ -502,7 +514,21 @@ export function applyDelta(
 ): DeltaReport {
   const log = newTouchLog();
   const operationDepths: number[] = [];
-  for (const event of events) applyEvent(layout, event, vectors, log, operationDepths);
+  for (const event of events) {
+    if (!operationKinds.has(event.kind)) {
+      applyEvent(layout, event, vectors, log, operationDepths);
+      continue;
+    }
+    // A tree operation's touched topics are also kept apart ((a4)'s local pool).
+    const touched = log.touched;
+    log.touched = new Set();
+    applyEvent(layout, event, vectors, log, operationDepths);
+    for (const id of log.touched) {
+      log.operationTouched.add(id);
+      touched.add(id);
+    }
+    log.touched = touched;
+  }
   // The 1.5 × rule.
   const respread: string[] = [];
   for (const topic of [...layout.topics.values()].sort((a, b) => compareIds(a.id, b.id))) {

@@ -86,8 +86,13 @@ export function loadViolations(
   const rule = map3dCriterion.d.loadRule;
   const out: string[] = [];
   const first = samples[0];
-  if (first && Number.isFinite(perfCores) && first.load1 > perfCores)
+  // A reading that failed (NaN) cannot show the rule held: it counts as a broken rule.
+  if (!Number.isFinite(perfCores)) out.push("no performance-core count");
+  if (!first || !Number.isFinite(first.load1)) out.push("no load reading at the start");
+  else if (Number.isFinite(perfCores) && first.load1 > perfCores)
     out.push(`load ${first.load1} at the start exceeds ${perfCores} performance cores`);
+  if (samples.some((s) => !Number.isFinite(s.hidIdleSeconds)))
+    out.push("a HID idle reading failed");
   const idle = samples.map((s) => s.hidIdleSeconds).filter((v) => Number.isFinite(v));
   if (idle.length > 0 && Math.min(...idle) < rule.minHidIdleSeconds)
     out.push(

@@ -2,8 +2,15 @@
 // from every file of a run folder. Every bar is judged by criterion.ts's thresholds; a bar with no
 // number is "not measured", which counts as missed for a whole-spike bar (§7.1).
 //
+// What a verdict requires (T249 round 2, B2): the registered datasets (golden-small, ENV-C judged, the
+// 30k seed, plus every further reference dataset the start count of §3 (a) added: references.json),
+// every registered seed (1, 2, 3) on every seeded experiment, and (d)'s timings taken under the load
+// rule as registered (the 10-minute wait, `--other-agents` stated). Anything missing, a NaN or a null
+// is "not measured", and a not-measured judged bar never passes.
+//
 // Files read from a run folder:
-//  - metrics-<dataset>.json (run.ts, the M1 block), cost.json (run.ts, (d)'s timed parts);
+//  - metrics-<dataset>.json (run.ts, the M1 block), cost.json (run.ts, (d)'s timed parts),
+//    references.json (run.ts's export: the start count of rank-0 placements on each reference clone);
 //  - app-block.json (the worktree's Playwright block at M2/M3), with this shape (all optional):
 //      { "b4": { "goldenSmall": <max diff × D>, "envC": <max diff × D> },
 //        "frames": { "flatP95Ms": n, "reliefP95Ms": n }, "memory": { "deltaBytes": n },
@@ -11,9 +18,12 @@
 //        "legibility": { "<width>": { "<tilt>": { "overlaps": n, "levelOneAllNamed": bool,
 //            "coverage": n, "minGlyphPx": n, "minVisibility": n, "contrastPass": bool } } },
 //        "reducedMotion": { "flat": bool, "relief": bool } }
+//    (under cut 3 the app block judges reduced motion without the search trigger);
 //  - critics.json (the orchestrator, from the two critics' answers):
 //      { "critics": [ { "id": "...", "scores": { "<capture>": { "intuitive": n, "beautiful": n,
 //            "professional": n, "uau": n } } } ] }
+//  - cuts.json (the orchestrator, when §7.2's cut order was applied): { "cuts": [3, 5] }. Cut 3 takes
+//    capture 7 out of the scored set; cut 5 takes the 960 width out of (e). Their bars read "cut".
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -40,6 +50,7 @@ const get = (value: unknown, ...path: (string | number)[]): unknown => {
   }
   return current;
 };
+/** The worst (largest) value; null when the list is empty or any value is missing (not measured). */
 const worstMax = (values: (number | null)[]): number | null => {
   const finite = values.filter((v): v is number => v !== null);
   return finite.length === 0 || finite.length < values.length ? null : Math.max(...finite);
@@ -50,6 +61,69 @@ const worstMin = (values: (number | null)[]): number | null => {
 };
 const bool = (value: unknown): number | null =>
   typeof value === "boolean" ? (value ? 1 : 0) : null;
+const seconds = (ms: number | null): number | null => (ms === null ? null : ms / 1000);
+
+/** The datasets the gate registers (§4). */
+export const registeredDatasets: readonly { name: string; role: string; judged: boolean }[] = [
+  { name: "golden-small", role: "golden-small", judged: false },
+  { name: "env-c", role: "reference", judged: true },
+  { name: "seed30k", role: "seed", judged: false }
+];
+
+export interface M1Expectations {
+  datasets: readonly { name: string; role: string; judged: boolean }[];
+  seeds: readonly number[];
+  /** False when the start count of §3 (a) is absent: the verdict then cannot know the dataset set. */
+  referenceCount: boolean;
+}
+
+/** The registered set, plus each reference dataset the start count added (references.json). */
+export function m1Expectations(references: Json | null): M1Expectations {
+  const added = ((get(references, "added") as unknown[] | undefined) ?? []).map(String);
+  return {
+    datasets: [
+      ...registeredDatasets,
+      ...added.map((name) => ({ name, role: "reference", judged: false }))
+    ],
+    seeds: map3dCriterion.seeds,
+    referenceCount: references !== null && Array.isArray(get(references, "counts"))
+  };
+}
+
+const sameSeeds = (a: unknown, b: readonly number[]) =>
+  Array.isArray(a) && a.length === b.length && [...a].sort().every((v, i) => v === b[i]);
+
+/**
+ * The per-seed entries of an experiment that carry numbers, and a bar that is met only when exactly the
+ * required seeds ran without a failure (a failed seed is recorded as { seed, error }).
+ */
+function seededEntries(
+  id: string,
+  list: unknown,
+  seeds: readonly number[],
+  out: BarResult[]
+): Json[] {
+  const entries = Array.isArray(list) ? (list as Json[]) : [];
+  const ok = entries.filter((entry) => get(entry, "error") === undefined);
+  const failed = entries.filter((entry) => get(entry, "error") !== undefined);
+  const ran = ok.map((entry) => num(get(entry, "seed")));
+  const complete = failed.length === 0 && sameSeeds(ran, seeds);
+  out.push(
+    exactly(
+      `${id}.seeds`,
+      "whole",
+      complete ? 1 : null,
+      1,
+      complete
+        ? undefined
+        : `seeds ${seeds.join(", ")} are required; ran ${ran.join(", ") || "none"}` +
+            (failed.length > 0
+              ? `; failed: ${failed.map((f) => `seed ${String(get(f, "seed"))}: ${String(get(f, "error"))}`).join("; ")}`
+              : "")
+    )
+  );
+  return ok;
+}
 
 function localBars(
   prefix: string,
@@ -79,7 +153,7 @@ function localBars(
     atMost(
       `${prefix}.local.displacement.median`,
       "whole",
-      worstMax(judged.map((s) => num(get(s, "local", "localDisplacement", "median")) ?? 0)),
+      worstMax(judged.map((s) => num(get(s, "local", "localDisplacement", "median")))),
       bars.localDisplacementMedian
     )
   );
@@ -87,7 +161,7 @@ function localBars(
     atMost(
       `${prefix}.local.displacement.p95`,
       "whole",
-      worstMax(judged.map((s) => num(get(s, "local", "localDisplacement", "p95")) ?? 0)),
+      worstMax(judged.map((s) => num(get(s, "local", "localDisplacement", "p95")))),
       bars.localDisplacementP95
     )
   );
@@ -109,60 +183,119 @@ function localBars(
   );
 }
 
-function qualityBars(prefix: string, reports: Json[], out: BarResult[]): void {
+function qualityBars(prefix: string, reports: unknown[], out: BarResult[], note?: string): void {
   const c = map3dCriterion.c;
+  const list = reports.length === 0 ? [null] : reports;
   out.push(
     atLeast(
       `${prefix}.levelOneContiguity`,
       "whole",
-      worstMin(reports.map((r) => num(get(r, "levelOneContiguity")))),
-      c.levelOneContiguity
+      worstMin(list.map((r) => num(get(r, "levelOneContiguity")))),
+      c.levelOneContiguity,
+      note
     )
   );
   out.push(
     atMost(
       `${prefix}.islandsPerArea.max`,
       "whole",
-      worstMax(reports.map((r) => num(get(r, "maxIslandsPerArea")))),
+      worstMax(list.map((r) => num(get(r, "maxIslandsPerArea")))),
       c.islandsPerArea,
-      "exactly 1 for every area"
+      note ?? "exactly 1 for every area"
     )
   );
   out.push(
     exactly(
       `${prefix}.polygons.share`,
       "whole",
-      worstMin(reports.map((r) => num(get(r, "polygons", "share")))),
-      c.polygonsNestedShare
+      worstMin(list.map((r) => num(get(r, "polygons", "share")))),
+      c.polygonsNestedShare,
+      note
     )
   );
   out.push(
     atLeast(
       `${prefix}.topicIslands.singleShare`,
       "whole",
-      worstMin(reports.map((r) => num(get(r, "topicIslands", "singleIslandShare")))),
-      c.topicSingleIslandShare
+      worstMin(list.map((r) => num(get(r, "topicIslands", "singleIslandShare")))),
+      c.topicSingleIslandShare,
+      note
     )
   );
   out.push(
     atLeast(
       `${prefix}.thinness.share`,
       "whole",
-      worstMin(reports.map((r) => num(get(r, "thinness", "share")))),
-      c.thinnessShare
+      worstMin(list.map((r) => num(get(r, "thinness", "share")))),
+      c.thinnessShare,
+      note
     )
   );
 }
 
+/** Why (d)'s timings cannot be judged, or null when they were taken under the registered load rule. */
+export function costRefusal(cost: Json | null): string | null {
+  if (cost === null) return "no cost.json";
+  const rule = map3dCriterion.d.loadRule;
+  const wait = num(get(cost, "waitMinutes"));
+  if (wait !== rule.rerunAfterMinutes)
+    return `timings taken with --wait-minutes ${wait ?? "unknown"} (the rule waits ${rule.rerunAfterMinutes} min)`;
+  if (get(cost, "otherAgentsStated") !== true)
+    return "timings taken without --other-agents stated (the load rule needs the operator's count)";
+  return null;
+}
+
 /** M1's bars from the geometry block's metrics and cost files. */
-export function m1Bars(metrics: Json[], cost: Json | null): BarResult[] {
+export function m1Bars(
+  metrics: Json[],
+  cost: Json | null,
+  expectations: M1Expectations = m1Expectations({ counts: [], added: [] })
+): BarResult[] {
   const out: BarResult[] = [];
   const a1 = map3dCriterion.a1;
   const a2 = map3dCriterion.a2;
   const a4 = map3dCriterion.a4;
+  const seeds = expectations.seeds;
+  out.push(
+    exactly(
+      "a.referenceCount",
+      "whole",
+      expectations.referenceCount ? 1 : null,
+      1,
+      expectations.referenceCount
+        ? undefined
+        : "no start count of rank-0 placements on the reference clones (references.json)"
+    )
+  );
+  for (const expected of expectations.datasets) {
+    const found = metrics.find((m) => String(m.dataset) === expected.name);
+    const matches =
+      found !== undefined &&
+      String(found.role) === expected.role &&
+      (found.judged === true) === expected.judged;
+    out.push(
+      exactly(
+        `datasets.${expected.name}.present`,
+        "whole",
+        found === undefined ? null : matches ? 1 : 0,
+        1,
+        found === undefined
+          ? `the registered dataset ${expected.name} has no metrics file`
+          : matches
+            ? undefined
+            : `found with role ${String(found.role)}, judged ${String(found.judged)}`
+      )
+    );
+  }
   for (const dataset of metrics) {
     const name = String(dataset.dataset);
     const role = String(dataset.role);
+    if (get(dataset, "error") !== undefined) {
+      out.push(
+        exactly(`datasets.${name}.completed`, "whole", null, 1, String(get(dataset, "error")))
+      );
+      continue;
+    }
     // (b1), (b2) on every dataset.
     out.push(exactly(`b1.${name}.identical`, "whole", bool(get(dataset, "b1", "identical")), 1));
     out.push(
@@ -182,127 +315,146 @@ export function m1Bars(metrics: Json[], cost: Json | null): BarResult[] {
       );
       continue;
     }
+    out.push(
+      exactly(
+        `seeds.${name}`,
+        "whole",
+        sameSeeds(get(dataset, "seeds"), seeds) ? 1 : null,
+        1,
+        sameSeeds(get(dataset, "seeds"), seeds)
+          ? undefined
+          : `the run's seeds ${JSON.stringify(get(dataset, "seeds"))}, not ${JSON.stringify(seeds)}`
+      )
+    );
     // (a1), (a2) on ENV-C, the seed and any further reference dataset.
-    const a1Seeds = (get(dataset, "a1") as Json[] | undefined) ?? [];
     const p = `a1.${name}`;
-    if (a1Seeds.length === 0) out.push(atMost(`${p}.median`, "whole", null, a1.medianDisplacement));
-    else {
-      out.push(
-        atMost(
-          `${p}.median`,
-          "whole",
-          worstMax(a1Seeds.map((s) => num(get(s, "displacement", "touched", "median")))),
-          a1.medianDisplacement
-        )
-      );
-      out.push(
-        atMost(
-          `${p}.p95`,
-          "whole",
-          worstMax(a1Seeds.map((s) => num(get(s, "displacement", "touched", "p95")))),
-          a1.p95Displacement
-        )
-      );
-      out.push(
-        reported(
-          `${p}.max`,
-          worstMax(a1Seeds.map((s) => num(get(s, "displacement", "touched", "max"))))
-        )
-      );
-      out.push(
-        atMost(
-          `${p}.disparity`,
-          "whole",
-          worstMax(a1Seeds.map((s) => num(get(s, "displacement", "disparity")) ?? 0)),
-          a1.disparity
-        )
-      );
-      out.push(
-        exactly(
-          `${p}.levelOneNeighbourChanges`,
-          "whole",
-          worstMax(a1Seeds.map((s) => num(get(s, "neighbours", "levelOneChanged")))),
-          a1.levelOneNeighbourChanges
-        )
-      );
-      out.push(
-        atMost(
-          `${p}.topicNeighbourShare`,
-          "whole",
-          worstMax(a1Seeds.map((s) => num(get(s, "neighbours", "share")))),
-          a1.topicNeighbourChangeShare
-        )
-      );
-      out.push(
-        exactly(
-          `${p}.reinsertedInside`,
-          "whole",
-          worstMin(a1Seeds.map((s) => num(get(s, "reinsertedInside")))),
-          a1.reinsertedInsideShare
-        )
-      );
-      localBars(p, a1Seeds, a1, a1.localMinTopics, out);
-      out.push(
-        reported(
-          `${p}.whole.p95`,
-          worstMax(a1Seeds.map((s) => num(get(s, "displacement", "whole", "p95"))))
-        )
-      );
-    }
-    const a2Seeds = (get(dataset, "a2") as Json[] | undefined) ?? [];
+    const a1Seeds = seededEntries(p, get(dataset, "a1"), seeds, out);
+    out.push(
+      atMost(
+        `${p}.median`,
+        "whole",
+        worstMax(a1Seeds.map((s) => num(get(s, "displacement", "touched", "median")))),
+        a1.medianDisplacement
+      )
+    );
+    out.push(
+      atMost(
+        `${p}.p95`,
+        "whole",
+        worstMax(a1Seeds.map((s) => num(get(s, "displacement", "touched", "p95")))),
+        a1.p95Displacement
+      )
+    );
+    out.push(
+      reported(
+        `${p}.max`,
+        worstMax(a1Seeds.map((s) => num(get(s, "displacement", "touched", "max"))))
+      )
+    );
+    out.push(
+      atMost(
+        `${p}.disparity`,
+        "whole",
+        worstMax(a1Seeds.map((s) => num(get(s, "displacement", "disparity")))),
+        a1.disparity
+      )
+    );
+    out.push(
+      exactly(
+        `${p}.levelOneNeighbourChanges`,
+        "whole",
+        worstMax(a1Seeds.map((s) => num(get(s, "neighbours", "levelOneChanged")))),
+        a1.levelOneNeighbourChanges
+      )
+    );
+    out.push(
+      atMost(
+        `${p}.topicNeighbourShare`,
+        "whole",
+        worstMax(a1Seeds.map((s) => num(get(s, "neighbours", "share")))),
+        a1.topicNeighbourChangeShare
+      )
+    );
+    out.push(
+      exactly(
+        `${p}.reinsertedInside`,
+        "whole",
+        worstMin(a1Seeds.map((s) => num(get(s, "reinsertedInside")))),
+        a1.reinsertedInsideShare
+      )
+    );
+    localBars(p, a1Seeds, a1, a1.localMinTopics, out);
+    out.push(
+      reported(
+        `${p}.whole.p95`,
+        worstMax(a1Seeds.map((s) => num(get(s, "displacement", "whole", "p95"))))
+      )
+    );
+    out.push(
+      reported(
+        `${p}.polygonTouched.p95`,
+        worstMax(a1Seeds.map((s) => num(get(s, "polygonTouched", "displacement", "p95")))),
+        "reported only: the closure through polygon changes (the registered statistic is the record's closure)"
+      )
+    );
     const q = `a2.${name}`;
-    if (a2Seeds.length === 0) out.push(atMost(`${q}.median`, "whole", null, a2.medianDisplacement));
-    else {
-      out.push(
-        atMost(
-          `${q}.median`,
-          "whole",
-          worstMax(a2Seeds.map((s) => num(get(s, "displacement", "touched", "median")))),
-          a2.medianDisplacement
-        )
-      );
-      out.push(
-        atMost(
-          `${q}.p95`,
-          "whole",
-          worstMax(a2Seeds.map((s) => num(get(s, "displacement", "touched", "p95")))),
-          a2.p95Displacement
-        )
-      );
-      out.push(
-        atMost(
-          `${q}.disparity`,
-          "whole",
-          worstMax(a2Seeds.map((s) => num(get(s, "displacement", "disparity")) ?? 0)),
-          a2.disparity
-        )
-      );
-      out.push(
-        exactly(
-          `${q}.levelOneNeighbourChanges`,
-          "whole",
-          worstMax(a2Seeds.map((s) => num(get(s, "neighbours", "levelOneChanged")))),
-          a2.levelOneNeighbourChanges
-        )
-      );
-      out.push(
-        atMost(
-          `${q}.topicNeighbourShare`,
-          "whole",
-          worstMax(a2Seeds.map((s) => num(get(s, "neighbours", "share")))),
-          a2.topicNeighbourChangeShare
-        )
-      );
-      out.push(
-        exactly(
-          `${q}.newTopicsNested`,
-          "whole",
-          worstMin(a2Seeds.map((s) => num(get(s, "newTopicsNested")))),
-          a2.newTopicsNestedShare
-        )
-      );
-      localBars(q, a2Seeds, a2, 1, out);
-    }
+    const a2Seeds = seededEntries(q, get(dataset, "a2"), seeds, out);
+    out.push(
+      atMost(
+        `${q}.median`,
+        "whole",
+        worstMax(a2Seeds.map((s) => num(get(s, "displacement", "touched", "median")))),
+        a2.medianDisplacement
+      )
+    );
+    out.push(
+      atMost(
+        `${q}.p95`,
+        "whole",
+        worstMax(a2Seeds.map((s) => num(get(s, "displacement", "touched", "p95")))),
+        a2.p95Displacement
+      )
+    );
+    out.push(
+      atMost(
+        `${q}.disparity`,
+        "whole",
+        worstMax(a2Seeds.map((s) => num(get(s, "displacement", "disparity")))),
+        a2.disparity
+      )
+    );
+    out.push(
+      exactly(
+        `${q}.levelOneNeighbourChanges`,
+        "whole",
+        worstMax(a2Seeds.map((s) => num(get(s, "neighbours", "levelOneChanged")))),
+        a2.levelOneNeighbourChanges
+      )
+    );
+    out.push(
+      atMost(
+        `${q}.topicNeighbourShare`,
+        "whole",
+        worstMax(a2Seeds.map((s) => num(get(s, "neighbours", "share")))),
+        a2.topicNeighbourChangeShare
+      )
+    );
+    out.push(
+      exactly(
+        `${q}.newTopicsNested`,
+        "whole",
+        worstMin(a2Seeds.map((s) => num(get(s, "newTopicsNested")))),
+        a2.newTopicsNestedShare
+      )
+    );
+    localBars(q, a2Seeds, a2, 1, out);
+    out.push(
+      reported(
+        `${q}.polygonTouched.p95`,
+        worstMax(a2Seeds.map((s) => num(get(s, "polygonTouched", "displacement", "p95")))),
+        "reported only: the closure through polygon changes"
+      )
+    );
     if (role === "seed") {
       out.push(
         reported(
@@ -315,142 +467,167 @@ export function m1Bars(metrics: Json[], cost: Json | null): BarResult[] {
     }
     // ENV-C: (a4), (b3), (c) on its three layouts.
     if (dataset.judged !== true) continue;
-    const a4Seeds = (get(dataset, "a4", "seeds") as Json[] | undefined) ?? [];
+    const synthetic = num(get(dataset, "input", "counts", "syntheticVectors"));
+    const flag =
+      synthetic === null || synthetic > 0
+        ? `flagged: ${synthetic ?? "an unknown number of"} notes carry synthetic vectors on a judged dataset`
+        : undefined;
+    out.push(reported(`c.${name}.syntheticVectors`, synthetic, flag));
     const r = `a4.${name}`;
-    if (a4Seeds.length === 0) out.push(atMost(`${r}.median`, "whole", null, a4.medianDisplacement));
-    else {
-      const batches = a4Seeds.flatMap((s) => (get(s, "batches") as Json[] | undefined) ?? []);
-      out.push(
-        atMost(
-          `${r}.batch.median`,
-          "whole",
-          worstMax(batches.map((b) => num(get(b, "displacement", "touched", "median")) ?? 0)),
-          a4.medianDisplacement
-        )
-      );
-      out.push(
-        atMost(
-          `${r}.batch.p95`,
-          "whole",
-          worstMax(batches.map((b) => num(get(b, "displacement", "touched", "p95")) ?? 0)),
-          a4.p95Displacement
-        )
-      );
-      out.push(
-        atMost(
-          `${r}.batch.topicNeighbourShare`,
-          "whole",
-          worstMax(batches.map((b) => num(get(b, "neighbours", "share")) ?? 0)),
-          a4.topicNeighbourChangeShare
-        )
-      );
-      const judgedL1 = batches.filter((b) => get(b, "levelOneJudged") === true);
-      out.push(
-        exactly(
-          `${r}.batch.levelOneNeighbourChanges(judged batches)`,
-          "whole",
-          judgedL1.length === 0
-            ? 0
-            : worstMax(judgedL1.map((b) => num(get(b, "neighbours", "levelOneChanged")))),
-          a4.levelOneNeighbourChanges
-        )
-      );
-      out.push(
-        reported(
-          `${r}.batch.levelOneNeighbourChanges(operation batches)`,
-          worstMax(
-            batches
-              .filter((b) => get(b, "levelOneJudged") !== true)
-              .map((b) => num(get(b, "neighbours", "levelOneChanged")) ?? 0)
+    const a4Seeds = seededEntries(r, get(dataset, "a4", "seeds"), seeds, out);
+    const batches = a4Seeds.flatMap((s) => (get(s, "batches") as Json[] | undefined) ?? []);
+    const batchList = batches.length === 0 ? [null] : batches;
+    out.push(
+      atMost(
+        `${r}.batch.median`,
+        "whole",
+        worstMax(batchList.map((b) => num(get(b, "displacement", "touched", "median")))),
+        a4.medianDisplacement
+      )
+    );
+    out.push(
+      atMost(
+        `${r}.batch.p95`,
+        "whole",
+        worstMax(batchList.map((b) => num(get(b, "displacement", "touched", "p95")))),
+        a4.p95Displacement
+      )
+    );
+    out.push(
+      atMost(
+        `${r}.batch.topicNeighbourShare`,
+        "whole",
+        worstMax(batchList.map((b) => num(get(b, "neighbours", "share")))),
+        a4.topicNeighbourChangeShare
+      )
+    );
+    const judgedL1 = batches.filter((b) => get(b, "levelOneJudged") === true);
+    out.push(
+      exactly(
+        `${r}.batch.levelOneNeighbourChanges(judged batches)`,
+        "whole",
+        worstMax(
+          (judgedL1.length === 0 ? [null] : judgedL1).map((b) =>
+            num(get(b, "neighbours", "levelOneChanged"))
           )
-        )
-      );
-      out.push(
-        exactly(
-          `${r}.polygonsNested.everyStep`,
-          "whole",
-          worstMin(batches.map((b) => num(get(b, "polygonsNested")))),
-          a4.polygonsNestedShare
-        )
-      );
-      localBars(
-        r,
-        a4Seeds.map((s) => ({ seed: get(s, "seed"), local: get(s, "localPooled") }) as Json),
-        a4,
+        ),
+        a4.levelOneNeighbourChanges
+      )
+    );
+    const operationBatches = batches.filter((b) => get(b, "levelOneJudged") !== true);
+    out.push(
+      reported(
+        `${r}.batch.levelOneNeighbourChanges(operation batches)`,
+        worstMax(operationBatches.map((b) => num(get(b, "neighbours", "levelOneChanged"))))
+      )
+    );
+    out.push(
+      exactly(
+        `${r}.polygonsNested.everyStep`,
+        "whole",
+        worstMin(batchList.map((b) => num(get(b, "polygonsNested")))),
+        a4.polygonsNestedShare
+      )
+    );
+    localBars(
+      r,
+      a4Seeds.map((s) => ({ seed: get(s, "seed"), local: get(s, "localPooled") }) as Json),
+      a4,
+      1,
+      out
+    );
+    out.push(
+      reported(
+        `${r}.localAllTouched.displacement.p95`,
+        worstMax(a4Seeds.map((s) => num(get(s, "localAllTouched", "localDisplacement", "p95")))),
+        "reported only: every touched topic's pool (the judged pool is each operation's touched topics and each rebalanced topic, as the record says)"
+      )
+    );
+    out.push(
+      atMost(
+        `${r}.end.areaDrift.p95`,
+        "whole",
+        worstMax(a4Seeds.map((s) => num(get(s, "end", "areaDrift", "p95")))),
+        a4.areaDriftP95
+      )
+    );
+    out.push(
+      reported(
+        `${r}.end.areaDrift.max`,
+        worstMax(a4Seeds.map((s) => num(get(s, "end", "areaDrift", "max"))))
+      )
+    );
+    out.push(
+      atLeast(
+        `${r}.end.noteSpacingRatio`,
+        "whole",
+        worstMin(a4Seeds.map((s) => num(get(s, "end", "spacingRatio")))),
+        a4.noteSpacingRatio
+      )
+    );
+    for (const s of a4Seeds)
+      for (const op of (get(s, "operations") as Json[] | undefined) ?? [])
+        if (op.applied !== true)
+          out.push(
+            reported(
+              `${r}.operation.${String(op.kind)}(seed ${String(get(s, "seed"))})`,
+              null,
+              `not applied: ${String(op.reason)}`
+            )
+          );
+    const b3 = (get(dataset, "b3") as Json[] | undefined) ?? [];
+    out.push(
+      exactly(
+        `b3.${name}.identical`,
+        "whole",
+        b3.length === 0 ? null : worstMin(b3.map((b) => bool(get(b, "identical")))),
+        1
+      )
+    );
+    out.push(
+      exactly(
+        `b3.${name}.matchesTrajectory`,
+        "whole",
+        b3.length === 0 ? null : worstMin(b3.map((b) => bool(get(b, "matchesTrajectory")))),
         1,
-        out
-      );
-      out.push(
-        atMost(
-          `${r}.end.areaDrift.p95`,
-          "whole",
-          worstMax(a4Seeds.map((s) => num(get(s, "end", "areaDrift", "p95")))),
-          a4.areaDriftP95
-        )
-      );
-      out.push(
-        reported(
-          `${r}.end.areaDrift.max`,
-          worstMax(a4Seeds.map((s) => num(get(s, "end", "areaDrift", "max"))))
-        )
-      );
-      out.push(
-        atLeast(
-          `${r}.end.noteSpacingRatio`,
-          "whole",
-          worstMin(a4Seeds.map((s) => num(get(s, "end", "spacingRatio")))),
-          a4.noteSpacingRatio
-        )
-      );
-      for (const s of a4Seeds)
-        for (const op of (get(s, "operations") as Json[] | undefined) ?? [])
-          if (op.applied !== true)
-            out.push(
-              reported(
-                `${r}.operation.${String(op.kind)}(seed ${String(get(s, "seed"))})`,
-                null,
-                `not applied: ${String(op.reason)}`
-              )
-            );
-      const b3 = (get(dataset, "b3") as Json[] | undefined) ?? [];
-      out.push(
-        exactly(
-          `b3.${name}.identical`,
-          "whole",
-          b3.length === 0 ? null : worstMin(b3.map((b) => bool(get(b, "identical")))),
-          1
-        )
-      );
-      qualityBars(`c.${name}.full`, [get(dataset, "full", "quality") as Json], out);
-      qualityBars(
-        `c.${name}.a2L100`,
-        a2Seeds.map((s) => get(s, "quality") as Json),
-        out
-      );
-      qualityBars(
-        `c.${name}.a4End`,
-        a4Seeds.map((s) => get(s, "end", "quality") as Json),
-        out
-      );
-    }
+        "the stored-and-reloaded result equals the in-memory trajectory's step"
+      )
+    );
+    qualityBars(`c.${name}.full`, [get(dataset, "full", "quality")], out, flag);
+    qualityBars(
+      `c.${name}.a2L100`,
+      a2Seeds.map((s) => get(s, "quality")),
+      out,
+      flag
+    );
+    qualityBars(
+      `c.${name}.a4End`,
+      a4Seeds.map((s) => get(s, "end", "quality")),
+      out,
+      flag
+    );
   }
   // (d): the layout and update costs (whole) and the relief's cost (relief only).
   const d = map3dCriterion.d;
-  const part = (name: string) => get(cost, "parts", name);
+  const refusal = costRefusal(cost);
+  const part = (name: string) => (refusal === null ? get(cost, "parts", name) : undefined);
+  const why = refusal ?? undefined;
   out.push(
     atMost(
       "d.layout3k.medianSeconds",
       "whole",
-      (num(get(part("layout-3k"), "distribution", "median")) ?? Number.NaN) / 1000 || null,
-      d.layout3kSeconds
+      seconds(num(get(part("layout-3k"), "distribution", "median"))),
+      d.layout3kSeconds,
+      why
     )
   );
   out.push(
     atMost(
       "d.layout30k.medianSeconds",
       "whole",
-      (num(get(part("layout-30k"), "distribution", "median")) ?? Number.NaN) / 1000 || null,
-      d.layout30kSeconds
+      seconds(num(get(part("layout-30k"), "distribution", "median"))),
+      d.layout30kSeconds,
+      why
     )
   );
   out.push(
@@ -458,7 +635,8 @@ export function m1Bars(metrics: Json[], cost: Json | null): BarResult[] {
       "d.noteInsert30k.p95Ms",
       "whole",
       num(get(part("note-insert-30k"), "distribution", "p95")),
-      d.noteInsertP95Ms
+      d.noteInsertP95Ms,
+      why
     )
   );
   out.push(
@@ -466,15 +644,24 @@ export function m1Bars(metrics: Json[], cost: Json | null): BarResult[] {
       "d.topicInsert30k.p95Ms",
       "whole",
       num(get(part("topic-insert-30k"), "distribution", "p95")),
-      d.topicInsertP95Ms
+      d.topicInsertP95Ms,
+      why
     )
   );
   out.push(
     atMost(
       "d.relief30k.seconds",
       "relief",
-      (num(get(part("relief-30k"), "distribution", "median")) ?? Number.NaN) / 1000 || null,
-      d.relief30kSeconds
+      seconds(num(get(part("relief-30k"), "distribution", "median"))),
+      d.relief30kSeconds,
+      why ?? "the median of 3 (the record's row names no statistic; read like the layout rows)"
+    )
+  );
+  out.push(
+    reported(
+      "d.relief30k.maxSeconds",
+      seconds(num(get(part("relief-30k"), "distribution", "max"))),
+      "the slowest of the 3 runs, beside the judged median"
     )
   );
   return out;
@@ -489,8 +676,12 @@ export interface M1Verdict {
   notMeasured: string[];
 }
 
-export function m1Verdict(metrics: Json[], cost: Json | null): M1Verdict {
-  const bars = m1Bars(metrics, cost);
+export function m1Verdict(
+  metrics: Json[],
+  cost: Json | null,
+  references: Json | null = null
+): M1Verdict {
+  const bars = m1Bars(metrics, cost, m1Expectations(references));
   const passed = milestonePassed(bars);
   return {
     milestone: "M1",
@@ -502,8 +693,21 @@ export function m1Verdict(metrics: Json[], cost: Json | null): M1Verdict {
   };
 }
 
-/** The app block's and the critics' bars (M2, M3), from their files; absent numbers are not measured. */
-export function appBars(app: Json | null, critics: Json | null): BarResult[] {
+/** A bar taken out by a named cut of §7.2: it leaves the judged set and reads "cut". */
+function cutBar(bar: BarResult, cut: number): BarResult {
+  return { ...bar, outcome: "cut", note: `cut ${cut} of §7.2` };
+}
+
+/**
+ * The app block's and the critics' bars (M2, M3), from their files; absent numbers are not measured.
+ * `cuts` lists the applied cuts of §7.2: cut 3 takes capture 7 out of the critics' groups, cut 5 the
+ * 960 width out of (e).
+ */
+export function appBars(
+  app: Json | null,
+  critics: Json | null,
+  cuts: readonly number[] = []
+): BarResult[] {
   const out: BarResult[] = [];
   const d = map3dCriterion.d;
   const e = map3dCriterion.e;
@@ -531,39 +735,49 @@ export function appBars(app: Json | null, critics: Json | null): BarResult[] {
     exactly("d.network.requests", "whole", num(get(app, "network", "requests")), d.networkRequests)
   );
   for (const width of e.widths) {
+    const widthBars: BarResult[] = [];
     for (const tilt of e.tilts) {
       const cell = get(app, "legibility", String(width), String(tilt));
       if (tilt === 60) {
-        out.push(reported(`e.${width}.${tilt}.overlaps`, num(get(cell, "overlaps"))));
+        widthBars.push(reported(`e.${width}.${tilt}.overlaps`, num(get(cell, "overlaps"))));
         continue;
       }
       const scope = tilt === 0 ? "whole" : "relief";
       const id = `e.${width}.${tilt}`;
-      out.push(exactly(`${id}.overlaps`, scope, num(get(cell, "overlaps")), e.overlappingLabels));
+      widthBars.push(
+        exactly(`${id}.overlaps`, scope, num(get(cell, "overlaps")), e.overlappingLabels)
+      );
       if (tilt === 0 || tilt === 45)
-        out.push(exactly(`${id}.levelOneAllNamed`, scope, bool(get(cell, "levelOneAllNamed")), 1));
-      else out.push(reported(`${id}.levelOneAllNamed`, bool(get(cell, "levelOneAllNamed"))));
+        widthBars.push(
+          exactly(`${id}.levelOneAllNamed`, scope, bool(get(cell, "levelOneAllNamed")), 1)
+        );
+      else widthBars.push(reported(`${id}.levelOneAllNamed`, bool(get(cell, "levelOneAllNamed"))));
       if (tilt === 0 || tilt === 45)
-        out.push(
+        widthBars.push(
           atLeast(`${id}.coverage`, scope, num(get(cell, "coverage")), e.level2CoverageShare)
         );
-      out.push(
+      widthBars.push(
         atLeast(`${id}.minGlyphPx`, scope, num(get(cell, "minGlyphPx")), e.minGlyphHeightPx)
       );
-      out.push(
+      widthBars.push(
         atLeast(`${id}.minVisibility`, scope, num(get(cell, "minVisibility")), e.visibilityShare)
       );
-      out.push(exactly(`${id}.contrastPass`, scope, bool(get(cell, "contrastPass")), 1));
+      widthBars.push(exactly(`${id}.contrastPass`, scope, bool(get(cell, "contrastPass")), 1));
     }
+    const cutWidth = width === 960 && cuts.includes(5);
+    out.push(...(cutWidth ? widthBars.map((bar) => cutBar(bar, 5)) : widthBars));
   }
   out.push(exactly("e.reducedMotion.flat", "whole", bool(get(app, "reducedMotion", "flat")), 1));
   out.push(
     exactly("e.reducedMotion.relief", "relief", bool(get(app, "reducedMotion", "relief")), 1)
   );
+  if (cuts.includes(3)) out.push(cutBar(reported("e.reducedMotion.searchTrigger", null), 3));
   const list = (get(critics, "critics") as Json[] | undefined) ?? [];
   const f = map3dCriterion.f;
+  const scored = (captures: readonly number[]) =>
+    cuts.includes(3) ? captures.filter((capture) => capture !== 7) : captures;
   const groupMin = (critic: Json, captures: readonly number[], axis: string) =>
-    worstMin(captures.map((capture) => num(get(critic, "scores", String(capture), axis))));
+    worstMin(scored(captures).map((capture) => num(get(critic, "scores", String(capture), axis))));
   for (let k = 0; k < f.critics; k += 1) {
     const critic = list[k] ?? null;
     for (const axis of f.axes) {
@@ -572,7 +786,8 @@ export function appBars(app: Json | null, critics: Json | null): BarResult[] {
           `f.critic${k + 1}.flat.${axis}`,
           "whole",
           critic ? groupMin(critic, f.flatCaptures, axis) : null,
-          f.minScore
+          f.minScore,
+          cuts.includes(3) ? "capture 7 out (cut 3 of §7.2)" : undefined
         )
       );
       out.push(
@@ -605,7 +820,7 @@ async function readJson(path: string): Promise<Json | null> {
 }
 
 /** `--verdict <dir>`: reads the run folder, writes verdict.json and returns it. */
-export async function stageVerdict(runDir: string): Promise<Json> {
+export async function stageVerdict(runDir: string, cutsGiven?: readonly number[]): Promise<Json> {
   const files = await readdir(runDir);
   const metrics = (
     await Promise.all(
@@ -616,9 +831,14 @@ export async function stageVerdict(runDir: string): Promise<Json> {
     )
   ).filter((m): m is Json => m !== null);
   const cost = await readJson(join(runDir, "cost.json"));
+  const references = await readJson(join(runDir, "references.json"));
   const app = await readJson(join(runDir, "app-block.json"));
   const critics = await readJson(join(runDir, "critics.json"));
-  const m1 = m1Verdict(metrics, cost);
+  const cutsFile = await readJson(join(runDir, "cuts.json"));
+  const cuts = (cutsGiven ?? (get(cutsFile, "cuts") as unknown[] | undefined) ?? [])
+    .map(Number)
+    .filter((cut) => Number.isInteger(cut));
+  const m1 = m1Verdict(metrics, cost, references);
   let milestone: "M1" | "M2" | "M3";
   let verdict: string;
   const bars = [...m1.bars];
@@ -626,7 +846,7 @@ export async function stageVerdict(runDir: string): Promise<Json> {
     milestone = "M1";
     verdict = "NO-GO (at M1)";
   } else {
-    bars.push(...appBars(app, critics));
+    bars.push(...appBars(app, critics, cuts));
     milestone = app === null ? "M1" : critics === null ? "M2" : "M3";
     const rule = stage1Verdict(bars);
     const unmeasuredWhole = bars.some((b) => b.scope === "whole" && b.outcome === "not-measured");
@@ -644,10 +864,12 @@ export async function stageVerdict(runDir: string): Promise<Json> {
     verdict,
     m1Passed: m1.passed,
     t250MayLaunch: m1.passed,
+    cuts,
     missed: bars.filter((b) => b.outcome === "missed").map((b) => `${b.id} (${b.scope})`),
     notMeasured: bars
       .filter((b) => b.outcome === "not-measured")
       .map((b) => `${b.id} (${b.scope})`),
+    cut: bars.filter((b) => b.outcome === "cut").map((b) => `${b.id} (${b.scope})`),
     bars
   };
   await writeFile(join(runDir, "verdict.json"), `${JSON.stringify(out, null, 2)}\n`);

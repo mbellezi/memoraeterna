@@ -69,11 +69,17 @@ export const atlasLayoutConfig = Object.freeze({
   /**
    * The weight update inside each Nocaj-Brandes iteration (sites to centroids where the event moves
    * them, then one weight update, until every cell is within the area tolerance or the iterations run
-   * out). "nocaj-brandes-ratio" is the published ratio rule (d3-voronoi-map's form: w ← w × target /
-   * area, then no site inside another's power circle); "newton" is one damped Newton step on the power
-   * weights (Kitagawa-Mérigot-Thibert). The ratio rule does not reach 1 % per cell within 60
-   * iterations on skewed shares (planted unit-disc shares, before any run: worst error 1.6-2.3 at
-   * 12-80 cells); T249's report names this choice for the freeze review.
+   * out). "newton" is one damped Newton step on the power weights (Kitagawa-Mérigot-Thibert): the
+   * solver used, accepted by the orchestrator on 2026-11-22 as a deviation from §2.2 step 2's named
+   * method, made before any data (for fixed sites the target power diagram is unique, so Newton reaches
+   * the map the record specifies; the record's "Deviations and disclosures" section).
+   * "nocaj-brandes-ratio" is DEFECTIVE AND NOT USED (freeze review, round 2): it applies w × target /
+   * area with no clamp (the published form and d3-voronoi-map 2.1.1 clamp each step to [0.9, 1.1] and
+   * damp site moves), it lowers the heavier weight where the reference raises the lighter one, and it
+   * starts at half the target, so it fails even on 20 equal shares. The worst errors of 1.6-2.3 once
+   * quoted here measured that defect, not the published method. A faithful Nocaj-Brandes also misses
+   * 1 % per cell within 60 iterations on skewed shares (the reviewer's table in the record's
+   * disclosures). The branch stays only so the archived code reads as it ran; never select it.
    */
   weightRule: "newton" as "newton" | "nocaj-brandes-ratio",
   /**

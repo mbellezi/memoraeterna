@@ -177,7 +177,8 @@ export type Map3dCriterion = typeof map3dCriterion;
 // Judgement. A bar is met, missed, or not measured; a not-measured whole-spike bar counts as missed.
 
 export type BarScope = "whole" | "relief";
-export type BarOutcome = "met" | "missed" | "not-measured" | "reported";
+/** "cut": a bar the record removed by a named cut of §7.2 (cuts 3 and 5); it leaves the judged set. */
+export type BarOutcome = "met" | "missed" | "not-measured" | "reported" | "cut";
 
 export interface BarResult {
   id: string;
@@ -260,7 +261,7 @@ export type Stage1Verdict = "GO" | "NO-GO FOR 2.5D, FLAT ATLAS FEASIBLE" | "NO-G
 
 /** §7.1: GO = every bar met; the middle verdict = every whole bar met and a relief bar missed. */
 export function stage1Verdict(bars: readonly BarResult[]): Stage1Verdict {
-  const judged = bars.filter((bar) => bar.outcome !== "reported");
+  const judged = bars.filter((bar) => bar.outcome !== "reported" && bar.outcome !== "cut");
   const wholeOk = judged.filter((b) => b.scope === "whole").every((b) => b.outcome === "met");
   if (!wholeOk) return "NO-GO";
   const reliefOk = judged.filter((b) => b.scope === "relief").every((b) => b.outcome === "met");
@@ -273,6 +274,8 @@ export function stage1Verdict(bars: readonly BarResult[]): Stage1Verdict {
  * relief's cost at M1) does not stop the stage: it is carried to the stage verdict.
  */
 export function milestonePassed(bars: readonly BarResult[]): boolean {
-  const whole = bars.filter((bar) => bar.outcome !== "reported" && bar.scope === "whole");
+  const whole = bars.filter(
+    (bar) => bar.outcome !== "reported" && bar.outcome !== "cut" && bar.scope === "whole"
+  );
   return whole.length > 0 && whole.every((bar) => bar.outcome === "met");
 }

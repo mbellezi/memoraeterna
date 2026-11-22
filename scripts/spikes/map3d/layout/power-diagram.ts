@@ -2,12 +2,17 @@
 // `Math.random`. A power cell of site i is the set of points x with |x - p_i|² - w_i <= |x - p_j|² - w_j
 // for every j, clipped to the region. The region is convex, so every cell is one convex polygon.
 //
-// The adaptation is Nocaj and Brandes's (2012, "Computing Voronoi treemaps"), in the form of
-// d3-voronoi-map (which credits them): each iteration optionally moves every site to its cell's
-// centroid, multiplies each weight by its cell's target area / current area, and lowers any weight
-// that would let a site's power circle swallow another site (w_i - w_j <= |p_i - p_j|², so every site
-// stays inside its own, non-empty cell). It stops when every cell is within the tolerance of its
-// target or after the given number of iterations.
+// The adaptation used is the Newton rule (config.ts `weightRule: "newton"`): damped Newton steps on the
+// weights toward the target areas (Kitagawa, Mérigot and Thibert), up to the record's tolerance and
+// iteration caps; with moving sites, `centroidalNewton` solves the weights and then moves the sites to
+// their centroids. It is a deviation from §2.2 step 2's named Nocaj-Brandes method, made before any
+// data and disclosed in the record. Note (disclosed, unchanged after the first result):
+// `centroidalNewton` keeps making Lloyd moves when the start is already within 1 %, where the record's
+// "until within 1 %" loop would stop at 0 iterations.
+//
+// The "nocaj-brandes-ratio" branch below (`handleOverweighted` and the ratio update) is DEFECTIVE AND
+// NOT USED: no [0.9, 1.1] clamp per step, the heavier weight lowered instead of the lighter raised, a
+// start at half the target. It is kept only so the archived code reads as it ran.
 import { atlasLayoutConfig } from "./config.js";
 import {
   boundaryDistance,
@@ -321,6 +326,9 @@ export function reviveEmptyCells(
 ): Polygon[] {
   const n = weights.length;
   let current = cells;
+  if (current.every((cell) => cell.length > 0)) return current;
+  const entrySites = Float64Array.from(sites);
+  const entryWeights = Float64Array.from(weights);
   // The sliver grows tenfold until every cell has an area (a site on the region's boundary needs more).
   for (let round = 0, sliver = polygonArea(region) * 1e-6; round < 8; round += 1, sliver *= 10) {
     let revived = false;
@@ -337,6 +345,92 @@ export function reviveEmptyCells(
       revived = true;
     }
     if (!revived) return current;
+    current = powerCells(region, sites, weights);
+  }
+  if (current.every((cell) => cell.length > 0)) return current;
+  // B1 (T249 round 2): only where the loop above still leaves a cell empty, so the layout is unchanged
+  // wherever it already worked. A sliver scaled to the region swallows neighbours when sites cluster
+  // far closer than the region's size; start again from the entry weights, spread the clusters that
+  // hold an empty cell at their own scale and revive with a local sliver.
+  sites.set(entrySites);
+  weights.set(entryWeights);
+  return reviveLocally(region, sites, weights);
+}
+
+/**
+ * The local revive (B1's fallback): (1) the sites of each cluster that holds an empty cell (sites
+ * closer than half the even spacing √(area / n), joined transitively) are re-placed on a golden-angle
+ * spiral around the cluster's mean at the cluster's own radius (at least 1e-4 √area when all coincide);
+ * (2) each empty cell gets w_i = max_j (w_j - |p_i - p_j|²) + ¼ of the squared distance to its nearest
+ * site, up to 8 rounds; (3) if a cell is still empty, every weight is set equal (the Voronoi diagram of
+ * distinct inside sites has no empty cell), and the Newton steps that follow restore the areas.
+ */
+function reviveLocally(region: Polygon, sites: Float64Array, weights: Float64Array): Polygon[] {
+  const n = weights.length;
+  let current = powerCells(region, sites, weights);
+  const area = polygonArea(region);
+  const reach = 0.5 * Math.sqrt(area / n);
+  const distance2 = (i: number, j: number) => {
+    const dx = (sites[2 * i] as number) - (sites[2 * j] as number);
+    const dy = (sites[2 * i + 1] as number) - (sites[2 * j + 1] as number);
+    return dx * dx + dy * dy;
+  };
+  const cluster = new Int32Array(n).fill(-1);
+  for (let start = 0; start < n; start += 1) {
+    if (cluster[start] !== -1) continue;
+    const members = [start];
+    cluster[start] = start;
+    for (let head = 0; head < members.length; head += 1) {
+      const i = members[head] as number;
+      for (let j = 0; j < n; j += 1)
+        if (cluster[j] === -1 && distance2(i, j) < reach * reach) {
+          cluster[j] = start;
+          members.push(j);
+        }
+    }
+    if (members.length < 2 || !members.some((i) => (current[i] as Polygon).length === 0)) continue;
+    members.sort((a, b) => a - b);
+    let mx = 0;
+    let my = 0;
+    for (const i of members) {
+      mx += sites[2 * i] as number;
+      my += sites[2 * i + 1] as number;
+    }
+    mx /= members.length;
+    my /= members.length;
+    let radius = 0;
+    for (const i of members)
+      radius = Math.max(
+        radius,
+        Math.hypot((sites[2 * i] as number) - mx, (sites[2 * i + 1] as number) - my)
+      );
+    radius = Math.max(radius, 1e-4 * Math.sqrt(area));
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    members.forEach((i, k) => {
+      const rho = radius * Math.sqrt((k + 0.5) / members.length);
+      sites[2 * i] = mx + rho * Math.cos(k * golden);
+      sites[2 * i + 1] = my + rho * Math.sin(k * golden);
+    });
+  }
+  clampSitesInside(region, sites, Math.sqrt(area) * 1e-9);
+  current = powerCells(region, sites, weights);
+  for (let round = 0; round < 8 && current.some((cell) => cell.length === 0); round += 1) {
+    for (let i = 0; i < n; i += 1) {
+      if ((current[i] as Polygon).length > 0) continue;
+      let needed = -Infinity;
+      let nearest = Infinity;
+      for (let j = 0; j < n; j += 1) {
+        if (j === i) continue;
+        const d2 = distance2(i, j);
+        needed = Math.max(needed, (weights[j] as number) - d2);
+        nearest = Math.min(nearest, d2);
+      }
+      weights[i] = needed + 0.25 * nearest;
+    }
+    current = powerCells(region, sites, weights);
+  }
+  if (current.some((cell) => cell.length === 0)) {
+    weights.fill(0);
     current = powerCells(region, sites, weights);
   }
   return current;

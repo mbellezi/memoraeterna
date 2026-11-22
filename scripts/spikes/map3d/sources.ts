@@ -258,3 +258,33 @@ export async function readScratchClone(
     await server.stop();
   }
 }
+
+/**
+ * §3 (a)'s start count: the rank-0 note placements on live topics of the active tree (the rows
+ * readClone takes as placed notes), on a scratch clone, read only; the server is stopped before return.
+ */
+export async function countScratchClone(profileDir: string, repoRoot: string): Promise<number> {
+  const pgModule = (await import("pg")).default;
+  const server = await startProfileServer(profileDir, { repoRoot, allowIncomplete: true });
+  const pool = new pgModule.Pool({
+    connectionString: server.connectionString,
+    max: 1,
+    options: "-c default_transaction_read_only=on -c statement_timeout=300000"
+  });
+  try {
+    const treeId = await createTopicTreeLoadRepository(pool).activeTreeId();
+    if (!treeId) throw new Error(`${profileDir}: the clone has no active topic tree.`);
+    const result = await pool.query<{ n: string }>(
+      `select count(*)::text as n
+         from topic_placements p
+         join topics t on t.id = p.topic_id and t.retired_at is null
+         join atomic_notes n on n.id = p.note_id
+        where p.tree_id = $1 and p.item_kind = 'note' and p.rank = 0`,
+      [treeId]
+    );
+    return Number(result.rows[0]?.n ?? Number.NaN);
+  } finally {
+    await pool.end();
+    await server.stop();
+  }
+}

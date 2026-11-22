@@ -102,6 +102,10 @@ export interface TouchLog {
   reparented: Set<string>;
   /** Topics that received a new note. */
   received: Set<string>;
+  /** Topics whose polygon changed (events or rebalance): the reported closure through polygon changes. */
+  polygonChanged: Set<string>;
+  /** Topics touched by the tree operations of the delta (split, merge, re-parent, dissolve, …). */
+  operationTouched: Set<string>;
   /** Whether polygon changes now belong to the rebalance. */
   phase: "events" | "rebalance";
 }
@@ -114,6 +118,8 @@ export function newTouchLog(): TouchLog {
     created: new Set(),
     reparented: new Set(),
     received: new Set(),
+    polygonChanged: new Set(),
+    operationTouched: new Set(),
     phase: "events"
   };
 }
@@ -121,6 +127,7 @@ export function newTouchLog(): TouchLog {
 function markPolygonChange(log: TouchLog | null, id: string): void {
   if (!log) return;
   log.touched.add(id);
+  log.polygonChanged.add(id);
   if (log.phase === "rebalance") log.rebalanced.add(id);
 }
 
@@ -303,6 +310,9 @@ export function recomputeCells(diagram: Diagram): void {
     powerCells(diagram.region, sites, weights)
   );
   diagram.cells.forEach((cell, i) => {
+    // The sites change only on the local revive's path (B1), where the old loop left a cell empty.
+    cell.x = sites[2 * i] as number;
+    cell.y = sites[2 * i + 1] as number;
     cell.w = weights[i] as number;
     cell.polygon = polygons[i] as Polygon;
   });

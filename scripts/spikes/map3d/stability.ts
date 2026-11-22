@@ -79,8 +79,17 @@ export function displacement(
   touched: ReadonlySet<string>,
   excludedTopics: ReadonlySet<string> = new Set()
 ): DisplacementReport {
+  return displacementOver(before, after, touchedClosure(after, touched), excludedTopics);
+}
+
+/** The displacement statistics over the never-left notes of exactly the given topics (no closure). */
+export function displacementOver(
+  before: AtlasLayout,
+  after: AtlasLayout,
+  closure: ReadonlySet<string>,
+  excludedTopics: ReadonlySet<string> = new Set()
+): DisplacementReport {
   const diameter = mapDiameter(before);
-  const closure = touchedClosure(after, touched);
   const touchedValues: number[] = [];
   const wholeValues: number[] = [];
   const a: number[] = [];
@@ -416,6 +425,23 @@ export interface GrowthStats {
   respread: number;
   rebalancedDiagrams: number;
   updateMs: number;
+  /**
+   * Reported only (T249 round 2): the same displacement over the touched topics with descendants taken
+   * in only through polygon changes (a topic that only received a note does not pull its subtree).
+   */
+  polygonTouched: { topics: number; displacement: DisplacementReport };
+}
+
+/** The touched topics plus the topics whose polygon changed (whose descendants followed a re-cut). */
+export function polygonTouched(
+  before: AtlasLayout,
+  after: AtlasLayout,
+  report: DeltaReport
+): { topics: number; displacement: DisplacementReport } {
+  const set = new Set(
+    [...report.log.touched, ...report.log.polygonChanged].filter((id) => after.topics.has(id))
+  );
+  return { topics: set.size, displacement: displacementOver(before, after, set) };
 }
 
 function growthStats(
@@ -447,7 +473,8 @@ function growthStats(
       removedTopics.length > 0 ? nestedShare(after, new Set(removedTopics)).share : Number.NaN,
     respread: report.respread.length,
     rebalancedDiagrams: report.rebalancedDiagrams.length,
-    updateMs
+    updateMs,
+    polygonTouched: polygonTouched(before, after, report)
   };
 }
 

@@ -7,6 +7,7 @@ import { mapVectorSource } from "./centroids.js";
 import type { VectorSource } from "./centroids.js";
 import { isSimplePolygon, pointInPolygon, polygonArea, polygonInside } from "./geometry.js";
 import { labelPriority, placeLabels } from "./labels.js";
+import { clampInside, spacingInset } from "./place-notes.js";
 import { adaptPowerDiagram, powerCells } from "./power-diagram.js";
 import { heightVariable, reliefField, heightAt } from "./relief.js";
 import { seriate } from "./seriation.js";
@@ -188,15 +189,62 @@ describe("U, one planted case per event", () => {
       )
       .sort((a, b) => (a.id < b.id ? -1 : 1))[0]!;
 
-  it("inserts a note without moving any other note", () => {
+  it("inserts a note at the weighted mean of its 5 most similar siblings, moving no other note", () => {
     const { layout, vectors, lib } = build();
     const leaf = leafWithNotes(layout, 6);
     const newId = "ffffffff-0000-0000-0000-000000000001";
-    lib.vectors.set(newId, Float32Array.from(seededUnitVector(newId, lib.dim)));
+    // Mostly two siblings' direction: the top 5 by cosine are known and their weights are unequal.
+    const [s0, s1] = leaf.directNotes;
+    const v0 = lib.vectors.get(s0!)!;
+    const v1 = lib.vectors.get(s1!)!;
+    const mix = Float64Array.from(v0, (x, d) => 0.6 * x + 0.3 * v1[d]! + 0.1 * Math.sin(d));
+    const norm = Math.hypot(...mix);
+    lib.vectors.set(
+      newId,
+      Float32Array.from(mix, (x) => x / norm)
+    );
     const before = positions(layout);
+    // The expected position, computed here from the rule (§2.2): cosine to each sibling, the 5 best,
+    // weights max(0, cosine), the weighted mean, then the spacing clamp.
+    const cos = (a: Float32Array, b: Float32Array) => {
+      let dot = 0;
+      let na = 0;
+      let nb = 0;
+      for (let d = 0; d < a.length; d += 1) {
+        dot += a[d]! * b[d]!;
+        na += a[d]! * a[d]!;
+        nb += b[d]! * b[d]!;
+      }
+      return dot / Math.sqrt(na * nb);
+    };
+    const scored = leaf.directNotes
+      .map((id) => ({ id, score: cos(lib.vectors.get(newId)!, lib.vectors.get(id)!) }))
+      .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
+      .slice(0, 5);
+    let total = 0;
+    let ex = 0;
+    let ey = 0;
+    for (const { id, score } of scored) {
+      const w = Math.max(0, score);
+      total += w;
+      ex += w * layout.notes.get(id)!.x;
+      ey += w * layout.notes.get(id)!.y;
+    }
+    const [cx, cy] = clampInside(
+      spacingInset(leaf.notesPolygon!, leaf.directNotes.length + 1),
+      ex / total,
+      ey / total
+    );
     const report = applyDelta(layout, [{ kind: "note", noteId: newId, topicId: leaf.id }], vectors);
     expect(report.rebalancedDiagrams).toEqual([]);
     expect(movedNotes(before, layout)).toEqual([]);
+    expect(layout.notes.get(newId)!.x).toBeCloseTo(cx, 12);
+    expect(layout.notes.get(newId)!.y).toBeCloseTo(cy, 12);
+    // Not the plain mean of all siblings: the rule's selection and weights matter.
+    const plainX =
+      leaf.directNotes.reduce((sum, id) => sum + (before.get(id)?.[0] ?? 0), 0) /
+      leaf.directNotes.filter((id) => before.has(id)).length;
+    expect(Math.abs(layout.notes.get(newId)!.x - plainX)).toBeGreaterThan(0);
     expect(nestingProblems(layout)).toEqual([]);
   });
 
@@ -267,6 +315,9 @@ describe("U, one planted case per event", () => {
     const outsideBefore = new Map(
       outside.map((note) => [note.id, [note.x, note.y]] as [string, [number, number]])
     );
+    const sitesBefore = new Map(
+      parent.partition.cells.map((cell) => [cell.key, [cell.x, cell.y, cell.w]] as const)
+    );
     const report = applyDelta(
       layout,
       [
@@ -281,6 +332,17 @@ describe("U, one planted case per event", () => {
       vectors
     );
     expect(report.log.created.has("ffffffff-0000-0000-0002-000000000000")).toBe(true);
+    // §2.2: the siblings' sites stay fixed; only the weights adapt (and the new cell is added).
+    const after = layout.topics.get(parent.id)!.partition.cells;
+    expect(after.map((c) => c.key)).toContain("t:ffffffff-0000-0000-0002-000000000000");
+    let weightsChanged = 0;
+    for (const cell of after) {
+      const old = sitesBefore.get(cell.key);
+      if (!old) continue;
+      expect([cell.x, cell.y]).toEqual([old[0], old[1]]);
+      if (cell.w !== old[2]) weightsChanged += 1;
+    }
+    expect(weightsChanged).toBeGreaterThan(0);
     expect(nestingProblems(layout)).toEqual([]);
     // Nothing outside the parent moves unless the rebalance re-adapted an ancestor.
     if (report.rebalancedDiagrams.every((id) => subtreeIds(layout, parent.id).has(id)))
@@ -347,19 +409,38 @@ describe("U, one planted case per event", () => {
       .filter((topic) => topic.parentId === parent.id)
       .map((t) => t.id)
       .sort();
+    const kept = [...layout.topics.get(leaves[0]!)!.directNotes];
+    const retired = [...layout.topics.get(leaves[1]!)!.directNotes];
     const { copy } = scopeChecks(layout, parent.id, (c) =>
       applyDelta(c, [{ kind: "merge", keepId: leaves[0]!, retireId: leaves[1]! }], vectors)
     );
     expect(copy.topics.has(leaves[1]!)).toBe(false);
+    // Every note of both leaves now belongs to the kept leaf, and to nothing else.
+    expect([...copy.topics.get(leaves[0]!)!.directNotes].sort()).toEqual(
+      [...kept, ...retired].sort()
+    );
+    for (const id of [...kept, ...retired]) expect(copy.notes.get(id)!.topicId).toBe(leaves[0]);
   });
 
   it("dissolves a topic into its parent", () => {
     const { layout, vectors } = build();
     const middle = [...layout.topics.values()].find((topic) => depthOf(layout, topic.id) === 2)!;
     const area = middle.parentId!;
-    scopeChecks(layout, area, (c) =>
+    const children = [...layout.topics.values()]
+      .filter((t) => t.parentId === middle.id)
+      .map((t) => t.id);
+    const middleNotes = [...middle.directNotes];
+    const areaNotes = [...layout.topics.get(area)!.directNotes];
+    const { copy } = scopeChecks(layout, area, (c) =>
       applyDelta(c, [{ kind: "dissolve", topicId: middle.id }], vectors)
     );
+    // The dissolved topic's children and direct notes now belong to its parent.
+    expect(copy.topics.has(middle.id)).toBe(false);
+    for (const child of children) expect(copy.topics.get(child)!.parentId).toBe(area);
+    expect([...copy.topics.get(area)!.directNotes].sort()).toEqual(
+      [...areaNotes, ...middleNotes].sort()
+    );
+    for (const id of middleNotes) expect(copy.notes.get(id)!.topicId).toBe(area);
   });
 
   it("pushes three siblings down under a new intermediate", () => {
@@ -503,12 +584,33 @@ describe("U, one planted case per event", () => {
       [{ kind: "collapse", topicId: "ffffffff-0000-0000-0005-0000000000c1" }],
       vectors
     );
-    const sha = layoutSha256(copy);
-    applyDelta(copy, [{ kind: "rename", topicId: areas[0]!, title: "renamed" }], vectors);
+    const geometry = (l: AtlasLayout) =>
+      JSON.stringify({
+        topics: [...l.topics.values()]
+          .sort((a, b) => (a.id < b.id ? -1 : 1))
+          .map((t) => ({
+            id: t.id,
+            polygon: [...t.polygon],
+            notes: t.notesPolygon ? [...t.notesPolygon] : null,
+            cells: t.partition.cells.map((c) => [c.key, c.x, c.y, c.w, [...c.polygon]])
+          })),
+        notes: [...l.notes.values()]
+          .sort((a, b) => (a.id < b.id ? -1 : 1))
+          .map((n) => [n.id, n.x, n.y])
+      });
+    const before = geometry(copy);
+    const renameReport = applyDelta(
+      copy,
+      [{ kind: "rename", topicId: areas[0]!, title: "renamed" }],
+      vectors
+    );
     expect(nestingProblems(copy)).toEqual([]);
     expect(copy.topics.has(leaves[2]!)).toBe(false);
     expect(copy.topics.get(areas[0]!)!.title).toBe("renamed");
-    expect(sha).not.toBe("");
+    // A rename re-lays nothing out: every polygon, site, weight and note position is unchanged.
+    expect(geometry(copy)).toBe(before);
+    expect(renameReport.log.touched.size).toBe(0);
+    expect(renameReport.rebalancedDiagrams).toEqual([]);
   });
 
   it("brings a 40 % share error under 1 % with the rebalance", () => {
