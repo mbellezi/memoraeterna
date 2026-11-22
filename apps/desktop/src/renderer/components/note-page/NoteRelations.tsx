@@ -42,17 +42,16 @@ import { SmallDial, SmallDialSkeleton } from "../viz/dial/SmallDial";
 import { SmallDialWindow } from "../viz/dial/SmallDialWindow";
 import { LoadingState } from "../ui/skeleton";
 import { ObjectKindGlyph } from "../ui/glyphs";
+import { confidenceLine, deciderVerbKey } from "../../workspace/relation-evidence";
 import { RelationStanceLabel } from "../relations/RelationStanceLabel";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { Kbd } from "../ui/kbd";
 import { RelationEvidenceCard, type ExplanationState } from "./RelationEvidenceCard";
 import {
-  bandWordKey,
   cardContent,
   interpolateNodes,
   isLinkedOnly,
-  relationConfidenceKey,
   relationSentence,
   relationStateKey,
   type RelationGroup,
@@ -327,13 +326,11 @@ function RelationRow({
   const leaves = (event: FocusEvent<HTMLLIElement>) =>
     !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget));
   const stateKey = relationStateKey(relation.state);
-  // A suggested relation says so; its confidence is in the card. A row with no state chip (an
-  // applied one) says its band, so the list always tells how sure the matcher was (D42).
-  const bandKey = stateKey ? null : bandWordKey(relation);
-  // In a panel the row says what the context panel's Connections list says, in the same words: the
-  // Gardener and a confidence word. A suggestion always has a word ("unknown" with no probability);
-  // an applied relation has one only when a decider calibrated a probability.
-  const panelConfidence = embedded ? relationConfidenceKey(relation) : null;
+  // How sure, as the word alone ("confiança média"): a row never shows the percentage (its card
+  // does, D42) and, when the confidence is unknown, says nothing about it (its card says "confiança
+  // desconhecida"). By the note page's own rule a kept or withdrawn relation, or an applied one
+  // nobody calibrated, says nothing either.
+  const confidence = confidenceLine(t, relation, { percent: false, unknown: false });
   // In a panel a suggestion is drawn as one: a dashed outline, and its two answers on the row.
   const suggestion = embedded && relation.state === "suggested";
   const reviewing = review?.status === "pending";
@@ -426,11 +423,11 @@ function RelationRow({
                   t("contextPanel.connections.suggestionTag"),
                   t("contextPanel.connections.meta.gardener")
                 ].join(" · ")}
-                {panelConfidence ? (
+                {confidence ? (
                   <>
                     {" · "}
                     <strong className="font-semibold text-secondary-foreground">
-                      {t(panelConfidence)}
+                      {confidence}
                     </strong>
                   </>
                 ) : null}
@@ -456,31 +453,21 @@ function RelationRow({
                 )}
               </span>
             ) : null}
-            {panelConfidence && !suggestion ? (
+            {embedded && confidence && !suggestion ? (
               <span>
                 {t("contextPanel.connections.meta.gardener")} ·{" "}
-                <strong className="font-semibold text-secondary-foreground">
-                  {t(panelConfidence)}
-                </strong>
+                <strong className="font-semibold text-secondary-foreground">{confidence}</strong>
               </span>
             ) : null}
-            {!embedded && bandKey ? (
-              <span>
-                {interpolateNodes(t("notePage.card.confidence"), {
-                  word: (
-                    <strong className="font-semibold text-secondary-foreground">
-                      {t(bandKey)}
-                    </strong>
-                  )
-                })}
-              </span>
+            {!embedded && confidence ? (
+              <strong className="font-semibold text-secondary-foreground">{confidence}</strong>
             ) : null}
             {relation.decidedBy && !embedded ? (
               <span className="inline-flex items-center gap-1">
                 <Check className="size-3" aria-hidden="true" />
                 <MetaName
                   t={t}
-                  label="notePage.relations.decided"
+                  label={deciderVerbKey(relation.state)}
                   name={relation.decidedBy.model}
                 />
               </span>
@@ -557,6 +544,7 @@ function RelationRow({
           thisId={thisId}
           relation={relation}
           content={cardContent(relation, thisPrimary)}
+          path={path}
           explanation={explanation}
           review={review}
           onRetryExplanation={() => onRetryExplanation(id)}

@@ -544,7 +544,10 @@ describe("Note page relations", () => {
       ready(notePage({ relations: { items: [relationItem({ direction: "unknown" })], total: 1 } })),
       { openCard: fixtureId(60) }
     );
-    expect(unknown).toContain("are linked: one supports the other");
+    // The card says the notes are linked as that kind and that no direction was recorded.
+    expect(unknown.replaceAll("\u00a0", " ")).toContain(
+      "are linked as support; the direction was not recorded"
+    );
     expect(unknown).not.toContain("direction confirmed");
     const contrast = render(
       ready(notePage({ relations: { items: [relationItem({ type: "contrasts" })], total: 1 } })),

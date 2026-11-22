@@ -3249,7 +3249,7 @@
       "thisNoteObject": "this note",
       "quoted": "“{text}”",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} and {object} are linked: {word}",
+      "undirected": "{subject} and {object} are linked as {word}; the direction was not recorded.",
       "verbs": {
         "supports": "supports",
         "contradicts": "contradicts",
@@ -4262,6 +4262,42 @@
       "peeking": "Peeking",
       "stays": "Everything stays where it was; nothing was opened.",
       "updated": "last updated {date}"
+    }
+  },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "The Gardener decided",
+        "gardenerSuggested": "The Gardener suggested",
+        "owner": "You decided",
+        "unknown": "No record of who decided",
+        "unknownSuggested": "Suggested, no record of by whom"
+      },
+      "explanation": {
+        "local": "Explanation written by the local AI · {when}",
+        "owner": "Explanation written by you · {when}",
+        "remote": "Explanation written by the cloud AI · {when}",
+        "stored": "Stored explanation"
+      },
+      "label": "Connection preview",
+      "linked": "This note and {title} are linked as {kind}; the direction was not recorded.",
+      "linkedPlain": "This note and {title} are linked; the direction was not recorded.",
+      "missing": "This connection no longer shows.",
+      "passage": {
+        "here": "Passage from this note",
+        "hereNone": "This note keeps no passage for this connection.",
+        "there": "Passage from the other note",
+        "thereNone": "The other note keeps no passage for this connection."
+      },
+      "passagesNone": "Neither note keeps a passage for this connection.",
+      "tools": "Models the Gardener used",
+      "verb": {
+        "suggested": "suggested"
+      },
+      "when": {
+        "today": "today, {time}",
+        "yesterday": "yesterday, {time}"
+      }
     }
   },
   "settingsGeneral": {

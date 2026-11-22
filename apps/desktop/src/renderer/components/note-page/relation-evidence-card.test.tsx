@@ -9,6 +9,7 @@ import {
 import { createTranslator, supportedLanguageCodes, type Translator } from "@app/i18n";
 
 import { relationTypeView } from "../../lib/relation-stance";
+import { confidenceLine } from "../../workspace/relation-evidence";
 import { NotePageView, type NotePageViewProps } from "./NotePageView";
 import { fixtureId, idleMore, notePage, relationItem, viewProps } from "./note-page-fixtures";
 
@@ -41,7 +42,7 @@ const pageOf = (
   total = shown.length
 ): NotePage => notePage({ relations: { items: shown, total }, ...extra });
 
-describe("band words, never a percentage (D42)", () => {
+describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", () => {
   const strong = rel(60, { band: "apply", calibration: "frozen", probability: 0.93 });
   const possible = rel(62, {
     state: "suggested",
@@ -58,47 +59,71 @@ describe("band words, never a percentage (D42)", () => {
   const legacy = rel(66);
   const kept = rel(68, { state: "kept", band: "suggest", calibration: "frozen", probability: 0.6 });
 
-  it("says the band of a row that has no state chip, and nothing for a legacy or a kept one", () => {
-    // A suggested row says "Suggested" and keeps its confidence for the card; an applied one (an
-    // apply band wrote it) has no chip, so its band is in the row.
+  it("says how sure in the row as the word alone, never a percentage, and nothing for a legacy or a kept one", () => {
+    // By the note page's rule: a suggestion always has a word, an applied relation one only when a
+    // decider calibrated a probability, a kept one none. A row never shows the percentage (D42).
     const html = render(pageOf([strong, possible, notCalibrated, legacy, kept]));
-    expect(html).toContain(">Strong</strong>");
-    expect(html.match(/Confidence: /g)).toHaveLength(1);
+    expect(text(html)).toContain("high confidence");
+    expect(text(html)).toContain("medium confidence");
+    // An unknown confidence is said nowhere on a row: it would stand on every row of the main
+    // route, where nothing is calibrated, and read as a defect. Its card says it.
+    expect(text(html)).not.toContain("confidence unknown");
+    expect(text(html).match(/confidence/g)).toHaveLength(2);
+    expect(text(html)).not.toMatch(/\d\s*%/);
+    expect(text(html)).not.toMatch(/Confidence:/);
     expect(text(html).match(/Suggested/g)).toHaveLength(2);
     expect(text(html).match(/Kept/g)).toHaveLength(1);
-    expect(text(html)).not.toContain("Possible");
     expect(text(html)).not.toContain("Not calibrated");
   });
 
-  it("puts the word in the card beside the type, and the probability never on screen", () => {
-    for (const relation of [strong, possible, notCalibrated]) {
+  it("says the row's word in its card, with the percentage the card adds, and the verbs agree", () => {
+    for (const [relation, word, withPercent] of [
+      [strong, "high confidence", "high confidence (93%)"],
+      [possible, "medium confidence", "medium confidence (71%)"],
+      [notCalibrated, "confidence unknown", "confidence unknown"]
+    ] as const) {
       const html = render(pageOf([relation]), { openCard: relation.id });
-      expect(text(html)).toMatch(/Confidence:\s+(Strong|Possible|Not calibrated)/);
-      expect(text(html)).not.toMatch(/\d\s*%/);
-      expect(html).not.toContain(String(relation.probability ?? "never"));
+      // The row says the word alone and the card the word with its percentage; an unknown
+      // confidence is only in the card, never on the row.
+      expect(text(html).split(word).length - 1, word).toBe(relation === notCalibrated ? 1 : 2);
+      expect(text(html).split(withPercent).length - 1, withPercent).toBe(
+        withPercent === word ? (relation === notCalibrated ? 1 : 2) : 1
+      );
     }
-    expect(text(render(pageOf([legacy]), { openCard: legacy.id }))).not.toContain("Confidence");
+    expect(text(render(pageOf([legacy]), { openCard: legacy.id }))).not.toContain("confidence");
+    // The verb of who decided is one word from one place: the row and the card agree.
+    const suggested = text(render(pageOf([possible]), { openCard: possible.id }));
+    expect(suggested).toMatch(/suggested\s+decider-model/);
+    expect(suggested).toContain("The Gardener suggested");
+    const applied = text(render(pageOf([strong]), { openCard: strong.id }));
+    expect(applied).toMatch(/decided\s+decider-model/);
+    expect(applied).toContain("The Gardener decided");
   });
 
-  it("works with no apply band at all (decision 29): suggestions, kept and withdrawn relations never say strong or applied", () => {
+  it("works with no apply band at all (decision 29): suggestions, kept and withdrawn relations never say applied", () => {
     const withdrawn = rel(70, { state: "withdrawn", vetoSource: "explainer" });
     const page = pageOf([possible, notCalibrated, kept], {
       withdrawn: { items: [withdrawn], total: 1 }
     });
     for (const relation of [possible, notCalibrated, kept]) {
       const html = render(page, { withdrawnOpen: true, openCard: relation.id });
-      expect(text(html)).not.toContain("Strong");
       expect(text(html)).not.toContain("applied automatically");
     }
     const opened = render(page, { withdrawnOpen: true, openCard: possible.id });
-    expect(text(opened)).toMatch(/Confidence:\s+Possible/);
+    expect(text(opened)).toContain("medium confidence (71%)");
+    expect(text(opened)).toContain("medium confidence");
     const uncalibrated = render(page, { withdrawnOpen: true, openCard: notCalibrated.id });
-    expect(text(uncalibrated)).toMatch(/Confidence:\s+Not calibrated/);
+    expect(text(uncalibrated)).toContain("confidence unknown");
     // Only the owner makes a relation final: Keep and Remove are there, and a kept one says so.
     expect(text(opened)).toContain("Keep confirms this relation. Remove is final");
     expect(text(render(page, { openCard: kept.id }))).toContain("You kept this relation.");
-    expect(text(render(page, { withdrawnOpen: true, openCard: withdrawn.id }))).not.toContain(
-      "Confidence"
+    // No confidence beside the owner's decision, and none on a withdrawn relation.
+    const keptCard = text(render(page, { openCard: kept.id }));
+    expect(keptCard).toContain("You decided");
+    expect(keptCard.split("(60%)").length - 1).toBe(0);
+    const count = (html: string) => text(html).match(/confidence/g)?.length ?? 0;
+    expect(count(render(page, { withdrawnOpen: true, openCard: withdrawn.id }))).toBe(
+      count(render(page, { withdrawnOpen: true }))
     );
   });
 
@@ -121,21 +146,39 @@ describe("band words, never a percentage (D42)", () => {
     }
   });
 
-  it("says it in every language, with the word of the band and its own state words", () => {
+  const literalLines: Record<string, Map<NotePageRelation, { word: string; line: string }>> = {
+    "pt-BR": new Map([
+      [strong, { word: "confiança alta", line: "confiança alta (93%)" }],
+      [possible, { word: "confiança média", line: "confiança média (71%)" }],
+      [notCalibrated, { word: "confiança desconhecida", line: "confiança desconhecida" }]
+    ]),
+    en: new Map([
+      [strong, { word: "high confidence", line: "high confidence (93%)" }],
+      [possible, { word: "medium confidence", line: "medium confidence (71%)" }],
+      [notCalibrated, { word: "confidence unknown", line: "confidence unknown" }]
+    ])
+  };
+
+  it("says it in every language: the row says the word, the card the word with its percentage", () => {
     for (const code of supportedLanguageCodes) {
       const t = createTranslator(code);
       const row = render(pageOf([strong, possible, notCalibrated]), {}, t);
-      expect(row, code).toContain(t("notePage.band.strong"));
       expect(row, code).toContain(t("notePage.state.suggested"));
-      for (const [relation, key] of [
-        [possible, "notePage.band.possible"],
-        [notCalibrated, "notePage.band.uncalibrated"]
-      ] as const) {
-        expect(t(key), `${code} ${key}`).not.toBe(key);
+      for (const relation of [strong, possible, notCalibrated]) {
+        // The wording is asserted literally where the catalog is the product (pt-BR, English); the
+        // other locales are held to the same shape, not to a copy of the code's own output.
+        const literal = literalLines[code]?.get(relation);
+        const word = literal?.word ?? confidenceLine(t, relation, { percent: false })!;
+        const line = literal?.line ?? confidenceLine(t, relation)!;
+        expect(word, code).toBeTruthy();
+        // The row says the word when it is known and nothing when it is not; the card says both.
+        if (relation === notCalibrated) expect(row, `${code} ${word}`).not.toContain(word);
+        else expect(row, `${code} ${word}`).toContain(word);
+        expect(line.startsWith(word), `${code} ${line}`).toBe(true);
         expect(
           render(pageOf([relation]), { openCard: relation.id }, t),
-          `${code} ${key}`
-        ).toContain(t(key));
+          `${code} ${line}`
+        ).toContain(line);
       }
     }
   });
@@ -475,12 +518,14 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
     // The row's label reads "one extends the other" (a whole phrase, gate U2 sixth reading), never
     // the bare verb beside the other note.
     expect(text(html)).toContain("one extends the other");
-    expect(flat(html)).toContain("This note and “Idea 60.” are linked: one extends the other");
+    expect(flat(html)).toContain(
+      "This note and “Idea 60.” are linked as extension; the direction was not recorded"
+    );
     expect(text(html)).not.toContain("direction confirmed");
     expect(text(html)).not.toContain("direction set by you");
     // A relation that reads both ways is not "linked".
     const symmetric = open(suggested(62, { type: "contradicts" }));
-    expect(text(symmetric)).not.toContain("linked:");
+    expect(text(symmetric)).not.toContain("are linked");
     expect(flat(symmetric)).toContain("This note contradicts");
   });
 
@@ -488,7 +533,7 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
     const owner = open(suggested(60, { direction: "outgoing", directionSource: "owner" }));
     expect(flat(owner)).toContain("This note extends “Idea 60.”");
     expect(text(owner)).toContain("direction set by you");
-    expect(text(owner)).not.toContain("linked:");
+    expect(text(owner)).not.toContain("are linked");
     const decider = open(suggested(62, { direction: "incoming", directionSource: "decider" }));
     expect(flat(decider)).toContain("“Idea 62.” extends this note");
     expect(text(decider)).toContain("direction suggested by OpenAI Decisions");
@@ -635,5 +680,122 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
     // The card's sentence: the other note's title, then "depende desta nota".
     expect(flat(card("depends_on", "incoming"))).toContain("” depende desta nota");
     expect(flat(card("depends_on", "outgoing"))).toContain("Esta nota depende de “");
+  });
+});
+
+describe("the row's card: foot, keys and width (F6 T218 round 5)", () => {
+  const sugg = rel(80, {
+    state: "suggested",
+    band: "suggest",
+    calibration: "frozen",
+    probability: 0.72,
+    decidedBy: { model: "decider-model", kind: "local" },
+    explainedBy: { model: "writer-model", kind: "local" }
+  });
+  const decided = rel(82, {
+    band: "apply",
+    calibration: "frozen",
+    probability: 0.9,
+    decidedBy: { model: "decider-model", kind: "local" },
+    explainedBy: { model: "writer-model", kind: "local" }
+  });
+
+  it("words the foot's decider line by the state: 'Suggested' for a suggestion, 'Decided' once applied", () => {
+    const foot = (html: string) => text(html).split("Models the Gardener used")[1]!;
+    expect(foot(render(pageOf([sugg]), { openCard: sugg.id }))).toMatch(
+      /Suggested\s+decider-model/
+    );
+    expect(foot(render(pageOf([sugg]), { openCard: sugg.id }))).not.toMatch(/Decided\s/);
+    expect(foot(render(pageOf([decided]), { openCard: decided.id }))).toMatch(
+      /Decided\s+decider-model/
+    );
+    expect(foot(render(pageOf([decided]), { openCard: decided.id }))).toMatch(
+      /Explained\s+writer-model/
+    );
+  });
+
+  it("ties the model names to the Gardener with one caption, in every language", () => {
+    for (const code of supportedLanguageCodes) {
+      const t = createTranslator(code);
+      const html = render(pageOf([sugg]), { openCard: sugg.id }, t);
+      expect(text(html), code).toContain(t("objectLink.relation.tools"));
+      expect(t("objectLink.relation.tools"), code).not.toBe("objectLink.relation.tools");
+    }
+    expect(createTranslator("pt-BR")("objectLink.relation.tools")).toBe(
+      "Modelos usados pelo Jardineiro"
+    );
+  });
+
+  it("shows the Enter hint in the pinned bar of a suggestion, beside Keep and Remove, and at the end otherwise", () => {
+    const suggestion = render(pageOf([sugg]), { openCard: sugg.id });
+    const bar = suggestion.slice(suggestion.indexOf("shrink-0 border-t"));
+    expect(text(bar)).toContain("open beside");
+    expect(text(bar)).toContain("Keep");
+    expect(text(render(pageOf([decided]), { openCard: decided.id }))).toContain("open beside");
+  });
+
+  it("pins only Keep, Remove and the keys hint: the direction choice and its help scroll with the body", () => {
+    const html = render(pageOf([sugg]), { openCard: sugg.id });
+    const at = html.indexOf("shrink-0 border-t");
+    const body = text(html.slice(0, at));
+    const bar = text(html.slice(at));
+    expect(body).toContain("Direction");
+    expect(body).toContain("Optional. Your choice is saved when you keep the relation");
+    expect(body).toContain("Keep confirms this relation");
+    // The pinned bar holds the buttons and the Enter hint, nothing else.
+    expect(bar).not.toContain("Direction");
+    expect(bar).not.toContain("Optional.");
+    expect(bar).toContain("Keep");
+    expect(bar).toContain("Remove");
+    expect(bar).toContain("open beside");
+  });
+
+  it("spans the list's full width until the layout says otherwise: no max width, left and right at the row's edges", () => {
+    const html = render(pageOf([sugg]), { openCard: sugg.id });
+    const card = html.slice(html.indexOf('role="group" aria-label="Evidence'));
+    const classes = card.slice(card.indexOf('class="'), card.indexOf('">')).slice(0, 400);
+    expect(card.split(">")[0]).not.toContain("max-w-120");
+    expect(card.split(">")[0]).toContain("left-0");
+    expect(card.split(">")[0]).toContain("right-0");
+    expect(classes).toBeTruthy();
+  });
+
+  it("says literal words: pt-BR and English, the row's word and the card's percentage", () => {
+    const pt = createTranslator("pt-BR");
+    const html = render(pageOf([sugg]), { openCard: sugg.id }, pt);
+    expect(text(html)).toContain("confiança média");
+    expect(text(html)).toContain("confiança média (72%)");
+    // Once in the row without the percentage, once in the card with it.
+    expect(text(html).split("confiança média").length - 1).toBe(2);
+    expect(text(html).split("(72%)").length - 1).toBe(1);
+    const english = render(pageOf([sugg]), { openCard: sugg.id });
+    expect(text(english)).toContain("medium confidence (72%)");
+    expect(text(english).split("medium confidence").length - 1).toBe(2);
+    // An unknown confidence: nothing on the row, "confiança desconhecida" in its card.
+    const unknownRow = rel(84, { state: "suggested", band: "suggest", probability: null });
+    expect(text(render(pageOf([unknownRow]), {}, pt))).not.toContain("confiança");
+    expect(text(render(pageOf([unknownRow]), { openCard: unknownRow.id }, pt))).toContain(
+      "confiança desconhecida"
+    );
+  });
+
+  it("never reads 'alta' from the band alone: a suggestion at the apply level needs a calibrated probability", () => {
+    const pt = createTranslator("pt-BR");
+    const bandOnly = rel(86, {
+      state: "suggested",
+      band: "apply",
+      calibration: "uncalibrated",
+      probability: null
+    });
+    // From the band alone the row says nothing, and its card says the confidence is unknown.
+    expect(text(render(pageOf([bandOnly]), {}, pt))).not.toContain("confiança");
+    expect(text(render(pageOf([bandOnly]), { openCard: bandOnly.id }, pt))).toContain(
+      "confiança desconhecida"
+    );
+    expect(text(render(pageOf([bandOnly]), { openCard: bandOnly.id }, pt))).not.toContain(
+      "confiança alta"
+    );
+    const calibrated = { ...bandOnly, calibration: "frozen" as const, probability: 0.92 };
+    expect(text(render(pageOf([calibrated]), {}, pt))).toContain("confiança alta");
   });
 });

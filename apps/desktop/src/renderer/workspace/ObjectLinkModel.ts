@@ -26,6 +26,19 @@ export function isRelationLink(address: string): boolean {
   return parseObjectAddress(address)?.anchor?.relation !== undefined;
 }
 
+/**
+ * The relation a link into a note names (`memora://note/<id>#relation=<id>`): the card of such a
+ * link is the relation's own, read from `objects.relationDetail`. A relation anchor on any other
+ * kind (a source relation) keeps the generic card with its "Vai para" box.
+ */
+export function noteRelationOf(address: string): { noteId: string; relationId: string } | null {
+  const parsed = parseObjectAddress(address);
+  const relationId = parsed?.anchor?.relation;
+  return parsed?.kind === "note" && relationId !== undefined
+    ? { noteId: parsed.id, relationId }
+    : null;
+}
+
 /** The address without its anchor: what the object itself is. */
 export function objectOfAddress(address: string): string {
   const parsed = parseObjectAddress(address);
@@ -124,7 +137,7 @@ export interface PlaceRect {
 }
 
 export interface CardPlacement {
-  side: "left" | "right";
+  side: "left" | "right" | "top" | "bottom";
   /** The distance from the link's own edge to the card: past the text block the link is in. */
   sideOffset: number;
   /**
@@ -220,6 +233,43 @@ export function cardPlacement({
   };
   const order = prefer === "left" ? [left, right] : [right, left];
   return order.find((candidate) => candidate.fits)?.placement ?? null;
+}
+
+/**
+ * Where a card goes when no margin holds it (a narrow panel): below its link, or above it when
+ * the room above is the larger (the primitive flips it the other way if it still collides). A card
+ * is never absent for want of a margin.
+ */
+export function cardBeside({
+  link,
+  viewportHeight,
+  gap
+}: {
+  link: { top: number; bottom: number };
+  viewportHeight: number;
+  gap: number;
+}): CardPlacement {
+  const side = link.top > viewportHeight - link.bottom ? "top" : "bottom";
+  return { side, sideOffset: gap, align: "start", alignOffset: 0 };
+}
+
+/** The relation card is 24rem wide where the window allows, less when it does not. */
+export const relationCardWidthRem = 24;
+/** The least distance a card keeps from the window edge. */
+export const cardEdgePx = 8;
+
+/**
+ * The relation card's box: its width, cut to the window when that is narrower, and the most height
+ * it may take, `100vh - 120` as the design record caps it (the card scrolls inside).
+ */
+export function relationCardBox(
+  viewport: { width: number; height: number },
+  rootPx: number
+): { width: number; height: number } {
+  return {
+    width: Math.max(0, Math.min(relationCardWidthRem * rootPx, viewport.width - 2 * cardEdgePx)),
+    height: Math.max(0, viewport.height - 120)
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

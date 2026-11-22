@@ -3249,7 +3249,7 @@
       "thisNoteObject": "cette note",
       "quoted": "« {text} »",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} et {object} sont liées : {word}",
+      "undirected": "{subject} et {object} sont liées comme {word} ; le sens n’a pas été enregistré.",
       "verbs": {
         "supports": "soutient",
         "contradicts": "contredit",
@@ -4262,6 +4262,42 @@
       "peeking": "Coup d’œil",
       "stays": "Tout reste en place ; rien n’a été ouvert.",
       "updated": "dernière mise à jour : {date}"
+    }
+  },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "Le Jardinier a décidé",
+        "gardenerSuggested": "Le Jardinier a suggéré",
+        "owner": "Vous avez décidé",
+        "unknown": "Aucune trace de qui a décidé",
+        "unknownSuggested": "Suggérée, sans trace de son auteur"
+      },
+      "explanation": {
+        "local": "Explication écrite par l’IA locale · {when}",
+        "owner": "Explication écrite par vous · {when}",
+        "remote": "Explication écrite par l’IA dans le cloud · {when}",
+        "stored": "Explication enregistrée"
+      },
+      "label": "Aperçu de la connexion",
+      "linked": "Cette note et {title} sont liées comme {kind} ; le sens n’a pas été enregistré.",
+      "linkedPlain": "Cette note et {title} sont liées ; le sens n’a pas été enregistré.",
+      "missing": "Cette connexion n’apparaît plus.",
+      "passage": {
+        "here": "Passage de cette note",
+        "hereNone": "Cette note ne garde aucun passage pour cette connexion.",
+        "there": "Passage de l’autre note",
+        "thereNone": "L’autre note ne garde aucun passage pour cette connexion."
+      },
+      "passagesNone": "Aucune des deux notes ne garde de passage pour cette connexion.",
+      "tools": "Modèles utilisés par le Jardinier",
+      "verb": {
+        "suggested": "a suggéré"
+      },
+      "when": {
+        "today": "aujourd’hui, {time}",
+        "yesterday": "hier, {time}"
+      }
     }
   },
   "settingsGeneral": {

@@ -3249,7 +3249,7 @@
       "thisNoteObject": "esta nota",
       "quoted": "“{text}”",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} e {object} estão ligadas: {word}",
+      "undirected": "{subject} e {object} estão ligadas como {word}; a direção não foi registrada.",
       "verbs": {
         "supports": "apoia",
         "contradicts": "contradiz",
@@ -4262,6 +4262,42 @@
       "peeking": "Espiando",
       "stays": "Tudo continua onde estava; nada foi aberto.",
       "updated": "última atualização: {date}"
+    }
+  },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "Jardineiro decidiu",
+        "gardenerSuggested": "Jardineiro sugeriu",
+        "owner": "Você decidiu",
+        "unknown": "Sem registro de quem decidiu",
+        "unknownSuggested": "Sugerida, sem registro de autor"
+      },
+      "explanation": {
+        "local": "Explicação escrita pela IA local · {when}",
+        "owner": "Explicação escrita por você · {when}",
+        "remote": "Explicação escrita pela IA na nuvem · {when}",
+        "stored": "Explicação guardada"
+      },
+      "label": "Prévia da conexão",
+      "linked": "Esta nota e {title} estão ligadas como {kind}; a direção não foi registrada.",
+      "linkedPlain": "Esta nota e {title} estão ligadas; a direção não foi registrada.",
+      "missing": "Esta conexão não aparece mais.",
+      "passage": {
+        "here": "Trecho desta nota",
+        "hereNone": "Esta nota não guarda um trecho para esta conexão.",
+        "there": "Trecho da outra nota",
+        "thereNone": "A outra nota não guarda um trecho para esta conexão."
+      },
+      "passagesNone": "Nenhuma das duas notas guarda um trecho para esta conexão.",
+      "tools": "Modelos usados pelo Jardineiro",
+      "verb": {
+        "suggested": "sugeriu"
+      },
+      "when": {
+        "today": "hoje, {time}",
+        "yesterday": "ontem, {time}"
+      }
     }
   },
   "settingsGeneral": {
