@@ -50,6 +50,16 @@ describe("the tolerant client readers", () => {
     expect(() => parseIntegrationCommandResult({ requestId: "x", accepted: true })).toThrow();
   });
 
+  it("read a capture result that carries no sync status", () => {
+    const result = parseIntegrationCommandResult({
+      requestId: "00000000-0000-4000-8000-000000000001",
+      accepted: true,
+      duplicate: false
+    });
+    expect(result.accepted).toBe(true);
+    expect(result.syncStatus).toBeUndefined();
+  });
+
   it("keep known capabilities of a handshake and ignore new ones", () => {
     const parsed = parseIntegrationHandshakeResponse({
       contractVersion: "1.4.0",

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- The extension's mark; scripts/make-icons.mjs draws the same geometry into the PNG icons. -->
+  <rect width="128" height="128" rx="28.16" fill="#263140" />
+  <circle cx="64" cy="64" r="32.64" fill="none" stroke="#f5f7f9" stroke-width="14.08" />
+  <circle cx="64" cy="64" r="12.8" fill="#65d6e8" />
+</svg>
