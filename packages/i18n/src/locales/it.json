@@ -693,11 +693,12 @@
   },
   "libraryTable": {
     "actions": {
-      "addFirst": "Aggiungi la prima fonte",
       "askQuestion": "Fai una domanda",
       "generate": "Genera note",
       "generateFor": "Genera note per {title}"
     },
+    "authorsMore": "{name} e altri {count}",
+    "authorsOne": "{name} e un altro",
     "chips": {
       "all": "Tutte",
       "failed": "Bloccate",
@@ -840,12 +841,12 @@
     },
     "territory": {
       "fewer": "Mostra meno",
-      "heading": "Per area:",
-      "label": "Fonti per area dell'albero",
-      "more": "Mostra tutte le {count} aree",
+      "heading": "Per argomento:",
+      "label": "Fonti per argomento dell'albero",
+      "more": "Mostra tutti i {count} argomenti",
       "sourceMany": "fonti",
       "sourceOne": "fonte",
-      "untitled": "Area senza nome"
+      "untitled": "Argomento senza nome"
     },
     "title": "Biblioteca",
     "types": {
@@ -2262,7 +2263,8 @@
       "placesError": "Non è stato possibile caricare gli elementi fissati e recenti.",
       "preparing": "L’albero degli argomenti è in preparazione.",
       "moreTopics": "Mostra altri argomenti",
-      "moreInTopic": "altri {count} nell’argomento",
+      "moreInTopic": "Apri l’argomento · altri {count} elementi",
+      "moreInTopicOne": "Apri l’argomento · 1 altro elemento",
       "moreItems": "Mostra altri · {count} elementi",
       "moreItemsOne": "Mostra altri · 1 elemento",
       "moreFailed": "Impossibile caricare altro. Riprova",
@@ -2309,6 +2311,7 @@
       "errorKeptNotes": "Le note qui sotto sono ancora qui.",
       "title": "Panoramica",
       "hint": "scritta dall'IA a partire da {used} note su {total}",
+      "hintAll": "scritta dall'IA a partire dalle {total} note",
       "hintOne": "scritta dall'IA a partire da 1 nota",
       "writing": "Scrittura di una panoramica dalle note di questo argomento…",
       "write": "Scrivi panoramica",
@@ -3811,12 +3814,11 @@
       "summaryHint": "Ogni connessione, con la sua evidenza, è nel pannello di contesto."
     },
     "root": {
-      "addFirst": "Aggiungi la prima fonte",
-      "areasLead": "Scegli un’area per aprirla accanto. Ciò che apri resta qui, un pannello accanto all’altro.",
-      "areasTitle": "Le tue aree",
+      "areasLead": "Scegli un argomento per aprirlo accanto. Ciò che apri resta qui, un pannello accanto all’altro.",
+      "areasTitle": "I tuoi argomenti",
       "emptyBody": "Tutto ciò che apri compare qui, un pannello accanto all’altro. I più vecchi si ripiegano in strisce a sinistra, con tipo e titolo in vista; un clic li riapre. Così il percorso fin qui non si perde mai.",
       "emptyHeadline": "Ancora nulla di aperto",
-      "error": "Impossibile caricare le tue aree.",
+      "error": "Impossibile caricare i tuoi argomenti.",
       "errorKept": "Le tue fonti e le tue note non sono cambiate.",
       "keyClose": "chiude il pannello attivo",
       "keyOpen": "apre accanto",
@@ -3830,6 +3832,8 @@
       "errorKept": "Il resto di Esplora resta aperto e le tue note non sono cambiate.",
       "goneBody": "Potrebbe essere stato unito a un altro argomento o rimosso. Nient’altro è cambiato.",
       "goneHeadline": "Questo argomento non è più nell’albero.",
+      "moreNotes": "altre {count} note",
+      "moreNotesOne": "1 altra nota",
       "noDirectNotes": "Ancora nessuna nota propria. Le note sono negli argomenti secondari."
     }
   },

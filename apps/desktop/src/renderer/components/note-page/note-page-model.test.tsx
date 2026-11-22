@@ -143,14 +143,14 @@ describe("provenance", () => {
 
 describe("evidence", () => {
   it("joins only the known parts of the locator, never the passage's character offsets", () => {
-    expect(evidenceLocator(evidenceItem(), t)).toBe("passage 18");
+    expect(evidenceLocator(evidenceItem(), t)).toBe("passage\u00a018");
     expect(
       evidenceLocator(evidenceItem({ workTitle: "The work", sourceTitle: "Chapter 2", page: 7 }), t)
-    ).toBe("Chapter 2 · passage 18 · p. 7");
+    ).toBe("Chapter 2 · passage\u00a018 · p.\u00a07");
     expect(evidenceLocator(evidenceItem({ chunkIndex: null, range: null }), t)).toBe("");
     expect(evidenceLocatorParts(evidenceItem({ page: 7 }), createTranslator("pt-BR"))).toEqual([
-      "trecho 18",
-      "p. 7"
+      "trecho\u00a018",
+      "p.\u00a07"
     ]);
   });
 

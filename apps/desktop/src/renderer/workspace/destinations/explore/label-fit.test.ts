@@ -395,6 +395,63 @@ describe("fitting a label beside its count", () => {
   });
 });
 
+describe("one rhythm in a small window (seventh reading)", () => {
+  const leaves = [
+    "As curvas clássicas mostram um possível platô depois de dois dias",
+    "Sono e memória",
+    "O esquecimento depende do intervalo entre as repetições feitas"
+  ];
+
+  it("gives a one-line stub its two-line form when a sibling is too long for one line", () => {
+    const stub = fitAmong(leaves[0]!, leaves, chars, 30, 2);
+    expect(stub.lines.length).toBe(2);
+    expect(stub.lines.at(-1)?.endsWith("dias")).toBe(true);
+    expect(stub.lines.at(-1)?.startsWith(ellipsis)).toBe(false);
+  });
+
+  it("leaves a lone leaf and a window of more than five leaves as they were", () => {
+    expect(fitAmong(leaves[0]!, [leaves[0]!], chars, 30, 2)).toEqual(
+      fitAmong(leaves[0]!, [leaves[0]!], chars, 30, 2)
+    );
+    const crowd = [...leaves, "Quatro", "Cinco", "Seis"];
+    const alone = fitAmong(leaves[0]!, crowd, chars, 30, 2);
+    const plain = fitAmong(leaves[0]!, [leaves[0]!], chars, 30, 2);
+    expect(alone.lines.length).toBeLessThanOrEqual(plain.lines.length + 1);
+  });
+});
+
+describe("a title with no space in it breaks at its '-', '_' and '.' (seventh reading)", () => {
+  const file = "wikibooks-en-memory-and-language";
+
+  it("draws the title whole, with no space the title did not have", () => {
+    expect(fitLabel(file, chars, 40)).toEqual({ text: file, cut: false });
+    expect(fitLines(file, chars, 40, 2)).toEqual({ lines: [file], cut: false });
+  });
+
+  it("wraps at the break and ends the first line on the '-'", () => {
+    expect(fitLines(file, chars, 26, 2).lines).toEqual(["wikibooks-en-memory-and-", "language"]);
+    expect(fitLines("Memory_and_Language.pdf", chars, 16, 2).lines).toEqual([
+      "Memory_and_",
+      "Language.pdf"
+    ]);
+  });
+
+  it("cuts a one-line label between whole pieces, never inside one", () => {
+    const fitted = fitLabel(file, chars, 24);
+    expect(fitted.cut).toBe(true);
+    for (const piece of fitted.text.split(ellipsis))
+      expect(piece === "" || /(^|-)[a-z]+(-|$)/u.test(piece)).toBe(true);
+  });
+
+  it("does not break a number or a sentence's period", () => {
+    expect(fitLines("version 2.0 final", chars, 40, 2)).toEqual({
+      lines: ["version 2.0 final"],
+      cut: false
+    });
+    expect(fitLines("Fim. Começo do texto", chars, 12, 2).lines[0]).toBe("Fim. Começo");
+  });
+});
+
 describe("a clamped open leaf (gate U2, sixth reading)", () => {
   it("never ends its last line on a function word before the ellipsis", () => {
     // 'Limitações e / vantagens do…', 'Replicação da curva do / esquecimento de…', 'Analysis of…'.

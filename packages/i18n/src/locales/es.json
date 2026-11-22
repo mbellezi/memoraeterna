@@ -693,11 +693,12 @@
   },
   "libraryTable": {
     "actions": {
-      "addFirst": "Añadir la primera fuente",
       "askQuestion": "Hacer una pregunta",
       "generate": "Generar notas",
       "generateFor": "Generar notas de {title}"
     },
+    "authorsMore": "{name} y {count} más",
+    "authorsOne": "{name} y otro",
     "chips": {
       "all": "Todas",
       "failed": "Bloqueadas",
@@ -840,12 +841,12 @@
     },
     "territory": {
       "fewer": "Mostrar menos",
-      "heading": "Por área:",
-      "label": "Fuentes por área del árbol",
-      "more": "Mostrar las {count} áreas",
+      "heading": "Por tema:",
+      "label": "Fuentes por tema del árbol",
+      "more": "Mostrar los {count} temas",
       "sourceMany": "fuentes",
       "sourceOne": "fuente",
-      "untitled": "Área sin nombre"
+      "untitled": "Tema sin nombre"
     },
     "title": "Biblioteca",
     "types": {
@@ -2262,7 +2263,8 @@
       "placesError": "No se pudieron cargar los elementos fijados y recientes.",
       "preparing": "Tu árbol de temas se está preparando.",
       "moreTopics": "Mostrar más temas",
-      "moreInTopic": "{count} más en el tema",
+      "moreInTopic": "Abrir el tema · {count} elementos más",
+      "moreInTopicOne": "Abrir el tema · 1 elemento más",
       "moreItems": "Mostrar más · {count} elementos",
       "moreItemsOne": "Mostrar más · 1 elemento",
       "moreFailed": "No se pudo cargar más. Reintentar",
@@ -2309,6 +2311,7 @@
       "errorKeptNotes": "Las notas de abajo siguen aquí.",
       "title": "Visión general",
       "hint": "escrita por IA a partir de {used} de {total} notas",
+      "hintAll": "escrita por IA a partir de las {total} notas",
       "hintOne": "escrita por IA a partir de 1 nota",
       "writing": "Escribiendo una visión general a partir de las notas de este tema…",
       "write": "Escribir visión general",
@@ -3811,12 +3814,11 @@
       "summaryHint": "Cada conexión, con su evidencia, está en el panel de contexto."
     },
     "root": {
-      "addFirst": "Añadir la primera fuente",
-      "areasLead": "Elige un área para abrirla al lado. Lo que abras se queda aquí, un panel junto al otro.",
-      "areasTitle": "Tus áreas",
+      "areasLead": "Elige un tema para abrirlo al lado. Lo que abras se queda aquí, un panel junto al otro.",
+      "areasTitle": "Tus temas",
       "emptyBody": "Todo lo que abras aparece aquí, un panel junto al otro. Los más antiguos se pliegan en tiras a la izquierda, con el tipo y el título a la vista; un clic los reabre. Así el camino hasta aquí nunca se pierde.",
       "emptyHeadline": "Nada abierto todavía",
-      "error": "No se pudieron cargar tus áreas.",
+      "error": "No se pudieron cargar tus temas.",
       "errorKept": "Tus fuentes y notas siguen como estaban.",
       "keyClose": "cierra el panel en foco",
       "keyOpen": "abre al lado",
@@ -3830,6 +3832,8 @@
       "errorKept": "El resto de Explorar sigue abierto y tus notas no han cambiado.",
       "goneBody": "Puede que se haya unido a otro tema o que se haya eliminado. Nada más ha cambiado.",
       "goneHeadline": "Este tema ya no está en el árbol.",
+      "moreNotes": "{count} notas más",
+      "moreNotesOne": "1 nota más",
       "noDirectNotes": "Aún sin notas propias. Las notas están en los subtemas."
     }
   },

@@ -146,16 +146,21 @@ export function provenanceMessage(
       };
 }
 
+/** A no-break space: a mark's words and its number stay on one line wherever the line is cut. */
+const noBreakSpace = "\u00a0";
+
 /**
  * The app's own short marks of where a quote sits ("passage 3 · p. 7"): each is a whole that never
- * breaks. A passage's character offsets are the reader's business, never shown to the person.
+ * breaks, not even between its words and its number (U+00A0, so a locator line is cut between marks
+ * only, wherever a surface draws them). A passage's character offsets are the reader's business,
+ * never shown to the person.
  */
 export function evidenceMarks(item: NotePageEvidence, t: Translator): string[] {
   const marks: string[] = [];
   if (item.chunkIndex !== null)
     marks.push(t("notePage.evidence.passage", { values: { number: item.chunkIndex + 1 } }));
   if (item.page !== null) marks.push(t("notePage.evidence.page", { values: { page: item.page } }));
-  return marks;
+  return marks.map((mark) => mark.replace(/ /gu, noBreakSpace));
 }
 
 /**

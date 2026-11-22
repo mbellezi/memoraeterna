@@ -62,7 +62,7 @@ describe("a cut label's end (gate U2)", () => {
       const { lines } = partLines(label, measure, width, 2);
       const at = `at ${width}: ${lines.join(" / ")}`;
       expect(lines.length, at).toBeLessThanOrEqual(2);
-      expect(lines.join(" "), at).toMatch(new RegExp(`› ${part}$`, "u"));
+      expect(lines.join(" "), at).toMatch(new RegExp(`[›…] ${part}$`, "u"));
       for (const line of lines) {
         expect(measure(line), at).toBeLessThanOrEqual(width);
         expect(line, at).not.toMatch(/^…|›…|(^|\s)(and|of|the)…/u);
@@ -74,6 +74,17 @@ describe("a cut label's end (gate U2)", () => {
       "Replication",
       "and Analysis"
     ]);
+  });
+
+  it("backs off a one-content-word work: two content words without the '›' before a single one (seventh reading)", () => {
+    const part = "The forgetting curve";
+    const label = `Replication and Analysis of Ebbinghaus' Forgetting Curve › ${part}`;
+    // "Replication and Analysis… ›" needs 27 characters; only the "›" does not fit at 26.
+    expect(partLines(label, measure, 26 * 7, 2).lines).toEqual(["Replication and Analysis…", part]);
+    // Where not even that fits, the single word stays: the work never goes from a two-line row.
+    expect(partLines(label, measure, 22 * 7, 2).lines).toEqual(["Replication… ›", part]);
+    // A work of one content word has nothing to back off to.
+    expect(partLines(`Memory › ${part}`, measure, 22 * 7, 2).lines.at(-1)).toBe(part);
   });
 
   it("never breaks a part's name across Recentes' two lines while it fits one (gate U2, 11-18)", () => {

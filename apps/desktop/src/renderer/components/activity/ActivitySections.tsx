@@ -60,10 +60,11 @@ export function FailedLine({
         <p className="text-sm text-foreground">{message}</p>
         <p className="text-xs text-muted-foreground">{kept}</p>
       </div>
-      {/* The link's own padding is pulled back, so its words start where the sentence does. */}
+      {/* The shared small secondary button, as every retry of the app: no local restyle. */}
       <Button
-        variant="link"
-        className="col-start-2 -ml-[13px] justify-self-start"
+        variant="secondary"
+        size="sm"
+        className="col-start-2 justify-self-start"
         onClick={onRetry}
       >
         {t("ui.retry")}

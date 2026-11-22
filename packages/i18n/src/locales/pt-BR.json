@@ -693,11 +693,12 @@
   },
   "libraryTable": {
     "actions": {
-      "addFirst": "Adicionar a primeira fonte",
       "askQuestion": "Fazer uma pergunta",
       "generate": "Gerar notas",
       "generateFor": "Gerar notas de {title}"
     },
+    "authorsMore": "{name} e mais {count}",
+    "authorsOne": "{name} e outro",
     "chips": {
       "all": "Todas",
       "failed": "Bloqueadas",
@@ -840,12 +841,12 @@
     },
     "territory": {
       "fewer": "Mostrar menos",
-      "heading": "Por área:",
-      "label": "Fontes por área da árvore",
-      "more": "Mostrar as {count} áreas",
+      "heading": "Por tópico:",
+      "label": "Fontes por tópico da árvore",
+      "more": "Mostrar os {count} tópicos",
       "sourceMany": "fontes",
       "sourceOne": "fonte",
-      "untitled": "Área sem nome"
+      "untitled": "Tópico sem nome"
     },
     "title": "Biblioteca",
     "types": {
@@ -2262,7 +2263,8 @@
       "placesError": "Não foi possível carregar os itens fixados e recentes.",
       "preparing": "Sua árvore de tópicos está sendo preparada.",
       "moreTopics": "Mostrar mais tópicos",
-      "moreInTopic": "mais {count} no tópico",
+      "moreInTopic": "Abrir o tópico · mais {count} itens",
+      "moreInTopicOne": "Abrir o tópico · mais 1 item",
       "moreItems": "Mostrar mais · {count} itens",
       "moreItemsOne": "Mostrar mais · 1 item",
       "moreFailed": "Não foi possível carregar mais. Tentar novamente",
@@ -2309,6 +2311,7 @@
       "errorKeptNotes": "As notas abaixo continuam aqui.",
       "title": "Visão geral",
       "hint": "escrita por IA a partir de {used} de {total} notas",
+      "hintAll": "escrita por IA a partir das {total} notas",
       "hintOne": "escrita por IA a partir de 1 nota",
       "writing": "Escrevendo uma visão geral a partir das notas deste tópico…",
       "write": "Escrever visão geral",
@@ -3811,12 +3814,11 @@
       "summaryHint": "Cada conexão, com a sua evidência, está no painel de contexto."
     },
     "root": {
-      "addFirst": "Adicionar a primeira fonte",
-      "areasLead": "Escolha uma área para abrir ao lado. O que você abrir fica aqui, um painel ao lado do outro.",
-      "areasTitle": "Suas áreas",
+      "areasLead": "Escolha um tópico para abrir ao lado. O que você abrir fica aqui, um painel ao lado do outro.",
+      "areasTitle": "Seus tópicos",
       "emptyBody": "Tudo o que você abrir aparece aqui, um painel ao lado do outro. Os mais antigos ficam recolhidos em tiras à esquerda, com o tipo e o título à vista; um clique reabre. Assim o caminho até aqui nunca se perde.",
       "emptyHeadline": "Nada aberto ainda",
-      "error": "Não foi possível carregar as suas áreas.",
+      "error": "Não foi possível carregar os seus tópicos.",
       "errorKept": "Suas fontes e notas continuam como estavam.",
       "keyClose": "fecha o painel em foco",
       "keyOpen": "abre ao lado",
@@ -3830,6 +3832,8 @@
       "errorKept": "O resto do Explorar continua aberto e suas notas não foram alteradas.",
       "goneBody": "Ele pode ter sido unido a outro tópico ou removido. Mais nada mudou.",
       "goneHeadline": "Este tópico não está mais na árvore.",
+      "moreNotes": "mais {count} notas",
+      "moreNotesOne": "mais 1 nota",
       "noDirectNotes": "Ainda sem notas diretas. As notas estão nos subtópicos."
     }
   },

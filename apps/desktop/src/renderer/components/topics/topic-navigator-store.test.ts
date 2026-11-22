@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   FakeTopics,
   historyEntry,
@@ -563,6 +563,38 @@ describe("following the note open in the top panel", () => {
     expect(placed.getSnapshot().focus).toBeNull();
   });
 
+  it("follows the open note again once its place appears (a first import places its source)", async () => {
+    const fake = sample();
+    let placed = false;
+    const store = new TopicNavigatorStore({
+      ...fake.api,
+      locate: async (input) => locator(placed)().then((located) => ({ ...located, input }))
+    });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "note", id: noteLeaf(61).id });
+    expect(store.getSnapshot().focus).toBeNull();
+    // The note is placed; the tree is told by the push, and follows without being asked again.
+    placed = true;
+    store.handleChanged({ topicIds: [A2] });
+    await settle();
+    expect(store.getSnapshot().focus).toEqual({ topicId: A2, kind: "note", id: noteLeaf(61).id });
+    expect(store.getSnapshot().reveal?.key).toBe(`l:t:${A2}:note:${noteLeaf(61).id}:primary`);
+  });
+
+  it("leaves a placed follow alone when the change names no topic it is in", async () => {
+    const fake = sample();
+    const locate = vi.fn(locator(true));
+    const store = new TopicNavigatorStore({ ...fake.api, locate });
+    store.setActive(true);
+    await settle();
+    await store.follow({ kind: "note", id: noteLeaf(61).id });
+    const calls = locate.mock.calls.length;
+    store.handleChanged({ topicIds: [id(555)] });
+    await settle();
+    expect(locate.mock.calls.length).toBe(calls);
+  });
+
   it("reads a long topic's leaves until the note is among them", async () => {
     const fake = sample();
     const deep = noteLeaf(7);
@@ -851,5 +883,26 @@ describe("the navigator follows the bus", () => {
     stop();
     expect(bus.listening("tree.changed")).toBe(0);
     expect(bus.listening("view.changed")).toBe(0);
+    expect(bus.listening("object.changed")).toBe(0);
+  });
+
+  it("reads the tree again on the object.changed of a note or a topic, the strip's own event", async () => {
+    const fake = sample();
+    const store = await open(fake);
+    const bus = createFakeAppEvents();
+    const stop = followNavigatorEvents(() => bus.api, store);
+    expect(bus.listening("object.changed")).toBe(1);
+    const trees = fake.calls.tree.length;
+    // A question or a source changes nothing the tree draws.
+    bus.emit({
+      type: "object.changed",
+      refs: [{ kind: "question", id: id(70), change: "updated" }]
+    });
+    await settle();
+    expect(fake.calls.tree.length).toBe(trees);
+    bus.emit({ type: "object.changed", refs: [{ kind: "note", id: id(71), change: "updated" }] });
+    await settle();
+    expect(fake.calls.tree.length).toBeGreaterThan(trees);
+    stop();
   });
 });

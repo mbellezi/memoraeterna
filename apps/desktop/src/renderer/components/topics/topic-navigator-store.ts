@@ -11,7 +11,9 @@ import {
   type TopicsChangedEvent,
   type TopicsStatus
 } from "@app/domain";
+import type { AppEventOf } from "../../../shared/app-events";
 import { subscribeAppEvent, type AppEventApi } from "../../lib/app-events";
+import { noticeForKinds } from "../../lib/object-events";
 import {
   appendNodes,
   ancestorsToOpen,
@@ -140,6 +142,9 @@ export class TopicNavigatorStore {
   private statusRequest = 0;
   private revealToken = 0;
   private followToken = 0;
+  /** The note or source the tree follows, and whether the last follow found its place. */
+  private followed: FollowedLeaf | null = null;
+  private followedPlaced = false;
   /**
    * Topics a follow opened, not the person: only these may a follow close again, whichever follow
    * opened them (a later one may land while an earlier one still reads the leaves).
@@ -188,6 +193,16 @@ export class TopicNavigatorStore {
     if (!this.started) return;
     this.pending = mergeChange(this.pending, event);
     if (this.active) void this.flush();
+  }
+
+  /**
+   * A note or a topic changed (`object.changed`, the event the Source panel's strip reads its placed
+   * count on): the branches in view are read again, so the tree's counts and the strip's agree. Other
+   * kinds change nothing the tree draws.
+   */
+  handleObjectChanged(event: AppEventOf<"object.changed">) {
+    if (noticeForKinds(event, ["note", "topic"]) === null) return;
+    this.handleChanged({ topicIds: null });
   }
 
   /** The view history changed: Pinned and Recents are read again. */
@@ -348,6 +363,8 @@ export class TopicNavigatorStore {
   async follow(leaf: FollowedLeaf | null): Promise<void> {
     const token = (this.followToken += 1);
     const locate = this.api.locate;
+    this.followed = leaf;
+    this.followedPlaced = false;
     if (leaf === null || !this.started || !locate) {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
@@ -362,6 +379,7 @@ export class TopicNavigatorStore {
     if (token !== this.followToken) return;
     const resolvedId = topicId === null ? null : await this.openPathTo(topicId);
     if (token !== this.followToken) return;
+    this.followedPlaced = resolvedId !== null;
     if (resolvedId === null) {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
@@ -572,10 +590,24 @@ export class TopicNavigatorStore {
         }
         if (this.invalidatePlaces(change) || historyDirty) work.push(this.loadPlaces());
         await Promise.all(work);
+        // The followed object's place changed (a first import places its source while the person
+        // reads it): the tree follows it again, so the open source is current in the tree.
+        if (this.followed !== null && hasChange(change) && this.followedMoved(change))
+          await this.follow(this.followed);
       } while (this.flushAgain && this.active);
     } finally {
       this.flushing = false;
     }
+  }
+
+  /**
+   * Whether a change may have moved the followed object: it was placed nowhere yet, or the change
+   * is not told by topic, or it touches the topic that holds it.
+   */
+  private followedMoved(change: PendingChange): boolean {
+    if (!this.followedPlaced || change.all) return true;
+    const held = this.snap.focus?.topicId;
+    return held !== undefined && change.ids.has(held);
   }
 
   private async refreshBranches(change: PendingChange): Promise<void> {
@@ -669,16 +701,22 @@ export class TopicNavigatorStore {
  */
 export function followNavigatorEvents(
   api: () => AppEventApi | undefined,
-  store: Pick<TopicNavigatorStore, "handleChanged" | "handleHistoryChanged">
+  store: Pick<TopicNavigatorStore, "handleChanged" | "handleHistoryChanged" | "handleObjectChanged">
 ): () => void {
   const offTopics = subscribeAppEvent(true, api, "tree.changed", (event) =>
     store.handleChanged(event)
+  );
+  // The event that moves the Source panel's strip ("Na árvore 51 colocadas") moves the tree's counts
+  // too, so the two read one placed count (eighth reading).
+  const offObjects = subscribeAppEvent(true, api, "object.changed", (event) =>
+    store.handleObjectChanged(event)
   );
   const offHistory = subscribeAppEvent(true, api, "view.changed", () =>
     store.handleHistoryChanged()
   );
   return () => {
     offTopics();
+    offObjects();
     offHistory();
   };
 }

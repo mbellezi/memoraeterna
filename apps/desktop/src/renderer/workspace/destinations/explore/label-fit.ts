@@ -20,7 +20,30 @@ export type Measure = (text: string) => number;
 
 export const ellipsis = "…";
 
-const words = (text: string): string[] => text.trim().split(/\s+/u).filter(Boolean);
+/**
+ * A title with no space in it ("wikibooks-en-memory-and-language", "Memory_and_Language.pdf") has
+ * word breaks too: after a "-" or "_" that follows a letter, and after a "." between two letters,
+ * as long as another letter or digit follows. Each break is a word boundary for every rule here:
+ * its word ends with an invisible mark, the words are joined with a space the mark takes back, so
+ * the drawn text never has a space the title did not have, and a line cut at the break ends on the
+ * "-" ("wikibooks-en-memory-and- / language", gate U2, seventh reading).
+ */
+const breakMark = "⁠";
+const softBreak = /(?<=\p{L})([-_]|\.(?=\p{L}))(?=[\p{L}\p{N}])/gu;
+const markedBreak = new RegExp(`${breakMark} ?`, "gu");
+
+const words = (text: string): string[] =>
+  text.trim().replace(softBreak, `$1${breakMark} `).split(/\s+/u).filter(Boolean);
+
+/** Text without the break marks and the spaces that follow them: what is drawn and measured. */
+const plainText = (text: string): string =>
+  text.includes(breakMark) ? text.replace(markedBreak, "") : text;
+
+/** A measure that never sees a break mark: the words joined across a break measure as one. */
+const plainMeasure =
+  (measure: Measure): Measure =>
+  (text) =>
+    measure(plainText(text));
 
 /** A tail word too short to tell labels apart ("3", "II", "p.") takes the word before it along. */
 const thinWord = (word: string): boolean => word.replace(/[^\p{L}\p{N}]/gu, "").length < 3;
@@ -105,6 +128,16 @@ export function fitLabel(
   measure: Measure,
   width: number,
   options: FitLabelOptions = {}
+): FittedLabel {
+  const fitted = fitLabelWords(label, plainMeasure(measure), width, options);
+  return { ...fitted, text: plainText(fitted.text) };
+}
+
+function fitLabelWords(
+  label: string,
+  measure: Measure,
+  width: number,
+  options: FitLabelOptions
 ): FittedLabel {
   const whole = words(label).join(" ");
   if (width <= 0 || whole === "" || measure(whole) <= width) return { text: whole, cut: false };
@@ -226,9 +259,13 @@ export function fitLines(
   keepEnd = false,
   options: FitLinesOptions = {}
 ): { lines: string[]; cut: boolean } {
-  const fitted = fitLinesGreedy(label, measure, width, maxLines, keepEnd);
-  if (!fitted.cut || options.contentEnd !== true) return fitted;
-  return { lines: endOnContentWord(fitted.lines, measure, width), cut: true };
+  const plain = plainMeasure(measure);
+  const fitted = fitLinesGreedy(label, plain, width, maxLines, keepEnd);
+  const done =
+    !fitted.cut || options.contentEnd !== true
+      ? fitted
+      : { lines: endOnContentWord(fitted.lines, plain, width), cut: true };
+  return { ...done, lines: done.lines.map(plainText) };
 }
 
 export interface FitLinesOptions {
@@ -490,6 +527,9 @@ const asOne = (lines: readonly string[]) =>
     ""
   );
 
+/** The most leaves in a topic's window for which the rows share one rhythm ({@link fitAmong}). */
+export const rhythmWindow = 5;
+
 /**
  * The label fitted among the labels of the rows beside it, so that it never reads the same as one
  * of theirs (design record 5.3, step 4: the distinguishing end is kept). The plain fit is kept
@@ -505,6 +545,17 @@ export function fitAmong(
   measure: Measure,
   width: number,
   maxLines = 1
+): { lines: string[]; cut: boolean } {
+  const fitted = fitAmongWords(label, siblings, plainMeasure(measure), width, maxLines);
+  return { ...fitted, lines: fitted.lines.map(plainText) };
+}
+
+function fitAmongWords(
+  label: string,
+  siblings: readonly string[],
+  measure: Measure,
+  width: number,
+  maxLines: number
 ): { lines: string[]; cut: boolean } {
   const whole = words(label).join(" ");
   // A leaf's head never ends on a function word, and the room that leaves takes tail words.
@@ -522,11 +573,20 @@ export function fitAmong(
   // esquecimento", "Questões…estudo"): with a second line, the row uses it first (gate U2, 11-20).
   const plainAlone = alone(plain.text);
   const riddle = plainAlone && maxLines >= 2 && contentHeadWords(plain.text) <= 1;
-  if (plainAlone && !riddle) return { lines: [plain.text], cut: true };
+  // One rhythm in a small window (seventh reading): where a window holds at most `rhythmWindow`
+  // leaves and a sibling is too long for one line, a one-line stub ("As curvas clássicas…dias")
+  // beside whole two-line names takes its two-line form whenever that shows more of its name.
+  const rhythm =
+    plainAlone &&
+    !riddle &&
+    maxLines >= 2 &&
+    siblings.length <= rhythmWindow &&
+    group.joined.some((other) => other !== "" && other !== whole && measure(other) > width);
+  if (plainAlone && !riddle && !rhythm) return { lines: [plain.text], cut: true };
   if (maxLines >= 2)
     for (const lines of twoLineForms(whole, measure, width)) {
       const text = asOne(lines);
-      if (alone(text) && (!riddle || readsBetter(lines, plain.text, whole)))
+      if (alone(text) && (!(riddle || rhythm) || readsBetter(lines, plain.text, whole)))
         return { lines, cut: text !== whole };
     }
   if (plainAlone) return { lines: [plain.text], cut: true };

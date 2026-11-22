@@ -25,6 +25,7 @@ import {
   scopeLabel,
   scopeTopicIds,
   sourceMeta,
+  sourceMetaForms,
   statusView,
   tableAction,
   territoryViews,
@@ -253,6 +254,27 @@ describe("the words under a title", () => {
     expect(sourceMeta(en, row())).toBe("Book · A. Autor, B. Autora");
     expect(sourceMeta(pt, row({ type: "Video", authors: [] }))).toBe("Vídeo");
     expect(sourceMeta(pt, row({ type: "WebArticle", authors: [] }))).toBe("Artigo da web");
+  });
+
+  it("steps the authors down by whole names, never a comma or a cut name", () => {
+    const authors = ["Jaap M. J. Murre", "Joeri Dros", "Maria Souza"];
+    expect(sourceMetaForms(pt, row({ type: "Book", authors }))).toEqual([
+      "Livro · Jaap M. J. Murre, Joeri Dros, Maria Souza",
+      "Livro · Jaap M. J. Murre e mais 2",
+      "Livro · Murre"
+    ]);
+    expect(sourceMetaForms(pt, row({ type: "Book", authors: authors.slice(0, 2) }))[1]).toBe(
+      "Livro · Jaap M. J. Murre e outro"
+    );
+    expect(sourceMetaForms(en, row({ type: "Book", authors }))[1]).toBe(
+      "Book · Jaap M. J. Murre and 2 more"
+    );
+    // One author or none has one form.
+    expect(sourceMetaForms(pt, row({ type: "Video", authors: [] }))).toEqual(["Vídeo"]);
+    expect(sourceMetaForms(pt, row({ type: "Book", authors: ["A. Autor"] }))).toEqual([
+      "Livro · A. Autor"
+    ]);
+    for (const form of sourceMetaForms(pt, row({ authors }))) expect(form).not.toMatch(/,…|,$/u);
   });
 });
 

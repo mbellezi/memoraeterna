@@ -1,10 +1,9 @@
 import { Fragment, useEffect } from "react";
-import { Plus } from "lucide-react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
-import { Button } from "../../../components/ui/button";
+import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { ErrorState } from "../../../components/ui/error-state";
 import { Kbd } from "../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../components/ui/skeleton";
@@ -95,10 +94,7 @@ function Nothing({ t }: { t: Translator }) {
       <Keys t={t} />
       {onAddSource ? (
         <div>
-          <Button variant="primary" onClick={onAddSource}>
-            <Plus aria-hidden="true" />
-            {t("explore.root.addFirst")}
-          </Button>
+          <AddFirstSourceButton t={t} onClick={onAddSource} />
         </div>
       ) : null}
     </div>

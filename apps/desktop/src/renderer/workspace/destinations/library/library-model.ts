@@ -238,6 +238,37 @@ export function sourceMeta(t: Translator, row: Pick<LibraryRow, "type" | "author
   return [t(sourceTypeKeys[row.type]), row.authors.join(", ")].filter(Boolean).join(" · ");
 }
 
+/** The surname of a name as written: its last word ("Jaap M. J. Murre" gives "Murre"). */
+const surnameOf = (name: string): string => name.trim().split(/\s+/u).at(-1) ?? name;
+
+/**
+ * The meta line's forms from the longest to the shortest (seventh reading: "Jaap M. J. Murre,… ·
+ * 85 notas" ended on a comma): the whole author list, then the first author with "e mais N" ("e
+ * outro" for one more), then the first surname alone. Authors step down by whole names, never by a
+ * cut in a name or a dangling comma; the row picks the first form that fits and keeps the full list
+ * in its tooltip.
+ */
+export function sourceMetaForms(
+  t: Translator,
+  row: Pick<LibraryRow, "type" | "authors">
+): string[] {
+  const type = t(sourceTypeKeys[row.type]);
+  const [first, ...others] = row.authors;
+  const forms = [sourceMeta(t, row)];
+  if (first !== undefined && others.length > 0) {
+    forms.push(
+      [
+        type,
+        t(others.length === 1 ? "libraryTable.authorsOne" : "libraryTable.authorsMore", {
+          values: { name: first, count: others.length }
+        })
+      ].join(" · ")
+    );
+    forms.push([type, surnameOf(first)].join(" · "));
+  }
+  return forms.filter((form, at) => forms.indexOf(form) === at);
+}
+
 // ---------------------------------------------------------------------------
 // Dates
 

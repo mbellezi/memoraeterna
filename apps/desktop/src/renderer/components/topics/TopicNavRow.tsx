@@ -24,6 +24,8 @@ import { isExpandableRow, type NavRow, type PlaceEntry } from "./topic-navigatio
 const levelIndent = 12;
 const compactIndent = 8;
 const baseInset = 4;
+/** The lines a topic's name takes, whole, before its head and its end are kept instead. */
+export const topicNameLines = 3;
 
 export interface NavRowProps {
   t: Translator;
@@ -109,8 +111,7 @@ function Count({
   spoken,
   format,
   onDemand = false,
-  menuRoom = false,
-  atLastLine = false
+  menuRoom = false
 }: {
   value: number | null;
   spoken: string;
@@ -119,35 +120,25 @@ function Count({
   onDemand?: boolean;
   /** The row has its actions button at the end: the count stops short of it, never over it. */
   menuRoom?: boolean;
-  /**
-   * A topic row whose name took the count's room: the count stays in sight at the end of the name's
-   * last line, in the siblings' count column, where that line leaves room for it (design record 5.3,
-   * step 2).
-   */
-  atLastLine?: boolean;
 }) {
   if (value === null) return null;
   return (
     <>
       <span
         aria-hidden="true"
-        data-count-at-end={atLastLine ? "" : undefined}
         className={cn(
           "min-w-5 text-right text-xs tabular-nums text-muted-foreground",
-          atLastLine
-            ? // The row's own end padding (pr-1.5): the same column as a count beside its name.
-              "pointer-events-none absolute right-1.5 bottom-1 leading-5"
-            : onDemand
-              ? cn(
-                  // Inside the 2 px focus ring, on the first line, so the ring stays whole.
-                  "pointer-events-none absolute top-[3px] flex h-[22px] items-center rounded-sm bg-soft pl-1 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
-                  menuRoom ? "right-8" : "right-2"
-                )
-              : cn(
-                  "shrink-0 leading-5",
-                  // The actions button takes the count's place while the row is hovered or focused.
-                  menuRoom && "group-hover/row:opacity-0 group-focus-within/row:opacity-0"
-                )
+          onDemand
+            ? cn(
+                // Inside the 2 px focus ring, on the first line, so the ring stays whole.
+                "pointer-events-none absolute top-[3px] flex h-[22px] items-center rounded-sm bg-(--row-fill) pl-1 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+                menuRoom ? "right-8" : "right-2"
+              )
+            : cn(
+                "shrink-0 leading-5",
+                // The actions button takes the count's place while the row is hovered or focused.
+                menuRoom && "group-hover/row:opacity-0 group-focus-within/row:opacity-0"
+              )
         )}
       >
         {format(value)}
@@ -250,6 +241,9 @@ export function TopicNavRow({
       }}
       className={cn(
         "group/row relative flex gap-1 rounded-md pr-1.5 text-sm",
+        // The row's own fill in each state, which what is drawn over its end (a count on demand, the
+        // actions button) takes as its ground, so it never shows as a grey plate.
+        "[--row-fill:var(--background)]",
         // A name on two lines keeps the chevron, the glyph and the count on its first line.
         tall ? "min-h-7 items-start py-1" : "h-7 items-center",
         // One declaration for the ring: two utilities for `outline-style` would be decided by the
@@ -258,8 +252,14 @@ export function TopicNavRow({
         // The open row: the soft accent fill and the 2 px accent bar (design record 5.3); its
         // ancestors are semibold.
         selected
-          ? "bg-accent-soft font-semibold text-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']"
-          : cn("text-foreground hover:bg-soft", onPath && "font-semibold")
+          ? cn(
+              "bg-accent-soft font-semibold text-foreground [--row-fill:var(--surface-selected)]",
+              "before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']"
+            )
+          : cn(
+              "text-foreground hover:bg-soft hover:[--row-fill:var(--surface-soft)]",
+              onPath && "font-semibold"
+            )
       )}
       onClick={() => onActivate(row)}
       onFocus={() => onFocusRow(row.key)}
@@ -297,7 +297,7 @@ export function TopicNavRow({
           className={cn(
             // Drawn over the row's end on hover and focus: hidden, it takes no width from the name.
             "absolute top-1 right-1 flex size-5 items-center justify-center rounded text-muted-foreground opacity-0",
-            selected ? "bg-accent-soft" : "bg-soft",
+            "bg-(--row-fill)",
             "hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100",
             "group-focus-within/row:opacity-100 group-hover/row:opacity-100"
           )}
@@ -355,7 +355,7 @@ function NameLabel({
   onDropCount,
   siblings,
   maxLines = 1,
-  onLastLineRoom
+  wrapLines
 }: {
   text: string;
   unnamed: boolean;
@@ -370,8 +370,8 @@ function NameLabel({
   siblings?: readonly string[] | undefined;
   /** Lines a fitted name may take to be told apart from its siblings (a leaf's: two). */
   maxLines?: number;
-  /** A wrapped name tells the room its last line leaves once the count is dropped. */
-  onLastLineRoom?: ((room: number) => void) | undefined;
+  /** Lines a wrapped name may take before its end is kept instead (a topic's: three). */
+  wrapLines?: number;
 }) {
   const className = unnamed ? "italic text-muted-foreground" : undefined;
   return wrap ? (
@@ -383,7 +383,7 @@ function NameLabel({
       keepEnd={keepEnd}
       keepPart={keepPart}
       contentEnd
-      onLastLineRoom={onLastLineRoom}
+      {...(wrapLines === undefined ? {} : { maxLines: wrapLines })}
       {...(className ? { className } : {})}
     />
   ) : (
@@ -442,15 +442,8 @@ function RowContent({
   menuRoom: boolean;
 }) {
   const [countDropped, setCountDropped] = useState(false);
-  const [lastRoom, setLastRoom] = useState(0);
   const roomFor = (value: number | null) => countRoomFor(value, format, { quiet: quietCount });
   const onDemand = quietCount || countDropped;
-  // A topic whose name took the count's room on its first line: the count goes to the end of the
-  // last line, in its siblings' column, when that line leaves room for it; to hover and focus only
-  // when not (design record 5.3, step 2: the count is dropped only when the name needs its room).
-  // The open topic keeps it so at the compact width too, where the other rows' counts are quiet.
-  const countAtEnd = (value: number | null) =>
-    !quietCount && countDropped && lastRoom >= countRoomFor(value, format, { quiet: false });
   const key = row.key;
   const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
   // A 14 px glyph sits on the first 20 px line of a name that wraps.
@@ -473,15 +466,19 @@ function RowContent({
               onCancel={ops.onCancelRename}
             />
           ) : (
+            // One rule for every topic row (seventh reading): its count is beside the name on the
+            // first line, so the count column is never ragged, and the name wraps before it (whole
+            // on up to three lines, else its head and its end). The count leaves the flow only where
+            // every count is on demand (the compact width), never to the end of a last line.
             <NameLabel
               text={node.title ?? t("topics.navigator.unnamed")}
               unnamed={node.title === null}
               wrap={wrap}
               keepEnd
+              wrapLines={topicNameLines}
               onLines={reportLines}
-              countRoom={roomFor(node.items)}
+              countRoom={0}
               onDropCount={setCountDropped}
-              onLastLineRoom={setLastRoom}
             />
           )}
           {node.management === "human" ? (
@@ -502,7 +499,6 @@ function RowContent({
             format={format}
             onDemand={onDemand}
             menuRoom={menuRoom}
-            atLastLine={countAtEnd(node.items)}
           />
         </>
       );
@@ -627,13 +623,17 @@ function RowContent({
           </span>
         );
       }
-      // The window under an open object opens the topic page: its copy says where the rest is
-      // ("mais 8 no tópico"). A topic's own list shows its next items here, and says so with a noun
-      // ("Mostrar mais · 6 itens"): two meanings, two wordings (gate U2, sixth reading).
+      // The window under an open object opens the topic page, and says so ("Abrir o tópico · mais 8
+      // itens"); a topic's own list shows its next items here ("Mostrar mais · 6 itens"): two
+      // actions, one shape, a verb and a count of items, so the words say what each does (gate U2,
+      // sixth and seventh readings).
       const remaining = row.remaining ?? 0;
+      const singular = isSingular(t.locale, remaining);
       const moreKey = row.window
-        ? "topics.navigator.moreInTopic"
-        : isSingular(t.locale, remaining)
+        ? singular
+          ? "topics.navigator.moreInTopicOne"
+          : "topics.navigator.moreInTopic"
+        : singular
           ? "topics.navigator.moreItemsOne"
           : "topics.navigator.moreItems";
       return (

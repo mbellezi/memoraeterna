@@ -1,7 +1,7 @@
 import { FileDown, FilePlus2, ShieldCheck } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { Button } from "../../../components/ui/button";
+import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { Kbd } from "../../../components/ui/kbd";
 import { slotted, slotValues } from "./home-text";
@@ -35,10 +35,7 @@ export function HomeFirstRun({ t, onAdd }: { t: Translator; onAdd?: (() => void)
         headline={t("home.firstRun.headline")}
         action={
           <>
-            <Button variant="primary" onClick={onAdd} disabled={!onAdd}>
-              <FilePlus2 aria-hidden="true" />
-              {t("home.firstRun.add")}
-            </Button>
+            <AddFirstSourceButton t={t} onClick={onAdd} />
             <span className="text-sm text-muted-foreground">
               {slotted(t("home.firstRun.hint", { values: slotValues("key") }), {
                 key: <Kbd>⌘N</Kbd>
