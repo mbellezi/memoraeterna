@@ -1,10 +1,13 @@
+import { parseHTML } from "linkedom";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { inboxKinds, type InboxItem } from "@app/domain";
 import { createTranslator, supportedLanguageCodes, type LanguageCode } from "@app/i18n";
 
-import { countsOf, item, resolvedToday, topicDiff, uuid } from "./inbox-fixtures";
+import { defaultDiffInput } from "../viz/alluvial/__fixtures__/alluvial-screen-fixtures";
+import { toTopicDiff } from "../viz/__fixtures__/diff-fixtures";
+import { countsOf, item, resolvedToday, uuid } from "./inbox-fixtures";
 import {
   initialInboxState,
   keyOf,
@@ -13,7 +16,8 @@ import {
   type InboxState
 } from "./inbox-state";
 import { Excerpt } from "./InboxDetail";
-import { quietFocusAttribute } from "./InboxList";
+import { createWholeRows, type WholeRowsElement } from "../../lib/use-whole-rows";
+import { inboxListStops, quietFocusAttribute } from "./InboxList";
 import { InboxView, type InboxViewProps } from "./InboxView";
 import { RiskMark } from "./inbox-marks";
 
@@ -163,7 +167,7 @@ describe("the Inbox screen", () => {
     expect(failed).toContain("The changes could not be loaded.");
     expect(failed).toContain(">Retry<");
     expect(diff({ status: "missing" })).toContain("This change is no longer available.");
-    const topic = topicDiff();
+    const topic = toTopicDiff(defaultDiffInput("en"));
     const html = view(
       reduceInbox(stateOf([item("review", { changeSet: topic.summary })]), {
         type: "diff",
@@ -171,17 +175,14 @@ describe("the Inbox screen", () => {
         load: { status: "ready", diff: topic }
       })
     );
-    // T95's icicles before and after, with the Chart/Table switch to their table alternative.
-    expect(html).toContain("data-icicle-diff");
-    expect(html).toContain("Change in the topic structure");
-    expect(html).toContain("Topic tree before the change.");
-    expect(html).toContain("Topic tree after the change.");
-    expect(html).toContain(">Chart<");
-    expect(html).toContain(">Table<");
-    expect(html).toContain("3 more changed topics, deeper in the tree, are not listed.");
-    expect(html).toContain("Select a block or a row to see what changed in that topic.");
+    // T215's alluvial: before and after on one scale, the impact numbers, the "What changes" table.
+    expect(html).toContain("data-alluvial-card");
+    expect(html).toContain("BEFORE AND AFTER · ONE SCALE ON BOTH SIDES");
+    expect(html).toContain("data-alluvial=");
+    expect(html).toContain("connections lost");
+    expect(html).toContain("What changes");
     // The change is a word, not only a colour.
-    for (const word of ["Moved", "Renamed", "Added", "Unchanged"]) expect(html).toContain(word);
+    for (const word of ["moved", "renamed", "new"]) expect(html).toContain(word);
   });
 
   it("shows a refusal beside the verbs, and a verb that is working", () => {
@@ -897,5 +898,94 @@ describe("the risk glyph (gate U2)", () => {
       expect(html).not.toContain("lucide");
     }
     expect(renderToString(<RiskMark t={t} risk="medium" />)).toContain("Risco médio");
+  });
+});
+
+describe("the calibration samples in the Inbox (CALSAMP r2)", () => {
+  const pt = createTranslator("pt-BR");
+  const sample = (n: number, kind: "suggestion" | "contradiction"): InboxItem =>
+    item(kind, {
+      id: `${uuid(n)}:${uuid(n + 1)}`,
+      risk: "low",
+      variant: "sample",
+      params:
+        kind === "suggestion"
+          ? { relationType: "supports", probability: null }
+          : { relationType: "contradicts" },
+      objects: [
+        { kind: "note", id: uuid(n), title: `Nota ${n}` },
+        { kind: "note", id: uuid(n + 1), title: `Nota ${n + 1}` }
+      ]
+    });
+  // In the service's order: each risk, then the samples (ranked after every risk).
+  const items = [
+    item("contradiction", { id: uuid(80), risk: "high" }),
+    item("suggestion", {
+      id: uuid(81),
+      risk: "low",
+      params: { relationType: "related", probability: 0.4 }
+    }),
+    sample(90, "suggestion"),
+    sample(92, "contradiction")
+  ];
+
+  it("closes the list with the samples' own group, each row wearing the tag (B1, B2)", () => {
+    const html = view(stateOf(items), {}, "pt-BR");
+    const groups = [...html.matchAll(/data-inbox-group="([a-z]+)"/gu)].map((match) => match[1]);
+    expect(groups).toEqual(["high", "low", "sample"]);
+    expect(html).toContain(pt("inbox.sampleGroup"));
+    const list = html.slice(0, html.indexOf("data-inbox-detail"));
+    expect(list.match(/data-sample-tag=""/gu)).toHaveLength(2);
+  });
+
+  it("shows a sample's detail with the tag and no risk, the contradiction's lines and the why line (B1, B4, B5)", () => {
+    const state = stateOf(items, { type: "select", key: keyOf(items[3]!) } as InboxEvent);
+    const html = view(state, { onOpenSampleSetting: noop }, "pt-BR");
+    const detail = html.slice(html.indexOf("data-inbox-detail"));
+    expect(detail).toContain('data-sample-tag=""');
+    expect(detail).not.toContain(pt("inbox.risk.low"));
+    expect(detail).toContain(pt("inbox.consequence.keepSampleContradiction"));
+    expect(detail).toContain(pt("inbox.consequence.removeSampleContradiction"));
+    expect(detail).toContain('data-sample-why=""');
+    expect(detail).toContain("Ajustes › Avançado e diagnóstico</button>");
+  });
+
+  it("never ends the fitted list on a group's heading: it shows with a row of its group or not at all (r3)", () => {
+    const { document } = parseHTML(
+      `<html><body>${view(stateOf(items), {}, "pt-BR")}</body></html>`
+    );
+    const list = document.querySelector("ul")!;
+    const scroller = list.parentElement!;
+    // Rows 40 px tall, headings 24 px, stacked in order: their boxes as the layout would give them.
+    let top = 0;
+    const boxes: Array<{ heading: boolean; bottom: number }> = [];
+    for (const li of Array.from(list.children) as HTMLElement[]) {
+      const heading = li.hasAttribute("data-inbox-group");
+      const height = heading ? 24 : 40;
+      Object.defineProperties(li, {
+        offsetTop: { value: top, configurable: true },
+        offsetHeight: { value: height, configurable: true }
+      });
+      top += height;
+      boxes.push({ heading, bottom: top });
+    }
+    const sampleHeading = boxes.findLastIndex((box) => box.heading);
+    expect(sampleHeading).toBeGreaterThan(0);
+    // The room ends just under the samples' heading, before its first row.
+    const available = boxes[sampleHeading]!.bottom + 20;
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: top, configurable: true },
+      clientHeight: { value: available, configurable: true },
+      scrollTop: { value: 0, writable: true, configurable: true }
+    });
+    const fitted = (stops: string) => {
+      createWholeRows(scroller as unknown as WholeRowsElement, stops, () => available).fit();
+      return (scroller as HTMLElement).style.maxHeight;
+    };
+    // Every li a stop: the list would end on the heading (the bug).
+    expect(fitted("ul > li")).toBe(`${boxes[sampleHeading]!.bottom}px`);
+    // The list's stops: it ends on the last row above the heading, which leaves with its group.
+    expect(fitted(inboxListStops)).toBe(`${boxes[sampleHeading - 1]!.bottom}px`);
+    expect(boxes[sampleHeading - 1]!.heading).toBe(false);
   });
 });

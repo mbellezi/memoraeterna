@@ -69,10 +69,17 @@ export type InboxAction = z.infer<typeof InboxActionSchema>;
 export const inboxVariants = {
   review: ["topic", "relation", "overview"],
   quarantined: ["place", "rebalance", "audit", "match", "refresh", "derived", "other"],
-  /** A suggested `contradicts` relation, or the Divergences an automatic overview patch kept (D17). */
-  contradiction: ["relation", "divergence"],
-  /** A suggested relation below the "high" confidence band, or with no probability (D33). */
-  suggestion: ["relation"],
+  /**
+   * A suggested `contradicts` relation, the Divergences an automatic overview patch kept (D17), or a
+   * calibration sample whose verdict says `contrasts` (CALSAMP, written `contradicts`).
+   */
+  contradiction: ["relation", "divergence", "sample"],
+  /**
+   * A suggested relation below the "high" confidence band, or with no probability (D33); `sample`:
+   * a pair the decider scored below the pass, listed only while the calibration sample is on
+   * (CALSAMP). A sample has no relation row until the owner's verdict; its id is the pair key.
+   */
+  suggestion: ["relation", "sample"],
   withdrawn: ["explainer", "typer", "unknown"],
   duplicate: ["vector", "title", "both"],
   obsidian_conflict: ["editorial", "deleted", "projection"],
@@ -208,6 +215,13 @@ const riskRanks = { high: 0, medium: 1, low: 2 } as const;
 export const inboxRiskRank = (risk: z.infer<typeof ChangeSetRiskSchema>): number => riskRanks[risk];
 
 /**
+ * The rank of the calibration samples (CALSAMP, variant `sample`): after every risk, so they close
+ * the list in a group of their own. Their risk stays `low` (the risk filter and the counts by risk
+ * hold them there); only their place differs. No database row has this rank.
+ */
+export const inboxSampleRank = 3;
+
+/**
  * The place of an item in the list: risk (high first), age (oldest first), then its key, all in
  * code-unit order so the database and the process agree. `cursor` is its text form.
  */
@@ -218,7 +232,7 @@ export interface InboxPosition {
   key: string;
 }
 
-const positionPattern = /^([0-2])\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|(.+)$/u;
+const positionPattern = /^([0-3])\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|(.+)$/u;
 
 export function inboxCursor(position: InboxPosition): string {
   return `${position.rank}|${position.at}|${position.key}`;

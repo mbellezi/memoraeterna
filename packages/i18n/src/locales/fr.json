@@ -304,7 +304,11 @@
     "consequence": {
       "keep": "La connexion reste et compte comme votre décision.",
       "remove": "La connexion disparaît et le Jardinier ne la suggère plus.",
-      "restore": "La connexion revient et compte comme votre décision."
+      "restore": "La connexion revient et compte comme votre décision.",
+      "keepSample": "La connexion s'applique à vos notes, comme votre décision.",
+      "removeSample": "La connexion n'entre pas dans vos notes et ne réapparaît pas.",
+      "keepSampleContradiction": "La contradiction est enregistrée entre les deux notes, comme votre décision.",
+      "removeSampleContradiction": "Aucune contradiction n'est enregistrée, et celle-ci ne réapparaît pas."
     },
     "summary": "{count} décisions · la plus risquée d’abord",
     "summaryOne": "1 décision vous attend",
@@ -336,7 +340,8 @@
       "high": "confiance élevée ({percent})",
       "medium": "confiance moyenne ({percent})",
       "low": "confiance faible ({percent})",
-      "unknown": "confiance inconnue"
+      "unknown": "confiance inconnue",
+      "sample": "échantillon de faible confiance"
     },
     "kind": {
       "review": "À examiner",
@@ -365,6 +370,7 @@
       "medium": "Risque moyen",
       "low": "Risque faible"
     },
+    "sampleGroup": "Échantillons de calibrage",
     "list": {
       "label": "Éléments qui vous attendent"
     },
@@ -405,12 +411,14 @@
         "title": "Ces notes se contredisent peut-être",
         "body": "Un lien suggéré indique que « {first} » et « {second} » défendent des positions opposées. Conservez-le pour consigner la contradiction, ou supprimez-le.",
         "divergenceTitle": "De nouvelles preuves divergent de la vue d'ensemble d'un sujet",
-        "divergenceBody": "La vue d'ensemble de « {topic} » a été complétée, et de nouvelles preuves divergent de ce qu'elle dit. La divergence reste à côté du texte, sans jamais s'y fondre. Conservez-la, ou écartez cet élément. Points de divergence : {count}."
+        "divergenceBody": "La vue d'ensemble de « {topic} » a été complétée, et de nouvelles preuves divergent de ce qu'elle dit. La divergence reste à côté du texte, sans jamais s'y fondre. Conservez-la, ou écartez cet élément. Points de divergence : {count}.",
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé cette contradiction trop faible pour la suggérer : « {first} » contredit « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "suggestion": {
         "title": "Garder ce lien ?",
         "body": "Suggestion : « {first} » {relation} « {second} ». Conservez-le pour qu'il compte comme votre décision, ou supprimez-le.",
-        "hint": "Rien n'est effacé : seul le lien change. Si vous le supprimez, il ne sera plus suggéré."
+        "hint": "Rien n'est effacé : seul le lien change. Si vous le supprimez, il ne sera plus suggéré.",
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé cette connexion trop faible pour la suggérer : « {first} » {relation} « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "withdrawn": {
         "title": "Un lien a été retiré",
@@ -462,6 +470,7 @@
       "involves": "Concerne",
       "open": "Ouvrir « {name} »",
       "openSettings": "Ouvrir Connexions dans Paramètres",
+      "sampleWhy": "Affiché parce que « Échantillons de faible confiance » est activé dans {place}.",
       "unnamed": "Sans titre",
       "working": "En cours...",
       "connection": "Lien : {type}",
@@ -576,6 +585,143 @@
       "title": "Résolues aujourd’hui",
       "undoLabel": "Annuler : {title}",
       "undoNote": "Seul ce qui a été écarté peut être annulé."
+    },
+    "structure": {
+      "chartHelp": "Les flèches parcourent les blocs, Avant puis Après ; Entrée sélectionne un bloc, Échap l’efface.",
+      "consequence": {
+        "apply": "Déplace {notes} et laisse {after} à la place de {before} ; aucune connexion n’est perdue.",
+        "applyPaths": "Donne un nouveau chemin à {notes} ; aucune connexion n’est perdue.",
+        "applySame": "Déplace {notes} entre les sujets ; aucune connexion n’est perdue.",
+        "dismiss": "Rien ne change ; la proposition quitte la Boîte de réception.",
+        "undo": "Annulable dans Activité, jusqu’à ce qu’un autre changement touche ces sujets."
+      },
+      "definition": "Nouveau chemin : la note prend une autre adresse dans l'arbre.",
+      "definitionPaths": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que des sujets changent de nom ou de place.",
+      "definitionRename": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que {from} devient {to}.",
+      "empty": {
+        "body": "Ce changement ne donne que de nouveaux noms ou descriptions aux sujets ; le tableau les liste.",
+        "headline": "Aucune note ne change de place"
+      },
+      "foldOne": "{count} sujet de plus sans changement",
+      "foldOther": "{count} sujets de plus sans changement",
+      "headline": {
+        "join": "{first}, et {second}",
+        "movedOne": "{count} des {total} notes change de sujet",
+        "movedOther": "{count} des {total} notes changent de sujet",
+        "none": "Aucune note ne change de place",
+        "pathOnlyOne": "Aucune note ne change de sujet ; {count} reçoit un nouveau chemin",
+        "pathOnlyOther": "Aucune note ne change de sujet ; {count} reçoivent un nouveau chemin",
+        "topicsOne": "{before} devient {after}",
+        "topicsOther": "{before} deviennent {after}"
+      },
+      "heads": {
+        "after": "Après",
+        "before": "Avant",
+        "delta": "Variation des notes",
+        "deltaDescription": "notes en plus ou en moins après le changement"
+      },
+      "history": {
+        "hide": "Masquer ce qui a changé",
+        "show": "Voir ce qui a changé"
+      },
+      "impact": {
+        "label": "Ce que fait le changement",
+        "leavingOne": "sujet part",
+        "leavingOther": "sujets partent",
+        "lostOne": "connexion perdue",
+        "lostOther": "connexions perdues",
+        "newTopicsOne": "nouveau sujet",
+        "newTopicsOther": "nouveaux sujets",
+        "outOfTreeOne": "note sort de l’arbre",
+        "outOfTreeOther": "notes sortent de l’arbre",
+        "reason": {
+          "many": "des sujets renommés ou déplacés",
+          "move": "un sujet déplacé",
+          "rename": "un sujet renommé"
+        },
+        "relocatedOne": "sujet déplacé",
+        "relocatedOther": "sujets déplacés",
+        "renamedOne": "renommé",
+        "renamedOther": "renommés",
+        "sentence": {
+          "both": "{lead} : {moved} et {follow}",
+          "followOne": "{count} suit seulement {reason}",
+          "followOther": "{count} suivent seulement {reason}",
+          "movedNotesOne": "{count} note change de sujet",
+          "movedNotesOther": "{count} notes changent de sujet",
+          "movedOne": "{count} change de sujet",
+          "movedOther": "{count} changent de sujet",
+          "newPathOne": "{count} note reçoit un nouveau chemin",
+          "newPathOther": "{count} notes reçoivent un nouveau chemin",
+          "only": "{lead} : {follow}"
+        }
+      },
+      "key": {
+        "height": "hauteur = notes, même échelle",
+        "leaves": "part",
+        "moved": "changent de sujet",
+        "new": "nouveau",
+        "path": "restent, avec un nouveau chemin",
+        "renamed": "restent, avec un nouveau nom",
+        "stay": "restent"
+      },
+      "kicker": "Avant et après · même échelle des deux côtés",
+      "label": "Avant et après dans {scope}",
+      "labelRoot": "Avant et après dans l'arbre des sujets",
+      "metaLeaves": "{notes} · part",
+      "metaOut": "{notes} · quittent l'arbre",
+      "none": "Sans sujet",
+      "notes": {
+        "clamped": "Des notes ont été supprimées après ce changement : quelques nombres ne tombent plus juste.",
+        "hiddenMoves": "Notes qui changent de sujet hors du dessin : {count}.",
+        "hiddenTopics": "Sujets qui changent plus bas dans l'arbre, hors du dessin : {count}."
+      },
+      "openFull": "Voir avant et après",
+      "pending": {
+        "label": "Changement de structure en attente",
+        "lead": "Une réorganisation vous attend",
+        "open": "Voir dans la Boîte de réception"
+      },
+      "provenance": {
+        "from": "{count} de {name}",
+        "fromLeaves": "{count} de {name}, qui part",
+        "fromMany": "{count} de {topics}",
+        "same": "sans changement",
+        "toManyOne": "{count} va vers {topics}",
+        "toManyOther": "{count} vont vers {topics}",
+        "toOne": "{count} va vers {name}",
+        "toOther": "{count} vont vers {name}",
+        "under": "désormais dans {name}",
+        "was": "était {name}"
+      },
+      "readout": {
+        "both": "{before} avant, {after} après",
+        "hint": "Pointez un bloc, ou utilisez les flèches, pour voir d'où viennent ses notes et où elles vont.",
+        "leaves": "{before}, part",
+        "new": "nouveau, {after}",
+        "open": "Ouvrir le sujet",
+        "plain": "{name} : {meta}",
+        "topic": "{name} : {numbers} ; {what}"
+      },
+      "seeTable": "Voir en tableau",
+      "table": {
+        "after": "Après",
+        "before": "Avant",
+        "caption": "Ce qui change",
+        "change": "Changement",
+        "delta": "Δ",
+        "topic": "Sujet",
+        "what": "D'où viennent et où vont les notes"
+      },
+      "tag": {
+        "gains": "reçoit",
+        "leaves": "part",
+        "loses": "perd",
+        "moved": "déplacé",
+        "new": "nouveau",
+        "renamed": "renommé",
+        "same": "sans changement"
+      }
     }
   },
   "consultation": {
@@ -2886,70 +3032,6 @@
         "topic": "{title}, sous {parent}",
         "item": "{title}, dans {topic}",
         "partial": "Seule une partie de cette modification est listée."
-      },
-      "diff": {
-        "label": "Modification de la structure des sujets",
-        "loading": "Chargement de la modification...",
-        "error": "Impossible de charger la modification.",
-        "missing": "Cette modification n’existe plus.",
-        "unsupported": "Cette modification n’a pas de structure de sujets à dessiner.",
-        "empty": "Cette modification n’a pas touché la structure des sujets.",
-        "display": {
-          "label": "Graphique ou tableau",
-          "chart": "Graphique",
-          "table": "Tableau"
-        },
-        "side": {
-          "before": "Avant",
-          "after": "Après"
-        },
-        "nothing": {
-          "before": "Aucun sujet ne se trouvait ici avant la modification.",
-          "after": "Aucun sujet ne reste ici après la modification."
-        },
-        "change": {
-          "added": "Ajouté",
-          "removed": "Supprimé",
-          "moved": "Déplacé",
-          "renamed": "Renommé",
-          "changed": "Modifié",
-          "items": "Éléments déplacés",
-          "context": "Inchangé"
-        },
-        "chart": {
-          "before": "Arbre des sujets avant la modification. Chaque bloc est un bouton qui sélectionne un sujet.",
-          "after": "Arbre des sujets après la modification. Chaque bloc est un bouton qui sélectionne un sujet.",
-          "cell": "{title}, {change}, niveau {level}",
-          "cellOut": "{title}, {change}, niveau {level}, sortis : {items}",
-          "cellIn": "{title}, {change}, niveau {level}, entrés : {items}",
-          "legend": "Types de modification",
-          "legendItem": "{change} : {count}",
-          "legendWidth": "Bloc plus large = plus d’éléments déplacés · ligne = niveau",
-          "legendSelected": "sélectionné",
-          "legendDetached": "le sujet au-dessus n’est pas listé",
-          "pruned": "Les blocs très étroits ne sont pas dessinés ici. Le tableau liste tous les sujets.",
-          "hiddenOne": "Un autre sujet modifié, plus profond dans l’arbre, n’est pas listé.",
-          "hidden": "{count} autres sujets modifiés, plus profonds dans l’arbre, ne sont pas listés."
-        },
-        "table": {
-          "caption": "Les sujets touchés par cette modification, avec leur place avant et après",
-          "topic": "Sujet",
-          "change": "Modification",
-          "parentBefore": "Sous, avant",
-          "parentAfter": "Sous, après",
-          "itemsIn": "Éléments entrés",
-          "itemsOut": "Éléments sortis",
-          "was": "était {title}",
-          "top": "Sommet de l’arbre",
-          "noneBefore": "N’existait pas",
-          "noneAfter": "N’existe plus"
-        },
-        "selected": {
-          "label": "Sujet sélectionné",
-          "none": "Sélectionnez un bloc ou une ligne pour voir ce qui a changé dans ce sujet.",
-          "open": "Ouvrir le sujet"
-        },
-        "otherTopic": "un autre sujet"
       }
     },
     "placeholder": {
@@ -4972,6 +5054,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibrage",
         "connections": "Liens",
         "diagnostics": "Diagnostic",
         "localModels": "Modèles locaux",
@@ -5120,6 +5203,10 @@
     "processingPresets": {
       "help": "Créés et modifiés pendant l’import ; ici, vous les renommez ou les supprimez.",
       "label": "Plans d’import enregistrés"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporaire, pour calibrer le Jardinier : activez-le pendant que vous évaluez l'app et désactivez-le quand vous voulez. Activé, la Boîte de réception montre, jusqu'à 20 à la fois, des connexions qu'il a jugées sous le seuil de suggestion, y compris entre des notes que vous avez déjà.\n\nRien ne change dans vos notes tant que vous n'en conservez ou n'en supprimez pas une. Désactivé, elles quittent la Boîte de réception et rien n'est gardé de celles que vous n'avez pas décidées.",
+      "label": "Échantillons de faible confiance dans la Boîte de réception"
     },
     "relationLabels": {
       "help": "Génère celles qui manquent ou les réécrit toutes dans la langue des notes, avec le modèle de Rédaction rapide.",
@@ -5917,9 +6004,12 @@
     "navHitsMany": "{count} résultats",
     "navHitsOne": "{count} résultat",
     "navLabel": "Sections des réglages",
-    "repairedLead": "Certains réglages enregistrés étaient invalides et sont revenus à une valeur sûre :",
+    "repairedLead": "Certains réglages enregistrés étaient invalides et sont revenus à une valeur sûre.",
     "repairedList": "Réglages revenus à une valeur sûre",
-    "repairedMore": "et {count} autres",
+    "repairedReassure": "Rien n’est requis ; pour vérifier, chaque nom ci-dessous ouvre son réglage. Cet avis disparaît dès que vous enregistrez un réglage.",
+    "repairedShowLess": "Afficher moins",
+    "repairedShowMany": "Voir les {count} autres",
+    "repairedShowOne": "Voir l’autre",
     "row": {
       "changed": "Modifié",
       "default": "Par défaut :",
@@ -6042,6 +6132,7 @@
       "graphWheelZoomSensitivity": "zoom graphe sensibilité vitesse molette défilement trackpad carte plus rapide plus lent échelle pincement",
       "integrationsGateway": "applis appairées appairage extension chrome plugin obsidian connecter passerelle locale mcp jeton navigateur clipper appareils autre application",
       "keepLocalEmbeddingModelsLoaded": "garder modèle local recherche chargé mémoire ram embedding précharger décharger plus rapide libérer résident en mémoire",
+      "relationCalibrationSample": "échantillon faible confiance calibrage calibrer boîte de réception connexions sous le seuil apprendre jardinier suggestions faibles étiquettes incertaines",
       "knowledgeControlsV1Autonomy": "autonomie jardinier automatisation désactivé suggérer automatique combien travailler seul sans demander confirmer approuver manuel",
       "knowledgeControlsV1MonthlyCapUsd": "plafond mensuel budget dépenses coût argent dollars cloud dépense maximum prix",
       "knowledgeControlsV1OnlyIdle": "inactif repos seulement quand mac pas utilisé arrière-plan attendre absent batterie cpu horaire calme ordinateur",

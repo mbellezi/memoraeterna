@@ -13,6 +13,7 @@
 import type { LanguageCode } from "../../../packages/i18n/src/index";
 import { buildDensity, densityVariantNames, type DensityVariantName } from "./density";
 import { buildDiff, diffVariantNames, type DiffVariantName } from "./diff";
+import { buildInbox, inboxVariantNames, type InboxVariantName } from "./inbox";
 import { fixtureLanguage, type FixtureLanguage } from "./lang";
 import { buildNeighbours, neighboursVariantNames, type NeighboursVariantName } from "./neighbours";
 import { buildRamo, ramoVariantNames, type RamoVariantName } from "./ramo";
@@ -21,7 +22,15 @@ import { buildSettings, settingsVariantNames, type SettingsVariantName } from ".
 import { buildTree, treeVariantNames, type TreeVariantName } from "./tree";
 
 export type VariantFamily =
-  "neighbours" | "panel" | "topics" | "ramo" | "diff" | "density" | "relation" | "settings";
+  | "neighbours"
+  | "panel"
+  | "topics"
+  | "ramo"
+  | "diff"
+  | "density"
+  | "relation"
+  | "settings"
+  | "inbox";
 
 const names = (prefix: string, list: readonly string[]): string[] =>
   list.filter((name) => name.startsWith(`${prefix}-`));
@@ -35,7 +44,8 @@ export const families: Readonly<Record<VariantFamily, readonly string[]>> = {
   diff: diffVariantNames,
   density: densityVariantNames,
   relation: relationVariantNames,
-  settings: settingsVariantNames
+  settings: settingsVariantNames,
+  inbox: inboxVariantNames
 };
 
 export const variantNames: readonly string[] = Object.values(families).flat();
@@ -104,6 +114,8 @@ export function buildVariantData(name: string, language: FixtureLanguage): unkno
       return buildRelation(name as RelationVariantName, language);
     case "settings":
       return buildSettings(name as SettingsVariantName, language);
+    case "inbox":
+      return buildInbox(name as InboxVariantName, language);
   }
 }
 

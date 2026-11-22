@@ -281,6 +281,8 @@ export function assembleLabels(
   warnings: string[];
   /** Export profiles with no seed and no `--assume-owner`. */
   unattributedProfiles: string[];
+  /** The owner's calibration-sample verdicts by cell, kept out of `rows` (never fitted). */
+  ownerSamples: OwnerSampleCell[];
 } {
   const seeds = new Map<string, SeedDocument>();
   const exports = new Map<string, LabelsDocument>();
@@ -316,6 +318,7 @@ export function assembleLabels(
   const rows: LabelRow[] = [];
   const typer: TyperRow[] = [];
   const counts = new Map<string, Exclusion>();
+  const samples = new Map<string, OwnerSampleCell>();
   const exclude = (profile: string, labelClass: CountedClass, reason: string) => {
     const key = `${profile}\u0000${labelClass}\u0000${reason}`;
     const row = counts.get(key) ?? { profile, class: labelClass, reason, count: 0 };
@@ -439,6 +442,15 @@ export function assembleLabels(
         exclude(profile, labelClass, "unattributed_export");
         continue;
       }
+      // A calibration sample (CALSAMP) was listed below the pass by its own rule: reported apart.
+      if (row.sample) {
+        const cell = ownerSampleCell(row.sample);
+        const key = `${profile}\u0000${cell}`;
+        const held = samples.get(key) ?? { profile, cell, kept: 0, removed: 0 };
+        held[row.verdict === "kept" ? "kept" : "removed"] += 1;
+        samples.set(key, held);
+        continue;
+      }
       if (!claim("owner", row.pair, profile)) {
         exclude(profile, "owner", "duplicate_pair");
         continue;
@@ -478,7 +490,25 @@ export function assembleLabels(
       codeUnitOrder(a.class, b.class) ||
       codeUnitOrder(a.reason, b.reason)
   );
-  return { rows, typer, excluded, warnings, unattributedProfiles };
+  const ownerSamples = [...samples.values()].sort(
+    (a, b) => codeUnitOrder(a.profile, b.profile) || codeUnitOrder(a.cell, b.cell)
+  );
+  return { rows, typer, excluded, warnings, unattributedProfiles, ownerSamples };
+}
+
+/** The owner's verdicts on calibration samples in one cell of one profile (CALSAMP). */
+export interface OwnerSampleCell {
+  profile: string;
+  /** `owner-sample:<slice>`, the slice the sample was listed in (`unknown` when not recorded). */
+  cell: string;
+  kept: number;
+  removed: number;
+}
+
+/** The cell of a calibration sample's verdict: the slice it was listed in. */
+export function ownerSampleCell(sample: Readonly<Record<string, unknown>>): string {
+  const slice = sample.listedSlice ?? sample.slice;
+  return `owner-sample:${typeof slice === "number" && Number.isInteger(slice) ? slice : "unknown"}`;
 }
 
 /** The role of a seed note record that is not excluded; null for a synthetic label of no use. */
@@ -1052,6 +1082,11 @@ export interface RecalReport {
     related: number;
   }>;
   excluded: Exclusion[];
+  /**
+   * The owner's verdicts on calibration samples (CALSAMP), by profile and `owner-sample:<slice>`
+   * cell: reported apart and never fitted (F6's fit reads the pairs the pipeline suggested).
+   */
+  ownerSamples: OwnerSampleCell[];
   /** The exports' own `gaps` and `excluded`, as they wrote them. */
   exportNotes: Array<{
     profile: string;
@@ -1459,6 +1494,7 @@ export function buildRecalibration(input: RecalInput): {
         codeUnitOrder(a.role, b.role)
     ),
     excluded: assembled.excluded,
+    ownerSamples: assembled.ownerSamples,
     exportNotes: input.documents
       .flatMap((doc) =>
         doc.kind === "export"

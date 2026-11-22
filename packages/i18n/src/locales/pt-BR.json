@@ -304,7 +304,11 @@
     "consequence": {
       "keep": "A conexão fica e conta como decisão sua.",
       "remove": "A conexão sai, e o Jardineiro não volta a sugeri-la.",
-      "restore": "A conexão volta e conta como decisão sua."
+      "restore": "A conexão volta e conta como decisão sua.",
+      "keepSample": "A conexão passa a valer nas suas notas, como decisão sua.",
+      "removeSample": "A conexão não entra nas suas notas e não volta a aparecer.",
+      "keepSampleContradiction": "A contradição fica registrada entre as duas notas, como decisão sua.",
+      "removeSampleContradiction": "Nenhuma contradição é registrada, e esta não volta a aparecer."
     },
     "summary": "{count} decisões · a mais arriscada primeiro",
     "summaryOne": "1 decisão aguardando você",
@@ -336,7 +340,8 @@
       "high": "confiança alta ({percent})",
       "medium": "confiança média ({percent})",
       "low": "confiança baixa ({percent})",
-      "unknown": "confiança desconhecida"
+      "unknown": "confiança desconhecida",
+      "sample": "amostra de baixa confiança"
     },
     "kind": {
       "review": "Para revisar",
@@ -365,6 +370,7 @@
       "medium": "Risco médio",
       "low": "Risco baixo"
     },
+    "sampleGroup": "Amostras de calibração",
     "list": {
       "label": "Itens aguardando você"
     },
@@ -405,12 +411,14 @@
         "title": "Estas notas podem se contradizer",
         "body": "Uma conexão sugerida diz que “{first}” e “{second}” têm posições opostas. Mantenha-a para registrar a contradição ou remova-a.",
         "divergenceTitle": "Novas evidências discordam da visão geral de um tema",
-        "divergenceBody": "A visão geral de “{topic}” foi ampliada, e parte das novas evidências discorda do que ela diz. A discordância fica ao lado do texto, nunca misturada a ele. Mantenha-a ali ou descarte este item. Pontos de discordância: {count}."
+        "divergenceBody": "A visão geral de “{topic}” foi ampliada, e parte das novas evidências discorda do que ela diz. A discordância fica ao lado do texto, nunca misturada a ele. Mantenha-a ali ou descarte este item. Pontos de discordância: {count}.",
+        "sampleBody": "Amostra de baixa confiança. O Jardineiro achou esta contradição fraca demais para sugerir: “{first}” contradiz “{second}”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
       },
       "suggestion": {
         "title": "Manter esta conexão?",
         "body": "Sugestão: “{first}” {relation} “{second}”. Mantenha para que conte como decisão sua, ou remova.",
-        "hint": "Nada é apagado: só a conexão muda. Se você a remover, ela não volta a ser sugerida."
+        "hint": "Nada é apagado: só a conexão muda. Se você a remover, ela não volta a ser sugerida.",
+        "sampleBody": "Amostra de baixa confiança. O Jardineiro achou esta conexão fraca demais para sugerir: “{first}” {relation} “{second}”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
       },
       "withdrawn": {
         "title": "Uma conexão foi retirada",
@@ -462,6 +470,7 @@
       "involves": "Envolve",
       "open": "Abrir “{name}”",
       "openSettings": "Abrir Conexões em Ajustes",
+      "sampleWhy": "Aparece porque “Amostras de baixa confiança” está ligado em {place}.",
       "unnamed": "Sem título",
       "working": "Trabalhando...",
       "connection": "Conexão: {type}",
@@ -576,6 +585,143 @@
       "title": "Resolvidas hoje",
       "undoLabel": "Desfazer: {title}",
       "undoNote": "Só o que foi dispensado pode ser desfeito."
+    },
+    "structure": {
+      "chartHelp": "As setas percorrem os blocos, primeiro Antes, depois Depois; Enter seleciona um bloco, Esc limpa.",
+      "consequence": {
+        "apply": "Move {notes} e deixa {after} no lugar de {before}; nenhuma conexão se perde.",
+        "applyPaths": "Dá caminho novo a {notes}; nenhuma conexão se perde.",
+        "applySame": "Move {notes} entre os tópicos; nenhuma conexão se perde.",
+        "dismiss": "Nada muda; a proposta sai da Caixa de entrada.",
+        "undo": "Dá para desfazer em Atividade, até que outra mudança mexa nesses tópicos."
+      },
+      "definition": "Caminho novo: a nota passa a ter outro endereço na árvore.",
+      "definitionPaths": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque tópicos mudam de nome ou de lugar.",
+      "definitionRename": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque {from} vira {to}.",
+      "empty": {
+        "body": "Esta mudança só dá nomes ou descrições novas aos tópicos; a tabela lista cada um.",
+        "headline": "Nenhuma nota muda de lugar"
+      },
+      "foldOne": "mais {count} tópico sem mudança",
+      "foldOther": "mais {count} tópicos sem mudança",
+      "headline": {
+        "join": "{first}, e {second}",
+        "movedOne": "{count} das {total} notas troca de tópico",
+        "movedOther": "{count} das {total} notas trocam de tópico",
+        "none": "Nenhuma nota muda de lugar",
+        "pathOnlyOne": "Nenhuma nota troca de tópico; {count} ganha caminho novo",
+        "pathOnlyOther": "Nenhuma nota troca de tópico; {count} ganham caminho novo",
+        "topicsOne": "{before} vira {after}",
+        "topicsOther": "{before} viram {after}"
+      },
+      "heads": {
+        "after": "Depois",
+        "before": "Antes",
+        "delta": "Variação de notas",
+        "deltaDescription": "notas a mais ou a menos depois da mudança"
+      },
+      "history": {
+        "hide": "Ocultar o que mudou",
+        "show": "Ver o que mudou"
+      },
+      "impact": {
+        "label": "O que a mudança faz",
+        "leavingOne": "tópico sai",
+        "leavingOther": "tópicos saem",
+        "lostOne": "conexão perdida",
+        "lostOther": "conexões perdidas",
+        "newTopicsOne": "tópico novo",
+        "newTopicsOther": "tópicos novos",
+        "outOfTreeOne": "nota sai da árvore",
+        "outOfTreeOther": "notas saem da árvore",
+        "reason": {
+          "many": "tópicos renomeados ou movidos",
+          "move": "um tópico movido",
+          "rename": "um tópico renomeado"
+        },
+        "relocatedOne": "tópico movido",
+        "relocatedOther": "tópicos movidos",
+        "renamedOne": "renomeado",
+        "renamedOther": "renomeados",
+        "sentence": {
+          "both": "{lead}: {moved} e {follow}",
+          "followOne": "{count} só acompanha {reason}",
+          "followOther": "{count} só acompanham {reason}",
+          "movedNotesOne": "{count} nota troca de tópico",
+          "movedNotesOther": "{count} notas trocam de tópico",
+          "movedOne": "{count} troca de tópico",
+          "movedOther": "{count} trocam de tópico",
+          "newPathOne": "{count} nota ganha caminho novo",
+          "newPathOther": "{count} notas ganham caminho novo",
+          "only": "{lead}: {follow}"
+        }
+      },
+      "key": {
+        "height": "altura = notas, mesma escala",
+        "leaves": "sai",
+        "moved": "trocam de tópico",
+        "new": "novo",
+        "path": "ficam, com caminho novo",
+        "renamed": "ficam, com nome novo",
+        "stay": "ficam"
+      },
+      "kicker": "Antes e depois · mesma escala dos dois lados",
+      "label": "Antes e depois em {scope}",
+      "labelRoot": "Antes e depois na árvore de tópicos",
+      "metaLeaves": "{notes} · sai",
+      "metaOut": "{notes} · saem da árvore",
+      "none": "Sem tópico",
+      "notes": {
+        "clamped": "Algumas notas foram apagadas depois desta mudança, então alguns números não fecham.",
+        "hiddenMoves": "Notas que trocam de tópico fora do desenho: {count}.",
+        "hiddenTopics": "Tópicos que mudam mais fundo na árvore, fora do desenho: {count}."
+      },
+      "openFull": "Ver antes e depois",
+      "pending": {
+        "label": "Mudança de estrutura pendente",
+        "lead": "Uma reorganização espera por você",
+        "open": "Ver na Caixa de entrada"
+      },
+      "provenance": {
+        "from": "{count} de {name}",
+        "fromLeaves": "{count} de {name}, que sai",
+        "fromMany": "{count} de {topics}",
+        "same": "sem mudança",
+        "toManyOne": "{count} vai para {topics}",
+        "toManyOther": "{count} vão para {topics}",
+        "toOne": "{count} vai para {name}",
+        "toOther": "{count} vão para {name}",
+        "under": "agora em {name}",
+        "was": "era {name}"
+      },
+      "readout": {
+        "both": "{before} antes, {after} depois",
+        "hint": "Aponte um bloco, ou use as setas, para ver de onde vêm e para onde vão as notas.",
+        "leaves": "{before}, sai",
+        "new": "novo, {after}",
+        "open": "Abrir tópico",
+        "plain": "{name}: {meta}",
+        "topic": "{name}: {numbers}; {what}"
+      },
+      "seeTable": "Ver como tabela",
+      "table": {
+        "after": "Depois",
+        "before": "Antes",
+        "caption": "O que muda",
+        "change": "Mudança",
+        "delta": "Δ",
+        "topic": "Tópico",
+        "what": "De onde vêm e para onde vão as notas"
+      },
+      "tag": {
+        "gains": "recebe",
+        "leaves": "sai",
+        "loses": "perde",
+        "moved": "movido",
+        "new": "novo",
+        "renamed": "renomeado",
+        "same": "sem mudança"
+      }
     }
   },
   "consultation": {
@@ -2886,70 +3032,6 @@
         "topic": "{title}, em {parent}",
         "item": "{title}, em {topic}",
         "partial": "Só uma parte desta mudança está listada."
-      },
-      "diff": {
-        "label": "Mudança na estrutura de tópicos",
-        "loading": "Carregando a mudança...",
-        "error": "Não foi possível carregar a mudança.",
-        "missing": "Esta mudança não existe mais.",
-        "unsupported": "Esta mudança não tem estrutura de tópicos para desenhar.",
-        "empty": "Esta mudança não tocou a estrutura de tópicos.",
-        "display": {
-          "label": "Gráfico ou tabela",
-          "chart": "Gráfico",
-          "table": "Tabela"
-        },
-        "side": {
-          "before": "Antes",
-          "after": "Depois"
-        },
-        "nothing": {
-          "before": "Nenhum tópico estava aqui antes da mudança.",
-          "after": "Nenhum tópico sobra aqui depois da mudança."
-        },
-        "change": {
-          "added": "Adicionado",
-          "removed": "Removido",
-          "moved": "Movido",
-          "renamed": "Renomeado",
-          "changed": "Editado",
-          "items": "Itens movidos",
-          "context": "Sem mudança"
-        },
-        "chart": {
-          "before": "Árvore de tópicos antes da mudança. Cada bloco é um botão que seleciona um tópico.",
-          "after": "Árvore de tópicos depois da mudança. Cada bloco é um botão que seleciona um tópico.",
-          "cell": "{title}, {change}, nível {level}",
-          "cellOut": "{title}, {change}, nível {level}, saíram: {items}",
-          "cellIn": "{title}, {change}, nível {level}, entraram: {items}",
-          "legend": "Tipos de mudança",
-          "legendItem": "{change}: {count}",
-          "legendWidth": "Bloco mais largo = mais itens movidos · linha = nível",
-          "legendSelected": "selecionado",
-          "legendDetached": "o tópico acima dele não está listado",
-          "pruned": "Blocos muito estreitos não são desenhados aqui. A tabela lista todos os tópicos.",
-          "hiddenOne": "Mais 1 tópico alterado, mais fundo na árvore, não está listado.",
-          "hidden": "Mais {count} tópicos alterados, mais fundo na árvore, não estão listados."
-        },
-        "table": {
-          "caption": "Tópicos que esta mudança tocou, com o lugar antes e depois",
-          "topic": "Tópico",
-          "change": "Mudança",
-          "parentBefore": "Dentro de, antes",
-          "parentAfter": "Dentro de, depois",
-          "itemsIn": "Itens que entraram",
-          "itemsOut": "Itens que saíram",
-          "was": "era {title}",
-          "top": "Topo da árvore",
-          "noneBefore": "Não existia",
-          "noneAfter": "Não existe mais"
-        },
-        "selected": {
-          "label": "Tópico selecionado",
-          "none": "Selecione um bloco ou uma linha para ver o que mudou nesse tópico.",
-          "open": "Abrir tópico"
-        },
-        "otherTopic": "outro tópico"
       }
     },
     "placeholder": {
@@ -4972,6 +5054,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibração",
         "connections": "Conexões",
         "diagnostics": "Diagnóstico",
         "localModels": "Modelos locais",
@@ -5120,6 +5203,10 @@
     "processingPresets": {
       "help": "Criados e editados ao importar; aqui você renomeia ou apaga.",
       "label": "Planos de importação salvos"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporário, para calibrar o Jardineiro: ligue enquanto estiver avaliando o app e desligue quando quiser. Ligado, a Caixa de entrada mostra, até 20 por vez, conexões que ele avaliou abaixo do ponto de sugerir, também entre notas que você já tem.\n\nNada muda nas suas notas até você manter ou remover uma. Desligado, elas saem da Caixa de entrada e nada fica guardado das que você não decidiu.",
+      "label": "Amostras de baixa confiança na Caixa de entrada"
     },
     "relationLabels": {
       "help": "Gera as que faltam ou reescreve todas no idioma das notas, com o modelo de Escrita rápida.",
@@ -5917,9 +6004,12 @@
     "navHitsMany": "{count} resultados",
     "navHitsOne": "{count} resultado",
     "navLabel": "Seções dos ajustes",
-    "repairedLead": "Alguns ajustes guardados estavam inválidos e voltaram a um valor seguro:",
+    "repairedLead": "Alguns ajustes guardados estavam inválidos e voltaram a um valor seguro.",
     "repairedList": "Ajustes que voltaram a um valor seguro",
-    "repairedMore": "e mais {count}",
+    "repairedReassure": "Não é preciso fazer nada; se quiser conferir, cada nome abaixo leva ao seu ajuste. Este aviso some quando você salvar qualquer ajuste.",
+    "repairedShowLess": "Mostrar menos",
+    "repairedShowMany": "Ver os outros {count}",
+    "repairedShowOne": "Ver o outro",
     "row": {
       "changed": "Alterado",
       "default": "Padrão:",
@@ -6042,6 +6132,7 @@
       "graphWheelZoomSensitivity": "zoom grafo sensibilidade velocidade roda do mouse rolagem trackpad mapa mais rápido mais lento escala pinça",
       "integrationsGateway": "apps pareados pareamento extensão chrome plugin obsidian conectar gateway local mcp token navegador clipper dispositivos outro aplicativo",
       "keepLocalEmbeddingModelsLoaded": "manter modelo local busca carregado memória ram embedding pré-carregar descarregar mais rápido liberar residente na memória",
+      "relationCalibrationSample": "amostra baixa confiança calibração calibrar caixa de entrada conexões abaixo do limite ensinar jardineiro sugestões fracas rótulos incertas avaliar",
       "knowledgeControlsV1Autonomy": "autonomia jardineiro automação desligado sugerir automático quanto trabalhar sozinho sem perguntar confirmar aprovar manual",
       "knowledgeControlsV1MonthlyCapUsd": "limite mensal teto orçamento gastos custo dinheiro dólares nuvem gasto máximo preço",
       "knowledgeControlsV1OnlyIdle": "ocioso parado só quando mac sem uso segundo plano esperar inativo ausente bateria cpu horário quieto computador",

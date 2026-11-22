@@ -304,7 +304,11 @@
     "consequence": {
       "keep": "The connection stays and counts as your decision.",
       "remove": "The connection goes, and the Gardener does not suggest it again.",
-      "restore": "The connection comes back and counts as your decision."
+      "restore": "The connection comes back and counts as your decision.",
+      "keepSample": "The connection takes effect on your notes, as your decision.",
+      "removeSample": "The connection stays off your notes and does not appear again.",
+      "keepSampleContradiction": "The contradiction is recorded between the two notes, as your decision.",
+      "removeSampleContradiction": "No contradiction is recorded, and this one does not appear again."
     },
     "summary": "{count} decisions · riskiest first",
     "summaryOne": "1 decision waits for you",
@@ -336,7 +340,8 @@
       "high": "high confidence ({percent})",
       "medium": "medium confidence ({percent})",
       "low": "low confidence ({percent})",
-      "unknown": "unknown confidence"
+      "unknown": "unknown confidence",
+      "sample": "low-confidence sample"
     },
     "kind": {
       "review": "To review",
@@ -365,6 +370,7 @@
       "medium": "Medium risk",
       "low": "Low risk"
     },
+    "sampleGroup": "Calibration samples",
     "list": {
       "label": "Items waiting for you"
     },
@@ -405,12 +411,14 @@
         "title": "These notes may contradict each other",
         "body": "A suggested connection says “{first}” and “{second}” hold opposing positions. Keep it to record the contradiction, or remove it.",
         "divergenceTitle": "New evidence disagrees with a topic overview",
-        "divergenceBody": "The overview of “{topic}” was extended, and some new evidence disagrees with what it says. The disagreement is kept beside the text, never merged into it. Keep it there, or dismiss this. Points of disagreement: {count}."
+        "divergenceBody": "The overview of “{topic}” was extended, and some new evidence disagrees with what it says. The disagreement is kept beside the text, never merged into it. Keep it there, or dismiss this. Points of disagreement: {count}.",
+        "sampleBody": "Low-confidence sample. The Gardener found this contradiction too weak to suggest: “{first}” contradicts “{second}”. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
       },
       "suggestion": {
         "title": "Keep this connection?",
         "body": "Suggestion: “{first}” {relation} “{second}”. Keep it to make it your decision, or remove it.",
-        "hint": "Nothing is deleted: only the connection changes. If you remove it, it is not suggested again."
+        "hint": "Nothing is deleted: only the connection changes. If you remove it, it is not suggested again.",
+        "sampleBody": "Low-confidence sample. The Gardener found this connection too weak to suggest: “{first}” {relation} “{second}”. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
       },
       "withdrawn": {
         "title": "A connection was withdrawn",
@@ -462,6 +470,7 @@
       "involves": "Involves",
       "open": "Open “{name}”",
       "openSettings": "Open Connections in Settings",
+      "sampleWhy": "Shown because “Low-confidence samples” is on in {place}.",
       "unnamed": "Untitled",
       "working": "Working...",
       "connection": "Connection: {type}",
@@ -576,6 +585,143 @@
       "title": "Resolved today",
       "undoLabel": "Undo: {title}",
       "undoNote": "Only what was dismissed can be undone."
+    },
+    "structure": {
+      "chartHelp": "Arrows go through the blocks, Before first, then After; Enter selects a block, Esc clears it.",
+      "consequence": {
+        "apply": "Moves {notes} and leaves {after} where there were {before}; no connection is lost.",
+        "applyPaths": "Gives {notes} a new path; no connection is lost.",
+        "applySame": "Moves {notes} between the topics; no connection is lost.",
+        "dismiss": "Nothing changes; the proposal leaves the Inbox.",
+        "undo": "You can undo it in Activity, until another change touches these topics."
+      },
+      "definition": "New path: the note gets another address in the tree.",
+      "definitionPaths": "New path: the note gets another address in the tree; {count} of the {total} only because topics change name or place.",
+      "definitionRename": "New path: the note gets another address in the tree; {count} of the {total} only because {from} becomes {to}.",
+      "empty": {
+        "body": "This change only gives topics new names or descriptions; the table lists each one.",
+        "headline": "No note changes place"
+      },
+      "foldOne": "{count} more topic with no change",
+      "foldOther": "{count} more topics with no change",
+      "headline": {
+        "join": "{first}, and {second}",
+        "movedOne": "{count} of {total} notes changes topic",
+        "movedOther": "{count} of {total} notes change topic",
+        "none": "No note changes place",
+        "pathOnlyOne": "No note changes topic; {count} gets a new path",
+        "pathOnlyOther": "No note changes topic; {count} get a new path",
+        "topicsOne": "{before} becomes {after}",
+        "topicsOther": "{before} become {after}"
+      },
+      "heads": {
+        "after": "After",
+        "before": "Before",
+        "delta": "Change in notes",
+        "deltaDescription": "notes more or fewer after the change"
+      },
+      "history": {
+        "hide": "Hide what changed",
+        "show": "See what changed"
+      },
+      "impact": {
+        "label": "What the change does",
+        "leavingOne": "topic leaves",
+        "leavingOther": "topics leave",
+        "lostOne": "connection lost",
+        "lostOther": "connections lost",
+        "newTopicsOne": "new topic",
+        "newTopicsOther": "new topics",
+        "outOfTreeOne": "note leaves the tree",
+        "outOfTreeOther": "notes leave the tree",
+        "reason": {
+          "many": "renamed or moved topics",
+          "move": "a moved topic",
+          "rename": "a renamed topic"
+        },
+        "relocatedOne": "topic moved",
+        "relocatedOther": "topics moved",
+        "renamedOne": "renamed",
+        "renamedOther": "renamed",
+        "sentence": {
+          "both": "{lead}: {moved} and {follow}",
+          "followOne": "{count} only follows {reason}",
+          "followOther": "{count} only follow {reason}",
+          "movedNotesOne": "{count} note changes topic",
+          "movedNotesOther": "{count} notes change topic",
+          "movedOne": "{count} changes topic",
+          "movedOther": "{count} change topic",
+          "newPathOne": "{count} note gets a new path",
+          "newPathOther": "{count} notes get a new path",
+          "only": "{lead}: {follow}"
+        }
+      },
+      "key": {
+        "height": "height = notes, one scale",
+        "leaves": "leaves",
+        "moved": "change topic",
+        "new": "new",
+        "path": "stay, with a new path",
+        "renamed": "stay, with a new name",
+        "stay": "stay"
+      },
+      "kicker": "Before and after · one scale on both sides",
+      "label": "Before and after in {scope}",
+      "labelRoot": "Before and after in the topic tree",
+      "metaLeaves": "{notes} · leaves",
+      "metaOut": "{notes} · leave the tree",
+      "none": "No topic",
+      "notes": {
+        "clamped": "Some notes were deleted after this change, so a few counts no longer add up.",
+        "hiddenMoves": "Notes that change topic outside the drawing: {count}.",
+        "hiddenTopics": "Topics that change deeper in the tree, outside the drawing: {count}."
+      },
+      "openFull": "See before and after",
+      "pending": {
+        "label": "Pending structure change",
+        "lead": "A reorganization waits for you",
+        "open": "See in the Inbox"
+      },
+      "provenance": {
+        "from": "{count} from {name}",
+        "fromLeaves": "{count} from {name}, which leaves",
+        "fromMany": "{count} from {topics}",
+        "same": "no change",
+        "toManyOne": "{count} goes to {topics}",
+        "toManyOther": "{count} go to {topics}",
+        "toOne": "{count} goes to {name}",
+        "toOther": "{count} go to {name}",
+        "under": "now in {name}",
+        "was": "was {name}"
+      },
+      "readout": {
+        "both": "{before} before, {after} after",
+        "hint": "Point at a block, or use the arrows, to see where its notes come from and where they go.",
+        "leaves": "{before}, leaves",
+        "new": "new, {after}",
+        "open": "Open topic",
+        "plain": "{name}: {meta}",
+        "topic": "{name}: {numbers}; {what}"
+      },
+      "seeTable": "See as a table",
+      "table": {
+        "after": "After",
+        "before": "Before",
+        "caption": "What changes",
+        "change": "Change",
+        "delta": "Δ",
+        "topic": "Topic",
+        "what": "Where the notes come from and go"
+      },
+      "tag": {
+        "gains": "gains",
+        "leaves": "leaves",
+        "loses": "loses",
+        "moved": "moved",
+        "new": "new",
+        "renamed": "renamed",
+        "same": "no change"
+      }
     }
   },
   "consultation": {
@@ -2886,70 +3032,6 @@
         "topic": "{title}, under {parent}",
         "item": "{title}, in {topic}",
         "partial": "Only part of this change is listed."
-      },
-      "diff": {
-        "label": "Change in the topic structure",
-        "loading": "Loading the change...",
-        "error": "The change could not be loaded.",
-        "missing": "This change no longer exists.",
-        "unsupported": "This change has no topic structure to draw.",
-        "empty": "This change did not touch the topic structure.",
-        "display": {
-          "label": "Chart or table",
-          "chart": "Chart",
-          "table": "Table"
-        },
-        "side": {
-          "before": "Before",
-          "after": "After"
-        },
-        "nothing": {
-          "before": "No topic stood here before the change.",
-          "after": "No topic is left here after the change."
-        },
-        "change": {
-          "added": "Added",
-          "removed": "Removed",
-          "moved": "Moved",
-          "renamed": "Renamed",
-          "changed": "Edited",
-          "items": "Items moved",
-          "context": "Unchanged"
-        },
-        "chart": {
-          "before": "Topic tree before the change. Each block is a button that selects a topic.",
-          "after": "Topic tree after the change. Each block is a button that selects a topic.",
-          "cell": "{title}, {change}, level {level}",
-          "cellOut": "{title}, {change}, level {level}, moved out: {items}",
-          "cellIn": "{title}, {change}, level {level}, moved in: {items}",
-          "legend": "Kinds of change",
-          "legendItem": "{change}: {count}",
-          "legendWidth": "Wider block = more items moved · row = level",
-          "legendSelected": "selected",
-          "legendDetached": "the topic above it is not listed",
-          "pruned": "Very narrow blocks are not drawn here. The table lists every topic.",
-          "hiddenOne": "1 more changed topic, deeper in the tree, is not listed.",
-          "hidden": "{count} more changed topics, deeper in the tree, are not listed."
-        },
-        "table": {
-          "caption": "Topics this change touched, with their place before and after",
-          "topic": "Topic",
-          "change": "Change",
-          "parentBefore": "Under, before",
-          "parentAfter": "Under, after",
-          "itemsIn": "Items in",
-          "itemsOut": "Items out",
-          "was": "was {title}",
-          "top": "Top of the tree",
-          "noneBefore": "Did not exist",
-          "noneAfter": "No longer exists"
-        },
-        "selected": {
-          "label": "Selected topic",
-          "none": "Select a block or a row to see what changed in that topic.",
-          "open": "Open topic"
-        },
-        "otherTopic": "another topic"
       }
     },
     "placeholder": {
@@ -4972,6 +5054,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibration",
         "connections": "Connections",
         "diagnostics": "Diagnostics",
         "localModels": "Local models",
@@ -5120,6 +5203,10 @@
     "processingPresets": {
       "help": "Created and edited while importing; here you rename or delete them.",
       "label": "Saved import plans"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporary, for calibrating the Gardener: turn it on while you are evaluating the app and off whenever you like. When on, the Inbox shows, up to 20 at a time, connections it judged below the point of suggesting them, including between notes you already have.\n\nNothing changes on your notes until you keep or remove one. When off, they leave the Inbox and nothing is stored for the ones you did not decide.",
+      "label": "Low-confidence samples in the Inbox"
     },
     "relationLabels": {
       "help": "Writes the missing ones, or rewrites them all in the notes language, with the Quick writing model.",
@@ -5917,9 +6004,12 @@
     "navHitsMany": "{count} results",
     "navHitsOne": "{count} result",
     "navLabel": "Settings sections",
-    "repairedLead": "Some saved settings were invalid and went back to a safe value:",
+    "repairedLead": "Some stored settings were invalid and went back to a safe value.",
     "repairedList": "Settings that went back to a safe value",
-    "repairedMore": "and {count} more",
+    "repairedReassure": "Nothing is required; to check, each name below opens its setting. This notice goes away when you save any setting.",
+    "repairedShowLess": "Show fewer",
+    "repairedShowMany": "Show the other {count}",
+    "repairedShowOne": "Show the other one",
     "row": {
       "changed": "Changed",
       "default": "Default:",
@@ -6042,6 +6132,7 @@
       "graphWheelZoomSensitivity": "graph zoom sensitivity speed mouse wheel scroll trackpad map faster slower scale pinch",
       "integrationsGateway": "paired apps pairing chrome extension obsidian plugin connect local gateway mcp token browser clipper pair devices",
       "keepLocalEmbeddingModelsLoaded": "keep model loaded memory ram local embedding preload unload faster search free resident",
+      "relationCalibrationSample": "calibration sample low confidence below threshold inbox connections teach gardener weak suggestions training labels review uncertain",
       "knowledgeControlsV1Autonomy": "autonomy gardener automation off suggest automatic how much auto ask first confirm approve manual hands",
       "knowledgeControlsV1MonthlyCapUsd": "monthly cap budget spending limit cost money dollars usd cloud spend maximum price",
       "knowledgeControlsV1OnlyIdle": "idle only when mac not in use background wait inactive away battery cpu schedule quiet",

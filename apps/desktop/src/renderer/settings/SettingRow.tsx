@@ -122,9 +122,20 @@ export function SettingRow({
         </span>
       ) : null}
       {help ? (
-        <p className="m-0 max-w-[27.5rem] text-sm text-secondary-foreground [text-wrap:pretty]">
-          {help}
-        </p>
+        // A help text with a blank line is two short paragraphs, never one long block.
+        typeof help === "string" && help.includes("\n\n") ? (
+          <div className="flex max-w-[27.5rem] flex-col gap-1.5 text-sm text-secondary-foreground">
+            {help.split("\n\n").map((paragraph, index) => (
+              <p key={index} className="m-0 [text-wrap:pretty]">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="m-0 max-w-[27.5rem] text-sm text-secondary-foreground [text-wrap:pretty]">
+            {help}
+          </p>
+        )
       ) : null}
       {note ? <div className="min-w-0 text-xs text-secondary-foreground">{note}</div> : null}
       {showDefault ? (

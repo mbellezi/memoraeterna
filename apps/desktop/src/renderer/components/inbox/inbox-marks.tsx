@@ -3,6 +3,7 @@ import {
   Coins,
   Copy,
   FileWarning,
+  FlaskConical,
   History,
   Info,
   Link2,
@@ -47,6 +48,37 @@ export function RiskMeter({ risk, className }: { risk: ChangeSetRisk; className?
         />
       ))}
     </svg>
+  );
+}
+
+/**
+ * The calibration sample's mark (CALSAMP): "amostra de baixa confiança" as a quiet outlined tag with
+ * a small flask, the kit's tag shape (`TagBadges`) at a lower voice (the hairline border and the
+ * secondary ink, no louder than the kind's word beside it). The row and the detail's meta line wear
+ * the same tag. Tokens only.
+ */
+export function SampleTag({ t, className }: { t: Translator; className?: string }) {
+  return (
+    <span
+      data-sample-tag=""
+      className={cn(
+        "inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-surface px-2 text-xs leading-[18px] font-normal whitespace-nowrap text-secondary-foreground",
+        className
+      )}
+    >
+      <FlaskConical className="size-3 shrink-0" aria-hidden="true" />
+      {t("inbox.confidence.sample")}
+    </span>
+  );
+}
+
+/** The heading of the samples' own group, which closes the list: the flask and "Amostras de calibração". */
+export function SampleGroupMark({ t }: { t: Translator }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap text-secondary-foreground">
+      <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+      {t("inbox.sampleGroup")}
+    </span>
   );
 }
 

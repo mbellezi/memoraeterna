@@ -99,6 +99,41 @@ export function KeepLoadedRow({ entry, saveApp }: { entry: SettingEntryV2; saveA
   );
 }
 
+/**
+ * "Low-confidence samples in the Inbox" (CALSAMP): a switch, off by default; the Inbox follows the
+ * saved value at once (it lists the samples, or drops them).
+ */
+export function CalibrationSampleRow({
+  entry,
+  saveApp
+}: {
+  entry: SettingEntryV2;
+  saveApp: SaveApp;
+}) {
+  const settings = useSettings();
+  const { t } = settings;
+  const saved = settings.describe(entry.id)?.value;
+  const [shown, hold] = useHeldValue(saved === true);
+  return (
+    <RegistryRow
+      entry={entry}
+      control={
+        <SettingSwitch
+          label={labelOf(t, entry)}
+          checked={shown}
+          disabled={typeof saved !== "boolean"}
+          onChange={(next) => {
+            hold(next);
+            void saveApp({ relationCalibrationSample: next }).then((ok) => {
+              if (!ok) hold(null);
+            });
+          }}
+        />
+      }
+    />
+  );
+}
+
 const deciderChoices: ReadonlyArray<{
   value: "auto" | NoteDeciderMode;
   label: MessageKey;

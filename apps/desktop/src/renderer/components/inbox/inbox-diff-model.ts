@@ -5,7 +5,7 @@ import { relationTypeView } from "../../lib/relation-stance";
 
 /**
  * The text form of a relation pass's and an overview's before and after (`changes.diff`) in the
- * Inbox's detail; a structural diff is T95's icicles with their own table. Names are the stored
+ * Inbox's detail; a structural diff is the alluvial with its own table (`viz/alluvial`). Names are the stored
  * titles, never IDs.
  */
 

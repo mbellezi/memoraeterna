@@ -57,7 +57,7 @@ describe("the surface list", () => {
     ]);
   });
 
-  it("builds the seven hosted screens that exist today", () => {
+  it("builds the nine hosted screens that exist today", () => {
     expect(built.filter((entry) => entry.kind === "hosted").map((entry) => entry.id)).toEqual([
       "first-import-step",
       "inbox",
@@ -65,7 +65,9 @@ describe("the surface list", () => {
       "activity",
       "onboarding",
       "note-page",
-      "topic-page"
+      "topic-page",
+      "inbox-structure",
+      "shape-history"
     ]);
   });
 });

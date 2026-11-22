@@ -59,10 +59,58 @@ export const noteRelationLabelSchema = z
         deciderKey: z.string().nullable()
       })
       .strict(),
-    decisions: z.array(labelDecisionSchema)
+    decisions: z.array(labelDecisionSchema),
+    /**
+     * For a calibration sample's verdict (CALSAMP), how the Inbox listed it and what the decider said:
+     * the relation's `metadata.calibrationSample` (design, slice, place and slice size when listed,
+     * list time and version, both directions' scores and raw types). Absent or null otherwise.
+     */
+    sample: z
+      .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+      .nullable()
+      .optional()
   })
   .strict();
 export type NoteRelationLabel = z.infer<typeof noteRelationLabelSchema>;
+
+/**
+ * The calibration sample's two sides for one generative decider (CALSAMP): below the pass, the
+ * pairs the Inbox's rule finds eligible per slice of the pair's mean score (no per-slice limit);
+ * at and above it, per bucket of the highest typed direction, the decisions, the relations stored,
+ * the typer's vetoes, the pairs with no relation row (cut by the per-note cap or not linked yet) and
+ * the raw types: the filters a pair above the pass went through before it could reach the owner.
+ */
+export const calibrationSampleCoverageSchema = z
+  .object({
+    deciderKey: z.string().min(1),
+    lower: z.number(),
+    pass: z.number(),
+    sliceWidth: z.number(),
+    slices: z.array(
+      z
+        .object({
+          slice: z.number().int(),
+          lower: z.number(),
+          eligible: z.number().int().nonnegative()
+        })
+        .strict()
+    ),
+    abovePass: z.array(
+      z
+        .object({
+          bucket: z.number().int(),
+          lower: z.number(),
+          decisions: z.number().int().nonnegative(),
+          relations: z.number().int().nonnegative(),
+          typerVetoes: z.number().int().nonnegative(),
+          noRow: z.number().int().nonnegative(),
+          rawTypes: z.record(z.string(), z.number().int().nonnegative())
+        })
+        .strict()
+    )
+  })
+  .strict();
+export type CalibrationSampleCoverage = z.infer<typeof calibrationSampleCoverageSchema>;
 
 export const changeSetLabelSchema = z
   .object({
@@ -159,7 +207,9 @@ export const labelsDocumentSchema = z
     /** What was read and left out, with the reason (open items, unmapped values, repeats). */
     excluded: z.array(excludedSchema),
     /** Sections that could not be read (a missing table or column), never a failed export. */
-    gaps: z.array(z.string())
+    gaps: z.array(z.string()),
+    /** The calibration sample's coverage per generative decider (CALSAMP); absent in older exports. */
+    calibrationSample: z.array(calibrationSampleCoverageSchema).optional()
   })
   .strict();
 export type LabelsDocument = z.infer<typeof labelsDocumentSchema>;
