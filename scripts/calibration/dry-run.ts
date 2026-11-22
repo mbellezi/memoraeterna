@@ -128,8 +128,9 @@ export const recalReadings = [
   "Panel roles as F3 (spec 5.2): the fit split is fitted; the eval split and the R_v9 sample are evaluated only; held-out fixture pairs are excluded.",
   "Weights are 1 (F3's population weights belong to F3's label selection); folds are F3's (seed 20261022, 5 folds), grouped by connected components of shared note ids and stratified by pool and stratum.",
   "rawScoreAuc is the AUC of the raw scores of the fit rows (in sample); cv holds the out-of-fold ECE, Brier and AUC.",
-  "The pair score is the aggregation of both stored directions by the decider's rule (the frozen entry's for a mapped runtime, else relationsConfig.decide.rule); a pair with one direction is not scored.",
-  "Routing is counted over the labelled pairs; the fit role's proposed routing is in sample; reconcile.ts --dry-run counts a clone's relations.",
+  "The pair score: with both directions stored, their aggregation by the decider's rule (the frozen entry's for a mapped runtime, else relationsConfig.decide.rule); with one direction stored, that direction's score (the generative decider judges an unordered pair once and the product reuses the verdict for the reverse direction); with none, the pair is not scored (noStoredDirection). Each unit counts its pairs scored from one and from two directions.",
+  "A probability-scale decider (the generative, Hybrid route) is fitted, folded, read by D18 and routed as a log-odds one; its current bands are the product's uncalibrated pass (suggested at or above decide.uncalibratedPass.probability, never applied), not a frozen entry; it never gets a proposal file: reconcile reads log-odds only, and applying a probability edge is F7's.",
+  "Routing is counted over the labelled pairs under the current bands and, for a proposal or a probability-scale edge with sufficient evidence, under the candidate edge; the fit role's candidate routing is in sample; reconcile.ts --dry-run counts a clone's relations.",
   "Not produced here: the duplicate and topic-gate thresholds of the spec's wish list (the card names only this report)."
 ] as const;
 
@@ -143,6 +144,12 @@ export type EdgeRule = keyof typeof edgeRules;
 
 export const frozenRuleNote =
   "decision 29: the fixture tuning partition's edge with the most expected root pairs at 0 forbidden (F3, T58)";
+
+export const uncalibratedPassNote =
+  "the product's uncalibrated pass for a generative decider: suggested at or above relationsConfig.decide.uncalibratedPass.probability, never applied";
+
+export const probabilityScaleNote =
+  "no proposal: reconcile reads log-odds only; applying a probability edge is F7's";
 
 // --- Inputs ---------------------------------------------------------------------------------------
 
@@ -474,6 +481,8 @@ export interface ScoredRow {
   cell: string;
   pair: [string, string];
   score: number;
+  /** How many stored directions the score came from. */
+  directions?: 1 | 2;
 }
 
 export interface BandMeasureOut {
@@ -723,8 +732,7 @@ export function proposalBlockers(input: {
     reasons.push(
       `${input.evidence.fitNegatives} unrelated fit labels (at least ${minimums.negatives})`
     );
-  if (input.scoreScale !== "log_odds")
-    reasons.push("a probability-scale decider: reconcile reads local rankers' log-odds only");
+  if (input.scoreScale !== "log_odds") reasons.push(probabilityScaleNote);
   else if (input.runtime === null)
     reasons.push("no runtime for this decider key (pass --decider <key>=mlx|gguf)");
   return reasons;
@@ -761,9 +769,11 @@ export interface RoutingSide {
 export interface Routing {
   total: number;
   related: number;
-  frozen: RoutingSide | null;
-  proposed: RoutingSide | null;
-  /** `frozen band -> proposed band` counts (`none` for no band); empty without both sides. */
+  /** Under the bands the product applies today (frozen entry or uncalibrated pass). */
+  current: RoutingSide | null;
+  /** Under the candidate edge: a proposal's, or a probability-scale edge with sufficient evidence. */
+  candidate: RoutingSide | null;
+  /** `current band -> candidate band` counts (`none` for no band); empty without both sides. */
   transitions: Record<string, number>;
 }
 
@@ -797,23 +807,23 @@ function routingSide(
   };
 }
 
-/** Where labelled pairs land under the frozen bands and under the proposal, and how they move. */
+/** Where labelled pairs land under the current bands and under the candidate edge, and how they move. */
 export function routing(
   rows: ReadonlyArray<{ score: number; related: boolean }>,
-  frozen: Bands | null,
-  proposed: Bands | null
+  current: Bands | null,
+  candidate: Bands | null
 ): Routing {
   const transitions: Record<string, number> = {};
-  if (frozen && proposed)
+  if (current && candidate)
     for (const row of rows) {
-      const key = `${bandOfScore(row.score, frozen) ?? "none"}->${bandOfScore(row.score, proposed) ?? "none"}`;
+      const key = `${bandOfScore(row.score, current) ?? "none"}->${bandOfScore(row.score, candidate) ?? "none"}`;
       transitions[key] = (transitions[key] ?? 0) + 1;
     }
   return {
     total: rows.length,
     related: rows.filter((row) => row.related).length,
-    frozen: frozen ? routingSide(rows, frozen) : null,
-    proposed: proposed ? routingSide(rows, proposed) : null,
+    current: current ? routingSide(rows, current) : null,
+    candidate: candidate ? routingSide(rows, candidate) : null,
     transitions: Object.fromEntries(
       Object.entries(transitions).sort(([a], [b]) => codeUnitOrder(a, b))
     )
@@ -875,23 +885,21 @@ export interface DeciderReport {
   profiles: string[];
   pooled: boolean;
   labelsByProfile: Array<{ profile: string; fit: number; evaluation: number; veto: number }>;
-  /** Rows of this decider with one direction only (not scored). */
-  oneDirectionMissing: number;
-  frozen: {
-    applyFrom: number | null;
-    suggestFrom: number | null;
-    blocks: RelationCalibrationBlock[];
-    rule: string;
-  } | null;
+  /** Labelled decisions of this decider key with NO stored direction (not scored), all profiles. */
+  noStoredDirection: number;
+  /** This unit's scored rows: from one stored direction (that score) and from two (the rule). */
+  scoredFrom: { oneDirection: number; twoDirections: number };
+  /** The bands the product applies to this decider today (a frozen entry or the uncalibrated pass). */
+  current: CurrentBands | null;
   fits: Record<LabelClass, ClassFitResult>;
   veto: { labels: number; maxScore: number | null };
-  /** The candidate edge, a proposal or a diagnostic, with the counts that decided it. */
+  /** The candidate edge (a proposal, a diagnostic, or a probability-scale edge), with its evidence. */
   candidate: {
     fitClass: LabelClass;
     edge: number;
     edgeRule: EdgeRule;
     evidence: EdgeEvidence;
-    status: "proposal" | "diagnostic";
+    status: "proposal" | "diagnostic" | "probability-scale";
   } | null;
   /** Set only when a proposal file is written for this unit. */
   proposed: {
@@ -903,8 +911,66 @@ export interface DeciderReport {
   } | null;
   /** Why there is no proposal file for this unit. */
   noProposal: string | null;
-  /** Routing by class and role (evaluation first); the fit role's proposed side is in sample. */
+  /** Routing by class and role (evaluation first); the fit role's candidate side is in sample. */
   routing: Array<{ class: LabelClass; role: Role; inSample: boolean; routing: Routing }>;
+}
+
+/** The bands the product applies to a decider today. */
+export interface CurrentBands {
+  kind: "frozen-entry" | "uncalibrated-pass";
+  applyFrom: number | null;
+  suggestFrom: number | null;
+  /** The frozen entry's isotonic map; empty for the uncalibrated pass. */
+  blocks: RelationCalibrationBlock[];
+  rule: string;
+}
+
+/**
+ * The product's current bands: a local ranker's frozen entry (for a mapped runtime), or, for a
+ * probability-scale (generative) decider, the uncalibrated pass: suggested at or above it, never
+ * applied (`relation-matcher.ts` `decideGeneratively`, `relations-config.ts` decide.uncalibratedPass).
+ */
+export function currentBandsOf(
+  scoreScale: "probability" | "log_odds",
+  frozen: Extract<RelationCalibrationEntry, { kind: "isotonic" }> | null
+): CurrentBands | null {
+  if (scoreScale === "probability")
+    return {
+      kind: "uncalibrated-pass",
+      applyFrom: null,
+      suggestFrom: relationsConfig.decide.uncalibratedPass.probability,
+      blocks: [],
+      rule: uncalibratedPassNote
+    };
+  if (!frozen) return null;
+  const bands = bandThresholds(frozen);
+  return {
+    kind: "frozen-entry",
+    applyFrom: bands.apply,
+    suggestFrom: bands.suggest,
+    blocks: frozen.blocks,
+    rule: frozenRuleNote
+  };
+}
+
+/**
+ * A pair's score from one decision: both stored directions aggregate by the rule; one stored
+ * direction is the pair's score (the generative decider judges an unordered pair once and reuses
+ * the verdict for the reverse direction, `relation-matcher.ts` `decideGeneratively`); none: null.
+ */
+export function pairScore(
+  decision: Pick<LabelDecision, "scoreLoHi" | "scoreHiLo">,
+  rule: RelationAggregationRule
+): { score: number; directions: 1 | 2 } | null {
+  const finite = (value: number | null) =>
+    value !== null && Number.isFinite(value) ? value : null;
+  const loHi = finite(decision.scoreLoHi);
+  const hiLo = finite(decision.scoreHiLo);
+  if (loHi !== null && hiLo !== null)
+    return { score: aggregateDirections(loHi, hiLo, rule), directions: 2 };
+  if (loHi !== null) return { score: loHi, directions: 1 };
+  if (hiLo !== null) return { score: hiLo, directions: 1 };
+  return null;
 }
 
 export interface FitClassAttestation {
@@ -1079,8 +1145,9 @@ export function buildRecalibration(input: RecalInput): {
     if (matches.length === 0)
       warnings.push(`--decider ${key}=${runtime} matches no decision in the label documents.`);
     else if (!matches.some((group) => group.scoreScale === "log_odds"))
-      throw new RefusedInput(
-        `--decider ${key}=${runtime}: that decider stores probabilities; reconcile reads log-odds only.`
+      // A probability-scale decider needs no runtime: the flag is ignored, never a refusal.
+      warnings.push(
+        `--decider ${key}=${runtime} is ignored: that decider stores probabilities and needs no runtime.`
       );
   }
 
@@ -1092,7 +1159,8 @@ export function buildRecalibration(input: RecalInput): {
     const runtime = group.scoreScale === "log_odds" ? (runtimes[group.deciderKey] ?? null) : null;
     const frozen = runtime ? frozenOf(runtime) : null;
     const rule = frozen?.identity.rule ?? relationsConfig.decide.rule;
-    let oneDirectionMissing = 0;
+    const current = currentBandsOf(group.scoreScale, frozen);
+    let noStoredDirection = 0;
     const scored: ScoredRow[] = [];
     for (const row of rows) {
       const decision = row.decisions.find(
@@ -1100,13 +1168,9 @@ export function buildRecalibration(input: RecalInput): {
           candidate.deciderKey === group.deciderKey && candidate.scoreScale === group.scoreScale
       );
       if (!decision) continue;
-      if (
-        decision.scoreLoHi === null ||
-        decision.scoreHiLo === null ||
-        !Number.isFinite(decision.scoreLoHi) ||
-        !Number.isFinite(decision.scoreHiLo)
-      ) {
-        oneDirectionMissing++;
+      const pair = pairScore(decision, rule);
+      if (!pair) {
+        noStoredDirection++;
         continue;
       }
       scored.push({
@@ -1117,24 +1181,25 @@ export function buildRecalibration(input: RecalInput): {
         related: row.related,
         cell: row.cell,
         pair: row.pair,
-        score: aggregateDirections(decision.scoreLoHi, decision.scoreHiLo, rule)
+        score: pair.score,
+        directions: pair.directions
       });
     }
     const groupProfiles = [...new Set(scored.map((row) => row.profile))].sort(codeUnitOrder);
     const units = pool ? [groupProfiles] : groupProfiles.map((profile) => [profile]);
     for (const unitProfiles of units) {
       const unitRows = scored.filter((row) => unitProfiles.includes(row.profile));
-      const missing = oneDirectionMissing; // counted per decider key, over every profile
       deciders.push(
         decideUnit({
           group,
           runtime,
-          frozen,
+          current,
           rule,
           unitProfiles,
           pooled: pool,
           rows: unitRows,
-          oneDirectionMissing: missing,
+          // Counted per decider key, over every profile.
+          noStoredDirection,
           fitClassName
         })
       );
@@ -1375,15 +1440,15 @@ export function buildRecalibration(input: RecalInput): {
 function decideUnit(input: {
   group: { deciderKey: string; scoreScale: "probability" | "log_odds" };
   runtime: Runtime | null;
-  frozen: Extract<RelationCalibrationEntry, { kind: "isotonic" }> | null;
+  current: CurrentBands | null;
   rule: RelationAggregationRule;
   unitProfiles: string[];
   pooled: boolean;
   rows: ScoredRow[];
-  oneDirectionMissing: number;
+  noStoredDirection: number;
   fitClassName: LabelClass;
 }): DeciderReport {
-  const { rows, fitClassName, runtime, frozen, group } = input;
+  const { rows, fitClassName, runtime, current, group } = input;
   const vetoScores = rows.filter((row) => row.role === "veto").map((row) => row.score);
   const fitRowsOf = (labelClass: LabelClass) =>
     rows.filter((row) => row.class === labelClass && row.role === "fit");
@@ -1399,10 +1464,11 @@ function decideUnit(input: {
     ])
   ) as Record<LabelClass, ClassFitResult>;
   const chosen = fits[fitClassName];
-  const frozenBands = frozen ? bandThresholds(frozen) : null;
   let candidate: DeciderReport["candidate"] = null;
   let proposed: DeciderReport["proposed"] = null;
   let noProposal: string | null = null;
+  /** A probability-scale edge with sufficient evidence is routed beside the current bands. */
+  let routedEdge: number | null = null;
   if (!chosen.fitted) noProposal = `the ${fitClassName} class is not fitted (${chosen.reason})`;
   else {
     const edge = proposeEdge({ fit: chosen.fit, fitRows: fitRowsOf(fitClassName), vetoScores });
@@ -1417,14 +1483,21 @@ function decideUnit(input: {
         runtime,
         scoreScale: group.scoreScale
       });
+      const probabilityScale = group.scoreScale === "probability";
+      const evidenceBlockers = blockers.filter((reason) => reason !== probabilityScaleNote);
       candidate = {
         fitClass: fitClassName,
         edge: edge.edge,
         edgeRule: edge.rule,
         evidence: edge.evidence,
-        status: blockers.length ? "diagnostic" : "proposal"
+        status:
+          blockers.length === 0 ? "proposal" : probabilityScale ? "probability-scale" : "diagnostic"
       };
-      if (blockers.length) noProposal = `a diagnostic, not a proposal: ${blockers.join("; ")}`;
+      if (probabilityScale)
+        noProposal = evidenceBlockers.length
+          ? `${probabilityScaleNote}; the edge is also a diagnostic: ${evidenceBlockers.join("; ")}`
+          : probabilityScaleNote;
+      else if (blockers.length) noProposal = `a diagnostic, not a proposal: ${blockers.join("; ")}`;
       else
         proposed = {
           fitClass: fitClassName,
@@ -1433,16 +1506,17 @@ function decideUnit(input: {
           applyFrom: null,
           blocks: chosen.fit.blocks
         };
+      if (blockers.length === 0 || (probabilityScale && evidenceBlockers.length === 0))
+        routedEdge = edge.edge;
     }
   }
   const routes: DeciderReport["routing"] = [];
-  const proposedBands: Bands | null = proposed
-    ? { applyFrom: null, suggestFrom: proposed.edge }
+  const candidateBands: Bands | null =
+    routedEdge === null ? null : { applyFrom: null, suggestFrom: routedEdge };
+  const currentRoute: Bands | null = current
+    ? { applyFrom: current.applyFrom, suggestFrom: current.suggestFrom }
     : null;
-  const frozenRoute: Bands | null = frozenBands
-    ? { applyFrom: frozenBands.apply, suggestFrom: frozenBands.suggest }
-    : null;
-  if (proposedBands || frozenRoute)
+  if (candidateBands || currentRoute)
     for (const role of ["evaluation", "fit", "veto"] as const)
       for (const labelClass of labelClasses) {
         const own = rows.filter((row) => row.class === labelClass && row.role === role);
@@ -1450,8 +1524,8 @@ function decideUnit(input: {
           routes.push({
             class: labelClass,
             role,
-            inSample: role === "fit" && labelClass === fitClassName && proposedBands !== null,
-            routing: routing(own, frozenRoute, proposedBands)
+            inSample: role === "fit" && labelClass === fitClassName && candidateBands !== null,
+            routing: routing(own, currentRoute, candidateBands)
           });
       }
   return {
@@ -1470,15 +1544,12 @@ function decideUnit(input: {
         veto: own.filter((row) => row.role === "veto").length
       };
     }),
-    oneDirectionMissing: input.oneDirectionMissing,
-    frozen: frozen
-      ? {
-          applyFrom: frozen.applyFrom,
-          suggestFrom: frozen.suggestFrom,
-          blocks: frozen.blocks,
-          rule: frozenRuleNote
-        }
-      : null,
+    noStoredDirection: input.noStoredDirection,
+    scoredFrom: {
+      oneDirection: rows.filter((row) => row.directions === 1).length,
+      twoDirections: rows.filter((row) => row.directions === 2).length
+    },
+    current,
     fits,
     veto: {
       labels: vetoScores.length,
@@ -1517,14 +1588,17 @@ export function summaryLines(report: RecalReport): string[] {
         ? `[recal] decider ${id}: ${report.settings.fitClass} fit ${fit.fit.labels} labels (${fit.fit.positives} related), ${fit.fit.blocks.length} blocks, ${fit.fit.grouping.groups} note groups; out-of-fold ${fit.fit.cv ? `AUC ${num(fit.fit.cv.oofAuc)}, ECE ${num(fit.fit.cv.ece)}` : `none (${fit.fit.cvUnavailable})`}; raw-score AUC ${num(fit.fit.rawScoreAuc)}; D18 p_suggest ${num(fit.fit.d18?.pSuggest)}, p_apply ${num(fit.fit.d18?.pApply)}`
         : `[recal] decider ${id}: ${report.settings.fitClass} not fitted (${fit.reason}, ${fit.labels} labels)`
     );
+    lines.push(
+      `[recal]   scored from one direction ${decider.scoredFrom.oneDirection}, from two ${decider.scoredFrom.twoDirections}; no stored direction ${decider.noStoredDirection} (key, all profiles)`
+    );
     if (decider.candidate)
       lines.push(
-        `[recal]   ${decider.candidate.status} edge ${num(decider.candidate.edge, 4)} (${decider.candidate.edgeRule}; ${decider.candidate.evidence.vetoes} vetoes, ${decider.candidate.evidence.positivesAtOrAboveEdge} related at or above); frozen ${num(decider.frozen?.suggestFrom ?? null, 4)} (decision 29, another rule)`
+        `[recal]   ${decider.candidate.status} edge ${num(decider.candidate.edge, 4)} (${decider.candidate.edgeRule}; ${decider.candidate.evidence.vetoes} vetoes, ${decider.candidate.evidence.positivesAtOrAboveEdge} related at or above); current ${num(decider.current?.suggestFrom ?? null, 4)} (${decider.current?.kind ?? "none"}, another rule)`
       );
     if (decider.noProposal) lines.push(`[recal]   no proposal: ${decider.noProposal}`);
     for (const route of decider.routing)
       lines.push(
-        `[recal]   ${route.class}/${route.role}${route.inSample ? " (in sample)" : ""} n=${route.routing.total}: Inbox share frozen ${num(route.routing.frozen?.inboxShare ?? null)} -> proposed ${num(route.routing.proposed?.inboxShare ?? null)}; shown precision ${num(route.routing.frozen?.shownPrecision ?? null)} -> ${num(route.routing.proposed?.shownPrecision ?? null)}`
+        `[recal]   ${route.class}/${route.role}${route.inSample ? " (in sample)" : ""} n=${route.routing.total}: Inbox share current ${num(route.routing.current?.inboxShare ?? null)} -> candidate ${num(route.routing.candidate?.inboxShare ?? null)}; shown precision ${num(route.routing.current?.shownPrecision ?? null)} -> ${num(route.routing.candidate?.shownPrecision ?? null)}`
       );
   }
   for (const tier of report.typer.all)

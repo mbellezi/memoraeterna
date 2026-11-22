@@ -19,7 +19,9 @@ import {
   fitClass,
   frozenRuleNote,
   noteComponents,
+  pairScore,
   parseInputDocument,
+  probabilityScaleNote,
   proposalBlockers,
   proposeEdge,
   recalExclusionReasons,
@@ -30,6 +32,7 @@ import {
   routing,
   runRecalCli,
   typerPrecision,
+  uncalibratedPassNote,
   type ClassFit,
   type InputDocument,
   type ScoredRow,
@@ -406,7 +409,7 @@ describe("the reviewer's cases: an edge without evidence is a diagnostic, never 
     expect(decider.candidate).toMatchObject({ status: "diagnostic", evidence: { vetoes: 2 } });
     expect(decider.proposed).toBeNull();
     expect(decider.noProposal).toMatch(/2 synthetic vetoes \(at least 5\)/u);
-    expect(decider.routing.every((route) => route.routing.proposed === null)).toBe(true);
+    expect(decider.routing.every((route) => route.routing.candidate === null)).toBe(true);
     expect(report.proposals[0]).toMatchObject({ file: null });
   });
 
@@ -445,7 +448,7 @@ describe("the reviewer's cases: an edge without evidence is a diagnostic, never 
     });
     expect(proposals).toEqual([]);
     expect(report.readings.join(" ")).toMatch(/cannot be reproduced from label files/u);
-    expect(report.deciders[0]!.frozen!.rule).toBe(frozenRuleNote);
+    expect(report.deciders[0]!.current!.rule).toBe(frozenRuleNote);
   });
 });
 
@@ -466,7 +469,7 @@ describe("routing share arithmetic", () => {
     );
     expect(result.total).toBe(5);
     expect(result.related).toBe(3);
-    expect(result.frozen).toEqual({
+    expect(result.current).toEqual({
       apply: 0,
       suggest: 4,
       none: 1,
@@ -476,7 +479,7 @@ describe("routing share arithmetic", () => {
       shownPrecision: 0.75,
       recall: 1
     });
-    expect(result.proposed).toEqual({
+    expect(result.candidate).toEqual({
       apply: 0,
       suggest: 2,
       none: 3,
@@ -495,17 +498,17 @@ describe("routing share arithmetic", () => {
 
   it("splits an apply band from the Inbox share, and leaves out a missing side", () => {
     const result = routing(rows, null, { applyFrom: 2, suggestFrom: 0.8 });
-    expect(result.frozen).toBeNull();
+    expect(result.current).toBeNull();
     expect(result.transitions).toEqual({});
-    expect(result.proposed).toMatchObject({
+    expect(result.candidate).toMatchObject({
       apply: 1,
       suggest: 1,
       none: 3,
       autoShare: 0.2,
       inboxShare: 0.2
     });
-    expect(routing(rows, { applyFrom: null, suggestFrom: 0 }, null).proposed).toBeNull();
-    expect(routing([], null, { applyFrom: null, suggestFrom: 0 }).proposed).toMatchObject({
+    expect(routing(rows, { applyFrom: null, suggestFrom: 0 }, null).candidate).toBeNull();
+    expect(routing([], null, { applyFrom: null, suggestFrom: 0 }).candidate).toMatchObject({
       inboxShare: null,
       shownPrecision: null,
       recall: null
@@ -731,7 +734,7 @@ describe("M4: pooling and runtime are explicit", () => {
     const docs = [seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500)])];
     const none = run(docs, { deciderRuntimes: {} });
     expect(none.proposals).toEqual([]);
-    expect(none.report.deciders[0]).toMatchObject({ runtime: null, frozen: null });
+    expect(none.report.deciders[0]).toMatchObject({ runtime: null, current: null });
     expect(none.report.deciders[0]!.noProposal).toMatch(/no runtime for this decider key/u);
     const stray = run(docs, { deciderRuntimes: { [key]: "mlx", other: "gguf" } });
     expect(stray.report.warnings).toEqual([
@@ -1034,7 +1037,7 @@ describe("determinism and content", () => {
     expect((await readdir(out)).sort()).toEqual(["proposal-env-f.json", "report.json"]);
     const report = JSON.parse(await readFile(join(out, "report.json"), "utf8"));
     expect(report).toMatchObject({ schema: "memora-recal/v1", task: "T227", commit: "c0ffee" });
-    expect(report.deciders[0].frozen.suggestFrom).toBe(frozenEdge);
+    expect(report.deciders[0].current.suggestFrom).toBe(frozenEdge);
     await expect(runRecalCli(argv, () => now)).rejects.toThrow(
       /exists: pick another --out-dir or pass --force/u
     );
@@ -1043,5 +1046,196 @@ describe("determinism and content", () => {
     await expect(runRecalCli(["--seed", seedPath, "--decider", "x=cuda"])).rejects.toThrow(
       /mlx\|gguf/u
     );
+  });
+});
+
+// --- RECAL-HYBRID: one stored direction and a probability-scale decider ------------------------------
+
+const hybridKey = "e78e23d9-hybrid";
+const hybridDecision = (score: number, loHi: boolean) => ({
+  deciderKey: hybridKey,
+  scoreScale: "probability" as const,
+  scoreLoHi: loHi ? score : null,
+  scoreHiLo: loHi ? null : score,
+  loHash: "a".repeat(64),
+  hiHash: "b".repeat(64)
+});
+
+/**
+ * 30 unrelated (0.00-0.29) and 30 related (0.66-0.95) Hybrid fit labels, one stored direction each,
+ * alternating; 5 synthetic vetoes at 0; 4 eval labels (related 0.7 and 0.8, unrelated 0.64, 0.63).
+ */
+function hybridSet(offset = 0): SeedRecord[] {
+  const rows: SeedRecord[] = [];
+  for (let i = 0; i < 30; i++)
+    rows.push({
+      ...record({ n: offset + i, related: false }),
+      decisions: [hybridDecision(i / 100, i % 2 === 0)]
+    });
+  for (let i = 0; i < 30; i++)
+    rows.push({
+      ...record({ n: offset + 30 + i }),
+      decisions: [hybridDecision((66 + i) / 100, i % 2 === 1)]
+    });
+  for (let i = 0; i < 5; i++)
+    rows.push({ ...synthetic(offset + 500 + i, 0), decisions: [hybridDecision(0, i % 2 === 0)] });
+  const evalScores = [0.7, 0.8, 0.64, 0.63];
+  for (let i = 0; i < 4; i++)
+    rows.push({
+      ...record({ n: offset + 600 + i, related: i < 2, panel: panelAnswer({ split: "eval" }) }),
+      decisions: [hybridDecision(evalScores[i]!, i % 2 === 0)]
+    });
+  return rows;
+}
+
+describe("RECAL-HYBRID: the pair score of a decider that stores one direction", () => {
+  it("takes the one stored direction in either order, the rule over two, and nothing over none", () => {
+    expect(pairScore({ scoreLoHi: 0.7, scoreHiLo: null }, "mean")).toEqual({
+      score: 0.7,
+      directions: 1
+    });
+    expect(pairScore({ scoreLoHi: null, scoreHiLo: 0.4 }, "mean")).toEqual({
+      score: 0.4,
+      directions: 1
+    });
+    expect(pairScore({ scoreLoHi: 0.7, scoreHiLo: 0.4 }, "mean")!.score).toBeCloseTo(0.55, 12);
+    expect(pairScore({ scoreLoHi: 0.7, scoreHiLo: 0.4 }, "max")).toEqual({
+      score: 0.7,
+      directions: 2
+    });
+    expect(pairScore({ scoreLoHi: null, scoreHiLo: null }, "mean")).toBeNull();
+    expect(pairScore({ scoreLoHi: Number.NaN, scoreHiLo: 0.2 }, "mean")).toEqual({
+      score: 0.2,
+      directions: 1
+    });
+  });
+
+  it("counts pairs scored from one and from two directions; only pairs with none are unscored", () => {
+    const mixed = [
+      ...panelFitSet(),
+      { ...record({ n: 900 }), decisions: [{ ...decision(1), scoreHiLo: null }] },
+      { ...record({ n: 901, related: false }), decisions: [{ ...decision(-1), scoreLoHi: null }] },
+      { ...record({ n: 902 }), decisions: [{ ...decision(1), scoreLoHi: null, scoreHiLo: null }] }
+    ];
+    const decider = run([seedDoc("env-f", mixed)]).report.deciders[0]!;
+    expect(decider.scoredFrom).toEqual({ oneDirection: 2, twoDirections: 60 });
+    expect(decider.noStoredDirection).toBe(1);
+    expect(decider.fits.panel).toMatchObject({ fit: { labels: 62 } });
+  });
+});
+
+describe("RECAL-HYBRID: a probability-scale decider end to end", () => {
+  const hybridRun = (
+    documents: InputDocument[],
+    extra: Partial<Parameters<typeof buildRecalibration>[0]> = {}
+  ) => buildRecalibration({ documents, commit: "c0ffee", now, deciderRuntimes: {}, ...extra });
+
+  it("is fitted, read by D18 and routed against the uncalibrated pass, with no proposal file", () => {
+    const { report, proposals } = hybridRun([seedDoc("env-f", hybridSet())]);
+    expect(report.deciders).toHaveLength(1);
+    const decider = report.deciders[0]!;
+    expect(decider).toMatchObject({
+      deciderKey: hybridKey,
+      scoreScale: "probability",
+      runtime: null,
+      noStoredDirection: 0,
+      scoredFrom: { oneDirection: 69, twoDirections: 0 },
+      current: { kind: "uncalibrated-pass", applyFrom: null, suggestFrom: 0.65, blocks: [] },
+      proposed: null,
+      noProposal: probabilityScaleNote
+    });
+    expect(decider.current!.rule).toBe(uncalibratedPassNote);
+    expect(decider.fits.panel).toMatchObject({ fitted: true, fit: { labels: 60, positives: 30 } });
+    expect(decider.candidate).toMatchObject({
+      status: "probability-scale",
+      edgeRule: "d18-accept-level",
+      edge: 0.66,
+      evidence: { vetoes: 5, fitPositives: 30, fitNegatives: 30 }
+    });
+    expect(proposals).toEqual([]);
+    expect(report.proposals).toEqual([
+      {
+        profile: "env-f",
+        file: null,
+        deciders: [],
+        reason: "no unit of this clone meets the proposal conditions (see deciders[].noProposal)"
+      }
+    ]);
+    const evaluation = decider.routing.find((route) => route.role === "evaluation")!;
+    expect(decider.routing[0]).toBe(evaluation);
+    // 0.7 and 0.8 (related) are above both edges, 0.64 and 0.63 (unrelated) below both.
+    expect(evaluation.routing.current).toMatchObject({
+      suggest: 2,
+      none: 2,
+      inboxShare: 0.5,
+      shownPrecision: 1
+    });
+    expect(evaluation.routing.candidate).toMatchObject({
+      suggest: 2,
+      none: 2,
+      inboxShare: 0.5,
+      shownPrecision: 1
+    });
+    expect(evaluation.routing.transitions).toEqual({ "none->none": 2, "suggest->suggest": 2 });
+  });
+
+  it("does not route a probability edge without sufficient evidence, and gives both reasons", () => {
+    const thin = hybridSet().filter((row) => row.class !== "synthetic");
+    const decider = hybridRun([seedDoc("env-f", thin)]).report.deciders[0]!;
+    expect(decider.candidate).toMatchObject({
+      status: "probability-scale",
+      evidence: { vetoes: 0 }
+    });
+    expect(decider.noProposal).toBe(
+      `${probabilityScaleNote}; the edge is also a diagnostic: 0 synthetic vetoes (at least 5)`
+    );
+    expect(decider.routing.every((route) => route.routing.candidate === null)).toBe(true);
+    expect(decider.routing.every((route) => route.routing.current !== null)).toBe(true);
+  });
+
+  it("pools only with --pool, and ignores a --decider flag it does not need, with a warning", () => {
+    const docs = [
+      seedDoc("env-f", hybridSet()),
+      seedDoc(
+        "env-g",
+        hybridSet(2000).map((row) => ({ ...row, partition: null }))
+      )
+    ];
+    expect(hybridRun(docs).report.deciders.map((d) => d.profiles.join("+"))).toEqual([
+      "env-f",
+      "env-g"
+    ]);
+    const pooled = hybridRun(docs, { pool: true });
+    expect(pooled.report.deciders).toHaveLength(1);
+    expect(pooled.report.deciders[0]).toMatchObject({
+      pooled: true,
+      scoredFrom: { oneDirection: 138, twoDirections: 0 }
+    });
+    expect(pooled.proposals).toEqual([]);
+    const flagged = hybridRun([seedDoc("env-f", hybridSet())], {
+      deciderRuntimes: { [hybridKey]: "mlx" }
+    });
+    expect(flagged.report.warnings).toEqual([
+      `--decider ${hybridKey}=mlx is ignored: that decider stores probabilities and needs no runtime.`
+    ]);
+    expect(flagged.report.deciders[0]).toMatchObject({
+      runtime: null,
+      candidate: { status: "probability-scale" }
+    });
+    expect(flagged.proposals).toEqual([]);
+  });
+
+  it("keeps the hold-out and attribution rules for a probability decider", () => {
+    const heldOut = {
+      ...record({ n: 700, partition: "holdout", outcome: "applied", reason: null }),
+      decisions: [hybridDecision(0.9, true)]
+    };
+    expect(() => hybridRun([seedDoc("env-f", [...hybridSet(), heldOut])])).toThrow(RefusedInput);
+    const exported = exportDoc("env-j5", [
+      { n: 3000, relationId: uuid(30_000), verdict: "kept", score: 2 }
+    ]);
+    expect(() =>
+      hybridRun([seedDoc("env-f", hybridSet()), exported], { fitClass: "owner" })
+    ).toThrow(/--assume-owner/u);
   });
 });
