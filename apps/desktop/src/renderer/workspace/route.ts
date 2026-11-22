@@ -5,7 +5,8 @@ import {
   parseObjectAddress,
   type InboxKind,
   type ObjectAddress,
-  type ObjectKind
+  type ObjectKind,
+  type SourceItemType
 } from "@app/domain";
 
 /**
@@ -20,7 +21,7 @@ import {
  *   memora://settings[/<section>[#<setting>]]
  *   memora://search?q=…[&kinds=<kind>,<kind>]
  *   memora://ask[?q=…|draft=…][&scope=<object address>]
- *   memora://import[?source=<uuid>]
+ *   memora://import[?source=<uuid>|kind=<SourceItemType>]
  *
  * Query values are percent-encoded. The parser is strict (unknown views, keys or values, repeated
  * keys and empty values are rejected) and accepts keys in any order; the formatter writes them in
@@ -83,7 +84,12 @@ export type ViewAddress =
    * the two never come together.
    */
   | { view: "ask"; question?: string; draft?: string; scope?: AskScope }
-  | { view: "import"; sourceId?: string };
+  /**
+   * A new import, or the edit of a source (`source`). `kind` names the composer's entry (Add's
+   * "Escrever uma nota" and "Colar link", ⌘⇧N, Cmd-K: D46, spec 3.13): a kind that needs no parent.
+   * An edit keeps its source's kind, so `source` and `kind` never come together.
+   */
+  | { view: "import"; sourceId?: string; kind?: SourceItemType };
 export type ViewName = ViewAddress["view"];
 
 export type ParsedAddress = { object: ObjectAddress } | { view: ViewAddress };
@@ -98,6 +104,19 @@ export const routeLimits = {
 const prefix = "memora://";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const settingIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+
+/** The kinds an import address may name: the ones the composer writes, which need no parent. */
+export const importKinds = [
+  "PersonalNote",
+  "DailyNote",
+  "Book",
+  "PeriodicalIssue",
+  "AcademicPaper",
+  "StandaloneArticle",
+  "WebArticle",
+  "Video",
+  "GenericDocument"
+] as const satisfies readonly SourceItemType[];
 
 const oneOf = <T extends string>(values: readonly T[], value: string | undefined): value is T =>
   value !== undefined && (values as readonly string[]).includes(value);
@@ -253,9 +272,12 @@ function readView(
       return view;
     }
     case "import": {
-      const fields = readQuery(query, ["source"]);
+      const fields = readQuery(query, ["source", "kind"]);
       if (!fields) return null;
       const source = fields.get("source");
+      const kind = fields.get("kind");
+      if (source !== undefined && kind !== undefined) return null;
+      if (kind !== undefined) return oneOf(importKinds, kind) ? { view: "import", kind } : null;
       if (source === undefined) return { view: "import" };
       return uuidPattern.test(source) ? { view: "import", sourceId: source.toLowerCase() } : null;
     }
@@ -343,6 +365,9 @@ function writeView(view: ViewAddress): string {
         ["scope", scopeText(view.scope)]
       ])}`;
     case "import":
-      return `${prefix}import${writeQuery([["source", view.sourceId?.toLowerCase()]])}`;
+      return `${prefix}import${writeQuery([
+        ["source", view.sourceId?.toLowerCase()],
+        ["kind", view.kind]
+      ])}`;
   }
 }

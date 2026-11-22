@@ -1,6 +1,7 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DOMParser as LinkedomParser } from "linkedom";
 import { useState } from "react";
 import { resolveProcessingPlan } from "@app/domain";
 import { createTranslator } from "@app/i18n";
@@ -12,6 +13,8 @@ import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import { optionalStages } from "../../add/plan-options";
 import { sourceFixture } from "../source/source-panel-fixtures";
+import { pasteInto, typingField } from "./composer/__fixtures__/textarea-dom";
+import { composerSession } from "./composer/composer-session";
 import { Composer } from "./Composer";
 import { PartsEditor, type ManualPart } from "./ComposerParts";
 import { ImportHost } from "./ImportHost";
@@ -169,7 +172,7 @@ describe("the new import's default path", () => {
     }
   );
 
-  it("opens straight on the composer for an initial kind (the Add menu's note)", async () => {
+  it("opens straight on the composer for an initial kind, which is never dirty (D46: its draft keeps it)", async () => {
     installApp({
       ...writerFixtures(true),
       "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] }
@@ -193,7 +196,7 @@ describe("the new import's default path", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     await type(title!, "Aula 7");
     await settle();
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
   });
 });
 
@@ -372,12 +375,50 @@ describe("the source edit form", () => {
     await click(button("Save changes")!);
     await settle();
     expect(text()).toContain("This source changed since you opened it.");
-    expect(text()).toContain("To save, choose one of the three options above.");
+    // D47's status line, in the composer's words (T236).
+    expect(text()).toContain("Choose how to continue: reload, copy or discard.");
     expect(button("Reload and keep my changes")).toBeTruthy();
     expect(button("Copy my text")).toBeTruthy();
     expect(button("Discard my changes")).toBeTruthy();
     expect(button("Save changes")!.disabled).toBe(true);
     expect((titleInput() as HTMLInputElement).value).toBe("Another title");
+  });
+
+  it("is the composer's edit case: no ⌘⇧↵, no live title, no draft, a converted paste (D46)", async () => {
+    installStorage();
+    // The converter reads the clipboard's HTML with the page's DOMParser, which this DOM lacks.
+    const globals = globalThis as unknown as Record<string, unknown>;
+    globals.DOMParser ??= LinkedomParser;
+    const editSource = vi.fn(() => ({ ...source, title: "Edited" }));
+    await renderForm({ "ingestion.editSource": editSource });
+    const area = typingField(
+      dom,
+      dom.document.getElementById("edit-content") as HTMLTextAreaElement,
+      0
+    );
+    // ⌘⇧↵ is the composer's "save and write another": the edit has no such thing.
+    dom.key(area.field, "Enter", { metaKey: true, shiftKey: true });
+    await settle();
+    expect(editSource).not.toHaveBeenCalled();
+    await type(area.field, "# Uma primeira linha nova\n\ncorpo");
+    expect((titleInput() as HTMLInputElement).value, "the title does not follow the text").toBe(
+      source.title
+    );
+    await pasteInto(dom, area.field, {
+      html: "<p><strong>negrito</strong> e texto</p>",
+      text: "negrito e texto"
+    });
+    await settle();
+    expect(text()).toContain("Pasted with formatting.");
+    expect(button("Paste as plain text")).toBeTruthy();
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 650))));
+    expect(storage.has("memora.import.draft"), "an edit keeps no draft").toBe(false);
+    dom.key(area.field, "Enter", { metaKey: true });
+    await settle(4);
+    expect(editSource).toHaveBeenCalledTimes(1);
+    expect(
+      (editSource.mock.calls[0] as unknown as [{ expectedUpdatedAt: string }])[0].expectedUpdatedAt
+    ).toBe(source.updatedAt);
   });
 
   it("is read-only while the source generates notes, the reason first", async () => {
@@ -618,18 +659,15 @@ describe("the riskiest paths (review F15)", () => {
     await settle();
     await type(dom.document.getElementById("compose-title")!, "Os sertões");
     await type(dom.document.getElementById("compose-text")!, "# A terra\n\nO planalto central.");
-    await click(button("Continue")!);
-    await settle(4);
-    await click(button("Save source")!);
+    // D46: the composer saves straight away; a failed read of the structure leaves it on the page.
+    const saveKey = () =>
+      dom.key(dom.document.getElementById("compose-title")!, "Enter", { metaKey: true });
+    saveKey();
     await settle(4);
     expect(createManual).toHaveBeenCalledTimes(1);
     expect(structureReads).toBe(1);
-    // The source is in the Library now (review r3 A4): no way back to an editable draft of it,
-    // only a retry that reads it again, and where it is.
-    expect(button("Back"), "Back is gone once a save came back").toBeUndefined();
-    expect(text()).toContain("“Os sertões” is already in the Library.");
-    expect(button("Save source"), "the primary is the retry").toBeUndefined();
-    await click(button("Retry")!);
+    expect(text()).not.toContain("A terra\u00a0");
+    saveKey();
     await settle(4);
     expect(
       createManual,
@@ -914,27 +952,32 @@ describe("review round 3", () => {
     expect(onSaved).toHaveBeenCalledWith("s-1", "import.status.queuedChildren");
   });
 
-  it("keeps the draft on Back from the confirmation, and Back waits for the duplicate check (B3)", async () => {
+  it("saves a note straight from the composer, Save resting while the duplicate check runs (D46)", async () => {
     const check = deferred<unknown>();
     installApp({
       ...writerFixtures(true),
       "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
-      "ingestion.findDuplicate": () => check.promise
+      "budget.estimateImport": { billing: "subscription" },
+      "ingestion.findDuplicate": () => check.promise,
+      "ingestion.createManual": stored({ structureId: null, requiresStructureReview: false })
     });
-    await renderPanel({ initialKind: "PersonalNote" });
+    const onSaved = vi.fn();
+    await renderPanel({ initialKind: "PersonalNote", onSaved });
     await settle();
     await type(dom.document.getElementById("compose-title")!, "Aula 6");
     await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
-    await click(button("Continue")!);
+    const field = typingField(
+      dom,
+      dom.document.getElementById("compose-text") as HTMLTextAreaElement
+    );
+    dom.key(field.field, "Enter", { metaKey: true });
     await settle();
-    expect(button("Back")!.disabled, "Back waits while the check runs").toBe(true);
+    expect(button("Continue"), "no confirmation step").toBeUndefined();
+    expect(button("Saving")?.disabled, "Save rests while the check runs").toBe(true);
     await dom.act(async () => check.resolve(null));
-    await settle();
-    expect(button("Back")!.disabled).toBe(false);
-    await click(button("Back")!);
-    await settle();
-    expect(valueOf(dom.document.getElementById("compose-title")!)).toBe("Aula 6");
-    expect(valueOf(dom.document.getElementById("compose-text")!)).toBe("A recuperação ativa.");
+    await settle(4);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(onSaved).toHaveBeenCalledWith("root-1", "import.status.saved");
   });
 
   it("checks for a duplicate before a reviewed file's structure, and confirms nothing over it (F11)", async () => {
@@ -975,24 +1018,6 @@ describe("review round 3", () => {
     await dom.act(async () => answer.resolve(stored({ sourceItemId: "s-9" })));
     await settle();
     expect(onSaved).not.toHaveBeenCalled();
-  });
-
-  it("asks before Cancel discards a note with text (B5)", async () => {
-    installApp({
-      ...writerFixtures(true),
-      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] }
-    });
-    const onCancel = vi.fn();
-    await renderPanel({ initialKind: "PersonalNote", onCancel });
-    await settle();
-    await type(dom.document.getElementById("compose-text")!, "Uma ideia.");
-    await click(button("Cancel")!);
-    await settle();
-    expect(onCancel).not.toHaveBeenCalled();
-    expect(text()).toContain("Leave without saving?");
-    await click(button("Discard and leave")!);
-    await settle();
-    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it("rests the primary of an empty note and says why (C6), then saves the tag being typed on ⌘↵ (B1)", async () => {
@@ -1239,35 +1264,6 @@ describe("review round 4", () => {
     });
     await settle();
     expect(editSource).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports clean before the panel's own “Discard and leave” closes it (A3)", async () => {
-    installApp({
-      ...writerFixtures(true),
-      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] }
-    });
-    const onDirtyChange = vi.fn();
-    const dirtyAtLeave: unknown[] = [];
-    const onCancel = vi.fn(() => dirtyAtLeave.push(onDirtyChange.mock.calls.at(-1)?.[0]));
-    await dom.render(
-      <ImportPanelNext
-        t={en}
-        active
-        metadataEnrichmentEnabled={false}
-        initialKind="PersonalNote"
-        onSaved={vi.fn()}
-        onCancel={onCancel}
-        onDirtyChange={onDirtyChange}
-        portal={false}
-      />
-    );
-    await settle();
-    await type(dom.document.getElementById("compose-text")!, "Uma ideia.");
-    await click(button("Cancel")!);
-    await settle();
-    await click(button("Discard and leave")!);
-    await settle();
-    expect(dirtyAtLeave).toEqual([false]);
   });
 
   it("keeps the rename a split opened, and its notice (A4)", async () => {
@@ -1571,7 +1567,8 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle();
     await type(dom.document.getElementById("compose-title")!, "Aula 6");
     await type(dom.document.getElementById("compose-text")!, "a".repeat(4_000));
-    await click(button("Continue")!);
+    // The composer's footer prices the text once typing pauses (D46: no confirmation step).
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 450))));
     await settle(4);
   };
 
@@ -1670,22 +1667,6 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(text()).toContain(`${expected} stages in this plan`);
   });
 
-  it("keeps the footer on one line: a long title gives way, never the mode name", async () => {
-    app({ "ingestion.findDuplicate": null });
-    await renderPanel({ initialKind: "PersonalNote" });
-    await settle();
-    const title = "Aula 7 — Memória de trabalho e atenção: um título bem comprido para o rodapé";
-    await type(dom.document.getElementById("compose-title")!, title);
-    await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
-    await click(button("Continue")!);
-    await settle(4);
-    const footer = [...dom.document.querySelectorAll("footer")].at(-1)!;
-    const clipped = footer.querySelector(".truncate");
-    expect(clipped?.textContent).toBe(title);
-    expect(footer.querySelector("strong")?.className ?? "").not.toContain("truncate");
-    expect(footer.textContent).toContain(`“${title}” and process it as Second brain.`);
-  });
-
   it("says a searchable mode spends nothing, with no call", async () => {
     storage.set("memora.add.importMode", "searchable");
     app();
@@ -1697,15 +1678,17 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(estimateImport).not.toHaveBeenCalled();
   });
 
-  it("prices the confirmation by the text that was written, on the plan chosen", async () => {
+  it("prices the composer's text in its footer, on the plan chosen", async () => {
     app();
     await compose();
-    expect(costText()).toBe("No extra cost: this import uses your ChatGPT subscription.");
+    // The composer's own words: the note uses the subscription, with no dash before the line.
+    expect(costText()).toBe("No extra cost: this note uses your ChatGPT subscription.");
+    expect(dom.document.querySelector('[data-cost] [data-glyph="minus"]')).toBeNull();
     // 4,000 characters are 3 chunks of 1,600.
     expect(sizes.at(-1)).toBe(3);
   });
 
-  it("says on the confirmation of a plan that only stores that it uses no AI", async () => {
+  it("says in the composer's footer that a plan that only stores uses no AI", async () => {
     storage.set("memora.add.importMode", "storeOnly");
     app({ "ingestion.findDuplicate": null });
     await compose();
@@ -1756,7 +1739,8 @@ describe("the cost line in the import (owner question 33)", () => {
   });
 
   it("says a failed estimate does not stop the import, and the save goes ahead", async () => {
-    estimateImport.mockImplementationOnce(() => {
+    // Every estimate fails: the composer prices the empty text first, then the written one.
+    estimateImport.mockImplementation(() => {
       throw new Error("offline");
     });
     const createManual = vi.fn(() => ({
@@ -1772,11 +1756,18 @@ describe("the cost line in the import (owner question 33)", () => {
       "The cost could not be estimated. You can import without seeing the amount first"
     );
     expect(button("Try again")).toBeTruthy();
-    expect(button("Save source")!.disabled, "the save does not wait for the estimate").toBe(false);
-    await click(button("Save source")!);
+    const primary = [...dom.document.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Save⌘↵"
+    )!;
+    expect(primary.disabled, "the save does not wait for the estimate").toBe(false);
+    await click(primary);
     await settle(4);
     expect(createManual).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalled();
+    estimateImport.mockImplementation((input: { chunkCount: number }) => {
+      sizes.push(input.chunkCount);
+      return answer;
+    });
   });
 
   it("opens Settings › IA from the no-model state, and the footer does not promise a second brain", async () => {
@@ -1788,7 +1779,10 @@ describe("the cost line in the import (owner question 33)", () => {
     expect(costText()).toContain(
       "No writing model is ready: the source is only made searchable, with no notes. No\u00a0cost"
     );
-    expect(text()).toContain("process it as Searchable and organized");
+    // The composer's footer names the mode in its chip (D46).
+    expect(dom.document.querySelector("[data-composer-mode]")?.textContent).toContain(
+      "Searchable and organized"
+    );
     expect(text()).not.toContain("Second brain");
     await click(button("Set up a model")!);
     expect(onOpenAiSettings).toHaveBeenCalledTimes(1);
@@ -1798,7 +1792,9 @@ describe("the cost line in the import (owner question 33)", () => {
     storage.set("memora.add.importMode", "secondBrain");
     app({ "ingestion.findDuplicate": null });
     await compose();
-    expect(text()).toContain("process it as Second brain");
+    expect(dom.document.querySelector("[data-composer-mode]")?.textContent).toContain(
+      "Second brain"
+    );
   });
 
   it("the host sends that action to memora://settings/ai", async () => {
@@ -1820,9 +1816,101 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle(4);
     await type(dom.document.getElementById("compose-title")!, "Aula 6");
     await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
-    await click(button("Continue")!);
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 450))));
     await settle(4);
     await click(button("Set up a model")!);
     expect(onOpen).toHaveBeenCalledWith("memora://settings/ai");
+  });
+});
+
+describe("an entry goes to the composer focused, and one save makes one source (review r3)", () => {
+  beforeEach(installStorage);
+  beforeEach(() => composerSession.reset());
+  afterEach(() => composerSession.reset());
+  const createManual = vi.fn(() => ({
+    sourceItemId: "s-r3",
+    jobId: "j-r3",
+    duplicate: false,
+    requiresStructureReview: false
+  }));
+  beforeEach(() => createManual.mockClear());
+  const inPanel = (id: string) => dom.document.querySelector(`[data-panel-id="${id}"]`)!;
+  const field = (id: string, name: string) => inPanel(id).querySelector(`#${name}`)!;
+  const panel = (kind: "PersonalNote" | "WebArticle") => (
+    <ImportPanelNext
+      t={en}
+      active
+      metadataEnrichmentEnabled={false}
+      onSaved={vi.fn()}
+      portal={false}
+      initialKind={kind}
+    />
+  );
+
+  it("hands two entries to the panel they name, never the other import panel, and saves once", async () => {
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "budget.estimateImport": { billing: "subscription" },
+      "ingestion.findDuplicate": null,
+      "ingestion.createManual": createManual
+    });
+    // An older saved layout with two import panels in one stack: p1 holds text, p2 is empty.
+    await dom.render(
+      <>
+        <div data-panel-id="p1">{panel("PersonalNote")}</div>
+        <div data-panel-id="p2">{panel("WebArticle")}</div>
+      </>
+    );
+    await settle();
+    await type(field("p1", "compose-text"), "Texto do primeiro");
+    await settle();
+    // Two entries for the composer the app focuses (p2, the second panel, not the first mounted).
+    expect(composerSession.enter({ kind: "PersonalNote" }, "p2")).toBe(true);
+    expect(composerSession.enter({ kind: "PersonalNote" }, "p2")).toBe(true);
+    await settle(4);
+    expect(valueOf(field("p1", "compose-text")), "the other composer keeps its text").toBe(
+      "Texto do primeiro"
+    );
+    expect(inPanel("p2").querySelector("#compose-url"), "p2 took the note's kind").toBeNull();
+    await type(field("p2", "compose-text"), "Nota da entrada");
+    await settle();
+    const save = [...inPanel("p2").querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Save⌘↵"
+    )!;
+    await click(save);
+    await settle(4);
+    expect(createManual).toHaveBeenCalledTimes(1);
+    expect((createManual.mock.calls[0] as unknown as [{ content: string }])[0].content).toBe(
+      "Nota da entrada"
+    );
+  });
+
+  it("keeps an entry for a panel not mounted yet until that panel's composer listens", async () => {
+    const heard: string[] = [];
+    const box = (id: string) => {
+      const element = dom.document.createElement("div");
+      element.setAttribute("data-panel-id", id);
+      dom.document.body.append(element);
+      return element;
+    };
+    const [first, later] = [box("p1"), box("p3")];
+    const offFirst = composerSession.onEntry(
+      () => heard.push("p1"),
+      () => first
+    );
+    expect(composerSession.enter({ kind: "Video" }, "p3")).toBe(false);
+    expect(heard).toEqual([]);
+    const offLater = composerSession.onEntry(
+      () => heard.push("p3"),
+      () => later
+    );
+    await settle();
+    expect(heard).toEqual(["p3"]);
+    // With no target the first listener takes it, as before.
+    expect(composerSession.enter({ kind: "Video" })).toBe(true);
+    expect(heard).toEqual(["p3", "p1"]);
+    offFirst();
+    offLater();
   });
 });

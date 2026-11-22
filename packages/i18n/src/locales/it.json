@@ -269,6 +269,10 @@
       "openInbox": "Apri la posta in arrivo"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analisi interrotta dopo {judged} di {candidates} fonti più vicine: il budget di token in ingresso è esaurito",
+        "undecided": "{judged} di {candidates} fonti più vicine valutate · senza decisione: {undecided}, da rivalutare più tardi"
+      },
       "empty": "Non è ancora stato modificato nulla in automatico.",
       "loadFailed": "Impossibile caricare le modifiche recenti.",
       "loadFailedKept": "Le modifiche sono salvate e potrai annullarle quando saranno caricate.",
@@ -1313,8 +1317,8 @@
       "modeLine": "Al salvataggio, elaborata come",
       "panelTitle": "Nuova nota",
       "panelTitleBook": "Nuovo libro",
-      "destination": "Va in Senza posizione finché non riceve un argomento",
-      "destinationSource": "Il posto nell’albero viene dalle note, quando c’è del testo",
+      "destination": "Va in «Senza posizione» finché non riceve un argomento",
+      "destinationSource": "Le note di questa fonte trovano posto nell’albero quando c’è del testo.",
       "titlePlaceholder": "Titolo (segue la prima riga)",
       "filledOne": "{count} compilato",
       "filled": "{count} compilati",
@@ -1333,7 +1337,7 @@
       "removePart": "Rimuovi parte {number}",
       "partText": "Testo della parte",
       "kindHints": {
-        "PersonalNote": "va in Senza posizione finché non riceve un argomento",
+        "PersonalNote": "va in «Senza posizione» finché non riceve un argomento",
         "DailyNote": "chiede la data, oggi per impostazione predefinita",
         "Book": "testo unico o capitoli",
         "PeriodicalIssue": "chiede il nome della pubblicazione",
@@ -1378,7 +1382,65 @@
       "detailsCatalogue": "dal catalogo, tutto modificabile",
       "detailsFootnote": "Gli stessi campi che la pagina della fonte mostra poi.",
       "nextStructure": "Poi: rivedere la struttura. Nulla viene creato prima.",
-      "nextConfirm": "Poi: controllare prima di salvare. Nulla viene creato prima."
+      "nextConfirm": "Poi: controllare prima di salvare. Nulla viene creato prima.",
+      "panelTitleLink": "Nuovo link",
+      "save": "Salva",
+      "saveIssue": "Salva il numero",
+      "saving": "Salvataggio…",
+      "savingStatus": "Salvataggio in corso. I tasti tornano quando finisce.",
+      "saveAnother": "Salva e scrivine un'altra",
+      "keyHint": "⌘↵ salva e apre la fonte · ⌘⇧↵ salva e resta qui",
+      "keyHintSingle": "⌘↵ salva e apre la fonte",
+      "duplicateHint": "← → sceglie · Esc torna al testo",
+      "modeChipLabel": "Al salvataggio:",
+      "modeChip": "Al salvataggio: {mode}",
+      "savedNote": "Nota salvata: «{title}»",
+      "savedSource": "Fonte salvata: «{title}»",
+      "kept": "Mantenuta la fonte esistente: «{title}»",
+      "draftRestored": "Bozza recuperata",
+      "draftFrom": "del {when}",
+      "discard": "Scarta",
+      "discarded": "Bozza scartata.",
+      "draftFailed": "Non è stato possibile conservare la bozza",
+      "draftKept": "bozza conservata {time}",
+      "sessionOne": "{count} fonte salvata in questa sessione · ultima: «{title}»",
+      "sessionOther": "{count} fonti salvate in questa sessione · ultima: «{title}»",
+      "sessionCountOne": "{count} fonte salvata in questa sessione",
+      "sessionCountOther": "{count} fonti salvate in questa sessione",
+      "duplicateFound": "Esiste già una fonte simile: «{title}»",
+      "duplicateChoice": "Cosa fare con questo testo",
+      "duplicateNew": "Salva come nuova fonte",
+      "duplicateUpdate": "Aggiorna l'esistente",
+      "duplicateKeep": "Mantieni l'esistente (questo testo non viene salvato)",
+      "nothingSaved": "Non è ancora stato salvato nulla",
+      "pastedFormatted": "Incollato con la formattazione.",
+      "pastedWord": "Incollato da Word con la formattazione.",
+      "pastedGoogleDocs": "Incollato da Google Docs con la formattazione.",
+      "pastePlain": "Incolla come testo semplice",
+      "pastedPlain": "Incollato come testo semplice.",
+      "convertFormatting": "Converti la formattazione",
+      "formattingConverted": "Formattazione convertita.",
+      "fetchThisPage": "Recupera questa pagina",
+      "loneLink": "Il testo è solo un link.",
+      "videoSwitched": "Ora è un Video; i sottotitoli entrano al salvataggio.",
+      "backToArticle": "Torna ad Articolo web",
+      "repeat": "Ripeti dalla precedente",
+      "repeatName": "Ripeti dalla precedente: «{title}»",
+      "repeatTooltip": "Copia {fields} da «{title}»",
+      "repeatHint": "Copia {fields} da «{title}». Quello che hai già compilato resta.",
+      "repeated": "Dettagli ripetuti da «{title}»: {fields}.",
+      "undo": "Annulla",
+      "undoRepeatName": "Annulla la ripetizione dei dettagli",
+      "titleLive": "il titolo segue la 1ª riga",
+      "detailsScopeDirect": "facoltativi; ⌘↵ salva da qui",
+      "conflictLine": "Scegli come continuare: ricaricare, copiare o scartare.",
+      "textLabel": "Testo della nota",
+      "discardTitle": "Scartare la bozza?",
+      "discardBody": "Il testo non potrà essere recuperato.",
+      "discardKeep": "Mantieni",
+      "costSubscription": "Nessun costo extra: questa nota usa il tuo abbonamento ChatGPT.",
+      "titleLiveHint": "Il titolo segue la prima riga del testo. Modifica il titolo per fissarlo.",
+      "textPlaceholderNote": "Scrivi o incolla qui…"
     },
     "confirm": {
       "checking": "Ricerca di una fonte simile…",
@@ -1428,7 +1490,6 @@
       "changedField": "Modificato",
       "conflictTitle": "Questa fonte è cambiata da quando l’hai aperta.",
       "conflictBody": "La tua versione è del {time}. Le tue modifiche sono ancora qui; non è stato salvato nulla.",
-      "conflictChoose": "Per salvare, scegli una delle tre opzioni qui sopra.",
       "conflictCopied": "Copiato",
       "conflictCopy": "Copia il mio testo",
       "conflictDiscard": "Scarta le mie modifiche",
@@ -2337,6 +2398,7 @@
         "unknownSource": "Fonte non disponibile"
       },
       "reasons": {
+        "autonomyOff": "L’autonomia è disattivata: la panoramica viene scritta solo su tua richiesta.",
         "root": "Le panoramiche si scrivono per gli argomenti, non per l'intera biblioteca.",
         "empty": "Questo argomento non ha ancora note da cui scrivere una panoramica.",
         "noWriter": "Nessun modello di scrittura è configurato. Scegline uno in Impostazioni › IA per scrivere panoramiche.",
@@ -3906,7 +3968,7 @@
       "modeHeading": "All'importazione",
       "more": "Altre opzioni di importazione…",
       "note": "Scrivi una nota",
-      "noteHint": "va in Senza posto finché non ha un argomento"
+      "noteHint": "va in «Senza posto» finché non ha un argomento"
     },
     "modes": {
       "error": "Non è stato possibile verificare se c'è un modello pronto a scrivere.",
@@ -3989,7 +4051,8 @@
       "goMap": "Vai alla Mappa",
       "goSettings": "Apri Impostazioni",
       "theme": "Cambia tema",
-      "toggleNavigator": "Mostra o nascondi l’albero"
+      "toggleNavigator": "Mostra o nascondi l’albero",
+      "writeNote": "Scrivi una nota"
     },
     "foot": {
       "all": "tutti i risultati",
@@ -5172,11 +5235,6 @@
         "notes": "Note"
       },
       "thisNote": "questa nota"
-    },
-    "relations": {
-      "action": "Vedi l’albero",
-      "body": "Mostrerà come si collegano i tuoi argomenti. Nel frattempo, l’Albero ne mostra dimensione e stato di salute.",
-      "headline": "Il grafo delle connessioni arriverà presto"
     },
     "selected": {
       "wholeTree": "Albero intero"

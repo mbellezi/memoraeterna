@@ -50,7 +50,7 @@ export function AddFailureNotice({ t, flow }: { t: Translator; flow: AddFlow }) 
     <div
       role="alert"
       data-add-failure=""
-      className="@container flex min-w-0 flex-1 items-center justify-end gap-2 text-xs text-secondary-foreground"
+      className="@container flex h-8 min-w-0 flex-1 items-center justify-end gap-2 self-center text-xs text-secondary-foreground"
     >
       <SolidTriangle className="shrink-0 text-danger" />
       <p className="m-0 min-w-0 whitespace-nowrap font-medium text-foreground">

@@ -4,7 +4,13 @@ import { createTranslator } from "@app/i18n";
 import type { SearchOmniItem } from "../../../shared/ipc-search";
 import { parseAddress, routeLimits } from "../route";
 import { defaultWorkspace } from "../state";
-import { matchCommands, resolveCommands, runCommand, type PaletteActions } from "./commands";
+import {
+  matchCommands,
+  paletteCommands,
+  resolveCommands,
+  runCommand,
+  type PaletteActions
+} from "./commands";
 import {
   activate,
   askAddress,
@@ -422,9 +428,13 @@ describe("the commands", () => {
       go: (place) => calls.push(`go:${place}`),
       dispatch: (action) => dispatched.push(action),
       addSource: () => calls.push("add"),
+      writeNote: () => calls.push("note"),
       toggleTheme: () => calls.push("theme"),
       toggleFocusMode: () => calls.push("focus")
     };
+    expect(runCommand("write-note", state, actions)).toBe(true);
+    expect(calls.splice(0)).toEqual(["note"]);
+    expect(paletteCommands.find((command) => command.id === "write-note")?.shortcut).toBe("⌘⇧N");
     expect(runCommand("go-map", state, actions)).toBe(true);
     expect(runCommand("theme", state, actions)).toBe(true);
     expect(runCommand("toggle-context", state, actions)).toBe(true);

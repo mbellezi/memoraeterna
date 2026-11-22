@@ -269,6 +269,10 @@
       "openInbox": "Abrir a Caixa de entrada"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Análise interrompida após {judged} de {candidates} fontes mais próximas: o orçamento de tokens de entrada se esgotou",
+        "undecided": "{judged} de {candidates} fontes mais próximas avaliadas · sem decisão: {undecided}, nova tentativa mais tarde"
+      },
       "empty": "Nada foi alterado automaticamente ainda.",
       "loadFailed": "Não foi possível carregar as alterações recentes.",
       "loadFailedKept": "As alterações estão guardadas e poderão ser desfeitas assim que carregarem.",
@@ -1313,8 +1317,8 @@
       "modeLine": "Ao salvar, processa como",
       "panelTitle": "Nova nota",
       "panelTitleBook": "Novo livro",
-      "destination": "Vai para Sem lugar até ganhar um tópico",
-      "destinationSource": "O lugar na árvore vem das notas, quando houver texto",
+      "destination": "Vai para “Sem lugar” até ganhar um tópico",
+      "destinationSource": "As notas desta fonte ganham lugar na árvore quando houver texto.",
       "titlePlaceholder": "Título (segue a primeira linha)",
       "filledOne": "{count} preenchido",
       "filled": "{count} preenchidos",
@@ -1333,7 +1337,7 @@
       "removePart": "Remover parte {number}",
       "partText": "Texto da parte",
       "kindHints": {
-        "PersonalNote": "vai para Sem lugar até ganhar um tópico",
+        "PersonalNote": "vai para “Sem lugar” até ganhar um tópico",
         "DailyNote": "pede a data, hoje por padrão",
         "Book": "texto único ou capítulos",
         "PeriodicalIssue": "pede o nome da publicação",
@@ -1378,7 +1382,65 @@
       "detailsCatalogue": "do catálogo, tudo editável",
       "detailsFootnote": "Os mesmos campos que a página da fonte mostra depois.",
       "nextStructure": "Próximo: revisar a estrutura. Nada é criado antes disso.",
-      "nextConfirm": "Próximo: conferir antes de salvar. Nada é criado antes disso."
+      "nextConfirm": "Próximo: conferir antes de salvar. Nada é criado antes disso.",
+      "panelTitleLink": "Novo link",
+      "save": "Salvar",
+      "saveIssue": "Salvar número",
+      "saving": "Salvando…",
+      "savingStatus": "Salvando. As teclas voltam quando terminar.",
+      "saveAnother": "Salvar e escrever outra",
+      "keyHint": "⌘↵ salva e abre a fonte · ⌘⇧↵ salva e fica aqui",
+      "keyHintSingle": "⌘↵ salva e abre a fonte",
+      "duplicateHint": "← → escolhe · Esc volta ao texto",
+      "modeChipLabel": "Ao salvar:",
+      "modeChip": "Ao salvar: {mode}",
+      "savedNote": "Nota salva: “{title}”",
+      "savedSource": "Fonte salva: “{title}”",
+      "kept": "Mantida a fonte existente: “{title}”",
+      "draftRestored": "Rascunho recuperado",
+      "draftFrom": "de {when}",
+      "discard": "Descartar",
+      "discarded": "Rascunho descartado.",
+      "draftFailed": "Não deu para guardar o rascunho",
+      "draftKept": "rascunho guardado {time}",
+      "sessionOne": "{count} fonte salva nesta sessão · última: “{title}”",
+      "sessionOther": "{count} fontes salvas nesta sessão · última: “{title}”",
+      "sessionCountOne": "{count} fonte salva nesta sessão",
+      "sessionCountOther": "{count} fontes salvas nesta sessão",
+      "duplicateFound": "Já existe uma fonte parecida: “{title}”",
+      "duplicateChoice": "O que fazer com este texto",
+      "duplicateNew": "Salvar como nova fonte",
+      "duplicateUpdate": "Atualizar existente",
+      "duplicateKeep": "Manter existente (este texto não é salvo)",
+      "nothingSaved": "Nada foi salvo ainda",
+      "pastedFormatted": "Colado com formatação.",
+      "pastedWord": "Colado do Word com formatação.",
+      "pastedGoogleDocs": "Colado do Google Docs com formatação.",
+      "pastePlain": "Colar como texto simples",
+      "pastedPlain": "Colado como texto simples.",
+      "convertFormatting": "Converter formatação",
+      "formattingConverted": "Formatação convertida.",
+      "fetchThisPage": "Buscar esta página",
+      "loneLink": "O texto é só um link.",
+      "videoSwitched": "Agora é Vídeo; a legenda entra ao salvar.",
+      "backToArticle": "Voltar a Artigo web",
+      "repeat": "Repetir da anterior",
+      "repeatName": "Repetir da anterior: “{title}”",
+      "repeatTooltip": "Copia {fields} de “{title}”",
+      "repeatHint": "Copia {fields} de “{title}”. O que você já preencheu fica.",
+      "repeated": "Detalhes repetidos de “{title}”: {fields}.",
+      "undo": "Desfazer",
+      "undoRepeatName": "Desfazer a repetição dos detalhes",
+      "titleLive": "título segue a 1ª linha",
+      "detailsScopeDirect": "opcionais; ⌘↵ salva daqui",
+      "conflictLine": "Escolha como continuar: recarregar, copiar ou descartar.",
+      "textLabel": "Texto da nota",
+      "discardTitle": "Descartar o rascunho?",
+      "discardBody": "O texto não pode ser recuperado.",
+      "discardKeep": "Manter",
+      "costSubscription": "Sem custo extra: esta nota usa sua assinatura do ChatGPT.",
+      "titleLiveHint": "O título acompanha a primeira linha do texto. Edite o título para fixá-lo.",
+      "textPlaceholderNote": "Escreva ou cole aqui…"
     },
     "confirm": {
       "checking": "Procurando uma fonte parecida…",
@@ -1428,7 +1490,6 @@
       "changedField": "Alterado",
       "conflictTitle": "Esta fonte mudou desde que você a abriu.",
       "conflictBody": "Sua versão é de {time}. Suas alterações continuam aqui; nada foi salvo.",
-      "conflictChoose": "Para salvar, escolha uma das três opções acima.",
       "conflictCopied": "Copiado",
       "conflictCopy": "Copiar meu texto",
       "conflictDiscard": "Descartar minhas alterações",
@@ -2337,6 +2398,7 @@
         "unknownSource": "Fonte não disponível"
       },
       "reasons": {
+        "autonomyOff": "A autonomia está desligada: a visão geral só é escrita quando você pedir.",
         "root": "Visões gerais são escritas para tópicos, não para a biblioteca inteira.",
         "empty": "Este tópico ainda não tem notas para escrever uma visão geral.",
         "noWriter": "Nenhum modelo de escrita está configurado. Escolha um em Ajustes › IA para escrever visões gerais.",
@@ -3906,7 +3968,7 @@
       "modeHeading": "Ao importar",
       "more": "Mais opções de importação…",
       "note": "Escrever uma nota",
-      "noteHint": "vai para Sem lugar até ganhar um tópico"
+      "noteHint": "vai para “Sem lugar” até ganhar um tópico"
     },
     "modes": {
       "error": "Não deu para ver se há um modelo pronto para escrever.",
@@ -3989,7 +4051,8 @@
       "goMap": "Ir para o Mapa",
       "goSettings": "Abrir Ajustes",
       "theme": "Alternar tema",
-      "toggleNavigator": "Mostrar ou ocultar a árvore"
+      "toggleNavigator": "Mostrar ou ocultar a árvore",
+      "writeNote": "Escrever uma nota"
     },
     "foot": {
       "all": "todos os resultados",
@@ -5172,11 +5235,6 @@
         "notes": "Notas"
       },
       "thisNote": "esta nota"
-    },
-    "relations": {
-      "action": "Ver a árvore",
-      "body": "Ele vai mostrar como os seus tópicos se conectam. Até lá, a Árvore mostra o tamanho e a saúde deles.",
-      "headline": "O grafo das conexões chega em breve"
     },
     "selected": {
       "wholeTree": "Árvore inteira"

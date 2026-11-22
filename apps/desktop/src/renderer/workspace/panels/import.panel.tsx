@@ -5,7 +5,7 @@ import type { Translator } from "@app/i18n";
 import { NoteLeaveDialog, type LeaveCopy } from "../../components/note-page/NoteLeaveDialog";
 import type { PanelProps } from "../PanelStack";
 import { parseViewAddress } from "../route";
-import { editedSourceId, ImportHost } from "./import/ImportHost";
+import { composerKindOf, editedSourceId, ImportHost } from "./import/ImportHost";
 
 /**
  * The import panel (D20, T208): the rebuilt import in the panel stack. A new import is
@@ -22,11 +22,25 @@ export function match(address: string): boolean {
   return parseViewAddress(address)?.view === "import";
 }
 
-/** "Importar", or "Editar fonte" when the panel edits a source: the form is not titled as an import. */
+/**
+ * "Importar"; "Editar fonte" when the panel edits a source (the form is not titled as an import);
+ * the composer's own title when an entry opened it on a kind (D46): "Nova nota" from "Escrever uma
+ * nota" and ⌘⇧N, "Novo link" from "Colar link", "Novo livro" from the catalogue.
+ */
 export function title(_summary: ObjectSummary | null, t: Translator, address?: string): string {
-  return address && editedSourceId(address)
-    ? t("addFlow.importPanel.editTitle")
-    : t("import.flow.panelTitle");
+  if (address && editedSourceId(address)) return t("addFlow.importPanel.editTitle");
+  switch (address ? composerKindOf(address) : null) {
+    case "PersonalNote":
+    case "DailyNote":
+      return t("import.composer.panelTitle");
+    case "WebArticle":
+    case "Video":
+      return t("import.composer.panelTitleLink");
+    case "Book":
+      return t("import.composer.panelTitleBook");
+    default:
+      return t("import.flow.panelTitle");
+  }
 }
 
 /** The import has no compact form: where it would be the previous panel it is a spine. */

@@ -1,15 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, FileText, Globe2, Info, Link2, Network } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  CheckCircle2,
+  FileCheck,
+  ChevronDown,
+  FileText,
+  Film,
+  Globe2,
+  Info,
+  Link2,
+  Network
+} from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import type { FileMetadataExtractionResult } from "../../../../shared/ipc";
+import type {
+  DuplicateCandidate,
+  DuplicatePolicy,
+  FileMetadataExtractionResult
+} from "../../../../shared/ipc";
 import { loadCoverDataUrl } from "../../../lib/cover-cache";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Input } from "../../../components/ui/input";
 import { Kbd } from "../../../components/ui/kbd";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
+import { Tooltip } from "../../../components/ui/tooltip";
 import {
   CatalogueBlock,
   emptyFieldsFilled,
@@ -39,6 +55,25 @@ import {
   type FieldProvenance,
   type FormValues
 } from "./descriptor-values";
+import { composerConfig } from "./composer/composer-config";
+import {
+  carryPlan,
+  clockTime,
+  draftWhen,
+  isYouTubeUrl,
+  liveTitle,
+  loneLink,
+  saveGate,
+  undoCarry,
+  type CarryPlan
+} from "./composer/composer-model";
+import type { ComposerNotice, DirectSave, SaveIntent } from "./composer/composer-save";
+import { composerSession } from "./composer/composer-session";
+import { ComposerFooter, DuplicateStrip } from "./composer/ComposerFooter";
+import { PasteStatus, pasteOtherForm } from "./composer/PasteStatus";
+import { useComposerDraft } from "./composer/use-composer-draft";
+import type { PasteReport } from "./composer/use-editor-keys";
+import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
 import { FieldControl, FieldGrid } from "./FieldGrid";
 import {
   detailFields,
@@ -47,7 +82,7 @@ import {
   requiredDetailFields
 } from "./field-registry";
 import type { CatalogueEntry } from "./import-model";
-import { ImportTextEditor } from "./ImportTextEditor";
+import { ImportTextEditor, type ImportTextEditorHandle } from "./ImportTextEditor";
 import { fileKinds, KindChip } from "./KindChip";
 import {
   FooterPrimary,
@@ -56,6 +91,7 @@ import {
   MetaLine,
   PageGrid,
   PlaceLine,
+  QuietTag,
   SideSheet
 } from "./page-parts";
 
@@ -105,6 +141,26 @@ function catalogueFacts(values: FormValues): string[] {
   return [authors, imprint].filter(Boolean);
 }
 
+/** What the direct composer's status line says last (D46): one event at a time, the newest. */
+export type ComposerEvent =
+  | { kind: "notice"; notice: ComposerNotice }
+  | { kind: "restored"; savedAt: string }
+  | { kind: "paste"; report: PasteReport }
+  | { kind: "said"; key: MessageKey }
+  | { kind: "video"; url: string }
+  | { kind: "repeated"; title: string; fields: string }
+  | null;
+
+/** A value as it settles: the cost line is priced on the text once typing pauses. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
 /**
  * The composer (T202's manual-entry list, D20; frames 4a-4b, 5a-5d, 7a, 8a-8b): the Source page's
  * anatomy with the text first. The title is the page's `h1` field, suggested from the first line
@@ -135,7 +191,8 @@ export function Composer({
   initialValues: startValues,
   initialDetailsOpen = false,
   initialCatalogueEntry,
-  draft
+  draft,
+  direct
 }: {
   t: Translator;
   initialKind?: SourceItemType;
@@ -159,16 +216,30 @@ export function Composer({
   initialCatalogueEntry?: string;
   /** What the person had entered before going on (Voltar from the structure or the confirmation). */
   draft?: ComposerDraft | null;
+  /**
+   * D46's direct save (T236): no confirmation step, the live title, the duplicate asked on save,
+   * ⌘⇧↵, the draft and the session's status row. A chosen file keeps its own steps.
+   */
+  direct?: DirectSave;
 }) {
   const fileValues = useMemo(() => (file ? draftToValues(file.draft.values) : {}), [file]);
-  const firstKind = draft?.kind ?? initialKind;
+  const isDirect = Boolean(direct) && !file;
+  const restore = isDirect ? (direct?.restore ?? null) : null;
+  const firstKind = draft?.kind ?? restore?.kind ?? initialKind;
   const [kind, setKind] = useState<SourceItemType>(firstKind);
   const [values, setValues] = useState<FormValues>(
     () =>
       draft?.values ?? {
         ...initialValues(firstKind),
         ...fileValues,
-        ...startValues
+        ...startValues,
+        ...(restore
+          ? {
+              ...restore.fields,
+              title: restore.title,
+              ...(restore.url ? { url: restore.url } : {})
+            }
+          : {})
       }
   );
   const valuesRef = useRef(values);
@@ -182,9 +253,40 @@ export function Composer({
     () => draft?.coverAssetId ?? fileCover(file)
   );
   const [cover, setCover] = useState<string | null>(null);
-  const [content, setContent] = useState(draft?.content ?? initialContent);
-  const [mode, setMode] = useState<"document" | "parts">("document");
-  const [parts, setParts] = useState<ManualPart[]>(() => [newPart()]);
+  const [content, setContent] = useState(draft?.content ?? restore?.text ?? initialContent);
+  const [mode, setMode] = useState<"document" | "parts">(() =>
+    restore?.parts?.some(partFilled) ? "parts" : "document"
+  );
+  const [parts, setParts] = useState<ManualPart[]>(() =>
+    restore?.parts?.length ? restore.parts : [newPart()]
+  );
+  // The title follows the text's first line until the person writes one (D46 "live title").
+  const [titleEdited, setTitleEdited] = useState(restore?.titleEdited ?? false);
+  const [event, setEvent] = useState<ComposerEvent>(() =>
+    isDirect && direct?.screenEvent !== undefined
+      ? direct.screenEvent
+      : restore
+        ? { kind: "restored", savedAt: restore.savedAt }
+        : isDirect && direct?.notice
+          ? { kind: "notice", notice: direct.notice }
+          : null
+  );
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [saveFailure, setSaveFailure] = useState<MessageKey | null>(null);
+  const [duplicateFound, setDuplicate] = useState<{
+    candidate: DuplicateCandidate;
+    policy: DuplicatePolicy;
+    /** What the save that found it held: an edit of the text or the title asks again. */
+    asked: { title: string; text: string; kind: SourceItemType };
+  } | null>(null);
+  const [discardAsked, setDiscardAsked] = useState(false);
+  /** A YouTube link the person sent back to "Artigo web" is not switched again. */
+  const [videoDeclined, setVideoDeclined] = useState<string | null>(null);
+  const editor = useRef<ImportTextEditorHandle>(null);
+  /** The last "Repetir da anterior": "Desfazer" empties its fields until one is edited or a save. */
+  const [repeated, setRepeated] = useState<CarryPlan | null>(null);
+  const session = useSyncExternalStore(composerSession.subscribe, composerSession.get);
   const [detailsOpen, setDetailsOpen] = useState(
     initialDetailsOpen || Boolean(draft?.fromCatalogue?.length)
   );
@@ -207,6 +309,13 @@ export function Composer({
   const root = useRef<HTMLDivElement>(null);
   /** The newest link preview asked for; an older answer is dropped. */
   const linkToken = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     valuesRef.current = values;
@@ -227,6 +336,34 @@ export function Composer({
   const container = isContainerType(kind);
   const partsMode = container && mode === "parts" && !isFile;
   const text = partsMode ? compileParts(parts) : content;
+  const titleLive = isDirect && !titleEdited;
+  const shownTitle = titleLive ? liveTitle(content) : (values.title ?? "");
+  const saveValues = useMemo(
+    () => (titleLive ? { ...values, title: shownTitle } : values),
+    [titleLive, values, shownTitle]
+  );
+  // The answer to a duplicate holds for the text it was asked about: an edit of the text, the title or
+  // the kind clears it, so "Atualizar existente" is never applied to a text the person did not see
+  // compared.
+  const duplicate =
+    duplicateFound &&
+    duplicateFound.asked.text === text &&
+    duplicateFound.asked.title === shownTitle &&
+    duplicateFound.asked.kind === kind
+      ? duplicateFound
+      : null;
+  /** A save in flight: the editor and the fields are read-only, so nothing typed is lost to it. */
+  const locked = busy || saving;
+  const draftStore = useComposerDraft(isDirect, {
+    kind,
+    title: shownTitle,
+    titleEdited,
+    text: content,
+    ...(values.url?.trim() ? { url: values.url } : {}),
+    fields: values,
+    ...(container ? { parts } : {})
+  });
+  const settledText = useSettled(text, composerConfig.textSettleMs);
   const link = kind === "WebArticle" || kind === "Video";
   const required = requiredDetailFields(kind);
   const details = detailFields(kind).filter((field) => !required.includes(field.name));
@@ -234,10 +371,19 @@ export function Composer({
   const textReady =
     isFile || container ? (partsMode ? partsReady(parts) : true) : Boolean(content.trim());
   const descriptor = useMemo(
-    () => buildDescriptor(kind, values, coverAssetId, provenance),
-    [kind, values, coverAssetId, provenance]
+    () => buildDescriptor(kind, saveValues, coverAssetId, provenance),
+    [kind, saveValues, coverAssetId, provenance]
   );
-  const ready = !busy && missing.length === 0 && textReady && descriptor.success;
+  const gate = saveGate({
+    kind,
+    values: saveValues,
+    text,
+    partsMode,
+    partsReady: partsReady(parts)
+  });
+  const ready = isDirect
+    ? !busy && !saving && gate.ready && descriptor.success
+    : !busy && missing.length === 0 && textReady && descriptor.success;
   const baseline = useMemo(
     () => ({ ...initialValues(firstKind), ...fileValues, ...startValues }),
     [firstKind, fileValues, startValues]
@@ -276,6 +422,8 @@ export function Composer({
   }, []);
 
   const set = (name: string, value: string) => {
+    if (savingRef.current) return;
+    if (repeated?.fields.includes(name)) setRepeated(null);
     setValues((current) => ({ ...current, [name]: value }));
     setProvenance((current) => ({ ...current, [name]: { source: "manual" } }));
     setFromCatalogue((current) => {
@@ -290,6 +438,83 @@ export function Composer({
     setKind(next);
     setValues((current) => ({ ...initialValues(next), ...current }));
     if (!isContainerType(next)) setMode("document");
+    setDuplicate(null);
+  }
+
+  /** The link field: a YouTube link on "Artigo web" turns the chip to Vídeo (D46). */
+  function setLink(url: string) {
+    set("url", url);
+    if (isDirect && kind === "WebArticle" && isYouTubeUrl(url) && url.trim() !== videoDeclined) {
+      chooseKind("Video");
+      setEvent({ kind: "video", url: url.trim() });
+    }
+  }
+
+  /** "Voltar a Artigo web": the chip goes back and stays there for this link. */
+  function declineVideo(url: string) {
+    setVideoDeclined(url);
+    chooseKind("WebArticle");
+    setEvent(null);
+  }
+
+  /** "Buscar esta página" on a note that is one lone link: the composer becomes the link's. */
+  function fetchLonePage(url: string) {
+    setContent("");
+    chooseKind("WebArticle");
+    set("url", url);
+    if (isYouTubeUrl(url)) {
+      chooseKind("Video");
+      setEvent({ kind: "video", url });
+    }
+    void fetchLink(url, isYouTubeUrl(url) ? "Video" : "WebArticle");
+    window.requestAnimationFrame(() => document.getElementById("compose-url")?.focus());
+  }
+
+  const repeatPlan = isDirect && !onCatalogue ? carryPlan(kind, values, session.carry) : null;
+
+  /**
+   * "Repetir da anterior": the carry values into the empty carry fields; the focus goes to the text,
+   * or to the sheet's first field still empty while the sheet is open.
+   */
+  function repeatPrevious() {
+    const source = session.carry;
+    if (!repeatPlan || !source) return;
+    const plan = repeatPlan;
+    setValues((current) => ({ ...current, ...plan.values }));
+    setProvenance((current) => ({
+      ...current,
+      ...Object.fromEntries(plan.fields.map((name) => [name, { source: "manual" as const }]))
+    }));
+    setRepeated(plan);
+    setEvent({
+      kind: "repeated",
+      title: source.title,
+      fields: carryFieldNames(t, plan.fields)
+    });
+    window.requestAnimationFrame(() => {
+      const empty = detailsOpen
+        ? details.find((field) => !plan.fields.includes(field.name) && !values[field.name]?.trim())
+        : undefined;
+      document.getElementById(empty ? `compose-${empty.name}` : "compose-text")?.focus();
+    });
+  }
+
+  function undoRepeat() {
+    if (!repeated) return;
+    const plan = repeated;
+    setValues((current) => undoCarry(current, plan));
+    setRepeated(null);
+    setEvent(null);
+  }
+
+  function onPasted(report: PasteReport) {
+    setEvent({ kind: "paste", report });
+  }
+
+  /** "Colar como texto simples" / "Converter formatação": the paste's other form, in its place. */
+  function otherForm(report: PasteReport) {
+    const key = pasteOtherForm(editor.current, report);
+    setEvent(key ? { kind: "said", key } : null);
   }
 
   /** The sheet opens on a fill only where it sits beside the text (it would cover it as a drawer). */
@@ -313,6 +538,7 @@ export function Composer({
       ...Object.fromEntries(names.map((name) => [name, record.provenance[name]!]))
     }));
     setFromCatalogue((current) => new Set([...current, ...names]));
+    if (names.includes("title")) setTitleEdited(true);
     // A record that writes nothing new (the same one again) keeps the undo of the one that did.
     setApplied((current) =>
       names.length === 0 && current
@@ -332,6 +558,7 @@ export function Composer({
       }));
     }
     setOnCatalogue(false);
+    setEvent(null);
     if (names.length > 0 && sheetBesideText()) setDetailsOpen(true);
   }
 
@@ -351,23 +578,29 @@ export function Composer({
     setCoverAssetId(applied.coverBefore);
     if (!applied.coverBefore) setCover(null);
     setApplied(null);
+    if (untouched.includes("title")) setTitleEdited(false);
     if (!valuesRef.current.title?.trim() || untouched.includes("title")) setOnCatalogue(true);
   }
 
   function skipCatalogue() {
     const entry = lookup.entry;
-    if (entry.kind === "title" && !values.title?.trim()) set("title", entry.value);
+    if (entry.kind === "title" && !values.title?.trim()) {
+      set("title", entry.value);
+      setTitleEdited(true);
+    }
     setOnCatalogue(false);
     window.requestAnimationFrame(() => document.getElementById("compose-text")?.focus());
   }
 
-  async function fetchLink() {
-    if (!enrichmentEnabled || !values.url?.trim() || !link) return;
+  async function fetchLink(urlOverride?: string, kindOverride?: SourceItemType) {
+    const url = (urlOverride ?? values.url ?? "").trim();
+    const type = kindOverride ?? kind;
+    if (!enrichmentEnabled || !url || !(type === "WebArticle" || type === "Video")) return;
     const token = ++linkToken.current;
     setLinkState("loading");
     setLinkError(null);
     try {
-      const preview = await window.app.ingestion.previewUrl({ type: kind, url: values.url.trim() });
+      const preview = await window.app.ingestion.previewUrl({ type, url });
       if (token !== linkToken.current) return;
       // Applied against what the form holds when the answer lands, like a catalogue record: only
       // the fields (and the text) still empty then, so what was typed meanwhile stays.
@@ -381,6 +614,8 @@ export function Composer({
             .map((name) => [name, incoming[name]!])
         )
       }));
+      // The page's own title stops the live title: the text below is the page, not a note.
+      if (filled.includes("title")) setTitleEdited(true);
       const incomingProvenance = expandProvenance(preview.draft.provenance);
       setProvenance((current) => ({
         ...current,
@@ -399,7 +634,57 @@ export function Composer({
     }
   }
 
+  async function saveDirect(intent: SaveIntent) {
+    if (!direct || savingRef.current) return;
+    if (onCatalogue) {
+      skipCatalogue();
+      return;
+    }
+    setAttempted(true);
+    if (!ready) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveFailure(null);
+    draftStore.hold(true);
+    let outcome: Awaited<ReturnType<DirectSave["save"]>>;
+    try {
+      outcome = await direct.save(
+        {
+          kind,
+          values: saveValues,
+          provenance,
+          coverAssetId,
+          content: text,
+          fromCatalogue: [...fromCatalogue]
+        },
+        duplicate ? duplicate.policy : null,
+        container ? "open" : intent
+      );
+    } catch {
+      outcome = { status: "failed", message: "errors.common.unknown" };
+    }
+    if (outcome.status === "saved" || outcome.status === "left") {
+      draftStore.settle();
+      return;
+    }
+    savingRef.current = false;
+    draftStore.hold(false);
+    if (!mounted.current) return;
+    setSaving(false);
+    if (outcome.status === "duplicate")
+      setDuplicate({
+        candidate: outcome.candidate,
+        policy: "version",
+        asked: { title: shownTitle, text, kind }
+      });
+    else setSaveFailure(outcome.message);
+  }
+
   function proceed() {
+    if (isDirect) {
+      void saveDirect("open");
+      return;
+    }
     if (onCatalogue) {
       skipCatalogue();
       return;
@@ -417,8 +702,9 @@ export function Composer({
   }
 
   const providerKey = applied ? providerKeys[applied.provider] : undefined;
-  const status = failure
-    ? { text: t(failure), tone: "warning" as const }
+  const failureKey = saveFailure ?? failure;
+  const status = failureKey
+    ? { text: t(failureKey), tone: "warning" as const }
     : linkError
       ? { text: t(linkError), tone: "warning" as const }
       : attempted && !ready
@@ -437,7 +723,9 @@ export function Composer({
           }
         : null;
 
-  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  // The count reads the text as it settles: a 1 MB text is not split on every keystroke (D46).
+  const counted = isDirect ? settledText : text;
+  const words = counted.trim() ? counted.trim().split(/\s+/).length : 0;
   const unitLabel: PartUnit =
     kind === "PeriodicalIssue" ? "articles" : kind === "AcademicPaper" ? "sections" : "chapters";
   const facts = catalogueFacts(values);
@@ -452,79 +740,317 @@ export function Composer({
     continueLabel ??
     (isFile && container ? t("import.flow.reviewStructure") : t("import.flow.continue"));
 
-  const footer = onCatalogue ? (
-    <ImportFooter
-      note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
-      actions={
-        <>
-          {onCancel ? (
-            <Button variant="ghost" disabled={busy} onClick={onCancel}>
-              {t("shell.actions.cancel")}
-            </Button>
-          ) : null}
-          {lookup.state === "results" ? (
-            <Button variant="secondary" onClick={skipCatalogue}>
-              {t("import.catalogue.skip")}
-            </Button>
-          ) : (
-            <FooterPrimary onClick={skipCatalogue}>{t("import.catalogue.skip")}</FooterPrimary>
-          )}
-        </>
-      }
-    />
-  ) : (
-    <ImportFooter
-      {...(status
-        ? { status: status.text, statusTone: status.tone }
-        : applied
-          ? {
-              status: (
-                <>
-                  <CheckCircle2 aria-hidden="true" className="text-accent" />
-                  <span>
-                    {providerKey
-                      ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
-                      : t("import.catalogue.appliedByOther", {
-                          values: { provider: applied.provider }
-                        })}
-                  </span>
-                  <Button variant="link" size="sm" onClick={undoRecord}>
-                    {t("import.catalogue.undo")}
-                  </Button>
-                </>
-              )
+  const lone = isDirect && kind === "PersonalNote" ? loneLink(content) : null;
+  const openButton = (sourceItemId: string) =>
+    direct?.onOpenSource ? (
+      <Button variant="link" size="sm" onClick={() => direct.onOpenSource?.(sourceItemId)}>
+        {t("import.flow.open")}
+      </Button>
+    ) : null;
+  const gateStatus =
+    isDirect && attempted && !gate.ready && !onCatalogue
+      ? gate.reason === "fields"
+        ? t("import.composer.missing", {
+            values: {
+              fields: gate.missing
+                .map((name) => t(fieldLabelKey(name)).toLocaleLowerCase(t.locale))
+                .join(t("import.edit.listJoin"))
             }
-          : {})}
-      note={
-        // What the primary does next, never a promise it does not keep: a note waits for its text,
-        // a file goes to its structure or its confirmation first. A book without text says what is
-        // saved once, in the box under its text; here only the next step (nothing is processed yet).
-        needsText ? (
-          t("import.composer.textRequired")
-        ) : isFile ? (
-          t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
-        ) : container && !text.trim() ? (
-          t("import.composer.nextConfirm")
-        ) : (
-          <span>
-            {t("import.composer.modeLine")} <strong>{modeName}</strong>
-          </span>
-        )
-      }
-      actions={
-        <>
-          {onCancel ? (
-            <Button variant="secondary" disabled={busy} onClick={onCancel}>
-              {t("shell.actions.cancel")}
+          })
+        : t(
+            gate.reason === "parts"
+              ? "import.composer.partsIncomplete"
+              : "import.composer.textRequired"
+          )
+      : null;
+  const sessionLine = session.last ? (
+    <>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {t(session.count === 1 ? "import.composer.sessionOne" : "import.composer.sessionOther", {
+          values: { count: session.count, title: session.last.title }
+        })}
+      </span>
+      {openButton(session.last.id)}
+    </>
+  ) : null;
+  const eventLine = ((): ReactNode => {
+    if (saving) return t("import.composer.savingStatus");
+    if (failureKey) return t(failureKey);
+    if (gateStatus) return gateStatus;
+    switch (event?.kind) {
+      case "restored":
+        return (
+          <>
+            {/* In the primary ink, so a draft brought back is not missed (r3). */}
+            <CheckCircle2 aria-hidden="true" />
+            <span className="text-foreground">{t("import.composer.draftRestored")}</span>
+            <span aria-hidden="true" className="text-foreground">
+              ·
+            </span>
+            <span className="text-foreground">
+              {t("import.composer.draftFrom", {
+                values: { when: draftWhen(event.savedAt, new Date(), t.locale) }
+              })}
+            </span>
+            <Button variant="link" size="sm" onClick={() => setDiscardAsked(true)}>
+              {t("import.composer.discard")}
             </Button>
-          ) : null}
-          <FooterPrimary disabled={busy || needsText} onClick={proceed}>
-            {primaryLabel}
-          </FooterPrimary>
-        </>
+          </>
+        );
+      case "notice": {
+        const notice = event.notice;
+        if (notice.kind === "discarded")
+          return (
+            <>
+              <CheckCircle2 aria-hidden="true" />
+              <span>{t("import.composer.discarded")}</span>
+            </>
+          );
+        return (
+          <>
+            <CheckCircle2 aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {t(
+                notice.kind === "kept"
+                  ? "import.composer.kept"
+                  : notice.note
+                    ? "import.composer.savedNote"
+                    : "import.composer.savedSource",
+                { values: { title: notice.title } }
+              )}
+            </span>
+            {openButton(notice.id)}
+          </>
+        );
       }
-    />
+      case "paste": {
+        const report = event.report;
+        return <PasteStatus t={t} report={report} onOtherForm={() => otherForm(report)} />;
+      }
+      case "said":
+        return t(event.key);
+      case "repeated":
+        return (
+          <>
+            <CheckCircle2 aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {t("import.composer.repeated", {
+                values: { title: event.title, fields: event.fields }
+              })}
+            </span>
+            {repeated ? (
+              <Button
+                variant="link"
+                size="sm"
+                aria-label={t("import.composer.undoRepeatName")}
+                onClick={undoRepeat}
+              >
+                {t("import.composer.undo")}
+              </Button>
+            ) : null}
+          </>
+        );
+      case "video": {
+        const url = event.url;
+        return (
+          <>
+            <Film aria-hidden="true" />
+            <span>{t("import.composer.videoSwitched")}</span>
+            <Button variant="link" size="sm" onClick={() => declineVideo(url)}>
+              {t("import.composer.backToArticle")}
+            </Button>
+          </>
+        );
+      }
+      default:
+        break;
+    }
+    if (applied)
+      return (
+        <>
+          <CheckCircle2 aria-hidden="true" />
+          <span>
+            {providerKey
+              ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
+              : t("import.catalogue.appliedByOther", { values: { provider: applied.provider } })}
+          </span>
+          <Button variant="link" size="sm" onClick={undoRecord}>
+            {t("import.catalogue.undo")}
+          </Button>
+        </>
+      );
+    return null;
+  })();
+  /** Beside an event, the session's count alone: its title and "Abrir" are the event's (B4). */
+  const sessionCount = session.last ? (
+    <span>
+      {t(
+        session.count === 1
+          ? "import.composer.sessionCountOne"
+          : "import.composer.sessionCountOther",
+        { values: { count: session.count } }
+      )}
+    </span>
+  ) : null;
+  const draftLine =
+    draftStore.state.kind === "kept" ? (
+      <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
+        <FileCheck aria-hidden="true" />
+        {t("import.composer.draftKept", {
+          values: { time: clockTime(draftStore.state.at, t.locale) }
+        })}
+      </span>
+    ) : draftStore.state.kind === "failed" ? (
+      <span className="inline-flex items-center gap-1.5 text-foreground [&>svg]:size-3.5 [&>svg]:text-warning">
+        <Info aria-hidden="true" />
+        {t("import.composer.draftFailed")}
+      </span>
+    ) : null;
+  const saveLabel = t(
+    saving
+      ? "import.composer.saving"
+      : kind === "PeriodicalIssue"
+        ? "import.composer.saveIssue"
+        : "import.composer.save"
   );
+  const resting = busy || saving || gate.reason === "text";
+
+  const directFooter =
+    isDirect && direct && !onCatalogue ? (
+      <ComposerFooter
+        band={
+          duplicate ? (
+            <DuplicateStrip
+              t={t}
+              candidate={duplicate.candidate}
+              policy={duplicate.policy}
+              onPolicy={(policy) =>
+                setDuplicate((current) => (current ? { ...current, policy } : current))
+              }
+              onBack={() => {
+                setDuplicate(null);
+                document.getElementById("compose-text")?.focus();
+              }}
+              onSubmit={(intent) => void saveDirect(intent)}
+            />
+          ) : null
+        }
+        event={eventLine ?? sessionLine}
+        eventTone={!saving && (failureKey || gateStatus) ? "warning" : "neutral"}
+        aside={
+          eventLine && sessionCount ? (
+            <>
+              {sessionCount}
+              {draftLine}
+            </>
+          ) : (
+            draftLine
+          )
+        }
+        start={
+          <>
+            {direct.modeChip}
+            {/* The caption keeps two lines in the options sheet; here it centres on the chip. */}
+            <div className="contents [&_[data-cost]]:min-h-0">{direct.estimate(settledText)}</div>
+          </>
+        }
+        hint={t(container ? "import.composer.keyHintSingle" : "import.composer.keyHint")}
+        actions={
+          <>
+            {container ? null : (
+              <Button
+                variant="secondary"
+                disabled={resting}
+                data-composer-save="another"
+                onClick={() => void saveDirect("another")}
+              >
+                {t("import.composer.saveAnother")}
+                <Kbd>⌘⇧↵</Kbd>
+              </Button>
+            )}
+            <FooterPrimary disabled={resting} onClick={() => void saveDirect("open")}>
+              {saveLabel}
+            </FooterPrimary>
+          </>
+        }
+      />
+    ) : null;
+
+  const footer =
+    directFooter ??
+    (onCatalogue ? (
+      <ImportFooter
+        note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
+        actions={
+          <>
+            {onCancel ? (
+              <Button variant="ghost" disabled={busy} onClick={onCancel}>
+                {t("shell.actions.cancel")}
+              </Button>
+            ) : null}
+            {lookup.state === "results" ? (
+              <Button variant="secondary" onClick={skipCatalogue}>
+                {t("import.catalogue.skip")}
+              </Button>
+            ) : (
+              <FooterPrimary onClick={skipCatalogue}>{t("import.catalogue.skip")}</FooterPrimary>
+            )}
+          </>
+        }
+      />
+    ) : (
+      <ImportFooter
+        {...(status
+          ? { status: status.text, statusTone: status.tone }
+          : applied
+            ? {
+                status: (
+                  <>
+                    <CheckCircle2 aria-hidden="true" className="text-accent" />
+                    <span>
+                      {providerKey
+                        ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
+                        : t("import.catalogue.appliedByOther", {
+                            values: { provider: applied.provider }
+                          })}
+                    </span>
+                    <Button variant="link" size="sm" onClick={undoRecord}>
+                      {t("import.catalogue.undo")}
+                    </Button>
+                  </>
+                )
+              }
+            : {})}
+        note={
+          // What the primary does next, never a promise it does not keep: a note waits for its text,
+          // a file goes to its structure or its confirmation first. A book without text says what is
+          // saved once, in the box under its text; here only the next step (nothing is processed yet).
+          needsText ? (
+            t("import.composer.textRequired")
+          ) : isFile ? (
+            t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
+          ) : container && !text.trim() ? (
+            t("import.composer.nextConfirm")
+          ) : (
+            <span>
+              {t("import.composer.modeLine")} <strong>{modeName}</strong>
+            </span>
+          )
+        }
+        actions={
+          <>
+            {onCancel ? (
+              <Button variant="secondary" disabled={busy} onClick={onCancel}>
+                {t("shell.actions.cancel")}
+              </Button>
+            ) : null}
+            <FooterPrimary disabled={busy || needsText} onClick={proceed}>
+              {primaryLabel}
+            </FooterPrimary>
+          </>
+        }
+      />
+    ));
 
   const sheet =
     detailsOpen && !onCatalogue ? (
@@ -538,7 +1064,7 @@ export function Composer({
               {t("import.composer.detailsCatalogue")}
             </>
           ) : (
-            t("import.composer.detailsScope")
+            t(isDirect ? "import.composer.detailsScopeDirect" : "import.composer.detailsScope")
           )
         }
         labelledBy="compose-details"
@@ -555,6 +1081,15 @@ export function Composer({
             </figcaption>
           </figure>
         ) : null}
+        {isDirect ? (
+          <RepeatAction
+            t={t}
+            plan={repeatPlan}
+            source={session.carry}
+            place="sheet"
+            onRepeat={repeatPrevious}
+          />
+        ) : null}
         <FieldGrid
           t={t}
           idPrefix="compose"
@@ -562,13 +1097,19 @@ export function Composer({
           values={values}
           onChange={set}
           fromCatalogue={fromCatalogue}
-          disabled={busy}
+          disabled={locked}
         />
       </SideSheet>
     ) : null;
 
   return (
-    <ImportPageFrame surface="import-compose" sheet={sheet} footer={footer} onSubmit={proceed}>
+    <ImportPageFrame
+      surface="import-compose"
+      sheet={sheet}
+      footer={footer}
+      onSubmit={proceed}
+      {...(isDirect && !container ? { onSubmitAnother: () => void saveDirect("another") } : {})}
+    >
       <div ref={root}>
         <PageGrid
           main={
@@ -612,15 +1153,23 @@ export function Composer({
                   </label>
                   <input
                     id="compose-title"
-                    value={values.title ?? ""}
+                    value={isDirect ? shownTitle : (values.title ?? "")}
+                    readOnly={saving}
                     required
                     placeholder={t(
                       container && !isFile
                         ? "import.composer.titlePlaceholderSource"
                         : "import.composer.titlePlaceholder"
                     )}
-                    aria-invalid={(attempted && !values.title?.trim()) || undefined}
-                    onChange={(event) => set("title", event.target.value)}
+                    aria-invalid={
+                      (attempted && !(isDirect ? shownTitle : values.title)?.trim()) || undefined
+                    }
+                    onChange={(event) => {
+                      if (savingRef.current) return;
+                      set("title", event.target.value);
+                      // Emptied, the title follows the first line again.
+                      if (isDirect) setTitleEdited(event.target.value.trim() !== "");
+                    }}
                     className={cn(
                       "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
                       "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
@@ -631,7 +1180,7 @@ export function Composer({
                       t={t}
                       kind={kind}
                       onKind={chooseKind}
-                      disabled={busy}
+                      disabled={locked}
                       {...(isFile ? { kinds: fileKinds } : {})}
                     />
                     {required.map((name) => {
@@ -640,7 +1189,7 @@ export function Composer({
                         <span key={name} className="inline-flex items-center gap-2">
                           <label
                             htmlFor={`compose-${name}`}
-                            className="text-sm text-secondary-foreground"
+                            className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
                           >
                             {t(fieldLabelKey(name))}
                           </label>
@@ -650,11 +1199,29 @@ export function Composer({
                             id={`compose-${name}`}
                             value={values[name] ?? ""}
                             onChange={(value) => set(name, value)}
-                            disabled={busy}
+                            disabled={locked}
                           />
                         </span>
                       );
                     })}
+                    {titleLive && shownTitle ? (
+                      // What the chip means, on hover and on focus, and to a screen reader (B7).
+                      <Tooltip
+                        label={t("import.composer.titleLiveHint")}
+                        portal={direct?.portal ?? true}
+                      >
+                        <span
+                          tabIndex={0}
+                          aria-describedby="compose-title-live-hint"
+                          className="focus-ring inline-flex rounded-full"
+                        >
+                          <QuietTag>{t("import.composer.titleLive")}</QuietTag>
+                          <span id="compose-title-live-hint" className="sr-only">
+                            {t("import.composer.titleLiveHint")}
+                          </span>
+                        </span>
+                      </Tooltip>
+                    ) : null}
                     {isFile && fileMeta.length > 0 ? (
                       // A read file says who wrote it and how long it is (frame 2b).
                       <span>{fileMeta.join(" · ")}</span>
@@ -700,6 +1267,15 @@ export function Composer({
                         </span>
                       )}
                     </Button>
+                    {isDirect && !detailsOpen ? (
+                      <RepeatAction
+                        t={t}
+                        plan={repeatPlan}
+                        source={session.carry}
+                        place="meta"
+                        onRepeat={repeatPrevious}
+                      />
+                    ) : null}
                   </MetaLine>
                 </>
               )}
@@ -718,9 +1294,10 @@ export function Composer({
                       <Input
                         id="compose-url"
                         value={values.url ?? ""}
+                        readOnly={saving}
                         placeholder="https://"
                         className="h-9 pl-9 text-sm"
-                        onChange={(event) => set("url", event.target.value)}
+                        onChange={(event) => setLink(event.target.value)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
                             event.preventDefault();
@@ -813,12 +1390,21 @@ export function Composer({
                       </ToggleGroupItem>
                     </ToggleGroup>
                   ) : null}
+                  {container && !partsMode && content.trim() ? (
+                    // What "Documento único" does with the text, under the switch that chose it.
+                    <p className="-mt-1 text-xs text-secondary-foreground">
+                      {t("import.composer.containerHint")}
+                    </p>
+                  ) : null}
                   {partsMode ? (
-                    <PartsEditor t={t} parts={parts} onParts={setParts} unit={unitLabel} />
+                    // A save in flight leaves the parts as they are (a disabled fieldset).
+                    <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
+                      <PartsEditor t={t} parts={parts} onParts={setParts} unit={unitLabel} />
+                    </fieldset>
                   ) : (
                     <div
                       onBlur={() => {
-                        if (!values.title?.trim() && content.trim())
+                        if (!isDirect && !values.title?.trim() && content.trim())
                           set("title", suggestSourceTitle(content));
                       }}
                     >
@@ -827,24 +1413,32 @@ export function Composer({
                         t={t}
                         label={t(container ? "import.composer.wholeText" : "import.composer.text")}
                         value={content}
-                        onChange={setContent}
+                        onChange={(next) => {
+                          if (!savingRef.current) setContent(next);
+                        }}
+                        readOnly={saving}
                         required={!container}
-                        {...(container
-                          ? {
-                              placeholder: t(
-                                `import.composer.textPlaceholder.${unitLabel}` as MessageKey
-                              )
-                            }
-                          : {})}
+                        convertPaste={isDirect}
+                        handle={editor}
+                        {...(isDirect ? { onPasted } : {})}
+                        placeholder={t(
+                          container
+                            ? (`import.composer.textPlaceholder.${unitLabel}` as MessageKey)
+                            : "import.composer.textPlaceholderNote"
+                        )}
                         after={
                           container && !content.trim() ? (
                             <p className="m-0 flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
                               <Info aria-hidden="true" />
                               {t(`import.composer.noTextOk.${unitLabel}` as MessageKey)}
                             </p>
-                          ) : container ? (
-                            <p className="m-0 text-xs text-secondary-foreground">
-                              {t("import.composer.containerHint")}
+                          ) : lone ? (
+                            <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-secondary-foreground [&>svg]:size-4 [&>svg]:shrink-0">
+                              <Link2 aria-hidden="true" />
+                              <span>{t("import.composer.loneLink")}</span>
+                              <Button variant="link" size="sm" onClick={() => fetchLonePage(lone)}>
+                                {t("import.composer.fetchThisPage")}
+                              </Button>
                             </p>
                           ) : null
                         }
@@ -857,6 +1451,25 @@ export function Composer({
           }
         />
       </div>
+      {isDirect ? (
+        <ConfirmDialog
+          t={t}
+          open={discardAsked}
+          onOpenChange={(open) => !open && setDiscardAsked(false)}
+          title={t("import.composer.discardTitle")}
+          description={t("import.composer.discardBody")}
+          confirmLabel={t("import.composer.discard")}
+          // The card's words: "Manter" is the way out (and the first focus of a danger question).
+          cancelLabel={t("import.composer.discardKeep")}
+          danger
+          portal={direct?.portal ?? true}
+          onConfirm={() => {
+            draftStore.settle();
+            direct?.onDiscardDraft();
+            return null;
+          }}
+        />
+      ) : null}
     </ImportPageFrame>
   );
 }

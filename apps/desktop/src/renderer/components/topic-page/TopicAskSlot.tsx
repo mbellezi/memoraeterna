@@ -5,17 +5,10 @@ import type { Translator } from "@app/i18n";
 import { useObjectLinkContext, type ObjectOpen } from "../../workspace/ObjectLink";
 import { formatView } from "../../workspace/route";
 import { Button } from "../ui/button";
-import type { TopicPageActions } from "./topic-page-model";
 
 export interface TopicAskSlotProps {
   t: Translator;
   topic: { id: string; title: string };
-  /**
-   * What the side column still passes (the slot used to keep a dialog open and open the cited
-   * source through the page's actions). The Ask panel does both now, so the slot reads neither.
-   */
-  active?: boolean;
-  actions?: TopicPageActions;
 }
 
 /** The address of an Ask about the topic and its subtopics: the Ask panel with the topic as its scope. */

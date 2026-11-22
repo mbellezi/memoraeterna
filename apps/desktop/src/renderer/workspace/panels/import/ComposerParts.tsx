@@ -138,7 +138,7 @@ export function PartsEditor({
                   label={t("import.composer.partText")}
                   value={part.content}
                   onChange={(value) => update(part.id, { content: value })}
-                  minRows={6}
+                  minRows={4}
                 />
               </div>
             ) : null}

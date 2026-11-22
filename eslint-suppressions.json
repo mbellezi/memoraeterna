@@ -180,11 +180,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/components/reading/MarkdownEditor.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/components/relations/SourceRelationsList.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

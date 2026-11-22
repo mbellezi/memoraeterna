@@ -6,7 +6,7 @@ import {
   type GardenerBlocker,
   type GardenerBlockerClass
 } from "@app/domain";
-import { taskHistoryCutoffKey, terminalTaskStatusesSql } from "./taskHistory.js";
+import { terminalTaskStatusesSql } from "./taskHistory.js";
 
 import { asJsonObject, findById, mapNullableTimestamp, mapTimestamp, updateRow } from "./sql.js";
 import type { JobLane, JobOutcome, JobRecord, JobStatus, JsonObject, Queryable } from "./types.js";
@@ -1081,15 +1081,12 @@ export function createJobRepository(db: Queryable) {
 
     async clearCompletedOrFailed(): Promise<number> {
       const result = await db.query(
-        `with cutoff as (
-           insert into settings(key,value) values($1,jsonb_build_object('before',clock_timestamp()))
-           on conflict(key) do update set value=excluded.value,updated_at=now() returning value
-         ) update jobs j
-         set payload = jsonb_set(j.payload, '{dashboardDismissedAt}', (select value->'before' from cutoff))
+        `with cutoff as (select to_jsonb(clock_timestamp()) as at)
+         update jobs j
+         set payload = jsonb_set(j.payload, '{dashboardDismissedAt}', (select at from cutoff))
          where j.status in ('succeeded', 'failed', 'canceled')
            and j.payload->>'dashboardDismissedAt' is null
-           and not exists(select 1 from ingestion_runs r where r.job_id=j.id and r.status::text not in ${terminalTaskStatusesSql})`,
-        [taskHistoryCutoffKey]
+           and not exists(select 1 from ingestion_runs r where r.job_id=j.id and r.status::text not in ${terminalTaskStatusesSql})`
       );
       return result.rowCount ?? 0;
     },

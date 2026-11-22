@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { addModeStorageKey } from "../../add/add-flow";
+import { addModeStorageKey, type AddFlow } from "../../add/add-flow";
 import { effectiveMode, isImportMode, planOfMode, type ImportMode } from "../../add/add-model";
 
 /**
@@ -45,11 +45,21 @@ export interface ImportOptions {
   reviewStructure: boolean;
 }
 
-export function useImportOptions(writerRouteReady: boolean | null) {
-  const [chosen, setChosen] = useState<ImportMode | null>(() => {
+const noSubscription = () => () => undefined;
+
+/**
+ * The import's options. With the app's Add flow, the mode is the flow's (a choice in Add's menu
+ * shows here, a choice here is Add's); without it (tests, screens), the stored mode this hook reads.
+ */
+export function useImportOptions(writerRouteReady: boolean | null, flow: AddFlow | null = null) {
+  const [chosenHere, setChosen] = useState<ImportMode | null>(() => {
     const stored = read(addModeStorageKey);
     return isImportMode(stored) ? stored : null;
   });
+  const flowChosen = useSyncExternalStore(flow ? flow.subscribe : noSubscription, () =>
+    flow ? flow.getSnapshot().chosen : null
+  );
+  const chosen = flow ? flowChosen : chosenHere;
   const [reviewStructure, setReview] = useState(() => read(reviewStructureStorageKey) === "true");
   const mode = effectiveMode(
     chosen,
@@ -57,10 +67,14 @@ export function useImportOptions(writerRouteReady: boolean | null) {
       ? { status: "loading" }
       : { status: "ready", writer: writerRouteReady }
   );
-  const chooseMode = useCallback((next: ImportMode) => {
-    write(addModeStorageKey, next);
-    setChosen(next);
-  }, []);
+  const chooseMode = useCallback(
+    (next: ImportMode) => {
+      write(addModeStorageKey, next);
+      setChosen(next);
+      flow?.chooseMode(next);
+    },
+    [flow]
+  );
   const setReviewStructure = useCallback((next: boolean) => {
     write(reviewStructureStorageKey, String(next));
     setReview(next);

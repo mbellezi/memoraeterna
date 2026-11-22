@@ -22,9 +22,20 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
 import { ObjectLink, useObjectLinkContext } from "../../workspace/ObjectLink";
 import { markdownObjectLinkSource, parseMarkdownObjectLink } from "../../workspace/ObjectLinkModel";
+import {
+  useEditorKeys,
+  type EditorAction,
+  type PasteReport
+} from "../../workspace/panels/import/composer/use-editor-keys";
 
 export type MarkdownEditorMode = "write" | "preview" | "split";
 
+/**
+ * The Markdown editor of the forms outside the import (the Obsidian card's editorial text). Its keys
+ * and toolbar are the composer's (D46): ⌘B, ⌘I, ⌘⇧K, list continuation and one insertion helper
+ * that keeps the native undo. Paste stays plain unless `convertPaste` is set (the composer and the
+ * source edit set it; the Obsidian card keeps plain paste).
+ */
 export function MarkdownEditor({
   id,
   value,
@@ -32,7 +43,9 @@ export function MarkdownEditor({
   t,
   label,
   required = false,
-  minHeightClass = "min-h-80"
+  minHeightClass = "min-h-80",
+  convertPaste = false,
+  onPasted
 }: {
   id: string;
   value: string;
@@ -41,58 +54,20 @@ export function MarkdownEditor({
   label: string;
   required?: boolean;
   minHeightClass?: string;
+  convertPaste?: boolean;
+  onPasted?: (report: PasteReport) => void;
 }) {
   const [mode, setMode] = useState<MarkdownEditorMode>("write");
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const keys = useEditorKeys({
+    area: textarea,
+    t,
+    value,
+    onChange,
+    convertPaste,
+    ...(onPasted ? { onPasted } : {})
+  });
   const wordCount = value.trim() ? value.trim().split(/\s+/).length : 0;
-
-  function applyMarkdown(before: string, after = before, fallback = "text") {
-    const element = textarea.current;
-    if (!element) return;
-    const start = element.selectionStart;
-    const end = element.selectionEnd;
-    const selection = value.slice(start, end) || fallback;
-    const next = `${value.slice(0, start)}${before}${selection}${after}${value.slice(end)}`;
-    onChange(next);
-    window.requestAnimationFrame(() => {
-      element.focus();
-      element.setSelectionRange(start + before.length, start + before.length + selection.length);
-    });
-  }
-
-  function applyLinePrefix(prefix: string, fallback: string) {
-    const element = textarea.current;
-    if (!element) return;
-    const start = element.selectionStart;
-    const end = element.selectionEnd;
-    const lineStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-    const selected = value.slice(lineStart, end) || fallback;
-    const transformed = selected
-      .split("\n")
-      .map((line) => `${prefix}${line}`)
-      .join("\n");
-    onChange(`${value.slice(0, lineStart)}${transformed}${value.slice(end)}`);
-    window.requestAnimationFrame(() => {
-      element.focus();
-      element.setSelectionRange(lineStart + prefix.length, lineStart + transformed.length);
-    });
-  }
-
-  function insertBlock(block: string) {
-    const element = textarea.current;
-    if (!element) return;
-    const start = element.selectionStart;
-    const end = element.selectionEnd;
-    const leadingBreak = start > 0 && value[start - 1] !== "\n" ? "\n\n" : "";
-    const trailingBreak = end < value.length && value[end] !== "\n" ? "\n\n" : "";
-    const next = `${value.slice(0, start)}${leadingBreak}${block}${trailingBreak}${value.slice(end)}`;
-    onChange(next);
-    window.requestAnimationFrame(() => {
-      element.focus();
-      const cursor = start + leadingBreak.length + block.length;
-      element.setSelectionRange(cursor, cursor);
-    });
-  }
 
   const modes: Array<{ id: MarkdownEditorMode; icon: typeof PencilLine }> = [
     { id: "write", icon: PencilLine },
@@ -102,82 +77,29 @@ export function MarkdownEditor({
   const tools: Array<{
     key: MessageKey;
     icon: typeof Bold;
-    action: () => void;
+    action: EditorAction;
     divider?: boolean;
   }> = [
-    {
-      key: "markdown.toolbar.heading1",
-      icon: Heading1,
-      action: () => applyLinePrefix("# ", t("markdown.placeholders.heading"))
-    },
-    {
-      key: "markdown.toolbar.heading2",
-      icon: Heading2,
-      action: () => applyLinePrefix("## ", t("markdown.placeholders.heading"))
-    },
-    {
-      key: "markdown.toolbar.bold",
-      icon: Bold,
-      action: () => applyMarkdown("**", "**", t("markdown.placeholders.text"))
-    },
-    {
-      key: "markdown.toolbar.italic",
-      icon: Italic,
-      action: () => applyMarkdown("_", "_", t("markdown.placeholders.text"))
-    },
-    {
-      key: "markdown.toolbar.strikethrough",
-      icon: Strikethrough,
-      action: () => applyMarkdown("~~", "~~", t("markdown.placeholders.text"))
-    },
-    {
-      key: "markdown.toolbar.link",
-      icon: Link2,
-      action: () => applyMarkdown("[", "](https://)", t("markdown.placeholders.link")),
-      divider: true
-    },
-    {
-      key: "markdown.toolbar.list",
-      icon: List,
-      action: () => applyLinePrefix("- ", t("markdown.placeholders.listItem"))
-    },
-    {
-      key: "markdown.toolbar.orderedList",
-      icon: ListOrdered,
-      action: () => applyLinePrefix("1. ", t("markdown.placeholders.listItem"))
-    },
-    {
-      key: "markdown.toolbar.checklist",
-      icon: CheckSquare2,
-      action: () => applyLinePrefix("- [ ] ", t("markdown.placeholders.listItem"))
-    },
-    {
-      key: "markdown.toolbar.quote",
-      icon: Quote,
-      action: () => applyLinePrefix("> ", t("markdown.placeholders.quote")),
-      divider: true
-    },
-    {
-      key: "markdown.toolbar.code",
-      icon: Code2,
-      action: () => applyMarkdown("`", "`", t("markdown.placeholders.code"))
-    },
-    {
-      key: "markdown.toolbar.codeBlock",
-      // Its own glyph: two identical "</>" side by side told the two buttons apart by nothing.
-      icon: SquareCode,
-      action: () => insertBlock(`\`\`\`\n${t("markdown.placeholders.codeBlock")}\n\`\`\``)
-    },
-    { key: "markdown.toolbar.rule", icon: Minus, action: () => insertBlock("---"), divider: true }
+    { key: "markdown.toolbar.heading1", icon: Heading1, action: "heading1" },
+    { key: "markdown.toolbar.heading2", icon: Heading2, action: "heading2" },
+    { key: "markdown.toolbar.bold", icon: Bold, action: "bold" },
+    { key: "markdown.toolbar.italic", icon: Italic, action: "italic" },
+    { key: "markdown.toolbar.strikethrough", icon: Strikethrough, action: "strikethrough" },
+    { key: "markdown.toolbar.link", icon: Link2, action: "link", divider: true },
+    { key: "markdown.toolbar.list", icon: List, action: "list" },
+    { key: "markdown.toolbar.orderedList", icon: ListOrdered, action: "orderedList" },
+    { key: "markdown.toolbar.checklist", icon: CheckSquare2, action: "checklist" },
+    { key: "markdown.toolbar.quote", icon: Quote, action: "quote", divider: true },
+    { key: "markdown.toolbar.code", icon: Code2, action: "code" },
+    // Its own glyph: two identical "</>" side by side told the two buttons apart by nothing.
+    { key: "markdown.toolbar.codeBlock", icon: SquareCode, action: "codeBlock" },
+    { key: "markdown.toolbar.rule", icon: Minus, action: "rule", divider: true }
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/70">
-        <label
-          htmlFor={id}
-          className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200"
-        >
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-soft px-3 py-2">
+        <label htmlFor={id} className="px-1 text-sm font-semibold text-foreground">
           {label}
           {required ? " *" : ""}
         </label>
@@ -194,10 +116,9 @@ export function MarkdownEditor({
               aria-selected={mode === item}
               onClick={() => setMode(item)}
               // The segmented control's pressed segment (design record 5.11): soft fill, semibold
-              // and a ring, on the tokens; it was an inverted white block in dark (gate U2, the
-              // interactions' first reading). The rest of this legacy editor is F6's (D32).
+              // and a ring, on the tokens.
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition",
+                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition focus-ring",
                 mode === item
                   ? "bg-soft font-semibold text-foreground [box-shadow:0_0_0_1px_var(--border-strong)]"
                   : "font-medium text-secondary-foreground hover:text-foreground"
@@ -210,21 +131,18 @@ export function MarkdownEditor({
         </div>
       </div>
       {mode !== "preview" ? (
-        <div className="flex flex-wrap gap-1 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
+        <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
           {tools.map(({ key, icon: Icon, action, divider }) => (
             <Fragment key={key}>
               {divider ? (
-                <span
-                  className="mx-1 h-6 w-px self-center bg-slate-200 dark:bg-slate-700"
-                  aria-hidden="true"
-                />
+                <span className="mx-1 h-6 w-px self-center bg-border" aria-hidden="true" />
               ) : null}
               <button
                 type="button"
                 title={t(key)}
                 aria-label={t(key)}
-                onClick={action}
-                className="grid h-8 w-8 place-items-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 dark:hover:bg-slate-800 dark:hover:text-white"
+                onClick={() => keys.run(action)}
+                className="grid h-8 w-8 place-items-center rounded-md text-secondary-foreground transition hover:bg-surface-hover hover:text-foreground focus-ring"
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -239,25 +157,27 @@ export function MarkdownEditor({
             id={id}
             value={value}
             onChange={(event) => onChange(event.target.value)}
+            onKeyDown={keys.onKeyDown}
+            onPaste={keys.onPaste}
             placeholder={t("markdown.placeholder")}
             spellCheck
             className={cn(
               minHeightClass,
-              "w-full resize-y border-0 bg-white p-5 font-mono text-sm leading-7 text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500 dark:bg-slate-950 dark:text-slate-100",
-              mode === "split" && "border-r border-slate-200 dark:border-slate-800"
+              "w-full resize-y border-0 bg-surface p-5 font-mono text-sm leading-7 text-foreground outline-none focus-ring-inset",
+              mode === "split" && "border-r border-border"
             )}
           />
         ) : null}
         {mode !== "write" ? (
           <div
-            className={cn(minHeightClass, "overflow-auto bg-white p-5 dark:bg-slate-950")}
+            className={cn(minHeightClass, "overflow-auto bg-surface p-5")}
             aria-label={t("markdown.previewLabel")}
           >
             <MarkdownPreview markdown={value} emptyLabel={t("markdown.emptyPreview")} />
           </div>
         ) : null}
       </div>
-      <div className="flex justify-between border-t border-slate-200 px-4 py-2 text-xs text-slate-500 dark:border-slate-800">
+      <div className="flex justify-between border-t border-border px-4 py-2 text-xs text-secondary-foreground">
         <span>{t("markdown.markdownSupported")}</span>
         <span>
           {t("markdown.stats", { values: { words: wordCount, characters: value.length } })}
@@ -299,7 +219,8 @@ export function MarkdownPreview({
   compact?: boolean;
 }) {
   const blocks = parseBlocks(markdown);
-  if (blocks.length === 0) return <p className="text-sm italic text-slate-400">{emptyLabel}</p>;
+  if (blocks.length === 0)
+    return <p className="text-sm italic text-muted-foreground">{emptyLabel}</p>;
   const cited =
     highlight && highlight.end > highlight.start
       ? blocks.map((block) => block.start < highlight.end && block.end > highlight.start)
@@ -354,7 +275,7 @@ export function MarkdownPreview({
       className={
         compact
           ? "grid gap-2 font-sans text-sm leading-6 text-foreground"
-          : "grid gap-4 font-reading text-reading text-slate-700 dark:text-slate-200"
+          : "grid gap-4 font-reading text-reading text-foreground"
       }
     >
       {nodes}
@@ -367,7 +288,7 @@ type MarkdownBlock = (
   | { type: "paragraph"; text: string }
   | { type: "quote"; text: string }
   | { type: "code"; text: string }
-  | { type: "list"; ordered: boolean; items: string[] }
+  | { type: "list"; list: ListNode }
   | { type: "rule" }
   | { type: "table"; align: TableAlign[]; header: string[]; rows: string[][] }
 ) & {
@@ -375,6 +296,90 @@ type MarkdownBlock = (
   start: number;
   end: number;
 };
+
+/** A list and its items, each with its own nested list (D46 "Preview": nested lists, task items). */
+interface ListNode {
+  ordered: boolean;
+  start: number;
+  items: ListItemNode[];
+}
+
+interface ListItemNode {
+  text: string;
+  /** A task item's state; null for a plain item. */
+  done: boolean | null;
+  children: ListNode | null;
+}
+
+const listLinePattern = /^([ \t]*)(?:(\d{1,9})[.)]|[-*+])\s+(.+)$/u;
+
+/** A list line's indent in columns (a tab is four). */
+const indentWidth = (indent: string) => indent.replace(/\t/gu, "    ").length;
+
+/**
+ * The list that starts at `index`: every list line after it, at any indent, nested by indent; a
+ * blank line between items keeps the list going, an indented line goes on its item's text, and a
+ * top-level item of the other kind (numbered after bullets) starts the next list.
+ */
+function readList(
+  lines: Array<{ text: string; start: number }>,
+  index: number
+): { list: ListNode; last: number } {
+  const first = listLinePattern.exec(lines[index]!.text)!;
+  const base = indentWidth(first[1] ?? "");
+  const root: ListNode = {
+    ordered: Boolean(first[2]),
+    start: first[2] ? Number(first[2]) : 1,
+    items: []
+  };
+  const stack: Array<{ indent: number; list: ListNode }> = [{ indent: base, list: root }];
+  let last = index;
+  for (let at = index; at < lines.length; at += 1) {
+    const line = lines[at]!.text;
+    const match = listLinePattern.exec(line);
+    if (!match) {
+      const lastItem = stack.at(-1)!.list.items.at(-1);
+      if (!line.trim()) {
+        let next = at + 1;
+        while (next < lines.length && !lines[next]!.text.trim()) next += 1;
+        if (next < lines.length && listLinePattern.test(lines[next]!.text)) {
+          at = next - 1;
+          continue;
+        }
+        break;
+      }
+      if (/^[ \t]{2,}\S/u.test(line) && lastItem) {
+        lastItem.text = `${lastItem.text} ${line.trim()}`;
+        last = at;
+        continue;
+      }
+      break;
+    }
+    const indent = indentWidth(match[1] ?? "");
+    const ordered = Boolean(match[2]);
+    if (indent <= base && ordered !== root.ordered) break;
+    while (stack.length > 1 && indent < stack.at(-1)!.indent) stack.pop();
+    let top = stack.at(-1)!;
+    const parent = top.list.items.at(-1);
+    if (indent > top.indent && parent) {
+      parent.children ??= {
+        ordered,
+        start: match[2] ? Number(match[2]) : 1,
+        items: []
+      };
+      stack.push({ indent, list: parent.children });
+      top = stack.at(-1)!;
+    }
+    const task = /^\[([ xX])\]\s+(.*)$/u.exec(match[3]!);
+    top.list.items.push({
+      text: task ? task[2]! : match[3]!,
+      done: task ? task[1]!.toLowerCase() === "x" : null,
+      children: null
+    });
+    last = at;
+  }
+  return { list: root, last };
+}
 
 function splitLines(markdown: string): Array<{ text: string; start: number }> {
   const lines: Array<{ text: string; start: number }> = [];
@@ -504,15 +509,12 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
       blocks.push({ type: "quote", text: quote[1]!, start, end });
       continue;
     }
-    const list = line.match(/^\s*(?:(\d+)[.)]|[-*+])\s+(.+)$/);
-    if (list) {
+    if (listLinePattern.test(line)) {
       flushParagraph();
-      const ordered = Boolean(list[1]);
-      const previous = blocks.at(-1);
-      if (previous?.type === "list" && previous.ordered === ordered) {
-        previous.items.push(list[2]!);
-        previous.end = end;
-      } else blocks.push({ type: "list", ordered, items: [list[2]!], start, end });
+      const { list, last } = readList(lines, index);
+      const lastLine = lines[last]!;
+      blocks.push({ type: "list", list, start, end: lastLine.start + lastLine.text.length });
+      index = last;
       continue;
     }
     if (!line.trim()) flushParagraph();
@@ -546,7 +548,7 @@ function renderBlock(
       <Tag
         key={key}
         className={cn(
-          "font-semibold tracking-tight text-slate-950 dark:text-white",
+          "font-semibold tracking-tight text-foreground",
           block.level === 1
             ? "text-3xl"
             : block.level === 2
@@ -570,7 +572,7 @@ function renderBlock(
     return (
       <blockquote
         key={key}
-        className="border-l-4 border-cyan-400 bg-cyan-50/70 py-2 pl-4 pr-3 italic dark:bg-cyan-950/30"
+        className="border-l-2 border-border-strong py-1 pl-4 pr-3 text-secondary-foreground italic"
       >
         {renderInline(block.text, reference)}
       </blockquote>
@@ -579,13 +581,12 @@ function renderBlock(
     return (
       <pre
         key={key}
-        className="overflow-auto rounded-xl bg-slate-950 p-4 text-sm leading-6 text-slate-100"
+        className="overflow-auto rounded-lg border border-border bg-soft p-4 font-mono text-sm leading-6 text-foreground"
       >
         <code>{block.text}</code>
       </pre>
     );
-  if (block.type === "rule")
-    return <hr key={key} className="border-slate-200 dark:border-slate-800" />;
+  if (block.type === "rule") return <hr key={key} className="border-border" />;
   if (block.type === "table") {
     // A column of numbers with no stated alignment lines its digits up on the right.
     const numeric = block.header.map(
@@ -637,38 +638,56 @@ function renderBlock(
       </div>
     );
   }
-  const Tag = block.ordered ? "ol" : "ul";
-  const checklist = !block.ordered && block.items.every((item) => /^\[[ xX]\]\s+/.test(item));
+  return renderList(block.list, key, reference, 0);
+}
+
+/**
+ * A list as it nests: each item's own list under its text, task items with a read-only check (its
+ * state is the checkbox's, which a screen reader announces), the numbering from the first number.
+ */
+function renderList(
+  list: ListNode,
+  key: number,
+  reference: ((token: string) => ReactNode) | undefined,
+  depth: number
+): ReactNode {
+  const Tag = list.ordered ? "ol" : "ul";
   return (
     <Tag
       key={key}
+      {...(list.ordered && list.start !== 1 ? { start: list.start } : {})}
       className={cn(
-        "grid gap-1",
-        checklist ? "list-none pl-0" : "pl-6",
-        !checklist && (block.ordered ? "list-decimal" : "list-disc")
+        "grid gap-1 pl-6",
+        list.ordered ? "list-decimal" : depth % 2 === 0 ? "list-disc" : "list-[circle]",
+        depth > 0 && "mt-1"
       )}
     >
-      {block.items.map((item, itemIndex) => {
-        const task = item.match(/^\[([ xX])\]\s+(.+)$/);
-        return (
-          <li key={itemIndex} className={cn(task && "flex items-start gap-2")}>
-            {task ? (
-              <>
-                <input
-                  type="checkbox"
-                  checked={task[1]!.toLowerCase() === "x"}
-                  readOnly
-                  tabIndex={-1}
-                  className="mt-1.5 accent-cyan-700"
-                />
-                {renderInline(task[2]!, reference)}
-              </>
-            ) : (
-              renderInline(item, reference)
-            )}
-          </li>
-        );
-      })}
+      {list.items.map((item, itemIndex) => (
+        <li
+          key={itemIndex}
+          data-task={item.done === null ? undefined : item.done ? "done" : "open"}
+          {...(item.done === null ? {} : { className: "-ml-6 list-none" })}
+        >
+          {item.done === null ? (
+            renderInline(item.text, reference)
+          ) : (
+            <span className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={item.done}
+                readOnly
+                disabled
+                tabIndex={-1}
+                className="mt-[0.4em] size-4 shrink-0 accent-accent"
+              />
+              <span {...(item.done ? { className: "text-secondary-foreground" } : {})}>
+                {renderInline(item.text, reference)}
+              </span>
+            </span>
+          )}
+          {item.children ? renderList(item.children, itemIndex, reference, depth + 1) : null}
+        </li>
+      ))}
     </Tag>
   );
 }
@@ -716,10 +735,7 @@ function renderInline(
     if (objectLink) return <MarkdownObjectLink key={index} {...objectLink} />;
     if (token.startsWith("`") && token.endsWith("`"))
       return (
-        <code
-          key={index}
-          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-slate-800"
-        >
+        <code key={index} className="rounded bg-soft px-1.5 py-0.5 font-mono text-[0.9em]">
           {token.slice(1, -1)}
         </code>
       );
@@ -743,7 +759,7 @@ function renderInline(
           href={link[2]}
           target="_blank"
           rel="noreferrer"
-          className="text-cyan-700 underline underline-offset-2 dark:text-cyan-300"
+          className="text-accent underline underline-offset-2 hover:text-accent-hover"
         >
           {link[1]}
         </a>

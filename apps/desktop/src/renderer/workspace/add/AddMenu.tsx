@@ -142,7 +142,9 @@ export function AddMenu({
                   description={t(keys.hint)}
                   {...("shortcut" in entry ? { shortcut: entry.shortcut } : {})}
                   onSelect={() =>
-                    entry.action === "pickFile" ? void flow.pickFile() : flow.openImportPanel()
+                    entry.action === "pickFile"
+                      ? void flow.pickFile()
+                      : flow.openImportPanel(entry.kind)
                   }
                 >
                   {t(keys.label)}

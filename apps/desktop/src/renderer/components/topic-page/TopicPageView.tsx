@@ -146,7 +146,7 @@ export function TopicPageView(props: TopicPageViewProps) {
       {load.status === "ready" ? (
         <div className="grid min-w-0 gap-8 @4xl:grid-cols-[minmax(0,47.5rem)_16rem]">
           <TopicArticle {...props} page={load.page} />
-          <TopicSideColumn t={t} page={load.page} active={props.active} actions={props.actions} />
+          <TopicSideColumn t={t} page={load.page} actions={props.actions} />
         </div>
       ) : null}
       {props.overlay}

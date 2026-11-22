@@ -442,6 +442,12 @@ export const legacyScope: LegacyScope = {
         "the notes view's marks as the canvas would draw them, shared by the names and collisions property tests (T214, FULLW)"
     },
     {
+      pattern: `${R}/workspace/panels/import/composer/__fixtures__/textarea-dom.ts`,
+      reachedBy: "tests",
+      reason:
+        "a test DOM's text field that keys and pastes reach as in the app, shared by the composer's and the Markdown editor's tests (T236)"
+    },
+    {
       pattern: `${R}/components/viz/index.ts`,
       reachedBy: "nothing",
       reason:

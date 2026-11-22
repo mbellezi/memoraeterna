@@ -269,6 +269,10 @@
       "openInbox": "Ouvrir la boîte de réception"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
+        "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
+      },
       "empty": "Rien n’a encore été modifié automatiquement.",
       "loadFailed": "Impossible de charger les modifications récentes.",
       "loadFailedKept": "Les modifications sont enregistrées et pourront être annulées une fois chargées.",
@@ -1313,8 +1317,8 @@
       "modeLine": "À l’enregistrement, traité en",
       "panelTitle": "Nouvelle note",
       "panelTitleBook": "Nouveau livre",
-      "destination": "Va dans Sans emplacement jusqu’à recevoir un sujet",
-      "destinationSource": "La place dans l’arbre vient des notes, quand il y a du texte",
+      "destination": "Va dans « Sans emplacement » jusqu’à recevoir un sujet",
+      "destinationSource": "Les notes de cette source prennent place dans l’arbre quand il y a du texte.",
       "titlePlaceholder": "Titre (suit la première ligne)",
       "filledOne": "{count} rempli",
       "filled": "{count} remplis",
@@ -1333,7 +1337,7 @@
       "removePart": "Retirer la partie {number}",
       "partText": "Texte de la partie",
       "kindHints": {
-        "PersonalNote": "va dans Sans emplacement jusqu’à recevoir un sujet",
+        "PersonalNote": "va dans « Sans emplacement » jusqu’à recevoir un sujet",
         "DailyNote": "demande la date, aujourd’hui par défaut",
         "Book": "texte unique ou chapitres",
         "PeriodicalIssue": "demande le nom de la publication",
@@ -1378,7 +1382,65 @@
       "detailsCatalogue": "du catalogue, tout modifiable",
       "detailsFootnote": "Les mêmes champs que la page de la source affiche ensuite.",
       "nextStructure": "Ensuite : vérifier la structure. Rien n’est créé avant.",
-      "nextConfirm": "Ensuite : vérifier avant d’enregistrer. Rien n’est créé avant."
+      "nextConfirm": "Ensuite : vérifier avant d’enregistrer. Rien n’est créé avant.",
+      "panelTitleLink": "Nouveau lien",
+      "save": "Enregistrer",
+      "saveIssue": "Enregistrer le numéro",
+      "saving": "Enregistrement…",
+      "savingStatus": "Enregistrement en cours. Les touches reviennent quand il se termine.",
+      "saveAnother": "Enregistrer et en écrire une autre",
+      "keyHint": "⌘↵ enregistre et ouvre la source · ⌘⇧↵ enregistre et reste ici",
+      "keyHintSingle": "⌘↵ enregistre et ouvre la source",
+      "duplicateHint": "← → choisit · Échap revient au texte",
+      "modeChipLabel": "À l'enregistrement :",
+      "modeChip": "À l'enregistrement : {mode}",
+      "savedNote": "Note enregistrée : « {title} »",
+      "savedSource": "Source enregistrée : « {title} »",
+      "kept": "Source existante conservée : « {title} »",
+      "draftRestored": "Brouillon récupéré",
+      "draftFrom": "du {when}",
+      "discard": "Supprimer",
+      "discarded": "Brouillon supprimé.",
+      "draftFailed": "Le brouillon n'a pas pu être conservé",
+      "draftKept": "brouillon conservé {time}",
+      "sessionOne": "{count} source enregistrée pendant cette session · dernière : « {title} »",
+      "sessionOther": "{count} sources enregistrées pendant cette session · dernière : « {title} »",
+      "sessionCountOne": "{count} source enregistrée pendant cette session",
+      "sessionCountOther": "{count} sources enregistrées pendant cette session",
+      "duplicateFound": "Une source semblable existe déjà : « {title} »",
+      "duplicateChoice": "Que faire de ce texte",
+      "duplicateNew": "Enregistrer comme nouvelle source",
+      "duplicateUpdate": "Mettre à jour l'existante",
+      "duplicateKeep": "Garder l'existante (ce texte n'est pas enregistré)",
+      "nothingSaved": "Rien n'est encore enregistré",
+      "pastedFormatted": "Collé avec la mise en forme.",
+      "pastedWord": "Collé depuis Word avec la mise en forme.",
+      "pastedGoogleDocs": "Collé depuis Google Docs avec la mise en forme.",
+      "pastePlain": "Coller en texte brut",
+      "pastedPlain": "Collé en texte brut.",
+      "convertFormatting": "Convertir la mise en forme",
+      "formattingConverted": "Mise en forme convertie.",
+      "fetchThisPage": "Récupérer cette page",
+      "loneLink": "Le texte n'est qu'un lien.",
+      "videoSwitched": "C'est maintenant une Vidéo ; les sous-titres arrivent à l'enregistrement.",
+      "backToArticle": "Revenir à Article web",
+      "repeat": "Reprendre de la précédente",
+      "repeatName": "Reprendre de la précédente : « {title} »",
+      "repeatTooltip": "Copie {fields} de « {title} »",
+      "repeatHint": "Copie {fields} de « {title} ». Ce que vous avez déjà rempli reste.",
+      "repeated": "Détails repris de « {title} » : {fields}.",
+      "undo": "Annuler",
+      "undoRepeatName": "Annuler la reprise des détails",
+      "titleLive": "le titre suit la 1re ligne",
+      "detailsScopeDirect": "facultatifs ; ⌘↵ enregistre d'ici",
+      "conflictLine": "Choisissez comment continuer : recharger, copier ou supprimer.",
+      "textLabel": "Texte de la note",
+      "discardTitle": "Supprimer le brouillon ?",
+      "discardBody": "Le texte ne pourra pas être récupéré.",
+      "discardKeep": "Conserver",
+      "costSubscription": "Aucun coût supplémentaire : cette note utilise votre abonnement ChatGPT.",
+      "titleLiveHint": "Le titre suit la première ligne du texte. Modifiez le titre pour le figer.",
+      "textPlaceholderNote": "Écrivez ou collez ici…"
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -1428,7 +1490,6 @@
       "changedField": "Modifié",
       "conflictTitle": "Cette source a changé depuis que vous l’avez ouverte.",
       "conflictBody": "Votre version date du {time}. Vos modifications sont toujours là ; rien n’a été enregistré.",
-      "conflictChoose": "Pour enregistrer, choisissez l’une des trois options ci-dessus.",
       "conflictCopied": "Copié",
       "conflictCopy": "Copier mon texte",
       "conflictDiscard": "Abandonner mes modifications",
@@ -2337,6 +2398,7 @@
         "unknownSource": "Source indisponible"
       },
       "reasons": {
+        "autonomyOff": "L’autonomie est désactivée : la vue d’ensemble n’est rédigée que sur votre demande.",
         "root": "Les vues d'ensemble sont rédigées pour les sujets, pas pour toute la bibliothèque.",
         "empty": "Ce sujet n'a pas encore de notes à partir desquelles rédiger une vue d'ensemble.",
         "noWriter": "Aucun modèle de rédaction n'est configuré. Choisissez-en un dans Réglages › IA pour rédiger des vues d'ensemble.",
@@ -3906,7 +3968,7 @@
       "modeHeading": "À l'importation",
       "more": "Plus d'options d'importation…",
       "note": "Écrire une note",
-      "noteHint": "va dans Sans place jusqu'à avoir un sujet"
+      "noteHint": "va dans « Sans place » jusqu'à avoir un sujet"
     },
     "modes": {
       "error": "Impossible de vérifier si un modèle est prêt à écrire.",
@@ -3989,7 +4051,8 @@
       "goMap": "Aller à la Carte",
       "goSettings": "Ouvrir les Réglages",
       "theme": "Changer de thème",
-      "toggleNavigator": "Afficher ou masquer l’arbre"
+      "toggleNavigator": "Afficher ou masquer l’arbre",
+      "writeNote": "Écrire une note"
     },
     "foot": {
       "all": "tous les résultats",
@@ -5172,11 +5235,6 @@
         "notes": "Notes"
       },
       "thisNote": "cette note"
-    },
-    "relations": {
-      "action": "Voir l’arbre",
-      "body": "Il montrera comment vos sujets sont reliés. D’ici là, l’Arbre montre leur taille et leur santé.",
-      "headline": "Le graphe des connexions arrive bientôt"
     },
     "selected": {
       "wholeTree": "Arbre entier"

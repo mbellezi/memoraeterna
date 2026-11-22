@@ -1,4 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { createContext, useState, useSyncExternalStore } from "react";
+
+import type { SourceItemType } from "@app/domain";
 
 import { useStableCallback } from "../../lib/stable-callback";
 import { AddFlow, type AddFlowSnapshot } from "./add-flow";
@@ -18,7 +20,7 @@ function browserStorage(): Pick<Storage, "getItem" | "setItem"> | null {
  */
 export function useAddFlow(callbacks: {
   openSource: (sourceItemId: string) => void;
-  openImportPanel: () => void;
+  openImportPanel: (kind?: SourceItemType) => void;
 }): AddFlow {
   const openSource = useStableCallback(callbacks.openSource);
   const openImportPanel = useStableCallback(callbacks.openImportPanel);
@@ -33,6 +35,12 @@ export function useAddFlow(callbacks: {
   );
   return flow;
 }
+
+/**
+ * The app's Add flow for what sits below the app (D46: the composer's mode chip is Add's mode, one
+ * setting shown in two places). Null outside the app: tests and the screens keep their own mode.
+ */
+export const AddFlowContext = createContext<AddFlow | null>(null);
 
 /** The flow's snapshot, re-read when it changes. */
 export function useAddFlowSnapshot(flow: AddFlow): AddFlowSnapshot {

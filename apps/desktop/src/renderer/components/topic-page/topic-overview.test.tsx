@@ -132,6 +132,36 @@ describe("what the overview section shows", () => {
     expect(overviewRequested(canceled, true).canceled).toBe(false);
   });
 
+  it("under Off shows why nothing is written and offers the Write action, asking nothing on open (T189)", () => {
+    const off = absent(true, "topics.overview.reasons.autonomyOff");
+    const view = overviewView(off, null);
+    expect(view).toEqual({
+      kind: "absent",
+      canWrite: true,
+      reasonKey: "topics.overview.reasons.autonomyOff"
+    });
+    // A reason keeps the page from writing by itself, so opening it asks nothing.
+    expect(shouldRequestOverview(view, null, true)).toBe(false);
+    const html = render(view);
+    expect(html).toContain("Autonomy is off, so no overview is written until you ask.");
+    expect(html).toContain("Write overview");
+    const portuguese = render(view, createTranslator("pt-BR"));
+    expect(portuguese).toContain(
+      "A autonomia está desligada: a visão geral só é escrita quando você pedir."
+    );
+  });
+
+  it("the Write button is the person's act: it asks the main process to write, forced", async () => {
+    const overview = vi.fn(async () => ready());
+    const controller = new TopicOverviewController({
+      api: () => ({ overview, cancelOverview: vi.fn(async () => true) })
+    });
+    controller.show(topicId, absent(true, "topics.overview.reasons.autonomyOff"), true);
+    expect(overview).not.toHaveBeenCalled();
+    controller.write(true);
+    expect(overview).toHaveBeenCalledWith({ id: topicId, force: true });
+  });
+
   it("patches a stale overview once on open (F4 D17), never twice for the same writing", () => {
     const stale = ready({ stale: true });
     const view = overviewView(stale, null);

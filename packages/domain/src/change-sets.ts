@@ -24,7 +24,9 @@ import {
 const uuid = z.string().uuid();
 const isoTimestamp = z.string().datetime({ offset: true });
 /** The largest count a contract carries (items, topics, notes): far above any library, never unbounded. */
-const countMax = 10_000_000;
+/** The largest count a change-set summary carries (titles, coverage). */
+export const changeSetCountMax = 10_000_000;
+const countMax = changeSetCountMax;
 const count = z.number().int().min(0).max(countMax);
 const share = z.number().min(0).max(1);
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -167,7 +169,21 @@ export const ChangeSetSummarySchema = z
     jobId: uuid.nullable(),
     at: isoTimestamp,
     undoneAt: isoTimestamp.nullable(),
-    undo: TopicUndoAvailabilitySchema
+    undo: TopicUndoAvailabilitySchema,
+    /**
+     * How far a relation-link job's source discovery got, on the rows of its passes, only when it
+     * has something to say: the input budget stopped it (`budgetExhausted`) or the judge left pairs
+     * undecided (`undecidedPairs`), which a later run asks again. Absent otherwise.
+     */
+    coverage: z
+      .object({
+        judgedPairs: count,
+        candidatePairs: count,
+        budgetExhausted: z.boolean(),
+        undecidedPairs: count
+      })
+      .strict()
+      .optional()
   })
   .strict();
 export type ChangeSetSummary = z.infer<typeof ChangeSetSummarySchema>;
