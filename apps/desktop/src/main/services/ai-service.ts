@@ -4071,7 +4071,7 @@ function requestOperation(operation: string | undefined): { operation?: string }
   return operation && operation.length <= 200 ? { operation } : {};
 }
 
-/** Tasks the settings show; class and operation routes are internal until F3. */
+/** Tasks the settings show; class and operation routes stay internal (F3 D34). */
 function isConfigurableTask(task: string): boolean {
   return aiConfigurableTaskSchema.safeParse(task).success;
 }
