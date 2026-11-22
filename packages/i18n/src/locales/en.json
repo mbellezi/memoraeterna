@@ -5583,6 +5583,7 @@
     "navLabel": "Settings sections",
     "repairedLead": "Some saved settings were invalid and went back to a safe value:",
     "repairedList": "Settings that went back to a safe value",
+    "repairedMore": "and {count} more",
     "row": {
       "changed": "Changed",
       "default": "Default:",

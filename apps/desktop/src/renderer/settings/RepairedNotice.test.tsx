@@ -4,7 +4,9 @@ import { createTranslator } from "@app/i18n";
 
 import { settingsRegistryV2 } from "../../shared/settings-registry";
 import { describeFixture } from "./sections/general/section-screen";
-import { entriesOfRepairedKeys, labelOf } from "./settings-model";
+import { defaultAppSettings } from "../../shared/ipc";
+import { entriesOfRepairedKeys, interfaceStateKeys, labelOf } from "./settings-model";
+import { repairedNamed } from "./RepairedNotice";
 
 // T188 R6: the one quiet notice at the top of Settings while main reports repaired stored settings.
 
@@ -47,6 +49,39 @@ describe("the key paths main sends name registry rows", () => {
   });
 });
 
+describe("a repaired key always names a row, unless it is interface state", () => {
+  const leaves = (object: Record<string, unknown>, prefix = ""): string[] =>
+    Object.entries(object).flatMap(([key, value]) =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? [`${prefix}${key}`, ...leaves(value as Record<string, unknown>, `${prefix}${key}.`)]
+        : [`${prefix}${key}`]
+    );
+  // Every key of the app settings document, nested ones too, as the schema holds it.
+  const keys = [
+    ...leaves({
+      ...defaultAppSettings,
+      language: "en",
+      updatedAt: "x",
+      activeMatchingPresetId: "x",
+      processingPresets: []
+    })
+  ];
+
+  it.each(keys.filter((key) => !interfaceStateKeys.includes(key)))(
+    "%s names at least one row",
+    (key) => {
+      expect(entriesOfRepairedKeys([key]).length, key).toBeGreaterThan(0);
+    }
+  );
+
+  it("leaves out the interface state, and names every row under a whole object that was repaired", () => {
+    expect(entriesOfRepairedKeys([...interfaceStateKeys])).toEqual([]);
+    const rows = entriesOfRepairedKeys(["sourceRelationSettings"]).map((found) => found.id);
+    expect(rows.length).toBeGreaterThan(repairedNamed);
+    expect(rows.every((id) => id.startsWith("sourceRelationSettings."))).toBe(true);
+  });
+});
+
 describe("the notice", () => {
   it("is not there while nothing was repaired", async () => {
     h = await mountSection({ section: "general", answers: answers() });
@@ -76,6 +111,14 @@ describe("the notice", () => {
     expect(notice()!.querySelectorAll("button")).toHaveLength(2);
     expect(text.endsWith(".")).toBe(true);
     expect(notice()!.getAttribute("role")).toBe("status");
+  });
+
+  it("names at most five settings and counts the rest, also for a whole object that was repaired", async () => {
+    h = await mountSection({ section: "general", answers: answers(["sourceRelationSettings"]) });
+    const all = entriesOfRepairedKeys(["sourceRelationSettings"]);
+    expect(notice()!.querySelectorAll("button")).toHaveLength(repairedNamed);
+    expect(notice()!.textContent).toContain(`and ${all.length - repairedNamed} more.`);
+    expect(notice()!.textContent).not.toContain(labelOf(en, all[repairedNamed]!));
   });
 
   it("is written in the person's language", async () => {

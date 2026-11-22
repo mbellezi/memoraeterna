@@ -4,10 +4,14 @@ import type { SettingEntryV2 } from "../../shared/settings-registry";
 import { InlineAction } from "./InlineAction";
 import { labelOf } from "./settings-model";
 
+/** The most settings the notice names; the rest are counted. */
+export const repairedNamed = 5;
+
 /**
  * The one quiet notice at the top of Settings while stored settings that were invalid read as a safe
- * value (the next save stores the repair): which settings, each a link to its row. Only the settings'
- * names are drawn, never a stored value; main sends key paths and nothing else.
+ * value (the next save stores the repair): which settings, each a link to its row, at most five and
+ * then how many more. Only the settings' names are drawn, never a stored value; main sends key paths
+ * and nothing else.
  */
 export function RepairedNotice({
   t,
@@ -19,6 +23,8 @@ export function RepairedNotice({
   onOpen: (entry: SettingEntryV2) => void;
 }) {
   if (entries.length === 0) return null;
+  const named = entries.slice(0, repairedNamed);
+  const more = entries.length - named.length;
   return (
     <div
       role="status"
@@ -27,13 +33,18 @@ export function RepairedNotice({
     >
       <span>{t("settingsShell.repairedLead")}</span>{" "}
       <ul aria-label={t("settingsShell.repairedList")} className="m-0 inline list-none p-0">
-        {entries.map((entry, index) => (
+        {named.map((entry, index) => (
           <li key={entry.id} className="inline">
             <InlineAction onClick={() => onOpen(entry)}>{labelOf(t, entry)}</InlineAction>
-            {index < entries.length - 1 ? ", " : "."}
+            {index < named.length - 1 ? ", " : more > 0 ? " " : "."}
           </li>
         ))}
       </ul>
+      {more > 0 ? (
+        <span data-repaired-more="">
+          {t("settingsShell.repairedMore", { values: { count: more } })}.
+        </span>
+      ) : null}
     </div>
   );
 }

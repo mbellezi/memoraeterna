@@ -305,10 +305,18 @@ export function entryForAddress(
 }
 
 /**
+ * Stored keys of the app settings that are interface state, not a setting a person chose: a repair
+ * of one of them is not worth a notice. Every other key of the schema names at least one row (a test
+ * holds this list and that rule).
+ */
+export const interfaceStateKeys: readonly string[] = ["navigationCollapsed", "updatedAt"];
+
+/**
  * The registry entries a list of repaired stored key paths names, each once, in the registry's
- * order: the entry that stores the key itself, else the one that stores its top-level key
- * (`sourceRelationSettings.minImportance` is its own row; `matchingPresets` belongs to the preset
- * row). A key no row shows (a layout flag) names nothing.
+ * order: the rows that store the key itself or sit under it (a whole object repaired names every row
+ * of that object), else the row that stores the object the key is in
+ * (`sourceRelationSettings.minImportance` is its own row; `matchingPresets` is the preset row). A key
+ * in `interfaceStateKeys`, or that no row shows, names nothing.
  */
 export function entriesOfRepairedKeys(
   keys: readonly string[],
@@ -317,11 +325,13 @@ export function entriesOfRepairedKeys(
   const stores = registry.filter((entry) => entry.store.kind === "app.preferences");
   const found = new Set<SettingEntryV2>();
   for (const key of keys) {
-    const top = key.split(".")[0] ?? key;
-    const entry =
-      stores.find((candidate) => candidate.store.keys.includes(key)) ??
-      stores.find((candidate) => candidate.store.keys.includes(top));
-    if (entry) found.add(entry);
+    if (interfaceStateKeys.includes(key)) continue;
+    const at = (candidate: string) => candidate === key || candidate.startsWith(`${key}.`);
+    const own = stores.filter((entry) => entry.store.keys.some(at));
+    const holders = stores.filter((entry) =>
+      entry.store.keys.some((stored) => key.startsWith(`${stored}.`))
+    );
+    for (const entry of own.length > 0 ? own : holders) found.add(entry);
   }
   return registry.filter((entry) => found.has(entry));
 }

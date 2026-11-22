@@ -5583,6 +5583,7 @@
     "navLabel": "Sections des réglages",
     "repairedLead": "Certains réglages enregistrés étaient invalides et sont revenus à une valeur sûre :",
     "repairedList": "Réglages revenus à une valeur sûre",
+    "repairedMore": "et {count} autres",
     "row": {
       "changed": "Modifié",
       "default": "Par défaut :",
