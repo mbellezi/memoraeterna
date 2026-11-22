@@ -9,6 +9,8 @@
  * verdicts become failures, sidecar fields and the run's summary.
  */
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 import {
@@ -75,6 +77,82 @@ export function contrastFailures(
   return lines;
 }
 
+/**
+ * The most readings one capture may leave unread (`unread`: every unverifiable reading, a chart's
+ * root and a key swatch the tags leave out included) and the most the design's tags may leave out of
+ * it (`tagged`: `drawing` plus `swatch`). Recorded per surface, mode and state in
+ * `contrast-ceilings.json`, so a coverage that quietly shrinks, or a tag added to an svg that is not a
+ * chart or a key, fails the run that shows it. A new chart or key raises its ceiling in the commit
+ * that adds it.
+ */
+export interface ContrastCeiling {
+  unread: number;
+  tagged: number;
+}
+
+export const contrastCeilingsFile = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "contrast-ceilings.json"
+);
+
+export function readContrastCeilings(
+  file: string = contrastCeilingsFile
+): Record<string, ContrastCeiling> {
+  const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  const ceilings: Record<string, ContrastCeiling> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (key.startsWith("_")) continue;
+    const entry = value as Partial<ContrastCeiling>;
+    if (typeof entry.unread !== "number" || typeof entry.tagged !== "number")
+      throw new Error(`${file}: "${key}" needs a number for unread and for tagged`);
+    ceilings[key] = { unread: entry.unread, tagged: entry.tagged };
+  }
+  return ceilings;
+}
+
+/** The ceiling's key of a capture: its surface, mode and, when it has one, its state and interaction. */
+export function contrastCeilingKey(capture: {
+  surface: string;
+  mode: string;
+  state?: string | null;
+  interaction?: { name: string } | null;
+}): string {
+  return [capture.surface, capture.mode, capture.state ?? "", capture.interaction?.name ?? ""]
+    .filter((part) => part !== "")
+    .join("/");
+}
+
+/** What a capture's verdict counts against its ceiling. */
+export function contrastReadings(verdict: ContrastVerdict): ContrastCeiling {
+  return {
+    unread: verdict.unverifiable.total,
+    tagged:
+      (verdict.unverifiable.byReason["drawing"] ?? 0) +
+      (verdict.unverifiable.byReason["swatch"] ?? 0)
+  };
+}
+
+/** The failures of one capture that exceeds its recorded ceiling; `unrecorded` when it has none. */
+export function ceilingFailures(
+  key: string,
+  verdict: ContrastVerdict,
+  ceilings: Readonly<Record<string, ContrastCeiling>>
+): { failures: string[]; unrecorded: boolean } {
+  const ceiling = ceilings[key];
+  if (!ceiling) return { failures: [], unrecorded: true };
+  const read = contrastReadings(verdict);
+  const failures: string[] = [];
+  if (read.unread > ceiling.unread)
+    failures.push(
+      `contrast: ${read.unread} unread reading(s), above the ${ceiling.unread} recorded for ${key} in scripts/screens/contrast-ceilings.json`
+    );
+  if (read.tagged > ceiling.tagged)
+    failures.push(
+      `contrast: ${read.tagged} reading(s) left out by data-contrast-drawing or data-contrast-key, above the ${ceiling.tagged} recorded for ${key} in scripts/screens/contrast-ceilings.json`
+    );
+  return { failures, unrecorded: false };
+}
+
 /** The whole run's contrast, summed over its captures. */
 export interface ContrastTotals {
   asked: true;
@@ -92,6 +170,8 @@ export interface ContrastTotals {
   /** What the run read against what it could not (the unverifiable, by reason above). */
   coverage: { read: number; unread: number; share: number | null };
   exceptions: ExceptionUse[];
+  /** Capture keys with no recorded ceiling, with their readings, ready for `contrast-ceilings.json`. */
+  unrecorded: string[];
 }
 
 export function totalContrast(verdicts: readonly ContrastVerdict[]): ContrastTotals {
@@ -106,7 +186,8 @@ export function totalContrast(verdicts: readonly ContrastVerdict[]): ContrastTot
     advisory: 0,
     exempt: 0,
     coverage: { read: 0, unread: 0, share: null },
-    exceptions: []
+    exceptions: [],
+    unrecorded: []
   };
   const exceptions = new Map<string, ExceptionUse>();
   for (const verdict of verdicts) {
@@ -177,6 +258,10 @@ export function contrastRunLines(totals: ContrastTotals): string[] {
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([code, count]) => `${code} ${count}`)
         .join(", ")})`
+    );
+  if (totals.unrecorded.length > 0)
+    lines.push(
+      `  contrast ceilings: ${totals.unrecorded.length} capture key(s) with no recorded ceiling (not checked): ${totals.unrecorded.join("; ")}`
     );
   for (const use of totals.exceptions)
     lines.push(

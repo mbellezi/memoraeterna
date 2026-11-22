@@ -7,12 +7,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ContrastSample } from "../../e2e/support/contrast";
 import { judgeSurface } from "../../e2e/support/contrast-surface";
 import {
+  ceilingFailures,
+  contrastCeilingKey,
+  contrastCeilingsFile,
   contrastCollect,
   contrastFailures,
   contrastFailuresListed,
   contrastPlan,
+  contrastReadings,
   contrastReadTimeoutMs,
   contrastRunLines,
+  readContrastCeilings,
   readContrastSamples,
   totalContrast
 } from "./contrast-check";
@@ -179,5 +184,81 @@ describe("the run's contrast", () => {
     );
     // The counts and the coverage line.
     expect(lines).toHaveLength(2);
+  });
+});
+
+describe("the ceilings on what a capture leaves unread", () => {
+  const skipped = (reason: string, count: number): ContrastSample => ({
+    kind: "skipped",
+    text: "",
+    path: "",
+    color: "",
+    backgrounds: [],
+    images: [],
+    opacities: [],
+    fontSizePx: 0,
+    fontWeight: 0,
+    reason,
+    count
+  });
+  const verdict = judgeSurface([
+    text("fine", "rgb(228, 234, 242)"),
+    skipped("drawing", 2),
+    skipped("swatch", 3),
+    skipped("clipped", 4)
+  ]);
+
+  it("counts the unverifiable readings and, apart, the ones the design's tags leave out", () => {
+    expect(contrastReadings(verdict)).toEqual({ unread: 9, tagged: 5 });
+  });
+
+  it("passes a capture within its ceiling and names the one above it, by surface and mode", () => {
+    const key = "destination-map/success";
+    expect(ceilingFailures(key, verdict, { [key]: { unread: 9, tagged: 5 } })).toEqual({
+      failures: [],
+      unrecorded: false
+    });
+    const above = ceilingFailures(key, verdict, { [key]: { unread: 8, tagged: 4 } });
+    expect(above.failures).toHaveLength(2);
+    expect(above.failures[0]).toContain(
+      "9 unread reading(s), above the 8 recorded for destination-map/success"
+    );
+    expect(above.failures[1]).toContain(
+      "5 reading(s) left out by data-contrast-drawing or data-contrast-key"
+    );
+  });
+
+  it("does not fail a capture with no recorded ceiling but reports it as unrecorded", () => {
+    expect(ceilingFailures("new-surface/success", verdict, {})).toEqual({
+      failures: [],
+      unrecorded: true
+    });
+    const totals = totalContrast([verdict]);
+    totals.unrecorded = ['"new-surface/success": {"unread":9,"tagged":5}'];
+    expect(contrastRunLines(totals).join("\n")).toContain(
+      "1 capture key(s) with no recorded ceiling"
+    );
+  });
+
+  it("keys a capture by surface, mode, state and interaction", () => {
+    expect(contrastCeilingKey({ surface: "a", mode: "success" })).toBe("a/success");
+    expect(
+      contrastCeilingKey({
+        surface: "a",
+        mode: "success",
+        state: "full",
+        interaction: { name: "full" }
+      })
+    ).toBe("a/success/full/full");
+  });
+
+  it("reads the recorded file: numbers only, one per surface and mode, the Map and its Árvore recorded", () => {
+    const ceilings = readContrastCeilings(contrastCeilingsFile);
+    for (const [key, ceiling] of Object.entries(ceilings)) {
+      expect(key).toMatch(/^[a-z0-9-]+\/[a-z]+(\/[a-z-]+){0,2}$/u);
+      expect(ceiling.tagged).toBeLessThanOrEqual(ceiling.unread);
+    }
+    expect(ceilings["destination-map/success"]?.tagged).toBeGreaterThan(0);
+    expect(ceilings["shape/success"]?.unread).toBeGreaterThan(0);
   });
 });

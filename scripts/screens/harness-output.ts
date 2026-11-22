@@ -19,9 +19,14 @@ import {
 import type { JobFiles } from "./harness-plan";
 import type { ContrastVerdict } from "../../e2e/support/contrast-surface";
 import {
+  ceilingFailures,
+  contrastCeilingKey,
   contrastFailures,
+  contrastReadings,
   contrastRunLines,
+  readContrastCeilings,
   totalContrast,
+  type ContrastCeiling,
   type ContrastTotals
 } from "./contrast-check";
 import { allowedScrollLines, overflowFailures, type PageOverflowVerdict } from "./page-overflow";
@@ -112,6 +117,9 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   const allowedPages: { surface: string; verdict: PageOverflowVerdict }[] = [];
   const bySurface = new Map<string, SheetEntry[]>();
   const counted: ContrastVerdict[] = [];
+  // The unread readings of a capture are bounded by the ceilings recorded in the repository.
+  const ceilings = input.contrast ? readContrastCeilings() : {};
+  const unrecorded = new Map<string, ContrastCeiling>();
 
   for (const capture of input.captures) {
     const result = input.results.get(capture.index);
@@ -153,6 +161,17 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
         counted.push(contrastVerdict);
         for (const line of contrastFailures(contrastVerdict))
           failures.push(`${capture.file}: ${line}`);
+        const key = contrastCeilingKey(sidecar);
+        const ceiling = ceilingFailures(key, contrastVerdict, ceilings);
+        for (const line of ceiling.failures) failures.push(`${capture.file}: ${line}`);
+        if (ceiling.unrecorded) {
+          const read = contrastReadings(contrastVerdict);
+          const seen = unrecorded.get(key);
+          unrecorded.set(key, {
+            unread: Math.max(read.unread, seen?.unread ?? 0),
+            tagged: Math.max(read.tagged, seen?.tagged ?? 0)
+          });
+        }
       } else
         failures.push(
           `${capture.file}: the page reported no contrast reading (asked for with --contrast)`
@@ -260,6 +279,11 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
     }
   }
   const contrast = input.contrast ? totalContrast(counted) : null;
-  if (contrast) summary.push(...contrastRunLines(contrast));
+  if (contrast) {
+    contrast.unrecorded = [...unrecorded]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, read]) => `"${key}": ${JSON.stringify(read)}`);
+    summary.push(...contrastRunLines(contrast));
+  }
   return { sidecars, timings, failures, sheets, summary, contrast };
 }

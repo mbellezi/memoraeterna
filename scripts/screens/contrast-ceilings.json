@@ -1,0 +1,87 @@
+{
+  "_note": "The most unverifiable readings (unread) and the most the tags data-contrast-drawing and data-contrast-key leave out (tagged) one capture may show, by surface/mode[/state][/interaction], over theme, width and locale; see scripts/screens/contrast-check.ts. A new chart or key raises its entry in the commit that adds it.",
+  "destination-home/empty": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-home/error": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-home/loading": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-home/success": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-inbox/empty": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-inbox/error": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-inbox/loading": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-inbox/success": {
+    "unread": 2,
+    "tagged": 0
+  },
+  "destination-map/empty": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-map/error": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-map/loading": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "destination-map/success": {
+    "unread": 22,
+    "tagged": 12
+  },
+  "destination-map/success/full/full": {
+    "unread": 18,
+    "tagged": 12
+  },
+  "shape/empty": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "shape/error": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "shape/loading": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "shape/success": {
+    "unread": 13,
+    "tagged": 8
+  },
+  "source/empty": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "source/error": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "source/loading": {
+    "unread": 0,
+    "tagged": 0
+  },
+  "source/success": {
+    "unread": 3,
+    "tagged": 0
+  }
+}
