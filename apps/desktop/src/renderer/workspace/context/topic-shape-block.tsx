@@ -3,17 +3,14 @@ import type { Translator } from "@app/i18n";
 
 import { Skeleton } from "../../components/ui/skeleton";
 import { cell, countPhrase, formatCount } from "../../components/viz";
-import { impactLine } from "../../components/viz/alluvial/alluvial-copy";
-import { alluvialModel } from "../../components/viz/alluvial/alluvial-model";
-import { useAlluvialRead } from "../../components/viz/alluvial/use-alluvial-read";
 import { buildArvTree, cellStepOf, type ArvNode } from "../destinations/map/shape/map-icicle";
 import { HealthMark } from "../destinations/map/shape/health-marks";
 import { nodeName } from "../destinations/map/shape/shape-model";
 import { isSingular } from "../../lib/plural";
 import type { PanelLoadState } from "../PanelFrame";
-import { formatView } from "../route";
 import { useContextRead } from "./context-reads";
 import { ContextFrame } from "./context-parts";
+import { PendingLine } from "./topic-pending-line";
 
 /**
  * The topic context panel's shape block (F6 T213, design §5.2 "Topic panel"): the topic's own
@@ -156,49 +153,6 @@ export function TopicShapeBlock({
     </ContextFrame>
   ) : (
     block
-  );
-}
-
-const inboxReview = formatView({ view: "inbox", kind: "review" });
-
-/**
- * The structure change waiting for review, in one line: "Uma reorganização espera por você", its
- * impact numbers once the diff is read ("64 notas com caminho novo · 33 trocam de tópico · 0 conexões
- * perdidas"), and the way to the Inbox's review items, in this window (no "↗", as the Map's links).
- * A failed or gone read leaves the lead and the link: the Inbox says the rest.
- */
-function PendingLine({
-  t,
-  changeSetId,
-  onOpen
-}: {
-  t: Translator;
-  changeSetId: string;
-  onOpen: (address: string) => void;
-}) {
-  const load = useAlluvialRead(changeSetId);
-  const unnamed = t("topics.page.unnamed");
-  const impact =
-    load?.status === "ready" ? impactLine(t, alluvialModel(load.diff, { unnamed })) : null;
-  return (
-    <div
-      role="note"
-      aria-label={t("inbox.structure.pending.label")}
-      className="grid min-w-0 gap-1 rounded-sm border border-dashed border-border-strong px-2 py-1.5 text-xs"
-      data-topic-shape-pending=""
-    >
-      <p className="m-0 text-sm text-foreground">{t("inbox.structure.pending.lead")}</p>
-      {load?.status === "loading" ? (
-        <Skeleton className="h-4 w-4/5 rounded-sm" />
-      ) : impact ? (
-        <p className="m-0 text-secondary-foreground [text-wrap:pretty]">{impact}</p>
-      ) : null}
-      <p className="m-0">
-        <BlockLink onClick={() => onOpen(inboxReview)}>
-          {t("inbox.structure.pending.open")}
-        </BlockLink>
-      </p>
-    </div>
   );
 }
 

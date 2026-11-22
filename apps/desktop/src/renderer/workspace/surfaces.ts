@@ -353,8 +353,8 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "context-topic-pending",
     "context",
-    "workspace/context/topic-shape-block.tsx",
-    "workspace/context/topic-shape-pending.screen.tsx"
+    "workspace/context/topic-pending-line.tsx",
+    "workspace/context/topic-pending-line.screen.tsx"
   ),
 
   // Overlays: Cmd-K, the Add menu, the drop overlay and quick-look (a non-modal sheet).

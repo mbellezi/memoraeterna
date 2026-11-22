@@ -8,6 +8,7 @@ import {
   screenTopicDiff
 } from "../viz/alluvial/__fixtures__/alluvial-screen-fixtures";
 import { countsOf, item, page, resolvedToday } from "./inbox-fixtures";
+import type { InboxDiffProps } from "./InboxDiff";
 import { InboxScreen } from "./InboxScreen";
 
 /**
@@ -22,6 +23,10 @@ const noop = () => undefined;
 const language = () => screenAppLanguage(t.locale);
 
 const summary = { ...fixtureDiffSummary, risk: "high" as const };
+
+/** The diff `InboxDiff` draws once its read is ready: the alluvial's proposal with its summary. */
+type ReadyDiff = Extract<NonNullable<InboxDiffProps["load"]>, { status: "ready" }>["diff"];
+const proposal = (): ReadyDiff => ({ ...screenTopicDiff(language()), summary });
 
 /** The proposal first (high risk), then two items of the list's other kinds below it. */
 const items = (): InboxItem[] => {
@@ -46,7 +51,7 @@ export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "inbox.list": () => page(items()),
     "inbox.counts": () => countsOf(items()),
-    "changes.diff": () => ({ ...screenTopicDiff(language()), summary }),
+    "changes.diff": () => proposal(),
     "inbox.act": { status: "done" },
     "inbox.resolved": () => resolvedToday(Date.now())
   },

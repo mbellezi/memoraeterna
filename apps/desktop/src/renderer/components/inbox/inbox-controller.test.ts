@@ -67,10 +67,12 @@ function harness(initial: InboxItem[] = [item("review"), item("duplicate")]): Ha
       emptyResolved()
     ),
     diff: vi.fn<
-      (input: { kind: string; id: string; includeSiblings?: boolean }) => Promise<ChangesDiff | null>
-    >(async () =>
-      topicDiff()
-    )
+      (input: {
+        kind: string;
+        id: string;
+        includeSiblings?: boolean;
+      }) => Promise<ChangesDiff | null>
+    >(async () => topicDiff())
   };
   const fake: InboxApi = {
     inbox: { list: api.list, counts: api.counts, act: api.act, resolved: api.resolved },
