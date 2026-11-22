@@ -35,7 +35,11 @@ const noop = () => undefined;
  * - "restored": a draft restored, with "Descartar" (its question: click that button);
  * - "similar": a save finds a similar source (click `[data-composer-save="another"]` for the band);
  * - "saved": after "Salvar e escrever outra", the status line and the session's count;
- * - "pasted": a Word paste converted, with "Colar como texto simples";
+ * - "pasted": a Word paste converted, with "Colar como texto simples" (click the editor's
+ *   "Visualizar" tab for the preview with the same line); "pastedPlain": a large HTML pasted as
+ *   text, with "Converter formatação";
+ * - "kept": "Manter existente" answered (the existing source kept, nothing saved); "discarded": the
+ *   draft discarded; "keepOnly": the footer in "Só guardar", whose cost line says it uses no AI;
  * - "repeat" and "repeatSheet": "Repetir da anterior" on the meta line and at the top of the sheet
  *   (frames 11a, 11c; click `[data-composer-repeat]` for 11b and 11d).
  * The rest are the confirmation step a chosen file keeps (T202):
@@ -63,6 +67,10 @@ const composerVariants = [
   "similar",
   "saved",
   "pasted",
+  "pastedPlain",
+  "kept",
+  "discarded",
+  "keepOnly",
   "repeat",
   "repeatSheet"
 ] as const;
@@ -182,6 +190,15 @@ const wordPaste: ComposerEvent = {
     plain: lectureNote.replace(/[#*]/gu, "")
   }
 };
+const plainPaste: ComposerEvent = {
+  kind: "paste",
+  report: {
+    kind: "plainLarge",
+    start: 0,
+    plain: lectureNote.replace(/[#*]/gu, ""),
+    html: `<h1>${lectureNote.split("\n")[0]?.replace(/^# /u, "") ?? ""}</h1>`
+  }
+};
 const restoredDraft: ComposerDraftValue = {
   v: 1,
   kind: "PersonalNote",
@@ -240,7 +257,13 @@ function DirectComposer({ enrichment }: { enrichment: boolean }) {
             ? "PeriodicalIssue"
             : "PersonalNote";
   const notice: ComposerNotice | null =
-    v === "saved" ? { kind: "saved", id: previous.id, title: previous.title, note: true } : null;
+    v === "saved"
+      ? { kind: "saved", id: previous.id, title: previous.title, note: true }
+      : v === "kept"
+        ? { kind: "kept", id: previous.id, title: previous.title }
+        : v === "discarded"
+          ? { kind: "discarded" }
+          : null;
   const save = (): Promise<SaveOutcome> =>
     Promise.resolve(
       v === "similar"
@@ -255,7 +278,7 @@ function DirectComposer({ enrichment }: { enrichment: boolean }) {
         : { status: "saved" }
     );
   const content =
-    v === "saved" || (!enrichment && v !== "linkOff")
+    v === "saved" || v === "kept" || v === "discarded" || (!enrichment && v !== "linkOff")
       ? ""
       : v === "link" || v === "linkOff" || v === "video"
         ? ""
@@ -271,11 +294,10 @@ function DirectComposer({ enrichment }: { enrichment: boolean }) {
           ? { url: "https://www.youtube.com/watch?v=UWKvpFZJwcE" }
           : v === "issue"
             ? { publicationTitle: "Piauí" }
-            : v === "details" || v === "repeatSheet" || v === "pasted"
-              ? v === "details"
-                ? detailValues
-                : {}
+            : v === "details"
+              ? detailValues
               : {};
+  const mode = v === "keepOnly" ? "storeOnly" : "secondBrain";
   return (
     <Composer
       t={t}
@@ -292,8 +314,12 @@ function DirectComposer({ enrichment }: { enrichment: boolean }) {
         modeChip: (
           <ModeChip
             t={t}
-            mode="secondBrain"
-            modeName={t("addFlow.modes.secondBrain.name")}
+            mode={mode}
+            modeName={t(
+              mode === "storeOnly"
+                ? "addFlow.modes.storeOnly.name"
+                : "addFlow.modes.secondBrain.name"
+            )}
             readiness={{ status: "ready", writer: true }}
             onMode={noop}
           />
@@ -302,7 +328,8 @@ function DirectComposer({ enrichment }: { enrichment: boolean }) {
           <ImportEstimate
             t={t}
             variant="caption"
-            plan={planOfMode("secondBrain")}
+            note
+            plan={planOfMode(mode)}
             model="gpt-4.1"
             basis={importChunkBasis({ origin: "manual", content: text, file: null })}
             onOpenAiSettings={noop}
@@ -315,11 +342,13 @@ function DirectComposer({ enrichment }: { enrichment: boolean }) {
         portal: false,
         ...(v === "pasted"
           ? { screenEvent: wordPaste }
-          : v === "video"
-            ? { screenEvent: { kind: "video", url: values.url ?? "" } as const }
-            : v === "parts"
-              ? { screenEvent: null }
-              : {})
+          : v === "pastedPlain"
+            ? { screenEvent: plainPaste }
+            : v === "video"
+              ? { screenEvent: { kind: "video", url: values.url ?? "" } as const }
+              : v === "parts"
+                ? { screenEvent: null }
+                : {})
       }}
     />
   );
