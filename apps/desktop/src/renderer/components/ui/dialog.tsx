@@ -1,6 +1,7 @@
 import {
   useLayoutEffect,
   useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type ReactNode,
   type RefObject
@@ -42,10 +43,16 @@ type DialogContentProps = Omit<
  * focus in), so a dialog opened by state, with no `DialogTrigger`, can give it back on close.
  */
 function RememberOpener({ openerRef }: { openerRef: RefObject<HTMLElement | null> }) {
+  // Taken once for this mount, while rendering: StrictMode runs the effects twice, and the second run
+  // comes after Radix moved the focus inside, so an effect that read the page's focus would record the dialog.
+  const [opener] = useState<HTMLElement | null>(() => {
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (typeof HTMLElement === "undefined") return null;
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  });
   useLayoutEffect(() => {
-    const active = document.activeElement;
-    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [openerRef]);
+    openerRef.current = opener;
+  }, [openerRef, opener]);
   return null;
 }
 
@@ -94,7 +101,8 @@ export function DialogContent({
           if (event.defaultPrevented) return;
           // Radix gives the focus to a trigger; with none, it goes back to where it was.
           const back = opener.current;
-          if (back?.isConnected) {
+          // Not into a part of the page the app holds inert (behind a full-window layer): there it would be lost.
+          if (back?.isConnected && back.closest("[inert]") === null) {
             event.preventDefault();
             back.focus({ preventScroll: true });
           }

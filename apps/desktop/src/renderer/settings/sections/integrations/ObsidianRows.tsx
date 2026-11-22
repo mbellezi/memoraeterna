@@ -168,6 +168,7 @@ export function SyncRow({
     <RegistryRow
       entry={entry}
       unavailable={needsVault && mode === "off"}
+      unavailableReason={t("settingsIntegrations.vault.waits")}
       defaultLabel={t(syncModeLabel.off)}
       control={
         storage.status === "loading" ? (

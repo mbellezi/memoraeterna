@@ -55,6 +55,7 @@ export function WikiScopeRow({
     <RegistryRow
       entry={entry}
       unavailable={vaultBound === false}
+      unavailableReason={t("settingsIntegrations.vault.waits")}
       defaultLabel={sourcesText(t, 0)}
       control={
         <Button
@@ -149,6 +150,7 @@ export function WikiDescendantsRow({
     <RegistryRow
       entry={entry}
       unavailable={vaultBound === false}
+      unavailableReason={t("settingsIntegrations.vault.waits")}
       control={
         wiki.status === "loading" ? (
           <Skeleton className="h-5 w-20 rounded-full" />

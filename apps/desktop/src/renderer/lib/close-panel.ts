@@ -74,7 +74,9 @@ export function closeTopDialog(
  */
 export function openDialogs(root: ParentNode = document): HTMLElement[] {
   return [
-    ...root.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"]:not([data-non-modal])')
+    ...root.querySelectorAll<HTMLElement>(
+      'dialog[open], [role="dialog"]:not([data-non-modal]), [role="alertdialog"]'
+    )
   ].filter((element) => element.closest("[hidden]") === null);
 }
 

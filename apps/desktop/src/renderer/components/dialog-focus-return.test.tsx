@@ -1,10 +1,11 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../workspace/test-dom";
-import type { ReactElement } from "react";
+import { StrictMode, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { NoteLeaveDialog } from "./note-page/NoteLeaveDialog";
+import { closeTopDialog, openDialogs } from "../lib/close-panel";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { TopicNameDialog } from "./topics/ops/TopicNameDialog";
 
@@ -134,5 +135,92 @@ describe("the dialogs that left the native <dialog>", () => {
     await settle();
     dom.key(dom.document.activeElement ?? dom.host, "Escape");
     expect(kept).toBe(1);
+  });
+
+  it("keeps the opener when StrictMode runs the dialog's effects twice", async () => {
+    const strict = (dialog: ReactElement | null) => <StrictMode>{page(dialog)}</StrictMode>;
+    await dom.render(strict(null));
+    dom.focus(opener());
+    await dom.render(
+      strict(<NoteLeaveDialog t={t} portal={false} onKeepEditing={noop} onDiscard={noop} />)
+    );
+    await settle();
+    expect(dom.host.querySelector('[role="alertdialog"]')).not.toBeNull();
+    await dom.render(strict(null));
+    await settle();
+    expect(dom.document.activeElement).toBe(opener());
+  });
+
+  it("names the leave question by its title and describes it by its text", async () => {
+    await dom.render(
+      page(<NoteLeaveDialog t={t} portal={false} onKeepEditing={noop} onDiscard={noop} />)
+    );
+    await settle();
+    const dialog = dom.host.querySelector('[role="alertdialog"]')!;
+    const title = dialog.querySelector("h2")!;
+    expect(dialog.getAttribute("aria-labelledby")).toBe(title.id);
+    expect(title.textContent).toBe("Discard your unsaved edit?");
+    const text = dom.document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
+    expect(text?.textContent).toContain("You changed this note");
+  });
+
+  it("answers Cmd-W while the leave question is open: the question closes as keep editing, the panel stays", async () => {
+    let kept = 0;
+    await dom.render(
+      page(
+        <NoteLeaveDialog t={t} portal={false} onKeepEditing={() => (kept += 1)} onDiscard={noop} />
+      )
+    );
+    await settle();
+    // The Escape that Cmd-W sends to a custom dialog, built in this page's DOM (as lib/close-panel does).
+    const escape = () =>
+      Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), {
+        key: "Escape"
+      });
+    const open = openDialogs(dom.host);
+    expect(open).toHaveLength(1);
+    expect(open[0]?.getAttribute("role")).toBe("alertdialog");
+    // `true`: the dialog took the key, so the panel under it is not closed.
+    expect(closeTopDialog(open, escape)).toBe(true);
+    expect(kept).toBe(1);
+  });
+
+  it("closes the name dialog on Esc", async () => {
+    let cancelled = 0;
+    await dom.render(
+      page(
+        <TopicNameDialog
+          t={t}
+          portal={false}
+          parentTitle="Memory"
+          top={false}
+          busy={false}
+          error={null}
+          onSubmit={noop}
+          onCancel={() => (cancelled += 1)}
+        />
+      )
+    );
+    await settle();
+    dom.key(dom.document.activeElement ?? dom.host, "Escape");
+    expect(cancelled).toBe(1);
+  });
+});
+
+// A press outside cannot be simulated in this page's DOM (Radix reads real pointer events), so the rule
+// that a FORM dialog ignores it is held on the sources: a native modal <dialog> kept a typed name, a browsed
+// level or an edited merge through a stray click, and these three still must.
+const sources = import.meta.glob<string>(
+  [
+    "./topics/ops/TopicNameDialog.tsx",
+    "./topics/ops/TopicMoveDialog.tsx",
+    "../settings/sections/integrations/obsidian/ObsidianEditorialCard.tsx"
+  ],
+  { query: "?raw", import: "default", eager: true }
+);
+
+describe("the form dialogs", () => {
+  it.each(Object.entries(sources))("%s ignores a press outside it", (_path, source) => {
+    expect(source).toMatch(/onPointerDownOutside=\{\(event\) => event\.preventDefault\(\)\}/u);
   });
 });

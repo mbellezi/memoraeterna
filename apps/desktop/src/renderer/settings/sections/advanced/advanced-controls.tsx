@@ -109,16 +109,15 @@ export function NumberField({
 }) {
   const { t } = useSettings();
   const spec = control as MatchingControlSpec;
-  // An emptied box commits nothing: the field starts over from the saved value.
-  const [fresh, setFresh] = useState(0);
   const range = {
     min: new Intl.NumberFormat(locale).format(control.min),
     max: new Intl.NumberFormat(locale).format(control.max)
   };
+  // Written only on Enter or on leaving the field: the arrows step the number in the box and Home and End
+  // move the caret. A text that is not a number, or an emptied box, puts the saved value back, as before.
   return (
     <span className="inline-flex items-center gap-2">
       <NumberInput
-        key={fresh}
         className={suffix ? "w-44" : "w-32"}
         {...(typeof suffix === "string" ? { suffix } : {})}
         id={id}
@@ -129,14 +128,13 @@ export function NumberField({
         step={control.step}
         locale={locale}
         format={(next) => formatValue(control, next, locale)}
-        parse={(text) => parseNumber(text, locale)}
+        parse={(text) => parseNumber(text, locale) ?? value}
         invalidMessage={t("settingsAdvanced.number.invalid", { values: range })}
+        commitOnKeys={false}
+        allowEmpty={false}
         disabled={disabled}
         onValueChange={(next) => {
-          if (next === null) {
-            setFresh((count) => count + 1);
-            return;
-          }
+          if (next === null) return;
           const clamped = clampValue(spec, next);
           if (clamped !== value) onCommit(clamped);
         }}
@@ -172,6 +170,9 @@ export function SettingRange({
     setShown(value);
     setDraft(value);
   }
+  const done = (at: number) => {
+    if (at !== value) onCommit(at);
+  };
   // The slider draws its focus on the thumb, which the contrast tool cannot read (a pseudo-element):
   // the shared ring around the whole control is the indicator it measures, and the thumb keeps its own.
   return (
@@ -185,7 +186,11 @@ export function SettingRange({
         format={format}
         disabled={disabled}
         onValueChange={setDraft}
-        onValueCommit={onCommit}
+        // Saved when the person lets go or leaves the control, and again on any of those while the draft
+        // still differs from the saved value (a failed save leaves it so): never at a tick of the drag.
+        onPointerUp={(event) => done(Number(event.currentTarget.value))}
+        onKeyUp={(event) => done(Number(event.currentTarget.value))}
+        onBlur={(event) => done(Number(event.currentTarget.value))}
         className="w-56"
       />
     </span>

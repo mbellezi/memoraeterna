@@ -43,6 +43,8 @@ export interface SettingsSearchFieldProps {
   quiet?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** The person pressed in the field (a click on a field that already holds the focus): the ring shows at once. */
+  onEngage?: () => void;
 }
 
 /**
@@ -60,7 +62,8 @@ export function SettingsSearchField({
   controls,
   quiet = false,
   onFocus,
-  onBlur
+  onBlur,
+  onEngage
 }: SettingsSearchFieldProps) {
   return (
     <div>
@@ -88,6 +91,7 @@ export function SettingsSearchField({
             onKeyDown={onKeyDown}
             onFocus={onFocus}
             onBlur={onBlur}
+            onPointerDown={onEngage}
             className="absolute inset-0 h-[30px] w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {value === "" ? <FieldPlaceholder t={t} /> : null}

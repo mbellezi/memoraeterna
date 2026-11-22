@@ -282,6 +282,9 @@ function KnowledgeRow({
                 value={ready.controls.monthlyCapUsd}
                 format={(value) => formatAmount(t.locale, value)}
                 parse={parseCap}
+                min={0}
+                max={monthlyCapMaxUsd}
+                step={1}
                 onCommit={(monthlyCapUsd) => ready.edit({ monthlyCapUsd })}
                 label={label}
                 prefix={currencySymbol(t.locale)}

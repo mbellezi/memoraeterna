@@ -1,6 +1,5 @@
 import {
   useRef,
-  useState,
   type ComponentPropsWithRef,
   type KeyboardEvent,
   type ReactNode,
@@ -302,10 +301,11 @@ export function ChoiceCards<T extends string>({
 }
 
 /**
- * A number typed in, with a prefix or a suffix: the shared `NumberField` of `components/ui`
- * (committed on blur or Enter, put back by Escape, stepped by the arrows). What was typed is parsed by
- * the caller (a comma is a decimal mark in some languages); a text that does not parse says so in
- * place and writes nothing.
+ * A number typed in, with a prefix or a suffix: the shared `NumberField` of `components/ui`, set to
+ * write only when the person confirms (Enter or leaving the field, put back by Escape). The arrows
+ * step the number in the box within `min` and `max` and never save it; Home and End move the caret.
+ * What was typed is parsed by the caller (a comma is a decimal mark in some languages); a text that
+ * does not parse, an empty box included, says so in place, writes nothing and keeps the focus.
  */
 export function NumberField({
   value,
@@ -317,6 +317,9 @@ export function NumberField({
   prefix,
   suffix,
   invalidMessage,
+  min,
+  max,
+  step,
   disabled = false,
   inputRef
 }: {
@@ -330,14 +333,15 @@ export function NumberField({
   prefix?: string;
   suffix?: string;
   invalidMessage: string;
+  /** The range the arrow keys stay within (a number written outside it is the caller's `parse` to bring in). */
+  min?: number;
+  max?: number;
+  step?: number;
   disabled?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
-  // An emptied box commits nothing: the field starts over from the saved value.
-  const [fresh, setFresh] = useState(0);
   return (
     <NumberInput
-      key={fresh}
       {...(inputRef ? { ref: inputRef } : {})}
       aria-label={label}
       {...(describedBy ? { "aria-describedby": describedBy } : {})}
@@ -346,12 +350,16 @@ export function NumberField({
       parse={parse}
       {...(prefix ? { prefix } : {})}
       {...(suffix ? { suffix } : {})}
+      {...(min === undefined ? {} : { min })}
+      {...(max === undefined ? {} : { max })}
+      {...(step === undefined ? {} : { step })}
       invalidMessage={invalidMessage}
+      commitOnKeys={false}
+      allowEmpty={false}
       disabled={disabled}
       className="w-36"
       onValueChange={(next) => {
-        if (next === null) setFresh((count) => count + 1);
-        else if (next !== value) onCommit(next);
+        if (next !== null && next !== value) onCommit(next);
       }}
     />
   );

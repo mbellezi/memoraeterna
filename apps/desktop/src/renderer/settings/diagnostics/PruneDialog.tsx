@@ -47,6 +47,8 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
     | { key: string; status: "counted"; count: number; cutoff: string }
     | null
   >(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const request = pruneRequestOf(form);
   const key = request === null ? "" : `${request.amount}|${request.unit}|${request.scope}`;
   const amountId = useId();
@@ -83,21 +85,26 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
 
   const stage = pruneStageOf(form, counted);
 
+  // Editing the form clears the failure sentence, as it always did: it was about the last form.
   const change = (next: Partial<PruneForm>) => {
     setForm((current) => ({ ...current, ...next }));
+    setFailed(false);
   };
 
-  // The dialog owns the running state: it shows the working words, holds Esc and the scrim while the
-  // deletion runs, and says in place what a failed deletion left behind (nothing was deleted).
-  const confirm = async (): Promise<string | null> => {
-    if (request === null || !canConfirmPrune(stage)) return null;
-    try {
-      const result = await window.app.monitoring.prune({ ...request, preview: false });
-      onDeleted(result.count);
-      return null;
-    } catch {
-      return t("diagnostics.prune.failed");
-    }
+  // The dialog's `busy` and `error` carry the running words and the failure; Esc and the scrim wait
+  // while the deletion runs, and a failed one removed nothing.
+  const confirm = () => {
+    if (request === null || !canConfirmPrune(stage)) return;
+    setBusy(true);
+    setFailed(false);
+    window.app.monitoring
+      .prune({ ...request, preview: false })
+      .then((result) => {
+        onOpenChange(false);
+        onDeleted(result.count);
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
   };
 
   const date =
@@ -121,6 +128,8 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
       onConfirm={confirm}
       danger
       canConfirm={canConfirmPrune(stage)}
+      busy={busy}
+      error={failed ? t("diagnostics.prune.failed") : null}
     >
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">

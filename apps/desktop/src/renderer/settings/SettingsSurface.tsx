@@ -178,6 +178,8 @@ export function SettingsSurface({
       if (event.defaultPrevented || !(event.metaKey || event.ctrlKey)) return;
       if (event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") return;
       event.preventDefault();
+      // ⌘F is the person's own: the field shows its ring even if it already held the focus quietly.
+      setQuiet(false);
       inputRef.current?.focus();
       inputRef.current?.select();
     };
@@ -279,6 +281,7 @@ export function SettingsSurface({
           quiet={quiet}
           onFocus={() => setQuiet(focusedByDefault.current)}
           onBlur={() => setQuiet(false)}
+          onEngage={() => setQuiet(false)}
         />
         <SectionNav
           t={t}

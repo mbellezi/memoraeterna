@@ -499,4 +499,57 @@ describe("the surface, in the DOM", () => {
     );
     expect(focusedByScript).toBe(search());
   });
+
+  it("draws no ring on the focus Settings gives the search field, and the ring at once on anything the person does", async () => {
+    // A browser tells the field it took the focus: the stub does the same through the field's own handler.
+    const prototype = (dom.window as unknown as { HTMLElement: { prototype: object } }).HTMLElement
+      .prototype as { focus?: () => void };
+    const props = (element: Element) => {
+      const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"));
+      return (element as unknown as Record<string, Record<string, (event?: object) => void>>)[
+        key ?? ""
+      ];
+    };
+    prototype.focus = function focus(this: Element) {
+      // eslint-disable-next-line @typescript-eslint/no-this-alias -- the test records what took focus
+      focusedByScript = this;
+      void dom.act(() => props(this)?.onFocus?.());
+    };
+    const box = () => search().closest("div.flex") as HTMLElement;
+    await mount();
+    expect(focusedByScript).toBe(search());
+    expect(box().className).not.toContain("focus-ring-within");
+    // A press in the field that already holds the focus (a click), and a key, show it.
+    await dom.act(() => props(search())?.onPointerDown?.());
+    expect(box().className).toContain("focus-ring-within");
+    await dom.act(() => props(search())?.onBlur?.());
+    await dom.act(() => props(search())?.onFocus?.());
+    // Focus the person moved to the field (Tab, a link): not the automatic one, so the ring shows.
+    expect(box().className).toContain("focus-ring-within");
+  });
+
+  it("shows the ring at once when Cmd-F finds in a field that held the focus quietly", async () => {
+    const prototype = (dom.window as unknown as { HTMLElement: { prototype: object } }).HTMLElement
+      .prototype as { focus?: () => void };
+    const props = (element: Element) => {
+      const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"));
+      return (element as unknown as Record<string, Record<string, (event?: object) => void>>)[
+        key ?? ""
+      ];
+    };
+    let automatic = true;
+    prototype.focus = function focus(this: Element) {
+      // eslint-disable-next-line @typescript-eslint/no-this-alias -- the test records what took focus
+      focusedByScript = this;
+      if (automatic) void dom.act(() => props(this)?.onFocus?.());
+    };
+    const box = () => search().closest("div.flex") as HTMLElement;
+    await mount();
+    expect(box().className).not.toContain("focus-ring-within");
+    automatic = false;
+    await dom.act(
+      () => void dom.key(dom.document.body as unknown as Element, "f", { metaKey: true })
+    );
+    expect(box().className).toContain("focus-ring-within");
+  });
 });

@@ -445,6 +445,12 @@ describe("Settings › Integrations", () => {
     expect(row("obsidian.wiki.scope").hasAttribute("data-unavailable")).toBe(true);
     expect(row("obsidian.wiki.includeDescendants").hasAttribute("data-unavailable")).toBe(true);
     expect(row("obsidianVaultPath").hasAttribute("data-unavailable")).toBe(false);
+    // Each waiting row carries its reason as its accessible description (not drawn: the Vault row says what to do).
+    for (const id of ["obsidianSync", "obsidian.wiki.scope", "obsidian.wiki.includeDescendants"]) {
+      const reason = dom.document.getElementById(row(id).getAttribute("aria-describedby") ?? "");
+      expect(reason?.textContent, id).toBe("Waits for the vault folder");
+    }
+    expect(row("obsidianVaultPath").hasAttribute("aria-describedby")).toBe(false);
     expect(row("obsidian.wiki.scope").textContent).not.toContain("Choose the vault folder");
     expect(row("obsidian.wiki.includeDescendants").textContent).not.toContain(
       "Choose the vault folder"
