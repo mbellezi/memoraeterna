@@ -373,6 +373,16 @@ describe("--contrast in a harness run's outputs", () => {
     { ...grey, contrastFile: "scratch/base.json.gz" }
   ];
   const verdicts = (verdict: ContrastVerdict) => new Map([["scratch/base.json.gz", verdict]]);
+  const key = "dial/success|pt-BR|dark|1440|neighbours-40";
+  /** A ceilings file in a scratch folder (the repository's own is not read by these tests). */
+  const recorded = (entries: Record<string, { unread: number; tagged: number }>) => {
+    const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
+    directories.push(directory);
+    const file = join(directory, "ceilings.json");
+    writeFileSync(file, JSON.stringify(entries));
+    return file;
+  };
+  const exact = () => recorded({ [key]: { unread: 0, tagged: 0 } });
   const read = (given: HarnessOutputInput, name: string) =>
     JSON.parse(readFileSync(join(given.outDirectory, name), "utf8")) as {
       verified: boolean;
@@ -381,7 +391,10 @@ describe("--contrast in a harness run's outputs", () => {
     };
 
   it("fails the capture on each contrast failure, once, naming the element and both colours", () => {
-    const given = input({ captures: lines, contrast: { verdicts: verdicts(failing) } });
+    const given = input({
+      captures: lines,
+      contrast: { verdicts: verdicts(failing), ceilingsFile: exact() }
+    });
     const out = writeHarnessOutputs(given);
     expect(out.failures).toEqual([
       `${base.file}: contrast: text p "dim" (section > p): rgb(58, 70, 88) on rgb(23, 30, 40) is 1.75:1, the bar is 4.5:1 (AA text, 4.5:1 (WCAG 1.4.3))`
@@ -391,7 +404,10 @@ describe("--contrast in a harness run's outputs", () => {
   });
 
   it("writes the verdict into the sidecar of the capture and of its vision copy", () => {
-    const given = input({ captures: lines, contrast: { verdicts: verdicts(failing) } });
+    const given = input({
+      captures: lines,
+      contrast: { verdicts: verdicts(failing), ceilingsFile: exact() }
+    });
     writeHarnessOutputs(given);
     const baseSidecar = read(given, base.sidecar);
     expect(baseSidecar.verified).toBe(false);
@@ -405,7 +421,10 @@ describe("--contrast in a harness run's outputs", () => {
 
   it("passes a capture whose reading is clean and counts what it checked", () => {
     const out = writeHarnessOutputs(
-      input({ captures: lines, contrast: { verdicts: verdicts(passing) } })
+      input({
+        captures: lines,
+        contrast: { verdicts: verdicts(passing), ceilingsFile: exact() }
+      })
     );
     expect(out.failures).toEqual([]);
     expect(out.contrast?.checked.text).toBe(1);
@@ -415,12 +434,47 @@ describe("--contrast in a harness run's outputs", () => {
     const out = writeHarnessOutputs(
       input({
         captures: [{ ...base, contrastFile: null }, grey],
-        contrast: { verdicts: new Map() }
+        contrast: { verdicts: new Map(), ceilingsFile: exact() }
       })
     );
     expect(out.failures).toEqual([
       `${base.file}: the page reported no contrast reading (asked for with --contrast)`
     ]);
+  });
+
+  it("fails a capture whose counts moved from the recorded ones, either way, and one never recorded", () => {
+    const moved = writeHarnessOutputs(
+      input({
+        captures: lines,
+        contrast: {
+          verdicts: verdicts(passing),
+          ceilingsFile: recorded({ [key]: { unread: 2, tagged: 0 } })
+        }
+      })
+    );
+    expect(moved.failures).toHaveLength(1);
+    expect(moved.failures[0]).toContain("0 unverifiable reading(s), fewer than the 2 recorded");
+    const unrecorded = writeHarnessOutputs(
+      input({
+        captures: lines,
+        contrast: { verdicts: verdicts(passing), ceilingsFile: recorded({}) }
+      })
+    );
+    expect(unrecorded.failures).toHaveLength(1);
+    expect(unrecorded.failures[0]).toContain(`no readings recorded for ${key}`);
+  });
+
+  it("records what the run measured instead of checking it, under --record-ceilings", () => {
+    const file = recorded({});
+    const out = writeHarnessOutputs(
+      input({
+        captures: lines,
+        contrast: { verdicts: verdicts(passing), record: true, ceilingsFile: file }
+      })
+    );
+    expect(out.failures).toEqual([]);
+    expect(readFileSync(file, "utf8")).toContain(`"${key}": {"unread":0,"tagged":0}`);
+    expect(out.summary.some((line) => line.includes("recorded 1 capture key(s)"))).toBe(true);
   });
 
   it("adds nothing to a run that did not ask for it", () => {

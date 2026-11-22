@@ -43,6 +43,9 @@
  *                                  what cannot be read (a gradient or picture behind text, a canvas, a blend, a
  *                                  layer over the text, an element out of the capture) is `unverifiable`, listed
  *                                  with its reason and never counted as a pass
+ *   --record-ceilings              with --contrast: write each capture's unread and tag-left-out counts into
+ *                                  `scripts/screens/contrast-ceilings.json` instead of checking them (a run
+ *                                  without it fails a capture whose counts differ or were never recorded)
  *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)
  *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
  * A surface that keeps `standing` interactions (`surfaces.ts`: the graph windows open their full-window layer)
@@ -192,6 +195,7 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
     } else if (flag === "--contact-sheet") args.contactSheet = true;
     else if (flag === "--determinism") args.determinism = true;
     else if (flag === "--contrast") args.contrast = true;
+    else if (flag === "--record-ceilings") args.recordCeilings = true;
     else if (flag === "--plant-nondeterminism") args.plants.push("nondeterminism");
     else if (flag === "--plant") {
       const kind = values(flag, index++);
@@ -210,6 +214,8 @@ export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
   }
   args.variants = expandVariants(requestedVariants);
   args.vision = parseVisionFilters(requestedVision);
+  if (args.recordCeilings && !args.contrast)
+    throw new Error("--record-ceilings records what --contrast reads: ask for --contrast too");
   // A check that needs the screenshots cannot run without them, and must not pass for it.
   if (!args.shots) {
     const needing = [
@@ -623,7 +629,9 @@ export async function main(argv: readonly string[]): Promise<number> {
         captures: captured.captures,
         determinism: captured.determinism,
         determinismAsked: args.determinism,
-        ...(args.contrast ? { contrast: { verdicts: contrastVerdicts } } : {})
+        ...(args.contrast
+          ? { contrast: { verdicts: contrastVerdicts, record: args.recordCeilings } }
+          : {})
       });
       contrastTotals = written.contrast;
       summary.failures.push(...written.failures);

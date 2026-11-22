@@ -21,11 +21,13 @@ import type { ContrastVerdict } from "../../e2e/support/contrast-surface";
 import {
   ceilingFailures,
   contrastCeilingKey,
+  contrastCeilingsFile,
   contrastFailures,
   contrastReadings,
   contrastRunLines,
   readContrastCeilings,
   totalContrast,
+  writeContrastCeilings,
   type ContrastCeiling,
   type ContrastTotals
 } from "./contrast-check";
@@ -67,7 +69,13 @@ export interface HarnessOutputInput {
    * (a vision copy shares its base shot's). A capture that is not a vision copy and has no verdict
    * fails: asked for, never read, is not a pass.
    */
-  contrast?: { verdicts: ReadonlyMap<string, ContrastVerdict> };
+  contrast?: {
+    verdicts: ReadonlyMap<string, ContrastVerdict>;
+    /** `--record-ceilings`: write what the run measured into the ceilings file instead of checking it. */
+    record?: boolean;
+    /** Overrides for the tests: the ceilings file. */
+    ceilingsFile?: string;
+  };
   /** Overrides for the tests: the registered scrolling pages. */
   scrollingPages?: Readonly<Record<string, string>>;
   /** Overrides for the tests: the commit and dirty flag. */
@@ -117,9 +125,12 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   const allowedPages: { surface: string; verdict: PageOverflowVerdict }[] = [];
   const bySurface = new Map<string, SheetEntry[]>();
   const counted: ContrastVerdict[] = [];
-  // The unread readings of a capture are bounded by the ceilings recorded in the repository.
-  const ceilings = input.contrast ? readContrastCeilings() : {};
-  const unrecorded = new Map<string, ContrastCeiling>();
+  // What a capture leaves unread is recorded exactly in the repository: a capture that differs, or that
+  // was never recorded, fails; `--record-ceilings` writes what this run measured instead.
+  const ceilingsFile = input.contrast?.ceilingsFile ?? contrastCeilingsFile;
+  const ceilings =
+    input.contrast && !input.contrast.record ? readContrastCeilings(ceilingsFile) : {};
+  const measured: Record<string, ContrastCeiling> = {};
 
   for (const capture of input.captures) {
     const result = input.results.get(capture.index);
@@ -162,16 +173,10 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
         for (const line of contrastFailures(contrastVerdict))
           failures.push(`${capture.file}: ${line}`);
         const key = contrastCeilingKey(sidecar);
-        const ceiling = ceilingFailures(key, contrastVerdict, ceilings);
-        for (const line of ceiling.failures) failures.push(`${capture.file}: ${line}`);
-        if (ceiling.unrecorded) {
-          const read = contrastReadings(contrastVerdict);
-          const seen = unrecorded.get(key);
-          unrecorded.set(key, {
-            unread: Math.max(read.unread, seen?.unread ?? 0),
-            tagged: Math.max(read.tagged, seen?.tagged ?? 0)
-          });
-        }
+        if (input.contrast.record) measured[key] = contrastReadings(contrastVerdict);
+        else
+          for (const line of ceilingFailures(key, contrastVerdict, ceilings))
+            failures.push(`${capture.file}: ${line}`);
       } else
         failures.push(
           `${capture.file}: the page reported no contrast reading (asked for with --contrast)`
@@ -280,10 +285,11 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   }
   const contrast = input.contrast ? totalContrast(counted) : null;
   if (contrast) {
-    contrast.unrecorded = [...unrecorded]
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, read]) => `"${key}": ${JSON.stringify(read)}`);
     summary.push(...contrastRunLines(contrast));
+    if (input.contrast?.record)
+      summary.push(
+        `  contrast ceilings: recorded ${writeContrastCeilings(measured, ceilingsFile)} capture key(s) in ${ceilingsFile}`
+      );
   }
   return { sidecars, timings, failures, sheets, summary, contrast };
 }

@@ -42,6 +42,12 @@ describe("--contrast", () => {
     });
     expect(parseScreensArgs(["--plant", "low-contrast"]).plants).toEqual(["low-contrast"]);
   });
+
+  it("records the expected counts only together with --contrast", () => {
+    expect(parseScreensArgs(["--contrast"]).recordCeilings).toBe(false);
+    expect(parseScreensArgs(["--contrast", "--record-ceilings"]).recordCeilings).toBe(true);
+    expect(() => parseScreensArgs(["--record-ceilings"])).toThrow("ask for --contrast too");
+  });
 });
 
 describe("the harness command line", () => {
