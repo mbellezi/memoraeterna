@@ -431,8 +431,10 @@ export function SourceEditForm({
                 aria-invalid={titleMissing || undefined}
                 onChange={(event) => set("title", event.target.value)}
                 className={cn(
-                  "-mt-1 w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug text-foreground",
-                  "outline-none focus-visible:border-accent read-only:border-border",
+                  // As the composer's title (D46): no rule at rest, the strong one on hover, the accent
+                  // on focus, which then reads against the page (3:1) instead of a grey rule.
+                  "-mt-1 w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug text-foreground",
+                  "outline-none hover:border-border-strong focus-visible:border-accent read-only:border-transparent",
                   locked && "border-transparent read-only:border-transparent"
                 )}
               />

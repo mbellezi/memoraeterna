@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { MessageKey } from "@app/i18n";
 
 import type { DuplicateCandidate, DuplicatePolicy } from "../../../../../shared/ipc";
-import type { ComposerDraft } from "../Composer";
+import type { ComposerDraft, ComposerEvent } from "../Composer";
 import type { ComposerDraftValue } from "./draft-store";
 
 /**
@@ -47,4 +47,6 @@ export interface DirectSave {
   onOpenSource?: (sourceItemId: string) => void;
   /** Tests and the screens tool render the discard question in place. */
   portal?: boolean;
+  /** Screens only: the status line's event the composer opens with (a paste, the video switch). */
+  screenEvent?: ComposerEvent;
 }

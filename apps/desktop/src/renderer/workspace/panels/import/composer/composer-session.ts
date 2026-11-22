@@ -5,7 +5,7 @@ import { carrySourceOf, type CarrySource } from "./composer-model";
 
 /**
  * What the composer remembers for the window's session (D46): how many sources it saved, the last
- * one (the status row's "última: «…» Abrir") and the carry values "Repetir da anterior" offers.
+ * one (the status row's "última: “…” Abrir") and the carry values "Repetir da anterior" offers.
  * Session memory only: nothing is stored or sent, and a reload forgets it.
  *
  * It also carries the entries (Add's two actions, ⌘⇧N, Cmd-K's command) to a composer that is

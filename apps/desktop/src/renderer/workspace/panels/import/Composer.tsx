@@ -140,7 +140,7 @@ function catalogueFacts(values: FormValues): string[] {
 }
 
 /** What the direct composer's status line says last (D46): one event at a time, the newest. */
-type ComposerEvent =
+export type ComposerEvent =
   | { kind: "notice"; notice: ComposerNotice }
   | { kind: "restored"; savedAt: string }
   | { kind: "paste"; report: PasteReport }
@@ -261,11 +261,13 @@ export function Composer({
   // The title follows the text's first line until the person writes one (D46 "live title").
   const [titleEdited, setTitleEdited] = useState(restore?.titleEdited ?? false);
   const [event, setEvent] = useState<ComposerEvent>(() =>
-    restore
-      ? { kind: "restored", savedAt: restore.savedAt }
-      : isDirect && direct?.notice
-        ? { kind: "notice", notice: direct.notice }
-        : null
+    isDirect && direct?.screenEvent !== undefined
+      ? direct.screenEvent
+      : restore
+        ? { kind: "restored", savedAt: restore.savedAt }
+        : isDirect && direct?.notice
+          ? { kind: "notice", notice: direct.notice }
+          : null
   );
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -700,7 +702,9 @@ export function Composer({
           }
         : null;
 
-  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  // The count reads the text as it settles: a 1 MB text is not split on every keystroke (D46).
+  const counted = isDirect ? settledText : text;
+  const words = counted.trim() ? counted.trim().split(/\s+/).length : 0;
   const unitLabel: PartUnit =
     kind === "PeriodicalIssue" ? "articles" : kind === "AcademicPaper" ? "sections" : "chapters";
   const facts = catalogueFacts(values);
@@ -904,7 +908,8 @@ export function Composer({
         start={
           <>
             {direct.modeChip}
-            {direct.estimate(settledText)}
+            {/* The caption keeps two lines in the options sheet; here it centres on the chip. */}
+            <div className="contents [&_[data-cost]]:min-h-0">{direct.estimate(settledText)}</div>
           </>
         }
         hint={t(container ? "import.composer.keyHintSingle" : "import.composer.keyHint")}
@@ -914,6 +919,7 @@ export function Composer({
               <Button
                 variant="secondary"
                 disabled={resting}
+                data-composer-save="another"
                 onClick={() => void saveDirect("another")}
               >
                 {t("import.composer.saveAnother")}
@@ -1139,7 +1145,7 @@ export function Composer({
                         <span key={name} className="inline-flex items-center gap-2">
                           <label
                             htmlFor={`compose-${name}`}
-                            className="text-sm text-secondary-foreground"
+                            className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
                           >
                             {t(fieldLabelKey(name))}
                           </label>

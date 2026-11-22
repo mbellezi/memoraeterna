@@ -66,7 +66,7 @@ export function RepeatAction({
   const button = (
     <Button
       variant={place === "sheet" ? "secondary" : "ghost"}
-      className={cn(place === "meta" && "text-sm")}
+      className={cn(place === "meta" && "whitespace-nowrap text-sm")}
       aria-label={t("import.composer.repeatName", { values: { title } })}
       title={t("import.composer.repeatTooltip", { values: { fields, title } })}
       disabled={leaving}
@@ -81,7 +81,8 @@ export function RepeatAction({
     return (
       <span
         className={cn(
-          "inline-flex transition-opacity duration-[120ms] motion-reduce:transition-none",
+          // The glyph lines up with the text of the line, not with the ghost button's padding.
+          "-ml-2 inline-flex shrink-0 transition-opacity duration-[120ms] motion-reduce:transition-none",
           leaving && "opacity-0"
         )}
       >

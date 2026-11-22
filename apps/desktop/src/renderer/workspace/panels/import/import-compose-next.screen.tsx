@@ -1,15 +1,20 @@
 import { useState } from "react";
-import type { SourceDescriptor } from "@app/domain";
+import type { SourceDescriptor, SourceItemType } from "@app/domain";
 
 import type { DuplicatePolicy } from "../../../../shared/ipc";
 import { importChunkBasis } from "../../../components/onboarding/import-estimate";
 import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import type { ScreenModule } from "../../surfaces";
-import { Composer } from "./Composer";
+import { Composer, type ComposerEvent } from "./Composer";
+import type { ComposerNotice, SaveOutcome } from "./composer/composer-save";
+import { composerSession } from "./composer/composer-session";
+import type { ComposerDraftValue } from "./composer/draft-store";
+import { ModeChip } from "./composer/ModeChip";
 import { ConfirmStep } from "./ConfirmStep";
-import { buildDescriptor } from "./descriptor-values";
-import { ImportErrorPage } from "./page-parts";
+import { buildDescriptor, type FormValues } from "./descriptor-values";
+import { ImportEstimate } from "./ImportEstimate";
+import { ComposerSkeleton, ImportErrorPage } from "./page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
 import { estimateFixture, lectureNote } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
@@ -20,8 +25,20 @@ const address = "memora://import";
 const noop = () => undefined;
 
 /**
- * The variants this module draws in its success mode (see `screen-variant.ts`), all the interim
- * confirmation step T202 keeps until T236's direct save:
+ * The variants this module draws in its success mode (see `screen-variant.ts`). Without one, the
+ * composer of D46 (T236) with a note being written, its title following the first line (frame 5b);
+ * the empty mode is "Escrever uma nota" just opened (5a). The composer's other states:
+ * - "details": "Detalhes" open as a sheet (5d); "daily" and "issue": the kinds with a required
+ *   field beside the chip; "parts": a book written part by part;
+ * - "link" and "linkOff": "Colar link" with the page lookup on and off; "video": a YouTube link
+ *   turned the chip to Vídeo, with the way back;
+ * - "restored": a draft restored, with "Descartar" (its question: click that button);
+ * - "similar": a save finds a similar source (click `[data-composer-save="another"]` for the band);
+ * - "saved": after "Salvar e escrever outra", the status line and the session's count;
+ * - "pasted": a Word paste converted, with "Colar como texto simples";
+ * - "repeat" and "repeatSheet": "Repetir da anterior" on the meta line and at the top of the sheet
+ *   (frames 11a, 11c; click `[data-composer-repeat]` for 11b and 11d).
+ * The rest are the confirmation step a chosen file keeps (T202):
  * - "confirm": nothing like it in the Library;
  * - "duplicate": a source like it found, with the three choices, the new source first;
  * - "checkFailed": the duplicate check could not run, and the page says so;
@@ -34,6 +51,27 @@ const noop = () => undefined;
  *   "estimateLoading" and "estimateError" (with its retry).
  */
 const variant = screenVariant;
+const composerVariants = [
+  "details",
+  "daily",
+  "issue",
+  "parts",
+  "link",
+  "linkOff",
+  "video",
+  "restored",
+  "similar",
+  "saved",
+  "pasted",
+  "repeat",
+  "repeatSheet"
+] as const;
+type ComposerVariant = (typeof composerVariants)[number] | null;
+const composerVariant: ComposerVariant = (composerVariants as readonly string[]).includes(
+  variant ?? ""
+)
+  ? (variant as ComposerVariant)
+  : null;
 const confirming =
   variant === "confirm" ||
   variant === "duplicate" ||
@@ -56,11 +94,14 @@ const noteValues = {
 };
 
 export const fixtures: ScreenModule["fixtures"] = {
-  // A note written (frames 5b and 5d): the text first, the kind chip, "Detalhes" open as a sheet.
+  // A note being written (frame 5b): the text first, the title following its first line.
   success: {
     ...writerFixtures(variant !== "none", "gpt-4.1"),
     "budget.estimateImport": estimateFixture(variant),
-    "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] }
+    "settings.getApp": {
+      metadataEnrichmentEnabled: composerVariant !== "linkOff",
+      processingPresets: []
+    }
   },
   // "Escrever uma nota" just opened (frame 5a): nothing written yet.
   empty: {
@@ -122,36 +163,195 @@ function Confirm() {
   );
 }
 
+const detailValues: FormValues = {
+  creators: noteValues.creators,
+  language: noteValues.language,
+  tags: noteValues.tags
+};
+const previous = {
+  id: "00000000-0000-4000-8000-000000000602",
+  title: "Aula 6 — Memória de longo prazo"
+};
+const wordPaste: ComposerEvent = {
+  kind: "paste",
+  report: {
+    kind: "converted",
+    origin: "word",
+    start: 0,
+    markdown: lectureNote,
+    plain: lectureNote.replace(/[#*]/gu, "")
+  }
+};
+const restoredDraft: ComposerDraftValue = {
+  v: 1,
+  kind: "PersonalNote",
+  title: "",
+  titleEdited: false,
+  text: lectureNote,
+  fields: { tags: noteValues.tags },
+  savedAt: new Date(Date.now() - 86_400_000).toISOString()
+};
+const bookDraft: ComposerDraftValue = {
+  v: 1,
+  kind: "Book",
+  title: "Os sertões",
+  titleEdited: true,
+  text: "",
+  fields: { creators: "author: Euclides da Cunha" },
+  parts: [
+    { id: "p1", title: "A terra", content: "O planalto central do Brasil desce…" },
+    { id: "p2", title: "O homem", content: "Preliminares. A gênese das raças…" },
+    { id: "p3", title: "A luta", content: "" }
+  ],
+  savedAt: new Date().toISOString()
+};
+
+/** The composer's direct save as the screens show it, over a save that answers at once. */
+function DirectComposer({ enrichment }: { enrichment: boolean }) {
+  const v = composerVariant;
+  // The session the status row and "Repetir da anterior" read, set before the composer renders.
+  useState(() => {
+    composerSession.reset(
+      v === "saved" || v === "repeat" || v === "repeatSheet"
+        ? {
+            count: 3,
+            last: previous,
+            carry: {
+              title: previous.title,
+              values: {
+                creators: noteValues.creators,
+                tags: noteValues.tags,
+                context: "Psicologia Cognitiva II"
+              }
+            }
+          }
+        : undefined
+    );
+    return null;
+  });
+  const kind: SourceItemType =
+    v === "link" || v === "linkOff"
+      ? "WebArticle"
+      : v === "video"
+        ? "Video"
+        : v === "daily"
+          ? "DailyNote"
+          : v === "issue"
+            ? "PeriodicalIssue"
+            : "PersonalNote";
+  const notice: ComposerNotice | null =
+    v === "saved" ? { kind: "saved", id: previous.id, title: previous.title, note: true } : null;
+  const save = (): Promise<SaveOutcome> =>
+    Promise.resolve(
+      v === "similar"
+        ? {
+            status: "duplicate",
+            candidate: {
+              id: "00000000-0000-4000-8000-000000000601",
+              title: "Aula 7 — Memória de trabalho",
+              type: "PersonalNote"
+            }
+          }
+        : { status: "saved" }
+    );
+  const content =
+    v === "saved" || (!enrichment && v !== "linkOff")
+      ? ""
+      : v === "link" || v === "linkOff" || v === "video"
+        ? ""
+        : v === "issue"
+          ? "# Piauí nº 218 — novembro\n\n## Editorial\n\n## A memória em disputa"
+          : lectureNote;
+  const values: FormValues =
+    v === "link"
+      ? { url: "https://www.scientificamerican.com/article/working-memory/" }
+      : v === "linkOff"
+        ? { url: "https://www.scientificamerican.com/article/working-memory/" }
+        : v === "video"
+          ? { url: "https://www.youtube.com/watch?v=UWKvpFZJwcE" }
+          : v === "issue"
+            ? { publicationTitle: "Piauí" }
+            : v === "details" || v === "repeatSheet" || v === "pasted"
+              ? v === "details"
+                ? detailValues
+                : {}
+              : {};
+  return (
+    <Composer
+      t={t}
+      initialKind={kind}
+      initialFocus={kind === "WebArticle" || kind === "Video" ? "link" : "text"}
+      enrichmentEnabled={enrichment}
+      modeName={t("addFlow.modes.secondBrain.name")}
+      initialContent={content}
+      initialValues={values}
+      initialDetailsOpen={v === "details" || v === "repeatSheet"}
+      onContinue={noop}
+      direct={{
+        save,
+        modeChip: (
+          <ModeChip
+            t={t}
+            mode="secondBrain"
+            modeName={t("addFlow.modes.secondBrain.name")}
+            readiness={{ status: "ready", writer: true }}
+            onMode={noop}
+          />
+        ),
+        estimate: (text) => (
+          <ImportEstimate
+            t={t}
+            variant="caption"
+            plan={planOfMode("secondBrain")}
+            model="gpt-4.1"
+            basis={importChunkBasis({ origin: "manual", content: text, file: null })}
+            onOpenAiSettings={noop}
+          />
+        ),
+        notice,
+        restore: v === "restored" ? restoredDraft : v === "parts" ? bookDraft : null,
+        onDiscardDraft: noop,
+        onOpenSource: noop,
+        portal: false,
+        ...(v === "pasted"
+          ? { screenEvent: wordPaste }
+          : v === "video"
+            ? { screenEvent: { kind: "video", url: values.url ?? "" } as const }
+            : v === "parts"
+              ? { screenEvent: null }
+              : {})
+      }}
+    />
+  );
+}
+
 function ComposeScreen() {
   return (
-    <FramedImportNext surface={surface} address={address} title={t("import.composer.panelTitle")}>
+    <FramedImportNext
+      surface={surface}
+      address={address}
+      // "Colar link" opens the panel as "Novo link"; the other states were opened as a note.
+      title={t(
+        composerVariant === "link" || composerVariant === "linkOff" || composerVariant === "video"
+          ? "import.composer.panelTitleLink"
+          : "import.composer.panelTitle"
+      )}
+    >
       {(report) => (
         <ScreenGate
           report={report}
           probe={() => window.app.settings.getApp()}
-          stateOf={(settings) => (settings.metadataEnrichmentEnabled ? "success" : "empty")}
+          skeleton={confirming ? undefined : <ComposerSkeleton />}
+          stateOf={(settings) =>
+            settings.metadataEnrichmentEnabled || composerVariant === "linkOff"
+              ? "success"
+              : "empty"
+          }
           render={(settings) =>
             confirming ? (
               <Confirm />
-            ) : settings.metadataEnrichmentEnabled ? (
-              <Composer
-                t={t}
-                enrichmentEnabled
-                modeName={t("addFlow.modes.secondBrain.name")}
-                initialContent={lectureNote}
-                initialValues={noteValues}
-                initialDetailsOpen
-                onContinue={noop}
-                onCancel={noop}
-              />
             ) : (
-              <Composer
-                t={t}
-                enrichmentEnabled={false}
-                modeName={t("addFlow.modes.secondBrain.name")}
-                onContinue={noop}
-                onCancel={noop}
-              />
+              <DirectComposer enrichment={settings.metadataEnrichmentEnabled} />
             )
           }
           renderError={(retry) => (
