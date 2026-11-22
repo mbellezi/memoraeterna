@@ -49,9 +49,11 @@ export function setup(
   });
   const listeners: Record<string, (...args: never[]) => unknown> = {};
   const action = {
-    setBadgeText: vi.fn(async (_details: unknown) => undefined),
-    setBadgeBackgroundColor: vi.fn(async (_details: unknown) => undefined),
-    setTitle: vi.fn(async (_details: unknown) => undefined),
+    setBadgeText: vi.fn<(details: unknown) => Promise<void>>().mockResolvedValue(undefined),
+    setBadgeBackgroundColor: vi
+      .fn<(details: unknown) => Promise<void>>()
+      .mockResolvedValue(undefined),
+    setTitle: vi.fn<(details: unknown) => Promise<void>>().mockResolvedValue(undefined),
     ...(options.withOpenPopup ? { openPopup: vi.fn(async () => undefined) } : {})
   };
   const fakeChrome = {
