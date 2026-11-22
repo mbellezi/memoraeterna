@@ -5327,6 +5327,7 @@
       "arrow": "la punta indica la nota di destinazione",
       "bandsCountedOne": "{count} fascia su {total} ha un numero",
       "bandsCountedOther": "{count} fasce su {total} hanno un numero",
+      "bandsUncounted": "spessore della fascia = numero di connessioni; i numeri sono in Argomenti",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
       "disc": "disco = argomento, area = numero di note",
       "drill": "sono disegnate solo le note di {topic} e le connessioni tra loro; le {count} con altri argomenti sono nell’elenco accanto",

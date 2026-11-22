@@ -5327,6 +5327,7 @@
       "arrow": "the arrowhead points to the target note",
       "bandsCountedOne": "{count} of {total} bands has a number",
       "bandsCountedOther": "{count} of {total} bands have a number",
+      "bandsUncounted": "band thickness = number of connections; the numbers are in Topics",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "disc": "disc = topic, area = number of notes",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",

@@ -269,6 +269,22 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
     // Every band has a number, or none could: nothing to say.
     expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("bands");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("of 28 bands");
+    // Bands drawn and none with a number: one line says where the numbers are, instead of the clause (N2).
+    const where = "band thickness = number of connections; the numbers are in Topics";
+    expect(en("mapRelations.key.bandsUncounted")).toBe(where);
+    expect(pt("mapRelations.key.bandsUncounted")).toBe(
+      "espessura da faixa = número de conexões; os números estão em Tópicos"
+    );
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).toContain(where);
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("have a number");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).not.toContain(where);
+    expect(html({ bundled: true, bandPairs: 0, bandsPrinted: 0 })).not.toContain(where);
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0, view: "topics" })).not.toContain(
+      where
+    );
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0, emphasised: true })).not.toContain(
+      where
+    );
     // Not under a pressed kind, the suggestions or a chosen note (emphasis: the bands are not drawn).
     expect(
       html({ bundled: true, bandPairs: 28, bandsPrinted: 10, emphasised: true })

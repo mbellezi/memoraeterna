@@ -5327,6 +5327,7 @@
       "arrow": "la punta señala la nota de destino",
       "bandsCountedOne": "{count} de {total} bandas tiene número",
       "bandsCountedOther": "{count} de {total} bandas tienen número",
+      "bandsUncounted": "grosor de la banda = número de conexiones; los números están en Temas",
       "colours": "al elegir una nota o un tipo, los colores pasan a indicar el tipo de conexión",
       "disc": "disco = tema, área = número de notas",
       "drill": "solo se dibujan las notas de {topic} y las conexiones entre ellas; las {count} con otros temas están en la lista de al lado",
