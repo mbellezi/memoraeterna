@@ -1,0 +1,161 @@
+import { z } from "zod";
+
+import type { ContainerType } from "./part-rules";
+
+/**
+ * The recent containers (D47, spec 3.13 "Recents"): the three books, issues or papers a person last
+ * wrote a part of or opened, newest first, in window storage as the layout and the draft are (the
+ * profile's userData holds it). They feed Add's "Continuar" group, the Cmd-K commands and ⌘⌥N.
+ * Written when a part is saved or a container's page opens; read through its schema (an invalid
+ * value is dropped); an item is dropped on read when a read of its source returns not found; the
+ * Privacy reset removes the key. The key is spelled with its version as the layout's is
+ * (`workspace/persist.ts`): window storage, not a setting of the settings registry.
+ */
+
+const recentVersion = 1;
+export const recentStorageKey = `memora.workbench.recent.v${recentVersion}`;
+
+/** At most this many containers are remembered. */
+export const recentLimit = 3;
+
+const recentItemSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string().min(1).max(1000),
+  type: z.enum(["Book", "PeriodicalIssue", "AcademicPaper"]),
+  at: z.string(),
+  /**
+   * The next part as the container's part composer last saw it (its number, its planned title), so
+   * the "Continuar" row can say which part comes next without reading the container again.
+   */
+  next: z
+    .object({
+      number: z.string().max(100).optional(),
+      title: z.string().max(1000).optional()
+    })
+    .optional()
+});
+
+const recentsSchema = z.object({
+  v: z.literal(recentVersion),
+  items: z.array(recentItemSchema).max(recentLimit)
+});
+
+export type RecentContainer = z.infer<typeof recentItemSchema> & { type: ContainerType };
+
+type RecentStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+function windowStorage(): RecentStorage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The remembered containers, newest first; none when the value is missing, unreadable or invalid. */
+export function readRecents(storage: RecentStorage | null = windowStorage()): RecentContainer[] {
+  let raw: string | null;
+  try {
+    raw = storage?.getItem(recentStorageKey) ?? null;
+  } catch {
+    return [];
+  }
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = null;
+  }
+  const value = recentsSchema.safeParse(parsed);
+  if (value.success) return value.data.items;
+  try {
+    storage?.removeItem(recentStorageKey);
+  } catch {
+    // Nothing more to do: an unreadable value is read as none.
+  }
+  return [];
+}
+
+const listeners = new Set<() => void>();
+let snapshot: RecentContainer[] | null = null;
+
+function write(items: RecentContainer[], storage: RecentStorage | null): void {
+  try {
+    if (items.length === 0) storage?.removeItem(recentStorageKey);
+    else storage?.setItem(recentStorageKey, JSON.stringify({ v: recentVersion, items }));
+  } catch {
+    // A storage that refuses the write keeps the previous list; the menus read what is there.
+  }
+  snapshot = null;
+  for (const listener of listeners) listener();
+}
+
+/** A container was written to or opened: it goes first, the oldest beyond three goes. */
+export function rememberContainer(
+  item: Omit<RecentContainer, "at"> & { at?: string },
+  storage: RecentStorage | null = windowStorage()
+): void {
+  const current = readRecents(storage).filter((each) => each.id !== item.id);
+  const entry: RecentContainer = {
+    id: item.id,
+    title: item.title.slice(0, 1000),
+    type: item.type,
+    at: item.at ?? new Date().toISOString(),
+    ...(item.next ? { next: item.next } : {})
+  };
+  write([entry, ...current].slice(0, recentLimit), storage);
+}
+
+/** A container that no longer exists leaves the list. */
+export function forgetContainer(id: string, storage: RecentStorage | null = windowStorage()): void {
+  const current = readRecents(storage);
+  if (current.some((item) => item.id === id))
+    write(
+      current.filter((item) => item.id !== id),
+      storage
+    );
+}
+
+/** The Privacy reset: nothing is remembered. */
+export function clearRecents(storage: RecentStorage | null = windowStorage()): void {
+  write([], storage);
+}
+
+/**
+ * Pruned on read: each item whose source a read says is gone (`exists` answers false) is dropped; a
+ * read that fails keeps the item (it may be there). Returns what is left.
+ */
+export async function pruneRecents(
+  exists: (id: string) => Promise<boolean>,
+  storage: RecentStorage | null = windowStorage()
+): Promise<RecentContainer[]> {
+  const items = readRecents(storage);
+  const answers = await Promise.all(
+    items.map((item) =>
+      exists(item.id).then(
+        (found) => found,
+        () => true
+      )
+    )
+  );
+  const gone = items.filter((_, index) => !answers[index]).map((item) => item.id);
+  for (const id of gone) forgetContainer(id, storage);
+  return readRecents(storage);
+}
+
+/** Whether the source still exists, as `knowledge.getSourceDetail` answers (null: not found). */
+export function sourceExists(id: string): Promise<boolean> {
+  return window.app.knowledge.getSourceDetail(id).then((detail) => detail !== null);
+}
+
+/** For `useSyncExternalStore`: the list changes only through this module. */
+export function subscribeRecents(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function recentsSnapshot(): RecentContainer[] {
+  snapshot ??= readRecents();
+  return snapshot;
+}

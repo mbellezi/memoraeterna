@@ -1,0 +1,281 @@
+import type { ContentsPlanEntry, SourceItemType } from "@app/domain";
+
+import type { PartUnit } from "../ComposerParts";
+import type { FormValues } from "../descriptor-values";
+
+export type { PartUnit } from "../ComposerParts";
+
+/**
+ * The part rules of the repeated act (D47, spec "The repeated act"): what a new part of a container
+ * is before the person writes a word. The kind follows the container's type; the number is the
+ * siblings' highest numeric value plus one, in the last one's style (a lower plan slot without a
+ * part first, the count plus one when none is numeric, none for an article); the title follows a
+ * heading or a short first line, else the number's label; the first page follows the previous part's
+ * last; the book's authors, date and language are inherited and marked so. Pure: the part context
+ * (`part-context.ts`) reads the container and its parts, these rules decide.
+ */
+
+/** The kinds that hold parts, and the part each one holds. */
+export type ContainerType = "Book" | "PeriodicalIssue" | "AcademicPaper";
+export type PartKind = "BookChapter" | "StandaloneArticle" | "DocumentSection";
+
+export function isContainerKind(type: SourceItemType | string): type is ContainerType {
+  return type === "Book" || type === "PeriodicalIssue" || type === "AcademicPaper";
+}
+
+/** A part's kind under its container: a book's chapter, an issue's article, a paper's section. */
+export function partKindOf(type: SourceItemType): PartKind | null {
+  return type === "Book"
+    ? "BookChapter"
+    : type === "AcademicPaper"
+      ? "DocumentSection"
+      : type === "PeriodicalIssue"
+        ? "StandaloneArticle"
+        : null;
+}
+
+export function partUnitOf(type: ContainerType): PartUnit {
+  return type === "Book" ? "chapters" : type === "AcademicPaper" ? "sections" : "articles";
+}
+
+/** The descriptor field that holds a part's number; an article has none. */
+export function numberFieldOf(kind: PartKind): "chapterNumber" | "sectionNumber" | null {
+  return kind === "BookChapter"
+    ? "chapterNumber"
+    : kind === "DocumentSection"
+      ? "sectionNumber"
+      : null;
+}
+
+/** How a number is written: digits, or a roman numeral in capitals or in small letters. */
+export type NumberStyle = "arabic" | "roman" | "romanLower";
+
+export interface PartNumber {
+  value: number;
+  style: NumberStyle;
+}
+
+/** The largest roman numeral the rules read and write (I to C). */
+const romanMax = 100;
+
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLocaleLowerCase("en")
+    .trim();
+
+/**
+ * The words a number may follow ("Capítulo 8", "Chapter IX", "§ 3"), folded (no accents, lower
+ * case), in the five content languages; a trailing dot is part of an abbreviation.
+ */
+const numberPrefixes = [
+  "capitulo",
+  "cap",
+  "chapter",
+  "chap",
+  "ch",
+  "chapitre",
+  "capitolo",
+  "secao",
+  "seccao",
+  "seccion",
+  "section",
+  "sect",
+  "sec",
+  "sezione",
+  "parte",
+  "part",
+  "partie",
+  "§"
+];
+
+const romanPattern = /^(?:C|(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))$/u;
+const romanValues: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
+
+function romanValue(token: string): number | null {
+  const upper = token.toUpperCase();
+  if (!upper || !romanPattern.test(upper)) return null;
+  let total = 0;
+  for (let index = 0; index < upper.length; index += 1) {
+    const value = romanValues[upper[index]!]!;
+    const next = romanValues[upper[index + 1] ?? ""] ?? 0;
+    total += value < next ? -value : value;
+  }
+  return total >= 1 && total <= romanMax ? total : null;
+}
+
+export function toRoman(value: number): string {
+  const table: Array<[number, string]> = [
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"]
+  ];
+  let rest = value;
+  let out = "";
+  for (const [amount, letters] of table)
+    while (rest >= amount) {
+      out += letters;
+      rest -= amount;
+    }
+  return out;
+}
+
+/**
+ * A part's number as written ("8", "IX", "Capítulo 8", "cap. xii"), or null for a label that is not
+ * a number ("Prefácio", "8a", "Capítulo D"). Roman numerals are read from I to C; a bare "I" is one.
+ */
+export function parsePartNumber(label: string | null | undefined): PartNumber | null {
+  if (!label) return null;
+  let rest = label.trim();
+  const folded = fold(rest);
+  for (const prefix of numberPrefixes) {
+    const match = new RegExp(`^${prefix === "§" ? "§" : prefix}\\.?(?=\\s|\\d|$)`, "u").exec(
+      folded
+    );
+    if (match) {
+      rest = rest.slice(match[0].length).trim();
+      break;
+    }
+  }
+  const token = rest.replace(/[.:)]$/u, "").trim();
+  if (/^\d{1,6}$/u.test(token)) {
+    const value = Number(token);
+    return value >= 0 ? { value, style: "arabic" } : null;
+  }
+  if (/^[ivxlc]+$/iu.test(token)) {
+    const value = romanValue(token);
+    if (value === null) return null;
+    return { value, style: token === token.toUpperCase() ? "roman" : "romanLower" };
+  }
+  return null;
+}
+
+/** A number written in a style; a roman style past C is written in digits. */
+export function formatPartNumber(number: PartNumber): string {
+  if (number.style === "arabic" || number.value < 1 || number.value > romanMax)
+    return String(number.value);
+  const roman = toRoman(number.value);
+  return number.style === "roman" ? roman : roman.toLowerCase();
+}
+
+/** A sibling as the rules read it: its number as written, its title, its first page. */
+export interface SiblingPart {
+  id: string;
+  title: string;
+  number: string | null;
+  firstPage: string | null;
+}
+
+/** The slot a new part takes: its number (none for an article), and the plan's row when it has one. */
+export interface PartSlot {
+  /** The number as the chip shows it ("9", "IX"); null for an article. */
+  number: string | null;
+  /** The plan's row for this slot, when the container has a plan and the row is free. */
+  plan: ContentsPlanEntry | null;
+}
+
+/**
+ * The next part's number (D47): the highest numeric value among the siblings plus one, written in
+ * the style of the sibling that holds it ("IX" after "VIII"); a plan slot without a part wins when
+ * it is lower; with no numeric number at all, the count of parts plus one; labels that are not
+ * numbers are ignored. An article takes no number: the plan's first row with no article of its title
+ * gives the title and pages.
+ */
+export function nextPartSlot(input: {
+  kind: PartKind;
+  siblings: readonly SiblingPart[];
+  plan?: readonly ContentsPlanEntry[] | null;
+}): PartSlot {
+  const plan = input.plan ?? [];
+  if (numberFieldOf(input.kind) === null) {
+    const written = new Set(input.siblings.map((part) => fold(part.title)));
+    return { number: null, plan: plan.find((row) => !written.has(fold(row.title))) ?? null };
+  }
+  const numbers = input.siblings
+    .map((part) => parsePartNumber(part.number))
+    .filter((number): number is PartNumber => number !== null);
+  const highest = numbers.reduce<PartNumber | null>(
+    (best, number) => (best === null || number.value >= best.value ? number : best),
+    null
+  );
+  const candidate: PartNumber = highest
+    ? { value: highest.value + 1, style: highest.style }
+    : { value: input.siblings.length + 1, style: "arabic" };
+  const taken = new Set(numbers.map((number) => number.value));
+  // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list.
+  const slots = plan
+    .map((row, index) => ({
+      row,
+      number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
+    }))
+    .filter((slot) => !taken.has(slot.number.value));
+  const lowest = slots.reduce<(typeof slots)[number] | null>(
+    (best, slot) => (best === null || slot.number.value < best.number.value ? slot : best),
+    null
+  );
+  if (lowest && lowest.number.value < candidate.value)
+    return { number: formatPartNumber(lowest.number), plan: lowest.row };
+  const same = slots.find((slot) => slot.number.value === candidate.value);
+  return { number: formatPartNumber(candidate), plan: same?.row ?? null };
+}
+
+/** The longest first line that becomes a part's title without being a heading (D47). */
+export const partTitleLineMax = 80;
+
+/**
+ * The title a part's text gives (D47): its first non-empty line when it is a Markdown heading, or
+ * when it has at most 80 characters and no final period; otherwise null (the title stays the
+ * planned title or the number's label).
+ */
+export function partTitleFromText(text: string): string | null {
+  const line = text.split("\n").find((each) => each.trim());
+  if (!line) return null;
+  const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/u.exec(line);
+  if (heading) return heading[1]?.trim().slice(0, 160) || null;
+  const plain = line.trim();
+  return plain.length <= partTitleLineMax && !plain.endsWith(".") ? plain : null;
+}
+
+/** The first page a new part suggests: the previous part's last page plus one, when it is a number. */
+export function nextFirstPage(previousEnd: string | null | undefined): string | null {
+  const end = previousEnd?.trim();
+  if (!end || !/^\d{1,6}$/u.test(end)) return null;
+  return String(Number(end) + 1);
+}
+
+/** What a container gives its new part, read from the container's descriptor values. */
+export interface Inherited {
+  /** The fields copied from the container, in the form's names (`creators`, `publicationDate`, `language`). */
+  values: FormValues;
+  /** The names of the inherited fields that hold a value. */
+  fields: string[];
+}
+
+/**
+ * What a part inherits (D47): the book's (or paper's) authors, date and language; an issue's
+ * articles inherit its date and language, never its authors. A language the container does not
+ * know ("und") is not inherited: the part guesses its own.
+ */
+export function inheritedValues(container: ContainerType, values: FormValues): Inherited {
+  const names =
+    container === "PeriodicalIssue"
+      ? ["publicationDate", "language"]
+      : ["creators", "publicationDate", "language"];
+  const out: FormValues = {};
+  for (const name of names) {
+    const value = values[name]?.trim();
+    if (!value || (name === "language" && value === "und")) continue;
+    out[name] = value;
+  }
+  return { values: out, fields: Object.keys(out) };
+}
+
+/** The provenance a prefilled field is saved with: inherited, derived and guessed values are `extracted`. */
+export const prefilledProvenance = { source: "extracted" } as const;

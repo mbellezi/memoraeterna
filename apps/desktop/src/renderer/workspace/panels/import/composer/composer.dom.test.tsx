@@ -11,7 +11,7 @@ import { ImportHost } from "../ImportHost";
 import { ImportPanelNext } from "../ImportPanelNext";
 import { pasteInto, typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
-import { draftStorageKey } from "./draft-store";
+import { draftStorageKey, readDraft } from "./draft-store";
 
 /**
  * T236's composer in a real DOM over a fake `window.app` (D46): the kind from the address, the
@@ -336,7 +336,11 @@ describe("the draft (D46)", () => {
     expect(storage.has(draftStorageKey)).toBe(false);
     await wait(650);
     const draft = JSON.parse(storage.get(draftStorageKey)!) as Record<string, unknown>;
-    expect(draft).toMatchObject({ v: 1, kind: "PersonalNote", text: "Rascunho da aula" });
+    // One draft per key since T239 (`v: 2`): the no-parent composer's is `none`.
+    expect(draft).toMatchObject({
+      v: 2,
+      entries: [{ key: "none", draft: { kind: "PersonalNote", text: "Rascunho da aula" } }]
+    });
     expect(text()).toContain("draft kept");
     await dom.dispose();
 
@@ -370,7 +374,7 @@ describe("the draft (D46)", () => {
     await compose();
     await type(byId("compose-text"), "Fecho logo");
     await dom.dispose();
-    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Fecho logo" });
+    expect(readDraft()).toMatchObject({ text: "Fecho logo" });
     dom = createTestDom();
   });
 });
@@ -572,12 +576,12 @@ describe("the save in flight and its answers (T236 round 2)", () => {
     await compose();
     await type(byId("compose-text"), "Não perca isto");
     await wait(650);
-    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Não perca isto" });
+    expect(readDraft()).toMatchObject({ text: "Não perca isto" });
     save();
     await settle(5);
     expect(called("ingestion.createManual")).toHaveLength(1);
     expect(valueOf(byId("compose-text"))).toBe("Não perca isto");
-    expect(JSON.parse(storage.get(draftStorageKey)!)).toMatchObject({ text: "Não perca isto" });
+    expect(readDraft()).toMatchObject({ text: "Não perca isto" });
     expect(readOnly(byId("compose-text"))).toBe(false);
     expect(dom.document.querySelector('[aria-live="polite"]')?.textContent?.trim()).not.toBe("");
   });

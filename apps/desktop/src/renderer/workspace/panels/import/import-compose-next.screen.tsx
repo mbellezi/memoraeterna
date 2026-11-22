@@ -200,7 +200,6 @@ const plainPaste: ComposerEvent = {
   }
 };
 const restoredDraft: ComposerDraftValue = {
-  v: 1,
   kind: "PersonalNote",
   title: "",
   titleEdited: false,
@@ -209,7 +208,6 @@ const restoredDraft: ComposerDraftValue = {
   savedAt: new Date(Date.now() - 86_400_000).toISOString()
 };
 const bookDraft: ComposerDraftValue = {
-  v: 1,
   kind: "Book",
   title: "Os sertões",
   titleEdited: true,

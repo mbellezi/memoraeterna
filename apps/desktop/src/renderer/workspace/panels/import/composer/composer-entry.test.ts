@@ -8,9 +8,11 @@ import {
 } from "../../../state";
 import {
   composerEntryActions,
+  composerKeyOf,
   importPanelActions,
   isComposerAddress,
-  openComposerPanel
+  openComposerPanel,
+  partEntryActions
 } from "./composer-entry";
 import { composerSession } from "./composer-session";
 
@@ -93,6 +95,59 @@ describe("D46's one-composer predicate", () => {
     // And its start page, already open, is focused too: its manual origin is the one composer.
     const startPage = run(start, first.actions);
     expect(composers(run(startPage, importPanelActions(startPage).actions))).toHaveLength(1);
+  });
+});
+
+describe("one composer per draft key (D47)", () => {
+  const book = "00000000-0000-4000-8000-0000000000b1";
+  const otherBook = "00000000-0000-4000-8000-0000000000b2";
+  const keys = (state: WorkspaceState) =>
+    Object.values(state.stacks).flatMap((stack) =>
+      stack.panels
+        .map((panel) => composerKeyOf(panel.history[panel.index]))
+        .filter((key): key is string => key !== null)
+    );
+
+  it("names the draft key of an address", () => {
+    expect(composerKeyOf("memora://import")).toBe("none");
+    expect(composerKeyOf("memora://import?kind=Book")).toBe("none");
+    expect(composerKeyOf(`memora://import?parent=${book}`)).toBe(book);
+    expect(composerKeyOf(`memora://import?source=${sourceId}`)).toBeNull();
+    expect(composerKeyOf(`memora://source/${sourceId}`)).toBeNull();
+    expect(isComposerAddress(`memora://import?parent=${book}`)).toBe(false);
+  });
+
+  it("focuses the same parent's composer, opens another parent's beside it", () => {
+    const start = defaultWorkspace("2026-11-22");
+    const first = partEntryActions(start, book);
+    expect(first.reused).toBe(false);
+    const opened = run(start, first.actions);
+    expect(top(opened)).toBe(`memora://import?parent=${book}`);
+    const elsewhere = reduce(opened, { type: "go", destination: "library" });
+    const same = partEntryActions(elsewhere, book.toUpperCase());
+    expect(same.reused).toBe(true);
+    expect(same.target).toBe(opened.stacks.explore.panels.at(-1)?.id);
+    const again = run(elsewhere, same.actions);
+    expect(again.destination).toBe("explore");
+    expect(keys(again)).toEqual([book]);
+    const other = run(again, partEntryActions(again, otherBook).actions);
+    expect(keys(other)).toEqual([book, otherBook]);
+  });
+
+  it("never hands a no-parent entry to a part composer, nor a part entry to the note composer", () => {
+    const start = defaultWorkspace("2026-11-22");
+    const writingPart = run(start, partEntryActions(start, book).actions);
+    const note = composerEntryActions(writingPart, "PersonalNote");
+    expect(note.reused).toBe(false);
+    const both = run(writingPart, note.actions);
+    expect(keys(both).sort()).toEqual([book, "none"].sort());
+    // "Mais opções" focuses the no-parent composer, never the part's.
+    expect(importPanelActions(writingPart).reused).toBe(false);
+    const part = partEntryActions(
+      run(start, composerEntryActions(start, "PersonalNote").actions),
+      book
+    );
+    expect(part.reused).toBe(false);
   });
 });
 

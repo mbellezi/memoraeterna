@@ -1748,6 +1748,89 @@
       "draftBody": "Nothing is saved yet: what you wrote and chose here is lost.",
       "lockedBody": "This source's notes are being generated: the changes cannot be saved now. Leaving discards them.",
       "confirm": "Discard and leave"
+    },
+    "part": {
+      "article": "Article",
+      "change": "Change",
+      "containerTitle": {
+        "AcademicPaper": "New academic paper",
+        "PeriodicalIssue": "New periodical issue"
+      },
+      "detected": "detected",
+      "draftMark": "draft",
+      "fromPlan": "from the plan",
+      "inherited": {
+        "AcademicPaper": "From the paper",
+        "Book": "From the book",
+        "PeriodicalIssue": "From the issue"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "from the paper",
+        "Book": "from the book",
+        "PeriodicalIssue": "from the issue"
+      },
+      "inheritedSummary": "{group}: {values}",
+      "languageChip": "Language",
+      "languageFailed": "Could not change the language.",
+      "languageOffer": {
+        "AcademicPaper": "Use {language} for the paper too?",
+        "Book": "Use {language} for the book too?",
+        "PeriodicalIssue": "Use {language} for the issue too?"
+      },
+      "languageUse": "Use",
+      "languageUsed": "Language saved: {language}.",
+      "numberLabel": {
+        "chapters": "Chapter",
+        "sections": "Section"
+      },
+      "numberName": {
+        "chapters": "Chapter number, {number}",
+        "sections": "Section number, {number}"
+      },
+      "own": {
+        "articles": "This article",
+        "chapters": "This chapter",
+        "sections": "This section"
+      },
+      "pageEnd": "Last page",
+      "pageStart": "First page",
+      "pages": "Pages",
+      "panelTitle": {
+        "articles": "New article",
+        "chapters": "New chapter",
+        "sections": "New section"
+      },
+      "place": {
+        "articles": "Article in {title}",
+        "chapters": "Chapter {number} of {title}",
+        "sections": "Section {number} of {title}"
+      },
+      "saveNext": {
+        "articles": "Save and write the next",
+        "chapters": "Save and write the next",
+        "sections": "Save and write the next"
+      },
+      "saved": {
+        "articles": "Article saved: “{title}”",
+        "chapters": "Chapter {number} saved",
+        "sections": "Section {number} saved"
+      },
+      "savedRunning": {
+        "articles": "Article saved. Generating notes.",
+        "chapters": "Chapter {number} saved. Generating notes.",
+        "sections": "Section {number} saved. Generating notes."
+      },
+      "sibling": {
+        "articles": "This issue already has an article with this title: “{title}”",
+        "chapters": "This book already has a chapter with this title: “{title}”",
+        "sections": "This paper already has a section with this title: “{title}”"
+      },
+      "suggested": "suggested",
+      "titleFallback": {
+        "chapters": "Chapter {number}",
+        "sections": "Section {number}"
+      },
+      "usePlanTitle": "Use the planned title"
     }
   },
   "processing": {
@@ -3972,6 +4055,26 @@
         "hint": "the file stays in the Library, without AI",
         "name": "Just keep it"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continue article in {title}",
+        "chapters": "Continue chapter {number} in {title}",
+        "sections": "Continue section {number} in {title}"
+      },
+      "draft": "draft from {when}",
+      "heading": "Continue",
+      "newPart": {
+        "articles": "New article in {title}",
+        "chapters": "New chapter in {title}",
+        "sections": "New section in {title}"
+      },
+      "next": {
+        "chapters": "chapter {number}",
+        "sections": "section {number}"
+      },
+      "noRecent": "No recent book: open a book or create one from Add.",
+      "planned": "from the plan: “{title}”"
     }
   },
   "entityPage": {
@@ -4037,7 +4140,12 @@
       "goSettings": "Open Settings",
       "theme": "Switch theme",
       "toggleNavigator": "Show or hide the tree",
-      "writeNote": "Write a note"
+      "writeNote": "Write a note",
+      "newPart": {
+        "articles": "New article in {title}",
+        "chapters": "New chapter in {title}",
+        "sections": "New section in {title}"
+      }
     },
     "foot": {
       "all": "all results",

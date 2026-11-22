@@ -1748,6 +1748,89 @@
       "draftBody": "Nada foi salvo ainda: o que você escreveu e escolheu aqui se perde.",
       "lockedBody": "As notas desta fonte estão sendo geradas: as alterações não podem ser salvas agora. Sair as descarta.",
       "confirm": "Descartar e sair"
+    },
+    "part": {
+      "article": "Artigo",
+      "change": "Alterar",
+      "containerTitle": {
+        "AcademicPaper": "Novo artigo acadêmico",
+        "PeriodicalIssue": "Nova edição de periódico"
+      },
+      "detected": "detectado",
+      "draftMark": "rascunho",
+      "fromPlan": "do plano",
+      "inherited": {
+        "AcademicPaper": "Herdado do artigo",
+        "Book": "Herdado do livro",
+        "PeriodicalIssue": "Herdado da edição"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "do artigo",
+        "Book": "do livro",
+        "PeriodicalIssue": "da edição"
+      },
+      "inheritedSummary": "{group}: {values}",
+      "languageChip": "Idioma",
+      "languageFailed": "Não deu para mudar o idioma.",
+      "languageOffer": {
+        "AcademicPaper": "Usar {language} para o artigo também?",
+        "Book": "Usar {language} para o livro também?",
+        "PeriodicalIssue": "Usar {language} para a edição também?"
+      },
+      "languageUse": "Usar",
+      "languageUsed": "Idioma salvo: {language}.",
+      "numberLabel": {
+        "chapters": "Capítulo",
+        "sections": "Seção"
+      },
+      "numberName": {
+        "chapters": "Número do capítulo, {number}",
+        "sections": "Número da seção, {number}"
+      },
+      "own": {
+        "articles": "Deste artigo",
+        "chapters": "Deste capítulo",
+        "sections": "Desta seção"
+      },
+      "pageEnd": "Última página",
+      "pageStart": "Primeira página",
+      "pages": "Páginas",
+      "panelTitle": {
+        "articles": "Novo artigo",
+        "chapters": "Novo capítulo",
+        "sections": "Nova seção"
+      },
+      "place": {
+        "articles": "Artigo de {title}",
+        "chapters": "Capítulo {number} de {title}",
+        "sections": "Seção {number} de {title}"
+      },
+      "saveNext": {
+        "articles": "Salvar e escrever o próximo",
+        "chapters": "Salvar e escrever o próximo",
+        "sections": "Salvar e escrever a próxima"
+      },
+      "saved": {
+        "articles": "Artigo salvo: “{title}”",
+        "chapters": "Capítulo {number} salvo",
+        "sections": "Seção {number} salva"
+      },
+      "savedRunning": {
+        "articles": "Artigo salvo. Gerando notas.",
+        "chapters": "Capítulo {number} salvo. Gerando notas.",
+        "sections": "Seção {number} salva. Gerando notas."
+      },
+      "sibling": {
+        "articles": "Já existe um artigo com este título nesta edição: “{title}”",
+        "chapters": "Já existe um capítulo com este título neste livro: “{title}”",
+        "sections": "Já existe uma seção com este título neste artigo: “{title}”"
+      },
+      "suggested": "sugerido",
+      "titleFallback": {
+        "chapters": "Capítulo {number}",
+        "sections": "Seção {number}"
+      },
+      "usePlanTitle": "Usar o título do plano"
     }
   },
   "processing": {
@@ -3972,6 +4055,26 @@
         "hint": "o arquivo fica na Biblioteca, sem IA",
         "name": "Só guardar"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continuar artigo em {title}",
+        "chapters": "Continuar capítulo {number} em {title}",
+        "sections": "Continuar seção {number} em {title}"
+      },
+      "draft": "rascunho de {when}",
+      "heading": "Continuar",
+      "newPart": {
+        "articles": "Novo artigo em {title}",
+        "chapters": "Novo capítulo em {title}",
+        "sections": "Nova seção em {title}"
+      },
+      "next": {
+        "chapters": "capítulo {number}",
+        "sections": "seção {number}"
+      },
+      "noRecent": "Nenhum livro recente: abra um livro ou crie um pelo Adicionar.",
+      "planned": "do plano: “{title}”"
     }
   },
   "entityPage": {
@@ -4037,7 +4140,12 @@
       "goSettings": "Abrir Ajustes",
       "theme": "Alternar tema",
       "toggleNavigator": "Mostrar ou ocultar a árvore",
-      "writeNote": "Escrever uma nota"
+      "writeNote": "Escrever uma nota",
+      "newPart": {
+        "articles": "Novo artigo em {title}",
+        "chapters": "Novo capítulo em {title}",
+        "sections": "Nova seção em {title}"
+      }
     },
     "foot": {
       "all": "todos os resultados",

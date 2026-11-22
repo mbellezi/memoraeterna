@@ -37,17 +37,6 @@ export function supportsEnrichment(type: SourceItemType): boolean {
   return type === "Book" || type === "AcademicPaper" || type === "StandaloneArticle";
 }
 
-/** A part's kind under its container (a book's chapter, an issue's article, a paper's section). */
-export function childSourceType(type: SourceItemType): SourceItemType | null {
-  return type === "Book"
-    ? "BookChapter"
-    : type === "AcademicPaper"
-      ? "DocumentSection"
-      : type === "PeriodicalIssue"
-        ? "StandaloneArticle"
-        : null;
-}
-
 /** The values a new form of this kind starts with: a daily note's date is today. */
 export function initialValues(type: SourceItemType, today: Date = new Date()): FormValues {
   return {

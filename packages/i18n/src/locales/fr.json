@@ -1748,6 +1748,89 @@
       "draftBody": "Rien n’est encore enregistré : ce que vous avez écrit et choisi ici est perdu.",
       "lockedBody": "Les notes de cette source sont en cours de génération : les modifications ne peuvent pas être enregistrées maintenant. Quitter les supprime.",
       "confirm": "Abandonner et quitter"
+    },
+    "part": {
+      "article": "Article",
+      "change": "Modifier",
+      "containerTitle": {
+        "AcademicPaper": "Nouvel article académique",
+        "PeriodicalIssue": "Nouveau numéro de périodique"
+      },
+      "detected": "détecté",
+      "draftMark": "brouillon",
+      "fromPlan": "du plan",
+      "inherited": {
+        "AcademicPaper": "Hérité de l’article",
+        "Book": "Hérité du livre",
+        "PeriodicalIssue": "Hérité du numéro"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "de l’article",
+        "Book": "du livre",
+        "PeriodicalIssue": "du numéro"
+      },
+      "inheritedSummary": "{group} : {values}",
+      "languageChip": "Langue",
+      "languageFailed": "Impossible de changer la langue.",
+      "languageOffer": {
+        "AcademicPaper": "Utiliser {language} aussi pour l’article ?",
+        "Book": "Utiliser {language} aussi pour le livre ?",
+        "PeriodicalIssue": "Utiliser {language} aussi pour le numéro ?"
+      },
+      "languageUse": "Utiliser",
+      "languageUsed": "Langue enregistrée : {language}.",
+      "numberLabel": {
+        "chapters": "Chapitre",
+        "sections": "Section"
+      },
+      "numberName": {
+        "chapters": "Numéro du chapitre, {number}",
+        "sections": "Numéro de la section, {number}"
+      },
+      "own": {
+        "articles": "De cet article",
+        "chapters": "De ce chapitre",
+        "sections": "De cette section"
+      },
+      "pageEnd": "Dernière page",
+      "pageStart": "Première page",
+      "pages": "Pages",
+      "panelTitle": {
+        "articles": "Nouvel article",
+        "chapters": "Nouveau chapitre",
+        "sections": "Nouvelle section"
+      },
+      "place": {
+        "articles": "Article de {title}",
+        "chapters": "Chapitre {number} de {title}",
+        "sections": "Section {number} de {title}"
+      },
+      "saveNext": {
+        "articles": "Enregistrer et écrire le suivant",
+        "chapters": "Enregistrer et écrire le suivant",
+        "sections": "Enregistrer et écrire la suivante"
+      },
+      "saved": {
+        "articles": "Article enregistré : “{title}”",
+        "chapters": "Chapitre {number} enregistré",
+        "sections": "Section {number} enregistrée"
+      },
+      "savedRunning": {
+        "articles": "Article enregistré. Génération des notes.",
+        "chapters": "Chapitre {number} enregistré. Génération des notes.",
+        "sections": "Section {number} enregistrée. Génération des notes."
+      },
+      "sibling": {
+        "articles": "Ce numéro a déjà un article avec ce titre : “{title}”",
+        "chapters": "Ce livre a déjà un chapitre avec ce titre : “{title}”",
+        "sections": "Cet article a déjà une section avec ce titre : “{title}”"
+      },
+      "suggested": "suggéré",
+      "titleFallback": {
+        "chapters": "Chapitre {number}",
+        "sections": "Section {number}"
+      },
+      "usePlanTitle": "Utiliser le titre du plan"
     }
   },
   "processing": {
@@ -3972,6 +4055,26 @@
         "hint": "le fichier reste dans la Bibliothèque, sans IA",
         "name": "Simplement conserver"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continuer l’article dans {title}",
+        "chapters": "Continuer le chapitre {number} dans {title}",
+        "sections": "Continuer la section {number} dans {title}"
+      },
+      "draft": "brouillon de {when}",
+      "heading": "Continuer",
+      "newPart": {
+        "articles": "Nouvel article dans {title}",
+        "chapters": "Nouveau chapitre dans {title}",
+        "sections": "Nouvelle section dans {title}"
+      },
+      "next": {
+        "chapters": "chapitre {number}",
+        "sections": "section {number}"
+      },
+      "noRecent": "Aucun livre récent : ouvrez un livre ou créez-en un depuis Ajouter.",
+      "planned": "du plan : “{title}”"
     }
   },
   "entityPage": {
@@ -4037,7 +4140,12 @@
       "goSettings": "Ouvrir les Réglages",
       "theme": "Changer de thème",
       "toggleNavigator": "Afficher ou masquer l’arbre",
-      "writeNote": "Écrire une note"
+      "writeNote": "Écrire une note",
+      "newPart": {
+        "articles": "Nouvel article dans {title}",
+        "chapters": "Nouveau chapitre dans {title}",
+        "sections": "Nouvelle section dans {title}"
+      }
     },
     "foot": {
       "all": "tous les résultats",

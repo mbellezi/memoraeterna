@@ -1748,6 +1748,89 @@
       "draftBody": "Non è ancora salvato nulla: quello che hai scritto e scelto qui va perso.",
       "lockedBody": "Le note di questa fonte sono in generazione: le modifiche non si possono salvare ora. Uscire le scarta.",
       "confirm": "Scarta ed esci"
+    },
+    "part": {
+      "article": "Articolo",
+      "change": "Modifica",
+      "containerTitle": {
+        "AcademicPaper": "Nuovo articolo accademico",
+        "PeriodicalIssue": "Nuovo numero di periodico"
+      },
+      "detected": "rilevato",
+      "draftMark": "bozza",
+      "fromPlan": "dal piano",
+      "inherited": {
+        "AcademicPaper": "Ereditato dall’articolo",
+        "Book": "Ereditato dal libro",
+        "PeriodicalIssue": "Ereditato dal numero"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "dall’articolo",
+        "Book": "dal libro",
+        "PeriodicalIssue": "dal numero"
+      },
+      "inheritedSummary": "{group}: {values}",
+      "languageChip": "Lingua",
+      "languageFailed": "Non è stato possibile cambiare la lingua.",
+      "languageOffer": {
+        "AcademicPaper": "Usare {language} anche per l’articolo?",
+        "Book": "Usare {language} anche per il libro?",
+        "PeriodicalIssue": "Usare {language} anche per il numero?"
+      },
+      "languageUse": "Usa",
+      "languageUsed": "Lingua salvata: {language}.",
+      "numberLabel": {
+        "chapters": "Capitolo",
+        "sections": "Sezione"
+      },
+      "numberName": {
+        "chapters": "Numero del capitolo, {number}",
+        "sections": "Numero della sezione, {number}"
+      },
+      "own": {
+        "articles": "Di questo articolo",
+        "chapters": "Di questo capitolo",
+        "sections": "Di questa sezione"
+      },
+      "pageEnd": "Ultima pagina",
+      "pageStart": "Prima pagina",
+      "pages": "Pagine",
+      "panelTitle": {
+        "articles": "Nuovo articolo",
+        "chapters": "Nuovo capitolo",
+        "sections": "Nuova sezione"
+      },
+      "place": {
+        "articles": "Articolo di {title}",
+        "chapters": "Capitolo {number} di {title}",
+        "sections": "Sezione {number} di {title}"
+      },
+      "saveNext": {
+        "articles": "Salva e scrivi il prossimo",
+        "chapters": "Salva e scrivi il prossimo",
+        "sections": "Salva e scrivi la prossima"
+      },
+      "saved": {
+        "articles": "Articolo salvato: “{title}”",
+        "chapters": "Capitolo {number} salvato",
+        "sections": "Sezione {number} salvata"
+      },
+      "savedRunning": {
+        "articles": "Articolo salvato. Generazione delle note.",
+        "chapters": "Capitolo {number} salvato. Generazione delle note.",
+        "sections": "Sezione {number} salvata. Generazione delle note."
+      },
+      "sibling": {
+        "articles": "Questo numero ha già un articolo con questo titolo: “{title}”",
+        "chapters": "Questo libro ha già un capitolo con questo titolo: “{title}”",
+        "sections": "Questo articolo ha già una sezione con questo titolo: “{title}”"
+      },
+      "suggested": "suggerito",
+      "titleFallback": {
+        "chapters": "Capitolo {number}",
+        "sections": "Sezione {number}"
+      },
+      "usePlanTitle": "Usa il titolo del piano"
     }
   },
   "processing": {
@@ -3972,6 +4055,26 @@
         "hint": "il file resta nella Biblioteca, senza IA",
         "name": "Solo archiviare"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continua l’articolo in {title}",
+        "chapters": "Continua il capitolo {number} in {title}",
+        "sections": "Continua la sezione {number} in {title}"
+      },
+      "draft": "bozza di {when}",
+      "heading": "Continua",
+      "newPart": {
+        "articles": "Nuovo articolo in {title}",
+        "chapters": "Nuovo capitolo in {title}",
+        "sections": "Nuova sezione in {title}"
+      },
+      "next": {
+        "chapters": "capitolo {number}",
+        "sections": "sezione {number}"
+      },
+      "noRecent": "Nessun libro recente: apri un libro o creane uno da Aggiungi.",
+      "planned": "dal piano: “{title}”"
     }
   },
   "entityPage": {
@@ -4037,7 +4140,12 @@
       "goSettings": "Apri Impostazioni",
       "theme": "Cambia tema",
       "toggleNavigator": "Mostra o nascondi l’albero",
-      "writeNote": "Scrivi una nota"
+      "writeNote": "Scrivi una nota",
+      "newPart": {
+        "articles": "Nuovo articolo in {title}",
+        "chapters": "Nuovo capitolo in {title}",
+        "sections": "Nuova sezione in {title}"
+      }
     },
     "foot": {
       "all": "tutti i risultati",
