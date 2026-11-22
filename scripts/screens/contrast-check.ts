@@ -122,7 +122,11 @@ export function writeContrastCeilings(
   const merged = { ...readContrastCeilings(file), ...entries };
   const lines = Object.keys(merged)
     .sort()
-    .map((key) => `  ${JSON.stringify(key)}: ${JSON.stringify(merged[key])}`);
+    .map((key) => {
+      const { unread, tagged } = merged[key] as ContrastCeiling;
+      // The inline form Prettier keeps: an entry is one line, so a diff of the file reads one capture a line.
+      return `  ${JSON.stringify(key)}: { "unread": ${unread}, "tagged": ${tagged} }`;
+    });
   writeFileSync(file, `{\n  "_note": ${JSON.stringify(ceilingsNote)},\n${lines.join(",\n")}\n}\n`);
   return Object.keys(entries).length;
 }

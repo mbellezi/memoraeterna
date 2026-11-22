@@ -473,7 +473,7 @@ describe("--contrast in a harness run's outputs", () => {
       })
     );
     expect(out.failures).toEqual([]);
-    expect(readFileSync(file, "utf8")).toContain(`"${key}": {"unread":0,"tagged":0}`);
+    expect(readFileSync(file, "utf8")).toContain(`"${key}": { "unread": 0, "tagged": 0 }`);
     expect(out.summary.some((line) => line.includes("recorded 1 capture key(s)"))).toBe(true);
   });
 
