@@ -364,55 +364,57 @@ function PlannedRowView({
       {t("sourcePage.parts.row.write")}
     </Button>
   ) : null;
+  // The row is the title's tooltip trigger, as a written row is: a cut title opens beside the list,
+  // over neither neighbour's title nor the row's own "Escrever".
   return (
-    <div
-      data-planned-row={row.key}
-      data-next={row.next ? "" : undefined}
-      className={cn(
-        subgridRow,
-        "group min-h-10 items-center border-b border-dashed border-border px-2 hover:bg-surface-hover"
-      )}
+    <FittedTitle
+      title={title}
+      className="font-reading text-reading leading-snug text-secondary-foreground italic"
     >
-      <span className="sr-only">{rowName(row, unit, t)}</span>
-      {unit === "articles" ? null : (
-        <span aria-hidden="true" className="flex justify-end">
-          {/* Not written yet: the number sits in the kit's dashed "not yet" outline. */}
-          <span className="inline-flex min-w-6 justify-center rounded-sm border border-dashed border-border-strong px-1 text-sm leading-5 text-muted-foreground tabular-nums">
-            {row.number ?? ""}
-          </span>
-        </span>
-      )}
-      <FittedTitle
-        title={title}
-        className="font-reading text-reading leading-snug text-secondary-foreground italic"
-      >
-        {(node) => (
+      {(node) => (
+        <div
+          data-planned-row={row.key}
+          data-next={row.next ? "" : undefined}
+          className={cn(
+            subgridRow,
+            "group min-h-10 items-center border-b border-dashed border-border px-2 hover:bg-surface-hover"
+          )}
+        >
+          <span className="sr-only">{rowName(row, unit, t)}</span>
+          {unit === "articles" ? null : (
+            <span aria-hidden="true" className="flex justify-end">
+              {/* Not written yet: the number sits in the kit's dashed "not yet" outline. */}
+              <span className="inline-flex min-w-6 justify-center rounded-sm border border-dashed border-border-strong px-1 text-sm leading-5 text-muted-foreground tabular-nums">
+                {row.number ?? ""}
+              </span>
+            </span>
+          )}
           <span aria-hidden="true" className="flex min-w-0">
             {node}
           </span>
-        )}
-      </FittedTitle>
-      <span aria-hidden="true" className={pagesCell}>
-        {pagesText(row, t)}
-      </span>
-      {/* The state and the action span the state and chevron columns. */}
-      <span className="col-span-2 flex min-w-0 items-center justify-between gap-2">
-        <RowState
-          t={t}
-          unit={unit}
-          row={row}
-          helpId={helpId}
-          {...(waits
-            ? {
-                why: t(whyKeys[unit], {
-                  values: { number: draft?.number ?? "", title: draft?.title ?? "" }
-                })
-              }
-            : {})}
-        />
-        {action}
-      </span>
-    </div>
+          <span aria-hidden="true" className={pagesCell}>
+            {pagesText(row, t)}
+          </span>
+          {/* The state and the action span the state and chevron columns. */}
+          <span className="col-span-2 flex min-w-0 items-center justify-between gap-2">
+            <RowState
+              t={t}
+              unit={unit}
+              row={row}
+              helpId={helpId}
+              {...(waits
+                ? {
+                    why: t(whyKeys[unit], {
+                      values: { number: draft?.number ?? "", title: draft?.title ?? "" }
+                    })
+                  }
+                : {})}
+            />
+            {action}
+          </span>
+        </div>
+      )}
+    </FittedTitle>
   );
 }
 
