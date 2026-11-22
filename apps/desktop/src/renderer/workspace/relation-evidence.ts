@@ -258,15 +258,22 @@ const quote = (
 /**
  * How sure, as one line, by the note page's own rule (`relationConfidenceKey`): a suggestion always
  * has a word ("desconhecida" with no probability), an applied relation only with a calibrated
- * probability, a kept or withdrawn one none. The word carries its percentage when one is stored.
+ * probability, a kept or withdrawn one none. A card (the row's evidence card, the link's hover card)
+ * says the word with its percentage when one is stored ("confiança média (72%)"); a row of the
+ * list says the word alone (`percent: false`): the percentage stays out of normal rows (D42).
  */
 export function confidenceLine(
   t: Translator,
-  relation: { state: FactsState; probability: number | null }
+  relation: { state: FactsState; probability: number | null },
+  { percent = true }: { percent?: boolean } = {}
 ): string | null {
   return relationConfidenceKey(relation) === null
     ? null
-    : confidenceText(t, confidenceBand(relation.probability), relation.probability);
+    : confidenceText(
+        t,
+        confidenceBand(relation.probability),
+        percent ? relation.probability : null
+      );
 }
 
 /** The verb of who decided a relation, from one place: the row's line and both cards say it. */

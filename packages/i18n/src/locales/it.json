@@ -6363,7 +6363,7 @@
   },
   "viz": {
     "bands": {
-      "confidence": "fiducia {band}",
+      "confidence": "confidenza {band}",
       "confidenceWord": "fiducia",
       "high": "alta",
       "low": "bassa",

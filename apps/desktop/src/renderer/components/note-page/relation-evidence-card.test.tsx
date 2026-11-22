@@ -59,29 +59,33 @@ describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", (
   const legacy = rel(66);
   const kept = rel(68, { state: "kept", band: "suggest", calibration: "frozen", probability: 0.6 });
 
-  it("says how sure in the row, in one grammar, and nothing for a legacy or a kept one", () => {
+  it("says how sure in the row as the word alone, never a percentage, and nothing for a legacy or a kept one", () => {
     // By the note page's rule: a suggestion always has a word, an applied relation one only when a
-    // decider calibrated a probability, a kept one none; the word carries its percentage.
+    // decider calibrated a probability, a kept one none. A row never shows the percentage (D42).
     const html = render(pageOf([strong, possible, notCalibrated, legacy, kept]));
-    expect(text(html)).toContain("high confidence (93%)");
-    expect(text(html)).toContain("medium confidence (71%)");
+    expect(text(html)).toContain("high confidence");
+    expect(text(html)).toContain("medium confidence");
     expect(text(html)).toContain("confidence unknown");
     expect(text(html).match(/confidence/g)).toHaveLength(3);
+    expect(text(html)).not.toMatch(/\d\s*%/);
     expect(text(html)).not.toMatch(/Confidence:/);
     expect(text(html).match(/Suggested/g)).toHaveLength(2);
     expect(text(html).match(/Kept/g)).toHaveLength(1);
     expect(text(html)).not.toContain("Not calibrated");
   });
 
-  it("says the row's own line in its card, and the verb agrees: 'suggested' for a suggestion", () => {
-    for (const [relation, line] of [
-      [strong, "high confidence (93%)"],
-      [possible, "medium confidence (71%)"],
-      [notCalibrated, "confidence unknown"]
+  it("says the row's word in its card, with the percentage the card adds, and the verbs agree", () => {
+    for (const [relation, word, withPercent] of [
+      [strong, "high confidence", "high confidence (93%)"],
+      [possible, "medium confidence", "medium confidence (71%)"],
+      [notCalibrated, "confidence unknown", "confidence unknown"]
     ] as const) {
       const html = render(pageOf([relation]), { openCard: relation.id });
-      // Once in the row, once in the card, the same words.
-      expect(text(html).split(line).length - 1, line).toBe(2);
+      // The row says the word alone and the card the word with its percentage.
+      expect(text(html).split(word).length - 1, word).toBe(2);
+      expect(text(html).split(withPercent).length - 1, withPercent).toBe(
+        withPercent === word ? 2 : 1
+      );
     }
     expect(text(render(pageOf([legacy]), { openCard: legacy.id }))).not.toContain("confidence");
     // The verb of who decided is one word from one place: the row and the card agree.
@@ -104,6 +108,7 @@ describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", (
     }
     const opened = render(page, { withdrawnOpen: true, openCard: possible.id });
     expect(text(opened)).toContain("medium confidence (71%)");
+    expect(text(opened)).toContain("medium confidence");
     const uncalibrated = render(page, { withdrawnOpen: true, openCard: notCalibrated.id });
     expect(text(uncalibrated)).toContain("confidence unknown");
     // Only the owner makes a relation final: Keep and Remove are there, and a kept one says so.
@@ -138,15 +143,17 @@ describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", (
     }
   });
 
-  it("says it in every language: the row and the card say the same line, with its own state words", () => {
+  it("says it in every language: the row says the word, the card the word with its percentage", () => {
     for (const code of supportedLanguageCodes) {
       const t = createTranslator(code);
       const row = render(pageOf([strong, possible, notCalibrated]), {}, t);
       expect(row, code).toContain(t("notePage.state.suggested"));
       for (const relation of [strong, possible, notCalibrated]) {
+        const word = confidenceLine(t, relation, { percent: false })!;
         const line = confidenceLine(t, relation)!;
-        expect(line, code).toBeTruthy();
-        expect(row, `${code} ${line}`).toContain(line);
+        expect(word, code).toBeTruthy();
+        expect(row, `${code} ${word}`).toContain(word);
+        expect(line.startsWith(word), `${code} ${line}`).toBe(true);
         expect(
           render(pageOf([relation]), { openCard: relation.id }, t),
           `${code} ${line}`
