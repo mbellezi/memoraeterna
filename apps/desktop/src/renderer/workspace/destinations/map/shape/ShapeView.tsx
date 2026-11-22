@@ -971,7 +971,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           >
             <div className="flex min-h-0 min-w-0 flex-col gap-6">
               <div
-                className={`relative min-w-0 rounded-lg border border-border bg-surface-raised p-5 @3xl:max-h-full ${cardScroll} ${cardCorner}`}
+                className={`relative min-w-0 rounded-lg border border-border bg-surface p-5 @3xl:max-h-full ${cardScroll} ${cardCorner}`}
               >
                 {full.corner ? (
                   <div className={fullWindowCorner}>
@@ -1057,10 +1057,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
                           t={t}
                           changes={shape.changedToday}
                           actions={snapshot.actions}
-                          details={snapshot.details}
                           onUndo={props.onUndo}
-                          onToggleDetails={props.onToggleDetails}
-                          onRetryDetails={props.onRetryDetails}
                         />
                       ) : null
                     }

@@ -579,6 +579,13 @@
     },
     "structure": {
       "chartHelp": "Arrows go through the blocks, Before first, then After; Enter selects a block, Esc clears it.",
+      "consequence": {
+        "apply": "Moves {notes} and leaves {after} where there were {before}; no connection is lost.",
+        "applyPaths": "Gives {notes} a new path; no connection is lost.",
+        "applySame": "Moves {notes} between the topics; no connection is lost.",
+        "dismiss": "Nothing changes; the proposal leaves the Inbox.",
+        "undo": "You can undo it in Activity while these topics do not change again."
+      },
       "definition": "New path: the note gets another address in the tree.",
       "definitionPaths": "New path: the note gets another address in the tree; {count} of the {total} only because topics change name or place.",
       "definitionRename": "New path: the note gets another address in the tree; {count} of the {total} only because {from} becomes {to}.",
@@ -603,22 +610,41 @@
         "before": "Before",
         "delta": "Δ notes"
       },
+      "history": {
+        "hide": "Hide what changed",
+        "show": "See what changed"
+      },
       "impact": {
         "label": "What the change does",
         "leavingOne": "topic leaves",
         "leavingOther": "topics leave",
         "lostOne": "connection lost",
         "lostOther": "connections lost",
-        "movedOne": "changes topic",
-        "movedOther": "change topic",
-        "newPathOne": "note with a new path",
-        "newPathOther": "notes with a new path",
         "newTopicsOne": "new topic",
         "newTopicsOther": "new topics",
+        "outOfTreeOne": "note leaves the tree",
+        "outOfTreeOther": "notes leave the tree",
+        "reason": {
+          "many": "renamed or moved topics",
+          "move": "a moved topic",
+          "rename": "a renamed topic"
+        },
         "relocatedOne": "topic moved",
         "relocatedOther": "topics moved",
         "renamedOne": "renamed",
-        "renamedOther": "renamed"
+        "renamedOther": "renamed",
+        "sentence": {
+          "both": "{lead}: {moved} and {follow}",
+          "followOne": "{count} only follows {reason}",
+          "followOther": "{count} only follow {reason}",
+          "movedNotesOne": "{count} note changes topic",
+          "movedNotesOther": "{count} notes change topic",
+          "movedOne": "{count} changes topic",
+          "movedOther": "{count} change topic",
+          "newPathOne": "{count} note gets a new path",
+          "newPathOther": "{count} notes get a new path",
+          "only": "{lead}: {follow}"
+        }
       },
       "key": {
         "height": "height = notes, one scale",
@@ -640,6 +666,7 @@
         "hiddenMoves": "Notes that change topic outside the drawing: {count}.",
         "hiddenTopics": "Topics that change deeper in the tree, outside the drawing: {count}."
       },
+      "openFull": "See before and after",
       "pending": {
         "label": "Pending structure change",
         "lead": "A reorganization waits for you",
@@ -2693,70 +2720,6 @@
         "topic": "{title}, under {parent}",
         "item": "{title}, in {topic}",
         "partial": "Only part of this change is listed."
-      },
-      "diff": {
-        "label": "Change in the topic structure",
-        "loading": "Loading the change...",
-        "error": "The change could not be loaded.",
-        "missing": "This change no longer exists.",
-        "unsupported": "This change has no topic structure to draw.",
-        "empty": "This change did not touch the topic structure.",
-        "display": {
-          "label": "Chart or table",
-          "chart": "Chart",
-          "table": "Table"
-        },
-        "side": {
-          "before": "Before",
-          "after": "After"
-        },
-        "nothing": {
-          "before": "No topic stood here before the change.",
-          "after": "No topic is left here after the change."
-        },
-        "change": {
-          "added": "Added",
-          "removed": "Removed",
-          "moved": "Moved",
-          "renamed": "Renamed",
-          "changed": "Edited",
-          "items": "Items moved",
-          "context": "Unchanged"
-        },
-        "chart": {
-          "before": "Topic tree before the change. Each block is a button that selects a topic.",
-          "after": "Topic tree after the change. Each block is a button that selects a topic.",
-          "cell": "{title}, {change}, level {level}",
-          "cellOut": "{title}, {change}, level {level}, moved out: {items}",
-          "cellIn": "{title}, {change}, level {level}, moved in: {items}",
-          "legend": "Kinds of change",
-          "legendItem": "{change}: {count}",
-          "legendWidth": "Wider block = more items moved · row = level",
-          "legendSelected": "selected",
-          "legendDetached": "the topic above it is not listed",
-          "pruned": "Very narrow blocks are not drawn here. The table lists every topic.",
-          "hiddenOne": "1 more changed topic, deeper in the tree, is not listed.",
-          "hidden": "{count} more changed topics, deeper in the tree, are not listed."
-        },
-        "table": {
-          "caption": "Topics this change touched, with their place before and after",
-          "topic": "Topic",
-          "change": "Change",
-          "parentBefore": "Under, before",
-          "parentAfter": "Under, after",
-          "itemsIn": "Items in",
-          "itemsOut": "Items out",
-          "was": "was {title}",
-          "top": "Top of the tree",
-          "noneBefore": "Did not exist",
-          "noneAfter": "No longer exists"
-        },
-        "selected": {
-          "label": "Selected topic",
-          "none": "Select a block or a row to see what changed in that topic.",
-          "open": "Open topic"
-        },
-        "otherTopic": "another topic"
       }
     },
     "placeholder": {

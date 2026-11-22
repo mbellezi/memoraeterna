@@ -17,6 +17,7 @@
     "import.progress.percent",
     "import.structureEditor.pages",
     "inbox.filters.chip",
+    "inbox.structure.impact.sentence.only",
     "inbox.structure.readout.plain",
     "inbox.structure.readout.topic",
     "inbox.structure.table.delta",
@@ -62,7 +63,6 @@
     "sourcePage.meta.etAl",
     "sourcePage.notes.page",
     "topics.page.counts.itemsOne",
-    "topics.shape.diff.chart.legendItem",
     "wiki.title"
   ],
   "es": [
@@ -76,6 +76,7 @@
     "import.progress.percent",
     "import.structureEditor.pages",
     "inbox.filters.chip",
+    "inbox.structure.impact.sentence.only",
     "inbox.structure.readout.plain",
     "inbox.structure.readout.topic",
     "inbox.structure.table.delta",
@@ -115,7 +116,6 @@
     "sourcePage.meta.etAl",
     "sourcePage.meta.volume",
     "sourcePage.notes.page",
-    "topics.shape.diff.chart.legendItem",
     "wiki.title"
   ],
   "fr": [
@@ -334,6 +334,7 @@
     "import.sourceTypes.Video",
     "import.structureEditor.pages",
     "inbox.filters.chip",
+    "inbox.structure.impact.sentence.only",
     "inbox.structure.readout.plain",
     "inbox.structure.readout.topic",
     "inbox.structure.table.delta",
@@ -384,7 +385,6 @@
     "sourcePage.notes.page",
     "sourcePage.types.Video",
     "topics.shape.compare.item",
-    "topics.shape.diff.chart.legendItem",
     "viz.sample.inPlace",
     "wiki.title"
   ]

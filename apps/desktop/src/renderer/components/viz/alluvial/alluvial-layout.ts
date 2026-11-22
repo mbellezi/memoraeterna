@@ -15,16 +15,21 @@ import { ribbonsAt, type AlluvialBlock, type AlluvialModel } from "./alluvial-mo
 /**
  * The alluvial's geometry (F6 T215, design §5.5, round 3's geometry): one scale `k` for both sides,
  * 14 px rails, the ribbons as cubic links between them, moved ribbons drawn last; the "Antes" names
- * in a column of their own (balanced, two lines at most), the "Depois" labels relaxed in one
- * dimension (6 px apart) with a short elbow leader when a label leaves its block's centre; on the
+ * in a column of their own (balanced, two lines at most), the "Depois" labels beside theirs; on the
  * right a label's second line is its count and its change (a bar from a zero tick, 4 px per note
  * while the longest bar fits, and the signed number), its third the provenance. Pure: the same
  * input gives the same output, to the tenth of a pixel (A7).
  *
+ * Round 2: every label stands centred on its block; where labels need more room than the blocks,
+ * the gaps between blocks grow (the scale stays one and true), so no label drifts from its block
+ * and no leader hooks across. The provenance prints only beside a block of 30 px or more.
+ *
  * Three forms by the width the host gives, never one drawn smaller than it is (the chart re-flows
  * instead):
- *   - `full` (≥ 720 px): the record's geometry; the ribbons take what the label columns leave.
- *   - `compact` (≥ 440 px): the provenance moves to the table; names may take three lines.
+ *   - `full` (≥ 720 px): the record's geometry; the ribbons take what the label columns leave, and
+ *     the right labels' slack in their column too.
+ *   - `compact` (≥ 440 px): two-line names with the count on their last line; no Δ column and no
+ *     provenance (the table has both), so the drawing and its key fit the Inbox's first screen.
  *   - `mini` (narrower: a 300 px inspector): blocks and ribbons only, no label, a thumbnail of the
  *     chart beside its full-window button, its table holding the words (design §5.5, "no chart at
  *     304 px": the drawing with words opens in the window).
@@ -58,7 +63,7 @@ export const alluvialGeometry = {
   /** Labels may stand this far past the plot's ends (the record's relaxation). */
   overhang: 8,
   /** The plot's least height per form. */
-  minPlot: { full: 360, compact: 300, mini: 132 },
+  minPlot: { full: 360, compact: 200, mini: 132 },
   /** Δ: px per note while the longest bar is at most `deltaMaxBar`. */
   deltaUnit: 4,
   deltaMaxBar: 56,
@@ -80,6 +85,8 @@ export interface AlluvialBlockText {
   name: string;
   /** "46 notas", "21 notas · sai". */
   meta: string;
+  /** The compact form's tail after the name: "46", "21 · sai", "9 · novo". */
+  short: string;
   /** "novo", "renomeado", "movido", or null. */
   tag: string | null;
   /** The provenance forms, most detailed first (the right side, full form only). */
@@ -121,8 +128,8 @@ export interface LaidLine {
 }
 
 export interface LaidDelta {
-  /** The zero tick, from `y0` to `y1` at `x`. */
-  tick: { x: number; y0: number; y1: number };
+  /** The zero tick, from `y0` to `y1` at `x`; none on a row with no change. */
+  tick: { x: number; y0: number; y1: number } | null;
   bar: { x: number; y: number; width: number; height: number; token: string } | null;
   number: LaidLine;
 }
@@ -306,32 +313,6 @@ function fitted(
   };
 }
 
-/** The 1-D relaxation of the record: centred on the block, pushed apart, kept inside the plot. */
-function relax(
-  items: { centre: number; height: number }[],
-  top: number,
-  bottom: number,
-  spacing: number
-): number[] {
-  const tops = items.map((item) => item.centre - item.height / 2);
-  for (let i = 1; i < items.length; i += 1)
-    tops[i] = Math.max(tops[i]!, tops[i - 1]! + items[i - 1]!.height + spacing);
-  for (let i = 0; i < items.length; i += 1) tops[i] = Math.max(tops[i]!, top);
-  for (let i = 1; i < items.length; i += 1)
-    tops[i] = Math.max(tops[i]!, tops[i - 1]! + items[i - 1]!.height + spacing);
-  const last = items.length - 1;
-  if (last >= 0 && tops[last]! + items[last]!.height > bottom)
-    for (let i = last; i >= 0; i -= 1) {
-      const limit =
-        i === last ? bottom - items[i]!.height : tops[i + 1]! - spacing - items[i]!.height;
-      tops[i] = Math.min(tops[i]!, limit);
-    }
-  return tops;
-}
-
-const stackHeight = (heights: readonly number[], spacing: number) =>
-  heights.reduce((sum, h) => sum + h, 0) + spacing * Math.max(0, heights.length - 1);
-
 /** Lays the alluvial out at `width`. */
 export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
   const { model, measure, locale, text } = input;
@@ -340,41 +321,65 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
   const form = alluvialForm(width);
   const cols = columnsOf(form, width);
   const labelled = form !== "mini";
-  const gap = form === "mini" ? 4 : g.blockGap;
   const fonts = alluvialFonts;
 
-  // Labels: fitted first, so the plot is tall enough for them.
+  // Labels first: their heights set the gaps between the blocks, never the scale.
   const textOf = (block: AlluvialBlock): AlluvialBlockText =>
     text.blocks.get(block.key) ?? {
       name: block.name,
       meta: "",
+      short: "",
       tag: null,
       provenance: [],
       delta: null
     };
+  const compact = form === "compact";
+  /**
+   * A name fitted to its column; when a long word with its tail still spans past it (a name with
+   * no space), fitted again narrower by what it overflowed, so no label leaves its column (A4).
+   */
+  const fitName = (
+    words: string,
+    font: VizFont,
+    maxLines: number,
+    column: number,
+    ink: string,
+    tail?: LaidRun
+  ) => {
+    let room = column;
+    let name = fitted(words, font, maxLines, room, measure, locale, ink, tail);
+    for (let pass = 0; pass < 3; pass += 1) {
+      const widest = Math.max(...name.lines.map((line) => lineWidth(line.runs, measure)));
+      if (widest <= column + 0.5) break;
+      room = Math.max(24, room - (widest - column) - 2);
+      name = fitted(words, font, maxLines, room, measure, locale, ink, tail);
+    }
+    return name;
+  };
   const leftLabels: Label[] = labelled
     ? model.before.map((block) => {
         const words = textOf(block);
         const nameInk = block.kind === "fold" ? "--text-secondary" : "--text-primary";
-        const name = fitted(
+        const metaInk = block.kind === "leaves" ? "--text-secondary" : "--text-tertiary";
+        // Compact: the count rides on the name's last line ("Repetição espaçada  31"), two lines.
+        const name = fitName(
           words.name,
           fonts.nameLeft,
-          form === "full" ? 2 : 3,
+          2,
           cols.leftColumn,
-          measure,
-          locale,
-          nameInk
+          nameInk,
+          compact
+            ? { text: `\u00a0\u00a0${words.short}`, font: fonts.meta, ink: metaInk }
+            : undefined
         );
-        const metaInk = block.kind === "leaves" ? "--text-secondary" : "--text-tertiary";
         const metaRuns = [{ text: words.meta, font: fonts.meta, ink: metaInk }];
-        const lines = [
-          ...name.lines.map((line, i) => ({ dy: i * g.lineHeight, ...line })),
-          {
-            dy: name.lines.length * g.lineHeight,
+        const lines = name.lines.map((line, i) => ({ dy: i * g.lineHeight, ...line }));
+        if (!compact)
+          lines.push({
+            dy: lines.length * g.lineHeight,
             runs: metaRuns,
             width: lineWidth(metaRuns, measure)
-          }
-        ];
+          });
         return {
           block,
           lines,
@@ -384,23 +389,21 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
         };
       })
     : [];
-  const hasDelta = model.after.some((block) => textOf(block).delta !== null);
-  // The Δ column: shared by every right label, its bars on one unit.
-  const deltas = model.after.map((block) =>
-    textOf(block).delta === null ? 0 : (block.delta ?? 0)
-  );
+  // The Δ column (full form): shared by every right label, its bars on one unit.
+  const hasDelta = form === "full" && model.after.some((block) => textOf(block).delta !== null);
+  const withDelta = model.after.filter((block) => textOf(block).delta !== null);
+  const deltas = withDelta.map((block) => block.delta ?? 0);
   const maxGain = Math.max(0, ...deltas);
   const maxLoss = Math.max(0, ...deltas.map((d) => -d));
+  // Only the counts that sit on a Δ line set where the column starts (A3): a block with no change
+  // (the notes that leave the tree) keeps its longer words on a line of their own.
   const countWidth = Math.max(
     0,
-    ...model.after.map((block) => measure(textOf(block).meta, fonts.meta))
+    ...withDelta.map((block) => measure(textOf(block).meta, fonts.meta))
   );
   const numberWidth = Math.max(
     0,
-    ...model.after.map((block) => {
-      const d = textOf(block).delta;
-      return d === null ? 0 : measure(d, fonts.number);
-    })
+    ...withDelta.map((block) => measure(textOf(block).delta!, fonts.number))
   );
   // 4 px a note while the longest bar is at most 56 px and both bars fit the column beside the
   // count and the number; past that one smaller unit for every bar (the scale stays shared).
@@ -410,103 +413,179 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
     g.deltaMaxBar / Math.max(1, maxGain, maxLoss),
     barRoom / Math.max(1, maxGain + maxLoss)
   );
-  const deltaX = cols.rightLabel + countWidth + 12 + maxLoss * unit;
-  const numberX = deltaX + maxGain * unit + 8 + numberWidth;
+  const deltaOffset = countWidth + 12 + maxLoss * unit;
+  const numberOffset = deltaOffset + maxGain * unit + 8 + numberWidth;
   const rightLabels: Label[] = labelled
     ? model.after.map((block) => {
         const words = textOf(block);
         const nameInk = block.kind === "fold" ? "--text-secondary" : "--text-primary";
-        const tail = words.tag
-          ? { text: `\u00a0\u00a0${words.tag}`, font: fonts.meta, ink: "--text-secondary" }
+        const tailWords = compact ? words.short : words.tag;
+        const tail = tailWords
+          ? { text: `\u00a0\u00a0${tailWords}`, font: fonts.meta, ink: "--text-secondary" }
           : undefined;
-        const name = fitted(
-          words.name,
-          fonts.nameRight,
-          form === "full" ? 2 : 3,
-          cols.rightColumn,
-          measure,
-          locale,
-          nameInk,
-          tail
-        );
-        const countRuns = [{ text: words.meta, font: fonts.meta, ink: "--text-secondary" }];
+        const name = fitName(words.name, fonts.nameRight, 2, cols.rightColumn, nameInk, tail);
         const lines: Label["lines"] = name.lines.map((line, i) => ({
           dy: i * g.lineHeight,
           ...line
         }));
-        const deltaLine = lines.length;
-        lines.push({
-          dy: deltaLine * g.lineHeight,
-          runs: countRuns,
-          width: lineWidth(countRuns, measure)
-        });
-        if (form === "full" && words.provenance.length > 0) {
-          const options = {
-            measure,
-            font: fonts.meta,
-            locale,
-            maxLines: 2
-          } as const;
-          const room = cols.rightColumn / measureMargin;
-          const chosen =
-            words.provenance
-              .map((form) => wrapTextBalanced(form, room, options))
-              .find((wrapped) => !wrapped.cut) ??
-            wrapTextBalanced(words.provenance.at(-1)!, room, options);
-          for (const line of chosen.lines) {
-            const runs = [{ text: line, font: fonts.meta, ink: "--text-tertiary" }];
-            lines.push({ dy: lines.length * g.lineHeight, runs, width: lineWidth(runs, measure) });
-          }
+        let deltaLine: number | null = null;
+        if (!compact) {
+          const countRuns = [{ text: words.meta, font: fonts.meta, ink: "--text-secondary" }];
+          deltaLine = lines.length;
+          lines.push({
+            dy: deltaLine * g.lineHeight,
+            runs: countRuns,
+            width: lineWidth(countRuns, measure)
+          });
         }
         return {
           block,
           lines,
           height: lines.length * g.lineHeight,
           cut: name.cut,
-          deltaLine: words.delta === null ? null : deltaLine
+          deltaLine: words.delta === null || !hasDelta ? null : deltaLine
         };
       })
     : [];
 
-  // The plot: tall enough for every label and every gap; the host may offer more (the window).
+  // One scale for both sides, from the plot's least height; the host may offer more (the window).
   const plotTop = labelled ? g.headHeight + g.headGap : g.headHeight + 6;
+  const gap = form === "mini" ? 4 : g.blockGap;
+  const baseOf = (plot: number) => {
+    const room = (count: number) => plot - gap * Math.max(0, count - 1);
+    const scaleOf = (notes: number, count: number) =>
+      notes > 0 ? room(count) / notes : Number.POSITIVE_INFINITY;
+    const raw = Math.min(
+      scaleOf(model.notes.before, model.before.length),
+      scaleOf(model.notes.after, model.after.length)
+    );
+    return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  };
   const natural = Math.max(
     g.minPlot[form],
-    stackHeight(
-      leftLabels.map((label) => label.height),
-      g.labelSpacing
-    ) -
-      2 * g.overhang,
-    stackHeight(
-      rightLabels.map((label) => label.height),
-      g.labelSpacing
-    ) -
-      2 * g.overhang,
     gap * Math.max(model.before.length, model.after.length) + 2 * g.minDrawn
   );
-  const plotHeight = Math.round(Math.max(natural, input.plotHeight ?? 0));
-  const plotBottom = plotTop + plotHeight;
-  const room = (count: number) => plotHeight - gap * Math.max(0, count - 1);
-  const scaleOf = (notes: number, count: number) =>
-    notes > 0 ? room(count) / notes : Number.POSITIVE_INFINITY;
-  const kRaw = Math.min(
-    scaleOf(model.notes.before, model.before.length),
-    scaleOf(model.notes.after, model.after.length)
-  );
-  const k = Number.isFinite(kRaw) ? kRaw : 0;
+  const kFloor = baseOf(natural);
 
-  // Blocks on each side, stacked from the plot's top.
-  const place = (blocks: readonly AlluvialBlock[], x: number) => {
-    let y = plotTop;
-    return blocks.map((block) => {
+  // A label's third line, the provenance, prints only beside a block of 30 px or more; smaller
+  // blocks say it on focus and in the table (B5). It takes one line when it fits the column.
+  const withProvenance = (k: number) =>
+    rightLabels.map((label) => {
+      const words = textOf(label.block);
+      if (form !== "full" || words.provenance.length === 0 || label.block.notes * k < 30)
+        return label;
+      const options = { measure, font: fonts.meta, locale, maxLines: 2 } as const;
+      const room = cols.rightColumn / measureMargin;
+      // The most detailed form that fits: on one line when it does (no early wrap), else in two
+      // balanced lines; the counts-only form last.
+      const chosen =
+        words.provenance
+          .map((each) =>
+            measure(each, fonts.meta) <= room
+              ? { lines: [each], cut: false }
+              : wrapTextBalanced(each, room, options)
+          )
+          .find((wrapped) => !wrapped.cut) ??
+        wrapTextBalanced(words.provenance.at(-1)!, room, options);
+      const lines = [...label.lines];
+      for (const line of chosen.lines) {
+        const runs = [{ text: line, font: fonts.meta, ink: "--text-tertiary" }];
+        lines.push({ dy: lines.length * g.lineHeight, runs, width: lineWidth(runs, measure) });
+      }
+      return { ...label, lines, height: lines.length * g.lineHeight };
+    });
+
+  /**
+   * Blocks stacked from the plot's top with at least `gap` between them; a gap grows where the
+   * label needs the room, so every label stands centred on its block (B5: within 12 px of it) and
+   * two small blocks never share a label's height (B8). The scale stays true: only gaps grow.
+   */
+  const stackSide = (
+    blocks: readonly AlluvialBlock[],
+    labels: ReadonlyMap<string, Label>,
+    x: number,
+    k: number
+  ) => {
+    let bottom = plotTop - gap;
+    let labelFloor = plotTop - g.overhang;
+    let previousDrawn = Number.POSITIVE_INFINITY;
+    return blocks.map((block, index) => {
       const height = block.notes * k;
-      const placed = { block, x, y, height, drawn: Math.max(height, g.minDrawn) };
-      y += height + gap;
-      return placed;
+      const drawn = Math.max(height, g.minDrawn);
+      let y = index === 0 ? plotTop : bottom + gap;
+      if (labelled && index > 0 && drawn < 12 && previousDrawn < 12) y = Math.max(y, bottom + 24);
+      const label = labels.get(block.key);
+      let labelTop: number | null = null;
+      if (label) {
+        const wanted = y + drawn / 2 - label.height / 2;
+        if (wanted < labelFloor) y += labelFloor - wanted;
+        labelTop = y + drawn / 2 - label.height / 2;
+        labelFloor = labelTop + label.height + g.labelSpacing;
+      }
+      bottom = y + drawn;
+      previousDrawn = drawn;
+      return { block, x, y, height, drawn, labelTop };
     });
   };
   const leftRailX = labelled ? cols.leftRail : 0;
-  const rails = [...place(model.before, leftRailX), ...place(model.after, cols.rightRail)];
+  const leftOf = new Map(leftLabels.map((label) => [label.block.key, label]));
+  const stackAt = (k: number) => {
+    const right = withProvenance(k);
+    const rightOf = new Map(right.map((label) => [label.block.key, label]));
+    const sides = [
+      stackSide(model.before, leftOf, leftRailX, k),
+      stackSide(model.after, rightOf, cols.rightRail, k)
+    ];
+    const end = Math.max(
+      plotTop,
+      ...sides.flat().map((entry) => entry.y + entry.drawn),
+      ...sides
+        .flat()
+        .map((entry) =>
+          entry.labelTop === null
+            ? plotTop
+            : entry.labelTop +
+              (leftOf.get(entry.block.key) ?? rightOf.get(entry.block.key))!.height -
+              g.overhang
+        )
+    );
+    return { right, rails: [...sides[0]!, ...sides[1]!], plotBottom: end };
+  };
+  // The window offers a height: the scale grows into it, and shrinks back to its floor when the
+  // grown gaps would pass it (a chart with many blocks then takes the height it needs; the layer
+  // scrolls).
+  let k = input.plotHeight === undefined ? kFloor : Math.max(kFloor, baseOf(input.plotHeight));
+  let stacked = stackAt(k);
+  if (input.plotHeight !== undefined)
+    for (let pass = 0; pass < 12 && k > kFloor; pass += 1) {
+      if (stacked.plotBottom - plotTop <= input.plotHeight + 0.5) break;
+      k = Math.max(kFloor, k * 0.92);
+      stacked = stackAt(k);
+    }
+  const plotBottom = Math.max(
+    stacked.plotBottom,
+    input.plotHeight === undefined ? 0 : plotTop + input.plotHeight
+  );
+  const rails = stacked.rails;
+  const rightFinal = stacked.right;
+
+  // The full form spreads: the right labels' slack in their column goes to the ribbons (B9).
+  let shift = 0;
+  if (form === "full") {
+    const extent = Math.max(
+      0,
+      ...rightFinal.map((label) =>
+        Math.max(...label.lines.map((line) => line.width * measureMargin))
+      ),
+      hasDelta ? numberOffset : 0
+    );
+    shift = Math.max(0, Math.floor(cols.rightColumn - extent));
+  }
+  const rightRail = cols.rightRail + shift;
+  const rightLabelX = cols.rightLabel + shift;
+  const deltaX = rightLabelX + deltaOffset;
+  const numberX = rightLabelX + numberOffset;
+  for (const entry of rails) if (entry.block.side === "after") entry.x = rightRail;
   const railOf = new Map(rails.map((entry) => [entry.block.key, entry]));
 
   // Ribbons: stacked on each side in the other side's order.
@@ -522,7 +601,7 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
     }
   }
   const xa = leftRailX + cols.rail;
-  const xb = cols.rightRail;
+  const xb = rightRail;
   const xm = (xa + xb) / 2;
   const ribbonPath = (l0: number, l1: number, r0: number, r1: number) =>
     `M${r(xa)} ${r(l0)}C${r(xm)} ${r(l0)} ${r(xm)} ${r(r0)} ${r(xb)} ${r(r0)}` +
@@ -560,24 +639,11 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
   // The quiet ribbons first; the moved notes are the point of the picture (drawn over).
   ribbons.sort((p, q) => Number(p.kind === "moved") - Number(q.kind === "moved"));
 
-  // Labels placed by relaxation; the leader when a label left its block's centre.
-  const lo = plotTop - g.overhang;
-  const hi = plotBottom + g.overhang;
-  const placeSide = (labels: Label[]) =>
-    relax(
-      labels.map((label) => {
-        const rail = railOf.get(label.block.key)!;
-        return { centre: rail.y + rail.drawn / 2, height: label.height };
-      }),
-      lo,
-      hi,
-      g.labelSpacing
-    );
-  const leftTops = placeSide(leftLabels);
-  const rightTops = placeSide(rightLabels);
   const labelOf = new Map<string, { label: Label; top: number }>();
-  leftLabels.forEach((label, i) => labelOf.set(label.block.key, { label, top: leftTops[i]! }));
-  rightLabels.forEach((label, i) => labelOf.set(label.block.key, { label, top: rightTops[i]! }));
+  for (const label of [...leftLabels, ...rightFinal]) {
+    const top = railOf.get(label.block.key)?.labelTop;
+    if (top !== null && top !== undefined) labelOf.set(label.block.key, { label, top });
+  }
 
   const blocks: LaidBlock[] = rails.map((entry) => {
     const { block } = entry;
@@ -617,7 +683,7 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
       };
     }
     const { label, top } = found;
-    const x = left ? cols.leftColumn : cols.rightLabel;
+    const x = left ? cols.leftColumn : rightLabelX;
     const anchor = left ? ("end" as const) : ("start" as const);
     const lines: LaidLine[] = label.lines.map((line) => ({
       x: r(x),
@@ -638,16 +704,19 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
       const words = textOf(block).delta ?? scale.text;
       const numberRuns = [{ text: words, font: fonts.number, ink: "--text-primary" }];
       delta = {
-        tick: { x: r(deltaX), y0: r(lineTop + 2), y1: r(lineTop + 14) },
+        // A row with no change prints its "0" and draws no stub (B6).
+        tick: value === 0 ? null : { x: r(deltaX), y0: r(lineTop + 2), y1: r(lineTop + 14) },
         bar:
-          scale.token === null
+          value === 0
             ? null
             : {
                 x: r(value > 0 ? deltaX : deltaX - scale.length),
                 y: r(lineTop + 4),
                 width: r(scale.length),
                 height: 8,
-                token: scale.token
+                // Gain and loss apart in lightness in both themes (greyscale tells them apart),
+                // neither the ribbon's step: seq-5 is darker than loss-1 in light, lighter in dark.
+                token: value > 0 ? "--viz-seq-5" : "--viz-loss-1"
               },
         number: {
           x: r(numberX),
@@ -659,16 +728,15 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
       };
       labelBox.x1 = Math.max(labelBox.x1, r(numberX));
     }
-    // The elbow leader (the record's): from the label's first line to the block, when they part.
-    const ly = top + g.lineHeight / 2;
-    const reach = Math.min(Math.max(ly, entry.y + 2), entry.y + entry.drawn - 2);
-    const towards = entry.drawn < 4 ? centre : reach;
-    const leader =
-      Math.abs(ly - centre) > 3
-        ? left
-          ? `M${r(cols.leftColumn + 2)} ${r(ly)}h3L${r(cols.leftRail - 2)} ${r(towards)}`
-          : `M${r(cols.rightRail + cols.rail + 2)} ${r(towards)}L${r(cols.rightLabel - 6)} ${r(ly)}h4`
-        : null;
+    // A leader only where a label could not stand beside its block (centred, it always does).
+    const labelBottom = top + label.height;
+    const apart = labelBottom < entry.y || top > entry.y + entry.drawn;
+    const ly = top + label.height / 2;
+    const leader = apart
+      ? left
+        ? `M${r(cols.leftColumn + 2)} ${r(ly)}L${r(cols.leftRail - 2)} ${r(centre)}`
+        : `M${r(rightRail + cols.rail + 2)} ${r(centre)}L${r(rightLabelX - 4)} ${r(ly)}`
+      : null;
     const ring: Box = {
       x0: r(Math.min(labelBox.x0, railBox.x0) - 2),
       y0: r(Math.min(labelBox.y0, railBox.y0) - 2),
@@ -694,6 +762,8 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
     };
   });
 
+  const layoutCols = { ...cols, rightRail, rightLabel: rightLabelX };
+
   // The heads: "Antes" over the left rail's end, "Depois" from the right rail, "Δ notas" on the tick.
   const heads: LaidLine[] = [];
   const head = (words: string, x: number, anchor: LaidLine["anchor"]) => {
@@ -701,12 +771,23 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
     heads.push({ x: r(x), top: 0, anchor, runs, width: r(measure(words, fonts.head)) });
   };
   head(text.heads.before, labelled ? leftRailX + cols.rail : 0, labelled ? "end" : "start");
-  head(text.heads.after, labelled ? cols.rightRail : width, labelled ? "start" : "end");
+  head(text.heads.after, labelled ? rightRail : width, labelled ? "start" : "end");
   if (labelled && hasDelta) head(text.heads.delta, deltaX, "middle");
 
   const height = r(plotBottom + (labelled ? g.overhang : 0));
   const defects = labelled
-    ? audit(width, height, measure, locale, blocks, heads, cols, plotTop, plotBottom, leftRailX)
+    ? audit(
+        width,
+        height,
+        measure,
+        locale,
+        blocks,
+        heads,
+        layoutCols,
+        plotTop,
+        plotBottom,
+        leftRailX
+      )
     : [];
   return {
     form,
@@ -767,11 +848,8 @@ function audit(
       );
     if (block.leader) {
       const points = [...block.leader.matchAll(/-?\d+(?:\.\d+)?/gu)].map((m) => Number(m[0]));
-      // M x y h dx L x y  (left)  or  M x y L x y h dx  (right): the long segment is the one to keep clear.
-      const segment =
-        block.side === "before"
-          ? { x1: points[0]! + points[2]!, y1: points[1]!, x2: points[3]!, y2: points[4]! }
-          : { x1: points[0]!, y1: points[1]!, x2: points[2]!, y2: points[3]! };
+      // M x y L x y: one straight segment from the label to its block.
+      const segment = { x1: points[0]!, y1: points[1]!, x2: points[2]!, y2: points[3]! };
       board.addLine(`leader:${block.key}`, segment, block.key);
     }
   }

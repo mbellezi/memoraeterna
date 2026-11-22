@@ -827,7 +827,7 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
             <div
               // The Árvore's card, class for class (one sheet for both lenses, round 3b): its ground is the
               // page's, so the drawing's halos, fades, plates and strips are drawn in the page's colour.
-              className={`min-w-0 rounded-lg border border-border bg-surface-raised p-5 relative @3xl:max-h-full @3xl:self-start ${cardScroll} ${cardCorner}`}
+              className={`min-w-0 rounded-lg border border-border bg-surface p-5 relative @3xl:max-h-full @3xl:self-start ${cardScroll} ${cardCorner}`}
             >
               {full.corner ? (
                 <div className={fullWindowCorner}>

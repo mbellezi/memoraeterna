@@ -579,6 +579,13 @@
     },
     "structure": {
       "chartHelp": "Les flèches parcourent les blocs, Avant puis Après ; Entrée sélectionne un bloc, Échap l’efface.",
+      "consequence": {
+        "apply": "Déplace {notes} et laisse {after} à la place de {before} ; aucune connexion n’est perdue.",
+        "applyPaths": "Donne un nouveau chemin à {notes} ; aucune connexion n’est perdue.",
+        "applySame": "Déplace {notes} entre les sujets ; aucune connexion n’est perdue.",
+        "dismiss": "Rien ne change ; la proposition quitte la Boîte de réception.",
+        "undo": "Annulable dans Activité tant que ces sujets ne changent pas de nouveau."
+      },
       "definition": "Nouveau chemin : la note prend une autre adresse dans l'arbre.",
       "definitionPaths": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que des sujets changent de nom ou de place.",
       "definitionRename": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que {from} devient {to}.",
@@ -603,22 +610,41 @@
         "before": "Avant",
         "delta": "Δ notes"
       },
+      "history": {
+        "hide": "Masquer ce qui a changé",
+        "show": "Voir ce qui a changé"
+      },
       "impact": {
         "label": "Ce que fait le changement",
         "leavingOne": "sujet part",
         "leavingOther": "sujets partent",
         "lostOne": "connexion perdue",
         "lostOther": "connexions perdues",
-        "movedOne": "change de sujet",
-        "movedOther": "changent de sujet",
-        "newPathOne": "note avec un nouveau chemin",
-        "newPathOther": "notes avec un nouveau chemin",
         "newTopicsOne": "nouveau sujet",
         "newTopicsOther": "nouveaux sujets",
+        "outOfTreeOne": "note sort de l’arbre",
+        "outOfTreeOther": "notes sortent de l’arbre",
+        "reason": {
+          "many": "des sujets renommés ou déplacés",
+          "move": "un sujet déplacé",
+          "rename": "un sujet renommé"
+        },
         "relocatedOne": "sujet déplacé",
         "relocatedOther": "sujets déplacés",
         "renamedOne": "renommé",
-        "renamedOther": "renommés"
+        "renamedOther": "renommés",
+        "sentence": {
+          "both": "{lead} : {moved} et {follow}",
+          "followOne": "{count} suit seulement {reason}",
+          "followOther": "{count} suivent seulement {reason}",
+          "movedNotesOne": "{count} note change de sujet",
+          "movedNotesOther": "{count} notes changent de sujet",
+          "movedOne": "{count} change de sujet",
+          "movedOther": "{count} changent de sujet",
+          "newPathOne": "{count} note reçoit un nouveau chemin",
+          "newPathOther": "{count} notes reçoivent un nouveau chemin",
+          "only": "{lead} : {follow}"
+        }
       },
       "key": {
         "height": "hauteur = notes, même échelle",
@@ -640,6 +666,7 @@
         "hiddenMoves": "Notes qui changent de sujet hors du dessin : {count}.",
         "hiddenTopics": "Sujets qui changent plus bas dans l'arbre, hors du dessin : {count}."
       },
+      "openFull": "Voir avant et après",
       "pending": {
         "label": "Changement de structure en attente",
         "lead": "Une réorganisation vous attend",
@@ -2693,70 +2720,6 @@
         "topic": "{title}, sous {parent}",
         "item": "{title}, dans {topic}",
         "partial": "Seule une partie de cette modification est listée."
-      },
-      "diff": {
-        "label": "Modification de la structure des sujets",
-        "loading": "Chargement de la modification...",
-        "error": "Impossible de charger la modification.",
-        "missing": "Cette modification n’existe plus.",
-        "unsupported": "Cette modification n’a pas de structure de sujets à dessiner.",
-        "empty": "Cette modification n’a pas touché la structure des sujets.",
-        "display": {
-          "label": "Graphique ou tableau",
-          "chart": "Graphique",
-          "table": "Tableau"
-        },
-        "side": {
-          "before": "Avant",
-          "after": "Après"
-        },
-        "nothing": {
-          "before": "Aucun sujet ne se trouvait ici avant la modification.",
-          "after": "Aucun sujet ne reste ici après la modification."
-        },
-        "change": {
-          "added": "Ajouté",
-          "removed": "Supprimé",
-          "moved": "Déplacé",
-          "renamed": "Renommé",
-          "changed": "Modifié",
-          "items": "Éléments déplacés",
-          "context": "Inchangé"
-        },
-        "chart": {
-          "before": "Arbre des sujets avant la modification. Chaque bloc est un bouton qui sélectionne un sujet.",
-          "after": "Arbre des sujets après la modification. Chaque bloc est un bouton qui sélectionne un sujet.",
-          "cell": "{title}, {change}, niveau {level}",
-          "cellOut": "{title}, {change}, niveau {level}, sortis : {items}",
-          "cellIn": "{title}, {change}, niveau {level}, entrés : {items}",
-          "legend": "Types de modification",
-          "legendItem": "{change} : {count}",
-          "legendWidth": "Bloc plus large = plus d’éléments déplacés · ligne = niveau",
-          "legendSelected": "sélectionné",
-          "legendDetached": "le sujet au-dessus n’est pas listé",
-          "pruned": "Les blocs très étroits ne sont pas dessinés ici. Le tableau liste tous les sujets.",
-          "hiddenOne": "Un autre sujet modifié, plus profond dans l’arbre, n’est pas listé.",
-          "hidden": "{count} autres sujets modifiés, plus profonds dans l’arbre, ne sont pas listés."
-        },
-        "table": {
-          "caption": "Les sujets touchés par cette modification, avec leur place avant et après",
-          "topic": "Sujet",
-          "change": "Modification",
-          "parentBefore": "Sous, avant",
-          "parentAfter": "Sous, après",
-          "itemsIn": "Éléments entrés",
-          "itemsOut": "Éléments sortis",
-          "was": "était {title}",
-          "top": "Sommet de l’arbre",
-          "noneBefore": "N’existait pas",
-          "noneAfter": "N’existe plus"
-        },
-        "selected": {
-          "label": "Sujet sélectionné",
-          "none": "Sélectionnez un bloc ou une ligne pour voir ce qui a changé dans ce sujet.",
-          "open": "Ouvrir le sujet"
-        },
-        "otherTopic": "un autre sujet"
       }
     },
     "placeholder": {

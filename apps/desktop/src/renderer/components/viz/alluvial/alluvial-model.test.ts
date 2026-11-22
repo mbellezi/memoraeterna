@@ -12,6 +12,7 @@ import {
   definitionLine,
   impactFacts,
   impactLine,
+  impactSentence,
   provenanceForms
 } from "./alluvial-copy";
 import { alluvialLimits, alluvialModel, ribbonsAt, type AlluvialModel } from "./alluvial-model";
@@ -95,9 +96,11 @@ describe("alluvialModel on the record's proposal (diff-6)", () => {
       relocated: 0,
       lostConnections: 0
     });
+    // One sentence says both counts (round 2, B3); the other figures follow it.
+    expect(impactSentence(pt, model)?.replace(/\u00a0/gu, " ")).toBe(
+      "64 notas ganham caminho novo: 33 trocam de tópico e 31 só acompanham um tópico renomeado"
+    );
     expect(impactFacts(pt, model).map((f) => `${f.value} ${f.label}`)).toEqual([
-      "64 notas com caminho novo",
-      "33 trocam de tópico",
       "1 tópico novo",
       "2 tópicos saem",
       "1 renomeado",
@@ -107,7 +110,7 @@ describe("alluvialModel on the record's proposal (diff-6)", () => {
       "Caminho novo: a nota passa a ter outro endereço na árvore; 31 das 64 só porque Repetição espaçada vira Espaçamento e revisão."
     );
     expect(impactLine(pt, model).replace(/\u00a0/gu, " ")).toBe(
-      "64 notas com caminho novo · 33 trocam de tópico · 0 conexões perdidas"
+      "64 notas ganham caminho novo: 33 trocam de tópico e 31 só acompanham um tópico renomeado · 0 conexões perdidas"
     );
   });
 
@@ -249,6 +252,53 @@ describe("edges of the read", () => {
     expect(capped.hiddenMoves).toBeGreaterThan(0);
     expect(capped.impact.moved).toBeGreaterThanOrEqual(capped.hiddenMoves);
     expect(alluvialModel(clampedCountDiff(), { unnamed }).clamped).toBe(true);
+  });
+
+  it("never folds a changed topic, even past eight a side", () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `t${i}`);
+    const input: DiffFixtureInput = {
+      variant: "diff-6",
+      scope: "Many",
+      before: ids.map((id, i) => ({ id, name: `Topic ${i}`, notes: 10 + i, tag: null })),
+      after: ids.map((id, i) => ({ id, name: `Topic ${i}`, notes: 10 + i, tag: null })),
+      flows: ids.flatMap((id, i) => [
+        { from: id, to: id, notes: 8 + i, moved: false },
+        { from: id, to: ids[(i + 1) % ids.length]!, notes: 2, moved: true }
+      ])
+    };
+    const model = alluvialModel(toTopicDiff(input), { unnamed });
+    expect(model.before.filter((b) => b.kind === "topic")).toHaveLength(10);
+    expect(model.after.filter((b) => b.kind === "topic")).toHaveLength(10);
+    expect([...model.before, ...model.after].some((b) => b.kind === "fold")).toBe(false);
+    expectReconciles(model);
+  });
+
+  it("draws a moved topic's staying notes as a path ribbon and counts it as relocated", () => {
+    const diff = toTopicDiff(library);
+    const stays = diff.nodes.find(
+      (n) => n.change === "context" && n.itemsBefore > 0 && n.itemsBefore === n.itemsAfter
+    )!;
+    const otherParent = diff.nodes.find(
+      (n) => n.id !== stays.id && n.id !== stays.parentAfter && n.existsAfter
+    )!;
+    const edited = {
+      ...diff,
+      nodes: diff.nodes.map((n) =>
+        n.id === stays.id
+          ? {
+              ...n,
+              change: "moved" as const,
+              parentAfter: otherParent.id,
+              pathChanged: n.itemsAfter
+            }
+          : n
+      )
+    };
+    const model = alluvialModel(edited, { unnamed });
+    const after = model.after.find((b) => b.topicId === stays.id)!;
+    expect(after.path).toEqual({ renamed: false, moved: true });
+    expect(model.ribbons.find((r) => r.to === after.key)?.kind).toBe("path");
+    expect(model.impact.relocated).toBe(1);
   });
 
   it("names an unnamed topic with the caller's word", () => {

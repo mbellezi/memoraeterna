@@ -579,6 +579,13 @@
     },
     "structure": {
       "chartHelp": "As setas percorrem os blocos, primeiro Antes, depois Depois; Enter seleciona um bloco, Esc limpa.",
+      "consequence": {
+        "apply": "Move {notes} e deixa {after} no lugar de {before}; nenhuma conexão se perde.",
+        "applyPaths": "Dá caminho novo a {notes}; nenhuma conexão se perde.",
+        "applySame": "Move {notes} entre os tópicos; nenhuma conexão se perde.",
+        "dismiss": "Nada muda; a proposta sai da Caixa de entrada.",
+        "undo": "Dá para desfazer em Atividade enquanto esses tópicos não mudarem de novo."
+      },
       "definition": "Caminho novo: a nota passa a ter outro endereço na árvore.",
       "definitionPaths": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque tópicos mudam de nome ou de lugar.",
       "definitionRename": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque {from} vira {to}.",
@@ -603,22 +610,41 @@
         "before": "Antes",
         "delta": "Δ notas"
       },
+      "history": {
+        "hide": "Ocultar o que mudou",
+        "show": "Ver o que mudou"
+      },
       "impact": {
         "label": "O que a mudança faz",
         "leavingOne": "tópico sai",
         "leavingOther": "tópicos saem",
         "lostOne": "conexão perdida",
         "lostOther": "conexões perdidas",
-        "movedOne": "troca de tópico",
-        "movedOther": "trocam de tópico",
-        "newPathOne": "nota com caminho novo",
-        "newPathOther": "notas com caminho novo",
         "newTopicsOne": "tópico novo",
         "newTopicsOther": "tópicos novos",
+        "outOfTreeOne": "nota sai da árvore",
+        "outOfTreeOther": "notas saem da árvore",
+        "reason": {
+          "many": "tópicos renomeados ou movidos",
+          "move": "um tópico movido",
+          "rename": "um tópico renomeado"
+        },
         "relocatedOne": "tópico movido",
         "relocatedOther": "tópicos movidos",
         "renamedOne": "renomeado",
-        "renamedOther": "renomeados"
+        "renamedOther": "renomeados",
+        "sentence": {
+          "both": "{lead}: {moved} e {follow}",
+          "followOne": "{count} só acompanha {reason}",
+          "followOther": "{count} só acompanham {reason}",
+          "movedNotesOne": "{count} nota troca de tópico",
+          "movedNotesOther": "{count} notas trocam de tópico",
+          "movedOne": "{count} troca de tópico",
+          "movedOther": "{count} trocam de tópico",
+          "newPathOne": "{count} nota ganha caminho novo",
+          "newPathOther": "{count} notas ganham caminho novo",
+          "only": "{lead}: {follow}"
+        }
       },
       "key": {
         "height": "altura = notas, mesma escala",
@@ -640,6 +666,7 @@
         "hiddenMoves": "Notas que trocam de tópico fora do desenho: {count}.",
         "hiddenTopics": "Tópicos que mudam mais fundo na árvore, fora do desenho: {count}."
       },
+      "openFull": "Ver antes e depois",
       "pending": {
         "label": "Mudança de estrutura pendente",
         "lead": "Uma reorganização espera por você",
@@ -2693,70 +2720,6 @@
         "topic": "{title}, em {parent}",
         "item": "{title}, em {topic}",
         "partial": "Só uma parte desta mudança está listada."
-      },
-      "diff": {
-        "label": "Mudança na estrutura de tópicos",
-        "loading": "Carregando a mudança...",
-        "error": "Não foi possível carregar a mudança.",
-        "missing": "Esta mudança não existe mais.",
-        "unsupported": "Esta mudança não tem estrutura de tópicos para desenhar.",
-        "empty": "Esta mudança não tocou a estrutura de tópicos.",
-        "display": {
-          "label": "Gráfico ou tabela",
-          "chart": "Gráfico",
-          "table": "Tabela"
-        },
-        "side": {
-          "before": "Antes",
-          "after": "Depois"
-        },
-        "nothing": {
-          "before": "Nenhum tópico estava aqui antes da mudança.",
-          "after": "Nenhum tópico sobra aqui depois da mudança."
-        },
-        "change": {
-          "added": "Adicionado",
-          "removed": "Removido",
-          "moved": "Movido",
-          "renamed": "Renomeado",
-          "changed": "Editado",
-          "items": "Itens movidos",
-          "context": "Sem mudança"
-        },
-        "chart": {
-          "before": "Árvore de tópicos antes da mudança. Cada bloco é um botão que seleciona um tópico.",
-          "after": "Árvore de tópicos depois da mudança. Cada bloco é um botão que seleciona um tópico.",
-          "cell": "{title}, {change}, nível {level}",
-          "cellOut": "{title}, {change}, nível {level}, saíram: {items}",
-          "cellIn": "{title}, {change}, nível {level}, entraram: {items}",
-          "legend": "Tipos de mudança",
-          "legendItem": "{change}: {count}",
-          "legendWidth": "Bloco mais largo = mais itens movidos · linha = nível",
-          "legendSelected": "selecionado",
-          "legendDetached": "o tópico acima dele não está listado",
-          "pruned": "Blocos muito estreitos não são desenhados aqui. A tabela lista todos os tópicos.",
-          "hiddenOne": "Mais 1 tópico alterado, mais fundo na árvore, não está listado.",
-          "hidden": "Mais {count} tópicos alterados, mais fundo na árvore, não estão listados."
-        },
-        "table": {
-          "caption": "Tópicos que esta mudança tocou, com o lugar antes e depois",
-          "topic": "Tópico",
-          "change": "Mudança",
-          "parentBefore": "Dentro de, antes",
-          "parentAfter": "Dentro de, depois",
-          "itemsIn": "Itens que entraram",
-          "itemsOut": "Itens que saíram",
-          "was": "era {title}",
-          "top": "Topo da árvore",
-          "noneBefore": "Não existia",
-          "noneAfter": "Não existe mais"
-        },
-        "selected": {
-          "label": "Tópico selecionado",
-          "none": "Selecione um bloco ou uma linha para ver o que mudou nesse tópico.",
-          "open": "Abrir tópico"
-        },
-        "otherTopic": "outro tópico"
       }
     },
     "placeholder": {

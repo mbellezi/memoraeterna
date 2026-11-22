@@ -60,6 +60,15 @@ const fontsOf = (layout: AlluvialLayout) =>
     ])
   ].flatMap((line) => line.runs.map((run) => run.font));
 
+/** Every label overlaps its block's vertical extent widened by 12 px (round 2, B5). */
+function expectLabelsOnTheirBlocks(layout: AlluvialLayout) {
+  for (const block of layout.blocks) {
+    if (!block.labelBox) continue;
+    expect(block.labelBox.y1, block.key).toBeGreaterThanOrEqual(block.y - 12);
+    expect(block.labelBox.y0, block.key).toBeLessThanOrEqual(block.y + block.drawn + 12);
+  }
+}
+
 describe("layoutAlluvial", () => {
   it("chooses its form by width, and the record's geometry in the full form", () => {
     expect(alluvialForm(990)).toBe("full");
@@ -70,8 +79,8 @@ describe("layoutAlluvial", () => {
     const right = layout.blocks.find((b) => b.side === "after")!;
     expect(left.x).toBe(alluvialGeometry.leftColumn + alluvialGeometry.labelGap);
     expect(left.width).toBe(14);
-    // 348 px of ribbon between the rails, as the record draws them.
-    expect(right.x - (left.x + left.width)).toBe(alluvialGeometry.ribbonRecord);
+    // At least the record's 348 px of ribbon between the rails; the right labels' slack adds to it.
+    expect(right.x - (left.x + left.width)).toBeGreaterThanOrEqual(alluvialGeometry.ribbonRecord);
   });
 
   for (const variant of variants)
@@ -99,6 +108,7 @@ describe("layoutAlluvial", () => {
               expect(block.labelBox.x0).toBeGreaterThanOrEqual(-0.5);
               expect(block.labelBox.x1).toBeLessThanOrEqual(layout.width + 0.5);
             }
+          expectLabelsOnTheirBlocks(layout);
         });
 
   it("draws Δ bars from a zero tick, on one unit, with the signed number", () => {
@@ -110,13 +120,17 @@ describe("layoutAlluvial", () => {
     for (const block of layout.blocks.filter((b) => b.delta)) {
       const value = model.after.find((b) => b.key === block.key)!.delta!;
       const { tick, bar, number } = block.delta!;
-      expect(tick.x).toBe(axis.x);
-      if (value === 0) expect(bar).toBeNull();
-      else {
+      // A row with no change prints "0" and draws no stub (round 2, B6).
+      if (value === 0) {
+        expect(bar).toBeNull();
+        expect(tick).toBeNull();
+      } else {
+        expect(tick!.x).toBe(axis.x);
         expect(bar!.width).toBeCloseTo(Math.abs(value) * axis.unit, 1);
         if (value > 0) expect(bar!.x).toBe(axis.x);
         else expect(bar!.x + bar!.width).toBeCloseTo(axis.x, 1);
-        expect(bar!.token).toBe(value > 0 ? "--viz-seq-4" : "--viz-loss-2");
+        // Gain and loss in their own tokens, apart in lightness; not the ribbon's step.
+        expect(bar!.token).toBe(value > 0 ? "--viz-seq-5" : "--viz-loss-1");
       }
       expect(number.runs[0]!.text).toMatch(/^[+−]?\d/u);
     }
@@ -126,24 +140,120 @@ describe("layoutAlluvial", () => {
     expect(longest).toBeLessThanOrEqual(alluvialGeometry.deltaMaxBar + 0.1);
   });
 
-  it("prints the provenance in the full form only (compact: the table has it)", () => {
-    const full = build("diff-6", 990).layout;
-    const medidas = full.blocks.find((b) => b.kind === "new")!;
-    const text = medidas.lines.map((line) =>
-      line.runs
-        .map((run) => run.text)
-        .join("")
-        .replace(/\u00a0/gu, " ")
-    );
-    expect(text).toEqual([
-      "Medidas de retenção  novo",
-      "9 notas",
-      "6 de Modelos da curva do esquecimento",
-      "e 3 de Tópico sem nome, que sai"
+  it("prints the provenance beside a block of 30 px or more, in one line when it fits", () => {
+    const { layout, model } = build("diff-6", 990);
+    const textOf = (key: string) =>
+      layout.blocks
+        .find((b) => b.key === key)!
+        .lines.map((line) =>
+          line.runs
+            .map((run) => run.text)
+            .join("")
+            .replace(/\u00a0/gu, " ")
+        );
+    const proc = model.after.find((b) => b.name === "Procedimentos experimentais de memória")!;
+    expect(proc.notes * layout.k).toBeGreaterThanOrEqual(30);
+    expect(textOf(proc.key)).toEqual([
+      "Procedimentos experimentais de memória",
+      "54 notas",
+      "10 de Tópico sem nome, que sai",
+      "e 6 de Efeito de testagem, que sai"
     ]);
+    // A provenance that fits the column takes one line, never an early wrap.
+    const modelos = model.after.find((b) => b.name === "Modelos da curva do esquecimento")!;
+    expect(textOf(modelos.key)).toEqual([
+      "Modelos da curva do esquecimento",
+      "40 notas",
+      "6 vão para Medidas de retenção"
+    ]);
+    // "Medidas de retenção" is 9 notes, under 30 px: its provenance is on focus and in the table.
+    const medidas = model.after.find((b) => b.kind === "new")!;
+    expect(medidas.notes * layout.k).toBeLessThan(30);
+    expect(textOf(medidas.key)).toEqual(["Medidas de retenção  novo", "9 notas"]);
+    // Compact: the count rides on the name, no Δ column, no provenance.
     const compact = build("diff-6", 510).layout;
-    const small = compact.blocks.find((b) => b.kind === "new")!;
-    expect(small.lines).toHaveLength(2);
+    expect(compact.deltaAxis).toBeNull();
+    for (const block of compact.blocks) expect(block.lines.length).toBeLessThanOrEqual(2);
+  });
+
+  it("spreads the full form to the frame's right edge (round 2, B9)", () => {
+    for (const width of [896, 990, 1300]) {
+      const { layout } = build("diff-6", width);
+      const right = Math.max(
+        ...layout.blocks.filter((b) => b.side === "after").map((b) => b.labelBox!.x1)
+      );
+      expect(right).toBeGreaterThan(width - 4);
+      expect(right).toBeLessThanOrEqual(width + 0.5);
+    }
+  });
+
+  it("puts 24 px between two small adjacent blocks, and grows gaps only (the scale stays one)", () => {
+    for (const variant of variants)
+      for (const width of [990, 510]) {
+        const { layout } = build(variant, width);
+        for (const side of ["before", "after"] as const) {
+          const blocks = layout.blocks.filter((b) => b.side === side);
+          for (let i = 1; i < blocks.length; i += 1) {
+            const gap = blocks[i]!.y - (blocks[i - 1]!.y + blocks[i - 1]!.drawn);
+            expect(gap).toBeGreaterThanOrEqual(alluvialGeometry.blockGap - 0.1);
+            if (blocks[i]!.drawn < 12 && blocks[i - 1]!.drawn < 12)
+              expect(gap).toBeGreaterThanOrEqual(23.9);
+          }
+        }
+      }
+  });
+
+  it("keeps the Δ column on the counts that carry a change: no overflow with notes leaving the tree (A3)", () => {
+    for (const locale of ["pt-BR", "en", "es", "fr", "it"] as const)
+      for (const width of [440, 480, 520, 760]) {
+        const t = createTranslator(locale);
+        const diff = toTopicDiff(inputs["diff-6"][locale === "pt-BR" ? "pt-BR" : "en"]);
+        const source = diff.nodes.find((n) => n.change !== "context" && n.itemsBefore > 20)!;
+        const leaving = {
+          ...diff,
+          nodes: diff.nodes.map((n) =>
+            n.id === source.id ? { ...n, itemsBefore: n.itemsBefore + 7 } : n
+          ),
+          flows: [...diff.flows, { from: source.id, to: null, items: 7 }]
+        };
+        const model = alluvialModel(leaving, { unnamed: t("topics.page.unnamed") });
+        expect(model.after.some((b) => b.kind === "none")).toBe(true);
+        const layout = layoutAlluvial({
+          model,
+          width,
+          measure: tableMeasure,
+          locale,
+          text: alluvialTexts(t, model)
+        });
+        expect(layout.defects, `${locale} ${width}`).toEqual([]);
+        for (const block of layout.blocks)
+          if (block.labelBox) expect(block.labelBox.x1).toBeLessThanOrEqual(width + 0.5);
+        expectLabelsOnTheirBlocks(layout);
+      }
+  });
+
+  it("fits a 120-character name with no space and its tag inside the frame (A4)", () => {
+    const t = translators["pt-BR"];
+    const diff = toTopicDiff(inputs["diff-6"]["pt-BR"]);
+    const renamed = diff.nodes.find((n) => n.change === "renamed")!;
+    const long = "Espaçamento".repeat(11).slice(0, 120);
+    const edited = {
+      ...diff,
+      nodes: diff.nodes.map((n) => (n.id === renamed.id ? { ...n, titleAfter: long } : n))
+    };
+    const model = alluvialModel(edited, { unnamed: t("topics.page.unnamed") });
+    for (const width of [960, 760, 520]) {
+      const layout = layoutAlluvial({
+        model,
+        width,
+        measure: tableMeasure,
+        locale: t.locale,
+        text: alluvialTexts(t, model)
+      });
+      for (const block of layout.blocks)
+        if (block.labelBox) expect(block.labelBox.x1, `${width}`).toBeLessThanOrEqual(width + 0.5);
+      expect(layout.defects).toEqual([]);
+    }
   });
 
   it("draws no label in the mini form, and every block keeps a 24 px hit area", () => {
@@ -164,6 +274,10 @@ describe("layoutAlluvial", () => {
     expect(tall.plotBottom - tall.plotTop).toBe(640);
     expect(short.plotBottom - short.plotTop).toBe(natural.plotBottom - natural.plotTop);
     expect(tall.k).toBeGreaterThan(natural.k);
+    // More than eight blocks a side: the window gives what it has, the chart takes what it needs.
+    const twelve = build("diff-12", 990, "pt-BR", 200).layout;
+    expect(twelve.plotBottom - twelve.plotTop).toBeGreaterThan(200);
+    expectLabelsOnTheirBlocks(twelve);
   });
 
   it("is deterministic: the same input gives the same layout and the same SVG, byte for byte", () => {

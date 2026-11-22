@@ -131,6 +131,14 @@ function Ribbon({ ribbon, strong = false }: { ribbon: LaidRibbon; strong?: boole
   return (
     <g data-ribbon={ribbon.kind}>
       <path d={ribbon.d} style={{ fill, ...edge }} />
+      {/* The stay fill is a ground (1.4:1 on the card): a hairline in the strong border draws its
+          two curves, so a staying ribbon is seen as a mark (3:1), not guessed from the rails. */}
+      {ribbon.kind === "stay" ? (
+        <path
+          d={ribbon.outline}
+          style={{ fill: "none", stroke: ink("--border-strong"), strokeWidth: 1 }}
+        />
+      ) : null}
       {ribbon.edges ? (
         <path
           d={ribbon.edges}
@@ -193,16 +201,17 @@ export function AlluvialChart({
       );
     if (block.delta) {
       const { tick, bar } = block.delta;
-      marks.push(
-        <line
-          key={`tick:${block.key}`}
-          x1={tick.x}
-          x2={tick.x}
-          y1={tick.y0}
-          y2={tick.y1}
-          style={{ stroke: ink("--text-tertiary"), strokeWidth: 1 }}
-        />
-      );
+      if (tick)
+        marks.push(
+          <line
+            key={`tick:${block.key}`}
+            x1={tick.x}
+            x2={tick.x}
+            y1={tick.y0}
+            y2={tick.y1}
+            style={{ stroke: ink("--text-tertiary"), strokeWidth: 1 }}
+          />
+        );
       if (bar)
         marks.push(
           <rect

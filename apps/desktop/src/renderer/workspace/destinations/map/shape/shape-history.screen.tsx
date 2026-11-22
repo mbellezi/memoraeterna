@@ -9,9 +9,9 @@ import { ShapeChanges } from "./ShapeChanges";
 
 /**
  * Map › Árvore's history (F6 T215, the alluvial's second host): "Mudou hoje" in the inspector's
- * column (372 px at 1440, 288 at 960), its change opened on its before and after: the alluvial's
- * thumbnail with the full-window button, the impact numbers and the "O que muda" table. The window
- * draws it whole (the standing `full` state). `--variant diff-6|diff-12` draws the harness's
+ * column (372 px at 1440, 288 at 960), its change opened: the headline, the impact line, the "O que
+ * muda" table and "Ver antes e depois", which opens the alluvial whole in the window (the standing
+ * `full` state); no picture in the column (round 2). `--variant diff-6|diff-12` draws the harness's
  * proposals.
  */
 export const surface = "shape-history";
@@ -41,9 +41,8 @@ export function render() {
         t={t}
         changes={[change]}
         actions={{}}
-        details={{ [change.id]: { status: "loading" } }}
         onUndo={noop}
-        onToggleDetails={noop}
+        initiallyOpen={[change.id]}
       />
     </aside>
   );
