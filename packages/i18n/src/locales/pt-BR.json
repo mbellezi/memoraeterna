@@ -2280,6 +2280,170 @@
       "unplaced": "Sem lugar"
     },
     "overview": "Visão geral",
+    "parts": {
+      "continue": {
+        "articles": "Continuar artigo",
+        "chapters": "Continuar capítulo {number}",
+        "sections": "Continuar seção {number}"
+      },
+      "continueNext": {
+        "chapters": "Continuar o próximo capítulo",
+        "sections": "Continuar a próxima seção"
+      },
+      "count": {
+        "generating": "{count} gerando",
+        "withPlan": "{written} de {total} escritos",
+        "written": "{count} escritos",
+        "writtenOne": "1 escrito"
+      },
+      "empty": {
+        "body": {
+          "articles": "Escreva um artigo agora e os outros quando quiser; cada um entra no lugar pela primeira página.",
+          "chapters": "Escreva um capítulo agora e os outros quando quiser; cada um entra no lugar pelo número.",
+          "sections": "Escreva uma seção agora e as outras quando quiser; cada uma entra no lugar pelo número."
+        },
+        "title": {
+          "articles": "Esta edição ainda não tem artigos",
+          "chapters": "Este livro ainda não tem capítulos",
+          "sections": "Este artigo ainda não tem seções"
+        }
+      },
+      "error": {
+        "articles": "Não foi possível ler os artigos.",
+        "chapters": "Não foi possível ler os capítulos.",
+        "sections": "Não foi possível ler as seções."
+      },
+      "errorKept": "A fonte continua aberta e nada foi alterado.",
+      "first": {
+        "articles": "É o primeiro artigo",
+        "chapters": "É o primeiro capítulo",
+        "sections": "É a primeira seção"
+      },
+      "last": {
+        "articles": "É o último artigo",
+        "chapters": "É o último capítulo",
+        "sections": "É a última seção"
+      },
+      "margin": {
+        "AcademicPaper": "Artigo",
+        "Book": "Livro",
+        "PeriodicalIssue": "Edição"
+      },
+      "neighbour": {
+        "articles": "{title}",
+        "chapters": "Capítulo {number} · {title}",
+        "label": "{label} · {title}",
+        "sections": "Seção {number} · {title}"
+      },
+      "next": "A seguir: {part}",
+      "nextPart": "Próximo",
+      "notes": "{count} notas",
+      "notesOne": "1 nota",
+      "order": {
+        "cancel": "Cancelar",
+        "changed": "mudou",
+        "done": "Ordem salva.",
+        "empty": "Um número não pode ficar vazio.",
+        "fieldName": "Número de “{title}”",
+        "hint": "Os números definem a ordem; os planejados ficam de fora até serem escritos.",
+        "nothing": "Mude um número para salvar.",
+        "open": {
+          "chapters": "Ordenar capítulos",
+          "sections": "Ordenar seções"
+        },
+        "pending": "{count} números a salvar: {numbers}",
+        "pendingOne": "1 número a salvar: o {number}",
+        "reload": "Recarregar linha",
+        "save": "Salvar ordem",
+        "saved": "salvo",
+        "savedMany": "Os números {numbers} já foram salvos.",
+        "savedOne": "O {number} já foi salvo.",
+        "stopped": {
+          "changed": "A ordem parou em “{title}”: esta parte mudou.",
+          "failed": "A ordem parou em “{title}”: não foi possível salvar.",
+          "processing": "A ordem parou em “{title}”: esta parte está gerando notas."
+        },
+        "was": "era {number}"
+      },
+      "pages": "p. {pages}",
+      "partLine": {
+        "articles": "Artigo de {book}",
+        "chapters": "Capítulo {number} de {book}",
+        "sections": "Seção {number} de {book}"
+      },
+      "partLineNoNumber": {
+        "chapters": "Capítulo de {book}",
+        "sections": "Seção de {book}"
+      },
+      "plan": {
+        "line": {
+          "articles": "Plano: {count} artigos",
+          "chapters": "Plano: {count} capítulos",
+          "sections": "Plano: {count} seções"
+        },
+        "none": "Sem plano ainda"
+      },
+      "previous": "Anterior",
+      "refresh": {
+        "AcademicPaper": "Atualizar resumo do artigo",
+        "Book": "Atualizar resumo do livro",
+        "PeriodicalIssue": "Atualizar resumo da edição",
+        "other": "Atualizar resumo"
+      },
+      "refreshFailed": "Não foi possível começar a atualização.",
+      "refreshing": "Atualizando o resumo…",
+      "row": {
+        "continue": "Continuar",
+        "write": "Escrever"
+      },
+      "rowName": {
+        "articles": "Artigo, {title}, {state}",
+        "chapters": "Capítulo {number}, {title}, {state}",
+        "label": "{label}, {title}, {state}",
+        "sections": "Seção {number}, {title}, {state}",
+        "unnumbered": "{title}, {state}"
+      },
+      "skipped": {
+        "chapters": {
+          "many": "os {numbers} ainda não foram escritos",
+          "one": "o {number} ainda não foi escrito"
+        },
+        "sections": {
+          "many": "as {numbers} ainda não foram escritas",
+          "one": "a {number} ainda não foi escrita"
+        }
+      },
+      "stale": {
+        "AcademicPaper": "O resumo do artigo é anterior às seções mais recentes.",
+        "Book": "O resumo do livro é anterior aos capítulos mais recentes.",
+        "PeriodicalIssue": "O resumo da edição é anterior aos artigos mais recentes.",
+        "other": "O resumo desta fonte é anterior às partes mais recentes."
+      },
+      "state": {
+        "draft": "rascunho",
+        "generating": "gerando notas",
+        "needsYou": "precisa de você",
+        "next": "a seguir",
+        "planned": "a escrever",
+        "queued": "na fila",
+        "ready": "pronta",
+        "stored": "só guardada"
+      },
+      "tab": {
+        "articles": "Artigos",
+        "chapters": "Capítulos",
+        "sections": "Seções"
+      },
+      "write": {
+        "articles": "Escrever artigo",
+        "chapters": "Escrever capítulo {number}",
+        "sections": "Escrever seção {number}"
+      },
+      "writeNext": {
+        "chapters": "Escrever o próximo capítulo",
+        "sections": "Escrever a próxima seção"
+      }
+    },
     "reader": {
       "empty": "Esta fonte ainda não tem texto.",
       "noText": "Este trecho não tem texto para ler.",

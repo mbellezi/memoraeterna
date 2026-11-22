@@ -366,6 +366,10 @@ const keyBuilders: readonly (readonly [string, string])[] = [
     "sourcePage.fields.${key}"
   ],
   [
+    "apps/desktop/src/renderer/workspace/panels/source/parts/WorkbenchMargin.tsx",
+    "sourcePage.fields.${key}"
+  ],
+  [
     "apps/desktop/src/shared/settings-registry.ts",
     'settingsRegistry.${string}.${"label" | "help"}'
   ],

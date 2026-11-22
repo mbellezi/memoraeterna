@@ -2280,6 +2280,170 @@
       "unplaced": "Senza posizione"
     },
     "overview": "Panoramica",
+    "parts": {
+      "continue": {
+        "articles": "Continua l’articolo",
+        "chapters": "Continua il capitolo {number}",
+        "sections": "Continua la sezione {number}"
+      },
+      "continueNext": {
+        "chapters": "Continua il prossimo capitolo",
+        "sections": "Continua la prossima sezione"
+      },
+      "count": {
+        "generating": "{count} in generazione",
+        "withPlan": "{written} di {total} scritti",
+        "written": "{count} scritti",
+        "writtenOne": "1 scritto"
+      },
+      "empty": {
+        "body": {
+          "articles": "Scrivi un articolo ora e gli altri quando vuoi; ognuno prende il suo posto dalla prima pagina.",
+          "chapters": "Scrivi un capitolo ora e gli altri quando vuoi; ognuno prende il suo posto dal numero.",
+          "sections": "Scrivi una sezione ora e le altre quando vuoi; ognuna prende il suo posto dal numero."
+        },
+        "title": {
+          "articles": "Questo numero non ha ancora articoli",
+          "chapters": "Questo libro non ha ancora capitoli",
+          "sections": "Questo articolo non ha ancora sezioni"
+        }
+      },
+      "error": {
+        "articles": "Impossibile leggere gli articoli.",
+        "chapters": "Impossibile leggere i capitoli.",
+        "sections": "Impossibile leggere le sezioni."
+      },
+      "errorKept": "La fonte resta aperta e non è stato cambiato nulla.",
+      "first": {
+        "articles": "È il primo articolo",
+        "chapters": "È il primo capitolo",
+        "sections": "È la prima sezione"
+      },
+      "last": {
+        "articles": "È l’ultimo articolo",
+        "chapters": "È l’ultimo capitolo",
+        "sections": "È l’ultima sezione"
+      },
+      "margin": {
+        "AcademicPaper": "Articolo",
+        "Book": "Libro",
+        "PeriodicalIssue": "Numero"
+      },
+      "neighbour": {
+        "articles": "{title}",
+        "chapters": "Capitolo {number} · {title}",
+        "label": "{label} · {title}",
+        "sections": "Sezione {number} · {title}"
+      },
+      "next": "Prossimo: {part}",
+      "nextPart": "Successivo",
+      "notes": "{count} note",
+      "notesOne": "1 nota",
+      "order": {
+        "cancel": "Annulla",
+        "changed": "cambiato",
+        "done": "Ordine salvato.",
+        "empty": "Un numero non può restare vuoto.",
+        "fieldName": "Numero di “{title}”",
+        "hint": "I numeri definiscono l’ordine; quelli previsti restano fuori finché non vengono scritti.",
+        "nothing": "Cambia un numero per salvare.",
+        "open": {
+          "chapters": "Ordina i capitoli",
+          "sections": "Ordina le sezioni"
+        },
+        "pending": "{count} numeri da salvare: {numbers}",
+        "pendingOne": "1 numero da salvare: il {number}",
+        "reload": "Ricarica la riga",
+        "save": "Salva l’ordine",
+        "saved": "salvato",
+        "savedMany": "I numeri {numbers} sono già salvati.",
+        "savedOne": "Il {number} è già salvato.",
+        "stopped": {
+          "changed": "L’ordine si è fermato su “{title}”: questa parte è cambiata.",
+          "failed": "L’ordine si è fermato su “{title}”: impossibile salvare.",
+          "processing": "L’ordine si è fermato su “{title}”: questa parte sta generando note."
+        },
+        "was": "era {number}"
+      },
+      "pages": "p. {pages}",
+      "partLine": {
+        "articles": "Articolo di {book}",
+        "chapters": "Capitolo {number} di {book}",
+        "sections": "Sezione {number} di {book}"
+      },
+      "partLineNoNumber": {
+        "chapters": "Capitolo di {book}",
+        "sections": "Sezione di {book}"
+      },
+      "plan": {
+        "line": {
+          "articles": "Piano: {count} articoli",
+          "chapters": "Piano: {count} capitoli",
+          "sections": "Piano: {count} sezioni"
+        },
+        "none": "Ancora nessun piano"
+      },
+      "previous": "Precedente",
+      "refresh": {
+        "AcademicPaper": "Aggiorna il riassunto dell’articolo",
+        "Book": "Aggiorna il riassunto del libro",
+        "PeriodicalIssue": "Aggiorna il riassunto del numero",
+        "other": "Aggiorna il riassunto"
+      },
+      "refreshFailed": "Impossibile avviare l’aggiornamento.",
+      "refreshing": "Aggiornamento del riassunto…",
+      "row": {
+        "continue": "Continua",
+        "write": "Scrivi"
+      },
+      "rowName": {
+        "articles": "Articolo, {title}, {state}",
+        "chapters": "Capitolo {number}, {title}, {state}",
+        "label": "{label}, {title}, {state}",
+        "sections": "Sezione {number}, {title}, {state}",
+        "unnumbered": "{title}, {state}"
+      },
+      "skipped": {
+        "chapters": {
+          "many": "i {numbers} non sono ancora scritti",
+          "one": "il {number} non è ancora scritto"
+        },
+        "sections": {
+          "many": "le {numbers} non sono ancora scritte",
+          "one": "la {number} non è ancora scritta"
+        }
+      },
+      "stale": {
+        "AcademicPaper": "Il riassunto dell’articolo è precedente alle sezioni più recenti.",
+        "Book": "Il riassunto del libro è precedente ai capitoli più recenti.",
+        "PeriodicalIssue": "Il riassunto del numero è precedente agli articoli più recenti.",
+        "other": "Il riassunto di questa fonte è precedente alle parti più recenti."
+      },
+      "state": {
+        "draft": "bozza",
+        "generating": "genera note",
+        "needsYou": "ha bisogno di te",
+        "next": "il prossimo",
+        "planned": "da scrivere",
+        "queued": "in coda",
+        "ready": "pronta",
+        "stored": "solo salvata"
+      },
+      "tab": {
+        "articles": "Articoli",
+        "chapters": "Capitoli",
+        "sections": "Sezioni"
+      },
+      "write": {
+        "articles": "Scrivi un articolo",
+        "chapters": "Scrivi il capitolo {number}",
+        "sections": "Scrivi la sezione {number}"
+      },
+      "writeNext": {
+        "chapters": "Scrivi il prossimo capitolo",
+        "sections": "Scrivi la prossima sezione"
+      }
+    },
     "reader": {
       "empty": "Questa fonte non ha ancora testo.",
       "noText": "Questo frammento non ha testo da leggere.",

@@ -2280,6 +2280,170 @@
       "unplaced": "No place yet"
     },
     "overview": "Overview",
+    "parts": {
+      "continue": {
+        "articles": "Continue article",
+        "chapters": "Continue chapter {number}",
+        "sections": "Continue section {number}"
+      },
+      "continueNext": {
+        "chapters": "Continue the next chapter",
+        "sections": "Continue the next section"
+      },
+      "count": {
+        "generating": "{count} generating",
+        "withPlan": "{written} of {total} written",
+        "written": "{count} written",
+        "writtenOne": "1 written"
+      },
+      "empty": {
+        "body": {
+          "articles": "Write one article now and the others whenever you like; each one takes its place by its first page.",
+          "chapters": "Write one chapter now and the others whenever you like; each one takes its place by its number.",
+          "sections": "Write one section now and the others whenever you like; each one takes its place by its number."
+        },
+        "title": {
+          "articles": "This issue has no articles yet",
+          "chapters": "This book has no chapters yet",
+          "sections": "This paper has no sections yet"
+        }
+      },
+      "error": {
+        "articles": "The articles could not be read.",
+        "chapters": "The chapters could not be read.",
+        "sections": "The sections could not be read."
+      },
+      "errorKept": "The source stays open and nothing was changed.",
+      "first": {
+        "articles": "This is the first article",
+        "chapters": "This is the first chapter",
+        "sections": "This is the first section"
+      },
+      "last": {
+        "articles": "This is the last article",
+        "chapters": "This is the last chapter",
+        "sections": "This is the last section"
+      },
+      "margin": {
+        "AcademicPaper": "Paper",
+        "Book": "Book",
+        "PeriodicalIssue": "Issue"
+      },
+      "neighbour": {
+        "articles": "{title}",
+        "chapters": "Chapter {number} · {title}",
+        "label": "{label} · {title}",
+        "sections": "Section {number} · {title}"
+      },
+      "next": "Next: {part}",
+      "nextPart": "Next",
+      "notes": "{count} notes",
+      "notesOne": "1 note",
+      "order": {
+        "cancel": "Cancel",
+        "changed": "changed",
+        "done": "Order saved.",
+        "empty": "A number cannot be empty.",
+        "fieldName": "Number of “{title}”",
+        "hint": "The numbers set the order; planned ones stay out until they are written.",
+        "nothing": "Change a number to save.",
+        "open": {
+          "chapters": "Order chapters",
+          "sections": "Order sections"
+        },
+        "pending": "{count} numbers to save: {numbers}",
+        "pendingOne": "1 number to save: {number}",
+        "reload": "Reload row",
+        "save": "Save order",
+        "saved": "saved",
+        "savedMany": "Numbers {numbers} are already saved.",
+        "savedOne": "Number {number} is already saved.",
+        "stopped": {
+          "changed": "The order stopped at “{title}”: this part changed.",
+          "failed": "The order stopped at “{title}”: it could not be saved.",
+          "processing": "The order stopped at “{title}”: this part is generating notes."
+        },
+        "was": "was {number}"
+      },
+      "pages": "p. {pages}",
+      "partLine": {
+        "articles": "Article in {book}",
+        "chapters": "Chapter {number} of {book}",
+        "sections": "Section {number} of {book}"
+      },
+      "partLineNoNumber": {
+        "chapters": "Chapter of {book}",
+        "sections": "Section of {book}"
+      },
+      "plan": {
+        "line": {
+          "articles": "Plan: {count} articles",
+          "chapters": "Plan: {count} chapters",
+          "sections": "Plan: {count} sections"
+        },
+        "none": "No plan yet"
+      },
+      "previous": "Previous",
+      "refresh": {
+        "AcademicPaper": "Update the paper’s summary",
+        "Book": "Update the book’s summary",
+        "PeriodicalIssue": "Update the issue’s summary",
+        "other": "Update the summary"
+      },
+      "refreshFailed": "The update could not start.",
+      "refreshing": "Updating the summary…",
+      "row": {
+        "continue": "Continue",
+        "write": "Write"
+      },
+      "rowName": {
+        "articles": "Article, {title}, {state}",
+        "chapters": "Chapter {number}, {title}, {state}",
+        "label": "{label}, {title}, {state}",
+        "sections": "Section {number}, {title}, {state}",
+        "unnumbered": "{title}, {state}"
+      },
+      "skipped": {
+        "chapters": {
+          "many": "{numbers} are not written yet",
+          "one": "{number} is not written yet"
+        },
+        "sections": {
+          "many": "{numbers} are not written yet",
+          "one": "{number} is not written yet"
+        }
+      },
+      "stale": {
+        "AcademicPaper": "The paper’s summary is older than its latest sections.",
+        "Book": "The book’s summary is older than its latest chapters.",
+        "PeriodicalIssue": "The issue’s summary is older than its latest articles.",
+        "other": "This source’s summary is older than its latest parts."
+      },
+      "state": {
+        "draft": "draft",
+        "generating": "generating notes",
+        "needsYou": "needs you",
+        "next": "next",
+        "planned": "to write",
+        "queued": "queued",
+        "ready": "ready",
+        "stored": "stored only"
+      },
+      "tab": {
+        "articles": "Articles",
+        "chapters": "Chapters",
+        "sections": "Sections"
+      },
+      "write": {
+        "articles": "Write article",
+        "chapters": "Write chapter {number}",
+        "sections": "Write section {number}"
+      },
+      "writeNext": {
+        "chapters": "Write the next chapter",
+        "sections": "Write the next section"
+      }
+    },
     "reader": {
       "empty": "This source has no text yet.",
       "noText": "This passage has no text to read.",

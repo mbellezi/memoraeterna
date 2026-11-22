@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
-import { Eye, Network } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { Eye, Network, RefreshCw } from "lucide-react";
 import { parseObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -36,6 +36,12 @@ import { ConnectionsTab, ContentTab, DetailsTab, Quiet, Section } from "./source
 import { SourceTabRow } from "./source-tab-row";
 import { MetaLine, SourceStrip, SourceStripError, SourceStripSkeleton } from "./SourceStrip";
 import { stripModel, type StripModel } from "./source-strip-model";
+import { isContainerKind, partUnitOf } from "../import/composer/part-rules";
+import { usePartKey } from "./parts/part-key";
+import { partsTabLabel } from "./parts/parts-model";
+import { PartsTab } from "./parts/PartsTab";
+import { useWorkbench, type Workbench } from "./parts/use-workbench";
+import { BookCard, BookLine, ContainerMargin, PartLine, PlanLine } from "./parts/WorkbenchMargin";
 
 /**
  * The Source panel's page (design record 6.2): ribbon (the frame draws it) → title → meta → the
@@ -53,6 +59,8 @@ export interface SourcePanelHandlers {
   onDelete?: () => void;
   /** Back for this panel (⌘[): from a citation's landing, back to the answer. */
   onBack?: () => void;
+  /** "Atualizar resumo do livro" (D47 A2): a container's summary written again from its parts. */
+  onRefreshSummary?: () => void;
 }
 
 /**
@@ -66,6 +74,113 @@ export function SourceGrid({ children }: { children: ReactNode }) {
     <div className="min-w-0 max-w-[57rem]" data-source-grid="">
       {children}
     </div>
+  );
+}
+
+/**
+ * The workbench's page (D47): the text column and, from 760 px of panel, the 264 px margin that
+ * holds a container's cover, record and plan or a part's book card. Below 760 px the margin folds.
+ */
+function WorkbenchGrid({ children, margin }: { children: ReactNode; margin: ReactNode }) {
+  return (
+    <div className="@container min-w-0">
+      <div className="grid min-w-0 gap-8 @min-[760px]:grid-cols-[minmax(0,600px)_264px] @min-[760px]:gap-x-12">
+        {children}
+        <aside className="hidden min-w-0 @min-[760px]:block" data-source-margin="">
+          {margin}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+const staleKeys = {
+  Book: "sourcePage.parts.stale.Book",
+  AcademicPaper: "sourcePage.parts.stale.AcademicPaper",
+  PeriodicalIssue: "sourcePage.parts.stale.PeriodicalIssue",
+  other: "sourcePage.parts.stale.other"
+} as const;
+const refreshKeys = {
+  Book: "sourcePage.parts.refresh.Book",
+  AcademicPaper: "sourcePage.parts.refresh.AcademicPaper",
+  PeriodicalIssue: "sourcePage.parts.refresh.PeriodicalIssue",
+  other: "sourcePage.parts.refresh.other"
+} as const;
+
+/**
+ * The stale line of a source with parts (D47, split by cause; A2's outcome): its summary is older
+ * than its newest parts. Where the source has its own text, "Atualizar resumo do livro" asks the
+ * summary again from the parts' summaries; a source with no text of its own has no action (its
+ * summary is never rolled up, `parts/summary-refresh.ts`). A source without parts keeps
+ * `sourcePage.stale`, T241's line.
+ */
+function PartsStaleLine({
+  t,
+  kind,
+  refresh,
+  onRefresh
+}: {
+  t: Translator;
+  kind: keyof typeof staleKeys;
+  refresh: SourceSnapshot["summaryRefresh"];
+  onRefresh: (() => void) | undefined;
+}) {
+  const pending = refresh?.status === "pending";
+  return (
+    <div className="mt-1 grid max-w-(--measure) gap-1" data-parts-stale="">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-soft px-3 py-2">
+        <p className="m-0 min-w-0 flex-1 text-sm text-secondary-foreground [text-wrap:pretty]">
+          {t(staleKeys[kind])}
+        </p>
+        {onRefresh ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="compact"
+            busy={pending}
+            data-refresh-summary=""
+            onClick={onRefresh}
+          >
+            <RefreshCw aria-hidden="true" />
+            {t(refreshKeys[kind])}
+          </Button>
+        ) : null}
+      </div>
+      <p role="status" className="m-0 text-xs text-secondary-foreground">
+        {pending
+          ? t("sourcePage.parts.refreshing")
+          : refresh?.status === "failed"
+            ? t("sourcePage.parts.refreshFailed")
+            : null}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Whether the source has parts, and so which stale line its summary takes: a container with parts
+ * read, or another source whose notes rest on parts of its own.
+ */
+export function staleWithParts(
+  detail: SourceDetail,
+  snapshot: SourceSnapshot,
+  workbench: Workbench,
+  t: Translator,
+  onRefresh: (() => void) | undefined
+): ReactNode {
+  if (detail.metadata.summaryStale !== true) return null;
+  const container = isContainerKind(detail.type) ? detail.type : null;
+  const hasParts = container
+    ? workbench.read.status === "ready" && workbench.read.parts.length > 0
+    : snapshot.parts.size > 0 || detail.atomicNotes.some((note) => note.sourceItemId !== detail.id);
+  if (!hasParts) return null;
+  return (
+    <PartsStaleLine
+      t={t}
+      kind={container ?? "other"}
+      refresh={snapshot.summaryRefresh}
+      onRefresh={detail.documents.length > 0 ? onRefresh : undefined}
+    />
   );
 }
 
@@ -100,7 +215,18 @@ function Hint({ t, firstSource }: { t: Translator; firstSource: boolean }) {
   );
 }
 
-function Summary({ t, detail, model }: { t: Translator; detail: SourceDetail; model: StripModel }) {
+function Summary({
+  t,
+  detail,
+  model,
+  stale
+}: {
+  t: Translator;
+  detail: SourceDetail;
+  model: StripModel;
+  /** The line a stale summary of a source with parts says instead of `sourcePage.stale`. */
+  stale?: ReactNode;
+}) {
   const writing = model.steps.find((step) => step.id === "summary")?.state === "running";
   const paragraphs = (detail.summary ?? "").split(/\n{2,}/u).filter((part) => part.trim() !== "");
   return (
@@ -114,9 +240,13 @@ function Summary({ t, detail, model }: { t: Translator; detail: SourceDetail; mo
               </p>
             ))}
           </div>
-          {detail.metadata.summaryStale === true ? (
-            <p className="m-0 mt-1 text-xs text-secondary-foreground">{t("sourcePage.stale")}</p>
-          ) : null}
+          {detail.metadata.summaryStale === true
+            ? (stale ?? (
+                <p className="m-0 mt-1 text-xs text-secondary-foreground">
+                  {t("sourcePage.stale")}
+                </p>
+              ))
+            : null}
         </>
       ) : writing ? (
         <div role="status">
@@ -142,7 +272,8 @@ export function SourcePanelView({
   handlers,
   deleting,
   menuRef,
-  origin = null
+  origin = null,
+  active = true
 }: {
   t: Translator;
   address: string;
@@ -157,18 +288,37 @@ export function SourcePanelView({
   menuRef?: Ref<HTMLButtonElement>;
   /** The Question whose citation landed this panel on its passage, when one did. */
   origin?: CitationOrigin | null;
+  /** The panel is shown: the workbench reads only then. */
+  active?: boolean;
 }) {
   const parsed = parseObjectAddress(address);
   const anchor = parsed?.anchor;
-  const [tab, setTab] = useState<SourceTab>(() => tabForAnchor(anchor));
+  const container = isContainerKind(detail.type) ? detail.type : null;
+  // A container made by hand opens on its parts (D47); one imported with its own text (a whole
+  // book or paper from a file) opens on the Overview, where its notes arrive, as every import does.
+  const opensOnParts = container !== null && detail.documents.length === 0;
+  const [tab, setTab] = useState<SourceTab>(() => tabForAnchor(anchor, opensOnParts));
   const [notesShown, setNotesShown] = useState(notesPageSize);
   // A new address (another passage, another relation) opens its tab, while rendering, so the page
   // never paints the previous tab first.
   const [seen, setSeen] = useState(address);
   if (seen !== address) {
     setSeen(address);
-    setTab(tabForAnchor(anchor));
+    setTab(tabForAnchor(anchor, opensOnParts));
   }
+  // The workbench (D47): a container's parts, or a part's container and siblings.
+  const workbench = useWorkbench({
+    detail,
+    active: active && mode === "full",
+    onOpen: handlers.onOpen
+  });
+  const pageRef = useRef<HTMLElement>(null);
+  const subject = workbench.subject;
+  usePartKey(
+    pageRef,
+    mode === "full" && subject.kind !== "none" && workbench.target !== null,
+    workbench.write
+  );
 
   const { strip, paths, parts, cost, action, readAt } = snapshot;
   // "Ver no Histórico" on the done line (design record 6.2): the context panel's Histórico.
@@ -280,140 +430,223 @@ export function SourcePanelView({
     />
   );
 
-  return (
-    <SourceGrid>
-      <article className="min-w-0 max-w-(--measure)" data-source-page="">
-        <div className="mb-1 flex items-start justify-between gap-2">
-          <h1
-            {...{ [headerContextAttribute]: workTitleOf(detail) ?? undefined }}
-            className="m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]"
-          >
-            {detail.title}
-          </h1>
-          {handlers.onDelete ? (
-            <SourceMenu
-              t={t}
-              triggerRef={menuRef}
-              availability={deleteAvailability({
-                deleting: deleting === true,
-                starting: action.status === "pending"
-              })}
-              onDelete={handlers.onDelete}
-            />
-          ) : null}
-        </div>
-        {detail.subtitle ? (
-          <p className="m-0 mb-1 text-sm text-secondary-foreground [text-wrap:pretty]">
-            {detail.subtitle}
-          </p>
-        ) : null}
-        <MetaLine items={meta} className="mb-5 text-sm text-secondary-foreground" />
-        {strip.status === "loading" ? (
-          <SourceStripSkeleton />
-        ) : strip.status === "error" ? (
-          <SourceStripError t={t} onRetry={handlers.onRetryStrip} />
-        ) : (
-          <SourceStrip
-            t={t}
-            model={model}
-            cost={cost}
-            action={action}
-            actions={{
-              onAsk: () =>
-                handlers.onOpen(
-                  formatView({ view: "ask", scope: { kind: "source", id: detail.id } })
-                ),
-              onRun: handlers.onRun,
-              onChooseModel: () => handlers.onOpen(formatView({ view: "settings", section: "ai" })),
-              onHistory: showTab ? () => showTab("history") : undefined
-            }}
-          />
-        )}
-        <SourceTabRow
-          label={t("sourcePage.tabs.label")}
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "overview", label: t("sourcePage.overview") },
-            { id: "notes", label: t("sourcePage.tabs.notes"), count: notesCount },
-            {
-              id: "connections",
-              label: t("sourcePage.tabs.connections"),
-              ...connectionsTabCount(t, detail.relations)
-            },
-            { id: "content", label: t("sourcePage.content") },
-            { id: "details", label: t("sourcePage.tabs.details") }
-          ]}
+  const page = (
+    <article
+      ref={pageRef}
+      // The workbench's list takes the 600 px text column of the object pages (frame 1a).
+      className={cn("min-w-0", subject.kind === "none" ? "max-w-(--measure)" : "max-w-[37.5rem]")}
+      data-source-page=""
+    >
+      {subject.kind === "part" ? (
+        <PartLine
+          t={t}
+          workbench={workbench}
+          partId={subject.partId}
+          partNumber={partNumberOf(detail)}
+          onOpen={handlers.onOpen}
+        />
+      ) : null}
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <h1
+          {...{ [headerContextAttribute]: workTitleOf(detail) ?? undefined }}
+          className="m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]"
         >
-          {tab === "overview" ? (
-            <>
-              {generating ? <Hint t={t} firstSource={snapshot.firstSource} /> : null}
-              <section className="mb-8">
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  {notesHeading}
-                  <Button
-                    variant="secondary"
-                    onClick={() => handlers.onOpen(openInMapAddress(detail.id))}
-                  >
-                    <Network aria-hidden="true" />
-                    {t("sourcePage.actions.openInMap")}
-                  </Button>
-                </div>
-                {empty ?? rowsView}
-                {notesCount > overviewNotes ? (
-                  <Button variant="link" className="mt-2 -ml-3" onClick={() => setTab("notes")}>
-                    {t("sourcePage.notes.seeAll", { values: { count: notesCount } })}
-                  </Button>
-                ) : null}
-              </section>
-              <Summary t={t} detail={detail} model={model} />
-            </>
-          ) : null}
-          {tab === "notes" ? (
+          {detail.title}
+        </h1>
+        {handlers.onDelete ? (
+          <SourceMenu
+            t={t}
+            triggerRef={menuRef}
+            availability={deleteAvailability({
+              deleting: deleting === true,
+              starting: action.status === "pending"
+            })}
+            onDelete={handlers.onDelete}
+          />
+        ) : null}
+      </div>
+      {detail.subtitle ? (
+        <p className="m-0 mb-1 text-sm text-secondary-foreground [text-wrap:pretty]">
+          {detail.subtitle}
+        </p>
+      ) : null}
+      <MetaLine items={meta} className="mb-5 text-sm text-secondary-foreground" />
+      {subject.kind === "part" ? (
+        <div className="@min-[760px]:hidden">
+          <BookLine t={t} workbench={workbench} />
+        </div>
+      ) : null}
+      {strip.status === "loading" ? (
+        <SourceStripSkeleton />
+      ) : strip.status === "error" ? (
+        <SourceStripError t={t} onRetry={handlers.onRetryStrip} />
+      ) : (
+        <SourceStrip
+          t={t}
+          model={model}
+          cost={cost}
+          action={action}
+          actions={{
+            onAsk: () =>
+              handlers.onOpen(
+                formatView({ view: "ask", scope: { kind: "source", id: detail.id } })
+              ),
+            onRun: handlers.onRun,
+            onChooseModel: () => handlers.onOpen(formatView({ view: "settings", section: "ai" })),
+            onHistory: showTab ? () => showTab("history") : undefined
+          }}
+        />
+      )}
+      <SourceTabRow
+        label={t("sourcePage.tabs.label")}
+        value={tab}
+        onChange={setTab}
+        items={[
+          ...(container
+            ? [
+                {
+                  id: "parts" as const,
+                  label: partsTabLabel(container, t),
+                  ...(workbench.counts ? { count: workbench.counts.written } : {})
+                }
+              ]
+            : []),
+          { id: "overview", label: t("sourcePage.overview") },
+          { id: "notes", label: t("sourcePage.tabs.notes"), count: notesCount },
+          {
+            id: "connections",
+            label: t("sourcePage.tabs.connections"),
+            ...connectionsTabCount(t, detail.relations)
+          },
+          // A container shows "Conteúdo" only when it has its own text (D47).
+          ...(container && detail.documents.length === 0
+            ? []
+            : [{ id: "content" as const, label: t("sourcePage.content") }]),
+          { id: "details", label: t("sourcePage.tabs.details") }
+        ]}
+      >
+        {tab === "overview" ? (
+          <>
+            {generating ? <Hint t={t} firstSource={snapshot.firstSource} /> : null}
             <section className="mb-8">
-              <div className="mb-1">{notesHeading}</div>
-              {empty ?? rowsView}
-              {notesCount > notesShown ? (
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                {notesHeading}
                 <Button
-                  variant="link"
-                  className="mt-2 -ml-3"
-                  onClick={() => setNotesShown((count) => count + notesPageSize)}
+                  variant="secondary"
+                  onClick={() => handlers.onOpen(openInMapAddress(detail.id))}
                 >
-                  {t("sourcePage.notes.showMore", {
-                    values: { count: Math.min(notesPageSize, notesCount - notesShown) }
-                  })}
+                  <Network aria-hidden="true" />
+                  {t("sourcePage.actions.openInMap")}
+                </Button>
+              </div>
+              {empty ?? rowsView}
+              {notesCount > overviewNotes ? (
+                <Button variant="link" className="mt-2 -ml-3" onClick={() => setTab("notes")}>
+                  {t("sourcePage.notes.seeAll", { values: { count: notesCount } })}
                 </Button>
               ) : null}
             </section>
-          ) : null}
-          {tab === "connections" ? (
-            <ConnectionsTab
+            <Summary
               t={t}
               detail={detail}
-              relationId={anchor?.relation}
-              onOpen={handlers.onOpen}
-              relationsEpoch={snapshot.relationsEpoch}
+              model={model}
+              stale={staleWithParts(detail, snapshot, workbench, t, handlers.onRefreshSummary)}
             />
-          ) : null}
-          {tab === "content" ? (
-            <ContentTab
-              t={t}
-              detail={detail}
-              cited={cited}
-              asked={passage ? address : null}
-              origin={origin}
-              onBack={handlers.onBack}
-            />
-          ) : null}
-          {tab === "details" ? (
-            <DetailsTab
-              t={t}
-              detail={detail}
-              onEdit={() => handlers.onOpen(formatView({ view: "import", sourceId: detail.id }))}
-            />
-          ) : null}
-        </SourceTabRow>
-      </article>
+          </>
+        ) : null}
+        {tab === "parts" && container ? (
+          <PartsTab
+            t={t}
+            workbench={workbench}
+            unit={partUnitOf(container)}
+            onOpen={handlers.onOpen}
+            planLine={
+              workbench.container ? (
+                <PlanLine
+                  t={t}
+                  container={workbench.container}
+                  unit={partUnitOf(container)}
+                  className="mb-3 @min-[760px]:hidden"
+                />
+              ) : null
+            }
+          />
+        ) : null}
+        {tab === "notes" ? (
+          <section className="mb-8">
+            <div className="mb-1">{notesHeading}</div>
+            {empty ?? rowsView}
+            {notesCount > notesShown ? (
+              <Button
+                variant="link"
+                className="mt-2 -ml-3"
+                onClick={() => setNotesShown((count) => count + notesPageSize)}
+              >
+                {t("sourcePage.notes.showMore", {
+                  values: { count: Math.min(notesPageSize, notesCount - notesShown) }
+                })}
+              </Button>
+            ) : null}
+          </section>
+        ) : null}
+        {tab === "connections" ? (
+          <ConnectionsTab
+            t={t}
+            detail={detail}
+            relationId={anchor?.relation}
+            onOpen={handlers.onOpen}
+            relationsEpoch={snapshot.relationsEpoch}
+          />
+        ) : null}
+        {tab === "content" ? (
+          <ContentTab
+            t={t}
+            detail={detail}
+            cited={cited}
+            asked={passage ? address : null}
+            origin={origin}
+            onBack={handlers.onBack}
+          />
+        ) : null}
+        {tab === "details" ? (
+          <DetailsTab
+            t={t}
+            detail={detail}
+            onEdit={() => handlers.onOpen(formatView({ view: "import", sourceId: detail.id }))}
+          />
+        ) : null}
+      </SourceTabRow>
+    </article>
+  );
+  if (subject.kind === "none") return <SourceGrid>{page}</SourceGrid>;
+  return (
+    <SourceGrid>
+      <WorkbenchGrid
+        margin={
+          subject.kind === "container" ? (
+            workbench.container ? (
+              <ContainerMargin
+                t={t}
+                container={workbench.container}
+                unit={partUnitOf(workbench.container.type)}
+              />
+            ) : null
+          ) : (
+            <BookCard t={t} workbench={workbench} onOpen={handlers.onOpen} />
+          )
+        }
+      >
+        {page}
+      </WorkbenchGrid>
     </SourceGrid>
   );
+}
+
+/** A part's own number as its descriptor holds it ("7", "IX"), for the line over its title. */
+function partNumberOf(detail: SourceDetail): string | null {
+  const descriptor = detail.metadata.descriptor;
+  if (!descriptor || typeof descriptor !== "object") return null;
+  const values = descriptor as Record<string, unknown>;
+  const number = values.chapterNumber ?? values.sectionNumber;
+  return typeof number === "string" && number.trim() ? number.trim() : null;
 }

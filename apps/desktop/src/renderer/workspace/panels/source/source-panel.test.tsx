@@ -328,8 +328,12 @@ describe("the notes", () => {
 describe("the page's content grid", () => {
   it("sits in the 912 px grid (600 + 48 + 264) that focus mode centres, text column inside it", () => {
     const html = page(snapshot());
-    expect(html).toMatch(/data-source-grid=""[^>]*>\s*<article[^>]*data-source-page=""/u);
+    // The fixture is a paper, a container: its page is the workbench's grid, text and margin (D47).
+    expect(html).toMatch(
+      /data-source-grid=""[^>]*>\s*<div class="@container[^>]*>\s*<div[^>]*grid-cols-\[minmax\(0,600px\)_264px\][^>]*>\s*<article[^>]*data-source-page=""/u
+    );
     expect(html).toContain("max-w-[57rem]");
+    expect(html).toContain("data-source-margin");
   });
 
   it("hands the Connections list its epoch, so a promoted relation is read again in place", () => {
@@ -344,7 +348,9 @@ describe("the tabs", () => {
 
   it("are Overview, Notes, Connections, Content and Details, with counts on the lists", () => {
     const html = page(snapshot());
-    expect(tabs(html)).toEqual(["overview", "notes", "connections", "content", "details"]);
+    // A paper is a container (D47): its sections come first; with its own text it opens on the
+    // Overview and keeps "Conteúdo".
+    expect(tabs(html)).toEqual(["parts", "overview", "notes", "connections", "content", "details"]);
     expect(html).toContain('role="tablist"');
     expect(html).toMatch(
       /aria-selected="true"[^>]*data-tab="overview"|data-tab="overview"[^>]*aria-selected="true"/u

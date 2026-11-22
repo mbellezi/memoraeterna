@@ -1,4 +1,4 @@
-import { useCallback, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ContextDockContext } from "../context-dock";
 import type { RibbonPlace } from "../PathRibbon";
@@ -22,21 +22,50 @@ export function FramedSource({
   surface,
   address,
   title,
-  opener
+  opener,
+  workbenchState = false
 }: {
   surface: string;
   address: string;
   title: string;
   /** Where the panel was reached from (a Question, for a citation's landing). */
   opener?: string;
+  /**
+   * The workbench's screens (T240): once the page itself is there, the frame reports the parts
+   * list's own state (`data-workbench-state`: its loading, empty and error), so the screens tool
+   * captures the list's four states on a page that read.
+   */
+  workbenchState?: boolean;
 }) {
-  const [state, setState] = useState<PanelLoadState>("loading");
+  const [panelState, setState] = useState<PanelLoadState>("loading");
+  const [listState, setListState] = useState<PanelLoadState | null>(null);
+  const desk = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = desk.current;
+    if (!workbenchState || !node || typeof MutationObserver === "undefined") return undefined;
+    const read = () => {
+      const value = node
+        .querySelector("[data-workbench-state]")
+        ?.getAttribute("data-workbench-state");
+      setListState(
+        value === "loading" || value === "empty" || value === "error" || value === "success"
+          ? value
+          : null
+      );
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(node, { subtree: true, childList: true, attributes: true });
+    return () => observer.disconnect();
+  }, [workbenchState]);
+  const state = panelState === "success" && listState ? listState : panelState;
   const [place, setPlace] = useState<RibbonPlace>("placed");
   const [focusMode, setFocusMode] = useState(false);
   const report = useCallback((next: PanelLoadState) => setState(next), []);
   const width = useViewportWidth();
   return (
     <div
+      ref={desk}
       className="flex h-full bg-background"
       style={layoutCustomProperties(width) as CSSProperties}
     >

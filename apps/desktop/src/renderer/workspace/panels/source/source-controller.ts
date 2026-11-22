@@ -15,6 +15,7 @@ import {
 import { isUnsorted, ribbonSegments } from "../../PathRibbon";
 import { noteParts, sourceListName } from "./source-panel-model";
 import { stripModel } from "./source-strip-model";
+import { summaryRefreshRequest } from "./parts/summary-refresh";
 
 /**
  * The state of one Source panel, outside React so every rule is tested without a renderer.
@@ -69,6 +70,8 @@ export interface SourceSnapshot {
    * or the run ended): the Connections tab reads its list again, in place, when it moves.
    */
   relationsEpoch: number;
+  /** "Atualizar resumo do livro" (D47 A2): the container's summary asked again from its parts. */
+  summaryRefresh?: RunActionState;
 }
 
 export type SourceApi = {
@@ -229,6 +232,29 @@ export class SourceController {
       this.schedule();
     } catch {
       if (this.sourceId === sourceId) this.update({ action: { status: "failed" } });
+    }
+  }
+
+  /**
+   * "Atualizar resumo do livro" (D47 A2): the container alone, its summary written again from its
+   * parts' current summaries (`parts/summary-refresh.ts`). The strip shows the run once it is queued.
+   */
+  async refreshSummary(): Promise<void> {
+    const sourceId = this.sourceId;
+    if (
+      sourceId === null ||
+      this.snapshot.load.status !== "ready" ||
+      this.snapshot.summaryRefresh?.status === "pending"
+    )
+      return;
+    this.update({ summaryRefresh: { status: "pending" } });
+    try {
+      await this.deps.api().ingestion.process(summaryRefreshRequest(sourceId));
+      if (this.sourceId !== sourceId) return;
+      this.update({ summaryRefresh: { status: "idle" } });
+      this.schedule();
+    } catch {
+      if (this.sourceId === sourceId) this.update({ summaryRefresh: { status: "failed" } });
     }
   }
 
