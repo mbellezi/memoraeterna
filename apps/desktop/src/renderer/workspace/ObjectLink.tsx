@@ -7,9 +7,11 @@ import {
   useState,
   type ComponentPropsWithoutRef,
   type MouseEvent,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from "react";
 import { ArrowRight } from "lucide-react";
+import { Slot } from "radix-ui";
 import { parseObjectAddress, type ObjectKind } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -31,7 +33,9 @@ import {
   noteRelationOf,
   placeOf,
   previewCounts,
-  relationCardHeightRem,
+  cardBeside,
+  cardEdgePx,
+  relationCardBox,
   relationCardWidthRem,
   surfaceState,
   titleOf,
@@ -327,6 +331,12 @@ export interface ObjectLinkProps extends AnchorProps {
   /** False for a link that must show no card. */
   preview?: boolean;
   /**
+   * The link is the one child, which is already an interactive element of its own (a row's
+   * button): it takes the card's hover and focus and nothing else (no address, no click, no
+   * quick-look), so nothing interactive is nested in anything interactive.
+   */
+  asChild?: boolean;
+  /**
    * Where the card goes. A link in running text hangs it in the margin beside its text block, on
    * this side when it has room and on the other when it has not, and shows none when neither does;
    * a bare link (a crumb) hangs it beside itself.
@@ -355,6 +365,8 @@ const cardWidthRem = 20;
 const cardGapPx = 8;
 /** The height a card is taken to have before it is drawn: a title, a path, a passage and a foot. */
 const cardHeightRem = 16;
+/** What a relation card is taken to measure before it is drawn: bounded by the window's room. */
+const relationCardEstimateRem = 28;
 
 /**
  * Where the card of a link in running text hangs: past the text block the link is in, so it never
@@ -373,7 +385,9 @@ function placeInMargin(
   const block = anchor.closest("p, li, blockquote, h1, h2, h3, h4, h5, h6, [data-reading-column]");
   const link = anchor.getBoundingClientRect();
   const box = block ? block.getBoundingClientRect() : null;
-  const cardWidth = (relation ? relationCardWidthRem : cardWidthRem) * root;
+  const cardWidth = relation
+    ? relationCardBox({ width: viewportWidth, height: window.innerHeight }, root).width
+    : cardWidthRem * root;
   const placement = cardPlacement({
     link,
     block: box,
@@ -383,7 +397,12 @@ function placeInMargin(
     edge: cardGapPx,
     prefer
   });
-  if (placement === null) return null;
+  // The object card shows none where no margin holds it (design record §10.1); a relation card is
+  // never absent: it hangs below its link, or above it, inside the panel.
+  if (placement === null)
+    return relation
+      ? cardBeside({ link, viewportHeight: window.innerHeight, gap: cardGapPx })
+      : null;
   // What reaches into the margin on the card's side (the relation rows, Evidence) is not covered.
   const from = box ?? link;
   const span =
@@ -394,7 +413,13 @@ function placeInMargin(
   const occupied = [...scope.querySelectorAll(`[${marginOccupiedAttribute}]`)].map((element) =>
     element.getBoundingClientRect()
   );
-  const height = (relation ? relationCardHeightRem : cardHeightRem) * root;
+  // A relation card is as tall as its content, up to what the window leaves it (`100vh - 120`).
+  const height = relation
+    ? Math.min(
+        relationCardEstimateRem * root,
+        relationCardBox({ width: viewportWidth, height: window.innerHeight }, root).height
+      )
+    : cardHeightRem * root;
   const run = cardRun({ link, span, occupied, height, gap: cardGapPx });
   return run ? { ...placement, ...run } : placement;
 }
@@ -414,6 +439,7 @@ export function ObjectLink({
   onOpen: givenOpen,
   appearance = "inline",
   preview = true,
+  asChild = false,
   side = "right",
   previewOpen,
   portal = true,
@@ -431,7 +457,7 @@ export function ObjectLink({
   const open = previewOpen ?? opened;
   // A link into a note's relation hangs the relation's own card; every other link the object card.
   const relation = noteRelationOf(address) !== null;
-  const anchor = useRef<HTMLAnchorElement>(null);
+  const anchor = useRef<HTMLElement>(null);
   // Where the card hangs, measured when it opens: `undefined` before, `null` when no margin holds it.
   const [placed, setPlaced] = useState<CardPlacement | { side: typeof side } | null | undefined>(
     // A server render (tests) has no layout and no effect: the card hangs beside the link.
@@ -475,6 +501,16 @@ export function ObjectLink({
     };
   }, [open, preview, appearance, side, relation]);
   const card = useObjectPreview(address, open && preview && Boolean(placed) && !relation, batcher);
+  // A card the caller turns off (another card took its place) closes, and the next opening
+  // measures again; it does not come back by itself when the other card goes.
+  const [wasOn, setWasOn] = useState(preview);
+  if (wasOn !== preview) {
+    setWasOn(preview);
+    if (!preview) {
+      setOpened(false);
+      setPlaced(undefined);
+    }
+  }
 
   const activate = (event: MouseEvent<HTMLAnchorElement>) => {
     // The window never navigates to a `memora://` address: the workspace opens it.
@@ -482,9 +518,11 @@ export function ObjectLink({
     onOpen?.(address, event.altKey ? { replace: true } : undefined);
   };
 
-  const link = (
+  const link = asChild ? (
+    <Slot.Root ref={anchor}>{children}</Slot.Root>
+  ) : (
     <a
-      ref={anchor}
+      ref={anchor as RefObject<HTMLAnchorElement>}
       href={address}
       data-object-link={address}
       data-quick-look={address}
@@ -519,7 +557,13 @@ export function ObjectLink({
           portal={portal}
           role="group"
           aria-label={t(relation ? "objectLink.relation.label" : "preview.card.label")}
-          {...(relation ? { style: { width: `${relationCardWidthRem}rem` } } : {})}
+          {...(relation
+            ? {
+                style: {
+                  width: `min(${relationCardWidthRem}rem, calc(100vw - ${cardEdgePx * 2}px))`
+                }
+              }
+            : {})}
         >
           {relation ? (
             <RelationCardRead

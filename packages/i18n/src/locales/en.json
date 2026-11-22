@@ -4256,11 +4256,14 @@
       },
       "explanation": {
         "local": "Explanation written by the local AI · {when}",
+        "more": "See all",
         "owner": "Explanation written by you · {when}",
         "remote": "Explanation written by the cloud AI · {when}",
         "stored": "Stored explanation"
       },
       "label": "Connection preview",
+      "linked": "This note and {title} are linked as {kind}; the direction was not recorded.",
+      "linkedPlain": "This note and {title} are linked; the direction was not recorded.",
       "missing": "This connection no longer shows.",
       "passage": {
         "here": "Passage from this note",

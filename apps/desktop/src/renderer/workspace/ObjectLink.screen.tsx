@@ -1,10 +1,12 @@
 import type { ObjectResolveManyInput, ObjectResolveManyResult } from "@app/domain";
 
+import { cn } from "../lib/cn";
 import { createPreviewBatcher } from "./preview-batcher";
 import { ObjectLink } from "./ObjectLink";
 import { previewAddresses, previewFixtures } from "./preview-screen-fixtures";
 import {
   defaultRelationCard,
+  defaultRelationCardPt,
   relationCardAddress,
   relationCardIds,
   relationDetailAnswer,
@@ -25,7 +27,24 @@ const t = screenTranslator();
  * English text, `scripts/screens/fixtures/relation.ts`), else the design record's own example.
  */
 const scenario = (): RelationCardFixture =>
-  screenVariant<RelationCardFixture>("relation")?.data ?? defaultRelationCard;
+  screenVariant<RelationCardFixture>("relation")?.data ??
+  (screenLocale() === "pt-BR" ? defaultRelationCardPt : defaultRelationCard);
+
+/** The plain link's note in Portuguese, so a pt-BR capture holds one language (the person's text too). */
+const plainNotePt = {
+  title: "O ácido lático baixa o pH e inibe patógenos",
+  preview:
+    "Quando as bactérias lácticas consomem os açúcares de um alimento, o ácido que produzem leva o pH a cerca de 4, onde a maioria das bactérias de deterioração não se multiplica.",
+  path: [
+    {
+      kind: "topic" as const,
+      id: "00000000-0000-4000-8000-000000000002",
+      title: "Ciências da vida"
+    },
+    { kind: "topic" as const, id: "00000000-0000-4000-8000-000000000003", title: "Microbiologia" },
+    { kind: "topic" as const, id: "00000000-0000-4000-8000-000000000005", title: "Fermentação" }
+  ]
+};
 
 /** The library of the hover card's screens, with the relation's note and facts of the scenario. */
 function answers(empty: boolean) {
@@ -33,7 +52,23 @@ function answers(empty: boolean) {
   return {
     ...library,
     "objects.resolveMany": (input: ObjectResolveManyInput): ObjectResolveManyResult => {
-      const answer = library["objects.resolveMany"](input);
+      const base = library["objects.resolveMany"](input);
+      const plain = base.items[previewAddresses.note];
+      const answer =
+        plain && screenLocale() === "pt-BR"
+          ? {
+              ...base,
+              items: {
+                ...base.items,
+                [previewAddresses.note]: {
+                  ...plain,
+                  ...plainNotePt,
+                  // An empty run keeps the note without its text.
+                  ...(empty ? { preview: "" } : {})
+                }
+              }
+            }
+          : base;
       if (!input.addresses.includes(relationCardAddress)) return answer;
       const note = relationObjectOf(scenario());
       return {
@@ -89,7 +124,13 @@ export function render() {
   );
   if (variant)
     return (
-      <div className="max-w-(--measure) font-reading text-reading leading-relaxed">
+      // The narrow panel's run reads in a 700 px column: no margin of a 960 px page holds a card.
+      <div
+        className={cn(
+          "font-reading text-reading leading-relaxed",
+          variant.data.variant === "relation-narrow" ? "w-175" : "max-w-(--measure)"
+        )}
+      >
         <p className="m-0">
           {pt
             ? "A despensa antiga dependia de sal e acidez, como diz a nota "
@@ -102,7 +143,9 @@ export function render() {
   return (
     <div className="grid max-w-(--measure) gap-80 font-reading text-reading leading-relaxed">
       <p className="m-0">
-        Sauerkraut keeps for weeks outside the fridge because{" "}
+        {pt
+          ? "O chucrute dura semanas fora da geladeira porque "
+          : "Sauerkraut keeps for weeks outside the fridge because "}
         <ObjectLink
           t={t}
           address={previewAddresses.note}
@@ -111,12 +154,20 @@ export function render() {
           portal={false}
           batcher={batcher}
         >
-          lactic acid lowers the pH and inhibits pathogens
+          {pt
+            ? "o ácido lático baixa o pH e inibe patógenos"
+            : "lactic acid lowers the pH and inhibits pathogens"}
         </ObjectLink>
-        , and the same barrier explains the old pantry.
+        {pt
+          ? ", e a mesma barreira explica a despensa antiga."
+          : ", and the same barrier explains the old pantry."}
       </p>
       <p className="m-0">
-        The old pantry relied on salt and acid, as the note {relationLink} says.
+        {pt
+          ? "A despensa antiga dependia de sal e acidez, como diz a nota "
+          : "The old pantry relied on salt and acid, as the note "}
+        {relationLink}
+        {pt ? "." : " says."}
       </p>
     </div>
   );

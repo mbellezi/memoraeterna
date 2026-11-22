@@ -1,50 +1,32 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
 import type {
   ObjectResolved,
   RelationDetail,
   RelationDetailInput,
-  RelationDetailResult,
-  RelationPassageRef
+  RelationDetailResult
 } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { confidenceText } from "../components/viz/dial/dial-model";
-import { kind as kindScale, kindWord } from "../components/viz/scales";
-import { sentenceCase } from "../components/viz/headline";
-import { interpolateNodes } from "../components/note-page/note-page-model";
 import { ErrorState } from "../components/ui/error-state";
-import { StanceGlyph } from "../components/ui/glyphs";
 import { Kbd } from "../components/ui/kbd";
 import { LoadingState, Skeleton } from "../components/ui/skeleton";
-import { cn } from "../lib/cn";
 import { useObjectChanged } from "../lib/object-events";
-import { relationTypeView, stanceTextClass } from "../lib/relation-stance";
-import { PlaceText } from "./PlaceText";
-import {
-  clipAtWord,
-  deciderKey,
-  explanationByline,
-  noteRelationOf,
-  placeOf,
-  relationEnds,
-  relationExplanationMax,
-  relationQuoteMax,
-  type RelationEnds,
-  relationSentence,
-  relationTitleMax,
-  relationWay,
-  titleOf,
-  type SurfaceState
-} from "./ObjectLinkModel";
+import { noteRelationOf, placeOf, titleOf, type SurfaceState } from "./ObjectLinkModel";
+import { RelationEvidenceBody } from "./RelationEvidenceBody";
 import { previewBatcher, type PreviewBatcher } from "./preview-batcher";
+import {
+  evidenceOfDetail,
+  hasEvidence,
+  relationEnds,
+  type RelationEnds
+} from "./relation-evidence";
 
 /**
  * The relation card (design record §10.1, the plan's Evidence card), the hover card of a link into
  * a note's relation (`memora://note/<id>#relation=<id>`). It reads what the note page's card reads
- * and says it in five seconds: what kind of link it is (the stance's glyph and word, the only hue),
- * how sure and who decided, in words where the link points, where it goes, and on which text each
- * note rests. Every field is a stored one (`objects.relationDetail`): nothing is generated here.
+ * and draws it with the body the note's own rows share (`RelationEvidenceBody`): what kind of link
+ * it is, how sure and who decided, in words where the link points, where it goes, and on which text
+ * each note rests. Every field is a stored one (`objects.relationDetail`): nothing is generated here.
  */
 
 export type RelationCardState =
@@ -71,6 +53,7 @@ export interface RelationPreview {
  * Reads the other note (through the batcher the object card shares) and the relation's detail
  * while `enabled`, and again when the note changes (the bus's `object.changed`; no timer) or on
  * retry. `from` is the note the link is read from: with it `otherPath` is the other note's path.
+ * What was read belongs to the address and to `from`: another of either starts over.
  */
 export function useRelationPreview(
   address: string,
@@ -81,7 +64,8 @@ export function useRelationPreview(
   const relation = noteRelationOf(address);
   const relationId = relation?.relationId ?? null;
   const otherId = relation?.noteId ?? null;
-  const [held, setHeld] = useState<{ address: string; state: RelationCardState } | null>(null);
+  const key = `${address}|${from ?? ""}`;
+  const [held, setHeld] = useState<{ key: string; state: RelationCardState } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled || relationId === null) return undefined;
@@ -95,7 +79,7 @@ export function useRelationPreview(
         if (!live) return;
         const detail = answer.relations.find((each) => each.id === relationId);
         setHeld({
-          address,
+          key,
           state:
             object.status === "ready" && detail && otherId
               ? { status: "ready", item: object.item, detail, otherId }
@@ -106,18 +90,18 @@ export function useRelationPreview(
         // A failed re-read keeps what is shown; a first read says it failed.
         if (live)
           setHeld((current) =>
-            current?.address === address && current.state.status === "ready"
+            current?.key === key && current.state.status === "ready"
               ? current
-              : { address, state: { status: "error" } }
+              : { key, state: { status: "error" } }
           );
       });
     return () => {
       live = false;
     };
-  }, [address, enabled, attempt, batcher, read, relationId, otherId, from]);
+  }, [address, enabled, attempt, batcher, read, relationId, otherId, from, key]);
   useObjectChanged([address], () => setAttempt((value) => value + 1), enabled);
   return {
-    state: held && held.address === address ? held.state : { status: "loading" },
+    state: held && held.key === key ? held.state : { status: "loading" },
     retry: () => {
       setHeld(null);
       setAttempt((value) => value + 1);
@@ -135,12 +119,7 @@ export function relationSurfaceState(state: RelationCardState): SurfaceState {
     case "missing":
       return "empty";
     case "ready":
-      return relationEnds(state.detail, state.otherId) === null ||
-        (state.detail.passages.lo === null &&
-          state.detail.passages.hi === null &&
-          !state.detail.explanation?.trim())
-        ? "empty"
-        : "success";
+      return hasEvidence(state.detail, state.otherId) ? "success" : "empty";
   }
 }
 
@@ -166,33 +145,6 @@ function RelationSkeleton() {
   );
 }
 
-/** One side's evidence: its label, then the passage in the reading face, or why there is none. */
-function Passage({
-  label,
-  passage,
-  none
-}: {
-  label: string;
-  passage: RelationPassageRef | null;
-  none: string;
-}) {
-  return (
-    <div className="grid gap-1" data-passage={passage ? "kept" : "none"}>
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      {passage ? (
-        <blockquote
-          title={passage.excerpt}
-          className="m-0 border-l-2 border-border pl-3 font-reading text-sm leading-snug text-secondary-foreground italic [text-wrap:pretty]"
-        >
-          {clipAtWord(passage.excerpt, relationQuoteMax)}
-        </blockquote>
-      ) : (
-        <span className="text-xs text-muted-foreground [text-wrap:pretty]">{none}</span>
-      )}
-    </div>
-  );
-}
-
 function RelationBody({
   t,
   item,
@@ -206,101 +158,11 @@ function RelationBody({
   ends: RelationEnds;
   now: Date;
 }) {
-  const view = relationTypeView(detail.type);
-  const scale = kindScale(view.stance);
-  const way = relationWay(detail, ends.thisId);
-  const sentence = relationSentence(t, detail.type, way);
-  const title = titleOf(item, t("objects.kinds.note"));
-  const strong = (text: string) => <strong className="font-semibold">{text}</strong>;
-  const quoted = strong(
-    t("notePage.card.quoted", { values: { text: clipAtWord(title, relationTitleMax) } })
-  );
+  const evidence = evidenceOfDetail(t, detail, ends, titleOf(item, t("objects.kinds.note")), now);
   const place = detail.otherPath
     ? detail.otherPath.map((crumb) => ({ title: crumb }))
     : placeOf(item);
-  const noEvidence = ends.there === null && ends.here === null;
-  const explanation = detail.explanation?.trim() ? detail.explanation : null;
-  return (
-    <div className="grid min-w-0 gap-3">
-      <div className="grid gap-1" data-relation-head="">
-        <p
-          className={cn(
-            "m-0 inline-flex items-center gap-1.5 text-sm font-semibold",
-            stanceTextClass[view.stance]
-          )}
-          data-relation-kind={view.stance}
-        >
-          <StanceGlyph stance={scale.glyph} size={16} />
-          {sentenceCase(kindWord(t, view.stance, 1), t.locale)}
-        </p>
-        <p className="m-0 text-xs text-secondary-foreground" data-relation-decider="">
-          {t(deciderKey(detail))}
-          <span aria-hidden="true" className="px-1.5 text-muted-foreground">
-            ·
-          </span>
-          <span className="whitespace-nowrap">
-            {confidenceText(t, detail.confidence, detail.probability)}
-          </span>
-        </p>
-      </div>
-      <p
-        className="m-0 font-reading text-base leading-snug [overflow-wrap:anywhere] [text-wrap:pretty]"
-        data-relation-sentence={way}
-        title={title}
-      >
-        {interpolateNodes(sentence.template, {
-          title: quoted,
-          subject: strong(t("notePage.card.thisNoteSubject")),
-          object: quoted,
-          word: sentence.linked ?? ""
-        })}
-      </p>
-      {place.length > 0 ? (
-        <div className="grid gap-0.5 rounded-md bg-soft px-3 py-2" data-go-to="">
-          <span className="inline-flex items-center gap-1.5 text-xs text-secondary-foreground">
-            <ArrowRight aria-hidden="true" className="size-3 text-muted-foreground" />
-            {t("preview.card.goTo")}
-          </span>
-          <PlaceText
-            t={t}
-            path={place}
-            className="text-sm font-semibold text-foreground [text-wrap:pretty]"
-          />
-        </div>
-      ) : null}
-      {noEvidence ? (
-        <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
-          {t("objectLink.relation.passagesNone")}
-        </p>
-      ) : (
-        <div className="grid gap-2.5" data-relation-passages="">
-          <Passage
-            label={t("objectLink.relation.passage.there")}
-            passage={ends.there}
-            none={t("objectLink.relation.passage.thereNone")}
-          />
-          <Passage
-            label={t("objectLink.relation.passage.here")}
-            passage={ends.here}
-            none={t("objectLink.relation.passage.hereNone")}
-          />
-        </div>
-      )}
-      {explanation ? (
-        <div className="grid gap-1" data-relation-explanation="">
-          <span className="text-xs font-medium text-muted-foreground">
-            {explanationByline(t, detail.writer, now)}
-          </span>
-          <p
-            title={explanation}
-            className="m-0 text-sm leading-snug text-secondary-foreground [text-wrap:pretty]"
-          >
-            {clipAtWord(explanation, relationExplanationMax)}
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
+  return <RelationEvidenceBody t={t} evidence={evidence} place={place} />;
 }
 
 /** The card with its own read: mounted when the card opens, so nothing is read before. */

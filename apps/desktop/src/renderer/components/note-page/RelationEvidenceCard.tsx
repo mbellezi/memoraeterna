@@ -4,16 +4,13 @@ import type { NotePageRelation } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
-import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
-import { StanceGlyph } from "../ui/glyphs";
+import { relationTypeView } from "../../lib/relation-stance";
+import { RelationEvidenceBody } from "../../workspace/RelationEvidenceBody";
+import { evidenceOfRow } from "../../workspace/relation-evidence";
 import { Button } from "../ui/button";
 import { NoteRefText } from "./NoteRefText";
 import {
-  bandWordKey,
-  evidenceQuote,
-  relationConfidenceKey,
   initialDirectionChoice,
-  interpolateNodes,
   offersReview,
   relationSentence,
   subjectOfDirectionChoice,
@@ -27,13 +24,16 @@ import {
 
 export type { ExplanationState } from "./note-page-model";
 
-function scrollContainerBottom(element: HTMLElement): number {
+/** The top and bottom of the scrolling box the row sits in (the window when none scrolls). */
+function scrollContainerEdges(element: HTMLElement): { top: number; bottom: number } {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const { overflowY } = getComputedStyle(parent);
-    if (overflowY === "auto" || overflowY === "scroll")
-      return parent.getBoundingClientRect().bottom;
+    if (overflowY === "auto" || overflowY === "scroll") {
+      const box = parent.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    }
   }
-  return window.innerHeight;
+  return { top: 0, bottom: window.innerHeight };
 }
 
 /**
@@ -122,37 +122,30 @@ export function RelationEvidenceCard({
     const card = ref.current;
     const row = card?.parentElement;
     if (!card || !row) return;
-    setAbove(row.getBoundingClientRect().bottom + card.offsetHeight > scrollContainerBottom(row));
+    // Below the row unless that overflows and the room above is the larger: a tall card (the
+    // passages and the explanation) never runs off the top of the box to avoid its foot.
+    const edges = scrollContainerEdges(row);
+    const box = row.getBoundingClientRect();
+    const below = edges.bottom - box.bottom;
+    setAbove(below < card.offsetHeight && box.top - edges.top > below);
   }, []);
   const view = relationTypeView(relation.type);
   const word = t(view.wordKey);
   const sentence = relationSentence(relation);
-  const strong = (text: string) => <strong className="font-semibold">{text}</strong>;
   // In a panel the other note is called by its title, as its row and every list call it; the
   // explanation below quotes it by the same name.
   const otherRef = {
     id: relation.other.id,
     name: embedded ? relation.other.title : relation.other.ideaStatement
   };
-  const other = strong(t("notePage.card.quoted", { values: { text: otherRef.name } }));
-  const subject = sentence.subject === "this" ? strong(t("notePage.card.thisNoteSubject")) : other;
-  const object = sentence.object === "this" ? strong(t("notePage.card.thisNoteObject")) : other;
-  const passages = [
-    content.thisPassage ? { key: "this", ...content.thisPassage } : null,
-    content.otherPassage
-      ? {
-          key: "other",
-          sourceTitle: content.otherPassage.sourceTitle,
-          chunkIndex: content.otherPassage.chunkIndex,
-          excerpt: content.otherPassage.excerpt,
-          language: content.otherPassage.language
-        }
-      : null
-  ].filter((passage) => passage !== null);
+  // One body for the words: the hover card of a link into this relation draws the same.
+  const evidence = evidenceOfRow(t, relation, content, {
+    title: otherRef.name,
+    embedded,
+    directionNote: sentence.directionKey ? t(sentence.directionKey) : null
+  });
   const writing = !content.explanation && explanation?.status === "writing";
   const streaming = !content.explanation && explanation?.status === "streaming";
-  const bandKey = bandWordKey(relation);
-  const confidence = relationConfidenceKey(relation);
   const stateNote = stateNoteKey(relation, explanation);
   const reviewing = review?.status === "pending";
   const reviewable = offersReview(relation, explanation);
@@ -176,82 +169,14 @@ export function RelationEvidenceCard({
         above ? "bottom-[calc(100%-0.5rem)]" : "top-[calc(100%-0.5rem)]"
       )}
     >
-      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 text-xs font-semibold",
-            stanceTextClass[view.stance]
-          )}
-        >
-          <StanceGlyph stance={view.stance} size={16} />
-          {word}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {t("notePage.card.betweenNotes")}
-          {sentence.directionKey ? ` · ${t(sentence.directionKey)}` : null}
-        </span>
-        {embedded && confidence ? (
-          // In a panel the card says the row's words ("confiança média"), never a second scale.
-          <span className="text-xs text-muted-foreground">
-            {" · "}
-            <strong className="font-semibold text-secondary-foreground">{t(confidence)}</strong>
-          </span>
-        ) : !embedded && bandKey ? (
-          <span className="text-xs text-muted-foreground">
-            {" · "}
-            {interpolateNodes(t("notePage.card.confidence"), {
-              word: (
-                <strong className="font-semibold text-secondary-foreground">{t(bandKey)}</strong>
-              )
-            })}
-          </span>
-        ) : null}
-      </p>
-      <p className="text-sm">
-        {sentence.key === "notePage.card.undirected"
-          ? interpolateNodes(t(sentence.key), {
-              subject,
-              object,
-              // "estão ligadas: uma estende a outra", the row's own words (gate U2, sixth reading).
-              word: t(view.linkedKey ?? sentence.wordKey)
-            })
-          : // One whole sentence per direction: "{title} depende desta nota", its last word never
-            // alone on a line.
-            interpolateNodes(
-              t(
-                sentence.subject === "other" && view.sentences.titleToThis
-                  ? view.sentences.titleToThis
-                  : view.sentences.thisToTitle
-              ).replace(/ ([^\s{}]+)$/u, `${nbsp}$1`),
-              { title: other }
-            )}
-      </p>
-      {passages.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-2">
-          {passages.map((passage) => (
-            <div key={passage.key} className="flex flex-col gap-1 rounded-md bg-soft px-3 py-2">
-              <span className="text-xs text-muted-foreground">
-                {passage.chunkIndex === null
-                  ? passage.sourceTitle
-                  : t("notePage.card.passageLabel", {
-                      values: { source: passage.sourceTitle, number: passage.chunkIndex + 1 }
-                    })}
-              </span>
-              <p
-                lang={passage.language ?? undefined}
-                className="font-reading text-base whitespace-pre-line line-clamp-4"
-              >
-                {evidenceQuote(passage.excerpt)}
-              </p>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {content.explanation ? (
-        <p className="font-reading text-base text-secondary-foreground">
-          <NoteRefText text={content.explanation.text} thisId={thisId} other={otherRef} t={t} />
-        </p>
-      ) : writing ? (
+      <RelationEvidenceBody
+        t={t}
+        evidence={evidence}
+        renderExplanation={(text) => (
+          <NoteRefText text={text} thisId={thisId} other={otherRef} t={t} />
+        )}
+      />
+      {!content.explanation && writing ? (
         // Each state has a node of its own: a status region that is added with its text is
         // announced, one whose role comes and goes on a reused node is not.
         <p key="writing" role="status" aria-busy="true" className="text-sm text-muted-foreground">
@@ -415,5 +340,3 @@ export function RelationEvidenceCard({
     </div>
   );
 }
-
-const nbsp = String.fromCharCode(0xa0);

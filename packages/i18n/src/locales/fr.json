@@ -4256,11 +4256,14 @@
       },
       "explanation": {
         "local": "Explication écrite par l’IA locale · {when}",
+        "more": "Tout voir",
         "owner": "Explication écrite par vous · {when}",
         "remote": "Explication écrite par l’IA dans le cloud · {when}",
         "stored": "Explication enregistrée"
       },
       "label": "Aperçu de la connexion",
+      "linked": "Cette note et {title} sont liées comme {kind} ; le sens n’a pas été enregistré.",
+      "linkedPlain": "Cette note et {title} sont liées ; le sens n’a pas été enregistré.",
       "missing": "Cette connexion n’apparaît plus.",
       "passage": {
         "here": "Passage de cette note",

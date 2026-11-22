@@ -4256,16 +4256,19 @@
       },
       "explanation": {
         "local": "Explicação escrita pela IA local · {when}",
+        "more": "Ver tudo",
         "owner": "Explicação escrita por você · {when}",
         "remote": "Explicação escrita pela IA na nuvem · {when}",
         "stored": "Explicação guardada"
       },
       "label": "Prévia da conexão",
+      "linked": "Esta nota e {title} estão ligadas como {kind}; a direção não foi registrada.",
+      "linkedPlain": "Esta nota e {title} estão ligadas; a direção não foi registrada.",
       "missing": "Esta conexão não aparece mais.",
       "passage": {
-        "here": "Trecho daqui",
+        "here": "Trecho desta nota",
         "hereNone": "Esta nota não guarda um trecho para esta conexão.",
-        "there": "Trecho de lá",
+        "there": "Trecho da outra nota",
         "thereNone": "A outra nota não guarda um trecho para esta conexão."
       },
       "passagesNone": "Nenhuma das duas notas guarda um trecho para esta conexão.",

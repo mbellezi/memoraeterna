@@ -153,9 +153,9 @@ describe("the density variants through the relations.branch contract (F6 T214)",
 });
 
 describe("the relation variants through the objects.relationDetail contract (F6 T218)", () => {
-  it("lists the five states the card has, as the registry holds them", () => {
+  it("lists the states the card has, as the registry holds them", () => {
     expect(relationVariantNames).toEqual(families.relation);
-    expect(relationVariantNames).toHaveLength(5);
+    expect(relationVariantNames).toHaveLength(7);
   });
 
   for (const variant of relationVariantNames)
@@ -198,6 +198,18 @@ describe("the relation variants through the objects.relationDetail contract (F6 
     expect(by("relation-one-passage").here).not.toBeNull();
     expect(by("relation-no-explanation").explanation).toBeNull();
     expect(by("relation-unknown").probability).toBeNull();
+    // An unknown confidence on a kind with no direction, and on a directed kind: no arrow is asserted.
+    expect(by("relation-unknown")).toMatchObject({ type: "contradicts", state: "suggested" });
+    expect(by("relation-unknown-directed")).toMatchObject({
+      type: "depends_on",
+      probability: null,
+      directionShown: false
+    });
+    // The narrow panel shows the main state.
+    expect({ ...by("relation-narrow"), variant: "" }).toEqual({
+      ...by("relation-both"),
+      variant: ""
+    });
     expect(by("relation-no-direction")).toMatchObject({
       type: "example_of",
       directionShown: false

@@ -3,15 +3,11 @@ import {
   parseObjectAddress,
   type ObjectKind,
   type ObjectRef,
-  type ObjectResolved,
-  type RelationDetail,
-  type RelationPassageRef
+  type ObjectResolved
 } from "@app/domain";
-import type { MessageKey, Translator } from "@app/i18n";
+import type { MessageKey } from "@app/i18n";
 
-import { dateTime, timeOfDay } from "../lib/date-format";
 import { isSingular } from "../lib/plural";
-import { relationTypeView } from "../lib/relation-stance";
 
 /**
  * What an object link, its hover card and quick-look say about an object, as plain functions over
@@ -141,7 +137,7 @@ export interface PlaceRect {
 }
 
 export interface CardPlacement {
-  side: "left" | "right";
+  side: "left" | "right" | "top" | "bottom";
   /** The distance from the link's own edge to the card: past the text block the link is in. */
   sideOffset: number;
   /**
@@ -239,179 +235,41 @@ export function cardPlacement({
   return order.find((candidate) => candidate.fits)?.placement ?? null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The relation card (design record §10.1, F6 T218): everything it says is a plain function of one
-// `objects.relationDetail` row, the note the link points at (the other end) and the clock.
+/**
+ * Where a card goes when no margin holds it (a narrow panel): below its link, or above it when
+ * the room above is the larger (the primitive flips it the other way if it still collides). A card
+ * is never absent for want of a margin.
+ */
+export function cardBeside({
+  link,
+  viewportHeight,
+  gap
+}: {
+  link: { top: number; bottom: number };
+  viewportHeight: number;
+  gap: number;
+}): CardPlacement {
+  const side = link.top > viewportHeight - link.bottom ? "top" : "bottom";
+  return { side, sideOffset: gap, align: "start", alignOffset: 0 };
+}
 
-/** The relation card is wider than the object card: it holds a sentence and two passages. */
+/** The relation card is 24rem wide where the window allows, less when it does not. */
 export const relationCardWidthRem = 24;
-/** The height the relation card is taken to have before it is drawn. */
-export const relationCardHeightRem = 28;
-
-/** What the card quotes is cut at a word, so no quote or title ends inside one. */
-export const relationQuoteMax = 150;
-export const relationExplanationMax = 220;
-export const relationTitleMax = 140;
+/** The least distance a card keeps from the window edge. */
+export const cardEdgePx = 8;
 
 /**
- * `text` cut to at most `max` characters for display, never inside a word. A cut falls after the
- * last sentence that fits when that keeps at least two fifths of the room (no mark: what shows
- * ends cleanly); else at the last clause break ("; ", ": ", ", ") in the last 40 %, or the last
- * whole word, with "…" and without a dangling "o" or "de" before it. A text that fits is returned
- * as it is, its white space tidied.
+ * The relation card's box: its width, cut to the window when that is narrower, and the most height
+ * it may take, `100vh - 120` as the design record caps it (the card scrolls inside).
  */
-export function clipAtWord(text: string, max: number): string {
-  const whole = text.replace(/\s+/gu, " ").trim();
-  if (whole.length <= max) return whole;
-  const head = whole.slice(0, max + 1);
-  const sentence = [...head.matchAll(/[.!?…](?=\s)/gu)].at(-1);
-  if (sentence && sentence.index + 1 >= max * 0.4) return head.slice(0, sentence.index + 1);
-  const clause = [...head.matchAll(/[;:,—–](?=\s)/gu)].at(-1);
-  const space = head.lastIndexOf(" ");
-  const cut =
-    clause && clause.index >= max * 0.6
-      ? head.slice(0, clause.index)
-      : space > 0
-        ? head.slice(0, space)
-        : head.slice(0, max);
-  const trimmed = cut.replace(/[\s,;:.\-–—]+$/u, "").replace(/(?:\s\p{Ll}{1,2})+$/u, "");
-  return `${trimmed === "" ? cut : trimmed}…`;
-}
-
-/** The two ends of a relation as the card reads them: this note's side and the other note's. */
-export interface RelationEnds {
-  thisId: string;
-  /** "Trecho de lá": the passage the other note rests on. */
-  there: RelationPassageRef | null;
-  /** "Trecho daqui": the passage this note rests on. */
-  here: RelationPassageRef | null;
-}
-
-/**
- * The ends of `detail` seen from the note the link points at (`otherId`); null when that note is no
- * end of the relation (the card then says the connection is not there, never another one's facts).
- */
-export function relationEnds(
-  detail: Pick<RelationDetail, "lo" | "hi" | "passages">,
-  otherId: string
-): RelationEnds | null {
-  const other = otherId.toLowerCase();
-  if (detail.lo.toLowerCase() === other)
-    return { thisId: detail.hi, there: detail.passages.lo, here: detail.passages.hi };
-  if (detail.hi.toLowerCase() === other)
-    return { thisId: detail.lo, there: detail.passages.hi, here: detail.passages.lo };
-  return null;
-}
-
-/** Where the relation points, seen from this note: the other note is its subject ("in") or its object. */
-export type RelationWay = "in" | "out" | "none";
-
-/**
- * The direction the card may state. Only a direction an owner or a decider gave (or a legacy row
- * was decided with) is one: a typer's guess is never stated (decision 31b, `directionShown`).
- */
-export function relationWay(
-  detail: Pick<RelationDetail, "lo" | "hi" | "direction" | "directionShown">,
-  thisId: string
-): RelationWay {
-  if (!detail.directionShown) return "none";
-  const subject =
-    detail.direction === "lo_to_hi"
-      ? detail.lo
-      : detail.direction === "hi_to_lo"
-        ? detail.hi
-        : null;
-  if (subject === null) return "none";
-  return subject.toLowerCase() === thisId.toLowerCase() ? "out" : "in";
-}
-
-const nbsp = String.fromCharCode(0xa0);
-
-/** What the direction sentence is made of: the translated template and what fills its tokens. */
-export interface RelationSentence {
-  /** The template with `{title}` (and `{subject}`, `{object}`, `{word}` for a linked pair). */
-  template: string;
-  /** The words a linked pair carries ("uma apoia a outra"), else null. */
-  linked: string | null;
-  /** True when the sentence names no direction: the pair is only linked. */
-  undirected: boolean;
-}
-
-/**
- * The relation in words, from this note: one whole sentence per direction, its last word held to
- * the one before it ("{title} apoia esta nota"). A directed type nobody gave a direction to says
- * the notes are linked and how ("estão ligadas: uma apoia a outra"), never an arrow it was not given.
- */
-export function relationSentence(t: Translator, type: string, way: RelationWay): RelationSentence {
-  const view = relationTypeView(type);
-  const hold = (template: string) => template.replace(/ ([^\s{}]+)$/u, `${nbsp}$1`);
-  if (view.directed && way === "none")
-    return {
-      template: hold(t("notePage.card.undirected")),
-      linked: t(view.linkedKey ?? view.verbKey),
-      undirected: true
-    };
-  if (way === "in")
-    return {
-      template: hold(
-        view.sentences.titleToThis
-          ? t(view.sentences.titleToThis)
-          : `{title} ${t(view.sentences.onThis)}`
-      ),
-      linked: null,
-      undirected: false
-    };
-  return { template: hold(t(view.sentences.thisToTitle)), linked: null, undirected: false };
-}
-
-/** The decider's line before the confidence: who decided, or who suggested, in the owner's words. */
-export function deciderKey(
-  detail: Pick<RelationDetail, "decider" | "state" | "ownerVerdictAt">
-): MessageKey {
-  const suggested = detail.state === "suggested";
-  // A relation the owner kept or removed is the owner's decision, whoever proposed it.
-  if (detail.decider.kind === "owner" || (detail.ownerVerdictAt !== null && !suggested))
-    return "objectLink.relation.decider.owner";
-  const machine = detail.decider.kind === "model" || detail.decider.kind === "rule";
-  if (suggested)
-    return machine
-      ? "objectLink.relation.decider.gardenerSuggested"
-      : "objectLink.relation.decider.unknownSuggested";
-  return machine ? "objectLink.relation.decider.gardener" : "objectLink.relation.decider.unknown";
-}
-
-/** Who wrote the stored explanation, and when: "Explicação escrita pela IA local · ontem, 23:14". */
-export function explanationByline(
-  t: Translator,
-  writer: RelationDetail["writer"],
-  now: Date
-): string {
-  if (writer === null) return t("objectLink.relation.explanation.stored");
-  const when = writtenWhen(t, writer.writtenAt, now);
-  const key: MessageKey =
-    writer.kind === "local"
-      ? "objectLink.relation.explanation.local"
-      : writer.kind === "remote"
-        ? "objectLink.relation.explanation.remote"
-        : "objectLink.relation.explanation.owner";
-  return t(key, { values: { when } });
-}
-
-const dayStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-/**
- * "hoje, 23:14", "ontem, 23:14", else the app's one date ("3 nov, 23:14"; the year only when it is
- * not this one). Computed from `now` at render; nothing ticks it.
- */
-export function writtenWhen(t: Translator, iso: string, now: Date): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "";
-  const days = Math.round((dayStart(now).getTime() - dayStart(at).getTime()) / 86_400_000);
-  // A time never breaks from its "PM": its spaces are non-breaking.
-  const time = timeOfDay(t.locale, at).replace(/\s/gu, nbsp);
-  if (days === 0) return t("objectLink.relation.when.today", { values: { time } });
-  if (days === 1) return t("objectLink.relation.when.yesterday", { values: { time } });
-  return dateTime(t.locale, at, now);
+export function relationCardBox(
+  viewport: { width: number; height: number },
+  rootPx: number
+): { width: number; height: number } {
+  return {
+    width: Math.max(0, Math.min(relationCardWidthRem * rootPx, viewport.width - 2 * cardEdgePx)),
+    height: Math.max(0, viewport.height - 120)
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

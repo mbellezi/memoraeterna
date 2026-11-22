@@ -475,12 +475,14 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
     // The row's label reads "one extends the other" (a whole phrase, gate U2 sixth reading), never
     // the bare verb beside the other note.
     expect(text(html)).toContain("one extends the other");
-    expect(flat(html)).toContain("This note and “Idea 60.” are linked: one extends the other");
+    expect(flat(html)).toContain(
+      "This note and “Idea 60.” are linked as extension; the direction was not recorded"
+    );
     expect(text(html)).not.toContain("direction confirmed");
     expect(text(html)).not.toContain("direction set by you");
     // A relation that reads both ways is not "linked".
     const symmetric = open(suggested(62, { type: "contradicts" }));
-    expect(text(symmetric)).not.toContain("linked:");
+    expect(text(symmetric)).not.toContain("are linked");
     expect(flat(symmetric)).toContain("This note contradicts");
   });
 
@@ -488,7 +490,7 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
     const owner = open(suggested(60, { direction: "outgoing", directionSource: "owner" }));
     expect(flat(owner)).toContain("This note extends “Idea 60.”");
     expect(text(owner)).toContain("direction set by you");
-    expect(text(owner)).not.toContain("linked:");
+    expect(text(owner)).not.toContain("are linked");
     const decider = open(suggested(62, { direction: "incoming", directionSource: "decider" }));
     expect(flat(decider)).toContain("“Idea 62.” extends this note");
     expect(text(decider)).toContain("direction suggested by OpenAI Decisions");

@@ -95,7 +95,7 @@ describe("the object link", () => {
     const into = open(relation);
     expect(into).toContain('data-card="relation"');
     expect(into).toContain('aria-label="Prévia da conexão"');
-    expect(into).toContain("width:24rem");
+    expect(into).toContain("width:min(24rem");
     // A source's relation keeps the generic card with its "Vai para" box; a plain link has none.
     const source = open(`memora://source/${uuid(3)}#relation=${uuid(6)}`);
     expect(source).not.toContain('data-card="relation"');

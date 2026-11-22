@@ -4256,11 +4256,14 @@
       },
       "explanation": {
         "local": "Explicación escrita por la IA local · {when}",
+        "more": "Ver todo",
         "owner": "Explicación escrita por ti · {when}",
         "remote": "Explicación escrita por la IA en la nube · {when}",
         "stored": "Explicación guardada"
       },
       "label": "Vista previa de la conexión",
+      "linked": "Esta nota y {title} están ligadas como {kind}; la dirección no se registró.",
+      "linkedPlain": "Esta nota y {title} están ligadas; la dirección no se registró.",
       "missing": "Esta conexión ya no aparece.",
       "passage": {
         "here": "Pasaje de esta nota",

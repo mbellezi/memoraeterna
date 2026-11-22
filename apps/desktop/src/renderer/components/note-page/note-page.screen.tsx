@@ -30,6 +30,9 @@ const words = pt
       body: "O estudo mediu a economia em vários intervalos.\n\nA curva é íngreme no começo.",
       source: "Um estudo fictício sobre memória",
       excerpt: "A retenção caiu rápido na primeira hora e devagar depois.",
+      otherExcerpt: "Quem revê no dia seguinte esquece menos do que quem revê uma semana depois.",
+      explanation:
+        "As duas notas tratam da mesma curva: uma mede a queda do esquecimento, a outra mostra como a revisão espaçada a achata.",
       library: "Exemplos fictícios",
       also: "Recordação",
       back: "Voltar à biblioteca",
@@ -40,6 +43,9 @@ const words = pt
       body: "The fictional study measured savings at several delays.\n\nThe curve is steep at first.",
       source: "A fictional memory study",
       excerpt: "Retention fell quickly in the first hour and slowly afterwards.",
+      otherExcerpt: "Those who review the next day forget less than those who review a week later.",
+      explanation:
+        "Both notes are about the same curve: one measures how forgetting falls, the other shows how spaced review flattens it.",
       library: "Fictional classics",
       also: "Recall",
       back: "Back to library",
@@ -65,6 +71,8 @@ const relations: NotePageRelation[] = answer.edges.map((edge, index) => {
     state: edge.state === "kept" ? "kept" : edge.state === "suggested" ? "suggested" : "applied",
     band: edge.band,
     decidedBy: { model: words.decider, kind: "local" },
+    // The first relation carries what its card quotes and says (a stored explanation, a passage).
+    explanation: index === 0 ? { text: words.explanation, writtenBy: words.writer } : null,
     other: {
       ...relationItem().other,
       id: other.id,
@@ -73,7 +81,16 @@ const relations: NotePageRelation[] = answer.edges.map((edge, index) => {
       language: pt ? "pt" : "en",
       sourceItemId: fixtureId(200 + index),
       sourceTitle: words.source,
-      passage: null
+      passage:
+        index === 0
+          ? {
+              chunkId: fixtureId(300),
+              sourceSpanId: null,
+              chunkIndex: 4,
+              excerpt: words.otherExcerpt,
+              language: pt ? "pt" : "en"
+            }
+          : null
     }
   });
 });

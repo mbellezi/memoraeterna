@@ -188,3 +188,16 @@ export const defaultRelationCard: RelationCardFixture = {
   writtenDaysAgo: 1,
   writtenAt: "23:14"
 };
+
+/** The same scenario in Portuguese, for a run in pt-BR without a variant (one language per capture). */
+export const defaultRelationCardPt: RelationCardFixture = {
+  ...defaultRelationCard,
+  otherTitle: "No séc. XIX, sal e acidez conservavam alimentos sem gelo",
+  thisTitle: "O ácido lático baixa o pH e inibe patógenos",
+  otherPath: ["História da ciência", "Conservação de alimentos"],
+  there:
+    "Antes das geladeiras, a despensa tinha duas armas: o sal puxava a água do alimento e o ácido tirava o ânimo dos micróbios.",
+  here: "Abaixo de um pH de cerca de 4,2, o crescimento da maioria dos patógenos comuns é praticamente inibido, e é por isso que um fermentado pode ficar semanas na prateleira.",
+  explanation:
+    "As duas notas descrevem a mesma barreira por lados diferentes: a mais antiga conta como o sal e a acidez conservavam os alimentos, e esta mostra por que a acidez funciona."
+};

@@ -8,9 +8,11 @@
  * - `relation-one-passage`: only this note keeps a passage; the other side says so;
  * - `relation-no-explanation`: both passages, no stored explanation, a kind that reads the same both ways;
  * - `relation-unknown`: an unknown confidence and no record of who decided (a relation from before
- *   the decider was recorded), still only suggested;
+ *   the decider was recorded), still only suggested, under a kind that has no direction of its own;
+ * - `relation-unknown-directed`: the same on a directed kind, which says no direction was recorded;
  * - `relation-no-direction`: a directed kind whose direction nobody gave (the typer's guess is never
- *   stated), so the card says the notes are linked.
+ *   stated), so the card says the notes are linked and that the direction was not recorded;
+ * - `relation-narrow`: the main state in a 360 px panel, where no margin holds the card.
  *
  * Titles, passages and explanations stand for the person's own content and the model's text: pt-BR
  * and English, and the interface words come from `@app/i18n`. Pure and seeded by nothing: the same
@@ -24,7 +26,9 @@ export const relationVariantNames = [
   "relation-one-passage",
   "relation-no-explanation",
   "relation-unknown",
-  "relation-no-direction"
+  "relation-unknown-directed",
+  "relation-no-direction",
+  "relation-narrow"
 ] as const;
 export type RelationVariantName = (typeof relationVariantNames)[number];
 
@@ -53,6 +57,10 @@ const explanation: Text = [
   "As duas notas descrevem a mesma barreira por lados diferentes. A nota do século XIX conta como o sal e a acidez conservavam os alimentos antes do gelo; esta mostra por que a acidez funciona: ao baixar o pH, ela impede o crescimento dos patógenos. Por isso a primeira apoia a segunda.",
   "The two notes describe the same barrier from two sides. The 19th-century note tells how salt and acidity kept food before ice; this one shows why acidity works: by lowering the pH it stops pathogens from growing. That is why the first supports the second."
 ];
+const opposing: Text = [
+  "A nota do século XIX sustenta que o sal sozinho conservava os alimentos, sem depender da acidez. Esta nota atribui a conservação ao pH baixo. As duas explicações se opõem.",
+  "The 19th-century note holds that salt alone kept food, with no need of acidity. This note credits the pH being low. The two explanations are at odds."
+];
 const shortExplanation: Text = [
   "As duas notas falam da mesma ideia: a acidez como barreira. Uma conta a prática, a outra explica o mecanismo.",
   "The two notes share one idea: acidity as a barrier. One tells the practice, the other explains the mechanism."
@@ -64,10 +72,10 @@ type Variant = Omit<
 > & {
   there: boolean;
   here: boolean;
-  explanation: "long" | "short" | null;
+  explanation: "long" | "short" | "opposing" | null;
 };
 
-const variants: Readonly<Record<RelationVariantName, Variant>> = {
+const variants: Readonly<Record<Exclude<RelationVariantName, "relation-narrow">, Variant>> = {
   "relation-both": {
     type: "supports",
     state: "applied",
@@ -119,7 +127,21 @@ const variants: Readonly<Record<RelationVariantName, Variant>> = {
     directionShown: true,
     there: true,
     here: true,
-    explanation: "short",
+    explanation: "opposing",
+    writer: null,
+    writtenDaysAgo: 0,
+    writtenAt: "08:05"
+  },
+  "relation-unknown-directed": {
+    type: "depends_on",
+    state: "suggested",
+    probability: null,
+    decider: "unknown",
+    way: "none",
+    directionShown: false,
+    there: true,
+    here: true,
+    explanation: null,
     writer: null,
     writtenDaysAgo: 0,
     writtenAt: "08:05"
@@ -144,7 +166,8 @@ export function buildRelation(
   name: RelationVariantName,
   language: FixtureLanguage
 ): RelationCardFixture {
-  const variant = variants[name];
+  // The narrow panel shows the main state; the screen module draws it in a 360 px column.
+  const variant = variants[name === "relation-narrow" ? "relation-both" : name];
   return {
     ...variant,
     variant: name,
@@ -156,6 +179,13 @@ export function buildRelation(
     explanation:
       variant.explanation === null
         ? null
-        : text(variant.explanation === "long" ? explanation : shortExplanation, language)
+        : text(
+            variant.explanation === "long"
+              ? explanation
+              : variant.explanation === "opposing"
+                ? opposing
+                : shortExplanation,
+            language
+          )
   };
 }

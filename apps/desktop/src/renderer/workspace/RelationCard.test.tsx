@@ -21,6 +21,8 @@ import {
 const pt = createTranslator("pt-BR");
 const en = createTranslator("en");
 const noop = () => undefined;
+/** The catalog holds the last two words of a sentence together with a no-break space. */
+const plain = (text: string) => text.replaceAll("\u00a0", " ");
 
 const ptScenario: RelationCardFixture = {
   ...defaultRelationCard,
@@ -71,9 +73,9 @@ describe("the relation card", () => {
     expect(html).toContain("Vai para");
     expect(html).toContain("História da ciência");
     expect(html).toContain("Conservação de alimentos");
-    expect(html).toContain("Trecho de lá");
+    expect(html).toContain("Trecho da outra nota");
     expect(html).toContain("Antes das geladeiras");
-    expect(html).toContain("Trecho daqui");
+    expect(html).toContain("Trecho desta nota");
     expect(html).toContain("Abaixo de um pH de 4,2");
     expect(html).toContain("Explicação escrita pela IA local · ontem, 23:14");
     expect(html).toContain("As duas notas descrevem a mesma barreira");
@@ -138,13 +140,14 @@ describe("the relation card", () => {
 
   it("words a suggestion by the Gardener and a kept one as the owner's", () => {
     expect(card(ready({ state: "suggested", probability: 0.64 }))).toContain("Jardineiro sugeriu");
+    // The owner's decision carries no machine confidence beside it, as on the note page.
     const kept = card(ready({ state: "kept", decider: "model", probability: 0.64 }));
     expect(kept).toContain("Você decidiu");
-    expect(kept).toContain("confiança média (64%)");
+    expect(kept).not.toContain("confiança");
   });
 
   it("prints the confidence word alone when no percentage is stored", () => {
-    const html = card(ready({}, { probability: null, confidence: "medium" }));
+    const html = card(ready({ state: "suggested" }, { probability: null, confidence: "medium" }));
     expect(html).toContain("confiança média");
     expect(html).not.toContain("média (");
   });
@@ -152,14 +155,16 @@ describe("the relation card", () => {
   it("never states a direction nobody gave: a guessed one reads as linked", () => {
     const html = card(ready({ type: "example_of", way: "none", directionShown: false }));
     expect(html).toContain('data-relation-sentence="none"');
-    expect(html).toContain("estão ligadas: uma é exemplo da outra");
+    expect(plain(html)).toContain("estão ligadas como exemplo; a direção não foi registrada");
     expect(html).not.toContain("é exemplo desta nota");
+    // Only the other note's quoted title is in the stronger face, here as in every form.
+    expect(html.match(/<strong/gu)).toHaveLength(1);
     // The typer's arrow is not stated even when the stored pair has one.
     const guessed = card(
       ready({ type: "supports", way: "in", directionShown: false }, { direction: "lo_to_hi" })
     );
     expect(guessed).toContain('data-relation-sentence="none"');
-    expect(guessed).toContain("estão ligadas: uma apoia a outra");
+    expect(plain(guessed)).toContain("estão ligadas como apoio; a direção não foi registrada");
   });
 
   it("reads a kind with no direction of its own the same both ways", () => {
@@ -191,12 +196,52 @@ describe("the relation card", () => {
     expect(none).not.toContain("data-go-to");
   });
 
-  it("clips a long passage and explanation at a word, with the whole text on hover", () => {
+  it("clips a long passage at a word, with the whole text on hover", () => {
     const long = "uma palavra ".repeat(60).trim();
-    const html = card(ready({ there: long, here: long, explanation: long }));
+    const html = card(ready({ there: long, here: long }));
     expect(html).toContain("…");
     expect(html).toContain(`title="${long}"`);
     expect(html).not.toContain("palavr…");
+    // Quotes read in the text's own direction and language.
+    expect(html).toContain('dir="auto"');
+  });
+
+  it("shows a short explanation whole, and cuts a long one with a button that opens the rest", () => {
+    const short = card(ready({ explanation: "Uma frase curta." }));
+    expect(short).toContain('data-relation-explanation="whole"');
+    expect(short).not.toContain("Ver tudo");
+    const sentences = "Esta é uma frase completa sobre a barreira do pH. ".repeat(14).trim();
+    const long = card(ready({ explanation: sentences }));
+    expect(long).toContain('data-relation-explanation="cut"');
+    // It ends at a sentence, not at a word, and the button is a real one.
+    expect(long).toContain("barreira do pH.</p>");
+    expect(long).toMatch(/<button type="button"[^>]*>Ver tudo<\/button>/u);
+    expect(long).toContain("focus-ring");
+  });
+
+  it("holds one measure: every quote and the explanation wrap to the card's full width", () => {
+    const html = card(ready());
+    // No balancing that breaks a line early (text-wrap: pretty) on the quotes or the explanation.
+    for (const part of html.split("<blockquote").slice(1))
+      expect(part.split("</blockquote>")[0]).not.toContain("text-wrap:pretty");
+    expect(html.split('data-relation-explanation="whole"')[1]!.split("</p>")[0]).not.toContain(
+      "text-wrap:pretty"
+    );
+  });
+
+  it("puts how sure in the primary ink at the body size, and who decided in the secondary", () => {
+    const html = card(ready());
+    expect(html).toMatch(
+      /<span class="text-sm font-medium whitespace-nowrap text-foreground">confiança alta \(91%\)/u
+    );
+    expect(html).toMatch(/<span class="text-xs text-secondary-foreground">Jardineiro decidiu/u);
+  });
+
+  it("styles a missing passage as a quote placeholder at the quotes' size", () => {
+    const html = card(ready({ there: null }));
+    expect(html).toMatch(
+      /<p class="(?=[^"]*border-dashed)(?=[^"]*text-sm)[^"]*">A outra nota não guarda/u
+    );
   });
 
   it("is the empty state when neither note keeps a passage nor an explanation is stored", () => {
@@ -235,7 +280,7 @@ describe("the relation card", () => {
     };
     expect(relationSurfaceState(stranger)).toBe("empty");
     expect(card(stranger)).toContain("Esta conexão não aparece mais.");
-    expect(card(stranger)).not.toContain("Trecho de lá");
+    expect(card(stranger)).not.toContain("Trecho da outra nota");
   });
 
   it("reads in English", () => {
