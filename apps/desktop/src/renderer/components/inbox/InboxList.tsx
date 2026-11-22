@@ -9,10 +9,12 @@ import { Button } from "../ui/button";
 import type { InboxItemAction } from "./inbox-state";
 import { keyOf } from "./inbox-state";
 import { isConnection } from "./inbox-keys";
-import { kindIcon, RiskMark } from "./inbox-marks";
+import { kindIcon, RiskMark, SampleGroupMark, SampleTag } from "./inbox-marks";
 import {
   ageText,
   confidenceWord,
+  inboxGroupOf,
+  isSample,
   itemSubject,
   itemTitle,
   kindWords,
@@ -59,6 +61,12 @@ const relationTypeOf = (item: InboxItem): string =>
  * shown (`InboxScreen`): the keys work, but no ring is drawn until the person uses them.
  */
 export const quietFocusAttribute = "data-quiet-focus";
+
+/**
+ * The rows the list may end on (whole-rows fit): the items, never a group's heading, so a heading
+ * shows with at least one row of its group under it, or not at all.
+ */
+export const inboxListStops = "ul > li:not([data-inbox-group])";
 
 /**
  * The selected row (design record §7.4): a raised sheet (`--shadow-sheet`) with the selected tint
@@ -130,7 +138,7 @@ export function InboxList({
   const scroller = useRef<HTMLDivElement>(null);
   useWholeRows(
     scroller,
-    "ul > li",
+    inboxListStops,
     [items, hasMore, moreFailed, loadingMore, footer !== undefined],
     // The column's height less the footer under the list and the gap between them: read from the
     // layout, never from the scroller, so a trim is never undone to measure.
@@ -169,19 +177,28 @@ export function InboxList({
             const selected = key === selectedKey;
             const Icon = kindIcon[item.kind];
             const pending = actions[key]?.status === "pending";
-            const firstOfRisk = index === 0 || items[index - 1]!.risk !== item.risk;
+            // The runs follow the list's order: each risk, then the calibration samples' own group.
+            const group = inboxGroupOf(item);
+            const firstOfGroup = index === 0 || inboxGroupOf(items[index - 1]!) !== group;
+            const sample = isSample(item.variant);
             const pair = connectionPair(t, item);
             const relationRow = isRelationSuggestion(item);
-            const confidence = relationRow ? confidenceWord(t, probabilityOf(item)) : null;
+            const confidence =
+              relationRow && !sample ? confidenceWord(t, probabilityOf(item), item.variant) : null;
             return (
               <Fragment key={key}>
-                {firstOfRisk ? (
+                {firstOfGroup ? (
                   <li
                     role="presentation"
                     aria-hidden="true"
+                    data-inbox-group={group}
                     className="flex items-center border-b border-border bg-soft px-3 py-1.5 first:rounded-t-lg"
                   >
-                    <RiskMark t={t} risk={item.risk} />
+                    {group === "sample" ? (
+                      <SampleGroupMark t={t} />
+                    ) : (
+                      <RiskMark t={t} risk={item.risk} />
+                    )}
                   </li>
                 ) : null}
                 <li
@@ -197,7 +214,9 @@ export function InboxList({
                     pending && "opacity-60"
                   )}
                 >
-                  <span className="sr-only">{t(riskLabels[item.risk])}</span>
+                  <span className="sr-only">
+                    {sample ? t("inbox.sampleGroup") : t(riskLabels[item.risk])}
+                  </span>
                   {/* The age ends the kind's line, in the 240 px column too: it never drops to a line of its own. */}
                   <div className="flex items-start gap-x-2">
                     <span className="inline-flex min-w-0 items-start gap-1.5 text-xs leading-5 text-secondary-foreground">
@@ -219,10 +238,22 @@ export function InboxList({
                       {relationRow ? (
                         <p
                           data-confidence=""
-                          className="text-xs text-secondary-foreground [overflow-wrap:anywhere]"
+                          className={cn(
+                            "text-xs text-secondary-foreground [overflow-wrap:anywhere]",
+                            sample && "flex flex-wrap items-center gap-x-2 gap-y-1"
+                          )}
                         >
-                          {t(relationTypeView(relationTypeOf(item)).wordKey)}
-                          {confidence === null ? null : ` · ${confidence}`}
+                          {sample ? (
+                            <>
+                              <span>{t(relationTypeView(relationTypeOf(item)).wordKey)}</span>
+                              <SampleTag t={t} />
+                            </>
+                          ) : (
+                            <>
+                              {t(relationTypeView(relationTypeOf(item)).wordKey)}
+                              {confidence === null ? null : ` · ${confidence}`}
+                            </>
+                          )}
                         </p>
                       ) : null}
                     </>

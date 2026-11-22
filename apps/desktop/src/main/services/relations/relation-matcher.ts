@@ -662,6 +662,33 @@ export class RelationMatcher {
   }
 
   /**
+   * The decider the Inbox's calibration sample reads under (CALSAMP): the generative decider the
+   * next admission would use, resolved as `deciderCalls` resolves it (Decisions is peeked at, so
+   * the read records no fallback), with its key, identity and uncalibrated pass. Null for any other
+   * decider (a ranker, the Decisions API) and while none can run: then no pair is sampled.
+   */
+  public async calibrationSampleDecider(): Promise<{
+    deciderKey: string;
+    profileId: string;
+    modelId: string;
+    pass: number;
+  } | null> {
+    let decider: Decider | typeof waitingForDeciderSkipReason;
+    try {
+      decider = await this.resolveDecider(async () => this.options.ai.peekDecisions?.());
+    } catch {
+      return null;
+    }
+    if (decider === waitingForDeciderSkipReason || decider.kind !== "generative") return null;
+    return {
+      deciderKey: decider.key,
+      profileId: decider.profileId,
+      modelId: decider.modelId,
+      pass: this.config.decide.uncalibratedPass.probability
+    };
+  }
+
+  /**
    * Whether the note was matched already for this very text in this embedding space (F4 D16). A
    * note with no vector has no space to compare in, and a state recorded before 0060 has no hash:
    * both are matched again.

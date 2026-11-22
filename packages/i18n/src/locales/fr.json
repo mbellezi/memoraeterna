@@ -304,7 +304,11 @@
     "consequence": {
       "keep": "La connexion reste et compte comme votre décision.",
       "remove": "La connexion disparaît et le Jardinier ne la suggère plus.",
-      "restore": "La connexion revient et compte comme votre décision."
+      "restore": "La connexion revient et compte comme votre décision.",
+      "keepSample": "La connexion s'applique à vos notes, comme votre décision.",
+      "removeSample": "La connexion n'entre pas dans vos notes et ne réapparaît pas.",
+      "keepSampleContradiction": "La contradiction est enregistrée entre les deux notes, comme votre décision.",
+      "removeSampleContradiction": "Aucune contradiction n'est enregistrée, et celle-ci ne réapparaît pas."
     },
     "summary": "{count} décisions · la plus risquée d’abord",
     "summaryOne": "1 décision vous attend",
@@ -336,7 +340,8 @@
       "high": "confiance élevée ({percent})",
       "medium": "confiance moyenne ({percent})",
       "low": "confiance faible ({percent})",
-      "unknown": "confiance inconnue"
+      "unknown": "confiance inconnue",
+      "sample": "échantillon de faible confiance"
     },
     "kind": {
       "review": "À examiner",
@@ -365,6 +370,7 @@
       "medium": "Risque moyen",
       "low": "Risque faible"
     },
+    "sampleGroup": "Échantillons de calibrage",
     "list": {
       "label": "Éléments qui vous attendent"
     },
@@ -405,12 +411,14 @@
         "title": "Ces notes se contredisent peut-être",
         "body": "Un lien suggéré indique que « {first} » et « {second} » défendent des positions opposées. Conservez-le pour consigner la contradiction, ou supprimez-le.",
         "divergenceTitle": "De nouvelles preuves divergent de la vue d'ensemble d'un sujet",
-        "divergenceBody": "La vue d'ensemble de « {topic} » a été complétée, et de nouvelles preuves divergent de ce qu'elle dit. La divergence reste à côté du texte, sans jamais s'y fondre. Conservez-la, ou écartez cet élément. Points de divergence : {count}."
+        "divergenceBody": "La vue d'ensemble de « {topic} » a été complétée, et de nouvelles preuves divergent de ce qu'elle dit. La divergence reste à côté du texte, sans jamais s'y fondre. Conservez-la, ou écartez cet élément. Points de divergence : {count}.",
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé cette contradiction trop faible pour la suggérer : « {first} » contredit « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "suggestion": {
         "title": "Garder ce lien ?",
         "body": "Suggestion : « {first} » {relation} « {second} ». Conservez-le pour qu'il compte comme votre décision, ou supprimez-le.",
-        "hint": "Rien n'est effacé : seul le lien change. Si vous le supprimez, il ne sera plus suggéré."
+        "hint": "Rien n'est effacé : seul le lien change. Si vous le supprimez, il ne sera plus suggéré.",
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé cette connexion trop faible pour la suggérer : « {first} » {relation} « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "withdrawn": {
         "title": "Un lien a été retiré",
@@ -462,6 +470,7 @@
       "involves": "Concerne",
       "open": "Ouvrir « {name} »",
       "openSettings": "Ouvrir Connexions dans Paramètres",
+      "sampleWhy": "Affiché parce que « Échantillons de faible confiance » est activé dans {place}.",
       "unnamed": "Sans titre",
       "working": "En cours...",
       "connection": "Lien : {type}",
@@ -4808,6 +4817,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibrage",
         "connections": "Liens",
         "diagnostics": "Diagnostic",
         "localModels": "Modèles locaux",
@@ -4956,6 +4966,10 @@
     "processingPresets": {
       "help": "Créés et modifiés pendant l’import ; ici, vous les renommez ou les supprimez.",
       "label": "Plans d’import enregistrés"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporaire, pour calibrer le Jardinier : activez-le pendant que vous évaluez l'app et désactivez-le quand vous voulez. Activé, la Boîte de réception montre, jusqu'à 20 à la fois, des connexions qu'il a jugées sous le seuil de suggestion, y compris entre des notes que vous avez déjà.\n\nRien ne change dans vos notes tant que vous n'en conservez ou n'en supprimez pas une. Désactivé, elles quittent la Boîte de réception et rien n'est gardé de celles que vous n'avez pas décidées.",
+      "label": "Échantillons de faible confiance dans la Boîte de réception"
     },
     "relationLabels": {
       "help": "Génère celles qui manquent ou les réécrit toutes dans la langue des notes, avec le modèle de Rédaction rapide.",
@@ -5878,6 +5892,7 @@
       "graphWheelZoomSensitivity": "zoom graphe sensibilité vitesse molette défilement trackpad carte plus rapide plus lent échelle pincement",
       "integrationsGateway": "applis appairées appairage extension chrome plugin obsidian connecter passerelle locale mcp jeton navigateur clipper appareils autre application",
       "keepLocalEmbeddingModelsLoaded": "garder modèle local recherche chargé mémoire ram embedding précharger décharger plus rapide libérer résident en mémoire",
+      "relationCalibrationSample": "échantillon faible confiance calibrage calibrer boîte de réception connexions sous le seuil apprendre jardinier suggestions faibles étiquettes incertaines",
       "knowledgeControlsV1Autonomy": "autonomie jardinier automatisation désactivé suggérer automatique combien travailler seul sans demander confirmer approuver manuel",
       "knowledgeControlsV1MonthlyCapUsd": "plafond mensuel budget dépenses coût argent dollars cloud dépense maximum prix",
       "knowledgeControlsV1OnlyIdle": "inactif repos seulement quand mac pas utilisé arrière-plan attendre absent batterie cpu horaire calme ordinateur",

@@ -50,7 +50,11 @@ describe("the variant names", () => {
         "relation-no-direction",
         "relation-narrow",
         "settings-repaired-2",
-        "settings-repaired-object"
+        "settings-repaired-object",
+        "inbox-sample-typed",
+        "inbox-sample-untyped",
+        "inbox-sample-contradiction",
+        "inbox-sample-mixed"
       ].sort()
     );
     expect(isVariantName("neighbours-12")).toBe(false);

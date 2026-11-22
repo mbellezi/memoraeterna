@@ -1984,6 +1984,11 @@ export class KnowledgeService {
     return this.relationMatcher.deciderAvailable();
   }
 
+  /** The generative decider the Inbox's calibration sample reads under (CALSAMP); null for any other. */
+  public calibrationSampleDecider(): ReturnType<RelationMatcher["calibrationSampleDecider"]> {
+    return this.relationMatcher.calibrationSampleDecider();
+  }
+
   /**
    * The link job's typing step (F3 D20, `relations/relation-typing.ts`) on the writer route of
    * `op:relation_typing` / `class:write-fast`, with the typing cache. The routes are read after the

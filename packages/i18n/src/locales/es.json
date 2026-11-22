@@ -304,7 +304,11 @@
     "consequence": {
       "keep": "La conexión se queda y cuenta como decisión tuya.",
       "remove": "La conexión se va y el Jardinero no vuelve a sugerirla.",
-      "restore": "La conexión vuelve y cuenta como decisión tuya."
+      "restore": "La conexión vuelve y cuenta como decisión tuya.",
+      "keepSample": "La conexión pasa a valer en tus notas, como decisión tuya.",
+      "removeSample": "La conexión no entra en tus notas y no vuelve a aparecer.",
+      "keepSampleContradiction": "La contradicción queda registrada entre las dos notas, como decisión tuya.",
+      "removeSampleContradiction": "No se registra ninguna contradicción, y esta no vuelve a aparecer."
     },
     "summary": "{count} decisiones · la más arriesgada primero",
     "summaryOne": "1 decisión te espera",
@@ -336,7 +340,8 @@
       "high": "confianza alta ({percent})",
       "medium": "confianza media ({percent})",
       "low": "confianza baja ({percent})",
-      "unknown": "confianza desconocida"
+      "unknown": "confianza desconocida",
+      "sample": "muestra de baja confianza"
     },
     "kind": {
       "review": "Por revisar",
@@ -365,6 +370,7 @@
       "medium": "Riesgo medio",
       "low": "Riesgo bajo"
     },
+    "sampleGroup": "Muestras de calibración",
     "list": {
       "label": "Elementos que te esperan"
     },
@@ -405,12 +411,14 @@
         "title": "Estas notas pueden contradecirse",
         "body": "Una conexión sugerida dice que «{first}» y «{second}» sostienen posturas opuestas. Consérvala para registrar la contradicción o elimínala.",
         "divergenceTitle": "Nuevas pruebas discrepan del resumen de un tema",
-        "divergenceBody": "El resumen de «{topic}» se amplió y algunas pruebas nuevas discrepan de lo que dice. La discrepancia queda junto al texto, nunca mezclada con él. Consérvala ahí o descarta este elemento. Puntos de discrepancia: {count}."
+        "divergenceBody": "El resumen de «{topic}» se amplió y algunas pruebas nuevas discrepan de lo que dice. La discrepancia queda junto al texto, nunca mezclada con él. Consérvala ahí o descarta este elemento. Puntos de discrepancia: {count}.",
+        "sampleBody": "Muestra de baja confianza. Al Jardinero esta contradicción le pareció demasiado débil para sugerirla: «{first}» contradice «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
       },
       "suggestion": {
         "title": "¿Mantener esta conexión?",
         "body": "Sugerencia: «{first}» {relation} «{second}». Consérvala para que cuente como decisión tuya o elimínala.",
-        "hint": "No se borra nada: solo cambia la conexión. Si la eliminas, no se vuelve a sugerir."
+        "hint": "No se borra nada: solo cambia la conexión. Si la eliminas, no se vuelve a sugerir.",
+        "sampleBody": "Muestra de baja confianza. Al Jardinero esta conexión le pareció demasiado débil para sugerirla: «{first}» {relation} «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
       },
       "withdrawn": {
         "title": "Se retiró una conexión",
@@ -462,6 +470,7 @@
       "involves": "Afecta a",
       "open": "Abrir «{name}»",
       "openSettings": "Abrir Conexiones en Ajustes",
+      "sampleWhy": "Aparece porque «Muestras de baja confianza» está activado en {place}.",
       "unnamed": "Sin título",
       "working": "Trabajando...",
       "connection": "Conexión: {type}",
@@ -4808,6 +4817,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibración",
         "connections": "Conexiones",
         "diagnostics": "Diagnóstico",
         "localModels": "Modelos locales",
@@ -4956,6 +4966,10 @@
     "processingPresets": {
       "help": "Se crean y editan al importar; aquí los renombras o los eliminas.",
       "label": "Planes de importación guardados"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporal, para calibrar al Jardinero: actívalo mientras evalúas la app y desactívalo cuando quieras. Activado, la Bandeja de entrada muestra, hasta 20 a la vez, conexiones que valoró por debajo del punto de sugerirlas, también entre notas que ya tienes.\n\nNada cambia en tus notas hasta que conserves o elimines una. Desactivado, salen de la Bandeja de entrada y no se guarda nada de las que no decidiste.",
+      "label": "Muestras de baja confianza en la Bandeja de entrada"
     },
     "relationLabels": {
       "help": "Genera las que faltan o reescribe todas en el idioma de las notas, con el modelo de Redacción rápida.",
@@ -5878,6 +5892,7 @@
       "graphWheelZoomSensitivity": "zoom grafo sensibilidad velocidad rueda del ratón desplazamiento trackpad mapa más rápido más lento escala pellizco",
       "integrationsGateway": "apps emparejadas emparejamiento extensión chrome plugin obsidian conectar gateway local mcp token navegador clipper dispositivos otra aplicación",
       "keepLocalEmbeddingModelsLoaded": "mantener modelo local búsqueda cargado memoria ram embedding precargar descargar más rápido liberar residente en memoria",
+      "relationCalibrationSample": "muestra baja confianza calibración calibrar bandeja de entrada conexiones por debajo del umbral enseñar jardinero sugerencias débiles etiquetas inciertas",
       "knowledgeControlsV1Autonomy": "autonomía jardinero automatización apagado sugerir automático cuánto trabajar solo sin preguntar confirmar aprobar manual",
       "knowledgeControlsV1MonthlyCapUsd": "límite mensual tope presupuesto gastos coste dinero dólares nube gasto máximo precio",
       "knowledgeControlsV1OnlyIdle": "inactivo reposo solo cuando mac sin uso segundo plano esperar ausente batería cpu horario tranquilo ordenador",
