@@ -544,5 +544,37 @@ describe.skipIf(!sidecarInstalled)("home digest on a real PostgreSQL database", 
       expect(after.gardener.count).toBe(base + 1);
       expect(after.gardener.top.some((change) => change.kind === "overview")).toBe(true);
     });
+
+    it("runs one statement at a time on its connection, so pg never warns of overlapping queries (T189)", async () => {
+      // pg queues a query given to a client that is still running one and warns that this is
+      // deprecated (an error in pg 9): the digest's snapshot is one client, read in sequence.
+      let running = 0;
+      let peak = 0;
+      let statements = 0;
+      const watched = {
+        connect: async () => {
+          const client = await pool.connect();
+          const query = client.query.bind(client) as (...args: unknown[]) => Promise<unknown>;
+          client.query = (async (...args: unknown[]) => {
+            running += 1;
+            statements += 1;
+            peak = Math.max(peak, running);
+            try {
+              return await query(...args);
+            } finally {
+              running -= 1;
+            }
+          }) as typeof client.query;
+          return client;
+        }
+      } as unknown as PgPool;
+
+      const digest = await createHomeDigestRepository(watched).digest({ since, now });
+
+      expect(digest.shape.hasTree).toBe(true);
+      expect(digest.new.sources.total).toBeGreaterThan(0);
+      expect(statements).toBeGreaterThan(10);
+      expect(peak).toBe(1);
+    });
   });
 });
