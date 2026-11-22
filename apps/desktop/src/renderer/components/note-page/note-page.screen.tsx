@@ -38,8 +38,13 @@ const words = pt
       otherExcerpt: "Quem revê no dia seguinte esquece menos do que quem revê uma semana depois.",
       explanation:
         "As duas notas tratam da mesma curva: uma mede a queda do esquecimento, a outra mostra como a revisão espaçada a achata.",
-      longExplanation:
-        "As duas notas descrevem o mesmo fenômeno por lados diferentes. A primeira registra que quem revê no dia seguinte esquece bem menos do que quem revê uma semana depois; a segunda mede a economia na reaprendizagem e mostra que ela cai rápido nas primeiras horas e devagar depois. Juntas, apoiam a ideia de que a revisão espaçada achata a curva do esquecimento, porque cada revisão recomeça a queda de um ponto mais alto. A relação não depende de uma ordem: qualquer das duas notas ajuda a ler a outra.",
+      longExplanation: [
+        "As duas notas descrevem o mesmo fenômeno por lados diferentes.",
+        "A primeira registra que quem revê no dia seguinte esquece bem menos do que quem revê uma semana depois;",
+        "a segunda mede a economia na reaprendizagem e mostra que ela cai rápido nas primeiras horas e devagar depois.",
+        "Juntas, apoiam a ideia de que a revisão espaçada achata a curva do esquecimento, porque cada revisão recomeça a queda de um ponto mais alto.",
+        "A relação não depende de uma ordem: qualquer das duas notas ajuda a ler a outra."
+      ].join(" "),
       library: "Exemplos fictícios",
       also: "Recordação",
       back: "Voltar à biblioteca",
@@ -53,8 +58,13 @@ const words = pt
       otherExcerpt: "Those who review the next day forget less than those who review a week later.",
       explanation:
         "Both notes are about the same curve: one measures how forgetting falls, the other shows how spaced review flattens it.",
-      longExplanation:
-        "The two notes describe the same phenomenon from two sides. The first records that those who review the next day forget far less than those who review a week later; the second measures the savings in relearning and shows that they fall fast in the first hours and slowly afterwards. Together they support the idea that spaced review flattens the forgetting curve, because each review restarts the fall from a higher point. The relation does not depend on an order: either note helps read the other.",
+      longExplanation: [
+        "The two notes describe the same phenomenon from two sides.",
+        "The first records that those who review the next day forget far less than those who review a week later;",
+        "the second measures the savings in relearning and shows that they fall fast in the first hours and slowly afterwards.",
+        "Together they support the idea that spaced review flattens the forgetting curve, because each review restarts the fall from a higher point.",
+        "The relation does not depend on an order: either note helps read the other."
+      ].join(" "),
       library: "Fictional classics",
       also: "Recall",
       back: "Back to library",
