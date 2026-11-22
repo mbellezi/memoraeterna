@@ -290,6 +290,7 @@ export function createTopicTreeServices(options: TopicTreeServicesOptions): Topi
           ai: options.ai,
           getContentLanguage: options.getContentLanguage,
           aiMode,
+          ...(options.autonomy ? { autonomy: options.autonomy } : {}),
           ...(logger ? { logger } : {}),
           ...(options.now ? { now: options.now } : {})
         })

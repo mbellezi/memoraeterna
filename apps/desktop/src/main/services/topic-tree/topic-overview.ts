@@ -84,6 +84,12 @@ export interface TopicOverviewServiceOptions {
   aiMode: TopicAiMode;
   /** Whether a writer route can serve the overview now (default: the routes stored in the database). */
   writerReady?: () => Promise<boolean>;
+  /**
+   * The Knowledge controls' autonomy (F4 D12). Under Off a page opening a stale overview does not
+   * patch it: the text stays readable as stale and Update, the person's own act, still writes.
+   * Default: Auto.
+   */
+  autonomy?: () => Promise<GardenerAutonomy>;
   /** REFRESH's typed configuration (default: the start values). */
   refreshConfig?: TopicOverviewRefreshConfig;
   logger?: Pick<Console, "info" | "warn" | "error">;
@@ -299,6 +305,9 @@ export class TopicOverviewService {
       if (stored && !force) return this.ready(context, stored);
       return { status: "absent", canWrite: false, reasonKey: reason };
     }
+    // Off starts no generative or remote work the person did not ask for (D12, F6 T189): opening a
+    // stale overview is not such an ask, so the stored text is shown as stale and Update writes.
+    if (stored && !force && (await this.autonomy()) === "off") return this.ready(context, stored);
     // A full topic is never patched: the page keeps it with Update; REFRESH proposes a rewrite. A
     // text the owner restored with an undo is not patched again on open either.
     if (stored && !force && (!patchable(stored) || stored.restored))
@@ -481,6 +490,10 @@ export class TopicOverviewService {
     if (context.members.notes === 0) return topicOverviewMessageKeys.empty;
     if (!(await this.writerReady())) return topicOverviewMessageKeys.noWriter;
     return null;
+  }
+
+  private async autonomy(): Promise<GardenerAutonomy> {
+    return (await this.options.autonomy?.()) ?? "auto";
   }
 
   private async writerReady(): Promise<boolean> {

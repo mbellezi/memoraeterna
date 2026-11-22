@@ -212,7 +212,9 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
    */
   let lastRefresh: Promise<void> = Promise.resolve();
 
-  async function world(options: { longB1?: number } = {}): Promise<World> {
+  async function world(
+    options: { longB1?: number; autonomy?: { value: GardenerAutonomy } } = {}
+  ): Promise<World> {
     await lastRefresh;
     await createLibraryResetRepository(pool).reset();
     const writes: WriterCall[] = [];
@@ -318,6 +320,7 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
       getContentLanguage: async () => contentLanguage,
       aiMode: "full",
       writerReady: async () => ai.writer,
+      ...(options.autonomy ? { autonomy: async () => options.autonomy!.value } : {}),
       logger: quiet
     });
 
@@ -614,6 +617,41 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
       expect(updated.stale).toBe(false);
       expect(updated.evidence.total).toBe(5);
       expect(Date.parse(updated.writtenAt)).toBeGreaterThan(Date.parse(patched.writtenAt));
+    } finally {
+      w.dispose();
+    }
+  }, 60_000);
+
+  it("under Off an open page does not patch a stale overview; Update still writes (T189)", async () => {
+    const autonomy: { value: GardenerAutonomy } = { value: "auto" };
+    const w = await world({ autonomy });
+    try {
+      const first = ready(await w.overview.overview({ id: w.topics.A1 }));
+      await w.overview.settled(w.topics.A1);
+      await w.services.service.mutate({
+        op: "placeItem",
+        item: { kind: "note", id: w.notes.A2[0]! },
+        topicId: w.topics.A1,
+        role: "primary"
+      });
+      expect(ready(await w.overview.state(w.topics.A1)).stale).toBe(true);
+      autonomy.value = "off";
+      const before = { writes: w.writes.length, ranks: w.ranks.length };
+
+      // The page asks as it does on open, again and again: the text stays as stored, stale, with
+      // no call to a writer and no support check.
+      for (let round = 0; round < 3; round += 1) {
+        const opened = ready(await w.overview.overview({ id: w.topics.A1 }));
+        expect(opened.stale).toBe(true);
+        expect(opened.paragraphs).toEqual(first.paragraphs);
+      }
+      expect({ writes: w.writes.length, ranks: w.ranks.length }).toEqual(before);
+
+      // The person's own Update is not held by the control.
+      const updated = ready(await w.overview.overview({ id: w.topics.A1, force: true }));
+      expect(w.writes.length).toBe(before.writes + 1);
+      expect(updated.stale).toBe(false);
+      await w.overview.settled(w.topics.A1);
     } finally {
       w.dispose();
     }
