@@ -321,7 +321,7 @@ export function TerritoryBar({
     >
       <span className="inline-flex h-6 items-center">{t("libraryTable.territory.heading")}</span>
       {/* The chips wrap in their own column, so a second line starts under the first chip. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
         {facets === null
           ? [0, 1, 2, 3].map((index) => <Skeleton key={index} className="mx-1 h-3 w-24" />)
           : null}

@@ -654,6 +654,21 @@ describe("the Questions tab", () => {
     expect(html).toContain("No saved questions yet.");
     expect(html).toContain("⌘K");
   });
+
+  it("offers a way to ask in the empty tab, in the words of every language (W3T L27)", () => {
+    const empty = (t: Translator) =>
+      render({
+        t,
+        tab: "questions",
+        questions: data(ready<QuestionListItemView, never>([], { total: 0 }))
+      });
+    expect(empty(en)).toMatch(/<button[^>]*>Ask a question<\/button>/u);
+    expect(empty(pt)).toMatch(/<button[^>]*>Fazer uma pergunta<\/button>/u);
+    // A question exists to be asked: a filled table has no such button.
+    expect(tab()).not.toContain("Ask a question");
+    for (const locale of ["es", "fr", "it"] as const)
+      expect(empty(createTranslator(locale))).not.toContain("[[missing");
+  });
 });
 
 describe("the compact form, as the previous panel", () => {

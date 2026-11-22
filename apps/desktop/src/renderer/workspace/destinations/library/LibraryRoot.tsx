@@ -23,7 +23,7 @@ import type { QuestionListItemView } from "../../../../shared/ipc-questions";
 import { tierFor } from "../../layout-config";
 import type { PanelLoadState } from "../../PanelFrame";
 import type { PanelProps } from "../../PanelStack";
-import { parseViewAddress, type LibraryQuery, type LibraryTab } from "../../route";
+import { formatView, parseViewAddress, type LibraryQuery, type LibraryTab } from "../../route";
 import type { Density } from "../../state";
 import { useViewportWidth } from "../../use-workspace";
 import {
@@ -495,6 +495,11 @@ export function LibraryView(props: LibraryViewProps) {
       className="max-w-xl bg-surface"
       icon={<ObjectKindGlyph kind="question" size={20} className={objectKindTextClass.question} />}
       headline={t("libraryTable.states.questionsEmpty")}
+      action={
+        <Button variant="secondary" onClick={() => onOpen(formatView({ view: "ask" }))}>
+          {t("libraryTable.actions.askQuestion")}
+        </Button>
+      }
     >
       <p className="m-0">{t("libraryTable.states.questionsEmptyBody")}</p>
       <p className="m-0 mt-3 inline-flex items-center gap-1.5 whitespace-nowrap">
