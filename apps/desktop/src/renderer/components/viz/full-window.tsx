@@ -83,6 +83,12 @@ const focusable =
 const overlayAbove =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]';
 
+/** Whether an overlay of the app (a dialog, the command palette, a menu) is open over `layer`. */
+const overlayOpenAbove = (layer: HTMLElement) =>
+  [...document.querySelectorAll<HTMLElement>(overlayAbove)].some(
+    (item) => !layer.contains(item) && item.closest("[data-full-window]") === null
+  );
+
 const isVisible = (item: HTMLElement) =>
   item.offsetParent !== null || item === document.activeElement;
 
@@ -291,6 +297,9 @@ export function FullWindow({
       const inToasts = target.closest(pageStaysActive) !== null;
       const lost = target === document.body || target === document.documentElement;
       if (!inToasts && !lost) return;
+      // A dialog, the command palette or a menu stands over the layer (V6): Esc is that overlay's,
+      // even when the focus fell to the body, so the layer neither closes nor consumes the key.
+      if (event.key === "Escape" && overlayOpenAbove(node)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -386,9 +395,14 @@ export function FullWindow({
               aria-label={title}
               tabIndex={-1}
               data-full-window=""
-              className="fixed inset-0 z-30 flex flex-col bg-background p-6 outline-none max-[1199px]:p-4"
+              className="fixed inset-0 z-30 flex flex-col overflow-y-auto overscroll-contain bg-background px-6 pb-6 outline-none max-[1199px]:px-4 max-[1199px]:pb-4"
             >
-              <div className="flex shrink-0 justify-end pb-3">
+              {/* Sticky at the window's top right: whatever scrolls in the layer (the layer as a
+                  whole, the dial's at 960), the exit stays in view. */}
+              <div
+                data-full-window-header=""
+                className="sticky top-0 z-10 flex shrink-0 justify-end bg-background pb-3 pt-6 max-[1199px]:pt-4"
+              >
                 {/* The one exit, whatever the chart shows (loading, empty, failed): the icon, the words
                     and the key. The chart's own corner button is not drawn in here. */}
                 <Button

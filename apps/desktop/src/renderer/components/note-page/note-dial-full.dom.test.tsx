@@ -5,6 +5,7 @@ import {
   heightChainBreaks,
   type TestDom
 } from "../../workspace/test-dom";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
@@ -115,5 +116,53 @@ describe("the Note page's graph full window (FULLW)", () => {
     });
     expect(opened).toHaveLength(1);
     expect(layer()).toBeNull();
+  });
+});
+
+/** The Note page's own arrangement: the switch's row has a slot, the dial is told to use it (FULLW I2). */
+function WithRow() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <div>
+      <div id="switch-row">
+        <span>Lista | Grafo</span>
+        <span ref={setSlot} id="row-slot" />
+      </div>
+      <NoteDial
+        t={pt}
+        noteId={input.center.id}
+        revision={0}
+        active
+        onOpenNote={() => undefined}
+        onUnavailable={() => undefined}
+        cornerSlot={slot}
+      />
+    </div>
+  );
+}
+
+describe("the button sits in the switch's own row (FULLW I2)", () => {
+  it("is drawn in the row's slot, level with the switch, and not again above the dial", async () => {
+    await dom.render(<WithRow />);
+    await settle();
+    const slot = $("#row-slot")!;
+    expect(slot.querySelector("[data-full-window-toggle]")).not.toBeNull();
+    expect($("[data-small-dial]")!.querySelector("[data-full-window-toggle]")).toBeNull();
+    expect(dom.document.querySelectorAll("[data-full-window-toggle]")).toHaveLength(1);
+    expect(slot.parentElement!.id).toBe("switch-row");
+  });
+
+  it("opens the layer from the slot and gives the focus back to the button in it", async () => {
+    await dom.render(<WithRow />);
+    await settle();
+    dom.focus(toggle()!);
+    await dom.act(() => toggle()!.click());
+    await settle();
+    expect(layer()).not.toBeNull();
+    // One exit in the layer, none in the row while it is open.
+    expect($("#row-slot")!.querySelector("[data-full-window-toggle]")).toBeNull();
+    await dom.act(() => $<HTMLElement>("[data-full-window-close]")!.click());
+    expect(layer()).toBeNull();
+    expect(dom.document.activeElement).toBe($("#row-slot [data-full-window-toggle]"));
   });
 });

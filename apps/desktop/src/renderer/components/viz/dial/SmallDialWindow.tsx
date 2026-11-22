@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import type { Translator } from "@app/i18n";
 
 import type { ChartView } from "../chart-frame";
@@ -24,6 +25,7 @@ export function SmallDialWindow({
   title,
   onRetry,
   onOpenNote,
+  cornerSlot,
   children
 }: {
   t: Translator;
@@ -36,19 +38,35 @@ export function SmallDialWindow({
   title: string;
   onRetry: () => void;
   onOpenNote: (noteId: string) => void;
+  /**
+   * Where the full-window button is drawn when the dial's own header row is somewhere else (the Note
+   * page's "Lista | Grafo" row, FULLW I2): the button goes in that element, and `children` gets none.
+   */
+  cornerSlot?: HTMLElement | null | undefined;
   children: (corner: ReactNode | undefined) => ReactNode;
 }) {
   const full = useFullWindow(chartPhase(state), scope);
+  const root = useRef<HTMLDivElement>(null);
+  // The focus goes back to the button in its slot (it is drawn again once the layer closed), else the root.
+  const back = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return cornerSlot?.querySelector<HTMLElement>("[data-full-window-toggle]") ?? root.current;
+      }
+    }),
+    [cornerSlot]
+  );
   // The dial's own Esc (13-40 neighbours: back to "Leitura"), asked of it before the layer closes.
   const dialEscape = useRef<(() => boolean) | null>(null);
-  const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ChartView>("chart");
+  const button = full.corner ? <FullWindowButton t={t} {...full.button} /> : undefined;
   return (
     <div ref={root} tabIndex={-1} className="outline-none">
+      {cornerSlot && button ? createPortal(button, cornerSlot) : null}
       <FullWindow
         t={t}
         {...full.layer}
-        fallbackFocus={root}
+        fallbackFocus={back}
         onEscape={() => dialEscape.current?.() === true}
         title={title}
       >
@@ -68,7 +86,7 @@ export function SmallDialWindow({
             </ReadoutScroll>
           </div>
         ) : (
-          children(full.corner ? <FullWindowButton t={t} {...full.button} /> : undefined)
+          children(cornerSlot ? undefined : button)
         )}
       </FullWindow>
     </div>

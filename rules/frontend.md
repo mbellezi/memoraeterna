@@ -84,9 +84,11 @@ accessibility, visualizations or user-visible backend messages.
   or kept one, and an arrow only where the owner or a decider gave the direction.
 - Every chart (the Grafo, its dial and the context panel's and Note page's, the Ramo, the Árvore) shows, while it is
   on screen, the same icon button that fills the app window (a layer inside it, never the OS full screen): at the top
-  right of the outer card that carries its headline, and for the small dial at the right end of its links row
-  (`components/viz/full-window.tsx`). In the layer there is one exit, the layer's own: the icon, the words and the Esc
-  key, in every state of the chart; the chart's corner button is not drawn there. Esc asks the chart first (a
+  right of the outer card that carries its headline, and for the small dial at the right end of its links row (the Note
+  page's, in the "Lista | Grafo" row) (`components/viz/full-window.tsx`). In the layer there is one exit, the layer's
+  own, sticky at the window's top right: the icon, the words and the Esc key, in every state of the chart; the chart's
+  corner button is not drawn there. Each such surface lists a `standing` `full` interaction in `workspace/surfaces.ts`,
+  so every screens run opens its layer at both widths under the layer check. Esc asks the chart first (a
   selection, a step back), then closes, and never reaches the page beneath (`lib/page-layers.ts`, `isInsideLayer`); a
   navigation from inside closes the layer first and leaves the focus where it lands; a chart read again keeps the
   layer, a chart that goes away or another scope ends it with the focus on a stated root, never `body`. The app behind

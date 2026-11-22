@@ -10,6 +10,8 @@ interface Box {
 interface Reading {
   label: string;
   figure: Box | null;
+  /** The figure's own room, narrowed by every ancestor that clips it. */
+  room?: { width: number; height: number } | null;
   aside: Box | null;
 }
 interface LayerCheck {
@@ -49,6 +51,26 @@ describe("the full-window check of the screens tool (FULLW H2)", () => {
     );
   });
 
+  it("judges the figure's room, not what is in view: a figure scrolled out passes, a collapsed card does not", () => {
+    // A person scrolled the layer to its end: the figure is above the view (a negative visible box)
+    // inside a scroller that is as big as the window.
+    const scrolled = {
+      label: "Dial",
+      figure: box(16, 120, 816, -68),
+      room: { width: 816, height: 560 },
+      aside: box(16, 400, 816, 900)
+    };
+    expect(check.layerProblems([scrolled], "a")).toEqual([]);
+    // The card collapsed to nothing: its own clip says so, whatever the figure's own size.
+    const collapsed = {
+      label: "Dial",
+      figure: box(24, 70, 693, 0),
+      room: { width: 693, height: 0 },
+      aside: null
+    };
+    expect(check.layerProblems([collapsed], "a")[0]).toContain("693x0");
+  });
+
   it("fails a reading panel printed over the figure, as the broken 960 dial was", () => {
     const over = { label: "Dial", figure: box(16, 60, 928, 300), aside: box(16, 140, 640, 760) };
     const [problem] = check.layerProblems([over], "in the shot");
@@ -67,5 +89,6 @@ describe("the full-window check of the screens tool (FULLW H2)", () => {
     expect(check.readLayersExpression).toContain("data-full-window-first");
     expect(check.readLayersExpression).toContain('querySelector("aside")');
     expect(check.readLayersExpression).toContain("overflowX");
+    expect(check.readLayersExpression).toContain("room");
   });
 });

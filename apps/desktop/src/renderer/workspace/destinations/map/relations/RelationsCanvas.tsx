@@ -63,7 +63,7 @@ import {
   branchNodeDisplay,
   buildBranchSigmaGraph,
   carryBranchLayout,
-  drawMidpointGlyph,
+  drawGlyphAt,
   fitReserve,
   landscapeTurn,
   nodeEmphasis,
@@ -78,6 +78,7 @@ import {
 } from "./branch-sigma";
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { planNotesFit } from "./branch-fit";
+import { glyphSpot } from "./glyph-spot";
 import { drillChipLabel as drillChipName, rankedNotes } from "./branch-words";
 import {
   bandZones,
@@ -466,6 +467,11 @@ export function RelationsCanvas({
       const glyphsAtRest = model.edges.length <= branchConfig.glyphsAtRestMax;
       const reducedMotion =
         typeof window.matchMedia === "function" && window.matchMedia(reducedMotionQuery).matches;
+      // The boxes a kind glyph keeps off (FULLW I3): the notes' labels, the topics' names and the
+      // bands' counts as `drawLabels` last placed them. The glyphs are drawn by Sigma before the
+      // labels of the same frame, so they follow the last placement; a change in it draws them once more.
+      let glyphBlockers: readonly Box[] = [];
+      let glyphBlockersKey = "";
       const renderer: Sigma = buildRenderer(
         container,
         disposer,
@@ -497,10 +503,9 @@ export function RelationsCanvas({
               if (data.glyph === false) return;
               const attributes = graph.getEdgeAttributes(data.key);
               if (attributes.interactionTarget !== null) return;
-              drawMidpointGlyph(
+              drawGlyphAt(
                 context,
-                source,
-                target,
+                glyphSpot(source, target, glyphBlockers, data.glyphScale ?? 1),
                 attributes.stance,
                 data.glyphColor ?? palette.stance[attributes.stance ?? "related"],
                 palette,
@@ -1180,6 +1185,19 @@ export function RelationsCanvas({
           places = rememberPlaces(result.placed);
           placed = result.placed;
           session = { key, placed: result.placed, at };
+        }
+        // A kind glyph is not drawn on a label's box nor on a topic's name (FULLW I3): it moves along
+        // its line to a free point or goes. A different placement draws the glyphs once more.
+        glyphBlockers = [...placed.map((label) => label.box), ...countBoxes];
+        const blockersKey = glyphBlockers
+          .map(
+            (box) =>
+              `${Math.round(box.x0)},${Math.round(box.y0)},${Math.round(box.x1)},${Math.round(box.y1)}`
+          )
+          .join(";");
+        if (blockersKey !== glyphBlockersKey) {
+          glyphBlockersKey = blockersKey;
+          renderer.scheduleRefresh();
         }
         // Say whether a number in brackets is on screen (the key explains it then, R7).
         const twinsNow = placed.some(

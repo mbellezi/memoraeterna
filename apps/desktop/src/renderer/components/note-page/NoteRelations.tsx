@@ -4,6 +4,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type FocusEvent,
   type KeyboardEvent,
   type RefObject
@@ -89,7 +90,8 @@ export function NoteDial({
   revision,
   active,
   onOpenNote,
-  onUnavailable
+  onUnavailable,
+  cornerSlot
 }: {
   t: Translator;
   noteId: string;
@@ -97,6 +99,8 @@ export function NoteDial({
   active: boolean;
   onOpenNote: (noteId: string) => void;
   onUnavailable: () => void;
+  /** The right end of the "Lista | Grafo" row: the full-window button is drawn there (FULLW I2). */
+  cornerSlot?: HTMLElement | null | undefined;
 }) {
   const { load } = useNeighbourhood(noteId, active, revision);
   const model = useMemo(
@@ -115,9 +119,10 @@ export function NoteDial({
   if (!model && load.status !== "loading") return null;
   return (
     <div data-note-dial="">
-      {/* The same header-row button and the same full window as the context panel's (FULLW). */}
+      {/* The same full window as the context panel's; its button sits in the switch's own row (FULLW I2). */}
       <SmallDialWindow
         t={t}
+        cornerSlot={cornerSlot}
         state={graphState(load, model)}
         load={load}
         scope={noteId}
@@ -167,7 +172,8 @@ export function ViewTabs({
   graphUnavailable,
   onView,
   listTab,
-  graphTab
+  graphTab,
+  cornerRef
 }: {
   t: Translator;
   id: string;
@@ -176,6 +182,8 @@ export function ViewTabs({
   onView: (view: RelationsView) => void;
   listTab: RefObject<HTMLButtonElement | null>;
   graphTab: RefObject<HTMLButtonElement | null>;
+  /** The element at the row's right end that the graph's full-window button is drawn in. */
+  cornerRef?: (node: HTMLElement | null) => void;
 }) {
   const choose = (next: RelationsView) => {
     if (next === "graph" && graphUnavailable) return;
@@ -188,43 +196,47 @@ export function ViewTabs({
   ];
   return (
     <>
-      <div
-        role="tablist"
-        aria-label={t("notePage.graph.tabs")}
-        className="inline-flex w-fit gap-0.5 rounded-lg border border-border-strong p-0.5"
-        onKeyDown={(event: KeyboardEvent) => {
-          const next = relationsViewForKey(event.key);
-          if (next === null) return;
-          event.preventDefault();
-          choose(next);
-        }}
-      >
-        {tabs.map((entry) => {
-          const selected = view === entry.view;
-          const disabled = entry.view === "graph" && graphUnavailable;
-          return (
-            <button
-              key={entry.view}
-              ref={entry.ref}
-              type="button"
-              role="tab"
-              id={`${id}-${entry.view}`}
-              aria-selected={selected}
-              aria-controls={`${id}-panel`}
-              aria-disabled={disabled || undefined}
-              tabIndex={selected ? 0 : -1}
-              className={cn(
-                tab,
-                selected
-                  ? "bg-accent-soft text-accent"
-                  : "text-secondary-foreground hover:bg-soft hover:text-foreground"
-              )}
-              onClick={() => choose(entry.view)}
-            >
-              {t(entry.label)}
-            </button>
-          );
-        })}
+      {/* The switch's row: the graph's full-window button is at its right end, level with the switch. */}
+      <div className="flex items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label={t("notePage.graph.tabs")}
+          className="inline-flex w-fit gap-0.5 rounded-lg border border-border-strong p-0.5"
+          onKeyDown={(event: KeyboardEvent) => {
+            const next = relationsViewForKey(event.key);
+            if (next === null) return;
+            event.preventDefault();
+            choose(next);
+          }}
+        >
+          {tabs.map((entry) => {
+            const selected = view === entry.view;
+            const disabled = entry.view === "graph" && graphUnavailable;
+            return (
+              <button
+                key={entry.view}
+                ref={entry.ref}
+                type="button"
+                role="tab"
+                id={`${id}-${entry.view}`}
+                aria-selected={selected}
+                aria-controls={`${id}-panel`}
+                aria-disabled={disabled || undefined}
+                tabIndex={selected ? 0 : -1}
+                className={cn(
+                  tab,
+                  selected
+                    ? "bg-accent-soft text-accent"
+                    : "text-secondary-foreground hover:bg-soft hover:text-foreground"
+                )}
+                onClick={() => choose(entry.view)}
+              >
+                {t(entry.label)}
+              </button>
+            );
+          })}
+        </div>
+        <span ref={cornerRef} className="ml-auto flex" data-note-dial-corner="" />
       </div>
       {graphUnavailable ? (
         <p role="status" className="text-xs text-muted-foreground">
@@ -762,6 +774,8 @@ export function NoteRelations({
   );
   const listTab = useRef<HTMLButtonElement>(null);
   const graphTab = useRef<HTMLButtonElement>(null);
+  // The element in the switch's row that holds the graph's full-window button (FULLW I2).
+  const [cornerSlot, setCornerSlot] = useState<HTMLElement | null>(null);
   const withdrawnId = useId();
   const withdrawnListId = useId();
   const earlierId = useId();
@@ -883,6 +897,7 @@ export function NoteRelations({
           onView={(next) => dispatchView({ type: "choose", view: next })}
           listTab={listTab}
           graphTab={graphTab}
+          cornerRef={setCornerSlot}
         />
       ) : null}
       {empty && embedded && listView === "summary" ? (
@@ -931,6 +946,7 @@ export function NoteRelations({
             active={graph.active}
             onOpenNote={onOpenNote}
             onUnavailable={() => dispatchView({ type: "unavailable" })}
+            cornerSlot={cornerSlot}
           />
         ) : (
           <>

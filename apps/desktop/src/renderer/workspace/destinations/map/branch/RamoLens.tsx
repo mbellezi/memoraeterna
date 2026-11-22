@@ -53,6 +53,7 @@ import { useChartTop } from "../shape/ShapeView";
 import { useHostBottom } from "../shape/use-host-bottom";
 import { MixedGlyph, RamoChart, type RamoChartHandle, type RamoCrumb } from "./RamoChart";
 import { layoutRamo, type RamoLayout, type RamoLayoutRow } from "./ramo-layout";
+import { snapToRows } from "./ramo-snap";
 import {
   buildRamoModel,
   columnHead,
@@ -530,10 +531,7 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   const viewportHeight = layout
     ? Math.max(
         Math.min(viewportMin, layout.height),
-        Math.min(
-          layout.height,
-          bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines)
-        )
+        snapToRows(layout, bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines))
       )
     : viewportMin;
 

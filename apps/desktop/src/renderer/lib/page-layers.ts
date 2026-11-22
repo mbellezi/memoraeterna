@@ -74,7 +74,14 @@ export function holdPage(layer: HTMLElement): () => void {
     }
   }
   let released = false;
-  for (const listener of [...listeners]) listener();
+  // A listener that throws must not leave the page inert with no way back: each is its own try.
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch (error) {
+      console.error("A layer-opened listener failed", error);
+    }
+  }
   return () => {
     if (released) return;
     released = true;

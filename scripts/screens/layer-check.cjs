@@ -1,10 +1,11 @@
 "use strict";
 // The full-window check of the screens tool (FULLW round 3, H2). Whenever a shot is taken with a
 // full-window layer open (`[data-full-window]`: every `.full` variant), the REAL page is read: the
-// chart's main figure (the element a chart marks with `data-full-window-first`) must have a visible
-// box of at least `minFigure`, and it must not intersect the reading panel's box (the layer's
-// `aside`). A layer whose figure collapsed, or whose panel prints over the card, fails the capture
-// run at every width, in the harness's own way (a problem on the shot), instead of passing in silence.
+// chart's main figure (the element a chart marks with `data-full-window-first`) must have a room of at
+// least `minFigure` (its own box, and the box of every ancestor that clips it: a card collapsed to
+// nothing fails, a figure scrolled out of view by a person who scrolled does not), and the part of it in
+// view must not intersect the reading panel's box (the layer's `aside`). A layer whose figure
+// collapsed, or whose panel prints over the card, fails the capture run at every width, in the harness's own way (a problem on the shot), instead of passing in silence.
 // Kept free of Electron so the capture process (CommonJS) and the tests share the same code.
 
 /** The smallest visible box a full window's main figure may have, in CSS px. */
@@ -18,10 +19,12 @@ const readLayersExpression = `(() => {
   const box = (rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
   const visible = (element, layer) => {
     let rect = box(element.getBoundingClientRect());
+    let room = { width: rect.right - rect.left, height: rect.bottom - rect.top };
     for (let parent = element.parentElement; parent && parent !== layer.parentElement; parent = parent.parentElement) {
       const style = getComputedStyle(parent);
       if (style.overflowX === "visible" && style.overflowY === "visible") continue;
       const clip = parent.getBoundingClientRect();
+      room = { width: Math.min(room.width, clip.width), height: Math.min(room.height, clip.height) };
       rect = {
         left: Math.max(rect.left, clip.left),
         top: Math.max(rect.top, clip.top),
@@ -29,14 +32,16 @@ const readLayersExpression = `(() => {
         bottom: Math.min(rect.bottom, clip.bottom)
       };
     }
-    return rect;
+    return { rect, room };
   };
   return [...document.querySelectorAll("[data-full-window]")].map((layer) => {
     const figure = layer.querySelector("[data-full-window-first]");
     const aside = layer.querySelector("aside");
+    const seen = figure ? visible(figure, layer) : null;
     return {
       label: layer.getAttribute("aria-label") || "",
-      figure: figure ? visible(figure, layer) : null,
+      figure: seen ? seen.rect : null,
+      room: seen ? seen.room : null,
       aside: aside ? box(aside.getBoundingClientRect()) : null
     };
   });
@@ -61,7 +66,7 @@ function layerProblems(readings, when) {
       problems.push(`${name} has no main figure (data-full-window-first) ${when}`);
       continue;
     }
-    const { width, height } = size(layer.figure);
+    const { width, height } = layer.room ?? size(layer.figure);
     if (width < minFigure.width || height < minFigure.height)
       problems.push(
         `${name}: the main figure is ${Math.round(width)}x${Math.round(height)} px, under ${minFigure.width}x${minFigure.height} ${when}`

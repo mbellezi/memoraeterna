@@ -788,3 +788,60 @@ describe("Esc from the body or a toast reaches the layer before the page's handl
     added.mockRestore();
   });
 });
+
+describe("hardening (FULLW I5)", () => {
+  it("opens the layer and takes the page even when a layer-opened listener throws", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stop = onLayerOpened(() => {
+      throw new Error("a listener that fails");
+    });
+    let later = 0;
+    const stopLater = onLayerOpened(() => void (later += 1));
+    await dom.render(<Chart />);
+    await dom.act(() => toggle().click());
+    // The page is held, the listener after the failing one still ran, and closing gives the page back.
+    expect(dom.host.hasAttribute("inert")).toBe(true);
+    expect(later).toBe(1);
+    expect(quiet).toHaveBeenCalled();
+    await dom.act(() => close().click());
+    expect(dom.host.hasAttribute("inert")).toBe(false);
+    expect(anyLayerOpen()).toBe(false);
+    stop();
+    stopLater();
+    quiet.mockRestore();
+  });
+
+  it("leaves Esc to a dialog open over the layer when the focus is on the body, and closes the layer once it is gone", async () => {
+    await dom.render(<Late toast />);
+    await dom.act(() => toggle().click());
+    const dialog = dom.document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dom.document.body.appendChild(dialog);
+    const body = dom.document.body as unknown as HTMLElement;
+    dom.focus(body);
+    // `key` is false when something called preventDefault: the dialog's Esc is left alone.
+    expect(dom.key(body, "Escape")).toBe(true);
+    expect(layers()).toHaveLength(1);
+    dialog.remove();
+    await dom.act(() => {
+      dom.key(body, "Escape");
+    });
+    expect(layers()).toHaveLength(0);
+  });
+});
+
+describe("the exit stays in view while the layer scrolls (FULLW I6)", () => {
+  it("keeps the exit in a sticky header of a layer that scrolls as a whole, outside every inner scroller", async () => {
+    await dom.render(<Chart />);
+    await dom.act(() => toggle().click());
+    const node = layer()!;
+    expect(node.className).toContain("overflow-y-auto");
+    const header = node.querySelector("[data-full-window-header]") as HTMLElement;
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("top-0");
+    expect(header.contains(close())).toBe(true);
+    // The header is the layer's own child, not part of the chart's body that scrolls inside.
+    expect(header.parentElement).toBe(node);
+    expect(close().closest("[data-readout-scroll]")).toBeNull();
+  });
+});
