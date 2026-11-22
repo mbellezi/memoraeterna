@@ -54,6 +54,16 @@ export const workbenchStatus = {
   }
 };
 
+/** A layer the person opens over the page: the focus inside it belongs to it. */
+const openLayer = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
+
+/** Whether `active` is inside an open menu, dialog or list box, or is the trigger holding one open. */
+function inOpenLayer(active: Element | null): boolean {
+  if (!active || typeof active.closest !== "function") return false;
+  if (active.closest(openLayer)) return true;
+  return active.getAttribute("aria-expanded") === "true" && active.hasAttribute("aria-haspopup");
+}
+
 /**
  * Puts the focus on the new part's row of its container's page once the page draws it: the page
  * marks each part's row `data-part-row="<id>"` (T240's list). The row is looked for inside the
@@ -61,7 +71,9 @@ export const workbenchStatus = {
  * keeps its id). When the book is already open in another panel the stack focuses that one instead,
  * so after the first half of `timeoutMs` a row in any panel that is not hidden is taken. An attempt
  * succeeds only when the row holds the focus; until then it tries again. A page that draws no such
- * row keeps the focus where it put it: the book's panel frame (`part-landing.dom.test.tsx`).
+ * row keeps the focus where it put it: the book's panel frame (`part-landing.dom.test.tsx`). Once
+ * the person has opened a menu, a dialog or a list box (the focus is in it, or on its open trigger),
+ * the focus is theirs: no later attempt takes it, since moving it would close what they opened.
  */
 export function focusPartRow(
   partId: string,
@@ -87,6 +99,7 @@ export function focusPartRow(
     return null;
   };
   const attempt = () => {
+    if (inOpenLayer(globalThis.document?.activeElement ?? null)) return;
     const elapsed = Date.now() - started;
     const row = find(elapsed >= timeoutMs / 2);
     if (row) {
