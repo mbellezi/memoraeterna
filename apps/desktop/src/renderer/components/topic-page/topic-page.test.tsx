@@ -85,7 +85,7 @@ describe("Topic page states", () => {
     const compact = (moreNotes: number, language: "en" | "pt-BR" = "en") =>
       render(
         ready({ ...base, moreNotes }),
-        { compact: true, embedded: true },
+        { compact: true, embedded: true, onOpenNoteAddress: noop },
         {},
         createTranslator(language)
       );
@@ -95,6 +95,13 @@ describe("Topic page states", () => {
     expect(compact(1)).toContain("1 more note<");
     expect(compact(5, "pt-BR")).toContain("mais 5 notas");
     expect(compact(5, "pt-BR")).toContain("<button");
+    // With no way to open the topic the row says the words and is no button.
+    const dead = render(ready({ ...base, moreNotes: 5 }), { compact: true, embedded: true });
+    expect(dead).toContain("data-more-notes");
+    expect(dead).toContain("5 more notes");
+    expect(dead).not.toMatch(/<button[^>]*data-more-notes/u);
+    // The row titles of the list break balanced, so no short word dangles on a line.
+    expect(compact(5)).toContain("[text-wrap:balance]");
     // Never cut: no truncation or clamp on the row.
     const row = compact(5).match(/<button[^>]*data-more-notes[^>]*>/u)?.[0] ?? "";
     expect(row).not.toMatch(/truncate|line-clamp|text-ellipsis|whitespace-nowrap/u);

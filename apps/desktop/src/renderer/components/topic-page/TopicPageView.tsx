@@ -264,26 +264,34 @@ function TopicCompact(props: TopicPageViewProps & { page: TopicPage }) {
               left and where they are: a row that opens the topic, in whole words, never cut. */}
           {page.moreNotes > 0 ? (
             <li>
-              <button
-                type="button"
-                data-more-notes=""
-                onClick={() =>
-                  props.onOpenNoteAddress?.(
-                    formatObjectAddress({ kind: "topic", id: page.topic.id })
-                  )
-                }
-                className={cn(
-                  "w-full rounded-md px-2 py-1.5 pl-7 text-left text-xs text-accent hover:bg-surface-hover",
-                  "focus-visible:[outline-offset:-2px] focus-visible:[outline:2px_solid_var(--accent)]"
-                )}
-              >
-                {t(
+              {(() => {
+                const words = t(
                   page.moreNotes === 1 ? "explore.topic.moreNotesOne" : "explore.topic.moreNotes",
-                  {
-                    values: { count: new Intl.NumberFormat(t.locale).format(page.moreNotes) }
-                  }
-                )}
-              </button>
+                  { values: { count: new Intl.NumberFormat(t.locale).format(page.moreNotes) } }
+                );
+                const open = props.onOpenNoteAddress;
+                // Without a way to open the topic the row is the words alone, never a dead button.
+                return open ? (
+                  <button
+                    type="button"
+                    data-more-notes=""
+                    onClick={() => open(formatObjectAddress({ kind: "topic", id: page.topic.id }))}
+                    className={cn(
+                      "w-full rounded-md px-2 py-1.5 pl-7 text-left text-xs text-accent hover:bg-surface-hover",
+                      "focus-visible:[outline-offset:-2px] focus-visible:[outline:2px_solid_var(--accent)]"
+                    )}
+                  >
+                    {words}
+                  </button>
+                ) : (
+                  <span
+                    data-more-notes=""
+                    className="block px-2 py-1.5 pl-7 text-xs text-muted-foreground"
+                  >
+                    {words}
+                  </span>
+                );
+              })()}
             </li>
           ) : null}
         </ul>
@@ -326,7 +334,7 @@ function CompactRow({
           size={14}
           className={cn("mt-[3px]", kind === "topic" ? "text-object-topic" : "text-object-note")}
         />
-        <span className="min-w-0 flex-1 [text-wrap:pretty]">{label}</span>
+        <span className="min-w-0 flex-1 [text-wrap:balance]">{label}</span>
         {count ? (
           <span className="shrink-0 pt-px text-xs font-normal text-muted-foreground tabular-nums">
             {count}
