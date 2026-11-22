@@ -40,6 +40,8 @@ export interface Band {
   control?: Pt;
   /** The band could not clear every third cluster with one bend: it is straight. */
   blocked: boolean;
+  /** The names' plates (grown by the gap) the stroke is cut at when drawn: it never shows through or touches one. */
+  clear?: Box[];
   /** Where the count stands, and its plate (a counted band whose count found a free place). */
   countLabel?: { text: string; at: Pt; box: Box };
 }
@@ -203,6 +205,8 @@ export interface BandInput {
   locale: string;
   /** Measures a count in the topic view's count font. */
   measure: MeasureText;
+  /** The plates of the topics' names: a band ends short of each (round 10, N3). */
+  names?: readonly Box[];
   /** Everything a count's plate keeps off besides the dots of the clusters: names, controls, the caption. */
   obstacles?: readonly Box[];
   frame: { width: number; height: number };
@@ -216,6 +220,83 @@ const countStops = Array.from({ length: 17 }, (_, index) => 0.1 + index * 0.05).
 );
 
 /** The bands of a frame: the pairs' paths, thickness and counts. */
+/** A thick band's width: the topic view's scale, or on a crowded picture the same proportions at a fraction of it (never thinner than a hairline plus a pixel). */
+export function bandWidth(count: number, heaviest: number, crowded: boolean): number {
+  const usual = superEdgeThickness(count, heaviest);
+  if (!crowded) return usual;
+  // The same proportions between pairs at a share of the width, but never under a hairline plus a pixel.
+  return Math.max(1 + branchConfig.bandMinOverHairline, usual * branchConfig.bandCrowdedMax);
+}
+
+/**
+ * The names' plates a band enters, each grown by `bandPlateGap` px: the stroke is cut there when drawn,
+ * so it ends 3 px before a plate (at an end, or through the middle) and never shows through or touches
+ * one (round 10, N3). Only the plates the sampled path comes near are kept.
+ */
+export function platesInTheWay(
+  path: Pick<Band, "from" | "to" | "control">,
+  plates: readonly Box[]
+): Box[] {
+  const gap = branchConfig.bandPlateGap;
+  const points = Array.from({ length: 81 }, (_, index) => bandAt(path, index / 80));
+  return plates
+    .filter((plate) => {
+      const wide = {
+        x0: plate.x0 - gap - 1,
+        y0: plate.y0 - gap - 1,
+        x1: plate.x1 + gap + 1,
+        y1: plate.y1 + gap + 1
+      };
+      return points.some(
+        (point) => point.x > wide.x0 && point.x < wide.x1 && point.y > wide.y0 && point.y < wide.y1
+      );
+    })
+    .map((plate) => ({
+      x0: plate.x0 - gap,
+      y0: plate.y0 - gap,
+      x1: plate.x1 + gap,
+      y1: plate.y1 + gap
+    }));
+}
+
+/** Strokes a band on a 2D context, cut at every plate in its way (the frame minus the grown plates is the clip). */
+export function strokeBand(
+  context: Pick<
+    CanvasRenderingContext2D,
+    | "save"
+    | "restore"
+    | "beginPath"
+    | "moveTo"
+    | "lineTo"
+    | "quadraticCurveTo"
+    | "rect"
+    | "clip"
+    | "stroke"
+    | "lineWidth"
+    | "setLineDash"
+  >,
+  band: Band,
+  frame: { width: number; height: number },
+  dash: readonly number[]
+): void {
+  const cut = band.clear ?? [];
+  if (cut.length > 0) {
+    context.save();
+    context.beginPath();
+    context.rect(-1, -1, frame.width + 2, frame.height + 2);
+    for (const box of cut) context.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    context.clip("evenodd");
+  }
+  context.beginPath();
+  context.moveTo(band.from.x, band.from.y);
+  if (band.control) context.quadraticCurveTo(band.control.x, band.control.y, band.to.x, band.to.y);
+  else context.lineTo(band.to.x, band.to.y);
+  context.lineWidth = band.width;
+  context.setLineDash(band.dashed ? [...dash] : []);
+  context.stroke();
+  if (cut.length > 0) context.restore();
+}
+
 export function planBands(input: BandInput): Band[] {
   const measured = input.clusters
     .map(measureCluster)
@@ -248,6 +329,8 @@ export function planBands(input: BandInput): Band[] {
   );
   const allDots = measured.flatMap((cluster) => cluster.dots);
   const obstacles: readonly Box[] = input.obstacles ?? [];
+  // More pairs than bands: the picture is crowded and the bands are drawn on a thinner scale (N1).
+  const crowded = ordered.length > branchConfig.bandsCounted;
   const bands: Band[] = [];
   ordered.forEach((line, rank) => {
     const one = byId.get(line.a);
@@ -263,14 +346,17 @@ export function planBands(input: BandInput): Band[] {
         : [];
     const path = bandPath(one, other, thirds, input.frame);
     if (!path) return;
+    const width = thick ? bandWidth(line.count, heaviest, crowded) : 1;
+    const clear = platesInTheWay(path, input.names ?? []);
     bands.push({
       a: line.a,
       b: line.b,
       count: line.count,
       dashed: line.dashed,
       thick,
-      width: thick ? superEdgeThickness(line.count, heaviest) : 1,
-      ...path
+      width,
+      ...path,
+      ...(clear.length > 0 ? { clear } : {})
     });
   });
   // The counts, once every stroke is known: the thickest first, each where its plate covers no dot
@@ -345,6 +431,16 @@ export function translateBands(
       from: move(band.from, one),
       to: move(band.to, other),
       ...(band.control ? { control: move(band.control, both) } : {}),
+      ...(band.clear
+        ? {
+            clear: band.clear.map((box) => ({
+              x0: box.x0 + both.x,
+              y0: box.y0 + both.y,
+              x1: box.x1 + both.x,
+              y1: box.y1 + both.y
+            }))
+          }
+        : {}),
       ...(band.countLabel
         ? {
             countLabel: {

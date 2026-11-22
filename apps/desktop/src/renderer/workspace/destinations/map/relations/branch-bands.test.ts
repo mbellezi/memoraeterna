@@ -8,9 +8,12 @@ import { branchId, branchTopics, largeBranch, sampleBranch } from "./branch-fixt
 import {
   bandPath,
   bandPoints,
+  bandWidth,
   measureCluster,
   nextBandPlan,
   planBands,
+  platesInTheWay,
+  strokeBand,
   translateBands
 } from "./branch-bands";
 import { buildBranchModel, topicLines } from "./branch-model";
@@ -487,4 +490,137 @@ describe("the capped headline agrees in number with its connections, the drill c
       expect(name.startsWith(chip)).toBe(true);
       expect(name.length).toBeGreaterThan(chip.length + 3);
     });
+});
+
+describe("a crowded picture draws its bands thinner, and a band is cut 3 px before a name's plate (round 10, N1, N3)", () => {
+  const ring = (count: number) =>
+    Array.from({ length: count }, (_, index) => {
+      const angle = (index / count) * Math.PI * 2;
+      return cluster(`t${index}`, 450 + Math.cos(angle) * 300, 300 + Math.sin(angle) * 200, 22);
+    });
+  const pairs = (clusters: ReturnType<typeof ring>) =>
+    clusters.flatMap((first, i) =>
+      clusters.slice(i + 1).map((second, j) => ({
+        a: first.id,
+        b: second.id,
+        count: 1 + ((i * 7 + j * 3) % 40),
+        decided: 1 + ((i * 7 + j * 3) % 40),
+        suggested: 0,
+        dashed: false
+      }))
+    );
+  const frame = { width: 900, height: 600 };
+  const plan = (clusters: ReturnType<typeof ring>, lines = pairs(clusters)) =>
+    planBands({ clusters, lines, locale: "pt-BR", measure: tableMeasure, frame });
+
+  it("draws more than 12 pairs at 40 % of the usual width with the same proportions, never under a hairline plus a pixel", () => {
+    const thick = plan(ring(8)).filter((band) => band.thick);
+    const heaviest = Math.max(...thick.map((band) => band.count));
+    const today = (count: number) => bandWidth(count, heaviest, false);
+    expect(Math.max(...thick.map((band) => band.width))).toBeCloseTo(
+      today(heaviest) * branchConfig.bandCrowdedMax,
+      9
+    );
+    for (const band of thick) {
+      expect(band.width).toBeGreaterThanOrEqual(1 + branchConfig.bandMinOverHairline);
+      expect(band.width).toBeCloseTo(
+        Math.max(2, today(band.count) * branchConfig.bandCrowdedMax),
+        9
+      );
+    }
+    // Ten pairs keep today's scale, and so do twelve; only thirteen or more are crowded.
+    const five = ring(5);
+    const few = plan(five).filter((band) => band.thick);
+    expect(few).toHaveLength(10);
+    const fewest = Math.max(...few.map((band) => band.count));
+    for (const band of few) expect(band.width).toBeCloseTo(bandWidth(band.count, fewest, false), 9);
+    expect(Math.max(...few.map((band) => band.width))).toBeGreaterThan(8);
+    const six = ring(6);
+    const twelve = pairs(six).slice(0, 12);
+    const exact = plan(six, twelve);
+    const top = Math.max(...exact.map((band) => band.count));
+    for (const band of exact) expect(band.width).toBeCloseTo(bandWidth(band.count, top, false), 9);
+    const thirteen = plan(six, pairs(six).slice(0, 13)).filter((band) => band.thick);
+    expect(Math.max(...thirteen.map((band) => band.width))).toBeLessThan(
+      branchConfig.bandCrowdedMax * 9 + 0.01
+    );
+  });
+
+  it("cuts a band 3 px before a name's plate, through the middle or at an end, and leaves a band no plate is near alone", () => {
+    const clusters = [cluster("a", 100, 300, 20), cluster("b", 800, 300, 20)];
+    const lines = [{ a: "a", b: "b", count: 9, decided: 9, suggested: 0, dashed: false }];
+    const run = (names: { x0: number; y0: number; x1: number; y1: number }[] = []) =>
+      planBands({ clusters, lines, locale: "pt-BR", measure: tableMeasure, frame, names });
+    const base = run()[0]!;
+    expect(base.clear).toBeUndefined();
+    // A plate in the middle: the clip is the frame minus the plate grown by the gap.
+    const middle = { x0: 380, y0: 285, x1: 520, y1: 315 };
+    const cut = run([middle])[0]!;
+    expect(cut.clear).toEqual([
+      {
+        x0: middle.x0 - branchConfig.bandPlateGap,
+        y0: middle.y0 - branchConfig.bandPlateGap,
+        x1: middle.x1 + branchConfig.bandPlateGap,
+        y1: middle.y1 + branchConfig.bandPlateGap
+      }
+    ]);
+    // The path itself is unchanged: only what is drawn is cut.
+    expect(cut.from).toEqual(base.from);
+    expect(cut.to).toEqual(base.to);
+    // A plate far from the band is not kept; one beside an end is.
+    expect(run([{ x0: 380, y0: 40, x1: 520, y1: 70 }])[0]!.clear).toBeUndefined();
+    expect(platesInTheWay(base, [{ x0: 90, y0: 280, x1: 140, y1: 312 }])).toHaveLength(1);
+    // Drawn, the stroke is clipped (even-odd) to the frame less the grown plate, then restored.
+    const calls: string[] = [];
+    const context = {
+      lineWidth: 0,
+      save: () => calls.push("save"),
+      restore: () => calls.push("restore"),
+      beginPath: () => calls.push("beginPath"),
+      moveTo: () => calls.push("moveTo"),
+      lineTo: () => calls.push("lineTo"),
+      quadraticCurveTo: () => calls.push("quadraticCurveTo"),
+      rect: (x: number, y: number, w: number, h: number) => calls.push(`rect ${x} ${y} ${w} ${h}`),
+      clip: (rule?: string) => calls.push(`clip ${rule}`),
+      stroke: () => calls.push("stroke"),
+      setLineDash: () => calls.push("dash")
+    };
+    strokeBand(context as unknown as CanvasRenderingContext2D, cut, frame, branchConfig.topicDash);
+    expect(calls.indexOf("clip evenodd")).toBeGreaterThan(calls.indexOf("save"));
+    expect(calls.indexOf("clip evenodd")).toBeLessThan(calls.indexOf("stroke"));
+    expect(calls[calls.length - 1]).toBe("restore");
+    expect(calls.filter((call) => call.startsWith("rect"))).toEqual([
+      "rect -1 -1 902 602",
+      `rect ${middle.x0 - 3} ${middle.y0 - 3} ${middle.x1 - middle.x0 + 6} ${middle.y1 - middle.y0 + 6}`
+    ]);
+    // A band with no plate in its way is stroked with no clip.
+    calls.length = 0;
+    strokeBand(context as unknown as CanvasRenderingContext2D, base, frame, branchConfig.topicDash);
+    expect(calls).not.toContain("save");
+    expect(calls).toContain("stroke");
+  });
+
+  it("carries the cut with its band while the camera moves", () => {
+    const clusters = [cluster("a", 100, 300, 20), cluster("b", 800, 300, 20)];
+    const lines = [{ a: "a", b: "b", count: 9, decided: 9, suggested: 0, dashed: false }];
+    const band = planBands({
+      clusters,
+      lines,
+      locale: "pt-BR",
+      measure: tableMeasure,
+      frame,
+      names: [{ x0: 380, y0: 285, x1: 520, y1: 315 }]
+    })[0]!;
+    const was = new Map([
+      ["a", { x: 100, y: 300 }],
+      ["b", { x: 800, y: 300 }]
+    ]);
+    const now = new Map([
+      ["a", { x: 110, y: 310 }],
+      ["b", { x: 810, y: 310 }]
+    ]);
+    const moved = translateBands([band], was, now)[0]!;
+    expect(moved.clear![0]!.x0).toBeCloseTo(band.clear![0]!.x0 + 10, 9);
+    expect(moved.clear![0]!.y1).toBeCloseTo(band.clear![0]!.y1 + 10, 9);
+  });
 });

@@ -60,6 +60,11 @@ export const branchConfig = {
   /** A dot is drawn this much larger than its measured radius when a count keeps clear of it (antialiasing), and a count keeps this far from another band's stroke (M2). */
   dotDrawnExtra: 1,
   countStrokeGap: 6,
+  /** On a crowded picture (more pairs than `bandsCounted`) the bands' largest width is this share of the usual one, and never under the hairline's width plus `bandMinOverHairline` px (round 10, N1). */
+  bandCrowdedMax: 0.4,
+  bandMinOverHairline: 1,
+  /** A band ends this far before a name's plate (N3). */
+  bandPlateGap: 3,
   /** The thickest pairs drawn as bands and counted; the rest are hairlines with no count (round 7, H2). */
   bandsCounted: 12,
   /** A band's stroke is an obstacle to note labels, widened by this many px (round 7, H1). */

@@ -83,6 +83,7 @@ import {
   bandZones,
   nextBandPlan,
   planBands,
+  strokeBand,
   type Band,
   type BandDot,
   type BandSession
@@ -937,6 +938,7 @@ export function RelationsCanvas({
           locale: t.locale,
           measure: tableMeasure,
           obstacles: [...controlZones(), ...names],
+          names,
           frame: { width, height }
         });
       };
@@ -959,16 +961,8 @@ export function RelationsCanvas({
         context.clearRect(0, 0, width, height);
         context.lineCap = "butt";
         context.strokeStyle = palette.edgeBetween;
-        for (const band of bands) {
-          context.beginPath();
-          context.moveTo(band.from.x, band.from.y);
-          if (band.control)
-            context.quadraticCurveTo(band.control.x, band.control.y, band.to.x, band.to.y);
-          else context.lineTo(band.to.x, band.to.y);
-          context.lineWidth = band.width;
-          context.setLineDash(band.dashed ? [...branchConfig.topicDash] : []);
-          context.stroke();
-        }
+        for (const band of bands)
+          strokeBand(context, band, { width, height }, branchConfig.topicDash);
         context.setLineDash([]);
       };
       /** A topic's name in the kicker style: capitals, tracked, on its plate (B2). */
