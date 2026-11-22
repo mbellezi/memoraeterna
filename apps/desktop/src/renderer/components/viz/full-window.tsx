@@ -6,11 +6,12 @@ import {
   type ReactNode,
   type RefObject
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { holdPage, insideOpenLayer } from "../../lib/page-layers";
 import { Button } from "../ui/button";
 
 /**
@@ -34,6 +35,11 @@ import { Button } from "../ui/button";
  *     empty, failed): a chart that draws no stack still has its way out (V5). It sits in the app's
  *     z scale BELOW the dialogs, the command palette, the popovers and the toasts (z-40 and over),
  *     so a dialog opened from the chart, a menu or a toast is never behind it (V6).
+ *
+ *   - Over the layer the app's toasts stay usable (the toast viewport is a child of the page that the
+ *     page registry leaves out of what it makes inert), and the activity drawer is closed when a layer
+ *     opens and cannot be opened while one stands (`lib/page-layers.ts`). Two layers at once share one
+ *     counted registry: the app stays inert until the last one closes, whatever the order.
  *
  * Esc closes the layer unless the chart consumed the key first: a chart that has something to
  * undo on Esc (a chosen mark, a filter) handles the key and stops its propagation, so the first
@@ -102,8 +108,8 @@ export function FullWindow({
   // What had the focus when the layer opened: it gets it back.
   const opener = useRef<HTMLElement | null>(null);
   // The latest of the caller's choices, read when the layer closes or Esc comes: no stale closure.
-  // The parts of the page made inert while the layer is open: given back before the focus is.
-  const inerted = useRef<Element[]>([]);
+  // The page's hold while the layer is open (inert app, scroll lock): given back before the focus is.
+  const hold = useRef<(() => void) | null>(null);
   const choices = useRef({ restoreFocus, fallbackFocus, onEscape });
   // Written before the layer's own layout effect below reads it (effects run in the order declared).
   useLayoutEffect(() => {
@@ -125,37 +131,49 @@ export function FullWindow({
       opened.current = true;
     } else if (opened.current) {
       opened.current = false;
-      for (const child of inerted.current) child.removeAttribute("inert");
-      inerted.current = [];
-      // What opened the layer, else the caller's stated fallback, else the toggle: never `body`. A
+      hold.current?.();
+      hold.current = null;
+      // What opened the layer, else the chart's own toggle, else the caller's stated fallback: never `body`. A
       // close that came from going elsewhere (W3) restores nothing.
       if (choices.current.restoreFocus) {
         const fallback = choices.current.fallbackFocus?.current;
         const back = opener.current?.isConnected
           ? opener.current
-          : fallback?.isConnected
-            ? fallback
-            : toggle;
+          : toggle?.isConnected
+            ? toggle
+            : fallback?.isConnected
+              ? fallback
+              : null;
         back?.focus();
       }
       opener.current = null;
     }
   }, [open, host]);
 
+  // Unmounted while open (the chart's lens was put away or started over): the page is given back and
+  // the focus goes to the stated fallback, never to `body` (the opener went with the lens).
+  useLayoutEffect(
+    () => () => {
+      if (!opened.current) return;
+      opened.current = false;
+      hold.current?.();
+      hold.current = null;
+      const fallback = choices.current.fallbackFocus?.current;
+      if (choices.current.restoreFocus && fallback?.isConnected) fallback.focus();
+    },
+    []
+  );
+
   // Esc closes; Tab stays inside; the page behind does not scroll.
   useEffect(() => {
     if (!open) return undefined;
     const node = layer.current;
     if (!node) return undefined;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     // The rest of the app does not take the focus, a key or a click while the layer is open (W2c):
-    // everything in the page but the layer is inert, and given back on close and on unmount.
-    for (const child of [...document.body.children])
-      if (child !== node && !child.contains(node) && !child.hasAttribute("inert")) {
-        child.setAttribute("inert", "");
-        inerted.current.push(child);
-      }
+    // everything in the page but the layer (and the toasts) is inert, and given back on close and on
+    // unmount. The registry is shared and counted: with two layers open, the app stays inert until
+    // the last one closes (G2).
+    hold.current = holdPage(node);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
@@ -187,9 +205,17 @@ export function FullWindow({
     // command palette, a menu opened from the chart): those are over the full window on purpose (V6).
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      // A layer already taken out of the page (it is closing) pulls nothing back.
-      if (!node.isConnected || !(target instanceof Element) || node.contains(target)) return;
+      // A layer already taken out of the page, or being closed by its unmount, pulls nothing back.
+      if (
+        !opened.current ||
+        !node.isConnected ||
+        !(target instanceof Element) ||
+        node.contains(target)
+      )
+        return;
       if (target.closest(overlayAbove)) return;
+      // Another layer's own focus is its trap's to keep, not this one's to pull back.
+      if (insideOpenLayer(target)) return;
       node.focus();
     };
     node.addEventListener("keydown", onKey);
@@ -197,9 +223,8 @@ export function FullWindow({
     return () => {
       node.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocusIn);
-      document.body.style.overflow = previous;
-      for (const child of inerted.current) child.removeAttribute("inert");
-      inerted.current = [];
+      hold.current?.();
+      hold.current = null;
     };
   }, [open, onOpenChange]);
 
@@ -226,6 +251,7 @@ export function FullWindow({
                   aria-label={t("viz.fullWindow.exit")}
                   title={`${t("viz.fullWindow.exit")} (Esc)`}
                   data-full-window-close=""
+                  className="focus-ring"
                   onClick={() => onOpenChange(false)}
                 >
                   <Minimize2 aria-hidden="true" />
@@ -261,10 +287,82 @@ export function FullWindowButton({
       title={open ? `${label} (Esc)` : label}
       aria-expanded={open}
       data-full-window-toggle=""
-      className={className}
+      className={cn("focus-ring", className)}
       onClick={onClick}
     >
       {open ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
     </Button>
   );
+}
+
+/** The corner every graph keeps its button in: the top right of the chart's frame, 8 px in. */
+export const fullWindowCorner = "absolute right-2 top-2 z-10";
+
+/**
+ * What `useFullWindow` hands a chart: its state, the button's and the layer's props, the way out. The
+ * chart's root (`tabIndex={-1}`, a ref of its own) is the layer's `fallbackFocus`: where the focus goes
+ * when what opened the layer is gone.
+ */
+export interface FullWindowControl {
+  /** Whether the layer is open now (false whenever the chart is not live). */
+  open: boolean;
+  /** Whether the chart is on screen: the button is shown exactly then. */
+  live: boolean;
+  /** Props of `FullWindowButton`. */
+  button: { open: boolean; onClick: () => void };
+  /** Props of `FullWindow` (the caller adds `t`, `title`, `onEscape` and its children). */
+  layer: Required<Pick<FullWindowProps, "open" | "onOpenChange" | "restoreFocus">>;
+  /**
+   * Wraps a navigation that leaves the chart (a note opens, the lens changes, the Map opens): the
+   * layer closes first, at once, and restores no focus, so the page that opens keeps it (W3).
+   */
+  leave: <Args extends unknown[]>(go: (...args: Args) => void) => (...args: Args) => void;
+}
+
+/**
+ * The state every graph surface keeps for its full window (FULLW). `live` is whether the chart is on
+ * screen: loading, empty, failed or put away (a scope change, a lens left) it is false, the layer
+ * closes and the focus goes to the stated fallback (never `body`), and it stays closed when the chart
+ * comes back.
+ */
+export function useFullWindow(live: boolean): FullWindowControl {
+  const [wanted, setWanted] = useState(false);
+  // Going anywhere else closes the layer first, so the page that opens is the one in view (V6).
+  const [leaving, setLeaving] = useState(false);
+  if (wanted && !live) {
+    setWanted(false);
+    setLeaving(false);
+  }
+  const open = wanted && live;
+  return {
+    open,
+    live,
+    button: {
+      open,
+      onClick: () => {
+        setLeaving(false);
+        setWanted(!open);
+      }
+    },
+    layer: {
+      open,
+      onOpenChange: (next) => {
+        if (next) setLeaving(false);
+        setWanted(next);
+      },
+      restoreFocus: !leaving
+    },
+    leave:
+      (go) =>
+      (...args) => {
+        // Closed for good and at once, before the navigation runs: the layer's focus trap must not pull
+        // the focus back from the page that opens, and it restores nothing over it.
+        if (open)
+          flushSync(() => {
+            setLeaving(true);
+            setWanted(false);
+          });
+        go(...args);
+      }
+  };
 }
