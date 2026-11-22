@@ -185,7 +185,12 @@ export function ChoiceCard({
       </span>
       {children}
       {tag ? (
-        <span className="mt-1 inline-flex h-5 max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-surface px-2 text-xs leading-none text-secondary-foreground">
+        <span
+          className={cn(
+            "mt-1 inline-flex h-5 max-w-full shrink-0 items-center gap-1 whitespace-nowrap",
+            "rounded-full border border-border bg-surface px-2 text-xs leading-none text-secondary-foreground"
+          )}
+        >
           {tag}
         </span>
       ) : null}
