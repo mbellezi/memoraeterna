@@ -40,6 +40,7 @@ import {
   branchLevels,
   buildBranchModel,
   edgesTouching,
+  topicLines,
   hasConnections,
   topicLabel,
   type BranchCursorItem,
@@ -829,6 +830,7 @@ function BranchLens({
                 emphasised={selected !== null || hovered !== null || filter !== null}
                 twins={twinsShown}
                 bundled={model.edges.length > branchConfig.glyphsAtRestMax && hasTopics}
+                bandPairs={topicLines(model, null).length}
                 drilled={drilled}
                 drillTopic={drilled ? topic : null}
                 lines={filter}

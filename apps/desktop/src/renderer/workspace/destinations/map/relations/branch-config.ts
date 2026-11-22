@@ -42,6 +42,18 @@ export const branchConfig = {
   nameApart: 8,
   /** The boxes weighed for each topic name at most: the search is bounded (W7). */
   nameCandidates: 800,
+  /** The first notes of the ranked list are named wherever a place exists (H5), on rings this far out (px) and led back by a leader longer than this. */
+  rankedFirst: 3,
+  rankedRings: [18, 30, 44],
+  rankedLeaderMin: 8,
+  /** The caption under the view switch is at most this wide, in px (round 7, H3). */
+  captionMaxWidth: 360,
+  /** The thickest pairs drawn as bands and counted; the rest are hairlines with no count (round 7, H2). */
+  bandsCounted: 12,
+  /** A band's stroke is an obstacle to note labels, widened by this many px (round 7, H1). */
+  bandPad: 3,
+  /** A band keeps this far outside a third cluster's clipped disc (H4). */
+  bandBendGap: 4,
   /** A band starts beyond this share of its cluster's dots along its direction (G1). */
   bandClipShare: 0.85,
   /** A band between two clusters shorter than this, in px, is not drawn: the clusters touch (G1). */

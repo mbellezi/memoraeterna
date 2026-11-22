@@ -21,7 +21,7 @@ import {
   graphLabelLayout
 } from "../../../../components/graph/labels";
 import { branchConfig } from "./branch-config";
-import { placeClusterNames, type NameDot, type NamesPlaced } from "./branch-names";
+import { nameLeader, placeClusterNames, type NameDot, type NamesPlaced } from "./branch-names";
 
 /**
  * Which labels the Map › Grafo's canvas names, and where (F6 D8, D17, FU-13; T214 round 2): the
@@ -45,6 +45,8 @@ export const branchLabelCandidates = 100;
 export const branchLabelMargin = 4;
 /** The gap kept between two labels, and between a label and a dot: plates never butt (round 4, item 8). */
 export const branchLabelClearance = 4;
+/** A note label keeps this far from any dot it does not belong to, held or not (round 7, H1). */
+export const branchLabelDotFloor = 2;
 
 export interface BranchLabelMark {
   id: string;
@@ -451,6 +453,7 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     locale: frame.locale,
     margin: branchLabelMargin,
     clearance: branchLabelClearance,
+    markFloor: branchLabelDotFloor,
     ...(frame.work ? { work: frame.work } : {})
   });
   const onScreen = frame.marks.filter(
@@ -498,8 +501,23 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       priority: index,
       ...(focus ? { required: true } : {}),
       text: noteSpec(text, focus, mark.end === true),
+      // The first of the ranked notes are named wherever a place exists under the rules (H5): beyond
+      // the cells beside the dot, a few rings further out, led back to the dot by a leader.
+      ...(index < branchConfig.rankedFirst && !focus
+        ? {
+            leader: (box: Box) =>
+              distanceToBox(dot, box) - dot.r > branchConfig.rankedLeaderMin
+                ? nameLeader(dot, box)
+                : { x1: dot.x, y1: dot.y, x2: dot.x, y2: dot.y }
+          }
+        : {}),
       anchors: [
         ...anchorsAround(dot, { sides: noteSides, gap: graphLabelLayout.gap }),
+        ...(index < branchConfig.rankedFirst && !focus
+          ? branchConfig.rankedRings.flatMap((ring) =>
+              anchorsAround(dot, { sides: noteSides, gap: ring })
+            )
+          : []),
         ...(first
           ? ([
               {
@@ -527,7 +545,8 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
             ] as const)
           : [])
       ],
-      target: dot,
+      // A leading note named a few rings out is led back by a leader, so it needs no nearest-dot ownership.
+      ...(index < branchConfig.rankedFirst && !focus ? {} : { target: dot }),
       ...(previous ? { previous } : {})
     });
   });

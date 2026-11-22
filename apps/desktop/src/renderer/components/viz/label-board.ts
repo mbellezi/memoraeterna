@@ -859,6 +859,8 @@ export interface LabelBoardOptions {
   clearance?: number;
   /** A counter of the work done, for a test. */
   work?: WorkCounter;
+  /** The nearest a label may come to a mark however long it has been held, in px (round 7, H1). Default 0. */
+  markFloor?: number;
 }
 
 export type DebugKind = "label" | "fixed-label" | "mark" | "line" | "zone";
@@ -914,6 +916,8 @@ export class LabelBoard {
   readonly locale: string;
   readonly margin: number;
   readonly clearance: number;
+  /** A held label may come nearer to a mark than the clearance by its hold, but never nearer than this (default 0). */
+  readonly markFloor: number;
   private readonly labels: (Obstacle & { placed?: PlacedLabel })[] = [];
   private readonly marks: (Obstacle & { dot?: Dot })[] = [];
   private readonly zones: Obstacle[] = [];
@@ -929,6 +933,7 @@ export class LabelBoard {
     this.margin = options.margin ?? 0;
     this.clearance = options.clearance ?? labelClearance;
     this.work = options.work;
+    this.markFloor = Math.min(options.markFloor ?? 0, this.clearance);
     if (this.work) this.work.boards += 1;
   }
 
@@ -1110,8 +1115,12 @@ export class LabelBoard {
         mark.dot
           ? // The hold relaxes the clearance only: a held label may touch a dot, never cut into it.
             distanceToBox(mark.dot, option.box) <
-            mark.dot.r + Math.max(0, this.clearance - slack(option))
-          : boxesOverlap(option.box, mark.box, Math.max(0, this.clearance - slack(option)))
+            mark.dot.r + Math.max(this.markFloor, this.clearance - slack(option))
+          : boxesOverlap(
+              option.box,
+              mark.box,
+              Math.max(this.markFloor, this.clearance - slack(option))
+            )
       ).length;
     const leaderOf = (option: Option) => request.leader?.(option.box);
     const leaderClear = (option: Option) => {

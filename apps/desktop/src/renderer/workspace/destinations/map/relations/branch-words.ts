@@ -268,3 +268,31 @@ export function topicSummary(model: BranchModel, topicId: string): TopicSummary 
       )
   };
 }
+
+/**
+ * Every note that holds a drawn relation in the order of the overview's "Notas mais ligadas": by
+ * connections drawn, then by suggestions, then by title, then by id. The canvas names notes in this
+ * order (round 7, H5), so the notes the list shows are the first the picture names.
+ */
+export function rankedNotes(
+  model: BranchModel
+): { node: BranchNode; decided: number; suggested: number }[] {
+  const counts = new Map<string, { decided: number; suggested: number }>();
+  for (const edge of model.edges)
+    for (const id of [edge.a, edge.b]) {
+      const entry = counts.get(id) ?? { decided: 0, suggested: 0 };
+      if (edge.suggested) entry.suggested += 1;
+      else entry.decided += 1;
+      counts.set(id, entry);
+    }
+  return model.nodes
+    .filter((node) => counts.has(node.id))
+    .map((node) => ({ node, ...counts.get(node.id)! }))
+    .sort(
+      (a, b) =>
+        b.decided - a.decided ||
+        b.suggested - a.suggested ||
+        (a.node.title < b.node.title ? -1 : a.node.title > b.node.title ? 1 : 0) ||
+        (a.node.id < b.node.id ? -1 : 1)
+    );
+}

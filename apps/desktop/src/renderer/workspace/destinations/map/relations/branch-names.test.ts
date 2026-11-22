@@ -13,8 +13,12 @@ import { fallbackGraphPalette } from "../../../../components/graph/graph-tokens"
 import { graphLayoutRadius } from "../../../../components/graph/layout-contract";
 import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures__/density-fixtures";
 import { applyFit, planNotesFit } from "./branch-fit";
+import { bandPoints, bandZones, planBands } from "./branch-bands";
+import { topicLines } from "./branch-model";
+import { formatCount } from "../../../../components/viz/headline";
 import {
   clusterMarks,
+  branchLabelDotFloor,
   layoutBranchLabels,
   namesPlanOf,
   type BranchClusterMark,
@@ -76,6 +80,7 @@ async function canvasMarks(
   extra: number;
   zones: Box[];
   points: { id: string; x: number; y: number; r: number; group: string | null }[];
+  model: ReturnType<typeof buildBranchModel>;
 }> {
   const input = await fixture(variant, language);
   const { result } = toBranchResult(input, language);
@@ -139,7 +144,7 @@ async function canvasMarks(
       group: node.groupId
     };
   });
-  return { marks, groups: titles, strict: fit.strict, extra: fit.extra, zones, points };
+  return { marks, groups: titles, strict: fit.strict, extra: fit.extra, zones, points, model };
 }
 
 /** One name judged against every rule of round 6, G2 and G3; the messages of the rules it breaks. */
@@ -253,11 +258,85 @@ describe("a note's label never stands on a dot (round 5, R4)", () => {
         const notes = result.placed.filter((label) => !label.id.startsWith("cluster:"));
         // A thousand notes in a small frame name none of them: the topics' names are the labels then.
         if (variant !== "density-1000") expect(notes.length).toBeGreaterThan(0);
+        // Never on a dot, and 2 px clear of any dot that is not its own (round 7, H1).
         for (const label of notes)
           for (const mark of marks)
             expect(
               distanceToBox(mark, label.box) - mark.r,
-              `"${label.id}" covers the dot of "${mark.text}"`
-            ).toBeGreaterThanOrEqual(-0.5);
+              `"${label.id}" covers or crowds the dot of "${mark.text}"`
+            ).toBeGreaterThanOrEqual(mark.id === label.id ? -0.5 : branchLabelDotFloor - 0.01);
+      }, 60_000);
+});
+
+describe("the bands at rest: labels keep off their strokes, the counts, the hairlines (round 7, H1, H2)", () => {
+  for (const variant of ["density-10", "density-100", "density-1000"] as const)
+    for (const size of nameFrames)
+      it(`${variant} at ${size.width}x${size.height}`, async () => {
+        const { marks, groups, zones, model } = await canvasMarks(variant, "pt-BR", size);
+        const clusters = clusterMarks(marks, size, (group) =>
+          (groups.get(group) ?? "").toLocaleUpperCase("pt-BR")
+        );
+        const names = namesPlanOf(
+          { ...size, locale: "pt-BR", measure: tableMeasure, zones },
+          marks,
+          clusters
+        ).placed;
+        const lines = topicLines(model, null);
+        const byGroup = new Map<string, { x: number; y: number; r: number }[]>();
+        for (const mark of marks) {
+          const list = byGroup.get(mark.group!) ?? [];
+          list.push({ x: mark.x, y: mark.y, r: mark.r });
+          byGroup.set(mark.group!, list);
+        }
+        const bands = planBands({
+          clusters: [...byGroup].map(([id, dots]) => ({ id, dots })),
+          lines,
+          locale: "pt-BR",
+          measure: tableMeasure,
+          obstacles: [...zones, ...names.map((label) => label.box)],
+          frame: size
+        });
+        // H2: the thickest pairs (at most 12) are bands with the topic view's number; the rest are hairlines.
+        const thick = bands.filter((band) => band.thick);
+        expect(thick.length).toBe(Math.min(bands.length, branchConfig.bandsCounted));
+        for (const band of bands) {
+          const line = lines.find((entry) => entry.a === band.a && entry.b === band.b)!;
+          expect(band.count).toBe(line.count);
+          if (band.countLabel) expect(band.countLabel.text).toBe(formatCount("pt-BR", line.count));
+          if (!band.thick) {
+            expect(band.width).toBe(1);
+            expect(band.countLabel).toBeUndefined();
+          }
+        }
+        // Every thick band with a number carries it, where a free place exists; a count is on no dot.
+        for (const band of thick.filter((entry) => entry.count > 0))
+          if (band.countLabel)
+            for (const mark of marks)
+              expect(distanceToBox(mark, band.countLabel.box) - mark.r).toBeGreaterThanOrEqual(
+                1.99
+              );
+        // H1: no note label lies on a band's stroke, a count's plate included.
+        const counts = bands.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
+        const result = layoutBranchLabels({
+          ...size,
+          locale: "pt-BR",
+          measure: tableMeasure,
+          marks,
+          clusters,
+          names,
+          zones: [...zones, ...bandZones(bands), ...counts]
+        });
+        const labels = result.placed.filter((label) => !label.id.startsWith("cluster:"));
+        for (const label of labels) {
+          for (const band of bands)
+            for (const point of bandPoints(band, 80))
+              expect(
+                distanceToBox(point, label.box),
+                `"${label.id}" lies on the band ${band.a} to ${band.b}`
+              ).toBeGreaterThan(band.width / 2);
+          for (const box of counts)
+            expect(boxesOverlap(label.box, box, 0), `"${label.id}" covers a count`).toBe(false);
+        }
+        if (variant !== "density-1000") expect(labels.length).toBeGreaterThan(0);
       }, 60_000);
 });

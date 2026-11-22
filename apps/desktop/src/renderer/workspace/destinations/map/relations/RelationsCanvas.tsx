@@ -23,7 +23,12 @@ import {
   captureGraphWheelEvent,
   type GraphHoverTarget
 } from "../../../../components/graph/interaction";
-import type { PlacedLabel } from "../../../../components/viz/label-board";
+import {
+  textForms,
+  type Box,
+  type FittedText,
+  type PlacedLabel
+} from "../../../../components/viz/label-board";
 import { moveEgoCursor } from "../../../../components/graph/keyboard-cursor";
 import {
   drawPlacedLabel,
@@ -73,6 +78,8 @@ import {
 } from "./branch-sigma";
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { planNotesFit } from "./branch-fit";
+import { rankedNotes } from "./branch-words";
+import { bandZones, planBands, type Band, type BandDot } from "./branch-bands";
 import { inkOn } from "./ink-on";
 import {
   grown,
@@ -414,6 +421,9 @@ export function RelationsCanvas({
       const bundled = hasTopics && model.edges.length > branchConfig.glyphsAtRestMax;
       const bundleNow = () => bundled && currentView === "notes" && drillScope() === null;
       const arrowsAtRest = model.nodes.length <= branchTopicsFirstAbove;
+      const rankScore = new Map(
+        rankedNotes(model).map(({ node }, index, all) => [node.id, all.length - index] as const)
+      );
       // At this size a glyph rests only where a line is emphasised, like the arrowheads (item 7).
       const glyphsAtRest = model.edges.length <= branchConfig.glyphsAtRestMax;
       const reducedMotion =
@@ -630,6 +640,16 @@ export function RelationsCanvas({
                         )
                       : 0),
                   y1: controlsLeft.height
+                }
+              ]
+            : []),
+          ...(captionBox()
+            ? [
+                {
+                  x0: captionBox()!.box.x0 - 4,
+                  y0: captionBox()!.box.y0 - 4,
+                  x1: captionBox()!.box.x1 + 4,
+                  y1: captionBox()!.box.y1 + 4
                 }
               ]
             : [])
@@ -850,12 +870,62 @@ export function RelationsCanvas({
         });
       };
       /**
-       * One band for each pair of topics: from the middle of one cluster to the middle of the other,
-       * clipped where each cluster's own dots end along the band, as thick as the pair's decided
-       * connections (the topic view's scale and numbers, `topicLines`), a pair of suggestions only one
-       * dashed band; no number on it. Deterministic: a function of the dots on screen.
+       * The caption under the view switch while the bands are drawn (round 7, H3): in the frame, at the
+       * weight of the note labels, in at most two lines; its box is kept clear of names, labels and dots.
        */
-      const drawBands = () => {
+      let captionKey = "";
+      let captionForm: FittedText | null = null;
+      const captionBox = (): { box: Box; form: FittedText } | null => {
+        if (!(bundled && currentView === "notes" && drillScope() === null)) return null;
+        const { width } = renderer.getDimensions();
+        const room = Math.min(branchConfig.captionMaxWidth, width - controlsRight.width - 24);
+        if (String(room) !== captionKey) {
+          captionKey = String(room);
+          captionForm =
+            textForms(
+              {
+                text: t("mapRelations.canvas.caption"),
+                font: graphLabelFont,
+                lineHeight: graphLabelLayout.lineHeight,
+                maxLines: 2,
+                maxWidth: room,
+                noCut: true
+              },
+              room,
+              tableMeasure,
+              t.locale
+            )[0] ?? null;
+        }
+        if (!captionForm) return null;
+        const x0 = 10;
+        const y0 = controlsLeft.height + 2;
+        return {
+          box: { x0, y0, x1: x0 + captionForm.boxWidth, y1: y0 + captionForm.height },
+          form: captionForm
+        };
+      };
+      /** The bands of this frame at rest: none while anything is emphasised, or in another view. */
+      const planBandsNow = (marks: readonly BranchLabelMark[], names: readonly Box[]): Band[] => {
+        if (!bundleNow() || effective() !== null) return [];
+        const { width, height } = renderer.getDimensions();
+        const dots = new Map<string, BandDot[]>();
+        for (const mark of marks) {
+          if (mark.group === null || mark.group === undefined) continue;
+          const list = dots.get(mark.group) ?? [];
+          list.push({ x: mark.x, y: mark.y, r: mark.r });
+          dots.set(mark.group, list);
+        }
+        return planBands({
+          clusters: [...dots].map(([id, list]) => ({ id, dots: list })),
+          lines: restLines,
+          locale: t.locale,
+          measure: tableMeasure,
+          obstacles: [...controlZones(), ...names],
+          frame: { width, height }
+        });
+      };
+      /** Draws the bands on their own canvas, under everything Sigma draws (an empty list clears it). */
+      const drawBands = (bands: readonly Band[]) => {
         const context = bandCanvas.getContext("2d");
         if (!context) return;
         const { width, height } = renderer.getDimensions();
@@ -871,52 +941,16 @@ export function RelationsCanvas({
         }
         context.setTransform(ratioPx, 0, 0, ratioPx, 0, 0);
         context.clearRect(0, 0, width, height);
-        if (!bundleNow() || effective() !== null) return;
-        const dots = new Map<string, { x: number; y: number; r: number }[]>();
-        graph.forEachNode((key, attributes) => {
-          const display = renderer.getNodeDisplayData(key);
-          const group = attributes.group as string | null;
-          if (!display || display.hidden || group === null) return;
-          const point = renderer.framedGraphToViewport(display);
-          const list = dots.get(group) ?? [];
-          list.push({ x: point.x, y: point.y, r: renderer.scaleSize(display.size) });
-          dots.set(group, list);
-        });
-        const middles = new Map<string, { x: number; y: number }>();
-        for (const [group, list] of dots)
-          middles.set(group, {
-            x: list.reduce((sum, dot) => sum + dot.x, 0) / list.length,
-            y: list.reduce((sum, dot) => sum + dot.y, 0) / list.length
-          });
-        // Where a cluster's own dots end along a direction: the band starts just beyond the great
-        // majority of them (a few outliers of the topic do not push the band away from its cluster).
-        const reach = (group: string, ux: number, uy: number) => {
-          const middle = middles.get(group)!;
-          const along = dots
-            .get(group)!
-            .map((dot) => (dot.x - middle.x) * ux + (dot.y - middle.y) * uy + dot.r)
-            .sort((x, y) => x - y);
-          return along[Math.floor(branchConfig.bandClipShare * (along.length - 1))]! + 2;
-        };
-        const heaviest = Math.max(1, ...restLines.map((line) => line.count));
         context.lineCap = "butt";
         context.strokeStyle = palette.edgeBetween;
-        for (const line of restLines) {
-          const a = middles.get(line.a);
-          const b = middles.get(line.b);
-          if (!a || !b) continue;
-          const length = Math.hypot(b.x - a.x, b.y - a.y);
-          if (length < 1) continue;
-          const ux = (b.x - a.x) / length;
-          const uy = (b.y - a.y) / length;
-          const from = reach(line.a, ux, uy);
-          const to = length - reach(line.b, -ux, -uy);
-          if (to - from < branchConfig.bandMinPx) continue;
+        for (const band of bands) {
           context.beginPath();
-          context.moveTo(a.x + ux * from, a.y + uy * from);
-          context.lineTo(a.x + ux * to, a.y + uy * to);
-          context.lineWidth = superEdgeThickness(line.count, heaviest);
-          context.setLineDash(line.dashed ? [...branchConfig.topicDash] : []);
+          context.moveTo(band.from.x, band.from.y);
+          if (band.control)
+            context.quadraticCurveTo(band.control.x, band.control.y, band.to.x, band.to.y);
+          else context.lineTo(band.to.x, band.to.y);
+          context.lineWidth = band.width;
+          context.setLineDash(band.dashed ? [...branchConfig.topicDash] : []);
           context.stroke();
         }
         context.setLineDash([]);
@@ -953,10 +987,10 @@ export function RelationsCanvas({
         context.letterSpacing = "0px";
       };
       const drawLabels = () => {
-        drawBands();
         const context = labelLayer?.getContext("2d");
         if (!context) return;
         if (currentView === "topics") {
+          drawBands([]);
           drawTopicsView(context);
           return;
         }
@@ -977,7 +1011,8 @@ export function RelationsCanvas({
             x: point.x,
             y: point.y,
             r: renderer.scaleSize(display.size),
-            weight: node?.degree ?? 0,
+            // The order of the overview's "Notas mais ligadas" (H5): the first of the list are named first.
+            weight: rankScore.get(key) ?? 0,
             ...(node?.groupId ? { topic: groupById.get(node.groupId)?.title ?? "" } : {}),
             focus: state === "focus",
             near: state === "near",
@@ -1016,7 +1051,15 @@ export function RelationsCanvas({
           const b = at.get(to);
           if (a && b) lines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         }
-        const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}`;
+        // The bands and their counts at rest, planned from the dots and the names as they stand
+        // (the names are those of the last settled plan while the camera moves).
+        const nameBoxes = namesPlan?.placed.map((label) => label.box) ?? [];
+        const bands = planBandsNow(marks, nameBoxes);
+        drawBands(bands);
+        const restCaption = bands.length > 0 || (bundleNow() && effective() === null);
+        const countBoxes = bands.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
+        const bandObstacles = [...bandZones(bands), ...countBoxes];
+        const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}|${bands.length}`;
         let placed: ReturnType<typeof layoutBranchLabels>["placed"];
         if (session !== null && session.key === key && moving()) {
           // The camera is moving: each name follows its mark, the board is not run.
@@ -1060,7 +1103,7 @@ export function RelationsCanvas({
             marks: shown,
             clusters,
             names: namesPlan.placed,
-            zones: controlZones(),
+            zones: [...controlZones(), ...bandObstacles],
             lines,
             softLines,
             previous: places
@@ -1108,7 +1151,49 @@ export function RelationsCanvas({
           context.stroke();
           context.restore();
         }
+        // The counts of the bands, in the topic view's count style: a plate in the canvas colour, the number.
+        context.font = `500 12px ${graphTypography.labelFont}`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        for (const band of bands) {
+          if (!band.countLabel) continue;
+          const { box, text, at } = band.countLabel;
+          context.beginPath();
+          context.roundRect(box.x0 + 2, box.y0 + 2, box.x1 - box.x0 - 4, 18, 4);
+          context.fillStyle = palette.canvas;
+          context.fill();
+          context.fillStyle = palette.label;
+          context.fillText(text, at.x, at.y);
+        }
+        // The caption under the switch, only while the bands are drawn (H3).
+        const caption = restCaption ? captionBox() : null;
+        if (caption) {
+          context.font = graphLabelCss(graphLabelFont);
+          context.textAlign = "left";
+          context.fillStyle = palette.label;
+          caption.form.lines.forEach((line, index) =>
+            context.fillText(
+              line.runs.map((run) => run.text).join(""),
+              caption.box.x0,
+              caption.box.y0 + index * caption.form.lineHeight + caption.form.lineHeight / 2
+            )
+          );
+        }
         for (const label of placed) {
+          if (
+            !label.id.startsWith("cluster:") &&
+            label.leader &&
+            Math.hypot(label.leader.x2 - label.leader.x1, label.leader.y2 - label.leader.y1) >=
+              branchConfig.rankedLeaderMin
+          ) {
+            // A leading note of the ranked list named a few rings out is led back to its dot (H5).
+            context.beginPath();
+            context.moveTo(label.leader.x1, label.leader.y1);
+            context.lineTo(label.leader.x2, label.leader.y2);
+            context.lineWidth = 1;
+            context.strokeStyle = palette.label;
+            context.stroke();
+          }
           if (label.id.startsWith("cluster:")) {
             if (label.leader) {
               context.beginPath();
@@ -1243,7 +1328,12 @@ export function RelationsCanvas({
         const { right: reserveRight, top: reserveTop } = fitReserve(
           margin,
           hasTopics,
-          { right: controlsRight.width, top: controlsLeft.height },
+          {
+            right: controlsRight.width,
+            top:
+              controlsLeft.height +
+              (captionBox() ? captionBox()!.box.y1 - captionBox()!.box.y0 + 8 : 0)
+          },
           controlGap
         );
         let scale = Math.min(

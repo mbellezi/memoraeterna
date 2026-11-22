@@ -5256,6 +5256,7 @@
   "mapRelations": {
     "canvas": {
       "bundled": "Entre tópicos, as conexões aparecem agrupadas; escolha uma nota ou um tipo para vê-las uma a uma.",
+      "caption": "faixa = conexões entre dois tópicos · escolha uma nota ou um tipo para ver cada uma",
       "hint": "As setas percorrem as notas e depois as conexões; Enter abre a nota; Esc limpa.",
       "hintTopics": "As setas percorrem os tópicos; Enter escolhe um tópico e, de novo, mostra as notas dele; Esc limpa.",
       "label": "Grafo de {scope}: {notes}, {connections}.",
@@ -5323,7 +5324,7 @@
     },
     "key": {
       "arrow": "a ponta indica a nota de destino",
-      "bundled": "entre tópicos, as conexões aparecem agrupadas; escolha uma nota ou um tipo para vê-las uma a uma",
+      "bandsCapped": "só as {count} faixas mais grossas têm número; as outras são fios finos",
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "disc": "disco = tópico, área = número de notas",
       "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",

@@ -27,7 +27,13 @@ import {
   type BranchNode
 } from "./branch-model";
 import type { BranchFilter } from "./RelationsCanvas";
-import { kindTotals, noteConnections, suggestedCount, topicSummary } from "./branch-words";
+import {
+  kindTotals,
+  noteConnections,
+  rankedNotes,
+  suggestedCount,
+  topicSummary
+} from "./branch-words";
 
 /**
  * The Grafo's inspector readout (F6 D8; design §4.3): what pointing at, or choosing, a note, a
@@ -50,25 +56,7 @@ export const topNotesCount = 5;
 export function topNotes(
   model: BranchModel
 ): { node: BranchNode; decided: number; suggested: number }[] {
-  const counts = new Map<string, { decided: number; suggested: number }>();
-  for (const edge of model.edges)
-    for (const id of [edge.a, edge.b]) {
-      const entry = counts.get(id) ?? { decided: 0, suggested: 0 };
-      if (edge.suggested) entry.suggested += 1;
-      else entry.decided += 1;
-      counts.set(id, entry);
-    }
-  return model.nodes
-    .filter((node) => counts.has(node.id))
-    .map((node) => ({ node, ...counts.get(node.id)! }))
-    .sort(
-      (a, b) =>
-        b.decided - a.decided ||
-        b.suggested - a.suggested ||
-        (a.node.title < b.node.title ? -1 : a.node.title > b.node.title ? 1 : 0) ||
-        (a.node.id < b.node.id ? -1 : 1)
-    )
-    .slice(0, topNotesCount);
+  return rankedNotes(model).slice(0, topNotesCount);
 }
 
 /** A kind's glyph in its hue: the relation hue is on glyphs and words, never on a fill. */
