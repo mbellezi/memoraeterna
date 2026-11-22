@@ -1392,25 +1392,30 @@ export async function collectInPage(
       };
       /**
        * The words of a swatch's own label: the text of a sibling of the swatch, or, when the swatch sits
-       * alone in a wrapper hidden from readers (a key item's mark), of a sibling of that wrapper. Not a
-       * heading, not a separator hidden from readers: a neighbour's words or a title are not its label.
+       * alone in a wrapper hidden from readers (a key item's mark), of a sibling of that wrapper, and
+       * only when the swatch is the one svg of that group. A sibling that holds another key swatch, a
+       * heading and a separator hidden from readers are not words of its own: a neighbour's words or a
+       * title are not its label, and two swatches never share one.
        */
       const labelOf = (swatch: Element): string => {
         const wordsBeside = (node: Element): string => {
+          const group = node.parentElement;
+          if (group === null || group.querySelectorAll("svg").length !== 1) return "";
           const words: string[] = [];
-          for (const child of Array.from(node.parentElement?.childNodes ?? [])) {
+          for (const child of Array.from(group.childNodes)) {
             if (child === node) continue;
             const text = (child.textContent ?? "").trim();
             if (text === "") continue;
             if (child instanceof Element) {
-              if (
-                child.getAttribute("aria-hidden") === "true" &&
-                child.querySelector("svg") === null
-              )
-                continue;
+              if (child.getAttribute("aria-hidden") === "true") continue;
               if (
                 /^h[1-6]$/u.test(child.tagName.toLowerCase()) ||
                 child.getAttribute("role") === "heading"
+              )
+                continue;
+              if (
+                child.matches("[data-contrast-key]") ||
+                child.querySelector("[data-contrast-key]")
               )
                 continue;
             }

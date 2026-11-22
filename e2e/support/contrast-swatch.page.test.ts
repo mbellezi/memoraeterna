@@ -39,12 +39,13 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div><span><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1d2c3d"/></svg></span></div>
 </section>
 <section id="heading">
-  <h3>A heading is not a label</h3>
-  <div><span><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1e2d3e"/></svg></span></div>
+  <div><h3>A heading is not a label</h3><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1e2d3e"/></svg></div>
 </section>
-<section id="neighbour">
-  <p>A neighbour's words</p>
-  <div><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1f2e3f"/></svg></div>
+<section id="shared">
+  <span class="key"><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1f2e3f"/></svg><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#202f40"/></svg><span>Words two swatches share</span></span>
+</section>
+<section id="next">
+  <span class="key"><span aria-hidden="true" class="key"><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#213041"/></svg></span><span class="key"><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#223142"/></svg><span>The next item's words</span></span></span>
 </section>
 <section id="icon">
   <svg aria-label="Plain icon" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3h10v10H3z" fill="#2a3544"/></svg>
@@ -59,7 +60,9 @@ const glyphOnly = {
   untaggedSwatch: "rgb(28, 43, 60)",
   noLabel: "rgb(29, 44, 61)",
   underHeading: "rgb(30, 45, 62)",
-  underNeighbour: "rgb(31, 46, 63)",
+  sharedFirst: "rgb(31, 46, 63)",
+  sharedSecond: "rgb(32, 47, 64)",
+  nextItemsWords: "rgb(33, 48, 65)",
   plainIcon: "rgb(42, 53, 68)"
 };
 const weakMark = "rgb(34, 48, 63)";
@@ -90,8 +93,8 @@ describe.skipIf(!electronAvailable)(
     it("leaves out the tagged key swatches and the chart's root in both scans, and counts them", () => {
       for (const samples of [live, layered]) {
         for (const fill of cells) expect(glyphFills(samples)).not.toContain(fill);
-        // Three key chips and the table's row swatch; the figure's root.
-        expect(counted(samples, "swatch")?.count).toBe(4);
+        // Three key chips, the table's row swatch and the one swatch of the next item that has its own label; the figure's root.
+        expect(counted(samples, "swatch")?.count).toBe(5);
         expect(counted(samples, "drawing")?.count).toBe(1);
         expect(counted(samples, "swatch")?.text).toContain("menos de 15 %");
         expect(counted(samples, "swatch")?.text).toContain("Ciência");
@@ -99,7 +102,7 @@ describe.skipIf(!electronAvailable)(
       }
       // The journeys' scan carries the counts and the examples into its result.
       const result = evaluateSamples(live);
-      expect(result.skipped.swatch.count).toBe(4);
+      expect(result.skipped.swatch.count).toBe(5);
       expect(result.skipped.drawing.count).toBe(1);
       expect(result.skipped.drawing.examples[0]).toContain("Árvore");
       expect(result.failures.map((failure) => failure.foreground)).not.toEqual(
@@ -117,11 +120,19 @@ describe.skipIf(!electronAvailable)(
         for (const fill of Object.values(glyphOnly)) expect(fails).toContain(fill);
     });
 
-    it("refuses a tagged swatch whose label is not its own: none, a heading, a neighbour's words", () => {
-      for (const fill of [glyphOnly.noLabel, glyphOnly.underHeading, glyphOnly.underNeighbour]) {
+    it("refuses a tagged swatch whose label is not its own: none, a heading beside it, one label for two swatches, the next item's words", () => {
+      for (const fill of [
+        glyphOnly.noLabel,
+        glyphOnly.underHeading,
+        glyphOnly.sharedFirst,
+        glyphOnly.sharedSecond,
+        glyphOnly.nextItemsWords
+      ]) {
         expect(glyphFills(live)).toContain(fill);
         expect(glyphFills(layered)).toContain(fill);
       }
+      // The swatch that has its own words is the only one of its group, and is left out.
+      expect(glyphFills(live)).not.toContain("rgb(34, 49, 66)");
     });
 
     it("judges the tagged marks of a tagged drawing: by the mark pass in the screens' scan, by the marks themselves in the journeys' scan", () => {
