@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["./*.ts", "./support/*.ts"]
+  "include": ["./*.ts", "./support/*.ts", "./extension/*.ts", "./extension/support/*.ts"]
 }

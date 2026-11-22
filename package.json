@@ -91,6 +91,7 @@
     "contrast": "tsx scripts/contrast/check-contrast.ts",
     "screens": "tsx scripts/screens/run.ts",
     "journeys": "playwright test -c e2e/playwright.config.ts",
+    "extension:e2e": "npm run build -w @app/chrome-extension && playwright test -c e2e/extension/playwright.config.ts",
     "check": "npm run typecheck && npm test && npm run format:check && npm run lint && npm run ratchet && npm run contrast",
     "check:changed": "node scripts/check-changed.mjs"
   },
