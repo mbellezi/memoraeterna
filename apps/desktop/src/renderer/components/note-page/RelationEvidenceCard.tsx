@@ -378,6 +378,44 @@ export function RelationEvidenceCard({
                 </dl>
               </div>
             ) : null}
+            {/* Only Manter and Remover and the keys hint are pinned: the direction choice and
+                its help live here, the last block before the pinned bar. */}
+            {reviewable ? (
+              <div className="flex flex-col gap-2" aria-busy={reviewing || undefined}>
+                {offersDirection ? (
+                  <fieldset className="flex flex-col gap-1.5" aria-describedby={directionHintId}>
+                    <legend className="mb-1 text-xs font-semibold text-secondary-foreground">
+                      {t("notePage.card.direction.legend")}
+                    </legend>
+                    {directionChoices.map((option) => (
+                      <label key={option} className="flex items-start gap-2 text-sm">
+                        <input
+                          type="radio"
+                          name={directionName}
+                          value={option}
+                          checked={choice === option}
+                          aria-disabled={reviewing || undefined}
+                          className={cn(
+                            "mt-1 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                            savingStyle
+                          )}
+                          onChange={() => {
+                            if (!reviewing) setChoice(option);
+                          }}
+                        />
+                        <span>{directionLabel(option)}</span>
+                      </label>
+                    ))}
+                    <p id={directionHintId} className="text-xs text-muted-foreground">
+                      {t("notePage.card.direction.hint")}
+                    </p>
+                  </fieldset>
+                ) : null}
+                <p id={scopeId} className="text-xs text-muted-foreground">
+                  {t("notePage.card.reviewScope")}
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
         {more ? (
@@ -392,35 +430,6 @@ export function RelationEvidenceCard({
       <div ref={footRef} className="shrink-0 border-t border-border p-4">
         {reviewable ? (
           <div className="flex flex-col gap-2" aria-busy={reviewing || undefined}>
-            {offersDirection ? (
-              <fieldset className="flex flex-col gap-1.5" aria-describedby={directionHintId}>
-                <legend className="mb-1 text-xs font-semibold text-secondary-foreground">
-                  {t("notePage.card.direction.legend")}
-                </legend>
-                {directionChoices.map((option) => (
-                  <label key={option} className="flex items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name={directionName}
-                      value={option}
-                      checked={choice === option}
-                      aria-disabled={reviewing || undefined}
-                      className={cn(
-                        "mt-1 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                        savingStyle
-                      )}
-                      onChange={() => {
-                        if (!reviewing) setChoice(option);
-                      }}
-                    />
-                    <span>{directionLabel(option)}</span>
-                  </label>
-                ))}
-                <p id={directionHintId} className="text-xs text-muted-foreground">
-                  {t("notePage.card.direction.hint")}
-                </p>
-              </fieldset>
-            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -459,9 +468,6 @@ export function RelationEvidenceCard({
                 <EvidenceKeys t={t} peek={false} bare />
               </div>
             </div>
-            <p id={scopeId} className="text-xs text-muted-foreground">
-              {t("notePage.card.reviewScope")}
-            </p>
             {review?.status === "failed" ? (
               <p role="alert" className="text-sm text-foreground">
                 {t("notePage.card.reviewFailed")}

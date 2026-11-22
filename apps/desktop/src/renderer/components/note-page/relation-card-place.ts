@@ -23,8 +23,11 @@ export type RowCardPlace =
 /** The widest the card is, and the narrowest margin that holds one. */
 export const rowCardMaxWidth = 480;
 export const rowCardMarginMin = 320;
-/** The least height worth showing before the card goes where there is more room. */
-const usefulHeight = 200;
+/**
+ * The least height worth showing: the pinned bar (about 90 px) and a body that holds the header,
+ * "Vai para" and one whole passage before its fade.
+ */
+const usefulHeight = 360;
 /** The room the design record leaves: the card is at most `100vh - 120`. */
 export const rowCardViewportReserve = 120;
 const edge = 8;

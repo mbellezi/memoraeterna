@@ -734,6 +734,22 @@ describe("the row's card: foot, keys and width (F6 T218 round 5)", () => {
     expect(text(render(pageOf([decided]), { openCard: decided.id }))).toContain("open beside");
   });
 
+  it("pins only Keep, Remove and the keys hint: the direction choice and its help scroll with the body", () => {
+    const html = render(pageOf([sugg]), { openCard: sugg.id });
+    const at = html.indexOf("shrink-0 border-t");
+    const body = text(html.slice(0, at));
+    const bar = text(html.slice(at));
+    expect(body).toContain("Direction");
+    expect(body).toContain("Optional. Your choice is saved when you keep the relation");
+    expect(body).toContain("Keep confirms this relation");
+    // The pinned bar holds the buttons and the Enter hint, nothing else.
+    expect(bar).not.toContain("Direction");
+    expect(bar).not.toContain("Optional.");
+    expect(bar).toContain("Keep");
+    expect(bar).toContain("Remove");
+    expect(bar).toContain("open beside");
+  });
+
   it("spans the list's full width until the layout says otherwise: no max width, left and right at the row's edges", () => {
     const html = render(pageOf([sugg]), { openCard: sugg.id });
     const card = html.slice(html.indexOf('role="group" aria-label="Evidence'));
