@@ -93,7 +93,8 @@
     "journeys": "playwright test -c e2e/playwright.config.ts",
     "extension:e2e": "playwright test -c e2e/extension/playwright.config.ts",
     "check": "npm run typecheck && npm test && npm run format:check && npm run lint && npm run ratchet && npm run contrast",
-    "check:changed": "node scripts/check-changed.mjs"
+    "check:changed": "node scripts/check-changed.mjs",
+    "spike:map3d": "tsx scripts/spikes/map3d/run.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

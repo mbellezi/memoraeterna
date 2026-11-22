@@ -1,0 +1,591 @@
+// The 3D map spike's instrument (F6 T249, D49; the frozen gate is docs/spikes/map3d-f6.md and the
+// thresholds are criterion.ts). Record only: no model, no embedding run, no Electron, no remote call.
+//
+// The M1 block (§5): export the input files from scratch clones, then the geometry and cost block:
+//   npm run spike:map3d -- --stage atlas --run geometry \
+//     --gs-profile "$PWD/.cache/f6/scratch/map3d/env-g" \
+//     --profile "$PWD/.cache/f6/scratch/map3d/env-c" --profile "$PWD/.cache/f6/scratch/map3d/seed30k" \
+//     --out .cache/f6/map3d/runs/<yyyymmdd>
+// It writes input-<dataset>.bin, metrics-<dataset>.json, cost.json, the stored layouts
+// (layout-<dataset>-full.bin, layout-env-c-a4-end-s1.bin, one per (a4) step under layouts/) and
+// stage1-m1.json with M1's verdict. `--only <dataset>` runs one dataset with no verdict; `--timed-only`
+// re-runs (d)'s timed parts from the input files (the load rule's second run); `--from-inputs` skips the
+// export when the input files exist.
+//
+// The stage verdict (after M2 and M3, or at a time box):
+//   npm run spike:map3d -- --verdict .cache/f6/map3d/runs/<yyyymmdd>
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { fullLayout, mapDiameter } from "./layout/atlas.js";
+import type { AtlasLayout } from "./layout/atlas.js";
+import { atlasLayoutConfig } from "./layout/config.js";
+import { heightVariable, reliefField } from "./layout/relief.js";
+import { layoutSha256, serializeLayout } from "./layout/store.js";
+import { cloneLayout } from "./layout/update.js";
+import { map3dCriterion } from "./criterion.js";
+import { measure } from "./cost.js";
+import type { CostPart, CostSummary } from "./cost.js";
+import { b1, b2, b3 } from "./determinism.js";
+import type { B3Result } from "./determinism.js";
+import { buildInput, layoutRows, readInputFile, writeInputFile } from "./export-input.js";
+import type { InputFile } from "./export-input.js";
+import { runTrajectory } from "./growth.js";
+import {
+  areaDrift,
+  ceilingOverlap,
+  mapPoints,
+  noteSpacingP5,
+  quality,
+  twoDTable,
+  vectorNeighbours
+} from "./quality.js";
+import { readScratchClone } from "./sources.js";
+import {
+  compareFull,
+  displacement,
+  experimentA1,
+  experimentA2,
+  heldBackBatch,
+  levelOneIds,
+  localStats,
+  nestedShare,
+  neighbourChanges,
+  neighbourSets,
+  summariseLocal,
+  touchedClosure
+} from "./stability.js";
+import type { LocalStat } from "./stability.js";
+import { m1Verdict, stageVerdict } from "./verdict.js";
+
+const usage = `Usage:
+  npm run spike:map3d -- --stage atlas --run geometry --gs-profile <abs dir> --profile <abs dir> [--profile <abs dir> ...] --out <dir>
+      [--only <dataset>] [--timed-only] [--from-inputs] [--now <iso time>] [--other-agents <n>]
+  npm run spike:map3d -- --verdict <run dir>
+
+  --gs-profile <abs dir>  golden-small: a scratch clone of env-g under <repo>/.cache/f<N>/scratch/.
+  --profile <abs dir>     a scratch clone under <repo>/.cache/f<N>/scratch/; its folder name is the dataset
+                          (env-c is judged; a name with "seed" is the 30k seed; any other is a further
+                          reference dataset that must pass (a1) and (a2)).
+  --out <dir>             the run folder (.cache/f6/map3d/runs/<yyyymmdd>).
+  --only <dataset>        run one dataset (export, geometry, its cost parts); no verdict.
+  --timed-only            re-run only (d)'s timed parts from the run folder's input files.
+  --from-inputs           reuse input-<dataset>.bin files already in the run folder.
+  --now <iso time>        the reference "now" (default: the latest placed note's creation time).
+  --other-agents <n>      other agents running commands during the block (the load rule; default 0).
+  --wait-minutes <n>      the load rule's wait before a second run (default 10; smoke runs only).
+  --seeds <list>          seeds to run (default 1,2,3; smoke runs only: a verdict needs all three).
+  --skip-ceiling          skip the reported 10-NN vector-space ceiling (smoke runs only).
+  --verdict <dir>         read a run folder and write verdict.json.`;
+
+const { values } = parseArgs({
+  options: {
+    stage: { type: "string" },
+    run: { type: "string" },
+    "gs-profile": { type: "string" },
+    profile: { type: "string", multiple: true },
+    out: { type: "string" },
+    only: { type: "string" },
+    "timed-only": { type: "boolean" },
+    "from-inputs": { type: "boolean" },
+    now: { type: "string" },
+    "other-agents": { type: "string" },
+    "wait-minutes": { type: "string" },
+    seeds: { type: "string" },
+    "skip-ceiling": { type: "boolean" },
+    verdict: { type: "string" },
+    "child-layout": { type: "string" },
+    help: { type: "boolean", short: "h" }
+  },
+  strict: true,
+  allowPositionals: false
+});
+
+const repoRoot = resolve(import.meta.dirname, "../../..");
+const log = (message: string) =>
+  console.error(`[map3d ${new Date().toISOString().slice(11, 19)}] ${message}`);
+
+/** JSON with NaN and Infinity as null, Sets as sorted arrays and typed arrays left out. */
+function toJson(value: unknown): string {
+  return `${JSON.stringify(
+    value,
+    (_key, v: unknown) => {
+      if (typeof v === "number" && !Number.isFinite(v)) return null;
+      if (v instanceof Set) return [...v].sort();
+      if (v instanceof Map) return Object.fromEntries(v);
+      if (ArrayBuffer.isView(v)) return undefined;
+      return v;
+    },
+    2
+  )}\n`;
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+if (values["child-layout"]) {
+  // (b1)'s second process: lay out an input file and print the layout's SHA-256.
+  const input = await readInputFile(resolve(values["child-layout"]));
+  const rows = layoutRows(input);
+  const { layout } = fullLayout(rows.topics, rows.notes, rows.source);
+  process.stdout.write(`${JSON.stringify({ sha256: layoutSha256(layout) })}\n`);
+  process.exit(0);
+}
+
+if (values.help) {
+  console.info(usage);
+  process.exit(0);
+}
+
+if (values.verdict) {
+  const verdict = await stageVerdict(resolve(values.verdict));
+  console.info(
+    `verdict: ${String(verdict.verdict)} (milestone ${String(verdict.milestone)}); missed: ${(verdict.missed as string[]).length}, not measured: ${(verdict.notMeasured as string[]).length}`
+  );
+  process.exit(0);
+}
+
+if (values.stage !== "atlas" || values.run !== "geometry" || !values.out) {
+  console.error(`The M1 block needs --stage atlas --run geometry --out <dir>.\n\n${usage}`);
+  process.exit(2);
+}
+
+interface Dataset {
+  name: string;
+  role: "golden-small" | "reference" | "seed";
+  judged: boolean;
+  profile: string | null;
+}
+
+const outDir = resolve(values.out);
+const seeds = values.seeds
+  ? values.seeds.split(",").map((s) => Number(s.trim()))
+  : [...map3dCriterion.seeds];
+const otherAgents = Number(values["other-agents"] ?? 0);
+const waitMinutes =
+  values["wait-minutes"] === undefined ? undefined : Number(values["wait-minutes"]);
+const datasets: Dataset[] = [];
+if (values["gs-profile"])
+  datasets.push({
+    name: "golden-small",
+    role: "golden-small",
+    judged: false,
+    profile: resolve(values["gs-profile"])
+  });
+for (const profile of values.profile ?? []) {
+  const name = basename(resolve(profile));
+  datasets.push({
+    name,
+    role: /seed/u.test(name) ? "seed" : "reference",
+    judged: name === "env-c",
+    profile: resolve(profile)
+  });
+}
+if (values.only && !datasets.some((d) => d.name === values.only)) {
+  console.error(`--only names no dataset given: ${values.only}`);
+  process.exit(2);
+}
+const selected = values.only ? datasets.filter((d) => d.name === values.only) : datasets;
+await mkdir(join(outDir, "layouts"), { recursive: true });
+const inputPath = (name: string) => join(outDir, `input-${name}.bin`);
+
+// ---- 1. The export (the only step that starts PostgreSQL) ----
+const inputWriteMs: Record<string, number> = {};
+if (!values["timed-only"]) {
+  for (const dataset of selected) {
+    const path = inputPath(dataset.name);
+    if (values["from-inputs"] && (await exists(path))) {
+      log(`${dataset.name}: reusing ${path}`);
+      continue;
+    }
+    log(`${dataset.name}: reading the clone ${dataset.profile}`);
+    const read = await readScratchClone(
+      dataset.profile!,
+      dataset.name,
+      repoRoot,
+      values.now ? { now: values.now } : {}
+    );
+    const input = buildInput(read);
+    inputWriteMs[dataset.name] = await writeInputFile(path, input);
+    log(
+      `${dataset.name}: ${input.header.counts.placedNotes} placed notes (${input.header.counts.unplacedNotes} unplaced), ` +
+        `${input.header.counts.liveTopics} live topics, vectors stored ${input.header.counts.storedVectors} / synthetic ${input.header.counts.syntheticVectors}, ` +
+        `dim ${input.header.dimensions}, now ${input.header.now}; written in ${inputWriteMs[dataset.name]!.toFixed(0)} ms`
+    );
+  }
+}
+
+// ---- 2. Geometry ----
+async function storeLayout(
+  name: string,
+  layout: AtlasLayout,
+  meta: Record<string, unknown>
+): Promise<void> {
+  await writeFile(join(outDir, name), serializeLayout(layout, meta));
+}
+
+async function geometry(dataset: Dataset): Promise<Record<string, unknown>> {
+  const path = inputPath(dataset.name);
+  const input: InputFile = await readInputFile(path);
+  const rows = layoutRows(input);
+  const metrics: Record<string, unknown> = {
+    dataset: dataset.name,
+    role: dataset.role,
+    judged: dataset.judged,
+    layoutVersion: atlasLayoutConfig.version,
+    config: atlasLayoutConfig,
+    seeds,
+    input: {
+      file: basename(path),
+      treeId: input.header.treeId,
+      treeGeneration: input.header.treeGeneration,
+      spaceKey: input.header.spaceKey,
+      dimensions: input.header.dimensions,
+      now: input.header.now,
+      nowSource: input.header.nowSource,
+      weekStart: input.header.weekStart,
+      counts: input.header.counts,
+      newThisWeekNotes: input.header.topics.find((t) => t.parentId === null)?.newThisWeek ?? null,
+      placedAfterBootstrap: input.header.placedAfterBootstrap.map((g) => ({
+        generation: g.generation,
+        notes: g.noteIds.length
+      })),
+      changeSets: input.header.changeSets,
+      writeMs: inputWriteMs[dataset.name] ?? null
+    }
+  };
+  log(`${dataset.name}: full layout`);
+  const started = performance.now();
+  const { layout: full, stats } = fullLayout(rows.topics, rows.notes, rows.source);
+  const fullMs = performance.now() - started;
+  const sha = layoutSha256(full);
+  await storeLayout(`layout-${dataset.name}-full.bin`, full, {
+    dataset: dataset.name,
+    step: "full"
+  });
+  const points = mapPoints(full);
+  const table = twoDTable(points);
+  const fullQuality = quality(full, rows.source, table);
+  const relief = reliefField(full, heightVariable(full, rows.source));
+  let ceiling: number | null = null;
+  if (!values["skip-ceiling"]) {
+    log(`${dataset.name}: exact 10-NN in the vector space (reported ceiling)`);
+    const vec = await vectorNeighbours(points.ids, rows.source, map3dCriterion.c.neighbours);
+    ceiling = ceilingOverlap(table, vec, map3dCriterion.c.neighbours);
+  }
+  metrics.full = {
+    ms: fullMs,
+    stats,
+    sha256: sha,
+    diameter: mapDiameter(full),
+    quality: fullQuality,
+    relief: {
+      fieldCv: relief.fieldCv,
+      countDensityCv: relief.countDensityCv,
+      bandwidth: relief.bandwidth
+    },
+    ceiling
+  };
+  log(`${dataset.name}: (b1) two processes`);
+  metrics.b1 = await b1(path, sha);
+  log(`${dataset.name}: (b2) three shuffles`);
+  metrics.b2 = b2(full, rows.topics, rows.notes, rows.source);
+  if (dataset.role !== "golden-small") {
+    const a1: unknown[] = [];
+    const a2: unknown[] = [];
+    const a3: unknown[] = [];
+    for (const seed of seeds) {
+      log(`${dataset.name}: (a1) seed ${seed}`);
+      const one = experimentA1(rows, seed);
+      a1.push(one.stats);
+      a3.push({ seed, ...compareFull(one.l95, full) });
+      log(`${dataset.name}: (a2) seed ${seed}`);
+      const two = experimentA2(rows, seed);
+      a2.push({ ...two.stats, quality: dataset.judged ? quality(two.l100, rows.source) : null });
+    }
+    metrics.a1 = a1;
+    metrics.a2 = a2;
+    metrics.a3 = a3;
+  }
+  if (dataset.role === "seed") {
+    const held = input.header.placedAfterBootstrap.flatMap((group) => group.noteIds);
+    log(`${dataset.name}: the ${held.length} held-back notes as one batch`);
+    metrics.heldBack = held.length > 0 ? heldBackBatch(rows, held) : null;
+  }
+  if (dataset.judged) {
+    const a4Seeds: unknown[] = [];
+    const b3Results: B3Result[] = [];
+    for (const seed of seeds) {
+      log(`${dataset.name}: (a4) seed ${seed}`);
+      const batches: unknown[] = [];
+      const pooled: LocalStat[] = [];
+      const steps: { name: string; bytes: Buffer }[] = [];
+      const trajectory = runTrajectory(
+        input.header,
+        rows.vectors,
+        input.header.dimensions,
+        seed,
+        (step) => {
+          const diameter = mapDiameter(step.before);
+          const excluded =
+            step.operation?.kind === "area-change" && step.operation.applied
+              ? step.report.log.reparented
+              : new Set<string>();
+          const closure = touchedClosure(step.after, step.report.log.touched);
+          const local = localStats(step.before, step.after, closure, step.report.log.reparented);
+          pooled.push(...local);
+          const depths = step.report.operationDepths;
+          batches.push({
+            batch: step.batch,
+            events: step.events.length,
+            kinds: [...new Set(step.events.map((e) => e.kind))].sort(),
+            operation: step.operation,
+            operationDepths: depths,
+            levelOneJudged: depths.every(
+              (d) => d > map3dCriterion.a4.levelOneJudgedMaxOperationDepth
+            ),
+            notesBefore: step.before.notes.size,
+            notesAfter: step.after.notes.size,
+            topicsAfter: step.after.topics.size,
+            displacement: displacement(step.before, step.after, step.report.log.touched, excluded),
+            neighbours: neighbourChanges(
+              neighbourSets(step.before, diameter),
+              neighbourSets(step.after, diameter),
+              levelOneIds(step.before)
+            ),
+            polygonsNested: nestedShare(step.after).share,
+            local: summariseLocal(local),
+            respread: step.report.respread.length,
+            rebalancedDiagrams: step.report.rebalancedDiagrams.length,
+            created: step.report.log.created.size,
+            ms: step.ms
+          });
+          steps.push({
+            name: `layout-${dataset.name}-a4-s${seed}-b${String(step.batch).padStart(2, "0")}.bin`,
+            bytes: serializeLayout(step.after, { dataset: dataset.name, seed, batch: step.batch })
+          });
+          if (seed === seeds[0])
+            b3Results.push({
+              ...b3(serializeLayout(step.before), step.events, step.source),
+              batch: step.batch
+            } as B3Result & { batch: number });
+        },
+        cloneLayout
+      );
+      for (const stored of steps)
+        await writeFile(join(outDir, "layouts", stored.name), stored.bytes);
+      await storeLayout(`layout-${dataset.name}-a4-start-s${seed}.bin`, trajectory.start, {
+        dataset: dataset.name,
+        seed,
+        step: "S0"
+      });
+      await storeLayout(`layout-${dataset.name}-a4-end-s${seed}.bin`, trajectory.end, {
+        dataset: dataset.name,
+        seed,
+        step: "end"
+      });
+      const end = trajectory.end;
+      const source = {
+        dim: input.header.dimensions,
+        get: (id: string) => trajectory.vectors.get(id)
+      };
+      const sameNotes = fullLayout(
+        [...end.topics.values()].map((t) => ({ id: t.id, parentId: t.parentId, title: t.title })),
+        [...end.notes.values()].map((n) => ({ id: n.id, topicId: n.topicId })),
+        source
+      ).layout;
+      const spacingEnd = noteSpacingP5(end);
+      const spacingFull = noteSpacingP5(sameNotes);
+      const endRelief = reliefField(end, heightVariable(end, source));
+      a4Seeds.push({
+        seed,
+        plan: {
+          totalNotes: trajectory.plan.totalNotes,
+          startNotes: trajectory.plan.startNotes,
+          batches: trajectory.plan.batches.map((b) => ({
+            index: b.index,
+            sources: b.sources,
+            notes: b.noteIds.length
+          }))
+        },
+        operations: trajectory.operations,
+        batches,
+        localPooled: summariseLocal(pooled),
+        end: {
+          notes: end.notes.size,
+          topics: end.topics.size,
+          quality: quality(end, source),
+          areaDrift: areaDrift(end),
+          spacingP5Px: spacingEnd,
+          spacingFullP5Px: spacingFull,
+          spacingRatio: spacingEnd / spacingFull,
+          vsFullLayout: compareFull(end, sameNotes),
+          cumulativeFromS0: displacement(trajectory.start, end, new Set(end.topics.keys())),
+          relief: { fieldCv: endRelief.fieldCv, countDensityCv: endRelief.countDensityCv }
+        },
+        routeR:
+          "not run (first on the cut list); stability under real history is not shown, only under the registered mix"
+      });
+    }
+    metrics.a4 = { seeds: a4Seeds };
+    metrics.b3 = b3Results;
+  }
+  await writeFile(join(outDir, `metrics-${dataset.name}.json`), toJson(metrics));
+  log(`${dataset.name}: metrics written`);
+  return metrics;
+}
+
+const allMetrics: Record<string, unknown>[] = [];
+if (!values["timed-only"]) {
+  for (const dataset of selected) allMetrics.push(await geometry(dataset));
+}
+
+// ---- 3. (d) The timed parts, each under the load rule ----
+const costPath = join(outDir, "cost.json");
+const previousCost = (await exists(costPath))
+  ? (JSON.parse(await readFile(costPath, "utf8")) as { parts?: Record<string, CostSummary> })
+  : {};
+const parts: Record<string, CostSummary> = { ...(previousCost.parts ?? {}) };
+const envC = datasets.find((d) => d.judged);
+const seedSet = datasets.find((d) => d.role === "seed");
+const plannedParts: [string, Dataset | undefined, CostPart | null][] = [
+  [
+    "layout-3k",
+    envC,
+    envC
+      ? {
+          part: "layout",
+          input: inputPath(envC.name),
+          sample: map3dCriterion.d.sample3k,
+          repeats: map3dCriterion.d.repeats
+        }
+      : null
+  ],
+  [
+    "layout-30k",
+    seedSet,
+    seedSet
+      ? { part: "layout", input: inputPath(seedSet.name), repeats: map3dCriterion.d.repeats }
+      : null
+  ],
+  [
+    "note-insert-30k",
+    seedSet,
+    seedSet
+      ? {
+          part: "note-insert",
+          input: inputPath(seedSet.name),
+          count: map3dCriterion.d.noteInsertions
+        }
+      : null
+  ],
+  [
+    "topic-insert-30k",
+    seedSet,
+    seedSet
+      ? {
+          part: "topic-insert",
+          input: inputPath(seedSet.name),
+          count: map3dCriterion.d.topicInsertions
+        }
+      : null
+  ],
+  [
+    "relief-30k",
+    seedSet,
+    seedSet
+      ? { part: "relief", input: inputPath(seedSet.name), repeats: map3dCriterion.d.repeats }
+      : null
+  ],
+  [
+    "reported-events-30k",
+    seedSet,
+    seedSet
+      ? {
+          part: "reported-events",
+          input: inputPath(seedSet.name),
+          count: map3dCriterion.d.reportedEvents
+        }
+      : null
+  ],
+  [
+    "layout-env-c",
+    envC,
+    envC ? { part: "layout", input: inputPath(envC.name), repeats: map3dCriterion.d.repeats } : null
+  ],
+  [
+    "note-insert-env-c",
+    envC,
+    envC
+      ? { part: "note-insert", input: inputPath(envC.name), count: map3dCriterion.d.noteInsertions }
+      : null
+  ],
+  [
+    "relief-env-c",
+    envC,
+    envC ? { part: "relief", input: inputPath(envC.name), repeats: map3dCriterion.d.repeats } : null
+  ]
+];
+for (const [name, dataset, task] of plannedParts) {
+  if (!task || !dataset) continue;
+  if (values.only && dataset.name !== values.only) continue;
+  if (!(await exists(task.input))) {
+    log(`(d) ${name}: no input file, skipped`);
+    continue;
+  }
+  log(`(d) ${name}`);
+  parts[name] = await measure(name, task, {
+    otherAgents,
+    ...(waitMinutes === undefined ? {} : { waitMinutes }),
+    log
+  });
+  const d = parts[name]!.distribution;
+  log(
+    `(d) ${name}: median ${d.median.toFixed(1)} ms, p95 ${d.p95.toFixed(1)} ms over ${d.count}${parts[name]!.counted === 1 ? " (second run counts)" : ""}`
+  );
+}
+const cost = { recordedAt: new Date().toISOString(), otherAgents, parts, inputWriteMs };
+await writeFile(costPath, toJson(cost));
+
+// ---- 4. M1's verdict ----
+if (!values.only) {
+  const metrics =
+    allMetrics.length > 0
+      ? allMetrics
+      : await Promise.all(
+          datasets.map(
+            async (d) =>
+              JSON.parse(await readFile(join(outDir, `metrics-${d.name}.json`), "utf8")) as Record<
+                string,
+                unknown
+              >
+          )
+        );
+  const verdict = m1Verdict(
+    JSON.parse(toJson(metrics)) as Record<string, unknown>[],
+    JSON.parse(toJson(cost)) as Record<string, unknown>
+  );
+  const summary = {
+    spike: "map3d-f6",
+    stage: 1,
+    decision: map3dCriterion.decision,
+    recordSha256: map3dCriterion.recordSha256,
+    seeds,
+    completeSeeds: seeds.length === map3dCriterion.seeds.length,
+    ...verdict
+  };
+  await writeFile(join(outDir, "stage1-m1.json"), toJson(summary));
+  console.info(
+    `M1: ${verdict.passed ? "PASSED (the stage continues to M2)" : "MISSED: NO-GO at M1 (T250 NOT RUN)"}; ` +
+      `${verdict.missed.length} missed, ${verdict.notMeasured.length} not measured; written to ${join(outDir, "stage1-m1.json")}`
+  );
+  if (!summary.completeSeeds)
+    console.info("Not every registered seed ran: this run cannot carry a verdict.");
+}

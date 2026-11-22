@@ -106,7 +106,11 @@ function handleOverweighted(sites: Float64Array, weights: Float64Array, floor: n
   }
 }
 
-/** Keeps every site strictly inside the region (a site on or outside the boundary is pulled in). */
+/**
+ * Keeps every site strictly inside the region (a site on or outside the boundary is pulled in), and no
+ * two sites in one place: a later copy of a site (in order) moves off along a golden-angle spiral of
+ * radius 1e-4 × √(region area) × √k, then is clamped (two sites in one place have no bisector).
+ */
 export function clampSitesInside(region: Polygon, sites: Float64Array, margin: number): void {
   const inner = insetConvex(region, margin);
   const target = inner.length > 0 ? inner : region;
@@ -114,6 +118,30 @@ export function clampSitesInside(region: Polygon, sites: Float64Array, margin: n
     const [x, y] = clampToConvex(target, sites[i] as number, sites[i + 1] as number);
     sites[i] = x;
     sites[i + 1] = y;
+  }
+  const n = sites.length >> 1;
+  const scale = Math.sqrt(polygonArea(region));
+  const tolerance = scale * 1e-12;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  let moved = 0;
+  for (let i = 1; i < n; i += 1) {
+    for (let j = 0; j < i; j += 1) {
+      if (
+        Math.abs((sites[2 * i] as number) - (sites[2 * j] as number)) > tolerance ||
+        Math.abs((sites[2 * i + 1] as number) - (sites[2 * j + 1] as number)) > tolerance
+      )
+        continue;
+      moved += 1;
+      const radius = 1e-4 * scale * Math.sqrt(moved);
+      const [x, y] = clampToConvex(
+        target,
+        (sites[2 * i] as number) + radius * Math.cos(moved * golden),
+        (sites[2 * i + 1] as number) + radius * Math.sin(moved * golden)
+      );
+      sites[2 * i] = x;
+      sites[2 * i + 1] = y;
+      break;
+    }
   }
 }
 
