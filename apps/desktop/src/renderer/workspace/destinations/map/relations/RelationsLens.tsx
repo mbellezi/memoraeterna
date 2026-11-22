@@ -40,7 +40,6 @@ import {
   branchLevels,
   buildBranchModel,
   edgesTouching,
-  topicLines,
   hasConnections,
   topicLabel,
   type BranchCursorItem,
@@ -582,6 +581,8 @@ function BranchLens({
     topic !== null &&
     model!.groups.some((group) => group.id === topic);
   const [twinsShown, setTwinsShown] = useState(false);
+  // How many of the bands print a count in this frame, as the canvas reports (the key says it).
+  const [bandCounts, setBandCounts] = useState<{ printed: number; total: number } | null>(null);
   // The full window is the live chart's: with no chart on screen (a table alone, no WebGL, a lens put
   // away, a branch read again that is loading, empty or failed) it is over, and stays over when the
   // chart comes back; the focus goes to the lens root then (W2d).
@@ -684,6 +685,7 @@ function BranchLens({
       onBackToTopics={backToTopics}
       returnFocus={returnFocus}
       onTwinsShown={setTwinsShown}
+      onBandCounts={setBandCounts}
       showTopicRequest={showRequest}
       controlsStart={
         <FullWindowButton
@@ -830,7 +832,8 @@ function BranchLens({
                 emphasised={selected !== null || hovered !== null || filter !== null}
                 twins={twinsShown}
                 bundled={model.edges.length > branchConfig.glyphsAtRestMax && hasTopics}
-                bandPairs={topicLines(model, null).length}
+                bandPairs={bandCounts?.total ?? 0}
+                bandsPrinted={bandCounts?.printed ?? 0}
                 drilled={drilled}
                 drillTopic={drilled ? topic : null}
                 lines={filter}

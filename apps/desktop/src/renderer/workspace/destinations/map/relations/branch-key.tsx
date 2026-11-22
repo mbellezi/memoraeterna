@@ -388,6 +388,7 @@ export function BranchKey({
   twins = false,
   bundled = false,
   bandPairs = 0,
+  bandsPrinted = 0,
   drilled = false,
   drillTopic = null,
   lines = null
@@ -406,6 +407,8 @@ export function BranchKey({
   bundled?: boolean;
   /** The pairs of topics the bands join (the clause about the counted ones appears above `bandsCounted`). */
   bandPairs?: number;
+  /** How many bands print a count in this frame: the clause names it, and is left out when every band has one (round 8, J3). */
+  bandsPrinted?: number;
   /** One topic's notes view: the chip carries its name, the swatches are left out. */
   drilled?: boolean;
   /** The topic whose notes are open: the key says only its notes and the lines among them are drawn (V8c). */
@@ -438,8 +441,8 @@ export function BranchKey({
   // number after a shared title (G8), each only while it is on screen.
   const visible = [
     // The bands are explained in the frame, in a caption (H3); here only what a clause can add (H2).
-    ...(view === "notes" && bundled && !drilled && bandPairs > branchConfig.bandsCounted
-      ? [t("mapRelations.key.bandsCapped", { values: { count: branchConfig.bandsCounted } })]
+    ...(view === "notes" && bundled && !drilled && bandsPrinted > 0 && bandsPrinted < bandPairs
+      ? [t("mapRelations.key.bandsCapped", { values: { count: bandsPrinted } })]
       : []),
     ...(view === "notes" && twins ? [t("mapRelations.key.twin")] : [])
   ];

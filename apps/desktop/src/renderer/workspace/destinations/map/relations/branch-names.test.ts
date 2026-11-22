@@ -4,6 +4,8 @@ import { createTranslator } from "@app/i18n";
 import {
   boxesOverlap,
   distanceToBox,
+  distanceToSegment,
+  segmentLengthInBox,
   type Box,
   type PlacedLabel
 } from "../../../../components/viz/label-board";
@@ -15,10 +17,12 @@ import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures_
 import { applyFit, planNotesFit } from "./branch-fit";
 import { bandPoints, bandZones, planBands } from "./branch-bands";
 import { topicLines } from "./branch-model";
+import { rankedNotes } from "./branch-words";
 import { formatCount } from "../../../../components/viz/headline";
 import {
   clusterMarks,
   branchLabelDotFloor,
+  clusterDiscs,
   layoutBranchLabels,
   namesPlanOf,
   type BranchClusterMark,
@@ -229,12 +233,37 @@ describe("a topic's name stands on the outer side of its cluster, whole, near it
         expect(names).toHaveLength(clusters.length);
         for (const cluster of clusters) {
           const label = names.find((entry) => entry.id === `cluster:${cluster.id}`)!;
-          const broken = nameBreaks(label, cluster, marks, names, size).filter(
-            (rule) =>
-              !plan.exempt.includes(cluster.id) ||
-              !/another topic's dot as near|px from its cluster/u.test(rule)
-          );
-          expect(broken, `${groups.get(cluster.id)}`).toEqual([]);
+          if (plan.exempt.includes(cluster.id)) {
+            // The one exception (round 8, J1): an enclosed centre's name stands ON its own cluster, on a
+            // plate, no leader; it covers dots of its OWN topic only and no other topic's dot or name.
+            const box = label.box;
+            const own = marks.filter((mark) => mark.group === cluster.id);
+            const reaches = own
+              .map(
+                (mark) => Math.hypot(mark.x - cluster.centre.x, mark.y - cluster.centre.y) + mark.r
+              )
+              .sort((p, q) => p - q);
+            const disc = reaches[reaches.length - 1]! + 2;
+            const far = Math.hypot(
+              Math.max(box.x1 - cluster.centre.x, cluster.centre.x - box.x0),
+              Math.max(box.y1 - cluster.centre.y, cluster.centre.y - box.y0)
+            );
+            expect(
+              far,
+              `${groups.get(cluster.id)} is not inside its cluster's clipped disc`
+            ).toBeLessThanOrEqual(disc);
+            expect(label.leader, "an exempt name draws no leader").toBeUndefined();
+            for (const mark of marks.filter((entry) => entry.group !== cluster.id))
+              expect(distanceToBox(mark, box) - mark.r).toBeGreaterThanOrEqual(1.99);
+            for (const other of names.filter((entry) => entry.id !== label.id))
+              expect(boxesOverlap(box, other.box, branchConfig.nameApart - 0.01)).toBe(false);
+            expect(box.x0).toBeGreaterThanOrEqual(0);
+            expect(box.x1).toBeLessThanOrEqual(size.width);
+          } else
+            expect(
+              nameBreaks(label, cluster, marks, names, size),
+              `${groups.get(cluster.id)}`
+            ).toEqual([]);
         }
       }, 60_000);
 });
@@ -308,25 +337,39 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
             expect(band.countLabel).toBeUndefined();
           }
         }
-        // Every thick band with a number carries it, where a free place exists; a count is on no dot.
-        for (const band of thick.filter((entry) => entry.count > 0))
-          if (band.countLabel)
-            for (const mark of marks)
-              expect(distanceToBox(mark, band.countLabel.box) - mark.r).toBeGreaterThanOrEqual(
-                1.99
-              );
-        // H1: no note label lies on a band's stroke, a count's plate included.
+        // J3: a count's plate keeps 4 px from every dot and 20 px (box to box) from another count; in a
+        // frame narrower than 600 px at most 8 are printed; hairlines never bend (J4).
         const counts = bands.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
+        for (const box of counts) {
+          for (const mark of marks)
+            expect(distanceToBox(mark, box) - mark.r).toBeGreaterThanOrEqual(
+              branchConfig.countDotGap - 0.01
+            );
+          for (const other of counts)
+            if (other !== box)
+              expect(boxesOverlap(box, other, branchConfig.countApart - 0.01)).toBe(false);
+        }
+        if (size.width < 600) expect(counts.length).toBeLessThanOrEqual(branchConfig.countsNarrow);
+        for (const band of bands.filter((entry) => !entry.thick))
+          expect(band.control, "a hairline bends").toBeUndefined();
+        // H1: no note label lies on a band's stroke, a count's plate included. The notes carry the weights of
+        // the overview's ranked list (H5), so the leading ones may be led by a leader (J2).
+        const weights = new Map(
+          rankedNotes(model).map(({ node }, index, all) => [node.id, all.length - index] as const)
+        );
+        const ranked = marks.map((mark) => ({ ...mark, weight: weights.get(mark.id) ?? 0 }));
         const result = layoutBranchLabels({
           ...size,
           locale: "pt-BR",
           measure: tableMeasure,
-          marks,
+          marks: ranked,
           clusters,
           names,
-          zones: [...zones, ...bandZones(bands), ...counts]
+          fixed: counts,
+          zones: [...zones, ...bandZones(bands)]
         });
         const labels = result.placed.filter((label) => !label.id.startsWith("cluster:"));
+        const discs = clusterDiscs(marks);
         for (const label of labels) {
           for (const band of bands)
             for (const point of bandPoints(band, 80))
@@ -336,6 +379,32 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
               ).toBeGreaterThan(band.width / 2);
           for (const box of counts)
             expect(boxesOverlap(label.box, box, 0), `"${label.id}" covers a count`).toBe(false);
+          const leader = label.leader;
+          const length = leader ? Math.hypot(leader.x2 - leader.x1, leader.y2 - leader.y1) : 0;
+          if (leader && length >= branchConfig.rankedLeaderMin) {
+            // J2: at most 60 px; never across a topic's name, another label, a count, or another topic's cluster.
+            expect(
+              length,
+              `"${label.id}" hangs on a ${length.toFixed(0)} px leader`
+            ).toBeLessThanOrEqual(branchConfig.rankedLeaderMax + 0.01);
+            for (const other of [...names, ...labels.filter((entry) => entry !== label)])
+              expect(
+                segmentLengthInBox(leader, other.box, 0),
+                `"${label.id}"'s leader crosses a label`
+              ).toBe(0);
+            for (const box of counts)
+              expect(
+                segmentLengthInBox(leader, box, 0),
+                `"${label.id}"'s leader crosses a count`
+              ).toBe(0);
+            const home = marks.find((mark) => mark.id === label.id)!.group;
+            for (const [group, disc] of discs)
+              if (group !== home)
+                expect(
+                  distanceToSegment(disc, leader),
+                  `"${label.id}"'s leader crosses another cluster`
+                ).toBeGreaterThanOrEqual(disc.r);
+          }
         }
         if (variant !== "density-1000") expect(labels.length).toBeGreaterThan(0);
       }, 60_000);

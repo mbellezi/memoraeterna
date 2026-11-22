@@ -3,7 +3,7 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { graphLabelFont, graphLabelLayout } from "../../../../components/graph/labels";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
-import { textForms } from "../../../../components/viz/label-board";
+import { boxesOverlap, textForms } from "../../../../components/viz/label-board";
 import { branchId, branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import { bandPath, bandPoints, measureCluster, planBands } from "./branch-bands";
 import { buildBranchModel, topicLines } from "./branch-model";
@@ -108,6 +108,22 @@ describe("the pairs: thick bands carry the topic view's number, the rest are hai
         expect(band.countLabel).toBeUndefined();
       }
     }
+    // Only the bands bend: a hairline is straight (round 8, J4).
+    for (const band of bands.filter((entry) => !entry.thick)) expect(band.control).toBeUndefined();
+    // A narrow frame prints at most 8 counts, and counts keep 20 px from each other (J3).
+    const narrow = planBands({
+      clusters,
+      lines,
+      locale: "pt-BR",
+      measure: tableMeasure,
+      frame: { width: 540, height: 420 }
+    });
+    const printed = narrow.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
+    expect(printed.length).toBeLessThanOrEqual(branchConfig.countsNarrow);
+    for (const box of printed)
+      for (const other of printed)
+        if (box !== other)
+          expect(boxesOverlap(box, other, branchConfig.countApart - 0.01)).toBe(false);
     // Fewer pairs than the limit: every pair is a band.
     const few = planBands({
       clusters: clusters.slice(0, 4),
@@ -146,9 +162,9 @@ describe("the pairs: thick bands carry the topic view's number, the rest are hai
   });
 });
 
-describe("the caption under the switch: two lines at most, never a lone last word (round 7, H3)", () => {
+describe("the caption under the switch: two lines at most, never a lone last word (round 7, H3; one line where the frame allows, round 8, J5)", () => {
   for (const code of supportedLanguageCodes)
-    for (const room of [300, 330, 360])
+    for (const room of [300, 360, 468, 560])
       it(`${code} in ${room} px`, () => {
         const text = createTranslator(code)("mapRelations.canvas.caption");
         const forms = textForms(
@@ -165,8 +181,11 @@ describe("the caption under the switch: two lines at most, never a lone last wor
           code
         );
         expect(forms.length).toBeGreaterThan(0);
-        const form = forms[0]!;
+        // The canvas takes the fewest lines the room allows (the last form).
+        const form = forms.at(-1)!;
         expect(form.lines.length).toBeLessThanOrEqual(2);
+        // At 1440 (a 560 px room) the caption stands on one line in the two languages it was written in.
+        if (room === 560 && (code === "pt-BR" || code === "en")) expect(form.lines.length).toBe(1);
         const words = (index: number) =>
           form.lines[index]!.runs.map((run) => run.text)
             .join("")
@@ -244,5 +263,36 @@ describe("the notes the picture names first are the overview's ranked list (roun
       label!.leader!.y2 - label!.leader!.y1
     );
     expect(length).toBeGreaterThanOrEqual(branchConfig.rankedLeaderMin);
+  });
+
+  it("gives a ranked note no label when no place lies within 60 px, never a longer leader (round 8, J2)", () => {
+    const hub: BranchLabelMark = {
+      id: "hub",
+      text: "Os dados abertos contradizem a escala",
+      x: 300,
+      y: 200,
+      r: 6,
+      weight: 100,
+      group: "g"
+    };
+    // Every cell within 80 px of the hub is taken by dots of its own topic.
+    const mass: BranchLabelMark[] = [];
+    for (let x = 210; x <= 390; x += 9)
+      for (let y = 110; y <= 290; y += 9)
+        if (Math.hypot(x - 300, y - 200) > 12 && Math.hypot(x - 300, y - 200) < 92)
+          mass.push({ id: `m${x}-${y}`, text: "x", x, y, r: 5, weight: 1, group: "g" });
+    const result = layoutBranchLabels({
+      width: 600,
+      height: 400,
+      locale: "pt-BR",
+      measure: tableMeasure,
+      marks: [hub, ...mass]
+    });
+    expect(result.placed.find((label) => label.id === "hub")).toBeUndefined();
+    for (const label of result.placed)
+      if (label.leader)
+        expect(
+          Math.hypot(label.leader.x2 - label.leader.x1, label.leader.y2 - label.leader.y1)
+        ).toBeLessThanOrEqual(branchConfig.rankedLeaderMax + 0.01);
   });
 });

@@ -571,6 +571,13 @@ offers only the levels the branch has and is absent on a one-level tree.
   and the labels. A band that would cross a third cluster's clipped disc bends once around it (a quadratic, at most a
   third of its length out); where one bend cannot clear them all it stays straight. Notes are named in the order of
   the overview's "Notas mais ligadas"; the first three wherever free room exists, on a leader that may cross the mass.
+- **Round 8.** The enclosed central cluster's name stands ON its own cluster, centred on its middle, on a plate in the
+  surface colour, no leader: the one exception to "a name never covers a dot" (own topic's dots only; never another
+  topic's dot, a count or another name). A ranked note's leader is at most 60 px and never crosses a name, a label, a
+  count or another topic's cluster; with no such place it has no label. A count's plate keeps 4 px from any dot and
+  20 px from another count, a count with no place is not printed, a frame under 600 px prints at most 8, and the key
+  says the number printed (nothing when every band has one). Hairlines never bend. The caption is in the secondary ink,
+  on one line where the frame allows.
 - **The picture fits its frame's inner box** (the frame less its margin, the control column and the switch, with a
   gap) at the first draw and at every resize until the person moves the camera.
 - **Cost.** The topic view's counts and names are placed once for each frame size, filter and emphasised disc, not for

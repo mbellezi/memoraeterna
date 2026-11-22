@@ -782,6 +782,8 @@ export interface LabelRequest {
   text: TextSpec;
   /** Tried in order, for each form (the whole form at every anchor before a shorter one). */
   anchors: readonly LabelAnchor[];
+  /** A last say on the leader's path, after the board's own rules (round 8, J2): false refuses the option. */
+  leaderAllows?: (segment: Segment) => boolean;
   /** The leader may cross dots and zones (a leading note named in free room far from the mass it sits in). */
   leaderMayCross?: boolean;
   /** The dot it names: placed only where that dot is plainly the nearest (EGOLBL ownership). */
@@ -1128,6 +1130,7 @@ export class LabelBoard {
     const leaderClear = (option: Option) => {
       const segment = leaderOf(option);
       if (!segment) return true;
+      if (request.leaderAllows && !request.leaderAllows(segment)) return false;
       // A leader that may cross (a leading note named far from a dense mass) keeps off other labels only.
       if (request.leaderMayCross)
         return labels.every((other) => segmentLengthInBox(segment, other.box, 0) === 0);

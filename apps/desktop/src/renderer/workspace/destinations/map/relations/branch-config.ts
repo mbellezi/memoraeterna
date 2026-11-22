@@ -44,10 +44,16 @@ export const branchConfig = {
   nameCandidates: 800,
   /** The first notes of the ranked list are named wherever a place exists (H5), on rings this far out (px) and led back by a leader longer than this. */
   rankedFirst: 3,
-  rankedRings: [18, 30, 44, 70, 100, 140],
+  rankedRings: [18, 30, 44, 58],
+  /** A leader of a ranked note's label is at most this long, in px (round 8, J2). */
+  rankedLeaderMax: 60,
   rankedLeaderMin: 8,
   /** The caption under the view switch is at most this wide, in px (round 7, H3). */
-  captionMaxWidth: 360,
+  captionMaxWidth: 560,
+  /** A count's plate keeps this far from any dot and from another count, in px; in a frame narrower than 600 px at most `countsNarrow` are printed (round 8, J3). */
+  countDotGap: 4,
+  countApart: 20,
+  countsNarrow: 8,
   /** The thickest pairs drawn as bands and counted; the rest are hairlines with no count (round 7, H2). */
   bandsCounted: 12,
   /** A band's stroke is an obstacle to note labels, widened by this many px (round 7, H1). */

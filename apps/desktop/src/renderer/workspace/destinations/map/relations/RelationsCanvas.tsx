@@ -161,6 +161,8 @@ export interface RelationsCanvasProps {
   returnFocus?: { topic: string; nonce: number } | null;
   /** A label with a number in brackets (a shared title) is on screen, or no longer is. */
   onTwinsShown?: (shown: boolean) => void;
+  /** How many of the bands carry a count in this frame, and how many bands there are (the key says it, round 8, J3). */
+  onBandCounts?: (counts: { printed: number; total: number }) => void;
   /** A request to show one topic's notes (from the readout's button): each request has its own nonce. */
   showTopicRequest?: { topic: string; nonce: number } | null;
   /** The first of the control stack at the top right: the full-window button (a shared primitive). */
@@ -220,6 +222,7 @@ export function RelationsCanvas({
   onBackToTopics,
   returnFocus = null,
   onTwinsShown,
+  onBandCounts,
   showTopicRequest = null,
   controlsStart,
   createLayout = workerLayout,
@@ -253,6 +256,9 @@ export function RelationsCanvas({
   const inspectTopic = useStableCallback((id: string | null) => onInspectTopic?.(id));
   const showTopic = useStableCallback((id: string) => onShowTopic?.(id));
   const twinsShown = useStableCallback((shown: boolean) => onTwinsShown?.(shown));
+  const bandCountsShown = useStableCallback((counts: { printed: number; total: number }) =>
+    onBandCounts?.(counts)
+  );
   const items = useMemo(() => branchCursorItems(model), [model]);
   const counts = useMemo(() => connectionCounts(model), [model]);
   const nodesById = useMemo(() => new Map(model.nodes.map((node) => [node.id, node])), [model]);
@@ -873,6 +879,7 @@ export function RelationsCanvas({
        * The caption under the view switch while the bands are drawn (round 7, H3): in the frame, at the
        * weight of the note labels, in at most two lines; its box is kept clear of names, labels and dots.
        */
+      let countsReported = "";
       let captionKey = "";
       let captionForm: FittedText | null = null;
       const captionBox = (): { box: Box; form: FittedText } | null => {
@@ -894,7 +901,7 @@ export function RelationsCanvas({
               room,
               tableMeasure,
               t.locale
-            )[0] ?? null;
+            ).at(-1) ?? null;
         }
         if (!captionForm) return null;
         const x0 = 10;
@@ -1056,9 +1063,16 @@ export function RelationsCanvas({
         const nameBoxes = namesPlan?.placed.map((label) => label.box) ?? [];
         const bands = planBandsNow(marks, nameBoxes);
         drawBands(bands);
+        if (bands.length > 0) {
+          const printed = bands.filter((band) => band.countLabel).length;
+          const countsKey = `${printed}/${bands.length}`;
+          if (countsKey !== countsReported) {
+            countsReported = countsKey;
+            bandCountsShown({ printed, total: bands.length });
+          }
+        }
         const restCaption = bands.length > 0 || (bundleNow() && effective() === null);
         const countBoxes = bands.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
-        const bandObstacles = [...bandZones(bands), ...countBoxes];
         const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}|${bands.length}`;
         let placed: ReturnType<typeof layoutBranchLabels>["placed"];
         if (session !== null && session.key === key && moving()) {
@@ -1103,7 +1117,8 @@ export function RelationsCanvas({
             marks: shown,
             clusters,
             names: namesPlan.placed,
-            zones: [...controlZones(), ...bandObstacles],
+            fixed: countBoxes,
+            zones: [...controlZones(), ...bandZones(bands)],
             lines,
             softLines,
             previous: places
@@ -1170,7 +1185,8 @@ export function RelationsCanvas({
         if (caption) {
           context.font = graphLabelCss(graphLabelFont);
           context.textAlign = "left";
-          context.fillStyle = palette.label;
+          // The secondary ink of the frame's labels, like the legend's, not the notes' primary ink (J5).
+          context.fillStyle = palette.labelMuted;
           caption.form.lines.forEach((line, index) =>
             context.fillText(
               line.runs.map((run) => run.text).join(""),

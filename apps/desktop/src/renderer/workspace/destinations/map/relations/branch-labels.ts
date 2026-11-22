@@ -2,6 +2,7 @@ import {
   LabelBoard,
   anchorsAround,
   distanceToBox,
+  distanceToSegment,
   fitText,
   isFunctionWord,
   textWords,
@@ -202,6 +203,8 @@ export interface BranchLabelFrame {
   clusters?: readonly BranchClusterMark[];
   /** How a note of a shared title is written: the title and its number (through the catalog; the default is "Title (2)"). */
   twinLabel?: (title: string, number: number) => string;
+  /** Boxes already taken by what the canvas drew (the bands' counts): labels and leaders keep clear of them like of a name. */
+  fixed?: readonly Box[];
   /** The topics' names already placed for this camera and frame (the canvas keeps them while a hover comes and goes). */
   names?: readonly PlacedLabel[];
   /** A counter of the work done, for a test. */
@@ -376,6 +379,35 @@ export function distinctTexts(
   return wanted;
 }
 
+/** The clipped disc of each topic on screen: the middle of its dots and the reach of all of them. */
+export function clusterDiscs(
+  marks: readonly BranchLabelMark[]
+): Map<string, { x: number; y: number; r: number }> {
+  const groups = new Map<string, BranchLabelMark[]>();
+  for (const mark of marks) {
+    if (mark.group === null || mark.group === undefined) continue;
+    const list = groups.get(mark.group);
+    if (list) list.push(mark);
+    else groups.set(mark.group, [mark]);
+  }
+  const discs = new Map<string, { x: number; y: number; r: number }>();
+  for (const [group, list] of groups) {
+    const x = list.reduce((sum, mark) => sum + mark.x, 0) / list.length;
+    const y = list.reduce((sum, mark) => sum + mark.y, 0) / list.length;
+    discs.set(group, {
+      x,
+      y,
+      r: Math.max(...list.map((mark) => Math.hypot(mark.x - x, mark.y - y) + mark.r)) + 2
+    });
+  }
+  return discs;
+}
+
+/** The distance of a disc's middle from a segment. */
+export function distanceToSegmentPoint(disc: { x: number; y: number }, segment: Segment): number {
+  return distanceToSegment(disc, segment);
+}
+
 /** The topics' names for a frame: `placeClusterNames` over the marks on screen, and whether every rule held. */
 export function namesPlanOf(
   frame: Pick<BranchLabelFrame, "width" | "height" | "locale" | "measure" | "zones" | "work">,
@@ -481,6 +513,8 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   const clusterPlaced: PlacedLabel[] = [
     ...(frame.names ?? namesOf(frame, onScreen, frame.clusters ?? []))
   ];
+  frame.fixed?.forEach((box, index) => board.addLabel(`fixed:${index}`, box));
+  const discs = clusterDiscs(onScreen);
   for (const label of clusterPlaced) {
     board.addLabel(label.id, label.box);
     if (label.leader) board.addLine(`leader:${label.id}`, label.leader, label.id);
@@ -506,6 +540,15 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       ...(index < branchConfig.rankedFirst && !focus
         ? {
             leaderMayCross: true,
+            // At most 60 px, and never across another topic's cluster (its disc); names, other labels
+            // and counts are labels of the board and the board refuses a leader across them.
+            leaderAllows: (segment: Segment) =>
+              Math.hypot(segment.x2 - segment.x1, segment.y2 - segment.y1) <=
+                branchConfig.rankedLeaderMax &&
+              [...discs].every(
+                ([group, disc]) =>
+                  group === mark.group || distanceToSegmentPoint(disc, segment) >= disc.r
+              ),
             leader: (box: Box) =>
               distanceToBox(dot, box) - dot.r > branchConfig.rankedLeaderMin
                 ? nameLeader(dot, box)

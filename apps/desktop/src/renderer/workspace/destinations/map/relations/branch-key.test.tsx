@@ -251,22 +251,36 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
   const html = (props: Partial<Parameters<typeof BranchKey>[0]>) =>
     renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" {...props} />);
 
-  it("says in one clause that only the thickest bands carry a number, only above the limit, in the notes view (H2)", () => {
-    const clause = en("mapRelations.key.bandsCapped", { values: { count: 12 } });
-    expect(clause).toBe("only the 12 thickest bands carry a number; the others are hairlines");
-    expect(html({ bundled: true, bandPairs: 28 })).toContain(clause);
-    expect(html({ bundled: true, bandPairs: 12 })).not.toContain(clause);
-    expect(html({ bundled: true, bandPairs: 28, view: "topics" })).not.toContain(clause);
+  it("says in one clause how many bands carry a number, left out when every band has one, in the notes view (H2, J3)", () => {
+    const clause = (count: number) => en("mapRelations.key.bandsCapped", { values: { count } });
+    expect(clause(10)).toBe("only the 10 thickest bands carry a number; the others are hairlines");
+    // The number actually printed, not the limit.
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(clause(10));
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 7 })).toContain(clause(7));
+    // Every band has a number, or none could: nothing to say.
+    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("hairlines");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("hairlines");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10, view: "topics" })).not.toContain(
+      clause(10)
+    );
     expect(
-      html({ bundled: true, bandPairs: 28, drilled: true, drillTopic: model.groups[0]!.id })
-    ).not.toContain(clause);
+      html({
+        bundled: true,
+        bandPairs: 28,
+        bandsPrinted: 10,
+        drilled: true,
+        drillTopic: model.groups[0]!.id
+      })
+    ).not.toContain(clause(10));
   });
 
   it("leaves the bands' explanation to the caption in the frame, not the key lines below it (H3)", () => {
     expect(en("mapRelations.canvas.caption")).toBe(
       "band = connections between two topics · choose a note or a kind to see each one"
     );
-    expect(html({ bundled: true, bandPairs: 28 })).not.toContain("choose a note or a kind");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).not.toContain(
+      "choose a note or a kind"
+    );
   });
 
   it("says in view what the number after a title is, while such a label is on screen (G8)", () => {

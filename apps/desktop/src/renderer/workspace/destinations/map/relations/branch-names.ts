@@ -97,14 +97,6 @@ interface Level {
   apart: number;
 }
 
-/** An enclosed central cluster: a leader's length of up to 60 px, the nearest dot not required to be its own. */
-const centralLevel: Level = {
-  modes: [{ lo: 12, hi: 60, values: [14, 22, 32, 44, 56], leader: true }],
-  notInward: false,
-  nearestOwn: false,
-  apart: branchConfig.nameApart
-};
-
 const levels: readonly Level[] = [
   {
     modes: [
@@ -290,7 +282,7 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
       return { gap: own, dot: ownDot };
     };
 
-    const ladder = cluster.central ? [levels[0]!, centralLevel] : levels;
+    const ladder = cluster.central ? [levels[0]!] : levels;
     search: for (const [levelIndex, level] of ladder.entries()) {
       for (const mode of level.modes)
         for (const turn of turns) {
@@ -334,65 +326,75 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
         }
     }
     if (found === null && cluster.central) {
-      // An enclosed cluster at the graph's centre has no free cell beside it: its name stands at the
-      // free cell nearest it anywhere in the frame (no dot under it, none of the others' names
-      // within 8 px), on a leader that may cross the picture. Said plainly: `exempt`.
-      let best: { box: Box; form: number; at: ReturnType<typeof boxAt>; cost: number } | null =
-        null;
-      for (const [formIndex, form] of forms.entries())
-        for (let y = frameMargin; y + form.height <= height - frameMargin; y += 8)
-          for (let x = frameMargin; x + form.boxWidth <= width - frameMargin; x += 8) {
-            const at = boxAt(form, x, y, "start", "top");
-            if (frame.work) frame.work.candidates += 1;
-            if (frame.zones?.some((zone) => boxesOverlap(at.box, zone, 0))) continue;
-            if (placed.some((other) => boxesOverlap(at.box, other.box, branchConfig.nameApart)))
-              continue;
-            // The nearest of its own dots, and of the others': a name that stands next to another
-            // topic's cluster reads as that topic's, so the cost grows as it nears one.
-            let own = Infinity;
-            let foreign = Infinity;
-            let covered = false;
-            for (const dot of frame.dots) {
-              const gap = distanceToBox(dot, at.box) - dot.r;
-              if (gap < foreignClearance) {
-                covered = true;
-                break;
-              }
-              if (dot.group === cluster.id) own = Math.min(own, gap);
-              else foreign = Math.min(foreign, gap);
+      // An enclosed cluster at the graph's centre has no free side: its name stands ON its own cluster,
+      // centred on its middle, on a plate in the surface colour, no leader (round 8, J1). The ONE
+      // exception to "a name never covers a dot": the plate may cover dots of its OWN topic only, and
+      // never another topic's dot, a control or another name. The box lies inside the cluster's
+      // clipped disc where the name is small enough for it; the nearest free offset from the middle.
+      const own = frame.dots.filter((dot) => dot.group === cluster.id);
+      const reaches = own
+        .map((dot) => Math.hypot(dot.x - cluster.centre.x, dot.y - cluster.centre.y) + dot.r)
+        .sort((p, q) => p - q);
+      const disc = (reaches[reaches.length - 1] ?? 0) + 2;
+      const foreign = frame.dots.filter((dot) => dot.group !== cluster.id);
+      const fits = (box: Box, inside: boolean) => {
+        if (
+          box.x0 < frameMargin ||
+          box.y0 < frameMargin ||
+          box.x1 > width - frameMargin ||
+          box.y1 > height - frameMargin
+        )
+          return false;
+        if (inside) {
+          const far = Math.hypot(
+            Math.max(box.x1 - cluster.centre.x, cluster.centre.x - box.x0),
+            Math.max(box.y1 - cluster.centre.y, cluster.centre.y - box.y0)
+          );
+          if (far > disc) return false;
+        }
+        if (frame.zones?.some((zone) => boxesOverlap(box, zone, 0))) return false;
+        if (placed.some((other) => boxesOverlap(box, other.box, branchConfig.nameApart)))
+          return false;
+        return foreign.every((dot) => distanceToBox(dot, box) - dot.r >= ownClearance);
+      };
+      for (const inside of [true, false]) {
+        if (found !== null) break;
+        for (const [formIndex, form] of forms.entries()) {
+          if (found !== null) break;
+          // Offsets from the middle, the nearest first.
+          for (let step = 0; step <= disc * 1.5 && found === null; step += 4) {
+            const ring =
+              step === 0
+                ? [[0, 0]]
+                : Array.from({ length: 16 }, (_, k) => [
+                    Math.cos((k / 16) * Math.PI * 2) * step,
+                    Math.sin((k / 16) * Math.PI * 2) * step
+                  ]);
+            for (const [dx, dy] of ring as [number, number][]) {
+              if (frame.work) frame.work.candidates += 1;
+              const cx = cluster.centre.x + dx;
+              const cy = cluster.centre.y + dy;
+              const at = boxAt(form, cx, cy, "middle", "middle");
+              if (!fits(at.box, inside)) continue;
+              exempt.push(cluster.id);
+              found = {
+                id: `cluster:${cluster.id}`,
+                owner: `cluster:${cluster.id}`,
+                anchor: 0,
+                anchorName: "inside",
+                form: formIndex,
+                box: at.box,
+                left: at.left,
+                top: at.top,
+                textX: at.textX,
+                align: "middle",
+                shift: 0,
+                text: form
+              };
+              break;
             }
-            if (covered) continue;
-            const cost = own + 3 * Math.max(0, 60 - foreign);
-            if (best === null || cost < best.cost)
-              best = { box: at.box, form: formIndex, at, cost };
-          }
-      if (best !== null) {
-        const form = forms[best.form]!;
-        let rim: NameDot | undefined;
-        let near = Infinity;
-        for (const dot of cluster.outer) {
-          const gap = distanceToBox(dot, best.box) - dot.r;
-          if (gap < near) {
-            near = gap;
-            rim = dot;
           }
         }
-        exempt.push(cluster.id);
-        found = {
-          id: `cluster:${cluster.id}`,
-          owner: `cluster:${cluster.id}`,
-          anchor: 0,
-          anchorName: "free",
-          form: best.form,
-          box: best.box,
-          left: best.at.left,
-          top: best.at.top,
-          textX: best.at.textX,
-          align: "start",
-          shift: 0,
-          text: form,
-          ...(rim ? { leader: nameLeader(rim, best.box) } : {})
-        };
       }
     }
     if (found === null) {

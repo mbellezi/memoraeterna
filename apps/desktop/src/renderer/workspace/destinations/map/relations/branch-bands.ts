@@ -223,19 +223,23 @@ export function planBands(input: BandInput): Band[] {
     ...ordered.slice(0, branchConfig.bandsCounted).map((line) => line.count)
   );
   const allDots = measured.flatMap((cluster) => cluster.dots);
-  const taken: Box[] = [...(input.obstacles ?? [])];
+  const obstacles: readonly Box[] = input.obstacles ?? [];
+  // The plates already printed: another count keeps `countApart` px from each (round 8, J3).
+  const printed: Box[] = [];
+  const countsAllowed = input.frame.width < 600 ? branchConfig.countsNarrow : Infinity;
   const bands: Band[] = [];
   ordered.forEach((line, rank) => {
     const one = byId.get(line.a);
     const other = byId.get(line.b);
     if (!one || !other) return;
+    const thick = rank < branchConfig.bandsCounted;
+    // Only the bands bend (round 8, J4): a hairline is straight, under the dots.
     const path = bandPath(
       one,
       other,
-      measured.filter((cluster) => cluster !== one && cluster !== other)
+      thick ? measured.filter((cluster) => cluster !== one && cluster !== other) : []
     );
     if (!path) return;
-    const thick = rank < branchConfig.bandsCounted;
     const band: Band = {
       a: line.a,
       b: line.b,
@@ -247,7 +251,7 @@ export function planBands(input: BandInput): Band[] {
     };
     // The count of a thick band with a number, at its middle: where its plate covers no dot, no name
     // or control, no other count, and stays in the frame (the topic view's rules).
-    if (thick && line.count > 0) {
+    if (thick && line.count > 0 && printed.length < countsAllowed) {
       const text = formatCount(input.locale, line.count);
       const wide = input.measure(text, countFont) + 8;
       for (const stop of countStops) {
@@ -265,10 +269,12 @@ export function planBands(input: BandInput): Band[] {
           box.y1 > input.frame.height - 4
         )
           continue;
-        if (allDots.some((dot) => distanceToBox(dot, box) - dot.r < 2)) continue;
-        if (taken.some((other) => boxesOverlap(box, other, 2))) continue;
+        if (allDots.some((dot) => distanceToBox(dot, box) - dot.r < branchConfig.countDotGap))
+          continue;
+        if (obstacles.some((other) => boxesOverlap(box, other, 2))) continue;
+        if (printed.some((other) => boxesOverlap(box, other, branchConfig.countApart))) continue;
         band.countLabel = { text, at, box };
-        taken.push(box);
+        printed.push(box);
         break;
       }
     }
