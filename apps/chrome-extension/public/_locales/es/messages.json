@@ -111,7 +111,7 @@
     "message": "Memora rechazó esta conexión: se revocó o ya no es válida. Crea un nuevo código de conexión en Ajustes › Integraciones › Apps emparejadas y pégalo aquí."
   },
   "errorDesktopClosed": {
-    "message": "Memora no está abierto. Ábrelo e inténtalo de nuevo."
+    "message": "No pude comunicarme con Memora en este Mac. ¿Está abierto?"
   },
   "errorOtherPort": {
     "message": "Memora parece estar en otro puerto ($PORT$). Crea un nuevo código de conexión en Ajustes › Integraciones › Apps emparejadas y pégalo aquí.",
@@ -126,7 +126,7 @@
     "message": "Memora no respondió a tiempo. Puede que la captura se haya guardado: revisa la Biblioteca antes de intentarlo de nuevo."
   },
   "errorNoSelection": {
-    "message": "No hay nada seleccionado en esta página. Selecciona un fragmento de texto e inténtalo de nuevo."
+    "message": "No encontré texto seleccionado. Selecciona un fragmento e inténtalo de nuevo; si está dentro de un marco incrustado, usa el menú contextual."
   },
   "errorNoText": {
     "message": "Esta página no tiene texto que guardar."
@@ -135,19 +135,19 @@
     "message": "Esta página no se puede capturar (las páginas del navegador, la tienda de extensiones y los visores de PDF no lo permiten)."
   },
   "errorTooLarge": {
-    "message": "Esta página es demasiado grande para enviarla a Memora."
+    "message": "Lo que intentaste capturar es demasiado grande para enviarlo a Memora."
   },
   "errorIncompatible": {
     "message": "Esta extensión y Memora tienen versiones incompatibles. Actualiza ambos."
   },
   "errorRateLimited": {
-    "message": "Demasiados intentos de conexión fallidos. Espera un minuto e inténtalo de nuevo."
+    "message": "Demasiados intentos de conexión fallidos. Espera unos treinta segundos e inténtalo de nuevo."
   },
   "errorFailed": {
     "message": "No se pudo completar la captura. Inténtalo de nuevo; si sigue ocurriendo, reinicia Memora."
   },
   "errorEndpointRefused": {
-    "message": "La dirección debe ser local (http://127.0.0.1 con un puerto). El código de conexión nunca se envía a otra dirección."
+    "message": "Dirección no válida. Usa http://127.0.0.1 con el puerto (por ejemplo, http://127.0.0.1:47831). El código de conexión nunca se envía a otra dirección."
   },
   "errorInvalidCode": {
     "message": "Eso no parece un código de conexión de Memora. Cópialo de nuevo desde Ajustes › Integraciones › Apps emparejadas."
@@ -157,5 +157,50 @@
   },
   "errorMissingFields": {
     "message": "Rellena la dirección, el ID de cliente y el token."
+  },
+  "stateNoAnswer": {
+    "message": "Sin respuesta de Memora"
+  },
+  "stateOtherPort": {
+    "message": "Memora en otro puerto ($PORT$)",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateResponding": {
+    "message": "Memora responde en el puerto $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "sendNote": {
+    "message": "El texto y la estructura de la página van solo a Memora en este Mac; los campos de formulario y los scripts se quedan fuera."
+  },
+  "disconnectNote": {
+    "message": "Esto solo olvida el código en este navegador. El emparejamiento sigue siendo válido en Memora hasta que lo revoques en Ajustes › Integraciones › Apps emparejadas."
+  },
+  "showCode": {
+    "message": "Mostrar"
+  },
+  "hideCode": {
+    "message": "Ocultar"
+  },
+  "errorConnectTimeout": {
+    "message": "Memora no respondió a tiempo. Comprueba que esté abierto e inténtalo de nuevo."
+  },
+  "errorPageUnreadable": {
+    "message": "No pude leer esta página de forma segura: su estructura no es una que la extensión acepte."
+  },
+  "errorNoActiveTab": {
+    "message": "No encontré ninguna pestaña que capturar. Haz clic en la página e inténtalo de nuevo."
+  },
+  "errorSelectionUnreadable": {
+    "message": "No pude leer la selección en esta página. Si está dentro de un marco incrustado, haz clic derecho sobre ella y usa “Capturar selección en Memora”."
   }
 }

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { buildManifest, isChromeVersion, manifestVersion } from "./build-manifest.js";
@@ -34,7 +34,7 @@ function usedKeys(): Set<string> {
   for (const key of Object.values(errorMessageKeys)) keys.add(key);
   for (const key of popupMessageKeys) keys.add(key);
   // The worker's badge titles and the popup's own label for the saved code.
-  keys.add("resultStored").add("resultDuplicate").add("codeSaved");
+  keys.add("resultStored").add("resultDuplicate").add("codeSaved").add("hideCode");
   return keys;
 }
 
@@ -46,7 +46,7 @@ describe("the manifest", () => {
       "scripting",
       "storage"
     ]);
-    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*"]);
+    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*"]);
     expect(manifest).not.toHaveProperty("content_scripts");
     expect(manifest).not.toHaveProperty("optional_host_permissions");
     expect(manifest).not.toHaveProperty("externally_connectable");
@@ -99,6 +99,50 @@ describe("the manifest", () => {
       expect(catalogs[locale].extensionName!.message.length).toBeLessThanOrEqual(75);
       expect(catalogs[locale].extensionDescription!.message.length).toBeLessThanOrEqual(132);
     }
+  });
+});
+
+/** After a build, the folder Chrome loads must say the same: the built manifest and its files. */
+const built = new URL("dist/", root);
+describe.skipIf(!existsSync(new URL("manifest.json", built)))("the built folder (dist/)", () => {
+  const dist = (path: string) => readFileSync(new URL(path, built));
+  const builtManifest = () =>
+    JSON.parse(dist("manifest.json").toString("utf8")) as Record<string, unknown>;
+
+  it("carries the source manifest plus the injected version, and nothing broader", () => {
+    const { version, ...rest } = builtManifest();
+    expect(rest).toEqual(manifest);
+    expect(manifestVersion(String(version))).toBe(version);
+    expect([...(rest.permissions as string[])].sort()).toEqual([
+      "activeTab",
+      "contextMenus",
+      "scripting",
+      "storage"
+    ]);
+    expect(rest.host_permissions).toEqual(["http://127.0.0.1/*"]);
+    expect(rest).not.toHaveProperty("content_scripts");
+  });
+
+  it("holds every file the manifest names", () => {
+    const named = JSON.stringify(builtManifest());
+    const paths = [
+      ...new Set([...named.matchAll(/"((?:icons|assets)\/[^"]+|popup\.html)"/g)].map((m) => m[1]!))
+    ];
+    expect(paths.length).toBeGreaterThan(5);
+    for (const path of paths) expect(dist(path).length, path).toBeGreaterThan(0);
+    for (const size of [16, 32, 48, 128]) {
+      const png = dist(`icons/icon-${size}.png`);
+      expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      expect(png.readUInt32BE(16)).toBe(size);
+    }
+    for (const locale of locales)
+      expect(dist(`_locales/${locale}/messages.json`).length).toBeGreaterThan(0);
+  });
+
+  it("builds only the Vite output: no tsc files in dist/", () => {
+    const names = readdirSync(built, { recursive: true }).map(String);
+    expect(names.filter((name) => /\.(d\.ts|tsbuildinfo)$|\.test\./.test(name))).toEqual([]);
+    expect(names).not.toContain("content.js");
   });
 });
 
@@ -188,6 +232,17 @@ describe("the popup page", () => {
   it("has a status region and an alert region", () => {
     expect(html).toMatch(/id="status"[^>]*role="status"/);
     expect(html).toMatch(/id="alert"[^>]*role="alert"/);
+  });
+
+  it("links its hints to the controls, has a live chip and a toggle for the code", () => {
+    expect(html).toMatch(/id="connection"[^>]*aria-live="polite"/);
+    expect(html).toMatch(/id="code"[\s\S]*?aria-describedby="codeHint"/);
+    expect(html).toContain('id="codeHint"');
+    expect(html).toMatch(/id="toggleCode"[\s\S]*?aria-controls="code"[\s\S]*?aria-pressed="false"/);
+    expect(html).toMatch(/id="capturePage"[\s\S]*?aria-describedby="sendNote youtubeNote"/);
+    expect(html).toMatch(/id="disconnect"[\s\S]*?aria-describedby="disconnectNote"/);
+    for (const id of ["sendNote", "youtubeNote", "disconnectNote"])
+      expect(html).toContain(`id="${id}"`);
   });
 
   it("labels every input", () => {

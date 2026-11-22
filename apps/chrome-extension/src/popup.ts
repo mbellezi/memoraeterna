@@ -1,5 +1,4 @@
-import { isLoopbackGatewayUrl } from "@app/integration-contracts";
-
+import { normalizeEndpoint } from "./endpoint.js";
 import { createPopupController } from "./popup-controller.js";
 import { viewOf, type PopupState } from "./popup-state.js";
 
@@ -21,14 +20,15 @@ const nodes = {
   alert: element<HTMLElement>("alert"),
   notices: element<HTMLUListElement>("notices"),
   open: element<HTMLAnchorElement>("open"),
-  disconnect: element<HTMLButtonElement>("disconnect"),
+  disconnectBox: element<HTMLElement>("disconnectBox"),
   code: element<HTMLInputElement>("code"),
+  toggleCode: element<HTMLButtonElement>("toggleCode"),
   gatewayBaseUrl: element<HTMLInputElement>("gatewayBaseUrl"),
   clientId: element<HTMLInputElement>("clientId"),
   pairingToken: element<HTMLInputElement>("pairingToken"),
   pairForm: element<HTMLFormElement>("pairForm"),
   manualForm: element<HTMLFormElement>("manualForm"),
-  advanced: element<HTMLDetailsElement>("advanced")
+  capturePage: element<HTMLButtonElement>("capturePage")
 };
 const buttons = ["connect", "save", "capturePage", "captureSelection", "disconnect"].map((id) =>
   element<HTMLButtonElement>(id)
@@ -45,13 +45,15 @@ const controller = createPopupController({
 
 nodes.pairForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  void controller.pairWithCode(nodes.code.value).then(clearSecretsOnSuccess);
+  void controller.pairWithCode(nodes.code.value).then(afterPairing);
 });
 nodes.manualForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const gatewayBaseUrl = nodes.gatewayBaseUrl.value.trim().replace(/\/+$/, "");
-  // The same check the client makes before every request: the token never goes to a non-local address.
-  if (gatewayBaseUrl && !isLoopbackGatewayUrl(gatewayBaseUrl)) {
+  // The same rule the client applies before every request: exactly http://127.0.0.1:<port> (a typed
+  // localhost is rewritten first); the token never goes anywhere else.
+  const typed = nodes.gatewayBaseUrl.value.trim();
+  const gatewayBaseUrl = typed ? normalizeEndpoint(typed) : "";
+  if (gatewayBaseUrl === null) {
     controller.refuse("endpoint_refused");
     return;
   }
@@ -62,15 +64,21 @@ nodes.manualForm.addEventListener("submit", (event) => {
       clientId: nodes.clientId.value.trim(),
       ...(token ? { pairingToken: token } : {})
     })
-    .then(clearSecretsOnSuccess);
+    .then(afterPairing);
 });
-element<HTMLButtonElement>("capturePage").addEventListener("click", () => {
+nodes.toggleCode.addEventListener("click", () => {
+  const show = nodes.code.type === "password";
+  nodes.code.type = show ? "text" : "password";
+  nodes.toggleCode.setAttribute("aria-pressed", String(show));
+  nodes.toggleCode.textContent = t(show ? "hideCode" : "showCode");
+});
+nodes.capturePage.addEventListener("click", () => {
   void controller.capture("page");
 });
 element<HTMLButtonElement>("captureSelection").addEventListener("click", () => {
   void controller.capture("selection");
 });
-nodes.disconnect.addEventListener("click", () => {
+element<HTMLButtonElement>("disconnect").addEventListener("click", () => {
   void controller.disconnect();
 });
 
@@ -80,7 +88,7 @@ function paint(state: PopupState): void {
   const view = viewOf(state, t);
   nodes.pairing.hidden = !view.showPairing;
   nodes.capture.hidden = !view.showCapture;
-  nodes.disconnect.hidden = !view.showDisconnect;
+  nodes.disconnectBox.hidden = !view.showDisconnect;
   nodes.connection.hidden = view.connection === null;
   if (view.connection) {
     nodes.connection.textContent = view.connection.text;
@@ -101,15 +109,15 @@ function paint(state: PopupState): void {
     nodes.open.href = view.link.href;
     nodes.open.textContent = view.link.label;
   }
-  // The advanced form shows the saved address and client id back, never the token.
-  if (state.connection.paired && state.phase !== "working") {
+  // The advanced form shows the saved address and client id back, never the token, but only when
+  // nothing is being typed: a failed attempt keeps what the person typed.
+  if (state.connection.paired && state.phase === "ready") {
     nodes.gatewayBaseUrl.value = state.connection.endpoint ?? "";
     nodes.clientId.value = state.connection.clientId ?? "";
     nodes.pairingToken.placeholder = t("codeSaved");
-  } else {
+  } else if (!state.connection.paired) {
     nodes.pairingToken.placeholder = "";
-    // Disconnecting forgets the values, so the fields forget them too (a failed attempt keeps
-    // what the person typed).
+    // Disconnecting forgets the values, so the fields forget them too.
     if (state.phase === "unpaired") {
       nodes.gatewayBaseUrl.value = "";
       nodes.clientId.value = "";
@@ -117,11 +125,15 @@ function paint(state: PopupState): void {
   }
 }
 
-/** A secret leaves its field as soon as it is saved; "code saved" is what the page says after. */
-function clearSecretsOnSuccess(): void {
+/** A secret leaves its field as soon as it is saved; the focus goes to the first action. */
+function afterPairing(): void {
   if (controller.state.phase === "failed") return;
   nodes.code.value = "";
+  nodes.code.type = "password";
+  nodes.toggleCode.setAttribute("aria-pressed", "false");
+  nodes.toggleCode.textContent = t("showCode");
   nodes.pairingToken.value = "";
+  nodes.capturePage.focus();
 }
 
 function element<T extends HTMLElement>(id: string): T {

@@ -111,7 +111,7 @@
     "message": "Memora refused this connection: it was revoked or is no longer valid. Create a new connection code in Settings › Integrations › Paired apps and paste it here."
   },
   "errorDesktopClosed": {
-    "message": "Memora is not open. Open it and try again."
+    "message": "I could not reach Memora on this Mac. Is it open?"
   },
   "errorOtherPort": {
     "message": "Memora seems to be on another port ($PORT$). Create a new connection code in Settings › Integrations › Paired apps and paste it here.",
@@ -126,7 +126,7 @@
     "message": "Memora did not answer in time. The capture may have been saved: check the Library before trying again."
   },
   "errorNoSelection": {
-    "message": "Nothing is selected on this page. Select some text and try again."
+    "message": "I found no selected text. Select some text and try again; if it is inside an embedded frame, use the context menu."
   },
   "errorNoText": {
     "message": "This page has no text to save."
@@ -135,19 +135,19 @@
     "message": "This page cannot be captured (browser pages, the extension store and PDF viewers do not allow it)."
   },
   "errorTooLarge": {
-    "message": "This page is too large to send to Memora."
+    "message": "What you tried to capture is too large to send to Memora."
   },
   "errorIncompatible": {
     "message": "This extension and Memora are on incompatible versions. Update both."
   },
   "errorRateLimited": {
-    "message": "Too many failed connection attempts. Wait a minute and try again."
+    "message": "Too many failed connection attempts. Wait about half a minute and try again."
   },
   "errorFailed": {
     "message": "The capture could not be completed. Try again; if it keeps happening, restart Memora."
   },
   "errorEndpointRefused": {
-    "message": "The address must be local (http://127.0.0.1 with a port). The connection code is never sent to any other address."
+    "message": "Invalid address. Use http://127.0.0.1 with the port (for example http://127.0.0.1:47831). The connection code is never sent to any other address."
   },
   "errorInvalidCode": {
     "message": "That does not look like a Memora connection code. Copy it again from Settings › Integrations › Paired apps."
@@ -157,5 +157,50 @@
   },
   "errorMissingFields": {
     "message": "Fill in the address, the client ID and the token."
+  },
+  "stateNoAnswer": {
+    "message": "No answer from Memora"
+  },
+  "stateOtherPort": {
+    "message": "Memora on another port ($PORT$)",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateResponding": {
+    "message": "Memora answers on port $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "sendNote": {
+    "message": "The page's text and structure go only to Memora on this Mac; form fields and scripts are left out."
+  },
+  "disconnectNote": {
+    "message": "This only forgets the code in this browser. The pairing stays valid in Memora until you revoke it in Settings › Integrations › Paired apps."
+  },
+  "showCode": {
+    "message": "Show"
+  },
+  "hideCode": {
+    "message": "Hide"
+  },
+  "errorConnectTimeout": {
+    "message": "Memora did not answer in time. Check that it is open and try again."
+  },
+  "errorPageUnreadable": {
+    "message": "I could not read this page safely: its structure is not one the extension accepts."
+  },
+  "errorNoActiveTab": {
+    "message": "I could not find a tab to capture. Click the page and try again."
+  },
+  "errorSelectionUnreadable": {
+    "message": "I could not read the selection on this page. If it is inside an embedded frame, right-click it and use “Capture selection in Memora”."
   }
 }

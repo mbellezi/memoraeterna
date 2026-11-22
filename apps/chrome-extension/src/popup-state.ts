@@ -1,4 +1,5 @@
 import { errorMessageKeys, type SerializedExtensionError } from "./errors.js";
+import type { LinkState } from "./integration-client.js";
 import type { CaptureOutcome, PairingState } from "./messages.js";
 
 /**
@@ -13,8 +14,15 @@ export interface Connection {
   endpoint: string | null;
   clientId: string | null;
   port: number | null;
-  /** Whether Memora answered a token-less liveness check; null while unknown. */
-  reachable: boolean | null;
+  /** What the token-less `/health` of the saved address said; null before it was asked. */
+  link: LinkState | null;
+  /** For `other_port`: where a Memora answered. */
+  otherPort: number | null;
+  /**
+   * A handshake succeeded with the saved pairing (at pairing, or since by a command): only this is
+   * "Conectado". A 401 ends it.
+   */
+  connected: boolean;
 }
 
 export type PopupTask = "page" | "selection" | "pair" | "disconnect";
@@ -31,7 +39,7 @@ export type PopupState = { connection: Connection } & (
 
 export type PopupEvent =
   | { type: "loaded"; pairing: PairingState }
-  | { type: "reachable"; reachable: boolean }
+  | { type: "health"; link: LinkState; otherPort?: number | undefined; connected: boolean }
   | { type: "started"; task: PopupTask }
   | { type: "slow" }
   | { type: "captured"; outcome: CaptureOutcome }
@@ -42,7 +50,15 @@ export type PopupEvent =
 
 export const initialState: PopupState = {
   phase: "loading",
-  connection: { paired: false, endpoint: null, clientId: null, port: null, reachable: null }
+  connection: {
+    paired: false,
+    endpoint: null,
+    clientId: null,
+    port: null,
+    link: null,
+    otherPort: null,
+    connected: false
+  }
 };
 
 export function reduce(state: PopupState, event: PopupEvent): PopupState {
@@ -53,9 +69,22 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
   });
   switch (event.type) {
     case "loaded":
-      return resting({ ...connectionOf(event.pairing), reachable: null });
-    case "reachable":
-      return { ...state, connection: { ...connection, reachable: event.reachable } };
+      return resting({
+        ...connectionOf(event.pairing),
+        link: null,
+        otherPort: null,
+        connected: false
+      });
+    case "health":
+      return {
+        ...state,
+        connection: {
+          ...connection,
+          link: event.link,
+          otherPort: event.otherPort ?? null,
+          connected: event.connected
+        }
+      };
     case "started":
       // Nothing starts while something runs: the buttons are disabled, and this holds it too.
       return state.phase === "working"
@@ -65,13 +94,19 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
       return state.phase === "working" ? { ...state, slow: true } : state;
     case "captured":
       return {
-        connection,
+        // A command that succeeded proves the saved pairing works.
+        connection: { ...connection, link: "answered", connected: true },
         phase: event.outcome.duplicate ? "duplicate" : "done",
         outcome: event.outcome
       };
     case "paired":
-      // The handshake just succeeded, so Memora is reachable.
-      return resting({ ...connectionOf(event.pairing), reachable: true });
+      // The handshake just succeeded with this pairing.
+      return resting({
+        ...connectionOf(event.pairing),
+        link: "answered",
+        otherPort: null,
+        connected: true
+      });
     case "disconnected":
       return resting(initialState.connection);
     case "failed":
@@ -85,7 +120,7 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
   }
 }
 
-function connectionOf(pairing: PairingState): Omit<Connection, "reachable"> {
+function connectionOf(pairing: PairingState): Omit<Connection, "link" | "otherPort" | "connected"> {
   return {
     paired: pairing.paired,
     endpoint: pairing.endpoint,
@@ -94,10 +129,16 @@ function connectionOf(pairing: PairingState): Omit<Connection, "reachable"> {
   };
 }
 
-/** What a failure says about the connection: a refused connection means Memora is closed. */
+/**
+ * What a failure says about the connection: a failed request says Memora did not take it (closed,
+ * or on another port); a 401 or 403 says the pairing no longer works.
+ */
 function failedConnection(connection: Connection, error: SerializedExtensionError): Connection {
-  if (error.code === "desktop_closed" || error.code === "other_port")
-    return { ...connection, reachable: false };
+  if (error.code === "desktop_closed") return { ...connection, link: "refused" };
+  if (error.code === "other_port")
+    return { ...connection, link: "other_port", otherPort: error.port ?? null };
+  if (error.code === "token_rejected" || error.code === "not_paired")
+    return { ...connection, connected: false };
   return connection;
 }
 
@@ -190,15 +231,33 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
 }
 
 function connectionLine(connection: Connection, t: Translate): PopupView["connection"] {
-  if (connection.reachable === false) return { text: t("stateMemoraClosed"), tone: "warn" };
-  if (connection.reachable === null) return { text: t("stateChecking"), tone: "muted" };
-  return {
-    text:
-      connection.port === null
-        ? t("stateConnected")
-        : t("stateConnectedPort", [String(connection.port)]),
-    tone: "ok"
-  };
+  const port = connection.port === null ? [] : [String(connection.port)];
+  switch (connection.link) {
+    case null:
+      return { text: t("stateChecking"), tone: "muted" };
+    case "refused":
+      return { text: t("stateMemoraClosed"), tone: "warn" };
+    case "other_port":
+      return {
+        text: t(
+          "stateOtherPort",
+          connection.otherPort === null ? [] : [String(connection.otherPort)]
+        ),
+        tone: "warn"
+      };
+    case "unknown":
+      return { text: t("stateNoAnswer"), tone: "muted" };
+    case "answered":
+      if (connection.connected)
+        return {
+          text: port.length > 0 ? t("stateConnectedPort", port) : t("stateConnected"),
+          tone: "ok"
+        };
+      return {
+        text: port.length > 0 ? t("stateResponding", port) : t("stateChecking"),
+        tone: "muted"
+      };
+  }
 }
 
 function noticesOf(outcome: CaptureOutcome, t: Translate): string[] {
@@ -223,6 +282,9 @@ export const popupMessageKeys = [
   "openInMemora",
   "stateMemoraClosed",
   "stateChecking",
+  "stateNoAnswer",
+  "stateOtherPort",
+  "stateResponding",
   "stateConnected",
   "stateConnectedPort",
   "noticeStoredOnly",

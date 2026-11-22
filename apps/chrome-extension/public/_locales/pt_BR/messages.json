@@ -111,7 +111,7 @@
     "message": "O Memora recusou esta conexão: ela foi revogada ou não vale mais. Crie um novo código de conexão em Ajustes › Integrações › Apps pareados e cole aqui."
   },
   "errorDesktopClosed": {
-    "message": "O Memora não está aberto. Abra-o e tente de novo."
+    "message": "Não consegui falar com o Memora neste Mac. Ele está aberto?"
   },
   "errorOtherPort": {
     "message": "O Memora parece estar em outra porta ($PORT$). Crie um novo código de conexão em Ajustes › Integrações › Apps pareados e cole aqui.",
@@ -126,7 +126,7 @@
     "message": "O Memora não respondeu a tempo. A captura pode ter sido guardada: confira a Biblioteca antes de tentar de novo."
   },
   "errorNoSelection": {
-    "message": "Nada está selecionado nesta página. Selecione um trecho de texto e tente de novo."
+    "message": "Não encontrei texto selecionado. Selecione um trecho e tente de novo; se ele está num quadro incorporado, use o menu de contexto."
   },
   "errorNoText": {
     "message": "Esta página não tem texto para guardar."
@@ -135,19 +135,19 @@
     "message": "Esta página não pode ser capturada (páginas do navegador, a loja de extensões e visualizadores de PDF não permitem)."
   },
   "errorTooLarge": {
-    "message": "Esta página é grande demais para enviar ao Memora."
+    "message": "O que você tentou capturar é grande demais para enviar ao Memora."
   },
   "errorIncompatible": {
     "message": "Esta extensão e o Memora estão em versões incompatíveis. Atualize os dois."
   },
   "errorRateLimited": {
-    "message": "Muitas tentativas de conexão falharam. Espere um minuto e tente de novo."
+    "message": "Muitas tentativas de conexão falharam. Espere cerca de meio minuto e tente de novo."
   },
   "errorFailed": {
     "message": "Não foi possível concluir a captura. Tente de novo; se continuar, reinicie o Memora."
   },
   "errorEndpointRefused": {
-    "message": "O endereço precisa ser local (http://127.0.0.1 com a porta). O código de conexão nunca é enviado a outro endereço."
+    "message": "Endereço inválido. Use http://127.0.0.1 com a porta (por exemplo, http://127.0.0.1:47831). O código de conexão nunca é enviado a outro endereço."
   },
   "errorInvalidCode": {
     "message": "Isso não parece um código de conexão do Memora. Copie-o de novo em Ajustes › Integrações › Apps pareados."
@@ -157,5 +157,50 @@
   },
   "errorMissingFields": {
     "message": "Preencha o endereço, o ID do cliente e o token."
+  },
+  "stateNoAnswer": {
+    "message": "Sem resposta do Memora"
+  },
+  "stateOtherPort": {
+    "message": "Memora em outra porta ($PORT$)",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateResponding": {
+    "message": "Memora responde na porta $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "sendNote": {
+    "message": "O texto e a estrutura da página vão só para o Memora neste Mac; campos de formulário e scripts ficam de fora."
+  },
+  "disconnectNote": {
+    "message": "Isto só esquece o código neste navegador. O pareamento continua valendo no Memora até você revogá-lo em Ajustes › Integrações › Apps pareados."
+  },
+  "showCode": {
+    "message": "Mostrar"
+  },
+  "hideCode": {
+    "message": "Ocultar"
+  },
+  "errorConnectTimeout": {
+    "message": "O Memora não respondeu a tempo. Veja se ele está aberto e tente de novo."
+  },
+  "errorPageUnreadable": {
+    "message": "Não consegui ler esta página com segurança: a estrutura dela não é aceita pela extensão."
+  },
+  "errorNoActiveTab": {
+    "message": "Não encontrei uma aba para capturar. Clique na página e tente de novo."
+  },
+  "errorSelectionUnreadable": {
+    "message": "Não consegui ler a seleção nesta página. Se ela está num quadro incorporado, clique nela com o botão direito e use “Capturar seleção no Memora”."
   }
 }

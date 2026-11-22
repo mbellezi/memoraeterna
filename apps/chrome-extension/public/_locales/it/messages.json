@@ -111,7 +111,7 @@
     "message": "Memora ha rifiutato questa connessione: è stata revocata o non è più valida. Crea un nuovo codice di connessione in Impostazioni › Integrazioni › App abbinate e incollalo qui."
   },
   "errorDesktopClosed": {
-    "message": "Memora non è aperto. Aprilo e riprova."
+    "message": "Non sono riuscito a contattare Memora su questo Mac. È aperto?"
   },
   "errorOtherPort": {
     "message": "Memora sembra essere su un’altra porta ($PORT$). Crea un nuovo codice di connessione in Impostazioni › Integrazioni › App abbinate e incollalo qui.",
@@ -126,7 +126,7 @@
     "message": "Memora non ha risposto in tempo. La cattura potrebbe essere stata salvata: controlla la Biblioteca prima di riprovare."
   },
   "errorNoSelection": {
-    "message": "Nessun testo selezionato in questa pagina. Seleziona un brano di testo e riprova."
+    "message": "Non ho trovato testo selezionato. Seleziona un brano e riprova; se è in un frame incorporato, usa il menu contestuale."
   },
   "errorNoText": {
     "message": "Questa pagina non ha testo da salvare."
@@ -135,19 +135,19 @@
     "message": "Questa pagina non può essere catturata (le pagine del browser, lo store delle estensioni e i visualizzatori PDF non lo consentono)."
   },
   "errorTooLarge": {
-    "message": "Questa pagina è troppo grande per essere inviata a Memora."
+    "message": "Ciò che hai provato a catturare è troppo grande per essere inviato a Memora."
   },
   "errorIncompatible": {
     "message": "Questa estensione e Memora hanno versioni incompatibili. Aggiorna entrambi."
   },
   "errorRateLimited": {
-    "message": "Troppi tentativi di connessione falliti. Aspetta un minuto e riprova."
+    "message": "Troppi tentativi di connessione falliti. Aspetta circa mezzo minuto e riprova."
   },
   "errorFailed": {
     "message": "Non è stato possibile completare la cattura. Riprova; se continua, riavvia Memora."
   },
   "errorEndpointRefused": {
-    "message": "L’indirizzo deve essere locale (http://127.0.0.1 con una porta). Il codice di connessione non viene mai inviato a un altro indirizzo."
+    "message": "Indirizzo non valido. Usa http://127.0.0.1 con la porta (ad esempio http://127.0.0.1:47831). Il codice di connessione non viene mai inviato a un altro indirizzo."
   },
   "errorInvalidCode": {
     "message": "Questo non sembra un codice di connessione di Memora. Copialo di nuovo da Impostazioni › Integrazioni › App abbinate."
@@ -157,5 +157,50 @@
   },
   "errorMissingFields": {
     "message": "Compila l’indirizzo, l’ID del client e il token."
+  },
+  "stateNoAnswer": {
+    "message": "Nessuna risposta da Memora"
+  },
+  "stateOtherPort": {
+    "message": "Memora su un’altra porta ($PORT$)",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateResponding": {
+    "message": "Memora risponde sulla porta $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "sendNote": {
+    "message": "Il testo e la struttura della pagina vanno solo a Memora su questo Mac; i campi dei moduli e gli script restano fuori."
+  },
+  "disconnectNote": {
+    "message": "Questo dimentica solo il codice in questo browser. L’abbinamento resta valido in Memora finché non lo revochi in Impostazioni › Integrazioni › App abbinate."
+  },
+  "showCode": {
+    "message": "Mostra"
+  },
+  "hideCode": {
+    "message": "Nascondi"
+  },
+  "errorConnectTimeout": {
+    "message": "Memora non ha risposto in tempo. Controlla che sia aperto e riprova."
+  },
+  "errorPageUnreadable": {
+    "message": "Non sono riuscito a leggere questa pagina in modo sicuro: la sua struttura non è accettata dall’estensione."
+  },
+  "errorNoActiveTab": {
+    "message": "Non ho trovato una scheda da catturare. Fai clic sulla pagina e riprova."
+  },
+  "errorSelectionUnreadable": {
+    "message": "Non sono riuscito a leggere la selezione in questa pagina. Se è in un frame incorporato, fai clic destro su di essa e usa “Cattura la selezione in Memora”."
   }
 }

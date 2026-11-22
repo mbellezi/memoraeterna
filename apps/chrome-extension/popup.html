@@ -10,20 +10,31 @@
     <main class="popup">
       <header class="head">
         <h1 data-i18n="popupTitle"></h1>
-        <p id="connection" class="chip" hidden></p>
+        <p id="connection" class="chip" aria-live="polite" hidden></p>
       </header>
 
       <section id="pairing" hidden>
         <form id="pairForm" autocomplete="off">
           <label for="code" data-i18n="codeLabel"></label>
-          <input
-            id="code"
-            type="password"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-          />
-          <p class="hint" data-i18n="codeHint"></p>
+          <div class="field">
+            <input
+              id="code"
+              type="password"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-describedby="codeHint"
+            />
+            <button
+              id="toggleCode"
+              type="button"
+              class="quiet"
+              aria-controls="code"
+              aria-pressed="false"
+              data-i18n="showCode"
+            ></button>
+          </div>
+          <p id="codeHint" class="hint" data-i18n="codeHint"></p>
           <button id="connect" type="submit" class="primary" data-i18n="connect"></button>
         </form>
         <details id="advanced" class="advanced">
@@ -55,10 +66,22 @@
 
       <section id="capture" hidden>
         <div class="actions">
-          <button id="capturePage" type="button" class="primary" data-i18n="capturePage"></button>
-          <button id="captureSelection" type="button" data-i18n="captureSelection"></button>
+          <button
+            id="capturePage"
+            type="button"
+            class="primary"
+            aria-describedby="sendNote youtubeNote"
+            data-i18n="capturePage"
+          ></button>
+          <button
+            id="captureSelection"
+            type="button"
+            aria-describedby="sendNote"
+            data-i18n="captureSelection"
+          ></button>
         </div>
-        <p class="hint" data-i18n="youtubeNote"></p>
+        <p id="sendNote" class="hint" data-i18n="sendNote"></p>
+        <p id="youtubeNote" class="hint" data-i18n="youtubeNote"></p>
       </section>
 
       <p id="status" class="status" role="status"></p>
@@ -66,8 +89,15 @@
       <ul id="notices" class="notices"></ul>
       <a id="open" class="link" href="memora://" target="_blank" rel="noopener" hidden></a>
 
-      <div>
-        <button id="disconnect" type="button" class="quiet" data-i18n="disconnect" hidden></button>
+      <div id="disconnectBox" hidden>
+        <button
+          id="disconnect"
+          type="button"
+          class="quiet"
+          aria-describedby="disconnectNote"
+          data-i18n="disconnect"
+        ></button>
+        <p id="disconnectNote" class="hint" data-i18n="disconnectNote"></p>
       </div>
     </main>
     <script type="module" src="/src/popup.ts"></script>

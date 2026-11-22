@@ -99,7 +99,14 @@ export function createPopupController(env: ControllerEnv) {
       apply({ type: "loaded", pairing: answer.state });
       if (answer.state.paired) {
         const health = await ask({ type: "check-health" });
-        if (health.ok) apply({ type: "reachable", reachable: health.reachable });
+        if (health.ok)
+          apply({
+            type: "health",
+            link: health.link,
+            otherPort: health.otherPort,
+            connected: health.connected
+          });
+        else apply({ type: "failed", error: health.error });
       }
     },
 
@@ -121,7 +128,7 @@ export function createPopupController(env: ControllerEnv) {
         if (tabId === null) {
           apply({
             type: "failed",
-            error: serializeExtensionError(new ExtensionError("cannot_capture_page"))
+            error: serializeExtensionError(new ExtensionError("no_active_tab"))
           });
           return;
         }

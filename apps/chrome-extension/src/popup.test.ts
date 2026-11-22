@@ -29,6 +29,7 @@ const translator =
 const pt = translator("pt_BR");
 const en = translator("en");
 
+const answered: PopupEvent = { type: "health", link: "answered", connected: true };
 const paired = { paired: true, endpoint: "http://127.0.0.1:47831", clientId: "c", port: 47831 };
 const unpaired = { paired: false, endpoint: null, clientId: null, port: null };
 const outcome = (overrides: Partial<CaptureOutcome> = {}): CaptureOutcome => ({
@@ -108,7 +109,7 @@ describe("the state machine", () => {
     ]);
     expect(state).toMatchObject({
       phase: "ready",
-      connection: { paired: true, port: 47831, reachable: true }
+      connection: { paired: true, port: 47831, link: "answered", connected: true }
     });
     expect(run([{ type: "loaded", pairing: paired }, { type: "disconnected" }])).toMatchObject({
       phase: "unpaired",
@@ -116,13 +117,30 @@ describe("the state machine", () => {
     });
   });
 
-  it("learns that Memora is closed from a refused connection only", () => {
-    const base: PopupEvent[] = [
+  it("learns the link from what failed: refused or another port, never from other errors", () => {
+    const base: PopupEvent[] = [{ type: "loaded", pairing: paired }, answered];
+    expect(run([...base, error("desktop_closed")]).connection.link).toBe("refused");
+    expect(run([...base, error("other_port", 47835)]).connection).toMatchObject({
+      link: "other_port",
+      otherPort: 47835
+    });
+    for (const code of ["no_text", "timeout", "connect_timeout", "failed", "too_large"] as const)
+      expect(run([...base, error(code)]).connection.link, code).toBe("answered");
+  });
+
+  it("leaves Connected as soon as a 401 says the pairing no longer works, and returns with a success", () => {
+    const base: PopupEvent[] = [{ type: "loaded", pairing: paired }, answered];
+    expect(run(base).connection.connected).toBe(true);
+    expect(run([...base, error("token_rejected")]).connection.connected).toBe(false);
+    expect(run([...base, error("not_paired")]).connection.connected).toBe(false);
+    expect(run([...base, error("no_text")]).connection.connected).toBe(true);
+    const revived = run([
       { type: "loaded", pairing: paired },
-      { type: "reachable", reachable: true }
-    ];
-    expect(run([...base, error("desktop_closed")]).connection.reachable).toBe(false);
-    expect(run([...base, error("no_text")]).connection.reachable).toBe(true);
+      { type: "health", link: "answered", connected: false },
+      { type: "started", task: "page" },
+      { type: "captured", outcome: outcome() }
+    ]);
+    expect(revived.connection).toMatchObject({ link: "answered", connected: true });
   });
 
   it("dismissing a result returns to rest", () => {
@@ -138,10 +156,7 @@ describe("the state machine", () => {
 });
 
 describe("what the popup says (pt-BR)", () => {
-  const ready = run([
-    { type: "loaded", pairing: paired },
-    { type: "reachable", reachable: true }
-  ]);
+  const ready = run([{ type: "loaded", pairing: paired }, answered]);
 
   it("shows the pairing form only when unpaired, or when the pairing is dead", () => {
     const view = viewOf(run([{ type: "loaded", pairing: unpaired }]), pt);
@@ -155,16 +170,44 @@ describe("what the popup says (pt-BR)", () => {
     expect(viewOf(reduce(ready, error("no_text")), pt).showPairing).toBe(false);
   });
 
-  it("says Conectado with the port, and that Memora is not open when it is not", () => {
+  it("says Conectado only after a handshake, never from a health answer alone", () => {
     expect(viewOf(ready, pt).connection).toEqual({ text: "Conectado · porta 47831", tone: "ok" });
-    const closed = reduce(ready, { type: "reachable", reachable: false });
-    expect(viewOf(closed, pt).connection).toEqual({
-      text: "O Memora não está aberto",
+    const heardOnly = run([
+      { type: "loaded", pairing: paired },
+      { type: "health", link: "answered", connected: false }
+    ]);
+    expect(viewOf(heardOnly, pt).connection).toEqual({
+      text: "Memora responde na porta 47831",
+      tone: "muted"
+    });
+    expect(viewOf(heardOnly, en).connection?.text).toBe("Memora answers on port 47831");
+    // A pairing the desktop revoked leaves Conectado at the 401.
+    expect(viewOf(reduce(ready, error("token_rejected")), pt).connection?.text).toBe(
+      "Memora responde na porta 47831"
+    );
+  });
+
+  it("says each link state in its own words, and claims nothing it does not know", () => {
+    const state = (link: "refused" | "answered" | "unknown" | "other_port", otherPort?: number) =>
+      viewOf(
+        run([
+          { type: "loaded", pairing: paired },
+          { type: "health", link, otherPort, connected: true }
+        ]),
+        pt
+      ).connection;
+    expect(state("refused")).toEqual({ text: "O Memora não está aberto", tone: "warn" });
+    expect(state("unknown")).toEqual({ text: "Sem resposta do Memora", tone: "muted" });
+    expect(state("other_port", 47835)).toEqual({
+      text: "Memora em outra porta (47835)",
       tone: "warn"
     });
     expect(
-      viewOf(reduce(initialState, { type: "loaded", pairing: paired }), pt).connection?.tone
-    ).toBe("muted");
+      viewOf(reduce(initialState, { type: "loaded", pairing: paired }), pt).connection
+    ).toEqual({ text: "Verificando…", tone: "muted" });
+    // The chip never says "not open" for anything but a refused connection.
+    for (const link of ["answered", "unknown", "other_port"] as const)
+      expect(state(link, 47835)?.text).not.toMatch(/não está aberto/);
   });
 
   it("disables every button and says so while working, and says it is slow", () => {
@@ -221,7 +264,7 @@ describe("what the popup says (pt-BR)", () => {
     }
     for (const code of extensionErrorCodes) {
       const text = viewOf(reduce(ready, error(code, 47834)), pt).alert!;
-      expect(/não está aberto/.test(text), code).toBe(code === "desktop_closed");
+      expect(/Ele está aberto\?/.test(text), code).toBe(code === "desktop_closed");
     }
     expect(viewOf(reduce(ready, error("other_port", 47834)), pt).alert).toMatch(
       /outra porta \(47834\).*novo código de conexão.*Ajustes › Integrações › Apps pareados/
@@ -229,9 +272,25 @@ describe("what the popup says (pt-BR)", () => {
     expect(viewOf(reduce(ready, error("wrong_client")), pt).alert).toMatch(/plugin do Obsidian/);
   });
 
+  it("keeps the messages true (N6): half a minute, no capture saved on a handshake timeout, no 'page' for a selection", () => {
+    const say = (code: ExtensionErrorCode) => viewOf(reduce(ready, error(code)), pt).alert!;
+    expect(say("rate_limited")).toMatch(/meio minuto/);
+    expect(say("connect_timeout")).not.toMatch(/guardada/);
+    expect(say("timeout")).toMatch(/pode ter sido guardada/);
+    expect(say("too_large")).not.toMatch(/página/);
+    expect(say("no_active_tab")).toMatch(/aba/);
+    expect(say("page_unreadable")).not.toMatch(/navegador|loja/);
+    expect(say("cannot_capture_page")).toMatch(/loja de extensões/);
+    expect(say("endpoint_refused")).toMatch(/Endereço inválido/);
+    expect(say("selection_unreadable")).toMatch(/Não consegui ler a seleção nesta página/);
+    expect(say("no_selection")).not.toMatch(/Nada está selecionado/);
+  });
+
   it("uses the same states in English", () => {
     expect(viewOf(ready, en).connection?.text).toBe("Connected · port 47831");
-    expect(viewOf(reduce(ready, error("no_selection")), en).alert).toMatch(/Nothing is selected/);
+    expect(viewOf(reduce(ready, error("no_selection")), en).alert).toMatch(
+      /found no selected text/
+    );
   });
 });
 
@@ -263,13 +322,16 @@ describe("the controller", () => {
   }
   const pairedAnswers = {
     "get-state": { ok: true, state: paired },
-    "check-health": { ok: true, reachable: true }
+    "check-health": { ok: true, link: "answered", connected: true }
   };
 
   it("loads the pairing and the reachability", async () => {
     const { controller } = setup(pairedAnswers);
     await controller.init();
-    expect(controller.state).toMatchObject({ phase: "ready", connection: { reachable: true } });
+    expect(controller.state).toMatchObject({
+      phase: "ready",
+      connection: { link: "answered", connected: true }
+    });
   });
 
   it("captures the active tab, shows the result and passes the tab id", async () => {
@@ -350,7 +412,7 @@ describe("the controller", () => {
     await controller.capture("page");
     expect(controller.state).toMatchObject({
       phase: "failed",
-      error: { code: "cannot_capture_page" }
+      error: { code: "no_active_tab" }
     });
     expect(sent.some((request) => request.type === "capture")).toBe(false);
   });
@@ -367,7 +429,7 @@ describe("the controller", () => {
     expect(sent.at(-1)).toEqual({ type: "pair-code", code: "memora-connect-1.abc" });
     expect(controller.state).toMatchObject({
       phase: "ready",
-      connection: { paired: true, reachable: true }
+      connection: { paired: true, link: "answered", connected: true }
     });
     await controller.disconnect();
     expect(controller.state).toMatchObject({ phase: "unpaired", connection: { paired: false } });
