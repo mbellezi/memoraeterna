@@ -110,7 +110,7 @@ body {
 .popup {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: 14px var(--space-4);
 }
 
 .stack {
@@ -232,7 +232,7 @@ button:disabled {
   cursor: not-allowed;
 }
 button.quiet {
-  min-height: 1.5rem;
+  min-height: 1.25rem;
   padding: 0;
   border: 0;
   background: none;
@@ -271,7 +271,7 @@ button.quiet:hover:not(:disabled) {
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--space-2);
-  row-gap: 2px;
+  row-gap: 0;
 }
 .note {
   margin: 0;
@@ -398,6 +398,9 @@ summary {
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-1);
+}
+.footer > .quiet {
+  justify-self: start;
 }
 .confirm {
   display: grid;
