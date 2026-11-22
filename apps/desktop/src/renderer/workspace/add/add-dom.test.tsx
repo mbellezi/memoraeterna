@@ -200,6 +200,9 @@ describe("what the Add menu says when something fails", () => {
     expect(alerts[0]?.textContent).toContain("could not be added");
     expect(alerts[0]?.textContent).toContain("Retry");
     expect(alerts[0]?.className ?? "").not.toContain("shadow");
+    // W3T L28: the notice is the bar's control height, centred on Adicionar's line.
+    expect(alerts[0]?.className ?? "").toMatch(/(^|\s)h-8(\s|$)/u);
+    expect(alerts[0]?.className ?? "").toContain("self-center");
     // One line in the bar: a shorter whole form stands in for the sentence in a narrow slot, a
     // screen reader hears the sentence and what is kept either way, and the close names itself.
     expect(alerts[0]?.textContent).toContain("File not added.");

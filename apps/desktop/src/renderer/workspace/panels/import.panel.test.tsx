@@ -1,10 +1,12 @@
 // The DOM globals must exist before anything loads: keep this import first.
 import { createTestDom, type TestDom } from "../test-dom";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import type { LeaveGuard } from "../panel-guards";
 import { Component, title } from "./import.panel";
+import { ImportSkeleton } from "./import/page-parts";
 
 // The rebuilt panels and the native dialog are not what is tested: the panel's host and its guard
 // are (`ImportHost` is the real one). The stubs expose what the host gives the panels.
@@ -112,6 +114,16 @@ describe("the import panel's title", () => {
     expect(title(null, pt, "memora://import?kind=Book")).toBe("Novo livro");
     expect(title(null, en, "memora://import?kind=WebArticle")).toBe("New link");
     expect(title(null, pt, "memora://import?kind=AcademicPaper")).toBe("Importar");
+  });
+});
+
+describe("the import's loading skeleton (W3T L30)", () => {
+  it("draws the page the address opens, within the 600 text column", () => {
+    const compose = renderToStaticMarkup(<ImportSkeleton variant="compose" />);
+    expect(compose).toContain("max-w-[37.5rem]");
+    expect(compose).toContain('aria-hidden="true"');
+    expect(renderToStaticMarkup(<ImportSkeleton variant="start" />)).not.toBe(compose);
+    expect(renderToStaticMarkup(<ImportSkeleton variant="edit" />)).not.toBe(compose);
   });
 });
 
