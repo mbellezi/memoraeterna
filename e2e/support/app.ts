@@ -733,7 +733,7 @@ export interface StepRecord {
   screenshots: string[];
   contrast: Record<
     Theme,
-    Pick<ContrastResult, "checked" | "failures" | "unverifiable" | "drawnTheme">
+    Pick<ContrastResult, "checked" | "failures" | "unverifiable" | "skipped" | "drawnTheme">
   >;
   /**
    * Only when a theme's colours were still moving at the wait's deadline (`setTheme`), a sentence per

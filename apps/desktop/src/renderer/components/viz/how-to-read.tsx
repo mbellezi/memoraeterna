@@ -109,7 +109,13 @@ export function SwatchBox({
 }) {
   const stroke = dashed || strong ? "var(--border-strong)" : outlined ? "var(--thread)" : "none";
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className="block"
+      data-contrast-key=""
+    >
       <rect
         x={0.5}
         y={0.5}

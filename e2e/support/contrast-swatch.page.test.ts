@@ -1,13 +1,13 @@
-// One rule for a key swatch and a chart drawing (J-idle's X12 failure on the Map's Árvore, 2026-11-22):
-// the journeys' scan (no options) and the screens' layered scan (`--contrast`) read the same page and must
-// classify the same svgs the same way. A hidden swatch of plain shapes beside its words is a key whose value is
-// written in text, and an svg larger than an icon is a drawing; neither is a glyph unless the design tags it
-// (`data-contrast-mark`). A swatch with no words beside it, and an icon, are still judged by both.
+// What the two contrast scans leave out is opt-in and counted (J-idle's X12 failure on the Map's Árvore and
+// its review): the journeys' scan (no options) and the screens' layered scan (`--contrast`) read the same
+// page and exempt the same svgs. A key swatch is exempt only through `data-contrast-key` and only with a label
+// of its own beside it; a chart's root only through `data-contrast-drawing`, and the journeys' scan then judges
+// its `data-contrast-mark` elements. Any other svg is a glyph, whatever its size or shapes.
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { call, electronBinary, runInPage } from "./contrast-page.js";
 import { collectInPage, evaluateSamples, type ContrastSample } from "./contrast.js";
-import { contrastCollect } from "../../scripts/screens/contrast-check.js";
+import { judgeSurface } from "./contrast-surface.js";
 
 // The Árvore's three cell steps in dark (tokens.css) on the card's ground (--surface-raised): 1.10, 1.23, 1.96.
 const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -17,22 +17,34 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   .key { display: inline-flex; align-items: center; gap: 6px; }
 </style></head><body>
 <section id="key">
-  <span class="key"><span aria-hidden="true" class="key"><svg width="14" height="10"><rect x="0.5" y="0.5" width="13" height="9" rx="2" fill="#1d2632" stroke="#34425a"/></svg></span><span>nenhuma</span></span>
-  <span class="key"><span aria-hidden="true" class="key"><svg width="14" height="10"><rect width="14" height="10" fill="#193233"/></svg></span><span>menos de 15 %</span></span>
-  <span class="key"><span aria-hidden="true" class="key"><svg width="14" height="10"><rect width="14" height="10" fill="#01555d"/></svg></span><span>15 % ou mais</span></span>
+  <span class="key"><span aria-hidden="true" class="key"><span>7 dias:</span><svg data-contrast-key="" width="14" height="10"><rect x="0.5" y="0.5" width="13" height="9" rx="2" fill="#1d2632" stroke="#34425a"/></svg></span><span>nenhuma</span></span>
+  <span class="key"><span aria-hidden="true" class="key"><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#193233"/></svg></span><span aria-hidden="true">·</span><span>menos de 15 %</span></span>
+  <span class="key"><span aria-hidden="true" class="key"><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#01555d"/></svg></span><span>15 % ou mais</span></span>
 </section>
 <section id="table">
-  <table><tbody><tr><th scope="row"><span class="key"><svg aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#01555d"/></svg><span>Ciência</span></span></th><td>+4</td></tr></tbody></table>
+  <table><tbody><tr><th scope="row"><span class="key"><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#01555d"/></svg><span>Ciência</span></span></th><td>+4</td></tr></tbody></table>
 </section>
 <section id="figure">
-  <figure><div><svg role="img" aria-label="Árvore" width="240" height="80"><rect width="120" height="80" fill="#01555d"/><rect x="120" width="120" height="80" fill="#193233"/></svg></div></figure>
+  <figure><div><svg role="img" aria-label="Árvore" data-contrast-drawing="" width="240" height="80">
+    <rect width="120" height="80" fill="#01555d"/>
+    <rect data-contrast-mark="weak-rail" x="120" width="10" height="80" fill="#22303f"/>
+    <rect data-contrast-mark="strong-rail" x="140" width="10" height="80" fill="#8996a8"/>
+  </svg></div></figure>
 </section>
-<section id="alone">
-  <div><span><svg aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1b2a3a"/></svg></span></div>
+<section id="untagged">
+  <svg aria-label="Large icon" width="40" height="40"><rect width="40" height="40" fill="#1b2a3a"/></svg>
+  <span class="key"><svg aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1c2b3c"/></svg><span>Untagged swatch with words</span></span>
 </section>
-<section id="tagged">
-  <span class="key"><svg aria-hidden="true" data-contrast-mark="topic-swatch" width="14" height="10"><rect width="14" height="10" fill="#22303f"/></svg><span>Marked weak</span></span>
-  <span class="key"><svg aria-hidden="true" data-contrast-mark="topic-swatch" width="14" height="10"><rect width="14" height="10" fill="#8996a8"/></svg><span>Marked strong</span></span>
+<section id="nolabel">
+  <div><span><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1d2c3d"/></svg></span></div>
+</section>
+<section id="heading">
+  <h3>A heading is not a label</h3>
+  <div><span><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1e2d3e"/></svg></span></div>
+</section>
+<section id="neighbour">
+  <p>A neighbour's words</p>
+  <div><svg data-contrast-key="" aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#1f2e3f"/></svg></div>
 </section>
 <section id="icon">
   <svg aria-label="Plain icon" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3h10v10H3z" fill="#2a3544"/></svg>
@@ -42,11 +54,19 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
 const electronAvailable = electronBinary() !== null;
 
 const cells = ["rgb(29, 38, 50)", "rgb(25, 50, 51)", "rgb(1, 85, 93)"];
-const alone = "rgb(27, 42, 58)";
-const weakTagged = "rgb(34, 48, 63)";
+const glyphOnly = {
+  largeIcon: "rgb(27, 42, 58)",
+  untaggedSwatch: "rgb(28, 43, 60)",
+  noLabel: "rgb(29, 44, 61)",
+  underHeading: "rgb(30, 45, 62)",
+  underNeighbour: "rgb(31, 46, 63)",
+  plainIcon: "rgb(42, 53, 68)"
+};
+const weakMark = "rgb(34, 48, 63)";
+const strongMark = "rgb(137, 150, 168)";
 
 describe.skipIf(!electronAvailable)(
-  "a key swatch and a drawing are read alike by both scans",
+  "what both contrast scans leave out is tagged and counted",
   () => {
     let live: ContrastSample[];
     let layered: ContrastSample[];
@@ -54,7 +74,7 @@ describe.skipIf(!electronAvailable)(
     beforeAll(async () => {
       const [journeys, screens] = await runInPage(fixture, [
         call(collectInPage, 4000),
-        call(collectInPage, contrastCollect.limit, contrastCollect.options)
+        call(collectInPage, 6000, { layers: true, controls: true, focus: true })
       ]);
       live = journeys as ContrastSample[];
       layered = screens as ContrastSample[];
@@ -64,47 +84,57 @@ describe.skipIf(!electronAvailable)(
       samples
         .filter((sample) => sample.kind === "glyph")
         .flatMap((sample) => (sample.shapes ?? []).map((shape) => shape.fill));
-    const drawings = (samples: readonly ContrastSample[]) =>
-      samples.find((sample) => sample.kind === "skipped" && sample.reason === "drawing");
+    const counted = (samples: readonly ContrastSample[], reason: string) =>
+      samples.find((sample) => sample.kind === "skipped" && sample.reason === reason);
 
-    it("takes the cell-step swatches of the key, the table and the figure as drawings in both scans", () => {
-      for (const samples of [live, layered])
+    it("leaves out the tagged key swatches and the chart's root in both scans, and counts them", () => {
+      for (const samples of [live, layered]) {
         for (const fill of cells) expect(glyphFills(samples)).not.toContain(fill);
-      // The screens' scan lists them (three key chips, the table's row swatch and the figure's own
-      // drawing); the journeys' scan adds no record of its own, it just does not judge them.
-      expect(drawings(layered)?.count).toBe(5);
-      expect(drawings(layered)?.text).toContain("a legend swatch");
-      expect(drawings(layered)?.text).toContain("Árvore");
-      expect(drawings(live)).toBeUndefined();
-      const failing = evaluateSamples(live).failures.map((failure) => failure.foreground);
-      for (const fill of cells) expect(failing).not.toContain(fill);
-    });
-
-    it("still fails a swatch with no words beside it, in both scans", () => {
-      for (const samples of [live, layered]) expect(glyphFills(samples)).toContain(alone);
-      const failures = evaluateSamples(live).failures.filter(
-        (failure) => failure.foreground === "rgb(27, 42, 58)"
+        // Three key chips and the table's row swatch; the figure's root.
+        expect(counted(samples, "swatch")?.count).toBe(4);
+        expect(counted(samples, "drawing")?.count).toBe(1);
+        expect(counted(samples, "swatch")?.text).toContain("menos de 15 %");
+        expect(counted(samples, "swatch")?.text).toContain("Ciência");
+        expect(counted(samples, "drawing")?.text).toContain("Árvore");
+      }
+      // The journeys' scan carries the counts and the examples into its result.
+      const result = evaluateSamples(live);
+      expect(result.skipped.swatch.count).toBe(4);
+      expect(result.skipped.drawing.count).toBe(1);
+      expect(result.skipped.drawing.examples[0]).toContain("Árvore");
+      expect(result.failures.map((failure) => failure.foreground)).not.toEqual(
+        expect.arrayContaining(cells)
       );
-      expect(failures).toHaveLength(1);
-      expect(failures[0]).toMatchObject({ kind: "glyph", required: 3 });
     });
 
-    it("judges a tagged swatch as a mark in the screens' scan and as a glyph in the journeys' scan", () => {
-      expect(glyphFills(layered)).not.toContain(weakTagged);
+    it("judges what the design did not tag as a glyph, whatever its size or shapes, in both scans", () => {
+      for (const samples of [live, layered]) {
+        for (const fill of Object.values(glyphOnly)) expect(glyphFills(samples)).toContain(fill);
+      }
+      const liveFails = evaluateSamples(live).failures.map((failure) => failure.foreground);
+      const layeredFails = judgeSurface(layered).failures.map((failure) => failure.foreground);
+      for (const fails of [liveFails, layeredFails])
+        for (const fill of Object.values(glyphOnly)) expect(fails).toContain(fill);
+    });
+
+    it("refuses a tagged swatch whose label is not its own: none, a heading, a neighbour's words", () => {
+      for (const fill of [glyphOnly.noLabel, glyphOnly.underHeading, glyphOnly.underNeighbour]) {
+        expect(glyphFills(live)).toContain(fill);
+        expect(glyphFills(layered)).toContain(fill);
+      }
+    });
+
+    it("judges the tagged marks of a tagged drawing: by the mark pass in the screens' scan, by the marks themselves in the journeys' scan", () => {
       expect(layered.filter((sample) => sample.kind === "mark")).toHaveLength(2);
-      expect(glyphFills(live)).toContain(weakTagged);
-      expect(glyphFills(live)).toContain("rgb(137, 150, 168)");
-      const failing = evaluateSamples(live).failures.map((failure) => failure.foreground);
-      expect(failing).toContain(weakTagged);
-      expect(failing).not.toContain("rgb(137, 150, 168)");
-    });
-
-    it("keeps judging a plain icon in both scans", () => {
-      for (const samples of [live, layered])
-        expect(glyphFills(samples)).toContain("rgb(42, 53, 68)");
-      expect(evaluateSamples(live).failures.map((failure) => failure.foreground)).toContain(
-        "rgb(42, 53, 68)"
+      const liveMarks = live.filter(
+        (sample) => sample.kind === "glyph" && sample.text.endsWith("rail")
       );
+      expect(liveMarks.map((sample) => sample.text).sort()).toEqual(["strong-rail", "weak-rail"]);
+      const fails = evaluateSamples(live).failures.map((failure) => failure.foreground);
+      expect(fails).toContain(weakMark);
+      expect(fails).not.toContain(strongMark);
+      // The drawing itself is not judged by its largest shape (the 1.96:1 cell).
+      expect(fails).not.toContain("rgb(1, 85, 93)");
     });
   }
 );

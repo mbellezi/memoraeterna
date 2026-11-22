@@ -24,9 +24,10 @@ accessibility, visualizations or user-visible backend messages.
 - Text meets WCAG AA contrast (4.5:1, glyphs, boundaries and large text 3:1) in light and dark; `npm run contrast`
   (part of `npm run check`) enforces it for every token pair and prints D21's one registered exception (the dial's
   13-40 leaders at 2:1) apart. Fields and buttons bound themselves with `--border-strong`, never `--border-subtle`.
-  The graph and canvases read colours from tokens. A key swatch (an aria-hidden drawing of plain shapes beside the
-  words that say its value) and a chart's own drawing are judged only where the design tags a mark
-  (`data-contrast-mark`), by the journeys' scan (X12) as by the screens' `--contrast`: one rule in `e2e/support/contrast.ts`.
+  The graph and canvases read colours from tokens. Only two tags exempt an svg from the glyph bar, in the journeys' scan and
+  the screens' `--contrast` alike (`e2e/support/contrast.ts`): `data-contrast-drawing` on a chart's root (its marks are judged
+  where tagged `data-contrast-mark`) and `data-contrast-key` on a plain-shape key swatch with a label of its own beside it,
+  not a heading's or a neighbour's. Counts are capped: `e2e/j-idle.ceilings.ts`, `scripts/screens/contrast-ceilings.json`.
 - Inter (interface) and Source Serif 4 (reading surfaces) are bundled offline; no
   remote font or stylesheet is used. Motion is short and functional; durations
   are tokens, zero under `prefers-reduced-motion`.

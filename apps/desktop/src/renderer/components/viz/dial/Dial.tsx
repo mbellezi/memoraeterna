@@ -757,6 +757,7 @@ export function DialFigure({
       viewBox={`${view.x0} ${view.y0} ${width} ${height}`}
       className="mx-auto block h-auto max-w-none shrink-0"
       {...(grown === undefined ? {} : { style: { height: grown, width: "auto" } })}
+      data-contrast-drawing=""
       data-dial-regime={geometry.regime}
       data-dial-size={geometry.size}
       data-full-window-first=""

@@ -65,6 +65,7 @@ export function Sparkline({
         viewBox={`0 0 ${width} ${height}`}
         aria-hidden="true"
         className="block overflow-visible"
+        data-contrast-drawing=""
       >
         {area ? <path d={area} style={{ fill: "var(--viz-seq-1)" }} /> : null}
         {line ? (

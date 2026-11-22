@@ -60,7 +60,7 @@ const fixture = `${head}
 <section id="shapes">
   <svg aria-label="Ringed dot" width="16" height="16"><circle cx="8" cy="8" r="6" fill="#171e28" stroke="#b6c3d3" stroke-width="2"/></svg>
   <svg aria-label="Dot with neither" width="16" height="16"><circle cx="8" cy="8" r="6" fill="#1a222d" stroke="#1e2733" stroke-width="2"/></svg>
-  <span style="display:inline-flex;gap:4px"><svg aria-hidden="true" width="12" height="12"><rect width="12" height="12" fill="#193233"/></svg><span>Swatch label</span></span>
+  <span style="display:inline-flex;gap:4px"><svg aria-hidden="true" data-contrast-key="" width="12" height="12"><rect width="12" height="12" fill="#193233"/></svg><span>Swatch label</span></span>
   <span style="display:inline-flex;gap:4px"><svg width="22" height="12"><rect width="22" height="12" fill="#193233"/></svg><span>Unhidden swatch</span></span>
   <span style="display:inline-flex;gap:4px"><svg aria-hidden="true" data-contrast-mark="swatch-pass" width="12" height="12"><rect width="12" height="12" fill="#8996a8"/></svg><span>Marked strong swatch</span></span>
   <span style="display:inline-flex;gap:4px"><svg aria-hidden="true" data-contrast-mark="swatch-weak" width="12" height="12"><rect width="12" height="12" fill="#193233"/></svg><span>Marked weak swatch</span></span>
@@ -345,7 +345,7 @@ describe.skipIf(!electronAvailable)("the review's items on a real page", () => {
   });
 
   describe("R2: legend swatches", () => {
-    it("lists an unmarked swatch as a drawing, judges a marked one as a mark, and keeps a plain icon a glyph", () => {
+    it("lists a tagged key swatch with its label, judges a marked one as a mark, and keeps an untagged one and a plain icon glyphs", () => {
       expect(
         samples.some((sample) => sample.kind === "glyph" && sample.path.includes("svg#child-hit"))
       ).toBe(true);
@@ -357,8 +357,13 @@ describe.skipIf(!electronAvailable)("the review's items on a real page", () => {
             sample.path.includes("svg#hidden-icon")
         )
       ).toBe(true);
-      // An svg with no accessible name of its own that sits beside its text is a swatch too (two here).
-      expect(skippedBy(samples, "drawing")?.text.split("a legend swatch").length).toBe(3);
+      // Only a swatch that is tagged (`data-contrast-key`) and has a label of its own is left out: the
+      // unhidden, untagged one is judged as a glyph.
+      expect(skippedBy(samples, "swatch")?.count).toBe(1);
+      expect(skippedBy(samples, "swatch")?.text).toContain("Swatch label");
+      expect(
+        samples.some((sample) => sample.kind === "glyph" && sample.path.includes("Unhidden"))
+      ).toBe(false);
       expect(only("swatch-pass", "mark").failures).toEqual([]);
       expect(only("swatch-weak", "mark").failures[0]).toMatchObject({ kind: "mark", bar: 3 });
     });
