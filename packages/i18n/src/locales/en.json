@@ -1441,7 +1441,8 @@
       "costSubscription": "No extra cost: this note uses your ChatGPT subscription.",
       "titleLiveHint": "The title follows the text's first line. Edit the title to keep it.",
       "textPlaceholderNote": "Write or paste here…",
-      "draftDropped": "The oldest draft, “{title}”, was discarded to make room for this one."
+      "draftDropped": "The oldest draft, “{title}”, was discarded to make room for this one.",
+      "costSubscriptionText": "No extra cost: this text uses your ChatGPT subscription."
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -1826,9 +1827,9 @@
         "sections": "Section {number} saved. Generating notes."
       },
       "sibling": {
-        "articles": "This issue already has an article with this title: “{title}”",
-        "chapters": "This book already has a chapter with this title: “{title}”",
-        "sections": "This paper already has a section with this title: “{title}”"
+        "articles": "This issue already has an article with this title: “{title}”. You can save it anyway.",
+        "chapters": "This book already has a chapter with this title: “{title}”. You can save it anyway.",
+        "sections": "This paper already has a section with this title: “{title}”. You can save it anyway."
       },
       "suggested": "suggested",
       "titleFallback": {
@@ -1845,6 +1846,43 @@
         "AcademicPaper": "Could not change the paper's language.",
         "Book": "Could not change the book's language.",
         "PeriodicalIssue": "Could not change the issue's language."
+      },
+      "suggestedHint": {
+        "AcademicPaper": "Suggested from the sections the paper already has. Edit to change it.",
+        "Book": "Suggested from the chapters the book already has. Edit to change it.",
+        "PeriodicalIssue": "Suggested from the articles the issue already has. Edit to change it."
+      },
+      "planTitleHint": {
+        "AcademicPaper": "Title from this paper's plan of sections. Edit to change it.",
+        "Book": "Title from this book's plan of chapters. Edit to change it.",
+        "PeriodicalIssue": "Title from this issue's plan of articles. Edit to change it."
+      },
+      "planPagesHint": {
+        "AcademicPaper": "Pages from this paper's plan of sections. Edit to change them.",
+        "Book": "Pages from this book's plan of chapters. Edit to change them.",
+        "PeriodicalIssue": "Pages from this issue's plan of articles. Edit to change them."
+      },
+      "languageNotNow": "Not now",
+      "openExisting": "Open the existing one",
+      "numberShort": "No.",
+      "saveTip": {
+        "AcademicPaper": "Saves and opens the paper",
+        "Book": "Saves and opens the book",
+        "PeriodicalIssue": "Saves and opens the issue"
+      },
+      "saveNextTip": {
+        "articles": "Saves and opens a new article",
+        "chapters": "Saves and opens chapter {number}",
+        "sections": "Saves and opens section {number}"
+      },
+      "saveNextTipNext": {
+        "chapters": "Saves and opens the next chapter",
+        "sections": "Saves and opens the next section"
+      },
+      "changeTip": {
+        "articles": "Changes it for this article only",
+        "chapters": "Changes it for this chapter only",
+        "sections": "Changes it for this section only"
       }
     }
   },
@@ -4099,7 +4137,14 @@
       },
       "noRecent": "No recent book: open a book or create one from Add.",
       "planned": "from the plan: “{title}”",
-      "statusLabel": "Notice"
+      "statusLabel": "Notice",
+      "continueShort": {
+        "articles": "Continue article",
+        "chapters": "Continue chapter {number}",
+        "sections": "Continue section {number}"
+      },
+      "draftToday": "today's draft",
+      "draftYesterday": "yesterday's draft"
     }
   },
   "entityPage": {

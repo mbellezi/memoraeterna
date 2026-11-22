@@ -1,5 +1,15 @@
 import { createElement, useState, useSyncExternalStore } from "react";
-import { ChevronDown, FileText, Link2, PenLine, Plus, SlidersHorizontal } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  FilePen,
+  FileText,
+  Link2,
+  Newspaper,
+  PenLine,
+  Plus,
+  SlidersHorizontal
+} from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../components/ui/button";
@@ -24,7 +34,6 @@ import {
   sourceExists,
   subscribeRecents
 } from "../panels/import/composer/recents";
-import { kindIcon } from "../panels/import/KindChip";
 import {
   addEntryKeys,
   addMenuEntries,
@@ -33,7 +42,12 @@ import {
   modeCopy,
   type AddMenuEntryId
 } from "./add-model";
-import { continueRowCopy, currentContinueRows } from "./continue-rows";
+import {
+  continueGlyph,
+  continueRowCopy,
+  currentContinueRows,
+  type ContinueGlyph
+} from "./continue-rows";
 import { useAddFlowSnapshot } from "./use-add-flow";
 
 /**
@@ -55,6 +69,14 @@ const entryIcons: Record<AddMenuEntryId, typeof FileText> = {
   file: FileText,
   link: Link2,
   note: PenLine
+};
+
+/** "Continuar"'s rows told apart by glyph (frame 4a): a draft, a chapter, a section, an article. */
+const continueIcons: Record<ContinueGlyph, typeof FileText> = {
+  draft: FilePen,
+  chapters: BookOpen,
+  sections: FileText,
+  articles: Newspaper
 };
 
 /**
@@ -171,13 +193,17 @@ export function AddMenu({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>{t("addFlow.continue.heading")}</DropdownMenuLabel>
-                {rows.map((row) => {
+                {rows.map((row, index) => {
                   const copy = continueRowCopy(t, row);
+                  const glyph = continueGlyph(row);
                   return (
                     <DropdownMenuItem
                       key={row.id}
                       data-add-continue={row.id}
-                      icon={createElement(kindIcon(row.type), { className: menuIconClass })}
+                      data-glyph={glyph}
+                      // The first row is the one ⌘⌥N opens: it carries the menu's highlight (frame 4a).
+                      className={index === 0 ? "bg-surface-hover" : undefined}
+                      icon={createElement(continueIcons[glyph], { className: menuIconClass })}
                       description={copy.description}
                       {...(row.shortcut
                         ? {

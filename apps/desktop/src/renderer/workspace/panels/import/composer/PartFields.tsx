@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { getLanguageDisplayName, type MessageKey, type Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
+import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { creatorsToField, type FormValues } from "../descriptor-values";
 import { QuietTag } from "../page-parts";
@@ -84,6 +85,43 @@ export const overCapKeys: Record<ContainerType, MessageKey> = {
   Book: "import.part.overCap.Book",
   PeriodicalIssue: "import.part.overCap.PeriodicalIssue",
   AcademicPaper: "import.part.overCap.AcademicPaper"
+};
+/** "Sugerido a partir dos capítulos que o livro já tem. Edite para trocar." (B3's marks). */
+export const suggestedHintKeys: Record<ContainerType, MessageKey> = {
+  Book: "import.part.suggestedHint.Book",
+  PeriodicalIssue: "import.part.suggestedHint.PeriodicalIssue",
+  AcademicPaper: "import.part.suggestedHint.AcademicPaper"
+};
+export const planTitleHintKeys: Record<ContainerType, MessageKey> = {
+  Book: "import.part.planTitleHint.Book",
+  PeriodicalIssue: "import.part.planTitleHint.PeriodicalIssue",
+  AcademicPaper: "import.part.planTitleHint.AcademicPaper"
+};
+export const planPagesHintKeys: Record<ContainerType, MessageKey> = {
+  Book: "import.part.planPagesHint.Book",
+  PeriodicalIssue: "import.part.planPagesHint.PeriodicalIssue",
+  AcademicPaper: "import.part.planPagesHint.AcademicPaper"
+};
+/** The save buttons' tooltips: where each one lands. */
+export const saveTipKeys: Record<ContainerType, MessageKey> = {
+  Book: "import.part.saveTip.Book",
+  PeriodicalIssue: "import.part.saveTip.PeriodicalIssue",
+  AcademicPaper: "import.part.saveTip.AcademicPaper"
+};
+export const saveNextTipKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.part.saveNextTip.chapters",
+  sections: "import.part.saveNextTip.sections",
+  articles: "import.part.saveNextTip.articles"
+};
+export const saveNextTipNextKeys: Record<"chapters" | "sections", MessageKey> = {
+  chapters: "import.part.saveNextTipNext.chapters",
+  sections: "import.part.saveNextTipNext.sections"
+};
+/** "Altera só neste capítulo": the inherited values change for this part, never for its book. */
+export const changeTipKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.part.changeTip.chapters",
+  sections: "import.part.changeTip.sections",
+  articles: "import.part.changeTip.articles"
 };
 export const panelTitleKeys: Record<PartUnit, MessageKey> = {
   chapters: "import.part.panelTitle.chapters",
@@ -209,8 +247,9 @@ export function SiblingBand({
         </span>
       </span>
       {onOpen ? (
+        // It opens beside: the band and this composer stay as they are.
         <Button variant="link" size="sm" onClick={onOpen}>
-          {t("import.flow.open")}
+          {t("import.part.openExisting")}
         </Button>
       ) : null}
       {onUsePlanTitle ? (
@@ -225,4 +264,23 @@ export function SiblingBand({
 /** A quiet tag beside a prefilled chip or title: "do plano", "sugerido", "detectado". */
 export function PartTag({ children }: { children: string }) {
   return <QuietTag>{children}</QuietTag>;
+}
+
+/**
+ * A proposed value's own mark, right after it (B3): "sugerido", "do plano". Hovered, it says where
+ * the value came from; the field it marks names the same sentence through `aria-describedby={id}`.
+ */
+export function PartMark({ id, label, hint }: { id: string; label: string; hint: string }) {
+  return (
+    <>
+      <Tooltip label={hint}>
+        <span data-part-mark="" className="inline-flex shrink-0">
+          <QuietTag>{label}</QuietTag>
+        </span>
+      </Tooltip>
+      <span id={id} hidden>
+        {hint}
+      </span>
+    </>
+  );
 }

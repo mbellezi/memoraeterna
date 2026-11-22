@@ -133,16 +133,49 @@ export function clearRecents(storage: RecentStorage | null = windowStorage()): v
 export const workbenchPlanStorageKey = `memora.workbench.plan.v${recentVersion}`;
 
 /**
- * The Privacy reset's part of the repeated act (D47): the recent containers and the containers'
- * plans are forgotten. The drafts go with `removeAllDrafts`.
+ * The containers whose language offer was declined ("Agora não", B4): like a taken offer, it is not
+ * made again for that container. Ids only, the newest 200.
+ */
+export const languageDeclinedStorageKey = `memora.workbench.languageDeclined.v${recentVersion}`;
+const declinedLimit = 200;
+
+function readDeclined(storage: RecentStorage | null): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(languageDeclinedStorageKey) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function languageDeclined(
+  id: string,
+  storage: RecentStorage | null = windowStorage()
+): boolean {
+  return readDeclined(storage).includes(id);
+}
+
+export function declineLanguage(id: string, storage: RecentStorage | null = windowStorage()): void {
+  const ids = [id, ...readDeclined(storage).filter((each) => each !== id)].slice(0, declinedLimit);
+  try {
+    storage?.setItem(languageDeclinedStorageKey, JSON.stringify(ids));
+  } catch {
+    // A storage that refuses keeps this window's memory of the offer (`languageOffered`).
+  }
+}
+
+/**
+ * The Privacy reset's part of the repeated act (D47): the recent containers, the containers' plans
+ * and the declined language offers are forgotten. The drafts go with `removeAllDrafts`.
  */
 export function forgetWorkbench(storage: RecentStorage | null = windowStorage()): void {
   clearRecents(storage);
-  try {
-    storage?.removeItem(workbenchPlanStorageKey);
-  } catch {
-    // A storage that refuses keeps the plan; the reset itself is done.
-  }
+  for (const key of [workbenchPlanStorageKey, languageDeclinedStorageKey])
+    try {
+      storage?.removeItem(key);
+    } catch {
+      // A storage that refuses keeps the value; the reset itself is done.
+    }
 }
 
 /**

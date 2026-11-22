@@ -1441,7 +1441,8 @@
       "costSubscription": "Aucun coût supplémentaire : cette note utilise votre abonnement ChatGPT.",
       "titleLiveHint": "Le titre suit la première ligne du texte. Modifiez le titre pour le figer.",
       "textPlaceholderNote": "Écrivez ou collez ici…",
-      "draftDropped": "Le brouillon le plus ancien, “{title}”, a été supprimé pour faire de la place à celui-ci."
+      "draftDropped": "Le brouillon le plus ancien, “{title}”, a été supprimé pour faire de la place à celui-ci.",
+      "costSubscriptionText": "Aucun coût supplémentaire : ce texte utilise votre abonnement ChatGPT."
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -1826,9 +1827,9 @@
         "sections": "Section {number} enregistrée. Génération des notes."
       },
       "sibling": {
-        "articles": "Ce numéro a déjà un article avec ce titre : “{title}”",
-        "chapters": "Ce livre a déjà un chapitre avec ce titre : “{title}”",
-        "sections": "Cet article a déjà une section avec ce titre : “{title}”"
+        "articles": "Ce numéro a déjà un article avec ce titre : “{title}”. Vous pouvez l’enregistrer quand même.",
+        "chapters": "Ce livre a déjà un chapitre avec ce titre : “{title}”. Vous pouvez l’enregistrer quand même.",
+        "sections": "Cet article a déjà une section avec ce titre : “{title}”. Vous pouvez l’enregistrer quand même."
       },
       "suggested": "suggéré",
       "titleFallback": {
@@ -1845,6 +1846,43 @@
         "AcademicPaper": "Impossible de changer la langue de l’article.",
         "Book": "Impossible de changer la langue du livre.",
         "PeriodicalIssue": "Impossible de changer la langue du numéro."
+      },
+      "suggestedHint": {
+        "AcademicPaper": "Suggéré d’après les sections que l’article a déjà. Modifiez-le pour le changer.",
+        "Book": "Suggéré d’après les chapitres que le livre a déjà. Modifiez-le pour le changer.",
+        "PeriodicalIssue": "Suggéré d’après les articles que le numéro a déjà. Modifiez-le pour le changer."
+      },
+      "planTitleHint": {
+        "AcademicPaper": "Titre du plan des sections de cet article. Modifiez-le pour le changer.",
+        "Book": "Titre du plan des chapitres de ce livre. Modifiez-le pour le changer.",
+        "PeriodicalIssue": "Titre du plan des articles de ce numéro. Modifiez-le pour le changer."
+      },
+      "planPagesHint": {
+        "AcademicPaper": "Pages du plan des sections de cet article. Modifiez-les pour les changer.",
+        "Book": "Pages du plan des chapitres de ce livre. Modifiez-les pour les changer.",
+        "PeriodicalIssue": "Pages du plan des articles de ce numéro. Modifiez-les pour les changer."
+      },
+      "languageNotNow": "Pas maintenant",
+      "openExisting": "Ouvrir l’existant",
+      "numberShort": "N°",
+      "saveTip": {
+        "AcademicPaper": "Enregistre et ouvre l’article",
+        "Book": "Enregistre et ouvre le livre",
+        "PeriodicalIssue": "Enregistre et ouvre le numéro"
+      },
+      "saveNextTip": {
+        "articles": "Enregistre et ouvre un nouvel article",
+        "chapters": "Enregistre et ouvre le chapitre {number}",
+        "sections": "Enregistre et ouvre la section {number}"
+      },
+      "saveNextTipNext": {
+        "chapters": "Enregistre et ouvre le chapitre suivant",
+        "sections": "Enregistre et ouvre la section suivante"
+      },
+      "changeTip": {
+        "articles": "Ne change que cet article",
+        "chapters": "Ne change que ce chapitre",
+        "sections": "Ne change que cette section"
       }
     }
   },
@@ -4099,7 +4137,14 @@
       },
       "noRecent": "Aucun livre récent : ouvrez un livre ou créez-en un depuis Ajouter.",
       "planned": "du plan : “{title}”",
-      "statusLabel": "Avis"
+      "statusLabel": "Avis",
+      "continueShort": {
+        "articles": "Continuer l’article",
+        "chapters": "Continuer le chapitre {number}",
+        "sections": "Continuer la section {number}"
+      },
+      "draftToday": "brouillon d’aujourd’hui",
+      "draftYesterday": "brouillon d’hier"
     }
   },
   "entityPage": {

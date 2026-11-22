@@ -6,6 +6,7 @@ import { describeFixture } from "../general/section-screen";
 import { credentialNames, leaveRows, questionCount, type LeavesInput } from "./privacy-model";
 import { draftStorageKey } from "../../../workspace/panels/import/composer/draft-store";
 import {
+  languageDeclinedStorageKey,
   recentStorageKey,
   workbenchPlanStorageKey
 } from "../../../workspace/panels/import/composer/recents";
@@ -437,8 +438,13 @@ describe("Privacy, drawn from the registry", () => {
 
     it("resets, then reloads the app to start from the empty library", async () => {
       // The composers' drafts go with the Library, before the reload (T236, D46), and so do the
-      // recent containers and their plans (T239, D47).
-      const workbenchKeys = [draftStorageKey, recentStorageKey, workbenchPlanStorageKey];
+      // recent containers, their plans and the declined language offers (T239, D47).
+      const workbenchKeys = [
+        draftStorageKey,
+        recentStorageKey,
+        workbenchPlanStorageKey,
+        languageDeclinedStorageKey
+      ];
       const local = new Map(workbenchKeys.map((key) => [key, "{}"]));
       Object.defineProperty(globalThis, "localStorage", {
         configurable: true,

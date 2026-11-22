@@ -41,7 +41,7 @@ import { ModeChip } from "./composer/ModeChip";
 import { languageOffered } from "./composer/part-context";
 import { nextPartSlot } from "./composer/part-rules";
 import { savedKeys, savedRunningKeys } from "./composer/PartFields";
-import { rememberContainer } from "./composer/recents";
+import { declineLanguage, languageDeclined, rememberContainer } from "./composer/recents";
 import { ConfirmStep } from "./ConfirmStep";
 import {
   buildDescriptor,
@@ -660,6 +660,8 @@ export function ImportPanelNext({
       t={t}
       variant="caption"
       note
+      // A part's text is not a note: its line says "este texto" (B9).
+      subject={part ? "text" : "note"}
       plan={plan}
       model={writerModel}
       basis={importChunkBasis({ origin: "manual", content, file: null })}
@@ -949,8 +951,12 @@ export function ImportPanelNext({
                 context: part.context,
                 ...(part.onOpenSibling ? { onOpenSibling: part.onOpenSibling } : {}),
                 ...(part.onUseLanguage ? { onUseLanguage: part.onUseLanguage } : {}),
-                languageOffered: () => languageOffered.has(part.context.container.id),
-                onLanguageOffered: () => void languageOffered.add(part.context.container.id)
+                // Offered once per container and window; declined, never again (B4).
+                languageOffered: () =>
+                  languageOffered.has(part.context.container.id) ||
+                  languageDeclined(part.context.container.id),
+                onLanguageOffered: () => void languageOffered.add(part.context.container.id),
+                onLanguageDeclined: () => declineLanguage(part.context.container.id)
               }
             }
           : {})}

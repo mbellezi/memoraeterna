@@ -11,6 +11,7 @@ import { writeDraft } from "../panels/import/composer/draft-store";
 import { clearRecents, rememberContainer } from "../panels/import/composer/recents";
 
 const en = createTranslator("en");
+const pt = createTranslator("pt-BR");
 let dom: TestDom;
 
 beforeEach(() => {
@@ -128,6 +129,10 @@ describe("Add's “Continuar” group (D47)", () => {
     expect(rows[0]?.getAttribute("aria-keyshortcuts")).toBe("Meta+Alt+N");
     expect(rows[1]?.textContent).toContain("New article in Nature 612");
     expect(rows[1]?.hasAttribute("aria-keyshortcuts")).toBe(false);
+    // Told apart by glyph; the first, the one ⌘⌥N opens, carries the highlight.
+    expect(rows.map((row) => row.dataset.glyph)).toEqual(["chapters", "articles"]);
+    expect(rows[0]?.classList.contains("bg-surface-hover")).toBe(true);
+    expect(rows[1]?.classList.contains("bg-surface-hover")).toBe(false);
     expect(dom.document.body.textContent).toContain("Continue");
     await click(rows[1]!);
     expect(openPart).toHaveBeenCalledWith(issue);
@@ -149,9 +154,38 @@ describe("Add's “Continuar” group (D47)", () => {
     const { flow } = flowWithPart();
     await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
     const row = dom.document.querySelector<HTMLElement>("[data-add-continue]");
-    expect(row?.textContent).toContain("Continue chapter 6 in Cosmos");
-    expect(row?.textContent).toContain("draft from");
+    expect(row?.textContent).toContain("Continue chapter 6");
+    expect(row?.textContent).toContain("Cosmos · today's draft");
     expect(row?.textContent).not.toContain("Capítulo 6");
+    expect(row?.dataset.glyph).toBe("draft");
+  });
+
+  it("fits a long book title on the draft row's second line and says the draft's day only", async () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    rememberContainer({
+      id: book,
+      title: "Uma breve história do tempo: do big bang aos buracos negros",
+      type: "Book"
+    });
+    writeDraft(
+      {
+        kind: "BookChapter",
+        title: "Buracos negros",
+        titleEdited: true,
+        text: "Uma linha",
+        fields: { chapterNumber: "6" },
+        savedAt: yesterday.toISOString()
+      },
+      book
+    );
+    const { flow } = flowWithPart();
+    await dom.render(<AddMenu t={pt} flow={flow} portal={false} openMenu />);
+    const row = dom.document.querySelector<HTMLElement>("[data-add-continue]");
+    expect(row?.textContent).toContain("Continuar capítulo 6");
+    expect(row?.textContent).toContain(
+      "Uma breve história do tempo… · Buracos negros · rascunho de ontem"
+    );
   });
 });
 

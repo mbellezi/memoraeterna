@@ -1441,7 +1441,8 @@
       "costSubscription": "Sin coste extra: esta nota usa tu suscripción de ChatGPT.",
       "titleLiveHint": "El título sigue la primera línea del texto. Edita el título para fijarlo.",
       "textPlaceholderNote": "Escribe o pega aquí…",
-      "draftDropped": "Se descartó el borrador más antiguo, “{title}”, para que quepa este."
+      "draftDropped": "Se descartó el borrador más antiguo, “{title}”, para que quepa este.",
+      "costSubscriptionText": "Sin coste extra: este texto usa tu suscripción de ChatGPT."
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1826,9 +1827,9 @@
         "sections": "Sección {number} guardada. Generando notas."
       },
       "sibling": {
-        "articles": "Ya existe un artículo con este título en este número: “{title}”",
-        "chapters": "Ya existe un capítulo con este título en este libro: “{title}”",
-        "sections": "Ya existe una sección con este título en este artículo: “{title}”"
+        "articles": "Ya existe un artículo con este título en este número: “{title}”. Puedes guardarlo de todos modos.",
+        "chapters": "Ya existe un capítulo con este título en este libro: “{title}”. Puedes guardarlo de todos modos.",
+        "sections": "Ya existe una sección con este título en este artículo: “{title}”. Puedes guardarlo de todos modos."
       },
       "suggested": "sugerido",
       "titleFallback": {
@@ -1845,6 +1846,43 @@
         "AcademicPaper": "No se pudo cambiar el idioma del artículo.",
         "Book": "No se pudo cambiar el idioma del libro.",
         "PeriodicalIssue": "No se pudo cambiar el idioma del número."
+      },
+      "suggestedHint": {
+        "AcademicPaper": "Sugerido a partir de las secciones que el artículo ya tiene. Edítalo para cambiarlo.",
+        "Book": "Sugerido a partir de los capítulos que el libro ya tiene. Edítalo para cambiarlo.",
+        "PeriodicalIssue": "Sugerido a partir de los artículos que el número ya tiene. Edítalo para cambiarlo."
+      },
+      "planTitleHint": {
+        "AcademicPaper": "Título del plan de secciones de este artículo. Edítalo para cambiarlo.",
+        "Book": "Título del plan de capítulos de este libro. Edítalo para cambiarlo.",
+        "PeriodicalIssue": "Título del plan de artículos de este número. Edítalo para cambiarlo."
+      },
+      "planPagesHint": {
+        "AcademicPaper": "Páginas del plan de secciones de este artículo. Edítalas para cambiarlas.",
+        "Book": "Páginas del plan de capítulos de este libro. Edítalas para cambiarlas.",
+        "PeriodicalIssue": "Páginas del plan de artículos de este número. Edítalas para cambiarlas."
+      },
+      "languageNotNow": "Ahora no",
+      "openExisting": "Abrir el existente",
+      "numberShort": "N.º",
+      "saveTip": {
+        "AcademicPaper": "Guarda y abre el artículo",
+        "Book": "Guarda y abre el libro",
+        "PeriodicalIssue": "Guarda y abre el número"
+      },
+      "saveNextTip": {
+        "articles": "Guarda y abre un artículo nuevo",
+        "chapters": "Guarda y abre el capítulo {number}",
+        "sections": "Guarda y abre la sección {number}"
+      },
+      "saveNextTipNext": {
+        "chapters": "Guarda y abre el capítulo siguiente",
+        "sections": "Guarda y abre la sección siguiente"
+      },
+      "changeTip": {
+        "articles": "Lo cambia solo en este artículo",
+        "chapters": "Lo cambia solo en este capítulo",
+        "sections": "Lo cambia solo en esta sección"
       }
     }
   },
@@ -4099,7 +4137,14 @@
       },
       "noRecent": "Ningún libro reciente: abre un libro o crea uno desde Añadir.",
       "planned": "del plan: “{title}”",
-      "statusLabel": "Aviso"
+      "statusLabel": "Aviso",
+      "continueShort": {
+        "articles": "Continuar artículo",
+        "chapters": "Continuar capítulo {number}",
+        "sections": "Continuar sección {number}"
+      },
+      "draftToday": "borrador de hoy",
+      "draftYesterday": "borrador de ayer"
     }
   },
   "entityPage": {

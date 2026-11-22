@@ -8,9 +8,9 @@ import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { ImportHost } from "../ImportHost";
 import { typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
-import { noParentDraftKey, readDraft, writeDraft } from "./draft-store";
+import { noParentDraftKey, readDraft, removeDraft, writeDraft } from "./draft-store";
 import { languageOffered } from "./part-context";
-import { readRecents, rememberContainer } from "./recents";
+import { languageDeclined, readRecents, rememberContainer } from "./recents";
 import { workbenchStatus } from "./workbench-status";
 import { fieldIn } from "./composer-ids";
 
@@ -295,6 +295,45 @@ describe("the part composer, filled in from its book (D47)", () => {
     );
     // The number and the pages sit in the chip row only.
     expect(fieldIn(dom.document, "compose-chapterNumber")).toBeNull();
+    // One label column for both groups (B2).
+    for (const group of ["inherited", "own"])
+      expect(
+        dom.document.querySelector(`[data-part-group="${group}"] [class*="grid-cols-[9rem"]`),
+        group
+      ).toBeTruthy();
+  });
+
+  it("marks each proposed value right after it, with the sentence that says where it came from", async () => {
+    app({
+      container: containerDetail(book, "Book", {
+        descriptor: {
+          tableOfContents: [
+            { number: "1", title: "Nossa imagem do universo" },
+            { number: "2", title: "Espaço e tempo" },
+            { number: "3", title: "O universo em expansão" },
+            { number: "4", title: "O princípio da incerteza" }
+          ]
+        }
+      })
+    });
+    await open(book, pt);
+    const hint = (field: Element) =>
+      dom.document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent;
+    const suggested = "Sugerido a partir dos capítulos que o livro já tem. Edite para trocar.";
+    expect(hint(byId("part-number"))).toBe(suggested);
+    expect(hint(byId("part-pageStart"))).toBe(suggested);
+    expect(hint(byId("compose-title"))).toBe(
+      "Título do plano de capítulos deste livro. Edite para trocar."
+    );
+    // The title's mark is the next thing after the title, and the number's after the number.
+    expect(byId("compose-title").nextElementSibling?.textContent).toBe("do plano");
+    expect(byId("part-number").parentElement?.nextElementSibling?.textContent).toBe("sugerido");
+    // Edited, a value loses its mark.
+    await type(byId("part-number"), "7");
+    expect(byId("part-number").hasAttribute("aria-describedby")).toBe(false);
+    // The cost line speaks of the text, not of a note (B9).
+    expect(text()).not.toContain("esta nota");
+    expect(text()).toContain("Sem custo extra: este texto usa sua assinatura do ChatGPT.");
   });
 
   it("⌘⇧↵ keeps the parent, advances the number and the first page, and says 'Chapter 4 saved · Open'", async () => {
@@ -333,9 +372,13 @@ describe("the part composer, filled in from its book (D47)", () => {
     expect(valueOf(byId("compose-title"))).toBe("O princípio da incerteza");
     expect(text()).toContain("from the plan");
     await type(byId("compose-text"), "# Buracos negros\n\nO texto.");
-    expect(text()).toContain("This book already has a chapter with this title: “Buracos negros”");
-    await click(button("Open")!);
+    expect(text()).toContain(
+      "This book already has a chapter with this title: “Buracos negros”. You can save it anyway."
+    );
+    await click(button("Open the existing one")!);
     expect(onOpen).toHaveBeenCalledWith(`memora://source/${partId(3)}`);
+    // It opened beside: the band and its text stay.
+    expect(dom.document.querySelector("[data-part-sibling]")).toBeTruthy();
     await click(button("Use the planned title")!);
     await settle();
     expect(valueOf(byId("compose-title"))).toBe("O princípio da incerteza");
@@ -433,6 +476,30 @@ describe("the language guess (final-plan item 8)", () => {
     expect(languageOffered.has(book)).toBe(true);
     expect(text()).toContain("Language saved: Brazilian Portuguese.");
     expect(dom.document.querySelector("[data-language-offer]")).toBeNull();
+  });
+
+  it("“Not now” closes the offer and remembers it for that book, as taking it would", async () => {
+    app({ container: containerDetail(book, "Book", { language: "und" }) });
+    await open();
+    await type(byId("compose-text"), fortyWords);
+    await wait(500);
+    await click(button("Not now")!);
+    await settle();
+    expect(called("ingestion.editSource")).toHaveLength(0);
+    expect(text()).not.toContain("for the book too?");
+    expect(languageDeclined(book)).toBe(true);
+    // Another window, another session: the book is not asked again.
+    await dom.dispose();
+    languageOffered.clear();
+    removeDraft(book);
+    composerSession.reset();
+    dom = createTestDom();
+    app({ container: containerDetail(book, "Book", { language: "und" }) });
+    await open();
+    await type(byId("compose-text"), `${fortyWords} A seca volta no fim.`);
+    await wait(500);
+    expect(text()).toContain("detected");
+    expect(text()).not.toContain("for the book too?");
   });
 
   for (const [name, refusal] of [

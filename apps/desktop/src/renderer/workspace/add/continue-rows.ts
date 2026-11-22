@@ -1,6 +1,5 @@
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { draftWhen } from "../panels/import/composer/composer-model";
 import { draftsVersion, partDrafts } from "../panels/import/composer/draft-store";
 import { partUnitOf, type PartUnit } from "../panels/import/composer/part-rules";
 import { recentsSnapshot, type RecentContainer } from "../panels/import/composer/recents";
@@ -113,47 +112,101 @@ const continuePartKeys: Record<PartUnit, MessageKey> = {
   sections: "addFlow.continue.continuePart.sections",
   articles: "addFlow.continue.continuePart.articles"
 };
+const continueShortKeys: Record<PartUnit, MessageKey> = {
+  chapters: "addFlow.continue.continueShort.chapters",
+  sections: "addFlow.continue.continueShort.sections",
+  articles: "addFlow.continue.continueShort.articles"
+};
+
+/**
+ * What tells a row apart at a glance (frame 4a): a draft waiting, or the kind of part that comes
+ * next (a book's chapter, a paper's section, an issue's article).
+ */
+export type ContinueGlyph = "draft" | PartUnit;
+
+export function continueGlyph(row: ContinueRow): ContinueGlyph {
+  const unit = partUnitOf(row.type);
+  return isContinuing(row, unit) ? "draft" : unit;
+}
+
+const isContinuing = (row: ContinueRow, unit: PartUnit) =>
+  row.draft !== null && (row.number !== null || unit === "articles");
+
+/** The longest container title a draft row's second line keeps before it ends in "…". */
+export const continueTitleChars = 28;
+
+/** A title cut at a word near `max` characters, ending in "…"; a short one is kept whole. */
+export function fitTitle(title: string, max = continueTitleChars): string {
+  const chars = Array.from(title.trim());
+  if (chars.length <= max) return chars.join("");
+  const cut = chars.slice(0, max - 1).join("");
+  // A cut that already ends a word keeps it; otherwise it steps back to the last whole word.
+  const endsWord = /[\s\p{P}]/u.test(chars[max - 1] ?? " ");
+  const space = cut.lastIndexOf(" ");
+  const kept = endsWord ? cut : space > max * 0.6 ? cut.slice(0, space) : cut;
+  return `${kept.replace(/[\s\p{P}]+$/u, "")}…`;
+}
+
+/** A draft's day, as the row says it: "rascunho de hoje", "rascunho de ontem", "rascunho de 18 de nov.". */
+export function draftDay(t: Translator, savedAt: string, now: Date): string {
+  const at = new Date(savedAt);
+  if (Number.isNaN(at.getTime())) return "";
+  const startOf = (date: Date) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((startOf(at) - startOf(now)) / 86_400_000);
+  if (days === 0) return t("addFlow.continue.draftToday");
+  if (days === -1) return t("addFlow.continue.draftYesterday");
+  const when = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short" }).format(at);
+  return t("addFlow.continue.draft", { values: { when } });
+}
 const nextKeys: Record<"chapters" | "sections", MessageKey> = {
   chapters: "addFlow.continue.next.chapters",
   sections: "addFlow.continue.next.sections"
 };
 
 /**
- * A row's words: "Novo capítulo em {title}" over "capítulo 6 · do plano: “Buracos negros”" (the next
- * part and its planned title), or "Continuar capítulo 6 em {title}" over "Buracos negros · rascunho
- * de ontem, 22:14" when that slot holds a draft (its title and its time). A drafted title
- * that only repeats the number ("Capítulo 6") is not said twice.
+ * A row's words. A next part: "Novo capítulo em {title}" over "capítulo 6 · do plano: “Buracos
+ * negros”" (the part and its planned title). A slot that holds a draft (frame 4a, T239 r2):
+ * "Continuar capítulo 6" over "Uma breve história do… · Buracos negros · rascunho de ontem" (the
+ * container fitted, the draft's title and its day). A drafted title that only repeats the number
+ * ("Capítulo 6") is not said twice. `longLabel` names the container in one line, for Cmd-K, whose
+ * rows have no second line.
  */
 export function continueRowCopy(
   t: Translator,
   row: ContinueRow,
   now: Date = new Date()
-): { label: string; description: string } {
+): { label: string; description: string; longLabel: string } {
   const unit = partUnitOf(row.type);
   const number = unit === "articles" ? null : row.number;
-  const continuing = row.draft !== null && (number !== null || unit === "articles");
-  const label = continuing
-    ? t(continuePartKeys[unit], { values: { number: number ?? "", title: row.title } })
-    : t(newPartKeys[unit], { values: { title: row.title } });
   const next = number && unit !== "articles" ? t(nextKeys[unit], { values: { number } }) : "";
   const repeatsNumber = row.partTitle !== null && next !== "" && fold(row.partTitle) === fold(next);
-  const description = [
-    // "Continuar capítulo 6" already says which part; "Novo capítulo" says it below.
-    continuing ? "" : next,
-    row.partTitle && !repeatsNumber
-      ? row.draft
-        ? row.partTitle
-        : t("addFlow.continue.planned", { values: { title: row.partTitle } })
-      : "",
-    row.draft
-      ? t("addFlow.continue.draft", {
-          values: { when: draftWhen(row.draft.savedAt, now, t.locale) }
-        })
-      : ""
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return { label, description };
+  const partTitle = row.partTitle && !repeatsNumber ? row.partTitle : "";
+  if (row.draft && isContinuing(row, unit)) {
+    return {
+      label: t(continueShortKeys[unit], { values: { number: number ?? "" } }),
+      longLabel: t(continuePartKeys[unit], { values: { number: number ?? "", title: row.title } }),
+      description: [fitTitle(row.title), partTitle, draftDay(t, row.draft.savedAt, now)]
+        .filter(Boolean)
+        .join(" · ")
+    };
+  }
+  const label = t(newPartKeys[unit], { values: { title: row.title } });
+  return {
+    label,
+    longLabel: label,
+    description: [
+      next,
+      partTitle
+        ? row.draft
+          ? partTitle
+          : t("addFlow.continue.planned", { values: { title: partTitle } })
+        : "",
+      row.draft ? draftDay(t, row.draft.savedAt, now) : ""
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  };
 }
 
 const fold = (text: string) => text.trim().toLocaleLowerCase();

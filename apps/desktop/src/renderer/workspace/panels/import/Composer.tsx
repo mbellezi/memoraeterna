@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode
+} from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -77,12 +85,15 @@ import type { PasteReport } from "./composer/use-editor-keys";
 import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
 import { guessTextLanguage } from "./composer/language-guess";
 import { partsReadLimit, type PartContext } from "./composer/part-context";
-import { inheritableFields } from "./composer/part-rules";
+import { formatPartNumber, inheritableFields, parsePartNumber } from "./composer/part-rules";
+import { tierFor } from "../../layout-config";
+import { useViewportWidth } from "../../use-workspace";
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import {
   inheritedKeys,
   inheritedMarkKeys,
   inheritedSummary,
+  changeTipKeys,
   languageFailedKeys,
   languageInText,
   languageOfferKeys,
@@ -90,13 +101,20 @@ import {
   overCapKeys,
   numberNameKeys,
   ownKeys,
+  PartMark,
   partPlace,
   partTitle,
   PartTag,
+  planPagesHintKeys,
+  planTitleHintKeys,
   saveNextKeys,
+  saveNextTipKeys,
+  saveNextTipNextKeys,
+  saveTipKeys,
   savedKeys,
   SiblingBand,
-  siblingWithTitle
+  siblingWithTitle,
+  suggestedHintKeys
 } from "./composer/PartFields";
 import { FieldControl, FieldGrid } from "./FieldGrid";
 import {
@@ -193,6 +211,8 @@ export interface ComposerPart {
   /** Whether the language was already offered for this container in this session (it is once). */
   languageOffered?: () => boolean;
   onLanguageOffered?: () => void;
+  /** "Agora não" on the offer: remembered for this container, as a taken offer is (B4). */
+  onLanguageDeclined?: () => void;
 }
 
 /** A value as it settles: the cost line is priced on the text once typing pauses. */
@@ -372,6 +392,8 @@ export function Composer({
   // This composer's ids and lookups (`composer-ids.ts`): a second composer on the page never takes
   // its focus or its labels.
   const scope = useComposerScope();
+  // At 960 the label beside the locked chip is "N.º"; the field's name stays the full one (B7).
+  const compact = tierFor(useViewportWidth()).name === "compact";
   const idOf = (name: string) => scopedId(scope, name);
   const fieldEl = (name: string) => fieldIn(composerPage(root.current), name);
   /** The newest link preview asked for; an older answer is dropped. */
@@ -564,6 +586,13 @@ export function Composer({
   }, [content, bookLanguageUnknown]);
 
   const languageName = (code: string) => languageInText(t, code);
+
+  function declineLanguageForBook() {
+    part?.onLanguageDeclined?.();
+    setEvent(null);
+    // The offer and its buttons leave: the focus goes back to this composer's text.
+    window.requestAnimationFrame(() => fieldEl("compose-text")?.focus());
+  }
 
   async function adoptLanguageForBook(language: string) {
     const ok = (await part?.onUseLanguage?.(language)) ?? false;
@@ -1022,13 +1051,18 @@ export function Composer({
               })}
             </span>
             {part?.onUseLanguage ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void adoptLanguageForBook(language)}
-              >
-                {t("import.part.languageUse")}
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void adoptLanguageForBook(language)}
+                >
+                  {t("import.part.languageUse")}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={declineLanguageForBook}>
+                  {t("import.part.languageNotNow")}
+                </Button>
+              </>
             ) : null}
           </>
         );
@@ -1137,6 +1171,18 @@ export function Composer({
         : "import.composer.save"
   );
   const resting = busy || saving || gate.reason === "text";
+  // A part's save buttons say where each lands (B8): its book, or the next part's composer.
+  const nextNumber = partContext && partNumber ? parsePartNumber(partNumber) : null;
+  const saveTip = partContext ? t(saveTipKeys[partContext.container.type]) : null;
+  const saveNextTip = !partContext
+    ? null
+    : partContext.unit === "articles"
+      ? t(saveNextTipKeys.articles)
+      : nextNumber
+        ? t(saveNextTipKeys[partContext.unit], {
+            values: { number: formatPartNumber({ ...nextNumber, value: nextNumber.value + 1 }) }
+          })
+        : t(saveNextTipNextKeys[partContext.unit]);
 
   const directFooter =
     isDirect && direct && !onCatalogue ? (
@@ -1186,20 +1232,24 @@ export function Composer({
         actions={
           <>
             {container ? null : (
-              <Button
-                variant="secondary"
-                disabled={resting}
-                data-composer-save="another"
-                aria-keyshortcuts="Meta+Shift+Enter"
-                onClick={() => void saveDirect("another")}
-              >
-                {t(partContext ? saveNextKeys[partContext.unit] : "import.composer.saveAnother")}
-                <Kbd>⌘⇧↵</Kbd>
-              </Button>
+              <SaveTip label={saveNextTip}>
+                <Button
+                  variant="secondary"
+                  disabled={resting}
+                  data-composer-save="another"
+                  aria-keyshortcuts="Meta+Shift+Enter"
+                  onClick={() => void saveDirect("another")}
+                >
+                  {t(partContext ? saveNextKeys[partContext.unit] : "import.composer.saveAnother")}
+                  <Kbd>⌘⇧↵</Kbd>
+                </Button>
+              </SaveTip>
             )}
-            <FooterPrimary disabled={resting} onClick={() => void saveDirect("open")}>
-              {saveLabel}
-            </FooterPrimary>
+            <SaveTip label={saveTip}>
+              <FooterPrimary disabled={resting} onClick={() => void saveDirect("open")}>
+                {saveLabel}
+              </FooterPrimary>
+            </SaveTip>
           </>
         }
       />
@@ -1282,16 +1332,35 @@ export function Composer({
     ));
 
   const numbered = partContext && partContext.unit !== "articles" ? partContext.unit : null;
-  const pagesTag =
+  // Each proposed value carries its own mark right after it (B3), until it is edited.
+  const pagesMark =
     partContext?.pages && values.pageStart === partContext.values.pageStart
-      ? t(partContext.pages === "plan" ? "import.part.fromPlan" : "import.part.suggested")
+      ? partContext.pages === "plan"
+        ? {
+            label: t("import.part.fromPlan"),
+            hint: t(planPagesHintKeys[partContext.container.type])
+          }
+        : {
+            label: t("import.part.suggested"),
+            hint: t(suggestedHintKeys[partContext.container.type])
+          }
       : null;
-  const titleTag =
-    partTitled?.source === "plan"
-      ? t("import.part.fromPlan")
-      : partTitled?.source === "text"
-        ? t("import.composer.titleLive")
-        : null;
+  const proposedNumber = numberField ? (partContext?.values[numberField] ?? "") : "";
+  const numberMark =
+    partContext && proposedNumber && partNumber === proposedNumber
+      ? {
+          label: t("import.part.suggested"),
+          hint: t(suggestedHintKeys[partContext.container.type])
+        }
+      : null;
+  const titleMark =
+    partContext && partTitled?.source === "plan"
+      ? {
+          label: t("import.part.fromPlan"),
+          hint: t(planTitleHintKeys[partContext.container.type])
+        }
+      : null;
+  const titleTag = partTitled?.source === "text" ? t("import.composer.titleLive") : null;
   const inheritedLine = partContext
     ? inheritedSummary(
         t,
@@ -1314,7 +1383,7 @@ export function Composer({
             htmlFor={idOf("part-number")}
             className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
           >
-            {t(numberLabelKeys[numbered])}
+            {compact ? t("import.part.numberShort") : t(numberLabelKeys[numbered])}
           </label>
           <span className="w-16 shrink-0">
             <Input
@@ -1323,10 +1392,12 @@ export function Composer({
               value={partNumber}
               disabled={locked}
               aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
+              {...(numberMark ? { "aria-describedby": idOf("part-number-mark") } : {})}
               className="tabular-nums"
               onChange={(event) => set(numberField, event.target.value)}
             />
           </span>
+          {numberMark ? <PartMark id={idOf("part-number-mark")} {...numberMark} /> : null}
         </span>
       ) : null}
       <span
@@ -1345,6 +1416,7 @@ export function Composer({
             disabled={locked}
             inputMode="numeric"
             aria-label={t("import.part.pageStart")}
+            {...(pagesMark ? { "aria-describedby": idOf("part-pages-mark") } : {})}
             className="tabular-nums"
             onChange={(event) => set("pageStart", event.target.value)}
           />
@@ -1362,7 +1434,7 @@ export function Composer({
             onChange={(event) => set("pageEnd", event.target.value)}
           />
         </span>
-        {pagesTag ? <PartTag>{pagesTag}</PartTag> : null}
+        {pagesMark ? <PartMark id={idOf("part-pages-mark")} {...pagesMark} /> : null}
       </span>
       {partContext.unit === "articles" && creatorsField ? (
         // An issue's article does not inherit its authors (D47, frame 3g): they sit in the row.
@@ -1438,9 +1510,11 @@ export function Composer({
           )}
         </Button>
         {!detailsOpen && inheritedLine ? (
-          <Button variant="link" size="sm" onClick={() => setDetailsOpen(true)}>
-            {t("import.part.change")}
-          </Button>
+          <Tooltip label={t(changeTipKeys[partContext.unit])}>
+            <Button variant="link" size="sm" onClick={() => setDetailsOpen(true)}>
+              {t("import.part.change")}
+            </Button>
+          </Tooltip>
         ) : null}
       </span>
     </MetaLine>
@@ -1528,6 +1602,7 @@ export function Composer({
                   inherited={inheritedNow}
                   inheritedLabel={t(inheritedMarkKeys[partContext.container.type])}
                   disabled={locked}
+                  labelColumn="fixed"
                 />
               </section>
             ) : null}
@@ -1545,6 +1620,7 @@ export function Composer({
                 values={values}
                 onChange={set}
                 disabled={locked}
+                labelColumn="fixed"
               />
             </section>
           </div>
@@ -1641,6 +1717,9 @@ export function Composer({
                       aria-invalid={
                         (attempted && !(isDirect ? shownTitle : values.title)?.trim()) || undefined
                       }
+                      {...(titleMark && shownTitle
+                        ? { "aria-describedby": idOf("part-title-mark") }
+                        : {})}
                       onChange={(event) => {
                         if (savingRef.current) return;
                         set("title", event.target.value);
@@ -1648,12 +1727,18 @@ export function Composer({
                         if (isDirect) setTitleEdited(event.target.value.trim() !== "");
                       }}
                       className={cn(
-                        "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
-                        "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
+                        "min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
+                        "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent",
+                        // A marked title is as wide as its text, so the mark sits right after it.
+                        partContext && (titleMark || titleTag) && shownTitle
+                          ? "max-w-full [field-sizing:content]"
+                          : "w-full"
                       )}
                     />
-                    {/* A part says where its title comes from beside it: its text or the plan (D47). */}
-                    {partContext && titleTag && shownTitle ? (
+                    {/* A part says where its title comes from right after it: its text or the plan. */}
+                    {partContext && titleMark && shownTitle ? (
+                      <PartMark id={idOf("part-title-mark")} {...titleMark} />
+                    ) : partContext && titleTag && shownTitle ? (
                       <span className="shrink-0">
                         <PartTag>{titleTag}</PartTag>
                       </span>
@@ -1978,5 +2063,16 @@ export function Composer({
         />
       ) : null}
     </ImportPageFrame>
+  );
+}
+
+/** A part's save button with the tooltip that says where it lands (B8); a note's has none. */
+function SaveTip({ label, children }: { label: string | null; children: ReactElement }) {
+  if (!label) return children;
+  // The span carries the tooltip, so a disabled button still says where it would land.
+  return (
+    <Tooltip label={label}>
+      <span className="inline-flex">{children}</span>
+    </Tooltip>
   );
 }

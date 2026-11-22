@@ -181,7 +181,7 @@ export function recentPartCommands(rows: readonly ContinueRow[]): PaletteCommand
   return rows.map((row) => ({
     id: `new-part-${row.id}`,
     labelKey: newPartKeys[partUnitOf(row.type)],
-    label: (t) => continueRowCopy(t, row).label,
+    label: (t) => continueRowCopy(t, row).longLabel,
     keywords: ["new", "part", "chapter", "section", "article", "continue", "book", "next"],
     ...(row.shortcut ? { shortcut: row.shortcut.keycap } : {}),
     run: (_state, actions) => actions.newPart(row.id)
