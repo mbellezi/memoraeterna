@@ -552,6 +552,18 @@ export interface TopicDiscMark {
   r: number;
 }
 
+/** The most places tried one by one for a name (evenly spread over the places it has). */
+const topicTrials = 48;
+
+/** `count` items of `list`, evenly spread and in order (all of them when there are no more). */
+function spread<T>(list: readonly T[], count: number): T[] {
+  if (list.length <= count) return [...list];
+  return Array.from(
+    { length: count },
+    (_, index) => list[Math.floor((index * list.length) / count)]!
+  );
+}
+
 export interface TopicLabelFrame {
   width: number;
   height: number;
@@ -561,6 +573,8 @@ export interface TopicLabelFrame {
   /** The chosen disc's name comes first. */
   focus?: string | null;
   zones?: readonly Box[];
+  /** Stop at the first name with no clean place (a plan asks only whether every name has one). */
+  probe?: boolean;
 }
 
 export interface TopicLabelResult {
@@ -576,7 +590,7 @@ export interface TopicLabelResult {
 const topicNarrowWidths = [140, 112, 92] as const;
 
 /** A topic's name stands where its own disc is nearer than any other by this factor. */
-export const topicOwnership = 1.3;
+export const topicOwnership = 1.15;
 
 /** The longest leader a topic's name may hang from (C2). */
 export const topicLeaderMax = 24;
@@ -703,11 +717,19 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
   const owns = (id: string, box: Box) => {
     const own = frame.discs.find((disc) => disc.id === id)!;
     const near = distanceToBox(own, box) - own.r;
-    if (near <= 0) return true;
+    // Its own disc is the nearest by the box's edge and by the box's middle (a long name under a
+    // disc and beside another reads as the other's).
+    const cx = (box.x0 + box.x1) / 2;
+    const cy = (box.y0 + box.y1) / 2;
+    const centre = Math.max(0, Math.hypot(cx - own.x, cy - own.y) - own.r);
     let other = Infinity;
+    let otherCentre = Infinity;
     for (const disc of frame.discs)
-      if (disc.id !== id) other = Math.min(other, distanceToBox(disc, box) - disc.r);
-    return near * topicOwnership <= other;
+      if (disc.id !== id) {
+        other = Math.min(other, distanceToBox(disc, box) - disc.r);
+        otherCentre = Math.min(otherCentre, Math.hypot(cx - disc.x, cy - disc.y) - disc.r);
+      }
+    return (near <= 0 || near * topicOwnership <= other) && centre * topicOwnership <= otherCentre;
   };
   const fresh = () => {
     const copy = new LabelBoard({
@@ -742,12 +764,25 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
     const mine = request.anchors.filter((anchor) => anchorOwned(request.id, anchor));
     const trial =
       mine.length > 0 ? fresh().place({ ...request, anchors: mine, required: false }) : null;
-    if (trial && owns(request.id, trial.box)) {
-      board.place({ ...request, anchors: mine, required: false });
-    } else if (!board.place({ ...request, required: false })) {
-      board.place({ ...request, text: { ...request.text, noCut: false } });
+    // The first place that holds, else the first that holds and is its own (anchor by anchor).
+    let owned: LabelAnchor[] = [];
+    if (trial && owns(request.id, trial.box)) owned = mine;
+    else {
+      const anchor = spread(mine, topicTrials).find((candidate) => {
+        const result = fresh().place({ ...request, anchors: [candidate], required: false });
+        return result !== null && owns(request.id, result.box);
+      });
+      if (anchor) owned = [anchor];
+    }
+    if (owned.length > 0) {
+      board.place({ ...request, anchors: owned, required: false });
+    } else {
+      if (!board.place({ ...request, required: false }))
+        board.place({ ...request, text: { ...request.text, noCut: false } });
       harmed.push(request.id);
-    } else harmed.push(request.id);
+      // A plan only needs to know that a name has no clean place.
+      if (frame.probe) break;
+    }
   }
   const leaders = new Map<string, Segment>();
   for (const label of board.placed) {

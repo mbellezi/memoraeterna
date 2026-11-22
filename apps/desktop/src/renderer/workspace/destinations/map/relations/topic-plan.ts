@@ -156,6 +156,7 @@ export function planTopicDiscs(input: TopicPlanInput): TopicPlan {
         locale: input.locale,
         measure: input.measure,
         discs: marks,
+        probe: true,
         zones: [
           ...input.zones,
           ...(withCounts ? counts.map((count) => grown(count.box, topicNameGap)) : [])
