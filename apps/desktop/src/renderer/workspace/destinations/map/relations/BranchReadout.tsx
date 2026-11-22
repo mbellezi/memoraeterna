@@ -63,7 +63,8 @@ export function topNotes(
     .map((node) => ({ node, ...counts.get(node.id)! }))
     .sort(
       (a, b) =>
-        b.decided + b.suggested - (a.decided + a.suggested) ||
+        b.decided - a.decided ||
+        b.suggested - a.suggested ||
         (a.node.title < b.node.title ? -1 : a.node.title > b.node.title ? 1 : 0) ||
         (a.node.id < b.node.id ? -1 : 1)
     )
@@ -170,7 +171,8 @@ function Overview({
   const ranked: ReadoutRow[] = topNotes(model).map(({ node, decided, suggested }) => ({
     id: `note:${node.id}`,
     title: node.title,
-    trailing: formatCount(t.locale, decided + suggested),
+    // The number is the connections; the suggestions are said in the meta line, never in the same sum (D1).
+    trailing: decided > 0 ? formatCount(t.locale, decided) : suggestionWords(t, suggested),
     meta: t("mapRelations.phrase.pair", {
       values: {
         first: kindCountWords(t, decided, suggested),

@@ -181,7 +181,8 @@ describe("the overview's most connected notes and its singular rows (B5, C5)", (
     const ranked = topNotes(built());
     expect(ranked.length).toBeGreaterThan(0);
     expect(ranked.length).toBeLessThanOrEqual(5);
-    const counts = ranked.map((entry) => entry.decided + entry.suggested);
+    // By connections, a suggestion never ranks a note above one with more connections (D1).
+    const counts = ranked.map((entry) => entry.decided);
     expect([...counts].sort((a, b) => b - a)).toEqual(counts);
     const html = readout(null);
     expect(html).toContain(en("mapRelations.readout.topNotes"));

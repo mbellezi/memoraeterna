@@ -419,10 +419,14 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   const outward = (
     cluster: BranchClusterMark,
     dot: { x: number; y: number; r: number },
-    extra: number
+    extra: number,
+    wide = false
   ) => {
     const base = Math.atan2(dot.y - cluster.centre.y, dot.x - cluster.centre.x) || 0;
-    return [0, -0.6, 0.6, -1.2, 1.2].map((turn): LabelAnchor => {
+    // Away from the cluster first; where that way has no free cell (a topic at the frame's edge, a
+    // single note), the sides and the way back (`wide`): a name is whole before it is outward.
+    const turns = wide ? [-1.8, 1.8, -2.4, 2.4, Math.PI] : [0, -0.6, 0.6, -1.2, 1.2];
+    return turns.map((turn): LabelAnchor => {
       const angle = base + turn;
       return {
         x: dot.x + Math.cos(angle) * (dot.r + extra),
@@ -430,7 +434,7 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
         align: Math.cos(angle) > 0.4 ? "start" : Math.cos(angle) < -0.4 ? "end" : "middle",
         vertical: Math.sin(angle) > 0.4 ? "top" : Math.sin(angle) < -0.4 ? "bottom" : "middle",
         slide: 0,
-        name: `out${extra}${turn}`
+        name: `${wide ? "wide" : "out"}${extra}${turn}`
       };
     });
   };
@@ -499,25 +503,29 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     let foundDot: { x: number; y: number; r: number } | undefined;
     // First where its own topic's dot is the nearest; where the topics are packed so close that no
     // such cell exists, the nearest free cell with no dot under it.
-    search: for (const strict of [true, false])
-      for (const extra of clusterTiers)
-        for (const dot of cluster.outer) {
-          const result = nameBoard.place(
-            clusterRequest(cluster, dot, outward(cluster, dot, extra), strict)
-          );
-          if (result === null) continue;
-          if (holds(result.box, dot, strict)) {
-            found = result;
-            foundDot = dot;
-            break search;
+    search: for (const wide of [false, true])
+      for (const strict of [true, false])
+        for (const extra of clusterTiers)
+          for (const dot of cluster.outer) {
+            const result = nameBoard.place(
+              clusterRequest(cluster, dot, outward(cluster, dot, extra, wide), strict)
+            );
+            if (result === null) continue;
+            if (holds(result.box, dot, strict)) {
+              found = result;
+              foundDot = dot;
+              break search;
+            }
+            nameBoard.unplace(result.id);
           }
-          nameBoard.unplace(result.id);
-        }
     if (!found) {
       // No free cell at any tier: the least harm, at the outermost note.
       const dot = cluster.outer[0] ?? cluster;
       found = nameBoard.place({
-        ...clusterRequest(cluster, dot, outward(cluster, dot, clusterTiers[0]!)),
+        ...clusterRequest(cluster, dot, [
+          ...outward(cluster, dot, clusterTiers[0]!),
+          ...outward(cluster, dot, clusterTiers[0]!, true)
+        ]),
         required: true
       });
     }

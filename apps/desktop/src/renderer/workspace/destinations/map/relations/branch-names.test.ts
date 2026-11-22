@@ -137,6 +137,11 @@ describe("a topic's name stands outside its cluster, led to a note of its own to
           const name = groups.get(cluster.id);
           expect(label, `${name} is unnamed`).toBeDefined();
           const box = label!.box;
+          // Whole: a name is never cut by the frame's edge.
+          expect(box.x0, `${name} is cut at the left`).toBeGreaterThanOrEqual(0);
+          expect(box.y0, `${name} is cut at the top`).toBeGreaterThanOrEqual(0);
+          expect(box.x1, `${name} is cut at the right`).toBeLessThanOrEqual(size.width);
+          expect(box.y1, `${name} is cut at the bottom`).toBeLessThanOrEqual(size.height);
           // Never on a dot: no plate covers the cluster it names.
           for (const mark of marks)
             expect(
