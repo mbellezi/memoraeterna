@@ -244,6 +244,8 @@ describe("matching settings v2 migration", () => {
       reciprocalRankConstant: ["knowledge-processing.ts"],
       minimumGraphOnlyCandidates: ["knowledge-processing.ts"],
       includeWeakTypes: [
+        // The per-field settings repair names the switch among the booleans that fall back to off (F6 D64).
+        "settings-repair.ts",
         "golden-source-pairs.ts",
         "source-relation-processing.ts",
         "source-relations.ts",
