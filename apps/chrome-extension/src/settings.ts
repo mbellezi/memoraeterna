@@ -10,6 +10,8 @@ export const storageKeys = {
   endpoint: "gatewayBaseUrl",
   clientId: "clientId",
   token: "pairingToken",
+  /** Set when the desktop refused a handshake made with the pairing token (401 or 403). */
+  rejected: "pairingRejected",
   session: "gatewaySession"
 } as const;
 
@@ -31,15 +33,29 @@ export function createSettingsStore(area: Area) {
         ? { gatewayBaseUrl, clientId, pairingToken }
         : null;
     },
+    /** A new pairing replaces the old one and clears its `rejected` mark. */
     async save(settings: GatewayClientSettings): Promise<void> {
       await area.set({
         [storageKeys.endpoint]: settings.gatewayBaseUrl,
         [storageKeys.clientId]: settings.clientId,
         [storageKeys.token]: settings.pairingToken
       });
+      await area.remove(storageKeys.rejected);
+    },
+    /** The pairing data is kept: the mark says the desktop refused it, nothing more. */
+    async markRejected(): Promise<void> {
+      await area.set({ [storageKeys.rejected]: true });
+    },
+    async isRejected(): Promise<boolean> {
+      return (await area.get(storageKeys.rejected))[storageKeys.rejected] === true;
     },
     async clear(): Promise<void> {
-      await area.remove([storageKeys.endpoint, storageKeys.clientId, storageKeys.token]);
+      await area.remove([
+        storageKeys.endpoint,
+        storageKeys.clientId,
+        storageKeys.token,
+        storageKeys.rejected
+      ]);
     }
   };
 }
@@ -65,14 +81,19 @@ export function createChromeSessionStore(area: Area): SessionStore {
  * What the popup may know of the pairing: never the token. A stored address that is not an accepted
  * one (garbage in storage) is no pairing.
  */
-export function pairingStateOf(settings: GatewayClientSettings | null): PairingState {
+export function pairingStateOf(
+  settings: GatewayClientSettings | null,
+  rejected = false
+): PairingState {
   const endpoint = settings ? normalizeEndpoint(settings.gatewayBaseUrl) : null;
-  if (!settings || !endpoint) return { paired: false, endpoint: null, port: null, clientId: null };
+  if (!settings || !endpoint)
+    return { paired: false, endpoint: null, port: null, clientId: null, rejected: false };
   return {
     paired: true,
     endpoint,
     port: Number(new URL(endpoint).port),
-    clientId: settings.clientId
+    clientId: settings.clientId,
+    rejected
   };
 }
 

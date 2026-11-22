@@ -7,14 +7,86 @@
     <link rel="stylesheet" href="/src/popup.css" />
   </head>
   <body>
-    <main class="popup">
+    <!-- The popup's own glyphs: words always carry the meaning, the glyph only helps. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <symbol id="glyph-check" viewBox="0 0 16 16">
+        <path
+          d="M3 8.6 6.6 12 13 4.6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="glyph-dot" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="4.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+      </symbol>
+      <symbol id="glyph-warning" viewBox="0 0 16 16">
+        <path
+          d="M8 2.3 14.6 13.7H1.4Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M8 6.6v3.3M8 11.8v.1"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="glyph-success" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <path
+          d="M5 8.2 7.1 10.3 11 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="glyph-info" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <path
+          d="M8 7.3v3.6M8 4.9v.1"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="glyph-error" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <path
+          d="M8 4.8v3.7M8 11v.1"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </symbol>
+    </svg>
+
+    <main id="app" class="popup" data-layout="loading">
       <header class="head">
         <h1 data-i18n="popupTitle"></h1>
-        <p id="connection" class="chip" aria-live="polite" hidden></p>
+        <p id="connection" class="status-line" aria-live="polite" data-tone="muted" hidden>
+          <svg class="glyph" aria-hidden="true" focusable="false">
+            <use id="connectionGlyph" href="#glyph-dot" />
+          </svg>
+          <span id="connectionText"></span>
+        </p>
       </header>
 
-      <section id="pairing" hidden>
-        <form id="pairForm" autocomplete="off">
+      <div id="slotTop" class="stack" hidden></div>
+
+      <section id="pairing" class="stack" hidden>
+        <p id="intro" class="intro" data-i18n="firstRun"></p>
+        <form id="pairForm" class="form" autocomplete="off">
           <label for="code" data-i18n="codeLabel"></label>
           <div class="field">
             <input
@@ -34,12 +106,16 @@
               data-i18n="showCode"
             ></button>
           </div>
-          <p id="codeHint" class="hint" data-i18n="codeHint"></p>
+          <p id="codeHint" class="hint"></p>
           <button id="connect" type="submit" class="primary" data-i18n="connect"></button>
+          <p id="connecting" class="progress" role="status" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="connectingText"></span>
+          </p>
         </form>
         <details id="advanced" class="advanced">
           <summary data-i18n="advanced"></summary>
-          <form id="manualForm" autocomplete="off">
+          <form id="manualForm" class="form" autocomplete="off">
             <label for="gatewayBaseUrl" data-i18n="gatewayAddress"></label>
             <input
               id="gatewayBaseUrl"
@@ -49,6 +125,7 @@
               autocapitalize="off"
               spellcheck="false"
             />
+            <div id="slotAddress" class="stack" hidden></div>
             <label for="clientId" data-i18n="clientId"></label>
             <input
               id="clientId"
@@ -59,18 +136,24 @@
             />
             <label for="pairingToken" data-i18n="pairingToken"></label>
             <input id="pairingToken" type="password" autocomplete="off" spellcheck="false" />
+            <div id="slotForm" class="stack" hidden></div>
             <button id="save" type="submit" data-i18n="saveConnection"></button>
           </form>
         </details>
+        <button id="back" type="button" class="quiet" data-i18n="back" hidden></button>
       </section>
 
-      <section id="capture" hidden>
-        <div class="actions">
+      <section id="blocked" hidden>
+        <button id="retry" type="button" class="secondary" data-i18n="retry"></button>
+      </section>
+
+      <section id="capture" class="capture" hidden>
+        <div id="actions" class="actions">
           <button
             id="capturePage"
             type="button"
             class="primary"
-            aria-describedby="sendNote youtubeNote"
+            aria-describedby="sendNote"
             data-i18n="capturePage"
           ></button>
           <button
@@ -80,25 +163,77 @@
             data-i18n="captureSelection"
           ></button>
         </div>
-        <p id="sendNote" class="hint" data-i18n="sendNote"></p>
-        <p id="youtubeNote" class="hint" data-i18n="youtubeNote"></p>
+        <p id="progress" class="progress" role="status" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="progressText"></span>
+        </p>
+        <div id="note" class="note-row">
+          <p id="sendNote" class="note" data-i18n="sendNoteShort"></p>
+          <details id="learnMore" class="learn-more">
+            <summary data-i18n="learnMore"></summary>
+            <div class="more">
+              <p data-i18n="sendNote"></p>
+              <p id="youtubeNote" data-i18n="youtubeNote"></p>
+            </div>
+          </details>
+        </div>
       </section>
 
-      <p id="status" class="status" role="status"></p>
-      <p id="alert" class="alert" role="alert"></p>
-      <ul id="notices" class="notices"></ul>
-      <a id="open" class="link" href="memora://" target="_blank" rel="noopener" hidden></a>
-
-      <div id="disconnectBox" hidden>
-        <button
-          id="disconnect"
-          type="button"
-          class="quiet"
-          aria-describedby="disconnectNote"
-          data-i18n="disconnect"
-        ></button>
-        <p id="disconnectNote" class="hint" data-i18n="disconnectNote"></p>
+      <div id="slotResult" class="stack" hidden>
+        <div id="slowBox" class="box" data-variant="info" role="status" hidden>
+          <svg class="glyph" aria-hidden="true" focusable="false"><use href="#glyph-info" /></svg>
+          <div class="box-body"><p id="slow"></p></div>
+        </div>
+        <div id="successBox" class="box" data-variant="success" role="status" hidden>
+          <svg class="glyph" aria-hidden="true" focusable="false">
+            <use id="successGlyph" href="#glyph-success" />
+          </svg>
+          <div class="box-body">
+            <p id="status"></p>
+            <a
+              id="open"
+              class="button secondary"
+              href="memora://"
+              target="_blank"
+              rel="noopener"
+              hidden
+            ></a>
+          </div>
+        </div>
+        <div id="noticesBox" class="box" data-variant="info" role="status" hidden>
+          <svg class="glyph" aria-hidden="true" focusable="false"><use href="#glyph-info" /></svg>
+          <div class="box-body"><ul id="notices"></ul></div>
+        </div>
+        <div id="alertBox" class="box" data-variant="error" role="alert" hidden>
+          <svg class="glyph" aria-hidden="true" focusable="false"><use href="#glyph-error" /></svg>
+          <div class="box-body"><p id="alert"></p></div>
+        </div>
       </div>
+
+      <footer id="footer" class="footer" hidden>
+        <div id="footerActions" class="footer-actions">
+          <button
+            id="useOtherCode"
+            type="button"
+            class="quiet"
+            data-i18n="useAnotherCode"
+            hidden
+          ></button>
+          <button id="disconnect" type="button" class="quiet" data-i18n="disconnect"></button>
+        </div>
+        <div id="confirmBox" class="confirm" role="group" aria-labelledby="disconnectNote" hidden>
+          <p id="disconnectNote" data-i18n="disconnectNote"></p>
+          <div class="actions">
+            <button id="cancelDisconnect" type="button" class="primary" data-i18n="cancel"></button>
+            <button
+              id="confirmDisconnect"
+              type="button"
+              class="danger"
+              data-i18n="disconnect"
+            ></button>
+          </div>
+        </div>
+      </footer>
     </main>
     <script type="module" src="/src/popup.ts"></script>
   </body>

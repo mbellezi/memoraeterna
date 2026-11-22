@@ -48,12 +48,15 @@ export type LinkState = "refused" | "answered" | "unknown" | "other_port";
 export interface HealthReport {
   link: LinkState;
   otherPort?: number;
-  /** A handshake succeeded with the stored pairing and its session is still valid. */
-  connected: boolean;
 }
 
 export interface ClientOptions {
   sessionStore?: SessionStore;
+  /**
+   * Called when a handshake made with the pairing token is answered 401 or 403: the worker marks the
+   * pairing as rejected. Never called for a timeout, a 429 or any other failure.
+   */
+  onPairingRejected?: () => Promise<void>;
   now?: () => number;
   timeouts?: Partial<Record<keyof typeof gatewayTimeoutMs, number>>;
 }
@@ -73,6 +76,7 @@ export class ChromeGatewayClient {
   private session: StoredSession | null = null;
   private handshaking: Promise<StoredSession> | null = null;
   private readonly store: SessionStore;
+  private readonly onPairingRejected: () => Promise<void>;
   private readonly now: () => number;
   private readonly timeouts: Record<keyof typeof gatewayTimeoutMs, number>;
 
@@ -81,6 +85,7 @@ export class ChromeGatewayClient {
     options: ClientOptions = {}
   ) {
     this.store = options.sessionStore ?? memorySessionStore();
+    this.onPairingRejected = options.onPairingRejected ?? (async () => undefined);
     this.now = options.now ?? Date.now;
     this.timeouts = { ...gatewayTimeoutMs, ...options.timeouts };
   }
@@ -118,13 +123,18 @@ export class ChromeGatewayClient {
   }
 
   /**
-   * What the stored address answers to `GET /health` (no token is sent), and whether the stored
-   * pairing has a live session. "Connected" is the session, never the health answer: any local
-   * process can answer `/health`.
+   * What the stored address answers to `GET /health` (no token is sent). It says nothing about the
+   * pairing: any local process can answer `/health`, and no token is sent to anything on the strength
+   * of it. A stored port that answers with something that is not a ready gateway is looked at like a
+   * port that does not answer: a Memora elsewhere in the range is reported as `other_port`.
    */
   public async checkHealth(): Promise<HealthReport> {
     const settings = await this.settings();
-    const connected = await this.hasSession(settings);
+    const storedPort = Number(new URL(settings.gatewayBaseUrl).port);
+    const elsewhere = async (fallback: HealthReport): Promise<HealthReport> => {
+      const other = await this.findOtherPort(storedPort).catch(() => null);
+      return other === null ? fallback : { link: "other_port", otherPort: other };
+    };
     try {
       const response = await this.fetchGateway(`${settings.gatewayBaseUrl}/health`, {
         method: "GET",
@@ -136,17 +146,12 @@ export class ChromeGatewayClient {
         typeof body === "object" &&
         body !== null &&
         (body as { status?: unknown }).status === "ready";
-      return { link: ready ? "answered" : "unknown", connected };
+      return ready ? { link: "answered" } : await elsewhere({ link: "unknown" });
     } catch (error) {
-      if (!(error instanceof ExtensionError)) return { link: "unknown", connected };
+      if (!(error instanceof ExtensionError)) return { link: "unknown" };
       if (error.code === "endpoint_refused" || error.code === "not_paired") throw error;
-      if (error.code !== "desktop_closed") return { link: "unknown", connected };
-      const other = await this.findOtherPort(Number(new URL(settings.gatewayBaseUrl).port)).catch(
-        () => null
-      );
-      return other === null
-        ? { link: "refused", connected }
-        : { link: "other_port", otherPort: other, connected };
+      if (error.code !== "desktop_closed") return { link: "unknown" };
+      return elsewhere({ link: "refused" });
     }
   }
 
@@ -193,16 +198,6 @@ export class ChromeGatewayClient {
     return { gatewayBaseUrl, clientId, pairingToken };
   }
 
-  private async hasSession(settings: GatewayClientSettings): Promise<boolean> {
-    const session = this.session ?? (await this.store.load().catch(() => null));
-    return (
-      session !== null &&
-      session.endpoint === settings.gatewayBaseUrl &&
-      session.clientId === settings.clientId &&
-      session.expiresAtMs > this.now()
-    );
-  }
-
   private async activeSession(settings: GatewayClientSettings): Promise<StoredSession> {
     const session = this.session ?? (await this.store.load());
     if (
@@ -244,7 +239,12 @@ export class ChromeGatewayClient {
       }
     });
     const body = await readBody(response);
-    if (!response.ok) throw errorFromGatewayResponse(response.status, body);
+    if (!response.ok) {
+      const refusal = errorFromGatewayResponse(response.status, body);
+      // The desktop does not accept this pairing token: remembered, so a new opening does not look paired.
+      if (refusal.code === "token_rejected") await this.onPairingRejected().catch(() => undefined);
+      throw refusal;
+    }
     let session: StoredSession;
     try {
       const handshake = parseIntegrationHandshakeResponse(body);

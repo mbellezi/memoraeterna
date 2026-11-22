@@ -67,7 +67,11 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
     if (!settings) throw new ExtensionError("not_paired");
     return settings;
   };
-  const client = new ChromeGatewayClient(loadSettings, { sessionStore });
+  const client = new ChromeGatewayClient(loadSettings, {
+    sessionStore,
+    // A handshake with the pairing token that the desktop refuses: remembered until a new pairing.
+    onPairingRejected: () => settingsStore.markRejected()
+  });
 
   /**
    * Injects the extractor on demand (activeTab, no static content script) and keeps the frames that
@@ -196,6 +200,8 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
   ): Promise<CaptureOutcome> {
     return withKeepAlive(async () => {
       await loadSettings(); // not paired is told before anything is read from the page
+      // A pairing the desktop refused sends no token again until a new code replaces it.
+      if (await settingsStore.isRejected()) throw new ExtensionError("token_rejected");
       const page =
         mode === "page"
           ? await readPage(tabId)
@@ -219,6 +225,7 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
     return withKeepAlive(async () => {
       // The candidate must open a session before anything is saved: a refused pairing stores nothing.
       await sessionStore.clear();
+      // The candidate pairing is not saved yet: a refusal of it marks nothing.
       await new ChromeGatewayClient(async () => settings, { sessionStore }).connect();
       await settingsStore.save(settings);
       return pairingStateOf(settings);
@@ -233,14 +240,16 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
   async function answer(request: ExtensionRequest): Promise<unknown> {
     switch (request.type) {
       case "get-state":
-        return { ok: true, state: pairingStateOf(await settingsStore.load()) };
+        return {
+          ok: true,
+          state: pairingStateOf(await settingsStore.load(), await settingsStore.isRejected())
+        };
       case "check-health": {
         const report = await client.checkHealth();
         return {
           ok: true,
           link: report.link,
-          ...(report.otherPort === undefined ? {} : { otherPort: report.otherPort }),
-          connected: report.connected
+          ...(report.otherPort === undefined ? {} : { otherPort: report.otherPort })
         };
       }
       case "pair-code":

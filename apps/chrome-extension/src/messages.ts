@@ -61,7 +61,9 @@ export const pairingStateSchema = strictObject({
   /** The saved address, for the "port" line; null when unpaired. */
   endpoint: z.string().nullable(),
   port: z.number().int().nullable(),
-  clientId: z.string().nullable()
+  clientId: z.string().nullable(),
+  /** A handshake made with this pairing's token was answered 401 or 403: the desktop does not accept it. */
+  rejected: z.boolean()
 });
 export type PairingState = z.infer<typeof pairingStateSchema>;
 
@@ -75,9 +77,7 @@ export const responseSchemas = {
     success({
       /** What the token-less `/health` of the saved address says (see `LinkState`). */
       link: z.enum(["refused", "answered", "unknown", "other_port"]),
-      otherPort: z.number().int().min(1).max(65_535).optional(),
-      /** A handshake succeeded with the saved pairing and its session is still valid. */
-      connected: z.boolean()
+      otherPort: z.number().int().min(1).max(65_535).optional()
     }),
     failure
   ]),

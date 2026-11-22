@@ -53,18 +53,6 @@
   "youtubeNote": {
     "message": "Sur YouTube, c’est Memora lui-même, et non le navigateur, qui récupère la transcription."
   },
-  "stateConnected": {
-    "message": "Connecté"
-  },
-  "stateConnectedPort": {
-    "message": "Connecté · port $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "stateMemoraClosed": {
     "message": "Memora n’est pas ouvert"
   },
@@ -84,7 +72,7 @@
     "message": "Cela prend plus de temps que d’habitude. Memora travaille toujours ; vous pouvez laisser cette fenêtre ouverte."
   },
   "resultStored": {
-    "message": "Enregistrée dans la Bibliothèque"
+    "message": "Enregistré dans la Bibliothèque"
   },
   "resultDuplicate": {
     "message": "Déjà dans la Bibliothèque"
@@ -93,7 +81,7 @@
     "message": "Ouvrir dans Memora"
   },
   "noticeStoredOnly": {
-    "message": "Enregistrée sans indexation : Memora n’a pas de modèle de recherche local prêt."
+    "message": "Enregistré sans indexation : Memora n’a pas de modèle de recherche local prêt."
   },
   "noticeNoTranscript": {
     "message": "La vidéo a été enregistrée sans sa transcription."
@@ -111,7 +99,7 @@
     "message": "Memora a refusé cette connexion : elle a été révoquée ou n’est plus valide. Créez un nouveau code de connexion dans Réglages › Intégrations › Apps associées et collez-le ici."
   },
   "errorDesktopClosed": {
-    "message": "Je n’ai pas pu joindre Memora sur ce Mac. Est-il ouvert ?"
+    "message": "Impossible de joindre Memora sur ce Mac. Est-il ouvert ?"
   },
   "errorOtherPort": {
     "message": "Memora semble être sur un autre port ($PORT$). Créez un nouveau code de connexion dans Réglages › Intégrations › Apps associées et collez-le ici.",
@@ -126,7 +114,7 @@
     "message": "Memora n’a pas répondu à temps. La capture a peut-être été enregistrée : vérifiez la Bibliothèque avant de réessayer."
   },
   "errorNoSelection": {
-    "message": "Je n’ai trouvé aucun texte sélectionné. Sélectionnez un passage et réessayez ; s’il est dans un cadre intégré, utilisez le menu contextuel."
+    "message": "Aucun texte sélectionné. Sélectionnez un passage et réessayez ; s’il est dans un cadre intégré, utilisez le menu contextuel."
   },
   "errorNoText": {
     "message": "Cette page n’a pas de texte à enregistrer."
@@ -170,20 +158,11 @@
       }
     }
   },
-  "stateResponding": {
-    "message": "Memora répond sur le port $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "sendNote": {
     "message": "Le texte et la structure de la page vont uniquement à Memora sur ce Mac ; les champs de formulaire et les scripts sont exclus."
   },
   "disconnectNote": {
-    "message": "Cela oublie seulement le code dans ce navigateur. L’association reste valable dans Memora tant que vous ne la révoquez pas dans Réglages › Intégrations › Apps associées."
+    "message": "Cela oublie seulement le code dans ce navigateur. Pour révoquer l’association, utilisez Réglages › Intégrations › Apps associées."
   },
   "showCode": {
     "message": "Afficher"
@@ -195,12 +174,54 @@
     "message": "Memora n’a pas répondu à temps. Vérifiez qu’il est ouvert et réessayez."
   },
   "errorPageUnreadable": {
-    "message": "Je n’ai pas pu lire cette page en toute sécurité : sa structure n’est pas acceptée par l’extension."
+    "message": "Cette page n’a pas pu être lue en toute sécurité : sa structure n’est pas acceptée par l’extension."
   },
   "errorNoActiveTab": {
-    "message": "Je n’ai pas trouvé d’onglet à capturer. Cliquez sur la page et réessayez."
+    "message": "Aucun onglet à capturer. Cliquez sur la page et réessayez."
   },
   "errorSelectionUnreadable": {
-    "message": "Je n’ai pas pu lire la sélection sur cette page. Si elle se trouve dans un cadre intégré, faites un clic droit dessus et utilisez « Capturer la sélection dans Memora »."
+    "message": "La sélection n’a pas pu être lue sur cette page. Si elle se trouve dans un cadre intégré, faites un clic droit dessus et utilisez « Capturer la sélection dans Memora »."
+  },
+  "firstRun": {
+    "message": "Le code associe cette extension à Memora sur ce Mac."
+  },
+  "learnMore": {
+    "message": "En savoir plus"
+  },
+  "sendNoteShort": {
+    "message": "Seul le texte de la page va vers Memora, sur ce Mac."
+  },
+  "retry": {
+    "message": "Réessayer"
+  },
+  "cancel": {
+    "message": "Annuler"
+  },
+  "blockedClosed": {
+    "message": "Memora n’est pas ouvert. Ouvrez Memora sur ce Mac et réessayez."
+  },
+  "blockedNoAnswer": {
+    "message": "Memora n’a pas répondu. Vérifiez qu’il est ouvert et réessayez."
+  },
+  "stateIncompatible": {
+    "message": "Versions incompatibles"
+  },
+  "statePaired": {
+    "message": "Associée"
+  },
+  "statePairedPort": {
+    "message": "Associée · port $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "useAnotherCode": {
+    "message": "Utiliser un autre code"
+  },
+  "back": {
+    "message": "Retour"
   }
 }

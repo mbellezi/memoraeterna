@@ -50,7 +50,7 @@ describe("pairing state", () => {
   it("reports unpaired, then paired, and never the token", async () => {
     expect(await ask(setup().worker, { type: "get-state" })).toEqual({
       ok: true,
-      state: { paired: false, endpoint: null, port: null, clientId: null }
+      state: { paired: false, endpoint: null, port: null, clientId: null, rejected: false }
     });
     const paired = await ask(setup({ settings: savedSettings }).worker, { type: "get-state" });
     expect(paired).toEqual({
@@ -59,7 +59,8 @@ describe("pairing state", () => {
         paired: true,
         endpoint: "http://127.0.0.1:47831",
         port: 47831,
-        clientId
+        clientId,
+        rejected: false
       }
     });
     expect(JSON.stringify(paired)).not.toContain(pairingToken);
@@ -68,23 +69,22 @@ describe("pairing state", () => {
   it("checks reachability without the token", async () => {
     const { requests } = stubFetch(gatewayResponder());
     const answer = await ask(setup({ settings: savedSettings }).worker, { type: "check-health" });
-    expect(answer).toEqual({ ok: true, link: "answered", connected: false });
+    expect(answer).toEqual({ ok: true, link: "answered" });
     expect(requests.every((request) => request.headers.authorization === undefined)).toBe(true);
   });
 
-  it("says connected only after a handshake with the saved pairing, and not after a 401", async () => {
-    stubFetch(gatewayResponder([202, 401]));
+  it("has no authenticated message at opening: confirm-session does not exist", async () => {
+    const { fetcher } = stubFetch(gatewayResponder());
     const { worker } = setup({ settings: savedSettings });
-    const capture = { type: "capture", mode: "page", tabId: 7 };
-    expect(await ask(worker, { type: "check-health" })).toMatchObject({ connected: false });
-    expect(await ask(worker, capture)).toMatchObject({ ok: true });
-    expect(await ask(worker, { type: "check-health" })).toMatchObject({
-      link: "answered",
-      connected: true
+    expect(await ask(worker, { type: "confirm-session" })).toMatchObject({
+      ok: false,
+      error: { code: "failed" }
     });
-    // The next command is answered 401 twice (session, then the retry): the pairing is dead.
-    expect(await ask(worker, capture)).toMatchObject({ error: { code: "token_rejected" } });
-    expect(await ask(worker, { type: "check-health" })).toMatchObject({ connected: false });
+    // Opening asks the saved pairing and the token-less health: neither sends a token.
+    await ask(worker, { type: "get-state" });
+    await ask(worker, { type: "check-health" });
+    for (const [, init] of fetcher.mock.calls)
+      expect(new Headers((init as RequestInit).headers).get("authorization")).toBeNull();
   });
 
   it("tells refused, another port and unknown apart, and a garbage stored address is unpaired", async () => {
@@ -346,5 +346,72 @@ describe("the shortcut and the context menu", () => {
     await worker.captureFromGesture(undefined, "page");
     expect(action.setBadgeText).toHaveBeenCalledWith({ tabId: 7, text: "!" });
     expect(action.setTitle).toHaveBeenCalledWith({ tabId: 7, title: "errorDesktopClosed" });
+  });
+});
+
+describe("a pairing the desktop refused", () => {
+  const capture = { type: "capture", mode: "page", tabId: 7 };
+
+  it("is marked after a 401 to the handshake, kept, shown on the next opening, and sends no token again", async () => {
+    stubFetch(gatewayResponder([401]));
+    const refused = stubFetch(() => jsonResponse(401, errorBody("unauthorized")));
+    const { worker, local } = setup({ settings: savedSettings });
+    expect(await ask(worker, capture)).toMatchObject({ error: { code: "token_rejected" } });
+    // The pairing data is kept; the mark says the desktop refused it.
+    expect(local.data.get(storageKeys.token)).toBe(pairingToken);
+    expect(local.data.get(storageKeys.rejected)).toBe(true);
+    expect(await ask(worker, { type: "get-state" })).toMatchObject({
+      state: { paired: true, rejected: true }
+    });
+    // A later capture is refused locally: not one request more.
+    const before = refused.requests.length;
+    expect(await ask(worker, capture)).toMatchObject({ error: { code: "token_rejected" } });
+    expect(refused.requests).toHaveLength(before);
+  });
+
+  it("is never marked by a timeout, the throttle or a server error", async () => {
+    for (const answer of [
+      () => jsonResponse(429, errorBody("rate_limited")),
+      () => jsonResponse(500, errorBody("internal_error")),
+      () => "refused" as const
+    ]) {
+      stubFetch(answer);
+      const { worker, local } = setup({ settings: savedSettings });
+      await ask(worker, capture);
+      expect(local.data.has(storageKeys.rejected)).toBe(false);
+    }
+  });
+
+  it("is cleared by pairing with a new code, and by disconnecting", async () => {
+    stubFetch(gatewayResponder());
+    const { worker, local } = setup({
+      settings: { ...savedSettings, [storageKeys.rejected]: true }
+    });
+    const code = encodeIntegrationConnectionCode({
+      kind: "chrome-extension",
+      endpoint: "http://127.0.0.1:47833",
+      clientId,
+      token: pairingToken
+    });
+    expect(await ask(worker, { type: "pair-code", code })).toMatchObject({ ok: true });
+    expect(local.data.has(storageKeys.rejected)).toBe(false);
+    expect(await ask(worker, { type: "get-state" })).toMatchObject({ state: { rejected: false } });
+    local.data.set(storageKeys.rejected, true);
+    await ask(worker, { type: "disconnect" });
+    expect(local.data.has(storageKeys.rejected)).toBe(false);
+    expect(local.data.has(storageKeys.token)).toBe(false);
+  });
+
+  it("is not marked by a refused candidate pairing (nothing is saved yet)", async () => {
+    stubFetch(() => jsonResponse(401, errorBody("unauthorized")));
+    const { worker, local } = setup();
+    const code = encodeIntegrationConnectionCode({
+      kind: "chrome-extension",
+      endpoint: "http://127.0.0.1:47833",
+      clientId,
+      token: pairingToken
+    });
+    await ask(worker, { type: "pair-code", code });
+    expect(local.data.size).toBe(0);
   });
 });
