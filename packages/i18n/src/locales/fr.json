@@ -2115,6 +2115,7 @@
         "caption": "Notes par section du texte",
         "done": "terminée",
         "label": "Notes par section",
+        "more": "+{count} sections",
         "pending": "en attente",
         "reading": "en lecture"
       },
@@ -2160,7 +2161,10 @@
         "searchable": "{count} consultables",
         "searchableOne": "1 consultable",
         "searching": "recherche",
+        "sections": "{count} sections",
+        "sectionsOne": "1 section",
         "summaryDone": "prêt",
+        "textDone": "texte entier",
         "waiting": "en attente",
         "writing": "écriture"
       }

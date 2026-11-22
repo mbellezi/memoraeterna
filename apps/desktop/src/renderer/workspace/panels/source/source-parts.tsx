@@ -1,28 +1,24 @@
-import { AtomicNoteRelationTypeSchema, relationBandWord } from "@app/domain";
+import { AtomicNoteRelationTypeSchema } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
+import { relationStateKey } from "../../../components/note-page/note-page-model";
 import { relationTypeView } from "../../../lib/relation-stance";
 
 // The words and fields the Source page's tabs share (F5 T139).
 
 /**
- * What the relation list of a source says about how sure the matcher was (F3 D42): a relation the
- * owner kept says so; a relations v2 row says its band as a word ("Strong", "Possible", "Not
- * calibrated"), never a per-pair percentage; only a legacy row, whose score was a fused one, keeps
- * showing the stored percentage.
+ * What a row of a source's relation list says after the relation word (D60, which retired F3's band
+ * words for the F5 vocabulary): the state a person needs to know ("Sugerida", "Mantida"), and
+ * nothing of how sure the matcher was: never a band word and never a percentage. The confidence
+ * word of a row ("confiança alta") needs the relation's calibrated probability, which the source
+ * detail does not carry yet; until it does, an unknown confidence leaves the relation word alone.
+ * An applied relation says nothing.
  */
-export function relationConfidenceLabel(
-  relation: {
-    band: "apply" | "suggest" | null;
-    calibration: "frozen" | "provisional" | "uncalibrated" | null;
-    state: "applied" | "suggested" | "withdrawn" | "kept";
-    finalScore: number;
-  },
+export function relationStateLabel(
+  relation: { state: "applied" | "suggested" | "withdrawn" | "kept" },
   t: Translator
 ): string {
-  if (relation.state === "kept") return t("notePage.state.kept");
-  if (relation.band === null) return `${Math.round(relation.finalScore * 100)}%`;
-  const word = relationBandWord(relation);
-  return word === null ? "" : t(`notePage.band.${word}`);
+  const key = relationStateKey(relation.state);
+  return key === null ? "" : t(key);
 }
 
 const legacyRelationTypes = new Set(AtomicNoteRelationTypeSchema.options as readonly string[]);

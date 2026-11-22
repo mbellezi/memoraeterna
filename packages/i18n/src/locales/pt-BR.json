@@ -2115,6 +2115,7 @@
         "caption": "Notas por seção do texto",
         "done": "pronta",
         "label": "Notas por seção",
+        "more": "+{count} seções",
         "pending": "em espera",
         "reading": "lendo"
       },
@@ -2160,7 +2161,10 @@
         "searchable": "{count} buscáveis",
         "searchableOne": "1 buscável",
         "searching": "buscando",
+        "sections": "{count} seções",
+        "sectionsOne": "1 seção",
         "summaryDone": "pronto",
+        "textDone": "texto inteiro",
         "waiting": "em espera",
         "writing": "escrevendo"
       }

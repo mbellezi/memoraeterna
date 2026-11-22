@@ -95,7 +95,7 @@ const count = (one: MessageKey, many: MessageKey, n: number, extra = {}): StripM
 
 type Steps = NonNullable<LibrarySourceProgress>["steps"];
 
-function stepValues(steps: Steps): Record<StripStepId, StripMessage | null> {
+function stepValues(steps: Steps, sectionCount: number): Record<StripStepId, StripMessage | null> {
   const later: StripMessage = { key: "sourcePage.strip.values.afterNotes" };
   const waiting: StripMessage = { key: "sourcePage.strip.values.waiting" };
   const notApplicable: StripMessage = { key: "sourcePage.strip.values.notApplicable" };
@@ -105,15 +105,22 @@ function stepValues(steps: Steps): Record<StripStepId, StripMessage | null> {
     pending: StripMessage | null
   ) => (state === "notApplicable" ? notApplicable : state === "pending" ? pending : active);
 
-  // "Lida" over "lida" said one word twice (gate U2, the interactions' first reading): a read text
-  // with no page count says nothing under its step; a measure is the only value worth a line.
+  // "Lida" over "lida" said one word twice (gate U2, the interactions' first reading), and a read
+  // text with no value left the slot empty while every other step had one (eighth reading): the
+  // pages when known, else the sections the text was cut into, else that the whole text was read.
   const read = pick(
     steps.read.state,
     steps.read.pages !== null
       ? count("sourcePage.strip.values.pagesOne", "sourcePage.strip.values.pages", steps.read.pages)
-      : steps.read.state === "done"
-        ? null
-        : { key: "sourcePage.strip.values.reading" },
+      : steps.read.state !== "done"
+        ? { key: "sourcePage.strip.values.reading" }
+        : sectionCount > 0
+          ? count(
+              "sourcePage.strip.values.sectionsOne",
+              "sourcePage.strip.values.sections",
+              sectionCount
+            )
+          : { key: "sourcePage.strip.values.textDone" },
     waiting
   );
   const chunks = pick(
@@ -234,7 +241,7 @@ export function stripModel(
   };
   if (!progress) return base;
   const { run, steps } = progress;
-  const values = stepValues(steps);
+  const values = stepValues(steps, progress.sections.length);
   const ids: StripStepId[] = ["read", "chunks", "notes", "placed", "summary", "relations"];
   const stripSteps = ids.map((id): StripStep => ({
     id,
@@ -284,6 +291,54 @@ export function stripModel(
     return { ...shared, kind: "done", tookMs, expectsNotes: false };
   }
   return base;
+}
+
+/** The narrowest a ruler segment is drawn; sections that would be narrower merge (eighth reading). */
+export const rulerSegmentMinPx = 6;
+/** The gap between two ruler segments, as the strip lays them out. */
+export const rulerGapPx = 4;
+
+/** One drawn segment of the ruler: a section, or the run of small sections merged into one. */
+export interface RulerSegment extends StripSection {
+  /** How many sections it stands for; 1 for a section on its own. */
+  merged: number;
+}
+
+/**
+ * The ruler's segments for a ruler `widthPx` wide: a run of consecutive sections whose shares would
+ * each draw narrower than `rulerSegmentMinPx` joins into one segment (its tooltip says "+N seções"
+ * and names them; its state is the one the person most needs: reading, else pending, else done), so
+ * the ruler never draws ticks. A lone narrow section keeps the minimum width in the layout. Nothing
+ * is merged where the width is not measured.
+ */
+export function rulerSegments(sections: readonly StripSection[], widthPx: number): RulerSegment[] {
+  const single = (section: StripSection): RulerSegment => ({ ...section, merged: 1 });
+  if (widthPx <= 0 || sections.length < 2) return sections.map(single);
+  const room = Math.max(1, widthPx - rulerGapPx * (sections.length - 1));
+  const small = (section: StripSection) => (section.widthPct / 100) * room < rulerSegmentMinPx;
+  const groups: StripSection[][] = [];
+  for (const section of sections) {
+    const last = groups.at(-1);
+    // A run of small sections is one group; a section wide enough is always its own.
+    if (last && small(section) && small(last[0] as StripSection)) last.push(section);
+    else groups.push([section]);
+  }
+  return groups.map((group) => {
+    const [only] = group;
+    if (group.length === 1 && only) return single(only);
+    const states = group.map((section) => section.state);
+    return {
+      title: group.map((section) => section.title).join(" · "),
+      widthPct: Math.round(group.reduce((sum, section) => sum + section.widthPct, 0) * 10) / 10,
+      state: states.includes("reading")
+        ? "reading"
+        : states.includes("pending")
+          ? "pending"
+          : "done",
+      notes: group.reduce((sum, section) => sum + section.notes, 0),
+      merged: group.length
+    };
+  });
 }
 
 /** The ruler's labels that fit: a segment narrower than this shows no name (its title stays on hover). */

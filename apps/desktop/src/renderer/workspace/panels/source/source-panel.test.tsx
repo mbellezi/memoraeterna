@@ -243,7 +243,13 @@ describe("the notes", () => {
     expect(html).toContain("section Introduction");
     expect(html).toContain("section Bogotá");
     // The "·" before the section stays with the place: a wrapped section never starts on it.
-    expect(html).toMatch(/<\/span><span aria-hidden="true" class="[^"]*">\u00a0·<\/span><\/span>/u);
+    // Its left margin is the row's gap, so the space around it is even (eighth reading).
+    expect(html).toMatch(
+      /<\/span><span aria-hidden="true" class="ml-1\.5 [^"]*">·<\/span><\/span>/u
+    );
+    expect(html).not.toContain("\u00a0·");
+    // Only the newest row carries the new-dot.
+    expect(html.match(/just now/gu)?.length).toBe(1);
     expect(html).not.toMatch(/<span aria-hidden="true">·<\/span>/u);
   });
 
@@ -541,6 +547,40 @@ describe("the tabs", () => {
     expect(list).toContain("Este trecho não tem texto para ler.");
     expect(list).not.toContain("Comece a escrever");
     expect(list).not.toContain("&lt;!--");
+  });
+
+  it("draws the origin of a listed passage as a band of its own above the passage", () => {
+    const paper = paperFixture(now);
+    const html = renderToString(
+      <SourcePanelView
+        t={pt}
+        address={paperListedAddress}
+        mode="full"
+        detail={paper}
+        snapshot={snapshot({
+          load: { status: "ready", detail: paper },
+          ...stripOf(doneProgress(now))
+        })}
+        handlers={{
+          onOpen: vi.fn(),
+          onRetryStrip: vi.fn(),
+          onRun: vi.fn(),
+          want: vi.fn(),
+          onBack: vi.fn()
+        }}
+        origin={{ question: "What fades?", number: 1 }}
+      />
+    );
+    const list = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+    const band = list.match(
+      /<div data-landing="citation" data-origin-band=""[^>]*class="([^"]*)"/u
+    );
+    // A soft ground, never the passage's accent rule, and the way back as a button with its key.
+    expect(band?.[1]).toContain("bg-soft");
+    expect(band?.[1]).not.toContain("border-l");
+    expect(list).toContain("Aberto pela citação 1 de “What fades?”");
+    expect(list).toMatch(/data-back-to-answer=""[^>]*>Voltar à resposta/u);
+    expect(list.indexOf("data-origin-band")).toBeLessThan(list.indexOf("Method"));
   });
 
   it("opens Content on a span too, and says so when the passage is no longer there", () => {

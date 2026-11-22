@@ -58,6 +58,8 @@ const partChunkIds = [uuid(15), uuid(16)];
 const topic = (n: number, title: string): ObjectRef => ({ kind: "topic", id: uuid(n), title });
 const urbanPath = [topic(100, ""), topic(101, "Urban planning"), topic(102, "Active mobility")];
 const transitPath = [...urbanPath, topic(103, "Public transport")];
+/** Where the Ebbinghaus paper of the passage screens rests: its own subject, not the article's. */
+const memoryPath = [topic(100, ""), topic(104, "Psychology"), topic(105, "Memory")];
 
 /** The primary path of each note's place; the newest one has none yet. */
 const notePaths = new Map<string, ObjectRef[]>([
@@ -398,12 +400,16 @@ const summaryOf = (address: string, empty: boolean): ObjectSummary => ({
   updatedAt: iso(Date.now())
 });
 
-function located(address: string, empty: boolean): ObjectLocateResult {
+function located(
+  address: string,
+  empty: boolean,
+  sourcePath: readonly ObjectRef[]
+): ObjectLocateResult {
   const noteId = [...notePaths.keys()].find((id) => address.endsWith(id));
   const own: ObjectRef = noteId
     ? { kind: "note", id: noteId, title: "" }
     : { kind: "source", id: uuid(1), title: sourceFixtureTitle };
-  const path = noteId ? (notePaths.get(noteId) ?? []) : empty ? [] : urbanPath;
+  const path = noteId ? (notePaths.get(noteId) ?? []) : empty ? [] : sourcePath;
   return {
     object: own,
     primaryPath: path.length === 0 ? [] : [...path, own],
@@ -425,6 +431,8 @@ export function sourcePanelFixtures(
   progress: () => LibrarySourceProgress = runningProgress,
   detail: () => SourceDetail = sourceFixture
 ) {
+  // The paper of the passage screens is a psychology paper: the ribbon shows its own place.
+  const sourcePath = detail === paperFixture ? memoryPath : urbanPath;
   return {
     "knowledge.getSourceDetail": () => (empty ? null : detail()),
     "library.sourceProgress": () => (empty ? null : progress()),
@@ -437,7 +445,7 @@ export function sourcePanelFixtures(
       items: Object.fromEntries(addresses.map((address) => [address, summaryOf(address, empty)])),
       missing: []
     }),
-    "objects.locate": ({ address }: { address: string }) => located(address, empty),
+    "objects.locate": ({ address }: { address: string }) => located(address, empty, sourcePath),
     "questions.get": () => (empty ? null : paperQuestionFixture())
   };
 }

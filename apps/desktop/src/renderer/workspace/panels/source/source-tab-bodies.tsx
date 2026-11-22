@@ -3,7 +3,7 @@ import { ExternalLink, FileText, Pencil } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
-import { StanceGlyph } from "../../../components/ui/glyphs";
+import { ObjectKindGlyph, objectKindTextClass, StanceGlyph } from "../../../components/ui/glyphs";
 import { MarkdownPreview, markdownHasText } from "../../../components/reading/MarkdownEditor";
 import { SourceRelationsList } from "../../../components/relations/SourceRelationsList";
 import { Button } from "../../../components/ui/button";
@@ -17,7 +17,7 @@ import { useSourceHistory } from "./source-details";
 import { connectionCountWords } from "../../../lib/connection-words";
 import { dateTime } from "../../../lib/date-format";
 import { connectionsPageSize, relationCounts } from "./source-panel-model";
-import { metadataEntries, relationConfidenceLabel, relationTypeKey } from "./source-parts";
+import { metadataEntries, relationStateLabel, relationTypeKey } from "./source-parts";
 
 /**
  * The bodies of the Source panel's Connections, Content and Details tabs. They are the parts the
@@ -92,6 +92,7 @@ export function ConnectionsTab({
           <ol className="m-0 list-none p-0">
             {detail.relations.slice(0, shown).map((relation) => {
               const view = relationTypeView(relation.relationType);
+              const state = relationStateLabel(relation, t);
               const explanation = relation.explanation.startsWith("knowledge.")
                 ? t(relation.explanation as MessageKey)
                 : relation.explanation;
@@ -130,8 +131,12 @@ export function ConnectionsTab({
                         {t(relationTypeKey(relation.relationType))}
                       </span>
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{relationConfidenceLabel(relation, t)}</span>
+                    {state ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{state}</span>
+                      </>
+                    ) : null}
                   </p>
                   {explanation ? (
                     <p className="m-0 mt-1 max-w-(--measure) text-xs leading-5 text-secondary-foreground [text-wrap:pretty]">
@@ -295,6 +300,50 @@ function OriginCaption({
   );
 }
 
+/**
+ * The origin of a landing as a band of its own (eighth reading: inside the passage's accent rule the
+ * banner read as part of the source's text): a soft ground, the question's glyph in its hue, the
+ * sentence at the small size and the way back as a secondary button with its key. It sits above the
+ * passage it names, with room before it. The passage list's card draws it; the reader's own caption
+ * is `OriginCaption`, which the Markdown preview places inside the cited block.
+ */
+export function OriginBand({
+  t,
+  origin,
+  onBack
+}: {
+  t: Translator;
+  origin: CitationOrigin;
+  onBack?: (() => void) | undefined;
+}) {
+  const question = quotedQuestion(origin.question);
+  return (
+    <div
+      data-landing="citation"
+      data-origin-band=""
+      data-citation-number={origin.number ?? undefined}
+      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-soft px-3 py-2"
+    >
+      <ObjectKindGlyph
+        kind="question"
+        size={16}
+        className={cn("flex-none", objectKindTextClass.question)}
+      />
+      <span className="min-w-0 flex-1 basis-48 text-sm text-foreground" title={origin.question}>
+        {origin.number !== null
+          ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
+          : t("objects.citation.openedByQuestion", { values: { question } })}
+      </span>
+      {onBack ? (
+        <Button variant="secondary" size="sm" data-back-to-answer="" onClick={onBack}>
+          {t("objects.citation.backToAnswer")}
+          <Kbd>⌘[</Kbd>
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 export function ContentTab({
   t,
   detail,
@@ -397,9 +446,7 @@ export function ContentTab({
                         {chunk.id === chunkId && !origin ? ` · ${t("objects.citation.cited")}` : ""}
                       </p>
                       {chunk.id === chunkId && origin ? (
-                        <p className="m-0 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <OriginCaption t={t} origin={origin} onBack={onBack} />
-                        </p>
+                        <OriginBand t={t} origin={origin} onBack={onBack} />
                       ) : null}
                       {/* A passage is Markdown like the text it comes from: never shown raw, at
                           the list's size. One that holds only markup says so, never "empty". */}
