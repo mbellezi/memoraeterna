@@ -6,6 +6,8 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { ObjectKindGlyph, StanceGlyph } from "../ui/glyphs";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
+import { structureConsequence } from "../viz/alluvial/alluvial-copy";
+import { alluvialModel } from "../viz/alluvial/alluvial-model";
 import { InboxDiff } from "./InboxDiff";
 import { kindIcon, RiskMark, SampleTag } from "./inbox-marks";
 import {
@@ -121,7 +123,16 @@ export function InboxDetail({
   // A calibration sample has no relation yet (CALSAMP): Keep creates it, Remove keeps it out; a
   // contradiction says so of a contradiction.
   const sample = isSample(item.variant);
-  const consequence: Partial<Record<InboxVerb, MessageKey>> = !verdicts
+  // A structure change says what each verb does to the tree, from its own diff (T215 round 2).
+  const structure =
+    item.kind === "review" && diff?.status === "ready" && diff.diff.kind === "topic"
+      ? structureConsequence(
+          t,
+          alluvialModel(diff.diff, { unnamed: t("topics.page.unnamed") }),
+          diff.diff.summary.origin
+        )
+      : null;
+  const verdictKeys: Partial<Record<InboxVerb, MessageKey>> = !verdicts
     ? {}
     : sample
       ? sampleConsequence(item.kind)
@@ -129,6 +140,9 @@ export function InboxDetail({
           apply: item.kind === "withdrawn" ? "inbox.consequence.restore" : "inbox.consequence.keep",
           dismiss: "inbox.consequence.remove"
         };
+  const consequence: Partial<Record<InboxVerb, string>> = verdicts
+    ? Object.fromEntries(Object.entries(verdictKeys).map(([verb, key]) => [verb, t(key)]))
+    : (structure ?? {});
   return (
     <section
       ref={regionRef}
@@ -211,7 +225,7 @@ export function InboxDetail({
       {/* The verbs side by side at the left, and, for a verdict, what each stores in a legend under
           them at the reading measure (gate U2): at any width they read as one block, never as a
           grid of their own beside the cards. */}
-      <div className={cn("flex flex-col gap-2", verdicts && "max-w-(--measure)")}>
+      <div className={cn("flex flex-col gap-2", (verdicts || structure) && "max-w-(--measure)")}>
         <div className="flex flex-wrap items-center gap-2">
           {item.actions.map((verb) => {
             const hint = keyHint(item, verb);
@@ -249,7 +263,7 @@ export function InboxDetail({
             </Button>
           ) : null}
         </div>
-        {verdicts ? (
+        {verdicts || structure ? (
           <dl
             data-verdict-lines=""
             className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
@@ -266,7 +280,7 @@ export function InboxDetail({
                     id={verdictLineId(item, verb)}
                     className="m-0 text-muted-foreground [text-wrap:pretty]"
                   >
-                    {t(line)}
+                    {line}
                   </dd>
                 </Fragment>
               );

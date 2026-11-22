@@ -66,9 +66,13 @@ function harness(initial: InboxItem[] = [item("review"), item("duplicate")]): Ha
     resolved: vi.fn<(input: InboxResolvedInput) => Promise<InboxResolved>>(async () =>
       emptyResolved()
     ),
-    diff: vi.fn<(input: { kind: string; id: string }) => Promise<ChangesDiff | null>>(async () =>
-      topicDiff()
-    )
+    diff: vi.fn<
+      (input: {
+        kind: string;
+        id: string;
+        includeSiblings?: boolean;
+      }) => Promise<ChangesDiff | null>
+    >(async () => topicDiff())
   };
   const fake: InboxApi = {
     inbox: { list: api.list, counts: api.counts, act: api.act, resolved: api.resolved },
@@ -630,7 +634,12 @@ describe("the change a review item would make", () => {
     expect(h.api.diff).toHaveBeenCalledTimes(1);
     h.controller.command({ type: "move", delta: 1 });
     await settle();
-    expect(h.api.diff).toHaveBeenLastCalledWith({ kind: "topic", id: uuid(901) });
+    // A structure change-set asks for its unchanged siblings (the alluvial's stay blocks, T215).
+    expect(h.api.diff).toHaveBeenLastCalledWith({
+      kind: "topic",
+      id: uuid(901),
+      includeSiblings: true
+    });
     // Back on the first one, its diff is kept.
     h.controller.command({ type: "edge", to: "first" });
     await settle();

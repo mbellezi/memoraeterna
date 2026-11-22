@@ -349,6 +349,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/context/topic-shape-block.tsx",
     "workspace/context/topic-shape-block.screen.tsx"
   ),
+  // The same block with a structure change waiting for review (F6 T215): its pending line.
+  entry(
+    "context-topic-pending",
+    "context",
+    "workspace/context/topic-pending-line.tsx",
+    "workspace/context/topic-pending-line.screen.tsx"
+  ),
 
   // Overlays: Cmd-K, the Add menu, the drop overlay and quick-look (a non-modal sheet).
   entry(
@@ -544,6 +551,27 @@ export const surfaces: readonly SurfaceEntry[] = [
     "chrome",
     "components/moved-dialogs-screen-frame.tsx",
     "components/moved-dialogs.screen.tsx"
+  ),
+
+  // The Inbox alluvial (F6 T215) in its two hosts: the Inbox's structure item, and Map › Árvore's
+  // history in the inspector's column, each with its full-window layer opened once.
+  withStanding(
+    entry(
+      "inbox-structure",
+      "hosted",
+      "components/inbox/InboxDiff.tsx",
+      "components/inbox/inbox-structure.screen.tsx"
+    ),
+    openLayer
+  ),
+  withStanding(
+    entry(
+      "shape-history",
+      "hosted",
+      "workspace/destinations/map/shape/ShapeChanges.tsx",
+      "workspace/destinations/map/shape/shape-history.screen.tsx"
+    ),
+    openLayer
   )
 ];
 

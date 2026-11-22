@@ -18,6 +18,10 @@
     "import.progress.percent",
     "import.structureEditor.pages",
     "inbox.filters.chip",
+    "inbox.structure.impact.sentence.only",
+    "inbox.structure.readout.plain",
+    "inbox.structure.readout.topic",
+    "inbox.structure.table.delta",
     "map.grafo.center.header.mixed",
     "map.grafo.center.standfirst.otherBranchMark",
     "map.grafo.center.standfirst.separator",
@@ -60,7 +64,6 @@
     "sourcePage.meta.etAl",
     "sourcePage.notes.page",
     "topics.page.counts.itemsOne",
-    "topics.shape.diff.chart.legendItem",
     "wiki.title"
   ],
   "es": [
@@ -75,6 +78,10 @@
     "import.progress.percent",
     "import.structureEditor.pages",
     "inbox.filters.chip",
+    "inbox.structure.impact.sentence.only",
+    "inbox.structure.readout.plain",
+    "inbox.structure.readout.topic",
+    "inbox.structure.table.delta",
     "map.grafo.center.header.mixed",
     "map.grafo.center.standfirst.otherBranchMark",
     "map.grafo.center.standfirst.separator",
@@ -111,7 +118,6 @@
     "sourcePage.meta.etAl",
     "sourcePage.meta.volume",
     "sourcePage.notes.page",
-    "topics.shape.diff.chart.legendItem",
     "wiki.title"
   ],
   "fr": [
@@ -172,6 +178,7 @@
     "import.structureEditor.units.sectionOne",
     "inbox.kind.contradiction",
     "inbox.kinds.contradiction",
+    "inbox.structure.table.delta",
     "knowledge.graph.entityTypes.Collection",
     "knowledge.graph.entityTypes.Concept",
     "knowledge.graph.entityTypes.Publication",
@@ -334,6 +341,10 @@
     "import.sourceTypes.Video",
     "import.structureEditor.pages",
     "inbox.filters.chip",
+    "inbox.structure.impact.sentence.only",
+    "inbox.structure.readout.plain",
+    "inbox.structure.readout.topic",
+    "inbox.structure.table.delta",
     "libraryTable.types.Video",
     "map.grafo.center.header.mixed",
     "map.grafo.center.meta.inPlace",
@@ -381,7 +392,6 @@
     "sourcePage.notes.page",
     "sourcePage.types.Video",
     "topics.shape.compare.item",
-    "topics.shape.diff.chart.legendItem",
     "viz.sample.inPlace",
     "wiki.title"
   ]

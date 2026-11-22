@@ -1,8 +1,8 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { ChangesDiff } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { IcicleDiffView, type IcicleDiffDisplay } from "../topic-shape/IcicleDiff";
+import { AlluvialFigure } from "../viz/alluvial/AlluvialFigure";
 import { Button } from "../ui/button";
 import { overviewDiffView, relationDiffRows } from "./inbox-diff-model";
 import type { InboxDiffLoad } from "./inbox-state";
@@ -16,15 +16,22 @@ export interface InboxDiffProps {
 }
 
 /**
- * What a change-set would change, read from `changes.diff`: the topic tree before and after as
- * icicles with their table alternative (T95's view), the connections a pass touched, an overview
- * before and after with the Divergences kept beside it.
+ * What a change-set would change, read from `changes.diff`: a structure change as the alluvial of
+ * its notes before and after on one scale, with its impact numbers and its "O que muda" table (F6
+ * T215, D11), the connections a pass touched, an overview before and after with the Divergences
+ * kept beside it.
  */
 export function InboxDiff({ t, load, onRetry, onOpenTopic }: InboxDiffProps) {
   const headingId = useId();
+  // A structure change's card has its own kicker: the heading stays for the section's name only,
+  // so the drawing starts higher in the first screen (round 2, B2).
+  const card = load?.status === "ready" && load.diff.kind === "topic";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h3 id={headingId} className="text-xs font-semibold text-secondary-foreground">
+      <h3
+        id={headingId}
+        className={card ? "sr-only" : "text-xs font-semibold text-secondary-foreground"}
+      >
         {t("inbox.diff.title")}
       </h3>
       <DiffBody t={t} load={load} onRetry={onRetry} onOpenTopic={onOpenTopic} />
@@ -77,9 +84,9 @@ function DiffContent({
   diff: ChangesDiff;
   onOpenTopic: ((topicId: string) => void) | undefined;
 }) {
-  // A new change-set starts on the chart with nothing selected.
+  // A new change-set starts on the chart with nothing selected (the figure's own rule).
   if (diff.kind === "topic")
-    return <TopicDiff key={diff.summary.id} t={t} diff={diff} onOpenTopic={onOpenTopic} />;
+    return <AlluvialFigure t={t} load={{ status: "ready", diff }} onOpenTopic={onOpenTopic} />;
   if (diff.kind === "relation") {
     const rows = relationDiffRows(t, diff.relations);
     return (
@@ -151,35 +158,5 @@ function DiffContent({
         </section>
       ) : null}
     </>
-  );
-}
-
-/**
- * The structural diff as T95 draws it: the icicles before and after, the same topics as a table
- * (the Chart/Table switch) and the selected topic in words. The Inbox has read the diff already, so
- * the view is given it ready; the choice of chart or table and the selection are this pane's.
- */
-function TopicDiff({
-  t,
-  diff,
-  onOpenTopic
-}: {
-  t: Translator;
-  diff: Extract<ChangesDiff, { kind: "topic" }>;
-  onOpenTopic: ((topicId: string) => void) | undefined;
-}) {
-  const [display, setDisplay] = useState<IcicleDiffDisplay>("chart");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  return (
-    <IcicleDiffView
-      t={t}
-      snapshot={{ load: { status: "ready", nodes: diff.nodes, hidden: diff.hidden }, selectedId }}
-      display={display}
-      onDisplay={setDisplay}
-      onSelect={setSelectedId}
-      // The pane's own error state has the retry; a ready view has nothing to read again.
-      onRetry={() => undefined}
-      onOpenTopic={onOpenTopic}
-    />
   );
 }

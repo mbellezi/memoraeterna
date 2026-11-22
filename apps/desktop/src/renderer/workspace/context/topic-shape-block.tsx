@@ -10,6 +10,7 @@ import { isSingular } from "../../lib/plural";
 import type { PanelLoadState } from "../PanelFrame";
 import { useContextRead } from "./context-reads";
 import { ContextFrame } from "./context-parts";
+import { PendingLine } from "./topic-pending-line";
 
 /**
  * The topic context panel's shape block (F6 T213, design §5.2 "Topic panel"): the topic's own
@@ -17,6 +18,10 @@ import { ContextFrame } from "./context-parts";
  * filled with the step of its own share new in 7 days (`newThisWeek`), the direct notes last in the
  * dashed outline. "Abrir na Árvore" opens the Map at the topic, in this window; "Abrir no Ramo" only
  * where the Map has that lens (`branchAddress`). Chain link 1: T215 follows.
+ *
+ * Chain link 2 (T215, design §5.5 "Context panel"): when a structure change waiting for review
+ * touches the topic or its subtopics (a `pendingReview` warning of the same read), one line says so
+ * with its impact numbers and "Ver na Caixa de entrada"; no chart at the panel's width.
  */
 export interface TopicShapeBlockProps {
   t: Translator;
@@ -76,6 +81,11 @@ export function TopicShapeBlock({
     follow: [address],
     load: (app) => app.topics.shape({ rootId: id, depth: 2, nodeLimit: 200 })
   });
+  const pending =
+    read.status === "ready" && read.value
+      ? (read.value.warnings.find((warning) => warning.pendingReview && warning.changeSetId)
+          ?.changeSetId ?? null)
+      : null;
   const tree =
     read.status === "ready" && read.value
       ? buildArvTree(read.value.nodes, (node) => nodeName(t, node, false), {
@@ -117,6 +127,7 @@ export function TopicShapeBlock({
       ) : tree ? (
         <ShapeRows t={t} tree={tree} label={heading} level={level} />
       ) : null}
+      {pending && active ? <PendingLine t={t} changeSetId={pending} onOpen={onOpen} /> : null}
       {/* The Map opens in this window: no "↗" (that mark means another window). */}
       {/* Under the rows the links start where the rows' words do; under a sentence, where it does. */}
       <p

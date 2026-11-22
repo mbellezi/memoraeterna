@@ -13,7 +13,14 @@ const retiredKeys: readonly string[] = [
   // Explore keys list is named by its visible heading (W3T T222).
   "explore.root.addFirst",
   "libraryTable.actions.addFirst",
-  "explore.root.keysLabel"
+  "explore.root.keysLabel",
+  // The icicle diff's words: the alluvial (T215) replaced it in the Inbox and the Map history.
+  "topics.shape.diff",
+  // The impact grid's two labels: one sentence says both counts now (T215 round 2).
+  "inbox.structure.impact.newPathOne",
+  "inbox.structure.impact.newPathOther",
+  "inbox.structure.impact.movedOne",
+  "inbox.structure.impact.movedOther"
 ];
 
 const has = (node: unknown, key: string): boolean => {
