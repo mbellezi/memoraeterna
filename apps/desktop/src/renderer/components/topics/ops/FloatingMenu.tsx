@@ -120,8 +120,7 @@ export function FloatingMenu({ label, anchor, items, onClose }: FloatingMenuProp
           disabled={item.disabled}
           className={cn(
             "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none",
-            "hover:bg-soft focus-visible:bg-accent-soft focus-visible:outline-2",
-            "focus-visible:-outline-offset-2 focus-visible:outline-accent",
+            "hover:bg-soft focus-visible:bg-accent-soft focus-ring-inset",
             "disabled:cursor-not-allowed disabled:opacity-45",
             "[&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
           )}

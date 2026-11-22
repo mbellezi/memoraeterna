@@ -100,7 +100,7 @@ function Tabs({
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
               "-mb-px h-8 border-b-2 px-0.5 text-sm whitespace-nowrap outline-none",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              "focus-ring",
               current
                 ? "border-accent font-semibold text-foreground"
                 : "border-transparent font-medium text-secondary-foreground hover:text-foreground"
@@ -249,12 +249,15 @@ export function StateChips({
   t,
   facets,
   status,
-  onStatus
+  onStatus,
+  disabled = false
 }: {
   t: Translator;
   facets: LibraryFacets | null;
   status: LibraryRowStatus | undefined;
   onStatus: (status: LibraryRowStatus | undefined) => void;
+  /** Nothing to filter (the list could not be read): the chips are off, not dimmed. */
+  disabled?: boolean;
 }) {
   // A deep link may name "ready", which has no chip: the bar then shows Todas.
   const chosen: StateChip = status !== undefined && status !== "ready" ? status : "all";
@@ -263,6 +266,7 @@ export function StateChips({
       label={t("libraryTable.chips.label")}
       value={chosen}
       onValueChange={(chip) => onStatus(chip === "all" ? undefined : chip)}
+      disabled={disabled}
       className="max-w-full flex-wrap"
     >
       {chipViews(facets, status).map((chip) => (

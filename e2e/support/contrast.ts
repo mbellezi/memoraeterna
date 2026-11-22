@@ -1767,9 +1767,21 @@ export async function collectInPage(
                 levels.push({ depth, before: was, after: now });
             });
             // A component that draws its own ring names it, and it is read as the indicator.
-            const named = Array.from(document.querySelectorAll("[data-contrast-focus-ring]")).find(
-              (candidate) => element.contains(candidate) || candidate.contains(element)
-            );
+            // It belongs to the tab stop when it sits inside it or around it; a chart's ring drawn on top
+            // of every mark (so no neighbour paints over it) is a sibling instead, and belongs to the
+            // tab stop of the same drawing when it is on screen.
+            const rings = Array.from(document.querySelectorAll("[data-contrast-focus-ring]"));
+            const drawing = element.closest("svg");
+            const named =
+              rings.find(
+                (candidate) => element.contains(candidate) || candidate.contains(element)
+              ) ??
+              rings.find(
+                (candidate) =>
+                  drawing !== null &&
+                  candidate.closest("svg") === drawing &&
+                  candidate.getBoundingClientRect().width > 0
+              );
             if (named) {
               const painted = getComputedStyle(named);
               const onShape = named.closest("svg") !== null;

@@ -466,7 +466,7 @@ describe("loading, empty and error", () => {
     }
   });
 
-  it("keeps the filter and the chips under an error, dimmed and inert", () => {
+  it("keeps the filter and the chips under an error, truly disabled (no dimmed wrapper)", () => {
     const html = render({
       sources: data({
         ...(initialPagedState as PagedState<LibraryRow, LibraryFacets>),
@@ -474,7 +474,12 @@ describe("loading, empty and error", () => {
       })
     });
     expect(html).toContain("disabled");
-    expect(html).toContain("inert");
+    // The chips are off (each segment `disabled`), not a dimmed, inert wrapper around live ones.
+    expect(html).not.toContain("inert");
+    expect(html).not.toContain("opacity-60 max-w-full");
+    expect(
+      html.match(/aria-pressed="[a-z]+" data-state="o[nf]+" data-disabled="" [^>]*disabled=""/gu)
+    ).toHaveLength(4);
   });
 
   it("keeps the rows at full contrast while a new query's page is on its way, and says it is busy", () => {
