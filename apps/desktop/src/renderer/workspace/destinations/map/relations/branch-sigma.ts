@@ -469,7 +469,18 @@ export function drawMidpointGlyph(
   palette: Pick<GraphPalette, "canvas">,
   size = 1
 ): void {
-  const point = midpointOf(source, target);
+  drawGlyphAt(context, midpointOf(source, target), stance, colour, palette, size);
+}
+
+/** Draws a stance glyph on its disc centred on `point` (nothing without a point or a stance). */
+export function drawGlyphAt(
+  context: CanvasRenderingContext2D,
+  point: { x: number; y: number } | null,
+  stance: RelationBranchStance | null,
+  colour: string,
+  palette: Pick<GraphPalette, "canvas">,
+  size = 1
+): void {
   if (!point || !stance) return;
   const glyph = midpointGlyph.glyphSize * size;
   const scale = glyph / 16;

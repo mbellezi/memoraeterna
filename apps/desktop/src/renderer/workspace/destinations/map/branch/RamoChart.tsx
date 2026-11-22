@@ -693,6 +693,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
             <svg
               ref={svgRef}
               role="tree"
+              data-full-window-first=""
               aria-label={props.label}
               width={layout.width}
               height={layout.height}

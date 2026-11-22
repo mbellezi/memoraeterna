@@ -70,9 +70,14 @@ export const noHarness = (): HarnessOptions => ({
   plants: []
 });
 
-/** A run that uses any harness flag writes harness names and sidecars; one that uses none is the legacy run. */
-export function isHarnessRun(options: HarnessOptions): boolean {
+/**
+ * A run that uses any harness flag writes harness names and sidecars; one that uses none is the legacy
+ * run, unless `standing` says a selected surface keeps an interaction of its own that the run takes
+ * (`SurfaceEntry.standing`, FULLW): those states are harness shots, so the run is a harness run.
+ */
+export function isHarnessRun(options: HarnessOptions, standing = false): boolean {
   return (
+    standing ||
     options.variants.length > 0 ||
     options.vision.length > 0 ||
     options.reducedMotion ||
@@ -108,8 +113,16 @@ export function plannedFiles(
   job: CaptureJob,
   options: HarnessOptions,
   locale: LanguageCode,
-  focus: boolean
+  focus: boolean,
+  /** The surface's own standing interactions (`SurfaceEntry.standing`): taken after the run's `--interact` states. */
+  standing: readonly Interaction[] = []
 ): JobFiles {
+  // A name the run already asked for by `--interact` is the run's, not repeated.
+  const asked = new Set(options.interactions.map((interaction) => interaction.name));
+  const states = [
+    ...options.interactions,
+    ...standing.filter((interaction) => !asked.has(interaction.name))
+  ];
   const shot = (partial: Partial<ShotName>): ShotName => ({
     mode: job.mode,
     theme: job.theme,
@@ -132,7 +145,7 @@ export function plannedFiles(
     // Interaction states are taken on the success state only: the others have nothing to act on.
     interactions:
       job.mode === "success"
-        ? options.interactions.map((interaction) => ({
+        ? states.map((interaction) => ({
             name: interaction.name,
             source: interaction.source,
             steps: interaction.steps,
