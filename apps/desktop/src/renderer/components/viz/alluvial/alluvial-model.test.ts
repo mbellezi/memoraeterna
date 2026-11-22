@@ -4,6 +4,7 @@ import { createTranslator } from "@app/i18n";
 
 import { toTopicDiff, type DiffFixtureInput } from "../__fixtures__/diff-fixtures";
 import { cappedFlowsDiff, clampedCountDiff } from "../__fixtures__/contract-edge-fixtures";
+import { defaultDiffInput } from "./__fixtures__/alluvial-screen-fixtures";
 import { loadDiffInput } from "./__fixtures__/diff-input-fixture";
 import {
   alluvialHeadline,
@@ -86,6 +87,7 @@ describe("alluvialModel on the record's proposal (diff-6)", () => {
     expect(model.impact).toEqual({
       newPath: 64,
       moved: 33,
+      outOfTree: 0,
       pathOnly: 31,
       newTopics: 1,
       leaving: 2,
@@ -225,6 +227,21 @@ describe("edges of the read", () => {
     expect(model.before.at(-1)).toMatchObject({ kind: "none", notes: 4 });
     expect(model.after.at(-1)).toMatchObject({ kind: "none", notes: 2 });
     expectReconciles(model);
+  });
+
+  it("keeps notes that leave the tree out of the path-only count (pathChanged never counts them)", () => {
+    const diff = toTopicDiff(defaultDiffInput("pt-BR"));
+    const source = diff.nodes.find((n) => n.titleBefore === "Tópico sem nome")!;
+    const edited = {
+      ...diff,
+      nodes: diff.nodes.map((n) =>
+        n.id === source.id ? { ...n, itemsBefore: n.itemsBefore + 10 } : n
+      ),
+      flows: [...diff.flows, { from: source.id, to: null, items: 10 }]
+    };
+    expect(ChangesDiffSchema.safeParse(edited).success).toBe(true);
+    const { impact } = alluvialModel(edited, { unnamed });
+    expect(impact).toMatchObject({ newPath: 64, moved: 43, outOfTree: 10, pathOnly: 31 });
   });
 
   it("counts the moves a capped read leaves out, and says a clamped read does not add up", () => {

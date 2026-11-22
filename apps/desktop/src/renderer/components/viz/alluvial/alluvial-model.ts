@@ -79,6 +79,8 @@ export interface AlluvialImpact {
   newPath: number;
   /** Notes that change topic (the flows, the hidden ones included). */
   moved: number;
+  /** Of `moved`, the notes that leave the tree (flows with no topic after): no path after. */
+  outOfTree: number;
   /** Of `newPath`, those that change path without changing topic (a rename or a move above them). */
   pathOnly: number;
   newTopics: number;
@@ -398,6 +400,8 @@ export function alluvialModel(diff: TopicDiff, options: AlluvialModelOptions): A
       (node.parentAfter === null || !byId.has(node.parentAfter))
   );
   const moved = sum(flows.map((flow) => flow.items)) + diff.flowsHidden;
+  // A note that leaves the tree has no path after, so `pathChanged` never counts it.
+  const outOfTree = sum(flows.filter((flow) => flow.to === null).map((flow) => flow.items));
   const newPath = sum(top.map((node) => node.pathChanged));
   const renames = blocks
     .filter((node) => pathOf(node)?.renamed)
@@ -405,7 +409,8 @@ export function alluvialModel(diff: TopicDiff, options: AlluvialModelOptions): A
   const impact: AlluvialImpact = {
     newPath,
     moved,
-    pathOnly: Math.max(0, newPath - moved),
+    outOfTree,
+    pathOnly: Math.max(0, newPath - (moved - outOfTree)),
     newTopics: blocks.filter((node) => !node.existedBefore && node.existsAfter).length,
     leaving: blocks.filter((node) => node.existedBefore && !node.existsAfter).length,
     renamed: renames.length,
