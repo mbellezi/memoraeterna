@@ -791,3 +791,180 @@ No threshold, statistic or dataset ever changes. The first result is kept beside
   prototype of D12 and runs unconditionally, whatever any verdict here; this stage is the 3D variant for visualization.
   Neither verdict stands in for the other. A choice between the two, if one is needed, is his, later, with both
   results side by side. They share the reference library and may share captures; neither waits for the other.
+
+## Deviations and disclosures (before the measured run)
+
+This section is added after the gate text above, which stays byte-identical. It was written on 2026-11-22, after the
+freeze review (round 2) and before the M1 block. It records how the instrument departs from the gate's wording, the
+constants the gate does not name, and the first result. It gives no verdict.
+
+### The weight solver (§2.2 step 2)
+
+The record names the Nocaj-Brandes rule. The layout adapts the site weights by damped Newton steps on the
+power-diagram area function instead (Kitagawa, Mérigot and Thibert), with the record's 1 % tolerance and its 60 and 20
+iteration caps. For fixed sites the power diagram that meets the target areas is unique, so Newton reaches exactly the
+map the record specifies. The orchestrator accepted this on 2026-11-22 as a deviation from the named method, made
+before any data. It is not a §7.3 re-registration, because no result existed when it was made.
+
+The evidence is the reviewer's table: the first iteration at which every cell is within 1 %, with a cap of 60, on a unit
+square from a golden-spiral start.
+
+| Shares | A faithful d3-voronoi-map | The instrument's Nocaj-Brandes branch | Newton |
+| --- | --- | --- | --- |
+| 3 sites [1, 5, 20] | 20 | 29 | 3 |
+| 20 equal | 19 | never (worst 1.38) | 10 |
+| 20 of 12-13 notes | 19 | never (1.32) | 11 |
+| 20 shares 1..20 | never (worst 0.139; 0.0375 at 300) | never (2.14) | 41 |
+| 20 lognormal | never (0.129; reached at 192) | never (2.18) | 49 |
+| Weights only, 20 iterations | never (0.15-8.9) | never (1.17-9.3) | 2-4 steps |
+
+- **The Nocaj-Brandes branch is defective and not used.** `layout/config.ts` keeps a `"nocaj-brandes-ratio"` option.
+  It applies w × target / area with no clamp: the published form and d3-voronoi-map 2.1.1 clamp each step to
+  [0.9, 1.1] and damp the site moves. It lowers the heavier weight where the reference raises the lighter one, and it
+  starts at half the target. It fails even on 20 equal shares. The worst errors of 1.6-2.3 that T249's first report
+  gave for "the ratio rule" measured this defect, not the published method. The branch is never selected.
+- **The moving-site stop is not the record's.** With moving sites, `centroidalNewton` solves the weights and then moves
+  the sites to their cells' centroids (Lloyd moves, halved up to three times when the weights cannot balance a move).
+  It keeps making these moves even when the start is already within 1 %. The record's "until within 1 %" loop would
+  stop at 0 iterations there. The reviewer measured 10-41 iterations and site moves of 0.13-0.26 of the region's side
+  where the record's loop makes none. This leans against the layout. It stays as it is, because changing it now would
+  be a change after the first result.
+
+### Constants the record does not name
+
+These values were fixed in code before any data. None was tuned on a result.
+
+- **The power diagram** (`layout/power-diagram.ts`):
+  - The empty-cell revive: a sliver of 1e-6 × the region's area, ×10 per round, for up to 8 rounds.
+  - The spread of coincident sites: a golden-angle spiral of radius 1e-4 × √(region area) × √k.
+  - The Newton line search: up to 12 halvings, with a floor of ½ × the smaller of the smallest current area and the
+    smallest target.
+  - The site move fractions: 1, ½, ¼ and ⅛.
+- **The local revive of round 2** (B1 below):
+  - The cluster reach: ½ × √(area / n).
+  - The revive sliver: ¼ of the squared distance to the nearest site.
+  - The smallest cluster radius: 1e-4 × √area.
+  - Up to 8 rounds, then equal weights.
+- **The notes** (`layout/place-notes.ts`):
+  - Coincident notes are separated on a spiral of radius 0.1 × √(area / n).
+  - Gram-matrix projections up to 256 notes (`gramLimit`), power iteration above.
+- **The growth** (`growth.ts`): the balanced spherical k-means of the split runs 20 iterations.
+- **The local statistics** (`stability.ts`):
+  - They take a topic only when it keeps at least 3 never-left direct notes.
+  - The local displacement is measured in the topic territory's equivalent radius, inner topics included.
+- **`layout/config.ts`:**
+
+  | Parameter | Value |
+  | --- | --- |
+  | `minSpacingFactor` | 0.25 |
+  | `syntheticDimensions` | 1024 |
+  | `farthestPointGrid` | 48 |
+  | `farthestPointEdgeSamples` | 8 |
+  | `weightRule` | `"newton"` |
+  | `newtonStepsPerIteration` | 20 |
+  | `initialWeightFactor` | 0.5 (used only by the defective branch) |
+  | `minWeightShare` | 1e-12 |
+  | `relaxationNeighbours` | 24 |
+  | `principalAxisIterations` | 100 |
+  | `polePrecision` | 1e-6 |
+  | `epsilon` | 1e-12 |
+
+### Properties of the registered layout and of the statistics
+
+- **The 30k seed's 400 held-back notes.** The seed was expected to hold 400 notes held back unplaced. It holds 30,000
+  placed notes and 0 unplaced. The 400 were placed by a "place" change-set at generation 2, after the generation-1
+  build. The instrument takes them as the notes placed after the last bootstrap. A note insertion moves no other note,
+  so the seed's held-back batch reads all zeros, truthfully.
+- **The seed's vectors.** The seed stores no note vector (its tree's own space is `local:synthetic:256`), so every note
+  carries §2.1's synthetic vector at 1,024 dimensions. Criterion (c) and the relief are judged on ENV-C's real vectors
+  only. If ENV-C misses vectors, the export counts and prints them and the verdict flags (c).
+- **The rebalance reaches level 1.**
+  - The rebalance runs on the root too, and its 25 % trigger has no minimum size. On the seed the root holds 5 direct
+    notes.
+  - So note growth can move level 1. This is a property of the registered layout.
+  - It is a predictable source of misses in (a1), (a2) and (a4).
+- **The "touched" closure.**
+  - `touchedClosure` follows the record literally: it takes in every descendant of a touched topic, even one that
+    only received a note. On the seed's (a1) at seed 1, the touched set is all 28,500 never-left notes.
+  - This leans toward GO, because the many unmoved descendants dilute the median and the 95th percentile.
+  - A reported-only variant now stands beside the registered statistic (`polygonTouched` in the metrics). It takes
+    descendants in only through polygon changes. On that run it holds 1,312 topics and 15,108 notes: median 0,
+    p95 0.00118 D.
+- **Spearman ρ is close to a tautology here.** The relaxation keeps each axis's ranks by construction, so ρ near 1
+  says little.
+- **Descendants are re-cut, not moved rigidly.** When a territory changes, its descendants' sites map by translation
+  and √(area ratio) scale, and their cells are recomputed inside the new region.
+- **The relief's cost and normalisation.**
+  - The record's relief row names no statistic. The verdict reads the median of 3, like the two layout rows, and
+    reports the slowest run beside it.
+  - The height field is divided by its maximum (values in [0, 1], empty ground at 0). It is not min-max scaled. The
+    record's "normalised to [0, 1]" holds either way, and the barred field statistic is taken before normalisation.
+- **(a4)'s local pool.**
+  - The record pools "each operation's touched topics whose notes moved, and each rebalanced topic". The judged pool
+    now follows that text: the topics touched by the tree operations (split, merge, re-parent, dissolve, push-down),
+    plus the rebalanced topics, with their subtrees.
+  - The pool of every touched topic, growth included, is reported beside it (`localAllTouched`).
+- **Cuts 3 and 5.** A bar removed by cut 3 or cut 5 of §7.2 reads "cut" and leaves the judged set. For cut 5, the
+  record's own words are "its bars are then not measured, and the record says (e) was judged at 1440 only".
+
+### Fixes of round 2, and why they change no archived result
+
+Every fix below applies only where the code failed or did not yet look. The first result was re-run afterwards (next
+part).
+
+- **B1, a crash on the registered operation mix.**
+  - The case: a split right after 200 notes landed in a 3-note leaf clustered the new children's sites. The revive's
+    sliver, scaled to the region, emptied neighbours round after round, until the layout threw.
+  - The fix runs only where the old loop still leaves a cell empty. It restarts from the entry weights, spreads the
+    clusters that hold an empty cell at their own scale, and revives with a local sliver. Equal weights are the last
+    resort.
+  - The planted test (a 3-note leaf, 200 inserts and a split in one delta, at 1,024 dimensions) throws before the fix
+    and passes after.
+  - A failure inside one seed or one dataset is now recorded as not measured with its message, and the run goes on.
+- **B2, a verdict on an unmeasured gate.** The M1 verdict passes only when all of these hold:
+  - The registered datasets are all present: golden-small, ENV-C (judged) and the 30k seed, plus any reference dataset
+    added by the start count below.
+  - Seeds 1, 2 and 3 ran on every seeded experiment.
+  - No bar is missing a number (NaN and null read as not measured).
+  - (d)'s timings were taken with the 10-minute wait and with `--other-agents` stated. That flag is now required
+    whenever timed parts run.
+- **B3, a new Area in growth.** A new level-1 Area in (a4) now arrives as the Area event: a local re-layout of the
+  root, at operation depth 1. That batch's level-1 changes are therefore reported, not judged.
+- **B4, §3 (a)'s start count.**
+  - The export counts rank-0 placements on every reference clone it is given (`--reference-profile` for clones that
+    are only counted) and writes `references.json`.
+  - A clone holding more than ENV-C joins the run as a further reference dataset that must pass.
+
+### The first result
+
+The 30k seed's smoke run of 2026-11-22 19:43 -03 is the stage's first result on a gate dataset. The layout is
+deterministic. The run used seed 1 only, without the ceiling, under a broken load rule (3 other agents), so it cannot
+carry a verdict.
+
+- **The seed's full layout:**
+  - SHA-256 99fcc80f…a585a3, laid out in 2.65 s.
+  - 131 diagrams, worst area error 0.0100, none unconverged.
+- **(a1), seed 1:**
+  - Displacement median 0 and p95 0.00086 D, maximum 0.0035 D, disparity 0.
+  - Topics whose neighbour set changed: **0.0196**, against a bar of ≤ 0.02.
+  - Level-1 changes 0.
+  - Local displacement median 0.068; ρ 1.
+  - 17 diagrams rebalanced.
+- **(a2), seed 1:**
+  - Displacement median 0.0023 D and p95 0.0093 D, disparity 0.00014.
+  - Topics whose neighbour set changed: **0.282**, against ≤ 0.10. **Missed.**
+  - Local displacement median 0.230; **p95 0.890**, against ≤ 0.6. **Missed.**
+  - ρ p5 0.965; new topics nested 1.
+- **The 400-note batch:** all zeros.
+- **Costs** (indicative only, under the broken rule and a lowered priority): layout 2.65 s, note insert p95 1.8 ms,
+  topic insert p95 10.2 ms, relief 0.32 s.
+- **golden-small:**
+  - SHA-256 72ba13e4…f292.
+  - (b1) identical in both processes; (b2) worst difference 0.
+  - Level-1 contiguity 0.753 (reported on golden-small).
+
+**Re-run after round 2's fixes** (fresh `cp -cR` clones, the same flags, 2026-11-22 20:31 -03):
+- Both full-layout SHA-256s are unchanged.
+- The layout and input files are byte-identical.
+- The seed's and golden-small's metrics files are byte-identical to the archived ones in every field but the timings
+  and the added fields `a1[].polygonTouched`, `a2[].polygonTouched` and `heldBack.polygonTouched`.
