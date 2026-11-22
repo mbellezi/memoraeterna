@@ -379,7 +379,6 @@ export function AlluvialFigure({
                   type="button"
                   variant="link"
                   size="sm"
-                  className="h-auto p-0"
                   onClick={() => {
                     tableRef.current?.scrollIntoView({ block: "start" });
                     tableRef.current?.focus({ preventScroll: true });

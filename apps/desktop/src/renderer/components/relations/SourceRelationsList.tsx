@@ -206,7 +206,7 @@ export function SourceRelationsList({
         </p>
       ) : null}
       {failed ? (
-        <p role="alert" className="flex items-center gap-2 text-rose-500">
+        <p role="alert" className="flex items-center gap-2 text-danger">
           {t("sourceRelations.loadError")}
           {!compact ? (
             <button
@@ -263,7 +263,7 @@ export function SourceRelationsList({
                   {t(`sourceRelations.${statusKey}`)}
                 </span>
               </div>
-              <p className="flex flex-wrap items-center gap-1 text-xs opacity-70">
+              <p className="flex flex-wrap items-center gap-1 text-xs text-secondary-foreground">
                 <span className="min-w-0 break-words">
                   <SourceReferenceBadge number={1} title={relation.sourceTitle} />
                   {relation.sourceTitle}
@@ -308,7 +308,7 @@ export function SourceRelationsList({
                 <p className="text-xs opacity-70">{t("sourceRelations.suggestedHint")}</p>
               ) : null}
               {!relation.current ? (
-                <p className="text-xs text-amber-500">{t("sourceRelations.stale")}</p>
+                <p className="text-xs text-warning">{t("sourceRelations.stale")}</p>
               ) : null}
               {!compact ? (
                 <>
@@ -372,7 +372,7 @@ export function SourceRelationsList({
                               {onOpenNote && evidence.current && evidence.sourceNoteId ? (
                                 <button
                                   type="button"
-                                  className="mt-2 text-xs text-cyan-500 underline"
+                                  className="mt-2 text-xs text-accent underline"
                                   onClick={() =>
                                     onOpenNote(relation.sourceItemId, evidence.sourceNoteId!)
                                   }
@@ -392,7 +392,7 @@ export function SourceRelationsList({
                               {onOpenNote && evidence.current && evidence.targetNoteId ? (
                                 <button
                                   type="button"
-                                  className="mt-2 text-xs text-cyan-500 underline"
+                                  className="mt-2 text-xs text-accent underline"
                                   onClick={() =>
                                     onOpenNote(relation.targetSourceItemId, evidence.targetNoteId!)
                                   }

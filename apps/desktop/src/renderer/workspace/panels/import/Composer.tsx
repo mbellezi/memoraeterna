@@ -1504,7 +1504,7 @@ export function Composer({
           variant="ghost"
           aria-expanded={detailsOpen}
           className={cn(
-            "h-auto min-h-8 whitespace-normal py-1 text-left text-sm",
+            "whitespace-normal text-left text-sm",
             detailsOpen && "bg-accent-soft text-accent"
           )}
           onClick={() => setDetailsOpen(!detailsOpen)}

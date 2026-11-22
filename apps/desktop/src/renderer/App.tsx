@@ -25,6 +25,7 @@ import { useDocumentLanguage } from "./lib/document-language";
 import { readRememberedTheme, rememberTheme, useResolvedTheme } from "./lib/theme";
 import type { ActivityNavigation } from "./components/activity/activity-model";
 import { useFirstRun } from "./components/onboarding/use-first-run";
+import { Button } from "./components/ui/button";
 import { ToastViewport, useToasts } from "./components/ui/toast";
 import { useDeepLinks } from "./workspace/destinations/explore/deep-link";
 import { usePins } from "./workspace/pin-object";
@@ -493,10 +494,8 @@ export function App({
         <section className="grid w-full max-w-sm justify-items-center gap-5 text-center">
           <div
             className={cn(
-              "grid h-14 w-14 place-items-center rounded-md border bg-white dark:bg-slate-900",
-              isFailed
-                ? "border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-300"
-                : "border-cyan-200 text-cyan-700 dark:border-cyan-900 dark:text-cyan-300"
+              "grid h-14 w-14 place-items-center rounded-md border bg-surface",
+              isFailed ? "border-danger text-danger" : "border-border-strong text-accent"
             )}
           >
             {isFailed ? (
@@ -509,14 +508,13 @@ export function App({
             <h1 className="text-xl font-semibold tracking-normal">
               {t(isFailed ? "database.startup.failedTitle" : "database.startup.title")}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300" aria-live="polite">
+            <p className="text-sm text-secondary-foreground" aria-live="polite">
               {t(bootMessageKey)}
             </p>
           </div>
           {isFailed ? (
-            <button
-              type="button"
-              className="inline-flex h-10 items-center gap-2 rounded-md bg-cyan-700 px-4 text-sm font-medium text-white transition-colors hover:bg-cyan-600"
+            <Button
+              variant="primary"
               onClick={() => {
                 void bootstrap().catch(() => {
                   setDatabaseStatus({
@@ -527,9 +525,9 @@ export function App({
                 });
               }}
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <RefreshCw aria-hidden="true" />
               {t("shell.actions.retry")}
-            </button>
+            </Button>
           ) : null}
         </section>
       </main>
