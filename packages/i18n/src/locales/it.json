@@ -6144,6 +6144,7 @@
       "differsOne": "{count} valore differisce dall’insieme calibrato.",
       "errorKept": "I tuoi valori salvati restano come erano.",
       "errorTitle": "Non è stato possibile leggere le preimpostazioni di corrispondenza.",
+      "lockedNote": "Sola lettura su Bilanciata. Duplica la preimpostazione per modificare.",
       "nameInvalid": "Dai alla preimpostazione un nome di massimo 100 caratteri.",
       "nameNew": "Nome della nuova preimpostazione",
       "nameRename": "Nuovo nome della preimpostazione",
@@ -6174,6 +6175,9 @@
           "title": "Relazioni tra fonti"
         }
       }
+    },
+    "number": {
+      "invalid": "Scrivi un numero da {min} a {max}."
     },
     "prompts": {
       "body": "Apri l’editor per leggere, cambiare o ripristinare un prompt.",

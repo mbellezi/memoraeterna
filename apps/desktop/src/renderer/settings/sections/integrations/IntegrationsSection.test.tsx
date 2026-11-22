@@ -555,14 +555,17 @@ describe("Settings › Integrations", () => {
   it("changes the book lookup through the stored pair, and keeps the Google Books key out of the page after saving it", async () => {
     await mount();
     const select = row("bookLookup").querySelector("select") as HTMLSelectElement;
-    await prop(select, "onChange", { target: { value: "off" } });
+    await prop(select, "onChange", { target: { value: "off" }, currentTarget: { value: "off" } });
     expect(called("settings.updateApp")).toEqual([{ metadataEnrichmentEnabled: false }]);
     await click(button(/Save key/, row("metadata:google-books")));
     const input = row("metadata:google-books").querySelector(
       "input[type=password]"
     ) as HTMLInputElement;
     expect(input).toBeTruthy();
-    await prop(input, "onChange", { target: { value: "AIza-secret" } });
+    await prop(input, "onChange", {
+      target: { value: "AIza-secret" },
+      currentTarget: { value: "AIza-secret" }
+    });
     const form = row("metadata:google-books").querySelector("form") as HTMLFormElement;
     await prop(form, "onSubmit");
     expect(called("settings.updateGoogleBooksKey")).toEqual([{ apiKey: "AIza-secret" }]);
@@ -636,7 +639,10 @@ describe("Settings › Integrations", () => {
     await click(row("integrations.gateway").querySelector("button[aria-expanded]")!);
     await click(button("Pair an app…"));
     const form = row("integrations.gateway").querySelector("form") as HTMLFormElement;
-    await prop(form.querySelector("select")!, "onChange", { target: { value: "obsidian-plugin" } });
+    await prop(form.querySelector("select")!, "onChange", {
+      target: { value: "obsidian-plugin" },
+      currentTarget: { value: "obsidian-plugin" }
+    });
     await prop(row("integrations.gateway").querySelector("form") as HTMLFormElement, "onSubmit");
     expect(called("integrations.createPairing")).toEqual([
       { clientType: "obsidian-plugin", displayName: "Obsidian plugin" }
@@ -677,7 +683,8 @@ describe("Settings › Integrations", () => {
     // so it never crosses the first letter of the label or the help.
     expect(toggle.className).toContain("-mx-3");
     expect(toggle.className).toContain("px-3");
-    expect(toggle.className).toContain("focus-visible:-outline-offset-2");
+    // The shared inset ring (`focus-ring-inset`, styles.css): inside the edge, offset -2.
+    expect(toggle.className).toContain("focus-ring-inset");
   });
 
   it("says a gateway that cannot be read in its row, quietly", async () => {

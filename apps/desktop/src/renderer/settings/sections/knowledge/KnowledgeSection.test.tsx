@@ -179,10 +179,10 @@ describe("Settings › Knowledge", () => {
       "input"
     ) as HTMLInputElement;
     expect(input.getAttribute("value")).toBe("12.00");
-    await prop(input, "onChange", { target: { value: "7,5" } });
+    await prop(input, "onChange", { target: { value: "7,5" }, currentTarget: { value: "7,5" } });
     await prop(input, "onBlur");
     expect(updates()).toEqual([{ monthlyCapUsd: 7.5 }]);
-    await prop(input, "onChange", { target: { value: "lots" } });
+    await prop(input, "onChange", { target: { value: "lots" }, currentTarget: { value: "lots" } });
     await prop(input, "onBlur");
     expect(updates()).toHaveLength(1);
     expect(row("knowledge.controls.v1.monthlyCapUsd").textContent).toContain(

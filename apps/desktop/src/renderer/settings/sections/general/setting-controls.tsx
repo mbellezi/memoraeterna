@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ComponentPropsWithRef } from "react";
-import { ChevronDown } from "lucide-react";
 
 import type { Json } from "../../../../shared/settings-registry";
+import { Select } from "../../../components/ui/select";
+import { Switch } from "../../../components/ui/toggle-switch";
 import { cn } from "../../../lib/cn";
 import { useSettings } from "../../settings-context";
 
@@ -17,7 +18,7 @@ export interface SelectOption<V extends string> {
   label: string;
 }
 
-/** A native select drawn like the rest: 34 px high, the strong border, the chevron inside. */
+/** A native select on the shared field (`ui/select`): the strong boundary, the chevron, the lock when disabled. */
 export function SettingSelect<V extends string>({
   label,
   value,
@@ -35,36 +36,22 @@ export function SettingSelect<V extends string>({
   className?: string;
 }) {
   return (
-    <span className={cn("relative inline-flex max-w-full", className)}>
-      <select
+    <span className={cn("inline-flex min-w-44 max-w-full", className)}>
+      <Select<V>
         aria-label={label}
         value={value}
+        options={options}
+        onValueChange={onChange}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value as V)}
-        className={cn(
-          "h-[34px] w-full min-w-44 max-w-full appearance-none truncate rounded-lg border border-border-strong bg-surface",
-          "py-0 pl-3 pr-9 text-sm text-foreground outline-none transition-colors hover:bg-soft",
-          "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent",
-          "disabled:cursor-not-allowed disabled:opacity-45"
-        )}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-secondary-foreground"
       />
     </span>
   );
 }
 
 /**
- * An on or off control that says which it is: the word ("On", "Off") beside a track and a thumb. The
- * state is also the track's fill and the thumb's side, so colour is never the only signal.
+ * An on or off control that says which it is: the word ("On", "Off") beside a track and a thumb, the
+ * shared `Switch` of `components/ui`. The state is also the track's fill and the thumb's side, so
+ * colour is never the only signal.
  */
 export function SettingSwitch({
   label,
@@ -81,40 +68,20 @@ export function SettingSwitch({
   offLabel: string;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
-} & Omit<ComponentPropsWithRef<"button">, "onChange" | "role" | "aria-checked" | "aria-label">) {
+} & Omit<
+  ComponentPropsWithRef<"button">,
+  "onChange" | "role" | "aria-checked" | "aria-label" | "children" | "type"
+>) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
+    <Switch
       {...props}
-      className={cn(
-        "group inline-flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-1 text-sm text-secondary-foreground",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        "disabled:cursor-not-allowed disabled:opacity-45"
-      )}
-    >
-      <span className="min-w-[4.5ch] text-right">{checked ? onLabel : offLabel}</span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "relative inline-block h-5 w-9 shrink-0 rounded-full border transition-colors [transition-duration:var(--motion-fast)]",
-          checked
-            ? "border-accent bg-accent group-hover:bg-accent-hover"
-            : "border-border-strong bg-soft group-hover:bg-surface-hover"
-        )}
-      >
-        <span
-          className={cn(
-            "absolute left-0.5 top-0.5 size-3.5 rounded-full transition-transform [transition-duration:var(--motion-fast)]",
-            checked ? "translate-x-4 bg-accent-foreground" : "translate-x-0 bg-secondary-foreground"
-          )}
-        />
-      </span>
-    </button>
+      label={label}
+      checked={checked}
+      onLabel={onLabel}
+      offLabel={offLabel}
+      onCheckedChange={onChange}
+      disabled={disabled}
+    />
   );
 }
 

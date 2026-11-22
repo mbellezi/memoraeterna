@@ -111,7 +111,7 @@ describe("General, drawn from the registry", () => {
           )![1] as unknown as {
             onChange: (event: unknown) => void;
           }
-        ).onChange({ target: { value: "es" } })
+        ).onChange({ target: { value: "es" }, currentTarget: { value: "es" } })
     );
     expect(
       h.calls.filter((call) => call.path === "settings.updateApp").map((call) => call.args[0])

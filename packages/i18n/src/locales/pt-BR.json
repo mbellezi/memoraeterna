@@ -6144,6 +6144,7 @@
       "differsOne": "{count} valor difere do conjunto calibrado.",
       "errorKept": "Os valores salvos continuam como estavam.",
       "errorTitle": "Não deu para ler as predefinições de correspondência.",
+      "lockedNote": "Só leitura na Equilibrada. Duplique a predefinição para editar.",
       "nameInvalid": "Dê à predefinição um nome de até 100 caracteres.",
       "nameNew": "Nome da nova predefinição",
       "nameRename": "Novo nome da predefinição",
@@ -6174,6 +6175,9 @@
           "title": "Relações entre fontes"
         }
       }
+    },
+    "number": {
+      "invalid": "Escreva só números, de {min} a {max}."
     },
     "prompts": {
       "body": "Abra o editor para ler, mudar ou restaurar um prompt.",

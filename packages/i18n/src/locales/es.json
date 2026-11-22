@@ -6144,6 +6144,7 @@
       "differsOne": "{count} valor difiere del conjunto calibrado.",
       "errorKept": "Tus valores guardados siguen como estaban.",
       "errorTitle": "No se pudieron leer los preajustes de correspondencia.",
+      "lockedNote": "Solo lectura en Equilibrado. Duplica el preajuste para editar.",
       "nameInvalid": "Ponle al preajuste un nombre de hasta 100 caracteres.",
       "nameNew": "Nombre del nuevo preajuste",
       "nameRename": "Nuevo nombre del preajuste",
@@ -6174,6 +6175,9 @@
           "title": "Relaciones entre fuentes"
         }
       }
+    },
+    "number": {
+      "invalid": "Escribe un número de {min} a {max}."
     },
     "prompts": {
       "body": "Abre el editor para leer, cambiar o restaurar un prompt.",

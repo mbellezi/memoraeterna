@@ -1,21 +1,22 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
-import { cn } from "../../../lib/cn";
+import { Input } from "../../../components/ui/input";
+import { NumberField as NumberInput } from "../../../components/ui/number-field";
+import { Select } from "../../../components/ui/select";
+import { Slider } from "../../../components/ui/slider";
+import { Switch } from "../../../components/ui/toggle-switch";
+import { useSettings } from "../../settings-context";
 import { clampValue, formatValue, parseNumber, type MatchingControlSpec } from "./matching-model";
 
 /**
  * The controls Advanced and Diagnostics put at the right of a row: a switch for a yes or no, a
- * select for a choice, a number field for a quantity and a slider for a speed. Each keeps what it
- * shows until the saved value moves, so a control never flickers back while a save is on its way.
+ * select for a choice, a number field for a quantity, a slider for a speed and a text field. Each is
+ * the shared primitive of `components/ui` (D17) with the Settings row's contract around it: it keeps
+ * what it shows until the saved value moves, so a control never flickers back while a save is on its
+ * way, and it is named by its row's label.
  */
 
-const fieldBox =
-  "h-8 rounded-md border border-border-strong bg-surface px-3 text-sm text-foreground transition-colors " +
-  "hover:bg-surface-hover focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 " +
-  "focus-visible:outline-accent disabled:cursor-not-allowed disabled:border-border disabled:bg-soft disabled:text-muted-foreground";
-
-/** A switch: a button with `role="switch"`, named by the setting's label. */
+/** A switch that says its word ("Ligado", "Desligado"), named by the setting's label. */
 export function SettingSwitch({
   label,
   checked,
@@ -29,32 +30,17 @@ export function SettingSwitch({
   disabled?: boolean;
   id?: string;
 }) {
+  const { t } = useSettings();
   return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
+    <Switch
+      {...(id ? { id } : {})}
+      label={label}
+      checked={checked}
+      onCheckedChange={onChange}
+      onLabel={t("settingsShell.row.valueOn")}
+      offLabel={t("settingsShell.row.valueOff")}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-5 w-9 shrink-0 rounded-full border-0 p-0 transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        "disabled:cursor-not-allowed",
-        checked
-          ? "bg-accent disabled:opacity-60"
-          : "bg-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)] disabled:[box-shadow:inset_0_0_0_1px_var(--border-subtle)]"
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute top-[3px] size-3.5 rounded-full transition-[left]",
-          checked ? "left-[19px] bg-accent-foreground" : "left-[3px] bg-border-strong"
-        )}
-      />
-    </button>
+    />
   );
 }
 
@@ -63,7 +49,7 @@ export interface SelectOption {
   label: string;
 }
 
-/** A native select with the app's box and chevron; the arrows move the choice as the system does. */
+/** A native select on the shared field; the arrows move the choice as the system does. */
 export function SettingSelect({
   label,
   value,
@@ -83,24 +69,14 @@ export function SettingSelect({
   width?: string;
 }) {
   return (
-    <span className="relative inline-flex max-w-full items-center" style={{ width }}>
-      <select
-        id={id}
+    <span className="inline-flex max-w-full" style={{ width }}>
+      <Select
+        {...(id ? { id } : {})}
         aria-label={label}
         value={value}
+        options={options}
+        onValueChange={onChange}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(fieldBox, "w-full cursor-pointer appearance-none truncate pr-8")}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute right-2.5 size-3.5 text-secondary-foreground"
       />
     </span>
   );
@@ -108,7 +84,9 @@ export function SettingSelect({
 
 /**
  * A quantity typed as text (a comma or a dot for the decimals): committed on Enter or on leaving,
- * Escape gives the saved value back, the arrows add or take a step. It is clamped to the limits.
+ * Escape gives the saved value back, the arrows add or take a step. It is clamped to the limits; a
+ * text that is not a number says so under the field. A disabled field is dashed and soft, the shared
+ * cue for a value that is set elsewhere or read-only here.
  */
 export function NumberField({
   id,
@@ -129,56 +107,41 @@ export function NumberField({
   disabled?: boolean;
   suffix?: ReactNode;
 }) {
+  const { t } = useSettings();
   const spec = control as MatchingControlSpec;
-  const [draft, setDraft] = useState(() => formatValue(control, value, locale));
-  // A saved or restored value replaces the text being edited.
-  const [shown, setShown] = useState(value);
-  if (shown !== value) {
-    setShown(value);
-    setDraft(formatValue(control, value, locale));
-  }
-  const commit = (text: string) => {
-    const parsed = parseNumber(text, locale);
-    const next = parsed === null ? value : clampValue(spec, parsed);
-    setDraft(formatValue(control, next, locale));
-    if (next !== value) onCommit(next);
-  };
-  const nudge = (direction: 1 | -1) => {
-    const base = parseNumber(draft, locale) ?? value;
-    const next = clampValue(spec, Math.round((base + direction * control.step) * 100) / 100);
-    setDraft(formatValue(control, next, locale));
-    if (next !== value) onCommit(next);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      commit(event.currentTarget.value);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      setDraft(formatValue(control, value, locale));
-    } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      event.preventDefault();
-      nudge(event.key === "ArrowUp" ? 1 : -1);
-    }
+  // An emptied box commits nothing: the field starts over from the saved value.
+  const [fresh, setFresh] = useState(0);
+  const range = {
+    min: new Intl.NumberFormat(locale).format(control.min),
+    max: new Intl.NumberFormat(locale).format(control.max)
   };
   return (
     <span className="inline-flex items-center gap-2">
-      <input
+      <NumberInput
+        key={fresh}
+        className={suffix ? "w-44" : "w-32"}
+        {...(typeof suffix === "string" ? { suffix } : {})}
         id={id}
-        role="spinbutton"
-        inputMode={control.kind === "decimal" ? "decimal" : "numeric"}
         aria-label={label}
-        aria-valuemin={control.min}
-        aria-valuemax={control.max}
-        aria-valuenow={value}
+        value={value}
+        min={control.min}
+        max={control.max}
+        step={control.step}
+        locale={locale}
+        format={(next) => formatValue(control, next, locale)}
+        parse={(text) => parseNumber(text, locale)}
+        invalidMessage={t("settingsAdvanced.number.invalid", { values: range })}
         disabled={disabled}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={(event) => commit(event.target.value)}
-        onKeyDown={onKeyDown}
-        className={cn(fieldBox, "w-28 text-right tabular-nums")}
+        onValueChange={(next) => {
+          if (next === null) {
+            setFresh((count) => count + 1);
+            return;
+          }
+          const clamped = clampValue(spec, next);
+          if (clamped !== value) onCommit(clamped);
+        }}
       />
-      {suffix ? <span className="text-sm text-secondary-foreground">{suffix}</span> : null}
+      {typeof suffix === "string" ? null : suffix}
     </span>
   );
 }
@@ -209,35 +172,19 @@ export function SettingRange({
     setShown(value);
     setDraft(value);
   }
-  const done = (at: number) => {
-    if (at !== value) onCommit(at);
-  };
-  const id = useId();
   return (
-    <span className="inline-flex items-center gap-3">
-      <input
-        id={id}
-        type="range"
-        aria-label={label}
-        aria-valuetext={format(draft)}
-        min={min}
-        max={max}
-        step={step}
-        value={draft}
-        disabled={disabled}
-        onChange={(event) => setDraft(Number(event.target.value))}
-        onPointerUp={(event) => done(Number(event.currentTarget.value))}
-        onKeyUp={(event) => done(Number(event.currentTarget.value))}
-        onBlur={(event) => done(Number(event.currentTarget.value))}
-        className="h-5 w-36 cursor-pointer accent-[var(--accent)] disabled:cursor-not-allowed"
-      />
-      <output
-        htmlFor={id}
-        className="w-10 text-right text-sm tabular-nums text-secondary-foreground"
-      >
-        {format(draft)}
-      </output>
-    </span>
+    <Slider
+      aria-label={label}
+      value={draft}
+      min={min}
+      max={max}
+      step={step}
+      format={format}
+      disabled={disabled}
+      onValueChange={setDraft}
+      onValueCommit={onCommit}
+      className="w-56"
+    />
   );
 }
 
@@ -276,11 +223,11 @@ export function TextField({
     if (next !== value) onCommit(next);
   };
   return (
-    <input
-      id={id}
+    <Input
+      {...(id ? { id } : {})}
       type="text"
       aria-label={label}
-      aria-invalid={ok ? undefined : true}
+      invalid={!ok}
       disabled={disabled}
       value={draft}
       spellCheck={false}
@@ -296,11 +243,7 @@ export function TextField({
           setDraft(value);
         }
       }}
-      className={cn(
-        fieldBox,
-        "max-w-full",
-        ok ? "" : "border-danger focus-visible:border-danger focus-visible:outline-danger"
-      )}
+      className="max-w-full"
     />
   );
 }

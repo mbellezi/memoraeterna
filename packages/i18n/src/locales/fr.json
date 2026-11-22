@@ -6144,6 +6144,7 @@
       "differsOne": "{count} valeur diffère du jeu calibré.",
       "errorKept": "Vos valeurs enregistrées restent telles quelles.",
       "errorTitle": "Les préréglages de correspondance n’ont pas pu être lus.",
+      "lockedNote": "Lecture seule sur Équilibré. Dupliquez le préréglage pour modifier.",
       "nameInvalid": "Donnez au préréglage un nom de 100 caractères au plus.",
       "nameNew": "Nom du nouveau préréglage",
       "nameRename": "Nouveau nom du préréglage",
@@ -6174,6 +6175,9 @@
           "title": "Relations entre sources"
         }
       }
+    },
+    "number": {
+      "invalid": "Saisissez un nombre de {min} à {max}."
     },
     "prompts": {
       "body": "Ouvrez l’éditeur pour lire, modifier ou rétablir un prompt.",

@@ -158,7 +158,7 @@ const propsOf = (element: Element) => {
   ]!;
 };
 const type = (input: Element, value: string) =>
-  dom.act(() => propsOf(input).onChange?.({ target: { value } }));
+  dom.act(() => propsOf(input).onChange?.({ target: { value }, currentTarget: { value } }));
 const press = (input: Element, key: string) =>
   dom.act(() =>
     propsOf(input).onKeyDown?.({ key, preventDefault: () => undefined, currentTarget: input })
@@ -241,11 +241,18 @@ describe("Advanced, in the DOM", () => {
   it("writes a decider choice through the decider call, and a folder language only prepares the move", async () => {
     await mount();
     const select = within("relations.deciderMode", "select") as HTMLSelectElement;
-    await dom.act(() => propsOf(select).onChange?.({ target: { value: "generative" } }));
+    await dom.act(() =>
+      propsOf(select).onChange?.({
+        target: { value: "generative" },
+        currentTarget: { value: "generative" }
+      })
+    );
     expect(calls).toContain("decider:generative");
     expect(text()).toContain("sends the notes’ text out");
     const layout = within("obsidian.layout.language", "select");
-    await dom.act(() => propsOf(layout).onChange?.({ target: { value: "fr" } }));
+    await dom.act(() =>
+      propsOf(layout).onChange?.({ target: { value: "fr" }, currentTarget: { value: "fr" } })
+    );
     expect(calls).toContain("layout:fr");
     expect(text()).toContain("ready to review");
   });

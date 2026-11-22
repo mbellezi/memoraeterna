@@ -64,7 +64,7 @@ export function PageRow({
       tabIndex={-1}
       className={cn(
         "relative border-b border-border transition-colors [transition-duration:var(--motion-slow)]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "focus-ring",
         lit ? "-mx-4 bg-surface-selected px-4 [box-shadow:inset_2px_0_0_var(--accent)]" : ""
       )}
     >
@@ -81,7 +81,7 @@ export function PageRow({
           meta
             ? "grid-cols-[minmax(0,1fr)_auto_1rem] gap-x-4"
             : "grid-cols-[minmax(0,1fr)_auto] gap-x-6",
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          "focus-ring-inset"
         )}
       >
         <span

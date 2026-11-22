@@ -6144,6 +6144,7 @@
       "differsOne": "{count} value differs from the calibrated set.",
       "errorKept": "Your saved values stay as they were.",
       "errorTitle": "The matching presets could not be read.",
+      "lockedNote": "Read-only on Balanced. Duplicate the preset to edit.",
       "nameInvalid": "Give the preset a name of up to 100 characters.",
       "nameNew": "Name of the new preset",
       "nameRename": "New name of the preset",
@@ -6174,6 +6175,9 @@
           "title": "Relations between sources"
         }
       }
+    },
+    "number": {
+      "invalid": "Type a number from {min} to {max}."
     },
     "prompts": {
       "body": "Open the editor to read, change or restore a prompt.",
