@@ -66,6 +66,21 @@ export const atlasLayoutConfig = Object.freeze({
   farthestPointGrid: 48,
   /** ...and at this many points along each edge (vertices included). */
   farthestPointEdgeSamples: 8,
+  /**
+   * The weight update inside each Nocaj-Brandes iteration (sites to centroids where the event moves
+   * them, then one weight update, until every cell is within the area tolerance or the iterations run
+   * out). "nocaj-brandes-ratio" is the published ratio rule (d3-voronoi-map's form: w ← w × target /
+   * area, then no site inside another's power circle); "newton" is one damped Newton step on the power
+   * weights (Kitagawa-Mérigot-Thibert). The ratio rule does not reach 1 % per cell within 60
+   * iterations on skewed shares (planted unit-disc shares, before any run: worst error 1.6-2.3 at
+   * 12-80 cells); T249's report names this choice for the freeze review.
+   */
+  weightRule: "newton" as "newton" | "nocaj-brandes-ratio",
+  /**
+   * With the Newton rule and moving sites, each iteration solves the weights of the moved sites with up
+   * to this many Newton steps (the iteration ends when the moved sites' cells already hold their areas).
+   */
+  newtonStepsPerIteration: 20,
   /** The initial weight of a site with no warm start: this × its target area (Nocaj-Brandes's "half"). */
   initialWeightFactor: 0.5,
   /** Lowest weight a site keeps (as a share of the region's area). */
