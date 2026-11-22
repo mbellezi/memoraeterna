@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 
+import { writeDraft } from "../panels/import/composer/draft-store";
+import { clearRecents, rememberContainer } from "../panels/import/composer/recents";
+import { WorkbenchStatus, workbenchStatus } from "../panels/import/composer/workbench-status";
+import { screenVariant } from "../panels/import/screen-variant";
 import { screenTranslator } from "../screen-locale";
 import type { ScreenModule } from "../surfaces";
 import { AddFailureNotice } from "./AddFailureNotice";
@@ -26,6 +30,55 @@ export const fixtures: ScreenModule["fixtures"] = {
   // own "could not read the mode" notice is one cause of its own, tested in add-dom.test.tsx.)
   error: writerFixtures(true)
 };
+
+/**
+ * The variants (`screen-variant.ts`): "continue", Add's "Continuar" group (D47, frame 4a) with three
+ * recent containers, the first holding a draft of its chapter 6; "noRecent", ⌘⌥N with no recent
+ * container: the status line at the workspace's foot (frame 4c), nothing opened.
+ */
+const variant = screenVariant;
+
+function seedRecents() {
+  clearRecents();
+  workbenchStatus.reset();
+  if (variant === "noRecent") {
+    workbenchStatus.show(t("addFlow.continue.noRecent"));
+    return;
+  }
+  if (variant !== "continue") return;
+  const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  rememberContainer({
+    id: "00000000-0000-4000-8000-0000000000d1",
+    title: "Raízes do Brasil",
+    type: "Book",
+    at: at(50),
+    next: { number: "1", title: "Fronteiras da Europa" }
+  });
+  rememberContainer({
+    id: "00000000-0000-4000-8000-0000000000c1",
+    title: "Piauí nº 218",
+    type: "PeriodicalIssue",
+    at: at(26)
+  });
+  rememberContainer({
+    id: "00000000-0000-4000-8000-0000000000b1",
+    title: "Uma breve história do tempo",
+    type: "Book",
+    at: at(1),
+    next: { number: "6", title: "Buracos negros" }
+  });
+  writeDraft(
+    {
+      kind: "BookChapter",
+      title: "Buracos negros",
+      titleEdited: false,
+      text: "O termo buraco negro é de origem muito recente.",
+      fields: { chapterNumber: "6" },
+      savedAt: at(16)
+    },
+    "00000000-0000-4000-8000-0000000000b1"
+  );
+}
 
 function newFlow() {
   return new AddFlow({
@@ -54,6 +107,10 @@ function Strip({ children }: { children: React.ReactNode }) {
  * state, so the picker's comes first.
  */
 function AddScreen() {
+  useState(() => {
+    seedRecents();
+    return null;
+  });
   const [menuFlow] = useState(newFlow);
   const [pickFlow] = useState(newFlow);
   useEffect(() => {
@@ -69,6 +126,7 @@ function AddScreen() {
       <Strip>
         <AddMenu t={t} flow={menuFlow} portal={false} openMenu />
       </Strip>
+      <WorkbenchStatus label={t("addFlow.continue.statusLabel")} />
     </div>
   );
 }

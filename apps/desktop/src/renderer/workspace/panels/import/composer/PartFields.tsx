@@ -140,7 +140,10 @@ export function siblingWithTitle(context: PartContext, title: string) {
  */
 export function languageInText(t: Translator, code: string): string {
   const name = getLanguageDisplayName(t.locale, code);
-  return t.locale.startsWith("en") ? name : name.toLocaleLowerCase(t.locale);
+  // "português (Brasil)": the language's name in lower case, as a sentence says it; the region in
+  // brackets is a name and keeps its capital.
+  if (t.locale.startsWith("en")) return name;
+  return name.replace(/^[^(]+/u, (head) => head.toLocaleLowerCase(t.locale));
 }
 
 /** The inherited values as the "Detalhes" line reads them: "Stephen Hawking, 2015, português". */

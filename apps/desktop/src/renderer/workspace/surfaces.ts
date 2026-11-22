@@ -508,6 +508,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings/sections/advanced/advanced-locked.screen.tsx"
   ),
 
+  // The part composer of D47 (T239): a chapter written from its book, `import?parent=<id>`.
+  entry(
+    "import-part",
+    "panel",
+    "workspace/panels/import/composer/PartFields.tsx",
+    "workspace/panels/import/import-part.screen.tsx"
+  ),
+
   // The three dialogs that left the native <dialog> (T219), behind buttons for `--interact`.
   entry(
     "moved-dialogs",

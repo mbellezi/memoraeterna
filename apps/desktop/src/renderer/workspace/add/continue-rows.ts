@@ -100,9 +100,9 @@ const nextKeys: Record<"chapters" | "sections", MessageKey> = {
 };
 
 /**
- * A row's words: "Novo capítulo em {title}", or "Continuar capítulo 6 em {title}" when that slot
- * holds a draft, and its second line, "capítulo 6 · Buracos negros · rascunho de ontem, 22:14" (the
- * next part, its drafted title or its planned one "do plano", the draft's time). A drafted title
+ * A row's words: "Novo capítulo em {title}" over "capítulo 6 · do plano: “Buracos negros”" (the next
+ * part and its planned title), or "Continuar capítulo 6 em {title}" over "Buracos negros · rascunho
+ * de ontem, 22:14" when that slot holds a draft (its title and its time). A drafted title
  * that only repeats the number ("Capítulo 6") is not said twice.
  */
 export function continueRowCopy(
@@ -112,14 +112,15 @@ export function continueRowCopy(
 ): { label: string; description: string } {
   const unit = partUnitOf(row.type);
   const number = unit === "articles" ? null : row.number;
-  const label =
-    row.draft && (number || unit === "articles")
-      ? t(continuePartKeys[unit], { values: { number: number ?? "", title: row.title } })
-      : t(newPartKeys[unit], { values: { title: row.title } });
+  const continuing = row.draft !== null && (number !== null || unit === "articles");
+  const label = continuing
+    ? t(continuePartKeys[unit], { values: { number: number ?? "", title: row.title } })
+    : t(newPartKeys[unit], { values: { title: row.title } });
   const next = number && unit !== "articles" ? t(nextKeys[unit], { values: { number } }) : "";
   const repeatsNumber = row.partTitle !== null && next !== "" && fold(row.partTitle) === fold(next);
   const description = [
-    next,
+    // "Continuar capítulo 6" already says which part; "Novo capítulo" says it below.
+    continuing ? "" : next,
     row.partTitle && !repeatsNumber
       ? row.draft
         ? row.partTitle

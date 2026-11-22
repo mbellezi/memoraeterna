@@ -1289,39 +1289,45 @@ export function Composer({
           >
             {t(numberLabelKeys[numbered])}
           </label>
-          <Input
-            id="part-number"
-            value={partNumber}
-            disabled={locked}
-            aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
-            className="h-8 w-16 text-sm tabular-nums"
-            onChange={(event) => set(numberField, event.target.value)}
-          />
+          <span className="w-16 shrink-0">
+            <Input
+              id="part-number"
+              value={partNumber}
+              disabled={locked}
+              aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
+              className="tabular-nums"
+              onChange={(event) => set(numberField, event.target.value)}
+            />
+          </span>
         </span>
       ) : null}
       <span role="group" aria-labelledby="part-pages" className="inline-flex items-center gap-2">
         <span id="part-pages" className="shrink-0 whitespace-nowrap text-sm">
           {t("import.part.pages")}
         </span>
-        <Input
-          id="part-pageStart"
-          value={values.pageStart ?? ""}
-          disabled={locked}
-          inputMode="numeric"
-          aria-label={t("import.part.pageStart")}
-          className="h-8 w-16 text-sm tabular-nums"
-          onChange={(event) => set("pageStart", event.target.value)}
-        />
+        <span className="w-16 shrink-0">
+          <Input
+            id="part-pageStart"
+            value={values.pageStart ?? ""}
+            disabled={locked}
+            inputMode="numeric"
+            aria-label={t("import.part.pageStart")}
+            className="tabular-nums"
+            onChange={(event) => set("pageStart", event.target.value)}
+          />
+        </span>
         <span aria-hidden="true">–</span>
-        <Input
-          id="part-pageEnd"
-          value={values.pageEnd ?? ""}
-          disabled={locked}
-          inputMode="numeric"
-          aria-label={t("import.part.pageEnd")}
-          className="h-8 w-16 text-sm tabular-nums"
-          onChange={(event) => set("pageEnd", event.target.value)}
-        />
+        <span className="w-16 shrink-0">
+          <Input
+            id="part-pageEnd"
+            value={values.pageEnd ?? ""}
+            disabled={locked}
+            inputMode="numeric"
+            aria-label={t("import.part.pageEnd")}
+            className="tabular-nums"
+            onChange={(event) => set("pageEnd", event.target.value)}
+          />
+        </span>
         {pagesTag ? <PartTag>{pagesTag}</PartTag> : null}
       </span>
       {partContext.unit === "articles" && creatorsField ? (
@@ -1354,39 +1360,41 @@ export function Composer({
           <PartTag>{t("import.part.detected")}</PartTag>
         </span>
       ) : null}
-      {titleTag && shownTitle ? <PartTag>{titleTag}</PartTag> : null}
-      <Button
-        variant="ghost"
-        aria-expanded={detailsOpen}
-        className={cn(
-          "h-auto min-h-8 whitespace-normal py-1 text-left text-sm",
-          detailsOpen && "bg-accent-soft text-accent"
-        )}
-        onClick={() => setDetailsOpen(!detailsOpen)}
-      >
-        <ChevronDown
-          aria-hidden="true"
-          className={cn("transition-transform", !detailsOpen && "-rotate-90")}
-        />
-        {t("import.form.details")}
-        {detailsOpen ? null : (
-          <span className={inheritedLine ? "text-foreground" : "text-secondary-foreground"}>
-            {inheritedLine
-              ? t("import.part.inheritedSummary", {
-                  values: {
-                    group: t(inheritedKeys[partContext.container.type]),
-                    values: inheritedLine
-                  }
-                })
-              : t("import.composer.detailsHint")}
-          </span>
-        )}
-      </Button>
-      {!detailsOpen && inheritedLine ? (
-        <Button variant="link" size="sm" onClick={() => setDetailsOpen(true)}>
-          {t("import.part.change")}
+      {/* "Detalhes" and what the book gives start their own line, "Alterar" kept beside them. */}
+      <span className="flex min-w-0 basis-full flex-wrap items-center gap-x-1">
+        <Button
+          variant="ghost"
+          aria-expanded={detailsOpen}
+          className={cn(
+            "h-auto min-h-8 whitespace-normal py-1 text-left text-sm",
+            detailsOpen && "bg-accent-soft text-accent"
+          )}
+          onClick={() => setDetailsOpen(!detailsOpen)}
+        >
+          <ChevronDown
+            aria-hidden="true"
+            className={cn("transition-transform", !detailsOpen && "-rotate-90")}
+          />
+          {t("import.form.details")}
+          {detailsOpen ? null : (
+            <span className={inheritedLine ? "text-foreground" : "text-secondary-foreground"}>
+              {inheritedLine
+                ? t("import.part.inheritedSummary", {
+                    values: {
+                      group: t(inheritedKeys[partContext.container.type]),
+                      values: inheritedLine
+                    }
+                  })
+                : t("import.composer.detailsHint")}
+            </span>
+          )}
         </Button>
-      ) : null}
+        {!detailsOpen && inheritedLine ? (
+          <Button variant="link" size="sm" onClick={() => setDetailsOpen(true)}>
+            {t("import.part.change")}
+          </Button>
+        ) : null}
+      </span>
     </MetaLine>
   ) : null;
   const sibling = partContext && !saving ? siblingWithTitle(partContext, shownTitle) : null;
@@ -1556,30 +1564,38 @@ export function Composer({
                   <label htmlFor="compose-title" className="sr-only">
                     {t("import.metadataFields.title")}
                   </label>
-                  <input
-                    id="compose-title"
-                    value={isDirect ? shownTitle : (values.title ?? "")}
-                    readOnly={saving}
-                    required
-                    placeholder={t(
-                      container && !isFile
-                        ? "import.composer.titlePlaceholderSource"
-                        : "import.composer.titlePlaceholder"
-                    )}
-                    aria-invalid={
-                      (attempted && !(isDirect ? shownTitle : values.title)?.trim()) || undefined
-                    }
-                    onChange={(event) => {
-                      if (savingRef.current) return;
-                      set("title", event.target.value);
-                      // Emptied, the title follows the first line again.
-                      if (isDirect) setTitleEdited(event.target.value.trim() !== "");
-                    }}
-                    className={cn(
-                      "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
-                      "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
-                    )}
-                  />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <input
+                      id="compose-title"
+                      value={isDirect ? shownTitle : (values.title ?? "")}
+                      readOnly={saving}
+                      required
+                      placeholder={t(
+                        container && !isFile
+                          ? "import.composer.titlePlaceholderSource"
+                          : "import.composer.titlePlaceholder"
+                      )}
+                      aria-invalid={
+                        (attempted && !(isDirect ? shownTitle : values.title)?.trim()) || undefined
+                      }
+                      onChange={(event) => {
+                        if (savingRef.current) return;
+                        set("title", event.target.value);
+                        // Emptied, the title follows the first line again.
+                        if (isDirect) setTitleEdited(event.target.value.trim() !== "");
+                      }}
+                      className={cn(
+                        "w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1 font-reading",
+                        "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
+                      )}
+                    />
+                    {/* A part says where its title comes from beside it: its text or the plan (D47). */}
+                    {partContext && titleTag && shownTitle ? (
+                      <span className="shrink-0">
+                        <PartTag>{titleTag}</PartTag>
+                      </span>
+                    ) : null}
+                  </div>
                   {partContext ? (
                     partMeta
                   ) : (
