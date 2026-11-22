@@ -65,8 +65,10 @@ describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", (
     const html = render(pageOf([strong, possible, notCalibrated, legacy, kept]));
     expect(text(html)).toContain("high confidence");
     expect(text(html)).toContain("medium confidence");
-    expect(text(html)).toContain("confidence unknown");
-    expect(text(html).match(/confidence/g)).toHaveLength(3);
+    // An unknown confidence is said nowhere on a row: it would stand on every row of the main
+    // route, where nothing is calibrated, and read as a defect. Its card says it.
+    expect(text(html)).not.toContain("confidence unknown");
+    expect(text(html).match(/confidence/g)).toHaveLength(2);
     expect(text(html)).not.toMatch(/\d\s*%/);
     expect(text(html)).not.toMatch(/Confidence:/);
     expect(text(html).match(/Suggested/g)).toHaveLength(2);
@@ -81,10 +83,11 @@ describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", (
       [notCalibrated, "confidence unknown", "confidence unknown"]
     ] as const) {
       const html = render(pageOf([relation]), { openCard: relation.id });
-      // The row says the word alone and the card the word with its percentage.
-      expect(text(html).split(word).length - 1, word).toBe(2);
+      // The row says the word alone and the card the word with its percentage; an unknown
+      // confidence is only in the card, never on the row.
+      expect(text(html).split(word).length - 1, word).toBe(relation === notCalibrated ? 1 : 2);
       expect(text(html).split(withPercent).length - 1, withPercent).toBe(
-        withPercent === word ? 2 : 1
+        withPercent === word ? (relation === notCalibrated ? 1 : 2) : 1
       );
     }
     expect(text(render(pageOf([legacy]), { openCard: legacy.id }))).not.toContain("confidence");
@@ -143,16 +146,34 @@ describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", (
     }
   });
 
+  const literalLines: Record<string, Map<NotePageRelation, { word: string; line: string }>> = {
+    "pt-BR": new Map([
+      [strong, { word: "confiança alta", line: "confiança alta (93%)" }],
+      [possible, { word: "confiança média", line: "confiança média (71%)" }],
+      [notCalibrated, { word: "confiança desconhecida", line: "confiança desconhecida" }]
+    ]),
+    en: new Map([
+      [strong, { word: "high confidence", line: "high confidence (93%)" }],
+      [possible, { word: "medium confidence", line: "medium confidence (71%)" }],
+      [notCalibrated, { word: "confidence unknown", line: "confidence unknown" }]
+    ])
+  };
+
   it("says it in every language: the row says the word, the card the word with its percentage", () => {
     for (const code of supportedLanguageCodes) {
       const t = createTranslator(code);
       const row = render(pageOf([strong, possible, notCalibrated]), {}, t);
       expect(row, code).toContain(t("notePage.state.suggested"));
       for (const relation of [strong, possible, notCalibrated]) {
-        const word = confidenceLine(t, relation, { percent: false })!;
-        const line = confidenceLine(t, relation)!;
+        // The wording is asserted literally where the catalog is the product (pt-BR, English); the
+        // other locales are held to the same shape, not to a copy of the code's own output.
+        const literal = literalLines[code]?.get(relation);
+        const word = literal?.word ?? confidenceLine(t, relation, { percent: false })!;
+        const line = literal?.line ?? confidenceLine(t, relation)!;
         expect(word, code).toBeTruthy();
-        expect(row, `${code} ${word}`).toContain(word);
+        // The row says the word when it is known and nothing when it is not; the card says both.
+        if (relation === notCalibrated) expect(row, `${code} ${word}`).not.toContain(word);
+        else expect(row, `${code} ${word}`).toContain(word);
         expect(line.startsWith(word), `${code} ${line}`).toBe(true);
         expect(
           render(pageOf([relation]), { openCard: relation.id }, t),
@@ -659,5 +680,106 @@ describe("direction of an automatic relation (plan decision 31b)", () => {
     // The card's sentence: the other note's title, then "depende desta nota".
     expect(flat(card("depends_on", "incoming"))).toContain("” depende desta nota");
     expect(flat(card("depends_on", "outgoing"))).toContain("Esta nota depende de “");
+  });
+});
+
+describe("the row's card: foot, keys and width (F6 T218 round 5)", () => {
+  const sugg = rel(80, {
+    state: "suggested",
+    band: "suggest",
+    calibration: "frozen",
+    probability: 0.72,
+    decidedBy: { model: "decider-model", kind: "local" },
+    explainedBy: { model: "writer-model", kind: "local" }
+  });
+  const decided = rel(82, {
+    band: "apply",
+    calibration: "frozen",
+    probability: 0.9,
+    decidedBy: { model: "decider-model", kind: "local" },
+    explainedBy: { model: "writer-model", kind: "local" }
+  });
+
+  it("words the foot's decider line by the state: 'Suggested' for a suggestion, 'Decided' once applied", () => {
+    const foot = (html: string) => text(html).split("Models the Gardener used")[1]!;
+    expect(foot(render(pageOf([sugg]), { openCard: sugg.id }))).toMatch(
+      /Suggested\s+decider-model/
+    );
+    expect(foot(render(pageOf([sugg]), { openCard: sugg.id }))).not.toMatch(/Decided\s/);
+    expect(foot(render(pageOf([decided]), { openCard: decided.id }))).toMatch(
+      /Decided\s+decider-model/
+    );
+    expect(foot(render(pageOf([decided]), { openCard: decided.id }))).toMatch(
+      /Explained\s+writer-model/
+    );
+  });
+
+  it("ties the model names to the Gardener with one caption, in every language", () => {
+    for (const code of supportedLanguageCodes) {
+      const t = createTranslator(code);
+      const html = render(pageOf([sugg]), { openCard: sugg.id }, t);
+      expect(text(html), code).toContain(t("objectLink.relation.tools"));
+      expect(t("objectLink.relation.tools"), code).not.toBe("objectLink.relation.tools");
+    }
+    expect(createTranslator("pt-BR")("objectLink.relation.tools")).toBe(
+      "Modelos usados pelo Jardineiro"
+    );
+  });
+
+  it("shows the Enter hint in the pinned bar of a suggestion, beside Keep and Remove, and at the end otherwise", () => {
+    const suggestion = render(pageOf([sugg]), { openCard: sugg.id });
+    const bar = suggestion.slice(suggestion.indexOf("shrink-0 border-t"));
+    expect(text(bar)).toContain("open beside");
+    expect(text(bar)).toContain("Keep");
+    expect(text(render(pageOf([decided]), { openCard: decided.id }))).toContain("open beside");
+  });
+
+  it("spans the list's full width until the layout says otherwise: no max width, left and right at the row's edges", () => {
+    const html = render(pageOf([sugg]), { openCard: sugg.id });
+    const card = html.slice(html.indexOf('role="group" aria-label="Evidence'));
+    const classes = card.slice(card.indexOf('class="'), card.indexOf('">')).slice(0, 400);
+    expect(card.split(">")[0]).not.toContain("max-w-120");
+    expect(card.split(">")[0]).toContain("left-0");
+    expect(card.split(">")[0]).toContain("right-0");
+    expect(classes).toBeTruthy();
+  });
+
+  it("says literal words: pt-BR and English, the row's word and the card's percentage", () => {
+    const pt = createTranslator("pt-BR");
+    const html = render(pageOf([sugg]), { openCard: sugg.id }, pt);
+    expect(text(html)).toContain("confiança média");
+    expect(text(html)).toContain("confiança média (72%)");
+    // Once in the row without the percentage, once in the card with it.
+    expect(text(html).split("confiança média").length - 1).toBe(2);
+    expect(text(html).split("(72%)").length - 1).toBe(1);
+    const english = render(pageOf([sugg]), { openCard: sugg.id });
+    expect(text(english)).toContain("medium confidence (72%)");
+    expect(text(english).split("medium confidence").length - 1).toBe(2);
+    // An unknown confidence: nothing on the row, "confiança desconhecida" in its card.
+    const unknownRow = rel(84, { state: "suggested", band: "suggest", probability: null });
+    expect(text(render(pageOf([unknownRow]), {}, pt))).not.toContain("confiança");
+    expect(text(render(pageOf([unknownRow]), { openCard: unknownRow.id }, pt))).toContain(
+      "confiança desconhecida"
+    );
+  });
+
+  it("never reads 'alta' from the band alone: a suggestion at the apply level needs a calibrated probability", () => {
+    const pt = createTranslator("pt-BR");
+    const bandOnly = rel(86, {
+      state: "suggested",
+      band: "apply",
+      calibration: "uncalibrated",
+      probability: null
+    });
+    // From the band alone the row says nothing, and its card says the confidence is unknown.
+    expect(text(render(pageOf([bandOnly]), {}, pt))).not.toContain("confiança");
+    expect(text(render(pageOf([bandOnly]), { openCard: bandOnly.id }, pt))).toContain(
+      "confiança desconhecida"
+    );
+    expect(text(render(pageOf([bandOnly]), { openCard: bandOnly.id }, pt))).not.toContain(
+      "confiança alta"
+    );
+    const calibrated = { ...bandOnly, calibration: "frozen" as const, probability: 0.92 };
+    expect(text(render(pageOf([calibrated]), {}, pt))).toContain("confiança alta");
   });
 });

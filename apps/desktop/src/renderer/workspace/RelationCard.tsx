@@ -109,19 +109,35 @@ export function useRelationPreview(
   };
 }
 
+/** What `useRelationDetailRead` answers: the detail, and whether it was read for the row as it is now. */
+export interface RelationDetailRead {
+  detail: RelationDetail;
+  /**
+   * False while a newer read is on its way after the row changed (the owner kept or removed it,
+   * chose a direction): what the row says then wins over what this detail says.
+   */
+  fresh: boolean;
+}
+
 /**
- * The detail of one relation, read once while `enabled` (a row's card reads it when it opens, so it
- * can say what only `objects.relationDetail` knows: who decided and when, the percentage, the
- * explanation's writer and time, where it goes). Null until it answers, and when the read fails: the
- * card keeps what the row already knows on screen.
+ * The detail of one relation, read while `enabled` (a row's card reads it when it opens, so it can
+ * say what only `objects.relationDetail` knows: who decided and when, the percentage, the
+ * explanation's writer and time, where it goes). It is read again when `rowKey` changes (the row's
+ * state, direction or decider) and when either note changes (the bus's `object.changed`; no timer).
+ * Null until it first answers, and when the read fails: the card keeps what the row already knows.
  */
 export function useRelationDetailRead(
   relationId: string,
   noteId: string,
+  otherId: string,
   enabled: boolean,
+  rowKey: string,
   read: ReadRelationDetail = defaultRead
-): RelationDetail | null {
-  const [held, setHeld] = useState<{ key: string; detail: RelationDetail } | null>(null);
+): RelationDetailRead | null {
+  const [held, setHeld] = useState<{ key: string; rowKey: string; detail: RelationDetail } | null>(
+    null
+  );
+  const [attempt, setAttempt] = useState(0);
   const key = `${relationId}|${noteId}`;
   useEffect(() => {
     if (!enabled) return undefined;
@@ -129,15 +145,20 @@ export function useRelationDetailRead(
     read({ relationIds: [relationId], noteId }).then(
       (answer) => {
         const detail = answer.relations.find((each) => each.id === relationId);
-        if (live && detail) setHeld({ key, detail });
+        if (live && detail) setHeld({ key, rowKey, detail });
       },
       () => undefined
     );
     return () => {
       live = false;
     };
-  }, [relationId, noteId, enabled, read, key]);
-  return held && held.key === key ? held.detail : null;
+  }, [relationId, noteId, enabled, read, key, rowKey, attempt]);
+  useObjectChanged(
+    [`memora://note/${noteId}`, `memora://note/${otherId}`],
+    () => setAttempt((value) => value + 1),
+    enabled
+  );
+  return held && held.key === key ? { detail: held.detail, fresh: held.rowKey === rowKey } : null;
 }
 
 /** The four states of the card: missing and "nothing to rest on" are the empty one. */

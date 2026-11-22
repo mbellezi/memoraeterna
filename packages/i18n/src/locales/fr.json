@@ -4271,6 +4271,7 @@
         "thereNone": "L’autre note ne garde aucun passage pour cette connexion."
       },
       "passagesNone": "Aucune des deux notes ne garde de passage pour cette connexion.",
+      "tools": "Modèles utilisés par le Jardinier",
       "verb": {
         "suggested": "a suggéré"
       },

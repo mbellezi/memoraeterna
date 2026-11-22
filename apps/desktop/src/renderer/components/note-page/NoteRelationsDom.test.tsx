@@ -83,13 +83,17 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function mount(openCard: string | null = null, embedded = false) {
+async function mount(
+  openCard: string | null = null,
+  embedded = false,
+  shown: NotePageRelation[] = [relation]
+) {
   await dom.render(
     <NoteRelations
       t={en}
       thisId={thisId}
       thisPrimary={null}
-      relations={{ items: [relation], total: 1 }}
+      relations={{ items: shown, total: shown.length }}
       withdrawn={empty}
       earlierVersions={empty}
       openCard={openCard}
@@ -184,5 +188,113 @@ describe("a relation row's own card, on the real note relations", () => {
     await mount(relation.id);
     await dom.act(() => row().click());
     expect(opened).toEqual([otherId, otherId]);
+  });
+
+  it("reads the detail again and lets the row win meanwhile: Keep says 'You decided', not 'The Gardener suggested'", async () => {
+    await mount(relation.id);
+    await advance(20);
+    expect(words()).toContain("The Gardener suggested");
+    expect(words()).toContain("medium confidence (64%)");
+    // The owner presses Keep: the row is kept. The next read is on its way and not yet answered.
+    let answer: (result: RelationDetailResult) => void = () => undefined;
+    const app = (dom.window as unknown as { app: { objects: { relationDetail: unknown } } }).app;
+    app.objects.relationDetail = (input: unknown) => {
+      detailReads.push(input);
+      return new Promise<RelationDetailResult>((resolve) => {
+        answer = resolve;
+      });
+    };
+    const kept: NotePageRelation = { ...relation, state: "kept" };
+    await mount(relation.id, false, [kept]);
+    await advance(20);
+    expect(detailReads).toHaveLength(2);
+    // The old detail (suggested, 64%) does not beat what the person just did.
+    expect(words()).toContain("You decided");
+    expect(words()).not.toContain("The Gardener suggested");
+    expect(words()).not.toContain("confidence");
+    // The new detail agrees and changes nothing.
+    await dom.act(() =>
+      answer({
+        relations: [
+          { ...detail, state: "kept", ownerVerdictAt: new Date(2026, 10, 22).toISOString() }
+        ],
+        missing: []
+      })
+    );
+    await advance(20);
+    expect(words()).toContain("You decided");
+    expect(words()).not.toContain("The Gardener suggested");
+  });
+
+  it("says the direction the owner chose on Keep, never 'not recorded' beside 'set by you'", async () => {
+    const undirected: NotePageRelation = {
+      ...relation,
+      direction: "unknown",
+      directionSource: null
+    };
+    const unknownDetail: RelationDetail = {
+      ...detail,
+      direction: "unknown",
+      directionShown: false
+    };
+    const app = (dom.window as unknown as { app: { objects: { relationDetail: unknown } } }).app;
+    app.objects.relationDetail = (input: unknown) => {
+      detailReads.push(input);
+      return Promise.resolve({ relations: [unknownDetail], missing: [] });
+    };
+    await mount(relation.id, false, [undirected]);
+    await advance(20);
+    expect(words().replaceAll("\u00a0", " ")).toContain("the direction was not recorded");
+    // Keep with a direction chosen: the row is kept, directed, and says who gave the direction.
+    // The next read is on its way; until it answers the row's direction wins over the old detail.
+    let answer: (result: RelationDetailResult) => void = () => undefined;
+    app.objects.relationDetail = (input: unknown) => {
+      detailReads.push(input);
+      return new Promise<RelationDetailResult>((resolve) => {
+        answer = resolve;
+      });
+    };
+    const chosen: NotePageRelation = {
+      ...relation,
+      state: "kept",
+      direction: "outgoing",
+      directionSource: "owner"
+    };
+    await mount(relation.id, false, [chosen]);
+    await advance(20);
+    const pending = words().replaceAll("\u00a0", " ");
+    expect(pending).toContain("direction set by you");
+    expect(pending).not.toContain("was not recorded");
+    expect(pending).toContain("This note supports");
+    // The new detail agrees: the direction is shown, owner-decided.
+    await dom.act(() =>
+      answer({
+        relations: [
+          {
+            ...detail,
+            state: "kept",
+            direction: "lo_to_hi",
+            directionShown: true,
+            ownerVerdictAt: new Date(2026, 10, 22).toISOString()
+          }
+        ],
+        missing: []
+      })
+    );
+    await advance(20);
+    const text = words().replaceAll("\u00a0", " ");
+    expect(text).toContain("direction set by you");
+    expect(text).not.toContain("was not recorded");
+    expect(text).toContain("This note supports");
+  });
+
+  it("closes the card with the relation when the owner removes it", async () => {
+    await mount(relation.id);
+    await advance(20);
+    expect(ownCard()).not.toBeNull();
+    await mount(relation.id, false, []);
+    await advance(20);
+    expect(ownCard()).toBeNull();
+    expect(row()).toBeNull();
   });
 });

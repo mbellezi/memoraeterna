@@ -242,6 +242,21 @@ describe("how sure, in one grammar", () => {
     ).toBeNull();
   });
 
+  it("says nothing on a row when the confidence is unknown, and 'unknown' in a card", () => {
+    const unknown = { state: "suggested" as const, probability: null };
+    expect(confidenceLine(pt, unknown, { percent: false, unknown: false })).toBeNull();
+    expect(confidenceLine(pt, unknown, { percent: false })).toBe("confiança desconhecida");
+    expect(confidenceLine(pt, unknown)).toBe("confiança desconhecida");
+    // A known confidence is said on the row, as the word alone.
+    expect(
+      confidenceLine(
+        pt,
+        { state: "suggested", probability: 0.72 },
+        { percent: false, unknown: false }
+      )
+    ).toBe("confiança média");
+  });
+
   it("says no confidence beside the owner's decision: a kept relation, an owner's decider", () => {
     expect(
       fromDetail({
@@ -382,6 +397,30 @@ describe("one builder for the link's card and the row's card", () => {
     expect(fromLink.there?.meta).toBeNull();
     // Before the detail arrives the row says who decided from its own field, as the link would.
     expect(rowFacts(relation).decider).toBe(factsOfDetail(detail, ends, "T").decider);
+  });
+
+  it("lets the row win while the detail is stale: what the person just did is not overwritten", () => {
+    const relation = row({ state: "kept", direction: "outgoing", directionSource: "owner" });
+    const old: RelationDetail = {
+      ...relationDetailOf(defaultRelationCard),
+      state: "suggested",
+      probability: 0.64,
+      confidence: "medium",
+      direction: "unknown",
+      directionShown: false,
+      decider: { key: "m", kind: "model" },
+      ownerVerdictAt: null
+    };
+    const ends = relationEnds(old, relationCardIds.otherNote)!;
+    const fresh = mergeFacts(factsOfDetail(old, ends, "T"), rowFacts(relation), { stale: false });
+    const stale = mergeFacts(factsOfDetail(old, ends, "T"), rowFacts(relation), { stale: true });
+    // Fresh, the detail's fields stand; stale, the row's state, direction, decider and probability do.
+    expect(fresh.state).toBe("suggested");
+    expect(stale).toMatchObject({ state: "kept", way: "out", decider: "owner" });
+    expect(evidenceOf(en, stale, now).confidence).toBeNull();
+    expect(evidenceOf(en, stale, now).decider).toBe("owner");
+    // Its other fields (where it goes, the explanation's time) still come from the detail.
+    expect(stale.place).toEqual(fresh.place);
   });
 
   it("says where it goes from the row's path until the detail's arrives", () => {

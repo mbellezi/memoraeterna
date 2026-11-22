@@ -4271,6 +4271,7 @@
         "thereNone": "La otra nota no guarda un pasaje para esta conexión."
       },
       "passagesNone": "Ninguna de las dos notas guarda un pasaje para esta conexión.",
+      "tools": "Modelos que usó el Jardinero",
       "verb": {
         "suggested": "sugirió"
       },

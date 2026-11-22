@@ -4271,6 +4271,7 @@
         "thereNone": "The other note keeps no passage for this connection."
       },
       "passagesNone": "Neither note keeps a passage for this connection.",
+      "tools": "Models the Gardener used",
       "verb": {
         "suggested": "suggested"
       },

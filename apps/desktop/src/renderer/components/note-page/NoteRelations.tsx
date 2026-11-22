@@ -326,10 +326,11 @@ function RelationRow({
   const leaves = (event: FocusEvent<HTMLLIElement>) =>
     !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget));
   const stateKey = relationStateKey(relation.state);
-  // How sure, as the word alone ("confiança média", "confiança desconhecida" for a suggestion with
-  // neither): a row never shows the percentage, its card does (D42). By the note page's own rule a
-  // kept or withdrawn relation, or an applied one nobody calibrated, says nothing.
-  const confidence = confidenceLine(t, relation, { percent: false });
+  // How sure, as the word alone ("confiança média"): a row never shows the percentage (its card
+  // does, D42) and, when the confidence is unknown, says nothing about it (its card says "confiança
+  // desconhecida"). By the note page's own rule a kept or withdrawn relation, or an applied one
+  // nobody calibrated, says nothing either.
+  const confidence = confidenceLine(t, relation, { percent: false, unknown: false });
   // In a panel a suggestion is drawn as one: a dashed outline, and its two answers on the row.
   const suggestion = embedded && relation.state === "suggested";
   const reviewing = review?.status === "pending";

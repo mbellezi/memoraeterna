@@ -4271,6 +4271,7 @@
         "thereNone": "A outra nota não guarda um trecho para esta conexão."
       },
       "passagesNone": "Nenhuma das duas notas guarda um trecho para esta conexão.",
+      "tools": "Modelos usados pelo Jardineiro",
       "verb": {
         "suggested": "sugeriu"
       },

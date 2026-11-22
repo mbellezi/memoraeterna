@@ -69,9 +69,23 @@ function Passage({
  * peeks (the link carries the quick-look address); a row's button does not, so its card never
  * promises it.
  */
-export function EvidenceKeys({ t, peek = true }: { t: Translator; peek?: boolean }) {
+export function EvidenceKeys({
+  t,
+  peek = true,
+  bare = false
+}: {
+  t: Translator;
+  peek?: boolean;
+  /** In the pinned bar of a row's card: no rule above it of its own. */
+  bare?: boolean;
+}) {
   return (
-    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2.5 text-xs text-secondary-foreground">
+    <p
+      className={cn(
+        "m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary-foreground",
+        !bare && "border-t border-border pt-2.5"
+      )}
+    >
       <span className="inline-flex items-center gap-1.5">
         <Kbd>↵</Kbd>
         {t("preview.card.keys.open")}

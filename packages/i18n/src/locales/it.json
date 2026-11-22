@@ -4271,6 +4271,7 @@
         "thereNone": "L’altra nota non conserva un brano per questa connessione."
       },
       "passagesNone": "Nessuna delle due note conserva un brano per questa connessione.",
+      "tools": "Modelli usati dal Giardiniere",
       "verb": {
         "suggested": "ha suggerito"
       },
@@ -6364,7 +6365,7 @@
   "viz": {
     "bands": {
       "confidence": "confidenza {band}",
-      "confidenceWord": "fiducia",
+      "confidenceWord": "confidenza",
       "high": "alta",
       "low": "bassa",
       "medium": "media"
@@ -6489,7 +6490,7 @@
       "otherBranchesOther": "collegata a {count} altri rami",
       "pending": "in sospeso: {kinds}",
       "ramp": "rampa 1–5: meno → più",
-      "ring": "più vicino al centro, più fiducia",
+      "ring": "più vicino al centro, più confidenza",
       "sparkline": "90 giorni, da {first} a {last} note al giorno",
       "sparklineCaption": "90 giorni · note al giorno",
       "stateEmpty": "Il campione non ha connessioni: niente da mostrare qui.",

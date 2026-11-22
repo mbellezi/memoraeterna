@@ -259,21 +259,20 @@ const quote = (
  * How sure, as one line, by the note page's own rule (`relationConfidenceKey`): a suggestion always
  * has a word ("desconhecida" with no probability), an applied relation only with a calibrated
  * probability, a kept or withdrawn one none. A card (the row's evidence card, the link's hover card)
- * says the word with its percentage when one is stored ("confiança média (72%)"); a row of the
- * list says the word alone (`percent: false`): the percentage stays out of normal rows (D42).
+ * says the word with its percentage when one is stored ("confiança média (72%)") and says
+ * "confiança desconhecida" when it is unknown; a row of the list says the word alone
+ * (`percent: false`, D42) and, when the confidence is unknown, nothing (`unknown: false`): the
+ * product's main route is uncalibrated, so the word would stand on every row and read as a defect.
  */
 export function confidenceLine(
   t: Translator,
   relation: { state: FactsState; probability: number | null },
-  { percent = true }: { percent?: boolean } = {}
+  { percent = true, unknown = true }: { percent?: boolean; unknown?: boolean } = {}
 ): string | null {
-  return relationConfidenceKey(relation) === null
-    ? null
-    : confidenceText(
-        t,
-        confidenceBand(relation.probability),
-        percent ? relation.probability : null
-      );
+  if (relationConfidenceKey(relation) === null) return null;
+  const band = confidenceBand(relation.probability);
+  if (band === "unknown" && !unknown) return null;
+  return confidenceText(t, band, percent ? relation.probability : null);
 }
 
 /** The verb of who decided a relation, from one place: the row's line and both cards say it. */
@@ -375,10 +374,17 @@ export function factsOfRow(
 /**
  * The row's facts once the detail is read: the detail's fields win (who decided, how sure, who wrote
  * the explanation and when, where it goes), and what only the row knows stays (the source line of
- * each passage, who gave the direction, the explanation's text with its note references).
+ * each passage, who gave the direction, the explanation's text with its note references). A
+ * `stale` detail (read before the row changed: the owner kept or removed the relation, chose a
+ * direction) never beats what the person just did: the row's state, direction, decider and
+ * probability stand until the new detail arrives.
  */
-export function mergeFacts(detail: RelationFacts, row: RelationFacts): RelationFacts {
-  return {
+export function mergeFacts(
+  detail: RelationFacts,
+  row: RelationFacts,
+  { stale = false }: { stale?: boolean } = {}
+): RelationFacts {
+  const merged: RelationFacts = {
     ...detail,
     there: detail.there && {
       ...detail.there,
@@ -397,6 +403,15 @@ export function mergeFacts(detail: RelationFacts, row: RelationFacts): RelationF
     directionNote: row.directionNote,
     place: detail.place ?? row.place
   };
+  return stale
+    ? {
+        ...merged,
+        state: row.state,
+        way: row.way,
+        decider: row.decider,
+        probability: row.probability
+      }
+    : merged;
 }
 
 /** The words of a relation's evidence, from its facts: the one function both cards read through. */

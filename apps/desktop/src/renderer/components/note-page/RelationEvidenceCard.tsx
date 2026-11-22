@@ -49,6 +49,11 @@ function scrollBox(element: HTMLElement): {
   return { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
 }
 
+/** Whether the scrolling body has more to show below what is in view. */
+function hasMoreBelow(body: HTMLElement): boolean {
+  return body.scrollTop + body.clientHeight < body.scrollHeight - 1;
+}
+
 /** How the card is laid against its row: flush to it, never clipped, its height capped. */
 function placementStyle(place: RowCardPlace | null): CSSProperties {
   if (place === null) return { top: "100%" };
@@ -147,6 +152,8 @@ export function RelationEvidenceCard({
   const bodyRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<RowCardPlace | null>(null);
+  // The body scrolls and more lies below: a fade says so above the pinned bar.
+  const [more, setMore] = useState(false);
   // Laid against its row, and again whenever the window resizes, the list scrolls or the card's own
   // content grows (an explanation arriving, the detail read): never clipped, never taller than
   // the window minus 120 px (it scrolls inside; Keep and Remove stay whole in the foot).
@@ -156,6 +163,7 @@ export function RelationEvidenceCard({
     const row = card?.parentElement;
     if (!card || !body || !row) return undefined;
     const measure = () => {
+      setMore(hasMoreBelow(body));
       const rect = row.getBoundingClientRect();
       const list = row.parentElement?.getBoundingClientRect();
       // Without a layout (a test DOM) there is nothing to measure: the card hangs under its row.
@@ -206,7 +214,23 @@ export function RelationEvidenceCard({
   // One builder for the words, from the same fields as the link's card: what the row knows now,
   // and what `objects.relationDetail` adds once the card has read it (who decided and when, the
   // percentage, the explanation's writer and time, where it goes).
-  const detail = useRelationDetailRead(relation.id, thisId, true, readRelation);
+  // What the row says now: when it changes (kept, removed, a direction chosen) the detail is read again.
+  const rowKey = [
+    relation.state,
+    relation.direction,
+    relation.directionSource,
+    relation.decidedBy?.model,
+    relation.explanation?.text.length
+  ].join("|");
+  const read = useRelationDetailRead(
+    relation.id,
+    thisId,
+    relation.other.id,
+    true,
+    rowKey,
+    readRelation
+  );
+  const detail = read?.detail ?? null;
   const rowFacts = factsOfRow(t, relation, content, {
     title: otherRef.name,
     directionNote: sentence.directionKey ? t(sentence.directionKey) : null,
@@ -214,7 +238,11 @@ export function RelationEvidenceCard({
   });
   const ends = detail ? relationEnds(detail, relation.other.id) : null;
   const facts =
-    detail && ends ? mergeFacts(factsOfDetail(detail, ends, otherRef.name), rowFacts) : rowFacts;
+    detail && ends
+      ? mergeFacts(factsOfDetail(detail, ends, otherRef.name), rowFacts, {
+          stale: !read?.fresh
+        })
+      : rowFacts;
   const evidence = evidenceOf(t, facts, new Date());
   const writing = !content.explanation && explanation?.status === "writing";
   const streaming = !content.explanation && explanation?.status === "streaming";
@@ -238,114 +266,131 @@ export function RelationEvidenceCard({
       aria-label={t("notePage.card.label", { values: { type: word } })}
       style={placementStyle(place)}
       className={cn(
-        "absolute right-0 z-10 flex max-w-120 flex-col rounded-lg border border-border bg-surface shadow-lg motion-scale-in",
-        place?.side === "margin" ? "" : "left-26"
+        "absolute z-10 flex flex-col rounded-lg border border-border bg-surface shadow-lg motion-scale-in",
+        // Below or above its row it spans the list's full width, so no row behind sticks out.
+        place?.side === "margin" ? "" : "right-0 left-0"
       )}
     >
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="flex flex-col gap-3">
-          <RelationEvidenceBody
-            t={t}
-            evidence={evidence}
-            renderExplanation={(text) => (
-              <NoteRefText text={text} thisId={thisId} other={otherRef} t={t} />
-            )}
-          />
-          {!content.explanation && writing ? (
-            // Each state has a node of its own: a status region that is added with its text is
-            // announced, one whose role comes and goes on a reused node is not.
-            <p
-              key="writing"
-              role="status"
-              aria-busy="true"
-              className="text-sm text-muted-foreground"
-            >
-              {t("notePage.card.writing")}
-            </p>
-          ) : streaming ? (
-            // The text so far is a preview the validated text replaces: it is not announced piece by
-            // piece, only marked busy.
-            <p
-              key="streaming"
-              aria-busy="true"
-              className="font-reading text-base text-secondary-foreground"
-            >
-              <NoteRefText text={explanation.text} thisId={thisId} other={otherRef} t={t} />
-            </p>
-          ) : explanation?.status === "vetoed" ? (
-            <p key="vetoed" role="status" className="text-sm text-foreground">
-              {t("notePage.card.unrelated")}
-            </p>
-          ) : explanation?.status === "unexplained" ? (
-            // Neutral: the owner decided this relation (or it cannot be withdrawn), so the writer's
-            // disagreement withdraws nothing.
-            <p key="unexplained" className="text-sm text-muted-foreground">
-              {t("notePage.card.unexplained")}
-            </p>
-          ) : explanation?.status === "unavailable" ? (
-            <p key="unavailable" className="text-sm text-muted-foreground">
-              {t("notePage.card.explainUnavailable")}
-            </p>
-          ) : explanation?.status === "failed" ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3">
-              <p className="text-sm text-foreground">
-                {t(
-                  explanation.kind === "noModel"
-                    ? "notePage.card.explainNoModel"
-                    : "notePage.card.explainFailed"
-                )}
-              </p>
-              <Button type="button" onClick={onRetryExplanation}>
-                <RefreshCw aria-hidden="true" />
-                {t("shell.actions.retry")}
-              </Button>
-            </div>
-          ) : null}
-          {stateNote ? <p className="text-sm text-muted-foreground">{t(stateNote)}</p> : null}
-          {content.provenance.length > 0 ? (
-            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-border pt-2 text-xs">
-              {content.provenance.map((line) =>
-                embedded ? (
-                  // In a panel the step is said in words: nobody decided a suggestion (the Gardener
-                  // suggested it), and a model's ID is no chrome (it is the tooltip).
-                  <Fragment key={line.role}>
-                    <dt className="text-muted-foreground">
-                      {t(
-                        line.role === "decided" && relation.state === "suggested"
-                          ? "notePage.card.suggested"
-                          : roleKeys[line.role]
-                      )}
-                    </dt>
-                    <dd className="min-w-0" title={line.actor.model}>
-                      {t(actorKeys[line.actor.kind ?? "unknown"])}
-                    </dd>
-                  </Fragment>
-                ) : (
-                  <Fragment key={line.role}>
-                    <dt className="text-muted-foreground">{t(roleKeys[line.role])}</dt>
-                    <dd className="min-w-0 truncate" title={line.actor.model}>
-                      {line.actor.model}
-                      {line.actor.kind ? (
-                        <span className="text-muted-foreground">
-                          {" · "}
-                          {t(
-                            line.actor.kind === "local"
-                              ? "notePage.card.kindLocal"
-                              : "notePage.card.kindRemote"
-                          )}
-                        </span>
-                      ) : null}
-                    </dd>
-                  </Fragment>
-                )
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={bodyRef}
+          className="min-h-0 flex-1 overflow-y-auto p-4"
+          onScroll={(event) => setMore(hasMoreBelow(event.currentTarget))}
+        >
+          <div className="flex flex-col gap-3">
+            <RelationEvidenceBody
+              t={t}
+              evidence={evidence}
+              renderExplanation={(text) => (
+                <NoteRefText text={text} thisId={thisId} other={otherRef} t={t} />
               )}
-            </dl>
-          ) : null}
-          <EvidenceKeys t={t} peek={false} />
+            />
+            {!content.explanation && writing ? (
+              // Each state has a node of its own: a status region that is added with its text is
+              // announced, one whose role comes and goes on a reused node is not.
+              <p
+                key="writing"
+                role="status"
+                aria-busy="true"
+                className="text-sm text-muted-foreground"
+              >
+                {t("notePage.card.writing")}
+              </p>
+            ) : streaming ? (
+              // The text so far is a preview the validated text replaces: it is not announced piece by
+              // piece, only marked busy.
+              <p
+                key="streaming"
+                aria-busy="true"
+                className="font-reading text-base text-secondary-foreground"
+              >
+                <NoteRefText text={explanation.text} thisId={thisId} other={otherRef} t={t} />
+              </p>
+            ) : explanation?.status === "vetoed" ? (
+              <p key="vetoed" role="status" className="text-sm text-foreground">
+                {t("notePage.card.unrelated")}
+              </p>
+            ) : explanation?.status === "unexplained" ? (
+              // Neutral: the owner decided this relation (or it cannot be withdrawn), so the writer's
+              // disagreement withdraws nothing.
+              <p key="unexplained" className="text-sm text-muted-foreground">
+                {t("notePage.card.unexplained")}
+              </p>
+            ) : explanation?.status === "unavailable" ? (
+              <p key="unavailable" className="text-sm text-muted-foreground">
+                {t("notePage.card.explainUnavailable")}
+              </p>
+            ) : explanation?.status === "failed" ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3">
+                <p className="text-sm text-foreground">
+                  {t(
+                    explanation.kind === "noModel"
+                      ? "notePage.card.explainNoModel"
+                      : "notePage.card.explainFailed"
+                  )}
+                </p>
+                <Button type="button" onClick={onRetryExplanation}>
+                  <RefreshCw aria-hidden="true" />
+                  {t("shell.actions.retry")}
+                </Button>
+              </div>
+            ) : null}
+            {stateNote ? <p className="text-sm text-muted-foreground">{t(stateNote)}</p> : null}
+            {content.provenance.length > 0 ? (
+              <div className="grid gap-1.5 border-t border-border pt-2">
+                {/* One caption ties the model names to the header's "Jardineiro": they are its tools. */}
+                <p className="m-0 text-xs font-medium text-secondary-foreground">
+                  {t("objectLink.relation.tools")}
+                </p>
+                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                  {content.provenance.map((line) => (
+                    <Fragment key={line.role}>
+                      <dt className="text-muted-foreground">
+                        {/* The verb agrees with the state, as the header's does: "Sugeriu" for a suggestion. */}
+                        {t(
+                          line.role === "decided" && relation.state === "suggested"
+                            ? "notePage.card.suggested"
+                            : roleKeys[line.role]
+                        )}
+                      </dt>
+                      {embedded ? (
+                        // In a panel a model's ID is no chrome (it is the tooltip): where it ran, in words.
+                        <dd className="min-w-0" title={line.actor.model}>
+                          {t(actorKeys[line.actor.kind ?? "unknown"])}
+                        </dd>
+                      ) : (
+                        <dd className="min-w-0 truncate" title={line.actor.model}>
+                          {line.actor.model}
+                          {line.actor.kind ? (
+                            <span className="text-muted-foreground">
+                              {" · "}
+                              {t(
+                                line.actor.kind === "local"
+                                  ? "notePage.card.kindLocal"
+                                  : "notePage.card.kindRemote"
+                              )}
+                            </span>
+                          ) : null}
+                        </dd>
+                      )}
+                    </Fragment>
+                  ))}
+                </dl>
+              </div>
+            ) : null}
+          </div>
         </div>
+        {more ? (
+          // The body scrolls: the usual fade above the pinned bar says more lies below.
+          <div
+            aria-hidden="true"
+            data-scroll-cue=""
+            className="pointer-events-none absolute inset-x-px bottom-0 h-8 bg-linear-to-t from-surface to-transparent"
+          />
+        ) : null}
       </div>
-      {reviewable ? (
-        <div ref={footRef} className="shrink-0 border-t border-border p-4">
+      <div ref={footRef} className="shrink-0 border-t border-border p-4">
+        {reviewable ? (
           <div className="flex flex-col gap-2" aria-busy={reviewing || undefined}>
             {offersDirection ? (
               <fieldset className="flex flex-col gap-1.5" aria-describedby={directionHintId}>
@@ -410,6 +455,9 @@ export function RelationEvidenceCard({
                 <X aria-hidden="true" />
                 {t("notePage.card.remove")}
               </Button>
+              <div className="ml-auto">
+                <EvidenceKeys t={t} peek={false} bare />
+              </div>
             </div>
             <p id={scopeId} className="text-xs text-muted-foreground">
               {t("notePage.card.reviewScope")}
@@ -420,8 +468,10 @@ export function RelationEvidenceCard({
               </p>
             ) : null}
           </div>
-        </div>
-      ) : null}
+        ) : (
+          <EvidenceKeys t={t} peek={false} bare />
+        )}
+      </div>
     </div>
   );
 }
