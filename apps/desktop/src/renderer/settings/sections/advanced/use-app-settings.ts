@@ -30,19 +30,30 @@ export interface AppSettingsState {
   retry: () => void;
 }
 
-/** The read a save waits for: pending until it answers, then ok or failed. */
+/** How long a save waits for the read that brings the document up to date before it fails visibly. */
+export const gateTimeoutMs = 10_000;
+
+/**
+ * The read a save waits for: pending until it answers, then ok or failed. Nothing waits on a gate
+ * that nothing can settle: it fails by itself after `gateTimeoutMs`, and the effect that owns it
+ * settles it when Settings is hidden.
+ */
 interface Gate {
   state: "pending" | "ok" | "failed";
   promise: Promise<boolean>;
-  settle: (ok: boolean) => void;
+  /** `notify` false settles without telling the hook (a cleanup draws nothing). */
+  settle: (ok: boolean, notify?: boolean) => void;
 }
 
-function newGate(): Gate {
+function newGate(onFailed: () => void): Gate {
   const gate: Gate = { state: "pending", promise: Promise.resolve(false), settle: () => undefined };
   gate.promise = new Promise<boolean>((resolve) => {
-    gate.settle = (ok) => {
+    const timer = setTimeout(() => gate.settle(false), gateTimeoutMs);
+    gate.settle = (ok, notify = true) => {
       if (gate.state !== "pending") return;
+      clearTimeout(timer);
       gate.state = ok ? "ok" : "failed";
+      if (!ok && notify) onFailed();
       resolve(ok);
     };
   });
@@ -62,14 +73,23 @@ export function useAppSettings(): AppSettingsState {
   // True from the moment Settings is shown until its read answers (adjusted while rendering).
   const [refreshing, setRefreshing] = useState(active);
   const [wasActive, setWasActive] = useState(active);
+  // A read that never answers cannot be asked again: the effect starts over with a new one.
+  const [round, setRound] = useState(0);
+  const restart = useCallback(() => {
+    setRefreshing(true);
+    setRound((value) => value + 1);
+  }, []);
   if (active !== wasActive) {
     setWasActive(active);
     if (active) setRefreshing(true);
   }
-  const gate = useRef<Gate>(newGate());
+  const gate = useRef<Gate | null>(null);
   const latest = useRef<AppSettings | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const follower = useRef<ReturnType<typeof readOnEvents> | null>(null);
+
+  // A gate that failed or timed out: nothing is refreshing any more.
+  const failed = useCallback(() => setRefreshing(false), []);
 
   const accept = useCallback((next: AppSettings) => {
     // The latest document is kept for the next save; what is drawn waits until Settings is shown,
@@ -82,6 +102,7 @@ export function useAppSettings(): AppSettingsState {
 
   useEffect(() => {
     if (!active) return undefined;
+    gate.current = newGate(failed);
     const reading = readOnEvents<AppSettings>({
       api: () => window.app,
       sources: [{ type: "settings.changed", when: settingsTouch("app") }],
@@ -89,33 +110,40 @@ export function useAppSettings(): AppSettingsState {
       onValue: (value) => {
         accept(value);
         // A later read that answers also frees saves after a first one that failed.
-        if (gate.current.state === "failed") gate.current = newGate();
+        if (!gate.current || gate.current.state === "failed") gate.current = newGate(failed);
         gate.current.settle(true);
         setRefreshing(false);
       },
       // Values that were shown stay shown; only the first read can fail.
       onError: () => {
         setStatus((current) => (current === "ready" ? current : "error"));
-        gate.current.settle(false);
+        gate.current?.settle(false);
         setRefreshing(false);
       }
     });
-    gate.current = newGate();
     follower.current = reading;
     return () => {
       reading.stop();
       follower.current = null;
+      // The answer a waiting save was promised is dropped with the read: it fails, it never hangs.
+      gate.current?.settle(false, false);
     };
-  }, [accept, active]);
+  }, [accept, active, failed, round]);
 
   const save = useCallback(
     (change: AppChange): Promise<boolean> => {
       const run = async (): Promise<boolean> => {
-        // Hidden, the document held is not known to be current: nothing is sent from it.
-        if (!activeNow.current) return false;
+        // Hidden, the document held is not known to be current: nothing is sent from it, and the
+        // person is told the save did not happen.
+        if (!activeNow.current || !gate.current) {
+          setSaveFailed(true);
+          return false;
+        }
         // Shown again, a save waits for the read that brings the document up to date.
         if (!(await gate.current.promise)) {
           setSaveFailed(true);
+          // The next read retries: the hook asks for one now.
+          if (activeNow.current) restart();
           return false;
         }
         const update =
@@ -135,15 +163,16 @@ export function useAppSettings(): AppSettingsState {
       queue.current = next;
       return next;
     },
-    [accept]
+    [accept, restart]
   );
 
   const retry = useCallback(() => {
     setStatus("loading");
     setRefreshing(true);
-    gate.current = newGate();
+    gate.current?.settle(false, false);
+    gate.current = newGate(failed);
     follower.current?.refresh();
-  }, []);
+  }, [failed]);
 
   return { status, settings, saveFailed, refreshing, save, retry };
 }

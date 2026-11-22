@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { defaultAppSettings, type AppSettings } from "../../../../shared/ipc";
 import { SettingsContext, type SettingsContextValue } from "../../settings-context";
-import { useAppSettings, type AppSettingsState } from "./use-app-settings";
+import { gateTimeoutMs, useAppSettings, type AppSettingsState } from "./use-app-settings";
 
 const stored = (summaryMinimumWordCount: number): AppSettings => ({
   ...defaultAppSettings,
@@ -211,6 +211,8 @@ describe("the app settings hook and the shell's active contract", () => {
     await dom.act(async () => {
       expect(await now().save({ debugMode: true })).toBe(false);
     });
+    // No control silently does nothing: the refusal is told as a failed save.
+    expect(now().saveFailed).toBe(true);
     getApp = () => Promise.reject(new Error("closed"));
     await show(true);
     expect(now().refreshing).toBe(false);
@@ -225,6 +227,76 @@ describe("the app settings hook and the shell's active contract", () => {
       listening.forEach((handler) => handler({ type: "settings.changed", stores: ["app"] }))
     );
     await settle();
+    await dom.act(async () => {
+      expect(await now().save({ debugMode: true })).toBe(true);
+    });
+    expect(sent).toEqual([{ debugMode: true }]);
+  });
+
+  it("never leaves a save waiting for an answer that was dropped: hide, show, and the next save goes", async () => {
+    await show(true);
+    await show(false);
+    let answer: (value: AppSettings) => void = () => undefined;
+    getApp = () => new Promise((resolve) => void (answer = resolve));
+    const sent: unknown[] = [];
+    updateApp = (update) => {
+      sent.push(update);
+      return Promise.resolve({ ...document, ...update } as AppSettings);
+    };
+    await show(true);
+    expect(now().refreshing).toBe(true);
+    // A save while the re-read is pending, then Settings is hidden before the read answers.
+    let first: Promise<boolean> = Promise.resolve(true);
+    await dom.act(() => {
+      first = now().save({ debugMode: true });
+    });
+    await show(false);
+    await dom.act(async () => {
+      expect(await first).toBe(false);
+    });
+    expect(now().saveFailed).toBe(true);
+    // Shown again: a new read, and the next save is sent; the first never was.
+    await show(true);
+    let second: Promise<boolean> = Promise.resolve(false);
+    await dom.act(() => {
+      second = now().save({ debugMode: false });
+    });
+    await dom.act(async () => {
+      answer(document);
+      expect(await second).toBe(true);
+    });
+    expect(sent).toEqual([{ debugMode: false }]);
+    expect(now().saveFailed).toBe(false);
+    expect(now().refreshing).toBe(false);
+  });
+
+  it("fails a save visibly when the read never answers, and the next read retries", async () => {
+    await show(true);
+    await show(false);
+    getApp = () => new Promise(() => undefined);
+    const sent: unknown[] = [];
+    updateApp = (update) => {
+      sent.push(update);
+      return Promise.resolve({ ...document, ...update } as AppSettings);
+    };
+    await show(true);
+    expect(now().refreshing).toBe(true);
+    let waiting: Promise<boolean> = Promise.resolve(true);
+    await dom.act(() => {
+      waiting = now().save({ debugMode: true });
+    });
+    const reads_ = reads;
+    // The read in flight never answers; the one the refused save asks for does.
+    getApp = () => Promise.resolve(document);
+    await dom.act(async () => {
+      await vi.advanceTimersByTimeAsync(gateTimeoutMs);
+      expect(await waiting).toBe(false);
+    });
+    await settle();
+    expect(now().saveFailed).toBe(true);
+    expect(sent).toEqual([]);
+    expect(reads).toBe(reads_ + 1);
+    expect(now().refreshing).toBe(false);
     await dom.act(async () => {
       expect(await now().save({ debugMode: true })).toBe(true);
     });
