@@ -226,6 +226,8 @@ export interface FittedLabelProps {
    */
   maxLines?: number;
   onLines?: ((lines: number) => void) | undefined;
+  /** Told whether words were left out, so the row can give the whole label on hover and focus. */
+  onCut?: ((cut: boolean) => void) | undefined;
 }
 
 const noSiblings: readonly string[] = [];
@@ -240,12 +242,14 @@ export function FittedLabel({
   onDropCount,
   siblings = noSiblings,
   maxLines = 1,
-  onLines
+  onLines,
+  onCut
 }: FittedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [shown, setShown] = useState<readonly string[]>([text]);
   const [dropped, setDropped] = useState(false);
+  const [cut, setCut] = useState(false);
   const width = useBoxWidth(box);
 
   useLayoutEffect(() => {
@@ -257,8 +261,13 @@ export function FittedLabel({
     const fitted = fitBeside(text, font, size, beside, countRoom, siblings, maxLines);
     setShown((current) => (sameLines(current, fitted.lines) ? current : fitted.lines));
     setDropped(fitted.countDropped);
+    setCut(fitted.cut);
     // The epoch is read so a change of fonts or theme fits the label again.
   }, [text, width, stamp, countRoom, dropped, siblings, maxLines]);
+
+  useLayoutEffect(() => {
+    onCut?.(cut);
+  }, [cut, onCut]);
 
   useLayoutEffect(() => {
     onDropCount?.(dropped);

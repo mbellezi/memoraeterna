@@ -61,8 +61,13 @@ export interface Workbench {
   rows: WorkbenchRow[];
   target: PartTarget | null;
   counts: WorkbenchCounts | null;
-  /** Opens (or focuses) the container's part composer on the target. */
-  write: () => void;
+  /**
+   * Opens (or focuses) the container's part composer on the target, or on one plan row (`slot`, its
+   * index: a planned row's "Escrever").
+   */
+  write: (slot?: number) => void;
+  /** The order editor is on screen: N¹ is off meanwhile (its fields and buttons are the page's). */
+  ordering: boolean;
   retry: () => void;
   saveOrder: (changes: readonly OrderEdit[]) => Promise<OrderResult>;
   /**
@@ -201,23 +206,38 @@ export function useWorkbench(input: {
 
   const addFlow = useContext(AddFlowContext);
   const { onOpen } = input;
-  const write = useCallback(() => {
-    if (!containerId) return;
-    if (addFlow) addFlow.openPart(containerId);
-    else onOpen(formatView({ view: "import", parentId: containerId }));
-  }, [addFlow, containerId, onOpen]);
+  const write = useCallback(
+    (slot?: number) => {
+      if (!containerId) return;
+      // A key press or a click passes its event: only a number names a slot.
+      const planSlot = typeof slot === "number" ? slot : undefined;
+      if (addFlow) addFlow.openPart(containerId, planSlot);
+      else
+        onOpen(
+          formatView({
+            view: "import",
+            parentId: containerId,
+            ...(planSlot === undefined ? {} : { slot: planSlot })
+          })
+        );
+    },
+    [addFlow, containerId, onOpen]
+  );
 
   const unit = derived.unit;
   const rows = derived.rows;
   const editors = useRef(0);
+  const [ordering, setOrdering] = useState(false);
   const tRef = useRef(input.t);
   useEffect(() => {
     tRef.current = input.t;
   });
   const attachOrderEditor = useCallback(() => {
     editors.current += 1;
+    setOrdering(true);
     return () => {
       editors.current -= 1;
+      setOrdering(editors.current > 0);
     };
   }, []);
   const saveOrder = useCallback(
@@ -239,6 +259,7 @@ export function useWorkbench(input: {
     ...derived,
     container: derived.container ?? own,
     write,
+    ordering,
     retry: () => controller.retry(),
     saveOrder,
     attachOrderEditor

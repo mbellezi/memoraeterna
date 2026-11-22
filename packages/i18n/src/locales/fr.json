@@ -2485,8 +2485,12 @@
         "label": "{label} · {title}",
         "sections": "Section {number} · {title}"
       },
-      "next": "Ensuite : {part}",
       "nextPart": "Suivant",
+      "notWritten": {
+        "articles": "« {title} » n’est pas encore écrit",
+        "chapters": "Le chapitre {number} n’est pas encore écrit",
+        "sections": "La section {number} n’est pas encore écrite"
+      },
       "notes": "{count} notes",
       "notesOne": "1 note",
       "order": {
@@ -2509,10 +2513,42 @@
         "pending": "{count} numéros à enregistrer : {numbers}",
         "pendingOne": "1 numéro à enregistrer : le {number}",
         "reload": "Recharger la ligne",
+        "reloadHelp": {
+          "changed": {
+            "chapters": "Relit ce chapitre, qui a changé ailleurs.",
+            "sections": "Relit cette section, qui a changé ailleurs."
+          },
+          "other": {
+            "chapters": "Relit ce chapitre et montre le numéro qu’il a maintenant.",
+            "sections": "Relit cette section et montre le numéro qu’elle a maintenant."
+          }
+        },
         "save": "Enregistrer l’ordre",
         "saved": "enregistré",
         "savedMany": "Déjà renumérotés : {moves}.",
         "savedOne": "Déjà renuméroté : {moves}.",
+        "shared": {
+          "now": {
+            "many": {
+              "chapters": "{count} chapitres portent maintenant le numéro {number} : {titles}.",
+              "sections": "{count} sections portent maintenant le numéro {number} : {titles}."
+            },
+            "two": {
+              "chapters": "Deux chapitres portent maintenant le numéro {number} : {titles}.",
+              "sections": "Deux sections portent maintenant le numéro {number} : {titles}."
+            }
+          },
+          "open": {
+            "many": {
+              "chapters": "{count} chapitres ont le numéro {number} : {titles}. Laissez-le à un seul.",
+              "sections": "{count} sections ont le numéro {number} : {titles}. Laissez-le à une seule."
+            },
+            "two": {
+              "chapters": "Deux chapitres ont le numéro {number} : {titles}. Changez l’un d’eux.",
+              "sections": "Deux sections ont le numéro {number} : {titles}. Changez l’une d’elles."
+            }
+          }
+        },
         "stopped": {
           "changed": "L’ordre s’est arrêté à « {title} » : cette partie a changé.",
           "failed": "L’ordre s’est arrêté à « {title} » : impossible d’enregistrer.",
@@ -2554,7 +2590,12 @@
       "refreshing": "Mise à jour du résumé…",
       "row": {
         "continue": "Ouvrir le brouillon",
-        "write": "Écrire"
+        "write": "Écrire",
+        "writeName": {
+          "articles": "Écrire « {title} »",
+          "chapters": "Écrire le chapitre {number} : {title}",
+          "sections": "Écrire la section {number} : {title}"
+        }
       },
       "rowName": {
         "articles": "Article, {title}, {state}",
@@ -2593,7 +2634,11 @@
         "planned": "à écrire",
         "queued": "en file",
         "ready": "prête",
-        "stored": "seulement gardée"
+        "stop": {
+          "canceled": "interrompue",
+          "failed": "arrêtée"
+        },
+        "stored": "enregistrée · sans notes"
       },
       "stateHelp": {
         "draft": {
@@ -2607,9 +2652,9 @@
           "sections": "Memora lit cette section."
         },
         "needsYou": {
-          "articles": "Une décision de votre part est en attente sur cet article.",
-          "chapters": "Une décision de votre part est en attente sur ce chapitre.",
-          "sections": "Une décision de votre part est en attente sur cette section."
+          "articles": "La génération s’est arrêtée sur cet article. Ouvrez l’article pour voir ce qui manque.",
+          "chapters": "La génération s’est arrêtée sur ce chapitre. Ouvrez le chapitre pour voir ce qui manque.",
+          "sections": "La génération s’est arrêtée sur cette section. Ouvrez la section pour voir ce qui manque."
         },
         "next": {
           "articles": "Il est prévu dans le plan du numéro et vient ensuite.",
@@ -2643,9 +2688,9 @@
         "sections": "Sections"
       },
       "whyNoAction": {
-        "articles": "Écrivez d’abord « {title} », ou choisissez l’article dans l’éditeur.",
-        "chapters": "Écrivez d’abord le chapitre {number}, ou choisissez le numéro dans l’éditeur.",
-        "sections": "Écrivez d’abord la section {number}, ou choisissez le numéro dans l’éditeur."
+        "articles": "Terminez ou abandonnez d’abord le brouillon « {title} » : le compositeur s’ouvre dessus.",
+        "chapters": "Terminez ou abandonnez d’abord le brouillon du chapitre {number} : le compositeur s’ouvre dessus.",
+        "sections": "Terminez ou abandonnez d’abord le brouillon de la section {number} : le compositeur s’ouvre dessus."
       },
       "write": {
         "articles": "Écrire un article",

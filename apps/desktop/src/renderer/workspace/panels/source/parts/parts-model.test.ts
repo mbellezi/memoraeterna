@@ -17,7 +17,10 @@ import {
   partTarget,
   pagesText,
   rowName,
+  rowStateWord,
   saveSequence,
+  sharedNumbers,
+  sharedText,
   stateHelp,
   targetLabel,
   workbenchCounts,
@@ -216,6 +219,24 @@ describe("the parts model: planned rows", () => {
     expect(rows.some((row) => row.kind === "planned" && row.draft)).toBe(false);
   });
 
+  it("targets a numbered plan slot by its number, with its planned title (two Interlúdios)", () => {
+    const entries: ContentsPlanEntry[] = [
+      { number: "1", title: "A" },
+      { number: "2", title: "Interlúdio" },
+      { number: "3", title: "B" },
+      { number: "4", title: "Interlúdio" },
+      { number: "5", title: "C" }
+    ];
+    const parts = [
+      part(1, { title: "A" }),
+      part(2, { title: "Interlúdio" }),
+      part(3, { title: "B" })
+    ];
+    const { target, rows } = rowsOf({ parts, plan: entries });
+    expect(target).toMatchObject({ number: "4", title: "Interlúdio" });
+    expect(labels(rows)).toEqual(["w:1", "w:2", "w:3", "p:4", "p:5"]);
+  });
+
   it("matches a numbered plan row by its number only: two rows may share a title", () => {
     const entries: ContentsPlanEntry[] = [
       { number: "1", title: "Notas" },
@@ -284,11 +305,40 @@ describe("the parts model: states, names and neighbours", () => {
     expect(seven?.previous?.id).toBe(uuid(6));
     expect(seven?.next?.id).toBe(uuid(9));
     expect(seven?.skippedBeforeNext).toEqual(["8"]);
+    expect(seven?.plannedAfter).toBeNull();
     const last = partNeighbours(rows, uuid(9));
     expect(last?.next).toBeNull();
     expect(last?.skippedBeforeNext).toEqual([]);
+    // Why "Próximo" is off: the chapter after it is planned, not written yet.
+    expect(last?.plannedAfter?.number).toBe("10");
+    const alone = rowsOf({ parts: [part(1), part(2)] }).rows;
+    expect(partNeighbours(alone, uuid(2))?.plannedAfter).toBeNull();
     expect(partNeighbours(rows, uuid(6))?.previous).toBeNull();
     expect(partNeighbours(rows, uuid(99))).toBeNull();
+  });
+
+  it("says why a part needs the person, and what a stored part lacks, in the row's word", () => {
+    const { rows } = rowsOf({
+      parts: [
+        part(1, { processingStatus: "failed", noteCount: 0 }),
+        part(2, { processingStatus: "canceled", noteCount: 0 }),
+        part(3, { noteCount: 0 })
+      ]
+    });
+    expect(rows.map((row) => rowStateWord(row, pt))).toEqual([
+      "precisa de você · parou",
+      "precisa de você · interrompida",
+      "guardada · sem notas"
+    ]);
+    expect(rowName(rows[0]!, "chapters", pt)).toBe("Capítulo 1, Part 1, precisa de você · parou");
+    expect(stateHelp(rows[0]!, "chapters", pt)).toBe(
+      "A geração parou neste capítulo. Abra o capítulo para ver o que falta."
+    );
+    expect(rows.map((row) => rowStateWord(row, en))).toEqual([
+      "needs you · stopped",
+      "needs you · interrupted",
+      "stored · no notes"
+    ]);
   });
 
   it("explains each state word in a sentence", () => {
@@ -398,6 +448,53 @@ describe("Ordenar capítulos", () => {
     // A swap has no free end: it starts at its first row.
     const swap = changedOrder(rows, { [uuid(1)]: "2", [uuid(2)]: "1" }).changes;
     expect(saveSequence(rows, swap).map((edit) => edit.id)).toEqual([uuid(1), uuid(2)]);
+  });
+
+  it("saves a 3-cycle from its first row; stopped at its second write, two parts share a number", () => {
+    const cycle = changedOrder(rows, { [uuid(1)]: "2", [uuid(2)]: "3", [uuid(3)]: "1" }).changes;
+    const order = saveSequence(rows, cycle);
+    expect(order.map((edit) => `${edit.before}→${edit.after}`)).toEqual(["1→2", "3→1", "2→3"]);
+    // The second write (3 → 1) is refused: only 1 → 2 went through, and the re-read says so.
+    const after = rowsOf({
+      parts: [part(1, { number: "2" }), part(2), part(3)]
+    }).rows;
+    const shared = sharedNumbers(after);
+    expect(shared.map((group) => [group.number, group.rows.map((row) => row.id)])).toEqual([
+      ["2", [uuid(1), uuid(2)]]
+    ]);
+    expect(sharedText(pt, "chapters", shared[0]!, "now")).toBe(
+      "Agora há dois capítulos 2: “Part 1” e “Part 2”."
+    );
+    // What the person typed stays: 2 → 3 and 3 → 1 are still to save, and nothing clashes.
+    const resumed = changedOrder(after, { [uuid(1)]: "2", [uuid(2)]: "3", [uuid(3)]: "1" });
+    expect(resumed.problems).toEqual({});
+    expect(resumed.changes.map((edit) => edit.id)).toEqual([uuid(2), uuid(3)]);
+  });
+
+  it("names two parts that already share a number, and holds the save until one changes", () => {
+    const shared = rowsOf({ parts: [part(1), part(2), part(3, { number: "2" })] }).rows;
+    const open = changedOrder(shared, {});
+    expect(open.changes).toEqual([]);
+    expect(open.problems).toEqual({ [uuid(2)]: "duplicate", [uuid(3)]: "duplicate" });
+    expect(sharedText(pt, "chapters", sharedNumbers(shared)[0]!, "open")).toBe(
+      "Dois capítulos com o número 2: “Part 2” e “Part 3”. Mude um deles."
+    );
+    const fixed = changedOrder(shared, { [uuid(3)]: "3" });
+    expect(fixed.problems).toEqual({});
+    expect(fixed.changes.map((edit) => edit.after)).toEqual(["3"]);
+  });
+
+  it("holds only what was typed: a re-read's numbers are never changes", () => {
+    // The editor opened on 1, 2, 3; elsewhere 1 and 2 were swapped; nothing was typed.
+    const swapped = rowsOf({
+      parts: [part(1, { number: "2" }), part(2, { number: "1" }), part(3)]
+    }).rows;
+    expect(changedOrder(swapped, {})).toEqual({ changes: [], problems: {} });
+    // One field typed (3 → 4), and a re-read moved another row (2 → 7): only the typed row saves.
+    const moved = rowsOf({ parts: [part(1), part(2, { number: "7" }), part(3)] }).rows;
+    expect(changedOrder(moved, { [uuid(3)]: "4" }).changes.map((edit) => edit.id)).toEqual([
+      uuid(3)
+    ]);
   });
 
   it("says where a save stopped and which rows were renumbered before it", () => {
@@ -610,27 +707,26 @@ describe("the workbench's reads", () => {
     }
   });
 
-  it("reads again for a source created elsewhere only when it is one of its parts", async () => {
+  it("reads its parts once for a burst of 50 sources created elsewhere, with no read per id", async () => {
     vi.useFakeTimers();
     try {
-      const { controller, parts, emit } = busController({
-        [uuid(700)]: uuid(999),
-        [uuid(701)]: container.id
-      });
+      const { controller, parts, getSourceDetail, emit } = busController();
       controller.show({ kind: "container", detail: container }, true);
       await vi.advanceTimersByTimeAsync(10);
-      emit({
-        type: "object.changed",
-        refs: [{ kind: "source", id: uuid(700), change: "created" }]
-      });
-      await vi.advanceTimersByTimeAsync(400);
       expect(parts).toHaveBeenCalledTimes(1);
+      const ids = Array.from({ length: 50 }, (_, index) => uuid(700 + index));
       emit({
         type: "object.changed",
-        refs: [{ kind: "source", id: uuid(701), change: "created" }]
+        refs: ids.slice(0, 30).map((id) => ({ kind: "source", id, change: "created" }))
+      });
+      await vi.advanceTimersByTimeAsync(100);
+      emit({
+        type: "object.changed",
+        refs: ids.slice(30).map((id) => ({ kind: "source", id, change: "created" }))
       });
       await vi.advanceTimersByTimeAsync(400);
       expect(parts).toHaveBeenCalledTimes(2);
+      expect(getSourceDetail).not.toHaveBeenCalled();
       controller.dispose();
     } finally {
       vi.useRealTimers();

@@ -316,11 +316,13 @@ export function SourcePanelView({
   const pageRef = useRef<HTMLElement>(null);
   const subject = workbench.subject;
   // N works only where its button is on screen (its keycap names the key): a part's page, whose
-  // book card or line is on every tab, and the container's own parts tab.
+  // book card or line is on every tab, and the container's own parts tab; never while the order
+  // editor is open (its fields and buttons hold the page).
   usePartKey(
     pageRef,
     mode === "full" &&
       workbench.target !== null &&
+      !workbench.ordering &&
       (subject.kind === "part" || (subject.kind === "container" && tab === "parts")),
     workbench.write
   );

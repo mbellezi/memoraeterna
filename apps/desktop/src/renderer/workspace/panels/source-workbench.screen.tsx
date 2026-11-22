@@ -1,7 +1,7 @@
 import { screenLocale } from "../screen-locale";
 import type { ScreenModule } from "../surfaces";
 import { FramedSource } from "./source-screen-frame";
-import { orderEditorSeed } from "./source/parts/PartsTab";
+import { OrderSeedContext } from "./source/parts/PartsTab";
 import {
   bookDetail,
   chapterId,
@@ -22,7 +22,8 @@ const locale = screenLocale();
  */
 // "Ordenar capítulos" opens as if 7 and 9 had been typed as 8 and 10 ("Salvar ordem" on): the
 // screens tool presses keys but types no text. Saving it (`--interact refused=...`) stops at 9.
-orderEditorSeed.fields = { [chapterId(7)]: "8", [chapterId(9)]: "10" };
+// Given around this screen's page only, so no other screen sees it.
+const typed = { [chapterId(7)]: "8", [chapterId(9)]: "10" };
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: workbenchFixtures({ locale, draft: true, edits: ["ok", "sourceWorkspace.processing"] }),
@@ -40,11 +41,13 @@ function withoutParts<T extends Record<string, unknown>>(all: T): Partial<T> {
 
 export function render() {
   return (
-    <FramedSource
-      surface={surface}
-      address={workbenchBookAddress}
-      title={bookDetail(locale).title}
-      workbenchState
-    />
+    <OrderSeedContext.Provider value={typed}>
+      <FramedSource
+        surface={surface}
+        address={workbenchBookAddress}
+        title={bookDetail(locale).title}
+        workbenchState
+      />
+    </OrderSeedContext.Provider>
   );
 }

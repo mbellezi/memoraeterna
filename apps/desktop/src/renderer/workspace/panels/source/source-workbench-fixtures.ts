@@ -190,14 +190,19 @@ export const workbenchPartAddress = `memora://source/${workbenchPartId}`;
  */
 export const microIso = (at: number) => iso(at).replace(/Z$/u, "417Z");
 
-export function bookParts(locale: string, now: number = Date.now()): LibraryPart[] {
+export function bookParts(
+  locale: string,
+  now: number = Date.now(),
+  /** Chapter 4 was saved as a second "3" (a number typed twice): two parts share one number. */
+  sharedNumber = false
+): LibraryPart[] {
   const copy = bookCopy[pick(locale)];
   return written.map(([number, status, notes], index) => ({
     id: chapterId(number),
     title: copy.chapters[number - 1]!,
     type: "BookChapter",
     structurePosition: null,
-    number: String(number),
+    number: sharedNumber && number === 4 ? "3" : String(number),
     firstPage: String(chapterPages[number - 1]![0]),
     noteCount: notes,
     processingStatus: status,
@@ -548,6 +553,8 @@ export interface WorkbenchFixtureOptions {
   progress?: () => LibrarySourceProgress;
   /** The book is the empty one (frame 1b): no part, no plan. */
   emptyBook?: boolean;
+  /** Two of the book's chapters share the number 3 (the order editor opens on them). */
+  sharedNumber?: boolean;
   /** No source answers (a gone source). */
   gone?: boolean;
   /**
@@ -608,7 +615,7 @@ export function workbenchFixtures(options: WorkbenchFixtureOptions) {
           parentId === workbenchBookId
             ? options.emptyBook
               ? []
-              : bookParts(locale)
+              : bookParts(locale, Date.now(), options.sharedNumber === true)
             : parentId === workbenchIssueId
               ? issueParts(locale)
               : []

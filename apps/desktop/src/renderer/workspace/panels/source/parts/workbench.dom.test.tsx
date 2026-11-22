@@ -15,14 +15,18 @@ import {
   bookDetail,
   bookParts,
   chapterDetail,
+  chapterSixDraft,
   issueDetail,
   issueParts,
+  workbenchBookAddress,
   workbenchBookId,
+  workbenchLastAddress,
   workbenchPartAddress
 } from "../source-workbench-fixtures";
 import { SourcePanelView, staleWithParts } from "../SourcePanelView";
 import { isPartKey, usePartKey } from "./part-key";
-import { orderEditorSeed, PartsTab } from "./PartsTab";
+import type { OrderEdit } from "./parts-model";
+import { OrderSeedContext, PartsTab } from "./PartsTab";
 import { deriveWorkbench, useWorkbench, type Workbench } from "./use-workbench";
 import { containerOf, subjectOf, type WorkbenchRead } from "./workbench-controller";
 
@@ -37,14 +41,20 @@ afterEach(async () => {
   await dom.dispose();
 });
 
-function workbenchOf(detail: SourceDetail, parts: LibraryPart[], write = vi.fn()): Workbench {
+function workbenchOf(
+  detail: SourceDetail,
+  parts: LibraryPart[],
+  write = vi.fn(),
+  draft: Parameters<typeof deriveWorkbench>[1] = null
+): Workbench {
   const container = containerOf(detail)!;
   const read: WorkbenchRead = { status: "ready", container, parts, truncated: false };
   return {
     subject: subjectOf(detail),
     read,
-    ...deriveWorkbench(read, null),
+    ...deriveWorkbench(read, draft),
     write,
+    ordering: false,
     retry: vi.fn(),
     saveOrder: vi.fn(async () => ({ saved: [], stopped: null })),
     attachOrderEditor: () => () => undefined
@@ -198,6 +208,43 @@ describe("the parts tab", () => {
     }
   });
 
+  it("gives every planned row its own “Escrever”, which opens the composer on that slot", async () => {
+    const write = vi.fn();
+    const workbench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now), write);
+    await dom.render(<PartsTab t={pt} workbench={workbench} unit="chapters" onOpen={vi.fn()} />);
+    // The next row (6) keeps its visible action, on the page's target.
+    const next = dom.host.querySelector('[data-planned-row="plan-5"] [data-planned-action]');
+    expect(next?.textContent).toBe("Escrever");
+    // Chapter 8 (the plan's eighth row, index 7): its own "Escrever", named with its slot.
+    const eight = dom.host.querySelector<HTMLButtonElement>(
+      '[data-planned-row="plan-7"] [data-planned-write]'
+    )!;
+    expect(eight.getAttribute("aria-label")).toBe(
+      "Escrever capítulo 8: A origem e o destino do universo"
+    );
+    await dom.act(() => {
+      eight.click();
+    });
+    expect(write).toHaveBeenCalledWith(7);
+    expect(dom.host.querySelectorAll("[data-planned-write]")).toHaveLength(4);
+  });
+
+  it("says why the other planned rows wait while the book holds a draft", async () => {
+    const draft = { number: "6", title: "Buracos negros", savedAt: new Date(now).toISOString() };
+    const workbench = workbenchOf(
+      bookDetail("pt-BR", now),
+      bookParts("pt-BR", now),
+      vi.fn(),
+      draft
+    );
+    await dom.render(<PartsTab t={pt} workbench={workbench} unit="chapters" onOpen={vi.fn()} />);
+    expect(dom.host.querySelector("[data-planned-write]")).toBeNull();
+    expect(dom.host.querySelector('[data-planned-row="plan-7"]')!.textContent).toContain(
+      "Termine ou descarte o rascunho do capítulo 6 primeiro: o compositor abre nele."
+    );
+    expect(chapterSixDraft("pt-BR", now).fields.chapterNumber).toBe("6");
+  });
+
   it("opens Ordenar with one field per written row, named by its title", async () => {
     const workbench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
     await dom.render(<PartsTab t={pt} workbench={workbench} unit="chapters" onOpen={vi.fn()} />);
@@ -290,6 +337,101 @@ describe("N¹ on a part's page", () => {
   });
 });
 
+function snapshotOf(detail: SourceDetail): SourceSnapshot {
+  return {
+    load: { status: "ready", detail },
+    strip: { status: "ready", progress: doneProgress(now) },
+    paths: new Map(),
+    parts: new Map(),
+    cost: { status: "ready", estimate: { billing: "local" } },
+    action: { status: "idle" },
+    firstSource: false,
+    readAt: now,
+    relationsEpoch: 0
+  } as unknown as SourceSnapshot;
+}
+
+function bookApp() {
+  return {
+    knowledge: {
+      getSourceDetail: vi.fn(async (id: string) =>
+        id === workbenchBookId ? bookDetail("pt-BR", now) : null
+      )
+    },
+    library: { parts: vi.fn(async () => ({ parts: bookParts("pt-BR", now) })) },
+    onAppEvent: () => () => undefined
+  };
+}
+
+describe("N¹ and the order editor", () => {
+  it("is off while the editor is open, whatever holds the focus", async () => {
+    enableFocus();
+    Object.defineProperty(dom.window, "app", { configurable: true, value: bookApp() });
+    const onOpen = vi.fn();
+    const detail = bookDetail("pt-BR", now);
+    await dom.render(
+      <section data-surface="source">
+        <SourcePanelView
+          t={pt}
+          address={workbenchBookAddress}
+          mode="full"
+          detail={detail}
+          snapshot={snapshotOf(detail)}
+          handlers={{ onOpen, onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+        />
+      </section>
+    );
+    await dom.act(() =>
+      vi.waitFor(() => expect(dom.host.querySelector("[data-parts-order]")).not.toBeNull())
+    );
+    await dom.act(() => {
+      (dom.host.querySelector("[data-parts-order]") as HTMLElement).click();
+    });
+    const cancel = [...dom.host.querySelectorAll("[data-parts-ordering] button")].find((button) =>
+      button.textContent?.startsWith("Cancelar")
+    ) as HTMLButtonElement;
+    cancel.focus();
+    dom.key(cancel, "n");
+    expect(onOpen).not.toHaveBeenCalled();
+    // Cancelar closes it: N is back on the list.
+    await dom.act(() => {
+      cancel.click();
+    });
+    dom.key(dom.host.querySelector("[data-part-row]")!, "n");
+    expect(onOpen).toHaveBeenCalledWith(formatView({ view: "import", parentId: workbenchBookId }));
+  });
+});
+
+describe("a part's neighbours at the end of the book", () => {
+  it("draws the missing one disabled, solid, with the reason on hover, on focus and as its description", async () => {
+    Object.defineProperty(dom.window, "app", { configurable: true, value: bookApp() });
+    const detail = chapterDetail("pt-BR", now, 9);
+    await dom.render(
+      <section data-surface="source">
+        <SourcePanelView
+          t={pt}
+          address={workbenchLastAddress}
+          mode="full"
+          detail={detail}
+          snapshot={snapshotOf(detail)}
+          handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+        />
+      </section>
+    );
+    await dom.act(() =>
+      vi.waitFor(() => expect(dom.host.querySelector("[data-part-neighbour]")).not.toBeNull())
+    );
+    const next = dom.host.querySelector('[data-part-neighbour="next"]')!;
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    expect(next.className).not.toContain("border-dashed");
+    const reason = dom.document.getElementById(next.getAttribute("aria-describedby")!);
+    expect(reason?.textContent).toBe("O capítulo 10 ainda não foi escrito");
+    expect(
+      dom.host.querySelector('[data-part-neighbour="previous"]')!.getAttribute("aria-disabled")
+    ).toBeNull();
+  });
+});
+
 describe("the focus after ⌘↵, with the book in two panels", () => {
   const partId = "00000000-0000-4000-8000-000000000417";
   const twoPanels = (hiddenFirst = false) => (
@@ -330,19 +472,27 @@ describe("the focus after ⌘↵, with the book in two panels", () => {
 });
 
 describe("Ordenar: what can be saved, and what is said", () => {
-  afterEach(() => {
-    orderEditorSeed.fields = null;
-  });
-
+  // The seed is what the person typed, given around this page only (as a screen gives it).
+  const page = (bench: Workbench, fields: Record<string, string>) => (
+    <OrderSeedContext.Provider value={fields}>
+      <PartsTab t={pt} workbench={bench} unit="chapters" onOpen={vi.fn()} />
+    </OrderSeedContext.Provider>
+  );
   async function openOrder(fields: Record<string, string>, workbench?: Workbench) {
-    orderEditorSeed.fields = fields;
     const bench = workbench ?? workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
-    await dom.render(<PartsTab t={pt} workbench={bench} unit="chapters" onOpen={vi.fn()} />);
+    await dom.render(page(bench, fields));
     await dom.act(() => {
       (dom.host.querySelector("[data-parts-order]") as HTMLElement).click();
     });
     return bench;
   }
+  const numbered = (renumber: Record<number, string>) =>
+    bookParts("pt-BR", now).map((part) => {
+      const n = Number(part.id.slice(-3)) - 410;
+      return renumber[n] === undefined ? part : { ...part, number: renumber[n] };
+    });
+  const field = (n: number) =>
+    dom.host.querySelector<HTMLInputElement>(`[data-order-field="${ch(n)}"]`)!;
   const ch = (n: number) => `00000000-0000-4000-8000-${String(410 + n).padStart(12, "0")}`;
   const save = () => dom.host.querySelector("[data-order-save]") as HTMLButtonElement;
   const status = () => dom.host.querySelector("[data-order-status]")?.textContent ?? "";
@@ -375,6 +525,73 @@ describe("Ordenar: what can be saved, and what is said", () => {
     });
     expect(status()).toContain("esta parte está gerando notas");
     expect(status()).toContain("Já renumerado: 7 → 8.");
+  });
+
+  it("never saves back a change made elsewhere: a re-read with nothing typed is no change", async () => {
+    await openOrder({});
+    expect(field(1).value).toBe("1");
+    // Elsewhere, 1 and 2 were swapped; the list reads again while the editor is open.
+    const swapped = workbenchOf(bookDetail("pt-BR", now), numbered({ 1: "2", 2: "1" }));
+    await dom.render(page(swapped, {}));
+    expect(field(1).value).toBe("2");
+    expect(field(2).value).toBe("1");
+    expect(save().disabled).toBe(true);
+    expect(dom.host.querySelector("[data-order-pending]")?.textContent).toBe(
+      "Mude um número para salvar."
+    );
+  });
+
+  it("saves only the typed row when a re-read moves another one", async () => {
+    await openOrder({ [ch(7)]: "8" });
+    const moved = workbenchOf(bookDetail("pt-BR", now), numbered({ 1: "13" }));
+    await dom.render(page(moved, { [ch(7)]: "8" }));
+    expect(field(1).value).toBe("13");
+    expect(save().disabled).toBe(false);
+    expect(dom.host.querySelector("[data-order-pending]")?.textContent).toBe(
+      "1 número a salvar: o 8"
+    );
+  });
+
+  it("names the two chapters a stopped 3-cycle leaves on one number, and outlines them", async () => {
+    const bench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
+    // 1 → 2, 2 → 3, 3 → 1 saves as 1 → 2, 3 → 1, 2 → 3; the second write is refused.
+    bench.saveOrder = vi.fn(async (changes: readonly OrderEdit[]) => ({
+      saved: [changes.find((edit) => edit.id === ch(1))!],
+      stopped: { edit: changes.find((edit) => edit.id === ch(3))!, reason: "changed" as const }
+    }));
+    const typed = { [ch(1)]: "2", [ch(2)]: "3", [ch(3)]: "1" };
+    await openOrder(typed, bench);
+    await dom.act(async () => {
+      save().click();
+    });
+    // The list reads again: 1 is now 2, beside the 2 that has not moved.
+    const after = { ...workbenchOf(bookDetail("pt-BR", now), numbered({ 1: "2" })) };
+    after.saveOrder = bench.saveOrder;
+    await dom.render(page(after, typed));
+    expect(status()).toContain("A ordem parou em “O universo em expansão”: esta parte mudou.");
+    expect(status()).toContain(
+      "Agora há dois capítulos 2: “Nossa imagem do universo” e “Espaço e tempo”."
+    );
+    const outlined = [...dom.host.querySelectorAll("[data-order-shared]")].map((row) =>
+      row.getAttribute("data-order-row")
+    );
+    expect(outlined).toEqual([ch(1), ch(2)]);
+    // "Recarregar linha" says what it does.
+    expect(dom.host.querySelector("[data-order-reload]")).not.toBeNull();
+  });
+
+  it("opens on two chapters that already share a number, named, with the save held", async () => {
+    await openOrder({}, workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now, true)));
+    expect(status()).toBe(
+      "Dois capítulos com o número 3: “O universo em expansão” e “O princípio da incerteza”. Mude um deles."
+    );
+    expect(save().disabled).toBe(true);
+    expect(
+      [...dom.host.querySelectorAll("[data-order-shared]")].map((row) =>
+        row.getAttribute("data-order-row")
+      )
+    ).toEqual([ch(3), ch(4)]);
+    expect(field(3).getAttribute("aria-invalid")).toBe("true");
   });
 });
 

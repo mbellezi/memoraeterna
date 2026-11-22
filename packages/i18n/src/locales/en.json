@@ -2485,8 +2485,12 @@
         "label": "{label} · {title}",
         "sections": "Section {number} · {title}"
       },
-      "next": "Next: {part}",
       "nextPart": "Next",
+      "notWritten": {
+        "articles": "“{title}” is not written yet",
+        "chapters": "Chapter {number} is not written yet",
+        "sections": "Section {number} is not written yet"
+      },
       "notes": "{count} notes",
       "notesOne": "1 note",
       "order": {
@@ -2509,10 +2513,42 @@
         "pending": "{count} numbers to save: {numbers}",
         "pendingOne": "1 number to save: {number}",
         "reload": "Reload row",
+        "reloadHelp": {
+          "changed": {
+            "chapters": "Reads this chapter again: it changed elsewhere.",
+            "sections": "Reads this section again: it changed elsewhere."
+          },
+          "other": {
+            "chapters": "Reads this chapter again and shows the number it has now.",
+            "sections": "Reads this section again and shows the number it has now."
+          }
+        },
         "save": "Save order",
         "saved": "saved",
         "savedMany": "Already renumbered: {moves}.",
         "savedOne": "Already renumbered: {moves}.",
+        "shared": {
+          "now": {
+            "many": {
+              "chapters": "{count} chapters are now number {number}: {titles}.",
+              "sections": "{count} sections are now number {number}: {titles}."
+            },
+            "two": {
+              "chapters": "Two chapters are now number {number}: {titles}.",
+              "sections": "Two sections are now number {number}: {titles}."
+            }
+          },
+          "open": {
+            "many": {
+              "chapters": "{count} chapters have number {number}: {titles}. Leave it to one of them.",
+              "sections": "{count} sections have number {number}: {titles}. Leave it to one of them."
+            },
+            "two": {
+              "chapters": "Two chapters have number {number}: {titles}. Change one of them.",
+              "sections": "Two sections have number {number}: {titles}. Change one of them."
+            }
+          }
+        },
         "stopped": {
           "changed": "The order stopped at “{title}”: this part changed.",
           "failed": "The order stopped at “{title}”: it could not be saved.",
@@ -2554,7 +2590,12 @@
       "refreshing": "Updating the summary…",
       "row": {
         "continue": "Open draft",
-        "write": "Write"
+        "write": "Write",
+        "writeName": {
+          "articles": "Write “{title}”",
+          "chapters": "Write chapter {number}: {title}",
+          "sections": "Write section {number}: {title}"
+        }
       },
       "rowName": {
         "articles": "Article, {title}, {state}",
@@ -2593,7 +2634,11 @@
         "planned": "to write",
         "queued": "queued",
         "ready": "ready",
-        "stored": "stored only"
+        "stop": {
+          "canceled": "interrupted",
+          "failed": "stopped"
+        },
+        "stored": "stored · no notes"
       },
       "stateHelp": {
         "draft": {
@@ -2607,9 +2652,9 @@
           "sections": "Memora is reading this section."
         },
         "needsYou": {
-          "articles": "A decision of yours is pending on this article.",
-          "chapters": "A decision of yours is pending on this chapter.",
-          "sections": "A decision of yours is pending on this section."
+          "articles": "Generation stopped on this article. Open the article to see what is missing.",
+          "chapters": "Generation stopped on this chapter. Open the chapter to see what is missing.",
+          "sections": "Generation stopped on this section. Open the section to see what is missing."
         },
         "next": {
           "articles": "It is in the issue’s plan and is the next to write.",
@@ -2643,9 +2688,9 @@
         "sections": "Sections"
       },
       "whyNoAction": {
-        "articles": "Write “{title}” first, or choose the article in the composer.",
-        "chapters": "Write chapter {number} first, or choose the number in the composer.",
-        "sections": "Write section {number} first, or choose the number in the composer."
+        "articles": "Finish or discard the draft “{title}” first: the composer opens on it.",
+        "chapters": "Finish or discard the draft of chapter {number} first: the composer opens on it.",
+        "sections": "Finish or discard the draft of section {number} first: the composer opens on it."
       },
       "write": {
         "articles": "Write article",

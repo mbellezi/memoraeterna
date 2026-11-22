@@ -278,6 +278,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/source/source-workbench-part-fixtures.ts",
     "workspace/panels/source-workbench-part.screen.tsx"
   ),
+  // The order editor on a book whose two chapters share a number; "Escrever" on a planned row (T240).
+  entry(
+    "source-workbench-order",
+    "panel",
+    "workspace/panels/source/source-workbench-order-fixtures.ts",
+    "workspace/panels/source-workbench-order.screen.tsx"
+  ),
   // A book and one of its chapters in two Source panels side by side (T240).
   entry(
     "source-workbench-pair",

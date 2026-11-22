@@ -1,4 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from "react";
 import { AlertTriangle, Check, ChevronRight, ListOrdered, RotateCw } from "lucide-react";
 import { formatObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
@@ -10,6 +19,7 @@ import { Kbd } from "../../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
+import { internSiblings } from "../../../destinations/explore/label-fit";
 import type { PartUnit } from "../../import/composer/part-rules";
 import {
   changedOrder,
@@ -17,6 +27,8 @@ import {
   orderOutcomeText,
   pagesText,
   rowName,
+  sharedNumbers,
+  sharedText,
   tabKeys,
   type OrderEdit,
   type OrderProblem,
@@ -36,25 +48,28 @@ import { CountLine, FittedTitle, ProgressLine, RowState, WriteButton } from "./W
  */
 
 /**
- * One row's grid: number, title, pages, state, the chevron. The state keeps its word at every
- * width; a narrow panel drops the pages first (under 440 px) and the notes count (under 560 px).
- * An issue's articles have no number column.
+ * The list's columns, shared by every row (each row is a subgrid of the list): number, title, pages,
+ * state, the chevron. The number, the pages and the state take their longest content's width and
+ * the title takes the rest, so a title is cut only when the row truly has no room (and then at a
+ * word, `FittedTitle`). A narrow panel drops the pages first (under 440 px) and the notes count
+ * (under 560 px); the state keeps its word at every width. An issue's articles have no number.
  */
-function rowGrid(unit: PartUnit): string {
+function listGrid(unit: PartUnit): string {
   return unit === "articles"
     ? cn(
-        "grid min-h-10 w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-2 px-2",
-        "@min-[440px]:grid-cols-[minmax(0,1fr)_4.5rem_auto_1rem]",
-        "@min-[560px]:grid-cols-[minmax(0,1fr)_4.5rem_10.5rem_1rem] @min-[560px]:gap-x-2.5"
+        "grid grid-cols-[minmax(0,1fr)_auto_1rem] gap-x-2",
+        "@min-[440px]:grid-cols-[minmax(0,1fr)_auto_auto_1rem] @min-[560px]:gap-x-2.5"
       )
     : cn(
-        "grid min-h-10 w-full grid-cols-[1.75rem_minmax(0,1fr)_auto_1rem] items-center gap-x-2 px-2",
-        "@min-[440px]:grid-cols-[2rem_minmax(0,1fr)_4.5rem_auto_1rem]",
-        "@min-[560px]:grid-cols-[2rem_minmax(0,1fr)_4.5rem_10.5rem_1rem] @min-[560px]:gap-x-2.5"
+        "grid grid-cols-[auto_minmax(0,1fr)_auto_1rem] gap-x-2",
+        "@min-[440px]:grid-cols-[auto_minmax(0,1fr)_auto_auto_1rem] @min-[560px]:gap-x-2.5"
       );
 }
+/** A row (and the item that holds it) spans the list and takes its columns. */
+const subgridRow = "col-span-full grid grid-cols-subgrid";
 /** The pages cell, which a narrow panel leaves out first. */
-const pagesCell = "hidden truncate text-xs text-muted-foreground tabular-nums @min-[440px]:block";
+const pagesCell =
+  "hidden whitespace-nowrap text-xs text-muted-foreground tabular-nums @min-[440px]:block";
 
 const emptyTitleKeys: Record<PartUnit, MessageKey> = {
   chapters: "sourcePage.parts.empty.title.chapters",
@@ -81,6 +96,11 @@ const whyKeys: Record<PartUnit, MessageKey> = {
   sections: "sourcePage.parts.whyNoAction.sections",
   articles: "sourcePage.parts.whyNoAction.articles"
 };
+const writeNameKeys: Record<PartUnit, MessageKey> = {
+  chapters: "sourcePage.parts.row.writeName.chapters",
+  sections: "sourcePage.parts.row.writeName.sections",
+  articles: "sourcePage.parts.row.writeName.articles"
+};
 
 export function PartsTab({
   t,
@@ -101,6 +121,7 @@ export function PartsTab({
   // "Ordem salva." once the whole batch is saved: the editor closes and the list reads again.
   const [announced, setAnnounced] = useState<{ serial: number } | null>(null);
   const { read, rows, target, counts } = workbench;
+  const titles = useMemo(() => internSiblings(rows.map((row) => row.title)), [rows]);
 
   if (read.status === "loading" || read.status === "none")
     return (
@@ -174,17 +195,21 @@ export function PartsTab({
       {target.staleDraft ? (
         <StaleDraftLine t={t} unit={unit} target={target} onOpen={workbench.write} />
       ) : null}
-      <ul aria-label={t(tabKeys[unit])} className="m-0 list-none border-t border-border p-0">
+      <ul
+        aria-label={t(tabKeys[unit])}
+        className={cn(listGrid(unit), "m-0 list-none border-t border-border p-0")}
+      >
         {rows.map((row) => (
-          <li key={row.kind === "part" ? row.id : row.key} className="min-w-0">
+          <li key={row.kind === "part" ? row.id : row.key} className={subgridRow}>
             {row.kind === "part" ? (
-              <WrittenRowView t={t} unit={unit} row={row} onOpen={onOpen} />
+              <WrittenRowView t={t} unit={unit} row={row} titles={titles} onOpen={onOpen} />
             ) : (
               <PlannedRowView
                 t={t}
                 unit={unit}
                 row={row}
                 target={target}
+                titles={titles}
                 onWrite={workbench.write}
               />
             )}
@@ -234,7 +259,13 @@ function StaleDraftLine({
         {t(staleDraftKeys[unit], { values: { number: target.staleDraft?.number ?? "" } })}
       </span>
       {/* The composer restores the container's draft whatever opens it. */}
-      <Button type="button" variant="link" size="sm" className="min-h-0 px-1 py-0" onClick={onOpen}>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="min-h-0 px-1 py-0"
+        onClick={() => onOpen()}
+      >
         {t("sourcePage.parts.staleDraft.open")}
       </Button>
     </p>
@@ -245,18 +276,21 @@ function WrittenRowView({
   t,
   unit,
   row,
+  titles,
   onOpen
 }: {
   t: Translator;
   unit: PartUnit;
   row: Extract<WorkbenchRow, { kind: "part" }>;
+  titles: readonly string[];
   onOpen: (address: string) => void;
 }) {
   const helpId = useId();
   return (
     <FittedTitle
       title={row.title}
-      className="pr-3 font-reading text-reading leading-snug text-foreground"
+      siblings={titles}
+      className="font-reading text-reading leading-snug text-foreground"
     >
       {(title) => (
         <button
@@ -267,15 +301,15 @@ function WrittenRowView({
           aria-describedby={helpId}
           onClick={() => onOpen(formatObjectAddress({ kind: "source", id: row.id }))}
           className={cn(
-            rowGrid(unit),
-            "border-b border-border text-left hover:bg-surface-hover",
+            subgridRow,
+            "min-h-10 w-full items-center border-b border-border px-2 text-left hover:bg-surface-hover",
             "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           )}
         >
           {unit === "articles" ? null : (
             <span
               aria-hidden="true"
-              className="truncate text-right text-sm text-muted-foreground tabular-nums"
+              className="min-w-6 text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums"
             >
               {row.number ?? ""}
             </span>
@@ -292,26 +326,65 @@ function WrittenRowView({
   );
 }
 
+/**
+ * A planned row: its number in the dashed "not yet" outline, its title in italics, "a escrever".
+ * The next one shows its action ("Escrever", "Abrir rascunho"); every other one shows "Escrever" on
+ * hover and on focus, which opens the composer on that row's slot (its number, planned title and
+ * pages). While the container holds a draft the composer opens on the draft whatever opens it, so
+ * the other rows then say why they wait (finish or discard the draft first).
+ */
 function PlannedRowView({
   t,
   unit,
   row,
   target,
+  titles,
   onWrite
 }: {
   t: Translator;
   unit: PartUnit;
   row: Extract<WorkbenchRow, { kind: "planned" }>;
   target: PartTarget;
-  onWrite: () => void;
+  titles: readonly string[];
+  onWrite: (slot?: number) => void;
 }) {
   const helpId = useId();
   const title = row.title || row.number || "";
-  const view = (
+  const draft = target.draft ?? target.staleDraft ?? null;
+  const waits = !row.next && draft !== null;
+  const action = row.next ? (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className="-mr-2 min-h-0 py-0 whitespace-nowrap"
+      data-planned-action=""
+      onClick={() => onWrite()}
+    >
+      {t(row.draft ? "sourcePage.parts.row.continue" : "sourcePage.parts.row.write")}
+    </Button>
+  ) : !waits && row.planIndex !== null ? (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      // Shown on the row's hover and on its own focus; always in the flow, so nothing moves.
+      className="-mr-2 min-h-0 py-0 whitespace-nowrap opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      data-planned-write={row.planIndex}
+      aria-label={t(writeNameKeys[unit], { values: { number: row.number ?? "", title } })}
+      onClick={() => onWrite(row.planIndex ?? undefined)}
+    >
+      {t("sourcePage.parts.row.write")}
+    </Button>
+  ) : null;
+  return (
     <div
       data-planned-row={row.key}
       data-next={row.next ? "" : undefined}
-      className={cn(rowGrid(unit), "border-b border-dashed border-border")}
+      className={cn(
+        subgridRow,
+        "group min-h-10 items-center border-b border-dashed border-border px-2 hover:bg-surface-hover"
+      )}
     >
       <span className="sr-only">{rowName(row, unit, t)}</span>
       {unit === "articles" ? null : (
@@ -322,48 +395,38 @@ function PlannedRowView({
           </span>
         </span>
       )}
-      <span
-        aria-hidden="true"
-        className="min-w-0 truncate pr-3 font-reading text-reading leading-snug text-secondary-foreground italic"
+      <FittedTitle
         title={title}
+        siblings={titles}
+        className="font-reading text-reading leading-snug text-secondary-foreground italic"
       >
-        {title}
-      </span>
+        {(node) => (
+          <span aria-hidden="true" className="flex min-w-0">
+            {node}
+          </span>
+        )}
+      </FittedTitle>
       <span aria-hidden="true" className={pagesCell}>
         {pagesText(row, t)}
       </span>
-      <span className="flex min-w-0 items-center justify-between gap-2">
-        <RowState t={t} unit={unit} row={row} helpId={helpId} />
-        {/* The part composer opens on the page's target only: the next row is the one it writes. */}
-        {row.next ? (
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            className="-mr-2 min-h-0 py-0 whitespace-nowrap"
-            data-planned-action=""
-            onClick={onWrite}
-          >
-            {t(row.draft ? "sourcePage.parts.row.continue" : "sourcePage.parts.row.write")}
-          </Button>
-        ) : null}
+      {/* The state and the action span the state and chevron columns. */}
+      <span className="col-span-2 flex min-w-0 items-center justify-between gap-2">
+        <RowState
+          t={t}
+          unit={unit}
+          row={row}
+          helpId={helpId}
+          {...(waits
+            ? {
+                why: t(whyKeys[unit], {
+                  values: { number: draft?.number ?? "", title: draft?.title ?? "" }
+                })
+              }
+            : {})}
+        />
+        {action}
       </span>
-      <span aria-hidden="true" />
     </div>
-  );
-  if (row.next) return view;
-  // A planned row that is not the next says on hover why it has no action of its own.
-  return (
-    <Tooltip
-      tone="raised"
-      side="top"
-      align="start"
-      label={t(whyKeys[unit], {
-        values: { number: target.number ?? "", title: target.title ?? "" }
-      })}
-    >
-      {view}
-    </Tooltip>
   );
 }
 
@@ -374,23 +437,51 @@ type RowOutcome = { kind: "saved" } | { kind: "stopped"; reason: OrderStop };
 
 /**
  * Screens and DOM tests only: the numbers the editor opens with, by part id, as if typed (the
- * screens tool presses keys but types no text). Null in the app.
+ * screens tool presses keys but types no text). Given by the screen around its own page, so it
+ * never reaches another screen; no provider in the app.
  */
-export const orderEditorSeed: { fields: Record<string, string> | null } = { fields: null };
+export const OrderSeedContext = createContext<Readonly<Record<string, string>> | null>(null);
 
 const problemKeys: Record<OrderProblem, MessageKey> = {
   empty: "sourcePage.parts.order.empty",
   invalid: "sourcePage.parts.order.invalid",
   duplicate: "sourcePage.parts.order.duplicate"
 };
+const reloadHelpKeys: Record<"changed" | "other", Record<"chapters" | "sections", MessageKey>> = {
+  changed: {
+    chapters: "sourcePage.parts.order.reloadHelp.changed.chapters",
+    sections: "sourcePage.parts.order.reloadHelp.changed.sections"
+  },
+  other: {
+    chapters: "sourcePage.parts.order.reloadHelp.other.chapters",
+    sections: "sourcePage.parts.order.reloadHelp.other.sections"
+  }
+};
+/** What "Recarregar linha" does, for the reason the save stopped at that row. */
+const reloadHelp = (t: Translator, unit: PartUnit, reason: OrderStop) =>
+  t(
+    reloadHelpKeys[reason === "changed" ? "changed" : "other"][
+      unit === "sections" ? "sections" : "chapters"
+    ]
+  );
+
+/** The order editor's columns: the field, the title, the pages (from 640 px), "era 7". */
+const orderGrid = cn(
+  "grid grid-cols-[3.5rem_minmax(0,1fr)_auto] gap-x-3",
+  "@min-[640px]:grid-cols-[3.5rem_minmax(0,1fr)_auto_auto]"
+);
 
 /**
- * Frame 1d: each written row's number becomes a field (planned rows stay out until written);
- * "Salvar ordem" (⌘↵) is enabled only when every changed field is a part number no other row
- * takes. It sends one `editSource` per changed row, in an order that never puts two parts on one
- * number when it can help it, and stops at the first refused one, saying which rows were
- * renumbered and which was refused; "Cancelar" (Esc) leaves without a change. The batch runs to
- * its end even when the editor leaves: the page then says the outcome on its status line.
+ * Frame 1d: each written row's number becomes a field (planned rows stay out until written). The
+ * fields hold only what the person typed: a row they did not touch shows the number as read, so a
+ * change made elsewhere meanwhile is never saved back over. "Salvar ordem" (⌘↵) is enabled only
+ * when every field is a part number no other row takes; when two parts already share a number the
+ * editor opens on them, outlined and named, and saving waits until one changes. It sends one
+ * `editSource` per changed row, a chain from its free end (a cycle, a swap, has none: while it
+ * saves two parts can share a number), and stops at the first refused one, saying which rows were
+ * renumbered, which was refused and, when two parts now share a number, which. "Cancelar" (Esc)
+ * leaves without a change. The batch runs to its end even when the editor leaves: the page then
+ * says the outcome on its status line.
  */
 function OrderEditor({
   t,
@@ -410,14 +501,14 @@ function OrderEditor({
   onClose: (savedAll: boolean) => void;
 }) {
   const id = useId();
+  const seed = useContext(OrderSeedContext);
   const written = useMemo(
     () => rows.filter((row): row is Extract<WorkbenchRow, { kind: "part" }> => row.kind === "part"),
     [rows]
   );
-  const [fields, setFields] = useState<Record<string, string>>(() => ({
-    ...Object.fromEntries(written.map((row) => [row.id, row.number ?? ""])),
-    ...orderEditorSeed.fields
-  }));
+  const titles = useMemo(() => internSiblings(written.map((row) => row.title)), [written]);
+  // Only what the person typed (a screen's seed counts as typed): the rest falls back to the read.
+  const [fields, setFields] = useState<Record<string, string>>(() => ({ ...(seed ?? {}) }));
   const [outcomes, setOutcomes] = useState<Record<string, RowOutcome>>({});
   const [result, setResult] = useState<OrderResult | null>(null);
   const [saving, setSaving] = useState(false);
@@ -426,6 +517,12 @@ function OrderEditor({
   const { changes, problems } = changedOrder(written, fields);
   const problemIds = written.filter((row) => problems[row.id]).map((row) => row.id);
   const canSave = !saving && changes.length > 0 && problemIds.length === 0;
+  // Two parts on one number as read: after a stopped save, or already when the editor opens.
+  const shared = sharedNumbers(written);
+  const sharedIds = new Set(shared.flatMap((group) => group.rows.map((row) => row.id)));
+  const stillShared = shared.filter((group) =>
+    group.rows.every((row) => problems[row.id] === "duplicate")
+  );
 
   useEffect(() => attach(), [attach]);
   // The first field takes the focus when the editor opens.
@@ -458,17 +555,23 @@ function OrderEditor({
   const firstProblem = problemIds[0];
   const problemRow = firstProblem ? written.find((row) => row.id === firstProblem) : undefined;
   const status = result
-    ? orderOutcomeText(t, result)
-    : problemRow
-      ? t(problemKeys[problems[problemRow.id]!], {
-          values: {
-            title: problemRow.title,
-            value: (fields[problemRow.id] ?? "").trim(),
-            number: (fields[problemRow.id] ?? "").trim()
-          }
-        })
-      : null;
+    ? [
+        orderOutcomeText(t, result),
+        ...(result.stopped ? shared.map((group) => sharedText(t, unit, group, "now")) : [])
+      ].join(" ")
+    : stillShared[0]
+      ? sharedText(t, unit, stillShared[0], "open")
+      : problemRow
+        ? t(problemKeys[problems[problemRow.id]!], {
+            values: {
+              title: problemRow.title,
+              value: (fields[problemRow.id] ?? "").trim(),
+              number: (fields[problemRow.id] ?? problemRow.number ?? "").trim()
+            }
+          })
+        : null;
   const pending = changes.map((edit) => edit.after);
+  const stoppedReason = result?.stopped?.reason ?? null;
 
   return (
     <div
@@ -492,23 +595,28 @@ function OrderEditor({
             : "sourcePage.parts.order.hint.chapters"
         )}
       </p>
-      <ul aria-label={t(tabKeys[unit])} className="m-0 list-none border-t border-border p-0">
+      <ul
+        aria-label={t(tabKeys[unit])}
+        className={cn(orderGrid, "m-0 list-none border-t border-border p-0")}
+      >
         {written.map((row) => {
-          // A part that arrived while ordering starts from its own number.
+          // A row the person did not type in shows its number as read (a re-read included).
           const value = fields[row.id] ?? row.number ?? "";
           const changed = value.trim() !== (row.number ?? "").trim();
           const outcome = outcomes[row.id];
           const stopped = outcome?.kind === "stopped";
           const problem = problems[row.id];
+          const sharing = sharedIds.has(row.id);
           return (
             <li
               key={row.id}
               data-order-row={row.id}
+              data-order-shared={sharing ? "" : undefined}
               className={cn(
-                // The title takes the free width; the pages come only where there is room.
-                "grid min-h-10 grid-cols-[3.25rem_minmax(0,1fr)_minmax(5rem,auto)] items-center gap-x-3 border-b border-border px-2",
-                "@min-[640px]:grid-cols-[3.25rem_minmax(0,1fr)_4.5rem_minmax(5rem,auto)]",
-                stopped && "bg-warning-soft [box-shadow:inset_2px_0_0_var(--state-warning)]"
+                subgridRow,
+                "min-h-10 items-center border-b border-border px-2",
+                (stopped || sharing) &&
+                  "bg-warning-soft [box-shadow:inset_2px_0_0_var(--state-warning)]"
               )}
             >
               <Input
@@ -530,13 +638,14 @@ function OrderEditor({
                   problem && "border-danger"
                 )}
               />
-              <span
-                className="min-w-0 truncate font-reading text-reading leading-snug text-foreground"
+              <FittedTitle
                 title={row.title}
+                siblings={titles}
+                className="font-reading text-reading leading-snug text-foreground"
               >
-                {row.title}
-              </span>
-              <span className="hidden truncate text-xs text-muted-foreground tabular-nums @min-[640px]:block">
+                {(node) => <span className="flex min-w-0">{node}</span>}
+              </FittedTitle>
+              <span className="hidden whitespace-nowrap text-xs text-muted-foreground tabular-nums @min-[640px]:block">
                 {pagesText(row, t)}
               </span>
               <span className="flex items-center justify-end gap-1 text-xs whitespace-nowrap">
@@ -571,32 +680,38 @@ function OrderEditor({
         >
           {status ? (
             <span className="flex min-w-0 items-start gap-2 text-foreground">
-              {result?.stopped || problemRow ? (
+              {result?.stopped || problemRow || stillShared.length > 0 ? (
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
               ) : null}
               <span className="min-w-0 [text-wrap:pretty]">{status}</span>
             </span>
           ) : null}
-          {result?.stopped ? (
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className="min-h-0 px-1 py-0"
-              onClick={() => {
-                const stoppedId = result.stopped?.edit.id;
-                setOutcomes({});
-                setResult(null);
-                if (stoppedId) {
-                  const row = written.find((item) => item.id === stoppedId);
-                  setFields((current) => ({ ...current, [stoppedId]: row?.number ?? "" }));
-                }
-                onReload();
-              }}
-            >
-              <RotateCw aria-hidden="true" />
-              {t("sourcePage.parts.order.reload")}
-            </Button>
+          {result?.stopped && stoppedReason ? (
+            <Tooltip label={reloadHelp(t, unit, stoppedReason)} tone="raised" side="right">
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="min-h-0 px-1 py-0"
+                data-order-reload=""
+                onClick={() => {
+                  const stoppedId = result.stopped?.edit.id;
+                  setOutcomes({});
+                  setResult(null);
+                  // The refused row goes back to its number as read, whatever it is now.
+                  if (stoppedId)
+                    setFields((current) => {
+                      const next = { ...current };
+                      delete next[stoppedId];
+                      return next;
+                    });
+                  onReload();
+                }}
+              >
+                <RotateCw aria-hidden="true" />
+                {t("sourcePage.parts.order.reload")}
+              </Button>
+            </Tooltip>
           ) : null}
         </p>
         <div className="flex flex-wrap items-center gap-3">

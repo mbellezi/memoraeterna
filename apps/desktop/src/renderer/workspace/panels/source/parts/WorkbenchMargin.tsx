@@ -1,5 +1,5 @@
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -217,37 +217,25 @@ const marginKeys: Record<ContainerType, MessageKey> = {
 };
 
 /**
- * "A seguir: 6 · Buracos negros · rascunho de ontem": each piece kept whole on its line (the line
- * breaks between pieces, never inside "rascunho de ontem"), the number in the primary ink.
+ * Under the book card's button, what the button does not say: the slot's planned title and, for a
+ * draft, its day ("Buracos negros · rascunho de ontem"); the button already names the number. Each
+ * piece is kept whole on its line (the line breaks between pieces, never inside "rascunho de
+ * ontem").
  */
 function NextWords({ t, target, now }: { t: Translator; target: PartTarget; now: Date }) {
   const pieces = [
-    target.number ?? "",
     target.title ?? "",
     target.draft ? draftDay(t, target.draft.savedAt, now) : ""
   ].filter(Boolean);
   if (pieces.length === 0) return null;
-  const sentence = splitSentence(
-    t("sourcePage.parts.next", { values: { part: "{part}" } }),
-    "{part}"
-  );
   return (
     <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]" data-next-line="">
-      {sentence?.[0]}
       {pieces.map((piece, index) => (
         <Fragment key={index}>
           {index > 0 ? " · " : null}
-          <span
-            className={cn(
-              index === 0 && target.number ? "font-semibold text-foreground" : undefined,
-              piece.length <= 40 ? "whitespace-nowrap" : undefined
-            )}
-          >
-            {piece}
-          </span>
+          <span className={piece.length <= 40 ? "whitespace-nowrap" : undefined}>{piece}</span>
         </Fragment>
       ))}
-      {sentence?.[1]}
     </p>
   );
 }
@@ -351,6 +339,56 @@ function neighbourLabel(
   );
 }
 
+const notWrittenKeys: Record<PartUnit, MessageKey> = {
+  chapters: "sourcePage.parts.notWritten.chapters",
+  sections: "sourcePage.parts.notWritten.sections",
+  articles: "sourcePage.parts.notWritten.articles"
+};
+
+/**
+ * "Anterior" or "Próximo" with nowhere to go: the primitives' disabled look drawn solid (dashed means
+ * "planned" on this page), dimmed ink, no hover, `aria-disabled` so it keeps its place in the Tab
+ * order, and the reason on hover, on focus and as its description.
+ */
+function EdgeButton({
+  side,
+  label,
+  reason,
+  reasonId
+}: {
+  side: "previous" | "next";
+  label: string;
+  reason: string;
+  reasonId: string;
+}) {
+  return (
+    <>
+      <span id={reasonId} className="sr-only">
+        {reason}
+      </span>
+      <Tooltip label={reason} tone="raised" side="bottom" align="end">
+        <button
+          type="button"
+          data-part-neighbour={side}
+          aria-disabled="true"
+          aria-describedby={reasonId}
+          onClick={(event) => event.preventDefault()}
+          className={cn(
+            "inline-flex min-h-8 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border",
+            "bg-transparent px-2.5 py-1 text-xs leading-5 font-medium text-muted-foreground",
+            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "[&>svg]:size-3.5 [&>svg]:shrink-0"
+          )}
+        >
+          {side === "previous" ? <ChevronLeft aria-hidden="true" /> : null}
+          {label}
+          {side === "next" ? <ChevronRight aria-hidden="true" /> : null}
+        </button>
+      </Tooltip>
+    </>
+  );
+}
+
 const edgeKeys: Record<"first" | "last", Record<PartUnit, MessageKey>> = {
   first: {
     chapters: "sourcePage.parts.first.chapters",
@@ -367,8 +405,8 @@ const edgeKeys: Record<"first" | "last", Record<PartUnit, MessageKey>> = {
 /**
  * "Capítulo 7 de <livro>" over a part's `h1`, the book a link back, with "Anterior" and "Próximo"
  * in the list's order (D47). A tooltip names the neighbour; "Próximo" also says the planned parts it
- * steps over ("o 8 ainda não foi escrito"). At an end the button stays in place, unavailable, and
- * its tooltip says why.
+ * steps over ("o 8 ainda não foi escrito"). At an end the button stays in place, disabled (solid,
+ * dimmed), and says why on hover and focus (`EdgeButton`).
  */
 export function PartLine({
   t,
@@ -383,6 +421,7 @@ export function PartLine({
   partNumber: string | null;
   onOpen: (address: string) => void;
 }) {
+  const reasonId = useId();
   const { container, unit, rows } = workbench;
   if (!container || !unit) return null;
   const neighbours = partNeighbours(rows, partId);
@@ -421,15 +460,26 @@ export function PartLine({
     const label = t(
       side === "previous" ? "sourcePage.parts.previous" : "sourcePage.parts.nextPart"
     );
-    const tip = row ? (
+    if (!row) {
+      // Why there is no neighbour, true for the case: the first part, the next one not written
+      // yet ("O capítulo 10 ainda não foi escrito"), or the last part.
+      const planned = side === "next" ? neighbours?.plannedAfter : null;
+      const reason = planned
+        ? t(notWrittenKeys[unit], {
+            values: { number: planned.number ?? "", title: planned.title }
+          })
+        : t(edgeKeys[side === "previous" ? "first" : "last"][unit]);
+      return (
+        <EdgeButton side={side} label={label} reason={reason} reasonId={`${reasonId}-${side}`} />
+      );
+    }
+    const tip = (
       <span className="grid gap-0.5">
         <span>{neighbourLabel(row, unit, t)}</span>
         {side === "next" && skippedWords ? (
           <span className="font-normal text-secondary-foreground">{skippedWords}</span>
         ) : null}
       </span>
-    ) : (
-      t(edgeKeys[side === "previous" ? "first" : "last"][unit])
     );
     return (
       <Tooltip label={tip} tone="raised" side="bottom" align="end">
@@ -438,10 +488,7 @@ export function PartLine({
           variant="secondary"
           size="compact"
           data-part-neighbour={side}
-          unavailable={!row}
-          onClick={() => {
-            if (row) go(row.id);
-          }}
+          onClick={() => go(row.id)}
         >
           {side === "previous" ? <ChevronLeft aria-hidden="true" /> : null}
           {label}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { Clock3, Loader2, Pencil } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
@@ -6,6 +6,7 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
+import { FittedLabel } from "../../../destinations/explore/FittedLabel";
 import type { PartUnit } from "../../import/composer/part-rules";
 import {
   rowName,
@@ -253,15 +254,18 @@ export function RowState({
   t,
   unit,
   row,
-  helpId
+  helpId,
+  why
 }: {
   t: Translator;
   unit: PartUnit;
   row: WorkbenchRow;
   helpId: string;
+  /** A planned row that waits: why it has no "Escrever" now, after the state's sentence. */
+  why?: string;
 }) {
   const word = rowStateWord(row, t);
-  const help = stateHelp(row, unit, t);
+  const help = why ? `${stateHelp(row, unit, t)} ${why}` : stateHelp(row, unit, t);
   const described = (
     <span id={helpId} className="sr-only">
       {help}
@@ -276,7 +280,7 @@ export function RowState({
             aria-hidden="true"
             data-state-word=""
             className={cn(
-              "min-w-0 truncate text-xs leading-5",
+              "text-xs leading-5 whitespace-nowrap",
               row.draft || row.next ? "font-semibold text-foreground" : "text-muted-foreground"
             )}
           >
@@ -302,10 +306,11 @@ export function RowState({
         <span
           aria-hidden="true"
           data-state-word=""
-          className={cn("flex min-w-0 items-center gap-1.5 text-xs leading-5", stateInk[row.state])}
+          className={cn("flex items-center gap-1.5 text-xs leading-5", stateInk[row.state])}
         >
           <StateGlyph state={row.state} />
-          <span className="min-w-0 truncate">
+          {/* The state column is as wide as its longest word: a word is never cut. */}
+          <span className="whitespace-nowrap">
             {word}
             {notes ? (
               <span className="hidden text-muted-foreground @min-[560px]:inline">{` · ${notes}`}</span>
@@ -318,42 +323,37 @@ export function RowState({
 }
 
 /**
- * A title on one line (the 40 px rhythm): when it does not fit it ends in "…" and its full text
- * shows on hover and on the focus of the control that holds it (the person's own text, the one
- * thing that may be cut).
+ * A title on one line (the 40 px rhythm), in the width the row leaves it: when it does not fit it is
+ * cut at word boundaries only, never inside a word (the app's list rule, `label-fit.ts`: head
+ * words…tail words), and its whole text shows on hover and on the focus of the control that holds
+ * it; the accessible name always has it whole. `siblings` are the list's other titles, so two rows
+ * never read the same.
  */
 export function FittedTitle({
   title,
   className,
+  siblings,
   children
 }: {
   title: string;
   className?: string;
+  siblings?: readonly string[];
   /** The control the tooltip belongs to, given the title node to draw inside it. */
   children: (titleNode: ReactNode) => ReactElement;
 }) {
-  const ref = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node || typeof ResizeObserver === "undefined") return undefined;
-    const measure = () => setCut(node.scrollWidth > node.clientWidth + 0.5);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [title]);
   const node = (
-    <span ref={ref} className={cn("min-w-0 truncate", className)}>
-      {title}
-    </span>
+    <FittedLabel
+      text={title}
+      className={cn("min-w-0", className)}
+      siblings={siblings}
+      onCut={setCut}
+    />
   );
-  const control = children(node);
-  return cut ? (
-    <Tooltip label={title} tone="raised" side="top" align="start">
-      {control}
+  // Always wrapped, so the control is never remounted when the cut changes; closed when whole.
+  return (
+    <Tooltip label={title} tone="raised" side="top" align="start" {...(cut ? {} : { open: false })}>
+      {children(node)}
     </Tooltip>
-  ) : (
-    control
   );
 }

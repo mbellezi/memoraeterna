@@ -35,6 +35,8 @@ export interface WrittenRow {
   firstPage: string | null;
   noteCount: number;
   state: PartState;
+  /** Why a part needs the person, as the read says it: its run failed, or it was stopped. */
+  stop: "failed" | "canceled" | null;
   updatedAt: string;
 }
 
@@ -42,6 +44,8 @@ export interface PlannedRow {
   kind: "planned";
   /** Stable within one read: the plan row's index, or `draft` for a draft with no plan row. */
   key: string;
+  /** The plan row's index (the slot the composer opens on, D4); null for a draft with no plan row. */
+  planIndex: number | null;
   title: string;
   number: string | null;
   value: number | null;
@@ -192,6 +196,12 @@ export function workbenchRows(input: {
     firstPage: part.firstPage,
     noteCount: part.noteCount,
     state: partStateOf(part),
+    stop:
+      part.processingStatus === "failed"
+        ? "failed"
+        : part.processingStatus === "canceled"
+          ? "canceled"
+          : null,
     updatedAt: part.updatedAt
   }));
   const titles = new Set(input.parts.map((part) => fold(part.title)));
@@ -209,6 +219,7 @@ export function workbenchRows(input: {
         {
           kind: "planned",
           key: `plan-${index}`,
+          planIndex: index,
           title: entry.title,
           number: null,
           value: null,
@@ -226,6 +237,7 @@ export function workbenchRows(input: {
       {
         kind: "planned",
         key: `plan-${index}`,
+        planIndex: index,
         title: entry.title,
         number: formatPartNumber(number),
         value: number.value,
@@ -251,6 +263,7 @@ export function workbenchRows(input: {
       free.push({
         kind: "planned",
         key: "draft",
+        planIndex: null,
         title: draft.title.trim(),
         number: unit === "articles" ? null : draft.number,
         value: unit === "articles" ? null : value,
@@ -324,6 +337,8 @@ export interface PartNeighbours {
   next: WrittenRow | null;
   /** The planned numbers between this part and the next written one ("o 8 ainda não foi escrito"). */
   skippedBeforeNext: string[];
+  /** With no written part after this one, the first planned row after it: why "Próximo" is off. */
+  plannedAfter: PlannedRow | null;
 }
 
 export function partNeighbours(
@@ -338,13 +353,23 @@ export function partNeighbours(
     if (row.kind === "part") previous = row;
   }
   let next: WrittenRow | null = null;
+  let plannedAfter: PlannedRow | null = null;
   const skipped: string[] = [];
   for (let at = index + 1; at < rows.length && next === null; at += 1) {
     const row = rows[at]!;
     if (row.kind === "part") next = row;
-    else if (row.number) skipped.push(row.number);
+    else {
+      plannedAfter ??= row;
+      if (row.number) skipped.push(row.number);
+    }
   }
-  return { index, previous, next, skippedBeforeNext: next ? skipped : [] };
+  return {
+    index,
+    previous,
+    next,
+    skippedBeforeNext: next ? skipped : [],
+    plannedAfter: next ? null : plannedAfter
+  };
 }
 
 const stateKeys: Record<PartState, MessageKey> = {
@@ -355,9 +380,21 @@ const stateKeys: Record<PartState, MessageKey> = {
   needsYou: "sourcePage.parts.state.needsYou"
 };
 
-/** A row's state as a word: "pronta", "gerando notas", "a escrever", "a seguir", "rascunho". */
+const stopKeysOfRow: Record<"failed" | "canceled", MessageKey> = {
+  failed: "sourcePage.parts.state.stop.failed",
+  canceled: "sourcePage.parts.state.stop.canceled"
+};
+
+/**
+ * A row's state as a word: "pronta", "guardada · sem notas", "gerando notas", "precisa de você ·
+ * parou", "a escrever", "a seguir", "rascunho". A part that needs the person says why when the read
+ * says it (its run failed, or it was stopped).
+ */
 export function rowStateWord(row: WorkbenchRow, t: Translator): string {
-  if (row.kind === "part") return t(stateKeys[row.state]);
+  if (row.kind === "part") {
+    const word = t(stateKeys[row.state]);
+    return row.state === "needsYou" && row.stop ? `${word} · ${t(stopKeysOfRow[row.stop])}` : word;
+  }
   if (row.draft) return t("sourcePage.parts.state.draft");
   return t(row.next ? "sourcePage.parts.state.next" : "sourcePage.parts.state.planned");
 }
@@ -504,8 +541,11 @@ export function changedOrder(
 
 /**
  * The order the changed rows are saved in: a row moves first when no part still holds the number
- * it takes, so a chain (7 to 8, 8 to 9) never shows two parts on one number. A cycle (a swap) has
- * no such row; it is broken at its first row, and a save stopped there says which rows moved.
+ * it takes, so a chain (7 to 8, 8 to 9) saved to its end never shows two parts on one number. A
+ * cycle (a swap, 1 → 2 → 3 → 1) has no such row: it is broken at its first row, so while it saves,
+ * and after a save stopped inside it, two parts can hold one number. There is no parking number:
+ * a stopped save says which rows moved and, when two parts now share a number, names them
+ * (`sharedNumbers`), and the editor outlines them.
  */
 export function saveSequence(
   rows: readonly WorkbenchRow[],
@@ -530,6 +570,69 @@ export function saveSequence(
     out.push(next!);
   }
   return out;
+}
+
+/** Written rows that hold one number between them, as read: each group is the number and its rows. */
+export interface SharedNumber {
+  number: string;
+  rows: WrittenRow[];
+}
+
+export function sharedNumbers(rows: readonly WorkbenchRow[]): SharedNumber[] {
+  const groups = new Map<number, WrittenRow[]>();
+  for (const row of rows)
+    if (row.kind === "part" && row.value !== null)
+      groups.set(row.value, [...(groups.get(row.value) ?? []), row]);
+  return [...groups.values()]
+    .filter((group) => group.length > 1)
+    .map((group) => ({ number: group[0]!.number ?? "", rows: group }));
+}
+
+const sharedKeys: Record<
+  "now" | "open",
+  Record<"two" | "many", Record<"chapters" | "sections", MessageKey>>
+> = {
+  now: {
+    two: {
+      chapters: "sourcePage.parts.order.shared.now.two.chapters",
+      sections: "sourcePage.parts.order.shared.now.two.sections"
+    },
+    many: {
+      chapters: "sourcePage.parts.order.shared.now.many.chapters",
+      sections: "sourcePage.parts.order.shared.now.many.sections"
+    }
+  },
+  open: {
+    two: {
+      chapters: "sourcePage.parts.order.shared.open.two.chapters",
+      sections: "sourcePage.parts.order.shared.open.two.sections"
+    },
+    many: {
+      chapters: "sourcePage.parts.order.shared.open.many.chapters",
+      sections: "sourcePage.parts.order.shared.open.many.sections"
+    }
+  }
+};
+
+/**
+ * Two parts on one number, by name: after a stopped save, "Agora há dois capítulos 2: “O começo” e
+ * “O meio”."; in an editor that opens on them, "Dois capítulos com o número 3: “A” e “B”. Mude um
+ * deles."
+ */
+export function sharedText(
+  t: Translator,
+  unit: PartUnit,
+  group: SharedNumber,
+  when: "now" | "open"
+): string {
+  const kind = unit === "sections" ? "sections" : "chapters";
+  const titles = listText(
+    group.rows.map((row) => `“${row.title}”`),
+    t.locale
+  );
+  return t(sharedKeys[when][group.rows.length === 2 ? "two" : "many"][kind], {
+    values: { number: group.number, titles, count: group.rows.length }
+  });
 }
 
 /** Why "Salvar ordem" stopped at a row: it changed meanwhile, it is generating, or the save failed. */

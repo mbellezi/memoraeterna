@@ -2464,15 +2464,15 @@
       },
       "errorKept": "A fonte continua aberta e nada foi alterado.",
       "first": {
-        "articles": "É o primeiro artigo",
-        "chapters": "É o primeiro capítulo",
-        "sections": "É a primeira seção"
+        "articles": "Este é o primeiro artigo",
+        "chapters": "Este é o primeiro capítulo",
+        "sections": "Esta é a primeira seção"
       },
       "keyTip": "Tecla {key}",
       "last": {
-        "articles": "É o último artigo",
-        "chapters": "É o último capítulo",
-        "sections": "É a última seção"
+        "articles": "Este é o último artigo",
+        "chapters": "Este é o último capítulo",
+        "sections": "Esta é a última seção"
       },
       "margin": {
         "AcademicPaper": "Artigo",
@@ -2485,8 +2485,12 @@
         "label": "{label} · {title}",
         "sections": "Seção {number} · {title}"
       },
-      "next": "A seguir: {part}",
       "nextPart": "Próximo",
+      "notWritten": {
+        "articles": "“{title}” ainda não foi escrito",
+        "chapters": "O capítulo {number} ainda não foi escrito",
+        "sections": "A seção {number} ainda não foi escrita"
+      },
       "notes": "{count} notas",
       "notesOne": "1 nota",
       "order": {
@@ -2509,10 +2513,42 @@
         "pending": "{count} números a salvar: {numbers}",
         "pendingOne": "1 número a salvar: o {number}",
         "reload": "Recarregar linha",
+        "reloadHelp": {
+          "changed": {
+            "chapters": "Lê de novo este capítulo, que mudou em outro lugar.",
+            "sections": "Lê de novo esta seção, que mudou em outro lugar."
+          },
+          "other": {
+            "chapters": "Lê de novo este capítulo e mostra o número que ele tem agora.",
+            "sections": "Lê de novo esta seção e mostra o número que ela tem agora."
+          }
+        },
         "save": "Salvar ordem",
         "saved": "salvo",
         "savedMany": "Já renumerados: {moves}.",
         "savedOne": "Já renumerado: {moves}.",
+        "shared": {
+          "now": {
+            "many": {
+              "chapters": "Agora há {count} capítulos {number}: {titles}.",
+              "sections": "Agora há {count} seções {number}: {titles}."
+            },
+            "two": {
+              "chapters": "Agora há dois capítulos {number}: {titles}.",
+              "sections": "Agora há duas seções {number}: {titles}."
+            }
+          },
+          "open": {
+            "many": {
+              "chapters": "{count} capítulos com o número {number}: {titles}. Deixe só um com ele.",
+              "sections": "{count} seções com o número {number}: {titles}. Deixe só uma com ele."
+            },
+            "two": {
+              "chapters": "Dois capítulos com o número {number}: {titles}. Mude um deles.",
+              "sections": "Duas seções com o número {number}: {titles}. Mude uma delas."
+            }
+          }
+        },
         "stopped": {
           "changed": "A ordem parou em “{title}”: esta parte mudou.",
           "failed": "A ordem parou em “{title}”: não foi possível salvar.",
@@ -2554,7 +2590,12 @@
       "refreshing": "Atualizando o resumo…",
       "row": {
         "continue": "Abrir rascunho",
-        "write": "Escrever"
+        "write": "Escrever",
+        "writeName": {
+          "articles": "Escrever “{title}”",
+          "chapters": "Escrever capítulo {number}: {title}",
+          "sections": "Escrever seção {number}: {title}"
+        }
       },
       "rowName": {
         "articles": "Artigo, {title}, {state}",
@@ -2593,7 +2634,11 @@
         "planned": "a escrever",
         "queued": "na fila",
         "ready": "pronta",
-        "stored": "só guardada"
+        "stop": {
+          "canceled": "interrompida",
+          "failed": "parou"
+        },
+        "stored": "guardada · sem notas"
       },
       "stateHelp": {
         "draft": {
@@ -2607,9 +2652,9 @@
           "sections": "O Memora está lendo esta seção."
         },
         "needsYou": {
-          "articles": "Há uma decisão sua pendente sobre este artigo.",
-          "chapters": "Há uma decisão sua pendente sobre este capítulo.",
-          "sections": "Há uma decisão sua pendente sobre esta seção."
+          "articles": "A geração parou neste artigo. Abra o artigo para ver o que falta.",
+          "chapters": "A geração parou neste capítulo. Abra o capítulo para ver o que falta.",
+          "sections": "A geração parou nesta seção. Abra a seção para ver o que falta."
         },
         "next": {
           "articles": "Está no plano da edição e é o próximo a escrever.",
@@ -2643,9 +2688,9 @@
         "sections": "Seções"
       },
       "whyNoAction": {
-        "articles": "Escreva “{title}” primeiro, ou escolha o artigo no compositor.",
-        "chapters": "Escreva o capítulo {number} primeiro, ou escolha o número no compositor.",
-        "sections": "Escreva a seção {number} primeiro, ou escolha o número no compositor."
+        "articles": "Termine ou descarte o rascunho “{title}” primeiro: o compositor abre nele.",
+        "chapters": "Termine ou descarte o rascunho do capítulo {number} primeiro: o compositor abre nele.",
+        "sections": "Termine ou descarte o rascunho da seção {number} primeiro: o compositor abre nele."
       },
       "write": {
         "articles": "Escrever artigo",
