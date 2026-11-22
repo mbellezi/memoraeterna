@@ -9,6 +9,7 @@ import { workbenchPlanStorageKey } from "../../import/composer/recents";
 import {
   changedOrder,
   orderParts,
+  orderOutcomeText,
   orderStopOf,
   partNeighbours,
   partsTabLabel,
@@ -16,6 +17,8 @@ import {
   partTarget,
   pagesText,
   rowName,
+  saveSequence,
+  stateHelp,
   targetLabel,
   workbenchCounts,
   workbenchRows,
@@ -142,7 +145,9 @@ describe("the parts model: planned rows", () => {
       written: 2,
       total: 4,
       generating: 0,
-      hasPlan: true
+      drafts: 0,
+      hasPlan: true,
+      truncated: false
     });
   });
 
@@ -172,9 +177,57 @@ describe("the parts model: planned rows", () => {
     expect(workbenchCounts(rows, false).total).toBe(2);
   });
 
+  it("puts a written label after every numbered planned row, so the plan is never split", () => {
+    const { rows } = rowsOf({
+      parts: [
+        ...[1, 2, 3, 4, 5, 6, 7].map((n) => part(n, { title: `Planned ${n}` })),
+        part(20, { title: "Antes de tudo", number: "Prefácio" })
+      ],
+      plan: plan(12)
+    });
+    expect(labels(rows)).toEqual([
+      ...["1", "2", "3", "4", "5", "6", "7"].map((n) => `w:${n}`),
+      ...["8", "9", "10", "11", "12"].map((n) => `p:${n}`),
+      "w:Prefácio"
+    ]);
+    const seven = partNeighbours(rows, uuid(7));
+    expect(seven?.next?.id).toBe(uuid(20));
+    expect(seven?.skippedBeforeNext).toEqual(["8", "9", "10", "11", "12"]);
+  });
+
+  it("puts an article with no first page after the planned articles that have one", () => {
+    const entries: ContentsPlanEntry[] = [
+      { title: "Um", pages: { start: "1" } },
+      { title: "Dois", pages: { start: "9" } }
+    ];
+    const { rows } = rowsOf({
+      type: "PeriodicalIssue",
+      parts: [part(1, { type: "StandaloneArticle", title: "Sem página", number: null })],
+      plan: entries
+    });
+    expect(labels(rows)).toEqual(["p:Um", "p:Dois", "w:Sem página"]);
+  });
+
+  it("does not continue a draft whose slot was written since: the next free slot is the target", () => {
+    const draft: ContainerDraft = { number: "2", title: "Velho", savedAt: at(0) };
+    const { rows, target } = rowsOf({ parts: [part(1), part(2)], plan: plan(4), draft });
+    expect(target).toMatchObject({ number: "3", draft: null, staleDraft: draft });
+    expect(targetLabel(target, "chapters", pt)).toBe("Escrever capítulo 3");
+    expect(rows.some((row) => row.kind === "planned" && row.draft)).toBe(false);
+  });
+
+  it("matches a numbered plan row by its number only: two rows may share a title", () => {
+    const entries: ContentsPlanEntry[] = [
+      { number: "1", title: "Notas" },
+      { number: "2", title: "Notas" }
+    ];
+    const { rows } = rowsOf({ parts: [part(1, { title: "Notas" })], plan: entries });
+    expect(labels(rows)).toEqual(["w:1", "p:2"]);
+  });
+
   it("names no number when the read stopped before the end", () => {
     const { target } = rowsOf({ parts: [part(1)], plan: plan(3), truncated: true });
-    expect(target).toEqual({ number: null, title: null, draft: null });
+    expect(target).toEqual({ number: null, title: null, draft: null, staleDraft: null });
     expect(targetLabel(target, "chapters", pt)).toBe(pt("sourcePage.parts.writeNext.chapters"));
   });
 
@@ -238,6 +291,24 @@ describe("the parts model: states, names and neighbours", () => {
     expect(partNeighbours(rows, uuid(99))).toBeNull();
   });
 
+  it("explains each state word in a sentence", () => {
+    const { rows } = rowsOf({
+      parts: [part(1, { noteCount: 4 }), part(2, { noteCount: 0 })],
+      plan: plan(4)
+    });
+    expect(rows.map((row) => stateHelp(row, "chapters", pt))).toEqual([
+      "Capítulo lido: as notas estão prontas.",
+      "Texto guardado, sem notas: foi salvo em “Só guardar”.",
+      "Está no plano do livro e é o próximo a escrever.",
+      "Está no plano do livro e ainda não foi escrito."
+    ]);
+  });
+
+  it("says when the read stopped at its limit", () => {
+    const { rows } = rowsOf({ parts: [part(1)], plan: plan(3), truncated: true });
+    expect(workbenchCounts(rows, true, true)).toMatchObject({ hasPlan: false, truncated: true });
+  });
+
   it("names the tab by the container's type", () => {
     expect(partsTabLabel("Book", pt)).toBe("Capítulos");
     expect(partsTabLabel("AcademicPaper", pt)).toBe("Seções");
@@ -251,7 +322,7 @@ describe("the parts model: states, names and neighbours", () => {
     );
     const draft = { number: "6", title: "x", savedAt: at(0) };
     expect(targetLabel({ number: "6", title: "x", draft }, "chapters", pt)).toBe(
-      "Continuar capítulo 6"
+      "Continuar rascunho do capítulo 6"
     );
   });
 
@@ -286,7 +357,7 @@ describe("Ordenar capítulos", () => {
   const rows = rowsOf({ parts: [part(1), part(2), part(3)] }).rows;
 
   it("saves the rows whose number changed, each with its own updatedAt", () => {
-    const { changes, empty } = changedOrder(rows, {
+    const { changes, problems } = changedOrder(rows, {
       [uuid(1)]: "1",
       [uuid(2)]: " 3 ",
       [uuid(3)]: ""
@@ -294,7 +365,58 @@ describe("Ordenar capítulos", () => {
     expect(changes).toEqual([
       { id: uuid(2), title: "Part 2", before: "2", after: "3", updatedAt: at(32) }
     ]);
-    expect(empty).toEqual([uuid(3)]);
+    expect(problems).toEqual({ [uuid(3)]: "empty" });
+  });
+
+  it("blocks a field that is not a part number, and a number two rows would share", () => {
+    expect(changedOrder(rows, { [uuid(2)]: "dois" }).problems).toEqual({ [uuid(2)]: "invalid" });
+    const clash = changedOrder(rows, { [uuid(1)]: "3" });
+    expect(clash.changes).toEqual([]);
+    expect(clash.problems).toEqual({ [uuid(1)]: "duplicate", [uuid(3)]: "duplicate" });
+    // Roman numerals are numbers: "III" and "3" are the same slot.
+    expect(changedOrder(rows, { [uuid(1)]: "III" }).problems[uuid(1)]).toBe("duplicate");
+    // A swap is two changes and no clash.
+    const swap = changedOrder(rows, { [uuid(1)]: "2", [uuid(2)]: "1" });
+    expect(swap.problems).toEqual({});
+    expect(swap.changes.map((edit) => edit.after)).toEqual(["2", "1"]);
+  });
+
+  it("keeps a part that arrived while ordering on its own number", () => {
+    const later = rowsOf({ parts: [part(1), part(2), part(3), part(4)] }).rows;
+    const { changes, problems } = changedOrder(later, {
+      [uuid(1)]: "1",
+      [uuid(2)]: "2",
+      [uuid(3)]: "5"
+    });
+    expect(problems).toEqual({});
+    expect(changes.map((edit) => edit.id)).toEqual([uuid(3)]);
+  });
+
+  it("saves a chain from its free end, so no two parts share a number on the way", () => {
+    const chain = changedOrder(rows, { [uuid(1)]: "2", [uuid(2)]: "3", [uuid(3)]: "4" }).changes;
+    expect(saveSequence(rows, chain).map((edit) => edit.id)).toEqual([uuid(3), uuid(2), uuid(1)]);
+    // A swap has no free end: it starts at its first row.
+    const swap = changedOrder(rows, { [uuid(1)]: "2", [uuid(2)]: "1" }).changes;
+    expect(saveSequence(rows, swap).map((edit) => edit.id)).toEqual([uuid(1), uuid(2)]);
+  });
+
+  it("says where a save stopped and which rows were renumbered before it", () => {
+    const moved = (n: number, after: string): OrderEdit => ({
+      id: uuid(n),
+      title: `Part ${n}`,
+      before: String(n),
+      after,
+      updatedAt: at(0)
+    });
+    expect(orderOutcomeText(pt, { saved: [moved(3, "4")], stopped: null })).toBe("Ordem salva.");
+    expect(
+      orderOutcomeText(pt, {
+        saved: [moved(3, "4"), moved(2, "3")],
+        stopped: { edit: moved(1, "2"), reason: "processing" }
+      })
+    ).toBe(
+      "A ordem parou em “Part 1”: esta parte está gerando notas. Já renumerados: 3 → 4 e 2 → 3."
+    );
   });
 
   function orderApi(refuse: Record<string, string> = {}) {
@@ -337,7 +459,7 @@ describe("Ordenar capítulos", () => {
     expect(editSource.mock.calls.map(([input]) => input)).toEqual(
       edits.map((edit) => ({
         sourceItemId: edit.id,
-        expectedUpdatedAt: edit.updatedAt,
+        expectedUpdatedAt: new Date(edit.updatedAt).toISOString(),
         descriptor: expect.objectContaining({ chapterNumber: edit.after, pages: { start: "9" } })
       }))
     );
@@ -349,6 +471,16 @@ describe("Ordenar capítulos", () => {
     expect(result.saved.map((edit) => edit.id)).toEqual([uuid(1)]);
     expect(result.stopped).toEqual({ edit: edits[1], reason: "changed" });
     expect(editSource).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the row's updatedAt to the millisecond, as the edit compares it", async () => {
+    // `library.parts` writes microseconds; `toISOString` (the edit's side) writes milliseconds.
+    const { api, editSource } = orderApi();
+    const edit = { ...edits[0]!, updatedAt: "2026-11-22T09:31:06.123417Z" };
+    await saveOrderEdits(api, "chapters", [edit]);
+    expect(editSource.mock.calls[0]?.[0]).toMatchObject({
+      expectedUpdatedAt: "2026-11-22T09:31:06.123Z"
+    });
   });
 
   it("tells a part that changed from one that is generating", () => {
@@ -440,5 +572,68 @@ describe("the workbench's reads", () => {
     controller.show({ kind: "container", detail: container }, true);
     await vi.waitFor(() => expect(controller.getSnapshot().status).toBe("error"));
     controller.dispose();
+  });
+  function busController(parentOf: Record<string, string | null> = {}) {
+    let emit: (event: unknown) => void = () => undefined;
+    const parts = vi.fn(async () => ({ parts: [part(1)] }));
+    const getSourceDetail = vi.fn(async (id: string) =>
+      id in parentOf ? { id, parentSourceItemId: parentOf[id] } : null
+    );
+    const api = { knowledge: { getSourceDetail }, library: { parts } } as unknown as WorkbenchApi;
+    const controller = new WorkbenchController({
+      api: () => api,
+      subscribe: ((_type: string, handler: (event: unknown) => void) => {
+        emit = handler;
+        return () => undefined;
+      }) as never
+    });
+    return { controller, parts, getSourceDetail, emit: (event: unknown) => emit(event) };
+  }
+
+  it("reads once when the container changes: its own read moving and the bus's event", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, parts, emit } = busController();
+      controller.show({ kind: "container", detail: container }, true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(parts).toHaveBeenCalledTimes(1);
+      emit({
+        type: "object.changed",
+        refs: [{ kind: "source", id: container.id, change: "updated" }]
+      });
+      controller.show({ kind: "container", detail: { ...container } }, true);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(parts).toHaveBeenCalledTimes(2);
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads again for a source created elsewhere only when it is one of its parts", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, parts, emit } = busController({
+        [uuid(700)]: uuid(999),
+        [uuid(701)]: container.id
+      });
+      controller.show({ kind: "container", detail: container }, true);
+      await vi.advanceTimersByTimeAsync(10);
+      emit({
+        type: "object.changed",
+        refs: [{ kind: "source", id: uuid(700), change: "created" }]
+      });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(parts).toHaveBeenCalledTimes(1);
+      emit({
+        type: "object.changed",
+        refs: [{ kind: "source", id: uuid(701), change: "created" }]
+      });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(parts).toHaveBeenCalledTimes(2);
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

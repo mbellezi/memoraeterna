@@ -142,7 +142,9 @@ export class WorkbenchController {
       this.token += 1;
       this.set({ status: "loading" });
     }
-    if (changed || !wasActive || detailMoved) void this.load();
+    if (changed || !wasActive) void this.load();
+    // The container's own read moved (it changed): one read, the same one the bus's event asks for.
+    else if (detailMoved) this.schedule();
   }
 
   /** "Tentar de novo", and the list after "Salvar ordem". */
@@ -170,22 +172,46 @@ export class WorkbenchController {
         if (event.kinds.includes("source")) this.schedule();
         return;
       }
-      if (event.refs.some((ref) => ref.kind === "source" && this.concerns(ref.id, ref.change)))
+      const sources = event.refs.filter((ref) => ref.kind === "source");
+      if (sources.some((ref) => ref.change !== "created" && this.concerns(ref.id))) {
         this.schedule();
+        return;
+      }
+      const created = sources.filter((ref) => ref.change === "created").map((ref) => ref.id);
+      if (created.length > 0) void this.checkCreated(created);
     });
   }
 
-  /** A change the list follows: the container, one of its parts, or a source just created. */
-  private concerns(id: string, change: string): boolean {
-    if (change === "created") return true;
+  /** A source created elsewhere is read again only when it is a part of this container. */
+  private async checkCreated(ids: readonly string[]): Promise<void> {
+    const containerId = this.containerId();
+    if (!containerId) return;
+    try {
+      const api = this.deps.api();
+      for (const id of ids.slice(0, 20)) {
+        const detail = await api.knowledge.getSourceDetail(id);
+        if (detail?.parentSourceItemId === containerId) {
+          this.schedule();
+          return;
+        }
+      }
+    } catch {
+      // A created source that cannot be read is not one the list can show either.
+    }
+  }
+
+  private containerId(): string | null {
+    return this.subject.kind === "container"
+      ? this.subject.detail.id
+      : this.subject.kind === "part"
+        ? this.subject.parentId
+        : null;
+  }
+
+  /** A change the list follows: the container or one of its parts. */
+  private concerns(id: string): boolean {
     const read = this.read;
-    const containerId =
-      this.subject.kind === "container"
-        ? this.subject.detail.id
-        : this.subject.kind === "part"
-          ? this.subject.parentId
-          : null;
-    if (id === containerId) return true;
+    if (id === this.containerId()) return true;
     return read.status === "ready" && read.parts.some((part) => part.id === id);
   }
 

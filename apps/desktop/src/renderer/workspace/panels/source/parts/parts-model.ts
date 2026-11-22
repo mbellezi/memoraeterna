@@ -124,6 +124,11 @@ export interface PartTarget {
   /** The plan's title for the slot, or the draft's title. */
   title: string | null;
   draft: ContainerDraft | null;
+  /**
+   * A draft whose slot is written already (its number holds a part): the target is the next free
+   * slot, and the page offers the old draft on a line of its own (the composer restores it).
+   */
+  staleDraft?: ContainerDraft | null;
 }
 
 export function partTarget(input: {
@@ -134,15 +139,22 @@ export function partTarget(input: {
   truncated?: boolean;
 }): PartTarget {
   const kind = partKindOf(input.type) as PartKind;
-  if (input.draft) {
+  const numbered = numberFieldOf(kind) !== null;
+  const draftValue = input.draft ? (parsePartNumber(input.draft.number)?.value ?? null) : null;
+  const draftWritten =
+    numbered &&
+    draftValue !== null &&
+    input.parts.some((part) => parsePartNumber(part.number)?.value === draftValue);
+  if (input.draft && !draftWritten) {
     const title = input.draft.title.trim();
     return {
-      number: numberFieldOf(kind) === null ? null : input.draft.number,
+      number: numbered ? input.draft.number : null,
       title: title === "" ? null : title,
       draft: input.draft
     };
   }
-  if (input.truncated) return { number: null, title: null, draft: null };
+  const staleDraft = draftWritten ? input.draft : null;
+  if (input.truncated) return { number: null, title: null, draft: null, staleDraft };
   const slot = nextPartSlot({
     kind,
     siblings: input.parts.map((part) => ({
@@ -153,7 +165,7 @@ export function partTarget(input: {
     })),
     plan: input.plan
   });
-  return { number: slot.number, title: slot.plan?.title ?? null, draft: null };
+  return { number: slot.number, title: slot.plan?.title ?? null, draft: null, staleDraft };
 }
 
 /**
@@ -187,7 +199,10 @@ export function workbenchRows(input: {
   const targetValue = parsePartNumber(input.target.number)?.value ?? null;
   const targetTitle = input.target.title ? fold(input.target.title) : null;
   const planned: PlannedRow[] = (input.plan ?? []).flatMap((entry, index): PlannedRow[] => {
-    if (titles.has(fold(entry.title))) return [];
+    // An article, or a plan row with no number of its own, is written when a part has its title; a
+    // numbered row only when a part holds its number (two plan rows may share a title).
+    const byTitle = unit === "articles" || !entry.number;
+    if (byTitle && titles.has(fold(entry.title))) return [];
     if (unit === "articles") {
       const isTarget = targetTitle !== null && fold(entry.title) === targetTitle;
       return [
@@ -262,7 +277,9 @@ function mergeRows(
     const key = keyOf(row);
     while (waiting.length > 0) {
       const head = keyOf(waiting[0]!);
-      if (head === null || key === null || head >= key) break;
+      // A written row with no key ("Prefácio", an article with no first page) goes after every
+      // planned row that has one: the numbered plan is never split by a label.
+      if (head === null || (key !== null && head >= key)) break;
       out.push(waiting.shift()!);
     }
     out.push(row);
@@ -275,10 +292,18 @@ export interface WorkbenchCounts {
   /** Written plus planned: "7 de 12 escritos"; equal to `written` without a plan. */
   total: number;
   generating: number;
+  /** Rows holding a draft ("· 1 rascunho"): the strip's third box style, named once. */
+  drafts: number;
   hasPlan: boolean;
+  /** The read stopped at its limit (1,000 parts): the counts say "ou mais". */
+  truncated: boolean;
 }
 
-export function workbenchCounts(rows: readonly WorkbenchRow[], hasPlan: boolean): WorkbenchCounts {
+export function workbenchCounts(
+  rows: readonly WorkbenchRow[],
+  hasPlan: boolean,
+  truncated = false
+): WorkbenchCounts {
   const written = rows.filter((row): row is WrittenRow => row.kind === "part");
   return {
     written: written.length,
@@ -286,7 +311,9 @@ export function workbenchCounts(rows: readonly WorkbenchRow[], hasPlan: boolean)
       ? rows.filter((row) => row.kind === "part" || row.key !== "draft").length
       : written.length,
     generating: written.filter((row) => row.state === "generating").length,
-    hasPlan
+    drafts: rows.filter((row) => row.kind === "planned" && row.draft).length,
+    hasPlan: hasPlan && !truncated,
+    truncated
   };
 }
 
@@ -424,20 +451,44 @@ export interface OrderEdit {
   updatedAt: string;
 }
 
+/** Why a field cannot be saved: left empty, not a part number, or a number another row has. */
+export type OrderProblem = "empty" | "invalid" | "duplicate";
+
 export function changedOrder(
   rows: readonly WorkbenchRow[],
   fields: Readonly<Record<string, string>>
-): { changes: OrderEdit[]; empty: string[] } {
+): { changes: OrderEdit[]; problems: Record<string, OrderProblem> } {
+  const written = rows.filter((row): row is WrittenRow => row.kind === "part");
+  // A row with no field yet (a part that arrived while ordering) keeps its own number.
+  const finalOf = (row: WrittenRow) => (fields[row.id] ?? row.number ?? "").trim();
+  const values = new Map<number, string[]>();
+  for (const row of written) {
+    const value = parsePartNumber(finalOf(row))?.value;
+    if (value !== undefined) values.set(value, [...(values.get(value) ?? []), row.id]);
+  }
   const changes: OrderEdit[] = [];
-  const empty: string[] = [];
-  for (const row of rows) {
-    if (row.kind !== "part") continue;
-    const value = fields[row.id];
-    if (value === undefined) continue;
-    const after = value.trim();
-    if (after === (row.number ?? "").trim()) continue;
+  const problems: Record<string, OrderProblem> = {};
+  for (const row of written) {
+    const after = finalOf(row);
+    const changed = after !== (row.number ?? "").trim();
+    if (!changed) {
+      // An unchanged row only matters when a changed one now collides with it.
+      const value = parsePartNumber(after)?.value;
+      if (value !== undefined && (values.get(value)?.length ?? 0) > 1)
+        problems[row.id] = "duplicate";
+      continue;
+    }
     if (after === "") {
-      empty.push(row.id);
+      problems[row.id] = "empty";
+      continue;
+    }
+    const parsed = parsePartNumber(after);
+    if (!parsed) {
+      problems[row.id] = "invalid";
+      continue;
+    }
+    if ((values.get(parsed.value)?.length ?? 0) > 1) {
+      problems[row.id] = "duplicate";
       continue;
     }
     changes.push({
@@ -448,7 +499,37 @@ export function changedOrder(
       updatedAt: row.updatedAt
     });
   }
-  return { changes, empty };
+  return { changes, problems: Object.keys(problems).length > 0 ? problems : {} };
+}
+
+/**
+ * The order the changed rows are saved in: a row moves first when no part still holds the number
+ * it takes, so a chain (7 to 8, 8 to 9) never shows two parts on one number. A cycle (a swap) has
+ * no such row; it is broken at its first row, and a save stopped there says which rows moved.
+ */
+export function saveSequence(
+  rows: readonly WorkbenchRow[],
+  changes: readonly OrderEdit[]
+): OrderEdit[] {
+  const held = new Map<number, string>();
+  for (const row of rows)
+    if (row.kind === "part" && row.value !== null) held.set(row.value, row.id);
+  const pending = [...changes];
+  const out: OrderEdit[] = [];
+  while (pending.length > 0) {
+    const free = pending.findIndex((edit) => {
+      const value = parsePartNumber(edit.after)?.value;
+      const holder = value === undefined ? undefined : held.get(value);
+      return holder === undefined || holder === edit.id;
+    });
+    const [next] = pending.splice(free < 0 ? 0 : free, 1);
+    const before = parsePartNumber(next!.before)?.value;
+    if (before !== undefined && held.get(before) === next!.id) held.delete(before);
+    const after = parsePartNumber(next!.after)?.value;
+    if (after !== undefined) held.set(after, next!.id);
+    out.push(next!);
+  }
+  return out;
 }
 
 /** Why "Salvar ordem" stopped at a row: it changed meanwhile, it is generating, or the save failed. */
@@ -459,4 +540,104 @@ export function orderStopOf(error: unknown): OrderStop {
   if (message.includes("sourceWorkspace.conflict")) return "changed";
   if (message.includes("sourceWorkspace.processing")) return "processing";
   return "failed";
+}
+
+type HelpState = PartState | "draft" | "planned" | "next";
+
+const helpKeys: Record<HelpState, Record<PartUnit, MessageKey>> = {
+  ready: {
+    chapters: "sourcePage.parts.stateHelp.ready.chapters",
+    sections: "sourcePage.parts.stateHelp.ready.sections",
+    articles: "sourcePage.parts.stateHelp.ready.articles"
+  },
+  generating: {
+    chapters: "sourcePage.parts.stateHelp.generating.chapters",
+    sections: "sourcePage.parts.stateHelp.generating.sections",
+    articles: "sourcePage.parts.stateHelp.generating.articles"
+  },
+  stored: {
+    chapters: "sourcePage.parts.stateHelp.stored.chapters",
+    sections: "sourcePage.parts.stateHelp.stored.sections",
+    articles: "sourcePage.parts.stateHelp.stored.articles"
+  },
+  queued: {
+    chapters: "sourcePage.parts.stateHelp.queued.chapters",
+    sections: "sourcePage.parts.stateHelp.queued.sections",
+    articles: "sourcePage.parts.stateHelp.queued.articles"
+  },
+  needsYou: {
+    chapters: "sourcePage.parts.stateHelp.needsYou.chapters",
+    sections: "sourcePage.parts.stateHelp.needsYou.sections",
+    articles: "sourcePage.parts.stateHelp.needsYou.articles"
+  },
+  draft: {
+    chapters: "sourcePage.parts.stateHelp.draft.chapters",
+    sections: "sourcePage.parts.stateHelp.draft.sections",
+    articles: "sourcePage.parts.stateHelp.draft.articles"
+  },
+  planned: {
+    chapters: "sourcePage.parts.stateHelp.planned.chapters",
+    sections: "sourcePage.parts.stateHelp.planned.sections",
+    articles: "sourcePage.parts.stateHelp.planned.articles"
+  },
+  next: {
+    chapters: "sourcePage.parts.stateHelp.next.chapters",
+    sections: "sourcePage.parts.stateHelp.next.sections",
+    articles: "sourcePage.parts.stateHelp.next.articles"
+  }
+};
+
+/** The sentence a state word carries on hover and as its description ("Capítulo lido: …"). */
+export function stateHelp(row: WorkbenchRow, unit: PartUnit, t: Translator): string {
+  const state: HelpState =
+    row.kind === "part" ? row.state : row.draft ? "draft" : row.next ? "next" : "planned";
+  return t(helpKeys[state][unit]);
+}
+
+/** "7, 9" in the person's language. */
+export function listText(items: readonly string[], locale: string): string {
+  try {
+    return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+  } catch {
+    return items.join(", ");
+  }
+}
+
+export const stopKeys: Record<OrderStop, MessageKey> = {
+  changed: "sourcePage.parts.order.stopped.changed",
+  processing: "sourcePage.parts.order.stopped.processing",
+  failed: "sourcePage.parts.order.stopped.failed"
+};
+
+/** The renumbered rows as "7 → 8", in the order they were saved. */
+export function movesText(saved: readonly OrderEdit[], locale: string): string {
+  return listText(
+    saved.map((edit) => `${edit.before ?? "—"} → ${edit.after}`),
+    locale
+  );
+}
+
+/**
+ * What a "Salvar ordem" did: "Ordem salva.", or where it stopped and which rows were renumbered
+ * before it ("A ordem parou em “O terror”: esta parte mudou. Já renumerados: 7 → 8 e 8 → 9.").
+ */
+export function orderOutcomeText(
+  t: Translator,
+  result: {
+    saved: readonly OrderEdit[];
+    stopped: { edit: OrderEdit; reason: OrderStop } | null;
+  }
+): string {
+  if (!result.stopped) return t("sourcePage.parts.order.done");
+  const stop = t(stopKeys[result.stopped.reason], {
+    values: { title: result.stopped.edit.title }
+  });
+  if (result.saved.length === 0) return stop;
+  const moves = movesText(result.saved, t.locale);
+  return `${stop} ${t(
+    result.saved.length === 1
+      ? "sourcePage.parts.order.savedOne"
+      : "sourcePage.parts.order.savedMany",
+    { values: { moves } }
+  )}`;
 }

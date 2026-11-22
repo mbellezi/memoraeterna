@@ -1,14 +1,14 @@
 // The DOM globals must exist before the panel's modules load: keep this import first.
 import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
 import { renderToString } from "react-dom/server";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../../shared/ipc";
 import type { LibraryPart } from "../../../../../shared/ipc-library";
 import { formatView } from "../../../route";
-import { focusPartRow } from "../../import/composer/workbench-status";
+import { focusPartRow, workbenchStatus } from "../../import/composer/workbench-status";
 import type { SourceSnapshot } from "../source-controller";
 import { doneProgress } from "../source-panel-fixtures";
 import {
@@ -22,8 +22,8 @@ import {
 } from "../source-workbench-fixtures";
 import { SourcePanelView, staleWithParts } from "../SourcePanelView";
 import { isPartKey, usePartKey } from "./part-key";
-import { PartsTab } from "./PartsTab";
-import { deriveWorkbench, type Workbench } from "./use-workbench";
+import { orderEditorSeed, PartsTab } from "./PartsTab";
+import { deriveWorkbench, useWorkbench, type Workbench } from "./use-workbench";
 import { containerOf, subjectOf, type WorkbenchRead } from "./workbench-controller";
 
 const pt = createTranslator("pt-BR");
@@ -46,7 +46,8 @@ function workbenchOf(detail: SourceDetail, parts: LibraryPart[], write = vi.fn()
     ...deriveWorkbench(read, null),
     write,
     retry: vi.fn(),
-    saveOrder: vi.fn(async () => ({ saved: [], stopped: null }))
+    saveOrder: vi.fn(async () => ({ saved: [], stopped: null })),
+    attachOrderEditor: () => () => undefined
   };
 }
 
@@ -286,5 +287,161 @@ describe("N¹ on a part's page", () => {
     expect(dom.host.querySelector("[data-part-neighbour]")).not.toBeNull();
     dom.key(dom.host.querySelector("h1")!, "n");
     expect(onOpen).toHaveBeenCalledWith(formatView({ view: "import", parentId: workbenchBookId }));
+  });
+});
+
+describe("the focus after ⌘↵, with the book in two panels", () => {
+  const partId = "00000000-0000-4000-8000-000000000417";
+  const twoPanels = (hiddenFirst = false) => (
+    <>
+      <div data-panel-id="p1" hidden={hiddenFirst}>
+        <button type="button" data-part-row={partId}>
+          Capítulo 7
+        </button>
+      </div>
+      <div data-panel-id="p2">
+        <button type="button" data-part-row={partId}>
+          Capítulo 7
+        </button>
+      </div>
+    </>
+  );
+
+  it("lands on the row of the composer's own panel, not the first one in the page", async () => {
+    enableFocus();
+    await dom.render(twoPanels());
+    focusPartRow(partId, 500, undefined, "p2");
+    await dom.act(() => new Promise((done) => setTimeout(done, 60)));
+    const active = dom.document.activeElement as HTMLElement | null;
+    expect(active?.closest("[data-panel-id]")?.getAttribute("data-panel-id")).toBe("p2");
+  });
+
+  it("never takes a row in a hidden panel, and finds the book open elsewhere late", async () => {
+    enableFocus();
+    await dom.render(twoPanels(true));
+    // The composer's panel ("p3") no longer shows the book: the stack focused "p2", where it was.
+    focusPartRow(partId, 200, undefined, "p3");
+    await dom.act(() => new Promise((done) => setTimeout(done, 40)));
+    expect(dom.document.activeElement?.getAttribute("data-part-row")).toBeFalsy();
+    await dom.act(() => new Promise((done) => setTimeout(done, 160)));
+    const active = dom.document.activeElement as HTMLElement | null;
+    expect(active?.closest("[data-panel-id]")?.getAttribute("data-panel-id")).toBe("p2");
+  });
+});
+
+describe("Ordenar: what can be saved, and what is said", () => {
+  afterEach(() => {
+    orderEditorSeed.fields = null;
+  });
+
+  async function openOrder(fields: Record<string, string>, workbench?: Workbench) {
+    orderEditorSeed.fields = fields;
+    const bench = workbench ?? workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
+    await dom.render(<PartsTab t={pt} workbench={bench} unit="chapters" onOpen={vi.fn()} />);
+    await dom.act(() => {
+      (dom.host.querySelector("[data-parts-order]") as HTMLElement).click();
+    });
+    return bench;
+  }
+  const ch = (n: number) => `00000000-0000-4000-8000-${String(410 + n).padStart(12, "0")}`;
+  const save = () => dom.host.querySelector("[data-order-save]") as HTMLButtonElement;
+  const status = () => dom.host.querySelector("[data-order-status]")?.textContent ?? "";
+
+  it("keeps the save off for a number that is not one, and says which row", async () => {
+    await openOrder({ [ch(7)]: "sete" });
+    expect(save().disabled).toBe(true);
+    expect(status()).toContain("“sete” não é um número válido");
+    expect(
+      dom.host.querySelector(`[data-order-field="${ch(7)}"]`)?.getAttribute("aria-invalid")
+    ).toBe("true");
+  });
+
+  it("keeps the save off when two rows would share a number", async () => {
+    await openOrder({ [ch(7)]: "9" });
+    expect(save().disabled).toBe(true);
+    expect(status()).toContain("O número 9 se repete");
+  });
+
+  it("says which rows were renumbered and which was refused", async () => {
+    const bench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
+    bench.saveOrder = vi.fn(async (changes) => ({
+      saved: [changes[0]!],
+      stopped: { edit: changes[1]!, reason: "processing" as const }
+    }));
+    await openOrder({ [ch(7)]: "8", [ch(9)]: "10" }, bench);
+    expect(save().disabled).toBe(false);
+    await dom.act(async () => {
+      save().click();
+    });
+    expect(status()).toContain("esta parte está gerando notas");
+    expect(status()).toContain("Já renumerado: 7 → 8.");
+  });
+});
+
+describe("a save that ends after the editor left", () => {
+  it("is announced on the workspace's status line", async () => {
+    workbenchStatus.reset();
+    let finish: (value: unknown) => void = () => undefined;
+    const api = {
+      knowledge: {
+        getSourceDetail: vi.fn(async (id: string) =>
+          id === workbenchBookId ? bookDetail("pt-BR", now) : chapterDetail("pt-BR", now)
+        )
+      },
+      library: { parts: vi.fn(async () => ({ parts: bookParts("pt-BR", now) })) },
+      ingestion: {
+        editSource: vi.fn(
+          () =>
+            new Promise((_, reject) => {
+              finish = () => reject(new Error("sourceWorkspace.processing"));
+            })
+        )
+      },
+      onAppEvent: () => () => undefined
+    };
+    const seen: { bench: Workbench | null } = { bench: null };
+    function Probe({ onBench }: { onBench: (bench: Workbench) => void }) {
+      const [detail] = useState(() => bookDetail("pt-BR", now));
+      const workbench = useWorkbench({
+        t: pt,
+        detail,
+        active: true,
+        onOpen: vi.fn(),
+        api: () => api as never
+      });
+      useEffect(() => {
+        onBench(workbench);
+      });
+      return null;
+    }
+    Object.defineProperty(dom.window, "app", { configurable: true, value: api });
+    await dom.render(
+      <Probe
+        onBench={(bench) => {
+          seen.bench = bench;
+        }}
+      />
+    );
+    await dom.act(() => vi.waitFor(() => expect(seen.bench?.read.status).toBe("ready")));
+    const bench = seen.bench!;
+    const row = bench.rows.find((item) => item.kind === "part")!;
+    const pending = bench.saveOrder([
+      {
+        id: (row as { id: string }).id,
+        title: "Nossa imagem do universo",
+        before: "1",
+        after: "13",
+        updatedAt: (row as { updatedAt: string }).updatedAt
+      }
+    ]);
+    // No editor is on screen (the person left the tab): the refusal still reaches them.
+    await dom.act(() => vi.waitFor(() => expect(api.ingestion.editSource).toHaveBeenCalled()));
+    await dom.act(async () => {
+      finish(null);
+      await pending;
+    });
+    expect(workbenchStatus.get().line?.text).toBe(
+      "A ordem parou em “Nossa imagem do universo”: esta parte está gerando notas."
+    );
   });
 });

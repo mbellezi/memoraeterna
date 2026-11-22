@@ -2428,16 +2428,19 @@
     "overview": "Vue générale",
     "parts": {
       "continue": {
-        "articles": "Continuer l’article",
-        "chapters": "Continuer le chapitre {number}",
-        "sections": "Continuer la section {number}"
+        "articles": "Reprendre le brouillon de l’article",
+        "chapters": "Reprendre le brouillon du chapitre {number}",
+        "sections": "Reprendre le brouillon de la section {number}"
       },
       "continueNext": {
-        "chapters": "Continuer le chapitre suivant",
-        "sections": "Continuer la section suivante"
+        "chapters": "Reprendre le brouillon du chapitre suivant",
+        "sections": "Reprendre le brouillon de la section suivante"
       },
       "count": {
+        "draftOne": "1 brouillon",
+        "drafts": "{count} brouillons",
         "generating": "{count} en cours",
+        "truncated": "{count} écrits ou plus",
         "withPlan": "{written} sur {total} écrits",
         "written": "{count} écrits",
         "writtenOne": "1 écrit"
@@ -2465,6 +2468,7 @@
         "chapters": "C’est le premier chapitre",
         "sections": "C’est la première section"
       },
+      "keyTip": "Touche {key}",
       "last": {
         "articles": "C’est le dernier article",
         "chapters": "C’est le dernier chapitre",
@@ -2489,9 +2493,14 @@
         "cancel": "Annuler",
         "changed": "modifié",
         "done": "Ordre enregistré.",
+        "duplicate": "Le numéro {number} se répète pour « {title} ».",
         "empty": "Un numéro ne peut pas rester vide.",
         "fieldName": "Numéro de « {title} »",
-        "hint": "Les numéros fixent l’ordre ; les parties prévues restent à l’écart jusqu’à leur écriture.",
+        "hint": {
+          "chapters": "Saisissez le nouveau numéro de chaque chapitre. Les chapitres prévus restent à part.",
+          "sections": "Saisissez le nouveau numéro de chaque section. Les sections prévues restent à part."
+        },
+        "invalid": "« {value} » n’est pas un numéro valide pour « {title} ».",
         "nothing": "Changez un numéro pour enregistrer.",
         "open": {
           "chapters": "Ordonner les chapitres",
@@ -2502,8 +2511,8 @@
         "reload": "Recharger la ligne",
         "save": "Enregistrer l’ordre",
         "saved": "enregistré",
-        "savedMany": "Les numéros {numbers} sont déjà enregistrés.",
-        "savedOne": "Le {number} est déjà enregistré.",
+        "savedMany": "Déjà renumérotés : {moves}.",
+        "savedOne": "Déjà renuméroté : {moves}.",
         "stopped": {
           "changed": "L’ordre s’est arrêté à « {title} » : cette partie a changé.",
           "failed": "L’ordre s’est arrêté à « {title} » : impossible d’enregistrer.",
@@ -2529,6 +2538,11 @@
         },
         "none": "Pas encore de plan"
       },
+      "planHelp": {
+        "articles": "Les articles que vous avez prévus pour ce numéro.",
+        "chapters": "Les chapitres que vous avez prévus pour ce livre.",
+        "sections": "Les sections que vous avez prévues pour cet article."
+      },
       "previous": "Précédent",
       "refresh": {
         "AcademicPaper": "Mettre à jour le résumé de l’article",
@@ -2539,7 +2553,7 @@
       "refreshFailed": "Impossible de lancer la mise à jour.",
       "refreshing": "Mise à jour du résumé…",
       "row": {
-        "continue": "Continuer",
+        "continue": "Ouvrir le brouillon",
         "write": "Écrire"
       },
       "rowName": {
@@ -2565,6 +2579,12 @@
         "PeriodicalIssue": "Le résumé du numéro est antérieur aux articles les plus récents.",
         "other": "Le résumé de cette source est antérieur aux parties les plus récentes."
       },
+      "staleDraft": {
+        "articles": "Il reste un ancien brouillon d’article.",
+        "chapters": "Il reste un ancien brouillon du chapitre {number}.",
+        "open": "Ouvrir",
+        "sections": "Il reste un ancien brouillon de la section {number}."
+      },
       "state": {
         "draft": "brouillon",
         "generating": "génère des notes",
@@ -2575,10 +2595,57 @@
         "ready": "prête",
         "stored": "seulement gardée"
       },
+      "stateHelp": {
+        "draft": {
+          "articles": "Vous avez commencé à écrire sans enregistrer.",
+          "chapters": "Vous avez commencé à écrire sans enregistrer.",
+          "sections": "Vous avez commencé à écrire sans enregistrer."
+        },
+        "generating": {
+          "articles": "Memora lit cet article.",
+          "chapters": "Memora lit ce chapitre.",
+          "sections": "Memora lit cette section."
+        },
+        "needsYou": {
+          "articles": "Une décision de votre part est en attente sur cet article.",
+          "chapters": "Une décision de votre part est en attente sur ce chapitre.",
+          "sections": "Une décision de votre part est en attente sur cette section."
+        },
+        "next": {
+          "articles": "Il est prévu dans le plan du numéro et vient ensuite.",
+          "chapters": "Il est prévu dans le plan du livre et vient ensuite.",
+          "sections": "Elle est prévue dans le plan de l’article et vient ensuite."
+        },
+        "planned": {
+          "articles": "Il est prévu dans le plan du numéro et pas encore écrit.",
+          "chapters": "Il est prévu dans le plan du livre et pas encore écrit.",
+          "sections": "Elle est prévue dans le plan de l’article et pas encore écrite."
+        },
+        "queued": {
+          "articles": "Cet article attend son tour pour être lu.",
+          "chapters": "Ce chapitre attend son tour pour être lu.",
+          "sections": "Cette section attend son tour pour être lue."
+        },
+        "ready": {
+          "articles": "Article lu : ses notes sont prêtes.",
+          "chapters": "Chapitre lu : ses notes sont prêtes.",
+          "sections": "Section lue : ses notes sont prêtes."
+        },
+        "stored": {
+          "articles": "Texte conservé, sans notes : enregistré avec « Conserver seulement ».",
+          "chapters": "Texte conservé, sans notes : enregistré avec « Conserver seulement ».",
+          "sections": "Texte conservé, sans notes : enregistré avec « Conserver seulement »."
+        }
+      },
       "tab": {
         "articles": "Articles",
         "chapters": "Chapitres",
         "sections": "Sections"
+      },
+      "whyNoAction": {
+        "articles": "Écrivez d’abord « {title} », ou choisissez l’article dans l’éditeur.",
+        "chapters": "Écrivez d’abord le chapitre {number}, ou choisissez le numéro dans l’éditeur.",
+        "sections": "Écrivez d’abord la section {number}, ou choisissez le numéro dans l’éditeur."
       },
       "write": {
         "articles": "Écrire un article",

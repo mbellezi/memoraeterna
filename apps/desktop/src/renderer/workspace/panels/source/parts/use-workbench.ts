@@ -8,6 +8,7 @@ import {
   useSyncExternalStore
 } from "react";
 import { SourceDescriptorSchema } from "@app/domain";
+import type { Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../../shared/ipc";
 import { continueDrafts } from "../../../add/continue-rows";
@@ -21,9 +22,12 @@ import {
   type PartUnit
 } from "../../import/composer/part-rules";
 import { rememberContainer } from "../../import/composer/recents";
+import { workbenchStatus } from "../../import/composer/workbench-status";
 import {
+  orderOutcomeText,
   orderStopOf,
   partTarget,
+  saveSequence,
   workbenchCounts,
   workbenchRows,
   type ContainerDraft,
@@ -61,6 +65,12 @@ export interface Workbench {
   write: () => void;
   retry: () => void;
   saveOrder: (changes: readonly OrderEdit[]) => Promise<OrderResult>;
+  /**
+   * The order editor says it is on screen (the returned function says it left). A save that ends
+   * with no editor on screen (the tab or the page was left meanwhile) is announced on the
+   * workspace's status line, so no refusal goes unreported.
+   */
+  attachOrderEditor: () => () => void;
 }
 
 export interface OrderResult {
@@ -97,7 +107,9 @@ export async function saveOrderEdits(
       if (!detail || !descriptor.success) return { saved, stopped: { edit, reason: "failed" } };
       await api.ingestion.editSource({
         sourceItemId: edit.id,
-        expectedUpdatedAt: edit.updatedAt,
+        // `library.parts` writes microseconds ("…06.123456Z"); the edit compares to the
+        // millisecond as `toISOString` writes it.
+        expectedUpdatedAt: new Date(edit.updatedAt).toISOString(),
         descriptor: descriptor.data
       });
       saved.push(edit);
@@ -128,11 +140,12 @@ export function deriveWorkbench(
     unit: partUnitOf(container.type),
     rows,
     target,
-    counts: workbenchCounts(rows, plan !== null)
+    counts: workbenchCounts(rows, plan !== null, truncated)
   };
 }
 
 export function useWorkbench(input: {
+  t: Translator;
   detail: SourceDetail;
   active: boolean;
   onOpen: (address: string) => void;
@@ -195,15 +208,29 @@ export function useWorkbench(input: {
   }, [addFlow, containerId, onOpen]);
 
   const unit = derived.unit;
+  const rows = derived.rows;
+  const editors = useRef(0);
+  const tRef = useRef(input.t);
+  useEffect(() => {
+    tRef.current = input.t;
+  });
+  const attachOrderEditor = useCallback(() => {
+    editors.current += 1;
+    return () => {
+      editors.current -= 1;
+    };
+  }, []);
   const saveOrder = useCallback(
     async (changes: readonly OrderEdit[]) => {
       if (!unit || numberFieldOf(partKindOf(container?.type ?? "Book")!) === null)
         return { saved: [], stopped: null };
-      const result = await saveOrderEdits(api(), unit, changes);
+      // The batch always runs to its end, whatever the person does meanwhile.
+      const result = await saveOrderEdits(api(), unit, saveSequence(rows, changes));
       controller.retry();
+      if (editors.current === 0) workbenchStatus.show(orderOutcomeText(tRef.current, result));
       return result;
     },
-    [api, container?.type, controller, unit]
+    [api, container?.type, controller, rows, unit]
   );
 
   return {
@@ -213,6 +240,7 @@ export function useWorkbench(input: {
     container: derived.container ?? own,
     write,
     retry: () => controller.retry(),
-    saveOrder
+    saveOrder,
+    attachOrderEditor
   };
 }

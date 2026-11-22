@@ -8,8 +8,11 @@ import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import type { PartUnit } from "../../import/composer/part-rules";
 import {
+  rowName,
   rowStateWord,
+  stateHelp,
   targetLabel,
+  tabKeys,
   writeKey,
   type PartState,
   type PartTarget,
@@ -33,30 +36,45 @@ export function CountLine({
   counts: WorkbenchCounts;
   className?: string;
 }) {
-  const main = counts.hasPlan
-    ? t("sourcePage.parts.count.withPlan", {
-        values: { written: "{written}", total: counts.total }
-      })
-    : t(
-        counts.written === 1
-          ? "sourcePage.parts.count.writtenOne"
-          : "sourcePage.parts.count.written",
-        {
-          values: { count: "{written}" }
-        }
-      );
+  const main = counts.truncated
+    ? t("sourcePage.parts.count.truncated", { values: { count: "{written}" } })
+    : counts.hasPlan
+      ? t("sourcePage.parts.count.withPlan", {
+          values: { written: "{written}", total: counts.total }
+        })
+      : t(
+          counts.written === 1
+            ? "sourcePage.parts.count.writtenOne"
+            : "sourcePage.parts.count.written",
+          {
+            values: { count: "{written}" }
+          }
+        );
   const [before, after] = main.includes("{written}") ? main.split("{written}") : [main, ""];
   return (
-    <p className={cn("m-0 text-sm text-secondary-foreground tabular-nums", className)}>
+    <p
+      className={cn("m-0 text-sm text-secondary-foreground tabular-nums", className)}
+      data-count-line=""
+    >
       {before}
       {main.includes("{written}") ? (
-        <span className="font-semibold text-foreground">{counts.written}</span>
+        <span className="font-semibold text-foreground">
+          {new Intl.NumberFormat(t.locale).format(counts.written)}
+        </span>
       ) : null}
       {after}
       {counts.generating > 0 ? (
         <span>
           {" · "}
           {t("sourcePage.parts.count.generating", { values: { count: counts.generating } })}
+        </span>
+      ) : null}
+      {counts.drafts > 0 ? (
+        <span>
+          {" · "}
+          {counts.drafts === 1
+            ? t("sourcePage.parts.count.draftOne")
+            : t("sourcePage.parts.count.drafts", { values: { count: counts.drafts } })}
         </span>
       ) : null}
     </p>
@@ -66,26 +84,39 @@ export function CountLine({
 /** Past this many parts the line is one bar, not one segment per part. */
 const segmentsMax = 30;
 
+type SegmentKind = "written" | "generating" | "planned" | "draft";
+
+const segmentKind = (row: WorkbenchRow): SegmentKind =>
+  row.kind === "planned"
+    ? row.draft
+      ? "draft"
+      : "planned"
+    : row.state === "generating"
+      ? "generating"
+      : "written";
+
 /**
- * The progress line (T237's new piece): a segment per part in the list's order, written solid in
- * the source colour, generating striped and outlined, planned outlined. Decorative: the count line
- * says it in words.
+ * The progress line (T237's new piece): a box per part in the list's order, written solid in the
+ * source colour, generating striped, a draft dashed, planned outlined; the count line above names
+ * each style once ("7 de 12 escritos · 1 gerando · 1 rascunho"). Each box is named by its row
+ * ("Capítulo 3, O universo em expansão, pronta") and says it on hover.
  */
 export function ProgressLine({
+  t,
+  unit,
   rows,
   className
 }: {
+  t: Translator;
+  unit: PartUnit;
   rows: readonly WorkbenchRow[];
   className?: string;
 }) {
-  const kinds = rows
-    .filter((row) => row.kind === "part" || row.key !== "draft")
-    .map((row) =>
-      row.kind === "planned" ? "planned" : row.state === "generating" ? "generating" : "written"
-    );
+  const shown = rows.filter((row) => row.kind === "part" || row.key !== "draft" || row.draft);
+  const kinds = shown.map(segmentKind);
   if (kinds.length === 0) return null;
   if (kinds.length > segmentsMax) {
-    const written = kinds.filter((kind) => kind !== "planned").length;
+    const written = kinds.filter((kind) => kind === "written" || kind === "generating").length;
     return (
       <span
         aria-hidden="true"
@@ -103,23 +134,37 @@ export function ProgressLine({
   }
   return (
     <span
-      aria-hidden="true"
+      role="list"
+      aria-label={t(tabKeys[unit])}
       data-progress-line=""
-      className={cn("flex w-full min-w-16 gap-0.5", className)}
+      className={cn("flex w-full min-w-16 items-center gap-0.5", className)}
     >
-      {kinds.map((kind, index) => (
-        <span
-          // Segments are positions in the list; nothing reorders them while drawn.
-          key={index}
-          className={cn(
-            "h-1.5 min-w-1 flex-1 rounded-[1px]",
-            kind === "written" && "bg-object-source",
-            kind === "generating" &&
-              "border border-object-source [background:repeating-linear-gradient(135deg,var(--object-source)_0_2px,transparent_2px_4px)]",
-            kind === "planned" && "border border-border-strong"
-          )}
-        />
-      ))}
+      {shown.map((row, index) => {
+        const name = rowName(row, unit, t);
+        const kind = kinds[index]!;
+        return (
+          <Tooltip key={index} label={name} side="top">
+            <span
+              role="listitem"
+              aria-label={name}
+              data-segment={kind}
+              // A taller hit area than the 6 px box, for the hover.
+              className="flex h-4 min-w-1 flex-1 items-center"
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-full rounded-[1px]",
+                  kind === "written" && "bg-object-source",
+                  kind === "generating" &&
+                    "border border-object-source [background:repeating-linear-gradient(135deg,var(--object-source)_0_2px,transparent_2px_4px)]",
+                  kind === "draft" && "border border-dashed border-object-source",
+                  kind === "planned" && "border border-border-strong"
+                )}
+              />
+            </span>
+          </Tooltip>
+        );
+      })}
     </span>
   );
 }
@@ -145,20 +190,22 @@ export function WriteButton({
   className?: string;
 }) {
   return (
-    <Button
-      type="button"
-      variant={variant}
-      data-part-write=""
-      aria-keyshortcuts={writeKey.aria}
-      onClick={onWrite}
-      className={cn("shrink-0", className)}
-    >
-      {variant === "secondary" ? <Pencil aria-hidden="true" /> : null}
-      {targetLabel(target, unit, t)}
-      <Kbd aria-hidden="true" tone={variant === "primary" ? "on-solid" : "default"}>
-        {writeKey.keycap}
-      </Kbd>
-    </Button>
+    <Tooltip label={t("sourcePage.parts.keyTip", { values: { key: writeKey.keycap } })}>
+      <Button
+        type="button"
+        variant={variant}
+        data-part-write=""
+        aria-keyshortcuts={writeKey.aria}
+        onClick={onWrite}
+        className={cn("shrink-0", className)}
+      >
+        {variant === "secondary" ? <Pencil aria-hidden="true" /> : null}
+        {targetLabel(target, unit, t)}
+        <Kbd aria-hidden="true" tone={variant === "primary" ? "on-solid" : "default"}>
+          {writeKey.keycap}
+        </Kbd>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -195,19 +242,46 @@ function StateGlyph({ state }: { state: PartState }) {
   }
 }
 
-/** A row's state: the glyph and the word, and the notes after a written part's word. */
-export function RowState({ t, row }: { t: Translator; row: WorkbenchRow }) {
+/**
+ * A row's state: the glyph and the word at every width (a narrow panel drops only the notes
+ * count), and the sentence that explains the word, on hover and as the row's description
+ * (`helpId`, which the row names in `aria-describedby`).
+ */
+export function RowState({
+  t,
+  unit,
+  row,
+  helpId
+}: {
+  t: Translator;
+  unit: PartUnit;
+  row: WorkbenchRow;
+  helpId: string;
+}) {
   const word = rowStateWord(row, t);
+  const help = stateHelp(row, unit, t);
+  const described = (
+    <span id={helpId} className="sr-only">
+      {help}
+    </span>
+  );
   if (row.kind === "planned")
     return (
-      <span
-        className={cn(
-          "truncate text-xs",
-          row.draft || row.next ? "font-semibold text-foreground" : "text-muted-foreground"
-        )}
-      >
-        {word}
-      </span>
+      <>
+        {described}
+        <Tooltip label={help} tone="raised" side="top">
+          <span
+            aria-hidden="true"
+            data-state-word=""
+            className={cn(
+              "min-w-0 truncate text-xs leading-5",
+              row.draft || row.next ? "font-semibold text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {word}
+          </span>
+        </Tooltip>
+      </>
     );
   const notes =
     row.state === "generating"
@@ -220,13 +294,24 @@ export function RowState({ t, row }: { t: Translator; row: WorkbenchRow }) {
           })
         : "";
   return (
-    <span className={cn("flex min-w-0 items-center gap-1.5 text-xs", stateInk[row.state])}>
-      <StateGlyph state={row.state} />
-      <span className="hidden min-w-0 truncate @min-[440px]:inline">
-        {word}
-        {notes ? <span className="text-muted-foreground">{` · ${notes}`}</span> : null}
-      </span>
-    </span>
+    <>
+      {described}
+      <Tooltip label={help} tone="raised" side="top">
+        <span
+          aria-hidden="true"
+          data-state-word=""
+          className={cn("flex min-w-0 items-center gap-1.5 text-xs leading-5", stateInk[row.state])}
+        >
+          <StateGlyph state={row.state} />
+          <span className="min-w-0 truncate">
+            {word}
+            {notes ? (
+              <span className="hidden text-muted-foreground @min-[560px]:inline">{` · ${notes}`}</span>
+            ) : null}
+          </span>
+        </span>
+      </Tooltip>
+    </>
   );
 }
 

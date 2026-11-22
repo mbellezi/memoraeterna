@@ -308,15 +308,20 @@ export function SourcePanelView({
   }
   // The workbench (D47): a container's parts, or a part's container and siblings.
   const workbench = useWorkbench({
+    t,
     detail,
     active: active && mode === "full",
     onOpen: handlers.onOpen
   });
   const pageRef = useRef<HTMLElement>(null);
   const subject = workbench.subject;
+  // N works only where its button is on screen (its keycap names the key): a part's page, whose
+  // book card or line is on every tab, and the container's own parts tab.
   usePartKey(
     pageRef,
-    mode === "full" && subject.kind !== "none" && workbench.target !== null,
+    mode === "full" &&
+      workbench.target !== null &&
+      (subject.kind === "part" || (subject.kind === "container" && tab === "parts")),
     workbench.write
   );
 
@@ -507,7 +512,13 @@ export function SourcePanelView({
                 {
                   id: "parts" as const,
                   label: partsTabLabel(container, t),
-                  ...(workbench.counts ? { count: workbench.counts.written } : {})
+                  ...(workbench.counts
+                    ? {
+                        count: workbench.counts.truncated
+                          ? `${new Intl.NumberFormat(t.locale).format(workbench.counts.written)}+`
+                          : workbench.counts.written
+                      }
+                    : {})
                 }
               ]
             : []),

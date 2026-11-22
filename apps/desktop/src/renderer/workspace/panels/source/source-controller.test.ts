@@ -580,3 +580,40 @@ async function readyHarness(): Promise<Harness> {
   await settle();
   return h;
 }
+
+describe("the summary's roll-up from the parts (A2)", () => {
+  it("asks the container's summarization once, says it is pending, and reads again after", async () => {
+    const h = harness(() => doneProgress(now));
+    h.controller.show(sourceId, true);
+    await settle();
+    const reads = h.api.getSourceDetail.mock.calls.length;
+    const asked = h.controller.refreshSummary();
+    expect(h.snapshot().summaryRefresh).toEqual({ status: "pending" });
+    // A second press while it is pending asks nothing more.
+    void h.controller.refreshSummary();
+    await asked;
+    await settle();
+    expect(h.api.process).toHaveBeenCalledTimes(1);
+    expect(h.api.process).toHaveBeenCalledWith(
+      expect.objectContaining({
+        plan: expect.objectContaining({
+          requestedStages: ["summarization"],
+          scope: "source_only",
+          targetSourceItemIds: [sourceId]
+        })
+      })
+    );
+    expect(h.snapshot().summaryRefresh).toEqual({ status: "idle" });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.api.getSourceDetail.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it("says when the request failed", async () => {
+    const h = harness(() => doneProgress(now));
+    h.api.process.mockImplementation(() => Promise.reject(new Error("busy")));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.refreshSummary();
+    expect(h.snapshot().summaryRefresh).toEqual({ status: "failed" });
+  });
+});

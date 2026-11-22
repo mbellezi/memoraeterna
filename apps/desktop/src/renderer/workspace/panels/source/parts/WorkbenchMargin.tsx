@@ -26,7 +26,8 @@ const kicker = "m-0 mb-2 text-xs font-semibold tracking-wide text-muted-foregrou
 
 /**
  * The cover as type: the record's title and first author on a card (no picture is read: the
- * renderer has no path to a stored cover). The small one, in a part's margin, is the book's glyph.
+ * renderer has no path to a stored cover). The same card on the book's page and in a part's
+ * margin; the author wraps to a fourth line before it is cut.
  */
 export function TypeCover({
   container,
@@ -54,7 +55,7 @@ export function TypeCover({
       ) : null}
       {size === "small" ? <BookOpen className="m-auto size-5 text-secondary-foreground" /> : null}
       {author && size === "large" ? (
-        <span className="line-clamp-3 text-xs leading-tight tracking-wide text-secondary-foreground uppercase">
+        <span className="line-clamp-4 text-xs leading-tight text-secondary-foreground uppercase">
           {author.split(",")[0]}
         </span>
       ) : null}
@@ -119,6 +120,12 @@ function recordEntries(container: WorkbenchContainer): Array<[string, string]> {
   });
 }
 
+const planHelpKeys: Record<PartUnit, MessageKey> = {
+  chapters: "sourcePage.parts.planHelp.chapters",
+  sections: "sourcePage.parts.planHelp.sections",
+  articles: "sourcePage.parts.planHelp.articles"
+};
+
 const planKeys: Record<PartUnit, MessageKey> = {
   chapters: "sourcePage.parts.plan.line.chapters",
   sections: "sourcePage.parts.plan.line.sections",
@@ -148,17 +155,25 @@ export function PlanLine({
   const parts = splitSentence(sentence, "{count}");
   return (
     <p className={cn("m-0 text-sm text-secondary-foreground", className)} data-plan-line="">
-      {parts ? (
-        <>
-          {parts[0]}
-          <span className="font-semibold text-foreground">
-            {new Intl.NumberFormat(t.locale).format(count)}
-            {parts[1]}
-          </span>
-        </>
-      ) : (
-        t(planKeys[unit], { values: { count } })
-      )}
+      {/* What a plan is, on hover and focus of the line's own words. */}
+      <Tooltip label={t(planHelpKeys[unit])} tone="raised" side="top" align="start">
+        <span
+          tabIndex={0}
+          className="rounded-sm focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {parts ? (
+            <>
+              {parts[0]}
+              <span className="font-semibold text-foreground">
+                {new Intl.NumberFormat(t.locale).format(count)}
+                {parts[1]}
+              </span>
+            </>
+          ) : (
+            t(planKeys[unit], { values: { count } })
+          )}
+        </span>
+      </Tooltip>
     </p>
   );
 }
@@ -261,8 +276,8 @@ export function BookCard({
   return (
     <section className="grid content-start gap-3" data-book-card="">
       <h3 className={kicker}>{t(marginKeys[container.type])}</h3>
-      <div className="flex items-start gap-3">
-        <TypeCover container={container} size="small" />
+      <TypeCover container={container} />
+      <div>
         <div className="min-w-0">
           <button
             type="button"
@@ -279,7 +294,7 @@ export function BookCard({
         </div>
       </div>
       <CountLine t={t} counts={counts} />
-      <ProgressLine rows={rows} />
+      <ProgressLine t={t} unit={unit} rows={rows} />
       <WriteButton
         t={t}
         target={target}

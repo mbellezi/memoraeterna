@@ -2428,16 +2428,19 @@
     "overview": "Overview",
     "parts": {
       "continue": {
-        "articles": "Continue article",
-        "chapters": "Continue chapter {number}",
-        "sections": "Continue section {number}"
+        "articles": "Continue article draft",
+        "chapters": "Continue draft of chapter {number}",
+        "sections": "Continue draft of section {number}"
       },
       "continueNext": {
-        "chapters": "Continue the next chapter",
-        "sections": "Continue the next section"
+        "chapters": "Continue draft of the next chapter",
+        "sections": "Continue draft of the next section"
       },
       "count": {
+        "draftOne": "1 draft",
+        "drafts": "{count} drafts",
         "generating": "{count} generating",
+        "truncated": "{count} or more written",
         "withPlan": "{written} of {total} written",
         "written": "{count} written",
         "writtenOne": "1 written"
@@ -2465,6 +2468,7 @@
         "chapters": "This is the first chapter",
         "sections": "This is the first section"
       },
+      "keyTip": "Key {key}",
       "last": {
         "articles": "This is the last article",
         "chapters": "This is the last chapter",
@@ -2489,9 +2493,14 @@
         "cancel": "Cancel",
         "changed": "changed",
         "done": "Order saved.",
+        "duplicate": "Number {number} repeats at “{title}”.",
         "empty": "A number cannot be empty.",
         "fieldName": "Number of “{title}”",
-        "hint": "The numbers set the order; planned ones stay out until they are written.",
+        "hint": {
+          "chapters": "Type each chapter’s new number. Planned ones stay out.",
+          "sections": "Type each section’s new number. Planned ones stay out."
+        },
+        "invalid": "“{value}” is not a valid number for “{title}”.",
         "nothing": "Change a number to save.",
         "open": {
           "chapters": "Order chapters",
@@ -2502,8 +2511,8 @@
         "reload": "Reload row",
         "save": "Save order",
         "saved": "saved",
-        "savedMany": "Numbers {numbers} are already saved.",
-        "savedOne": "Number {number} is already saved.",
+        "savedMany": "Already renumbered: {moves}.",
+        "savedOne": "Already renumbered: {moves}.",
         "stopped": {
           "changed": "The order stopped at “{title}”: this part changed.",
           "failed": "The order stopped at “{title}”: it could not be saved.",
@@ -2529,6 +2538,11 @@
         },
         "none": "No plan yet"
       },
+      "planHelp": {
+        "articles": "The articles you planned for this issue.",
+        "chapters": "The chapters you planned for this book.",
+        "sections": "The sections you planned for this paper."
+      },
       "previous": "Previous",
       "refresh": {
         "AcademicPaper": "Update the paper’s summary",
@@ -2539,7 +2553,7 @@
       "refreshFailed": "The update could not start.",
       "refreshing": "Updating the summary…",
       "row": {
-        "continue": "Continue",
+        "continue": "Open draft",
         "write": "Write"
       },
       "rowName": {
@@ -2565,6 +2579,12 @@
         "PeriodicalIssue": "The issue’s summary is older than its latest articles.",
         "other": "This source’s summary is older than its latest parts."
       },
+      "staleDraft": {
+        "articles": "There is an old draft of an article.",
+        "chapters": "There is an old draft of chapter {number}.",
+        "open": "Open",
+        "sections": "There is an old draft of section {number}."
+      },
       "state": {
         "draft": "draft",
         "generating": "generating notes",
@@ -2575,10 +2595,57 @@
         "ready": "ready",
         "stored": "stored only"
       },
+      "stateHelp": {
+        "draft": {
+          "articles": "You started writing and have not saved yet.",
+          "chapters": "You started writing and have not saved yet.",
+          "sections": "You started writing and have not saved yet."
+        },
+        "generating": {
+          "articles": "Memora is reading this article.",
+          "chapters": "Memora is reading this chapter.",
+          "sections": "Memora is reading this section."
+        },
+        "needsYou": {
+          "articles": "A decision of yours is pending on this article.",
+          "chapters": "A decision of yours is pending on this chapter.",
+          "sections": "A decision of yours is pending on this section."
+        },
+        "next": {
+          "articles": "It is in the issue’s plan and is the next to write.",
+          "chapters": "It is in the book’s plan and is the next to write.",
+          "sections": "It is in the paper’s plan and is the next to write."
+        },
+        "planned": {
+          "articles": "It is in the issue’s plan and not written yet.",
+          "chapters": "It is in the book’s plan and not written yet.",
+          "sections": "It is in the paper’s plan and not written yet."
+        },
+        "queued": {
+          "articles": "This article is waiting its turn to be read.",
+          "chapters": "This chapter is waiting its turn to be read.",
+          "sections": "This section is waiting its turn to be read."
+        },
+        "ready": {
+          "articles": "Article read: its notes are ready.",
+          "chapters": "Chapter read: its notes are ready.",
+          "sections": "Section read: its notes are ready."
+        },
+        "stored": {
+          "articles": "Text stored, no notes: it was saved with “Store only”.",
+          "chapters": "Text stored, no notes: it was saved with “Store only”.",
+          "sections": "Text stored, no notes: it was saved with “Store only”."
+        }
+      },
       "tab": {
         "articles": "Articles",
         "chapters": "Chapters",
         "sections": "Sections"
+      },
+      "whyNoAction": {
+        "articles": "Write “{title}” first, or choose the article in the composer.",
+        "chapters": "Write chapter {number} first, or choose the number in the composer.",
+        "sections": "Write section {number} first, or choose the number in the composer."
       },
       "write": {
         "articles": "Write article",

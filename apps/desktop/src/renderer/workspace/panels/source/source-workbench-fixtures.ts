@@ -106,6 +106,12 @@ const chapterId = (number: number) => id(410 + number);
 export const workbenchPartId = chapterId(7);
 export const workbenchPartAddress = `memora://source/${workbenchPartId}`;
 
+/**
+ * A part's `updatedAt` as `library.parts` writes it: Postgres keeps microseconds, so the read says
+ * "…06.123417Z", not `toISOString`'s three digits (the order editor must compare to the millisecond).
+ */
+export const microIso = (at: number) => iso(at).replace(/Z$/u, "417Z");
+
 export function bookParts(locale: string, now: number = Date.now()): LibraryPart[] {
   const copy = bookCopy[pick(locale)];
   return written.map(([number, status, notes], index) => ({
@@ -118,7 +124,7 @@ export function bookParts(locale: string, now: number = Date.now()): LibraryPart
     noteCount: notes,
     processingStatus: status,
     createdAt: iso(now - (40 - index) * 24 * 60 * minute),
-    updatedAt: iso(now - (30 - index) * 60 * minute)
+    updatedAt: microIso(now - (30 - index) * 60 * minute)
   }));
 }
 
@@ -301,18 +307,33 @@ export function issueParts(locale: string, now: number = Date.now()): LibraryPar
     noteCount: notes,
     processingStatus: status,
     createdAt: iso(now - (10 - at) * 24 * 60 * minute),
-    updatedAt: iso(now - (9 - at) * 60 * minute)
+    updatedAt: microIso(now - (9 - at) * 60 * minute)
   }));
 }
+
+/** The issue's notes, as ideas (each note is one idea of an article). */
+const issueIdeas = {
+  pt: [
+    "A recomendação por algoritmo muda o que a crítica escolhe ler",
+    "O romance contemporâneo escreve para a leitura em fragmentos",
+    "Traduzir Machado é traduzir a ironia do narrador"
+  ],
+  en: [
+    "Algorithmic recommendation changes what criticism chooses to read",
+    "The contemporary novel is written for reading in fragments",
+    "Translating Machado means translating the narrator’s irony"
+  ]
+} as const;
 
 /** An issue imported with its own text (its PDF): a summary to roll up, and it is stale. */
 export function issueDetail(locale: string, now: number = Date.now()): SourceDetail {
   const copy = issueCopy[pick(locale)];
   let n = 100;
+  const ideas = issueIdeas[pick(locale)];
   const notes = writtenArticles.flatMap(([index, , count]) =>
     Array.from({ length: count }, () => {
       n += 1;
-      return note(n, `${copy.articles[index]![0]} · ${n - 100}`, id(460 + index), now - n * minute);
+      return note(n, ideas[(n - 101) % ideas.length]!, id(460 + index), now - n * minute);
     })
   );
   return sourceDetailSchema.parse({
@@ -471,8 +492,11 @@ export function workbenchFixtures(options: WorkbenchFixtureOptions) {
       if (options.progress) return options.progress();
       const detail = details().get(sourceId);
       if (!detail) return null;
-      // A book made by hand has never run: the read answers with no run (strip "none"), not null.
-      if (detail.atomicNotes.length === 0) return { ...doneWith(0), run: null };
+      // A container made by hand (no text of its own) has never run: the read answers with no run
+      // (strip "none"), not null; its notes are its parts'.
+      const container = ["Book", "AcademicPaper", "PeriodicalIssue"].includes(detail.type);
+      if (detail.atomicNotes.length === 0 || (container && detail.documents.length === 0))
+        return { ...doneWith(0), run: null };
       return doneWith(detail.atomicNotes.length);
     },
     "library.parts": ({ parentId }: { parentId: string }) => {

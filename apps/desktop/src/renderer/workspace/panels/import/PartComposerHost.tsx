@@ -16,6 +16,7 @@ import {
 } from "./composer/part-context";
 import { panelTitleKeys } from "./composer/PartFields";
 import { forgetContainer } from "./composer/recents";
+import { panelIdOf } from "./composer/composer-session";
 import { focusPartRow, workbenchStatus } from "./composer/workbench-status";
 import { ImportPanelNext } from "./ImportPanelNext";
 import { ImportErrorPage, ImportSkeleton } from "./page-parts";
@@ -88,10 +89,12 @@ export function PartComposerHost({
   const containerId = context?.container.id ?? parentId;
   const onSaved = useCallback(
     (partId: string, announcement: string) => {
+      // The composer's panel, read before the address is replaced (the panel keeps its id).
+      const panelId = panelIdOf(globalThis.document?.activeElement ?? null);
       onDirtyChange?.(false);
       onOpen(formatObjectAddress({ kind: "source", id: containerId }), { replace: true });
       workbenchStatus.announce(announcement);
-      focusPartRow(partId);
+      focusPartRow(partId, 2000, undefined, panelId);
     },
     [containerId, onDirtyChange, onOpen]
   );
