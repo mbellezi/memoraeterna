@@ -16,8 +16,8 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 /** A few rows of a list behind the sheet, as it is in use: the person's titles, nothing of the app's own chrome. */
 const rows = [
-  "Kefir and kombucha at home",
   "Food microbiology, chapter 3",
+  "Kefir and kombucha at home",
   "Street grids: lessons from two hundred cities",
   "Rhythm and syncopation in choro",
   "Preserves and salting in the 19th century",
