@@ -454,7 +454,7 @@ export function PathRibbonView({
       aria-label={t("panelFrame.ribbon.label")}
       data-path-ribbon=""
       data-ribbon-state={tentative ? "tentative" : "placed"}
-      className={cn("mb-2 min-w-0", size)}
+      className={cn("mb-2 min-w-0 max-w-(--measure)", size)}
     >
       <span ref={line} className="flex min-w-0 items-start gap-x-1 text-secondary-foreground">
         <ObjectKindGlyph

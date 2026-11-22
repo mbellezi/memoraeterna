@@ -346,6 +346,24 @@ describe("the parts of the day's page", () => {
     for (const count of counts) expect(count).toMatch(/^\d+ notas?$/u);
   });
 
+  it("lays an arrival on two rows: title and count above, place and date below, the title wrapped for reading (W3T L35)", () => {
+    const html = view(pt, ready(data()));
+    const rows = [
+      ...html.matchAll(/<button[^>]*grid-cols-\[1rem_minmax\(0,1fr\)_auto\][^>]*>[^]*?<\/button>/gu)
+    ];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [row] of rows) {
+      // The count stands in column 3 of row 1 with the title; the date in column 3 of row 2.
+      expect(row).toMatch(/col-start-2 row-start-1[^"]*\[text-wrap:pretty\]/u);
+      expect(row).not.toContain("[text-wrap:balance]");
+      expect(row).toMatch(/col-start-3 row-start-2 justify-self-end whitespace-nowrap/u);
+      expect(row).toMatch(/col-start-2 row-start-2 min-w-0/u);
+      // The count and the date are separate cells, never one stacked cell beside a taller title.
+      if (row.includes("data-arrived-notes"))
+        expect(row).toMatch(/data-arrived-notes="" class="[^"]*col-start-3 row-start-1/u);
+    }
+  });
+
   it("keeps the brief band's two columns before there is a trail: a quiet card points to Explore", () => {
     const base = data();
     const noTrail = { ...base, digest: { ...base.digest, continue: [] } };

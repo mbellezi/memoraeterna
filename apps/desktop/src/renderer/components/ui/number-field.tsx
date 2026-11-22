@@ -50,6 +50,19 @@ export type NumberFieldProps = Omit<
    * text changes.
    */
   invalidMessage: string;
+  /**
+   * Whether the step keys write at once (default). `false` is for a setting that is saved only when
+   * the person confirms: Up, Down, Page Up and Page Down step the number in the box (clamped to the
+   * range, written in the field's own format) but report nothing, Home and End move the caret as in
+   * any text box, and the number is committed on Enter or on leaving the field.
+   */
+  commitOnKeys?: boolean;
+  /**
+   * Whether an emptied box is a value (default: it commits `null`). `false` reads the empty text as any
+   * other text, through `parse`, so a field that must hold a number says so (`parse` answers `null`) or
+   * puts the committed number back (`parse` answers it) and keeps the focus either way.
+   */
+  allowEmpty?: boolean;
   /** The value fails a check of the caller's (a required number): the boundary turns to danger; link the caller's own sentence with `aria-describedby`. */
   invalid?: boolean;
   /** Classes for the box (its width: it is 8 rem by default). */
@@ -125,6 +138,8 @@ export function NumberField({
   locale: localeProp,
   invalidMessage,
   invalid = false,
+  commitOnKeys = true,
+  allowEmpty = true,
   disabled,
   readOnly,
   className,
@@ -177,7 +192,7 @@ export function NumberField({
     return () => window.removeEventListener("keydown", restoreOnEscape, true);
   }, [holdsDraft]);
   const commit = (text: string) => {
-    if (text.trim() === "") {
+    if (allowEmpty && text.trim() === "") {
       setUnreadable(false);
       setDraft("");
       if (value !== null) onValueChange(null);
@@ -197,8 +212,9 @@ export function NumberField({
     event.preventDefault();
     const parsed = parse(draft);
     const from = parsed ?? value ?? clamp(0, min, max);
-    // Round to the step's own precision, so 0.1 + 0.2 never reads 0.30000000000000004.
-    const places = decimalPlaces(step);
+    // Round to the step's own precision or the number's, whichever has more decimals (7,50 steps to
+    // 8,50, never to 9), so 0.1 + 0.2 never reads 0.30000000000000004.
+    const places = Math.max(decimalPlaces(step), decimalPlaces(from));
     const next = clamp(
       Number((from + direction * step * (tens ? 10 : 1)).toFixed(places)),
       min,
@@ -206,7 +222,7 @@ export function NumberField({
     );
     setUnreadable(false);
     setDraft(write(next));
-    if (next !== value) onValueChange(next);
+    if (commitOnKeys && next !== value) onValueChange(next);
   };
   const spoken =
     value === null
@@ -273,11 +289,11 @@ export function NumberField({
             else if (event.key === "ArrowDown") stepBy(event, -1, event.shiftKey);
             else if (event.key === "PageUp") stepBy(event, 1, true);
             else if (event.key === "PageDown") stepBy(event, -1, true);
-            else if (event.key === "Home" && min !== undefined) {
+            else if (event.key === "Home" && commitOnKeys && min !== undefined) {
               event.preventDefault();
               setDraft(write(min));
               if (min !== value) onValueChange(min);
-            } else if (event.key === "End" && max !== undefined) {
+            } else if (event.key === "End" && commitOnKeys && max !== undefined) {
               event.preventDefault();
               setDraft(write(max));
               if (max !== value) onValueChange(max);

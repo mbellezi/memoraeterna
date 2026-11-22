@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cardPlacement, cardRun } from "./ObjectLinkModel";
+import { cardBeside, cardPlacement, cardRun, relationCardBox } from "./ObjectLinkModel";
 
 const base = { cardWidth: 320, gap: 8, edge: 8 };
 
@@ -86,5 +86,44 @@ describe("which way a card in the margin runs", () => {
       align: "start",
       alignOffset: 640 - 8 - 256 - 562
     });
+  });
+});
+
+describe("where a relation card hangs when no margin holds it (a narrow panel)", () => {
+  it("has no margin in a 360 px panel, so the card goes below its link, never nowhere", () => {
+    // The link sits in a 360 px column at the window's edge: neither side has 344 px.
+    expect(
+      cardPlacement({
+        link: { left: 40, right: 200 },
+        block: { left: 16, right: 344 },
+        viewportWidth: 360,
+        cardWidth: relationCardBox({ width: 360, height: 800 }, 16).width,
+        gap: 8,
+        edge: 8
+      })
+    ).toBeNull();
+    expect(cardBeside({ link: { top: 100, bottom: 124 }, viewportHeight: 800, gap: 8 })).toEqual({
+      side: "bottom",
+      sideOffset: 8,
+      align: "start",
+      alignOffset: 0
+    });
+  });
+
+  it("goes above the link when the room above is the larger", () => {
+    expect(cardBeside({ link: { top: 600, bottom: 624 }, viewportHeight: 800, gap: 8 }).side).toBe(
+      "top"
+    );
+  });
+
+  it("is 24rem where the window is wide and cut to the window, its edges kept, where it is not", () => {
+    expect(relationCardBox({ width: 1440, height: 900 }, 16).width).toBe(384);
+    expect(relationCardBox({ width: 360, height: 800 }, 16).width).toBe(360 - 16);
+    expect(relationCardBox({ width: 200, height: 800 }, 16).width).toBe(184);
+  });
+
+  it("is never taller than the window minus the design record's 120 px", () => {
+    expect(relationCardBox({ width: 1440, height: 900 }, 16).height).toBe(780);
+    expect(relationCardBox({ width: 1440, height: 100 }, 16).height).toBe(0);
   });
 });

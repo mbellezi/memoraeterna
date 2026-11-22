@@ -481,6 +481,39 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings",
     "settings/sections/integrations/GatewayRow.tsx",
     "settings/sections/integrations/integrations-pairing.screen.tsx"
+  ),
+
+  // The Question as the previous panel beside a passage opened from one of its citations: its
+  // numbered sources, the citing one marked (T223, gate U2's eighth reading). The real panel; what
+  // is its own is the rule that finds the citing citation (`opensSamePassage`).
+  entry(
+    "question-compact",
+    "panel",
+    "workspace/panels/ask/answer-model.ts",
+    "workspace/panels/question-compact.screen.tsx"
+  ),
+
+  // Two states of Settings the section screens do not show (T219): a library with no Obsidian vault
+  // yet (the rows that wait for one), and Advanced with the built-in Balanced preset (read-only values).
+  entry(
+    "settings-integrations-no-vault",
+    "settings",
+    "settings/sections/integrations/ObsidianRows.tsx",
+    "settings/sections/integrations/integrations-no-vault.screen.tsx"
+  ),
+  entry(
+    "settings-advanced-locked",
+    "settings",
+    "settings/sections/advanced/MatchingGroup.tsx",
+    "settings/sections/advanced/advanced-locked.screen.tsx"
+  ),
+
+  // The three dialogs that left the native <dialog> (T219), behind buttons for `--interact`.
+  entry(
+    "moved-dialogs",
+    "chrome",
+    "components/moved-dialogs-screen-frame.tsx",
+    "components/moved-dialogs.screen.tsx"
   )
 ];
 

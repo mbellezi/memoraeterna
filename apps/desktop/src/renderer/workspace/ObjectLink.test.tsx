@@ -85,6 +85,24 @@ describe("the object link", () => {
     expect(html).toContain(`data-quick-look="${note}"`);
   });
 
+  it("hangs the relation's own card, wider, for a link into a note's relation, and the object card for any other", () => {
+    const open = (address: string) =>
+      renderToString(
+        <ObjectLink t={pt} address={address} onOpen={noop} previewOpen portal={false}>
+          link
+        </ObjectLink>
+      );
+    const into = open(relation);
+    expect(into).toContain('data-card="relation"');
+    expect(into).toContain('aria-label="Prévia da conexão"');
+    expect(into).toContain("width:min(24rem");
+    // A source's relation keeps the generic card with its "Vai para" box; a plain link has none.
+    const source = open(`memora://source/${uuid(3)}#relation=${uuid(6)}`);
+    expect(source).not.toContain('data-card="relation"');
+    expect(source).toContain('aria-label="Prévia"');
+    expect(open(note)).not.toContain('data-card="relation"');
+  });
+
   it("takes its translator and opener from the panel around it", () => {
     const html = renderToString(
       <ObjectLinkProvider t={pt} onOpen={noop}>

@@ -148,6 +148,20 @@ export interface PaletteView {
   empty: boolean;
 }
 
+/**
+ * What the list's layout depends on: which rows stand in which groups, and whether a group offers
+ * "mostrar mais". A render makes a new `view`; a key that has not changed has changed no row, so
+ * the list is not fitted again (typing the same results, moving the selection).
+ */
+export function paletteRowsKey(view: Pick<PaletteView, "groups" | "empty">): string {
+  return [
+    view.empty ? "empty" : "rows",
+    ...view.groups.map(
+      (group) => `${group.id}:${group.hidden}:${group.rows.map((row) => row.id).join(",")}`
+    )
+  ].join("|");
+}
+
 /** Rows of one group a query shows before "mostrar mais". */
 export const groupLimit = 3;
 /** Commands the "Fazer" group shows beside a search. */

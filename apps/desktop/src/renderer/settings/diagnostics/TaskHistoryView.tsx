@@ -2,13 +2,13 @@ import { useMemo, useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../components/ui/button";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { SolidCheck, SolidTriangle } from "../../components/ui/solid-glyphs";
 import { LoadingState, Skeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { WhenCell } from "./WhenCell";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { taskRowsOf, type RunOutcome } from "./task-history-model";
 import type { TaskHistoryState } from "./use-call-log";
 import { isSingular } from "../../lib/plural";
@@ -183,6 +183,7 @@ export function TaskHistoryView({ t, state }: { t: Translator; state: TaskHistor
         confirmLabel={t("diagnostics.taskHistory.clearConfirm")}
         onConfirm={clear}
         busy={clearing.step === "working"}
+        size="md"
       >
         {clearing.step === "failed" ? (
           <p role="alert" className="m-0 text-sm text-secondary-foreground">

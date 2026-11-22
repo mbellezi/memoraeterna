@@ -66,14 +66,14 @@ describe("a row of the thread", () => {
     });
   });
 
-  it("shows what waits, what was undone and what was dismissed as a hollow node, with no Desfazer", () => {
-    for (const [status, note] of [
-      ["pending_review", "waiting"],
-      ["undone", "undone"],
-      ["dismissed", "dismissed"]
+  it("tells a change that waits from one that no longer stands: three node kinds, no Desfazer", () => {
+    for (const [status, node, note] of [
+      ["pending_review", "waiting", "waiting"],
+      ["undone", "undone", "undone"],
+      ["dismissed", "undone", "dismissed"]
     ] as const)
       expect(historyRow(change({ status, undo: "available" }))).toEqual({
-        node: "hollow",
+        node,
         note,
         undo: null,
         refusal: null
@@ -82,7 +82,7 @@ describe("a row of the thread", () => {
 
   it("marks a row undone here at once, before the read comes back", () => {
     expect(historyRow(change(), { status: "undone" })).toMatchObject({
-      node: "hollow",
+      node: "undone",
       note: "undone",
       undo: null
     });

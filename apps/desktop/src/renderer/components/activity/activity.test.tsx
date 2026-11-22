@@ -132,6 +132,19 @@ describe("the Activity pill", () => {
     expect(pill(activitySnapshot({ status: ready(pausedStatus) }))).not.toContain("animate-spin");
   });
 
+  it("steps the needs-you triangle down to the secondary ink while the drawer is open, so the warning is not drawn twice (W3T L36)", () => {
+    const waiting = activitySnapshot({ status: ready(idleStatus), inboxTotal: 3 });
+    const closed = pill(waiting, false);
+    expect(closed).toContain('data-needs-you="warning"');
+    expect(closed).toMatch(/data-needs-you="warning" class="[^"]*text-warning/u);
+    const open = pill(waiting, true);
+    expect(open).toContain('data-needs-you="quiet"');
+    expect(open).toMatch(/data-needs-you="quiet" class="[^"]*text-secondary-foreground/u);
+    expect(open).not.toMatch(/data-needs-you="quiet" class="[^"]*text-warning/u);
+    // The words stay: only the colour steps down.
+    expect(open).toMatch(/<svg[^>]*>.*?<\/svg>3 decisions<\/span>/u);
+  });
+
   it("says the reviews that wait in words, and Home drops the clause", () => {
     const waiting = activitySnapshot({ status: ready(idleStatus), inboxTotal: 3 });
     const html = pill(waiting);

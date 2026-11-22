@@ -6,7 +6,7 @@ import { layoutCustomProperties } from "../../shell-model";
 import { defaultWorkspace } from "../../state";
 import { AddSourceContext, WorkspaceBridgeContext } from "../../workspace-bridge";
 import type { ScreenModule } from "../../surfaces";
-import { homeDigest, ids, liveShape } from "./home-fixtures";
+import { homeDigest, ids, liveShape, sinceHours } from "./home-fixtures";
 import { HomeRoot } from "./HomeRoot";
 
 /** Home fills the content area of the window: the rail's width stands empty beside it. */
@@ -61,11 +61,15 @@ export const fixtures: ScreenModule["fixtures"] = {
   }
 };
 
-/** Home was last opened yesterday evening: the briefing says "while you were away". */
+/**
+ * Home was last opened a day and two hours ago: the briefing says "while you were away". One clock
+ * with the digest's `since` (26 h, `homeDigest`), so the arrivals it lists all came after the visit
+ * the header names.
+ */
 const bridge = {
   workspace: {
     ...defaultWorkspace("2026-11-11"),
-    lastHomeOpenAt: new Date(Date.now() - 12 * 3_600_000).toISOString()
+    lastHomeOpenAt: new Date(Date.now() - sinceHours * 3_600_000).toISOString()
   },
   dispatch: noop
 };

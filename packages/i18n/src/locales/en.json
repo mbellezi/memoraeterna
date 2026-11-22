@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "A connection was withdrawn",
         "body": {
-          "explainer": "Its explanation found that “{first}” and “{second}” are not related. Keep the connection to restore it, or remove it for good.",
+          "explainer": "The Gardener’s check found that “{first}” and “{second}” are not related. Keep the connection to restore it, or remove it for good.",
           "typer": "Typing the connection between “{first}” and “{second}” found no relation. Keep it to restore it, or remove it for good.",
           "unknown": "The connection between “{first}” and “{second}” was withdrawn automatically. Keep it to restore it, or remove it for good."
         }
@@ -554,6 +554,24 @@
       "invalidCursor": "The list changed meanwhile. Load it again.",
       "invalidItem": "This item is not valid.",
       "unavailable": "The Inbox is not available right now."
+    },
+    "resolved": {
+      "by": {
+        "closed": "It closed",
+        "dismissed": "You dismissed it",
+        "kept": "You kept it",
+        "removed": "You removed it"
+      },
+      "empty": "Nothing resolved today yet. Only the connections you kept or removed and the Gardener’s notices you dismissed appear here; only a dismissal can be undone.",
+      "error": "Could not read what was resolved today.",
+      "hide": "Hide resolved",
+      "loading": "Reading what was resolved today",
+      "moreOne": "And {count} more resolved today.",
+      "moreOther": "And {count} more resolved today.",
+      "show": "See resolved",
+      "title": "Resolved today",
+      "undoLabel": "Undo: {title}",
+      "undoNote": "Only what was dismissed can be undone."
     }
   },
   "consultation": {
@@ -676,6 +694,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Add your first source",
+      "askQuestion": "Ask a question",
       "generate": "Generate notes",
       "generateFor": "Generate notes for {title}"
     },
@@ -2660,8 +2679,8 @@
         "submit": "Create"
       },
       "move": {
-        "title": "Move {title}",
-        "titlePlace": "Place {title} in a topic",
+        "title": "Move “{title}”",
+        "titlePlace": "Place “{title}” in a topic",
         "hint": "Choose the topic it goes under.",
         "hintPlace": "Choose the topic it belongs in. Open a topic to look inside it.",
         "pathLabel": "Location",
@@ -3283,7 +3302,7 @@
       "thisNoteObject": "this note",
       "quoted": "“{text}”",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} and {object} are linked: {word}",
+      "undirected": "{subject} and {object} are linked as {word}; the direction was not recorded.",
       "verbs": {
         "supports": "supports",
         "contradicts": "contradicts",
@@ -3557,6 +3576,7 @@
       "indexedOther": "You can already ask: the {count} passages are indexed.",
       "indexing": "The passages are still being indexed. An answer now may find nothing to cite.",
       "notesArriving": "The notes are still arriving.",
+      "placeholder": "Ask a question",
       "title": {
         "entity": "Ask about this entity",
         "library": "Ask your library",
@@ -4106,8 +4126,7 @@
   "askPanel": {
     "answer": {
       "label": "Answer",
-      "saved": "Saved in Questions. Each citation leads to the exact passage.",
-      "savedPlace": "Saved in Questions. Its place in the tree comes from the citations when the answer ends. Each citation leads to the exact passage."
+      "saved": "Saved in Questions. Each citation leads to the exact passage."
     },
     "band": {
       "again": "Ask again",
@@ -4299,6 +4318,42 @@
       "updated": "last updated {date}"
     }
   },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "The Gardener decided",
+        "gardenerSuggested": "The Gardener suggested",
+        "owner": "You decided",
+        "unknown": "No record of who decided",
+        "unknownSuggested": "Suggested, no record of by whom"
+      },
+      "explanation": {
+        "local": "Explanation written by the local AI · {when}",
+        "owner": "Explanation written by you · {when}",
+        "remote": "Explanation written by the cloud AI · {when}",
+        "stored": "Stored explanation"
+      },
+      "label": "Connection preview",
+      "linked": "This note and {title} are linked as {kind}; the direction was not recorded.",
+      "linkedPlain": "This note and {title} are linked; the direction was not recorded.",
+      "missing": "This connection no longer shows.",
+      "passage": {
+        "here": "Passage from this note",
+        "hereNone": "This note keeps no passage for this connection.",
+        "there": "Passage from the other note",
+        "thereNone": "The other note keeps no passage for this connection."
+      },
+      "passagesNone": "Neither note keeps a passage for this connection.",
+      "tools": "Models the Gardener used",
+      "verb": {
+        "suggested": "suggested"
+      },
+      "when": {
+        "today": "today, {time}",
+        "yesterday": "yesterday, {time}"
+      }
+    }
+  },
   "settingsGeneral": {
     "language": {
       "connectionsNote": "Connection descriptions already written can be redone in",
@@ -4338,7 +4393,7 @@
       "filesNote": "the originals you sent",
       "sourcesMany": "{count} sources",
       "sourcesOne": "{count} source",
-      "where": "Both live inside Memora’s data folder on this Mac, and their place is fixed. To keep the originals in a folder of yours, turn on the copy below; to move everything to another disk, use Backup."
+      "where": "To keep the originals in a folder of yours, turn on the copy below; to move everything to another disk, use Backup."
     },
     "uploads": {
       "change": "Change folder",
@@ -4387,6 +4442,7 @@
       },
       "credentials": "Credentials kept on this Mac (names only; the values never appear): {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Deciding connections",
       "internet": "On the internet",
       "local": "On this Mac",
       "lookupAuto": "Open Library, Google Books and Crossref",
@@ -4441,7 +4497,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "Balanced is the calibrated set and is read only. To edit values, create or duplicate a preset.",
+      "help": "A preset is a set of values saved under a name. Balanced is the calibrated set and is read-only; to edit, create or duplicate a preset.",
       "label": "Matching preset"
     },
     "advancedCallLog": {
@@ -4616,7 +4672,7 @@
       "label": "Keep the local search model loaded"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "How much the Gardener does without asking.",
+      "help": "How much the Gardener does without asking. Off is not the pause: the tree is still kept in order.",
       "label": "Autonomy"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4633,7 +4689,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Stops all background work until you resume. Imports and your requests keep running.",
-      "label": "Pause the Gardener"
+      "label": "Gardener pause"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Broad has fewer levels, deep has more. Changing it proposes a rebuild; nothing moves until you review it in the Inbox.",
@@ -4648,8 +4704,8 @@
       "label": "Backup"
     },
     "libraryStorage": {
-      "help": "Where the database and the stored files of your library live on this Mac.",
-      "label": "Where your data is kept"
+      "help": "In Memora’s data folder on this Mac; the place is fixed.",
+      "label": "Your data stays on this Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Optional: only to download models from private or restricted repositories.",
@@ -5546,6 +5602,7 @@
       "keysOpen": "opens the best",
       "label": "Search settings",
       "placeholder": "Search: theme, budget…",
+      "placeholderMid": "Search: theme…",
       "placeholderShort": "Search…",
       "resultsMany": "{count} results for “{query}”",
       "resultsOne": "1 result for “{query}”"
@@ -5741,6 +5798,21 @@
     "openAdvanced": "Advanced › Obsidian",
     "review": {
       "bothSides": "Pages edited on both sides",
+      "compare": {
+        "app": "Version in Memora",
+        "base": "Last version both sides agreed on",
+        "discardAsk": "Discard the text you edited?",
+        "discardKeep": "Keep editing",
+        "discardYes": "Discard",
+        "editor": "Final text (you can edit it)",
+        "keepApp": "Keep Memora’s",
+        "keepAppHelp": "Keeps Memora’s text and discards what was edited in Obsidian.",
+        "keepLocal": "Keep the vault’s",
+        "keepLocalHelp": "Keeps the Obsidian text and discards Memora’s.",
+        "local": "Version in the vault (Obsidian)",
+        "saveManual": "Save the final text",
+        "saveManualHelp": "Keeps only what is in the box above and discards both versions."
+      },
       "hint": "What waits for you after Memora writes to the vault: pages edited on both sides, files that could not be written and edits from the plugin.",
       "none": "nothing waiting",
       "plugin": "Plugin edits",
@@ -5762,7 +5834,7 @@
     "sync": {
       "failed": "The last sync stopped. Nothing was lost; try again.",
       "last": "Synced {when}",
-      "needsVault": "Choose the vault folder above to use the sync and the settings below.",
+      "needsVault": "Choose the vault folder to turn on the sync and the settings below.",
       "never": "It has not synced yet.",
       "now": "Sync now",
       "off": "Off",
@@ -5780,7 +5852,8 @@
       "choose": "Choose folder…",
       "none": "No vault chosen",
       "pickFailed": "Could not open the folder picker.",
-      "readFailed": "Could not read the vault folder."
+      "readFailed": "Could not read the vault folder.",
+      "waits": "Waits for the vault folder"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5830,6 +5903,8 @@
     "pause": {
       "action": "Pause now",
       "default": "Working",
+      "nowPaused": "Now: paused",
+      "nowWorking": "Now: working",
       "resume": "Resume"
     },
     "saving": {
@@ -5990,7 +6065,7 @@
         "unavailableMemory": "This Mac does not have enough memory for the local writing model.",
         "unavailableSilicon": "Needs a Mac with Apple silicon.",
         "unavailableSystem": "No local writing model exists for this system.",
-        "unverified": "No validated local writing model yet."
+        "unverified": "No validated local writing model yet: download one in Local models before choosing."
       },
       "name": {
         "cloud": "Cloud",
@@ -5998,6 +6073,7 @@
         "hybrid": "Hybrid",
         "local": "Local"
       },
+      "needsModel": "no model",
       "recommended": "recommended",
       "unset": "No setup chosen yet. Choose where the AI runs: it picks the model of every job."
     },
@@ -6173,8 +6249,8 @@
       "rankerHelp": "Only a validated ranker decides; without one, matching waits."
     },
     "groups": {
-      "diagnosticsIntro": "For investigating problems. The jobs’ technical names appear here.",
-      "matchingIntro": "Each decision keeps the values it was made with; a new value only applies to new decisions. To redo old ones, use the Inbox.",
+      "diagnosticsIntro": "For investigating problems. The technical names of the jobs show here; canonicalisation is the step where the AI merges similar names into one entity.",
+      "matchingIntro": "Matching is how Memora decides that two notes are linked. Each suggested connection keeps the values it was judged with; a new value only applies to the next ones. To redo the old ones, use the Inbox.",
       "processingModels": "Processing and models"
     },
     "intro": "Rarely needed: the defaults suit most libraries. The matching values were measured; change them only if you know why.",
@@ -6198,6 +6274,7 @@
       "differsOne": "{count} value differs from the calibrated set.",
       "errorKept": "Your saved values stay as they were.",
       "errorTitle": "The matching presets could not be read.",
+      "lockedNote": "Read-only on Balanced. Duplicate the preset to edit.",
       "nameInvalid": "Give the preset a name of up to 100 characters.",
       "nameNew": "Name of the new preset",
       "nameRename": "New name of the preset",
@@ -6214,6 +6291,7 @@
       "presetRecommended": "Balanced (recommended)",
       "presetRename": "Rename",
       "restoreCalibrated": "Restore the calibrated values",
+      "showValue": "Go to “{label}”",
       "subgroups": {
         "identity": {
           "intro": "From the knowledge graph: how the AI joins similar relation types and entities that are the same.",
@@ -6228,6 +6306,9 @@
           "title": "Relations between sources"
         }
       }
+    },
+    "number": {
+      "invalid": "Type a number from {min} to {max}."
     },
     "prompts": {
       "body": "Open the editor to read, change or restore a prompt.",

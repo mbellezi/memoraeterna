@@ -79,6 +79,14 @@ describe("the Ask tab's four states", () => {
     expect(html).not.toContain("Já dá para perguntar");
   });
 
+  it("words the field's placeholder short enough for the 304 px column, in its own key (W3T L22)", () => {
+    // The Ask panel's own placeholder wraps in the context column in English: this tab has its own.
+    expect(view(en)).toContain('placeholder="Ask a question"');
+    expect(view(pt)).toContain('placeholder="O que você quer saber?"');
+    expect(en("contextPanel.ask.placeholder").length).toBeLessThanOrEqual(24);
+    expect(view(en)).not.toContain("What do you want to know?");
+  });
+
   it("empty teaches what is kept and where", () => {
     const html = view(pt);
     expect(html).toContain('data-state="empty"');

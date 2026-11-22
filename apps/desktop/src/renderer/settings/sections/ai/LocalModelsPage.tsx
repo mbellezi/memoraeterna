@@ -6,6 +6,7 @@ import type { AiModelParameters, LocalModelView } from "../../../../shared/ipc";
 import { AiParameterFields } from "./AiParameterFields";
 import { Button } from "../../../components/ui/button";
 import { ErrorState } from "../../../components/ui/error-state";
+import { Meter } from "../../../components/ui/meter";
 import { LoadingState, SkeletonRows } from "../../../components/ui/skeleton";
 import { cn } from "../../../lib/cn";
 import { InlineAction } from "../../InlineAction";
@@ -281,25 +282,16 @@ function ModelItem({
       ) : null}
 
       {active && model.download ? (
-        <div className="grid gap-1">
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-            aria-label={model.displayName}
-            className="h-1.5 overflow-hidden rounded-full bg-soft"
-          >
-            <div className="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
-          </div>
-          <p className="m-0 text-xs text-secondary-foreground tabular-nums">
-            {formatSize(t.locale, model.download.downloadedBytes)} /{" "}
-            {formatSize(t.locale, model.download.totalBytes)}
-            {etaText(t, model.download.etaSeconds)
-              ? ` · ${etaText(t, model.download.etaSeconds)}`
-              : ""}
-          </p>
-        </div>
+        <Meter
+          label={model.displayName}
+          hideLabel
+          value={progress}
+          valueText={`${formatSize(t.locale, model.download.downloadedBytes)} / ${formatSize(
+            t.locale,
+            model.download.totalBytes
+          )}${etaText(t, model.download.etaSeconds) ? ` · ${etaText(t, model.download.etaSeconds)}` : ""}`}
+          className="max-w-md"
+        />
       ) : null}
 
       {rankerNote ? (

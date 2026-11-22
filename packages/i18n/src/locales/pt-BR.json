@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "Uma conexão foi retirada",
         "body": {
-          "explainer": "Sua explicação concluiu que “{first}” e “{second}” não estão relacionadas. Mantenha a conexão para restaurá-la ou remova-a de vez.",
+          "explainer": "A conferência do Jardineiro concluiu que “{first}” e “{second}” não estão relacionadas. Mantenha a conexão para restaurá-la ou remova-a de vez.",
           "typer": "Tipar a conexão entre “{first}” e “{second}” não encontrou relação. Mantenha-a para restaurá-la ou remova-a de vez.",
           "unknown": "A conexão entre “{first}” e “{second}” foi retirada automaticamente. Mantenha-a para restaurá-la ou remova-a de vez."
         }
@@ -554,6 +554,24 @@
       "invalidCursor": "A lista mudou enquanto isso. Carregue-a de novo.",
       "invalidItem": "Este item não é válido.",
       "unavailable": "A caixa de entrada não está disponível agora."
+    },
+    "resolved": {
+      "by": {
+        "closed": "Foi encerrado",
+        "dismissed": "Você dispensou",
+        "kept": "Você manteve",
+        "removed": "Você removeu"
+      },
+      "empty": "Nada resolvido hoje ainda. Aqui aparecem só as conexões que você manteve ou removeu e os avisos do Jardineiro que você dispensou; só o que foi dispensado dá para desfazer.",
+      "error": "Não deu para ler o que foi resolvido hoje.",
+      "hide": "Ocultar resolvidas",
+      "loading": "Lendo o que foi resolvido hoje",
+      "moreOne": "E mais {count} resolvida hoje.",
+      "moreOther": "E mais {count} resolvidas hoje.",
+      "show": "Ver resolvidas",
+      "title": "Resolvidas hoje",
+      "undoLabel": "Desfazer: {title}",
+      "undoNote": "Só o que foi dispensado pode ser desfeito."
     }
   },
   "consultation": {
@@ -676,6 +694,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Adicionar a primeira fonte",
+      "askQuestion": "Fazer uma pergunta",
       "generate": "Gerar notas",
       "generateFor": "Gerar notas de {title}"
     },
@@ -2660,8 +2679,8 @@
         "submit": "Criar"
       },
       "move": {
-        "title": "Mover {title}",
-        "titlePlace": "Colocar {title} em um tópico",
+        "title": "Mover “{title}”",
+        "titlePlace": "Colocar “{title}” em um tópico",
         "hint": "Escolha o tópico onde ele ficará.",
         "hintPlace": "Escolha o tópico a que pertence. Abra um tópico para ver o que há dentro.",
         "pathLabel": "Local",
@@ -3283,7 +3302,7 @@
       "thisNoteObject": "esta nota",
       "quoted": "“{text}”",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} e {object} estão ligadas: {word}",
+      "undirected": "{subject} e {object} estão ligadas como {word}; a direção não foi registrada.",
       "verbs": {
         "supports": "apoia",
         "contradicts": "contradiz",
@@ -3557,6 +3576,7 @@
       "indexedOther": "Já dá para perguntar: os {count} trechos estão indexados.",
       "indexing": "Os trechos ainda estão sendo indexados. Uma resposta agora pode não achar o que citar.",
       "notesArriving": "As notas ainda estão chegando.",
+      "placeholder": "O que você quer saber?",
       "title": {
         "entity": "Perguntar sobre esta entidade",
         "library": "Perguntar à biblioteca",
@@ -4106,8 +4126,7 @@
   "askPanel": {
     "answer": {
       "label": "Resposta",
-      "saved": "Salva em Perguntas. Cada citação leva ao trecho exato.",
-      "savedPlace": "Salva em Perguntas. O lugar na árvore sai das citações quando a resposta terminar. Cada citação leva ao trecho exato."
+      "saved": "Salva em Perguntas. Cada citação leva ao trecho exato."
     },
     "band": {
       "again": "Refazer",
@@ -4299,6 +4318,42 @@
       "updated": "última atualização: {date}"
     }
   },
+  "objectLink": {
+    "relation": {
+      "decider": {
+        "gardener": "Jardineiro decidiu",
+        "gardenerSuggested": "Jardineiro sugeriu",
+        "owner": "Você decidiu",
+        "unknown": "Sem registro de quem decidiu",
+        "unknownSuggested": "Sugerida, sem registro de autor"
+      },
+      "explanation": {
+        "local": "Explicação escrita pela IA local · {when}",
+        "owner": "Explicação escrita por você · {when}",
+        "remote": "Explicação escrita pela IA na nuvem · {when}",
+        "stored": "Explicação guardada"
+      },
+      "label": "Prévia da conexão",
+      "linked": "Esta nota e {title} estão ligadas como {kind}; a direção não foi registrada.",
+      "linkedPlain": "Esta nota e {title} estão ligadas; a direção não foi registrada.",
+      "missing": "Esta conexão não aparece mais.",
+      "passage": {
+        "here": "Trecho desta nota",
+        "hereNone": "Esta nota não guarda um trecho para esta conexão.",
+        "there": "Trecho da outra nota",
+        "thereNone": "A outra nota não guarda um trecho para esta conexão."
+      },
+      "passagesNone": "Nenhuma das duas notas guarda um trecho para esta conexão.",
+      "tools": "Modelos usados pelo Jardineiro",
+      "verb": {
+        "suggested": "sugeriu"
+      },
+      "when": {
+        "today": "hoje, {time}",
+        "yesterday": "ontem, {time}"
+      }
+    }
+  },
   "settingsGeneral": {
     "language": {
       "connectionsNote": "As descrições das conexões já escritas podem ser refeitas em",
@@ -4333,12 +4388,12 @@
       "saveFailed": "Não foi possível salvar. Nada foi alterado."
     },
     "storage": {
-      "database": "Banco local",
+      "database": "Banco de dados local",
       "files": "Arquivos guardados",
       "filesNote": "os originais que você enviou",
       "sourcesMany": "{count} fontes",
       "sourcesOne": "{count} fonte",
-      "where": "Os dois ficam na pasta de dados do Memora neste Mac, e o lugar deles é fixo. Para ter os originais numa pasta sua, ligue a cópia logo abaixo; para levar tudo a outro disco, use o Backup."
+      "where": "Para ter os originais numa pasta sua, ligue a cópia logo abaixo; para levar tudo a outro disco, use o Backup."
     },
     "uploads": {
       "change": "Trocar pasta",
@@ -4387,6 +4442,7 @@
       },
       "credentials": "Credenciais guardadas neste Mac (só os nomes; os valores nunca aparecem): {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Decidir conexões",
       "internet": "Na internet",
       "local": "Neste Mac",
       "lookupAuto": "Open Library, Google Books e Crossref",
@@ -4441,7 +4497,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "A Equilibrada é o conjunto calibrado e fica só para leitura. Para editar, crie ou duplique uma predefinição.",
+      "help": "Uma predefinição é um conjunto de valores guardado com um nome. A Equilibrada é o conjunto calibrado e fica só para leitura; para editar, crie ou duplique uma predefinição.",
       "label": "Predefinição de correspondência"
     },
     "advancedCallLog": {
@@ -4616,7 +4672,7 @@
       "label": "Manter o modelo local de busca carregado"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "Quanto o Jardineiro faz sem perguntar.",
+      "help": "Quanto o Jardineiro faz sem perguntar. Desligada não é a pausa: a árvore continua sendo arrumada.",
       "label": "Autonomia"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4633,7 +4689,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Para todo o trabalho em segundo plano até você retomar. Importações e seus pedidos continuam.",
-      "label": "Pausar o Jardineiro"
+      "label": "Pausa do Jardineiro"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Ampla tem menos níveis; profunda, mais. Mudar propõe refazer a árvore, e nada se move até você revisar na Caixa de entrada.",
@@ -4648,8 +4704,8 @@
       "label": "Backup"
     },
     "libraryStorage": {
-      "help": "Onde ficam, neste Mac, o banco e os arquivos guardados da sua biblioteca.",
-      "label": "Onde ficam os seus dados"
+      "help": "Na pasta de dados do Memora neste Mac; o lugar é fixo.",
+      "label": "Seus dados ficam neste Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Opcional: só para baixar modelos de repositórios privados ou restritos.",
@@ -5546,6 +5602,7 @@
       "keysOpen": "abre o melhor",
       "label": "Buscar nos ajustes",
       "placeholder": "Buscar: tema, orçamento…",
+      "placeholderMid": "Buscar: tema…",
       "placeholderShort": "Buscar…",
       "resultsMany": "{count} resultados para “{query}”",
       "resultsOne": "1 resultado para “{query}”"
@@ -5741,6 +5798,21 @@
     "openAdvanced": "Avançado › Obsidian",
     "review": {
       "bothSides": "Páginas editadas dos dois lados",
+      "compare": {
+        "app": "Versão no Memora",
+        "base": "Última versão em que os dois lados concordavam",
+        "discardAsk": "Descartar o texto que você editou?",
+        "discardKeep": "Continuar editando",
+        "discardYes": "Descartar",
+        "editor": "Texto final (você pode editar)",
+        "keepApp": "Ficar com a do Memora",
+        "keepAppHelp": "Mantém o texto do Memora e descarta o que foi editado no Obsidian.",
+        "keepLocal": "Ficar com a do cofre",
+        "keepLocalHelp": "Mantém o texto do Obsidian e descarta o do Memora.",
+        "local": "Versão no cofre (Obsidian)",
+        "saveManual": "Salvar o texto final",
+        "saveManualHelp": "Mantém só o que está na caixa acima e descarta as duas versões."
+      },
       "hint": "O que espera por você depois que o Memora escreve no cofre: páginas editadas dos dois lados, arquivos que não puderam ser gravados e edições do plugin.",
       "none": "nada esperando",
       "plugin": "Edições do plugin",
@@ -5762,7 +5834,7 @@
     "sync": {
       "failed": "A última sincronização parou. Nada foi perdido; tente de novo.",
       "last": "Sincronizado {when}",
-      "needsVault": "Escolha a pasta do cofre acima para usar a sincronização e os ajustes abaixo.",
+      "needsVault": "Escolha a pasta do cofre para ligar a sincronização e os ajustes abaixo.",
       "never": "Ainda não sincronizou.",
       "now": "Sincronizar agora",
       "off": "Desligada",
@@ -5780,7 +5852,8 @@
       "choose": "Escolher pasta…",
       "none": "Nenhum cofre escolhido",
       "pickFailed": "Não foi possível abrir o seletor de pastas.",
-      "readFailed": "Não foi possível ler a pasta do cofre."
+      "readFailed": "Não foi possível ler a pasta do cofre.",
+      "waits": "Espera a pasta do cofre"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5830,6 +5903,8 @@
     "pause": {
       "action": "Pausar agora",
       "default": "Trabalhando",
+      "nowPaused": "Agora: em pausa",
+      "nowWorking": "Agora: trabalhando",
       "resume": "Retomar"
     },
     "saving": {
@@ -5990,7 +6065,7 @@
         "unavailableMemory": "Este Mac não tem memória suficiente para o modelo de escrita local.",
         "unavailableSilicon": "Exige um Mac com Apple silicon.",
         "unavailableSystem": "Não há modelo de escrita local para este sistema.",
-        "unverified": "Ainda sem um modelo de escrita local validado."
+        "unverified": "Ainda sem um modelo de escrita local validado: baixe um em Modelos locais antes de escolher."
       },
       "name": {
         "cloud": "Nuvem",
@@ -5998,6 +6073,7 @@
         "hybrid": "Híbrida",
         "local": "Local"
       },
+      "needsModel": "sem modelo",
       "recommended": "recomendada",
       "unset": "Nenhuma configuração escolhida ainda. Escolha onde a IA roda: ela define o modelo de cada trabalho."
     },
@@ -6173,8 +6249,8 @@
       "rankerHelp": "Só um ranqueador validado decide; sem ele, a correspondência espera."
     },
     "groups": {
-      "diagnosticsIntro": "Para investigar problemas. Aqui aparecem os nomes técnicos dos trabalhos.",
-      "matchingIntro": "Cada decisão guarda os valores com que foi tomada; um valor novo vale só para decisões novas. Para refazer as antigas, use a Caixa de entrada.",
+      "diagnosticsIntro": "Para investigar problemas. Aqui aparecem os nomes técnicos dos trabalhos; canonização é o passo em que a IA junta nomes parecidos numa só entidade.",
+      "matchingIntro": "Correspondência é como o Memora decide que duas notas se ligam. Cada conexão sugerida guarda os valores com que foi avaliada; um valor novo vale só para as próximas. Para refazer as antigas, use a Caixa de entrada.",
       "processingModels": "Processamento e modelos"
     },
     "intro": "Raramente necessário: os padrões servem para a maioria das bibliotecas. Os valores de correspondência foram medidos; mude só se souber por quê.",
@@ -6198,6 +6274,7 @@
       "differsOne": "{count} valor difere do conjunto calibrado.",
       "errorKept": "Os valores salvos continuam como estavam.",
       "errorTitle": "Não deu para ler as predefinições de correspondência.",
+      "lockedNote": "Só leitura na Equilibrada. Duplique a predefinição para editar.",
       "nameInvalid": "Dê à predefinição um nome de até 100 caracteres.",
       "nameNew": "Nome da nova predefinição",
       "nameRename": "Novo nome da predefinição",
@@ -6214,6 +6291,7 @@
       "presetRecommended": "Equilibrada (recomendada)",
       "presetRename": "Renomear",
       "restoreCalibrated": "Restaurar os valores calibrados",
+      "showValue": "Ir para “{label}”",
       "subgroups": {
         "identity": {
           "intro": "Do grafo de conhecimento: como a IA junta tipos de relação parecidos e entidades que são a mesma.",
@@ -6228,6 +6306,9 @@
           "title": "Relações entre fontes"
         }
       }
+    },
+    "number": {
+      "invalid": "Escreva só números, de {min} a {max}."
     },
     "prompts": {
       "body": "Abra o editor para ler, mudar ou restaurar um prompt.",

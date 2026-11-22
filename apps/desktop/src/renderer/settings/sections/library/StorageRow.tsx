@@ -57,7 +57,7 @@ export function StorageRow({ entry }: { entry: SettingEntryV2 }) {
               t("settingsLibrary.storage.filesNote")
             )}
           </ul>
-          <p className="m-0 mt-3 max-w-[34rem] text-xs text-secondary-foreground [text-wrap:pretty]">
+          <p className="m-0 mt-3 max-w-[27.5rem] text-sm text-secondary-foreground [text-wrap:pretty]">
             {t("settingsLibrary.storage.where")}
           </p>
         </div>

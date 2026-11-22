@@ -6,6 +6,7 @@ import {
   closeTopDialog,
   createClosePanelRouter,
   dialogOrMenuOnScreen,
+  openDialogs,
   type DialogLike
 } from "./close-panel";
 
@@ -20,6 +21,14 @@ describe("a dialog or a menu on screen", () => {
     expect(
       dialogOrMenuOnScreen(page('<div role="menu"><div role="menuitem">Graph</div></div>'))
     ).toBe(true);
+  });
+
+  it("counts an alert dialog (the leave question of an unsaved edit), so Cmd-W answers it", () => {
+    const document = page('<div role="alertdialog"><button>Keep editing</button></div>');
+    expect(dialogOrMenuOnScreen(document)).toBe(true);
+    expect(openDialogs(document).map((element) => element.getAttribute("role"))).toEqual([
+      "alertdialog"
+    ]);
   });
 
   it("leaves out what is hidden, and the quick-look sheet unless previews are asked for", () => {

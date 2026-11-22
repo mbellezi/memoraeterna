@@ -30,7 +30,7 @@ import { readOf } from "./ask-session";
 import { MetaClauses } from "./MetaClauses";
 import type { LauncherSend } from "./ask-launcher";
 import type { QuestionSnapshot } from "./question-controller";
-import { PassageTray, SourcesRail, entryElementId } from "./SourcesRail";
+import { CompactSources, PassageTray, SourcesRail, entryElementId } from "./SourcesRail";
 import { StatusBand, answerDate } from "./StatusBand";
 
 /**
@@ -55,6 +55,11 @@ export interface QuestionPageViewProps {
   onAskAgain: () => void;
   /** The follow-up field's send, and what it is doing. */
   followUp: { send: LauncherSend; onSend: (text: string) => void; onEdit: () => void };
+  /**
+   * The compact form's panel beside this one: when it is the passage of one of the answer's
+   * citations, that citation is the marked row of the compact sources list.
+   */
+  current?: string | undefined;
 }
 
 /** The place under 1280 px where the tray replaces the Evidência tab (A2). */
@@ -67,22 +72,57 @@ export function QuestionPageView(props: QuestionPageViewProps) {
   const compact = mode === "compact";
   const { load } = snapshot;
 
-  if (load.status === "loading")
-    return (
-      <LoadingState t={t} className="max-w-(--measure)">
-        <Skeleton className={cn("h-6", compact ? "w-4/5" : "w-3/4")} />
-        <Skeleton className="w-2/5" />
-        {compact ? (
+  if (load.status === "loading") {
+    if (compact)
+      return (
+        <LoadingState t={t} className="max-w-(--measure)">
+          <Skeleton className="h-6 w-4/5" />
+          <Skeleton className="w-2/5" />
           <SkeletonLines lines={4} className="mt-2" />
-        ) : (
-          <div className="mt-4 grid gap-5">
-            <Skeleton className="h-10 w-full rounded-lg" />
-            <SkeletonLines lines={4} />
-            <SkeletonLines lines={3} />
+        </LoadingState>
+      );
+    // The page's own grid: from 1280 px the evidence column stands beside the answer, so its
+    // skeleton does too, and the page keeps its shape when the answer arrives.
+    const wide = props.viewportWidth >= trayBelow;
+    return (
+      <div className="@container min-w-0">
+        <LoadingState
+          t={t}
+          className={cn(
+            "max-w-2xl",
+            wide &&
+              "@[58rem]:max-w-none @[58rem]:grid-cols-[minmax(0,40rem)_minmax(15rem,20rem)] @[58rem]:gap-x-10"
+          )}
+        >
+          <div className="grid min-w-0 max-w-(--measure) gap-3">
+            <Skeleton className="h-6 w-3/4" />
+            <Skeleton className="w-2/5" />
+            <div className="mt-4 grid gap-5">
+              <Skeleton className="h-10 w-full rounded-lg" />
+              <SkeletonLines lines={4} />
+              <SkeletonLines lines={3} />
+            </div>
           </div>
-        )}
-      </LoadingState>
+          <div
+            className={cn(
+              "grid min-w-0 max-w-(--measure) content-start gap-3 @[58rem]:max-w-none",
+              wide ? "@[58rem]:col-start-2 @[58rem]:row-start-1" : ""
+            )}
+          >
+            <Skeleton className="h-4 w-2/3" />
+            {[0, 1, 2].map((index) => (
+              <div key={index} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5">
+                <Skeleton className="h-5 w-10" />
+                <Skeleton className="h-4 w-4/5" />
+                <span aria-hidden="true" />
+                <Skeleton className="h-3 w-full" />
+              </div>
+            ))}
+          </div>
+        </LoadingState>
+      </div>
     );
+  }
 
   // One cause shows one failure: the previous panel reads the same Question, so it says one neutral
   // word (as the Note and the Topic do) and the sentence and the retry live on the top panel.
@@ -257,6 +297,7 @@ function LoadedQuestion({
   onStop,
   onAskAgain: askAgainOf,
   followUp,
+  current,
   question
 }: QuestionPageViewProps & { question: QuestionView }) {
   const compact = mode === "compact";
@@ -305,7 +346,7 @@ function LoadedQuestion({
     <h1
       className={cn(
         "m-0 min-w-0 font-reading font-semibold text-foreground [text-wrap:balance] [overflow-wrap:anywhere]",
-        compact ? "line-clamp-4 text-lg leading-snug" : "text-xl"
+        compact ? "line-clamp-6 text-lg leading-snug" : "text-xl"
       )}
     >
       {question.text}
@@ -341,6 +382,13 @@ function LoadedQuestion({
                 ? t("askPanel.band.waiting")
                 : null}
         </p>
+        {/* The sources as numbered rows, the one whose passage is open beside it marked. */}
+        <CompactSources
+          t={t}
+          sources={sources}
+          current={current}
+          onOpen={(address) => onOpen(address)}
+        />
       </article>
     );
 
@@ -477,13 +525,11 @@ function LoadedQuestion({
               ) : shown.live ? (
                 <SkeletonLines lines={4} />
               ) : null}
+              {/* Where the Question sits is said once, in the path ribbon above ("Procurando lugar
+                  na árvore…" while it writes); the foot says only where it is kept. */}
               {grounded ? (
                 <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">
-                  {t(
-                    shown.live && question.scope.kind !== "topic"
-                      ? "askPanel.answer.savedPlace"
-                      : "askPanel.answer.saved"
-                  )}
+                  {t("askPanel.answer.saved")}
                 </p>
               ) : null}
               {shown.versions > 1 && !shown.live && shown.version > 0 ? (
@@ -497,7 +543,9 @@ function LoadedQuestion({
             </div>
           )}
 
-          <div className="order-1 grid min-w-0 max-w-(--measure) gap-1.5">
+          {/* In the one column the follow-up field comes before the evidence list, so the tray at
+              the panel's foot covers evidence rows and never the field (gate U2, eighth reading). */}
+          <div className="grid min-w-0 max-w-(--measure) gap-1.5">
             <AskComposer
               t={t}
               value={draft}

@@ -37,8 +37,12 @@ export const historyUndoFailure = (error: unknown): HistoryUndo => ({
   messageKey: undoFailureMessage(error)
 });
 
-/** The thread's node: filled once the change stands, hollow while it waits or no longer stands. */
-export type HistoryNode = "done" | "hollow";
+/**
+ * The thread's node, three kinds that never read alike (design record §5.6): a change that stands
+ * is a filled node, one that waits for a decision is a solid warning node, and one that no longer
+ * stands (undone, dismissed) is a muted dashed ring.
+ */
+export type HistoryNode = "done" | "waiting" | "undone";
 
 /** The line under the sentence, other than a refusal's own words. */
 export type HistoryNote = "waiting" | "undone" | "dismissed" | "blocked";
@@ -56,13 +60,13 @@ export interface HistoryRowView {
 /** How one row reads, from the change-set and what a Desfazer here did to it. */
 export function historyRow(change: ChangeSetSummary, local?: HistoryUndo): HistoryRowView {
   if (local?.status === "undone")
-    return { node: "hollow", note: "undone", undo: null, refusal: null };
+    return { node: "undone", note: "undone", undo: null, refusal: null };
   if (change.status === "pending_review")
-    return { node: "hollow", note: "waiting", undo: null, refusal: null };
+    return { node: "waiting", note: "waiting", undo: null, refusal: null };
   if (change.status === "undone")
-    return { node: "hollow", note: "undone", undo: null, refusal: null };
+    return { node: "undone", note: "undone", undo: null, refusal: null };
   if (change.status === "dismissed")
-    return { node: "hollow", note: "dismissed", undo: null, refusal: null };
+    return { node: "undone", note: "dismissed", undo: null, refusal: null };
   const refusal = local && local.status !== "pending" ? local.messageKey : null;
   if (change.undo === "available")
     return {

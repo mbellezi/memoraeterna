@@ -8,12 +8,22 @@ import {
   type InboxCounts,
   type InboxItem,
   type InboxList,
-  type InboxListInput
+  type InboxListInput,
+  type InboxResolved,
+  type InboxResolvedInput
 } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
 import type { AppEventHandler } from "../../../shared/app-events";
-import { countsOf, item, page, topicDiff, uuid } from "./inbox-fixtures";
+import {
+  countsOf,
+  emptyResolved,
+  item,
+  page,
+  resolvedToday,
+  topicDiff,
+  uuid
+} from "./inbox-fixtures";
 import {
   blockerMessages,
   doneMessage,
@@ -31,6 +41,7 @@ interface Harness {
     list: ReturnType<typeof vi.fn<(input?: InboxListInput) => Promise<InboxList>>>;
     counts: ReturnType<typeof vi.fn<() => Promise<InboxCounts>>>;
     act: ReturnType<typeof vi.fn<(input: InboxActInput) => Promise<InboxActResult>>>;
+    resolved: ReturnType<typeof vi.fn<(input: InboxResolvedInput) => Promise<InboxResolved>>>;
     diff: ReturnType<
       typeof vi.fn<(input: { kind: string; id: string }) => Promise<ChangesDiff | null>>
     >;
@@ -52,12 +63,15 @@ function harness(initial: InboxItem[] = [item("review"), item("duplicate")]): Ha
       status: "done",
       undoable: false
     })),
+    resolved: vi.fn<(input: InboxResolvedInput) => Promise<InboxResolved>>(async () =>
+      emptyResolved()
+    ),
     diff: vi.fn<(input: { kind: string; id: string }) => Promise<ChangesDiff | null>>(async () =>
       topicDiff()
     )
   };
   const fake: InboxApi = {
-    inbox: { list: api.list, counts: api.counts, act: api.act },
+    inbox: { list: api.list, counts: api.counts, act: api.act, resolved: api.resolved },
     changes: { diff: api.diff as InboxApi["changes"]["diff"] },
     onAppEvent: ((type: string, handler: Listener) => {
       if (type === "inbox.changed") listener = handler;
@@ -664,5 +678,120 @@ describe("the tables", () => {
   it("has a sentence for every blocker", () => {
     for (const message of Object.values(blockerMessages))
       expect(t(message)).not.toMatch(/^\[\[missing/u);
+  });
+});
+
+describe("Resolvidas hoje", () => {
+  it("reads what was decided since the start of today, beside the list", async () => {
+    const h = harness();
+    h.api.resolved.mockResolvedValue(resolvedToday(Date.now()));
+    await shown(h);
+    const state = h.controller.getSnapshot();
+    expect(state.resolved).toMatchObject({ status: "ready", total: 4, omitted: 0 });
+    expect(h.api.resolved).toHaveBeenCalledTimes(1);
+    const since = new Date(h.api.resolved.mock.calls[0]![0].since);
+    expect([since.getHours(), since.getMinutes(), since.getSeconds()]).toEqual([0, 0, 0]);
+    expect(Date.now() - since.getTime()).toBeLessThanOrEqual(25 * 3_600_000);
+  });
+
+  it("never fails the open list when the resolved ones cannot be read, and retries on request", async () => {
+    const h = harness();
+    h.api.resolved.mockRejectedValueOnce(new Error("offline"));
+    await shown(h);
+    expect(h.controller.getSnapshot().load).toEqual({ status: "ready" });
+    expect(h.controller.getSnapshot().resolved).toEqual({ status: "error" });
+    h.api.resolved.mockResolvedValue(resolvedToday(Date.now()));
+    h.controller.retryResolved();
+    await settle();
+    expect(h.controller.getSnapshot().resolved.status).toBe("ready");
+  });
+
+  it("reads them again after a verb, so the item moves there in place", async () => {
+    const h = harness();
+    await shown(h);
+    expect(h.api.resolved).toHaveBeenCalledTimes(1);
+    h.api.resolved.mockResolvedValue(resolvedToday(Date.now()));
+    await h.controller.act("dismiss");
+    await settle();
+    expect(h.api.resolved).toHaveBeenCalledTimes(2);
+    expect(h.controller.getSnapshot().resolved).toMatchObject({ status: "ready", total: 4 });
+  });
+
+  it("keeps the rows it has when a later read fails", async () => {
+    const h = harness();
+    h.api.resolved.mockResolvedValue(resolvedToday(Date.now()));
+    await shown(h);
+    h.api.resolved.mockRejectedValue(new Error("offline"));
+    h.controller.retryResolved();
+    await settle();
+    expect(h.controller.getSnapshot().resolved).toMatchObject({ status: "ready", total: 4 });
+  });
+
+  it("reads the list and the resolved items again when the local day turns while it is shown (W3)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 10, 22, 23, 59, 0));
+      const h = harness();
+      h.controller.show(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const before = h.api.resolved.mock.calls.length;
+      const sinceBefore = new Date(h.api.resolved.mock.calls[0]![0].since);
+      expect(sinceBefore.getDate()).toBe(22);
+      // Midnight passes: today is the 23rd, and what was read for the 22nd is read again.
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(h.api.resolved.mock.calls.length).toBeGreaterThan(before);
+      const sinceAfter = new Date(h.api.resolved.mock.calls.at(-1)![0].since);
+      expect(sinceAfter.getDate()).toBe(23);
+      // Hidden, it reads nothing and holds no timer.
+      h.controller.show(false);
+      const calls = h.api.resolved.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(26 * 3_600_000);
+      expect(h.api.resolved.mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens and closes the section", async () => {
+    const h = harness();
+    await shown(h);
+    expect(h.controller.getSnapshot().resolvedOpen).toBe(false);
+    h.controller.toggleResolved();
+    expect(h.controller.getSnapshot().resolvedOpen).toBe(true);
+    h.controller.toggleResolved(false);
+    expect(h.controller.getSnapshot().resolvedOpen).toBe(false);
+  });
+
+  it("takes a resolved item back through the store's own undo and reads both lists again", async () => {
+    const h = harness();
+    await shown(h);
+    await h.controller.undoResolved("duplicate", uuid(40));
+    await settle();
+    expect(h.api.act).toHaveBeenCalledWith({ kind: "duplicate", id: uuid(40), action: "undo" });
+    expect(h.controller.getSnapshot().resolvedActions).toEqual({});
+    // The open list and the resolved ones were read again.
+    expect(h.api.list.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(h.api.resolved.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("says why an undo was refused, in the store's words, and offers it again", async () => {
+    const h = harness();
+    h.api.act.mockResolvedValueOnce({
+      status: "blocked",
+      blockers: [{ code: "later_change", subjectId: null }],
+      more: 0
+    } as unknown as InboxActResult);
+    await shown(h);
+    await h.controller.undoResolved("duplicate", uuid(40));
+    expect(h.controller.getSnapshot().resolvedActions[`duplicate:${uuid(40)}`]).toEqual({
+      status: "refused",
+      message: "changes.blockers.later_change"
+    });
+    h.api.act.mockRejectedValueOnce(new Error("inbox.errors.unavailable"));
+    await h.controller.undoResolved("duplicate", uuid(40));
+    expect(h.controller.getSnapshot().resolvedActions[`duplicate:${uuid(40)}`]).toMatchObject({
+      status: "refused",
+      message: "inbox.errors.unavailable"
+    });
   });
 });

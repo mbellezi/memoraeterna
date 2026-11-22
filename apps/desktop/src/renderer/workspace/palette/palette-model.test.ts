@@ -19,6 +19,7 @@ import {
   omniParamsFor,
   openActions,
   paletteKey,
+  paletteRowsKey,
   parsePaletteQuery,
   reconcileSelection,
   searchAllEffect,
@@ -52,6 +53,24 @@ const build = (raw: string, items: SearchOmniItem[] = [], settled = true, extra 
     commands,
     ...extra
   } satisfies BuildInput);
+
+describe("what the list's fit depends on (gate U2, round 3)", () => {
+  const found = [item("topic", 1), item("topic", 2), item("note", 3)];
+
+  it("is the same key for every render of the same rows: typing the same results refits nothing", () => {
+    const first = paletteRowsKey(build("ferm", found));
+    // A new view object each render (and a selection moving over it) is not a change of rows.
+    for (let render = 0; render < 5; render += 1)
+      expect(paletteRowsKey(build("ferm", found))).toBe(first);
+  });
+
+  it("changes when the rows do: another result, another group, a group that offers more", () => {
+    const base = paletteRowsKey(build("ferm", found));
+    expect(paletteRowsKey(build("ferm", found.slice(0, 2)))).not.toBe(base);
+    expect(paletteRowsKey(build("ferm", [...found, item("source", 9)]))).not.toBe(base);
+    expect(paletteRowsKey(build("ferm", []))).not.toBe(base);
+  });
+});
 
 describe("the prefix", () => {
   it("changes the mode only at the start of the box", () => {

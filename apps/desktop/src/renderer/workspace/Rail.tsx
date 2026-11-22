@@ -140,14 +140,15 @@ export function Rail({ t, place, inbox, onGo, onRetryInbox }: RailProps) {
  * top-right corner): its top 8 px above the icon's top, at the item's top edge, so only its lower
  * half meets the icon and its 2 px ring lies in the 4 px gap above the item. A count of one or two
  * digits starts 12 px into the icon, 2 px right of its centre (the mockup's `left: 32px` in a 60 px
- * item), so it covers only the corner. "99+" is the widest: it ends 18 px right of the icon, at the
- * 56 px compact item's edge (its ring inside the rail's 4 px side margin), with 2 px of side
- * padding, so it covers an 8 × 8 px corner of the icon and the tray reads whole (gate U2, fifth
- * reading: at -1.5 / -4 it still sat over half of the glyph's top). `Shell.test.tsx` checks both.
+ * item), so it covers only the corner. "99+" is the widest: it ends 16 px right of the icon, so its
+ * 2 px ring stays at least 2 px inside the rail's edge at both tiers (the rule `Shell.test.tsx`
+ * keeps), and rises 10 px above the icon's top, so its ring's top edge lies on the gap's top and it
+ * covers a 6 × 8 px corner of the icon, where the glyph's own corner is empty (gate U2, seventh
+ * reading: at -2 / -4.5 it still sat over an 8 × 8 corner). `Shell.test.tsx` checks both.
  */
 export const railBadgePositions = {
   short: "pointer-events-none absolute -top-2 left-3",
-  capped: "pointer-events-none absolute -top-2 -right-4.5"
+  capped: "pointer-events-none absolute -top-2.5 -right-4"
 } as const;
 
 /** The Inbox's own mark: the count, a quiet marker while it is read, or one that says it failed. */
@@ -184,7 +185,7 @@ function InboxMark({ t, inbox }: { t: Translator; inbox: Read<number> }): ReactN
     <span
       aria-hidden="true"
       className={cn(
-        capped ? cn(railBadgePositions.capped, "px-0.5") : cn(position, "px-1"),
+        capped ? cn(railBadgePositions.capped, "px-px") : cn(position, "px-1"),
         "h-4 min-w-4 rounded-full bg-warning text-center text-xs font-bold leading-4 tabular-nums text-surface",
         knockout
       )}

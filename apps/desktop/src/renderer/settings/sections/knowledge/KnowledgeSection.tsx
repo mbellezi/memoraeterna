@@ -9,6 +9,7 @@ import type { MessageKey } from "@app/i18n";
 import { knowledgeControlDomIds, type SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
 import { ErrorState } from "../../../components/ui/error-state";
+import { Meter } from "../../../components/ui/meter";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
 import { ReadOnlyValue, RegistryRow } from "../../SettingRow";
@@ -222,32 +223,46 @@ function KnowledgeRow({
       );
     }
     case idOf("paused"): {
-      const status = gardener ? statusSentence(gardener, t.locale) : null;
+      const paused = ready?.controls.paused === true;
+      // The gardener's own sentence ("Organizando sua biblioteca…") describes work; while the person
+      // has paused it, the row's state line below says everything, so the sentence does not repeat it.
+      const status = gardener && !paused ? statusSentence(gardener, t.locale) : null;
       return (
         <RegistryRow
           entry={entry}
           defaultLabel={t("settingsKnowledge.pause.default")}
+          // "Retomar" is the way back while paused; a second "Restaurar padrão" would offer the same twice.
+          withoutReset={paused}
           control={
             ready ? (
               <Button
-                variant={ready.controls.paused ? "primary" : "secondary"}
-                onClick={() => ready.edit({ paused: !ready.controls.paused })}
+                variant={paused ? "primary" : "secondary"}
+                onClick={() => ready.edit({ paused: !paused })}
               >
-                {t(
-                  ready.controls.paused
-                    ? "settingsKnowledge.pause.resume"
-                    : "settingsKnowledge.pause.action"
-                )}
+                {t(paused ? "settingsKnowledge.pause.resume" : "settingsKnowledge.pause.action")}
               </Button>
             ) : (
               bar("h-8 w-28 rounded-lg")
             )
           }
           note={
-            status && gardener ? (
-              <StatusLine tone={gardenerTone(gardener)} role="status">
-                {status.text}
-              </StatusLine>
+            ready || (status && gardener) ? (
+              <div className="grid gap-1">
+                {ready ? (
+                  <span className="text-sm font-medium text-foreground">
+                    {t(
+                      paused
+                        ? "settingsKnowledge.pause.nowPaused"
+                        : "settingsKnowledge.pause.nowWorking"
+                    )}
+                  </span>
+                ) : null}
+                {status && gardener ? (
+                  <StatusLine tone={gardenerTone(gardener)} role="status">
+                    {status.text}
+                  </StatusLine>
+                ) : null}
+              </div>
             ) : undefined
           }
         />
@@ -267,6 +282,9 @@ function KnowledgeRow({
                 value={ready.controls.monthlyCapUsd}
                 format={(value) => formatAmount(t.locale, value)}
                 parse={parseCap}
+                min={0}
+                max={monthlyCapMaxUsd}
+                step={1}
                 onCommit={(monthlyCapUsd) => ready.edit({ monthlyCapUsd })}
                 label={label}
                 prefix={currencySymbol(t.locale)}
@@ -281,29 +299,15 @@ function KnowledgeRow({
           note={
             view ? (
               <div className="grid gap-1.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span
-                    role="progressbar"
-                    aria-label={t("settingsKnowledge.cap.meter")}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(view.percent)}
-                    aria-valuetext={t("settingsKnowledge.cap.spent", {
-                      values: { spent: money(view.spent), cap: money(view.cap) }
-                    })}
-                    className="inline-block h-2 w-24 shrink-0 overflow-hidden rounded-full bg-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-                  >
-                    <span
-                      className="block h-full rounded-full bg-muted-foreground"
-                      style={{ width: `${view.percent}%` }}
-                    />
-                  </span>
-                  <span>
-                    {t("settingsKnowledge.cap.spent", {
-                      values: { spent: money(view.spent), cap: money(view.cap) }
-                    })}
-                  </span>
-                </div>
+                <Meter
+                  label={t("settingsKnowledge.cap.meter")}
+                  hideLabel
+                  value={Math.round(view.percent)}
+                  valueText={t("settingsKnowledge.cap.spent", {
+                    values: { spent: money(view.spent), cap: money(view.cap) }
+                  })}
+                  className="max-w-sm"
+                />
                 {view.state !== "open" ? (
                   <StatusLine tone="warn" role="status">
                     {t(

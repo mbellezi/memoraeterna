@@ -203,10 +203,6 @@ const keyBuilders: readonly (readonly [string, string])[] = [
     "settingsIntegrations.gateway.states.${gateway.state}"
   ],
   [
-    "apps/desktop/src/renderer/settings/sections/integrations/obsidian/ObsidianEditorialCard.tsx",
-    "obsidianEditing.${kind}"
-  ],
-  [
     "apps/desktop/src/renderer/settings/sections/knowledge/knowledge-model.ts",
     "settingsKnowledge.autonomy.${value}.label"
   ],

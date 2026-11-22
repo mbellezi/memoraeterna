@@ -1,15 +1,15 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 
-import { Button } from "../../../components/ui/button";
-import { Dialog, DialogContent } from "../../../components/ui/dialog";
+import { ConfirmDialog as SharedConfirmDialog } from "../../../components/ui/confirm-dialog";
 
 /**
- * The step before something that cannot be undone: a dialog that names what will happen and what
- * stays, with the destructive button last and Cancel first in reach (Esc and the scrim also cancel).
- * `onConfirm` answers `null` when it worked (the dialog closes) or the sentence that says what went
- * wrong (the dialog stays, with that sentence in place, so the person can try again or cancel). While
- * it runs nothing can be pressed twice.
+ * A shim over the shared `ui/confirm-dialog` (D17), kept only because `PrivacyRows.tsx` still calls
+ * it by these props and that file is a chain file (spec section 8: T236, then T239, then T219's last
+ * link). The step before something that cannot be undone: the destructive action, Cancel first, the
+ * working words on the dialog's status line. When the chain's last link edits `PrivacyRows.tsx`, its
+ * three callers pass `description`, `busyLabel`, `danger` and a `<p>` child to the shared dialog
+ * directly and this file is deleted.
  */
 export function ConfirmDialog({
   t,
@@ -32,47 +32,26 @@ export function ConfirmDialog({
   warn?: string;
   confirmLabel: string;
   workingLabel: string;
+  /** `null` when it worked (the dialog closes) or the sentence that says what went wrong. */
   onConfirm: () => Promise<string | null>;
   /** Tests and the screens tool render the content in place. */
   portal?: boolean;
 }) {
-  const [working, setWorking] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  const proceed = async () => {
-    setWorking(true);
-    setFailure(null);
-    const result = await onConfirm();
-    setWorking(false);
-    if (result === null) onOpenChange(false);
-    else setFailure(result);
-  };
-
   return (
-    <Dialog
+    <SharedConfirmDialog
+      t={t}
       open={open}
-      onOpenChange={(next) => {
-        if (working) return;
-        if (!next) setFailure(null);
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={body}
+      confirmLabel={confirmLabel}
+      busyLabel={workingLabel}
+      onConfirm={onConfirm}
+      portal={portal}
+      size="sm"
+      danger
     >
-      <DialogContent t={t} title={title} size="sm" portal={portal} description={body}>
-        {warn ? <p className="m-0 text-sm font-semibold text-foreground">{warn}</p> : null}
-        {failure ? (
-          <p role="alert" className="m-0 text-sm text-danger">
-            {failure}
-          </p>
-        ) : null}
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" disabled={working} onClick={() => onOpenChange(false)}>
-            {t("shell.actions.cancel")}
-          </Button>
-          <Button variant="danger" disabled={working} onClick={() => void proceed()}>
-            {working ? workingLabel : confirmLabel}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      {warn ? <p className="m-0 text-sm font-semibold text-foreground">{warn}</p> : undefined}
+    </SharedConfirmDialog>
   );
 }

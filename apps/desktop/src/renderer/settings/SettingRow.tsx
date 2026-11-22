@@ -40,6 +40,17 @@ export interface SettingRowProps {
   stack?: boolean;
   /** Highlighted for 2 s after a link or a search result took the person here. */
   highlighted?: boolean;
+  /**
+   * The row waits for something else (a vault folder, a key): the whole row reads as waiting, its label
+   * and help at the secondary ink with the control in its own disabled look, so it never looks half
+   * enabled. Say what it waits for in the row that provides it, not here.
+   */
+  unavailable?: boolean;
+  /**
+   * What the row waits for, in a few words ("Espera a pasta do cofre"): the row's accessible description,
+   * not drawn (the row that provides the thing says what to do), so a screen reader hears why it is off.
+   */
+  unavailableReason?: string;
   className?: string;
 }
 
@@ -65,22 +76,27 @@ export function SettingRow({
   note,
   stack = false,
   highlighted = false,
+  unavailable = false,
+  unavailableReason,
   className
 }: SettingRowProps) {
   const labelId = useId();
+  const reasonId = useId();
   const [asking, setAsking] = useState(false);
   const showDefault = changed && (defaultLabel !== undefined || defaultVaries || onReset);
   return (
     <div
       role="group"
       aria-labelledby={labelId}
+      {...(unavailable && unavailableReason ? { "aria-describedby": reasonId } : {})}
       data-setting-id={id}
       data-changed={changed ? "" : undefined}
+      data-unavailable={unavailable ? "" : undefined}
       tabIndex={-1}
       className={cn(
         "relative grid items-center gap-x-6 gap-y-1 border-b border-border py-4 outline-none",
         "transition-colors [transition-duration:var(--motion-slow)]",
-        "focus-ring-inset",
+        "focus-visible:rounded-lg focus-ring-inset",
         stack ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_auto]",
         highlighted
           ? "-mx-4 bg-surface-selected px-4 [box-shadow:inset_2px_0_0_var(--accent)]"
@@ -92,11 +108,19 @@ export function SettingRow({
     >
       <div
         id={labelId}
-        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-medium leading-5 text-foreground"
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-medium leading-5",
+          unavailable ? "text-secondary-foreground" : "text-foreground"
+        )}
       >
         <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
         {changed ? <ChangedMarker t={t} /> : null}
       </div>
+      {unavailable && unavailableReason ? (
+        <span id={reasonId} className="sr-only">
+          {unavailableReason}
+        </span>
+      ) : null}
       {help ? (
         <p className="m-0 max-w-[27.5rem] text-sm text-secondary-foreground [text-wrap:pretty]">
           {help}
@@ -195,6 +219,8 @@ export function RegistryRow({
   defaultLabel,
   note,
   stack,
+  unavailable,
+  unavailableReason,
   className,
   withoutReset = false
 }: {
@@ -206,6 +232,9 @@ export function RegistryRow({
   defaultLabel?: ReactNode;
   note?: ReactNode;
   stack?: boolean;
+  /** The row waits for something else: see `SettingRowProps.unavailable`. */
+  unavailable?: boolean;
+  unavailableReason?: string;
   className?: string;
 }) {
   const settings = useSettings();
@@ -233,6 +262,8 @@ export function RegistryRow({
       {...(control !== undefined ? { control } : {})}
       {...(note !== undefined ? { note } : {})}
       {...(stack !== undefined ? { stack } : {})}
+      {...(unavailable !== undefined ? { unavailable } : {})}
+      {...(unavailableReason !== undefined ? { unavailableReason } : {})}
       {...(className !== undefined ? { className } : {})}
     />
   );

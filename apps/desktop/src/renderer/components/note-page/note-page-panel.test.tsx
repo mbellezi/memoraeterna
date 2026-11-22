@@ -350,14 +350,16 @@ describe("the Note page in a panel (design record 6.3)", () => {
     const high = render1(row(70, { band: "apply", calibration: "frozen", probability: 0.9 }));
     expect(high).toContain("Gardener · high confidence");
     expect(high).not.toContain("strong");
+    // A row says the word alone: the percentage is for the card (D42).
+    expect(high).not.toMatch(/\d\s*%/);
     // An applied relation nobody calibrated says no word at all.
     expect(
       render1(row(71, { band: "apply", calibration: "uncalibrated", probability: null }))
     ).not.toMatch(/confidence/);
-    // A suggestion always has a word: "unknown" with no probability.
-    expect(render1(row(72, { state: "suggested", band: "suggest", probability: null }))).toContain(
-      "Gardener · unknown confidence"
-    );
+    // A suggestion has a word when its confidence is known; unknown, the row says nothing (its card does).
+    expect(
+      render1(row(72, { state: "suggested", band: "suggest", probability: null }))
+    ).not.toMatch(/confidence/);
     expect(render1(row(73, { state: "suggested", band: "suggest", probability: 0.7 }))).toContain(
       "Gardener · medium confidence"
     );

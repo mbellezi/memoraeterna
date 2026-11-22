@@ -419,8 +419,11 @@ export function cardContent(
 }
 
 /**
- * The band word a relation shows (D42): "Strong", "Possible" or "Not calibrated", never a
- * percentage. Nothing is shown for a legacy row, a kept relation or a withdrawn one, and a library
+ * The band word of a relation ("Strong", "Possible", "Not calibrated"; D42). The F5 vocabulary
+ * ("confiança alta", "confiança média") has since replaced it in the rows and cards of the note
+ * page (`confidenceLine`): a row says the confidence word alone and never a percentage, a card says
+ * the word with its percentage (F5 design record, F6 T218). This function is kept for the band's
+ * own words. Nothing is shown for a legacy row, a kept relation or a withdrawn one, and a library
  * whose automatic relations are all suggestions never shows "Strong".
  */
 export function bandWordKey(

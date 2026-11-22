@@ -11,7 +11,7 @@ import {
 } from "react";
 import { ArrowRight } from "lucide-react";
 import { parseObjectAddress, type ObjectKind } from "@app/domain";
-import type { MessageKey, Translator } from "@app/i18n";
+import type { Translator } from "@app/i18n";
 
 import { ObjectKindGlyph, objectKindTextClass } from "../components/ui/glyphs";
 import { ErrorState } from "../components/ui/error-state";
@@ -28,13 +28,20 @@ import {
   countKey,
   isRelationLink,
   kindWordKeys,
+  noteRelationOf,
   placeOf,
   previewCounts,
+  cardBeside,
+  cardEdgePx,
+  relationCardBox,
+  relationCardWidthRem,
   surfaceState,
   titleOf,
   type CardPlacement,
   type PreviewState
 } from "./ObjectLinkModel";
+import { PlaceText } from "./PlaceText";
+import { RelationCardRead, type ReadRelationDetail } from "./RelationCard";
 import { previewBatcher, type PreviewBatcher, type PreviewResult } from "./preview-batcher";
 
 /**
@@ -134,35 +141,7 @@ export function useObjectPreview(
 // ---------------------------------------------------------------------------------------------
 // The card.
 
-const untitledTopic: MessageKey = "panelFrame.ribbon.untitled";
-
-/** The crumbs of an object's place as one line of words: "Life sciences › Microbiology". */
-export function PlaceText({
-  t,
-  path,
-  className
-}: {
-  t: Translator;
-  path: readonly { title: string }[];
-  className?: string;
-}) {
-  if (path.length === 0)
-    return <span className={className}>{t("panelFrame.ribbon.unsorted")}</span>;
-  return (
-    <span className={className}>
-      {path.map((crumb, index) => (
-        <span key={index}>
-          {index > 0 ? (
-            <span aria-hidden="true" className="px-1 text-muted-foreground">
-              ›
-            </span>
-          ) : null}
-          {crumb.title === "" ? <span className="italic">{t(untitledTopic)}</span> : crumb.title}
-        </span>
-      ))}
-    </span>
-  );
-}
+export { PlaceText };
 
 /** The skeleton in the shape of the card, so it keeps its size when the object arrives. */
 function CardSkeleton() {
@@ -360,19 +339,36 @@ export interface ObjectLinkProps extends AnchorProps {
   portal?: boolean;
   /** Tests: the batcher the card reads through. */
   batcher?: PreviewBatcher;
+  /**
+   * A link into a note's relation (`#relation=`): the note it is read from, so the card's "Vai
+   * para" is the other note's path as `objects.relationDetail` gives it (the card falls back to the
+   * place of the note the link points at), and the read and the clock its card uses (tests, screens).
+   */
+  relationFrom?: string;
+  readRelation?: ReadRelationDetail;
+  now?: Date;
 }
 
-/** The card is `w-80`; its gap and its least distance from the window edge match the primitive's. */
+/**
+ * The object card is `w-80` (a relation's is wider, `relationCardWidthRem`); its gap and its least
+ * distance from the window edge match the primitive's.
+ */
 const cardWidthRem = 20;
 const cardGapPx = 8;
 /** The height a card is taken to have before it is drawn: a title, a path, a passage and a foot. */
 const cardHeightRem = 16;
+/** What a relation card is taken to measure before it is drawn: bounded by the window's room. */
+const relationCardEstimateRem = 28;
 
 /**
  * Where the card of a link in running text hangs: past the text block the link is in, so it never
  * covers the rest of the sentence. `null` when neither margin holds it.
  */
-function placeInMargin(anchor: HTMLElement, prefer: "left" | "right"): CardPlacement | null {
+function placeInMargin(
+  anchor: HTMLElement,
+  prefer: "left" | "right",
+  relation: boolean
+): CardPlacement | null {
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
   // Without a layout (a test DOM) there is nothing to measure: the card hangs beside the link.
   if (!(viewportWidth > 0) || typeof anchor.getBoundingClientRect !== "function")
@@ -381,7 +377,9 @@ function placeInMargin(anchor: HTMLElement, prefer: "left" | "right"): CardPlace
   const block = anchor.closest("p, li, blockquote, h1, h2, h3, h4, h5, h6, [data-reading-column]");
   const link = anchor.getBoundingClientRect();
   const box = block ? block.getBoundingClientRect() : null;
-  const cardWidth = cardWidthRem * root;
+  const cardWidth = relation
+    ? relationCardBox({ width: viewportWidth, height: window.innerHeight }, root).width
+    : cardWidthRem * root;
   const placement = cardPlacement({
     link,
     block: box,
@@ -391,7 +389,12 @@ function placeInMargin(anchor: HTMLElement, prefer: "left" | "right"): CardPlace
     edge: cardGapPx,
     prefer
   });
-  if (placement === null) return null;
+  // The object card shows none where no margin holds it (design record §10.1); a relation card is
+  // never absent: it hangs below its link, or above it, inside the panel.
+  if (placement === null)
+    return relation
+      ? cardBeside({ link, viewportHeight: window.innerHeight, gap: cardGapPx })
+      : null;
   // What reaches into the margin on the card's side (the relation rows, Evidence) is not covered.
   const from = box ?? link;
   const span =
@@ -402,7 +405,14 @@ function placeInMargin(anchor: HTMLElement, prefer: "left" | "right"): CardPlace
   const occupied = [...scope.querySelectorAll(`[${marginOccupiedAttribute}]`)].map((element) =>
     element.getBoundingClientRect()
   );
-  const run = cardRun({ link, span, occupied, height: cardHeightRem * root, gap: cardGapPx });
+  // A relation card is as tall as its content, up to what the window leaves it (`100vh - 120`).
+  const height = relation
+    ? Math.min(
+        relationCardEstimateRem * root,
+        relationCardBox({ width: viewportWidth, height: window.innerHeight }, root).height
+      )
+    : cardHeightRem * root;
+  const run = cardRun({ link, span, occupied, height, gap: cardGapPx });
   return run ? { ...placement, ...run } : placement;
 }
 
@@ -425,6 +435,9 @@ export function ObjectLink({
   previewOpen,
   portal = true,
   batcher,
+  relationFrom,
+  readRelation,
+  now,
   className,
   ...rest
 }: ObjectLinkProps) {
@@ -433,6 +446,8 @@ export function ObjectLink({
   const onOpen = givenOpen ?? context?.onOpen;
   const [opened, setOpened] = useState(false);
   const open = previewOpen ?? opened;
+  // A link into a note's relation hangs the relation's own card; every other link the object card.
+  const relation = noteRelationOf(address) !== null;
   const anchor = useRef<HTMLAnchorElement>(null);
   // Where the card hangs, measured when it opens: `undefined` before, `null` when no margin holds it.
   const [placed, setPlaced] = useState<CardPlacement | { side: typeof side } | null | undefined>(
@@ -447,7 +462,7 @@ export function ObjectLink({
       return undefined;
     }
     const measure = () => {
-      const next = placeInMargin(element, side === "left" ? "left" : "right");
+      const next = placeInMargin(element, side === "left" ? "left" : "right", relation);
       // The same place keeps the same object, so a re-measure that changes nothing renders nothing.
       setPlaced((held) =>
         held &&
@@ -475,9 +490,8 @@ export function ObjectLink({
       live = false;
       observer?.disconnect();
     };
-  }, [open, preview, appearance, side]);
-  const card = useObjectPreview(address, open && preview && Boolean(placed), batcher);
-
+  }, [open, preview, appearance, side, relation]);
+  const card = useObjectPreview(address, open && preview && Boolean(placed) && !relation, batcher);
   const activate = (event: MouseEvent<HTMLAnchorElement>) => {
     // The window never navigates to a `memora://` address: the workspace opens it.
     event.preventDefault();
@@ -520,9 +534,27 @@ export function ObjectLink({
             : {})}
           portal={portal}
           role="group"
-          aria-label={t("preview.card.label")}
+          aria-label={t(relation ? "objectLink.relation.label" : "preview.card.label")}
+          {...(relation
+            ? {
+                style: {
+                  width: `min(${relationCardWidthRem}rem, calc(100vw - ${cardEdgePx * 2}px))`
+                }
+              }
+            : {})}
         >
-          <ObjectCard t={t} address={address} preview={card} />
+          {relation ? (
+            <RelationCardRead
+              t={t}
+              address={address}
+              {...(relationFrom ? { from: relationFrom } : {})}
+              {...(batcher ? { batcher } : {})}
+              {...(readRelation ? { read: readRelation } : {})}
+              {...(now ? { now } : {})}
+            />
+          ) : (
+            <ObjectCard t={t} address={address} preview={card} />
+          )}
         </HoverCardContent>
       ) : null}
     </HoverCard>
