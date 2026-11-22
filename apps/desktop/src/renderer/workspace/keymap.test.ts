@@ -57,6 +57,22 @@ describe("keymap", () => {
     );
   });
 
+  it("maps Cmd-Option-N to a new part by physical key, from a text field too (D47)", () => {
+    // On macOS Option-N is a dead key: `key` is "Dead", the code still names N.
+    expect(keymap(cmd("KeyN", "Dead", { altKey: true }))).toEqual({ type: "newPart" });
+    expect(keymap(cmd("KeyN", "˜", { altKey: true, editable: true }))).toEqual({ type: "newPart" });
+    expect(keymap(press("KeyN", "Dead", { altKey: true, ctrlKey: true }), "other")).toEqual({
+      type: "newPart"
+    });
+    for (const event of [
+      cmd("KeyN", "Dead", { altKey: true, shiftKey: true }),
+      cmd("KeyN", "Dead", { altKey: true, ctrlKey: true }),
+      cmd("KeyM", "µ", { altKey: true }),
+      press("KeyN", "Dead", { altKey: true })
+    ])
+      expect(keymap(event), JSON.stringify(event)).toBeNull();
+  });
+
   it("refuses Option-1..6 in a text field or editor, with other modifiers or past 6", () => {
     for (const event of [
       press("Digit1", "¡", { altKey: true, editable: true }),

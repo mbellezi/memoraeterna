@@ -7,6 +7,8 @@ import { AddFailureNotice } from "./AddFailureNotice";
 import { AddMenu } from "./AddMenu";
 import { AddFlow } from "./add-flow";
 import { useWindowDrop } from "./use-window-drop";
+import { writeDraft } from "../panels/import/composer/draft-store";
+import { clearRecents, rememberContainer } from "../panels/import/composer/recents";
 
 const en = createTranslator("en");
 let dom: TestDom;
@@ -65,6 +67,91 @@ describe("the Add menu, in the DOM", () => {
     const { flow } = flowOver();
     await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
     expect(itemNamed("Write a note").textContent).toContain("⌘⇧N");
+  });
+});
+
+describe("Add's “Continuar” group (D47)", () => {
+  const book = "11111111-1111-4111-8111-111111111111";
+  const issue = "22222222-2222-4222-8222-222222222222";
+  beforeEach(() => {
+    const local = new Map<string, string>();
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => local.get(key) ?? null,
+        setItem: (key: string, value: string) => void local.set(key, value),
+        removeItem: (key: string) => void local.delete(key)
+      }
+    });
+    clearRecents();
+  });
+  afterEach(() => {
+    clearRecents();
+    Reflect.deleteProperty(globalThis, "localStorage");
+  });
+
+  const flowWithPart = () => {
+    const openPart = vi.fn();
+    const flow = new AddFlow({
+      api: () => ({}) as never,
+      openSource: vi.fn(),
+      openImportPanel: vi.fn(),
+      openPart,
+      storage: null
+    });
+    vi.spyOn(flow, "refreshReadiness").mockResolvedValue({ status: "ready", writer: true });
+    return { flow, openPart };
+  };
+
+  it("is absent while no container is recent", async () => {
+    const { flow } = flowWithPart();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    expect(dom.document.body.textContent).not.toContain("Continue");
+    expect(dom.document.querySelector("[data-add-continue]")).toBeNull();
+  });
+
+  it("lists the recent containers under a heading, the first with ⌘⌥N, a draft as “Continue”", async () => {
+    rememberContainer({ id: issue, title: "Nature 612", type: "PeriodicalIssue" });
+    rememberContainer({
+      id: book,
+      title: "Cosmos",
+      type: "Book",
+      next: { number: "6", title: "Black holes" }
+    });
+    const { flow, openPart } = flowWithPart();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    const rows = Array.from(dom.document.querySelectorAll<HTMLElement>("[data-add-continue]"));
+    expect(rows.map((row) => row.dataset.addContinue)).toEqual([book, issue]);
+    expect(rows[0]?.textContent).toContain("New chapter in Cosmos");
+    expect(rows[0]?.textContent).toContain("chapter 6 · from the plan: “Black holes”");
+    expect(rows[0]?.textContent).toContain("⌘⌥N");
+    expect(rows[0]?.getAttribute("aria-keyshortcuts")).toBe("Meta+Alt+N");
+    expect(rows[1]?.textContent).toContain("New article in Nature 612");
+    expect(rows[1]?.hasAttribute("aria-keyshortcuts")).toBe(false);
+    expect(dom.document.body.textContent).toContain("Continue");
+    await click(rows[1]!);
+    expect(openPart).toHaveBeenCalledWith(issue);
+  });
+
+  it("says “Continue chapter 6” when that slot holds a draft", async () => {
+    rememberContainer({ id: book, title: "Cosmos", type: "Book", next: { number: "6" } });
+    writeDraft(
+      {
+        kind: "BookChapter",
+        title: "Capítulo 6",
+        titleEdited: false,
+        text: "Uma linha",
+        fields: { chapterNumber: "6" },
+        savedAt: new Date().toISOString()
+      },
+      book
+    );
+    const { flow } = flowWithPart();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    const row = dom.document.querySelector<HTMLElement>("[data-add-continue]");
+    expect(row?.textContent).toContain("Continue chapter 6 in Cosmos");
+    expect(row?.textContent).toContain("draft from");
+    expect(row?.textContent).not.toContain("Capítulo 6");
   });
 });
 

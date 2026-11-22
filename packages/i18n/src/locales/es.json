@@ -4074,7 +4074,8 @@
         "sections": "sección {number}"
       },
       "noRecent": "Ningún libro reciente: abre un libro o crea uno desde Añadir.",
-      "planned": "del plan: “{title}”"
+      "planned": "del plan: “{title}”",
+      "statusLabel": "Aviso"
     }
   },
   "entityPage": {

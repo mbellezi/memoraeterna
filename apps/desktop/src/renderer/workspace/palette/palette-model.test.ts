@@ -7,6 +7,7 @@ import { defaultWorkspace } from "../state";
 import {
   matchCommands,
   paletteCommands,
+  recentPartCommands,
   resolveCommands,
   runCommand,
   type PaletteActions
@@ -429,6 +430,7 @@ describe("the commands", () => {
       dispatch: (action) => dispatched.push(action),
       addSource: () => calls.push("add"),
       writeNote: () => calls.push("note"),
+      newPart: (id) => calls.push(`part:${id}`),
       toggleTheme: () => calls.push("theme"),
       toggleFocusMode: () => calls.push("focus")
     };
@@ -442,5 +444,47 @@ describe("the commands", () => {
     expect(runCommand("nope", state, actions)).toBe(false);
     expect(calls).toEqual(["go:map", "theme"]);
     expect(dispatched).toEqual([{ type: "toggleContext" }]);
+  });
+
+  it("offers a new part of each recent container, the first by ⌘⌥N, a draft as Continuar (D47)", () => {
+    const book = {
+      id: uuid(7),
+      title: "Cosmos",
+      type: "Book" as const,
+      at: "2026-11-22T10:00:00Z"
+    };
+    const issue = {
+      id: uuid(8),
+      title: "Nature 612",
+      type: "PeriodicalIssue" as const,
+      at: "2026-11-21T10:00:00Z"
+    };
+    const drafts = new Map([
+      [uuid(7), { number: "6", title: "", savedAt: "2026-11-22T09:00:00Z" }]
+    ]);
+    const recentCommands = recentPartCommands([book, issue], drafts);
+    const pt = createTranslator("pt-BR");
+    const resolved = resolveCommands(pt, state, recentCommands);
+    expect(resolved.map((command) => [command.label, command.shortcut])).toEqual([
+      ["Continuar capítulo 6 em Cosmos", "⌘⌥N"],
+      ["Novo artigo em Nature 612", undefined]
+    ]);
+    expect(matchCommands(resolved, "capitulo").map((command) => command.id)).toEqual([
+      `new-part-${uuid(7)}`
+    ]);
+    const calls: string[] = [];
+    const actions = {
+      go: () => undefined,
+      dispatch: () => undefined,
+      addSource: () => undefined,
+      writeNote: () => undefined,
+      newPart: (id: string) => calls.push(id),
+      toggleTheme: () => undefined,
+      toggleFocusMode: () => undefined
+    };
+    expect(runCommand(`new-part-${uuid(8)}`, state, actions, recentCommands)).toBe(true);
+    expect(calls).toEqual([uuid(8)]);
+    // With no recent container there is no such command.
+    expect(recentPartCommands([], new Map())).toEqual([]);
   });
 });

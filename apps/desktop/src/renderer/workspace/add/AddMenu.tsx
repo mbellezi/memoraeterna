@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createElement, useState, useSyncExternalStore } from "react";
 import { ChevronDown, FileText, Link2, PenLine, Plus, SlidersHorizontal } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
@@ -19,6 +19,13 @@ import { Tooltip } from "../../components/ui/tooltip";
 import { cn } from "../../lib/cn";
 import type { AddFlow, AddFlowSnapshot } from "./add-flow";
 import {
+  pruneRecents,
+  recentsSnapshot,
+  sourceExists,
+  subscribeRecents
+} from "../panels/import/composer/recents";
+import { kindIcon } from "../panels/import/KindChip";
+import {
   addEntryKeys,
   addMenuEntries,
   importModes,
@@ -26,6 +33,7 @@ import {
   modeCopy,
   type AddMenuEntryId
 } from "./add-model";
+import { continueDrafts, continueRowCopy, continueRows } from "./continue-rows";
 import { useAddFlowSnapshot } from "./use-add-flow";
 
 /**
@@ -71,10 +79,16 @@ export function AddMenu({
   const snapshot = useAddFlowSnapshot(flow);
   const [open, setOpen] = useState(openMenu);
   const { busy, readiness, mode } = snapshot;
+  const recents = useSyncExternalStore(subscribeRecents, recentsSnapshot, recentsSnapshot);
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) void flow.refreshReadiness();
+    if (next) {
+      void flow.refreshReadiness();
+      // The recent containers are pruned on read: one that is gone leaves the group.
+      void pruneRecents(sourceExists).catch(() => undefined);
+    }
   };
+  const rows = open ? continueRows(recents, continueDrafts()) : [];
   const addLabel = t("workspace.titleBar.addSource");
 
   return (
@@ -151,6 +165,34 @@ export function AddMenu({
                 </DropdownMenuItem>
               );
             })}
+            {rows.length > 0 ? (
+              // "Continuar" (D47, frame 4a): a group heading, not a submenu; the three most recent
+              // containers, each with the part that comes next, the first by ⌘⌥N from anywhere.
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{t("addFlow.continue.heading")}</DropdownMenuLabel>
+                {rows.map((row) => {
+                  const copy = continueRowCopy(t, row);
+                  return (
+                    <DropdownMenuItem
+                      key={row.id}
+                      data-add-continue={row.id}
+                      icon={createElement(kindIcon(row.type), { className: menuIconClass })}
+                      description={copy.description}
+                      {...(row.shortcut
+                        ? {
+                            shortcut: row.shortcut.keycap,
+                            "aria-keyshortcuts": row.shortcut.aria
+                          }
+                        : {})}
+                      onSelect={() => flow.openPart(row.id)}
+                    >
+                      {copy.label}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuLabel>{t("addFlow.menu.modeHeading")}</DropdownMenuLabel>
             <DropdownMenuRadioGroup

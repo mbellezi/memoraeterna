@@ -4074,7 +4074,8 @@
         "sections": "section {number}"
       },
       "noRecent": "Aucun livre récent : ouvrez un livre ou créez-en un depuis Ajouter.",
-      "planned": "du plan : “{title}”"
+      "planned": "du plan : “{title}”",
+      "statusLabel": "Avis"
     }
   },
   "entityPage": {

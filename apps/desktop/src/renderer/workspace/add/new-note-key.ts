@@ -25,6 +25,22 @@ export type NewNoteKeyDown = Pick<
  * or an open menu, which own the keys. True when it took the key.
  */
 export function newNoteKeyDown(event: NewNoteKeyDown, open: () => void): boolean {
+  return composerKeyDown(event, "newNote", open);
+}
+
+/**
+ * ⌘⌥N, a new part of the most recent container (D47): read like ⌘⇧N, from anywhere, once per
+ * press, never under a layer, a dialog or an open menu. True when it took the key.
+ */
+export function newPartKeyDown(event: NewNoteKeyDown, open: () => void): boolean {
+  return composerKeyDown(event, "newPart", open);
+}
+
+function composerKeyDown(
+  event: NewNoteKeyDown,
+  command: "newNote" | "newPart",
+  open: () => void
+): boolean {
   if (event.defaultPrevented || event.repeat) return false;
   const result = keymap({
     key: event.key,
@@ -35,7 +51,7 @@ export function newNoteKeyDown(event: NewNoteKeyDown, open: () => void): boolean
     altKey: event.altKey,
     isComposing: event.isComposing
   });
-  if (result?.type !== "newNote") return false;
+  if (result?.type !== command) return false;
   if (anyLayerOpen() || isInsideLayer(event.target) || dialogOrMenuOnScreen()) return false;
   event.preventDefault();
   open();

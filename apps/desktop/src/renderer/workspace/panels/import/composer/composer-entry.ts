@@ -110,6 +110,23 @@ export function composerEntryActions(
  * `import?parent=<id>` beside Explore's focused panel. `target` names the reused panel, so the app
  * puts the focus in its text.
  */
+/**
+ * Puts the focus in the text of the composer in panel `panelId` once the panel is focused (the next
+ * frame): the reused part composer of `partEntryActions`. A panel id the selector cannot carry as it
+ * is is ignored; nothing is escaped.
+ */
+export function focusComposerText(
+  panelId: string,
+  root: () => ParentNode | null = () => globalThis.document ?? null
+): void {
+  if (!/^[\w:-]+$/u.test(panelId)) return;
+  const focus = () =>
+    root()?.querySelector<HTMLElement>(`[data-panel-id="${panelId}"] #compose-text`)?.focus();
+  if (typeof globalThis.requestAnimationFrame === "function")
+    globalThis.requestAnimationFrame(focus);
+  else focus();
+}
+
 export function partEntryActions(
   state: WorkspaceState,
   parentId: string

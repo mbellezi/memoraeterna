@@ -122,6 +122,22 @@ export function clearRecents(storage: RecentStorage | null = windowStorage()): v
   write([], storage);
 }
 
+/** A container's plan as the workbench keeps it (spec 3.13, written by the plan's card). */
+export const workbenchPlanStorageKey = `memora.workbench.plan.v${recentVersion}`;
+
+/**
+ * The Privacy reset's part of the repeated act (D47): the recent containers and the containers'
+ * plans are forgotten. The drafts go with `removeAllDrafts`.
+ */
+export function forgetWorkbench(storage: RecentStorage | null = windowStorage()): void {
+  clearRecents(storage);
+  try {
+    storage?.removeItem(workbenchPlanStorageKey);
+  } catch {
+    // A storage that refuses keeps the plan; the reset itself is done.
+  }
+}
+
 /**
  * Pruned on read: each item whose source a read says is gone (`exists` answers false) is dropped; a
  * read that fails keeps the item (it may be there). Returns what is left.

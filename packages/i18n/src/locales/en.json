@@ -4074,7 +4074,8 @@
         "sections": "section {number}"
       },
       "noRecent": "No recent book: open a book or create one from Add.",
-      "planned": "from the plan: “{title}”"
+      "planned": "from the plan: “{title}”",
+      "statusLabel": "Notice"
     }
   },
   "entityPage": {

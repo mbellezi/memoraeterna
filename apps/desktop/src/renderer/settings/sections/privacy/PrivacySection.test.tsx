@@ -5,6 +5,10 @@ import { settingsRegistryV2 } from "../../../../shared/settings-registry";
 import { describeFixture } from "../general/section-screen";
 import { credentialNames, leaveRows, questionCount, type LeavesInput } from "./privacy-model";
 import { draftStorageKey } from "../../../workspace/panels/import/composer/draft-store";
+import {
+  recentStorageKey,
+  workbenchPlanStorageKey
+} from "../../../workspace/panels/import/composer/recents";
 
 let h: Harness | null = null;
 // The test DOM has no sessionStorage; a map stands in for the window's.
@@ -432,8 +436,10 @@ describe("Privacy, drawn from the registry", () => {
     });
 
     it("resets, then reloads the app to start from the empty library", async () => {
-      // The composer's draft goes with the Library, before the reload (T236, D46).
-      const local = new Map([[draftStorageKey, "{}"]]);
+      // The composers' drafts go with the Library, before the reload (T236, D46), and so do the
+      // recent containers and their plans (T239, D47).
+      const workbenchKeys = [draftStorageKey, recentStorageKey, workbenchPlanStorageKey];
+      const local = new Map(workbenchKeys.map((key) => [key, "{}"]));
       Object.defineProperty(globalThis, "localStorage", {
         configurable: true,
         value: {
@@ -442,9 +448,9 @@ describe("Privacy, drawn from the registry", () => {
           removeItem: (key: string) => void local.delete(key)
         }
       });
-      let draftAtReload: boolean | null = null;
+      let keptAtReload: string[] | null = null;
       const reload = vi.fn(() => {
-        draftAtReload = local.has(draftStorageKey);
+        keptAtReload = workbenchKeys.filter((key) => local.has(key));
       });
       h = await mountSection({
         section: "privacy",
@@ -464,7 +470,7 @@ describe("Privacy, drawn from the registry", () => {
       await h.settle();
       expect(h.count("settings.resetLibrary")).toBe(1);
       expect(reload).toHaveBeenCalledTimes(1);
-      expect(draftAtReload, "the draft was removed before the reload").toBe(false);
+      expect(keptAtReload, "the drafts, recents and plans went before the reload").toEqual([]);
     });
 
     it("reloads when some files stayed too, and says so when Privacy is shown after the reload", async () => {

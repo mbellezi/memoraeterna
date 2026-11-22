@@ -21,15 +21,18 @@ function browserStorage(): Pick<Storage, "getItem" | "setItem"> | null {
 export function useAddFlow(callbacks: {
   openSource: (sourceItemId: string) => void;
   openImportPanel: (kind?: SourceItemType) => void;
+  openPart: (parentId: string) => void;
 }): AddFlow {
   const openSource = useStableCallback(callbacks.openSource);
   const openImportPanel = useStableCallback(callbacks.openImportPanel);
+  const openPart = useStableCallback(callbacks.openPart);
   const [flow] = useState(
     () =>
       new AddFlow({
         api: () => window.app,
         openSource,
         openImportPanel,
+        openPart,
         storage: browserStorage()
       })
   );
