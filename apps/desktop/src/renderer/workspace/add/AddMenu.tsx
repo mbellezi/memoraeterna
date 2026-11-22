@@ -166,7 +166,8 @@ export function AddMenu({
             align="end"
             portal={portal}
             aria-label={t("addFlow.menu.label")}
-            className="w-90 max-w-[calc(100vw-1rem)]"
+            // Frame 4a's width: a "Continuar" row's second line fits on one line.
+            className="w-113 max-w-[calc(100vw-1rem)]"
           >
             {addMenuEntries.map((entry) => {
               const Icon = entryIcons[entry.id];
@@ -204,7 +205,8 @@ export function AddMenu({
                       // The first row is the one ⌘⌥N opens: it carries the menu's highlight (frame 4a).
                       className={index === 0 ? "bg-surface-hover" : undefined}
                       icon={createElement(continueIcons[glyph], { className: menuIconClass })}
-                      description={copy.description}
+                      // One line (frame 4a): the book's title is fitted already; the rest ends in "…".
+                      description={<span className="block truncate">{copy.description}</span>}
                       {...(row.shortcut
                         ? {
                             shortcut: row.shortcut.keycap,

@@ -2,6 +2,8 @@ import { createPreviewBatcher } from "../preview-batcher";
 import { screenTranslator } from "../screen-locale";
 import { defaultWorkspace } from "../state";
 import type { ScreenModule } from "../surfaces";
+import { clearRecents, rememberContainer } from "../panels/import/composer/recents";
+import { screenVariant } from "../panels/import/screen-variant";
 import { Palette } from "./Palette";
 import { backdropRows, omniFixture, recentFixture, resolveManyFixture } from "./palette-fixtures";
 
@@ -27,11 +29,41 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 /**
+ * The "continue" variant (`screen-variant.ts`, T239): three recent containers and "> capítulo"
+ * typed, so the actions list "Novo capítulo em …", the first with ⌘⌥N (frame 4b).
+ */
+const continuing = screenVariant === "continue";
+let seeded = false;
+function seedRecents(): void {
+  if (seeded) return;
+  seeded = true;
+  clearRecents();
+  rememberContainer({
+    id: "00000000-0000-4000-8000-0000000000c1",
+    title: "Quatro Cinco Um, nº 88",
+    type: "PeriodicalIssue"
+  });
+  rememberContainer({
+    id: "00000000-0000-4000-8000-0000000000a1",
+    title: "The Power of Testing Memory",
+    type: "AcademicPaper",
+    next: { number: "4" }
+  });
+  rememberContainer({
+    id: "00000000-0000-4000-8000-0000000000b1",
+    title: "Uma breve história do tempo",
+    type: "Book",
+    next: { number: "6", title: "Buracos negros" }
+  });
+}
+
+/**
  * The palette open over a list, with "ferment" typed: the real component over the fake `window.app`.
  * Success lists the groups, empty is the answer with nothing in it, error is a search that fails
  * (the actions still work) and loading is a search that has not answered.
  */
 export function render() {
+  if (continuing) seedRecents();
   const batcher = createPreviewBatcher({
     resolveMany: (input) => window.app.objects.resolveMany(input)
   });
@@ -47,7 +79,7 @@ export function render() {
       <Palette
         t={t}
         state={defaultWorkspace("2026-11-11")}
-        initialQuery="ferment"
+        initialQuery={continuing ? "> capítulo" : "ferment"}
         onEffect={noop}
         onClose={noop}
         portal={false}

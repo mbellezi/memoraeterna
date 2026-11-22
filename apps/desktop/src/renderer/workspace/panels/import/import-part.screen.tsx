@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import type { ContentsPlanEntry } from "@app/domain";
 
 import { importChunkBasis } from "../../../components/onboarding/import-estimate";
 import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import type { ScreenModule } from "../../surfaces";
+import { PanelFrame } from "../../PanelFrame";
+import { layoutCustomProperties } from "../../shell-model";
+import { useViewportWidth } from "../../use-workspace";
 import { Composer, type ComposerEvent } from "./Composer";
 import type { ComposerNotice, SaveOutcome } from "./composer/composer-save";
 import { composerSession } from "./composer/composer-session";
@@ -44,7 +47,9 @@ const partId = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).pad
  * - "language": a book with no language, the text in Portuguese, the once-only offer;
  * - "article": an article of a periodical issue (no number, its own authors);
  * - "restored": the chapter's draft restored, with "Descartar";
- * - "details": "Detalhes" open, the "Herdado do livro" group marked.
+ * - "details": "Detalhes" open, the "Herdado do livro" group marked;
+ * - "overcap": a book with more than 1,000 parts: no number proposed, and the line that says so;
+ * - "pair": a note's composer beside this part's (D46/D47's "two composers"), each with its own ids.
  */
 const variant = screenVariant;
 
@@ -133,6 +138,8 @@ function contextOf(): PartContext {
         ],
         "31"
       );
+    case "overcap":
+      return buildPartContext(book(), five, "90", true);
     case "advanced":
       return advancePartContext(buildPartContext(book(), five, "90"), {
         id: partId(6),
@@ -237,7 +244,8 @@ function PartComposer({ empty }: { empty: boolean }) {
         onOpenSibling: noop,
         onUseLanguage: () => Promise.resolve(true),
         languageOffered: () => languageOffered.has(context.container.id),
-        onLanguageOffered: () => languageOffered.add(context.container.id)
+        onLanguageOffered: () => languageOffered.add(context.container.id),
+        onLanguageDeclined: noop
       }}
       direct={{
         save,
@@ -255,6 +263,7 @@ function PartComposer({ empty }: { empty: boolean }) {
             t={t}
             variant="caption"
             note
+            subject="text"
             plan={planOfMode("secondBrain")}
             model="gpt-4.1"
             basis={importChunkBasis({ origin: "manual", content: text, file: null })}
@@ -304,6 +313,120 @@ function PartScreen() {
   );
 }
 
+/** A note's composer, as Escrever uma nota opens it, for the "pair" frame. */
+function NoteComposer() {
+  return (
+    <Composer
+      t={t}
+      initialKind="PersonalNote"
+      initialFocus="text"
+      enrichmentEnabled={false}
+      modeName={t("addFlow.modes.secondBrain.name")}
+      initialContent={
+        "A recuperação ativa fortalece o traço de memória mais do que reler.\n\n" +
+        "Testar-se cedo, antes de dominar o assunto, ajuda mais do que parece."
+      }
+      onContinue={noop}
+      direct={{
+        save: () => Promise.resolve({ status: "saved" }),
+        modeChip: (
+          <ModeChip
+            t={t}
+            mode="secondBrain"
+            modeName={t("addFlow.modes.secondBrain.name")}
+            readiness={{ status: "ready", writer: true }}
+            onMode={noop}
+          />
+        ),
+        estimate: (text) => (
+          <ImportEstimate
+            t={t}
+            variant="caption"
+            note
+            plan={planOfMode("secondBrain")}
+            model="gpt-4.1"
+            basis={importChunkBasis({ origin: "manual", content: text, file: null })}
+            onOpenAiSettings={noop}
+          />
+        ),
+        notice: null,
+        restore: null,
+        onDiscardDraft: noop,
+        onOpenSource: noop,
+        portal: false
+      }}
+    />
+  );
+}
+
+/** One of the pair's panels: the real frame, already answered. */
+function PairPanel({
+  address,
+  title,
+  top,
+  children
+}: {
+  address: string;
+  title: string;
+  top: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1">
+      <PanelFrame
+        t={t}
+        surface={surface}
+        address={address}
+        kind={null}
+        kindLabel={title}
+        title={title}
+        mode="full"
+        top={top}
+        state="success"
+        canBack={false}
+        canForward={false}
+        onBack={noop}
+        onForward={noop}
+        onClose={noop}
+        focusMode={false}
+        onToggleFocusMode={noop}
+        onOpen={noop}
+      >
+        {children}
+      </PanelFrame>
+    </div>
+  );
+}
+
+/** A note being written beside chapter 6: two composers, each its own (T239 r2, A1). */
+function PairScreen() {
+  const width = useViewportWidth();
+  return (
+    <div
+      className="flex h-full bg-background"
+      style={layoutCustomProperties(width) as CSSProperties}
+    >
+      <div className="w-(--spine-w) shrink-0 border-r border-border" aria-hidden="true" />
+      <div className="flex min-w-0 flex-1">
+        <PairPanel
+          address="memora://import?kind=PersonalNote"
+          title={t("import.composer.panelTitle")}
+          top={false}
+        >
+          <NoteComposer />
+        </PairPanel>
+        <PairPanel
+          address={`memora://import?parent=${bookId}`}
+          title={t(panelTitleKeys.chapters)}
+          top
+        >
+          <PartComposer empty={false} />
+        </PairPanel>
+      </div>
+    </div>
+  );
+}
+
 export function render() {
-  return <PartScreen />;
+  return variant === "pair" ? <PairScreen /> : <PartScreen />;
 }

@@ -183,9 +183,7 @@ describe("Add's “Continuar” group (D47)", () => {
     await dom.render(<AddMenu t={pt} flow={flow} portal={false} openMenu />);
     const row = dom.document.querySelector<HTMLElement>("[data-add-continue]");
     expect(row?.textContent).toContain("Continuar capítulo 6");
-    expect(row?.textContent).toContain(
-      "Uma breve história do tempo… · Buracos negros · rascunho de ontem"
-    );
+    expect(row?.textContent).toContain("Uma breve… · Buracos negros · rascunho de ontem");
   });
 });
 

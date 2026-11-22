@@ -132,18 +132,22 @@ export function continueGlyph(row: ContinueRow): ContinueGlyph {
 const isContinuing = (row: ContinueRow, unit: PartUnit) =>
   row.draft !== null && (row.number !== null || unit === "articles");
 
-/** The longest container title a draft row's second line keeps before it ends in "…". */
-export const continueTitleChars = 28;
+/**
+ * A draft row's second line, in characters, beside its keycap in the 452 px menu (frame 4a): the
+ * container's title gets what the draft's title and day leave, at least `continueTitleMin`.
+ */
+export const continueLineChars = 52;
+export const continueTitleMin = 12;
 
 /** A title cut at a word near `max` characters, ending in "…"; a short one is kept whole. */
-export function fitTitle(title: string, max = continueTitleChars): string {
+export function fitTitle(title: string, max: number): string {
   const chars = Array.from(title.trim());
   if (chars.length <= max) return chars.join("");
   const cut = chars.slice(0, max - 1).join("");
   // A cut that already ends a word keeps it; otherwise it steps back to the last whole word.
   const endsWord = /[\s\p{P}]/u.test(chars[max - 1] ?? " ");
   const space = cut.lastIndexOf(" ");
-  const kept = endsWord ? cut : space > max * 0.6 ? cut.slice(0, space) : cut;
+  const kept = endsWord ? cut : space >= 3 ? cut.slice(0, space) : cut;
   return `${kept.replace(/[\s\p{P}]+$/u, "")}…`;
 }
 
@@ -159,6 +163,13 @@ export function draftDay(t: Translator, savedAt: string, now: Date): string {
   const when = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short" }).format(at);
   return t("addFlow.continue.draft", { values: { when } });
 }
+/** "Uma breve história… · Buracos negros · rascunho de ontem": one line, the book's title fitted. */
+function draftLine(container: string, rest: readonly string[]): string {
+  const tail = rest.filter(Boolean);
+  const room = continueLineChars - tail.reduce((sum, part) => sum + part.length + 3, 0);
+  return [fitTitle(container, Math.max(continueTitleMin, room)), ...tail].join(" · ");
+}
+
 const nextKeys: Record<"chapters" | "sections", MessageKey> = {
   chapters: "addFlow.continue.next.chapters",
   sections: "addFlow.continue.next.sections"
@@ -167,7 +178,7 @@ const nextKeys: Record<"chapters" | "sections", MessageKey> = {
 /**
  * A row's words. A next part: "Novo capítulo em {title}" over "capítulo 6 · do plano: “Buracos
  * negros”" (the part and its planned title). A slot that holds a draft (frame 4a, T239 r2):
- * "Continuar capítulo 6" over "Uma breve história do… · Buracos negros · rascunho de ontem" (the
+ * "Continuar capítulo 6" over "Uma breve… · Buracos negros · rascunho de ontem" (the
  * container fitted, the draft's title and its day). A drafted title that only repeats the number
  * ("Capítulo 6") is not said twice. `longLabel` names the container in one line, for Cmd-K, whose
  * rows have no second line.
@@ -186,9 +197,7 @@ export function continueRowCopy(
     return {
       label: t(continueShortKeys[unit], { values: { number: number ?? "" } }),
       longLabel: t(continuePartKeys[unit], { values: { number: number ?? "", title: row.title } }),
-      description: [fitTitle(row.title), partTitle, draftDay(t, row.draft.savedAt, now)]
-        .filter(Boolean)
-        .join(" · ")
+      description: draftLine(row.title, [partTitle, draftDay(t, row.draft.savedAt, now)])
     };
   }
   const label = t(newPartKeys[unit], { values: { title: row.title } });
