@@ -5327,6 +5327,7 @@
       "arrow": "la pointe indique la note visée",
       "bandsCountedOne": "{count} bande sur {total} porte un nombre",
       "bandsCountedOther": "{count} bandes sur {total} portent un nombre",
+      "bandsUncounted": "épaisseur de la bande = nombre de connexions ; les nombres sont dans Thèmes",
       "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
       "disc": "disque = thème, aire = nombre de notes",
       "drill": "seules les notes de {topic} et les connexions entre elles sont dessinées ; les {count} avec d’autres thèmes sont dans la liste à côté",

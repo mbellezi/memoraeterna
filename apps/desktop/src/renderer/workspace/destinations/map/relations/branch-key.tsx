@@ -442,6 +442,15 @@ export function BranchKey({
   // number after a shared title (G8), each only while it is on screen.
   const visible = [
     // The bands are explained in the frame, in a caption (H3); here only what a clause can add (H2).
+    // Bands drawn and none with a number (a tight frame): where the numbers are (round 10, N2).
+    ...(view === "notes" &&
+    bundled &&
+    !drilled &&
+    !emphasised &&
+    bandPairs > 0 &&
+    bandsPrinted === 0
+      ? [t("mapRelations.key.bandsUncounted")]
+      : []),
     // Only the fact, only while the bands are drawn (not under a pressed kind, the suggestions or a chosen note).
     ...(view === "notes" &&
     bundled &&

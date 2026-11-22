@@ -367,6 +367,8 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
             expect(band.control.y).toBeLessThanOrEqual(size.height);
           }
         if (size.width < 600) expect(counts.length).toBeLessThanOrEqual(branchConfig.countsNarrow);
+        // A narrow frame with more pairs than bands prints no count at all.
+        if (size.width < 600 && bands.some((entry) => !entry.thick)) expect(counts.length).toBe(0);
         for (const band of bands.filter((entry) => !entry.thick))
           expect(band.control, "a hairline bends").toBeUndefined();
         // H1: no note label lies on a band's stroke, a count's plate included. The notes carry the weights of
