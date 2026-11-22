@@ -61,7 +61,7 @@ export const safeOffFields: ReadonlySet<string> = new Set([
 ]);
 
 const maxRounds = 8;
-const listMax = 50;
+const listCap = 50;
 const matchingKeys: ReadonlySet<string> = new Set(Object.keys(MatchingConfigurationSchema.shape));
 
 const isPlainObject = (value: unknown): value is Doc =>
@@ -284,7 +284,7 @@ function applyIssues(doc: Doc, issues: readonly Issue[], state: State, defaults:
   }
   for (const list of trim) {
     const items = doc[list];
-    if (Array.isArray(items)) items.length = Math.min(items.length, listMax);
+    if (Array.isArray(items)) items.length = Math.min(items.length, listCap);
   }
   return changed;
 }
