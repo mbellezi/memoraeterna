@@ -2114,6 +2114,7 @@
       "remainingMinutes": "faltam cerca de {count} min",
       "ruler": {
         "caption": "Notas por seção do texto",
+        "key": "cheia: seção já virou notas · listrada: em andamento · vazia: ainda não",
         "done": "pronta",
         "label": "Notas por seção",
         "more": "+{count} seções",
@@ -3816,8 +3817,8 @@
     "root": {
       "areasLead": "Escolha um tópico para abrir ao lado. O que você abrir fica aqui, um painel ao lado do outro.",
       "areasTitle": "Seus tópicos",
-      "emptyBody": "Tudo o que você abrir aparece aqui, um painel ao lado do outro. Os mais antigos ficam recolhidos em tiras à esquerda, com o tipo e o título à vista; um clique reabre. Assim o caminho até aqui nunca se perde.",
-      "emptyHeadline": "Nada aberto ainda",
+      "emptyBody": "Adicione um artigo, um livro ou uma nota; os tópicos nascem sozinhos a partir do que você adicionar.",
+      "emptyHeadline": "Comece pela primeira fonte",
       "error": "Não foi possível carregar os seus tópicos.",
       "errorKept": "Suas fontes e notas continuam como estavam.",
       "keyClose": "fecha o painel em foco",
@@ -3825,6 +3826,7 @@
       "keyPeek": "espia sem abrir",
       "keySpace": "Espaço",
       "keysLabel": "Teclas",
+      "keysHeading": "Depois, para navegar",
       "unsortedOpen": "abrir as fontes sem lugar na Biblioteca"
     },
     "topic": {

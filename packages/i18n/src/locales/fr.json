@@ -2114,6 +2114,7 @@
       "remainingMinutes": "encore environ {count} min",
       "ruler": {
         "caption": "Notes par section du texte",
+        "key": "pleine : section déjà en notes · rayée : en cours · vide : pas encore",
         "done": "terminée",
         "label": "Notes par section",
         "more": "+{count} sections",
@@ -3816,8 +3817,8 @@
     "root": {
       "areasLead": "Choisissez un sujet pour l’ouvrir à côté. Ce que vous ouvrez reste ici, un panneau à côté de l’autre.",
       "areasTitle": "Vos sujets",
-      "emptyBody": "Tout ce que vous ouvrez apparaît ici, un panneau à côté de l’autre. Les plus anciens se replient en bandes à gauche, avec leur type et leur titre visibles ; un clic les rouvre. Ainsi, le chemin jusqu’ici ne se perd jamais.",
-      "emptyHeadline": "Rien d’ouvert pour l’instant",
+      "emptyBody": "Ajoutez un article, un livre ou une note ; les sujets naissent tout seuls à partir de ce que vous ajoutez.",
+      "emptyHeadline": "Commencez par la première source",
       "error": "Impossible de charger vos sujets.",
       "errorKept": "Vos sources et vos notes n’ont pas changé.",
       "keyClose": "ferme le panneau actif",
@@ -3825,6 +3826,7 @@
       "keyPeek": "aperçu sans ouvrir",
       "keySpace": "Espace",
       "keysLabel": "Touches",
+      "keysHeading": "Ensuite, pour naviguer",
       "unsortedOpen": "ouvrir les sources sans emplacement dans la Bibliothèque"
     },
     "topic": {

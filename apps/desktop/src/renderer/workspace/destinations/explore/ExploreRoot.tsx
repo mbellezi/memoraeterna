@@ -19,8 +19,8 @@ import { WrappedLabel } from "./FittedLabel";
 
 /**
  * Explore's root surface (design record 7.2, 8 rule 7): what the stack shows when no panel is open.
- * It replaces the Wiki screen. In an empty library it says "Nothing open yet" and teaches the three
- * keys; otherwise it shows the areas overview, the top level of the tree as cards that open beside.
+ * It replaces the Wiki screen. In an empty library it leads with the first source (words, the one
+ * button) and then teaches the three keys; otherwise it shows the areas overview, the top level of the tree as cards that open beside.
  * It reads the same top level the navigator host reads (one shared store) and frames itself with
  * the four states, since the stack's frame draws only panels.
  */
@@ -81,8 +81,10 @@ function Keys({ t }: { t: Translator }) {
   );
 }
 
-function Nothing({ t }: { t: Translator }) {
+export function Nothing({ t }: { t: Translator }) {
   const onAddSource = useAddSource();
+  // An empty library leads with its first step: what to do, the one button, and only then the keys
+  // that matter once there is something to open (review of the seventh reading).
   return (
     <div className="grid max-w-(--measure) gap-5">
       <h2 className="m-0 font-reading text-2xl font-semibold text-foreground [text-wrap:balance]">
@@ -91,12 +93,15 @@ function Nothing({ t }: { t: Translator }) {
       <p className="m-0 text-sm leading-6 text-secondary-foreground [text-wrap:pretty]">
         {t("explore.root.emptyBody")}
       </p>
-      <Keys t={t} />
       {onAddSource ? (
         <div>
           <AddFirstSourceButton t={t} onClick={onAddSource} />
         </div>
       ) : null}
+      <h3 className="m-0 mt-3 text-xs font-semibold text-muted-foreground">
+        {t("explore.root.keysHeading")}
+      </h3>
+      <Keys t={t} />
     </div>
   );
 }

@@ -160,6 +160,14 @@ export const surfaces: readonly SurfaceEntry[] = [
   destination("library", "Library"),
   destination("inbox", "Inbox"),
   withStanding(destination("map", "Map"), openLayer),
+  // Explore with a note open: the tree's window under the topic it is placed in, with its "Abrir o
+  // tópico · mais N itens" row and a long topic name on three lines (T222).
+  entry(
+    "destination-explore-window",
+    "destination",
+    "workspace/destinations/explore/ExploreNavigator.tsx",
+    "workspace/destinations/explore/explore-window.screen.tsx"
+  ),
   // The Inbox and the Map as the previous panel of a stack: their list and table in the 240 px column.
   entry(
     "destination-inbox-compact",
@@ -234,6 +242,20 @@ export const surfaces: readonly SurfaceEntry[] = [
     "panel",
     "workspace/panels/source/source-panel-fixtures.ts",
     "workspace/panels/source-passages.screen.tsx"
+  ),
+  // The Source panel with a long text read in many small sections: the ruler's "+N seções" (T222).
+  entry(
+    "source-sections",
+    "panel",
+    "workspace/panels/source/source-panel-fixtures.ts",
+    "workspace/panels/source-sections.screen.tsx"
+  ),
+  // The Source panel's Connections tab with an applied, a suggested and a kept connection (T222).
+  entry(
+    "source-connections",
+    "panel",
+    "workspace/panels/source/source-panel-fixtures.ts",
+    "workspace/panels/source-connections.screen.tsx"
   ),
   panel("note", true),
   panel("topic", true),

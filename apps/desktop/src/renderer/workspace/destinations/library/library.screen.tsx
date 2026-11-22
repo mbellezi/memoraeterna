@@ -109,7 +109,7 @@ const rows: LibraryRow[] = [
   row(6, {
     title: "Conservas e salgas no século XIX",
     type: "Book",
-    authors: ["H. Duarte"],
+    authors: ["H. Duarte", "L. Quispe", "R. Andrade", "M. Vilela", "C. Moura"],
     status: "ready",
     noteCount: 12,
     place: { path: [history, conserv], tentative: false },

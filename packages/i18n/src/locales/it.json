@@ -2114,6 +2114,7 @@
       "remainingMinutes": "mancano circa {count} min",
       "ruler": {
         "caption": "Note per sezione del testo",
+        "key": "piena: sezione già diventata note · a righe: in corso · vuota: non ancora",
         "done": "completata",
         "label": "Note per sezione",
         "more": "+{count} sezioni",
@@ -3816,8 +3817,8 @@
     "root": {
       "areasLead": "Scegli un argomento per aprirlo accanto. Ciò che apri resta qui, un pannello accanto all’altro.",
       "areasTitle": "I tuoi argomenti",
-      "emptyBody": "Tutto ciò che apri compare qui, un pannello accanto all’altro. I più vecchi si ripiegano in strisce a sinistra, con tipo e titolo in vista; un clic li riapre. Così il percorso fin qui non si perde mai.",
-      "emptyHeadline": "Ancora nulla di aperto",
+      "emptyBody": "Aggiungi un articolo, un libro o una nota; gli argomenti nascono da soli da ciò che aggiungi.",
+      "emptyHeadline": "Parti dalla prima fonte",
       "error": "Impossibile caricare i tuoi argomenti.",
       "errorKept": "Le tue fonti e le tue note non sono cambiate.",
       "keyClose": "chiude il pannello attivo",
@@ -3825,6 +3826,7 @@
       "keyPeek": "dà un’occhiata senza aprire",
       "keySpace": "Spazio",
       "keysLabel": "Tasti",
+      "keysHeading": "Poi, per muoverti",
       "unsortedOpen": "apri le fonti senza posizione nella Biblioteca"
     },
     "topic": {

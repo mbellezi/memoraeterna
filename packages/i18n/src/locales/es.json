@@ -2114,6 +2114,7 @@
       "remainingMinutes": "faltan unos {count} min",
       "ruler": {
         "caption": "Notas por sección del texto",
+        "key": "llena: sección ya convertida en notas · rayada: en curso · vacía: todavía no",
         "done": "lista",
         "label": "Notas por sección",
         "more": "+{count} secciones",
@@ -3816,8 +3817,8 @@
     "root": {
       "areasLead": "Elige un tema para abrirlo al lado. Lo que abras se queda aquí, un panel junto al otro.",
       "areasTitle": "Tus temas",
-      "emptyBody": "Todo lo que abras aparece aquí, un panel junto al otro. Los más antiguos se pliegan en tiras a la izquierda, con el tipo y el título a la vista; un clic los reabre. Así el camino hasta aquí nunca se pierde.",
-      "emptyHeadline": "Nada abierto todavía",
+      "emptyBody": "Añade un artículo, un libro o una nota; los temas nacen solos a partir de lo que añadas.",
+      "emptyHeadline": "Empieza por la primera fuente",
       "error": "No se pudieron cargar tus temas.",
       "errorKept": "Tus fuentes y notas siguen como estaban.",
       "keyClose": "cierra el panel en foco",
@@ -3825,6 +3826,7 @@
       "keyPeek": "echa un vistazo sin abrir",
       "keySpace": "Espacio",
       "keysLabel": "Teclas",
+      "keysHeading": "Después, para moverte",
       "unsortedOpen": "abrir las fuentes sin lugar en la Biblioteca"
     },
     "topic": {

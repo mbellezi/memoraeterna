@@ -318,28 +318,40 @@ export function OriginBand({
 }) {
   const question = quotedQuestion(origin.question);
   return (
-    <div
-      data-landing="citation"
-      data-origin-band=""
-      data-citation-number={origin.number ?? undefined}
-      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-soft px-3 py-2"
-    >
-      <ObjectKindGlyph
-        kind="question"
-        size={16}
-        className={cn("flex-none", objectKindTextClass.question)}
-      />
-      <span className="min-w-0 flex-1 basis-48 text-sm text-foreground" title={origin.question}>
-        {origin.number !== null
-          ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
-          : t("objects.citation.openedByQuestion", { values: { question } })}
-      </span>
-      {onBack ? (
-        <Button variant="secondary" size="sm" data-back-to-answer="" onClick={onBack}>
-          {t("objects.citation.backToAnswer")}
-          <Kbd>⌘[</Kbd>
-        </Button>
-      ) : null}
+    // The band is its own container: from 480 px the way back sits beside the sentence, below that it
+    // goes under it, so the button never squeezes the words (eighth reading, review).
+    <div className="@container mb-3">
+      <div
+        data-landing="citation"
+        data-origin-band=""
+        data-citation-number={origin.number ?? undefined}
+        className="flex flex-col items-start gap-2 rounded-lg bg-soft px-3 py-2 @[30rem]:flex-row @[30rem]:items-center @[30rem]:gap-3"
+      >
+        <span className="flex min-w-0 flex-1 items-start gap-3">
+          <ObjectKindGlyph
+            kind="question"
+            size={16}
+            className={cn("mt-0.5 flex-none", objectKindTextClass.question)}
+          />
+          <span className="line-clamp-2 min-w-0 text-sm text-foreground" title={origin.question}>
+            {origin.number !== null
+              ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
+              : t("objects.citation.openedByQuestion", { values: { question } })}
+          </span>
+        </span>
+        {onBack ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            data-back-to-answer=""
+            className="shrink-0"
+            onClick={onBack}
+          >
+            {t("objects.citation.backToAnswer")}
+            <Kbd>⌘[</Kbd>
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

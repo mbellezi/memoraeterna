@@ -238,8 +238,33 @@ export function sourceMeta(t: Translator, row: Pick<LibraryRow, "type" | "author
   return [t(sourceTypeKeys[row.type]), row.authors.join(", ")].filter(Boolean).join(" · ");
 }
 
-/** The surname of a name as written: its last word ("Jaap M. J. Murre" gives "Murre"). */
-const surnameOf = (name: string): string => name.trim().split(/\s+/u).at(-1) ?? name;
+/** Words that follow a surname and are not it ("Martin Luther King Jr.", "Carlos Silva Filho"). */
+const surnameSuffixes: ReadonlySet<string> = new Set(
+  ["jr", "sr", "ii", "iii", "iv", "filho", "neto", "junior", "júnior", "sobrinho"].map(
+    (word) => word
+  )
+);
+
+const isSuffix = (word: string): boolean =>
+  surnameSuffixes.has(word.replace(/[.,]/gu, "").toLocaleLowerCase());
+
+/**
+ * The surname of a name as written: before the comma of "Murre, Jaap", else its last word without a
+ * suffix ("Jaap M. J. Murre" gives "Murre", "Martin Luther King Jr." gives "King").
+ */
+export function surnameOf(name: string): string {
+  let trimmed = name.trim();
+  const comma = trimmed.indexOf(",");
+  if (comma > 0) {
+    const after = trimmed.slice(comma + 1).trim();
+    // "Murre, Jaap" says the surname first; "King, Jr." only adds a suffix to a name in order.
+    if (!isSuffix(after)) return trimmed.slice(0, comma).trim();
+    trimmed = trimmed.slice(0, comma).trim();
+  }
+  const parts = trimmed.split(/\s+/u).filter(Boolean);
+  while (parts.length > 1 && isSuffix(parts.at(-1) ?? "")) parts.pop();
+  return parts.at(-1) ?? trimmed;
+}
 
 /**
  * The meta line's forms from the longest to the shortest (seventh reading: "Jaap M. J. Murre,… ·

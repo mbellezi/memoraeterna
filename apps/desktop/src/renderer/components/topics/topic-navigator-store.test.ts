@@ -9,7 +9,11 @@ import {
   type FakeTopic
 } from "./topic-fixtures";
 import { createFakeAppEvents } from "../../lib/fake-app-events";
-import { followNavigatorEvents, TopicNavigatorStore } from "./topic-navigator-store";
+import {
+  followNavigatorEvents,
+  objectChangeDebounceMs,
+  TopicNavigatorStore
+} from "./topic-navigator-store";
 import { rootBranchKey, topicRows, unsortedKey, unsortedRows } from "./topic-navigation";
 
 const R = id(1);
@@ -886,23 +890,119 @@ describe("the navigator follows the bus", () => {
     expect(bus.listening("object.changed")).toBe(0);
   });
 
-  it("reads the tree again on the object.changed of a note or a topic, the strip's own event", async () => {
-    const fake = sample();
-    const store = await open(fake);
-    const bus = createFakeAppEvents();
-    const stop = followNavigatorEvents(() => bus.api, store);
-    expect(bus.listening("object.changed")).toBe(1);
-    const trees = fake.calls.tree.length;
-    // A question or a source changes nothing the tree draws.
-    bus.emit({
-      type: "object.changed",
-      refs: [{ kind: "question", id: id(70), change: "updated" }]
-    });
-    await settle();
-    expect(fake.calls.tree.length).toBe(trees);
-    bus.emit({ type: "object.changed", refs: [{ kind: "note", id: id(71), change: "updated" }] });
-    await settle();
-    expect(fake.calls.tree.length).toBeGreaterThan(trees);
-    stop();
+  it("gathers object.changed events and reads the branches in view once the burst settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = sample();
+      const store = new TopicNavigatorStore(fake.api);
+      store.setActive(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const bus = createFakeAppEvents();
+      const stop = followNavigatorEvents(() => bus.api, store);
+      expect(bus.listening("object.changed")).toBe(1);
+      const note = (n: number, change: "created" | "updated" | "deleted") => ({
+        type: "object.changed" as const,
+        refs: [{ kind: "note" as const, id: id(1000 + n), change }]
+      });
+      // One event, then the same read once the debounce has passed: what one refresh costs.
+      const first = fake.calls.tree.length;
+      bus.emit(note(0, "created"));
+      expect(fake.calls.tree.length).toBe(first);
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs - 1);
+      expect(fake.calls.tree.length).toBe(first);
+      await vi.advanceTimersByTimeAsync(2);
+      const oneRefresh = fake.calls.tree.length - first;
+      expect(oneRefresh).toBeGreaterThan(0);
+      // A burst of 500 (an import) is one refresh, not 500.
+      const before = fake.calls.tree.length;
+      for (let n = 1; n <= 500; n += 1) bus.emit(note(n, n % 2 === 0 ? "created" : "deleted"));
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs * 3);
+      expect(fake.calls.tree.length - before).toBe(oneRefresh);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores what the tree does not draw: a note's own edits, a question, a source", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = sample();
+      const store = new TopicNavigatorStore(fake.api);
+      store.setActive(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const bus = createFakeAppEvents();
+      const stop = followNavigatorEvents(() => bus.api, store);
+      const trees = fake.calls.tree.length;
+      bus.emit({ type: "object.changed", refs: [{ kind: "note", id: id(71), change: "updated" }] });
+      bus.emit({
+        type: "object.changed",
+        refs: [{ kind: "question", id: id(70), change: "created" }]
+      });
+      bus.emit({
+        type: "object.changed",
+        refs: [{ kind: "source", id: id(72), change: "created" }]
+      });
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs * 3);
+      expect(fake.calls.tree.length).toBe(trees);
+      // A topic made, or a batch too big to list that names notes, is drawn.
+      bus.emit({
+        type: "object.changed",
+        refs: [{ kind: "topic", id: id(73), change: "created" }]
+      });
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs * 2);
+      expect(fake.calls.tree.length).toBeGreaterThan(trees);
+      const afterTopic = fake.calls.tree.length;
+      bus.emit({ type: "object.changed", overflow: true, kinds: ["note"] });
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs * 2);
+      expect(fake.calls.tree.length).toBeGreaterThan(afterTopic);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never moves the tree: no scroll, no branch opened or closed, from object.changed or an unrelated push", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = sample();
+      const store = new TopicNavigatorStore({
+        ...fake.api,
+        locate: async () => ({
+          object: { kind: "note" as const, id: noteLeaf(61).id, title: "Note 61" },
+          primaryPath: [
+            { kind: "topic" as const, id: R, title: "" },
+            { kind: "topic" as const, id: A, title: "Memory" },
+            { kind: "topic" as const, id: A2, title: "Replications" },
+            { kind: "note" as const, id: noteLeaf(61).id, title: "Note 61" }
+          ],
+          alsoIn: [],
+          citedBy: [],
+          counts: { alsoIn: 0, citedBy: 0, notes: 0, passages: 1, children: 0 }
+        })
+      });
+      store.setActive(true);
+      await vi.advanceTimersByTimeAsync(0);
+      await store.follow({ kind: "note", id: noteLeaf(61).id });
+      const followed = store.getSnapshot();
+      expect(followed.focus?.topicId).toBe(A2);
+      // The person collapses an ancestor and scrolls away.
+      store.collapse(A);
+      const token = store.getSnapshot().reveal?.token;
+      const bus = createFakeAppEvents();
+      const stop = followNavigatorEvents(() => bus.api, store);
+      bus.emit({ type: "object.changed", refs: [{ kind: "note", id: id(99), change: "created" }] });
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs * 3);
+      // A push that names the held topic: the object is still there, so nothing follows again.
+      store.handleChanged({ topicIds: [A2] });
+      await vi.advanceTimersByTimeAsync(10);
+      const after = store.getSnapshot();
+      expect(after.reveal?.token).toBe(token);
+      expect(after.expanded.has(A)).toBe(false);
+      expect(after.focus).toEqual(followed.focus);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

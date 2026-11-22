@@ -14,7 +14,14 @@ import {
   topicRows,
   windowIndexes
 } from "../../../components/topics/topic-navigation";
-import { cachedMeasure, FittedLabel, fitInto, labelFitStats, WrappedLabel } from "./FittedLabel";
+import {
+  cachedMeasure,
+  FittedLabel,
+  fitInto,
+  labelFitStats,
+  WrappedLabel,
+  wrapInto
+} from "./FittedLabel";
 import { countRoomFor } from "../../../components/topics/TopicNavRow";
 import { fitAmong, fitDistinct, fitLabel, fitLinesBesideCount } from "./label-fit";
 
@@ -89,7 +96,7 @@ describe("a tree of about 3,000 topics", () => {
         onActivate={() => undefined}
       />
     );
-    // Topics wrap their names on up to two lines.
+    // Topics wrap their names on up to three lines.
     const fitted = html.match(/data-wrap-label=""/gu)?.length ?? 0;
     // A screenful and its overscan: the first window, never the 3,000 rows.
     expect(fitted).toBeGreaterThan(0);
@@ -119,6 +126,37 @@ describe("the cost of fitting a tree of about 3,000 topics", () => {
     const whole = labelFitStats.measured;
     for (const title of titles) fitInto(title, font, 14, 120);
     expect(labelFitStats.measured - whole).toBeGreaterThan(window * 10);
+  });
+});
+
+describe("the cost of the three-line path of a tree of about 3,000 topics", () => {
+  it("costs a small multiple of the two-line path, measured in the same process, and only for the window", () => {
+    const rows = topicRows(tree(3000), new Set());
+    const drawn = windowIndexes(rows.length, { first: 0, end: 40 }, navOverscan);
+    const titles = rows.map((row) => (row.type === "topic" ? (row.node.title ?? "") : ""));
+    // Each path has its own font key, so neither reads the other's measures from the cache.
+    const cost = (font: string, lines: number, which: readonly number[]) => {
+      const before = labelFitStats.measured;
+      for (const index of which)
+        wrapInto(titles[index]!, font, 14, 120, lines, 0, true, false, true);
+      return labelFitStats.measured - before;
+    };
+    const two = cost("normal 400 14px serif", 2, drawn);
+    const three = cost("normal 400 14px monospace", 3, drawn);
+    expect(two).toBeGreaterThan(0);
+    // The ratio to the two-line floor, never a wall-clock bound: a third line adds forms to try,
+    // not a pass per character or per row of the tree.
+    expect(three).toBeLessThanOrEqual(two * 3);
+    expect(three).toBeLessThanOrEqual(drawn.length * 30);
+    // The same widths again come from the cache: nothing is measured twice.
+    expect(cost("normal 400 14px monospace", 3, drawn)).toBe(0);
+    // Fitting every row would cost about the whole tree: the window is what bounds it.
+    const whole = cost(
+      "normal 400 14px fantasy",
+      3,
+      titles.map((_, index) => index)
+    );
+    expect(whole).toBeGreaterThan(three * 10);
   });
 });
 

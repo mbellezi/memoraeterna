@@ -13,7 +13,6 @@ import {
 } from "@app/domain";
 import type { AppEventOf } from "../../../shared/app-events";
 import { subscribeAppEvent, type AppEventApi } from "../../lib/app-events";
-import { noticeForKinds } from "../../lib/object-events";
 import {
   appendNodes,
   ancestorsToOpen,
@@ -111,6 +110,12 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const revealPages = 6;
 /** Page reads that may be needed to get past the leaves already shown. */
 const itemPageReads = 4;
+/**
+ * How long `object.changed` events are gathered before the branches in view are read again: an
+ * import sends hundreds a second and a note's autosave one at a time, and the counts only need to
+ * agree with the strip's once the burst settles.
+ */
+export const objectChangeDebounceMs = 300;
 
 /**
  * The navigator's state and its loading, without React: branches of the tree read on demand, the
@@ -145,6 +150,11 @@ export class TopicNavigatorStore {
   /** The note or source the tree follows, and whether the last follow found its place. */
   private followed: FollowedLeaf | null = null;
   private followedPlaced = false;
+  /** The topic the last follow found for the followed object (null: placed nowhere yet). */
+  private followedTopic: string | null = null;
+  /** `object.changed` events were gathered and the branches in view are to be read again. */
+  private objectsDirty = false;
+  private objectsTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * Topics a follow opened, not the person: only these may a follow close again, whichever follow
    * opened them (a later one may land while an earlier one still reads the leaves).
@@ -172,7 +182,11 @@ export class TopicNavigatorStore {
   setActive(active: boolean) {
     if (active === this.active) return;
     this.active = active;
-    if (!active) return;
+    if (!active) {
+      if (this.objectsTimer !== null) clearTimeout(this.objectsTimer);
+      this.objectsTimer = null;
+      return;
+    }
     if (!this.started) {
       this.started = true;
       void this.loadBranch(null, "load");
@@ -185,7 +199,7 @@ export class TopicNavigatorStore {
     if (!root || root.phase === "error") void this.loadBranch(null, "load");
     if (this.snap.places.phase === "error") void this.loadPlaces();
     void this.loadStatus();
-    if (hasChange(this.pending) || this.historyDirty) void this.flush();
+    if (hasChange(this.pending) || this.historyDirty || this.objectsDirty) void this.flush();
   }
 
   /** The tree changed (pushed after a change-set commits). */
@@ -196,13 +210,27 @@ export class TopicNavigatorStore {
   }
 
   /**
-   * A note or a topic changed (`object.changed`, the event the Source panel's strip reads its placed
-   * count on): the branches in view are read again, so the tree's counts and the strip's agree. Other
-   * kinds change nothing the tree draws.
+   * A note or a topic was made or removed (`object.changed`, the event the Source panel's strip reads
+   * its placed count on): the branches in view are read again once the burst settles
+   * ({@link objectChangeDebounceMs}), so the tree's counts and the strip's agree. Edits of a note's
+   * own text change nothing the tree draws, and other kinds neither. This never moves the tree: it
+   * does not follow, scroll or open anything (the tree's own pushes do that).
    */
   handleObjectChanged(event: AppEventOf<"object.changed">) {
-    if (noticeForKinds(event, ["note", "topic"]) === null) return;
-    this.handleChanged({ topicIds: null });
+    if (!this.started) return;
+    const drawn =
+      "overflow" in event
+        ? event.kinds.some((kind) => kind === "note" || kind === "topic")
+        : event.refs.some(
+            (ref) => ref.kind === "topic" || (ref.kind === "note" && ref.change !== "updated")
+          );
+    if (!drawn) return;
+    this.objectsDirty = true;
+    if (this.objectsTimer !== null) clearTimeout(this.objectsTimer);
+    this.objectsTimer = setTimeout(() => {
+      this.objectsTimer = null;
+      if (this.active) void this.flush();
+    }, objectChangeDebounceMs);
   }
 
   /** The view history changed: Pinned and Recents are read again. */
@@ -360,11 +388,13 @@ export class TopicNavigatorStore {
    * the object is among them, and asks the view to scroll to its row. The rows draw a window around
    * it (`focus`). Null, or an object placed nowhere yet, follows nothing.
    */
-  async follow(leaf: FollowedLeaf | null): Promise<void> {
+  async follow(leaf: FollowedLeaf | null, again = false): Promise<void> {
     const token = (this.followToken += 1);
     const locate = this.api.locate;
+    const before = { placed: this.followedPlaced, topic: this.followedTopic };
     this.followed = leaf;
     this.followedPlaced = false;
+    this.followedTopic = null;
     if (leaf === null || !this.started || !locate) {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
@@ -377,6 +407,13 @@ export class TopicNavigatorStore {
     }
     const topicId = placedTopicOf(located);
     if (token !== this.followToken) return;
+    this.followedTopic = topicId;
+    // A follow again (a pushed change) that finds the object where it was changes nothing: the row
+    // stays marked, and no scroll, no opened branch and no closed ancestor comes of it.
+    if (again && before.placed && topicId !== null && topicId === before.topic) {
+      this.followedPlaced = true;
+      return;
+    }
     const resolvedId = topicId === null ? null : await this.openPathTo(topicId);
     if (token !== this.followToken) return;
     this.followedPlaced = resolvedId !== null;
@@ -581,11 +618,16 @@ export class TopicNavigatorStore {
         this.flushAgain = false;
         const change = this.pending;
         const historyDirty = this.historyDirty;
+        const objectsDirty = this.objectsDirty;
         this.pending = noChange;
         this.historyDirty = false;
+        this.objectsDirty = false;
+        // The branches in view are read again for a tree push and for a settled burst of object
+        // changes; only the tree's own push may move the followed row.
+        const refresh = objectsDirty ? mergeChange(change, { topicIds: null }) : change;
         const work: Promise<unknown>[] = [];
-        if (hasChange(change)) {
-          work.push(this.refreshBranches(change));
+        if (hasChange(refresh)) {
+          work.push(this.refreshBranches(refresh));
           work.push(this.loadStatus());
         }
         if (this.invalidatePlaces(change) || historyDirty) work.push(this.loadPlaces());
@@ -593,7 +635,7 @@ export class TopicNavigatorStore {
         // The followed object's place changed (a first import places its source while the person
         // reads it): the tree follows it again, so the open source is current in the tree.
         if (this.followed !== null && hasChange(change) && this.followedMoved(change))
-          await this.follow(this.followed);
+          await this.follow(this.followed, true);
       } while (this.flushAgain && this.active);
     } finally {
       this.flushing = false;
@@ -601,13 +643,14 @@ export class TopicNavigatorStore {
   }
 
   /**
-   * Whether a change may have moved the followed object: it was placed nowhere yet, or the change
-   * is not told by topic, or it touches the topic that holds it.
+   * Whether a tree change may have moved the followed object: it was placed nowhere yet, or the
+   * change names the topic that holds it. A broad change (`all`) moves only an object that has no
+   * place yet.
    */
   private followedMoved(change: PendingChange): boolean {
-    if (!this.followedPlaced || change.all) return true;
+    if (!this.followedPlaced) return true;
     const held = this.snap.focus?.topicId;
-    return held !== undefined && change.ids.has(held);
+    return !change.all && held !== undefined && change.ids.has(held);
   }
 
   private async refreshBranches(change: PendingChange): Promise<void> {

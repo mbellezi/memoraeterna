@@ -44,7 +44,7 @@ export interface NavRowProps {
    */
   openTopic?: boolean;
   /**
-   * The row shows its whole name on up to two lines (a topic, the open row and its ancestors), and
+   * The row shows its whole name on up to two lines (the open row, its ancestors and the places; a topic takes three), and
    * tells the list how many it drew so the list can place the rows below it.
    */
   wrap?: boolean;
@@ -211,7 +211,7 @@ export function TopicNavRow({
   const expandable = isExpandableRow(row);
   const title = rowTitle(t, row);
   const actionRow = ops ? actionRowOf(row) : null;
-  // A topic always shows its name on up to two lines (design record 5.3, step 3); a leaf takes a
+  // A topic always shows its name on up to three lines (design record 5.3, step 3, amended 2026-11-22); a leaf takes a
   // second line when one cannot tell it apart from its siblings, so its row is laid out for two.
   const wraps = wrap || row.type === "topic";
   const tall = wraps || row.type === "leaf";
@@ -243,7 +243,7 @@ export function TopicNavRow({
         "group/row relative flex gap-1 rounded-md pr-1.5 text-sm",
         // The row's own fill in each state, which what is drawn over its end (a count on demand, the
         // actions button) takes as its ground, so it never shows as a grey plate.
-        "[--row-fill:var(--background)]",
+        "[--row-fill:var(--surface-canvas)]",
         // A name on two lines keeps the chevron, the glyph and the count on its first line.
         tall ? "min-h-7 items-start py-1" : "h-7 items-center",
         // One declaration for the ring: two utilities for `outline-style` would be decided by the
@@ -340,7 +340,7 @@ function rowTitle(t: Translator, row: NavRow): { tooltip: string } | null {
 }
 
 /**
- * A row's name: whole on up to two lines (a topic, the open row and its ancestors, the places), or
+ * A row's name: whole on up to two lines (the open row, its ancestors, the places; a topic: three), or
  * cut at word boundaries by its width, never reading like a sibling's. The two never share a node,
  * so a row that starts to wrap is fitted again in the weight it is drawn in.
  */
@@ -590,6 +590,10 @@ function RowContent({
             unnamed={place.title === null}
             wrap={wrap}
             keepPart={place.kind === "source"}
+            // A topic in Pinned or Recents is fitted as the same topic is in the tree: whole on up
+            // to three lines, else its head and its end (never "Modelagem matemática…" above a
+            // tree that shows the name whole).
+            {...(place.kind === "topic" ? { keepEnd: true, wrapLines: topicNameLines } : {})}
             onLines={reportLines}
             countRoom={roomFor(place.count)}
             onDropCount={setCountDropped}

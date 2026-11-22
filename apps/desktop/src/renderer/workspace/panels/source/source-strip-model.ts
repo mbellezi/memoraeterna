@@ -302,6 +302,8 @@ export const rulerGapPx = 4;
 export interface RulerSegment extends StripSection {
   /** How many sections it stands for; 1 for a section on its own. */
   merged: number;
+  /** The titles of the sections it stands for, in order. */
+  titles: string[];
 }
 
 /**
@@ -312,7 +314,11 @@ export interface RulerSegment extends StripSection {
  * is merged where the width is not measured.
  */
 export function rulerSegments(sections: readonly StripSection[], widthPx: number): RulerSegment[] {
-  const single = (section: StripSection): RulerSegment => ({ ...section, merged: 1 });
+  const single = (section: StripSection): RulerSegment => ({
+    ...section,
+    merged: 1,
+    titles: [section.title]
+  });
   if (widthPx <= 0 || sections.length < 2) return sections.map(single);
   const room = Math.max(1, widthPx - rulerGapPx * (sections.length - 1));
   const small = (section: StripSection) => (section.widthPct / 100) * room < rulerSegmentMinPx;
@@ -336,7 +342,8 @@ export function rulerSegments(sections: readonly StripSection[], widthPx: number
           ? "pending"
           : "done",
       notes: group.reduce((sum, section) => sum + section.notes, 0),
-      merged: group.length
+      merged: group.length,
+      titles: group.map((section) => section.title)
     };
   });
 }

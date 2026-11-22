@@ -208,9 +208,15 @@ function Ruler({ sections, t }: { sections: readonly StripSection[]; t: Translat
     reading: "sourcePage.strip.ruler.reading",
     pending: "sourcePage.strip.ruler.pending"
   };
+  // A merged segment says "+N seções" and names at most its first three (never the joined titles,
+  // which at 44 px or more would otherwise label the bar); a section on its own keeps its title.
+  const shownName = (segment: RulerSegment) =>
+    segment.merged > 1
+      ? t("sourcePage.strip.ruler.more", { values: { count: segment.merged } })
+      : segment.title;
   const wordsOf = (segment: RulerSegment) =>
     segment.merged > 1
-      ? `${t("sourcePage.strip.ruler.more", { values: { count: segment.merged } })}: ${segment.title}`
+      ? `${shownName(segment)}: ${segment.titles.slice(0, 3).join(" · ")}${segment.titles.length > 3 ? " …" : ""}`
       : segment.title;
   return (
     <>
@@ -245,12 +251,16 @@ function Ruler({ sections, t }: { sections: readonly StripSection[]; t: Translat
             />
             {shown[index] ? (
               <span className="block truncate text-xs leading-4 text-secondary-foreground">
-                {section.title}
+                {shownName(section)}
               </span>
             ) : null}
           </div>
         ))}
       </div>
+      {/* What the bar's three looks mean, in words (the strip is live only while it is generating). */}
+      <p data-ruler-key="" className="m-0 mt-2 text-xs leading-4 text-muted-foreground">
+        {t("sourcePage.strip.ruler.key")}
+      </p>
     </>
   );
 }

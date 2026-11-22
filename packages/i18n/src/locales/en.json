@@ -2114,6 +2114,7 @@
       "remainingMinutes": "about {count} min left",
       "ruler": {
         "caption": "Notes by section of the text",
+        "key": "full: section already turned into notes · striped: in progress · empty: not yet",
         "done": "done",
         "label": "Notes by section",
         "more": "+{count} sections",
@@ -3816,8 +3817,8 @@
     "root": {
       "areasLead": "Choose a topic to open it beside. Whatever you open stays here, side by side.",
       "areasTitle": "Your topics",
-      "emptyBody": "Whatever you open appears here, one panel beside the other. The oldest ones fold into strips on the left, with their kind and title in view; one click reopens them. That way the path that led here is never lost.",
-      "emptyHeadline": "Nothing open yet",
+      "emptyBody": "Add an article, a book or a note; topics grow on their own from what you add.",
+      "emptyHeadline": "Start with your first source",
       "error": "Could not load your topics.",
       "errorKept": "Your sources and notes are untouched.",
       "keyClose": "closes the focused panel",
@@ -3825,6 +3826,7 @@
       "keyPeek": "peeks without opening",
       "keySpace": "Space",
       "keysLabel": "Keys",
+      "keysHeading": "Then, to move around",
       "unsortedOpen": "open the sources with no place in the Library"
     },
     "topic": {

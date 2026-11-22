@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { fitMetaForm } from "./library-cells";
 import { libraryRowsLimit, type LibraryRow } from "../../../../shared/ipc-library";
 import { questionListMaxLimit } from "../../../../shared/ipc-questions";
 import {
@@ -26,6 +27,7 @@ import {
   scopeTopicIds,
   sourceMeta,
   sourceMetaForms,
+  surnameOf,
   statusView,
   tableAction,
   territoryViews,
@@ -275,6 +277,38 @@ describe("the words under a title", () => {
       "Livro · A. Autor"
     ]);
     for (const form of sourceMetaForms(pt, row({ authors }))) expect(form).not.toMatch(/,…|,$/u);
+  });
+
+  it("picks the first form that fits beside the note count, never a cut name", () => {
+    const forms = sourceMetaForms(
+      pt,
+      row({ type: "Book", authors: ["Jaap M. J. Murre", "Joeri Dros", "Maria Souza"] })
+    );
+    const chars = (text: string) => [...text].length;
+    const tail = " · 85 notas";
+    const room = (width: number) => width - chars(tail);
+    expect(fitMetaForm(forms, chars, room(80))).toBe(forms[0]);
+    expect(fitMetaForm(forms, chars, room(48))).toBe("Livro · Jaap M. J. Murre e mais 2");
+    expect(fitMetaForm(forms, chars, room(30))).toBe("Livro · Murre");
+    // Where not even the shortest fits, it is the shortest the CSS ellipsis then ends.
+    expect(fitMetaForm(forms, chars, 3)).toBe("Livro · Murre");
+    for (const width of [20, 30, 40, 48, 60, 80])
+      expect(fitMetaForm(forms, chars, room(width))).not.toMatch(/,…|,$/u);
+  });
+
+  it("finds a surname in the comma form and before a suffix", () => {
+    expect(surnameOf("Jaap M. J. Murre")).toBe("Murre");
+    expect(surnameOf("Murre, Jaap")).toBe("Murre");
+    expect(surnameOf("Murre, Jaap M. J.")).toBe("Murre");
+    expect(surnameOf("Martin Luther King Jr.")).toBe("King");
+    expect(surnameOf("Martin Luther King, Jr.")).toBe("King");
+    expect(surnameOf("Carlos Silva Filho")).toBe("Silva");
+    expect(surnameOf("Henry Ford II")).toBe("Ford");
+    expect(surnameOf("Platão")).toBe("Platão");
+    expect(surnameOf("Jr.")).toBe("Jr.");
+    expect(
+      sourceMetaForms(pt, row({ type: "Book", authors: ["Murre, Jaap", "Dros, Joeri"] })).at(-1)
+    ).toBe("Livro · Murre");
   });
 });
 

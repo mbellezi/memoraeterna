@@ -26,14 +26,23 @@ export const ellipsis = "…";
  * as long as another letter or digit follows. Each break is a word boundary for every rule here:
  * its word ends with an invisible mark, the words are joined with a space the mark takes back, so
  * the drawn text never has a space the title did not have, and a line cut at the break ends on the
- * "-" ("wikibooks-en-memory-and- / language", gate U2, seventh reading).
+ * "-" ("wikibooks-en-memory-and- / language", gate U2, seventh reading). A "." breaks only between
+ * words of two letters or more ("file.name.pdf", not "J.R.R." nor "Node.js"), and a cut head never
+ * ends on a "." ("Node.…internals").
  */
-const breakMark = "⁠";
-const softBreak = /(?<=\p{L})([-_]|\.(?=\p{L}))(?=[\p{L}\p{N}])/gu;
+const breakMark = "\u2060";
+const softBreak = /(?<=\p{L})[-_](?=[\p{L}\p{N}])|(?<=\p{L}{2})\.(?=\p{L}{2})/gu;
 const markedBreak = new RegExp(`${breakMark} ?`, "gu");
 
 const words = (text: string): string[] =>
-  text.trim().replace(softBreak, `$1${breakMark} `).split(/\s+/u).filter(Boolean);
+  text
+    .trim()
+    .replace(softBreak, (dash) => `${dash}${breakMark} `)
+    .split(/\s+/u)
+    .filter(Boolean);
+
+/** The words as compared between forms: a break's mark is the layout's, not part of the word. */
+const bareWords = (text: string): string[] => words(text).map(plainText);
 
 /** Text without the break marks and the spaces that follow them: what is drawn and measured. */
 const plainText = (text: string): string =>
@@ -74,7 +83,9 @@ function headEndsOnFunctionWord(text: string): boolean {
   const at = text.indexOf(ellipsis);
   if (at <= 0) return false;
   const head = words(text.slice(0, at));
-  return head.length > 0 && isFunctionWord(head[head.length - 1] ?? "");
+  const last = plainText(head[head.length - 1] ?? "");
+  // A head that ends on a "." ("Node.…internals", "example.…") leaves its word half said.
+  return head.length > 0 && (isFunctionWord(last) || last.endsWith("."));
 }
 
 /** The words of a drawn form that are not function words, its ellipsis set aside. */
@@ -154,7 +165,8 @@ function fitLabelWords(
   // takes more tail words ("Número de…por intervalo", not "Número de…intervalo" and empty room).
   const headRoom = parts.length - tailCount;
   const endsOnFunctionWord = (head: number) =>
-    options.contentHead === true && isFunctionWord(parts[head - 1] ?? "");
+    plainText(parts[head - 1] ?? "").endsWith(".") ||
+    (options.contentHead === true && isFunctionWord(parts[head - 1] ?? ""));
   for (let head = headRoom; head >= 1; head -= 1) {
     if (endsOnFunctionWord(head)) continue;
     const text = `${parts.slice(0, head).join(" ")}${ellipsis}${tail}`;
@@ -400,7 +412,7 @@ export function fitLinesBesideCount(
  * does not tell them apart, even when the other one happens to be drawn otherwise.
  */
 export function couldRead(text: string, label: string): boolean {
-  return formReads(formOf(text), words(label.toLocaleLowerCase()));
+  return formReads(formOf(text), bareWords(label.toLocaleLowerCase()));
 }
 
 /** A drawn form split once: the whole words, or the head and tail words around its ellipsis. */
@@ -409,8 +421,11 @@ type Form = { whole: string[] } | { head: string[]; tail: string[] };
 function formOf(text: string): Form {
   const lower = text.toLocaleLowerCase();
   const at = lower.indexOf(ellipsis);
-  if (at < 0) return { whole: words(lower) };
-  return { head: words(lower.slice(0, at)), tail: words(lower.slice(at + ellipsis.length)) };
+  if (at < 0) return { whole: bareWords(lower) };
+  return {
+    head: bareWords(lower.slice(0, at)),
+    tail: bareWords(lower.slice(at + ellipsis.length))
+  };
 }
 
 /** Whether a split form could stand for a title given as its lower-case words. */
@@ -440,7 +455,7 @@ function siblingWords(siblings: readonly string[]): SiblingWords {
   if (known) return known;
   const made: SiblingWords = {
     joined: siblings.map((title) => words(title).join(" ")),
-    lower: siblings.map((title) => words(title.toLocaleLowerCase()))
+    lower: siblings.map((title) => bareWords(title.toLocaleLowerCase()))
   };
   groupWords.set(siblings, made);
   return made;

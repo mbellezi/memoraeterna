@@ -381,13 +381,13 @@ describe("the topic tree", () => {
 
   it("names what the window's 'more' row opens: the rest is in the topic, not more rows", () => {
     const base = { level: 2, parentKey: `t:${A}`, posInSet: 4, setSize: 4 };
-    const more = (window: boolean): NavRow => ({
+    const more = (window: boolean, remaining = 21): NavRow => ({
       ...base,
       key: `m:${A}:items`,
       type: "more",
       what: "items",
       parentId: A,
-      remaining: 21,
+      remaining,
       state: "idle",
       ...(window ? { window: true } : {})
     });
@@ -412,6 +412,14 @@ describe("the topic tree", () => {
     // like the window's row with its noun dropped (gate U2, sixth reading).
     expect(draw(more(false), "pt-BR")).toContain("Mostrar mais · 21 itens<");
     expect(draw(more(false), "en")).toContain("Show more · 21 items<");
+    // One left: the singular forms of both rows, in every language.
+    expect(draw(more(true, 1), "pt-BR")).toContain("Abrir o tópico · mais 1 item<");
+    expect(draw(more(true, 1), "en")).toContain("Open the topic · 1 more item<");
+    expect(draw(more(false, 1), "pt-BR")).toContain("Mostrar mais · 1 item<");
+    for (const language of ["en", "pt-BR", "es", "fr", "it"] as const) {
+      expect(draw(more(true, 1), language), language).not.toContain("[[missing");
+      expect(draw(more(true, 1), language), language).not.toContain("{count}");
+    }
   });
 
   it("folds the open topic's leaves into one row that says they are in its panel", async () => {

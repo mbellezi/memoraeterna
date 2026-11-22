@@ -21,6 +21,15 @@ import { TopicNavTree } from "./TopicNavTree";
 // its count to hover and focus at every width. Seventh reading: every topic row keeps its count
 // beside its name on the first line (below).
 
+// Vitest hands CSS to a test as an empty module, so the tokens are read from the disk.
+const { readFileSync } = (
+  globalThis as unknown as {
+    process: {
+      getBuiltinModule(id: "node:fs"): { readFileSync(path: URL, encoding: "utf8"): string };
+    };
+  }
+).process.getBuiltinModule("node:fs");
+
 let dom: TestDom;
 /** The width every observed box reports. */
 let boxWidth = 0;
@@ -195,6 +204,37 @@ describe("a topic row at the wide width", () => {
     await draw({ compact: true });
     expect(countInSight(rowOf("topic"))).toBeNull();
     expect(rowOf("topic").innerHTML).toContain("group-hover/row:opacity-100");
+  });
+});
+
+describe("the row's fill, which what is drawn over its end takes as its ground", () => {
+  it("names tokens that exist, so the actions button and the count never show the name through", async () => {
+    boxWidth = 400;
+    await draw({ selected: true, compact: false });
+    await draw({ compact: false });
+    const tokens = readFileSync(new URL("../../tokens.css", import.meta.url), "utf8");
+    expect(tokens.length).toBeGreaterThan(1000);
+    const classes = [...dom.host.querySelectorAll('[role="treeitem"]')].map(
+      (row) => row.getAttribute("class") ?? ""
+    );
+    const used = new Set(
+      classes.flatMap((value) =>
+        [...value.matchAll(/\[--row-fill:var\((--[a-z0-9-]+)\)\]/gu)].map((match) => match[1]!)
+      )
+    );
+    // The default, the hover and the selected fills.
+    expect(used.size).toBeGreaterThanOrEqual(2);
+    for (const name of used) {
+      expect(name, "never the Tailwind colour alias").not.toBe("--background");
+      expect(tokens, name).toMatch(new RegExp(`^\\s*${name}:\\s*#[0-9a-f]{3,8}`, "mu"));
+    }
+    // The navigator column's own ground is the canvas: the default fill is exactly that token.
+    expect(classes.some((value) => value.includes("[--row-fill:var(--surface-canvas)]"))).toBe(
+      true
+    );
+    // What is drawn over the row's end (a count on demand at the compact width) reads the variable.
+    await draw({ compact: true });
+    expect(dom.host.innerHTML).toContain("bg-(--row-fill)");
   });
 });
 

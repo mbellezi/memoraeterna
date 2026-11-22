@@ -113,6 +113,15 @@ const toneWord: Readonly<Record<StatusTone, string>> = {
   idle: "text-foreground"
 };
 
+/** The first of `forms` (longest first) that fits `room` px; the shortest when none does. */
+export function fitMetaForm(
+  forms: readonly string[],
+  measure: (text: string) => number,
+  room: number
+): string {
+  return forms.find((form) => measure(form) <= room) ?? forms[forms.length - 1] ?? "";
+}
+
 /**
  * The meta line under a title: the first of `forms` that fits beside the note count (`tail`, kept
  * whole), so the authors step down by whole names and never end on ",…"; the full text is the
@@ -129,10 +138,9 @@ function MetaLine({
   tail: string | null;
 }) {
   const after = tail === null ? "" : ` · ${tail}`;
-  const { box, lines } = useFittedLines(`${forms.join("\n")}\n${after}`, (measure, width) => {
-    const room = width - measure(after);
-    return [forms.find((form) => measure(form) <= room) ?? forms[forms.length - 1] ?? ""];
-  });
+  const { box, lines } = useFittedLines(`${forms.join("\n")}\n${after}`, (measure, width) => [
+    fitMetaForm(forms, measure, width - measure(after))
+  ]);
   return (
     <span
       ref={box}
