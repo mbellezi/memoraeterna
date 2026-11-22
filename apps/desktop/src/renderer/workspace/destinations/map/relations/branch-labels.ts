@@ -505,6 +505,7 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       // the cells beside the dot, a few rings further out, led back to the dot by a leader.
       ...(index < branchConfig.rankedFirst && !focus
         ? {
+            leaderMayCross: true,
             leader: (box: Box) =>
               distanceToBox(dot, box) - dot.r > branchConfig.rankedLeaderMin
                 ? nameLeader(dot, box)

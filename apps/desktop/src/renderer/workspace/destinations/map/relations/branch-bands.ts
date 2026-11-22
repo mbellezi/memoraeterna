@@ -177,7 +177,7 @@ export function bandPath(
   const sides = lean > 0 ? [-1, 1] : [1, -1];
   const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
   for (const side of sides)
-    for (let offset = 12; offset <= 0.45 * length; offset += 12) {
+    for (let offset = 12; offset <= branchConfig.bandBendMax * length; offset += 12) {
       // A quadratic's middle stands half as far out as its control point.
       const control = {
         x: middle.x + nx * side * offset * 2,
@@ -204,7 +204,9 @@ export interface BandInput {
 const countFont = { family: "ui", size: 12, weight: 500 } as const;
 
 /** The positions along a band a count tries, the middle first. */
-const countStops = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74] as const;
+const countStops = Array.from({ length: 17 }, (_, index) => 0.2 + index * 0.0375).sort(
+  (p, q) => Math.abs(p - 0.5) - Math.abs(q - 0.5) || p - q
+);
 
 /** The bands of a frame: the pairs' paths, thickness and counts. */
 export function planBands(input: BandInput): Band[] {

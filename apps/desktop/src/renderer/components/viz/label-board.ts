@@ -782,6 +782,8 @@ export interface LabelRequest {
   text: TextSpec;
   /** Tried in order, for each form (the whole form at every anchor before a shorter one). */
   anchors: readonly LabelAnchor[];
+  /** The leader may cross dots and zones (a leading note named in free room far from the mass it sits in). */
+  leaderMayCross?: boolean;
   /** The dot it names: placed only where that dot is plainly the nearest (EGOLBL ownership). */
   target?: Dot;
   /**
@@ -1126,6 +1128,9 @@ export class LabelBoard {
     const leaderClear = (option: Option) => {
       const segment = leaderOf(option);
       if (!segment) return true;
+      // A leader that may cross (a leading note named far from a dense mass) keeps off other labels only.
+      if (request.leaderMayCross)
+        return labels.every((other) => segmentLengthInBox(segment, other.box, 0) === 0);
       return (
         labels.every((other) => segmentLengthInBox(segment, other.box, 0) === 0) &&
         zones.every((zone) => segmentLengthInBox(segment, zone.box, 0) === 0) &&

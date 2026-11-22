@@ -44,7 +44,7 @@ export const branchConfig = {
   nameCandidates: 800,
   /** The first notes of the ranked list are named wherever a place exists (H5), on rings this far out (px) and led back by a leader longer than this. */
   rankedFirst: 3,
-  rankedRings: [18, 30, 44],
+  rankedRings: [18, 30, 44, 70, 100, 140],
   rankedLeaderMin: 8,
   /** The caption under the view switch is at most this wide, in px (round 7, H3). */
   captionMaxWidth: 360,
@@ -52,6 +52,8 @@ export const branchConfig = {
   bandsCounted: 12,
   /** A band's stroke is an obstacle to note labels, widened by this many px (round 7, H1). */
   bandPad: 3,
+  /** The one bend of a band goes out at most this share of the band's length (H4): a loop wider than that is no detour. */
+  bandBendMax: 0.3,
   /** A band keeps this far outside a third cluster's clipped disc (H4). */
   bandBendGap: 4,
   /** A band starts beyond this share of its cluster's dots along its direction (G1). */
