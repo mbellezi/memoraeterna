@@ -210,7 +210,7 @@ describe("the locales", () => {
           .join(" ")
       ).not.toMatch(/desktop|gateway/i);
     }
-    expect(catalogs.pt_BR.resultStored!.message).toBe("Guardada na Biblioteca");
+    expect(catalogs.pt_BR.resultStored!.message).toBe("Guardado na Biblioteca");
     expect(catalogs.pt_BR.resultDuplicate!.message).toBe("Já estava na Biblioteca");
     expect(catalogs.pt_BR.codeLabel!.message).toBe("Cole o código de conexão");
     expect(catalogs.pt_BR.codeSaved!.message).toBe("código guardado");
@@ -235,20 +235,33 @@ describe("the popup page", () => {
     expect(html).toMatch(/id="pairingToken" type="password"/);
   });
 
-  it("has a status region and an alert region", () => {
-    expect(html).toMatch(/id="status"[^>]*role="status"/);
-    expect(html).toMatch(/id="alert"[^>]*role="alert"/);
+  it("has a polite status box, an alert box, a progress line and a live chip", () => {
+    expect(html).toMatch(/id="successBox"[^>]*role="status"/);
+    expect(html).toMatch(/id="slowBox"[^>]*role="status"/);
+    expect(html).toMatch(/id="alertBox"[^>]*role="alert"/);
+    expect(html).toMatch(/id="progress"[^>]*role="status"/);
+    expect(html).toMatch(/id="connection"[^>]*aria-live="polite"/);
   });
 
-  it("links its hints to the controls, has a live chip and a toggle for the code", () => {
-    expect(html).toMatch(/id="connection"[^>]*aria-live="polite"/);
+  it("links its hints to the controls and has a toggle for the code", () => {
     expect(html).toMatch(/id="code"[\s\S]*?aria-describedby="codeHint"/);
     expect(html).toContain('id="codeHint"');
     expect(html).toMatch(/id="toggleCode"[\s\S]*?aria-controls="code"[\s\S]*?aria-pressed="false"/);
-    expect(html).toMatch(/id="capturePage"[\s\S]*?aria-describedby="sendNote youtubeNote"/);
-    expect(html).toMatch(/id="disconnect"[\s\S]*?aria-describedby="disconnectNote"/);
+    expect(html).toMatch(/id="capturePage"[\s\S]*?aria-describedby="sendNote"/);
+    expect(html).toMatch(/id="confirmBox"[^>]*role="group"[^>]*aria-labelledby="disconnectNote"/);
     for (const id of ["sendNote", "youtubeNote", "disconnectNote"])
       expect(html).toContain(`id="${id}"`);
+  });
+
+  it("holds the three layouts' parts: the form, the retry, the buttons, the one note with Saiba mais, the footer", () => {
+    for (const id of ["pairing", "blocked", "capture", "footer", "slotTop", "slotResult"])
+      expect(html).toContain(`id="${id}"`);
+    expect(html).toMatch(/<details id="learnMore"[\s\S]*?data-i18n="learnMore"/);
+    expect(html).toMatch(/id="sendNote"[^>]*data-i18n="sendNoteShort"/);
+    expect(html).toMatch(/h1[^>]*data-i18n="popupTitle"/);
+    // Glyphs are decorative: the words carry the meaning.
+    for (const svg of html.matchAll(/<svg\b[^>]*>/g))
+      expect(svg[0]).toContain('aria-hidden="true"');
   });
 
   it("labels every input", () => {

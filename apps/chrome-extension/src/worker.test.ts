@@ -68,23 +68,33 @@ describe("pairing state", () => {
   it("checks reachability without the token", async () => {
     const { requests } = stubFetch(gatewayResponder());
     const answer = await ask(setup({ settings: savedSettings }).worker, { type: "check-health" });
-    expect(answer).toEqual({ ok: true, link: "answered", connected: false });
+    expect(answer).toEqual({ ok: true, link: "answered" });
     expect(requests.every((request) => request.headers.authorization === undefined)).toBe(true);
   });
 
-  it("says connected only after a handshake with the saved pairing, and not after a 401", async () => {
-    stubFetch(gatewayResponder([202, 401]));
-    const { worker } = setup({ settings: savedSettings });
-    const capture = { type: "capture", mode: "page", tabId: 7 };
-    expect(await ask(worker, { type: "check-health" })).toMatchObject({ connected: false });
-    expect(await ask(worker, capture)).toMatchObject({ ok: true });
-    expect(await ask(worker, { type: "check-health" })).toMatchObject({
-      link: "answered",
-      connected: true
+  it("confirms the saved pairing with one handshake, and says so when it is refused", async () => {
+    const { requests } = stubFetch(gatewayResponder());
+    const { worker, session } = setup({ settings: savedSettings });
+    expect(await ask(worker, { type: "confirm-session" })).toEqual({ ok: true });
+    expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual(
+      ["POST /v1/handshake"]
+    );
+    expect(requests[0]!.headers.authorization).toBe(`Bearer ${pairingToken}`);
+    expect(session.data.has(storageKeys.session)).toBe(true);
+    // The desktop revoked the pairing: a refusal, the stored session is forgotten, nothing is retried.
+    const refusal = stubFetch(() => jsonResponse(401, errorBody("unauthorized")));
+    expect(await ask(worker, { type: "confirm-session" })).toMatchObject({
+      ok: false,
+      error: { code: "token_rejected" }
     });
-    // The next command is answered 401 twice (session, then the retry): the pairing is dead.
-    expect(await ask(worker, capture)).toMatchObject({ error: { code: "token_rejected" } });
-    expect(await ask(worker, { type: "check-health" })).toMatchObject({ connected: false });
+    expect(refusal.requests).toHaveLength(1);
+    expect(session.data.has(storageKeys.session)).toBe(false);
+    // Nothing paired: nothing is sent.
+    const none = stubFetch(gatewayResponder());
+    expect(await ask(setup().worker, { type: "confirm-session" })).toMatchObject({
+      error: { code: "not_paired" }
+    });
+    expect(none.fetcher).not.toHaveBeenCalled();
   });
 
   it("tells refused, another port and unknown apart, and a garbage stored address is unpaired", async () => {

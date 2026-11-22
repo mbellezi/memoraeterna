@@ -111,7 +111,7 @@
     "message": "Memora refused this connection: it was revoked or is no longer valid. Create a new connection code in Settings › Integrations › Paired apps and paste it here."
   },
   "errorDesktopClosed": {
-    "message": "I could not reach Memora on this Mac. Is it open?"
+    "message": "Could not reach Memora on this Mac. Is it open?"
   },
   "errorOtherPort": {
     "message": "Memora seems to be on another port ($PORT$). Create a new connection code in Settings › Integrations › Paired apps and paste it here.",
@@ -126,7 +126,7 @@
     "message": "Memora did not answer in time. The capture may have been saved: check the Library before trying again."
   },
   "errorNoSelection": {
-    "message": "I found no selected text. Select some text and try again; if it is inside an embedded frame, use the context menu."
+    "message": "No text is selected. Select some text and try again; if it is inside an embedded frame, use the context menu."
   },
   "errorNoText": {
     "message": "This page has no text to save."
@@ -183,7 +183,7 @@
     "message": "The page's text and structure go only to Memora on this Mac; form fields and scripts are left out."
   },
   "disconnectNote": {
-    "message": "This only forgets the code in this browser. The pairing stays valid in Memora until you revoke it in Settings › Integrations › Paired apps."
+    "message": "This only forgets the code in this browser. The pairing stays valid in Memora until you use Revoke in Settings › Integrations › Paired apps."
   },
   "showCode": {
     "message": "Show"
@@ -195,12 +195,36 @@
     "message": "Memora did not answer in time. Check that it is open and try again."
   },
   "errorPageUnreadable": {
-    "message": "I could not read this page safely: its structure is not one the extension accepts."
+    "message": "This page could not be read safely: its structure is not one the extension accepts."
   },
   "errorNoActiveTab": {
-    "message": "I could not find a tab to capture. Click the page and try again."
+    "message": "No tab to capture. Click the page and try again."
   },
   "errorSelectionUnreadable": {
-    "message": "I could not read the selection on this page. If it is inside an embedded frame, right-click it and use “Capture selection in Memora”."
+    "message": "The selection on this page could not be read. If it is inside an embedded frame, right-click it and use “Capture selection in Memora”."
+  },
+  "firstRun": {
+    "message": "The code links this extension to Memora on this Mac."
+  },
+  "learnMore": {
+    "message": "Learn more"
+  },
+  "sendNoteShort": {
+    "message": "Only the page's text goes to Memora, on this Mac."
+  },
+  "retry": {
+    "message": "Try again"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "blockedClosed": {
+    "message": "Memora is not open. Open Memora on this Mac and try again."
+  },
+  "blockedNoAnswer": {
+    "message": "Memora did not answer. Check that it is open and try again."
+  },
+  "stateIncompatible": {
+    "message": "Incompatible versions"
   }
 }

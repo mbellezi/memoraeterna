@@ -18,6 +18,13 @@ export const gatewayTimeoutMs = {
   probe: 1_200
 } as const;
 
+/**
+ * While the popup shows "Memora cannot be reached now" it asks the token-less `/health` again this
+ * often, for at most `reprobeMaxMs`, and returns to the everyday layout when Memora answers.
+ */
+export const reprobeIntervalMs = 3_000;
+export const reprobeMaxMs = 120_000;
+
 /** After this long a running capture is shown as "taking longer than usual" (never a silent spinner). */
 export const slowNoticeMs = 8_000;
 

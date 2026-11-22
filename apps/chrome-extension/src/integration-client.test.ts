@@ -296,38 +296,16 @@ describe("when the stored endpoint does not answer", () => {
 });
 
 describe("what the token-less health check says", () => {
-  it("answers: a gateway says ready; the saved pairing is connected only with a live session", async () => {
-    const store = memorySessionStore();
+  it("answers: a gateway says ready, and no token is sent (it says nothing about the pairing)", async () => {
     const { requests } = stubFetch(gatewayResponder());
-    const client = newClient({}, store);
-    expect(await client.checkHealth()).toEqual({ link: "answered", connected: false });
+    expect(await newClient().checkHealth()).toEqual({ link: "answered" });
+    expect(requests).toHaveLength(1);
     expect(requests[0]!.headers.authorization).toBeUndefined();
-    await client.post(capture, {});
-    expect(await client.checkHealth()).toEqual({ link: "answered", connected: true });
-    // A session for another pairing is not "connected".
-    await store.save({
-      endpoint: settings.gatewayBaseUrl,
-      clientId: "99999999-9999-4999-8999-999999999999",
-      sessionToken: "x".repeat(43),
-      expiresAtMs: Date.now() + 3_600_000
-    });
-    expect(await newClient({}, store).checkHealth()).toEqual({
-      link: "answered",
-      connected: false
-    });
-    // An expired session is not either.
-    await store.save({
-      endpoint: settings.gatewayBaseUrl,
-      clientId,
-      sessionToken: "x".repeat(43),
-      expiresAtMs: Date.now() - 1
-    });
-    expect((await newClient({}, store).checkHealth()).connected).toBe(false);
   });
 
   it("refused: only a refused connection, with nothing on another port", async () => {
     stubFetch(() => "refused");
-    expect(await newClient().checkHealth()).toEqual({ link: "refused", connected: false });
+    expect(await newClient().checkHealth()).toEqual({ link: "refused" });
   });
 
   it("other_port: refused here, a gateway answers elsewhere", async () => {
@@ -338,8 +316,7 @@ describe("what the token-less health check says", () => {
     );
     expect(await newClient().checkHealth()).toEqual({
       link: "other_port",
-      otherPort: 47835,
-      connected: false
+      otherPort: 47835
     });
   });
 
@@ -373,6 +350,56 @@ describe("what the token-less health check says", () => {
     expect(
       (await failure(newClient({ gatewayBaseUrl: "http://[::1]:47831" }).checkHealth())).code
     ).toBe("endpoint_refused");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirming the saved pairing", () => {
+  it("is one authenticated handshake with the stored pairing, sent to the stored endpoint only", async () => {
+    const { requests } = stubFetch(gatewayResponder());
+    const store = memorySessionStore();
+    await newClient({}, store).confirmSession();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      url: "http://127.0.0.1:47831/v1/handshake",
+      method: "POST"
+    });
+    expect(requests[0]!.headers.authorization).toBe(`Bearer ${pairingToken}`);
+    expect((await store.load())?.clientId).toBe(clientId);
+  });
+
+  it("replaces a stored session, and forgets it when the pairing is refused (no retry)", async () => {
+    const store = memorySessionStore();
+    await store.save({
+      endpoint: settings.gatewayBaseUrl,
+      clientId,
+      sessionToken: "old".repeat(15),
+      expiresAtMs: Date.now() + 3_600_000
+    });
+    const { requests } = stubFetch(() => jsonResponse(401, errorBody("unauthorized")));
+    const error = await failure(newClient({}, store).confirmSession());
+    expect(error.code).toBe("token_rejected");
+    expect(await store.load()).toBeNull();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("keeps the stored session when the answer is not a refusal (a timeout, the throttle)", async () => {
+    const store = memorySessionStore();
+    const session = {
+      endpoint: settings.gatewayBaseUrl,
+      clientId,
+      sessionToken: "old".repeat(15),
+      expiresAtMs: Date.now() + 3_600_000
+    };
+    await store.save(session);
+    stubFetch(() => jsonResponse(429, errorBody("rate_limited")));
+    expect((await failure(newClient({}, store).confirmSession())).code).toBe("rate_limited");
+    expect(await store.load()).toEqual(session);
+  });
+
+  it("refuses an address that is not accepted before any request", async () => {
+    const { fetcher } = stubFetch(gatewayResponder());
+    await failure(newClient({ gatewayBaseUrl: "http://example.com:47831" }).confirmSession());
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

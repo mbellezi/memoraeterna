@@ -239,10 +239,12 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
         return {
           ok: true,
           link: report.link,
-          ...(report.otherPort === undefined ? {} : { otherPort: report.otherPort }),
-          connected: report.connected
+          ...(report.otherPort === undefined ? {} : { otherPort: report.otherPort })
         };
       }
+      case "confirm-session":
+        await client.confirmSession();
+        return { ok: true };
       case "pair-code":
         return { ok: true, state: await pair(settingsFromCode(request.code)) };
       case "pair-manual":

@@ -84,7 +84,7 @@
     "message": "Está demorando mais que o normal. O Memora ainda está trabalhando; pode deixar esta janela aberta."
   },
   "resultStored": {
-    "message": "Guardada na Biblioteca"
+    "message": "Guardado na Biblioteca"
   },
   "resultDuplicate": {
     "message": "Já estava na Biblioteca"
@@ -93,7 +93,7 @@
     "message": "Abrir no Memora"
   },
   "noticeStoredOnly": {
-    "message": "Guardada sem indexação: o Memora não tem um modelo de busca local pronto."
+    "message": "Guardado sem indexação: o Memora não tem um modelo de busca local pronto."
   },
   "noticeNoTranscript": {
     "message": "O vídeo foi guardado sem a transcrição."
@@ -111,7 +111,7 @@
     "message": "O Memora recusou esta conexão: ela foi revogada ou não vale mais. Crie um novo código de conexão em Ajustes › Integrações › Apps pareados e cole aqui."
   },
   "errorDesktopClosed": {
-    "message": "Não consegui falar com o Memora neste Mac. Ele está aberto?"
+    "message": "Não foi possível falar com o Memora neste Mac. Ele está aberto?"
   },
   "errorOtherPort": {
     "message": "O Memora parece estar em outra porta ($PORT$). Crie um novo código de conexão em Ajustes › Integrações › Apps pareados e cole aqui.",
@@ -126,7 +126,7 @@
     "message": "O Memora não respondeu a tempo. A captura pode ter sido guardada: confira a Biblioteca antes de tentar de novo."
   },
   "errorNoSelection": {
-    "message": "Não encontrei texto selecionado. Selecione um trecho e tente de novo; se ele está num quadro incorporado, use o menu de contexto."
+    "message": "Nenhum texto selecionado. Selecione um trecho e tente de novo; se ele está num quadro incorporado, use o menu de contexto."
   },
   "errorNoText": {
     "message": "Esta página não tem texto para guardar."
@@ -183,7 +183,7 @@
     "message": "O texto e a estrutura da página vão só para o Memora neste Mac; campos de formulário e scripts ficam de fora."
   },
   "disconnectNote": {
-    "message": "Isto só esquece o código neste navegador. O pareamento continua valendo no Memora até você revogá-lo em Ajustes › Integrações › Apps pareados."
+    "message": "Isto só esquece o código neste navegador. O pareamento continua valendo no Memora até você usar Revogar em Ajustes › Integrações › Apps pareados."
   },
   "showCode": {
     "message": "Mostrar"
@@ -195,12 +195,36 @@
     "message": "O Memora não respondeu a tempo. Veja se ele está aberto e tente de novo."
   },
   "errorPageUnreadable": {
-    "message": "Não consegui ler esta página com segurança: a estrutura dela não é aceita pela extensão."
+    "message": "Não foi possível ler esta página com segurança: a estrutura dela não é aceita pela extensão."
   },
   "errorNoActiveTab": {
-    "message": "Não encontrei uma aba para capturar. Clique na página e tente de novo."
+    "message": "Nenhuma aba para capturar. Clique na página e tente de novo."
   },
   "errorSelectionUnreadable": {
-    "message": "Não consegui ler a seleção nesta página. Se ela está num quadro incorporado, clique nela com o botão direito e use “Capturar seleção no Memora”."
+    "message": "Não foi possível ler a seleção nesta página. Se ela está num quadro incorporado, clique nela com o botão direito e use “Capturar seleção no Memora”."
+  },
+  "firstRun": {
+    "message": "O código liga esta extensão ao Memora neste Mac."
+  },
+  "learnMore": {
+    "message": "Saiba mais"
+  },
+  "sendNoteShort": {
+    "message": "Só o texto da página vai para o Memora, neste Mac."
+  },
+  "retry": {
+    "message": "Tentar de novo"
+  },
+  "cancel": {
+    "message": "Cancelar"
+  },
+  "blockedClosed": {
+    "message": "O Memora não está aberto. Abra o Memora neste Mac e tente de novo."
+  },
+  "blockedNoAnswer": {
+    "message": "O Memora não respondeu. Veja se ele está aberto e tente de novo."
+  },
+  "stateIncompatible": {
+    "message": "Versões incompatíveis"
   }
 }

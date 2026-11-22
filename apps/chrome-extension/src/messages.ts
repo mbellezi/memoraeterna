@@ -17,6 +17,8 @@ const strictObject = <T extends z.ZodRawShape>(shape: T) => z.object(shape).stri
 export const requestSchema = z.discriminatedUnion("type", [
   strictObject({ type: z.literal("get-state") }),
   strictObject({ type: z.literal("check-health") }),
+  /** One authenticated handshake with the saved pairing: what makes the popup say "Conectado". */
+  strictObject({ type: z.literal("confirm-session") }),
   strictObject({
     type: z.literal("pair-code"),
     code: z.string().max(integrationConnectionCodeMaxLength)
@@ -75,14 +77,13 @@ export const responseSchemas = {
     success({
       /** What the token-less `/health` of the saved address says (see `LinkState`). */
       link: z.enum(["refused", "answered", "unknown", "other_port"]),
-      otherPort: z.number().int().min(1).max(65_535).optional(),
-      /** A handshake succeeded with the saved pairing and its session is still valid. */
-      connected: z.boolean()
+      otherPort: z.number().int().min(1).max(65_535).optional()
     }),
     failure
   ]),
   "pair-code": z.union([success({ state: pairingStateSchema }), failure]),
   "pair-manual": z.union([success({ state: pairingStateSchema }), failure]),
+  "confirm-session": z.union([success({}), failure]),
   disconnect: z.union([success({}), failure]),
   capture: z.union([success({ outcome: captureOutcomeSchema }), failure])
 } as const satisfies Record<ExtensionRequestType, z.ZodType>;
