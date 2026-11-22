@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import { messages } from "./index.js";
+
+// Keys deleted because no source reads them. A listed key that comes back in any locale was
+// restored by mistake (or its reader was removed again), so a locale cannot keep a dead string.
+const retiredKeys: readonly string[] = [
+  // The Map's "graph is on its way" placeholder; the Grafo lens replaced it (W3T L5, F6 T189).
+  "map.relations.action",
+  "map.relations.body",
+  "map.relations.headline"
+];
+
+const has = (node: unknown, key: string): boolean => {
+  let current: unknown = node;
+  for (const part of key.split(".")) {
+    if (current === null || typeof current !== "object" || !(part in current)) return false;
+    current = (current as Record<string, unknown>)[part];
+  }
+  return true;
+};
+
+describe("retired message keys", () => {
+  it.each(Object.keys(messages))("are absent from %s", (locale) => {
+    const present = retiredKeys.filter((key) =>
+      has(messages[locale as keyof typeof messages], key)
+    );
+    expect(present).toEqual([]);
+  });
+
+  it("the helper sees a key that is there", () => {
+    expect(has(messages.en, "map.lens.relations")).toBe(true);
+    expect(has(messages.en, "map.relations.headline")).toBe(false);
+  });
+});

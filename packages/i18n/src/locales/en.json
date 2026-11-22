@@ -269,6 +269,10 @@
       "openInbox": "Open Inbox"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analysis stopped after {judged} of {candidates} nearest sources: the input token budget was exhausted",
+        "undecided": "{judged} of {candidates} nearest sources judged · left undecided: {undecided}, to be judged again later"
+      },
       "empty": "Nothing was changed automatically yet.",
       "loadFailed": "Recent changes could not be loaded.",
       "loadFailedKept": "The changes are stored and can still be undone once they load.",
@@ -2386,6 +2390,7 @@
         "unknownSource": "Source no longer available"
       },
       "reasons": {
+        "autonomyOff": "Autonomy is off, so no overview is written until you ask.",
         "root": "Overviews are written for topics, not for the whole library.",
         "empty": "This topic has no notes to write an overview from yet.",
         "noWriter": "No writing model is set up. Choose one in Settings › AI to write overviews.",
@@ -5220,11 +5225,6 @@
         "notes": "Notes"
       },
       "thisNote": "this note"
-    },
-    "relations": {
-      "action": "See the Tree",
-      "body": "It will show how your topics connect. Until then, the Tree shows their size and health.",
-      "headline": "The graph of connections is on its way"
     },
     "selected": {
       "wholeTree": "Whole tree"

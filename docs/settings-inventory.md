@@ -218,7 +218,6 @@ path to turn sync on; the vault pick (`M/ipc.ts:202-207`) writes On.
 | `local-models.repository-token-ref` | `M/services/local-model-service.ts:377,817` | Models `LocalModelsView.tsx:95` | credential | keep: Advanced |
 | `prompts.active` | the trigger `pin_job_prompt_catalog` (`packages/db/seed/baseline.sql:1775`); written by `packages/db/src/repositories/promptRepository.ts:139,153` | none | internal | keep |
 | `prompts.sample:<revision>:<hash>` | `promptRepository.ts:24` | Prompts (validation progress) | internal | keep |
-| `jobs.history.dismissed-through.v1` | `packages/db/src/repositories/taskHistory.ts:7`; written `jobRepository.ts:499` | Jobs › clear history | internal | keep (the Jobs screen leaves in F5) |
 | `obsidian.layout` `{version 2, language, attachments}` | `obsidian-wiki-projection.ts:190-209`, `obsidian-layout-migration.ts:528,753` | Connections › layout card | integration | keep; seeded from `contentLanguage` once, independent after (merging the two languages is F5) |
 | `obsidian.wiki.scope` `{sourceIds ≤100, includeDescendants}` | `obsidian-wiki-projection.ts:246-251` | Connections › wiki card | integration | keep |
 | `obsidian.layout.presence.<clientId>` | `packages/db/src/repositories/obsidianLayoutRepository.ts:55-66` | none | internal | keep |
@@ -457,13 +456,14 @@ reads is removed.
   `matching-preset`, `matching-value`, `obsidian-layout`, `obsidian-sync`, `obsidian-wiki-scope`, `storage-setting`,
   `upload-copies`, and `none` for pages,
   actions and read-only panels.
-- **Unread, named (X11).** Two entries have no reader under D17 and the test lists them instead of passing them:
-  `activeMatchingPresetId` (with `matchingPresets`: only the Settings screen and the settings loader read them) and
-  `jobs.history.dismissed-through.v1` (the Clear action writes it; `taskHistoryVisibleSql`, the one SQL that reads it
-  back, has no caller). Removing either is the owner's call; the test fails when one gains a reader.
+- **Unread, named (X11).** One entry has no reader under D17 and the test lists it instead of passing it:
+  `activeMatchingPresetId` (with `matchingPresets`: only the Settings screen and the settings loader read them).
+  Removing it is the owner's call; the test fails when it gains a reader. (`jobs.history.dismissed-through.v1`, the
+  other named entry, left with T189: the Clear action stamps `dashboardDismissedAt` on the jobs directly and keeps no
+  cutoff setting.)
   `import.lastDirectory` is read by the writer's own getter, which `M/ipc.ts` calls to open the import dialog.
-- **Retired keys** (no entry; no production code reads them): `deletionPolicy`, `knowledgeGraphMaxEntitiesPerSource`,
-  `knowledgeGraphMaxRelationsPerSource`, `navigationCollapsed`, `wikiTreeWidth`.
+- **Retired keys** (no entry; no production code reads them): `deletionPolicy`, `jobs.history.dismissed-through.v1`,
+  `knowledgeGraphMaxEntitiesPerSource`, `knowledgeGraphMaxRelationsPerSource`, `navigationCollapsed`, `wikiTreeWidth`.
 
 | Entry | Section › group | Control | Stored as | Default | Reset | Reader (`file` symbol) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -559,7 +559,6 @@ reads is removed.
 | `topics.corpus.v1` | settings: `topics.corpus.v1` | `M/services/topic-tree/corpus-runner.ts` CorpusRunner.readMarker |
 | `local-models.first-run-ranker` | settings: `local-models.first-run-ranker` | `M/services/first-run-ranker.ts` settingsFirstRunRankerStore |
 | `prompts.active` | settings: `prompts.active` | `DB/repositories/promptRepository.ts` createPromptRepository |
-| `jobs.history.dismissed-through.v1` | settings: `jobs.history.dismissed-through.v1` | `DB/repositories/taskHistory.ts` taskHistoryVisibleSql |
 | `obsidian.layout.presence` | settings: `obsidian.layout.presence` | `DB/repositories/obsidianLayoutRepository.ts` createObsidianLayoutRepository |
 | `obsidian.editorial.client` | settings: `obsidian.editorial.client` | `DB/repositories/obsidianEditorialRepository.ts` createObsidianEditorialRepository |
 | `relations.match.valuesHistory.v1` | settings: `relations.match.valuesHistory.v1` | `M/services/relations/relation-match-backlog.ts` RelationMatchBacklog.recordedValues |

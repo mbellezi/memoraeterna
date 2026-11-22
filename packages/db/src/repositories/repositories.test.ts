@@ -717,8 +717,7 @@ describe("repositories", () => {
     expect(queryText).toContain("dashboardDismissedAt");
     expect(queryText).not.toContain("delete from");
     expect(queryText).not.toContain("type not in");
-    expect(queryText).toContain("insert into settings");
-    expect(queryText).not.toMatch(/organization_runs|maintenance_runs/);
+    expect(queryText).not.toMatch(/settings|organization_runs|maintenance_runs/);
     expect(queryText).toContain("not exists(select 1 from ingestion_runs");
   });
 

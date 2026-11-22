@@ -269,6 +269,10 @@
       "openInbox": "Ouvrir la boîte de réception"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
+        "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
+      },
       "empty": "Rien n’a encore été modifié automatiquement.",
       "loadFailed": "Impossible de charger les modifications récentes.",
       "loadFailedKept": "Les modifications sont enregistrées et pourront être annulées une fois chargées.",
@@ -2386,6 +2390,7 @@
         "unknownSource": "Source indisponible"
       },
       "reasons": {
+        "autonomyOff": "L’autonomie est désactivée : la vue d’ensemble n’est rédigée que sur votre demande.",
         "root": "Les vues d'ensemble sont rédigées pour les sujets, pas pour toute la bibliothèque.",
         "empty": "Ce sujet n'a pas encore de notes à partir desquelles rédiger une vue d'ensemble.",
         "noWriter": "Aucun modèle de rédaction n'est configuré. Choisissez-en un dans Réglages › IA pour rédiger des vues d'ensemble.",
@@ -5220,11 +5225,6 @@
         "notes": "Notes"
       },
       "thisNote": "cette note"
-    },
-    "relations": {
-      "action": "Voir l’arbre",
-      "body": "Il montrera comment vos sujets sont reliés. D’ici là, l’Arbre montre leur taille et leur santé.",
-      "headline": "Le graphe des connexions arrive bientôt"
     },
     "selected": {
       "wholeTree": "Arbre entier"

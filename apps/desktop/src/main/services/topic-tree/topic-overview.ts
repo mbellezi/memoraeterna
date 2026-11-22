@@ -84,6 +84,12 @@ export interface TopicOverviewServiceOptions {
   aiMode: TopicAiMode;
   /** Whether a writer route can serve the overview now (default: the routes stored in the database). */
   writerReady?: () => Promise<boolean>;
+  /**
+   * The Knowledge controls' autonomy (F4 D12). Under Off a page opening a stale overview does not
+   * patch it: the text stays readable as stale and Update, the person's own act, still writes.
+   * Default: Auto.
+   */
+  autonomy?: () => Promise<GardenerAutonomy>;
   /** REFRESH's typed configuration (default: the start values). */
   refreshConfig?: TopicOverviewRefreshConfig;
   logger?: Pick<Console, "info" | "warn" | "error">;
@@ -99,6 +105,16 @@ interface OverviewCall {
   budgetClass: "interactive" | "background";
   jobId: string | null;
 }
+
+/**
+ * An absent overview under autonomy Off: the page may offer to write it (the person's act) and says
+ * why it does not on its own; a reason key keeps the page from asking when it opens.
+ */
+const offState: TopicOverviewState = {
+  status: "absent",
+  canWrite: true,
+  reasonKey: topicOverviewMessageKeys.autonomyOff
+};
 
 const pageCall: OverviewCall = { priority: "P0", budgetClass: "interactive", jobId: null };
 
@@ -299,6 +315,11 @@ export class TopicOverviewService {
       if (stored && !force) return this.ready(context, stored);
       return { status: "absent", canWrite: false, reasonKey: reason };
     }
+    // Off starts no generative or remote work the person did not ask for (D12, F6 T189): opening a
+    // page is not such an ask. A stale overview is shown as stored, stale, and an absent one is shown
+    // as absent with the action that writes it; Update and Write (`force`) are the person's acts.
+    if (!force && (await this.autonomy()) === "off")
+      return stored ? this.ready(context, stored) : offState;
     // A full topic is never patched: the page keeps it with Update; REFRESH proposes a rewrite. A
     // text the owner restored with an undo is not patched again on open either.
     if (stored && !force && (!patchable(stored) || stored.restored))
@@ -469,9 +490,8 @@ export class TopicOverviewService {
 
   private async absent(context: TopicOverviewContext): Promise<TopicOverviewState> {
     const reason = await this.cannotWrite(context);
-    return reason
-      ? { status: "absent", canWrite: false, reasonKey: reason }
-      : { status: "absent", canWrite: true };
+    if (reason) return { status: "absent", canWrite: false, reasonKey: reason };
+    return (await this.autonomy()) === "off" ? offState : { status: "absent", canWrite: true };
   }
 
   /** Why no overview can be written now, or null when one can. */
@@ -481,6 +501,10 @@ export class TopicOverviewService {
     if (context.members.notes === 0) return topicOverviewMessageKeys.empty;
     if (!(await this.writerReady())) return topicOverviewMessageKeys.noWriter;
     return null;
+  }
+
+  private async autonomy(): Promise<GardenerAutonomy> {
+    return (await this.options.autonomy?.()) ?? "auto";
   }
 
   private async writerReady(): Promise<boolean> {

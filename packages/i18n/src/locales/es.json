@@ -269,6 +269,10 @@
       "openInbox": "Abrir la bandeja de entrada"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Análisis detenido tras {judged} de {candidates} fuentes más cercanas: se agotó el presupuesto de tokens de entrada",
+        "undecided": "{judged} de {candidates} fuentes más cercanas evaluadas · sin decisión: {undecided}, nuevo intento más tarde"
+      },
       "empty": "Todavía no se ha cambiado nada automáticamente.",
       "loadFailed": "No se pudieron cargar los cambios recientes.",
       "loadFailedKept": "Los cambios están guardados y podrás deshacerlos cuando se carguen.",
@@ -2386,6 +2390,7 @@
         "unknownSource": "Fuente no disponible"
       },
       "reasons": {
+        "autonomyOff": "La autonomía está apagada: la visión general solo se escribe cuando la pidas.",
         "root": "Las visiones generales se escriben para temas, no para toda la biblioteca.",
         "empty": "Este tema aún no tiene notas para escribir una visión general.",
         "noWriter": "No hay ningún modelo de escritura configurado. Elige uno en Ajustes › IA para escribir visiones generales.",
@@ -5220,11 +5225,6 @@
         "notes": "Notas"
       },
       "thisNote": "esta nota"
-    },
-    "relations": {
-      "action": "Ver el árbol",
-      "body": "Mostrará cómo se conectan tus temas. Mientras tanto, el Árbol muestra su tamaño y su salud.",
-      "headline": "El grafo de conexiones llegará pronto"
     },
     "selected": {
       "wholeTree": "Árbol completo"

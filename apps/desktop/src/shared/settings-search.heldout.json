@@ -640,13 +640,6 @@
     "fr": ["quelles versions de prompts sont utilisees", "promp actifs"],
     "it": ["quali versioni dei prompt sono in uso", "prmopt attivi"]
   },
-  "jobs.history.dismissed-through.v1": {
-    "en": ["clear the finished tasks list", "task histo cleared"],
-    "pt-BR": ["limpar a lista de tarefas concluidas", "hitsorico de tarefas apagado"],
-    "es": ["borrar la lista de tareas terminadas", "histor de tareas borrado"],
-    "fr": ["vider la liste des taches terminees", "hitsorique des taches efface"],
-    "it": ["svuotare l'elenco delle attivita completate", "cronol attivita cancellata"]
-  },
   "obsidian.layout.presence": {
     "en": ["which Obsidian plugin is connected", "Obisdian layout presence"],
     "pt-BR": ["qual plugin do Obsidian esta conectado", "prese do layout do Obsidian"],

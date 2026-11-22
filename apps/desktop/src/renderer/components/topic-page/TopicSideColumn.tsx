@@ -20,7 +20,6 @@ const heading = "text-sm font-semibold text-secondary-foreground";
 export interface TopicSideColumnProps {
   t: Translator;
   page: TopicPage;
-  active: boolean;
   actions: TopicPageActions;
 }
 
@@ -28,7 +27,7 @@ export interface TopicSideColumnProps {
  * Neighbouring topics, the connections of the topic's notes and the place of "Ask about this
  * topic". Connections and suggestions are counted apart, in the note page's words.
  */
-export function TopicSideColumn({ t, page, active, actions }: TopicSideColumnProps) {
+export function TopicSideColumn({ t, page, actions }: TopicSideColumnProps) {
   const relatedId = useId();
   const stancesId = useId();
   const stances = stanceRows(page.relationStances);
@@ -96,8 +95,6 @@ export function TopicSideColumn({ t, page, active, actions }: TopicSideColumnPro
       <TopicAskSlot
         t={t}
         topic={{ id: page.topic.id, title: topicTitle(t, page.topic, isRootPage(page)) }}
-        active={active}
-        actions={actions}
       />
     </aside>
   );

@@ -72,4 +72,16 @@ describe("the dropped columns privacy_mode and fallback_policy are neither read 
     expect(calls).toHaveLength(2);
     for (const call of calls) expect(call.sql).not.toMatch(/fallback_policy/u);
   });
+
+  it("no other read or write of the profile tables names either column", async () => {
+    const { db, calls } = recordingDb();
+    const repository = createAiConfigRepository(db);
+    await repository.listProfileTasks(profileRow.id);
+    await repository.getRoutedLocalModelStatus("summarization");
+    await repository.deleteProfile(profileRow.id);
+    await repository.setTaskRoute("class:fast", profileRow.id);
+    await repository.listTaskRoutes();
+    expect(calls.length).toBeGreaterThanOrEqual(5);
+    for (const call of calls) expect(call.sql).not.toMatch(/privacy_mode|fallback_policy/u);
+  });
 });

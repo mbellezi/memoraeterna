@@ -107,11 +107,7 @@ const deniedReaderExceptions: Readonly<
 const knownUnread: Readonly<Record<string, string>> = {
   // The saved matching presets and the selected one only draw the preset selector (Q4) and are
   // re-derived by the settings loader; no other code reads them.
-  activeMatchingPresetId: "read only by the Settings screen and the settings loader",
-  // `clearCompletedOrFailed` records the cutoff; the one SQL that would read it back,
-  // `taskHistoryVisibleSql`, has no caller (the jobs carry `dashboardDismissedAt` instead).
-  "jobs.history.dismissed-through.v1":
-    "written by the Clear action, read by a function nothing calls"
+  activeMatchingPresetId: "read only by the Settings screen and the settings loader"
 };
 
 function parse(file: string, text: string): ts.SourceFile {
@@ -691,10 +687,10 @@ describe("every persisted setting has an entry", () => {
   const coveredOrNested = (key: string) =>
     covered.has(key) || [...covered].some((id) => id.startsWith(`${key}.`));
 
-  it("lists the keys of today's registry (69 persisted keys after T123 and T135) and the new ones", () => {
+  it("lists the keys of today's registry (68 persisted keys after T123, T135 and T189) and the new ones", () => {
     for (const key of persistedKeys) expect(coveredOrNested(key), key).toBe(true);
-    expect(persistedKeys.length).toBe(69);
-    expect(persistedStateRegistry.length).toBe(20);
+    expect(persistedKeys.length).toBe(68);
+    expect(persistedStateRegistry.length).toBe(19);
   });
 
   it("covers every key of the stored app preferences and storage settings, less the retired", () => {
@@ -1134,6 +1130,51 @@ describe("the copy of every entry", () => {
       first.helpKey
     ]);
     expect(missingCopy(undefined, entries)).toContain(first.labelKey);
+  });
+});
+
+/**
+ * The entries whose help says "Default <number>" with another number than the one the registry
+ * resolves (W3T L3): a help written by hand drifts when the default moves. A default the registry
+ * does not resolve to a number (a computed one, the system language, unset) cannot be stated.
+ */
+function helpDefaultDrift(
+  entries: readonly SettingEntryV2[],
+  helpOf: (entry: SettingEntryV2) => string | undefined
+): string[] {
+  const drift: string[] = [];
+  for (const entry of entries) {
+    const stated = /Default (\d[\d.,]*)/u.exec(helpOf(entry) ?? "")?.[1]?.replace(/[.,]+$/u, "");
+    if (stated === undefined) continue;
+    const resolved = "value" in entry.default ? entry.default.value : undefined;
+    if (typeof resolved !== "number" || Number(stated.replaceAll(",", "")) !== resolved)
+      drift.push(`${entry.id}: help says ${stated}, the default is ${JSON.stringify(resolved)}`);
+  }
+  return drift;
+}
+
+describe("a help text that states a default (W3T L3)", () => {
+  const english = JSON.parse(read("packages/i18n/src/locales/en.json")) as {
+    settingsRegistry?: Record<string, { help?: string } | undefined>;
+  };
+  const helpOf = (entry: SettingEntryV2) => english.settingsRegistry?.[settingSlug(entry.id)]?.help;
+
+  it("says the number the registry resolves", () => {
+    expect(helpDefaultDrift(settingsRegistryV2, helpOf)).toEqual([]);
+  });
+
+  it("finds a stated number that is not the default, and a default that is not a number", () => {
+    const numeric = settingsRegistryV2.find(
+      (entry) => "value" in entry.default && typeof entry.default.value === "number"
+    )!;
+    const value = (numeric.default as { value: number }).value;
+    const say = (text: string) => () => text;
+    expect(helpDefaultDrift([numeric], say(`Default ${value}.`))).toEqual([]);
+    expect(helpDefaultDrift([numeric], say(`Default ${value},`))).toEqual([]);
+    expect(helpDefaultDrift([numeric], say("No default here."))).toEqual([]);
+    expect(helpDefaultDrift([numeric], say(`Default ${value + 1}.`))).toHaveLength(1);
+    const computed = settingsRegistryV2.find((entry) => "computed" in entry.default)!;
+    expect(helpDefaultDrift([computed], say("Default 3."))).toHaveLength(1);
   });
 });
 

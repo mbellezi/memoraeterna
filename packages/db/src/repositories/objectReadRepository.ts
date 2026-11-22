@@ -406,7 +406,16 @@ export interface ResolveOptions {
   path: boolean;
 }
 
-export function createObjectReadRepository(db: Queryable) {
+export interface ObjectReadOptions {
+  /**
+   * Read one statement after the other. A repository over one connection (a transaction's client)
+   * needs it: pg queues a query given to a client that is still running one, which it deprecates.
+   * A pool runs the kinds in parallel, the default.
+   */
+  sequential?: boolean;
+}
+
+export function createObjectReadRepository(db: Queryable, readOptions: ObjectReadOptions = {}) {
   const facts = async (kind: ObjectKind, ids: string[]): Promise<Map<string, Facts>> => {
     const found = new Map<string, Facts>();
     if (ids.length === 0) return found;
@@ -532,16 +541,27 @@ export function createObjectReadRepository(db: Queryable) {
       const idsOf = (kind: ObjectKind) => [
         ...new Set(addresses.filter((address) => address.kind === kind).map((a) => a.id))
       ];
+      // On one connection each read starts when the one before it has ended, and none starts after
+      // a failure, so no statement runs on a connection its caller has already released.
+      let turn: Promise<unknown> = Promise.resolve();
+      const read = <T>(start: () => Promise<T>): Promise<T> => {
+        if (!readOptions.sequential) return start();
+        const done = turn.then(start);
+        turn = done;
+        return done;
+      };
       const [source, note, topic, entity, question, anchored, placed] = await Promise.all([
-        facts("source", idsOf("source")),
-        facts("note", idsOf("note")),
-        facts("topic", idsOf("topic")),
-        facts("entity", idsOf("entity")),
-        facts("question", idsOf("question")),
-        anchoredText(addresses.filter((address) => address.anchor)),
-        options.path
-          ? paths(idsOf("note"), idsOf("source"), idsOf("topic"))
-          : Promise.resolve(new Map<string, PathSegment[]>())
+        read(() => facts("source", idsOf("source"))),
+        read(() => facts("note", idsOf("note"))),
+        read(() => facts("topic", idsOf("topic"))),
+        read(() => facts("entity", idsOf("entity"))),
+        read(() => facts("question", idsOf("question"))),
+        read(() => anchoredText(addresses.filter((address) => address.anchor))),
+        read(() =>
+          options.path
+            ? paths(idsOf("note"), idsOf("source"), idsOf("topic"))
+            : Promise.resolve(new Map<string, PathSegment[]>())
+        )
       ]);
       const byKind = { source, note, topic, entity, question };
       const resolved = new Map<string, ObjectResolved>();

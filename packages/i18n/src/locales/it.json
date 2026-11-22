@@ -269,6 +269,10 @@
       "openInbox": "Apri la posta in arrivo"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analisi interrotta dopo {judged} di {candidates} fonti più vicine: il budget di token in ingresso è esaurito",
+        "undecided": "{judged} di {candidates} fonti più vicine valutate · senza decisione: {undecided}, da rivalutare più tardi"
+      },
       "empty": "Non è ancora stato modificato nulla in automatico.",
       "loadFailed": "Impossibile caricare le modifiche recenti.",
       "loadFailedKept": "Le modifiche sono salvate e potrai annullarle quando saranno caricate.",
@@ -2386,6 +2390,7 @@
         "unknownSource": "Fonte non disponibile"
       },
       "reasons": {
+        "autonomyOff": "L’autonomia è disattivata: la panoramica viene scritta solo su tua richiesta.",
         "root": "Le panoramiche si scrivono per gli argomenti, non per l'intera biblioteca.",
         "empty": "Questo argomento non ha ancora note da cui scrivere una panoramica.",
         "noWriter": "Nessun modello di scrittura è configurato. Scegline uno in Impostazioni › IA per scrivere panoramiche.",
@@ -5220,11 +5225,6 @@
         "notes": "Note"
       },
       "thisNote": "questa nota"
-    },
-    "relations": {
-      "action": "Vedi l’albero",
-      "body": "Mostrerà come si collegano i tuoi argomenti. Nel frattempo, l’Albero ne mostra dimensione e stato di salute.",
-      "headline": "Il grafo delle connessioni arriverà presto"
     },
     "selected": {
       "wholeTree": "Albero intero"

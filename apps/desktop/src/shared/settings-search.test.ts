@@ -259,7 +259,6 @@ const heldOutEntry: Readonly<Record<string, string | null>> = {
   "topics.ai.daily.v1": null,
   "topics.corpus.v1": null,
   "local-models.first-run-ranker": null,
-  "jobs.history.dismissed-through.v1": null,
   "obsidian.layout.presence": null,
   "obsidian.editorial.client": null,
   "relations.match.valuesHistory.v1": null,
@@ -280,8 +279,8 @@ const heldOutRows = Object.entries(heldOutQueries).flatMap(([id, byLocale]) => {
 });
 
 describe("the held-out queries (X9, held-out part)", () => {
-  it("has 5 locales and 2 queries for each of the 97 ids, and every id is an entry, mapped or marked", () => {
-    expect(Object.keys(heldOutQueries)).toHaveLength(97);
+  it("has 5 locales and 2 queries for each of the 96 ids, and every id is an entry, mapped or marked", () => {
+    expect(Object.keys(heldOutQueries)).toHaveLength(96);
     for (const [id, byLocale] of Object.entries(heldOutQueries)) {
       expect(Object.keys(byLocale).sort(), id).toEqual([...localesOfX9].sort());
       for (const locale of localesOfX9) expect(byLocale[locale], `${id} ${locale}`).toHaveLength(2);

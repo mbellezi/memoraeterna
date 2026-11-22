@@ -69,6 +69,7 @@ export const TopicOverviewResultSchema = TopicOverviewStateSchema;
 
 /** Message keys of the overview's own outcomes (the renderer localizes them). */
 export const topicOverviewMessageKeys = {
+  autonomyOff: "topics.overview.reasons.autonomyOff",
   root: "topics.overview.reasons.root",
   empty: "topics.overview.reasons.empty",
   noWriter: "topics.overview.reasons.noWriter",

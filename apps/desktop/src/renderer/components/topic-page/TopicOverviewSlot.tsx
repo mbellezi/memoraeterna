@@ -65,7 +65,8 @@ export function TopicOverviewSlot({ t, topic, overview, active, actions }: Topic
       subtopics={topic.subtopics}
       now={snapshot.now}
       actions={actions}
-      onWrite={() => controller.write(false)}
+      // Write is the person's own act: it writes under any autonomy, as Update does.
+      onWrite={() => controller.write(true)}
       onUpdate={() => controller.write(true)}
       onCancel={() => controller.cancel()}
     />
