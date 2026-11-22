@@ -1415,7 +1415,7 @@ r2's proposals equal r1's apart from the timestamp, and the run refuses a reconc
 here gates anything or describes the owner's behaviour. Outputs: `.cache/f6/recal/r1/report.json` (per clone),
 `.cache/f6/recal/r1-pooled/report.json` (`--pool`), `.cache/f6/recal/r2/report.json` (the r1 command again); seeds,
 exports and clones under `.cache/f6/scratch/t227/`. **The fit did not happen: no pair of any base has a score, so no
-decider is fitted, no edge is read and no proposal exists.** That is the data's answer, not a failed run.
+decider is fitted, no edge is read and no proposal exists.** That is the data's answer, not a failed run. As built, the dry run cannot fit the product's own decider (probability scale, one direction); a fit of it needs a change recorded for F7.
 
 **Clones.** Source: the stopped, already migrated clones of the same three bases that gate M left in
 `memoraeterna-f6-proof/.cache/f6/scratch/gatem/env-{f,g,c}` (PostgreSQL 18, 69 migrations applied, the last
@@ -1494,4 +1494,25 @@ panel's majority type, not with an owner.
 - To get a fit, the decider must have stored both directions of each pair. The Hybrid decider stores one, so a
   recalibration of this decider on these bases needs either a decider run that scores both directions or a rule
   that reads one; neither is in this dry run, and none was forced (`--force`, `--assume-owner` and `--fit-class owner`
-  were not used). The log-odds clones of the local rankers (the `-m2b` profiles) were not part of this run.
+  were not used). The `-m2b` profiles were probed afterwards (next block).
+
+**Local-decider profiles (the fit path on real scores).** Probed Sun 2026-11-22, 01:45 -03, code head `d970f9d4`, on
+read-only probe clones of the stopped profiles `env-f-m2b`, `env-g-m2b`, `env-c-m2b`, `env-f-gguf-m2b`,
+`env-c-gguf-m2b` and `env-g-local-m2b` (copied, never started in place; 60 migrations each, so the schema was not at
+0068 and was not migrated). **None of them holds a local-ranker decision, so this block has no fit, no D18 levels, no
+candidate edge, no routing and no reconcile counts.**
+
+| Profile | Relations | `relation_decisions` | Decider keys | `score_scale` | Both directions stored | `matching_model` |
+| ------- | --------- | -------------------- | ------------ | ------------- | ---------------------- | ---------------- |
+| `env-f-m2b`, `env-f-gguf-m2b` | 137 | 574 each | 1, `e78e23d9…ea42` | `probability` | 0 of 574 (264 lo-to-hi, 310 hi-to-lo) | `gpt-5.6-luna` |
+| `env-g-m2b`, `env-g-local-m2b` | 108 | 1195 each | 1, `e78e23d9…ea42` | `probability` | 0 of 1195 (603, 592) | `gpt-5.6-luna` |
+| `env-c-m2b`, `env-c-gguf-m2b` | 0 | 0 | none | none | none | none |
+
+These profiles carry the same Hybrid key and the same decisions as the gate-M clones of the first block. The runtime a
+key belongs to is read from `matching_model` and `score_scale` on the clone; here that is the Codex Luna Hybrid route,
+never `mlx` or `gguf`. The local rankers' log-odds scores are not stored in these databases (files named for them,
+such as `.cache/f3/scores/env-f-mlx-mechanism.json`, exist; they were not opened). Because no profile can be scored,
+no seeded or sibling clone was made, no migration was run, and no `m2b-r1`, `m2b-r1-pooled` or `m2b-r2` run exists:
+the dry run's fit path has still not met real log-odds data. The `-m2b` profiles are the local-ranker route's profiles,
+which is not the product's route today: the product decides with the Hybrid route, whose decisions the dry run cannot
+fit as built.
