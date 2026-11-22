@@ -54,28 +54,67 @@ export const workbenchStatus = {
   }
 };
 
+/** A layer the person opens over the page: the focus inside it belongs to it. */
+const openLayer = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
+
+/** A field the person types in. */
+const typingField = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+
+/**
+ * Whether the focus is the person's just now: inside an open menu, dialog or list box, on the
+ * trigger holding one open, or in a field they type in (the composer's text while it is still on
+ * the page, or a composer opened since).
+ */
+function focusIsTheirs(active: Element | null): boolean {
+  if (!active || typeof active.closest !== "function") return false;
+  if (active.closest(openLayer) || active.matches(typingField)) return true;
+  return active.getAttribute("aria-expanded") === "true" && active.hasAttribute("aria-haspopup");
+}
+
 /**
  * Puts the focus on the new part's row of its container's page once the page draws it: the page
- * marks each part's row `data-part-row="<id>"` (T240's list). Tries for `timeoutMs`; a page that
- * draws no such row keeps the focus where it put it: the book's panel frame, which focuses itself on
- * its new address (`part-landing.dom.test.tsx`). Until T240 draws the rows this is a seam: the
- * assertion that the focus reaches the row in the app belongs to T240.
+ * marks each part's row `data-part-row="<id>"` (T240's list). The row is looked for inside the
+ * panel the composer was in (`panelId`, its `data-panel-id`: ⌘↵ replaces that panel's address and
+ * keeps its id). When the book is already open in another panel the stack focuses that one instead,
+ * so after the first half of `timeoutMs` a row in any panel that is not hidden is taken. An attempt
+ * succeeds only when the row holds the focus; until then it tries again. A page that draws no such
+ * row keeps the focus where it put it: the book's panel frame (`part-landing.dom.test.tsx`). While
+ * the focus is the person's (`focusIsTheirs`: a menu, a dialog or a list box they opened, or a field
+ * they type in) an attempt leaves it there, since moving it would close what they opened, and the
+ * next attempt looks again: once the layer closes within `timeoutMs`, the row takes the focus.
  */
 export function focusPartRow(
   partId: string,
   timeoutMs = 2000,
-  root: () => ParentNode | null = () => globalThis.document ?? null
+  root: () => ParentNode | null = () => globalThis.document ?? null,
+  panelId: string | null = null
 ): void {
-  // A source id is a UUID: nothing in it needs escaping in a selector.
+  // A source id is a UUID: nothing in it needs escaping in a selector, nor in a panel id.
   if (!/^[0-9a-f-]+$/iu.test(partId)) return;
+  const panel = panelId && /^[\w-]+$/u.test(panelId) ? panelId : null;
+  const selector = `[data-part-row="${partId}"]`;
   const started = Date.now();
+  const find = (late: boolean): HTMLElement | null => {
+    const scope = root();
+    if (!scope) return null;
+    const own = panel
+      ? scope.querySelector<HTMLElement>(`[data-panel-id="${panel}"] ${selector}`)
+      : null;
+    if (own && !own.closest("[hidden]")) return own;
+    if (panel && !late) return null;
+    for (const row of scope.querySelectorAll<HTMLElement>(selector))
+      if (!row.closest("[hidden]")) return row;
+    return null;
+  };
   const attempt = () => {
-    const row = root()?.querySelector<HTMLElement>(`[data-part-row="${partId}"]`);
+    const elapsed = Date.now() - started;
+    const theirs = focusIsTheirs(globalThis.document?.activeElement ?? null);
+    const row = theirs ? null : find(elapsed >= timeoutMs / 2);
     if (row) {
       row.focus({ preventScroll: false });
-      return;
+      if (row.ownerDocument.activeElement === row) return;
     }
-    if (Date.now() - started < timeoutMs) globalThis.setTimeout(attempt, 50);
+    if (elapsed < timeoutMs) globalThis.setTimeout(attempt, 50);
   };
   attempt();
 }

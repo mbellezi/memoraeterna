@@ -84,4 +84,83 @@ describe("after ⌘↵, the focus lands on the book (D47)", () => {
     await wait(120);
     expect(dom.document.activeElement?.getAttribute("data-part-row")).toBe(saved);
   });
+
+  it("leaves the focus in a menu the person opened before the row was drawn", async () => {
+    await dom.render(
+      frame(`memora://import?parent=${book}`, <textarea data-field="compose-text" />)
+    );
+    dom.document.querySelector<HTMLElement>("textarea")!.focus();
+    await dom.render(
+      frame(
+        `memora://source/${book}`,
+        <>
+          <div role="menu" aria-label="Adicionar">
+            <button type="button" role="menuitem" data-menu-entry="">
+              Continuar
+            </button>
+          </div>
+          <ol />
+        </>
+      )
+    );
+    focusPartRow(saved, 500);
+    dom.document.querySelector<HTMLElement>("[data-menu-entry]")!.focus();
+    // The list draws the new row while the menu is open: the focus stays in the menu.
+    await dom.render(
+      frame(
+        `memora://source/${book}`,
+        <>
+          <div role="menu" aria-label="Adicionar">
+            <button type="button" role="menuitem" data-menu-entry="">
+              Continuar
+            </button>
+          </div>
+          <ol>
+            <li tabIndex={-1} data-part-row={saved}>
+              Capítulo 8
+            </li>
+          </ol>
+        </>
+      )
+    );
+    await wait(120);
+    expect(dom.document.activeElement?.hasAttribute("data-menu-entry")).toBe(true);
+
+    // The menu closes within the window: the next attempt puts the focus on the row.
+    await dom.render(
+      frame(
+        `memora://source/${book}`,
+        <>
+          <div />
+          <ol>
+            <li tabIndex={-1} data-part-row={saved}>
+              Capítulo 8
+            </li>
+          </ol>
+        </>
+      )
+    );
+    await wait(120);
+    expect(dom.document.activeElement?.getAttribute("data-part-row")).toBe(saved);
+  });
+
+  it("never takes the focus from a field the person types in", async () => {
+    await dom.render(
+      frame(
+        `memora://source/${book}`,
+        <>
+          <textarea data-field="compose-text" />
+          <ol>
+            <li tabIndex={-1} data-part-row={saved}>
+              Capítulo 8
+            </li>
+          </ol>
+        </>
+      )
+    );
+    dom.document.querySelector<HTMLElement>("textarea")!.focus();
+    focusPartRow(saved, 300);
+    await wait(120);
+    expect(dom.document.activeElement?.tagName).toBe("TEXTAREA");
+  });
 });

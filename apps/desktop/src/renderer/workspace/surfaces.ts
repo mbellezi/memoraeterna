@@ -257,6 +257,41 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/source/source-connections-fixtures.ts",
     "workspace/panels/source-connections.screen.tsx"
   ),
+  // A book's Source page as the workbench (T240, D47): 7 of 12 chapters, a draft, the plan.
+  entry(
+    "source-workbench",
+    "panel",
+    "workspace/panels/source/source-workbench-fixtures.ts",
+    "workspace/panels/source-workbench.screen.tsx"
+  ),
+  // An issue's workbench: its articles by first page, and the stale line with A2's action (T240).
+  entry(
+    "source-workbench-issue",
+    "panel",
+    "workspace/panels/source/source-workbench-issue-fixtures.ts",
+    "workspace/panels/source-workbench-issue.screen.tsx"
+  ),
+  // A chapter's page: "Capítulo 7 de <livro>", its neighbours and the book's card (T240).
+  entry(
+    "source-workbench-part",
+    "panel",
+    "workspace/panels/source/source-workbench-part-fixtures.ts",
+    "workspace/panels/source-workbench-part.screen.tsx"
+  ),
+  // The order editor on a book whose two chapters share a number; "Escrever" on a planned row (T240).
+  entry(
+    "source-workbench-order",
+    "panel",
+    "workspace/panels/source/source-workbench-order-fixtures.ts",
+    "workspace/panels/source-workbench-order.screen.tsx"
+  ),
+  // A book and one of its chapters in two Source panels side by side (T240).
+  entry(
+    "source-workbench-pair",
+    "panel",
+    "workspace/panels/source/source-workbench-pair-fixtures.ts",
+    "workspace/panels/source-workbench-pair.screen.tsx"
+  ),
   panel("note", true),
   panel("topic", true),
   panel("entity", true),
@@ -572,6 +607,21 @@ export const surfaces: readonly SurfaceEntry[] = [
       "workspace/destinations/map/shape/shape-history.screen.tsx"
     ),
     openLayer
+  ),
+
+  // The raw-colour codemod's captures (F6 T220): the prompt catalog editor of Settings › Advanced
+  // and the connections between sources of the Source page's Connections tab, each on its own.
+  entry(
+    "settings-prompts",
+    "hosted",
+    "settings/sections/ai/PromptsSettingsView.tsx",
+    "settings/sections/ai/prompts.screen.tsx"
+  ),
+  entry(
+    "source-relations",
+    "hosted",
+    "components/relations/SourceRelationsList.tsx",
+    "components/relations/source-relations.screen.tsx"
   )
 ];
 

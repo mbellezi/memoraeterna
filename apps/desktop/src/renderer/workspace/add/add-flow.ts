@@ -38,7 +38,7 @@ export interface AddFlowOptions {
    * The "Continuar" rows (D47): the part composer of a recent container (`import?parent=<id>`),
    * the open one when there is one. Absent (tests, screens), the rows do nothing.
    */
-  openPart?: (parentId: string) => void;
+  openPart?: (parentId: string, slot?: number) => void;
   /** Where the chosen mode is remembered (a per-person convenience); absent, it lasts the session. */
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
 }
@@ -200,10 +200,11 @@ export class AddFlow {
     this.options.openImportPanel(kind);
   };
 
-  /** A "Continuar" row: the next part of a recent container (D47). */
-  readonly openPart = (parentId: string): void => {
+  /** A "Continuar" row: the next part of a recent container (D47); a plan row's slot, by index. */
+  readonly openPart = (parentId: string, slot?: number): void => {
     this.dismissFailure();
-    this.options.openPart?.(parentId);
+    if (slot === undefined) this.options.openPart?.(parentId);
+    else this.options.openPart?.(parentId, slot);
   };
 
   readonly dismissFailure = (): void => {

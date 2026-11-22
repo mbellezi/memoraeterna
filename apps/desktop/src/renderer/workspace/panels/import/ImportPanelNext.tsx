@@ -30,7 +30,7 @@ import { Composer, type ComposerDraft } from "./Composer";
 import { fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
 import { entryFocusOf } from "./composer/composer-model";
 import type { ComposerNotice, PartPanel, SaveIntent, SaveOutcome } from "./composer/composer-save";
-import { composerSession } from "./composer/composer-session";
+import { composerSession, panelIdOf } from "./composer/composer-session";
 import {
   noParentDraftKey,
   readDraft,
@@ -504,6 +504,8 @@ export function ImportPanelNext({
   ): Promise<SaveOutcome> {
     const descriptor = descriptorOf(draft);
     if (!descriptor.success) return { status: "failed", message: "errors.common.validationFailed" };
+    // The composer's panel, read while the focus is in it (the save may come back much later).
+    const panelId = part ? panelIdOf(globalThis.document?.activeElement ?? null) : null;
     try {
       // A save that came back and then failed (its structure could not be read) is never made
       // twice: the retry reads what it made.
@@ -541,7 +543,8 @@ export function ImportPanelNext({
           title: descriptor.data.title,
           values: draft.values
         });
-      if (part && !kept) return partSaved(part, result, draft, descriptor.data.title, intent);
+      if (part && !kept)
+        return partSaved(part, result, draft, descriptor.data.title, intent, panelId);
       if (result.requiresStructureReview && result.structureId && !result.duplicate) {
         remember(result);
         await openStoredStructure(result, draft);
@@ -586,7 +589,8 @@ export function ImportPanelNext({
     result: IngestionResult,
     draft: ComposerDraft,
     title: string,
-    intent: SaveIntent
+    intent: SaveIntent,
+    panelId: string | null = null
   ): SaveOutcome {
     remember(null);
     const { context } = current;
@@ -617,7 +621,8 @@ export function ImportPanelNext({
       const running = Boolean(result.jobId ?? result.ingestionRunId);
       current.onSaved(
         result.sourceItemId,
-        t((running ? savedRunningKeys : savedKeys)[context.unit], { values })
+        t((running ? savedRunningKeys : savedKeys)[context.unit], { values }),
+        panelId
       );
       return { status: "left" };
     }

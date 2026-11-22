@@ -85,6 +85,12 @@ export function partParentId(address: string): string | null {
   return view?.view === "import" && view.parentId ? view.parentId : null;
 }
 
+/** The plan row a part composer's address opens on (`&slot=<index>`, T240), or null. */
+export function partPlanSlot(address: string): number | null {
+  const view = parseViewAddress(address);
+  return view?.view === "import" && view.parentId && view.slot !== undefined ? view.slot : null;
+}
+
 type ImportHostProps = Parameters<typeof NewImportHost>[0];
 
 /**
@@ -101,6 +107,7 @@ export function ImportHost(props: ImportHostProps) {
     <PartComposerHost
       t={props.t}
       parentId={parentId}
+      planSlot={partPlanSlot(props.address)}
       active={props.active}
       onState={props.onState}
       onOpen={props.onOpen}

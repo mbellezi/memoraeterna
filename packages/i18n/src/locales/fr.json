@@ -2426,6 +2426,284 @@
       "unplaced": "Sans emplacement"
     },
     "overview": "Vue générale",
+    "parts": {
+      "continue": {
+        "articles": "Reprendre le brouillon de l’article",
+        "chapters": "Reprendre le brouillon du chapitre {number}",
+        "sections": "Reprendre le brouillon de la section {number}"
+      },
+      "continueNext": {
+        "chapters": "Reprendre le brouillon du chapitre suivant",
+        "sections": "Reprendre le brouillon de la section suivante"
+      },
+      "count": {
+        "draftOne": "1 brouillon",
+        "drafts": "{count} brouillons",
+        "generating": "{count} en cours",
+        "truncated": "{count} écrits ou plus",
+        "withPlan": "{written} sur {total} écrits",
+        "written": "{count} écrits",
+        "writtenOne": "1 écrit"
+      },
+      "empty": {
+        "body": {
+          "articles": "Écrivez un article maintenant et les autres quand vous voulez ; chacun prend sa place par sa première page.",
+          "chapters": "Écrivez un chapitre maintenant et les autres quand vous voulez ; chacun prend sa place par son numéro.",
+          "sections": "Écrivez une section maintenant et les autres quand vous voulez ; chacune prend sa place par son numéro."
+        },
+        "title": {
+          "articles": "Ce numéro n’a pas encore d’articles",
+          "chapters": "Ce livre n’a pas encore de chapitres",
+          "sections": "Cet article n’a pas encore de sections"
+        }
+      },
+      "error": {
+        "articles": "Impossible de lire les articles.",
+        "chapters": "Impossible de lire les chapitres.",
+        "sections": "Impossible de lire les sections."
+      },
+      "errorKept": "La source reste ouverte et rien n’a été modifié.",
+      "first": {
+        "articles": "C’est le premier article",
+        "chapters": "C’est le premier chapitre",
+        "sections": "C’est la première section"
+      },
+      "keyTip": "Touche {key}",
+      "last": {
+        "articles": "C’est le dernier article",
+        "chapters": "C’est le dernier chapitre",
+        "sections": "C’est la dernière section"
+      },
+      "margin": {
+        "AcademicPaper": "Article",
+        "Book": "Livre",
+        "PeriodicalIssue": "Numéro"
+      },
+      "neighbour": {
+        "articles": "{title}",
+        "chapters": "Chapitre {number} · {title}",
+        "label": "{label} · {title}",
+        "sections": "Section {number} · {title}"
+      },
+      "nextPart": "Suivant",
+      "notWritten": {
+        "articles": "« {title} » n’est pas encore écrit",
+        "chapters": "Le chapitre {number} n’est pas encore écrit",
+        "sections": "La section {number} n’est pas encore écrite"
+      },
+      "notes": "{count} notes",
+      "notesOne": "1 note",
+      "order": {
+        "cancel": "Annuler",
+        "changed": "modifié",
+        "done": "Ordre enregistré.",
+        "duplicate": "Le numéro {number} se répète pour « {title} ».",
+        "empty": "Un numéro ne peut pas rester vide.",
+        "fieldName": "Numéro de « {title} »",
+        "hint": {
+          "chapters": "Saisissez le nouveau numéro de chaque chapitre. Les chapitres prévus restent à part.",
+          "sections": "Saisissez le nouveau numéro de chaque section. Les sections prévues restent à part."
+        },
+        "invalid": "« {value} » n’est pas un numéro valide pour « {title} ».",
+        "nothing": "Changez un numéro pour enregistrer.",
+        "open": {
+          "chapters": "Ordonner les chapitres",
+          "sections": "Ordonner les sections"
+        },
+        "pending": "{count} numéros à enregistrer : {numbers}",
+        "pendingOne": "1 numéro à enregistrer : le {number}",
+        "reload": "Recharger la ligne",
+        "reloadHelp": {
+          "changed": {
+            "chapters": "Relit ce chapitre, qui a changé ailleurs.",
+            "sections": "Relit cette section, qui a changé ailleurs."
+          },
+          "other": {
+            "chapters": "Relit ce chapitre et montre le numéro qu’il a maintenant.",
+            "sections": "Relit cette section et montre le numéro qu’elle a maintenant."
+          }
+        },
+        "save": "Enregistrer l’ordre",
+        "saved": "enregistré",
+        "savedMany": "Déjà renumérotés : {moves}.",
+        "savedOne": "Déjà renuméroté : {moves}.",
+        "shared": {
+          "now": {
+            "many": {
+              "chapters": "{count} chapitres portent maintenant le numéro {number} : {titles}.",
+              "sections": "{count} sections portent maintenant le numéro {number} : {titles}."
+            },
+            "two": {
+              "chapters": "Deux chapitres portent maintenant le numéro {number} : {titles}.",
+              "sections": "Deux sections portent maintenant le numéro {number} : {titles}."
+            }
+          },
+          "open": {
+            "many": {
+              "chapters": "{count} chapitres ont le numéro {number} : {titles}. Laissez-le à un seul.",
+              "sections": "{count} sections ont le numéro {number} : {titles}. Laissez-le à une seule."
+            },
+            "two": {
+              "chapters": "Deux chapitres ont le numéro {number} : {titles}. Changez l’un d’eux.",
+              "sections": "Deux sections ont le numéro {number} : {titles}. Changez l’une d’elles."
+            }
+          }
+        },
+        "stopped": {
+          "changed": "L’ordre s’est arrêté à « {title} » : cette partie a changé.",
+          "failed": "L’ordre s’est arrêté à « {title} » : impossible d’enregistrer.",
+          "processing": "L’ordre s’est arrêté à « {title} » : cette partie génère des notes."
+        },
+        "was": "était {number}",
+        "held": "Pour enregistrer, rechargez la ligne ou retapez le numéro de « {title} »."
+      },
+      "pages": "p. {pages}",
+      "partLine": {
+        "articles": "Article de {book}",
+        "chapters": "Chapitre {number} de {book}",
+        "sections": "Section {number} de {book}"
+      },
+      "partLineNoNumber": {
+        "chapters": "Chapitre de {book}",
+        "sections": "Section de {book}"
+      },
+      "plan": {
+        "line": {
+          "articles": "Plan : {count} articles",
+          "chapters": "Plan : {count} chapitres",
+          "sections": "Plan : {count} sections"
+        },
+        "none": "Pas encore de plan"
+      },
+      "planHelp": {
+        "articles": "Les articles que vous avez prévus pour ce numéro.",
+        "chapters": "Les chapitres que vous avez prévus pour ce livre.",
+        "sections": "Les sections que vous avez prévues pour cet article."
+      },
+      "previous": "Précédent",
+      "refresh": {
+        "AcademicPaper": "Mettre à jour le résumé de l’article",
+        "Book": "Mettre à jour le résumé du livre",
+        "PeriodicalIssue": "Mettre à jour le résumé du numéro",
+        "other": "Mettre à jour le résumé"
+      },
+      "refreshFailed": "Impossible de lancer la mise à jour.",
+      "refreshing": "Mise à jour du résumé…",
+      "row": {
+        "continue": "Ouvrir le brouillon",
+        "write": "Écrire",
+        "writeName": {
+          "articles": "Écrire « {title} »",
+          "chapters": "Écrire le chapitre {number} : {title}",
+          "sections": "Écrire la section {number} : {title}"
+        }
+      },
+      "rowName": {
+        "articles": "Article, {title}, {state}",
+        "chapters": "Chapitre {number}, {title}, {state}",
+        "label": "{label}, {title}, {state}",
+        "sections": "Section {number}, {title}, {state}",
+        "unnumbered": "{title}, {state}"
+      },
+      "skipped": {
+        "chapters": {
+          "many": "les {numbers} ne sont pas encore écrits",
+          "one": "le {number} n’est pas encore écrit"
+        },
+        "sections": {
+          "many": "les {numbers} ne sont pas encore écrites",
+          "one": "la {number} n’est pas encore écrite"
+        }
+      },
+      "stale": {
+        "AcademicPaper": "Le résumé de l’article est antérieur aux sections les plus récentes.",
+        "Book": "Le résumé du livre est antérieur aux chapitres les plus récents.",
+        "PeriodicalIssue": "Le résumé du numéro est antérieur aux articles les plus récents.",
+        "other": "Le résumé de cette source est antérieur aux parties les plus récentes."
+      },
+      "staleDraft": {
+        "articles": "Il reste un ancien brouillon d’article.",
+        "chapters": "Il reste un ancien brouillon du chapitre {number}.",
+        "open": "Ouvrir",
+        "sections": "Il reste un ancien brouillon de la section {number}."
+      },
+      "state": {
+        "draft": "brouillon",
+        "generating": "génère des notes",
+        "needsYou": "vous attend",
+        "next": "ensuite",
+        "planned": "à écrire",
+        "queued": "en file",
+        "ready": "prête",
+        "stop": {
+          "canceled": "interrompue",
+          "failed": "arrêtée"
+        },
+        "stored": "enregistrée · sans notes"
+      },
+      "stateHelp": {
+        "draft": {
+          "articles": "Vous avez commencé à écrire sans enregistrer.",
+          "chapters": "Vous avez commencé à écrire sans enregistrer.",
+          "sections": "Vous avez commencé à écrire sans enregistrer."
+        },
+        "generating": {
+          "articles": "Memora lit cet article.",
+          "chapters": "Memora lit ce chapitre.",
+          "sections": "Memora lit cette section."
+        },
+        "needsYou": {
+          "articles": "La génération s’est arrêtée sur cet article. Ouvrez l’article pour voir ce qui manque.",
+          "chapters": "La génération s’est arrêtée sur ce chapitre. Ouvrez le chapitre pour voir ce qui manque.",
+          "sections": "La génération s’est arrêtée sur cette section. Ouvrez la section pour voir ce qui manque."
+        },
+        "next": {
+          "articles": "Il est prévu dans le plan du numéro et vient ensuite.",
+          "chapters": "Il est prévu dans le plan du livre et vient ensuite.",
+          "sections": "Elle est prévue dans le plan de l’article et vient ensuite."
+        },
+        "planned": {
+          "articles": "Il est prévu dans le plan du numéro et pas encore écrit.",
+          "chapters": "Il est prévu dans le plan du livre et pas encore écrit.",
+          "sections": "Elle est prévue dans le plan de l’article et pas encore écrite."
+        },
+        "queued": {
+          "articles": "Cet article attend son tour pour être lu.",
+          "chapters": "Ce chapitre attend son tour pour être lu.",
+          "sections": "Cette section attend son tour pour être lue."
+        },
+        "ready": {
+          "articles": "Article lu : ses notes sont prêtes.",
+          "chapters": "Chapitre lu : ses notes sont prêtes.",
+          "sections": "Section lue : ses notes sont prêtes."
+        },
+        "stored": {
+          "articles": "Texte conservé, sans notes : enregistré avec « Conserver seulement ».",
+          "chapters": "Texte conservé, sans notes : enregistré avec « Conserver seulement ».",
+          "sections": "Texte conservé, sans notes : enregistré avec « Conserver seulement »."
+        }
+      },
+      "tab": {
+        "articles": "Articles",
+        "chapters": "Chapitres",
+        "sections": "Sections"
+      },
+      "whyNoAction": {
+        "articles": "Terminez ou abandonnez d’abord le brouillon « {title} » : le compositeur s’ouvre dessus.",
+        "chapters": "Terminez ou abandonnez d’abord le brouillon du chapitre {number} : le compositeur s’ouvre dessus.",
+        "sections": "Terminez ou abandonnez d’abord le brouillon de la section {number} : le compositeur s’ouvre dessus."
+      },
+      "write": {
+        "articles": "Écrire un article",
+        "chapters": "Écrire le chapitre {number}",
+        "sections": "Écrire la section {number}"
+      },
+      "writeNext": {
+        "chapters": "Écrire le chapitre suivant",
+        "sections": "Écrire la section suivante"
+      },
+      "next": "Ensuite : {part}"
+    },
     "reader": {
       "empty": "Cette source n’a pas encore de texte.",
       "noText": "Ce segment n’a pas de texte à lire.",
