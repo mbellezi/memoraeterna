@@ -92,7 +92,33 @@ export interface BranchClusterMark {
    * medoid's neighbourhood is full the name tries the next, so it still stands at a note of its own.
    */
   alternatives: { id: string; x: number; y: number; r: number }[];
+  /** The middle of the topic's notes. */
+  centre: { x: number; y: number };
+  /** The topic's outermost notes, farthest from the middle first: a name stands outside the mass, led to one of them (R4). */
+  outer: { id: string; x: number; y: number; r: number }[];
 }
+
+/** How far from a note a name may stand, tier by tier (nearest free cell first): the leader's length. */
+/** The longest leader a topic's name in the notes view may hang from. */
+const topicLeaderFarthest = 200;
+
+/** A leader from a dot's edge to the nearest point of a box. */
+function leaderTo(dot: { x: number; y: number; r: number }, box: Box): Segment {
+  const tx = Math.max(box.x0, Math.min(box.x1, dot.x));
+  const ty = Math.max(box.y0, Math.min(box.y1, dot.y));
+  const length = Math.hypot(tx - dot.x, ty - dot.y) || 1;
+  return {
+    x1: dot.x + ((tx - dot.x) / length) * dot.r,
+    y1: dot.y + ((ty - dot.y) / length) * dot.r,
+    x2: tx,
+    y2: ty
+  };
+}
+
+const clusterTiers = [6, 12, 20, 30, 44, 60, 80, 110, 150] as const;
+
+/** How many of a topic's outermost notes its name may be led to. */
+const clusterOuter = 60;
 
 /** How many notes of a topic its name may try, medoid first. */
 const clusterAlternatives = 16;
@@ -125,7 +151,18 @@ export function clusterMarks(
           a.total - b.total || b.mark.weight - a.mark.weight || (a.mark.id < b.mark.id ? -1 : 1)
       );
     const best = ranked[0]!.mark;
+    const centre = {
+      x: own.reduce((sum, mark) => sum + mark.x, 0) / own.length,
+      y: own.reduce((sum, mark) => sum + mark.y, 0) / own.length
+    };
+    const outer = [...own]
+      .map((mark) => ({ mark, far: Math.hypot(mark.x - centre.x, mark.y - centre.y) }))
+      .sort((a, b) => b.far - a.far || (a.mark.id < b.mark.id ? -1 : 1))
+      .slice(0, clusterOuter)
+      .map(({ mark }) => ({ id: mark.id, x: mark.x, y: mark.y, r: mark.r }));
     return {
+      centre,
+      outer,
       id: group,
       text: textOf(group),
       x: best.x,
@@ -376,13 +413,32 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   const texts = distinctTexts(asked, frame);
   let notes = 0;
   const requests: LabelRequest[] = [];
-  // The topics' names first after the focus (B2): each stands beside its medoid note on its plate,
-  // and where that side is taken, farther out with a leader of at most `topicLeaderMax` px.
-  // Each name is tried beside the medoid and then beside the next notes of its topic, clean first;
-  // only a name with no clean place at any of them is laid where it harms least, at the medoid.
+  // The topics' names first after the focus (R4): each stands OUTSIDE its cluster's mass, in the
+  // nearest free cell, with a leader stroke to one of the topic's outermost notes; never on a dot,
+  // so no plate covers the cluster it names. Nearest first: the leader grows tier by tier.
+  const outward = (
+    cluster: BranchClusterMark,
+    dot: { x: number; y: number; r: number },
+    extra: number
+  ) => {
+    const base = Math.atan2(dot.y - cluster.centre.y, dot.x - cluster.centre.x) || 0;
+    return [0, -0.6, 0.6, -1.2, 1.2].map((turn): LabelAnchor => {
+      const angle = base + turn;
+      return {
+        x: dot.x + Math.cos(angle) * (dot.r + extra),
+        y: dot.y + Math.sin(angle) * (dot.r + extra),
+        align: Math.cos(angle) > 0.4 ? "start" : Math.cos(angle) < -0.4 ? "end" : "middle",
+        vertical: Math.sin(angle) > 0.4 ? "top" : Math.sin(angle) < -0.4 ? "bottom" : "middle",
+        slide: 0,
+        name: `out${extra}${turn}`
+      };
+    });
+  };
   const clusterRequest = (
     cluster: BranchClusterMark,
-    dot: { x: number; y: number; r: number }
+    dot: { x: number; y: number; r: number },
+    anchors: LabelAnchor[],
+    owned = true
   ): LabelRequest => ({
     id: `cluster:${cluster.id}`,
     priority: -1,
@@ -394,52 +450,16 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       maxWidth: 160,
       minCutWords: 2
     },
-    anchors: [
-      ...anchorsAround(dot, { sides: ["right", "left", "below", "above"], gap: 5, slide: 0 }),
-      ...[
-        topicLeaderMax * 0.25,
-        topicLeaderMax * 0.5,
-        topicLeaderMax * 0.75,
-        topicLeaderMax
-      ].flatMap((extra) =>
-        [...farDirections, ...midDirections].map(({ name, angle }): LabelAnchor => ({
-          x: dot.x + Math.cos(angle) * (dot.r + extra),
-          y: dot.y + Math.sin(angle) * (dot.r + extra),
-          align: Math.cos(angle) > 0.4 ? "start" : Math.cos(angle) < -0.4 ? "end" : "middle",
-          vertical: Math.sin(angle) > 0.4 ? "top" : Math.sin(angle) < -0.4 ? "bottom" : "middle",
-          name: `far${extra}${name}`
-        }))
-      )
-    ],
-    target: dot,
-    leader: (box: Box): Segment => {
-      const tx = Math.max(box.x0, Math.min(box.x1, dot.x));
-      const ty = Math.max(box.y0, Math.min(box.y1, dot.y));
-      const length = Math.hypot(tx - dot.x, ty - dot.y) || 1;
-      return {
-        x1: dot.x + ((tx - dot.x) / length) * dot.r,
-        y1: dot.y + ((ty - dot.y) / length) * dot.r,
-        x2: tx,
-        y2: ty
-      };
-    }
+    anchors,
+    ...(owned ? { target: dot } : {})
   });
+  // The names' own board: the dots of a topic are its name's own (the ownership rule is about the
+  // OTHER topics' dots), and every dot, its topic's too, keeps the name off it. The names are placed
+  // here first and handed to the notes' board as fixed labels and lines.
+  const clusterPlaced: PlacedLabel[] = [];
   for (const cluster of frame.clusters ?? []) {
-    // A place counts only where the nearest note to the name is one of its own topic (round 4):
-    // tried on a board of its own, then placed for real where it held.
-    const ownNearest = (box: Box) => {
-      let nearest: BranchLabelMark | null = null;
-      let at = Infinity;
-      for (const mark of onScreen) {
-        const distance = distanceToBox(mark, box) - mark.r;
-        if (distance < at - 1e-9) {
-          at = distance;
-          nearest = mark;
-        }
-      }
-      return nearest?.group === cluster.id;
-    };
-    const trial = () => {
+    const own = `cluster:${cluster.id}`;
+    const clusterBoard = () => {
       const copy = new LabelBoard({
         width,
         height,
@@ -448,28 +468,71 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
         margin: branchLabelMargin,
         clearance: branchLabelClearance
       });
-      for (const mark of onScreen) copy.addMark(mark.id, { x: mark.x, y: mark.y, r: mark.r });
+      for (const mark of onScreen)
+        copy.addMark(
+          mark.id,
+          { x: mark.x, y: mark.y, r: mark.r },
+          mark.group === cluster.id ? own : mark.id
+        );
       frame.zones?.forEach((zone, index) => copy.addZone(`zone:${index}`, zone));
       frame.lines?.forEach((line, index) => copy.addLine(`line:${index}`, line));
       if (!dropSoft) frame.softLines?.forEach((line, index) => copy.addLine(`soft:${index}`, line));
-      for (const label of board.placed) copy.addLabel(label.id, label.box);
+      for (const label of clusterPlaced) {
+        copy.addLabel(label.id, label.box);
+        if (label.leader) copy.addLine(`leader:${label.id}`, label.leader, label.id);
+      }
       return copy;
     };
-    const fits = cluster.alternatives.find((dot) => {
-      const request = clusterRequest(cluster, dot);
-      const result = trial().place(request);
-      return result !== null && ownNearest(result.box);
-    });
-    if (fits) board.place(clusterRequest(cluster, fits));
-    else {
-      // No clean place at any of its notes: the name goes where it harms least and is still at a
-      // note of its own topic (over some of the topic's own dots, never another topic's).
-      const own = cluster.alternatives.find((dot) => {
-        const result = trial().place({ ...clusterRequest(cluster, dot), required: true });
-        return result !== null && ownNearest(result.box);
+    // No dot at all under the name, its topic's included; no other topic's dot nearer to the box
+    // than the dot the leader starts at: a reader can tell whose name it is.
+    const holds = (box: Box, dot: { x: number; y: number; r: number }, strict = true) => {
+      const near = distanceToBox(dot, box) - dot.r;
+      for (const mark of onScreen) {
+        const distance = distanceToBox(mark, box) - mark.r;
+        if (distance < 2) return false;
+        if (strict && mark.group !== cluster.id && distance < near - 1e-9) return false;
+      }
+      return true;
+    };
+    let board2 = clusterBoard();
+    let found: PlacedLabel | null = null;
+    let foundDot: { x: number; y: number; r: number } | undefined;
+    // First where its own topic's dot is the nearest; where the topics are packed so close that no
+    // such cell exists, the nearest free cell with no dot under it.
+    search: for (const strict of [true, false])
+      for (const extra of clusterTiers)
+        for (const dot of cluster.outer) {
+          const result = board2.place(
+            clusterRequest(cluster, dot, outward(cluster, dot, extra), strict)
+          );
+          if (result === null) continue;
+          if (holds(result.box, dot, strict)) {
+            found = result;
+            foundDot = dot;
+            break search;
+          }
+          board2 = clusterBoard();
+        }
+    if (!found) {
+      // No free cell at any tier: the least harm, at the outermost note.
+      const dot = cluster.outer[0] ?? cluster;
+      found = clusterBoard().place({
+        ...clusterRequest(cluster, dot, outward(cluster, dot, clusterTiers[0]!)),
+        required: true
       });
-      board.place({ ...clusterRequest(cluster, own ?? cluster), required: true });
     }
+    if (found) {
+      // The leader is drawn from the dot to the nearest point of the box: it may cross a dot, which
+      // is not a reason to move a name that stands clear of every dot (the board's own leader rule
+      // would send the central topic's name to no place at all).
+      const dot = foundDot ?? cluster.outer[0];
+      if (dot) found = { ...found, leader: leaderTo(dot, found.box) };
+      clusterPlaced.push(found);
+    }
+  }
+  for (const label of clusterPlaced) {
+    board.addLabel(label.id, label.box);
+    if (label.leader) board.addLine(`leader:${label.id}`, label.leader, label.id);
   }
   asked.forEach((mark, index) => {
     const text = texts.get(mark.id);
@@ -534,7 +597,7 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     } else board.place(request);
   }
   return {
-    placed: board.placed,
+    placed: [...clusterPlaced, ...board.placed],
     // A name refused beside its dot and then placed where it harms least is not refused.
     refused: board.refused.filter((id) => !board.placed.some((label) => label.id === id)),
     audit: board.audit(),

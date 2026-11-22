@@ -13,6 +13,7 @@ import {
   type HowToReadItem
 } from "../../../../components/viz";
 import { KeyDisclosure } from "../branch/RamoLens";
+import { branchConfig } from "./branch-config";
 import type { BranchModel } from "./branch-model";
 import type { BranchView } from "./RelationsCanvas";
 
@@ -119,7 +120,20 @@ function DiscMark() {
 }
 
 /** The key of the view on screen (B5, A1): every mark the picture uses, said once. */
-function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEntry[] {
+/** What the picture draws now, so the key says only what a person can see (R2, R7). */
+export interface KeyShows {
+  /** The kind glyphs at the middle of the lines are drawn (at rest in a small branch, always on an emphasised line). */
+  glyphs: boolean;
+  /** A label with a number in brackets (a shared title) is on screen. */
+  twins: boolean;
+}
+
+function kindEntries(
+  t: Translator,
+  model: BranchModel,
+  view: BranchView,
+  shows: KeyShows = { glyphs: true, twins: false }
+): KeyEntry[] {
   const entries: KeyEntry[] = [];
   const add = (id: string, mark: ReactNode | undefined, markWidth: number, text: string) =>
     entries.push({
@@ -151,7 +165,7 @@ function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEn
     32,
     t("mapRelations.key.line")
   );
-  for (const stance of model.stances) {
+  for (const stance of shows.glyphs ? model.stances : []) {
     const scale = kindScale(stance);
     add(
       `kind:${stance}`,
@@ -174,9 +188,8 @@ function kindEntries(t: Translator, model: BranchModel, view: BranchView): KeyEn
   if (model.edges.some((edge) => edge.directed))
     add("arrow", <ArrowMark />, 22, t("mapRelations.key.arrow"));
   add("size", <SizeMark />, 22, t("mapRelations.key.size"));
-  // A title the branch shares is numbered by its note's id: say what the number is.
-  if (new Set(model.nodes.map((node) => node.title)).size < model.nodes.length)
-    add("twin", undefined, 0, t("mapRelations.key.twin"));
+  // A label with a number in brackets is on screen: say what the number is (R7).
+  if (shows.twins) add("twin", undefined, 0, t("mapRelations.key.twin"));
   // The two colour systems take turns on this canvas (D6 amended): said once, in one clause.
   add("colours", undefined, 0, t("mapRelations.key.colours"));
   // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
@@ -191,9 +204,10 @@ export function branchKeyItems(
   model: BranchModel,
   width: number | null,
   lead = true,
-  view: BranchView = "notes"
+  view: BranchView = "notes",
+  shows: KeyShows = { glyphs: true, twins: false }
 ): HowToReadItem[] {
-  const entries = kindEntries(t, model, view);
+  const entries = kindEntries(t, model, view, shows);
   if (width === null) return entries.map((entry) => entry.item);
   const room = Math.max(
     1,
@@ -344,7 +358,9 @@ export function BranchKey({
   model,
   folds,
   view = "notes",
-  emphasised = false
+  emphasised = false,
+  twins = false,
+  drilled = false
 }: {
   t: Translator;
   model: BranchModel;
@@ -354,6 +370,10 @@ export function BranchKey({
   view?: BranchView;
   /** A note, a connection, a kind or the suggestions are emphasised (the canvas shows kinds, not topics). */
   emphasised?: boolean;
+  /** A label with a number in brackets is on screen. */
+  twins?: boolean;
+  /** One topic's notes view: the chip carries its name, the swatches are left out. */
+  drilled?: boolean;
 }) {
   const [width, ref] = useBoxWidth();
   const [open, setOpen] = useState(false);
@@ -361,8 +381,12 @@ export function BranchKey({
   // The notes view's key is long (every kind, the arrow, the sizes): it stays behind "Como ler ›" at
   // every width and the topic swatches beside it are what shows (B7).
   const fold = folds || view === "notes";
-  const items = branchKeyItems(t, model, width, !fold, view);
-  const topics = (
+  const shows: KeyShows = {
+    glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || emphasised,
+    twins
+  };
+  const items = branchKeyItems(t, model, width, !fold, view, shows);
+  const topics = drilled ? null : (
     <TopicKey t={t} model={model} width={width} emphasised={emphasised && view === "notes"} />
   );
   return (

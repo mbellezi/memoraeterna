@@ -76,6 +76,8 @@ export interface BranchEdgeAttributes {
   directed: boolean;
   /** This frame draws the stance glyph at the line's middle. */
   glyph?: boolean;
+  /** The line joins two notes of different topics (it rests one step quieter, R3). */
+  between?: boolean;
   /** This frame draws the arrowhead (the canvas draws it over the line, `arrowHead`). */
   head?: boolean;
   /** A hit area has this set to the relation it stands for. */
@@ -159,6 +161,11 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
       colourIndex: node.colourIndex
     });
   }
+  const groupOf = new Map(model.nodes.map((node) => [node.id, node.groupId]));
+  const between = (a: string, b: string) => {
+    const [one, two] = [groupOf.get(a) ?? null, groupOf.get(b) ?? null];
+    return one !== null && two !== null && one !== two;
+  };
   for (const edge of model.edges) {
     // From the subject to the object: Sigma ends an arrow at the target, so the arrowhead stands at
     // the object whatever order the relation is stored in.
@@ -170,6 +177,7 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
       suggested: edge.suggested,
       directed: edge.directed,
       head: false,
+      between: between(edge.a, edge.b),
       interactionTarget: null,
       forceLabel: true
     });
@@ -334,7 +342,11 @@ export function branchEdgeDisplay(
     head: arrow,
     // A glyph rests only where the branch is small enough for them; an emphasised line always wears it.
     glyph: glyphsAtRest || emphasised,
-    color: emphasised ? relationColour(stance, palette) : palette.edge,
+    color: emphasised
+      ? relationColour(stance, palette)
+      : attributes.between && target === null
+        ? palette.edgeBetween
+        : palette.edge,
     // The glyphs are in the neutral ink at rest and take the kind's hue only on the emphasised lines.
     glyphColor: emphasised ? relationColour(stance, palette) : palette.quiet,
     glyphScale: chosen ? branchChosenGlyphScale : 1,

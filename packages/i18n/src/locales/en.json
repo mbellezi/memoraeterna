@@ -5271,6 +5271,10 @@
       "three": "level 3",
       "two": "level 2"
     },
+    "drill": {
+      "back": "Back to the topics",
+      "chip": "Topics · {topic} · {notes}"
+    },
     "edge": {
       "description": "“{first}” {verb} “{second}”.",
       "linked": "“{first}” and “{second}”: {linked}.",
@@ -5310,9 +5314,6 @@
       "plainOne": "{connections} links {notes}",
       "plainOther": "{connections} link {notes}"
     },
-    "hint": {
-      "kinds": "Choose a kind in the list beside to see only those connections."
-    },
     "key": {
       "arrow": "the arrowhead points to the target note",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
@@ -5324,7 +5325,7 @@
       "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
       "topicLine": "line between discs: thickness = number of connections, the number at its middle",
-      "twin": "(2) = another note with the same title",
+      "twin": "a number in brackets = notes with the same title",
       "views": "Topics: one disc for each topic · Notes: one dot for each note"
     },
     "kicker": {
@@ -5353,7 +5354,6 @@
         "ofTotal": "of {total}",
         "suggestions": "Suggested"
       },
-      "filterHint": "Choose a kind to see only those connections, in the drawing and in the table. Esc clears.",
       "kicker": {
         "note": "Note",
         "overview": "Reading",

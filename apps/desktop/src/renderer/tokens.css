@@ -54,6 +54,8 @@
   /* Borders. Subtle separators are decorative; strong borders bound controls (3:1). */
   --border-subtle: #e3e8ee;
   --border-strong: #78859a;
+  /* The Grafo's lines between two topics at rest: one step quieter than a line inside a topic, still 3:1 on the canvas. */
+  --graph-edge-between: #808da1;
 
   /* Accent: links, focus ring, selection and solid fills. */
   --accent: #07707f;
@@ -216,6 +218,7 @@
 
   --border-subtle: #2a3544;
   --border-strong: #7a899f;
+  --graph-edge-between: #5f6e84;
 
   --accent: #65d6e8;
   --accent-hover: #8be3f1;
@@ -296,6 +299,7 @@
 
     --border-subtle: #2a3544;
     --border-strong: #7a899f;
+    --graph-edge-between: #5f6e84;
 
     --accent: #65d6e8;
     --accent-hover: #8be3f1;

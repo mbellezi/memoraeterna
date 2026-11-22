@@ -82,7 +82,9 @@ describe("the Grafo's Sigma graph", () => {
     expect(receding.color).toBe(palette.edge);
     expect(receding.glyphColor).toBe(palette.quiet);
     // The same note with nothing emphasised: every line and every glyph at rest in the neutral ink.
-    expect(branchEdgeDisplay(graph, touching.id, null, false, palette).color).toBe(palette.edge);
+    expect(branchEdgeDisplay(graph, touching.id, null, false, palette).color).toBe(
+      graph.getEdgeAttribute(touching.id, "between") ? palette.edgeBetween : palette.edge
+    );
     expect(branchEdgeDisplay(graph, touching.id, null, false, palette).glyphColor).toBe(
       palette.quiet
     );
@@ -355,7 +357,9 @@ describe("the arrowhead of a directed relation (B3)", () => {
     expect(atRest.head).toBe(true);
     expect(atRest.type).toBe(shape);
     // The head rests in the neutral ink, never in a hue.
-    expect(atRest.color).toBe(palette.edge);
+    expect(atRest.color).toBe(
+      g.getEdgeAttribute(directed, "between") ? palette.edgeBetween : palette.edge
+    );
     // A large branch: no head at rest …
     expect(branchEdgeDisplay(g, directed, null, false, palette, false).head).toBe(false);
     // … but the emphasised line wears it, in the kind's hue.
@@ -514,5 +518,31 @@ describe("the glyphs rest only in a small branch (round 4, item 7)", () => {
       .edges()
       .find((key) => key !== line && g.getEdgeAttribute(key, "interactionTarget") === null)!;
     expect(branchEdgeDisplay(g, other, target, false, palette, false, false).glyph).toBe(false);
+  });
+});
+
+describe("a line between two topics rests one step quieter (R3)", () => {
+  const g = buildBranchSigmaGraph(model, palette);
+  const lines = g.edges().filter((key) => g.getEdgeAttribute(key, "interactionTarget") === null);
+
+  it("takes the quieter token at rest only between topics, and the existing rule on any emphasis", () => {
+    const groupOf = (note: string) => g.getNodeAttribute(note, "group");
+    let between = 0;
+    for (const key of lines) {
+      const [a, b] = g.extremities(key);
+      const across = groupOf(a) !== null && groupOf(b) !== null && groupOf(a) !== groupOf(b);
+      if (across) between += 1;
+      expect(branchEdgeDisplay(g, key, null, false, palette).color, key).toBe(
+        across ? palette.edgeBetween : palette.edge
+      );
+      // With anything emphasised a receding line is the ordinary rest token again.
+      const target = { type: "kind" as const, key: "depends_on" };
+      const display = branchEdgeDisplay(g, key, target, false, palette);
+      if (g.getEdgeAttribute(key, "stance") !== "depends_on")
+        expect(display.color).toBe(palette.edge);
+    }
+    expect(between).toBeGreaterThan(0);
+    expect(between).toBeLessThan(lines.length);
+    expect(palette.edgeBetween).not.toBe(palette.edge);
   });
 });

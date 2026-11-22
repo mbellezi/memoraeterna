@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Sigma from "sigma";
-import { Minus, Plus, Scan } from "lucide-react";
+import { ChevronLeft, Minus, Plus, Scan } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -143,6 +143,10 @@ export interface RelationsCanvasProps {
   onInspectTopic?: (topicId: string | null) => void;
   /** "Ver as notas deste tópico": the notes view fitted to the topic's cluster. */
   onShowTopic?: (topicId: string) => void;
+  /** Out of a topic's notes view, back to the topics (the breadcrumb chip, Esc). */
+  onBackToTopics?: () => void;
+  /** A label with a number in brackets (a shared title) is on screen, or no longer is. */
+  onTwinsShown?: (shown: boolean) => void;
   /** A request to show one topic's notes (from the readout's button): each request has its own nonce. */
   showTopicRequest?: { topic: string; nonce: number } | null;
   /** The first of the control stack at the top right: the full-window button (a shared primitive). */
@@ -198,6 +202,8 @@ export function RelationsCanvas({
   onSelectTopic,
   onInspectTopic,
   onShowTopic,
+  onBackToTopics,
+  onTwinsShown,
   showTopicRequest = null,
   controlsStart,
   createLayout = workerLayout,
@@ -230,6 +236,7 @@ export function RelationsCanvas({
   const selectTopic = useStableCallback((id: string | null) => onSelectTopic?.(id));
   const inspectTopic = useStableCallback((id: string | null) => onInspectTopic?.(id));
   const showTopic = useStableCallback((id: string) => onShowTopic?.(id));
+  const twinsShown = useStableCallback((shown: boolean) => onTwinsShown?.(shown));
   const items = useMemo(() => branchCursorItems(model), [model]);
   const counts = useMemo(() => connectionCounts(model), [model]);
   const nodesById = useMemo(() => new Map(model.nodes.map((node) => [node.id, node])), [model]);
@@ -245,10 +252,20 @@ export function RelationsCanvas({
   // A model read again for the same branch rebuilds the canvas where the last one left off.
   const carry = useRef<BranchCarry | null>(null);
   const cursorItem = useRef<BranchCursorItem | null>(null);
-  const latest = useRef({ view, filter, topic });
+  const drilled = hasTopics && view === "notes" && topic !== null && topic !== undefined;
+  const drillGroup = drilled ? model.groups.find((group) => group.id === topic) : undefined;
+  const drillChip = drillGroup
+    ? t("mapRelations.drill.chip", {
+        values: {
+          topic: drillGroup.legendLabel,
+          notes: countPhrase(t, "notes", drillGroup.notes)
+        }
+      })
+    : null;
+  const latest = useRef({ view, filter, topic, drillChip });
   // Written before the build effect below reads it (layout effects run in the order declared).
   useLayoutEffect(() => {
-    latest.current = { view, filter, topic };
+    latest.current = { view, filter, topic, drillChip };
   });
   const titleOf = (id: string) => nodesById.get(id)?.title ?? "";
 
@@ -491,7 +508,27 @@ export function RelationsCanvas({
             x1: width,
             y1: controlsRight.base + stack * controlsRight.perButton
           },
-          ...(hasTopics ? [{ x0: 0, y0: 0, x1: controlsLeft.width, y1: controlsLeft.height }] : [])
+          ...(hasTopics
+            ? [
+                {
+                  x0: 0,
+                  y0: 0,
+                  x1:
+                    controlsLeft.width +
+                    (latest.current.drillChip
+                      ? Math.min(
+                          width - controlsRight.width - controlsLeft.width,
+                          tableMeasure(latest.current.drillChip, {
+                            family: "ui",
+                            size: 12,
+                            weight: 500
+                          }) + 56
+                        )
+                      : 0),
+                  y1: controlsLeft.height
+                }
+              ]
+            : [])
         ];
       };
 
@@ -500,6 +537,7 @@ export function RelationsCanvas({
       let places: ReturnType<typeof rememberPlaces> | null = null;
       // Notes that share a title are numbered by their ids, once, so a number means the same note in
       // every state ("Ano 3 (2)", never "Ano 3" in one state and "(2)" in another).
+      let twinsWere = false;
       const twinOf = new Map<string, number>();
       {
         const byTitle = new Map<string, string[]>();
@@ -752,7 +790,7 @@ export function RelationsCanvas({
         if (gathers) {
           clusters = clusterMarks(marks, { width, height }, (group) =>
             (groupById.get(group)?.legendLabel ?? "").toLocaleUpperCase(t.locale)
-          ).filter((cluster) => target?.type !== "topic" || target.key === cluster.id);
+          ).filter(() => target?.type !== "topic");
           for (const cluster of clusters)
             at.set(`cluster:${cluster.id}`, { x: cluster.x, y: cluster.y });
         }
@@ -804,6 +842,14 @@ export function RelationsCanvas({
           places = rememberPlaces(result.placed);
           placed = result.placed;
           session = { key, placed: result.placed, at };
+        }
+        // Say whether a number in brackets is on screen (the key explains it then, R7).
+        const twinsNow = placed.some(
+          (label) => !label.id.startsWith("cluster:") && (twinOf.get(label.id) ?? 0) > 0
+        );
+        if (twinsNow !== twinsWere) {
+          twinsWere = twinsNow;
+          twinsShown(twinsNow);
         }
         // The arrowheads of the directed lines this frame draws them for, at the object's end.
         drawArrowHeads(context);
@@ -1302,6 +1348,9 @@ export function RelationsCanvas({
           if (selected || cursor !== null) {
             consume();
             stand(null);
+          } else if (drilled) {
+            consume();
+            onBackToTopics?.();
           } else if (topic !== null && topic !== undefined) {
             consume();
             standTopic(null);
@@ -1378,15 +1427,37 @@ export function RelationsCanvas({
         {announcement}
       </p>
       {hasTopics ? (
-        <div className="absolute left-2 top-2" data-branch-view-switch="">
-          <ToggleGroup
-            label={t("mapRelations.view.label")}
-            value={view}
-            onValueChange={(next: BranchView) => onViewChange(next)}
-          >
-            <ToggleGroupItem value="topics">{t("mapRelations.view.topics")}</ToggleGroupItem>
-            <ToggleGroupItem value="notes">{t("mapRelations.view.notes")}</ToggleGroupItem>
-          </ToggleGroup>
+        <div
+          className="absolute left-2 top-2 flex items-center gap-2"
+          style={{ maxWidth: "calc(100% - 64px)" }}
+        >
+          <div data-branch-view-switch="">
+            <ToggleGroup
+              label={t("mapRelations.view.label")}
+              value={view}
+              onValueChange={(next: BranchView) => onViewChange(next)}
+            >
+              <ToggleGroupItem value="topics">{t("mapRelations.view.topics")}</ToggleGroupItem>
+              <ToggleGroupItem value="notes">{t("mapRelations.view.notes")}</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+          {drillChip !== null && onBackToTopics ? (
+            <button
+              type="button"
+              data-branch-drill-chip=""
+              aria-label={t("mapRelations.drill.back")}
+              title={`${t("mapRelations.drill.back")} (Esc)`}
+              onClick={onBackToTopics}
+              className={cn(
+                "focus-ring inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg",
+                "border border-border bg-soft px-2.5 text-xs font-medium text-foreground",
+                "hover:bg-surface-hover"
+              )}
+            >
+              <ChevronLeft aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">{drillChip}</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className="absolute right-2 top-2 flex flex-col gap-1">

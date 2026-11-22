@@ -541,6 +541,15 @@ function BranchLens({
     setHovered(null);
     setHoveredTopic(null);
   };
+  /** The topic's notes view is open (R1): one topic chosen, in the notes view of a branch with topics. */
+  const drilled =
+    hasTopics &&
+    view === "notes" &&
+    topic !== null &&
+    model!.groups.some((group) => group.id === topic);
+  const [twinsShown, setTwinsShown] = useState(false);
+  /** Out of the drill-down: back to the topics, the topic still chosen. */
+  const backToTopics = () => setView("topics");
   const showTopicNotes = (id: string) => {
     setTopic(id);
     setSelected(null);
@@ -597,6 +606,8 @@ function BranchLens({
       onSelectTopic={setTopic}
       onInspectTopic={setHoveredTopic}
       onShowTopic={showTopicNotes}
+      onBackToTopics={backToTopics}
+      onTwinsShown={setTwinsShown}
       showTopicRequest={showRequest}
       controlsStart={
         <FullWindowButton t={t} open={fullWindow} onClick={() => setFullWindow((open) => !open)} />
@@ -624,6 +635,8 @@ function BranchLens({
           onSelect={chooseItem}
           onSelectTopic={setTopic}
           onShowTopic={showTopicNotes}
+          drilled={drilled}
+          onBackToTopics={backToTopics}
           onOpenNote={onOpenNote}
           onCenter={onCenter}
         />
@@ -708,22 +721,6 @@ function BranchLens({
                 )
               }
             : {})}
-          {...(frameState.status === "ready" &&
-          view === "notes" &&
-          canvasShown &&
-          model &&
-          model.stances.length > 0 &&
-          selected === null &&
-          hovered === null &&
-          filter === null
-            ? {
-                subhead: (
-                  <p className="m-0 text-sm text-muted-foreground" data-branch-kinds-hint="">
-                    {t("mapRelations.hint.kinds")}
-                  </p>
-                )
-              }
-            : {})}
           state={frameState}
           chart={chart}
           table={table}
@@ -739,6 +736,8 @@ function BranchLens({
                 folds={viewportWidth < 1200}
                 view={view}
                 emphasised={selected !== null || hovered !== null || filter !== null}
+                twins={twinsShown}
+                drilled={drilled}
               />
             ) : undefined
           }

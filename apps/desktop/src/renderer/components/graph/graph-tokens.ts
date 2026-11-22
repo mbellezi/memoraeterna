@@ -19,6 +19,8 @@ export const graphTokenNames = {
   labelMuted: "--text-secondary",
   /** Lines at rest: the boundary token, 3:1 on the canvas in both themes. */
   edge: "--border-strong",
+  /** The Grafo's lines between two topics at rest: one step quieter, still 3:1 on the canvas. */
+  edgeBetween: "--graph-edge-between",
   /** What recedes (a dot or a label while another mark is emphasised): the next ink rank. */
   quiet: "--text-tertiary",
   /** The mark of the chosen note: the focus ring every chart draws (design §4.3). */
@@ -62,6 +64,8 @@ export interface GraphPalette {
   labelMuted: string;
   /** A relation's line at rest (`--border-strong`). */
   edge: string;
+  /** A line between two topics at rest (`--graph-edge-between`). */
+  edgeBetween: string;
   /** What recedes (`--text-tertiary`): a dot or a label that is not part of the emphasis. */
   quiet: string;
   /** The chosen note's ring (`--accent`). */
@@ -80,6 +84,7 @@ export const fallbackGraphPalette: GraphPalette = {
   label: "#263140",
   labelMuted: "#4a5668",
   edge: "#78859a",
+  edgeBetween: "#808da1",
   quiet: "#5a6577",
   accent: "#07707f",
   note: "#527017",
@@ -142,6 +147,7 @@ export function readGraphPalette(
     label: color(graphTokenNames.label, fallbackGraphPalette.label),
     labelMuted: color(graphTokenNames.labelMuted, fallbackGraphPalette.labelMuted),
     edge: color(graphTokenNames.edge, fallbackGraphPalette.edge),
+    edgeBetween: color(graphTokenNames.edgeBetween, fallbackGraphPalette.edgeBetween),
     quiet: color(graphTokenNames.quiet, fallbackGraphPalette.quiet),
     accent: color(graphTokenNames.accent, fallbackGraphPalette.accent),
     note: color(graphTokenNames.note, fallbackGraphPalette.note),

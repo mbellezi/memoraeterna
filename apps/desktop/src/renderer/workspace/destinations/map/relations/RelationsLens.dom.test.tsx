@@ -204,7 +204,7 @@ describe("the readout beside the Grafo (F6 D8: no card over the drawing)", () =>
     await dom.render(lens());
     await settle();
     expect(readout()?.textContent).toContain(en("mapRelations.readout.kicker.overview"));
-    expect(readout()?.textContent).toContain(en("mapRelations.readout.byKind"));
+    expect(readout()?.querySelector("[data-branch-kind-chips]")).not.toBeNull();
     // Choosing a row of the table chooses the relation: the readout reads it.
     const row = dom.document.querySelector("tr[data-row-id]") as HTMLElement;
     await dom.act(() => void row.click());
@@ -230,9 +230,7 @@ describe("the readout beside the Grafo (F6 D8: no card over the drawing)", () =>
     const rows = () => dom.document.querySelectorAll("tr[data-row-id]").length;
     const toggles = () =>
       [
-        ...readout()!.querySelectorAll(
-          `ul[aria-label="${en("mapRelations.readout.byKind")}"] button[aria-pressed]`
-        )
+        ...readout()!.querySelectorAll("[data-branch-kind-chips] button[aria-pressed]")
       ] as HTMLButtonElement[];
     const all = rows();
     expect(all).toBe(sampleBranch().edges.length);

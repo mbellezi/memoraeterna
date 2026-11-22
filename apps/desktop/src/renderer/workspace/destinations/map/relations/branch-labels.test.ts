@@ -371,7 +371,7 @@ describe("a topic's name in the notes view (B2) and the names that follow the ca
       weight: base - index
     }));
 
-  it("stands beside the cluster's medoid note, not between clusters", () => {
+  it("stands outside the cluster's mass, on no dot, led to a dot of its topic", () => {
     const groups = [
       { id: "a", centre: { x: 220, y: 200 } },
       { id: "b", centre: { x: 640, y: 320 } }
@@ -393,8 +393,10 @@ describe("a topic's name in the notes view (B2) and the names that follow the ca
         Math.min(...own.map(total)),
         9
       );
-      // And the name is within a leader's reach of that note.
-      expect(distanceToBox(cluster, label.box) - cluster.r).toBeLessThanOrEqual(topicLeaderMax + 1);
+      // The name stands outside the mass, on no dot, with a leader to a dot of its topic.
+      for (const mark of marks)
+        expect(distanceToBox(mark, label.box) - mark.r).toBeGreaterThanOrEqual(-0.5);
+      expect(label.leader).toBeDefined();
     }
   });
 

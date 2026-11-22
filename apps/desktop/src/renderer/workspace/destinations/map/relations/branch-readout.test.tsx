@@ -190,10 +190,14 @@ describe("the overview's most connected notes and its singular rows (B5, C5)", (
 
   it("puts the most connected notes above the kinds (round 4, item 4)", () => {
     const html = readout(null);
-    expect(html.indexOf(en("mapRelations.readout.topNotes"))).toBeGreaterThan(-1);
-    expect(html.indexOf(en("mapRelations.readout.topNotes"))).toBeLessThan(
-      html.indexOf(en("mapRelations.readout.byKind"))
-    );
+    // The kinds are chips directly under the three numbers, then the ranked notes (R5).
+    const chips = html.indexOf("data-branch-kind-chips");
+    const ranked = html.indexOf(en("mapRelations.readout.topNotes"));
+    expect(chips).toBeGreaterThan(-1);
+    expect(ranked).toBeGreaterThan(chips);
+    expect(html.indexOf("Dentro do tópico")).toBe(-1);
+    // One control for the kinds: no second list of them below.
+    expect(html.split(`aria-label="${en("mapRelations.readout.byKind")}"`)).toHaveLength(2);
   });
 
   it("chooses the note when its row is chosen", () => {

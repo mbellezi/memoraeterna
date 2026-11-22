@@ -170,16 +170,31 @@ describe("the key follows the state (round 4, item 3)", () => {
     for (const group of model.groups) expect(on).toContain(group.legendLabel);
   });
 
-  it("says what a twin's number is, only where the branch has twins", () => {
+  it("says what a number in brackets is, only while a label with one is on screen (R7)", () => {
     const model = built(en, largeBranch());
-    const twins = (nodes: typeof model.nodes) =>
-      branchKeyItems(en, { ...model, nodes }, null, true, "notes").map((item) => item.text);
-    const first = model.nodes[0]!;
-    expect(twins([...model.nodes, { ...first, id: "twin" }])).toContain(
-      en("mapRelations.key.twin")
-    );
-    expect(
-      twins(model.nodes.map((node, index) => ({ ...node, title: `T${index}` })))
-    ).not.toContain(en("mapRelations.key.twin"));
+    const words = (twins: boolean) =>
+      branchKeyItems(en, model, null, true, "notes", { glyphs: true, twins }).map(
+        (item) => item.text
+      );
+    expect(words(true)).toContain(en("mapRelations.key.twin"));
+    expect(words(false)).not.toContain(en("mapRelations.key.twin"));
+    expect(en("mapRelations.key.twin")).toBe("a number in brackets = notes with the same title");
+  });
+});
+
+describe("the key says only what is drawn (R2)", () => {
+  it("lists the kind glyphs only where they are drawn: a small branch at rest, or any emphasis", () => {
+    const model = built(en, largeBranch());
+    const words = (glyphs: boolean) =>
+      branchKeyItems(en, model, null, true, "notes", { glyphs, twins: false }).map(
+        (item) => item.text
+      );
+    for (const stance of model.stances)
+      expect(words(true)).toContain(en(`notePage.stance.${stance}` as never));
+    for (const stance of model.stances)
+      expect(words(false)).not.toContain(en(`notePage.stance.${stance}` as never));
+    // The line and the colour clause stay either way.
+    expect(words(false)).toContain(en("mapRelations.key.line"));
+    expect(words(false)).toContain(en("mapRelations.key.colours"));
   });
 });

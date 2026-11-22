@@ -5271,6 +5271,10 @@
       "three": "3º livello",
       "two": "2º livello"
     },
+    "drill": {
+      "back": "Torna agli argomenti",
+      "chip": "Argomenti · {topic} · {notes}"
+    },
     "edge": {
       "description": "«{first}» {verb} «{second}».",
       "linked": "«{first}» e «{second}»: {linked}.",
@@ -5310,9 +5314,6 @@
       "plainOne": "{connections} collega {notes}",
       "plainOther": "{connections} collegano {notes}"
     },
-    "hint": {
-      "kinds": "Scegli un tipo nell’elenco accanto per vedere solo quelle connessioni."
-    },
     "key": {
       "arrow": "la punta indica la nota di destinazione",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
@@ -5324,7 +5325,7 @@
       "shown": "i dischi contano le note mostrate",
       "size": "dimensione del punto = numero di connessioni",
       "topicLine": "linea tra dischi: spessore = numero di connessioni, il numero a metà",
-      "twin": "(2) = un’altra nota con lo stesso titolo",
+      "twin": "un numero tra parentesi = note con lo stesso titolo",
       "views": "Argomenti: un disco per argomento · Note: un punto per nota"
     },
     "kicker": {
@@ -5353,7 +5354,6 @@
         "ofTotal": "su {total}",
         "suggestions": "Suggerite"
       },
-      "filterHint": "Scegli un tipo per vedere solo quelle connessioni, nel disegno e nella tabella. Esc cancella.",
       "kicker": {
         "note": "Nota",
         "overview": "Lettura",

@@ -1,7 +1,8 @@
-import { CornerDownLeft, Crosshair, Orbit } from "lucide-react";
+import { ArrowLeft, CornerDownLeft, Crosshair, Orbit } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { RelationStanceLabel } from "../../../../components/relations/RelationStanceLabel";
+import { cn } from "../../../../lib/cn";
 import { Button } from "../../../../components/ui/button";
 import { StanceGlyph } from "../../../../components/ui/glyphs";
 import { LineSample } from "../../../../components/graph/LineSamples";
@@ -92,6 +93,9 @@ export interface BranchReadoutProps {
   onSelect: (item: BranchCursorItem) => void;
   onSelectTopic?: (topicId: string) => void;
   onShowTopic?: (topicId: string) => void;
+  /** The topic's notes view is open (R1): the button goes back to the topics instead of opening it. */
+  drilled?: boolean;
+  onBackToTopics?: () => void;
   onOpenNote: (noteId: string) => void;
   /** Centres the dial on a note (the host writes it into the address); absent when it cannot. */
   onCenter?: ((noteId: string) => void) | undefined;
@@ -107,6 +111,8 @@ export function BranchReadout({
   onSelect,
   onSelectTopic,
   onShowTopic,
+  drilled = false,
+  onBackToTopics,
   onOpenNote,
   onCenter
 }: BranchReadoutProps) {
@@ -136,6 +142,8 @@ export function BranchReadout({
         topicId={topic}
         onSelectTopic={onSelectTopic}
         onShowTopic={onShowTopic}
+        drilled={drilled}
+        onBackToTopics={onBackToTopics}
       />
     );
   return <Overview t={t} model={model} filter={filter} onFilter={onFilter} onSelect={onSelect} />;
@@ -158,26 +166,6 @@ function Overview({
   const totals = kindTotals(model);
   const toggle = (next: BranchFilter) =>
     onFilter?.(filter?.type === next.type && filter.key === next.key ? null : next);
-  const rows: ReadoutRow[] = totals.map((total) => ({
-    id: `kind:${total.kind}`,
-    title: kindWord(t, total.kind, total.decided),
-    lead: <KindGlyph stance={total.kind} size={14} />,
-    // The decided connections at the right; under the name every row says the same way what it holds.
-    trailing: formatCount(t.locale, total.decided),
-    meta: kindCountWords(t, total.decided, total.suggested)
-  }));
-  if (suggestions > 0)
-    rows.push({
-      id: "suggested",
-      title: t("mapRelations.readout.suggestionsRow"),
-      lead: (
-        <span style={{ color: "var(--border-strong)" }}>
-          <LineSample suggested />
-        </span>
-      ),
-      trailing: formatCount(t.locale, suggestions),
-      meta: t("mapRelations.readout.suggestionsMeta")
-    });
   // The most connected notes, each a way to the note (B5): nobody has to hunt the biggest dot.
   const ranked: ReadoutRow[] = topNotes(model).map(({ node, decided, suggested }) => ({
     id: `note:${node.id}`,
@@ -223,6 +211,19 @@ function Overview({
           : [])
       ]}
     >
+      <KindChips
+        t={t}
+        totals={totals}
+        suggestions={suggestions}
+        selectedId={selectedId}
+        onToggle={(id) =>
+          toggle(
+            id === "suggested"
+              ? { type: "suggested", key: "suggested" }
+              : { type: "kind", key: id.slice(5) }
+          )
+        }
+      />
       {ranked.length > 0 ? (
         <ReadoutSection title={t("mapRelations.readout.topNotes")}>
           <ReadoutList
@@ -233,22 +234,79 @@ function Overview({
           />
         </ReadoutSection>
       ) : null}
-      <ReadoutSection title={t("mapRelations.readout.byKind")}>
-        <ReadoutList
-          label={t("mapRelations.readout.byKind")}
-          rows={rows}
-          selectedId={selectedId}
-          onSelect={(id) =>
-            toggle(
-              id === "suggested"
-                ? { type: "suggested", key: "suggested" }
-                : { type: "kind", key: id.slice(5) }
-            )
-          }
-        />
-        <p className="m-0 text-xs text-muted-foreground">{t("mapRelations.readout.filterHint")}</p>
-      </ReadoutSection>
     </Readout>
+  );
+}
+
+/**
+ * The six kinds as compact toggle chips under the three numbers (R5): glyph, word and the decided
+ * count, `aria-pressed`, wrapping to two rows; a kind's suggestions are in the chip's title. A pressed
+ * chip is always in view, and the kinds are not listed again below (one control, not two).
+ */
+function KindChips({
+  t,
+  totals,
+  suggestions,
+  selectedId,
+  onToggle
+}: {
+  t: Translator;
+  totals: ReturnType<typeof kindTotals>;
+  suggestions: number;
+  selectedId: string | null;
+  onToggle: (id: string) => void;
+}) {
+  const chip = cn(
+    "focus-ring inline-flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-md border",
+    "border-border bg-transparent px-2 text-xs text-secondary-foreground",
+    "hover:bg-surface-hover hover:text-foreground aria-pressed:border-border-strong",
+    "aria-pressed:bg-surface-selected aria-pressed:font-semibold aria-pressed:text-foreground"
+  );
+  return (
+    <div
+      role="group"
+      aria-label={t("mapRelations.readout.byKind")}
+      className="flex min-w-0 flex-wrap gap-1.5"
+      data-branch-kind-chips=""
+    >
+      {totals.map((total) => {
+        const id = `kind:${total.kind}`;
+        const description = kindCountWords(t, total.decided, total.suggested);
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={selectedId === id}
+            title={`${kindWord(t, total.kind, total.decided)}: ${description}`}
+            className={chip}
+            onClick={() => onToggle(id)}
+          >
+            <KindGlyph stance={total.kind} size={14} />
+            <span>{kindWord(t, total.kind, total.decided)}</span>
+            <span className="tabular-nums text-muted-foreground">
+              {formatCount(t.locale, total.decided)}
+            </span>
+          </button>
+        );
+      })}
+      {suggestions > 0 ? (
+        <button
+          type="button"
+          aria-pressed={selectedId === "suggested"}
+          title={`${t("mapRelations.readout.suggestionsRow")}: ${t("mapRelations.readout.suggestionsMeta")}`}
+          className={chip}
+          onClick={() => onToggle("suggested")}
+        >
+          <span style={{ color: "var(--border-strong)" }}>
+            <LineSample suggested />
+          </span>
+          <span>{t("mapRelations.readout.suggestionsRow")}</span>
+          <span className="tabular-nums text-muted-foreground">
+            {formatCount(t.locale, suggestions)}
+          </span>
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -257,13 +315,17 @@ function TopicReadout({
   model,
   topicId,
   onSelectTopic,
-  onShowTopic
+  onShowTopic,
+  drilled,
+  onBackToTopics
 }: {
   t: Translator;
   model: BranchModel;
   topicId: string;
   onSelectTopic: ((topicId: string) => void) | undefined;
   onShowTopic: ((topicId: string) => void) | undefined;
+  drilled: boolean;
+  onBackToTopics: (() => void) | undefined;
 }) {
   const summary = topicSummary(model, topicId)!;
   const links = summary.links.reduce(
@@ -306,7 +368,12 @@ function TopicReadout({
         }
       ]}
       actions={
-        onShowTopic ? (
+        drilled && onBackToTopics ? (
+          <Button variant="secondary" onClick={onBackToTopics}>
+            <ArrowLeft aria-hidden="true" />
+            {t("mapRelations.drill.back")}
+          </Button>
+        ) : onShowTopic ? (
           <Button variant="secondary" onClick={() => onShowTopic(topicId)}>
             <Orbit aria-hidden="true" />
             {t("mapRelations.readout.showTopic")}
