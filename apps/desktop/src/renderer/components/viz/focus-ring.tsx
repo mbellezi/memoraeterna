@@ -30,10 +30,22 @@ export function growShape(shape: FocusShape, by: number): FocusShape {
   };
 }
 
-function SvgShape({ shape, stroke, width }: { shape: FocusShape; stroke: string; width: number }) {
+function SvgShape({
+  shape,
+  stroke,
+  width,
+  named = false
+}: {
+  shape: FocusShape;
+  stroke: string;
+  width: number;
+  /** The stroke that is the ring itself: the contrast check reads its colour (`data-contrast-focus-ring`). */
+  named?: boolean;
+}) {
   const style = { fill: "none", stroke: `var(${stroke})`, strokeWidth: width };
+  const mark = named ? { "data-contrast-focus-ring": "" } : {};
   if (shape.kind === "circle")
-    return <circle cx={shape.cx} cy={shape.cy} r={shape.r} style={style} />;
+    return <circle cx={shape.cx} cy={shape.cy} r={shape.r} style={style} {...mark} />;
   return (
     <rect
       x={shape.x}
@@ -42,6 +54,7 @@ function SvgShape({ shape, stroke, width }: { shape: FocusShape; stroke: string;
       height={shape.height}
       rx={shape.rx ?? 0}
       style={style}
+      {...mark}
     />
   );
 }
@@ -63,7 +76,7 @@ export function SvgFocusRing({
   return (
     <g aria-hidden="true" data-focus-ring="">
       <SvgShape shape={gapShape} stroke={focusRing.gapToken} width={focusRing.gap} />
-      <SvgShape shape={ringShape} stroke={token} width={focusRing.width} />
+      <SvgShape shape={ringShape} stroke={token} width={focusRing.width} named />
     </g>
   );
 }
