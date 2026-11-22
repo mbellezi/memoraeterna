@@ -288,7 +288,7 @@ export function OriginBand({
   );
   return (
     // The band is its own container: the way back goes under the sentence below 480 px.
-    <div className="@container mb-3">
+    <div className="@container mb-3 font-sans">
       <div
         data-landing="citation"
         data-origin-band=""
