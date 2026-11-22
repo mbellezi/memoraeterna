@@ -60,7 +60,7 @@ export function NoteLeaveDialog({
           keepRef.current?.focus();
         }}
       >
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button type="button" onClick={onDiscard}>
             {t(copy.discard)}
           </Button>

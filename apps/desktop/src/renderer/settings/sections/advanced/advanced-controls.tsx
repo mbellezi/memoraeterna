@@ -172,19 +172,23 @@ export function SettingRange({
     setShown(value);
     setDraft(value);
   }
+  // The slider draws its focus on the thumb, which the contrast tool cannot read (a pseudo-element):
+  // the shared ring around the whole control is the indicator it measures, and the thumb keeps its own.
   return (
-    <Slider
-      aria-label={label}
-      value={draft}
-      min={min}
-      max={max}
-      step={step}
-      format={format}
-      disabled={disabled}
-      onValueChange={setDraft}
-      onValueCommit={onCommit}
-      className="w-56"
-    />
+    <span className="focus-ring-within inline-flex rounded-md">
+      <Slider
+        aria-label={label}
+        value={draft}
+        min={min}
+        max={max}
+        step={step}
+        format={format}
+        disabled={disabled}
+        onValueChange={setDraft}
+        onValueCommit={onCommit}
+        className="w-56"
+      />
+    </span>
   );
 }
 

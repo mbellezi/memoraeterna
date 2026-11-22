@@ -461,8 +461,8 @@ export const surfaces: readonly SurfaceEntry[] = [
   // The three dialogs that left the native <dialog> (T219), behind buttons for `--interact`.
   entry(
     "moved-dialogs",
-    "overlay",
-    "components/note-page/NoteLeaveDialog.tsx",
+    "chrome",
+    "components/MovedDialogsGallery.tsx",
     "components/moved-dialogs.screen.tsx"
   )
 ];
