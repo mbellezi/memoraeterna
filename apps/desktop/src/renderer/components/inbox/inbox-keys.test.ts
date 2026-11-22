@@ -1,6 +1,14 @@
+import { parseHTML } from "linkedom";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { inboxKinds, type InboxItem } from "@app/domain";
+import { createTranslator } from "@app/i18n";
+
+import { defaultDiffInput } from "../viz/alluvial/__fixtures__/alluvial-screen-fixtures";
+import { AlluvialFigure } from "../viz/alluvial/AlluvialFigure";
+import { toTopicDiff } from "../viz/__fixtures__/diff-fixtures";
 
 import { item } from "./inbox-fixtures";
 import {
@@ -13,6 +21,7 @@ import {
   verbForKey,
   type InboxKeyEvent
 } from "./inbox-keys";
+import type { KeyTarget } from "../topics/ops/notice-key";
 
 /** A target that answers `closest` the way a DOM element does, for the selectors the rules ask. */
 const target = (
@@ -90,26 +99,44 @@ describe("the Inbox keys", () => {
     }
   });
 
-  it("leaves the icicle diff its own keys: only Escape and ? are the Inbox's there", () => {
-    const icicle = target({ tagName: "BUTTON", inside: ["data-icicle-diff", "button"] });
-    for (const key of [
-      "j",
-      "k",
-      "a",
-      "x",
-      "e",
-      "r",
-      "u",
-      "Backspace",
-      "Enter",
-      " ",
-      "ArrowDown",
-      "Home",
-      "End"
-    ])
-      expect(inboxCommand(press(key, { target: icicle })), key).toBeNull();
-    expect(inboxCommand(press("Escape", { target: icicle }))).toEqual({ type: "escape" });
-    expect(inboxCommand(press("?", { target: icicle, shiftKey: true }))).toEqual({ type: "help" });
+  it("leaves the alluvial its own keys: only Escape and ? are the Inbox's there", () => {
+    // The real chart's markup (T215), drawn in the detail: a block and a table row of it.
+    const { document } = parseHTML(
+      `<!doctype html><html><body>${renderToString(
+        createElement(
+          "div",
+          { "data-inbox-detail": "" },
+          createElement(AlluvialFigure, {
+            t: createTranslator("en"),
+            load: { status: "ready", diff: toTopicDiff(defaultDiffInput("en")) }
+          })
+        )
+      )}</body></html>`
+    );
+    const block = document.querySelector('svg [data-block][role="button"]');
+    const row = document.querySelector("[data-alluvial-card] tbody th button");
+    expect(block, "a block of the drawing").toBeTruthy();
+    expect(row, "a row of the table").toBeTruthy();
+    for (const inside of [block, row] as unknown as KeyTarget[])
+      for (const key of [
+        "j",
+        "k",
+        "a",
+        "x",
+        "e",
+        "r",
+        "u",
+        "Backspace",
+        "Enter",
+        " ",
+        "ArrowDown",
+        "Home",
+        "End"
+      ])
+        expect(inboxCommand(press(key, { target: inside })), key).toBeNull();
+    const inside = block as unknown as KeyTarget;
+    expect(inboxCommand(press("Escape", { target: inside }))).toEqual({ type: "escape" });
+    expect(inboxCommand(press("?", { target: inside, shiftKey: true }))).toEqual({ type: "help" });
     // Outside it, a button of the detail still hears the letters.
     const verb = target({ tagName: "BUTTON", inside: ["data-inbox-detail", "button"] });
     expect(inboxCommand(press("a", { target: verb }))).toEqual({ type: "verb", verb: "apply" });

@@ -12,8 +12,8 @@ import { keyCarries } from "./inbox-state";
  * proposal before it is applied where the writer allows, `r` retries, `u` undoes the last verb and
  * `?` shows the keys. A single key is only a command when nothing is being typed, no dialog has the
  * keyboard and no modifier is held; the arrows, Home and End belong to the list alone, so a chart or
- * a table in the detail keeps its own, and no key but Escape and `?` is the Inbox's inside the icicle
- * diff. Duck-typed so the rules are tested without a DOM.
+ * a table in the detail keeps its own, and no key but Escape and `?` is the Inbox's inside the alluvial
+ * card. Duck-typed so the rules are tested without a DOM.
  */
 
 /** What a key asks for: `remove` and `edit` are keys of their own, `dismiss` is `x`. */
@@ -48,8 +48,8 @@ const detailSelector = "[data-inbox-detail]";
 const resolvedSelector = "[data-inbox-resolved]";
 /** The banner of the last verb: its own button is the same act as `u`, so `u` works from it. */
 const undoBannerSelector = "[data-inbox-undo-banner]";
-/** The icicle diff of the detail (T95): its keys are its own. */
-const icicleSelector = "[data-icicle-diff]";
+/** The structure change's alluvial card (T215): its blocks and table rows keep their keys. */
+const alluvialSelector = "[data-alluvial-card]";
 /**
  * An open menu (the Tipo and Risco filters): its typeahead takes the letters and it ignores
  * Backspace, and its keys bubble through the portal to the Inbox, so none of them is the Inbox's.
@@ -229,9 +229,10 @@ export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (isTypingTarget(event.target) || isInsideDialog(event.target)) return null;
   if (closest(event.target, menuSelector)) return null;
   const { key } = event;
-  // Inside the icicles the arrows, Home, End, Enter and Space move and select; a letter there is
-  // not the Inbox's either. Escape still goes back to the list, and `?` shows the keys.
-  if (closest(event.target, icicleSelector) && key !== "Escape" && key !== "?") return null;
+  // Inside the alluvial the arrows, Home, End, Enter and Space move and select; a letter there is
+  // not the Inbox's either (no stray `a` applies the change). Escape still goes back to the list,
+  // and `?` shows the keys.
+  if (closest(event.target, alluvialSelector) && key !== "Escape" && key !== "?") return null;
   if (key === "?") return { type: "help" };
   if (key === "Escape") return event.shiftKey ? null : { type: "escape" };
   // Backspace removes a connection; a held key never repeats it.
