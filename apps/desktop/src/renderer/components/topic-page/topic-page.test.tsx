@@ -70,6 +70,36 @@ describe("Topic page states", () => {
     expect(render({ status: "missing" })).toContain("This topic no longer exists.");
   });
 
+  it("loads in the success page's own grid, with its side column from @4xl and note rows", () => {
+    const loading = render({ status: "loading" });
+    expect(loading).toContain("@4xl:grid-cols-[minmax(0,47.5rem)_16rem]");
+    expect(loading).toContain("hidden gap-4 @4xl:grid");
+    expect(loading.match(/data-note-skeleton/gu)?.length).toBe(4);
+    expect(loading).not.toContain("bg-soft");
+    // The page that arrives is the same grid, so nothing moves.
+    expect(render(ready())).toContain("@4xl:grid-cols-[minmax(0,47.5rem)_16rem]");
+  });
+
+  it("ends the previous panel's list with a whole 'more notes' row that opens the topic", () => {
+    const base = topicPage();
+    const compact = (moreNotes: number, language: "en" | "pt-BR" = "en") =>
+      render(
+        ready({ ...base, moreNotes }),
+        { compact: true, embedded: true },
+        {},
+        createTranslator(language)
+      );
+    expect(compact(0)).not.toContain("data-more-notes");
+    expect(compact(5)).toContain("data-more-notes");
+    expect(compact(5)).toContain("5 more notes");
+    expect(compact(1)).toContain("1 more note<");
+    expect(compact(5, "pt-BR")).toContain("mais 5 notas");
+    expect(compact(5, "pt-BR")).toContain("<button");
+    // Never cut: no truncation or clamp on the row.
+    const row = compact(5).match(/<button[^>]*data-more-notes[^>]*>/u)?.[0] ?? "";
+    expect(row).not.toMatch(/truncate|line-clamp|text-ellipsis|whitespace-nowrap/u);
+  });
+
   it("names the kind of page and offers Close only when the host can close it", () => {
     expect(render(ready())).toContain(">Topic<");
     expect(render(ready())).not.toContain("Close topic");
