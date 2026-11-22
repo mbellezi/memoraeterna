@@ -1,7 +1,7 @@
 import type { ScreenModule } from "../surfaces";
 import { FramedSource } from "./source-screen-frame";
+import { manySectionsProgress } from "./source/source-sections-fixtures";
 import {
-  manySectionsProgress,
   sourceFixtureAddress,
   sourceFixtureTitle,
   sourcePanelFixtures

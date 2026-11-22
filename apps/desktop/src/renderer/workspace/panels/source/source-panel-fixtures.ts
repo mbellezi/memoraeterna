@@ -12,7 +12,7 @@ import type { QuestionView } from "../../../../shared/ipc-questions";
  * fixture is read.
  */
 
-const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 export const sourceFixtureAddress = `memora://source/${uuid(1)}`;
 export const sourceFixtureTitle = "Complete streets: lessons from two Andean cities";
@@ -34,7 +34,7 @@ const chunkIds = paragraphs.map((_, index) => uuid(10 + index));
 const spanIds = paragraphs.map((_, index) => uuid(20 + index));
 
 /** The notes, newest first; `age` is how long before `now` each arrived. */
-const noteSpecs = [
+export const noteSpecs = [
   ["Protected bike lanes attract more women cyclists", 20_000, 3],
   ["A bus-only lane did not worsen traffic in three years", 2.5 * minute, 2],
   ["Tree cover lowers the pavement temperature by up to 8 °C", 3 * minute, 2],
@@ -448,53 +448,5 @@ export function sourcePanelFixtures(
     }),
     "objects.locate": ({ address }: { address: string }) => located(address, empty, sourcePath),
     "questions.get": () => (empty ? null : paperQuestionFixture())
-  };
-}
-
-/**
- * A long text read in many small sections (a book chapter cut at every heading): the ruler merges
- * the runs of sections that would draw under 6 px into "+N seções".
- */
-export function manySectionsProgress(now: number = Date.now()): NonNullable<LibrarySourceProgress> {
-  const base = runningProgress(now);
-  const small = Array.from({ length: 34 }, (_, index) => ({
-    title: `Subseção ${index + 1}`,
-    share: 0.012,
-    notes: index < 6 ? 1 : 0,
-    state: (index < 8 ? "done" : index === 8 ? "reading" : "pending") as
-      "done" | "reading" | "pending"
-  }));
-  return {
-    ...base,
-    sections: [
-      { title: "Introdução", share: 0.2, notes: 2, state: "done" },
-      ...small,
-      { title: "Discussão", share: 0.2, notes: 0, state: "pending" },
-      { title: "Conclusão", share: 0.192, notes: 0, state: "pending" }
-    ]
-  };
-}
-
-/** The same source with a connection of each state a row names: applied, suggested and kept. */
-export function relationStatesFixture(now: number = Date.now()): SourceDetail {
-  const base = sourceFixture(now);
-  const [applied, suggested] = base.relations;
-  return {
-    ...base,
-    relations: [
-      applied!,
-      suggested!,
-      {
-        ...applied!,
-        id: uuid(43),
-        sourceAtomicNoteId: noteIds[2] as string,
-        targetAtomicNoteId: noteIds[0] as string,
-        sourceTitle: noteSpecs[2][0],
-        targetTitle: noteSpecs[0][0],
-        relationType: "extends",
-        state: "kept",
-        explanation: "You kept this one: shade and safe lanes both raise the use of the street."
-      }
-    ]
   };
 }

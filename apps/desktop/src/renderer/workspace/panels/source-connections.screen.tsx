@@ -1,8 +1,8 @@
 import type { ScreenModule } from "../surfaces";
 import { FramedSource } from "./source-screen-frame";
+import { relationStatesFixture } from "./source/source-connections-fixtures";
 import {
   doneProgress,
-  relationStatesFixture,
   sourceFixtureAddress,
   sourceFixtureTitle,
   sourcePanelFixtures

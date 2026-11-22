@@ -165,7 +165,7 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "destination-explore-window",
     "destination",
-    "workspace/destinations/explore/ExploreNavigator.tsx",
+    "workspace/destinations/explore/explore-window.tsx",
     "workspace/destinations/explore/explore-window.screen.tsx"
   ),
   // The Inbox and the Map as the previous panel of a stack: their list and table in the 240 px column.
@@ -247,14 +247,14 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "source-sections",
     "panel",
-    "workspace/panels/source/source-panel-fixtures.ts",
+    "workspace/panels/source/source-sections-fixtures.ts",
     "workspace/panels/source-sections.screen.tsx"
   ),
   // The Source panel's Connections tab with an applied, a suggested and a kept connection (T222).
   entry(
     "source-connections",
     "panel",
-    "workspace/panels/source/source-panel-fixtures.ts",
+    "workspace/panels/source/source-connections-fixtures.ts",
     "workspace/panels/source-connections.screen.tsx"
   ),
   panel("note", true),

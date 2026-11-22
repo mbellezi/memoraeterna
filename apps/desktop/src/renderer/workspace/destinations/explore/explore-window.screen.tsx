@@ -1,18 +1,16 @@
-import { useEffect, useReducer, useState, type CSSProperties } from "react";
+import { useReducer } from "react";
 import { formatObjectAddress } from "@app/domain";
 
 import { historyEntry, id, noteLeaf, nodeSummary } from "../../../components/topics/topic-fixtures";
-import { NavigatorHost, navigatorIsEmpty } from "../../NavigatorHost";
+import { NavigatorHost } from "../../NavigatorHost";
 import { screenTranslator } from "../../screen-locale";
-import { layoutCustomProperties } from "../../shell-model";
 import { defaultWorkspace, reduce, type WorkspaceAction, type WorkspaceState } from "../../state";
 import type { ScreenModule } from "../../surfaces";
-import { useNavigatorTree } from "../../use-shell-data";
-import { useViewportWidth } from "../../use-workspace";
 import { ExploreNavigator } from "./ExploreNavigator";
 import { fixtures as exploreFixtures } from "./explore.screen";
+import { exploreWindowSurface, ExploreWindowFrame } from "./explore-window";
 
-export const surface = "destination-explore-window";
+export const surface = exploreWindowSurface;
 
 const t = screenTranslator();
 const noop = () => undefined;
@@ -124,7 +122,6 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 function ExploreWithNoteOpen() {
-  const width = useViewportWidth();
   const [workspace, dispatch] = useReducer(
     (state: WorkspaceState, action: WorkspaceAction) => reduce(state, action),
     undefined,
@@ -136,38 +133,15 @@ function ExploreWithNoteOpen() {
         mode: "push"
       })
   );
-  // The surface reports the navigator's own read, as Explore's root does.
-  const tree = useNavigatorTree(true);
-  // The tree follows the open note a few reads after it loads: the capture waits for the window.
-  const [followed, setFollowed] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setFollowed(true), 600);
-    return () => clearTimeout(timer);
-  }, []);
-  const state =
-    tree.status === "loading"
-      ? "loading"
-      : tree.status === "error"
-        ? "error"
-        : navigatorIsEmpty(tree.value)
-          ? "empty"
-          : followed
-            ? "success"
-            : "loading";
   return (
-    <div
-      data-surface={surface}
-      data-state={state}
-      className="flex h-full bg-background"
-      style={layoutCustomProperties(width) as CSSProperties}
-    >
+    <ExploreWindowFrame>
       <NavigatorHost t={t} tree={hostTree}>
         <ExploreNavigator t={t} workspace={workspace} dispatch={dispatch} rootShown={false} />
       </NavigatorHost>
       <div className="min-w-0 flex-1 bg-surface p-8 font-reading text-lg text-foreground">
         {openLeaf.title}
       </div>
-    </div>
+    </ExploreWindowFrame>
   );
 }
 
