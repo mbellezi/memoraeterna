@@ -3,6 +3,7 @@ import { createTranslator } from "@app/i18n";
 
 import { branchId, branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import {
+  assignHues,
   branchLevels,
   branchCursorItems,
   branchEdgeDescription,
@@ -10,9 +11,11 @@ import {
   buildBranchModel,
   colourGroups,
   connectionCounts,
-  groupDescription,
+  directionFrom,
+  branchUnplacedId,
   hasConnections,
   keptCursor,
+  readingOrder,
   topicLabel
 } from "./branch-model";
 
@@ -128,8 +131,8 @@ describe("the branch model", () => {
     const built = model(sampleBranch(), pt);
     const counts = connectionCounts(built);
     const acid = built.nodes.find((node) => node.id === branchNotes.acid.id)!;
-    expect(branchNodeDescription(built, acid, counts.get(acid.id)!, pt)).toBe(
-      "O ácido lático inibe patógenos. Tópico: Fermentação lática. Conexões: 4."
+    expect(branchNodeDescription(built, acid, counts.get(acid.id)!, pt)).toMatch(
+      /^O ácido lático inibe patógenos\. Tópico: Fermentação lática\. \d+\u00a0conexões/u
     );
     const titleOf = (id: string) => built.nodes.find((node) => node.id === id)?.title ?? "";
     const supports = built.edges.find((edge) => edge.type === "supports")!;
@@ -138,10 +141,6 @@ describe("the branch model", () => {
     expect(sentence).toContain("“A fermentação começa em horas”");
     const suggested = built.edges.find((edge) => edge.suggested)!;
     expect(branchEdgeDescription(suggested, titleOf, pt)).toContain("Sugerida");
-    const lactic = built.groups.find((group) => group.id === branchTopics.lactic)!;
-    expect(groupDescription(lactic, built, pt)).toBe(
-      "Fermentação lática. Notas no grafo: 4. Conexões com outros tópicos: 3."
-    );
   });
 
   it("walks the most connected notes first, then the relations", () => {
@@ -164,6 +163,11 @@ describe("the branch model", () => {
     });
     expect(source.scopeTitle).toBe("esta fonte");
     expect(source.unplaced).toBe(1);
+    // The unplaced note is a member of the reserved group "Sem tópico", never of an empty id (V9).
+    expect(source.nodes.find((node) => node.title === branchNotes.acid.title)?.groupId).toBe(
+      branchUnplacedId
+    );
+    expect(source.groups.find((group) => group.id === branchUnplacedId)?.colourIndex).toBeNull();
     expect(source.children).toEqual([]);
     expect(hasConnections(source)).toBe(false);
   });
@@ -194,5 +198,113 @@ describe("the grouping levels of a branch (gate U2)", () => {
     // A source's root topics stand at 1.
     expect(branchLevels([{ id: branchTopics.lactic, parentId: null }], 1)).toBe(1);
     expect(branchLevels([], 0)).toBe(1);
+  });
+});
+
+describe("the direction of a relation (F6 ND17)", () => {
+  const withDirection = (
+    id: string,
+    direction: "lo_to_hi" | "hi_to_lo" | "symmetric" | "unknown"
+  ) => {
+    const answer = sampleBranch();
+    return model({
+      ...answer,
+      edges: answer.edges.map((edge) => (edge.id === id ? { ...edge, direction } : edge))
+    });
+  };
+  const supports = sampleBranch().edges.find((edge) => edge.type === "supports")!;
+  const titleOf = (built: ReturnType<typeof model>) => (id: string) =>
+    built.nodes.find((node) => node.id === id)?.title ?? "";
+  const edgeOf = (built: ReturnType<typeof model>) =>
+    built.edges.find((entry) => entry.id === supports.id)!;
+
+  it("reads from the subject to the object when a direction was given, and in the stored order when none was", () => {
+    for (const direction of ["lo_to_hi", "hi_to_lo"] as const) {
+      const edge = edgeOf(withDirection(supports.id, direction));
+      expect(edge.directed).toBe(true);
+      expect(edge.from).toBe(direction === "lo_to_hi" ? edge.a : edge.b);
+      expect(edge.to).toBe(direction === "lo_to_hi" ? edge.b : edge.a);
+      expect(readingOrder(edge)).toEqual({ from: edge.from, to: edge.to, directed: true });
+    }
+    for (const direction of ["symmetric", "unknown"] as const) {
+      const edge = edgeOf(withDirection(supports.id, direction));
+      expect(edge.directed).toBe(false);
+      expect([edge.from, edge.to]).toEqual([edge.a, edge.b]);
+    }
+  });
+
+  it("flips the sentence with the direction and never states one that was not given", () => {
+    const forward = withDirection(supports.id, "lo_to_hi");
+    const edge = edgeOf(forward);
+    const sentence = (built: ReturnType<typeof model>, t = en) =>
+      branchEdgeDescription(edgeOf(built), titleOf(built), t);
+    const first = titleOf(forward)(edge.a);
+    const second = titleOf(forward)(edge.b);
+    expect(sentence(forward)).toBe(`“${first}” supports “${second}”.`);
+    expect(sentence(withDirection(supports.id, "hi_to_lo"))).toBe(
+      `“${second}” supports “${first}”.`
+    );
+    // No direction given (the typer's guess is never shown): neither subject nor verb.
+    const unknown = withDirection(supports.id, "unknown");
+    expect(sentence(unknown)).toBe(`“${first}” and “${second}”: one supports the other.`);
+    expect(sentence(unknown, pt)).toContain("uma apoia a outra");
+    expect(sentence(unknown)).not.toContain("” supports “");
+    // A relation that reads both ways keeps its plain verb.
+    const related = sampleBranch().edges.find((entry) => entry.type === "related")!;
+    const built = model();
+    expect(
+      branchEdgeDescription(
+        built.edges.find((entry) => entry.id === related.id)!,
+        titleOf(built),
+        en
+      )
+    ).toMatch(/is related to/u);
+  });
+
+  it("seen from one of its notes, points in, out or nowhere", () => {
+    const edge = edgeOf(withDirection(supports.id, "lo_to_hi"));
+    expect(directionFrom(edge, edge.a)).toBe("out");
+    expect(directionFrom(edge, edge.b)).toBe("in");
+    const none = edgeOf(withDirection(supports.id, "unknown"));
+    expect(directionFrom(none, none.a)).toBe("none");
+  });
+});
+
+describe("one colour token for each drawn topic (E1)", () => {
+  const groups = (indices: number[]) =>
+    indices.map((colourIndex, index) => ({
+      id: `g${String(index).padStart(2, "0")}`,
+      colourIndex
+    }));
+
+  it("keeps the read's token when it is free, and gives a topic that collides the lowest unused one", () => {
+    const { hues, shared } = assignHues(groups([0, 0, 1, 1, 5]));
+    expect([...hues.values()]).toEqual([0, 1, 2, 3, 5]);
+    expect(shared).toBe(false);
+  });
+
+  it("never draws two topics in one colour while a token remains, for every count up to twelve", () => {
+    for (let count = 1; count <= 12; count += 1)
+      for (const spread of [1, 3, 12]) {
+        const indices = Array.from({ length: count }, (_, index) => (index * spread) % 4);
+        const { hues, shared } = assignHues(groups(indices));
+        expect(new Set(hues.values()).size, `${count} topics, spread ${spread}`).toBe(count);
+        expect(shared).toBe(false);
+      }
+  });
+
+  it("is the same for the same branch, and says so when there are more topics than tokens", () => {
+    const many = groups(Array.from({ length: 15 }, (_, index) => index % 12));
+    const first = assignHues(many);
+    expect(assignHues(many)).toEqual(first);
+    expect(first.shared).toBe(true);
+    expect(new Set(first.hues.values()).size).toBe(12);
+  });
+
+  it("draws the sample branch's topics, all of them, in different tokens", () => {
+    const built = model();
+    const tokens = built.groups.map((group) => group.colourIndex);
+    expect(new Set(tokens).size).toBe(tokens.length);
+    expect(built.hueShared).toBe(false);
   });
 });

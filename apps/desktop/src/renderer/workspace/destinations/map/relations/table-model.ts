@@ -3,8 +3,10 @@ import type { Translator } from "@app/i18n";
 import { relationTypeView, type Stance } from "../../../../lib/relation-stance";
 import {
   branchEdgeDescription,
+  nodeGroupLabel,
   type BranchCursorItem,
   type BranchModel,
+  type BranchNode,
   type BranchOutside
 } from "./branch-model";
 
@@ -16,12 +18,29 @@ import {
  * DOM, so the tests and the components read the same answers.
  */
 
+/** A note as a row names it: its title and the topic its dot is coloured by (never colour alone). */
+export interface RowNote {
+  id: string;
+  title: string;
+  /** The topic group's name, or the words for a note the tree has not placed. */
+  topic: string;
+  /** The dot's colour index (`--graph-topic-N`); null for a note with no place. */
+  colourIndex: number | null;
+}
+
 export interface RelationRow {
   /** The relation's ID: the same one the canvas selects. */
   id: string;
-  /** The note a row's first cell names, and the one its third cell names. */
-  first: { id: string; title: string };
-  second: { id: string; title: string };
+  /**
+   * The note a row's first cell (De) names, and the one its third cell (Para) names: the subject and
+   * the object when a direction was given (F6 ND17), else the stored order, which says nothing.
+   */
+  first: RowNote;
+  second: RowNote;
+  /** The direction is given: De reads before Para. False: the order is only the stored one. */
+  directed: boolean;
+  /** A directed kind nobody gave a direction (the typer's guess is never shown, decision 31b). */
+  unknownDirection: boolean;
   type: string;
   stance: Stance;
   suggested: boolean;
@@ -43,11 +62,22 @@ export function buildRelationRows(model: BranchModel, t: Translator): RelationRo
   const titleOf = (id: string) => notes.get(id)?.title ?? "";
   const weight = (id: string) => notes.get(id)?.degree ?? 0;
   const reach = new Map(model.edges.map((edge) => [edge.id, weight(edge.a) + weight(edge.b)]));
+  const noteOf = (id: string): RowNote => {
+    const node: BranchNode | undefined = notes.get(id);
+    return {
+      id,
+      title: node?.title ?? "",
+      topic: node ? nodeGroupLabel(model, node, t) : "",
+      colourIndex: node?.colourIndex ?? null
+    };
+  };
   return model.edges
     .map((edge): RelationRow => ({
       id: edge.id,
-      first: { id: edge.a, title: titleOf(edge.a) },
-      second: { id: edge.b, title: titleOf(edge.b) },
+      first: noteOf(edge.from),
+      second: noteOf(edge.to),
+      directed: edge.directed,
+      unknownDirection: edge.direction === "unknown" && relationTypeView(edge.type).directed,
       type: edge.type,
       stance: relationTypeView(edge.type).stance,
       suggested: edge.suggested,
@@ -184,7 +214,7 @@ export function outsideTopics(model: BranchModel): BranchOutside[] {
   );
 }
 
-export type BranchNotice = "truncated" | "groupLines";
+export type BranchNotice = "truncated";
 
 /**
  * What the read left out, in the order the person should be told. `truncated` is the read's own flag
@@ -195,7 +225,6 @@ export type BranchNotice = "truncated" | "groupLines";
 export function branchNotices(model: BranchModel): BranchNotice[] {
   const notices: BranchNotice[] = [];
   if (model.truncated) notices.push("truncated");
-  if (model.superEdgesCapped) notices.push("groupLines");
   return notices;
 }
 

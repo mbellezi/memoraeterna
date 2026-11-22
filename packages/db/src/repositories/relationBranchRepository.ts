@@ -122,6 +122,8 @@ export interface RelationBranchRead {
   edges: RelationBranchEdge[];
   outside: { topicId: string; title: string; edgeCount: number; suggestedCount: number }[];
   superEdges: { a: string; b: string; weight: number; suggested: number }[];
+  /** How many notes the scope holds in all: the true total, placed in a topic or not (additive). */
+  noteTotal: number;
   truncated: boolean;
 }
 
@@ -549,6 +551,7 @@ export function createRelationBranchRepository(pool: PgPool) {
           edges: row.edges.slice(0, relationLimit),
           outside: row.outside,
           superEdges: row.superEdges,
+          noteTotal: row.noteTotal,
           truncated: row.noteTotal > row.nodes.length || row.edges.length > relationLimit
         };
       });

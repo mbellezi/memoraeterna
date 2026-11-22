@@ -90,11 +90,79 @@ export type TitleLength = "short" | "medium" | "long";
 export const maxTitleLength = 120;
 export const minTitleLength = 3;
 
-function cut(title: string, limit: number): string {
+/** Words a title never ends on (round 4, item 8): a cut falls back to the word before them. */
+const trailing: Readonly<Record<FixtureLanguage, readonly string[]>> = {
+  "pt-BR": [
+    "a",
+    "as",
+    "o",
+    "os",
+    "um",
+    "uma",
+    "de",
+    "do",
+    "da",
+    "dos",
+    "das",
+    "em",
+    "no",
+    "na",
+    "nos",
+    "nas",
+    "e",
+    "ou",
+    "que",
+    "com",
+    "para",
+    "por",
+    "ao",
+    "aos",
+    "sob",
+    "segundo",
+    "entre",
+    "como",
+    "se",
+    "mas"
+  ],
+  en: [
+    "a",
+    "an",
+    "the",
+    "of",
+    "in",
+    "on",
+    "at",
+    "to",
+    "and",
+    "or",
+    "with",
+    "for",
+    "by",
+    "from",
+    "than",
+    "as"
+  ]
+};
+
+function cut(title: string, limit: number, language: FixtureLanguage = "pt-BR"): string {
   if (title.length <= limit) return title;
   const head = title.slice(0, limit + 1);
   const space = head.lastIndexOf(" ");
-  return (space > 2 ? head.slice(0, space) : title.slice(0, limit)).trimEnd();
+  const cutTitle = (space > 2 ? head.slice(0, space) : title.slice(0, limit)).trimEnd();
+  // A cut title never ends on a function word or a comma: it ends on the word before.
+  const words = cutTitle.split(" ");
+  while (
+    words.length > 3 &&
+    (trailing[language].includes(
+      words
+        .at(-1)!
+        .toLowerCase()
+        .replace(/[,;:]$/u, "")
+    ) ||
+      /[,;:]$/u.test(words.at(-1)!))
+  )
+    words.pop();
+  return words.join(" ").replace(/[,;:]$/u, "");
 }
 
 /** One title: `short` is 3-12 characters, `medium` 25-60, `long` 80-120 (cut at a word). */
@@ -108,7 +176,22 @@ export function noteTitle(random: Random, language: FixtureLanguage, length: Tit
   if (length === "long") parts.push(pick(tails), "·", pick(subjects).toLowerCase());
   else if (random.next() < 0.4) parts.push(pick(tails));
   const joined = parts.join(" ").replace(/ · /u, ", ");
-  return cut(joined, length === "long" ? maxTitleLength : 60);
+  return cut(
+    language === "pt-BR" ? contract(joined) : joined,
+    length === "long" ? maxTitleLength : 60,
+    language
+  );
+}
+
+/** The pt-BR contractions a pool concatenation leaves open: "depende de o" reads "depende do" (F6 T214 D3). */
+export function contract(text: string): string {
+  return text
+    .replace(
+      /(?<![\p{L}])(de|em) (o|a|os|as)(?![\p{L}])/gu,
+      (_, preposition: string, article: string) =>
+        preposition === "de" ? `d${article}` : `n${article}`
+    )
+    .replace(/(?<![\p{L}])De (o|a|os|as)(?![\p{L}])/gu, (_, article: string) => `D${article}`);
 }
 
 /** A title length drawn like a library's: many medium, some short, some long. */

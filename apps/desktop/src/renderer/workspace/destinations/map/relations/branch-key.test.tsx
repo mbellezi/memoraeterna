@@ -1,0 +1,311 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { createTranslator } from "@app/i18n";
+
+import { branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
+import { branchUnplacedId, buildBranchModel } from "./branch-model";
+import { BranchKey, TopicKey, branchKeyItems, packKeyLines, type KeyItemWidth } from "./branch-key";
+
+const en = createTranslator("en");
+const pt = createTranslator("pt-BR");
+const scope = { kind: "topic", id: branchTopics.fermentation } as const;
+const built = (t = en, answer = sampleBranch()) =>
+  buildBranchModel(answer, { scope, colourDepth: 1, t });
+
+const item = (id: string, text: number, mark = 12): KeyItemWidth => ({ id, mark, text });
+
+describe("packing a key into lines", () => {
+  it("keeps every item once, in order, and fills a line before it starts the next", () => {
+    const items = [item("a", 60), item("b", 60), item("c", 60), item("d", 60)];
+    // Each item takes 16 + 12 + 6 + 62.4 = 96.4 px, the first without its separator room.
+    expect(packKeyLines(items, 400)).toEqual([["a", "b", "c", "d"]]);
+    expect(packKeyLines(items, 250)).toEqual([
+      ["a", "b"],
+      ["c", "d"]
+    ]);
+    expect(packKeyLines([], 100)).toEqual([[]].slice(0, 0));
+  });
+
+  it("never ends in a lone item when the line before can give one up", () => {
+    // Four items fit a line, the fifth would stand alone: the last line takes one from the line before.
+    const items = ["a", "b", "c", "d", "e"].map((id) => item(id, 60));
+    expect(packKeyLines(items, 400)).toEqual([
+      ["a", "b", "c"],
+      ["d", "e"]
+    ]);
+    // A line of two cannot spare one: the lone last item stays (there is nothing better to do).
+    expect(
+      packKeyLines(
+        ["a", "b", "c"].map((id) => item(id, 60)),
+        200
+      )
+    ).toEqual([["a", "b"], ["c"]]);
+  });
+
+  it("holds for any widths and rooms: all items once in order, no empty line, no lone last item after a long line", () => {
+    let seed = 17;
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let round = 0; round < 300; round += 1) {
+      const count = 1 + Math.floor(next() * 14);
+      const items = Array.from({ length: count }, (_, index) =>
+        item(`i${index}`, 20 + next() * 160, next() < 0.2 ? 0 : 12 + next() * 20)
+      );
+      const room = 120 + next() * 700;
+      const lines = packKeyLines(items, room);
+      expect(lines.flat(), `round ${round}`).toEqual(items.map((entry) => entry.id));
+      for (const line of lines) expect(line.length).toBeGreaterThan(0);
+      if (lines.length > 1 && lines.at(-1)!.length === 1)
+        expect(lines.at(-2)!.length, `round ${round}: a lone last item`).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
+describe("the Grafo's key", () => {
+  it("draws the line at rest, each kind's glyph and word, the dashed suggestion and the zoom note, in one run", () => {
+    const model = built(en, largeBranch());
+    const items = branchKeyItems(en, model, null, true, "notes");
+    const words = items.map((item) => item.text);
+    expect(words).toContain(en("mapRelations.key.line"));
+    for (const stance of model.stances)
+      expect(words).toContain(en(`notePage.stance.${stance}` as never));
+    expect(words).toContain(en("mapRelations.legend.suggested"));
+    // The notes view's own marks: the arrowhead, the size of a dot (B3, B5), and the one clause that
+    // says the colour systems take turns (A4).
+    expect(words).toContain(en("mapRelations.key.arrow"));
+    expect(words).toContain(en("mapRelations.key.size"));
+    expect(words).toContain(en("mapRelations.key.views"));
+    expect(words).toContain(en("mapRelations.key.colours"));
+    // The key is behind "Como ler ›" at every width in this view; the topic swatches show.
+    const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
+    expect(html).toContain('data-ramo-key-disclosure="closed"');
+    expect(html).toContain("data-branch-topic-key");
+    // A kind's hue is on its glyph; the line sample at rest is the boundary token (no hue).
+    const marks = renderToStaticMarkup(<>{items.map((item) => item.mark)}</>);
+    expect(marks).toContain("var(--stance-supports)");
+    expect(marks).toContain("var(--border-strong)");
+  });
+
+  it("says in the topic view that the discs count the notes shown, when the branch was drawn in part (C4)", () => {
+    const model = built(en, largeBranch());
+    const words = (capped: boolean) =>
+      branchKeyItems(en, { ...model, capped }, null, true, "topics").map((item) => item.text);
+    expect(words(true)).toContain(en("mapRelations.key.shown"));
+    expect(words(false)).not.toContain(en("mapRelations.key.shown"));
+  });
+
+  it("keeps the topic swatches in a group apart from the kind key, each topic named beside its colour", () => {
+    const model = built(en, largeBranch());
+    const html = renderToStaticMarkup(
+      <BranchKey t={en} model={model} folds={false} view="topics" />
+    );
+    const kind = html.indexOf("data-viz-how-to-read");
+    const topics = html.indexOf("data-branch-topic-key");
+    expect(kind).toBeGreaterThan(-1);
+    expect(topics).toBeGreaterThan(kind);
+    // The topic group is its own section, not an item of the kind key's list.
+    const kindEnd = html.indexOf("</p>", kind);
+    expect(topics).toBeGreaterThan(kindEnd);
+    const group = html.slice(topics);
+    expect(group).toContain(en("mapRelations.legend.topics"));
+    for (const entry of model.groups) {
+      expect(group).toContain(entry.legendLabel);
+      if (entry.colourIndex !== null)
+        expect(group).toContain(`var(--graph-topic-${(entry.colourIndex % 12) + 1})`);
+    }
+    // And the kind key carries no topic colour.
+    expect(html.slice(kind, kindEnd)).not.toContain("--graph-topic-");
+    // Relation hues stay out of the topic group.
+    expect(group).not.toContain("--stance-");
+  });
+
+  it("names the notes the tree has not placed with the ink, never with a hue", () => {
+    const base = sampleBranch();
+    const model = built(en, {
+      ...base,
+      nodes: base.nodes.map((node, index) => (index < 2 ? { ...node, topicId: null } : node))
+    });
+    // A real, named group, last, with a reserved id (V9).
+    const group = model.groups.at(-1)!;
+    expect(group.unplaced).toBe(true);
+    expect(group.id).toBe(branchUnplacedId);
+    expect(group.title).toBe(en("mapRelations.group.unplaced"));
+    expect(group.colourIndex).toBeNull();
+    const html = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
+    expect(html).toContain(en("mapRelations.group.unplaced"));
+    expect(html).toContain("bg-secondary-foreground");
+  });
+
+  it("is the Ramo's disclosure under 1200 px, closed at first, with the topic swatches outside it", () => {
+    const html = renderToStaticMarkup(<BranchKey t={pt} model={built(pt)} folds />);
+    expect(html).toContain('data-ramo-key-disclosure="closed"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("data-viz-how-to-read");
+    // The topic swatches are short: they stay in view outside the disclosure (F5).
+    expect(html).toContain("data-branch-topic-key");
+  });
+
+  it("starts a line where the packer breaks it, so a wrapped key never ends in a lone item", () => {
+    const model = built(en, largeBranch());
+    const loose = branchKeyItems(en, model, null);
+    expect(loose.some((entry) => entry.breakBefore)).toBe(false);
+    for (const width of [300, 360, 420, 520, 640, 760]) {
+      const items = branchKeyItems(en, model, width);
+      const breaks = items.flatMap((entry, index) => (entry.breakBefore ? [index] : []));
+      const starts = [0, ...breaks];
+      const sizes = starts.map((start, index) => (starts[index + 1] ?? items.length) - start);
+      // The rule of `packKeyLines`: a lone last item only after a line too short to spare one.
+      if (sizes.length > 1 && sizes.at(-1) === 1)
+        expect(sizes.at(-2)!, `at ${width} px: ${sizes.join("+")}`).toBeLessThanOrEqual(2);
+    }
+    expect(branchKeyItems(en, model, 360).some((entry) => entry.breakBefore)).toBe(true);
+    // A wide room needs no break.
+    expect(branchKeyItems(en, model, 4000).some((entry) => entry.breakBefore)).toBe(false);
+  });
+});
+
+describe("the key follows the state (round 4, item 3)", () => {
+  it("steps the topic swatches to ink and says what the canvas now shows while connections are emphasised", () => {
+    const model = built(en, largeBranch());
+    const at = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
+    expect(at).toContain("--graph-topic-");
+    expect(at).not.toContain("data-branch-key-emphasis");
+    const on = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} emphasised />);
+    expect(on).not.toContain("--graph-topic-");
+    expect(on).toContain("data-branch-key-emphasis");
+    expect(on).toContain(en("mapRelations.key.emphasis"));
+    // The names stay: the readout and the clusters still say which topic is which.
+    for (const group of model.groups) expect(on).toContain(group.legendLabel);
+  });
+
+  it("says what a number in brackets is, only while a label with one is on screen (R7)", () => {
+    const model = built(en, largeBranch());
+    const words = (twins: boolean) =>
+      branchKeyItems(en, model, null, true, "notes", { glyphs: true, twins }).map(
+        (item) => item.text
+      );
+    expect(words(true)).toContain(en("mapRelations.key.twin"));
+    expect(words(false)).not.toContain(en("mapRelations.key.twin"));
+    expect(en("mapRelations.key.twin")).toBe("a number in brackets = notes with the same title");
+  });
+});
+
+describe("the key says only what is drawn (R2)", () => {
+  it("lists the kind glyphs only where they are drawn: a small branch at rest, or any emphasis", () => {
+    const model = built(en, largeBranch());
+    const words = (glyphs: boolean) =>
+      branchKeyItems(en, model, null, true, "notes", { glyphs, twins: false }).map(
+        (item) => item.text
+      );
+    for (const stance of model.stances)
+      expect(words(true)).toContain(en(`notePage.stance.${stance}` as never));
+    for (const stance of model.stances)
+      expect(words(false)).not.toContain(en(`notePage.stance.${stance}` as never));
+    // The line and the colour clause stay either way.
+    expect(words(false)).toContain(en("mapRelations.key.line"));
+    expect(words(false)).toContain(en("mapRelations.key.colours"));
+  });
+});
+
+describe("the key says which lines and which notes are drawn (V8c, V10)", () => {
+  const model = built(en, largeBranch());
+
+  it("says what the topic view's numbers count while a kind or the suggestions are toggled", () => {
+    const words = (lines: { type: "kind" | "suggested"; key: string } | null) =>
+      branchKeyItems(en, model, null, true, "topics", { glyphs: true, twins: false, lines }).map(
+        (item) => item.text
+      );
+    expect(words(null).some((text) => text.startsWith("the numbers on the lines"))).toBe(false);
+    expect(words({ type: "suggested", key: "suggested" })).toContain(
+      en("mapRelations.key.linesSuggested")
+    );
+    expect(words({ type: "kind", key: "supports" })).toContain(
+      en("mapRelations.key.linesKind", { values: { kind: en("notePage.stance.supports") } })
+    );
+  });
+
+  it("says in one topic's notes view that only its notes are drawn and how many connections reach out of it", () => {
+    const words = branchKeyItems(en, model, null, true, "notes", {
+      glyphs: true,
+      twins: false,
+      drill: { topic: "Fermentação", others: 1234 }
+    }).map((item) => item.text);
+    const sentence = words.find((text) => text.includes("Fermentação"));
+    expect(sentence).toContain("only the notes of Fermentação");
+    expect(sentence).toContain("1,234");
+    // Not in the topic view, where every topic is drawn.
+    expect(
+      branchKeyItems(en, model, null, true, "topics", {
+        glyphs: true,
+        twins: false,
+        drill: { topic: "Fermentação", others: 1 }
+      }).some((item) => item.text.includes("only the notes of"))
+    ).toBe(false);
+  });
+});
+
+describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', () => {
+  const model = built(en, largeBranch());
+  const html = (props: Partial<Parameters<typeof BranchKey>[0]>) =>
+    renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" {...props} />);
+
+  it("states only the fact, with plural forms, only while the bands are drawn, left out when every band has a number (M2b)", () => {
+    const fact = (t: typeof en, count: number, total: number) =>
+      t(count === 1 ? "mapRelations.key.bandsCountedOne" : "mapRelations.key.bandsCountedOther", {
+        values: { count, total }
+      });
+    expect(fact(en, 10, 28)).toBe("10 of 28 bands have a number");
+    expect(fact(en, 1, 28)).toBe("1 of 28 bands has a number");
+    expect(fact(pt, 1, 28)).toBe("1 de 28 faixas tem número");
+    expect(fact(pt, 8, 10)).toBe("8 de 10 faixas têm número");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(
+      "10 of 28 bands have a number"
+    );
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 1 })).toContain(
+      "1 of 28 bands has a number"
+    );
+    // Every band has a number, or none could: nothing to say.
+    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("bands");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("of 28 bands");
+    // Not under a pressed kind, the suggestions or a chosen note (emphasis: the bands are not drawn).
+    expect(
+      html({ bundled: true, bandPairs: 28, bandsPrinted: 10, emphasised: true })
+    ).not.toContain("of 28 bands");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10, view: "topics" })).not.toContain(
+      "of 28 bands"
+    );
+    expect(
+      html({
+        bundled: true,
+        bandPairs: 28,
+        bandsPrinted: 10,
+        drilled: true,
+        drillTopic: model.groups[0]!.id
+      })
+    ).not.toContain("of 28 bands");
+  });
+
+  it("leaves the bands' explanation to the caption in the frame, not the key lines below it (H3)", () => {
+    expect(en("mapRelations.canvas.caption")).toBe(
+      "band = connections between two topics · choose a note or a kind to see each one"
+    );
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).not.toContain(
+      "choose a note or a kind"
+    );
+  });
+
+  it("says in view what the number after a title is, while such a label is on screen (G8)", () => {
+    expect(html({ twins: true })).toContain(en("mapRelations.key.twin"));
+    expect(html({ twins: false })).not.toContain(en("mapRelations.key.twin"));
+  });
+
+  it("says in the topic view that a line's number is the decided connections between the two topics (G6)", () => {
+    const line = en("mapRelations.key.topicLine");
+    expect(line).toContain("decided connections between the two topics");
+    expect(line).toContain("those inside each topic are in the panel");
+    const items = branchKeyItems(en, model, null, true, "topics").map((item) => item.text);
+    expect(items).toContain(line);
+  });
+});

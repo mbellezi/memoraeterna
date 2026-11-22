@@ -1,9 +1,11 @@
 import type { Translator } from "@app/i18n";
 
-import type {
-  RelationBranchStance,
-  RelationsBranchResult
+import {
+  relationsBranchLimits,
+  type RelationBranchStance,
+  type RelationsBranchResult
 } from "../../../../../shared/ipc-relations-branch";
+import { connectionCountWords } from "../../../../lib/connection-words";
 import { relationTypeView, stances } from "../../../../lib/relation-stance";
 import { graphNodeSize } from "../../../../components/graph/view-model";
 
@@ -21,6 +23,12 @@ import { graphNodeSize } from "../../../../components/graph/view-model";
 
 export type BranchScope = { kind: "topic"; id: string } | { kind: "source"; id: string };
 
+/**
+ * The reserved id of the group the notes the tree has not placed form (V9): a real group, named
+ * "Sem tópico", in neutral ink, never an empty id. No topic of the read can take it.
+ */
+export const branchUnplacedId = "branch:unplaced";
+
 export interface BranchGroup {
   /** The topic that gives the colour (the group's own ID). */
   id: string;
@@ -28,9 +36,42 @@ export interface BranchGroup {
   title: string;
   /** The name the legend gives it: the scope topic's own notes say so. */
   legendLabel: string;
-  colourIndex: number;
+  /** The topic colour (`--graph-topic-N`); null for the group of unplaced notes (neutral ink). */
+  colourIndex: number | null;
+  /** The notes the tree has not placed (V9). */
+  unplaced?: boolean;
   /** Notes drawn in the group. */
   notes: number;
+}
+
+/**
+ * Gives each drawn topic its own `--graph-topic-*` token while tokens remain (F6 T214 E1). `groups`
+ * come in the branch's order (the read's colour index, then the title); a topic keeps the index the
+ * read gave it unless an earlier topic already took it, and then takes the lowest token not yet
+ * used. With more topics than the twelve tokens the rest keep their own index and share a colour:
+ * `shared` says so, and the key says it.
+ */
+export function assignHues(
+  groups: readonly { id: string; colourIndex: number }[],
+  count = 12
+): { hues: Map<string, number>; shared: boolean } {
+  const hues = new Map<string, number>();
+  const used = new Set<number>();
+  let shared = false;
+  for (const group of groups) {
+    const wanted = ((group.colourIndex % count) + count) % count;
+    let hue = wanted;
+    if (used.has(wanted)) {
+      const free = Array.from({ length: count }, (_, index) => index).find(
+        (index) => !used.has(index)
+      );
+      if (free === undefined) shared = true;
+      else hue = free;
+    }
+    used.add(hue);
+    hues.set(group.id, hue);
+  }
+  return { hues, shared };
 }
 
 export interface BranchNode {
@@ -45,21 +86,139 @@ export interface BranchNode {
   size: number;
 }
 
+/** How a relation reads (F6 ND17): from the first note to the second, both ways, or no direction given. */
+export type BranchDirection = RelationsBranchResult["edges"][number]["direction"];
+
 export interface BranchEdge {
   id: string;
+  /** The endpoints as stored: the lower ID first. */
   a: string;
   b: string;
   type: string;
   stance: RelationBranchStance;
   suggested: boolean;
+  direction: BranchDirection;
+  /**
+   * The subject and the object of a relation whose direction an owner or a decider gave (`lo_to_hi`
+   * reads a to b, `hi_to_lo` b to a); for every other direction the stored order, which says nothing.
+   */
+  from: string;
+  to: string;
+  /** The table's De and Para and the sentence's subject and object are given, not the stored order. */
+  directed: boolean;
 }
 
+/** The two endpoints of a relation in reading order, and whether that order is given. */
+export function readingOrder(edge: { a: string; b: string; direction: BranchDirection }): {
+  from: string;
+  to: string;
+  directed: boolean;
+} {
+  if (edge.direction === "hi_to_lo") return { from: edge.b, to: edge.a, directed: true };
+  return { from: edge.a, to: edge.b, directed: edge.direction === "lo_to_hi" };
+}
+
+/**
+ * A relation seen from one of its notes: "in" when the other note is the subject (it points at this
+ * note), "out" when this note is the subject, "none" when the direction is not given. The dial's
+ * words for it (`relationPhrase`) read the same.
+ */
+export function directionFrom(
+  edge: Pick<BranchEdge, "from" | "to" | "directed">,
+  noteId: string
+): "in" | "out" | "none" {
+  if (!edge.directed) return "none";
+  return edge.from === noteId ? "out" : "in";
+}
+
+/**
+ * The relations drawn between the notes of two topics, counted per pair from the SAME drawn relations
+ * the readout, the table and the headline count (V1): `weight` is all of them, `suggested` of them
+ * are suggestions; the connections are the rest, and a line's number is the connections only.
+ */
 export interface BranchSuperEdge {
   a: string;
   b: string;
   weight: number;
   /** How many of `weight` are suggestions: the rest are connections (said apart, gate U2). */
   suggested: number;
+}
+
+/** The pairs of topics the drawn relations join, from the drawn relations, strongest first. */
+export function topicPairs(
+  edges: readonly { a: string; b: string; suggested: boolean }[],
+  groupOf: (note: string) => string | null
+): BranchSuperEdge[] {
+  const pairs = new Map<string, BranchSuperEdge>();
+  for (const edge of edges) {
+    const [one, two] = [groupOf(edge.a), groupOf(edge.b)];
+    if (one === null || two === null || one === two) continue;
+    const [a, b] = one < two ? [one, two] : [two, one];
+    const pair = pairs.get(`${a}|${b}`) ?? { a, b, weight: 0, suggested: 0 };
+    pair.weight += 1;
+    if (edge.suggested) pair.suggested += 1;
+    pairs.set(`${a}|${b}`, pair);
+  }
+  return [...pairs.values()].sort(
+    (x, y) => y.weight - x.weight || (x.a < y.a ? -1 : x.a > y.a ? 1 : x.b < y.b ? -1 : 1)
+  );
+}
+
+/** A kind or the suggestions chosen in the readout: what the lines between topics count (V10). */
+export type TopicLineFilter = { type: "kind" | "suggested"; key: string };
+
+/** One line between two topics as the topic view draws it. */
+export interface TopicLine {
+  a: string;
+  b: string;
+  /** The number the line prints and its thickness follows: connections, or suggestions under the suggestions filter. */
+  count: number;
+  /** The connections of the pair that pass the filter. */
+  decided: number;
+  /** The suggestions of the pair that pass the filter. */
+  suggested: number;
+  /** A line of suggestions only is dashed, like every suggestion (U2). */
+  dashed: boolean;
+}
+
+/**
+ * The lines the topic view draws: the SAME drawn relations the readout, the table and the headline
+ * count (V1), between the notes drawn, a connection and a suggestion never in one sum (D1). A kind or
+ * the suggestions filter narrows them (V10): the numbers and thicknesses follow what passes, a pair
+ * with nothing that passes draws no line, and a pair of suggestions only is dashed and prints no number.
+ */
+export function topicLines(model: BranchModel, filter: TopicLineFilter | null = null): TopicLine[] {
+  const groupOf = new Map(model.nodes.map((node) => [node.id, node.groupId]));
+  const passes = (edge: BranchEdge) =>
+    filter === null || (filter.type === "suggested" ? edge.suggested : edge.stance === filter.key);
+  return topicPairs(model.edges.filter(passes), (note) => groupOf.get(note) ?? null).map((pair) => {
+    const decided = pair.weight - pair.suggested;
+    const count = filter?.type === "suggested" ? pair.suggested : decided;
+    return {
+      a: pair.a,
+      b: pair.b,
+      count,
+      decided,
+      suggested: pair.suggested,
+      dashed: count === 0 || filter?.type === "suggested"
+    };
+  });
+}
+
+/** The drawn relations that touch one topic: one end or both in it (what its notes view lists, V8c). */
+export function edgesTouching(model: BranchModel, topicId: string): BranchEdge[] {
+  const groupOf = new Map(model.nodes.map((node) => [node.id, node.groupId]));
+  return model.edges.filter(
+    (edge) => groupOf.get(edge.a) === topicId || groupOf.get(edge.b) === topicId
+  );
+}
+
+/** The drawn relations that reach out of one topic: one end in it, the other in another topic (V8c). */
+export function linksOutOf(model: BranchModel, topicId: string): number {
+  const groupOf = new Map(model.nodes.map((node) => [node.id, node.groupId]));
+  return model.edges.filter(
+    (edge) => (groupOf.get(edge.a) === topicId) !== (groupOf.get(edge.b) === topicId)
+  ).length;
 }
 
 /** A topic outside the scope that the drawn notes connect to, and how many relations reach it. */
@@ -105,8 +264,14 @@ export interface BranchModel {
   outside: BranchOutside[];
   /** The outside list is at its cap: more topics may connect than it names. */
   outsideCapped: boolean;
-  /** The group-to-group lines are at their cap: the lightest may be left out. */
-  superEdgesCapped: boolean;
+  /** Which limit the read applied (V4): the whole branch's note limit, or the limit for each topic; null when nothing was left out. */
+  capReason: "global" | "perTopic" | "both" | null;
+  /** The notes the branch holds in all (the read's per-topic counts), at least the ones drawn. */
+  totalNotes: number;
+  /** The branch holds more notes than the read drew: the picture is the most connected of them. */
+  capped: boolean;
+  /** More topics are drawn than there are colours: some share one (the key says so). */
+  hueShared: boolean;
 }
 
 /** The interface's name for a topic: its title, or the words for an unnamed one. */
@@ -200,16 +365,17 @@ export function buildBranchModel(
     if (nodeIds.has(node.id)) continue;
     nodeIds.add(node.id);
     const topic = node.topicId === null ? undefined : topicsById.get(node.topicId);
-    const groupId = topic ? (groupOf.get(topic.id) ?? topic.id) : null;
-    const group = groupId === null ? undefined : topicsById.get(groupId);
-    if (groupId === null) unplaced += 1;
-    else groupNotes.set(groupId, (groupNotes.get(groupId) ?? 0) + 1);
+    // A note the tree has not placed belongs to the reserved group, never to an empty id (V9).
+    const groupId = topic ? (groupOf.get(topic.id) ?? topic.id) : branchUnplacedId;
+    const group = topic ? topicsById.get(groupId) : undefined;
+    if (!topic) unplaced += 1;
+    groupNotes.set(groupId, (groupNotes.get(groupId) ?? 0) + 1);
     nodes.push({
       id: node.id,
       title: node.title,
       topicId: topic?.id ?? null,
       groupId,
-      colourIndex: group?.colourIndex ?? topic?.colourIndex ?? null,
+      colourIndex: topic ? (group?.colourIndex ?? topic.colourIndex) : null,
       degree: node.degree,
       size: graphNodeSize(node.degree)
     });
@@ -227,11 +393,14 @@ export function buildBranchModel(
       b: edge.b,
       type: edge.type,
       stance: edge.stance,
-      suggested: edge.suggested
+      suggested: edge.suggested,
+      direction: edge.direction,
+      ...readingOrder(edge)
     });
   }
 
-  const groups: BranchGroup[] = [...groupNotes.entries()]
+  const realGroups: BranchGroup[] = [...groupNotes.entries()]
+    .filter(([id]) => id !== branchUnplacedId)
     .map(([id, notes]) => {
       const topic = topicsById.get(id)!;
       const title = topicLabel(t, topic.title);
@@ -240,17 +409,43 @@ export function buildBranchModel(
         id,
         title,
         legendLabel: direct ? t("mapRelations.legend.direct", { values: { topic: title } }) : title,
-        colourIndex: topic.colourIndex,
+        colourIndex: topic.colourIndex as number | null,
         notes
       };
     })
     .sort(
-      (left, right) => left.colourIndex - right.colourIndex || left.title.localeCompare(right.title)
+      (left, right) =>
+        left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
     );
-  const drawnGroups = new Set(groups.map((group) => group.id));
-  const superEdges = answer.superEdges.filter(
-    (edge) => edge.a !== edge.b && drawnGroups.has(edge.a) && drawnGroups.has(edge.b)
+  // One colour for each topic of the branch while there are colours left (E1).
+  const { hues, shared } = assignHues(
+    realGroups.map((group) => ({ id: group.id, colourIndex: group.colourIndex! }))
   );
+  for (const group of realGroups) group.colourIndex = hues.get(group.id) ?? group.colourIndex;
+  realGroups.sort(
+    (left, right) => left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
+  );
+  for (const node of nodes)
+    if (node.groupId !== null && node.groupId !== branchUnplacedId)
+      node.colourIndex = hues.get(node.groupId) ?? node.colourIndex;
+  // The notes the tree has not placed are a group of their own, last, in neutral ink (V9).
+  const unplacedGroup: BranchGroup[] =
+    unplaced > 0
+      ? [
+          {
+            id: branchUnplacedId,
+            title: t("mapRelations.group.unplaced"),
+            legendLabel: t("mapRelations.group.unplaced"),
+            colourIndex: null,
+            unplaced: true,
+            notes: unplaced
+          }
+        ]
+      : [];
+  const groups: BranchGroup[] = [...realGroups, ...unplacedGroup];
+  const groupById = new Map(nodes.map((node) => [node.id, node.groupId]));
+  // The lines between topics are counted from the drawn relations, like everything else (V1).
+  const superEdges = topicPairs(edges, (note) => groupById.get(note) ?? null);
 
   const stanceTypes: Partial<Record<RelationBranchStance, string>> = {};
   for (const edge of edges) stanceTypes[edge.stance] ??= edge.type;
@@ -286,8 +481,33 @@ export function buildBranchModel(
         suggestedCount: Math.min(entry.suggestedCount, entry.edgeCount)
       })),
     outsideCapped: answer.outside.length >= branchListCaps.outside,
-    superEdgesCapped: answer.superEdges.length >= branchListCaps.superEdges
+    capReason: capReasonOf(answer, nodes.length),
+    // The read's true total of the scope's notes (V3); an answer without it holds what it drew.
+    totalNotes: Math.max(nodes.length, answer.noteTotal ?? nodes.length),
+    capped: (answer.noteTotal ?? nodes.length) > nodes.length,
+    hueShared: shared
   };
+}
+
+/**
+ * Which limit the read applied (V4, W8): the whole branch's note limit, the limit for each topic, or
+ * both (a topic held back at its own limit inside a branch held back at the whole one).
+ */
+function capReasonOf(
+  answer: RelationsBranchResult,
+  drawn: number
+): "global" | "perTopic" | "both" | null {
+  if ((answer.noteTotal ?? drawn) <= drawn) return null;
+  const global = drawn >= relationsBranchLimits.noteMax;
+  const perTopicDrawn = new Map<string, number>();
+  for (const note of answer.nodes)
+    if (note.topicId !== null)
+      perTopicDrawn.set(note.topicId, (perTopicDrawn.get(note.topicId) ?? 0) + 1);
+  const held = answer.topics.some((topic) => {
+    const shown = perTopicDrawn.get(topic.id) ?? 0;
+    return shown >= relationsBranchLimits.perTopicMax && (topic.noteCount ?? shown + 1) > shown;
+  });
+  return global && held ? "both" : global ? "global" : "perTopic";
 }
 
 /** Whether the branch has anything to draw: a graph is its connections. */
@@ -298,42 +518,46 @@ export function hasConnections(model: BranchModel): boolean {
 /** The name of a note's group for a sentence, or the words for a note with no place. */
 export function nodeGroupLabel(model: BranchModel, node: BranchNode, t: Translator): string {
   const group = node.groupId ? model.groups.find((entry) => entry.id === node.groupId) : undefined;
-  return group?.title ?? t("mapRelations.legend.unplaced");
+  return group?.title ?? t("mapRelations.group.unplaced");
 }
 
 /** What a compact card or a screen reader says about one note. */
 export function branchNodeDescription(
   model: BranchModel,
   node: BranchNode,
-  connections: number,
+  tally: ConnectionTally,
   t: Translator
 ): string {
   return t("mapRelations.node.description", {
-    values: { title: node.title, topic: nodeGroupLabel(model, node, t), count: connections }
+    values: {
+      title: node.title,
+      topic: nodeGroupLabel(model, node, t),
+      connections: connectionCountWords(t, tally.decided, tally.suggested)
+    }
   });
 }
 
-/** What a compact card or a screen reader says about one relation: its sentence and its state. */
+/**
+ * What the readout, the table's row and a screen reader say about one relation: its sentence, read
+ * from the subject to the object when a direction was given (F6 ND17), as "one of them ... the other"
+ * for a directed kind nobody gave a direction (the typer's guess is never shown, decision 31b), and
+ * its state.
+ */
 export function branchEdgeDescription(
   edge: BranchEdge,
   titleOf: (id: string) => string,
   t: Translator
 ): string {
   const view = relationTypeView(edge.type);
-  const sentence = t("mapRelations.edge.description", {
-    values: { first: titleOf(edge.a), verb: t(view.verbKey), second: titleOf(edge.b) }
-  });
+  const sentence =
+    edge.direction === "unknown" && view.linkedKey
+      ? t("mapRelations.edge.linked", {
+          values: { first: titleOf(edge.a), second: titleOf(edge.b), linked: t(view.linkedKey) }
+        })
+      : t("mapRelations.edge.description", {
+          values: { first: titleOf(edge.from), verb: t(view.verbKey), second: titleOf(edge.to) }
+        });
   return edge.suggested ? `${sentence} ${t("mapRelations.edge.suggested")}` : sentence;
-}
-
-/** What a super-node says: the group, its notes drawn and how many lines leave it. */
-export function groupDescription(group: BranchGroup, model: BranchModel, t: Translator): string {
-  const weight = model.superEdges
-    .filter((edge) => edge.a === group.id || edge.b === group.id)
-    .reduce((sum, edge) => sum + edge.weight, 0);
-  return t("mapRelations.group.description", {
-    values: { topic: group.legendLabel, notes: group.notes, count: weight }
-  });
 }
 
 /** An item the keyboard cursor can stand on: the notes (most connected first), then the relations. */
@@ -361,12 +585,21 @@ export function keptCursor(
   return index < 0 ? null : index;
 }
 
-/** The number of relations drawn per note. */
-export function connectionCounts(model: BranchModel): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const edge of model.edges) {
-    counts.set(edge.a, (counts.get(edge.a) ?? 0) + 1);
-    counts.set(edge.b, (counts.get(edge.b) ?? 0) + 1);
-  }
+/** A note's drawn relations: the decided connections and the suggestions, never one sum (D1). */
+export interface ConnectionTally {
+  decided: number;
+  suggested: number;
+}
+
+/** The relations drawn per note, decided and suggested apart. */
+export function connectionCounts(model: BranchModel): Map<string, ConnectionTally> {
+  const counts = new Map<string, ConnectionTally>();
+  for (const edge of model.edges)
+    for (const end of [edge.a, edge.b]) {
+      const tally = counts.get(end) ?? { decided: 0, suggested: 0 };
+      if (edge.suggested) tally.suggested += 1;
+      else tally.decided += 1;
+      counts.set(end, tally);
+    }
   return counts;
 }

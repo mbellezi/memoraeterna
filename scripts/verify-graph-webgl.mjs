@@ -19,19 +19,23 @@ const relations = (file) =>
   );
 const graphModule = (file) =>
   fileURLToPath(new URL(`../apps/desktop/src/renderer/components/graph/${file}`, import.meta.url));
+const vizModule = (file) =>
+  fileURLToPath(new URL(`../apps/desktop/src/renderer/components/viz/${file}`, import.meta.url));
 const fixture = `
 import Sigma from "sigma";
 import { buildBranchSigmaGraph, branchEdgeDisplay, branchNodeDisplay, drawMidpointGlyph } from ${JSON.stringify(relations("branch-sigma.ts"))};
 import { fallbackGraphPalette } from ${JSON.stringify(graphModule("graph-tokens.ts"))};
-import { drawHaloLabel } from ${JSON.stringify(graphModule("labels.ts"))};
-import { GraphNodeProgram, GraphEdgeProgram, GraphDashedEdgeProgram, createGraphArrowProgram, createGraphDashedArrowProgram } from ${JSON.stringify(programs)};
+import { drawPlacedLabel } from ${JSON.stringify(graphModule("labels.ts"))};
+import { layoutBranchLabels, translateLabels } from ${JSON.stringify(relations("branch-labels.ts"))};
+import { tableMeasure } from ${JSON.stringify(vizModule("font-metrics.ts"))};
+import { GraphNodeProgram, GraphEdgeProgram, GraphDashedEdgeProgram, createGraphArrowProgram, createGraphDashedArrowProgram, graphArrowOptions } from ${JSON.stringify(programs)};
 import { NodeCircleProgram, EdgeRectangleProgram } from "sigma/rendering";
 
 /**
  * The Map › Grafo frame time (F5 T151, spec 3.9): a branch of 400 notes in 12 topic groups and
  * 2,000 relations, drawn as the canvas draws it (topic dots, stance lines with a dashed share,
- * halo labels and midpoint glyphs), at 1200 x 800. Each of 120 frames moves the camera and
- * re-runs the reducers (an emphasis changes), the heaviest redraw a pointer causes.
+ * LabelBoard labels and midpoint glyphs), at 1200 x 800. Each of 120 frames moves the camera and
+ * re-runs the reducers (an emphasis changes) and the label board, the heaviest redraw a pointer causes.
  */
 export function branchFrames() {
   const stances = ["supports", "contradicts", "extends", "depends_on", "example_of", "related"];
@@ -57,18 +61,22 @@ export function branchFrames() {
     const key = Math.min(a, near) + ":" + Math.max(a, near);
     if (a === near || seen.has(key)) continue;
     seen.add(key);
-    edges.push({ id: "edge-" + edges.length, a: "note-" + a, b: "note-" + near, type: stances[edges.length % 6],
-      stance: stances[edges.length % 6], suggested: edges.length % 5 === 0 });
+    const low = "note-" + Math.min(a, near);
+    const high = "note-" + Math.max(a, near);
+    const directed = edges.length % 6 !== 5;
+    edges.push({ id: "edge-" + edges.length, a: low, b: high, type: stances[edges.length % 6],
+      stance: stances[edges.length % 6], suggested: edges.length % 5 === 0,
+      direction: directed ? "lo_to_hi" : "symmetric", from: low, to: high, directed });
   }
   const superEdges = [];
   for (let i = 0; i < 12; i += 1)
     for (let j = i + 1; j < 12; j += 1) superEdges.push({ a: groups[i].id, b: groups[j].id, weight: 1 + ((i * j) % 17) });
   const model = { scope: { kind: "topic", id: "scope" }, scopeTitle: "Scope", children: [], parentId: null,
-    groups, nodes, edges, superEdges, unplaced: 0, stances, stanceTypes: {}, hasSuggestions: true, truncated: false };
+    groups, nodes, edges, superEdges, unplaced: 0, stances, stanceTypes: {}, hasSuggestions: true, truncated: false,
+    outside: [], outsideCapped: false, superEdgesCapped: false, totalNotes: 400, capped: false, hueShared: false };
   const palette = fallbackGraphPalette;
   const graph = buildBranchSigmaGraph(model, palette);
-  graph.forEachNode((key, attributes) => {
-    if (attributes.kind !== "note") return;
+  graph.forEachNode((key) => {
     graph.mergeNodeAttributes(key, { x: (random() - 0.5) * 900, y: (random() - 0.5) * 600 });
   });
   const container = document.createElement("div");
@@ -78,22 +86,52 @@ export function branchFrames() {
   const renderer = new Sigma(graph, container, {
     nodeProgramClasses: { circle: GraphNodeProgram },
     nodeHoverProgramClasses: { circle: GraphNodeProgram },
-    edgeProgramClasses: { line: GraphEdgeProgram, dashed: GraphDashedEdgeProgram },
+    edgeProgramClasses: {
+      line: GraphEdgeProgram,
+      dashed: GraphDashedEdgeProgram
+    },
     renderEdgeLabels: true,
+    // The LabelBoard names the notes, as the canvas does (F6 D8): Sigma's own grid is off.
+    renderLabels: false,
     zIndex: true,
-    labelDensity: 0.7,
-    labelGridCellSize: 150,
-    labelRenderedSizeThreshold: 3,
     itemSizesReference: "screen",
-    defaultDrawNodeLabel: (context, data) => { drawHaloLabel(context, data, palette); },
     defaultDrawEdgeLabel: (context, edge, source, targetData) => {
       if (!graph.hasEdge(edge.key)) return;
       const attributes = graph.getEdgeAttributes(edge.key);
-      if (attributes.interactionTarget !== null || attributes.kind !== "note") return;
+      if (attributes.interactionTarget !== null) return;
       drawMidpointGlyph(context, source, targetData, attributes.stance, edge.glyphColor || palette.stance.related, palette);
     },
     nodeReducer: (node, attributes) => ({ ...attributes, ...branchNodeDisplay(graph, node, target, false, palette) }),
     edgeReducer: (edge, attributes) => ({ ...attributes, ...branchEdgeDisplay(graph, edge, target, false, palette) })
+  });
+  let settled = null;
+  renderer.on("afterRender", () => {
+    const context = renderer.getCanvases().labels.getContext("2d");
+    const { width, height } = renderer.getDimensions();
+    const marks = [];
+    graph.forEachNode((key, attributes) => {
+      const display = renderer.getNodeDisplayData(key);
+      if (!display || display.hidden) return;
+      const point = renderer.framedGraphToViewport(display);
+      marks.push({ id: key, text: attributes.label, x: point.x, y: point.y, r: renderer.scaleSize(display.size), weight: 10 });
+    });
+    // The names are placed when the camera settles and follow their marks while it moves (D): this
+    // scene moves the camera every frame, so the board runs once, for the first, and every later
+    // frame moves the names with their marks.
+    const at = new Map(marks.map((mark) => [mark.id, { x: mark.x, y: mark.y }]));
+    let placed;
+    if (settled === null) {
+      placed = layoutBranchLabels({ width, height, locale: "en", measure: tableMeasure, marks }).placed;
+      settled = { placed, at };
+    } else {
+      const moved = new Map();
+      for (const [id, was] of settled.at) {
+        const now = at.get(id);
+        if (now) moved.set(id, { dx: now.x - was.x, dy: now.y - was.y });
+      }
+      placed = translateLabels(settled.placed, moved);
+    }
+    for (const label of placed) drawPlacedLabel(context, label, palette.label, palette);
   });
   const camera = renderer.getCamera();
   // A frame is timed to the end of the GPU's work: reading one pixel back from each WebGL layer
@@ -242,6 +280,8 @@ async function verify() {
     const bundle = await build({
       configFile: false,
       logLevel: "silent",
+      // The label board's metrics module imports React's hooks, whose CommonJS entry reads the mode.
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
       build: {
         write: false,
         minify: false,
@@ -277,9 +317,12 @@ async function verify() {
     await window.loadURL("data:text/html,<html><body></body></html>");
     console.log("Checking rendered pixels...");
     // A failure inside the renderer reaches here as its own message, not as Electron's generic one.
+    // The bundle is evaluated by a global eval inside a try, so a module that throws as it loads is
+    // reported as its own error too.
     const outcome = await window.webContents.executeJavaScript(
-      output.code +
-        "\n(() => { try { return { results: GraphAlphaCheck.verify(), branch: GraphAlphaCheck.branchFrames() }; } catch (error) { return { failure: String((error && error.stack) || error) }; } })();"
+      "(() => { try { (0, eval)(" +
+        JSON.stringify(output.code) +
+        "); return { results: GraphAlphaCheck.verify(), branch: GraphAlphaCheck.branchFrames() }; } catch (error) { return { failure: String((error && error.stack) || error) }; } })();"
     );
     if (outcome.failure) throw new Error(outcome.failure);
     const { results, branch } = outcome;

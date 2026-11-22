@@ -145,7 +145,7 @@ describe("the graph token reader", () => {
     // A theme that changes one topic colour is a different palette.
     expect(samePalette(palette, readGraphPalette(element, styleOf({})))).toBe(false);
     // The canvas reads the theme's surface, not a canvas of its own.
-    expect(graphTokenNames.canvas).toBe("--surface-raised");
+    expect(graphTokenNames.canvas).toBe("--surface-canvas");
     expect(graphStanceTokenNames.depends_on).toBe("--stance-depends-on");
   });
 

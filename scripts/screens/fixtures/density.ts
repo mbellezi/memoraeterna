@@ -88,6 +88,21 @@ export function buildDensity(
     topicId: topics[Math.floor(random.next() ** 1.4 * topicCount)]?.id ?? topics[0]!.id,
     degree: 0
   }));
+  // Real libraries rarely repeat a title (round 6, G8): every title is its own, except ONE repeated
+  // pair, so the number after a shared title ("Eco (2)") is seen once and not on every capture. A
+  // title that came up again is drawn again, then told apart by a number of its own ("Eco 2").
+  const taken = new Set<string>();
+  notes.forEach((note, index) => {
+    let title = note.title;
+    for (let tries = 0; taken.has(title) && tries < 30; tries += 1)
+      title = noteTitle(titles, language, lengths[index]!);
+    for (let counter = 2; taken.has(title); counter += 1) title = `${note.title} ${counter}`;
+    note.title = title;
+    taken.add(title);
+  });
+  const first = Math.floor(noteCount * 0.3);
+  const second = Math.floor(noteCount * 0.7);
+  notes[second]!.title = notes[first]!.title;
   const hubs = notes.slice(0, hubCount);
   const seen = new Set<string>();
   const relations: DensityRelation[] = [];

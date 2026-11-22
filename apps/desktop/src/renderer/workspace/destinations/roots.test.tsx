@@ -82,7 +82,9 @@ describe("a root reports its own surface and state", () => {
       <MapRoot {...props} address={formatView({ view: "map", lens: "relations" })} />
     );
     expect(html).toContain('data-surface="map-relations"');
-    expect(html).toContain("Connections between the notes of a branch");
+    // Before its first answer the card holds the kicker of the graph and the skeleton of its drawing (F6 T214).
+    expect(html).toContain('data-viz-state="loading"');
+    expect(html).toContain("GRAPH");
   });
 
   it("opens the tree view from an address that names it", () => {

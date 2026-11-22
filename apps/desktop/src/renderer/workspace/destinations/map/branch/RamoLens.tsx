@@ -460,16 +460,19 @@ export function ramoKeyLines(
  * Under 1200 px of window the key is a one-line disclosure, "Como ler ▸": closed at first, it
  * opens in place, and its state is not kept (round 3 item 1).
  */
-function KeyDisclosure({
+export function KeyDisclosure({
   label,
   items,
   open,
-  onOpenChange
+  onOpenChange,
+  extra
 }: {
   label: string;
   items: readonly HowToReadItem[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** More that opens with the key and closes with it (the Grafo's topic key, F6 T214). */
+  extra?: ReactNode;
 }) {
   return (
     <div className="grid min-w-0 gap-1" data-ramo-key-disclosure={open ? "open" : "closed"}>
@@ -487,7 +490,10 @@ function KeyDisclosure({
         )}
       </button>
       {open ? (
-        <HowToRead label={label} items={items} className="[&>span:first-child]:sr-only" />
+        <>
+          <HowToRead label={label} items={items} className="[&>span:first-child]:sr-only" />
+          {extra}
+        </>
       ) : null}
     </div>
   );

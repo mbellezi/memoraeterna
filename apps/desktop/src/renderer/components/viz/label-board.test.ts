@@ -56,6 +56,48 @@ const wrapOptions = (maxLines?: number) => ({
   ...(maxLines === undefined ? {} : { maxLines })
 });
 
+describe("the board's counts and refusals stay true (round 6, W6)", () => {
+  const request = (id: string, x: number): LabelRequest => ({
+    id,
+    text: { text: "Hello", font: ui12, lineHeight: 14, maxLines: 1, maxWidth: 80 },
+    anchors: [{ x, y: 20, align: "start", vertical: "top" }]
+  });
+  const board = (work?: import("./label-board").WorkCounter) =>
+    new LabelBoard({
+      width: 300,
+      height: 100,
+      measure: fake,
+      locale: "en",
+      ...(work ? { work } : {})
+    });
+
+  it("counts nothing unless a counter is passed in", () => {
+    const counter = { boards: 0, marks: 0, places: 0, options: 0, candidates: 0 };
+    const counted = board(counter);
+    counted.addMark("m", { x: 200, y: 80, r: 4 });
+    counted.place(request("a", 10));
+    expect(counter).toMatchObject({ boards: 1, marks: 1, places: 1 });
+    expect(counter.options).toBeGreaterThan(0);
+    const plain = board();
+    plain.addMark("m", { x: 200, y: 80, r: 4 });
+    plain.place(request("a", 10));
+    expect(counter.boards).toBe(1);
+  });
+
+  it("does not leave an id among the refused once it is placed, or taken back", () => {
+    const b = board();
+    b.addLabel("blocker", { x0: 0, y0: 0, x1: 120, y1: 60 });
+    expect(b.place(request("a", 10))).toBeNull();
+    expect(b.refused).toEqual(["a"]);
+    // The same request asked again where there is room is placed, and is no longer refused.
+    expect(b.place(request("a", 150))).not.toBeNull();
+    expect(b.refused).toEqual([]);
+    b.unplace("a");
+    expect(b.refused).toEqual([]);
+    expect(b.placed).toEqual([]);
+  });
+});
+
 describe("words, wrapping and cuts", () => {
   it("splits at spaces, binds a no-break space and keeps a number with its percent sign", () => {
     expect(textWords("  Savings  cresce 15 % em 7 dias ")).toEqual([

@@ -5255,9 +5255,16 @@
   },
   "mapRelations": {
     "canvas": {
+      "bundled": "Between topics, connections are drawn bundled; choose a note or a kind to see them one by one.",
+      "caption": "band = connections between two topics · choose a note or a kind to see each one",
       "hint": "Arrows move through the notes, then the connections; Enter opens a note; Esc clears.",
-      "label": "Graph of {scope}: {notes} notes and {relations} connections.",
-      "openHint": "Click to open the note beside the Map."
+      "hintTopics": "The arrows walk the topics; Enter chooses a topic and, again, shows its notes; Esc clears.",
+      "label": "Graph of {scope}: {notes}, {connections}.",
+      "labelTopic": "Notes of {topic} in the graph: {notes}, {connections} among them."
+    },
+    "cap": {
+      "global": "The graph shows the most connected notes. Choose a smaller branch to see it all.",
+      "perTopic": "The graph shows the most connected notes of each topic. Choose a smaller branch to see it all."
     },
     "controls": {
       "fit": "Fit to view",
@@ -5267,15 +5274,18 @@
     "depth": {
       "help": "Which level of subtopics groups the dots and colours each group",
       "label": "Group by",
-      "notThatDeep": "This branch has no topics at this level",
-      "offHelp": "Levels where this branch has no topics are turned off",
       "one": "level 1",
       "three": "level 3",
       "two": "level 2"
     },
-    "description": "Connections between the notes of a branch",
+    "drill": {
+      "back": "Back to the topics",
+      "chip": "Topics · {topic} · {notes}",
+      "chipLabel": "{chip}, {action}"
+    },
     "edge": {
       "description": "“{first}” {verb} “{second}”.",
+      "linked": "“{first}” and “{second}”: {linked}.",
       "suggested": "Suggested: not yet confirmed."
     },
     "empty": {
@@ -5298,32 +5308,115 @@
       "unavailableBody": "The table lists the same connections."
     },
     "group": {
-      "description": "{topic}. Notes drawn: {notes}. Connections to other topics: {count}."
+      "unplaced": "No topic"
+    },
+    "headline": {
+      "capBoth": "The {drawn} most connected notes of {total}, at most {limit} for each topic: {connections} across {topics}{linked}",
+      "capGlobal": "The {drawn} most connected notes of {total}: {connections} across {topics}{linked}",
+      "capGlobalPlain": "The {drawn} most connected notes of {total}: {connections}{linked}",
+      "capLinkedOne": ", linking {linked} of them",
+      "capLinkedOther": ", linking {linked} of them",
+      "capPerTopic": "The {limit} most connected notes of each topic, {drawn} of {total}: {connections} across {topics}{linked}",
+      "ofNotes": "{linked} of {total}",
+      "one": "{connections} links {notes} across {topics}",
+      "other": "{connections} link {notes} across {topics}",
+      "plainOne": "{connections} links {notes}",
+      "plainOther": "{connections} link {notes}"
+    },
+    "key": {
+      "arrow": "the arrowhead points to the target note",
+      "bandsCountedOne": "{count} of {total} bands has a number",
+      "bandsCountedOther": "{count} of {total} bands have a number",
+      "colours": "choosing a note or a kind, the colours turn to the kind of connection",
+      "disc": "disc = topic, area = number of notes",
+      "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",
+      "emphasis": "light dots = notes linked to the choice; the colour of the lines is the kind of connection · Esc clears",
+      "hueShared": "There are more topics than colours: some repeat a colour, and the names tell them apart.",
+      "line": "line = connection, in its kind’s colour on hover",
+      "linesKind": "the numbers on the lines count only the {kind} connections",
+      "linesSuggested": "the numbers on the lines count only the suggestions (dashed)",
+      "rim": "tiny dot = a note with no connection in this branch",
+      "shown": "discs count the notes shown",
+      "size": "dot size = number of connections",
+      "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics; those inside each topic are in the panel",
+      "twin": "a number in brackets = notes with the same title",
+      "views": "Topics: one disc for each topic · Notes: one dot for each note"
+    },
+    "kicker": {
+      "branch": "Graph · branch {title}",
+      "source": "Graph · source {title}"
+    },
+    "label": {
+      "twin": "{title} ({number})"
     },
     "legend": {
       "direct": "{topic} (direct notes)",
       "label": "Legend",
-      "lines": "Line = connection:",
       "suggested": "dashed = suggested",
-      "thickness": "Zoomed out, each topic becomes a label and a line's thickness counts the connections.",
-      "topics": "Dot colour = topic:",
-      "unplaced": "no place in the tree"
+      "thickness": "Zoomed out, line thickness counts connections.",
+      "topics": "Dot colour = topic:"
     },
     "node": {
-      "description": "{title}. Topic: {topic}. Connections: {count}.",
-      "meta": "Topic: {topic} · Connections: {count}"
+      "description": "{title}. Topic: {topic}. {connections}."
+    },
+    "phrase": {
+      "pair": "{first} · {second}",
+      "plus": "+ {words}"
+    },
+    "readout": {
+      "byKind": "By kind of connection",
+      "connectionsOf": "Connections of this note",
+      "facts": {
+        "connections": "Connections",
+        "inside": "Inside the topic",
+        "links": "With other topics",
+        "notes": "Notes",
+        "ofTotal": "of {total}",
+        "suggestions": "Suggested"
+      },
+      "kicker": {
+        "note": "Note",
+        "overview": "Reading",
+        "relation": "Connection",
+        "topic": "Topic"
+      },
+      "label": "Graph reading",
+      "lists": "Branch details",
+      "notesOf": "Notes of this connection",
+      "pick": "Point at a note or a connection in the drawing, or choose a row of the table, to read the details here. A click chooses; a double click opens the note beside the Map.",
+      "showTopic": "See this topic’s notes",
+      "suggestionsMeta": "no decision yet",
+      "suggestionsRow": "Suggestions",
+      "topNotes": "Most connected notes",
+      "topicLinks": "Links with other topics"
     },
     "scope": {
       "above": "Above",
       "areas": "Areas",
       "beside": "Beside",
+      "current": "Scope: branch",
       "inside": "Inside",
       "label": "Branch: {title}",
       "menu": "Choose the branch",
       "source": "Source: {title}",
       "sourceUnnamed": "this source"
     },
-    "untitledTopic": "Untitled topic"
+    "standfirst": {
+      "one": "{count} suggestion from the Gardener awaits a decision and is drawn dashed.",
+      "other": "{count} suggestions from the Gardener await a decision and are drawn dashed."
+    },
+    "table": {
+      "drill": "Only the connections that touch {topic}."
+    },
+    "topic": {
+      "description": "{topic}. Notes: {notes}."
+    },
+    "untitledTopic": "Untitled topic",
+    "view": {
+      "label": "View by",
+      "notes": "Notes",
+      "topics": "Topics"
+    }
   },
   "mapRelationsTable": {
     "caption": "The same connections as the graph, one row per connection",
@@ -5335,7 +5428,6 @@
       "all": "Show all {count}",
       "and": "and",
       "body": "The lines the graph draws from far away, one per pair of topics.",
-      "capped": "Only the strongest links are listed.",
       "fewer": "Show fewer",
       "title": "Between topics"
     },
@@ -5345,7 +5437,6 @@
     "link": "Link",
     "more": "Show {count} more",
     "notice": {
-      "groupLines": "From far away, only the strongest links between topics are drawn.",
       "truncated": "This branch is larger than the graph holds, so it shows the most connected notes and connections. Pick a smaller branch to see everything."
     },
     "outside": {
@@ -5356,7 +5447,8 @@
     },
     "suggested": "suggested",
     "title": "Same connections as a table",
-    "to": "To"
+    "to": "To",
+    "topic": "Topic"
   },
   "settingsShell": {
     "navChangedMany": "{count} settings changed",
@@ -6245,6 +6337,10 @@
       "showChart": "Show the chart",
       "showList": "Show as a list",
       "showTable": "Show as a table"
+    },
+    "fullWindow": {
+      "enter": "Fill the window",
+      "exit": "Back to normal size"
     },
     "headline": {
       "andMoreOne": "and {count} more",

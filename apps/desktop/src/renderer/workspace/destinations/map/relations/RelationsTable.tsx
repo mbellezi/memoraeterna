@@ -12,10 +12,10 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../../../lib/cn";
 import { connectionCountWords } from "../../../../lib/connection-words";
 import { RelationStanceLabel } from "../../../../components/relations/RelationStanceLabel";
+import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import type { BranchCursorItem, BranchModel } from "./branch-model";
-import { GroupLinks, OutsideTopics, type BranchChoose } from "./lens-controls";
 import {
   buildRelationRows,
   moveRow,
@@ -25,16 +25,18 @@ import {
   tableSync,
   tablePageSize,
   visibleRowCount,
-  type RelationRow
+  type RelationRow,
+  type RowNote
 } from "./table-model";
 
 /** The lens with the table alone ("Só tabela"), as the screens tool names it. */
 export const tableSurfaceId = "map-relations-table";
 
-/** The height the table shares with the canvas beside it, so the two read as one block. */
-export const relationsBlockHeight = "h-[clamp(20rem,58vh,38rem)]";
-/** The table never outgrows the canvas beside it, and is no taller than its rows. */
-const tableMaxHeight = "max-h-[clamp(20rem,58vh,38rem)]";
+/**
+ * Column widths (FU-13): the connection column is about 104 px, the rest is split evenly between
+ * De and Para (and, in the wide table, the topic column keeps its own 12 rem).
+ */
+export const connectionColumnPx = 104;
 
 const head = "px-3 py-2 text-left text-xs font-semibold text-secondary-foreground";
 
@@ -52,16 +54,28 @@ export interface RelationsTableProps {
   selected: BranchCursorItem | null;
   onSelect: (item: BranchCursorItem | null) => void;
   onOpenNote: (noteId: string) => void;
-  /** The table is the branch's only view: it takes its own height from the page, not the canvas's. */
-  alone?: boolean;
+  /**
+   * The table is the card's content ("Só tabela"): wide, with a topic column of its own, and it
+   * scrolls with the card. Beside the drawing it is narrow, in its own box, and each note's topic
+   * stands under its title.
+   */
+  wide?: boolean;
+  /**
+   * The room is too narrow for De and Para to take a column each (under 1180 px of window, in the
+   * panel beside the drawing or in the card): the connection keeps its 104 px and the two notes
+   * stand one over the other in the rest, each with its word (De, Para) and its topic, so no title
+   * is broken inside a word.
+   */
+  stacked?: boolean;
 }
 
 /**
- * "Mesmas conexões em tabela" (design record 7.5): De, Conexão, Para, one row per relation the canvas
- * draws, wrapping instead of truncating. The selected row is the relation highlighted on the canvas
- * and the other way round: a click or an arrow selects, a note chosen on the canvas marks its rows.
- * One tab stop; arrows, Home, End and the page keys move, Enter opens the first note beside the
- * Map and Shift-Enter the second, Escape clears the choice.
+ * "Mesmas conexões em tabela" (design record 7.5): De, Conexão, Para (and Tópico when wide), one row
+ * per relation the canvas draws, wrapping instead of truncating. De and Para read as the subject
+ * and the object when a direction was given (F6 ND17). The selected row is the relation
+ * highlighted on the canvas and the other way round: a click or an arrow selects, a note chosen on
+ * the canvas marks its rows. One tab stop; arrows, Home, End and the page keys move, Enter opens
+ * the first note beside the Map and Shift-Enter the second, Escape clears the choice.
  */
 export function RelationsTable({
   t,
@@ -69,7 +83,8 @@ export function RelationsTable({
   selected,
   onSelect,
   onOpenNote,
-  alone = false
+  wide = false,
+  stacked = false
 }: RelationsTableProps) {
   const rows = useMemo(() => buildRelationRows(model, t), [model, t]);
   const sync = useMemo(() => tableSync(rows, selected), [rows, selected]);
@@ -130,6 +145,9 @@ export function RelationsTable({
     onSelect({ type: "edge", id: target.id });
   };
 
+  // The topic column needs room for De and Para as well: a stacked table has none, its topics stand
+  // under the titles.
+  const topicColumn = wide && !stacked;
   const count = rows.length;
   // Connections and suggestions are said apart, never as one sum (gate U2, `connection-words`).
   const suggested = rows.filter((row) => row.suggested).length;
@@ -138,29 +156,57 @@ export function RelationsTable({
       <div
         ref={box}
         className={cn(
-          // Below 1180 px the page scrolls on past the table (it keeps no wheel to itself, so the lists under it are reached).
-          "overflow-auto rounded-lg border border-border bg-surface min-[1180px]:overscroll-contain",
-          alone ? "max-h-[max(20rem,50vh)] min-[1180px]:max-h-[max(20rem,70vh)]" : tableMaxHeight
+          "rounded-lg border border-border",
+          // Beside the drawing the table keeps its own box; wide, it scrolls with its card.
+          wide ? "overflow-x-auto" : "max-h-80 overflow-auto overscroll-contain"
         )}
       >
         <table role="grid" className="w-full table-fixed border-collapse text-sm">
           <caption className="sr-only">{t("mapRelationsTable.caption")}</caption>
           <colgroup>
-            <col />
-            <col style={{ width: "7.5rem" }} />
-            <col />
+            {stacked ? (
+              <>
+                <col style={{ width: `${connectionColumnPx}px` }} />
+                <col />
+              </>
+            ) : (
+              <>
+                <col />
+                <col style={{ width: `${connectionColumnPx}px` }} />
+                <col />
+                {topicColumn ? <col style={{ width: "12rem" }} /> : null}
+              </>
+            )}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-soft">
             <tr>
-              <th scope="col" className={head}>
-                {t("mapRelationsTable.from")}
-              </th>
-              <th scope="col" className={head}>
-                {t("mapRelationsTable.link")}
-              </th>
-              <th scope="col" className={head}>
-                {t("mapRelationsTable.to")}
-              </th>
+              {stacked ? (
+                <>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.link")}
+                  </th>
+                  <th scope="col" className={head}>
+                    {`${t("mapRelationsTable.from")} ${t("mapRelationsTable.groups.and")} ${t("mapRelationsTable.to")}`}
+                  </th>
+                </>
+              ) : (
+                <>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.from")}
+                  </th>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.link")}
+                  </th>
+                  <th scope="col" className={head}>
+                    {t("mapRelationsTable.to")}
+                  </th>
+                </>
+              )}
+              {topicColumn ? (
+                <th scope="col" className={head}>
+                  {t("mapRelationsTable.topic")}
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody onKeyDown={onKeyDown}>
@@ -169,6 +215,8 @@ export function RelationsTable({
                 key={row.id}
                 t={t}
                 row={row}
+                wide={topicColumn}
+                stacked={stacked}
                 state={
                   row.id === sync.selectedRowId
                     ? "selected"
@@ -206,9 +254,32 @@ export function RelationsTable({
   );
 }
 
+/** A topic's name with the colour of its dots: a swatch, never the colour alone. */
+function TopicTag({ note }: { note: RowNote }) {
+  return (
+    <span className="inline-flex min-w-0 items-baseline gap-1.5 text-xs text-secondary-foreground">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-2 shrink-0 translate-y-px rounded-full",
+          note.colourIndex === null && "bg-secondary-foreground"
+        )}
+        style={
+          note.colourIndex === null
+            ? undefined
+            : { background: `var(${graphTopicTokenName(note.colourIndex)})` }
+        }
+      />
+      <span className="min-w-0 [overflow-wrap:break-word]">{note.topic}</span>
+    </span>
+  );
+}
+
 function TableRow({
   t,
   row,
+  wide,
+  stacked,
   state,
   tabbable,
   register,
@@ -217,6 +288,8 @@ function TableRow({
 }: {
   t: Translator;
   row: RelationRow;
+  wide: boolean;
+  stacked: boolean;
   state: "idle" | "connected" | "selected";
   tabbable: boolean;
   register: (node: HTMLTableRowElement | null) => void;
@@ -227,99 +300,140 @@ function TableRow({
     <tr
       ref={register}
       data-row-id={row.id}
+      {...(row.suggested ? { "data-suggested": "" } : {})}
       aria-label={row.sentence}
       aria-selected={state === "selected"}
       tabIndex={tabbable ? 0 : -1}
       onClick={onClick}
       className={cn(
-        "cursor-pointer border-t border-border align-top outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-accent",
+        "focus-ring-inset cursor-pointer border-t border-border align-top",
         rowClass(state)
       )}
     >
-      <NoteCell title={row.first.title} onOpen={() => onOpen(row.first.id)} />
+      {stacked ? null : (
+        <NoteCell note={row.first} topic={!wide} onOpen={() => onOpen(row.first.id)} />
+      )}
       <td className="px-3 py-2 align-top">
-        <span className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="flex flex-col items-start gap-0.5">
           <RelationStanceLabel type={row.stance} t={t} size={12} className="font-semibold" />
+          {/* The state and the missing direction are words of their own, under the kind. */}
           {row.suggested ? (
             <span className="text-xs font-normal text-muted-foreground">
-              <span aria-hidden="true">· </span>
               {t("mapRelationsTable.suggested")}
+            </span>
+          ) : null}
+          {row.unknownDirection ? (
+            <span className="text-xs font-normal text-muted-foreground">
+              {t("map.grafo.center.meta.noDirection")}
             </span>
           ) : null}
         </span>
       </td>
-      <NoteCell title={row.second.title} onOpen={() => onOpen(row.second.id)} />
+      {stacked ? (
+        <td className="px-3 py-2 align-top">
+          <div className="grid gap-2">
+            <StackedNote
+              word={t("mapRelationsTable.from")}
+              note={row.first}
+              onOpen={() => onOpen(row.first.id)}
+            />
+            <StackedNote
+              word={t("mapRelationsTable.to")}
+              note={row.second}
+              onOpen={() => onOpen(row.second.id)}
+            />
+          </div>
+        </td>
+      ) : (
+        <NoteCell note={row.second} topic={!wide} onOpen={() => onOpen(row.second.id)} />
+      )}
+      {wide ? (
+        <td className="px-3 py-2 align-top">
+          <div className="grid gap-0.5">
+            <TopicTag note={row.first} />
+            {row.second.topic !== row.first.topic ? <TopicTag note={row.second} /> : null}
+          </div>
+        </td>
+      ) : null}
     </tr>
   );
 }
 
-/** A note's title wraps at word boundaries; a double click opens it beside the Map. */
-function NoteCell({ title, onOpen }: { title: string; onOpen: () => void }): ReactNode {
+/** One of the two notes of a stacked row: its word (De, Para), its title and its topic. */
+function StackedNote({
+  word,
+  note,
+  onOpen
+}: {
+  word: string;
+  note: RowNote;
+  onOpen: () => void;
+}): ReactNode {
   return (
-    <td
-      className="px-3 py-2 align-top leading-snug text-foreground break-words [text-wrap:pretty]"
+    <div
+      className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-x-1"
       onDoubleClick={onOpen}
     >
-      {title}
+      <span className="text-xs text-muted-foreground">{word}</span>
+      <span className="min-w-0">
+        <span className="block leading-snug text-foreground [overflow-wrap:break-word] [text-wrap:pretty]">
+          {note.title}
+        </span>
+        <span className="mt-0.5 block">
+          <TopicTag note={note} />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** A note's title wraps at word boundaries; a double click opens it beside the Map. */
+function NoteCell({
+  note,
+  topic,
+  onOpen
+}: {
+  note: RowNote;
+  /** The topic stands under the title (the narrow table has no column for it). */
+  topic: boolean;
+  onOpen: () => void;
+}): ReactNode {
+  return (
+    <td className="px-3 py-2 align-top" onDoubleClick={onOpen}>
+      <span className="block leading-snug text-foreground break-words [text-wrap:pretty]">
+        {note.title}
+      </span>
+      {topic ? (
+        <span className="mt-0.5 block">
+          <TopicTag note={note} />
+        </span>
+      ) : null}
     </td>
   );
 }
 
-/**
- * The column beside the canvas, or the whole view in "Só tabela": the heading, the table, what its
- * keys do, the lines between topic groups and the topics outside the branch.
- */
-export function RelationsAside({
-  t,
-  model,
-  selected,
-  onSelect,
-  onOpenNote,
-  onChoose,
-  alone = false
-}: RelationsTableProps & { onChoose: BranchChoose; alone?: boolean }) {
+/** What the table's keys do: each key and its words are one unit, so a wrap never splits one. */
+export function TableKeys({ t }: { t: Translator }) {
   return (
-    <aside
-      aria-label={t("mapRelationsTable.title")}
-      className={
-        alone
-          ? "grid min-w-0 gap-5 min-[1180px]:grid-cols-[minmax(0,1fr)_22rem] min-[1180px]:items-start"
-          : "flex min-w-0 flex-col gap-4 min-[1180px]:w-[26rem]"
-      }
-    >
-      <div className="flex min-w-0 flex-col gap-2">
-        <h2 className="m-0 text-sm font-semibold text-foreground">
-          {t("mapRelationsTable.title")}
-        </h2>
-        <RelationsTable
-          t={t}
-          model={model}
-          selected={selected}
-          onSelect={onSelect}
-          onOpenNote={onOpenNote}
-          alone={alone}
-        />
-        {/* Each key and its words are one unit, spaced like the other key bars (no dots, so a wrap
-            never leaves one hanging): a line breaks between the units, never inside one. */}
-        <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Kbd>↑↓</Kbd>
-            {t("mapRelationsTable.keyMove")}
-          </span>
-          <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Kbd>↵</Kbd>
-            {t("mapRelationsTable.keyOpen")}
-          </span>
-          <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Kbd>⇧↵</Kbd>
-            {t("mapRelationsTable.keyOpenSecond")}
-          </span>
-        </p>
-      </div>
-      <div className="flex min-w-0 flex-col gap-4">
-        <GroupLinks t={t} model={model} />
-        <OutsideTopics t={t} model={model} onChoose={onChoose} />
-      </div>
-    </aside>
+    <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="inline-flex items-center gap-0.5">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+        </span>
+        {t("mapRelationsTable.keyMove")}
+      </span>
+      <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <Kbd>↵</Kbd>
+        {t("mapRelationsTable.keyOpen")}
+      </span>
+      <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="inline-flex items-center gap-0.5">
+          <Kbd>⇧</Kbd>
+          <Kbd>↵</Kbd>
+        </span>
+        {t("mapRelationsTable.keyOpenSecond")}
+      </span>
+    </p>
   );
 }

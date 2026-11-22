@@ -49,6 +49,8 @@ export interface ChartFrameProps {
    */
   headline: string;
   standfirst?: string;
+  /** A quiet action ending the standfirst's sentence on the same line (the Grafo's "Mostrar só as sugestões"). */
+  standfirstAction?: ReactNode;
   /** A line under the standfirst, in success only (the dial's selection when its inspector is below). */
   subhead?: ReactNode;
   state: ChartState;
@@ -120,6 +122,7 @@ export function ChartFrame({
   kicker,
   headline,
   standfirst,
+  standfirstAction,
   subhead,
   state,
   chart,
@@ -198,6 +201,7 @@ export function ChartFrame({
           {standfirst ? (
             <p className="m-0 text-base text-secondary-foreground [text-wrap:pretty]">
               {standfirst}
+              {standfirstAction && ready ? <> {standfirstAction}</> : null}
             </p>
           ) : null}
           {subhead && ready ? subhead : null}

@@ -130,7 +130,7 @@ describe("colour tokens", () => {
       new RegExp(`\\b${field}: "(#[0-9a-f]{6})"`, "u").exec(block)?.[1];
     const tokenOf = (field: string) =>
       new RegExp(`\\b${field}: "(--[a-z-]+)"`, "u").exec(reader)?.[1] ?? "";
-    for (const field of ["canvas", "label", "labelMuted", "note"])
+    for (const field of ["canvas", "label", "labelMuted", "edge", "quiet", "accent", "note"])
       expect(fallback(field), field).toBe(sets.light.get(tokenOf(field)));
     const stanceBlock = /stance: \{([\s\S]*?)\}/u.exec(block)?.[1] ?? "";
     for (const name of [
@@ -150,34 +150,27 @@ describe("colour tokens", () => {
     );
   });
 
-  it("leave a suggested relation, drawn softer and dashed, 3:1 against the graph canvas", () => {
-    // A suggestion keeps its stance colour at a lower opacity (F3 decision 29); softer is never
-    // below the 3:1 a graph line needs, on the canvas it is drawn on, in either theme.
-    // The Map's Grafo branch scope, on the raised surface (`bg-surface`) its canvas is drawn on.
-    // (The note's ego graph left with F6 T212; the dial draws a suggestion as an open ring.)
-    const graphs = [
-      ["workspace/destinations/map/relations/branch-sigma.ts", "branchSuggestionOpacity"]
-    ] as const;
-    for (const [file, constant] of graphs) {
-      const source = read(`${renderer}/${file}`);
-      const opacity = Number(new RegExp(`${constant} = ([0-9.]+)`, "u").exec(source)?.[1]);
-      expect(opacity, constant).toBeGreaterThan(0.5);
-      expect(opacity, constant).toBeLessThan(1);
-      for (const theme of ["light", "dark"] as const) {
-        const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
-        const canvas = parseHexColour(tokens.get("--surface-raised")!)!;
-        for (const name of stances) {
-          const base = parseHexColour(tokens.get(`--stance-${name}`)!)!;
-          const blend = (channel: "r" | "g" | "b") =>
-            Math.round(base[channel] * opacity + canvas[channel] * (1 - opacity));
-          const softened = { r: blend("r"), g: blend("g"), b: blend("b") };
-          expect(
-            contrastRatio(softened, canvas),
-            `${constant} ${theme} ${name}`
-          ).toBeGreaterThanOrEqual(3);
-        }
-      }
+  it("rest the branch graph's lines and its receding marks on tokens that keep their bars, with no opacity left", () => {
+    // F6 D8: a line rests in `--border-strong` (a boundary, 3:1), a receding dot or label steps down to
+    // `--text-tertiary` (text, 4.5:1), and a suggestion is dashed, not fainter. Both against the page ground
+    // (`--surface-canvas`) the graph is drawn on, in either theme. The file the colours come from holds no opacity.
+    for (const theme of ["light", "dark"] as const) {
+      const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
+      const canvas = parseHexColour(tokens.get("--surface-canvas")!)!;
+      const ratio = (name: string) => contrastRatio(parseHexColour(tokens.get(name)!)!, canvas);
+      expect(ratio("--border-strong"), `${theme} --border-strong`).toBeGreaterThanOrEqual(3);
+      // A line between two topics rests one step quieter and keeps the bar too (T214 R3).
+      expect(ratio("--graph-edge-between"), `${theme} --graph-edge-between`).toBeGreaterThanOrEqual(
+        3
+      );
+      expect(ratio("--text-tertiary"), `${theme} --text-tertiary`).toBeGreaterThanOrEqual(4.5);
+      // The kind hues of an emphasised line are marks too.
+      for (const name of stances)
+        expect(ratio(`--stance-${name}`), `${theme} ${name}`).toBeGreaterThanOrEqual(3);
     }
+    const sigma = read(`${renderer}/workspace/destinations/map/relations/branch-sigma.ts`);
+    expect(sigma).not.toMatch(/Opacity|rgba\(|globalAlpha|blendGraphColor/u);
+    expect(read(`${renderer}/components/graph/interaction.ts`)).not.toContain("blendGraphColor");
   });
 });
 
@@ -583,14 +576,12 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
       result.unlisted.length + result.stale.length + result.problems.length,
       formatRuntimeOpacityReport(result)
     ).toBe(0);
-    // Every entry names the card that removes it (T212, T213 or T214; empty at F6's exit).
-    for (const entry of allowlist.entries) expect(entry.owner).toMatch(/^T21[234]$/u);
-    // The list only shrinks: a new entry or use needs a visible edit of these caps (F6 of T197's
-    // review; seed: 15 entries, 16 uses). Lower them as T212, T213 and T214 delete their code.
-    const cap =
-      "the allowlist only shrinks: lower this cap when an owner removes entries; a new use is drawn in a lower ink token";
-    expect(allowlist.entries.length, cap).toBeLessThanOrEqual(15);
-    expect(result.findings.length, cap).toBeLessThanOrEqual(16);
+    // T212, T213 and T214 deleted their code and their entries: the list is empty (F6's exit). A new use
+    // is drawn in a lower ink token, or it is added here with its card and its reason in the same change.
+    const empty =
+      "the allowlist is empty: a receding mark steps down an ink rank instead of taking an opacity";
+    expect(allowlist.entries.length, empty).toBe(0);
+    expect(result.findings.length, empty).toBe(0);
   });
 
   it("resolves each alias to the base token it names in that theme", () => {

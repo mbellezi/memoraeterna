@@ -5255,9 +5255,16 @@
   },
   "mapRelations": {
     "canvas": {
+      "bundled": "Tra gli argomenti, le connessioni sono raggruppate; scegli una nota o un tipo per vederle una per una.",
+      "caption": "fascia = connessioni tra due argomenti · scegli una nota o un tipo per vederle una per una",
       "hint": "Le frecce scorrono le note e poi le connessioni; Invio apre la nota; Esc azzera.",
-      "label": "Grafo di {scope}: {notes} note e {relations} connessioni.",
-      "openHint": "Fai clic per aprire la nota accanto alla Mappa."
+      "hintTopics": "Le frecce scorrono gli argomenti; Invio sceglie un argomento e, di nuovo, ne mostra le note; Esc cancella.",
+      "label": "Grafo di {scope}: {notes}, {connections}.",
+      "labelTopic": "Note di {topic} nel grafo: {notes}, {connections} tra loro."
+    },
+    "cap": {
+      "global": "Il grafo mostra le note più connesse. Scegli un ramo più piccolo per vedere tutto.",
+      "perTopic": "Il grafo mostra le note più connesse di ogni argomento. Scegli un ramo più piccolo per vedere tutto."
     },
     "controls": {
       "fit": "Inquadra",
@@ -5267,15 +5274,18 @@
     "depth": {
       "help": "Quale livello di sottoargomenti raggruppa i punti e colora ogni gruppo",
       "label": "Raggruppa per",
-      "notThatDeep": "Questo ramo non ha argomenti a questo livello",
-      "offHelp": "I livelli in cui questo ramo non ha argomenti sono disattivati",
       "one": "1º livello",
       "three": "3º livello",
       "two": "2º livello"
     },
-    "description": "Connessioni tra le note di un ramo",
+    "drill": {
+      "back": "Torna agli argomenti",
+      "chip": "Argomenti · {topic} · {notes}",
+      "chipLabel": "{chip}, {action}"
+    },
     "edge": {
       "description": "«{first}» {verb} «{second}».",
+      "linked": "«{first}» e «{second}»: {linked}.",
       "suggested": "Suggerita: non ancora confermata."
     },
     "empty": {
@@ -5298,32 +5308,115 @@
       "unavailableBody": "La tabella riporta le stesse connessioni."
     },
     "group": {
-      "description": "{topic}. Note nel grafo: {notes}. Connessioni con altri argomenti: {count}."
+      "unplaced": "Senza argomento"
+    },
+    "headline": {
+      "capBoth": "Le {drawn} note più connesse su {total}, al massimo {limit} per argomento: {connections} in {topics}{linked}",
+      "capGlobal": "Le {drawn} note più connesse su {total}: {connections} in {topics}{linked}",
+      "capGlobalPlain": "Le {drawn} note più connesse su {total}: {connections}{linked}",
+      "capLinkedOne": ", che ne collega {linked}",
+      "capLinkedOther": ", che ne collegano {linked}",
+      "capPerTopic": "Le {limit} note più connesse di ogni argomento, {drawn} su {total}: {connections} in {topics}{linked}",
+      "ofNotes": "{linked} delle {total}",
+      "one": "{connections} collega {notes} in {topics}",
+      "other": "{connections} collegano {notes} in {topics}",
+      "plainOne": "{connections} collega {notes}",
+      "plainOther": "{connections} collegano {notes}"
+    },
+    "key": {
+      "arrow": "la punta indica la nota di destinazione",
+      "bandsCountedOne": "{count} fascia su {total} ha un numero",
+      "bandsCountedOther": "{count} fasce su {total} hanno un numero",
+      "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
+      "disc": "disco = argomento, area = numero di note",
+      "drill": "sono disegnate solo le note di {topic} e le connessioni tra loro; le {count} con altri argomenti sono nell’elenco accanto",
+      "emphasis": "punti chiari = note collegate alla scelta; il colore delle linee è il tipo di connessione · Esc cancella",
+      "hueShared": "Ci sono più argomenti che colori: alcuni ripetono un colore e i nomi li distinguono.",
+      "line": "linea = connessione, del colore del tipo al passaggio",
+      "linesKind": "i numeri sulle linee contano solo le connessioni di {kind}",
+      "linesSuggested": "i numeri sulle linee contano solo i suggerimenti (tratteggiati)",
+      "rim": "puntino = nota senza connessioni in questo ramo",
+      "shown": "i dischi contano le note mostrate",
+      "size": "dimensione del punto = numero di connessioni",
+      "topicLine": "linea tra i dischi: spessore e numero sulla linea = connessioni decise tra i due argomenti; quelle dentro ogni argomento sono nel pannello",
+      "twin": "un numero tra parentesi = note con lo stesso titolo",
+      "views": "Argomenti: un disco per argomento · Note: un punto per nota"
+    },
+    "kicker": {
+      "branch": "Grafo · ramo {title}",
+      "source": "Grafo · fonte {title}"
+    },
+    "label": {
+      "twin": "{title} ({number})"
     },
     "legend": {
       "direct": "{topic} (note dirette)",
       "label": "Legenda",
-      "lines": "Linea = connessione:",
       "suggested": "tratteggiata = suggerita",
-      "thickness": "Da lontano, ogni argomento diventa un’etichetta e lo spessore della linea conta le connessioni.",
-      "topics": "Colore del punto = argomento:",
-      "unplaced": "senza posto nell’albero"
+      "thickness": "Da lontano, lo spessore della linea conta le connessioni.",
+      "topics": "Colore del punto = argomento:"
     },
     "node": {
-      "description": "{title}. Argomento: {topic}. Connessioni: {count}.",
-      "meta": "Argomento: {topic} · Connessioni: {count}"
+      "description": "{title}. Argomento: {topic}. {connections}."
+    },
+    "phrase": {
+      "pair": "{first} · {second}",
+      "plus": "+ {words}"
+    },
+    "readout": {
+      "byKind": "Per tipo di connessione",
+      "connectionsOf": "Connessioni di questa nota",
+      "facts": {
+        "connections": "Connessioni",
+        "inside": "Dentro l’argomento",
+        "links": "Con altri argomenti",
+        "notes": "Note",
+        "ofTotal": "su {total}",
+        "suggestions": "Suggerite"
+      },
+      "kicker": {
+        "note": "Nota",
+        "overview": "Lettura",
+        "relation": "Connessione",
+        "topic": "Argomento"
+      },
+      "label": "Lettura del grafo",
+      "lists": "Dettagli del ramo",
+      "notesOf": "Note di questa connessione",
+      "pick": "Punta una nota o una connessione nel disegno, o scegli una riga della tabella, per leggere qui i dettagli. Un clic sceglie; un doppio clic apre la nota accanto alla Mappa.",
+      "showTopic": "Vedi le note di questo argomento",
+      "suggestionsMeta": "ancora senza decisione",
+      "suggestionsRow": "Suggerimenti",
+      "topNotes": "Note più connesse",
+      "topicLinks": "Collegamenti con altri argomenti"
     },
     "scope": {
       "above": "Sopra",
       "areas": "Aree",
       "beside": "Accanto",
+      "current": "Ambito: ramo",
       "inside": "Dentro",
       "label": "Ramo: {title}",
       "menu": "Scegli il ramo",
       "source": "Fonte: {title}",
       "sourceUnnamed": "questa fonte"
     },
-    "untitledTopic": "Argomento senza nome"
+    "standfirst": {
+      "one": "{count} suggerimento del Giardiniere attende una decisione ed è tratteggiato.",
+      "other": "{count} suggerimenti del Giardiniere attendono una decisione e sono tratteggiati."
+    },
+    "table": {
+      "drill": "Solo le connessioni che toccano {topic}."
+    },
+    "topic": {
+      "description": "{topic}. Note: {notes}."
+    },
+    "untitledTopic": "Argomento senza nome",
+    "view": {
+      "label": "Vedi per",
+      "notes": "Note",
+      "topics": "Argomenti"
+    }
   },
   "mapRelationsTable": {
     "caption": "Le stesse connessioni del grafo, una riga per connessione",
@@ -5335,7 +5428,6 @@
       "all": "Mostra tutte e {count}",
       "and": "e",
       "body": "Le linee che il grafo disegna da lontano, una per coppia di argomenti.",
-      "capped": "Sono elencati solo i collegamenti più forti.",
       "fewer": "Mostra meno",
       "title": "Tra gli argomenti"
     },
@@ -5345,7 +5437,6 @@
     "link": "Connessione",
     "more": "Mostra altre {count}",
     "notice": {
-      "groupLines": "Da lontano si disegnano solo i collegamenti più forti tra argomenti.",
       "truncated": "Questo ramo è più grande di quanto il grafo possa contenere: mostra le note e le connessioni più collegate. Scegli un ramo più piccolo per vedere tutto."
     },
     "outside": {
@@ -5356,7 +5447,8 @@
     },
     "suggested": "suggerita",
     "title": "Stesse connessioni in tabella",
-    "to": "A"
+    "to": "A",
+    "topic": "Argomento"
   },
   "settingsShell": {
     "navChangedMany": "{count} impostazioni modificate",
@@ -6245,6 +6337,10 @@
       "showChart": "Mostra il grafico",
       "showList": "Mostra come elenco",
       "showTable": "Mostra come tabella"
+    },
+    "fullWindow": {
+      "enter": "Riempi la finestra",
+      "exit": "Torna alla dimensione normale"
     },
     "headline": {
       "andMoreOne": "e {count} in più",

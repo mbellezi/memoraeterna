@@ -1,0 +1,496 @@
+import { useLayoutEffect, useState, type ReactNode } from "react";
+import type { Translator } from "@app/i18n";
+
+import { cn } from "../../../../lib/cn";
+import { relationTypeView } from "../../../../lib/relation-stance";
+import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
+import { LineSample } from "../../../../components/graph/LineSamples";
+import { StanceGlyph } from "../../../../components/ui/glyphs";
+import {
+  HowToRead,
+  kind as kindScale,
+  tableMeasure,
+  type HowToReadItem
+} from "../../../../components/viz";
+import { KeyDisclosure } from "../branch/RamoLens";
+import { pluralize } from "../../../../components/viz/headline";
+import { branchConfig } from "./branch-config";
+import { linksOutOf, type BranchModel } from "./branch-model";
+import type { BranchView } from "./RelationsCanvas";
+
+/**
+ * The Grafo branch scope's key (F6 D8, D17; design §4.6): "Como ler" draws every mark the picture
+ * uses and says it in words, with the topic swatches in a group of their own (Q4: topic hue is the
+ * dots' and the legend's, relation hue the lines' glyphs and words). One line at 1440 when it fits;
+ * a key that wraps never ends in a lone item (`packKeyLines`); under 1200 px it is the Ramo's "Como
+ * ler ›" disclosure, closed at first.
+ */
+
+/** The 12 px interface text of a key item, measured with the committed metrics. */
+const keyFont = { family: "ui", size: 12, weight: 400 } as const;
+const separatorRoom = 16;
+const markGap = 6;
+const wrapMargin = 1.04;
+
+/** One item of a key as the packer sees it: its marks and words, in CSS pixels. */
+export interface KeyItemWidth {
+  id: string;
+  /** The drawn mark's width (0 for an item with none). */
+  mark: number;
+  /** The words' width. */
+  text: number;
+}
+
+const itemWidth = (item: KeyItemWidth) =>
+  separatorRoom + (item.mark > 0 ? item.mark + markGap : 0) + item.text * wrapMargin;
+
+/**
+ * The lines a key breaks into in `room` px (after its lead word, when it has one): items in order,
+ * each taking its own width and the separator's room, a new line when the next does not fit. A key
+ * that wraps never ends in a lone item: the last line takes one more from the line before while
+ * that one keeps two or more. Returns the item ids per line; never an empty line.
+ */
+export function packKeyLines(items: readonly KeyItemWidth[], room: number): string[][] {
+  const lines: string[][] = [[]];
+  let x = -separatorRoom;
+  for (const item of items) {
+    const width = itemWidth(item);
+    if (x + width > room && lines.at(-1)!.length > 0) {
+      lines.push([]);
+      x = -separatorRoom;
+    }
+    lines.at(-1)!.push(item.id);
+    x += width;
+  }
+  if (lines.length > 1 && lines.at(-1)!.length === 1 && lines.at(-2)!.length > 2)
+    lines.at(-1)!.unshift(lines.at(-2)!.pop()!);
+  return lines.filter((line) => line.length > 0);
+}
+
+interface KeyEntry {
+  item: HowToReadItem;
+  width: KeyItemWidth;
+}
+
+/** A small arrowhead, in the neutral ink: the mark of "a ponta indica a nota de destino". */
+function ArrowMark() {
+  return (
+    <svg
+      width={22}
+      height={10}
+      viewBox="0 0 22 10"
+      className="block"
+      style={{ color: "var(--border-strong)" }}
+    >
+      <line x1={0} y1={5} x2={14} y2={5} stroke="currentColor" strokeWidth={2} />
+      <path d="M13 1.5 L21 5 L13 8.5 Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A dot of the notes view: its size tells its connections. */
+function SizeMark() {
+  return (
+    <svg
+      width={22}
+      height={12}
+      viewBox="0 0 22 12"
+      className="block"
+      style={{ color: "var(--border-strong)" }}
+    >
+      <circle cx={4} cy={6} r={2.5} fill="currentColor" />
+      <circle cx={15} cy={6} r={5} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A disc of the topic view: its area tells its notes. */
+function DiscMark() {
+  return (
+    <svg
+      width={24}
+      height={14}
+      viewBox="0 0 24 14"
+      className="block"
+      style={{ color: "var(--border-strong)" }}
+    >
+      <circle cx={5} cy={7} r={3.5} fill="currentColor" />
+      <circle cx={17} cy={7} r={6.5} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The key of the view on screen (B5, A1): every mark the picture uses, said once. */
+/** What the picture draws now, so the key says only what a person can see (R2, R7). */
+export interface KeyShows {
+  /** The kind glyphs at the middle of the lines are drawn (at rest in a small branch, always on an emphasised line). */
+  glyphs: boolean;
+  /** A label with a number in brackets (a shared title) is on screen. */
+  twins: boolean;
+  /** The topic view's lines count one kind or the suggestions only (V10). */
+  lines?: { type: "kind" | "suggested"; key: string } | null;
+  /** One topic's notes view: only its notes and the lines among them are drawn (V8c). */
+  drill?: { topic: string; others: number } | null;
+}
+
+function kindEntries(
+  t: Translator,
+  model: BranchModel,
+  view: BranchView,
+  shows: KeyShows = { glyphs: true, twins: false }
+): KeyEntry[] {
+  const entries: KeyEntry[] = [];
+  const add = (id: string, mark: ReactNode | undefined, markWidth: number, text: string) =>
+    entries.push({
+      item: { id, ...(mark ? { mark } : {}), text },
+      width: { id, mark: markWidth, text: tableMeasure(text, keyFont) }
+    });
+  if (model.groups.length >= 2) add("views", undefined, 0, t("mapRelations.key.views"));
+  if (view === "topics") {
+    add("disc", <DiscMark />, 24, t("mapRelations.key.disc"));
+    add(
+      "topicLine",
+      <span style={{ color: "var(--border-strong)" }}>
+        <svg width={32} height={10} viewBox="0 0 32 10" className="block">
+          <line x1={0} y1={5} x2={32} y2={5} stroke="currentColor" strokeWidth={5} />
+        </svg>
+      </span>,
+      32,
+      t("mapRelations.key.topicLine")
+    );
+    // The lines count what the readout's filter lets through, and say so (V10).
+    if (shows.lines)
+      add(
+        "linesFilter",
+        undefined,
+        0,
+        shows.lines.type === "suggested"
+          ? t("mapRelations.key.linesSuggested")
+          : t("mapRelations.key.linesKind", {
+              values: { kind: t(relationTypeView(shows.lines.key).wordKey) }
+            })
+      );
+    // A branch drawn in part: the discs count the notes drawn, not the branch's (C4).
+    if (model.capped) add("shown", undefined, 0, t("mapRelations.key.shown"));
+    return entries;
+  }
+  if (shows.drill)
+    add(
+      "drill",
+      undefined,
+      0,
+      t("mapRelations.key.drill", {
+        values: {
+          topic: shows.drill.topic,
+          count: new Intl.NumberFormat(t.locale).format(shows.drill.others)
+        }
+      })
+    );
+  add(
+    "line",
+    <span style={{ color: "var(--border-strong)" }}>
+      <LineSample suggested={false} />
+    </span>,
+    32,
+    t("mapRelations.key.line")
+  );
+  for (const stance of shows.glyphs ? model.stances : []) {
+    const scale = kindScale(stance);
+    add(
+      `kind:${stance}`,
+      <span style={{ color: scale.color }}>
+        <StanceGlyph stance={stance} size={12} />
+      </span>,
+      12,
+      t(relationTypeView(stance).wordKey)
+    );
+  }
+  if (model.hasSuggestions)
+    add(
+      "suggested",
+      <span style={{ color: "var(--border-strong)" }}>
+        <LineSample suggested />
+      </span>,
+      32,
+      t("mapRelations.legend.suggested")
+    );
+  if (model.edges.some((edge) => edge.directed))
+    add("arrow", <ArrowMark />, 22, t("mapRelations.key.arrow"));
+  add("size", <SizeMark />, 22, t("mapRelations.key.size"));
+  // A label with a number in brackets is on screen: say what the number is (R7).
+  if (shows.twins) add("twin", undefined, 0, t("mapRelations.key.twin"));
+  // The two colour systems take turns on this canvas (D6 amended): said once, in one clause.
+  add("colours", undefined, 0, t("mapRelations.key.colours"));
+  // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
+  if (model.nodes.some((node) => node.degree === 0))
+    add("rim", undefined, 0, t("mapRelations.key.rim"));
+  return entries;
+}
+
+/** The kind key's items, each starting a line where `packKeyLines` breaks (`width`: the key's room). */
+export function branchKeyItems(
+  t: Translator,
+  model: BranchModel,
+  width: number | null,
+  lead = true,
+  view: BranchView = "notes",
+  shows: KeyShows = { glyphs: true, twins: false }
+): HowToReadItem[] {
+  const entries = kindEntries(t, model, view, shows);
+  if (width === null) return entries.map((entry) => entry.item);
+  const room = Math.max(
+    1,
+    width - (lead ? tableMeasure(t("viz.howToRead.label"), { ...keyFont, weight: 650 }) + 12 : 0)
+  );
+  const starts = new Set(
+    packKeyLines(
+      entries.map((entry) => entry.width),
+      room
+    )
+      .slice(1)
+      .map((line) => line[0])
+  );
+  return entries.map(({ item }) => (starts.has(item.id) ? { ...item, breakBefore: true } : item));
+}
+
+/** What the topic group is made of: its lead words, then one swatch and name per topic drawn. */
+interface TopicEntry {
+  id: string;
+  text: string;
+  /** The `--graph-topic-N` token of its dots; null for notes the tree has not placed. */
+  token: string | null;
+}
+
+function topicEntries(model: BranchModel): TopicEntry[] {
+  // The notes the tree has not placed are a group of their own in the model (V9), in neutral ink.
+  return model.groups.map((group) => ({
+    id: group.id,
+    text: group.legendLabel,
+    token: group.colourIndex === null ? null : graphTopicTokenName(group.colourIndex)
+  }));
+}
+
+/**
+ * "Cor do ponto = tópico:" and each topic with its swatch, in a group of their own under the kind
+ * key. Its lines are packed like the key's, so no line ends in a lone name; each name stays whole.
+ */
+export function TopicKey({
+  t,
+  model,
+  width,
+  emphasised = false
+}: {
+  t: Translator;
+  model: BranchModel;
+  width: number | null;
+  /** Connections are emphasised: the canvas shows kinds, not topics, so the swatches step to ink and the line says so. */
+  emphasised?: boolean;
+}) {
+  const topics = topicEntries(model);
+  if (topics.length === 0) return null;
+  const lead = t("mapRelations.legend.topics");
+  const leadWidth = tableMeasure(lead, { ...keyFont, weight: 650 }) + markGap * 2;
+  const widths: KeyItemWidth[] = topics.map((topic) => ({
+    id: topic.id,
+    mark: 10,
+    text: tableMeasure(topic.text, keyFont)
+  }));
+  const lines =
+    width === null
+      ? [topics.map((topic) => topic.id)]
+      : packKeyLines(widths, Math.max(1, width - leadWidth));
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  return (
+    <section
+      aria-label={t("mapRelations.legend.topics")}
+      data-branch-topic-key=""
+      className="grid min-w-0 gap-y-1 text-xs text-muted-foreground"
+    >
+      {emphasised ? (
+        <p className="m-0" data-branch-key-emphasis="">
+          {t("mapRelations.key.emphasis")}
+        </p>
+      ) : null}
+      {lines.map((line, index) => (
+        <p key={index} className="m-0 flex min-w-0 items-center gap-x-4">
+          <span
+            className={cn(
+              "shrink-0 font-semibold text-secondary-foreground",
+              index > 0 && "invisible"
+            )}
+            aria-hidden={index > 0 ? true : undefined}
+            style={{ width: leadWidth - markGap * 2 }}
+          >
+            {index === 0 ? lead : ""}
+          </span>
+          {line.map((id) => {
+            const topic = byId.get(id)!;
+            return (
+              <span key={id} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  // A topic swatch is a mark with a bar of its own (3:1 on the surface): tagged so the
+                  // contrast reading judges it (`--contrast`).
+                  data-contrast-mark="topic-swatch"
+                  className={cn(
+                    "size-2.5 shrink-0 rounded-full",
+                    (topic.token === null || emphasised) && "bg-secondary-foreground"
+                  )}
+                  style={
+                    topic.token === null || emphasised
+                      ? undefined
+                      : { background: `var(${topic.token})` }
+                  }
+                />
+                {topic.text}
+              </span>
+            );
+          })}
+        </p>
+      ))}
+      {model.hueShared ? (
+        <p className="m-0" data-branch-hue-shared="">
+          {t("mapRelations.key.hueShared")}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** The width of a box, followed as it changes (null before the first measure). */
+function useBoxWidth(): [number | null, (node: HTMLDivElement | null) => void] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!node) return undefined;
+    const read = () => {
+      const next = Math.floor(node.getBoundingClientRect().width);
+      if (next > 0) setWidth(next);
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return [width, setNode];
+}
+
+/**
+ * The key under the drawing: the kind key and, apart, the topic key. At 1200 px and over both are
+ * drawn; under it they sit behind the Ramo's "Como ler ›" disclosure, closed at first.
+ */
+export function BranchKey({
+  t,
+  model,
+  folds,
+  view = "notes",
+  emphasised = false,
+  twins = false,
+  bundled = false,
+  bandPairs = 0,
+  bandsPrinted = 0,
+  drilled = false,
+  drillTopic = null,
+  lines = null
+}: {
+  t: Translator;
+  model: BranchModel;
+  /** The window is under 1200 px: the key is a disclosure. */
+  folds: boolean;
+  /** The view on screen: each has its own marks. */
+  view?: BranchView;
+  /** A note, a connection, a kind or the suggestions are emphasised (the canvas shows kinds, not topics). */
+  emphasised?: boolean;
+  /** A label with a number in brackets is on screen. */
+  twins?: boolean;
+  /** The connections between topics are drawn bundled (round 6, G1): the key says so, in view. */
+  bundled?: boolean;
+  /** The pairs of topics the bands join (the clause about the counted ones appears above `bandsCounted`). */
+  bandPairs?: number;
+  /** How many bands print a count in this frame: the clause names it, and is left out when every band has one (round 8, J3). */
+  bandsPrinted?: number;
+  /** One topic's notes view: the chip carries its name, the swatches are left out. */
+  drilled?: boolean;
+  /** The topic whose notes are open: the key says only its notes and the lines among them are drawn (V8c). */
+  drillTopic?: string | null;
+  /** The kind or the suggestions the topic view's lines count (V10). */
+  lines?: { type: "kind" | "suggested"; key: string } | null;
+}) {
+  const [width, ref] = useBoxWidth();
+  const [open, setOpen] = useState(false);
+  const label = t("viz.howToRead.label");
+  // The notes view's key is long (every kind, the arrow, the sizes): it stays behind "Como ler ›" at
+  // every width and the topic swatches beside it are what shows (B7).
+  const fold = folds || view === "notes";
+  const drillGroup = drillTopic ? model.groups.find((group) => group.id === drillTopic) : undefined;
+  const shows: KeyShows = {
+    glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || emphasised,
+    // Said in the visible lines below, not inside the disclosure (round 6, G8).
+    twins: false,
+    lines: view === "topics" ? lines : null,
+    drill:
+      drillGroup && view === "notes"
+        ? { topic: drillGroup.legendLabel, others: linksOutOf(model, drillGroup.id) }
+        : null
+  };
+  const items = branchKeyItems(t, model, width, !fold, view, shows);
+  const topics = drilled ? null : (
+    <TopicKey t={t} model={model} width={width} emphasised={emphasised && view === "notes"} />
+  );
+  // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
+  // number after a shared title (G8), each only while it is on screen.
+  const visible = [
+    // The bands are explained in the frame, in a caption (H3); here only what a clause can add (H2).
+    // Only the fact, only while the bands are drawn (not under a pressed kind, the suggestions or a chosen note).
+    ...(view === "notes" &&
+    bundled &&
+    !drilled &&
+    !emphasised &&
+    bandsPrinted > 0 &&
+    bandsPrinted < bandPairs
+      ? [
+          pluralize(
+            t,
+            {
+              one: "mapRelations.key.bandsCountedOne",
+              other: "mapRelations.key.bandsCountedOther"
+            },
+            bandsPrinted,
+            { total: bandPairs }
+          )
+        ]
+      : []),
+    ...(view === "notes" && twins ? [t("mapRelations.key.twin")] : [])
+  ];
+  const visibleLines =
+    visible.length > 0 ? (
+      <p className="m-0 text-xs text-muted-foreground" data-branch-key-notes="">
+        {visible.join(" · ")}
+      </p>
+    ) : null;
+  return (
+    <div
+      ref={ref}
+      role="group"
+      aria-label={t("mapRelations.legend.label")}
+      className="grid min-w-0 gap-1.5"
+      data-branch-key=""
+    >
+      {fold ? (
+        // The topic swatches are short: they stay in view outside the disclosure (F5).
+        <>
+          <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
+          {topics}
+          {visibleLines}
+        </>
+      ) : (
+        <>
+          <HowToRead label={label} items={items} />
+          {topics}
+          {visibleLines}
+        </>
+      )}
+    </div>
+  );
+}

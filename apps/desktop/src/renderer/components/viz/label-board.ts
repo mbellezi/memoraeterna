@@ -782,6 +782,12 @@ export interface LabelRequest {
   text: TextSpec;
   /** Tried in order, for each form (the whole form at every anchor before a shorter one). */
   anchors: readonly LabelAnchor[];
+  /** A last say on where the box may stand, after the board's own rules (round 9, M3): false refuses the option. */
+  boxAllows?: (box: Box) => boolean;
+  /** A last say on the leader's path, after the board's own rules (round 8, J2): false refuses the option. */
+  leaderAllows?: (segment: Segment) => boolean;
+  /** The leader may cross dots and zones (a leading note named in free room far from the mass it sits in). */
+  leaderMayCross?: boolean;
   /** The dot it names: placed only where that dot is plainly the nearest (EGOLBL ownership). */
   target?: Dot;
   /**
@@ -857,6 +863,10 @@ export interface LabelBoardOptions {
   margin?: number;
   /** Space between a label and what it may not touch. Default `labelClearance`. */
   clearance?: number;
+  /** A counter of the work done, for a test. */
+  work?: WorkCounter;
+  /** The nearest a label may come to a mark however long it has been held, in px (round 7, H1). Default 0. */
+  markFloor?: number;
 }
 
 export type DebugKind = "label" | "fixed-label" | "mark" | "line" | "zone";
@@ -888,6 +898,23 @@ interface Option {
   name?: string;
 }
 
+/**
+ * The work a layout does, counted when a caller (a test) passes one in: boards built, marks put on
+ * them, requests placed, options weighed, boxes weighed for a name. Production passes none, so the
+ * hot path counts nothing.
+ */
+export interface WorkCounter {
+  boards: number;
+  marks: number;
+  places: number;
+  options: number;
+  candidates: number;
+}
+
+export function newWorkCounter(): WorkCounter {
+  return { boards: 0, marks: 0, places: 0, options: 0, candidates: 0 };
+}
+
 export class LabelBoard {
   readonly width: number;
   readonly height: number;
@@ -895,11 +922,14 @@ export class LabelBoard {
   readonly locale: string;
   readonly margin: number;
   readonly clearance: number;
+  /** A held label may come nearer to a mark than the clearance by its hold, but never nearer than this (default 0). */
+  readonly markFloor: number;
   private readonly labels: (Obstacle & { placed?: PlacedLabel })[] = [];
   private readonly marks: (Obstacle & { dot?: Dot })[] = [];
   private readonly zones: Obstacle[] = [];
   private readonly lines: LineObstacle[] = [];
   private readonly refusedIds: string[] = [];
+  private readonly work: WorkCounter | undefined;
 
   constructor(options: LabelBoardOptions) {
     this.width = options.width;
@@ -908,10 +938,14 @@ export class LabelBoard {
     this.locale = options.locale;
     this.margin = options.margin ?? 0;
     this.clearance = options.clearance ?? labelClearance;
+    this.work = options.work;
+    this.markFloor = Math.min(options.markFloor ?? 0, this.clearance);
+    if (this.work) this.work.boards += 1;
   }
 
   /** A mark (a dot, a glyph, a plate): no foreign label touches it. A dot also counts for ownership. */
   addMark(id: string, shape: Box | Dot, owner = id): void {
+    if (this.work) this.work.marks += 1;
     if ("r" in shape) this.marks.push({ id, owner, box: dotBox(shape), dot: shape });
     else this.marks.push({ id, owner, box: shape });
   }
@@ -929,6 +963,32 @@ export class LabelBoard {
   /** A label placed by other geometry (a sweep column, a header): later labels keep off it. */
   addLabel(id: string, box: Box, owner = id): void {
     this.labels.push({ id, owner, box });
+  }
+
+  /**
+   * Takes back a label this board placed, with its leader, so the board is as it was before (one
+   * board serves many tries: a try that fails is taken back, never a board built again).
+   */
+  unplace(id: string): void {
+    const at = this.labels.findIndex((label) => label.id === id && label.placed !== undefined);
+    if (at >= 0) this.labels.splice(at, 1);
+    const line = this.lines.findIndex((entry) => entry.id === `leader:${id}`);
+    if (line >= 0) this.lines.splice(line, 1);
+    this.forgetRefusal(id);
+  }
+
+  /** An id that was refused and is placed (or taken back) is not left among the refused. */
+  private forgetRefusal(id: string): void {
+    for (let at = this.refusedIds.indexOf(id); at >= 0; at = this.refusedIds.indexOf(id))
+      this.refusedIds.splice(at, 1);
+  }
+
+  /**
+   * Hands the marks in `ids` to `owner` (null: each its own again): the dots of one topic are its
+   * name's own while that name is placed, and one board serves each topic's name in turn.
+   */
+  reown(ids: ReadonlySet<string>, owner: string | null): void {
+    for (const mark of this.marks) if (ids.has(mark.id)) mark.owner = owner ?? mark.id;
   }
 
   /** The labels this board placed, in placement order. */
@@ -1033,6 +1093,10 @@ export class LabelBoard {
   place(request: LabelRequest): PlacedLabel | null {
     const owner = request.owner ?? request.id;
     const options = this.optionsOf(request);
+    if (this.work) {
+      this.work.places += 1;
+      this.work.options += options.length;
+    }
     const frame = this.frame();
     const labels = this.foreign(this.labels, owner);
     const marks = this.foreign(this.marks, owner);
@@ -1047,7 +1111,9 @@ export class LabelBoard {
         : previous.anchor === option.anchor);
     const slack = (option: Option) => (held(option) ? labelHold : 0);
     const inside = (option: Option) =>
-      boxInside(option.box, frame) && (!request.within || boxInside(option.box, request.within));
+      boxInside(option.box, frame) &&
+      (!request.within || boxInside(option.box, request.within)) &&
+      (!request.boxAllows || request.boxAllows(option.box));
     const clearOfLabels = (option: Option) =>
       labels.every((other) => !boxesOverlap(option.box, other.box, this.clearance));
     const clearOfZones = (option: Option) =>
@@ -1057,13 +1123,21 @@ export class LabelBoard {
         mark.dot
           ? // The hold relaxes the clearance only: a held label may touch a dot, never cut into it.
             distanceToBox(mark.dot, option.box) <
-            mark.dot.r + Math.max(0, this.clearance - slack(option))
-          : boxesOverlap(option.box, mark.box, Math.max(0, this.clearance - slack(option)))
+            mark.dot.r + Math.max(this.markFloor, this.clearance - slack(option))
+          : boxesOverlap(
+              option.box,
+              mark.box,
+              Math.max(this.markFloor, this.clearance - slack(option))
+            )
       ).length;
     const leaderOf = (option: Option) => request.leader?.(option.box);
     const leaderClear = (option: Option) => {
       const segment = leaderOf(option);
       if (!segment) return true;
+      if (request.leaderAllows && !request.leaderAllows(segment)) return false;
+      // A leader that may cross (a leading note named far from a dense mass) keeps off other labels only.
+      if (request.leaderMayCross)
+        return labels.every((other) => segmentLengthInBox(segment, other.box, 0) === 0);
       return (
         labels.every((other) => segmentLengthInBox(segment, other.box, 0) === 0) &&
         zones.every((zone) => segmentLengthInBox(segment, zone.box, 0) === 0) &&
@@ -1183,6 +1257,7 @@ export class LabelBoard {
       this.addLine(`leader:${request.id}`, leader, owner);
     }
     this.labels.push({ id: request.id, owner, box: chosen.box, placed });
+    this.forgetRefusal(request.id);
     return placed;
   }
 

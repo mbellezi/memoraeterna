@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { ChevronDown, Info, LayoutPanelLeft, Table2 } from "lucide-react";
-import type { Translator } from "@app/i18n";
+import { useId, useState } from "react";
+import { ChevronDown, LayoutPanelLeft, Table2 } from "lucide-react";
+import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { connectionCountWords } from "../../../../lib/connection-words";
@@ -15,12 +15,11 @@ import {
 } from "../../../../components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import type { BranchModel, BranchScope } from "./branch-model";
-import { superNodeRatio } from "./branch-sigma";
-import { branchNotices, groupLinks, outsideTopics } from "./table-model";
+import { groupLinks, outsideTopics } from "./table-model";
 
 /**
- * What surrounds the Grafo's canvas and table (design record 7.5): the display switch, the notice of
- * what the read left out, the lines between topic groups and the topics outside the branch.
+ * What surrounds the Grafo's canvas and table (design record 7.5): the display switch, the grouping
+ * control, the lines between topic groups and the topics outside the branch.
  */
 
 /**
@@ -58,7 +57,8 @@ export function ScopePicker({
   disabled?: boolean;
 }) {
   const centre = t("map.grafo.center.scope.center");
-  const label = value === "center" ? centre : (branchLabel ?? t("mapRelations.scope.menu"));
+  // The branch picker beside it names the branch; this one names only what the Grafo shows (F1).
+  const label = value === "center" ? centre : t("mapRelations.scope.current");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -133,32 +133,70 @@ export function DisplayToggle({
   );
 }
 
+/** The grouping levels the control can offer, each with its words. */
+export type ColourDepth = 1 | 2 | 3;
+
+const depthLevels = [
+  [1, "mapRelations.depth.one"],
+  [2, "mapRelations.depth.two"],
+  [3, "mapRelations.depth.three"]
+] as const satisfies readonly (readonly [ColourDepth, MessageKey])[];
+
 /**
- * One quiet line for each thing the read left out: notes or relations past its limits, and the
- * heaviest group-to-group lines kept when there are more than it lists. Never a warning: nothing
- * of the person's is lost, the picture is only a part of a large branch.
+ * "Agrupar por 1º | 2º | 3º nível": which level of subtopics groups the dots and colours each group
+ * (with the canvas), or groups the topics of the list (without it). It offers only the levels the
+ * branch has (F6 FU-13): a one-level tree has nothing to group, so the control is not drawn at all
+ * and a two-level tree has no "3º nível" to promise. `levels` is null until a branch is read: the
+ * control waits. With nothing to group (a failed or empty read) it rests.
  */
-export function BranchNotices({ t, model }: { t: Translator; model: BranchModel }) {
-  const notices = branchNotices(model);
-  if (notices.length === 0) return null;
+export function DepthControl({
+  t,
+  levels,
+  value,
+  onChange,
+  canvas,
+  rests
+}: {
+  t: Translator;
+  /** How many levels the branch on screen has; null before any answer. */
+  levels: number | null;
+  value: ColourDepth;
+  onChange: (value: ColourDepth) => void;
+  /** The canvas colours the groups; without it the same control groups the table's topics. */
+  canvas: boolean;
+  /** A branch with nothing to colour or group: the control rests instead of promising a change. */
+  rests: boolean;
+}) {
+  const helpId = useId();
+  // Nothing to group (levels unknown, one level, or a branch with nothing connected): no control.
+  if (levels === null || levels < 2 || rests) return null;
+  const labelKey = canvas ? "mapRelations.depth.label" : "mapRelationsTable.groupBy";
+  const helpKey = canvas ? "mapRelations.depth.help" : "mapRelationsTable.groupByHelp";
+  const offered = depthLevels.filter(([level]) => level <= levels);
   return (
-    <div className="grid min-w-0 gap-1">
-      {notices.map((notice) => (
-        <p
-          key={notice}
-          role="note"
-          className="m-0 flex max-w-(--measure) items-start gap-2 text-sm text-secondary-foreground"
-        >
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 [text-wrap:pretty]">
-            {t(
-              notice === "truncated"
-                ? "mapRelationsTable.notice.truncated"
-                : "mapRelationsTable.notice.groupLines"
-            )}
-          </span>
-        </p>
-      ))}
+    <div className="flex items-center gap-2">
+      {/* Radix's roving focus skips a disabled level, so a title is met by the pointer only: this
+          description reaches the keyboard and a screen reader. */}
+      <span id={helpId} className="sr-only">
+        {t(helpKey)}
+      </span>
+      <span className="text-xs text-secondary-foreground" aria-hidden="true">
+        {t(labelKey)}
+      </span>
+      <ToggleGroup
+        label={t(labelKey)}
+        aria-describedby={helpId}
+        title={t(helpKey)}
+        disabled={rests}
+        value={String(Math.min(value, levels)) as "1" | "2" | "3"}
+        onValueChange={(next) => onChange(Number(next) as ColourDepth)}
+      >
+        {offered.map(([level, key]) => (
+          <ToggleGroupItem key={level} value={String(level)}>
+            {t(key)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
     </div>
   );
 }
@@ -174,7 +212,7 @@ const topicNameClass = "inline-block max-w-full align-bottom";
  */
 export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) {
   const [all, setAll] = useState(false);
-  if (superNodeRatio(model) === null) return null;
+  if (model.groups.length < 2) return null;
   const links = groupLinks(model);
   if (links.length === 0) return null;
   const shown = all ? links : links.slice(0, groupLinksShown);
@@ -218,9 +256,6 @@ export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) 
           </Button>
         </div>
       ) : null}
-      {model.superEdgesCapped ? (
-        <p className="m-0 text-xs text-muted-foreground">{t("mapRelationsTable.groups.capped")}</p>
-      ) : null}
     </section>
   );
 }
@@ -228,8 +263,8 @@ export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) 
 /** A topic outside the branch: its title wraps at word boundaries, so a keyboard user reads it whole. */
 const outsideTopicClass = cn(
   "flex w-full min-w-0 items-baseline gap-2 rounded-md border border-transparent bg-soft",
-  "px-3 py-1.5 text-left text-sm text-foreground outline-offset-[-2px]",
-  "hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent"
+  "px-3 py-1.5 text-left text-sm text-foreground",
+  "hover:border-border-strong focus-ring-inset"
 );
 
 /**

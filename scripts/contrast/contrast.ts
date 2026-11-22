@@ -126,6 +126,14 @@ export const contract: readonly ContrastRule[] = [
     minimum: glyphMinimum
   },
   {
+    id: "graphEdgeBetweenOnCanvas",
+    description:
+      "the Grafo's lines between two topics at rest, one step quieter than a line inside a topic (F6 T214 R3)",
+    foreground: /^--graph-edge-between$/u,
+    background: /^--surface-canvas$/u,
+    minimum: glyphMinimum
+  },
+  {
     id: "accentOnStateSoft",
     description: "accent focus ring and selection bar on the state tints",
     foreground: /^--accent$/u,

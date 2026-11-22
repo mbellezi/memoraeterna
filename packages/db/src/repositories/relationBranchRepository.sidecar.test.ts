@@ -506,7 +506,8 @@ describe.skipIf(!sidecarInstalled)("relations.branch on a real database", () => 
       edges: [],
       outside: [],
       superEdges: [],
-      truncated: false
+      truncated: false,
+      noteTotal: 0
     });
   });
 

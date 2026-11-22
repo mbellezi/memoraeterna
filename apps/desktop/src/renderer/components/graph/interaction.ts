@@ -5,7 +5,10 @@ export interface GraphHoverTarget {
   y: number;
 }
 
-/** Highlight dwell is independent of pointer inactivity required by the information card. */
+/**
+ * Highlight dwell is independent of the pointer inactivity an information card requires. A graph
+ * whose hover is written to the inspector's readout (F6 D8) passes no `preview`: no card, no timer.
+ */
 export class GraphHoverIntent {
   private target: GraphHoverTarget | null = null;
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -14,7 +17,7 @@ export class GraphHoverIntent {
 
   constructor(
     private readonly highlight: (target: GraphHoverTarget | null) => void,
-    private readonly preview: (target: GraphHoverTarget | null) => void
+    private readonly preview?: (target: GraphHoverTarget | null) => void
   ) {}
 
   enter(target: GraphHoverTarget) {
@@ -43,10 +46,11 @@ export class GraphHoverIntent {
   }
 
   private schedulePreview() {
+    if (!this.preview) return;
     if (this.previewTimer !== null) clearTimeout(this.previewTimer);
     this.previewTimer = setTimeout(() => {
       this.previewTimer = null;
-      if (!this.suspended && this.target) this.preview(this.target);
+      if (!this.suspended && this.target) this.preview?.(this.target);
     }, 1_000);
   }
 
@@ -57,7 +61,7 @@ export class GraphHoverIntent {
     this.previewTimer = null;
     this.target = null;
     this.highlight(null);
-    this.preview(null);
+    this.preview?.(null);
   }
 
   suspend() {
@@ -191,15 +195,4 @@ export function boundedGraphWheelRatio(
 ): number {
   const next = ratio * Math.exp(logarithmicDelta);
   return Math.max(minimum, logarithmicDelta > 0 ? Math.min(zoomOutMaximum, next) : next);
-}
-
-export function blendGraphColor(from: string, to: string, progress: number, opacity = 1): string {
-  const start = Number.parseInt(from.slice(1), 16);
-  const end = Number.parseInt(to.slice(1), 16);
-  const fraction = Math.max(0, Math.min(1, progress));
-  const channels = [16, 8, 0].map((shift) => {
-    const value = (start >> shift) & 255;
-    return Math.round(value + (((end >> shift) & 255) - value) * fraction);
-  });
-  return `rgba(${channels.join(", ")}, ${opacity})`;
 }

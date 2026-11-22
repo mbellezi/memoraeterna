@@ -5255,9 +5255,16 @@
   },
   "mapRelations": {
     "canvas": {
+      "bundled": "Entre tópicos, as conexões aparecem agrupadas; escolha uma nota ou um tipo para vê-las uma a uma.",
+      "caption": "faixa = conexões entre dois tópicos · escolha uma nota ou um tipo para ver cada uma",
       "hint": "As setas percorrem as notas e depois as conexões; Enter abre a nota; Esc limpa.",
-      "label": "Grafo de {scope}: {notes} notas e {relations} conexões.",
-      "openHint": "Clique para abrir a nota ao lado do Mapa."
+      "hintTopics": "As setas percorrem os tópicos; Enter escolhe um tópico e, de novo, mostra as notas dele; Esc limpa.",
+      "label": "Grafo de {scope}: {notes}, {connections}.",
+      "labelTopic": "Notas de {topic} no grafo: {notes}, {connections} entre elas."
+    },
+    "cap": {
+      "global": "O grafo mostra as notas mais ligadas. Escolha um ramo menor para ver tudo.",
+      "perTopic": "O grafo mostra as notas mais ligadas de cada tópico. Escolha um ramo menor para ver tudo."
     },
     "controls": {
       "fit": "Enquadrar",
@@ -5267,15 +5274,18 @@
     "depth": {
       "help": "Qual nível de subtópicos agrupa os pontos e dá a cor a cada grupo",
       "label": "Agrupar por",
-      "notThatDeep": "Este ramo não tem tópicos neste nível",
-      "offHelp": "Os níveis em que este ramo não tem tópicos ficam desligados",
       "one": "1º nível",
       "three": "3º nível",
       "two": "2º nível"
     },
-    "description": "Conexões entre as notas de um ramo",
+    "drill": {
+      "back": "Voltar aos tópicos",
+      "chip": "Tópicos · {topic} · {notes}",
+      "chipLabel": "{chip}, {action}"
+    },
     "edge": {
       "description": "“{first}” {verb} “{second}”.",
+      "linked": "“{first}” e “{second}”: {linked}.",
       "suggested": "Sugerida: ainda não confirmada."
     },
     "empty": {
@@ -5298,32 +5308,115 @@
       "unavailableBody": "A tabela traz as mesmas conexões."
     },
     "group": {
-      "description": "{topic}. Notas no grafo: {notes}. Conexões com outros tópicos: {count}."
+      "unplaced": "Sem tópico"
+    },
+    "headline": {
+      "capBoth": "As {drawn} notas mais ligadas de {total}, no máximo {limit} por tópico: {connections} em {topics}{linked}",
+      "capGlobal": "As {drawn} notas mais ligadas de {total}: {connections} em {topics}{linked}",
+      "capGlobalPlain": "As {drawn} notas mais ligadas de {total}: {connections}{linked}",
+      "capLinkedOne": ", que liga {linked} delas",
+      "capLinkedOther": ", que ligam {linked} delas",
+      "capPerTopic": "As {limit} notas mais ligadas de cada tópico, {drawn} de {total}: {connections} em {topics}{linked}",
+      "ofNotes": "{linked} das {total}",
+      "one": "{connections} liga {notes} em {topics}",
+      "other": "{connections} ligam {notes} em {topics}",
+      "plainOne": "{connections} liga {notes}",
+      "plainOther": "{connections} ligam {notes}"
+    },
+    "key": {
+      "arrow": "a ponta indica a nota de destino",
+      "bandsCountedOne": "{count} de {total} faixas tem número",
+      "bandsCountedOther": "{count} de {total} faixas têm número",
+      "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
+      "disc": "disco = tópico, área = número de notas",
+      "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",
+      "emphasis": "pontos claros = notas ligadas à escolha; a cor das linhas é o tipo de conexão · Esc limpa",
+      "hueShared": "Há mais tópicos do que cores: alguns repetem uma cor, e os nomes dizem quem é quem.",
+      "line": "linha = conexão, na cor do tipo ao apontar",
+      "linesKind": "os números das linhas contam só as conexões de {kind}",
+      "linesSuggested": "os números das linhas contam só as sugestões (tracejadas)",
+      "rim": "ponto minúsculo = nota sem conexão neste ramo",
+      "shown": "discos contam as notas mostradas",
+      "size": "tamanho do ponto = número de conexões",
+      "topicLine": "linha entre discos: espessura e número na linha = conexões decididas entre os dois tópicos; as de dentro de cada tópico estão no painel",
+      "twin": "um número entre parênteses = notas com o mesmo título",
+      "views": "Tópicos: um disco por tópico · Notas: um ponto por nota"
+    },
+    "kicker": {
+      "branch": "Grafo · ramo {title}",
+      "source": "Grafo · fonte {title}"
+    },
+    "label": {
+      "twin": "{title} ({number})"
     },
     "legend": {
       "direct": "{topic} (notas diretas)",
       "label": "Legenda",
-      "lines": "Linha = conexão:",
       "suggested": "tracejada = sugerida",
-      "thickness": "De longe, cada tópico vira uma etiqueta e a espessura da linha conta as conexões.",
-      "topics": "Cor do ponto = tópico:",
-      "unplaced": "sem lugar na árvore"
+      "thickness": "De longe, a espessura da linha conta as conexões.",
+      "topics": "Cor do ponto = tópico:"
     },
     "node": {
-      "description": "{title}. Tópico: {topic}. Conexões: {count}.",
-      "meta": "Tópico: {topic} · Conexões: {count}"
+      "description": "{title}. Tópico: {topic}. {connections}."
+    },
+    "phrase": {
+      "pair": "{first} · {second}",
+      "plus": "+ {words}"
+    },
+    "readout": {
+      "byKind": "Por tipo de conexão",
+      "connectionsOf": "Conexões desta nota",
+      "facts": {
+        "connections": "Conexões",
+        "inside": "Dentro do tópico",
+        "links": "Com outros tópicos",
+        "notes": "Notas",
+        "ofTotal": "de {total}",
+        "suggestions": "Sugeridas"
+      },
+      "kicker": {
+        "note": "Nota",
+        "overview": "Leitura",
+        "relation": "Conexão",
+        "topic": "Tópico"
+      },
+      "label": "Leitura do grafo",
+      "lists": "Detalhes do ramo",
+      "notesOf": "Notas desta conexão",
+      "pick": "Aponte para uma nota ou uma conexão no desenho, ou escolha uma linha da tabela, para ler os detalhes aqui. Um clique escolhe; um duplo clique abre a nota ao lado do Mapa.",
+      "showTopic": "Ver as notas deste tópico",
+      "suggestionsMeta": "ainda sem decisão",
+      "suggestionsRow": "Sugestões",
+      "topNotes": "Notas mais ligadas",
+      "topicLinks": "Ligações com outros tópicos"
     },
     "scope": {
       "above": "Acima",
       "areas": "Áreas",
       "beside": "Ao lado",
+      "current": "Escopo: ramo",
       "inside": "Dentro",
       "label": "Ramo: {title}",
       "menu": "Escolher o ramo",
       "source": "Fonte: {title}",
       "sourceUnnamed": "esta fonte"
     },
-    "untitledTopic": "Tópico sem nome"
+    "standfirst": {
+      "one": "{count} sugestão do Jardineiro aguarda decisão e aparece tracejada.",
+      "other": "{count} sugestões do Jardineiro aguardam decisão e aparecem tracejadas."
+    },
+    "table": {
+      "drill": "Só as conexões que tocam {topic}."
+    },
+    "topic": {
+      "description": "{topic}. Notas: {notes}."
+    },
+    "untitledTopic": "Tópico sem nome",
+    "view": {
+      "label": "Ver por",
+      "notes": "Notas",
+      "topics": "Tópicos"
+    }
   },
   "mapRelationsTable": {
     "caption": "As mesmas conexões do grafo, uma linha por conexão",
@@ -5335,7 +5428,6 @@
       "all": "Ver as {count}",
       "and": "e",
       "body": "As linhas que o grafo mostra de longe, uma por par de tópicos.",
-      "capped": "Só as ligações mais fortes estão na lista.",
       "fewer": "Ver menos",
       "title": "Entre os tópicos"
     },
@@ -5345,7 +5437,6 @@
     "link": "Conexão",
     "more": "Mostrar mais {count}",
     "notice": {
-      "groupLines": "De longe, só aparecem as ligações mais fortes entre tópicos.",
       "truncated": "Este ramo é maior do que cabe no grafo, que mostra as notas e as conexões mais ligadas. Escolha um ramo menor para ver tudo."
     },
     "outside": {
@@ -5356,7 +5447,8 @@
     },
     "suggested": "sugerida",
     "title": "Mesmas conexões em tabela",
-    "to": "Para"
+    "to": "Para",
+    "topic": "Tópico"
   },
   "settingsShell": {
     "navChangedMany": "{count} ajustes alterados",
@@ -6245,6 +6337,10 @@
       "showChart": "Ver o gráfico",
       "showList": "Ver como lista",
       "showTable": "Ver como tabela"
+    },
+    "fullWindow": {
+      "enter": "Ocupar a janela inteira",
+      "exit": "Voltar ao tamanho normal"
     },
     "headline": {
       "andMoreOne": "e mais {count}",

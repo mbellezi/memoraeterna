@@ -1,0 +1,84 @@
+/**
+ * The Grafo's branch scope in numbers (F6 T214 round 2): the typed configuration its views, labels
+ * and layout read, so no rule of the picture is a literal in a component (`RULES.md`: numbers live
+ * in typed configuration with tests; `branch-config.test.ts` pins them).
+ */
+
+/** A branch with more notes than this opens on the topic view; at or under it, on the notes view. */
+export const branchTopicsFirstAbove = 48;
+
+export const branchConfig = {
+  topicsFirstAbove: branchTopicsFirstAbove,
+  /** The most connected notes of a frame are named at rest, wherever they can be read (B2). */
+  hubLabels: 8,
+  /** A cut label keeps at least this many words, so no two-word stub stands where a third fits. */
+  minCutWords: 3,
+  /** Both views fit their content to at least this share of the frame's limiting dimension (A3). */
+  fitShare: 0.7,
+  /** The topic view's discs: the biggest one's radius as a share of the frame's shorter side, the least in px, and the least radius at which a disc may carry its own name in its middle. */
+  disc: { maxShare: 0.13, minPx: 10, insideMinPx: 56 },
+  /** Padding kept around the topic view's drawing, in CSS pixels. */
+  topicsPadding: 44,
+  /** A line between two topics shows its count at its midpoint when the gap between the discs is this long. */
+  countMinGapPx: 44,
+  /** Zooming out of the notes view past this multiple of its fit crosses to the topic view; zooming in the other way, below this share. */
+  crossOut: 1.8,
+  /** The camera is settled after this long without a move: the names are placed then, never per frame (D). */
+  settleMs: 90,
+  /** At rest the topic view counts only this many lines, the thickest (C3). */
+  countsAtRest: 8,
+  /** A branch with this many connections or fewer keeps its names off the lines (B1); a larger one only off the chosen line. */
+  edgeObstacleMax: 120,
+  /** Keeping names off a small branch's lines holds only while it still names this share of the notes asked for. */
+  softLineShare: 0.85,
+  /** The notes view stretches the layout to the frame's shape by at most this factor along the long side (B1). */
+  stretchMax: 2.6,
+  /** The stance glyphs at the middle of the lines rest only in a branch with this many connections or fewer. */
+  glyphsAtRestMax: 40,
+  /** A topic's name touches its cluster (a gap up to this, in px, no leader) or stands a leader's length away (G2). */
+  nameTouchGap: 4,
+  nameLeaderGap: [12, 16],
+  /** No two topic names come nearer than this, in px (G2). */
+  nameApart: 8,
+  /** The boxes weighed for each topic name at most: the search is bounded (W7). */
+  nameCandidates: 1600,
+  /** The first notes of the ranked list are named wherever a place exists (H5), on rings this far out (px) and led back by a leader longer than this. */
+  rankedFirst: 3,
+  rankedRings: [18, 30, 44, 58],
+  /** A leader of a ranked note's label is at most this long, in px (round 8, J2). */
+  rankedLeaderMax: 60,
+  rankedLeaderMin: 8,
+  /** The caption under the view switch is at most this wide, in px (round 7, H3). */
+  captionMaxWidth: 560,
+  /** A count's plate keeps this far from any dot and from another count, in px; in a frame narrower than 600 px at most `countsNarrow` are printed (round 8, J3). */
+  countDotGap: 4,
+  countApart: 20,
+  countsNarrow: 8,
+  /** No band bends in a frame narrower than this (round 9, M1); a cluster this near the graph's centre (a share of the frame's shorter side) is enclosed: no band bends round it. */
+  bendMinWidth: 600,
+  centralShare: 0.1,
+  /** A dot is drawn this much larger than its measured radius when a count keeps clear of it (antialiasing), and a count keeps this far from another band's stroke (M2). */
+  dotDrawnExtra: 1,
+  countStrokeGap: 6,
+  /** The thickest pairs drawn as bands and counted; the rest are hairlines with no count (round 7, H2). */
+  bandsCounted: 12,
+  /** A band's stroke is an obstacle to note labels, widened by this many px (round 7, H1). */
+  bandPad: 3,
+  /** The one bend of a band goes out at most this share of the band's length (H4): a loop wider than that is no detour. */
+  bandBendMax: 0.3,
+  /** A band keeps this far outside a third cluster's clipped disc (H4). */
+  bandBendGap: 4,
+  /** A band starts beyond this share of its cluster's dots along its direction (G1). */
+  bandClipShare: 0.85,
+  /** A band between two clusters shorter than this, in px, is not drawn: the clusters touch (G1). */
+  bandMinPx: 6,
+  /** The camera's step for the zoom buttons, in ms (none for someone who prefers less motion). */
+  zoomMs: 160,
+  /** The dash and gap, in px, of a topic-view line that holds suggestions only (V10). */
+  topicDash: [6, 4],
+  /** A topic's notes fit the frame with this much margin, in px, on every side (B4). */
+  topicFitMargin: 80
+} as const;
+
+/** The camera of one topic's notes: the share of the frame the cluster fills (A2's "Ver as notas deste tópico"). */
+export const branchTopicClusterShare = 0.72;

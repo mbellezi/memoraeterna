@@ -5255,9 +5255,16 @@
   },
   "mapRelations": {
     "canvas": {
+      "bundled": "Entre les thèmes, les connexions sont regroupées ; choisissez une note ou un type pour les voir une à une.",
+      "caption": "bande = connexions entre deux thèmes · choisissez une note ou un type pour voir chacune",
       "hint": "Les flèches parcourent les notes puis les connexions ; Entrée ouvre la note ; Échap efface.",
-      "label": "Graphe de {scope} : {notes} notes et {relations} connexions.",
-      "openHint": "Cliquez pour ouvrir la note à côté de la Carte."
+      "hintTopics": "Les flèches parcourent les thèmes ; Entrée choisit un thème et, de nouveau, montre ses notes ; Échap efface.",
+      "label": "Graphe de {scope} : {notes}, {connections}.",
+      "labelTopic": "Notes de {topic} dans le graphe : {notes}, {connections} entre elles."
+    },
+    "cap": {
+      "global": "Le graphe affiche les notes les plus connectées. Choisissez une branche plus petite pour tout voir.",
+      "perTopic": "Le graphe affiche les notes les plus connectées de chaque thème. Choisissez une branche plus petite pour tout voir."
     },
     "controls": {
       "fit": "Cadrer",
@@ -5267,15 +5274,18 @@
     "depth": {
       "help": "Quel niveau de sous-thèmes regroupe les points et colore chaque groupe",
       "label": "Grouper par",
-      "notThatDeep": "Cette branche n’a pas de thèmes à ce niveau",
-      "offHelp": "Les niveaux où cette branche n’a pas de thèmes sont désactivés",
       "one": "1er niveau",
       "three": "3e niveau",
       "two": "2e niveau"
     },
-    "description": "Connexions entre les notes d’une branche",
+    "drill": {
+      "back": "Revenir aux thèmes",
+      "chip": "Thèmes · {topic} · {notes}",
+      "chipLabel": "{chip}, {action}"
+    },
     "edge": {
       "description": "« {first} » {verb} « {second} ».",
+      "linked": "« {first} » et « {second} » : {linked}.",
       "suggested": "Suggérée : pas encore confirmée."
     },
     "empty": {
@@ -5298,32 +5308,115 @@
       "unavailableBody": "Le tableau présente les mêmes connexions."
     },
     "group": {
-      "description": "{topic}. Notes dans le graphe : {notes}. Connexions avec d’autres thèmes : {count}."
+      "unplaced": "Sans thème"
+    },
+    "headline": {
+      "capBoth": "Les {drawn} notes les plus connectées sur {total}, au plus {limit} par thème : {connections} dans {topics}{linked}",
+      "capGlobal": "Les {drawn} notes les plus connectées sur {total} : {connections} dans {topics}{linked}",
+      "capGlobalPlain": "Les {drawn} notes les plus connectées sur {total} : {connections}{linked}",
+      "capLinkedOne": ", qui relie {linked} d’entre elles",
+      "capLinkedOther": ", qui relient {linked} d’entre elles",
+      "capPerTopic": "Les {limit} notes les plus connectées de chaque thème, {drawn} sur {total} : {connections} dans {topics}{linked}",
+      "ofNotes": "{linked} des {total}",
+      "one": "{connections} relie {notes} dans {topics}",
+      "other": "{connections} relient {notes} dans {topics}",
+      "plainOne": "{connections} relie {notes}",
+      "plainOther": "{connections} relient {notes}"
+    },
+    "key": {
+      "arrow": "la pointe indique la note visée",
+      "bandsCountedOne": "{count} bande sur {total} porte un nombre",
+      "bandsCountedOther": "{count} bandes sur {total} portent un nombre",
+      "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
+      "disc": "disque = thème, aire = nombre de notes",
+      "drill": "seules les notes de {topic} et les connexions entre elles sont dessinées ; les {count} avec d’autres thèmes sont dans la liste à côté",
+      "emphasis": "points clairs = notes liées au choix ; la couleur des lignes est le type de connexion · Échap efface",
+      "hueShared": "Il y a plus de thèmes que de couleurs : certains répètent une couleur, et les noms les distinguent.",
+      "line": "ligne = connexion, de la couleur du type au survol",
+      "linesKind": "les nombres sur les lignes ne comptent que les connexions de {kind}",
+      "linesSuggested": "les nombres sur les lignes ne comptent que les suggestions (en pointillé)",
+      "rim": "tout petit point = note sans connexion dans cette branche",
+      "shown": "les disques comptent les notes affichées",
+      "size": "taille du point = nombre de connexions",
+      "topicLine": "ligne entre disques : épaisseur et nombre sur la ligne = connexions décidées entre les deux thèmes ; celles à l’intérieur de chaque thème sont dans le panneau",
+      "twin": "un nombre entre parenthèses = notes du même titre",
+      "views": "Thèmes : un disque par thème · Notes : un point par note"
+    },
+    "kicker": {
+      "branch": "Graphe · branche {title}",
+      "source": "Graphe · source {title}"
+    },
+    "label": {
+      "twin": "{title} ({number})"
     },
     "legend": {
       "direct": "{topic} (notes directes)",
       "label": "Légende",
-      "lines": "Ligne = connexion :",
       "suggested": "pointillés = suggérée",
-      "thickness": "De loin, chaque thème devient une étiquette et l’épaisseur de la ligne compte les connexions.",
-      "topics": "Couleur du point = thème :",
-      "unplaced": "sans place dans l’arbre"
+      "thickness": "De loin, l’épaisseur de la ligne compte les connexions.",
+      "topics": "Couleur du point = thème :"
     },
     "node": {
-      "description": "{title}. Thème : {topic}. Connexions : {count}.",
-      "meta": "Thème : {topic} · Connexions : {count}"
+      "description": "{title}. Thème : {topic}. {connections}."
+    },
+    "phrase": {
+      "pair": "{first} · {second}",
+      "plus": "+ {words}"
+    },
+    "readout": {
+      "byKind": "Par type de connexion",
+      "connectionsOf": "Connexions de cette note",
+      "facts": {
+        "connections": "Connexions",
+        "inside": "Dans le thème",
+        "links": "Avec d’autres thèmes",
+        "notes": "Notes",
+        "ofTotal": "sur {total}",
+        "suggestions": "Suggérées"
+      },
+      "kicker": {
+        "note": "Note",
+        "overview": "Lecture",
+        "relation": "Connexion",
+        "topic": "Thème"
+      },
+      "label": "Lecture du graphe",
+      "lists": "Détails de la branche",
+      "notesOf": "Notes de cette connexion",
+      "pick": "Pointez une note ou une connexion dans le dessin, ou choisissez une ligne du tableau, pour lire ici les détails. Un clic choisit ; un double-clic ouvre la note à côté de la Carte.",
+      "showTopic": "Voir les notes de ce thème",
+      "suggestionsMeta": "pas encore décidées",
+      "suggestionsRow": "Suggestions",
+      "topNotes": "Notes les plus connectées",
+      "topicLinks": "Liens avec d’autres thèmes"
     },
     "scope": {
       "above": "Au-dessus",
       "areas": "Domaines",
       "beside": "À côté",
+      "current": "Portée : branche",
       "inside": "Dedans",
       "label": "Branche : {title}",
       "menu": "Choisir la branche",
       "source": "Source : {title}",
       "sourceUnnamed": "cette source"
     },
-    "untitledTopic": "Thème sans nom"
+    "standfirst": {
+      "one": "{count} suggestion du Jardinier attend une décision et se dessine en pointillés.",
+      "other": "{count} suggestions du Jardinier attendent une décision et se dessinent en pointillés."
+    },
+    "table": {
+      "drill": "Seules les connexions qui touchent {topic}."
+    },
+    "topic": {
+      "description": "{topic}. Notes : {notes}."
+    },
+    "untitledTopic": "Thème sans nom",
+    "view": {
+      "label": "Voir par",
+      "notes": "Notes",
+      "topics": "Thèmes"
+    }
   },
   "mapRelationsTable": {
     "caption": "Les mêmes connexions que le graphe, une ligne par connexion",
@@ -5335,7 +5428,6 @@
       "all": "Voir les {count}",
       "and": "et",
       "body": "Les lignes que le graphe dessine de loin, une par paire de thèmes.",
-      "capped": "Seuls les liens les plus forts sont listés.",
       "fewer": "Voir moins",
       "title": "Entre les thèmes"
     },
@@ -5345,7 +5437,6 @@
     "link": "Connexion",
     "more": "Afficher {count} de plus",
     "notice": {
-      "groupLines": "De loin, seuls les liens les plus forts entre thèmes sont dessinés.",
       "truncated": "Cette branche est plus grande que ce que le graphe contient : il montre les notes et les connexions les plus liées. Choisissez une branche plus petite pour tout voir."
     },
     "outside": {
@@ -5356,7 +5447,8 @@
     },
     "suggested": "suggérée",
     "title": "Mêmes connexions en tableau",
-    "to": "Vers"
+    "to": "Vers",
+    "topic": "Thème"
   },
   "settingsShell": {
     "navChangedMany": "{count} réglages modifiés",
@@ -6245,6 +6337,10 @@
       "showChart": "Voir le graphique",
       "showList": "Voir en liste",
       "showTable": "Voir en tableau"
+    },
+    "fullWindow": {
+      "enter": "Remplir la fenêtre",
+      "exit": "Revenir à la taille normale"
     },
     "headline": {
       "andMoreOne": "et {count} de plus",

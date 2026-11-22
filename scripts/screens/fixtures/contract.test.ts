@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest";
 
 import { ChangesDiffSchema, ObjectNeighborhoodSchema, objectNeighborhoodLimits } from "@app/domain";
+import { createTranslator } from "@app/i18n";
 
+import {
+  relationsBranchLimits,
+  RelationsBranchResultSchema
+} from "../../../apps/desktop/src/shared/ipc-relations-branch";
+import {
+  densityScopeId,
+  toBranchResult
+} from "../../../apps/desktop/src/renderer/workspace/destinations/map/relations/__fixtures__/density-fixtures";
+import { buildBranchModel } from "../../../apps/desktop/src/renderer/workspace/destinations/map/relations/branch-model";
+import {
+  branchHeadline,
+  kindTotals,
+  suggestedCount
+} from "../../../apps/desktop/src/renderer/workspace/destinations/map/relations/branch-words";
 import { toTopicDiff } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/diff-fixtures";
 import { toObjectNeighborhood } from "../../../apps/desktop/src/renderer/components/viz/__fixtures__/neighbours-fixtures";
+import { buildDensity, densityVariantNames } from "./density";
 import { buildDiff, diffVariantNames } from "./diff";
 import { buildNeighbours, neighboursVariantNames } from "./neighbours";
+import { contract } from "./titles";
 import { families } from "./variants";
 
 // The harness's shared fixture library, run through the renderer's typed adapters and parsed with
@@ -80,4 +97,115 @@ describe("the diff variants through the changes.diff contract", () => {
           fixture.after.filter((block) => block.tag === "new").length
         );
       });
+});
+
+describe("the density variants through the relations.branch contract (F6 T214)", () => {
+  it("lists the three branch sizes the registry holds", () => {
+    expect(densityVariantNames).toEqual(["density-10", "density-100", "density-1000"]);
+    expect(families.density).toEqual(densityVariantNames);
+  });
+
+  for (const variant of densityVariantNames)
+    for (const language of languages)
+      it(`${variant} (${language}) parses, within the read's limits, and keeps its numbers`, () => {
+        const fixture = buildDensity(variant, language);
+        const { result } = toBranchResult(fixture, language);
+        const answer = RelationsBranchResultSchema.parse(result);
+        expect(toBranchResult(buildDensity(variant, language), language).result).toEqual(answer);
+        // The read's bounds: 400 notes, 2,000 relations; a larger branch says so, the data never does.
+        expect(answer.nodes.length).toBe(Math.min(fixture.total, relationsBranchLimits.noteMax));
+        expect(answer.edges.length).toBeLessThanOrEqual(relationsBranchLimits.relationMax);
+        expect(answer.truncated).toBe(fixture.total > relationsBranchLimits.noteMax);
+        // Every relation joins two drawn notes, once, the lower id first.
+        const ids = new Set(answer.nodes.map((node) => node.id));
+        for (const edge of answer.edges) {
+          expect(ids.has(edge.a) && ids.has(edge.b)).toBe(true);
+          expect(edge.a < edge.b).toBe(true);
+        }
+        expect(new Set(answer.edges.map((edge) => edge.id)).size).toBe(answer.edges.length);
+        // The suggestions are the fixture's; every direction the contract names is drawn at 100+.
+        expect(answer.edges.filter((edge) => edge.suggested).length).toBe(
+          fixture.relations.filter(
+            (relation) => ids.has(relation.from) && ids.has(relation.to) && relation.suggested
+          ).length
+        );
+        if (fixture.total >= 100)
+          expect(new Set(answer.edges.map((edge) => edge.direction))).toEqual(
+            new Set(["lo_to_hi", "hi_to_lo", "symmetric", "unknown"])
+          );
+        // The scope topic leads; the fixture's topics hang from it, each with its colour.
+        expect(answer.topics[0]!.id).toBe(densityScopeId);
+        expect(answer.topics).toHaveLength(fixture.topics.length + 1);
+        expect(answer.superEdges.every((edge) => edge.a < edge.b && edge.weight > 0)).toBe(true);
+      });
+});
+
+describe("the fixtures' pt-BR titles read as Portuguese (F6 T214 D3)", () => {
+  it("contracts a preposition and an article the pools leave apart, and leaves a word that merely begins with one", () => {
+    expect(contract("O efeito depende de o intervalo")).toBe("O efeito depende do intervalo");
+    expect(contract("cresce em as primeiras semanas")).toBe("cresce nas primeiras semanas");
+    expect(contract("A ideia de a gente")).toBe("A ideia da gente");
+    expect(contract("A noção de ação e de aprender")).toBe("A noção de ação e de aprender");
+  });
+
+  for (const variant of densityVariantNames)
+    for (const language of languages)
+      it(`${variant} (${language}) holds no title that ends on a function word or a comma (round 4, item 8)`, () => {
+        const ending = {
+          "pt-BR":
+            /(?:^|\s)(?:a|as|o|os|um|uma|de|do|da|dos|das|em|no|na|nos|nas|e|ou|que|com|para|por|ao|segundo|sob|entre)$/iu,
+          en: /(?:^|\s)(?:a|an|the|of|in|on|at|to|and|or|with|for|by|from|than)$/iu
+        }[language];
+        for (const note of buildDensity(variant, language).notes) {
+          expect(note.title, note.title).not.toMatch(ending);
+          expect(note.title, note.title).not.toMatch(/[,;:]$/u);
+        }
+      });
+
+  for (const variant of densityVariantNames)
+    it(`${variant} (pt-BR) holds no "de o", "de a", "em o" or "em a" in a note's title`, () => {
+      for (const note of buildDensity(variant, "pt-BR").notes)
+        expect(note.title, note.title).not.toMatch(/(?<![\p{L}])(de|em) (o|a|os|as)(?![\p{L}])/iu);
+    });
+});
+
+describe("the density variants through the Grafo's branch model: the sentence and the tiles agree (F6 T214 D1, D2, E1)", () => {
+  const scope = { kind: "topic", id: densityScopeId } as const;
+
+  for (const variant of densityVariantNames)
+    for (const language of languages)
+      for (const colourDepth of [1, 2])
+        it(`${variant} (${language}, depth ${colourDepth}): the kind rows sum to the tiles, the headline says the same numbers`, () => {
+          const t = createTranslator(language);
+          const fixture = buildDensity(variant, language);
+          const { result } = toBranchResult(fixture, language);
+          const model = buildBranchModel(RelationsBranchResultSchema.parse(result), {
+            scope,
+            colourDepth,
+            t
+          });
+          const rows = kindTotals(model);
+          const decided = rows.reduce((sum, row) => sum + row.decided, 0);
+          const suggested = rows.reduce((sum, row) => sum + row.suggested, 0);
+          // Tiles: Notes, Connections (decided), Suggested. The rows sum to them, with no remainder.
+          expect(suggested).toBe(suggestedCount(model));
+          expect(decided + suggested).toBe(model.edges.length);
+          const headline = branchHeadline(t, model).replace(/\u00a0/gu, " ");
+          const grouped = (value: number) =>
+            new Intl.NumberFormat(language).format(value).replace(/\u00a0/gu, " ");
+          if (decided > 0) expect(headline).toContain(grouped(decided));
+          if (suggested > 0) expect(headline).toContain(grouped(suggested));
+          expect(headline).toContain(`${model.groups.length}`);
+          // D2: a branch drawn in part says it in numbers; one drawn whole does not.
+          expect(model.capped).toBe(fixture.total > relationsBranchLimits.noteMax);
+          if (model.capped) {
+            expect(model.totalNotes).toBe(fixture.total);
+            expect(headline).toContain(grouped(model.nodes.length));
+            expect(headline).toContain(grouped(fixture.total));
+          } else expect(model.totalNotes).toBe(model.nodes.length);
+          // E1: no two drawn topics share a colour token while an unused one remains.
+          const tokens = model.groups.map((group) => group.colourIndex);
+          expect(new Set(tokens).size).toBe(Math.min(tokens.length, 12));
+          expect(model.hueShared).toBe(tokens.length > 12);
+        });
 });

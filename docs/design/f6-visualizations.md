@@ -494,6 +494,97 @@ note page's "Conexões" chips use the short forms ("4 apoiam", "2 estendem", "1 
 LabelBoard; the legend keeps the topic swatches in a group apart from the kind key; no opacity. d3-force stays seeded
 (map §1.1).
 
+*As built (T214, 2026-11-21).* The scope is one card in the Árvore's and Ramo's sheet (kicker "Grafo · ramo …", a
+headline from its own numbers, the canvas, "Como ler") beside the readout of §4.3, bounded by its host like them.
+A resting line is `--border-strong`; the kind hue (`--stance-*`) is on a line only while it is emphasised, and on the
+kind glyph at its midpoint and every kind word always; a dot is its topic hue and nothing else, and a receding dot
+steps down to `--border-strong`, a receding glyph or label to `--text-tertiary` (the ground of the canvas is the
+page's own, `--surface-canvas`; labels have an opaque plate in it, and the pointer's hit line is the same colour
+under every visible mark). Pointing writes the readout (overview, note or relation); a click chooses, a double click
+opens the note. Zoomed out, a topic is a disc in its hue, named in ink, and the discs are kept apart by
+`branchGroupSpread` of the layout's radius. The key is the kind key (the grey line and its hue on emphasis, each kind's
+glyph and word, the dashed suggestion, the zoom note) and, in a group of its own, the topic swatches; under 1200 px the
+Ramo's "Como ler ›" disclosure. The table reads De before Para as the subject and the object when a direction was given
+(ND17), says a directed kind with none as "uma estende a outra" and "sem direção dada", names each note's topic (a
+column of its own when wide, under the title beside the drawing), and stacks De over Para under 1180 px; "Agrupar por"
+offers only the levels the branch has and is absent on a one-level tree.
+
+*Rounds 3-5 (T214, 2026-11-21), what the scope is now.*
+
+- **One colour system at a time (D6 amended).** At rest a dot is its topic's hue and a line is `--border-strong`;
+  a line between two topics rests one step quieter, in the fixed token `--graph-edge-between` (3:1 on the surface in
+  both themes, no runtime opacity; in the contrast token test). While anything is emphasised the lines wear the kind's
+  hue, the arrowheads and glyphs with them, and every dot steps to ink. The key says only what is drawn: the kind
+  glyphs only where they are drawn (a branch of at most `glyphsAtRestMax`, 40, connections at rest, or any emphasis),
+  the sentence about the number in brackets ("notas com o mesmo título") only while such a label is on screen.
+- **Two views of one map.** A branch of more than `topicsFirstAbove` notes opens on the topics: a disc for each,
+  its area by its notes, the lines between them as thick as their connections. The notes view of one topic is a
+  drill-down: a chip "‹ Tópicos · <tópico> · N notas" beside the switch, and "Voltar aos tópicos" in the side panel,
+  both go back; Esc does the same when nothing is chosen. It is a SCOPE, not an emphasis: only its notes and the lines
+  among them are on the canvas whatever is hovered, chosen or toggled, the camera fits them when another topic is
+  chosen from the readout, the table lists only the connections that touch the topic and says so, the canvas is named
+  for the topic and its own counts, and the key says that only its notes are drawn and how many connections with
+  others are in the list. The topic's name is the chip's, not drawn in the picture.
+- **Names.** A label never stands on a dot. A topic's name in the notes view stands outside its cluster's dot mass
+  in the nearest free cell, with a leader to a dot of its own topic (a property test on the three density fixtures at
+  the three frames); a note's label is refused where it would cover a dot. In the topic view the names are planned
+  with the discs and counts: the discs are the largest at which every name has a clean place.
+- **One model for the lines between topics.** They are counted from the drawn relations between the notes drawn
+  (`topicLines` in `branch-model.ts`), the same ones the readout, the table and the headline count: a line's number
+  and thickness are its connections, a suggestion is never in the same sum, and a pair of suggestions only is a dashed
+  line with no number. A kind or the suggestions toggled in the readout narrows them (numbers recomputed, dashed for
+  suggestions, a pair with none draws no line), and the key says which. Locale-formatted numbers everywhere.
+- **What a cut read says.** The read adds the true number of the scope's notes (`noteTotal`, additive on the IPC),
+  so the headline is the same cut or not ("X conexões e Y sugestões ligam A das B notas em T tópicos", T the real
+  topics) and the line under it says which limit applied: the whole branch's (400) or each topic's (80), with the
+  numbers drawn and the total. The notes the tree has not placed are a group of their own, "Sem tópico", in neutral
+  ink, with a reserved id.
+- **Controls.** Under the three numbers the six kinds are toggle chips (glyph, word, count, `aria-pressed`) and the
+  suggestions a toggle of their own; then "Notas mais ligadas". One Esc handler on the lens undoes one thing (the
+  chosen note or relation, the pressed kind or the suggestions, the open topic, the chosen topic) and lets the key
+  through when there is nothing to undo, so the full window around it closes on it. A model read again drops the
+  choices it no longer holds; a scope change clears them all. The full window is a modal layer below the dialogs,
+  the palette, the popovers and the toasts (z-30 against their 40-60), with a close button of its own, focus on its
+  container on open and back to the opener on close; opening a note or leaving for the tree closes it first.
+- **Round 6, what changed the structure.** (G1) Above `glyphsAtRestMax` connections the notes view bundles the
+  connections BETWEEN two topics at rest: one band for each pair of topics, from the middle of one cluster to the
+  middle of the other, clipped where each cluster's own dots end (`bandClipShare`), under the dots, in the quiet
+  between-topics token, as thick as the pair's decided connections on the topic view's scale (`topicLines`; a pair
+  of suggestions only is one dashed band), no number. Lines inside a topic stay single lines. Single lines between
+  topics appear only on emphasis (a note's own, a pressed kind's, the suggestions'), and while an emphasis is
+  active the bands are not drawn at all. The key says so in view, the canvas label too. (G2, G3) A topic's name
+  stands on the outer side of its cluster (away from the graph's centre) or on a perpendicular side, never inward:
+  touching the cluster (a gap of at most 4 px, no leader) or 12-16 px away on a leader in the topic's colour ending
+  on a rim dot; whole in up to three lines, never cut; its nearest dot is its own; no two names within 8 px
+  (`branch-names.ts`). The fit reserves the room the names need, the first reserve at which every name holds
+  (`branch-fit.ts`). A cluster at the graph's very centre, enclosed by the others, has no free side: its name stands
+  at the nearest free cell on a long leader (named `exempt`, one name at most). (G4) A note's label has a 2 px halo in the
+  surface colour. (G5) A cut read's headline leads with the limit and what is shown ("As 400 notas mais ligadas
+  de 1.000, no máximo 80 por tópico: ..." when both limits applied). (G6) The topic view's key says a line's
+  number is the decided connections between the two topics. (G7) One control for the suggestions filter, the chip.
+  (G8) The density fixtures repeat one title pair each; the sentence about a number after a title is in view.
+- **Round 7.** Band strokes (widened by their thickness and 3 px) and the plates of their counts are obstacles to
+  note labels at rest, and a note label keeps 2 px from any dot it does not own. The 12 thickest pairs are bands
+  with the topic view's number at their middle (the same collision rules); the other pairs are hairlines in the same
+  quiet token with no number, and the key says so in one clause. The bands' explanation is a caption under the view
+  switch ("faixa = conexões entre dois tópicos · …"), drawn only while the bands are, kept clear by the fit, the names
+  and the labels. A band that would cross a third cluster's clipped disc bends once around it (a quadratic, at most a
+  third of its length out); where one bend cannot clear them all it stays straight. Notes are named in the order of
+  the overview's "Notas mais ligadas"; the first three wherever free room exists, on a leader that may cross the mass.
+- **Round 8.** The enclosed central cluster's name stands ON its own cluster, centred on its middle, on a plate in the
+  surface colour, no leader: the one exception to "a name never covers a dot" (own topic's dots only; never another
+  topic's dot, a count or another name). A ranked note's leader is at most 60 px and never crosses a name, a label, a
+  count or another topic's cluster; with no such place it has no label. A count's plate keeps 4 px from any dot and
+  20 px from another count, a count with no place is not printed, a frame under 600 px prints at most 8, and the key
+  says the number printed (nothing when every band has one). Hairlines never bend. The caption is in the secondary ink,
+  on one line where the frame allows.
+- **The picture fits its frame's inner box** (the frame less its margin, the control column and the switch, with a
+  gap) at the first draw and at every resize until the person moves the camera.
+- **Cost.** The topic view's counts and names are placed once for each frame size, filter and emphasised disc, not for
+  each frame the canvas draws; the notes view's names are placed on one board, not one for each try
+  (`boardWork` counts boards, marks, requests and options; `branch-work.test.ts` holds the budget at 400 notes and
+  12 topics).
+
 **Primitives.** LabelBoard (curve-hugging two-column sweep, along-ring relaxation), Readout ("Leitura", list twin by
 kind), HowToRead (disc and spoke "decidida", dashed "sugerida", two-colour arc "arco = tipo de conexão", a three-step
 band strip "mais perto do centro, mais confiança", round 4), `kind` scale, FocusRing, ChartFrame with the truncation

@@ -6,6 +6,7 @@ import type { PanelProps } from "../../PanelStack";
 import { formatView, parseViewAddress, type MapLens } from "../../route";
 import { RamoLens, type RamoScope } from "./branch/RamoLens";
 import type { BranchScope } from "./relations/branch-model";
+import type { BranchLayoutFactory } from "./relations/RelationsCanvas";
 import { RelationsLens } from "./relations/RelationsLens";
 import { ShapeScreen } from "./shape/ShapeScreen";
 import { panelDomId, tabDomId, ViewSwitch } from "./shape/ViewSwitch";
@@ -76,10 +77,13 @@ export function MapRoot({
   onState,
   onOpen,
   current,
-  surface = surfaceId
+  surface = surfaceId,
+  relationsLayout
 }: PanelProps & {
   /** The surface the root reports in its full form; only the screens tool names another. */
   surface?: string;
+  /** The Grafo's layout engine (the worker by default); only the screens tool settles it another way. */
+  relationsLayout?: BranchLayoutFactory;
 }) {
   const { lens, scope, center } = readMapAddress(address);
   const originTopic = scope !== null && parseObjectAddress(scope)?.kind === "topic" ? scope : null;
@@ -155,10 +159,10 @@ export function MapRoot({
               id: panelDomId(prefix, lens),
               "aria-labelledby": tabDomId(prefix, lens)
             })}
-        // The Ramo and the Árvore are bounded by the page (their sheet, readout and tables scroll
-        // inside it, F6 T216 round 3b and OVF); the Grafo keeps its own flow.
+        // The Ramo, the Árvore and the Grafo's branch scope are bounded by the page (their card, readout
+        // and tables scroll inside it, F6 T216 round 3b, OVF and T214); the dial keeps its own flow.
         className={
-          compact || lens === "branch" || lens === "shape"
+          compact || lens === "branch" || lens === "shape" || (lens === "relations" && !center)
             ? "flex min-h-0 min-w-0 flex-1 flex-col"
             : "min-h-0 min-w-0"
         }
@@ -214,6 +218,7 @@ export function MapRoot({
               })
             }
             onState={setRelationsState}
+            {...(relationsLayout ? { createLayout: relationsLayout } : {})}
           />
         )}
       </div>
