@@ -502,7 +502,7 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "moved-dialogs",
     "chrome",
-    "components/MovedDialogsGallery.tsx",
+    "components/moved-dialogs-screen-frame.tsx",
     "components/moved-dialogs.screen.tsx"
   )
 ];

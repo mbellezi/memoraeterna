@@ -1,6 +1,6 @@
 import { screenTranslator } from "../workspace/screen-locale";
 import type { ScreenModule } from "../workspace/surfaces";
-import { MovedDialogsGallery } from "./MovedDialogsGallery";
+import { MovedDialogsGallery } from "./moved-dialogs-screen-frame";
 
 export const surface = "moved-dialogs";
 
