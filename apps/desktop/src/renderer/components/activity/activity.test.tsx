@@ -629,6 +629,13 @@ describe("the Activity drawer", () => {
     // The budget warning comes first; the row without coverage says none of it.
     expect(html.indexOf(warning)).toBeLessThan(html.indexOf(undecided));
     expect(html.match(/nearest sources/gu)).toHaveLength(2);
+    // The warning leads in the kit's warning glyph and the foreground ink; the undecided line is muted.
+    expect(html).toMatch(
+      /<p class="flex items-start gap-1\.5 text-xs text-foreground"><svg[^>]*text-warning[^>]*>.*?<\/svg><span[^>]*>Analysis stopped/u
+    );
+    expect(html).toMatch(
+      /<p class="text-xs text-muted-foreground[^"]*">7 of 9 nearest sources judged/u
+    );
 
     const pt = createTranslator("pt-BR");
     const portuguese = drawer(answered({ done: ready([link]) }), { t: pt });

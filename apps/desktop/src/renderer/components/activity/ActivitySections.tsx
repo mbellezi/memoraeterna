@@ -339,19 +339,20 @@ export function DoneList({
               ) : null}
             </div>
             {/* The coverage notice spans the row, under the title and its time, the budget warning first. */}
-            {notices.map((notice, index) => (
-              <p
-                key={index}
-                className={cn(
-                  "text-xs [text-wrap:pretty]",
-                  index === 0 && change.coverage?.budgetExhausted
-                    ? "text-secondary-foreground"
-                    : "text-muted-foreground"
-                )}
-              >
-                {notice}
-              </p>
-            ))}
+            {notices.map((notice, index) =>
+              index === 0 && change.coverage?.budgetExhausted ? (
+                // The warning leads: the kit's warning glyph and the foreground ink, so "interrompida"
+                // is seen before the muted lines under it.
+                <p key={index} className="flex items-start gap-1.5 text-xs text-foreground">
+                  <SolidTriangle className="mt-0.5 size-3 text-warning" />
+                  <span className="min-w-0 [text-wrap:pretty]">{notice}</span>
+                </p>
+              ) : (
+                <p key={index} className="text-xs text-muted-foreground [text-wrap:pretty]">
+                  {notice}
+                </p>
+              )
+            )}
             {change.undo === "blocked" && row === undefined ? (
               <p className="text-xs text-muted-foreground">{t("activity.done.undoBlocked")}</p>
             ) : null}
