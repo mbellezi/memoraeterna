@@ -36,6 +36,7 @@ import {
 import { layoutConfig } from "./layout-config";
 import { panelStackStyles } from "./panel-stack-styles";
 import { WorkspaceBridgeContext } from "./workspace-bridge";
+import { anyLayerOpen } from "../lib/page-layers";
 
 /**
  * The panel stack host (design record §3, §5.4, §5.5, §8; D8 as amended by A1). Each destination
@@ -496,7 +497,8 @@ export function PanelStack({
   useEffect(() => {
     if (!focusMode || !onToggleFocusMode || !shown) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Under a full-window layer Esc is the layer's: it reaches the layer first and ends nothing here.
+      if (event.key !== "Escape" || event.defaultPrevented || anyLayerOpen()) return;
       event.preventDefault();
       onToggleFocusMode();
     };

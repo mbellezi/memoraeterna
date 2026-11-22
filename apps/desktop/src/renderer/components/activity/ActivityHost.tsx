@@ -11,6 +11,7 @@ import { statusSentence } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { closePanelPriority, subscribeClosePanel } from "../../lib/close-panel";
+import { anyLayerOpen, onLayerOpened } from "../../lib/page-layers";
 import { isUndoKey } from "../topics/ops/notice-key";
 import {
   canUndoNotice,
@@ -122,6 +123,11 @@ export function ActivityHost({
     createDrawerFocus({ pill: pillTarget, drawer: drawerRef }).closed();
   }, [controller, pillTarget]);
 
+  // A full-window chart opened over the app: the drawer (z-40, not a dialog) would paint over the
+  // layer's right edge, so it steps aside through its own state, and cannot be opened while the
+  // layer stands (FULLW).
+  useEffect(() => onLayerOpened(() => controller.setOpen(false)), [controller]);
+
   // Cmd-W closes the drawer like any other panel, and does nothing when it is not open.
   useEffect(() => {
     if (!open) return undefined;
@@ -142,7 +148,8 @@ export function ActivityHost({
   useEffect(() => {
     if (!undoable) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isUndoKey(event)) return;
+      // Under a full-window layer the pill is in the inert page: its key waits (FULLW).
+      if (!isUndoKey(event) || anyLayerOpen()) return;
       event.preventDefault();
       void notices.undo();
     };
@@ -191,7 +198,7 @@ export function ActivityHost({
         drawerId={drawerId}
         onToggle={() => {
           if (open) dismiss();
-          else controller.setOpen(true);
+          else if (!anyLayerOpen()) controller.setOpen(true);
         }}
         onKeyDown={closeOnEscape}
         hideNeedsYou={hideNeedsYou}

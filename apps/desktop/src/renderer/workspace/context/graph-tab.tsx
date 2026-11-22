@@ -5,6 +5,7 @@ import type { Translator } from "@app/i18n";
 import { buildDialModel, type DialModel } from "../../components/viz/dial/dial-model";
 import { useNeighbourhood, type NeighbourhoodLoad } from "../../components/viz/dial/dial-reads";
 import { SmallDial, SmallDialCounts, SmallDialSkeleton } from "../../components/viz/dial/SmallDial";
+import { SmallDialWindow } from "../../components/viz/dial/SmallDialWindow";
 import { Button } from "../../components/ui/button";
 import { LoadingState } from "../../components/ui/skeleton";
 import { useObjectChanged } from "../../lib/object-events";
@@ -50,6 +51,7 @@ export { GraphTab as Component };
 export function NoteGraphView({
   t,
   load,
+  scope = "",
   onRetry,
   onOpenNote,
   onOpenMap,
@@ -58,6 +60,8 @@ export function NoteGraphView({
 }: {
   t: Translator;
   load: NeighbourhoodLoad;
+  /** The note the graph is of (its id): the full window ends when it changes. */
+  scope?: string;
   onRetry: () => void;
   onOpenNote: (noteId: string) => void;
   onOpenMap: () => void;
@@ -74,49 +78,73 @@ export function NoteGraphView({
   const state = graphState(load, model);
   return (
     <ContextFrame surface={surface} state={state}>
-      {model && state === "success" ? (
-        <header className="mb-3 grid gap-0">
-          <h2 className="m-0 text-base font-semibold text-foreground">
-            {t("contextPanel.headings.graph.note.title")}
-          </h2>
-          <SmallDialCounts t={t} model={model} />
-        </header>
-      ) : (
-        <ContextHeading
-          title={t("contextPanel.headings.graph.note.title")}
-          description={t("contextPanel.headings.graph.note.description")}
-        />
-      )}
-      {state === "loading" ? (
-        <LoadingState t={t} delayMs={0}>
-          <SmallDialSkeleton />
-        </LoadingState>
-      ) : state === "error" ? (
-        <ContextError t={t} message="contextPanel.errors.graph" kept="note" onRetry={onRetry} />
-      ) : state === "empty" ? (
-        <ContextEmpty
-          action={
-            onLink ? (
-              <Button variant="secondary" onClick={onLink}>
-                <Link2 aria-hidden="true" />
-                {t("contextPanel.connections.link")}
-              </Button>
+      {/* The dial in the panel is 304 px wide and does not grow: its full window shows the Map's own
+          dial of the same note and the same read (FULLW). */}
+      <SmallDialWindow
+        t={t}
+        state={state}
+        load={load}
+        scope={scope}
+        title={model?.focus.title ?? t("contextPanel.headings.graph.note.title")}
+        onRetry={onRetry}
+        onOpenNote={onOpenNote}
+      >
+        {(corner) => (
+          <>
+            {model && state === "success" ? (
+              <header className="mb-3 grid gap-0">
+                <h2 className="m-0 text-base font-semibold text-foreground">
+                  {t("contextPanel.headings.graph.note.title")}
+                </h2>
+                <SmallDialCounts t={t} model={model} />
+              </header>
             ) : (
-              <ContextLink onClick={onShowList}>{t("contextPanel.graph.showList")}</ContextLink>
-            )
-          }
-        >
-          {t("contextPanel.graph.empty")}
-        </ContextEmpty>
-      ) : model ? (
-        <SmallDial
-          t={t}
-          model={model}
-          onOpenNote={onOpenNote}
-          onOpenMap={onOpenMap}
-          onShowList={onShowList}
-        />
-      ) : null}
+              <ContextHeading
+                title={t("contextPanel.headings.graph.note.title")}
+                description={t("contextPanel.headings.graph.note.description")}
+              />
+            )}
+            {state === "loading" ? (
+              <LoadingState t={t} delayMs={0}>
+                <SmallDialSkeleton />
+              </LoadingState>
+            ) : state === "error" ? (
+              <ContextError
+                t={t}
+                message="contextPanel.errors.graph"
+                kept="note"
+                onRetry={onRetry}
+              />
+            ) : state === "empty" ? (
+              <ContextEmpty
+                action={
+                  onLink ? (
+                    <Button variant="secondary" onClick={onLink}>
+                      <Link2 aria-hidden="true" />
+                      {t("contextPanel.connections.link")}
+                    </Button>
+                  ) : (
+                    <ContextLink onClick={onShowList}>
+                      {t("contextPanel.graph.showList")}
+                    </ContextLink>
+                  )
+                }
+              >
+                {t("contextPanel.graph.empty")}
+              </ContextEmpty>
+            ) : model ? (
+              <SmallDial
+                t={t}
+                model={model}
+                onOpenNote={onOpenNote}
+                onOpenMap={onOpenMap}
+                onShowList={onShowList}
+                corner={corner}
+              />
+            ) : null}
+          </>
+        )}
+      </SmallDialWindow>
     </ContextFrame>
   );
 }
@@ -134,6 +162,7 @@ function NoteGraph(props: ContextTabProps) {
     <NoteGraphView
       t={t}
       load={load}
+      scope={id}
       onRetry={retry}
       onOpenNote={(noteId) => onOpen(`memora://note/${noteId}`)}
       onOpenMap={() =>

@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "../components/ui/skeleton";
 import { Tooltip } from "../components/ui/tooltip";
 import { cn } from "../lib/cn";
+import { isInsideLayer } from "../lib/page-layers";
 import { useOverflowLevel } from "../lib/use-overflow-level";
 import {
   resolveTab,
@@ -522,6 +523,8 @@ export function ContextPanel({
   useEffect(() => {
     if (!overlay || !open) return undefined;
     const onPointerDown = (event: PointerEvent) => {
+      // A click in a full-window layer (a chart opened over the panel) is the layer's, not an outside click.
+      if (isInsideLayer(event.target)) return;
       if (wrapper.current && !wrapper.current.contains(event.target as Node)) onOpenChange(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
@@ -529,6 +532,7 @@ export function ContextPanel({
   }, [overlay, open, onOpenChange]);
   const onKeyDown = (event: KeyboardEvent) => {
     if (!overlay || !open || event.key !== "Escape" || event.defaultPrevented) return;
+    if (isInsideLayer(event.target)) return;
     event.preventDefault();
     onOpenChange(false);
     strip.current?.focus();
