@@ -53,18 +53,6 @@
   "youtubeNote": {
     "message": "En YouTube, la transcripción la obtiene el propio Memora, no el navegador."
   },
-  "stateConnected": {
-    "message": "Conectado"
-  },
-  "stateConnectedPort": {
-    "message": "Conectado · puerto $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "stateMemoraClosed": {
     "message": "Memora no está abierto"
   },
@@ -84,7 +72,7 @@
     "message": "Está tardando más de lo normal. Memora sigue trabajando; puedes dejar esta ventana abierta."
   },
   "resultStored": {
-    "message": "Guardada en la Biblioteca"
+    "message": "Guardado en la Biblioteca"
   },
   "resultDuplicate": {
     "message": "Ya estaba en la Biblioteca"
@@ -93,7 +81,7 @@
     "message": "Abrir en Memora"
   },
   "noticeStoredOnly": {
-    "message": "Guardada sin indexar: Memora no tiene un modelo de búsqueda local listo."
+    "message": "Guardado sin indexar: Memora no tiene un modelo de búsqueda local listo."
   },
   "noticeNoTranscript": {
     "message": "El vídeo se guardó sin su transcripción."
@@ -111,7 +99,7 @@
     "message": "Memora rechazó esta conexión: se revocó o ya no es válida. Crea un nuevo código de conexión en Ajustes › Integraciones › Apps emparejadas y pégalo aquí."
   },
   "errorDesktopClosed": {
-    "message": "No pude comunicarme con Memora en este Mac. ¿Está abierto?"
+    "message": "No se pudo contactar con Memora en este Mac. ¿Está abierto?"
   },
   "errorOtherPort": {
     "message": "Memora parece estar en otro puerto ($PORT$). Crea un nuevo código de conexión en Ajustes › Integraciones › Apps emparejadas y pégalo aquí.",
@@ -126,7 +114,7 @@
     "message": "Memora no respondió a tiempo. Puede que la captura se haya guardado: revisa la Biblioteca antes de intentarlo de nuevo."
   },
   "errorNoSelection": {
-    "message": "No encontré texto seleccionado. Selecciona un fragmento e inténtalo de nuevo; si está dentro de un marco incrustado, usa el menú contextual."
+    "message": "No hay texto seleccionado. Selecciona un fragmento e inténtalo de nuevo; si está dentro de un marco incrustado, usa el menú contextual."
   },
   "errorNoText": {
     "message": "Esta página no tiene texto que guardar."
@@ -170,20 +158,11 @@
       }
     }
   },
-  "stateResponding": {
-    "message": "Memora responde en el puerto $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "sendNote": {
     "message": "El texto y la estructura de la página van solo a Memora en este Mac; los campos de formulario y los scripts se quedan fuera."
   },
   "disconnectNote": {
-    "message": "Esto solo olvida el código en este navegador. El emparejamiento sigue siendo válido en Memora hasta que lo revoques en Ajustes › Integraciones › Apps emparejadas."
+    "message": "Esto solo olvida el código en este navegador. Para revocar el emparejamiento, usa Ajustes › Integraciones › Apps emparejadas."
   },
   "showCode": {
     "message": "Mostrar"
@@ -195,12 +174,54 @@
     "message": "Memora no respondió a tiempo. Comprueba que esté abierto e inténtalo de nuevo."
   },
   "errorPageUnreadable": {
-    "message": "No pude leer esta página de forma segura: su estructura no es una que la extensión acepte."
+    "message": "No se pudo leer esta página de forma segura: su estructura no es una que la extensión acepte."
   },
   "errorNoActiveTab": {
-    "message": "No encontré ninguna pestaña que capturar. Haz clic en la página e inténtalo de nuevo."
+    "message": "No hay ninguna pestaña que capturar. Haz clic en la página e inténtalo de nuevo."
   },
   "errorSelectionUnreadable": {
-    "message": "No pude leer la selección en esta página. Si está dentro de un marco incrustado, haz clic derecho sobre ella y usa “Capturar selección en Memora”."
+    "message": "No se pudo leer la selección en esta página. Si está dentro de un marco incrustado, haz clic derecho sobre ella y usa “Capturar selección en Memora”."
+  },
+  "firstRun": {
+    "message": "El código empareja esta extensión con Memora en este Mac."
+  },
+  "learnMore": {
+    "message": "Más información"
+  },
+  "sendNoteShort": {
+    "message": "Solo el texto de la página va a Memora, en este Mac."
+  },
+  "retry": {
+    "message": "Intentar de nuevo"
+  },
+  "cancel": {
+    "message": "Cancelar"
+  },
+  "blockedClosed": {
+    "message": "Memora no está abierto. Abre Memora en este Mac e inténtalo de nuevo."
+  },
+  "blockedNoAnswer": {
+    "message": "Memora no respondió. Comprueba que esté abierto e inténtalo de nuevo."
+  },
+  "stateIncompatible": {
+    "message": "Versiones incompatibles"
+  },
+  "statePaired": {
+    "message": "Emparejada"
+  },
+  "statePairedPort": {
+    "message": "Emparejada · puerto $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "useAnotherCode": {
+    "message": "Usar otro código"
+  },
+  "back": {
+    "message": "Volver"
   }
 }

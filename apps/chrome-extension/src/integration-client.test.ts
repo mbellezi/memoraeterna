@@ -296,38 +296,16 @@ describe("when the stored endpoint does not answer", () => {
 });
 
 describe("what the token-less health check says", () => {
-  it("answers: a gateway says ready; the saved pairing is connected only with a live session", async () => {
-    const store = memorySessionStore();
+  it("answers: a gateway says ready, and no token is sent (it says nothing about the pairing)", async () => {
     const { requests } = stubFetch(gatewayResponder());
-    const client = newClient({}, store);
-    expect(await client.checkHealth()).toEqual({ link: "answered", connected: false });
+    expect(await newClient().checkHealth()).toEqual({ link: "answered" });
+    expect(requests).toHaveLength(1);
     expect(requests[0]!.headers.authorization).toBeUndefined();
-    await client.post(capture, {});
-    expect(await client.checkHealth()).toEqual({ link: "answered", connected: true });
-    // A session for another pairing is not "connected".
-    await store.save({
-      endpoint: settings.gatewayBaseUrl,
-      clientId: "99999999-9999-4999-8999-999999999999",
-      sessionToken: "x".repeat(43),
-      expiresAtMs: Date.now() + 3_600_000
-    });
-    expect(await newClient({}, store).checkHealth()).toEqual({
-      link: "answered",
-      connected: false
-    });
-    // An expired session is not either.
-    await store.save({
-      endpoint: settings.gatewayBaseUrl,
-      clientId,
-      sessionToken: "x".repeat(43),
-      expiresAtMs: Date.now() - 1
-    });
-    expect((await newClient({}, store).checkHealth()).connected).toBe(false);
   });
 
   it("refused: only a refused connection, with nothing on another port", async () => {
     stubFetch(() => "refused");
-    expect(await newClient().checkHealth()).toEqual({ link: "refused", connected: false });
+    expect(await newClient().checkHealth()).toEqual({ link: "refused" });
   });
 
   it("other_port: refused here, a gateway answers elsewhere", async () => {
@@ -338,23 +316,43 @@ describe("what the token-less health check says", () => {
     );
     expect(await newClient().checkHealth()).toEqual({
       link: "other_port",
-      otherPort: 47835,
-      connected: false
+      otherPort: 47835
     });
   });
 
-  it("unknown: a 500, a 404, a body that is not ready, a timeout and a redirect make no claim", async () => {
+  it("unknown: a stored port that answers with something that is not Memora is looked at like a silent one, and nothing carries a token", async () => {
     for (const answer of [
       () => jsonResponse(500, errorBody("internal_error")),
       () => jsonResponse(404, errorBody("not_found")),
       () => jsonResponse(200, { status: "starting" }),
-      () => new Response("<html>not a gateway</html>", { status: 200 }),
-      () => new Response(null, { status: 301, headers: { location: "http://x/" } })
+      () => new Response("<html>not a gateway</html>", { status: 200 })
     ]) {
       const { requests } = stubFetch(answer);
-      expect((await newClient().checkHealth()).link).toBe("unknown");
-      expect(requests).toHaveLength(1);
+      expect(await newClient().checkHealth()).toEqual({ link: "unknown" });
+      // The stored port, then the other nine ports of the range: every one a token-less GET /health.
+      expect(requests).toHaveLength(10);
+      for (const request of requests) {
+        expect(request.method).toBe("GET");
+        expect(request.headers.authorization).toBeUndefined();
+      }
     }
+  });
+
+  it("other_port: the stored port answers with something else and a Memora answers elsewhere", async () => {
+    stubFetch((request) =>
+      request.url === "http://127.0.0.1:47836/health"
+        ? jsonResponse(200, { status: "ready", contractVersion: "1.1.0" })
+        : jsonResponse(200, { hello: "squatter" })
+    );
+    expect(await newClient().checkHealth()).toEqual({ link: "other_port", otherPort: 47836 });
+  });
+
+  it("unknown: a timeout and a redirect make no claim and look nowhere else", async () => {
+    const redirected = stubFetch(
+      () => new Response(null, { status: 301, headers: { location: "http://x/" } })
+    );
+    expect((await newClient().checkHealth()).link).toBe("unknown");
+    expect(redirected.requests).toHaveLength(1);
     stubFetch(
       (request) =>
         new Promise<Response>((_resolve, reject) => {
@@ -374,6 +372,85 @@ describe("what the token-less health check says", () => {
       (await failure(newClient({ gatewayBaseUrl: "http://[::1]:47831" }).checkHealth())).code
     ).toBe("endpoint_refused");
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("a pairing the desktop refuses", () => {
+  function marking() {
+    const marks: string[] = [];
+    const client = new ChromeGatewayClient(async () => settings, {
+      sessionStore: memorySessionStore(),
+      onPairingRejected: async () => {
+        marks.push("rejected");
+      }
+    });
+    return { client, marks };
+  }
+
+  it("is marked when a handshake made with the pairing token is answered 401 or 403", async () => {
+    for (const status of [401, 403]) {
+      stubFetch(() =>
+        jsonResponse(status, errorBody(status === 401 ? "unauthorized" : "forbidden"))
+      );
+      const { client, marks } = marking();
+      expect((await failure(client.connect())).code).toBe("token_rejected");
+      expect(marks, String(status)).toEqual(["rejected"]);
+    }
+  });
+
+  it("is marked when a capture's 401 is followed by a refused handshake, once", async () => {
+    stubFetch((request) =>
+      request.url.endsWith("/v1/handshake")
+        ? jsonResponse(401, errorBody("unauthorized"))
+        : jsonResponse(401, errorBody("unauthorized"))
+    );
+    const { client, marks } = marking();
+    expect((await failure(client.post(capture, {}))).code).toBe("token_rejected");
+    expect(marks).toEqual(["rejected"]);
+  });
+
+  it("is never marked for a timeout, the throttle, a server error, a closed desktop or a good answer", async () => {
+    const cases: Array<() => Response | "refused"> = [
+      () => jsonResponse(429, errorBody("rate_limited")),
+      () => jsonResponse(500, errorBody("internal_error")),
+      () => jsonResponse(409, errorBody("incompatible_contract")),
+      () => "refused"
+    ];
+    for (const answer of cases) {
+      stubFetch(answer);
+      const { client, marks } = marking();
+      await failure(client.connect());
+      expect(marks).toEqual([]);
+    }
+    stubFetch(
+      (request) =>
+        new Promise<Response>((_resolve, reject) => {
+          request.signal?.addEventListener("abort", () => reject(request.signal?.reason));
+        })
+    );
+    const slow = new ChromeGatewayClient(async () => settings, {
+      sessionStore: memorySessionStore(),
+      timeouts: { handshake: 20 },
+      onPairingRejected: async () => {
+        throw new Error("a timeout must not mark the pairing");
+      }
+    });
+    expect((await failure(slow.connect())).code).toBe("connect_timeout");
+    stubFetch(gatewayResponder());
+    const good = marking();
+    await good.client.connect();
+    expect(good.marks).toEqual([]);
+  });
+
+  it("a failure of the marking itself never changes the answer", async () => {
+    stubFetch(() => jsonResponse(401, errorBody("unauthorized")));
+    const client = new ChromeGatewayClient(async () => settings, {
+      sessionStore: memorySessionStore(),
+      onPairingRejected: async () => {
+        throw new Error("storage is broken");
+      }
+    });
+    expect((await failure(client.connect())).code).toBe("token_rejected");
   });
 });
 
