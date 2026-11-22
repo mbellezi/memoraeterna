@@ -346,7 +346,7 @@ function LoadedQuestion({
     <h1
       className={cn(
         "m-0 min-w-0 font-reading font-semibold text-foreground [text-wrap:balance] [overflow-wrap:anywhere]",
-        compact ? "line-clamp-4 text-lg leading-snug" : "text-xl"
+        compact ? "line-clamp-6 text-lg leading-snug" : "text-xl"
       )}
     >
       {question.text}
