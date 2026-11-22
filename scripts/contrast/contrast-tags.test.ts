@@ -20,6 +20,7 @@ import { describe, expect, it } from "vitest";
 const drawingRoots: Record<string, number> = {
   "components/viz/alluvial/AlluvialChart.tsx": 1,
   "components/viz/backdrop.tsx": 1,
+  "components/viz/how-to-read.tsx": 1,
   "components/viz/dial/Dial.tsx": 1,
   "components/viz/dial/SmallDial.tsx": 1,
   "components/viz/readout.tsx": 1,
@@ -27,6 +28,29 @@ const drawingRoots: Record<string, number> = {
   "components/viz/viz-primitives-sheet.tsx": 2,
   "workspace/destinations/map/branch/RamoChart.tsx": 4,
   "workspace/destinations/map/shape/MapChart.tsx": 1
+};
+/**
+ * `data-contrast-mark` means something only inside a `data-contrast-drawing` root (a mark of that chart, judged
+ * by the screens' scan against what it is painted on and counted by the journeys'), or on one element that is
+ * itself the mark (the Grafo's topic swatch is a span; a line swatch under a registered exception). Never on
+ * an icon's part: an svg that is not a tagged drawing is a glyph whatever it holds.
+ */
+const marks: Record<string, number> = {
+  "components/viz/alluvial/AlluvialChart.tsx": 2,
+  "components/viz/how-to-read.tsx": 1,
+  "components/viz/readout.tsx": 1,
+  "components/viz/sparkline.tsx": 1,
+  "workspace/destinations/map/relations/branch-key.tsx": 1,
+  "workspace/destinations/map/shape/MapChart.tsx": 3
+};
+/**
+ * `SwatchBox` carries `data-contrast-key` into every caller, so the callers are pinned too: each is a key (or a
+ * readout table's row) with a label of its own beside the swatch.
+ */
+const swatchBoxCallers: Record<string, number> = {
+  "components/viz/alluvial/alluvial-parts.tsx": 2,
+  "components/viz/viz-primitives-sheet.tsx": 1,
+  "workspace/destinations/map/shape/ShapeView.tsx": 4
 };
 const keySwatches: Record<string, number> = {
   "components/viz/how-to-read.tsx": 1,
@@ -62,5 +86,13 @@ describe("who carries the contrast exemption tags", () => {
 
   it("lists every key swatch that carries data-contrast-key, and no other file", () => {
     expect(carriers("data-contrast-key")).toEqual(keySwatches);
+  });
+
+  it("lists every file that carries data-contrast-mark, and no other", () => {
+    expect(carriers("data-contrast-mark")).toEqual(marks);
+  });
+
+  it("lists every file that renders a SwatchBox, which carries data-contrast-key, and no other", () => {
+    expect(carriers("<SwatchBox")).toEqual(swatchBoxCallers);
   });
 });
