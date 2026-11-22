@@ -3,6 +3,7 @@ import type { InboxItem, InboxResolvedItem } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { SeparatedRow } from "../../workspace/context/context-parts";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { keyOf } from "./inbox-state";
@@ -118,7 +119,7 @@ export function ResolvedToday(props: ResolvedTodayProps) {
 function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTodayProps) {
   if (resolved.status === "idle" || resolved.status === "loading")
     return (
-      <div role="status" aria-busy="true" className="grid gap-2 px-1 py-1">
+      <div role="status" aria-busy="true" className="relative grid gap-2 px-1 py-1">
         <span className="sr-only">{t("inbox.resolved.loading")}</span>
         <Skeleton className="h-3.5 w-3/4" />
         <Skeleton className="h-3 w-1/2" />
@@ -162,21 +163,27 @@ function ResolvedBody({ t, resolved, now, actions, onUndo, onRetry }: ResolvedTo
                 <p className="m-0 text-sm text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]">
                   {pair ? <PairWords pair={pair} /> : itemTitle(t, open)}
                 </p>
-                <p className="m-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                  {pair ? `${t(kindWords[item.kind])} · ` : `${itemSubject(t, open)} · `}
-                  <span className="text-secondary-foreground">{resolutionWords(t, item)}</span>
-                  {" · "}
-                  {fresh ? (
-                    <span className="inline-flex items-center gap-1 text-foreground">
-                      <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
-                      {ageText(t, item.at, now)}
-                    </span>
-                  ) : (
-                    ageText(t, item.at, now)
-                  )}
-                </p>
+                {/* One separated row: a "·" never starts or ends a wrapped line. */}
+                <SeparatedRow
+                  className="text-xs leading-5 text-muted-foreground"
+                  items={[
+                    pair ? t(kindWords[item.kind]) : itemSubject(t, open),
+                    <span key="who" className="text-secondary-foreground">
+                      {resolutionWords(t, item)}
+                    </span>,
+                    fresh ? (
+                      <span key="when" className="inline-flex items-center gap-1 text-foreground">
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
+                        {ageText(t, item.at, now)}
+                      </span>
+                    ) : (
+                      ageText(t, item.at, now)
+                    )
+                  ]}
+                />
                 {item.undoable ? (
-                  <div className="mt-0.5">
+                  // The ghost button's own padding is pulled back: its glyph stands on the text edge.
+                  <div className="-ml-2.5 mt-0.5">
                     <Button
                       type="button"
                       variant="ghost"

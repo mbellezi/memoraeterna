@@ -119,7 +119,8 @@ export function InboxList({
   const selectedIndex = items.findIndex((item) => keyOf(item) === selectedKey);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      {/* The scroller is `relative`, so the screen-reader labels inside it never lengthen the page. */}
+      <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         <ul
           ref={listRef}
           role="listbox"
@@ -220,7 +221,7 @@ export function InboxList({
           </div>
         ) : null}
       </div>
-      {footer ? <div className="max-h-72 flex-none overflow-y-auto">{footer}</div> : null}
+      {footer ? <div className="relative max-h-72 flex-none overflow-y-auto">{footer}</div> : null}
     </div>
   );
 }
