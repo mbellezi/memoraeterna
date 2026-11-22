@@ -47,6 +47,7 @@ describe("the title editor and the dialogs", () => {
     const under = plain(
       renderToString(
         <TopicNameDialog
+          portal={false}
           t={en}
           parentTitle="Memory"
           top={false}
@@ -58,11 +59,12 @@ describe("the title editor and the dialogs", () => {
       )
     );
     expect(under).toContain("New subtopic in Memory");
-    expect(under).toMatch(/<dialog[^>]*aria-labelledby/);
+    expect(under).toMatch(/<div[^>]*role="dialog"/);
     expect(under).toContain(">Create<");
     const top = plain(
       renderToString(
         <TopicNameDialog
+          portal={false}
           t={en}
           parentTitle={null}
           top
@@ -106,6 +108,7 @@ describe("the Move to dialog", () => {
     plain(
       renderToString(
         <TopicMoveDialog
+          portal={false}
           t={en}
           mode="move"
           subjectTitle="Decay"
@@ -194,6 +197,7 @@ describe("the Move to dialog", () => {
       const html = plain(
         renderToString(
           <TopicMoveDialog
+            portal={false}
             t={createTranslator(locale)}
             mode="place"
             subjectTitle="Alpha"
