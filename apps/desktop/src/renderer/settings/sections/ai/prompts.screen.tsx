@@ -17,9 +17,9 @@ const hash = "9f2c1ab04d7e5c38b6a1f0e2d4c7a9b83e5d1f60a2b4c6d8e0f13579bdf2468";
 /** The selected prompt: one summary body with a single variable, `%chunks%`. */
 const selectedId = "summary.short";
 
-/** What an edit that names a variable the catalog does not declare looks like: `%reader%` is unknown. */
-const withUnknown = (definition: PromptDefinition) =>
-  `${definition.fields[0]!.template}\nAnswer for %reader%.`;
+/** An edit that cites the one declared variable once more: a draft the person has not activated. */
+const withCitation = (definition: PromptDefinition) =>
+  `Cite each claim from %chunks%.\n${definition.fields[0]!.template}`;
 
 function previewOf(definition: PromptDefinition, body: string) {
   const known = new Set(definition.variables.map((variable) => variable.key));
@@ -54,13 +54,13 @@ function previewOf(definition: PromptDefinition, body: string) {
 /**
  * The prompt catalog editor with its tree, the selected prompt, its body in the editor, the
  * variables it uses and the revision history. `custom` is the scene of a prompt somebody edited
- * (a draft that names a variable the catalog does not know, one active revision, a customized
+ * (a draft that cites a variable once more, one active revision, a customized
  * mark in the tree); without it every prompt reads as shipped.
  */
 function calls(custom: boolean) {
   const definition = promptDefinition(selectedId);
   const shipped = definition.fields[0]!.template;
-  const body = custom ? withUnknown(definition) : shipped;
+  const body = custom ? withCitation(definition) : shipped;
   const draft = {
     id: draftRevisionId,
     promptId: selectedId,
@@ -88,7 +88,7 @@ function calls(custom: boolean) {
     ],
     active: custom ? [active] : [],
     domains: [],
-    states: custom ? [{ id: selectedId, draft: true, invalid: true }] : [],
+    states: custom ? [{ id: selectedId, draft: true, invalid: false }] : [],
     routes: [{ task: "summarization", profileId }],
     profiles: [
       { id: profileId, name: "Resumos", modelId: "gpt-5.4-mini", status: "ready", isDefault: true }
@@ -99,7 +99,7 @@ function calls(custom: boolean) {
     effective: {
       id: selectedId,
       fields: { body },
-      revisions: [{ id: custom ? activeRevisionId : "shipped", revisionId: "v1" }],
+      revisions: [{ id: selectedId, revisionId: custom ? activeRevisionId : "builtin" }],
       origin: custom ? ("function" as const) : ("default" as const)
     },
     revisions: custom ? [draft, active] : [],
@@ -135,10 +135,15 @@ export const fixtures: ScreenModule["fixtures"] = {
   empty: calls(false)
 };
 
+/** The editor is a long page: the window holds its top and the page scrolls inside it. */
+export const fullWindow = true;
+
 export function render() {
   return (
-    <div className="mx-auto max-w-5xl">
-      <PromptsSettingsView t={t} language={t.locale} initialId={selectedId} />
+    <div className="h-screen overflow-y-auto bg-background p-4 text-foreground">
+      <div className="mx-auto max-w-5xl">
+        <PromptsSettingsView t={t} language={t.locale} initialId={selectedId} />
+      </div>
     </div>
   );
 }

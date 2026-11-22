@@ -578,13 +578,13 @@ export const surfaces: readonly SurfaceEntry[] = [
   // and the connections between sources of the Source page's Connections tab, each on its own.
   entry(
     "settings-prompts",
-    "settings",
+    "hosted",
     "settings/sections/ai/PromptsSettingsView.tsx",
     "settings/sections/ai/prompts.screen.tsx"
   ),
   entry(
     "settings-ai-parameters",
-    "settings",
+    "hosted",
     "settings/sections/ai/AiParameterFields.tsx",
     "settings/sections/ai/ai-parameters.screen.tsx"
   ),

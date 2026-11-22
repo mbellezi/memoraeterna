@@ -3,7 +3,9 @@ import { useState } from "react";
 import type { AiModelParameterCapabilities, AiModelParameters } from "../../../../shared/ipc";
 import { screenTranslator } from "../../../workspace/screen-locale";
 import type { ScreenModule } from "../../../workspace/surfaces";
+import { promptDefinition } from "@app/domain";
 import { AiParameterFields } from "./AiParameterFields";
+import { PromptField } from "./PromptsSettingsView";
 
 export const surface = "settings-ai-parameters";
 
@@ -26,27 +28,40 @@ const embeddingCapabilities: AiModelParameterCapabilities = {
  * The parameter fields of a profile task and of a local embedding model, over their own state. The
  * fields read nothing from `window.app`, so every mode shows the same page.
  */
+export const fullWindow = true;
+
 export const fixtures: ScreenModule["fixtures"] = { success: {}, empty: {} };
 
 function Screen() {
   const [chat, setChat] = useState<AiModelParameters>({ temperature: 0.4, reasoningLevel: "low" });
   const [embedding, setEmbedding] = useState<AiModelParameters>({ dimensions: 768 });
   return (
-    <div className="mx-auto grid max-w-3xl gap-4 bg-surface p-4 text-foreground">
-      <AiParameterFields
-        remote
-        value={chat}
-        onChange={setChat}
-        capabilities={chatCapabilities}
-        t={t}
-      />
-      <AiParameterFields
-        embeddingOnly
-        value={embedding}
-        onChange={setEmbedding}
-        capabilities={embeddingCapabilities}
-        t={t}
-      />
+    <div className="h-screen overflow-y-auto bg-background p-4 text-foreground">
+      <div className="mx-auto grid max-w-3xl gap-4 bg-surface p-4">
+        <AiParameterFields
+          remote
+          value={chat}
+          onChange={setChat}
+          capabilities={chatCapabilities}
+          t={t}
+        />
+        <PromptField
+          definition={promptDefinition("summary.short")}
+          field={promptDefinition("summary.short").fields[0]!}
+          text={"Summarize %chunks% for %reader% in two lines."}
+          onChange={() => undefined}
+          language="pt-BR"
+          t={t}
+          errors={[{ code: "prompts.errors.unknown_variable", variable: "reader" }]}
+        />
+        <AiParameterFields
+          embeddingOnly
+          value={embedding}
+          onChange={setEmbedding}
+          capabilities={embeddingCapabilities}
+          t={t}
+        />
+      </div>
     </div>
   );
 }
