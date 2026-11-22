@@ -40,7 +40,11 @@ export interface LabelContext {
   fillStyle: string | CanvasGradient | CanvasPattern;
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;
+  strokeStyle: string | CanvasGradient | CanvasPattern;
+  lineWidth: number;
+  lineJoin: CanvasLineJoin;
   fillText(text: string, x: number, y: number): void;
+  strokeText(text: string, x: number, y: number): void;
   beginPath(): void;
   roundRect(x: number, y: number, width: number, height: number, radius: number): void;
   fill(): void;
@@ -55,6 +59,9 @@ export function graphLabelCss(font: VizFont): string {
  * Draws one placed label: its plate (the box the board kept clear, in the canvas colour), then each
  * line in `ink` at the board's alignment. Returns the lines it drew (for tests).
  */
+/** The halo round a note's label, in px: the surface colour, outside the glyph (round 6, G4). */
+export const graphLabelHalo = 2;
+
 export function drawPlacedLabel(
   context: LabelContext,
   label: Pick<PlacedLabel, "box" | "left" | "top" | "textX" | "align" | "text">,
@@ -72,9 +79,17 @@ export function drawPlacedLabel(
   context.textBaseline = "middle";
   context.fillStyle = ink;
   const drawn: string[] = [];
+  // A halo in the surface colour under the letters (round 6, G4): 2 px all round the glyphs, so a line
+  // that runs under the plate's edge never runs through a letter. Both themes: it is the canvas's own.
+  context.lineJoin = "round";
+  context.lineWidth = graphLabelHalo * 2;
   text.lines.forEach((line, index) => {
     const value = line.runs.map((run) => run.text).join("");
-    context.fillText(value, label.textX, label.top + index * text.lineHeight + text.lineHeight / 2);
+    const y = label.top + index * text.lineHeight + text.lineHeight / 2;
+    context.strokeStyle = palette.canvas;
+    context.strokeText(value, label.textX, y);
+    context.fillStyle = ink;
+    context.fillText(value, label.textX, y);
     drawn.push(value);
   });
   return drawn;

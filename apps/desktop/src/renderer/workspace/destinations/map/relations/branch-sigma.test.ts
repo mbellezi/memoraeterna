@@ -561,6 +561,54 @@ describe("the fit reserves what the margin does not clear of the controls (R6)",
   });
 });
 
+describe("the connections between topics are bundled at rest (round 6, G1)", () => {
+  const g = buildBranchSigmaGraph(model, palette);
+  const relations = g
+    .edges()
+    .filter((key) => g.getEdgeAttribute(key, "interactionTarget") === null);
+  const between = relations.filter((key) => g.getEdgeAttribute(key, "between"));
+  const within = relations.filter((key) => !g.getEdgeAttribute(key, "between"));
+  const hidden = (key: string, target: Parameters<typeof branchEdgeDisplay>[2]) =>
+    branchEdgeDisplay(g, key, target, false, palette, false, true, null, true).hidden;
+
+  it("draws no single line between two topics at rest, and every line inside a topic", () => {
+    expect(between.length).toBeGreaterThan(0);
+    expect(within.length).toBeGreaterThan(0);
+    for (const key of between) expect(hidden(key, null), key).toBe(true);
+    for (const key of within) expect(hidden(key, null), key).toBe(false);
+    // Their hit areas go with them: nothing is pointed at that is not drawn.
+    for (const key of between)
+      expect(
+        branchEdgeDisplay(g, `hit:${key}`, null, false, palette, false, true, null, true).hidden
+      ).toBe(true);
+  });
+
+  it("shows a note's own connections in full, and the others' stay bundled", () => {
+    const [first] = between;
+    const [one] = g.extremities(first!);
+    const target = { type: "node" as const, key: one! };
+    for (const key of between)
+      expect(hidden(key, target), key).toBe(!g.extremities(key).includes(one!));
+  });
+
+  it("shows a pressed kind's individual lines, and the suggestions'", () => {
+    for (const key of between) {
+      expect(
+        hidden(key, { type: "kind", key: g.getEdgeAttribute(key, "stance") ?? "related" }),
+        key
+      ).toBe(false);
+      expect(hidden(key, { type: "suggested", key: "suggested" }), key).toBe(
+        !g.getEdgeAttribute(key, "suggested")
+      );
+    }
+  });
+
+  it("draws everything as before when nothing is bundled", () => {
+    for (const key of between)
+      expect(branchEdgeDisplay(g, key, null, false, palette).hidden).toBe(false);
+  });
+});
+
 describe("one topic's notes view is a scope, not an emphasis (V8b)", () => {
   const g = buildBranchSigmaGraph(model, palette);
   const scope = branchTopics.lactic;

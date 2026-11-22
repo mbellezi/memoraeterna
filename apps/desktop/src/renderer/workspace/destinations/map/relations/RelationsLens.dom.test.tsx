@@ -389,9 +389,14 @@ describe("the Grafo's four states in one card (the frame's, F6 T214)", () => {
     await dom.render(lens({ frame: { surface: "map-relations", display: "both" } }));
     await settle();
     const figure = dom.document.querySelector("figure[data-viz-state=ready]");
-    expect(figure?.textContent).toMatch(/link 8 of 1,000\s+notes across 3\s+topics/);
-    expect(figure?.textContent).toContain("Shows up to 80 notes of each topic");
-    expect(figure?.textContent).not.toContain("5 connections and 2 suggestions link 8 of the 8");
+    expect(figure?.textContent).toMatch(
+      /The 80 most connected notes of each topic, 8 of 1,000: 5\s+connections and 2\s+suggestions across 3\s+topics/
+    );
+    expect(figure?.textContent).toContain(
+      "The graph shows the most connected notes of each topic."
+    );
+    // One control for the suggestions filter: the chip; no link in the subtitle (G7).
+    expect(figure?.textContent).not.toContain("Show only the suggestions");
   });
 
   it("says a branch with no connection in the card, with a way to the tree", async () => {

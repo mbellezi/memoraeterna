@@ -35,6 +35,15 @@ export const branchConfig = {
   stretchMax: 2.6,
   /** The stance glyphs at the middle of the lines rest only in a branch with this many connections or fewer. */
   glyphsAtRestMax: 40,
+  /** A topic's name touches its cluster (a gap up to this, in px, no leader) or stands a leader's length away (G2). */
+  nameTouchGap: 4,
+  nameLeaderGap: [12, 16],
+  /** No two topic names come nearer than this, in px (G2). */
+  nameApart: 8,
+  /** The boxes weighed for each topic name at most: the search is bounded (W7). */
+  nameCandidates: 800,
+  /** A band between two clusters shorter than this, in px, is not drawn: the clusters touch (G1). */
+  bandMinPx: 6,
   /** The camera's step for the zoom buttons, in ms (none for someone who prefers less motion). */
   zoomMs: 160,
   /** The dash and gap, in px, of a topic-view line that holds suggestions only (V10). */

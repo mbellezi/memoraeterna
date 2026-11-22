@@ -11,7 +11,8 @@ import {
   type LabelSide,
   type PlacedLabel,
   type Segment,
-  type TextSpec
+  type TextSpec,
+  type WorkCounter
 } from "../../../../components/viz/label-board";
 import type { MeasureText, VizFont } from "../../../../components/viz/font-metrics";
 import {
@@ -20,6 +21,7 @@ import {
   graphLabelLayout
 } from "../../../../components/graph/labels";
 import { branchConfig } from "./branch-config";
+import { placeClusterNames, type NameDot, type NamesPlaced } from "./branch-names";
 
 /**
  * Which labels the Map › Grafo's canvas names, and where (F6 D8, D17, FU-13; T214 round 2): the
@@ -95,29 +97,21 @@ export interface BranchClusterMark {
   /** The middle of the topic's notes. */
   centre: { x: number; y: number };
   /** The topic's outermost notes, farthest from the middle first: a name stands outside the mass, led to one of them (R4). */
-  outer: { id: string; x: number; y: number; r: number }[];
+  outer: { id: string; x: number; y: number; r: number; group?: string | null }[];
+  /** The unit vector from the graph's centre to this cluster's middle: the outer side (G2). */
+  away: { x: number; y: number };
+  /** The cluster sits at the graph's centre: no side faces away. */
+  central: boolean;
 }
-
-/** A leader from a dot's edge to the nearest point of a box. */
-function leaderTo(dot: { x: number; y: number; r: number }, box: Box): Segment {
-  const tx = Math.max(box.x0, Math.min(box.x1, dot.x));
-  const ty = Math.max(box.y0, Math.min(box.y1, dot.y));
-  const length = Math.hypot(tx - dot.x, ty - dot.y) || 1;
-  return {
-    x1: dot.x + ((tx - dot.x) / length) * dot.r,
-    y1: dot.y + ((ty - dot.y) / length) * dot.r,
-    x2: tx,
-    y2: ty
-  };
-}
-
-const clusterTiers = [6, 12, 20, 30, 44, 60, 80, 110, 150] as const;
 
 /** How many of a topic's outermost notes its name may be led to. */
 const clusterOuter = 60;
 
-/** How many notes of a topic its name may try, medoid first. */
+/** How many notes of a topic are kept as alternatives to the medoid. */
 const clusterAlternatives = 16;
+
+/** A cluster this near the graph's centre (a share of the frame's shorter side) has no side facing away. */
+const centralShare = 0.1;
 
 /**
  * The medoid of each group of marks: the member with the least total distance to the others (ties by
@@ -137,7 +131,20 @@ export function clusterMarks(
     if (list) list.push(mark);
     else members.set(mark.group, [mark]);
   }
-  return [...members.keys()].sort().map((group) => {
+  const groups = [...members.keys()].sort();
+  // The graph's centre: the middle of the clusters' middles.
+  const middles = groups.map((group) => {
+    const own = members.get(group)!;
+    return {
+      x: own.reduce((sum, mark) => sum + mark.x, 0) / own.length,
+      y: own.reduce((sum, mark) => sum + mark.y, 0) / own.length
+    };
+  });
+  const graphCentre = {
+    x: middles.reduce((sum, middle) => sum + middle.x, 0) / Math.max(1, middles.length),
+    y: middles.reduce((sum, middle) => sum + middle.y, 0) / Math.max(1, middles.length)
+  };
+  return groups.map((group) => {
     const own = members.get(group)!;
     const ranked = own
       .map((mark) => ({
@@ -157,10 +164,15 @@ export function clusterMarks(
       .map((mark) => ({ mark, far: Math.hypot(mark.x - centre.x, mark.y - centre.y) }))
       .sort((a, b) => b.far - a.far || (a.mark.id < b.mark.id ? -1 : 1))
       .slice(0, clusterOuter)
-      .map(({ mark }) => ({ id: mark.id, x: mark.x, y: mark.y, r: mark.r }));
+      .map(({ mark }) => ({ id: mark.id, x: mark.x, y: mark.y, r: mark.r, group }));
+    const out = { x: centre.x - graphCentre.x, y: centre.y - graphCentre.y };
+    const reach = Math.hypot(out.x, out.y);
+    const central = reach < centralShare * Math.min(frame.width, frame.height);
     return {
       centre,
       outer,
+      away: central || reach === 0 ? { x: 0, y: -1 } : { x: out.x / reach, y: out.y / reach },
+      central,
       id: group,
       text: textOf(group),
       x: best.x,
@@ -186,6 +198,12 @@ export interface BranchLabelFrame {
   marks: readonly BranchLabelMark[];
   /** The topics' clusters, named at their notes (the notes view of a branch with topics). */
   clusters?: readonly BranchClusterMark[];
+  /** How a note of a shared title is written: the title and its number (through the catalog; the default is "Title (2)"). */
+  twinLabel?: (title: string, number: number) => string;
+  /** The topics' names already placed for this camera and frame (the canvas keeps them while a hover comes and goes). */
+  names?: readonly PlacedLabel[];
+  /** A counter of the work done, for a test. */
+  work?: WorkCounter;
   /** Areas labels keep out of (the controls). */
   zones?: readonly Box[];
   /** Lines no label covers: the chosen connection is the one coloured line, so nothing hides it. */
@@ -265,14 +283,16 @@ const visibleTextOf = (spec: TextSpec, frame: BranchLabelFrame): string | null =
  */
 export function distinctTexts(
   marks: readonly BranchLabelMark[],
-  frame: Pick<BranchLabelFrame, "measure" | "locale">
+  frame: Pick<BranchLabelFrame, "measure" | "locale" | "twinLabel">
 ): Map<string, string | null> {
+  const twinned = (title: string, number: number) =>
+    frame.twinLabel ? frame.twinLabel(title, number) : `${title} (${number})`;
   // A title the branch shares keeps its number whichever notes are in view: the first by id is the
   // plain title, the others "(2)", "(3)" (the key says what the number is).
   const wanted = new Map<string, string | null>(
     marks.map((mark) => [
       mark.id,
-      mark.twin !== undefined && mark.twin > 0 ? `${mark.text} (${mark.twin + 1})` : mark.text
+      mark.twin !== undefined && mark.twin > 0 ? twinned(mark.text, mark.twin + 1) : mark.text
     ])
   );
   // What a text is written as in a label, remembered for this call: the same words are asked again and again.
@@ -316,7 +336,7 @@ export function distinctTexts(
           .filter((other) => other.text === mark.text)
           .sort((p, q) => (p.id < q.id ? -1 : 1));
         const place = sameTitle.findIndex((other) => other.id === mark.id);
-        wanted.set(mark.id, place > 0 ? `${mark.text} (${place + 1})` : mark.text);
+        wanted.set(mark.id, place > 0 ? twinned(mark.text, place + 1) : mark.text);
         continue;
       }
       // The word that tells it apart is never a function word standing alone at the end of the cut.
@@ -352,6 +372,43 @@ export function distinctTexts(
     else taken.add(shown);
   }
   return wanted;
+}
+
+/** The topics' names for a frame: `placeClusterNames` over the marks on screen, and whether every rule held. */
+export function namesPlanOf(
+  frame: Pick<BranchLabelFrame, "width" | "height" | "locale" | "measure" | "zones" | "work">,
+  marks: readonly BranchLabelMark[],
+  clusters: readonly BranchClusterMark[]
+): NamesPlaced {
+  if (clusters.length === 0) return { placed: [], strict: true, relaxed: [], exempt: [] };
+  const dots: NameDot[] = marks.map((mark) => ({
+    id: mark.id,
+    x: mark.x,
+    y: mark.y,
+    r: mark.r,
+    group: mark.group ?? null
+  }));
+  return placeClusterNames({
+    width: frame.width,
+    height: frame.height,
+    locale: frame.locale,
+    measure: trackedMeasure(frame.measure),
+    font: graphKickerFont,
+    lineHeight: graphLabelLayout.lineHeight,
+    dots,
+    clusters,
+    ...(frame.zones ? { zones: frame.zones } : {}),
+    ...(frame.work ? { work: frame.work } : {})
+  });
+}
+
+/** The topics' names for a frame, placed. */
+export function namesOf(
+  frame: Parameters<typeof namesPlanOf>[0],
+  marks: readonly BranchLabelMark[],
+  clusters: readonly BranchClusterMark[]
+): PlacedLabel[] {
+  return namesPlanOf(frame, marks, clusters).placed;
 }
 
 export function layoutBranchLabels(frame: BranchLabelFrame): BranchLabelResult {
@@ -393,7 +450,8 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     measure: trackedMeasure(frame.measure),
     locale: frame.locale,
     margin: branchLabelMargin,
-    clearance: branchLabelClearance
+    clearance: branchLabelClearance,
+    ...(frame.work ? { work: frame.work } : {})
   });
   const onScreen = frame.marks.filter(
     (mark) =>
@@ -413,133 +471,13 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   const texts = distinctTexts(asked, frame);
   let notes = 0;
   const requests: LabelRequest[] = [];
-  // The topics' names first after the focus (R4): each stands OUTSIDE its cluster's mass, in the
-  // nearest free cell, with a leader stroke to one of the topic's outermost notes; never on a dot,
-  // so no plate covers the cluster it names. Nearest first: the leader grows tier by tier.
-  const outward = (
-    cluster: BranchClusterMark,
-    dot: { x: number; y: number; r: number },
-    extra: number,
-    wide = false
-  ) => {
-    const base = Math.atan2(dot.y - cluster.centre.y, dot.x - cluster.centre.x) || 0;
-    // Away from the cluster first; where that way has no free cell (a topic at the frame's edge, a
-    // single note), the sides and the way back (`wide`): a name is whole before it is outward.
-    const turns = wide ? [-1.8, 1.8, -2.4, 2.4, Math.PI] : [0, -0.6, 0.6, -1.2, 1.2];
-    return turns.map((turn): LabelAnchor => {
-      const angle = base + turn;
-      return {
-        x: dot.x + Math.cos(angle) * (dot.r + extra),
-        y: dot.y + Math.sin(angle) * (dot.r + extra),
-        align: Math.cos(angle) > 0.4 ? "start" : Math.cos(angle) < -0.4 ? "end" : "middle",
-        vertical: Math.sin(angle) > 0.4 ? "top" : Math.sin(angle) < -0.4 ? "bottom" : "middle",
-        slide: 0,
-        name: `${wide ? "wide" : "out"}${extra}${turn}`
-      };
-    });
-  };
-  const clusterRequest = (
-    cluster: BranchClusterMark,
-    dot: { x: number; y: number; r: number },
-    anchors: LabelAnchor[],
-    owned = true
-  ): LabelRequest => ({
-    id: `cluster:${cluster.id}`,
-    priority: -1,
-    text: {
-      text: cluster.text,
-      font: graphKickerFont,
-      lineHeight: graphLabelLayout.lineHeight,
-      maxLines: 2,
-      maxWidth: 160,
-      minCutWords: 2
-    },
-    anchors,
-    ...(owned ? { target: dot } : {})
-  });
-  // The names' own board: the dots of a topic are its name's own (the ownership rule is about the
-  // OTHER topics' dots), and every dot, its topic's too, keeps the name off it. The names are placed
-  // here first and handed to the notes' board as fixed labels and lines.
-  const clusterPlaced: PlacedLabel[] = [];
-  const clusters = frame.clusters ?? [];
-  // One board for all the names: the notes' dots, the zones and the lines go on it once; each topic's
-  // dots are handed to its name while that name is placed, a try that fails is taken back, and a name
-  // placed stays on the board for the names after it.
-  const nameBoard = new LabelBoard({
-    width,
-    height,
-    measure: trackedMeasure(frame.measure),
-    locale: frame.locale,
-    margin: branchLabelMargin,
-    clearance: branchLabelClearance
-  });
-  if (clusters.length > 0) {
-    for (const mark of onScreen) nameBoard.addMark(mark.id, { x: mark.x, y: mark.y, r: mark.r });
-    frame.zones?.forEach((zone, index) => nameBoard.addZone(`zone:${index}`, zone));
-    frame.lines?.forEach((line, index) => nameBoard.addLine(`line:${index}`, line));
-    if (!dropSoft)
-      frame.softLines?.forEach((line, index) => nameBoard.addLine(`soft:${index}`, line));
-  }
-  const idsByGroup = new Map<string, Set<string>>();
-  for (const mark of onScreen)
-    if (mark.group !== null && mark.group !== undefined)
-      idsByGroup.set(mark.group, (idsByGroup.get(mark.group) ?? new Set()).add(mark.id));
-  for (const cluster of clusters) {
-    const own = `cluster:${cluster.id}`;
-    const mine = idsByGroup.get(cluster.id) ?? new Set<string>();
-    nameBoard.reown(mine, own);
-    // No dot at all under the name, its topic's included; no other topic's dot nearer to the box
-    // than the dot the leader starts at: a reader can tell whose name it is.
-    const holds = (box: Box, dot: { x: number; y: number; r: number }, strict = true) => {
-      const near = distanceToBox(dot, box) - dot.r;
-      for (const mark of onScreen) {
-        const distance = distanceToBox(mark, box) - mark.r;
-        if (distance < 2) return false;
-        if (strict && mark.group !== cluster.id && distance < near - 1e-9) return false;
-      }
-      return true;
-    };
-    let found: PlacedLabel | null = null;
-    let foundDot: { x: number; y: number; r: number } | undefined;
-    // First where its own topic's dot is the nearest; where the topics are packed so close that no
-    // such cell exists, the nearest free cell with no dot under it.
-    search: for (const wide of [false, true])
-      for (const strict of [true, false])
-        for (const extra of clusterTiers)
-          for (const dot of cluster.outer) {
-            const result = nameBoard.place(
-              clusterRequest(cluster, dot, outward(cluster, dot, extra, wide), strict)
-            );
-            if (result === null) continue;
-            if (holds(result.box, dot, strict)) {
-              found = result;
-              foundDot = dot;
-              break search;
-            }
-            nameBoard.unplace(result.id);
-          }
-    if (!found) {
-      // No free cell at any tier: the least harm, at the outermost note.
-      const dot = cluster.outer[0] ?? cluster;
-      found = nameBoard.place({
-        ...clusterRequest(cluster, dot, [
-          ...outward(cluster, dot, clusterTiers[0]!),
-          ...outward(cluster, dot, clusterTiers[0]!, true)
-        ]),
-        required: true
-      });
-    }
-    nameBoard.reown(mine, null);
-    if (found) {
-      // The leader is drawn from the dot to the nearest point of the box: it may cross a dot, which
-      // is not a reason to move a name that stands clear of every dot (the board's own leader rule
-      // would send the central topic's name to no place at all).
-      const dot = foundDot ?? cluster.outer[0];
-      if (dot) found = { ...found, leader: leaderTo(dot, found.box) };
-      if (found.leader) nameBoard.addLine(`leader:${found.id}`, found.leader, found.id);
-      clusterPlaced.push(found);
-    }
-  }
+  // The topics' names first after the focus (round 6, G2): each on the outer side of its cluster, or
+  // on a side perpendicular to it, touching the cluster or a leader's length from it, never cut
+  // (`branch-names.ts`). They are placed once for a camera, a model and a frame (the canvas hands the
+  // plan in as `frame.names`), never again for a hover; a name is a fixed label of the notes' board.
+  const clusterPlaced: PlacedLabel[] = [
+    ...(frame.names ?? namesOf(frame, onScreen, frame.clusters ?? []))
+  ];
   for (const label of clusterPlaced) {
     board.addLabel(label.id, label.box);
     if (label.leader) board.addLine(`leader:${label.id}`, label.leader, label.id);

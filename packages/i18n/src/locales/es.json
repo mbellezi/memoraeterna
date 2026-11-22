@@ -5255,14 +5255,15 @@
   },
   "mapRelations": {
     "canvas": {
+      "bundled": "Entre temas, las conexiones aparecen agrupadas; elige una nota o un tipo para verlas una a una.",
       "hint": "Las flechas recorren las notas y luego las conexiones; Enter abre la nota; Esc limpia.",
       "hintTopics": "Las flechas recorren los temas; Intro elige un tema y, otra vez, muestra sus notas; Esc limpia.",
       "label": "Grafo de {scope}: {notes}, {connections}.",
       "labelTopic": "Notas de {topic} en el grafo: {notes}, {connections} entre ellas."
     },
     "cap": {
-      "global": "Muestra las {drawn} notas más conectadas de {total}. Elige una rama menor para verlo todo.",
-      "perTopic": "Muestra hasta {limit} notas de cada tema, las más conectadas: {drawn} de {total}. Elige una rama menor para verlo todo."
+      "global": "El grafo muestra las notas más conectadas. Elige una rama menor para verlo todo.",
+      "perTopic": "El grafo muestra las notas más conectadas de cada tema. Elige una rama menor para verlo todo."
     },
     "controls": {
       "fit": "Encuadrar",
@@ -5278,7 +5279,8 @@
     },
     "drill": {
       "back": "Volver a los temas",
-      "chip": "Temas · {topic} · {notes}"
+      "chip": "Temas · {topic} · {notes}",
+      "chipLabel": "Volver a los temas: {topic}, {notes}"
     },
     "edge": {
       "description": "«{first}» {verb} «{second}».",
@@ -5304,14 +5306,15 @@
       "unavailable": "Esta ventana no puede dibujar el grafo.",
       "unavailableBody": "La tabla muestra las mismas conexiones."
     },
-    "filter": {
-      "showAll": "Mostrar todas las conexiones",
-      "showSuggestions": "Mostrar solo las sugerencias"
-    },
     "group": {
       "unplaced": "Sin tema"
     },
     "headline": {
+      "capBoth": "Las {drawn} notas más conectadas de {total}, como máximo {limit} por tema: {connections} en {topics}{linked}",
+      "capGlobal": "Las {drawn} notas más conectadas de {total}: {connections} en {topics}{linked}",
+      "capGlobalPlain": "Las {drawn} notas más conectadas de {total}: {connections}{linked}",
+      "capLinked": ", que enlazan {linked} de ellas",
+      "capPerTopic": "Las {limit} notas más conectadas de cada tema, {drawn} de {total}: {connections} en {topics}{linked}",
       "ofNotes": "{linked} de las {total}",
       "one": "{connections} une {notes} en {topics}",
       "other": "{connections} unen {notes} en {topics}",
@@ -5320,6 +5323,7 @@
     },
     "key": {
       "arrow": "la punta señala la nota de destino",
+      "bundled": "entre temas, las conexiones aparecen agrupadas; elige una nota o un tipo para verlas una a una",
       "colours": "al elegir una nota o un tipo, los colores pasan a indicar el tipo de conexión",
       "disc": "disco = tema, área = número de notas",
       "drill": "solo se dibujan las notas de {topic} y las conexiones entre ellas; las {count} con otros temas están en la lista de al lado",
@@ -5331,13 +5335,16 @@
       "rim": "punto diminuto = nota sin conexión en esta rama",
       "shown": "los discos cuentan las notas mostradas",
       "size": "tamaño del punto = número de conexiones",
-      "topicLine": "línea entre discos: grosor = número de conexiones, el número en el medio",
+      "topicLine": "línea entre discos: grosor y número en la línea = conexiones decididas entre los dos temas; las de dentro de cada tema están en el panel",
       "twin": "un número entre paréntesis = notas con el mismo título",
       "views": "Temas: un disco por tema · Notas: un punto por nota"
     },
     "kicker": {
       "branch": "Grafo · rama {title}",
       "source": "Grafo · fuente {title}"
+    },
+    "label": {
+      "twin": "{title} ({number})"
     },
     "legend": {
       "direct": "{topic} (notas directas)",

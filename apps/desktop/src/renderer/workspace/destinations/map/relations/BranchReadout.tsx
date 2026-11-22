@@ -291,7 +291,10 @@ function KindChips({
             <KindGlyph stance={total.kind} size={14} />
             <span>{kindWord(t, total.kind, total.decided)}</span>
             <span className="tabular-nums text-muted-foreground">
-              {formatCount(t.locale, total.decided)}
+              {/* A kind with only suggestions says them in words: never a bare 0 (W8). */}
+              {total.decided === 0 && total.suggested > 0
+                ? suggestionWords(t, total.suggested)
+                : formatCount(t.locale, total.decided)}
             </span>
           </button>
         );

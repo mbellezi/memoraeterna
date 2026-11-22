@@ -265,7 +265,7 @@ export interface BranchModel {
   /** The outside list is at its cap: more topics may connect than it names. */
   outsideCapped: boolean;
   /** Which limit the read applied (V4): the whole branch's note limit, or the limit for each topic; null when nothing was left out. */
-  capReason: "global" | "perTopic" | null;
+  capReason: "global" | "perTopic" | "both" | null;
   /** The notes the branch holds in all (the read's per-topic counts), at least the ones drawn. */
   totalNotes: number;
   /** The branch holds more notes than the read drew: the picture is the most connected of them. */
@@ -481,17 +481,33 @@ export function buildBranchModel(
         suggestedCount: Math.min(entry.suggestedCount, entry.edgeCount)
       })),
     outsideCapped: answer.outside.length >= branchListCaps.outside,
-    capReason:
-      (answer.noteTotal ?? nodes.length) > nodes.length
-        ? nodes.length >= relationsBranchLimits.noteMax
-          ? "global"
-          : "perTopic"
-        : null,
+    capReason: capReasonOf(answer, nodes.length),
     // The read's true total of the scope's notes (V3); an answer without it holds what it drew.
     totalNotes: Math.max(nodes.length, answer.noteTotal ?? nodes.length),
     capped: (answer.noteTotal ?? nodes.length) > nodes.length,
     hueShared: shared
   };
+}
+
+/**
+ * Which limit the read applied (V4, W8): the whole branch's note limit, the limit for each topic, or
+ * both (a topic held back at its own limit inside a branch held back at the whole one).
+ */
+function capReasonOf(
+  answer: RelationsBranchResult,
+  drawn: number
+): "global" | "perTopic" | "both" | null {
+  if ((answer.noteTotal ?? drawn) <= drawn) return null;
+  const global = drawn >= relationsBranchLimits.noteMax;
+  const perTopicDrawn = new Map<string, number>();
+  for (const note of answer.nodes)
+    if (note.topicId !== null)
+      perTopicDrawn.set(note.topicId, (perTopicDrawn.get(note.topicId) ?? 0) + 1);
+  const held = answer.topics.some((topic) => {
+    const shown = perTopicDrawn.get(topic.id) ?? 0;
+    return shown >= relationsBranchLimits.perTopicMax && (topic.noteCount ?? shown + 1) > shown;
+  });
+  return global && held ? "both" : global ? "global" : "perTopic";
 }
 
 /** Whether the branch has anything to draw: a graph is its connections. */

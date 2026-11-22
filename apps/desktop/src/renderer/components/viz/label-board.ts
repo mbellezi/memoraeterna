@@ -857,6 +857,8 @@ export interface LabelBoardOptions {
   margin?: number;
   /** Space between a label and what it may not touch. Default `labelClearance`. */
   clearance?: number;
+  /** A counter of the work done, for a test. */
+  work?: WorkCounter;
 }
 
 export type DebugKind = "label" | "fixed-label" | "mark" | "line" | "zone";
@@ -889,15 +891,20 @@ interface Option {
 }
 
 /**
- * The work the boards do, counted (not timed, so a test can hold a budget on any machine): boards
- * built, marks added to them, requests placed, options weighed. `resetBoardWork` zeroes it.
+ * The work a layout does, counted when a caller (a test) passes one in: boards built, marks put on
+ * them, requests placed, options weighed, boxes weighed for a name. Production passes none, so the
+ * hot path counts nothing.
  */
-export const boardWork = { boards: 0, marks: 0, places: 0, options: 0 };
-export function resetBoardWork(): void {
-  boardWork.boards = 0;
-  boardWork.marks = 0;
-  boardWork.places = 0;
-  boardWork.options = 0;
+export interface WorkCounter {
+  boards: number;
+  marks: number;
+  places: number;
+  options: number;
+  candidates: number;
+}
+
+export function newWorkCounter(): WorkCounter {
+  return { boards: 0, marks: 0, places: 0, options: 0, candidates: 0 };
 }
 
 export class LabelBoard {
@@ -912,6 +919,7 @@ export class LabelBoard {
   private readonly zones: Obstacle[] = [];
   private readonly lines: LineObstacle[] = [];
   private readonly refusedIds: string[] = [];
+  private readonly work: WorkCounter | undefined;
 
   constructor(options: LabelBoardOptions) {
     this.width = options.width;
@@ -920,12 +928,13 @@ export class LabelBoard {
     this.locale = options.locale;
     this.margin = options.margin ?? 0;
     this.clearance = options.clearance ?? labelClearance;
-    boardWork.boards += 1;
+    this.work = options.work;
+    if (this.work) this.work.boards += 1;
   }
 
   /** A mark (a dot, a glyph, a plate): no foreign label touches it. A dot also counts for ownership. */
   addMark(id: string, shape: Box | Dot, owner = id): void {
-    boardWork.marks += 1;
+    if (this.work) this.work.marks += 1;
     if ("r" in shape) this.marks.push({ id, owner, box: dotBox(shape), dot: shape });
     else this.marks.push({ id, owner, box: shape });
   }
@@ -954,6 +963,13 @@ export class LabelBoard {
     if (at >= 0) this.labels.splice(at, 1);
     const line = this.lines.findIndex((entry) => entry.id === `leader:${id}`);
     if (line >= 0) this.lines.splice(line, 1);
+    this.forgetRefusal(id);
+  }
+
+  /** An id that was refused and is placed (or taken back) is not left among the refused. */
+  private forgetRefusal(id: string): void {
+    for (let at = this.refusedIds.indexOf(id); at >= 0; at = this.refusedIds.indexOf(id))
+      this.refusedIds.splice(at, 1);
   }
 
   /**
@@ -1066,8 +1082,10 @@ export class LabelBoard {
   place(request: LabelRequest): PlacedLabel | null {
     const owner = request.owner ?? request.id;
     const options = this.optionsOf(request);
-    boardWork.places += 1;
-    boardWork.options += options.length;
+    if (this.work) {
+      this.work.places += 1;
+      this.work.options += options.length;
+    }
     const frame = this.frame();
     const labels = this.foreign(this.labels, owner);
     const marks = this.foreign(this.marks, owner);
@@ -1218,6 +1236,7 @@ export class LabelBoard {
       this.addLine(`leader:${request.id}`, leader, owner);
     }
     this.labels.push({ id: request.id, owner, box: chosen.box, placed });
+    this.forgetRefusal(request.id);
     return placed;
   }
 

@@ -5255,14 +5255,15 @@
   },
   "mapRelations": {
     "canvas": {
+      "bundled": "Between topics, connections are drawn bundled; choose a note or a kind to see them one by one.",
       "hint": "Arrows move through the notes, then the connections; Enter opens a note; Esc clears.",
       "hintTopics": "The arrows walk the topics; Enter chooses a topic and, again, shows its notes; Esc clears.",
       "label": "Graph of {scope}: {notes}, {connections}.",
       "labelTopic": "Notes of {topic} in the graph: {notes}, {connections} among them."
     },
     "cap": {
-      "global": "Shows the {drawn} most connected of {total} notes. Choose a smaller branch to see it all.",
-      "perTopic": "Shows up to {limit} notes of each topic, the most connected: {drawn} of {total}. Choose a smaller branch to see it all."
+      "global": "The graph shows the most connected notes. Choose a smaller branch to see it all.",
+      "perTopic": "The graph shows the most connected notes of each topic. Choose a smaller branch to see it all."
     },
     "controls": {
       "fit": "Fit to view",
@@ -5278,7 +5279,8 @@
     },
     "drill": {
       "back": "Back to the topics",
-      "chip": "Topics · {topic} · {notes}"
+      "chip": "Topics · {topic} · {notes}",
+      "chipLabel": "Back to the topics: {topic}, {notes}"
     },
     "edge": {
       "description": "“{first}” {verb} “{second}”.",
@@ -5304,14 +5306,15 @@
       "unavailable": "This window cannot draw the graph.",
       "unavailableBody": "The table lists the same connections."
     },
-    "filter": {
-      "showAll": "Show all connections",
-      "showSuggestions": "Show only the suggestions"
-    },
     "group": {
       "unplaced": "No topic"
     },
     "headline": {
+      "capBoth": "The {drawn} most connected notes of {total}, at most {limit} for each topic: {connections} across {topics}{linked}",
+      "capGlobal": "The {drawn} most connected notes of {total}: {connections} across {topics}{linked}",
+      "capGlobalPlain": "The {drawn} most connected notes of {total}: {connections}{linked}",
+      "capLinked": ", linking {linked} of them",
+      "capPerTopic": "The {limit} most connected notes of each topic, {drawn} of {total}: {connections} across {topics}{linked}",
       "ofNotes": "{linked} of {total}",
       "one": "{connections} links {notes} across {topics}",
       "other": "{connections} link {notes} across {topics}",
@@ -5320,6 +5323,7 @@
     },
     "key": {
       "arrow": "the arrowhead points to the target note",
+      "bundled": "between topics, connections are drawn bundled; choose a note or a kind to see them one by one",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "disc": "disc = topic, area = number of notes",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",
@@ -5331,13 +5335,16 @@
       "rim": "tiny dot = a note with no connection in this branch",
       "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
-      "topicLine": "line between discs: thickness = number of connections, the number at its middle",
+      "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics; those inside each topic are in the panel",
       "twin": "a number in brackets = notes with the same title",
       "views": "Topics: one disc for each topic · Notes: one dot for each note"
     },
     "kicker": {
       "branch": "Graph · branch {title}",
       "source": "Graph · source {title}"
+    },
+    "label": {
+      "twin": "{title} ({number})"
     },
     "legend": {
       "direct": "{topic} (direct notes)",

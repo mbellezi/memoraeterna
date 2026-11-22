@@ -225,3 +225,25 @@ describe("the overview's most connected notes and its singular rows (B5, C5)", (
     expect(kindCountWords(en, 0, 0)).toBe("0\u00a0connections");
   });
 });
+
+describe("a kind with only suggestions never shows a bare 0 (round 6, W8)", () => {
+  it("says them in words in the chip", () => {
+    const base = sampleBranch();
+    const answer = sampleBranch({
+      edges: base.edges.map((edge) => ({ ...edge, suggested: true, band: "suggest" as const }))
+    });
+    const html = renderToStaticMarkup(
+      <BranchReadout
+        t={en}
+        model={built(en, answer)}
+        item={null}
+        onSelect={noop}
+        onOpenNote={noop}
+      />
+    );
+    const chips = html.slice(html.indexOf("data-branch-kind-chips"));
+    expect(chips).toMatch(/suggestion/u);
+    // No chip's count is a lone 0 (a kind of suggestions alone).
+    expect(chips).not.toMatch(/tabular-nums[^>]*>(?:<!-- -->)?0</u);
+  });
+});

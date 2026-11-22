@@ -160,7 +160,8 @@ export function toBranchResult(
       edges,
       outside,
       superEdges: [...weights.values()].sort((a, b) => b.weight - a.weight),
-      truncated: input.total > drawn.length || relations.length > shown.length
+      truncated: input.total > drawn.length || relations.length > shown.length,
+      noteTotal: input.total
     }
   };
 }

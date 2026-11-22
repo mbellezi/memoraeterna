@@ -245,3 +245,36 @@ describe("the key says which lines and which notes are drawn (V8c, V10)", () => 
     ).toBe(false);
   });
 });
+
+describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', () => {
+  const model = built(en, largeBranch());
+  const html = (props: Partial<Parameters<typeof BranchKey>[0]>) =>
+    renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" {...props} />);
+
+  it("says in view that the lines between topics are bundled, only in the notes view, not drilled (G1)", () => {
+    const sentence = en("mapRelations.key.bundled");
+    expect(html({ bundled: true })).toContain(sentence);
+    expect(html({ bundled: true })).toContain("data-branch-key-notes");
+    expect(html({})).not.toContain(sentence);
+    expect(html({ bundled: true, view: "topics" })).not.toContain(sentence);
+    expect(html({ bundled: true, drilled: true, drillTopic: model.groups[0]!.id })).not.toContain(
+      sentence
+    );
+    expect(sentence).toBe(
+      "between topics, connections are drawn bundled; choose a note or a kind to see them one by one"
+    );
+  });
+
+  it("says in view what the number after a title is, while such a label is on screen (G8)", () => {
+    expect(html({ twins: true })).toContain(en("mapRelations.key.twin"));
+    expect(html({ twins: false })).not.toContain(en("mapRelations.key.twin"));
+  });
+
+  it("says in the topic view that a line's number is the decided connections between the two topics (G6)", () => {
+    const line = en("mapRelations.key.topicLine");
+    expect(line).toContain("decided connections between the two topics");
+    expect(line).toContain("those inside each topic are in the panel");
+    const items = branchKeyItems(en, model, null, true, "topics").map((item) => item.text);
+    expect(items).toContain(line);
+  });
+});

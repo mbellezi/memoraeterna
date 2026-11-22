@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
@@ -44,6 +51,19 @@ export interface FullWindowProps {
   children: ReactNode;
   /** Classes of the chart's place in the page (its height chain), kept while it is closed. */
   className?: string;
+  /**
+   * The chart's own Esc (W2a): called first when Esc reaches the layer from a place the chart's
+   * handlers do not see (the layer's container, its close button), and returns whether it undid
+   * something. Esc closes the layer only when it did not: the first Esc undoes, the next closes.
+   */
+  onEscape?: () => boolean;
+  /**
+   * Whether closing gives the focus back to what opened the layer (W3). A close caused by going
+   * somewhere else (a note opens) sets it false, so the layer does not steal the focus from there.
+   */
+  restoreFocus?: boolean;
+  /** Where the focus goes on close when what opened the layer is gone (W2d): never `body`. */
+  fallbackFocus?: RefObject<HTMLElement | null>;
 }
 
 const focusable =
@@ -60,7 +80,17 @@ function moveHost(host: HTMLElement, open: boolean, place: HTMLElement | null) {
   return host.querySelector<HTMLElement>("[data-full-window-toggle]");
 }
 
-export function FullWindow({ t, open, onOpenChange, title, children, className }: FullWindowProps) {
+export function FullWindow({
+  t,
+  open,
+  onOpenChange,
+  title,
+  children,
+  className,
+  onEscape,
+  restoreFocus = true,
+  fallbackFocus
+}: FullWindowProps) {
   const anchor = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -71,6 +101,11 @@ export function FullWindow({ t, open, onOpenChange, title, children, className }
   const opened = useRef(false);
   // What had the focus when the layer opened: it gets it back.
   const opener = useRef<HTMLElement | null>(null);
+  // The latest of the caller's choices, read when the layer closes or Esc comes: no stale closure.
+  // The parts of the page made inert while the layer is open: given back before the focus is.
+  const inerted = useRef<Element[]>([]);
+  const choices = useRef({ restoreFocus, fallbackFocus, onEscape });
+  choices.current = { restoreFocus, fallbackFocus, onEscape };
 
   // It moves between the page and the layer, never re-created.
   useLayoutEffect(() => {
@@ -87,8 +122,19 @@ export function FullWindow({ t, open, onOpenChange, title, children, className }
       opened.current = true;
     } else if (opened.current) {
       opened.current = false;
-      const back = opener.current?.isConnected ? opener.current : toggle;
-      back?.focus();
+      for (const child of inerted.current) child.removeAttribute("inert");
+      inerted.current = [];
+      // What opened the layer, else the caller's stated fallback, else the toggle: never `body`. A
+      // close that came from going elsewhere (W3) restores nothing.
+      if (choices.current.restoreFocus) {
+        const fallback = choices.current.fallbackFocus?.current;
+        const back = opener.current?.isConnected
+          ? opener.current
+          : fallback?.isConnected
+            ? fallback
+            : toggle;
+        back?.focus();
+      }
       opener.current = null;
     }
   }, [open, host]);
@@ -100,11 +146,19 @@ export function FullWindow({ t, open, onOpenChange, title, children, className }
     if (!node) return undefined;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // The rest of the app does not take the focus, a key or a click while the layer is open (W2c):
+    // everything in the page but the layer is inert, and given back on close and on unmount.
+    for (const child of [...document.body.children])
+      if (child !== node && !child.contains(node) && !child.hasAttribute("inert")) {
+        child.setAttribute("inert", "");
+        inerted.current.push(child);
+      }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         event.stopPropagation();
-        onOpenChange(false);
+        // The chart undoes first (a chosen note, a pressed kind); the layer closes on the Esc after.
+        if (choices.current.onEscape?.() !== true) onOpenChange(false);
         return;
       }
       if (event.key !== "Tab") return;
@@ -114,7 +168,11 @@ export function FullWindow({ t, open, onOpenChange, title, children, className }
       if (items.length === 0) return;
       const first = items[0]!;
       const last = items[items.length - 1]!;
-      if (event.shiftKey && document.activeElement === first) {
+      // From the layer's own container the way in is the first control, the way back the last (W2b).
+      if (document.activeElement === node) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -137,6 +195,8 @@ export function FullWindow({ t, open, onOpenChange, title, children, className }
       node.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocusIn);
       document.body.style.overflow = previous;
+      for (const child of inerted.current) child.removeAttribute("inert");
+      inerted.current = [];
     };
   }, [open, onOpenChange]);
 

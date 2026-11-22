@@ -321,9 +321,19 @@ export function branchEdgeDisplay(
   palette: GraphPalette,
   arrowsAtRest = false,
   glyphsAtRest = true,
-  scope: string | null = null
+  scope: string | null = null,
+  bundle = false
 ): Partial<BranchEdgeAttributes> {
   if (hidden) return { hidden: true };
+  // The connections between two topics are bundled at rest (round 6, G1): the canvas draws one band
+  // for each pair of topics, so no single line between topics is drawn until it is emphasised (a
+  // note's own, a pressed kind's, the suggestions'). Its hit area goes with it.
+  if (bundle) {
+    const relation = relationOf(graph, key);
+    const emphasisedHere =
+      target !== null && target.type !== "topic" && edgeIn(graph, relation, target);
+    if (graph.getEdgeAttribute(relation, "between") && !emphasisedHere) return { hidden: true };
+  }
   // In a topic's notes view only the lines between its own notes are drawn (B4), whatever else is
   // emphasised (V8): the topic's notes and the lines among them are the picture.
   const only = scope ?? (target?.type === "topic" ? target.key : null);

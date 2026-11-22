@@ -104,28 +104,51 @@ describe("what a read cut says, truthfully (V3, V4)", () => {
     expect(cut.nodes).toHaveLength(8);
   });
 
-  it("says the same headline cut or not, with the real total, and the cut in the line under it", () => {
+  it("leads a cut read's headline with what is shown, then the same counts; the line under it keeps the advice (G5)", () => {
     const plain = model(sampleBranch());
     const cut = model(sampleBranch({ noteTotal: 1000 }));
     expect(branchHeadline(en, plain)).toMatch(/link 8\s+notes across 3\s+topics$/u);
-    expect(branchHeadline(en, cut)).toMatch(/link 8 of 1,000\s+notes across 3\s+topics$/u);
-    expect(branchHeadline(en, cut)).not.toContain("most connected");
-    expect(branchCutNotice(en, plain)).toBeUndefined();
     // The limit for each topic when the whole branch is under the global limit.
     expect(cut.capReason).toBe("perTopic");
-    expect(branchCutNotice(en, cut)).toContain("up to 80 notes of each topic");
-    expect(branchCutNotice(en, cut)).toContain("8 of 1,000");
+    expect(branchHeadline(en, cut)).toMatch(
+      /^The 80 most connected notes of each topic, 8 of 1,000: 5\s+connections and 2\s+suggestions across 3\s+topics$/u
+    );
+    expect(branchCutNotice(en, plain)).toBeUndefined();
+    expect(branchCutNotice(en, cut)).toBe(
+      "The graph shows the most connected notes of each topic. Choose a smaller branch to see it all."
+    );
+    // No number is repeated under the headline.
+    expect(branchCutNotice(en, cut)).not.toMatch(/\d/u);
   });
 
-  it("names the global limit when the read held back at the whole branch's limit", () => {
+  const thousand = (topicOf: (index: number) => string | null) => {
     const base = largeBranch();
     const nodes = Array.from({ length: 400 }, (_, index) => ({
       ...base.nodes[index % base.nodes.length]!,
-      id: branchId(`global:${index}`)
+      id: branchId(`global:${index}`),
+      topicId: topicOf(index)
     }));
-    const cut = model({ ...base, nodes, edges: [], noteTotal: 1000 });
+    const topics = base.topics.map((topic) => ({ ...topic, noteCount: 500 }));
+    return model({ ...base, nodes, topics, edges: [], noteTotal: 1000 });
+  };
+
+  it("names the whole branch's limit when only it applied", () => {
+    const cut = thousand(() => null);
     expect(cut.capReason).toBe("global");
-    expect(branchCutNotice(en, cut)).toContain("400 most connected of 1,000");
+    expect(branchHeadline(en, cut)).toMatch(/^The 400 most connected notes of 1,000: /u);
+    expect(branchCutNotice(en, cut)).toBe(
+      "The graph shows the most connected notes. Choose a smaller branch to see it all."
+    );
+  });
+
+  it("says both limits when a topic was held back at its own inside a branch held back at the whole one (W8)", () => {
+    const base = largeBranch();
+    const homes = [...new Set(base.nodes.map((node) => node.topicId))];
+    const cut = thousand((index) => homes[index % homes.length]!);
+    expect(cut.capReason).toBe("both");
+    expect(branchHeadline(en, cut)).toMatch(
+      /^The 400 most connected notes of 1,000, at most 80 for each topic: /u
+    );
   });
 
   it("counts the topics of the headline without the group of unplaced notes", () => {
@@ -150,6 +173,63 @@ describe("the notes of one topic and the lines that leave it (V8c)", () => {
       );
       expect(linksOutOf(built, group.id)).toBe(out.length);
     }
+  });
+});
+
+describe("each line between topics is the readout's row of the same pair (W8)", () => {
+  /** 80 notes in each of four topics, relations across and inside them: the per-topic limit's size. */
+  const eighty = () => {
+    const base = largeBranch();
+    const homes = [...new Set(base.nodes.map((node) => node.topicId))].slice(0, 4);
+    const nodes = Array.from({ length: 320 }, (_, index) => ({
+      ...base.nodes[index % base.nodes.length]!,
+      id: branchId(`eighty:${index}`),
+      topicId: homes[index % homes.length]!,
+      degree: 3
+    }));
+    const edges = Array.from({ length: 300 }, (_, index) => {
+      const from = nodes[index]!;
+      const to = nodes[(index * 7 + 3) % nodes.length]!;
+      const [a, b] = from.id < to.id ? [from.id, to.id] : [to.id, from.id];
+      return {
+        id: branchId(`eighty-edge:${index}`),
+        a,
+        b,
+        direction: "symmetric" as const,
+        type: index % 2 === 0 ? "supports" : "related",
+        stance: index % 2 === 0 ? ("supports" as const) : ("related" as const),
+        band: index % 9 === 4 ? ("suggest" as const) : ("apply" as const),
+        suggested: index % 9 === 4
+      };
+    }).filter((edge) => edge.a !== edge.b);
+    return model({ ...base, nodes, edges, noteTotal: 600 });
+  };
+
+  for (const [name, build] of [
+    ["the sample", () => model()],
+    ["a large branch", () => model(largeBranch())],
+    ["an 80-per-topic read", eighty]
+  ] as const)
+    it(`agrees on connections and suggestions, pair by pair: ${name}`, () => {
+      const built = build();
+      for (const line of topicLines(built, null)) {
+        const row = topicSummary(built, line.a)!.links.find((link) => link.id === line.b);
+        expect(row, `${line.a} to ${line.b}`).toBeDefined();
+        expect({ decided: row!.decided, suggested: row!.suggested }).toEqual({
+          decided: line.decided,
+          suggested: line.suggested
+        });
+        // The same pair seen from the other topic.
+        const back = topicSummary(built, line.b)!.links.find((link) => link.id === line.a)!;
+        expect({ decided: back.decided, suggested: back.suggested }).toEqual({
+          decided: line.decided,
+          suggested: line.suggested
+        });
+      }
+    });
+
+  it("reads the 80-per-topic fixture as cut by the per-topic limit", () => {
+    expect(eighty().capReason).toBe("perTopic");
   });
 });
 

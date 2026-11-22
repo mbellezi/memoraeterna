@@ -393,10 +393,13 @@ describe("a topic's name in the notes view (B2) and the names that follow the ca
         Math.min(...own.map(total)),
         9
       );
-      // The name stands outside the mass, on no dot, with a leader to a dot of its topic.
+      // The name stands outside the mass, on no dot, touching it or a leader's length away (G2).
       for (const mark of marks)
         expect(distanceToBox(mark, label.box) - mark.r).toBeGreaterThanOrEqual(-0.5);
-      expect(label.leader).toBeDefined();
+      const ownGap = Math.min(...own.map((mark) => distanceToBox(mark, label.box) - mark.r));
+      expect(ownGap).toBeLessThanOrEqual(16.01);
+      if (ownGap > 4.01) expect(label.leader).toBeDefined();
+      else expect(label.leader).toBeUndefined();
     }
   });
 

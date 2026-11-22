@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import {
   useEffect,
   useMemo,
@@ -58,7 +59,7 @@ import {
   type BranchLayoutFactory,
   type BranchView
 } from "./RelationsCanvas";
-import { branchTopicsFirstAbove } from "./branch-config";
+import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { BranchReadout } from "./BranchReadout";
 import { BranchKey } from "./branch-key";
 import { escapeStep, survivingPicture } from "./branch-state";
@@ -84,11 +85,6 @@ export const surfaceId = "map-relations";
  * The view each branch was last left on, for the session (A1): the person's choice outlives a
  * re-read, a lens switch and a Map reopened; a branch not yet chosen opens on its default.
  */
-/** The suggestions toggle at the end of the standfirst: a quiet inline action, not a third accent (B8). */
-const suggestionsLinkClass =
-  "focus-ring inline cursor-pointer rounded-sm border-0 bg-transparent p-0 align-baseline text-sm " +
-  "text-secondary-foreground underline underline-offset-2 hover:text-foreground";
-
 const viewChoices = new Map<string, BranchView>();
 
 /** Forgets every choice (a screen that mounts the lens again starts as a person opening the Map does). */
@@ -307,17 +303,28 @@ function BranchLens({
   const [showRequest, setShowRequest] = useState<{ topic: string; nonce: number } | null>(null);
   const [fullWindow, setFullWindow] = useState(false);
   // Going anywhere else closes the full window first, so the page that opens is the one in view (V6).
+  const [leaving, setLeaving] = useState(false);
+  // The lens's own root: where the focus goes when what opened the full window is gone (W2d).
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [returnFocus, setReturnFocus] = useState<{ topic: string; nonce: number } | null>(null);
+  // The layer is closed for good, and at once, before the navigation runs: its focus trap must not
+  // pull the focus back from the page that opens, and it restores nothing over it (W3).
+  const leave = () =>
+    flushSync(() => {
+      setLeaving(true);
+      setFullWindow(false);
+    });
   const onOpenNote = (noteId: string) => {
-    setFullWindow(false);
+    leave();
     openNoteBeyond(noteId);
   };
   const onShowTree = () => {
-    setFullWindow(false);
+    leave();
     showTreeBeyond();
   };
   const onCenter = centerBeyond
     ? (noteId: string) => {
-        setFullWindow(false);
+        leave();
         centerBeyond(noteId);
       }
     : undefined;
@@ -500,7 +507,7 @@ function BranchLens({
   const canvasShown = display === "both" && webgl && !unavailable;
   // The full window is the canvas's: without a canvas (a table alone, no WebGL, a lens put away) it
   // is over, and stays over when the canvas comes back (V6).
-  if (fullWindow && (!canvasShown || !active)) setFullWindow(false);
+  // (the chart's liveness is judged below, once the state of the frame is known)
   // With no branch on screen (a failure, a gone scope, no topics) or nothing connected in it, the
   // depth has nothing to colour or group: the control rests instead of promising a change.
   const depthRests =
@@ -574,6 +581,27 @@ function BranchLens({
     topic !== null &&
     model!.groups.some((group) => group.id === topic);
   const [twinsShown, setTwinsShown] = useState(false);
+  // The full window is the live chart's: with no chart on screen (a table alone, no WebGL, a lens put
+  // away, a branch read again that is loading, empty or failed) it is over, and stays over when the
+  // chart comes back; the focus goes to the lens root then (W2d).
+  const chartLive = canvasShown && active && frameState.status === "ready" && model !== null;
+  if (fullWindow && !chartLive) {
+    setFullWindow(false);
+    setLeaving(false);
+  }
+  // Where the focus went when the way back to the topics took the focused button away (W1): the
+  // canvas has the topic cursor; with no canvas (a table alone) the Tópicos switch, else the root.
+  useEffect(() => {
+    const root = hostRef.current;
+    if (!returnFocus || !root) return;
+    // Always: a button that stayed where the focus was may now mean something else (the readout's
+    // "back" becomes "show the notes"), so the focus is moved, not left.
+    const target =
+      root.querySelector<HTMLElement>('[role="application"]') ??
+      root.querySelector<HTMLElement>("[data-branch-view-switch] button") ??
+      root;
+    target.focus();
+  }, [returnFocus]);
   // The table twin follows the kind filter: the connections of that kind, or the suggestions; in one
   // topic's notes view it lists the connections that touch that topic, and says so (V8c).
   const drillGroupId = drilled ? topic : null;
@@ -595,18 +623,18 @@ function BranchLens({
     </p>
   ) : null;
   /** Out of the drill-down: back to the topics, the topic still chosen. */
-  const backToTopics = () => setView("topics");
+  // Going back leaves the chip and the readout's button behind (they exist only while drilled): the
+  // focus goes to the topics' canvas, its cursor on the topic that was open (W1).
+  const backToTopics = () => {
+    setView("topics");
+    setReturnFocus((previous) => ({ topic: topic ?? "", nonce: (previous?.nonce ?? 0) + 1 }));
+  };
   const showTopicNotes = (id: string) => {
     setTopic(id);
     setSelected(null);
     setView("notes");
     setShowRequest((previous) => ({ topic: id, nonce: (previous?.nonce ?? 0) + 1 }));
   };
-  const toggleSuggestions = () =>
-    setFilter((current) =>
-      current?.type === "suggested" ? null : { type: "suggested", key: "suggested" }
-    );
-
   const table =
     model && tableModel ? (
       <div className="grid min-w-0 gap-3">
@@ -653,10 +681,18 @@ function BranchLens({
       onInspectTopic={setHoveredTopic}
       onShowTopic={showTopicNotes}
       onBackToTopics={backToTopics}
+      returnFocus={returnFocus}
       onTwinsShown={setTwinsShown}
       showTopicRequest={showRequest}
       controlsStart={
-        <FullWindowButton t={t} open={fullWindow} onClick={() => setFullWindow((open) => !open)} />
+        <FullWindowButton
+          t={t}
+          open={fullWindow}
+          onClick={() => {
+            setLeaving(false);
+            setFullWindow((open) => !open);
+          }}
+        />
       }
       {...(createLayout ? { createLayout } : {})}
       // Stacked it has a height of its own; beside the readout it takes what the card leaves.
@@ -719,7 +755,6 @@ function BranchLens({
       : frameState.status === "loading"
         ? ""
         : (model?.scopeTitle ?? pending?.title ?? "");
-  const suggestions = model ? model.edges.filter((edge) => edge.suggested).length : 0;
   // The cut read says so right under the headline (D2); otherwise what a dashed line is.
   const standfirst =
     frameState.status === "ready" && model
@@ -727,26 +762,33 @@ function BranchLens({
       : undefined;
   // The one Esc of the Grafo (V7): it undoes one thing, from a chip, the canvas or a table row, and
   // is never swallowed when there is nothing to undo, so the full window around closes on it.
-  const onEscape = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    // A menu or a dialog opened from the lens is its own to close.
-    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+  /** Undoes one thing and says whether it did (V7): the full window's Esc asks the same (W2a). */
+  const escapeOnce = (): boolean => {
     const step = escapeStep({ selected, hovered, filter, topic, hoveredTopic, drilled });
-    if (step === null) return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (step === null) return false;
     if (step === "selection") {
       setSelected(null);
       setHovered(null);
     } else if (step === "filter") setFilter(null);
-    else if (step === "drill") setView("topics");
+    else if (step === "drill") backToTopics();
     else {
       setTopic(null);
       setHoveredTopic(null);
     }
+    return true;
+  };
+  const onEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // A menu or a dialog opened from the lens is its own to close.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    if (!escapeOnce()) return;
+    event.preventDefault();
+    event.stopPropagation();
   };
   const host = (
     <div
+      ref={hostRef}
+      tabIndex={-1}
       onKeyDown={onEscape}
       className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto ${
         readoutFolds ? "" : "@3xl:overflow-visible"
@@ -770,23 +812,6 @@ function BranchLens({
           kicker={model ? branchKicker(t, model) : t("map.lens.relations")}
           headline={headline}
           {...(standfirst ? { standfirst } : {})}
-          {...(frameState.status === "ready" && suggestions > 0 && standfirst
-            ? {
-                standfirstAction: (
-                  <button
-                    type="button"
-                    className={suggestionsLinkClass}
-                    onClick={toggleSuggestions}
-                  >
-                    {t(
-                      filter?.type === "suggested"
-                        ? "mapRelations.filter.showAll"
-                        : "mapRelations.filter.showSuggestions"
-                    )}
-                  </button>
-                )
-              }
-            : {})}
           state={frameState}
           chart={chart}
           table={table}
@@ -803,6 +828,7 @@ function BranchLens({
                 view={view}
                 emphasised={selected !== null || hovered !== null || filter !== null}
                 twins={twinsShown}
+                bundled={model.edges.length > branchConfig.glyphsAtRestMax && hasTopics}
                 drilled={drilled}
                 drillTopic={drilled ? topic : null}
                 lines={filter}
@@ -896,8 +922,14 @@ function BranchLens({
       </div>
       <FullWindow
         t={t}
-        open={fullWindow && canvasShown}
-        onOpenChange={setFullWindow}
+        open={fullWindow && chartLive}
+        onOpenChange={(next) => {
+          if (next) setLeaving(false);
+          setFullWindow(next);
+        }}
+        onEscape={escapeOnce}
+        restoreFocus={!leaving}
+        fallbackFocus={hostRef}
         title={headline || t("map.lens.relations")}
         className="@container"
       >

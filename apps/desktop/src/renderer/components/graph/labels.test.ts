@@ -4,6 +4,7 @@ import { LabelBoard, tableMeasure } from "../viz";
 import { fallbackGraphPalette } from "./graph-tokens";
 import {
   drawPlacedLabel,
+  graphLabelHalo,
   graphLabelCss,
   graphLabelFocusFont,
   graphLabelFont,
@@ -64,6 +65,14 @@ function recorder() {
     fillStyle: "",
     textAlign: "left",
     textBaseline: "alphabetic",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineJoin: "miter",
+    strokeText(text, x, y) {
+      calls.push(
+        `halo ${String(this.strokeStyle)} ${this.lineWidth} ${this.lineJoin} ${x} ${y} ${text}`
+      );
+    },
     fillText(text, x, y) {
       calls.push(`fill ${String(this.fillStyle)} ${this.textAlign} ${x} ${y} ${text}`);
     },
@@ -98,13 +107,25 @@ describe("graph labels", () => {
     );
     // The plate is the canvas colour and nothing fainter: no alpha anywhere (D6).
     expect(calls[2]).toBe(`plate fill ${fallbackGraphPalette.canvas}`);
-    expect(
-      calls.slice(3).every((call) => call.includes(`fill ${fallbackGraphPalette.label} center`))
-    ).toBe(true);
+    // Under each line's letters a halo in the surface colour, 2 px all round (round 6, G4).
+    const halos = calls.filter((call) => call.startsWith("halo"));
+    expect(halos).toHaveLength(placed.text.lines.length);
+    for (const call of halos)
+      expect(
+        call.startsWith(`halo ${fallbackGraphPalette.canvas} ${graphLabelHalo * 2} round `)
+      ).toBe(true);
+    const fills = calls.slice(3).filter((call) => call.startsWith("fill"));
+    expect(fills.every((call) => call.includes(`fill ${fallbackGraphPalette.label} center`))).toBe(
+      true
+    );
+    // The halo comes first under its line, the ink over it.
+    expect(calls.slice(3).map((call) => call.split(" ")[0])).toEqual(
+      placed.text.lines.flatMap(() => ["halo", "fill"])
+    );
     expect(context.font).toBe(graphLabelCss(graphLabelFont));
     expect(context.textBaseline).toBe("middle");
     // Lines stand a line height apart, centred on the box's middle line.
-    const ys = calls.slice(3).map((call) => Number(call.split(" ")[4]));
+    const ys = fills.map((call) => Number(call.split(" ")[4]));
     ys.forEach((y, index) =>
       expect(y).toBe(placed.top + index * placed.text.lineHeight + placed.text.lineHeight / 2)
     );

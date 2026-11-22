@@ -386,6 +386,7 @@ export function BranchKey({
   view = "notes",
   emphasised = false,
   twins = false,
+  bundled = false,
   drilled = false,
   drillTopic = null,
   lines = null
@@ -400,6 +401,8 @@ export function BranchKey({
   emphasised?: boolean;
   /** A label with a number in brackets is on screen. */
   twins?: boolean;
+  /** The connections between topics are drawn bundled (round 6, G1): the key says so, in view. */
+  bundled?: boolean;
   /** One topic's notes view: the chip carries its name, the swatches are left out. */
   drilled?: boolean;
   /** The topic whose notes are open: the key says only its notes and the lines among them are drawn (V8c). */
@@ -416,7 +419,8 @@ export function BranchKey({
   const drillGroup = drillTopic ? model.groups.find((group) => group.id === drillTopic) : undefined;
   const shows: KeyShows = {
     glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || emphasised,
-    twins,
+    // Said in the visible lines below, not inside the disclosure (round 6, G8).
+    twins: false,
     lines: view === "topics" ? lines : null,
     drill:
       drillGroup && view === "notes"
@@ -427,6 +431,18 @@ export function BranchKey({
   const topics = drilled ? null : (
     <TopicKey t={t} model={model} width={width} emphasised={emphasised && view === "notes"} />
   );
+  // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
+  // number after a shared title (G8), each only while it is on screen.
+  const visible = [
+    ...(view === "notes" && bundled && !drilled ? [t("mapRelations.key.bundled")] : []),
+    ...(view === "notes" && twins ? [t("mapRelations.key.twin")] : [])
+  ];
+  const visibleLines =
+    visible.length > 0 ? (
+      <p className="m-0 text-xs text-muted-foreground" data-branch-key-notes="">
+        {visible.join(" · ")}
+      </p>
+    ) : null;
   return (
     <div
       ref={ref}
@@ -440,11 +456,13 @@ export function BranchKey({
         <>
           <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
           {topics}
+          {visibleLines}
         </>
       ) : (
         <>
           <HowToRead label={label} items={items} />
           {topics}
+          {visibleLines}
         </>
       )}
     </div>

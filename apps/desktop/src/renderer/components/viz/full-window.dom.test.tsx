@@ -1,6 +1,6 @@
 // The DOM globals must exist before anything else loads: keep this import first.
 import { createTestDom, enableFocus, type TestDom } from "../../workspace/test-dom";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
@@ -66,6 +66,106 @@ function Bare({ start = false }: { start?: boolean }) {
     </>
   );
 }
+
+/** A layer whose chart can say it undid something on Esc, and whose caller states its focus choices. */
+function Choosy({
+  undo,
+  restore = true,
+  withFallback = true
+}: {
+  undo: () => boolean;
+  restore?: boolean;
+  withFallback?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const fallback = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button type="button" id="fallback" ref={fallback}>
+        fallback
+      </button>
+      <button type="button" id="opener" onClick={() => setOpen(true)}>
+        open
+      </button>
+      <button type="button" id="gone" onClick={() => setOpen(false)}>
+        shut
+      </button>
+      <FullWindow
+        t={en}
+        open={open}
+        onOpenChange={setOpen}
+        title="A headline"
+        onEscape={undo}
+        restoreFocus={restore}
+        {...(withFallback ? { fallbackFocus: fallback } : {})}
+      >
+        <button type="button" id="inside">
+          inside
+        </button>
+      </FullWindow>
+    </>
+  );
+}
+
+describe("the layer's Esc, focus and inertness (W2, W3)", () => {
+  it("asks the chart first: Esc from the container closes only when nothing was undone (W2a)", async () => {
+    let undone = 1;
+    await dom.render(<Choosy undo={() => undone-- > 0} />);
+    dom.focus(byId("opener"));
+    await dom.act(() => byId("opener").click());
+    await dom.act(() => {
+      dom.key(layer()!, "Escape");
+    });
+    expect(layer()).not.toBeNull();
+    await dom.act(() => {
+      dom.key(layer()!, "Escape");
+    });
+    expect(layer()).toBeNull();
+  });
+
+  it("goes from the container to the last control on Shift+Tab, the first on Tab (W2b)", async () => {
+    await dom.render(<Choosy undo={() => false} />);
+    await dom.act(() => byId("opener").click());
+    expect(dom.document.activeElement).toBe(layer());
+    dom.key(layer()!, "Tab", { shiftKey: true });
+    expect(dom.document.activeElement).toBe(byId("inside"));
+    dom.focus(layer()!);
+    dom.key(layer()!, "Tab");
+    expect(dom.document.activeElement).toBe(close());
+  });
+
+  it("makes the page inert while open, and gives it back on close and on unmount (W2c)", async () => {
+    await dom.render(<Choosy undo={() => false} />);
+    await dom.act(() => byId("opener").click());
+    expect(dom.host.hasAttribute("inert")).toBe(true);
+    expect(layer()!.hasAttribute("inert")).toBe(false);
+    await dom.act(() => close().click());
+    expect(dom.host.hasAttribute("inert")).toBe(false);
+    await dom.act(() => byId("opener").click());
+    await dom.render(<div />);
+    expect(dom.host.hasAttribute("inert")).toBe(false);
+  });
+
+  it("gives the focus to the stated fallback when what opened it is gone, never to body (W2d)", async () => {
+    await dom.render(<Choosy undo={() => false} />);
+    // Opened with the focus on an element that is then taken out of the page.
+    const stray = dom.document.createElement("button");
+    dom.host.appendChild(stray);
+    dom.focus(stray as unknown as HTMLElement);
+    await dom.act(() => byId("opener").click());
+    stray.remove();
+    await dom.act(() => close().click());
+    expect(dom.document.activeElement).toBe(byId("fallback"));
+  });
+
+  it("restores no focus when the close was a navigation (W3)", async () => {
+    await dom.render(<Choosy undo={() => false} restore={false} />);
+    dom.focus(byId("opener"));
+    await dom.act(() => byId("opener").click());
+    await dom.act(() => close().click());
+    expect(dom.document.activeElement).not.toBe(byId("opener"));
+  });
+});
 
 describe("the full-window layer (G)", () => {
   it("draws the chart in place, with the maximize button named for what it does", async () => {

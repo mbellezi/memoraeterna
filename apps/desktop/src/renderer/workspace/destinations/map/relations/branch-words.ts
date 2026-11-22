@@ -47,8 +47,8 @@ export function branchKicker(t: Translator, model: BranchModel): string {
 /**
  * "166 conexões e 34 sugestões ligam 96 das 100 notas em 5 tópicos": the finding, from the numbers
  * the drawing holds (D1: a connection is decided, a suggestion is a suggestion, never one sum). A
- * branch the read drew only in part says so in numbers instead ("… ligam as 400 notas mais ligadas
- * de 1.000 em 8 tópicos", D2).
+ * branch the read drew only in part leads with what is shown instead ("As 400 notas mais ligadas de
+ * 1.000: 809 conexões e 144 sugestões em 8 tópicos", D2, round 6 G5).
  */
 export function branchHeadline(t: Translator, model: BranchModel): string {
   const suggested = suggestedCount(model);
@@ -58,8 +58,33 @@ export function branchHeadline(t: Translator, model: BranchModel): string {
     suggested > 0 ? countPhrase(t, "suggestions", suggested) : ""
   ].filter((part) => part !== "");
   const linked = connectedNotes(model);
-  // The same sentence whether the read was cut or not (V4): "A of the B notes", B the scope's real
-  // total; the cut says itself in the standfirst, with its own limit.
+  const topics = model.groups.filter((group) => !group.unplaced).length;
+  // A read that was cut LEADS with what is shown (round 6, G5): "As 400 notas mais ligadas de 1.000: …",
+  // naming the limit that applied, then the same counts; ", que ligam A delas" only when A is
+  // smaller than the notes drawn. The subtitle keeps only the advice.
+  if (model.capReason !== null) {
+    const values = {
+      drawn: formatCount(t.locale, model.nodes.length),
+      total: formatCount(t.locale, model.totalNotes),
+      limit: formatCount(t.locale, relationsBranchLimits.perTopicMax),
+      connections: joinPhrases(t.locale, parts),
+      topics: countPhrase(t, "topics", topics),
+      linked:
+        linked < model.nodes.length
+          ? t("mapRelations.headline.capLinked", {
+              values: { linked: formatCount(t.locale, linked) }
+            })
+          : ""
+    };
+    if (model.capReason === "both" && topics > 0)
+      return t("mapRelations.headline.capBoth", { values });
+    if (model.capReason === "perTopic" && topics > 0)
+      return t("mapRelations.headline.capPerTopic", { values });
+    return t(
+      topics > 0 ? "mapRelations.headline.capGlobal" : "mapRelations.headline.capGlobalPlain",
+      { values }
+    );
+  }
   const notes =
     linked < model.totalNotes
       ? t("mapRelations.headline.ofNotes", {
@@ -73,7 +98,6 @@ export function branchHeadline(t: Translator, model: BranchModel): string {
   // Two parts ("connections and suggestions") agree with the plural verb whatever their numbers.
   const governing = parts.length > 1 ? 2 : decided > 0 ? decided : suggested;
   // A branch whose notes the tree has not placed (a source) names no topics; "Sem tópico" is not one.
-  const topics = model.groups.filter((group) => !group.unplaced).length;
   if (topics === 0)
     return pluralize(
       t,
@@ -96,15 +120,9 @@ export function branchHeadline(t: Translator, model: BranchModel): string {
  */
 export function branchCutNotice(t: Translator, model: BranchModel): string | undefined {
   if (model.capReason !== null)
+    // The numbers are in the headline now; the line keeps the advice (round 6, G5).
     return t(
-      model.capReason === "global" ? "mapRelations.cap.global" : "mapRelations.cap.perTopic",
-      {
-        values: {
-          drawn: formatCount(t.locale, model.nodes.length),
-          total: formatCount(t.locale, model.totalNotes),
-          limit: formatCount(t.locale, relationsBranchLimits.perTopicMax)
-        }
-      }
+      model.capReason === "perTopic" ? "mapRelations.cap.perTopic" : "mapRelations.cap.global"
     );
   return model.truncated ? t("mapRelationsTable.notice.truncated") : undefined;
 }
