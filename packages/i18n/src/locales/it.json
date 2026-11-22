@@ -5581,6 +5581,8 @@
     "navHitsMany": "{count} risultati",
     "navHitsOne": "{count} risultato",
     "navLabel": "Sezioni delle impostazioni",
+    "repairedLead": "Alcune impostazioni salvate non erano valide e sono tornate a un valore sicuro:",
+    "repairedList": "Impostazioni tornate a un valore sicuro",
     "row": {
       "changed": "Modificata",
       "default": "Predefinito:",

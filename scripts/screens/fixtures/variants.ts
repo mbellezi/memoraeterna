@@ -17,10 +17,11 @@ import { fixtureLanguage, type FixtureLanguage } from "./lang";
 import { buildNeighbours, neighboursVariantNames, type NeighboursVariantName } from "./neighbours";
 import { buildRamo, ramoVariantNames, type RamoVariantName } from "./ramo";
 import { buildRelation, relationVariantNames, type RelationVariantName } from "./relation";
+import { buildSettings, settingsVariantNames, type SettingsVariantName } from "./settings";
 import { buildTree, treeVariantNames, type TreeVariantName } from "./tree";
 
 export type VariantFamily =
-  "neighbours" | "panel" | "topics" | "ramo" | "diff" | "density" | "relation";
+  "neighbours" | "panel" | "topics" | "ramo" | "diff" | "density" | "relation" | "settings";
 
 const names = (prefix: string, list: readonly string[]): string[] =>
   list.filter((name) => name.startsWith(`${prefix}-`));
@@ -33,7 +34,8 @@ export const families: Readonly<Record<VariantFamily, readonly string[]>> = {
   ramo: ramoVariantNames,
   diff: diffVariantNames,
   density: densityVariantNames,
-  relation: relationVariantNames
+  relation: relationVariantNames,
+  settings: settingsVariantNames
 };
 
 export const variantNames: readonly string[] = Object.values(families).flat();
@@ -100,6 +102,8 @@ export function buildVariantData(name: string, language: FixtureLanguage): unkno
       return buildDensity(name as DensityVariantName, language);
     case "relation":
       return buildRelation(name as RelationVariantName, language);
+    case "settings":
+      return buildSettings(name as SettingsVariantName, language);
   }
 }
 

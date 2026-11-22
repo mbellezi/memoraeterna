@@ -5581,6 +5581,8 @@
     "navHitsMany": "{count} resultados",
     "navHitsOne": "{count} resultado",
     "navLabel": "Secciones de los ajustes",
+    "repairedLead": "Algunos ajustes guardados no eran válidos y volvieron a un valor seguro:",
+    "repairedList": "Ajustes que volvieron a un valor seguro",
     "row": {
       "changed": "Cambiado",
       "default": "Predeterminado:",

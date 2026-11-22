@@ -304,6 +304,28 @@ export function entryForAddress(
   );
 }
 
+/**
+ * The registry entries a list of repaired stored key paths names, each once, in the registry's
+ * order: the entry that stores the key itself, else the one that stores its top-level key
+ * (`sourceRelationSettings.minImportance` is its own row; `matchingPresets` belongs to the preset
+ * row). A key no row shows (a layout flag) names nothing.
+ */
+export function entriesOfRepairedKeys(
+  keys: readonly string[],
+  registry: readonly SettingEntryV2[] = settingsRegistryV2
+): SettingEntryV2[] {
+  const stores = registry.filter((entry) => entry.store.kind === "app.preferences");
+  const found = new Set<SettingEntryV2>();
+  for (const key of keys) {
+    const top = key.split(".")[0] ?? key;
+    const entry =
+      stores.find((candidate) => candidate.store.keys.includes(key)) ??
+      stores.find((candidate) => candidate.store.keys.includes(top));
+    if (entry) found.add(entry);
+  }
+  return registry.filter((entry) => found.has(entry));
+}
+
 /** The DOM attribute that finds a row: `[data-setting-id="<registry id>"]` (X10). */
 export const settingSelector = (id: string): string =>
   `[data-setting-id="${id.replaceAll('"', '\\"')}"]`;

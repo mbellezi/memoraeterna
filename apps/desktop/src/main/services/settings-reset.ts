@@ -46,7 +46,8 @@ type AnnouncedStore = Extract<AppEvent, { type: "settings.changed" }>["stores"][
 
 /** What this service needs of the rest of the main process; each member is the writer of its setting. */
 export interface SettingsResetPorts {
-  settings: Pick<SettingsService, "getApp" | "updateApp" | "get" | "update" | "osLanguage">;
+  settings: Pick<SettingsService, "getApp" | "updateApp" | "get" | "update" | "osLanguage"> &
+    Partial<Pick<SettingsService, "repairedKeys">>;
   ai: () => Pick<
     AiService,
     | "classRoutes"
@@ -605,7 +606,9 @@ export class SettingsReset {
         }
       }
     }
-    return { entries };
+    // The app settings were read above (each adapter shares the one read): say what that read repaired.
+    const repaired = [...new Set(this.ports.settings.repairedKeys?.() ?? [])].slice(0, 100);
+    return repaired.length > 0 ? { entries, repaired } : { entries };
   }
 
   /**

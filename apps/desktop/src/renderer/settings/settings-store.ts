@@ -15,7 +15,14 @@ export interface SettingsStoreApi {
 }
 
 export type DescribeRead =
-  { status: "loading" } | { status: "error" } | { status: "ready"; index: DescribeIndex };
+  | { status: "loading" }
+  | { status: "error" }
+  | {
+      status: "ready";
+      index: DescribeIndex;
+      /** The key paths main repaired in the stored settings (never a value); empty when none. */
+      repaired?: readonly string[];
+    };
 
 /** Where one row's reset stands: not asked, running, failed, or waiting for a step the person confirms. */
 export type RowReset = "idle" | "working" | "failed" | "pending";
@@ -98,7 +105,11 @@ export class SettingsStore {
         if (token === this.token)
           this.set({
             ...this.snapshot,
-            read: { status: "ready", index: describeIndexOf(result.entries) }
+            read: {
+              status: "ready",
+              index: describeIndexOf(result.entries),
+              repaired: result.repaired ?? []
+            }
           });
       })
       .catch(() => {
