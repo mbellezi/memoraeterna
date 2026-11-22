@@ -250,6 +250,13 @@ export function nextFirstPage(previousEnd: string | null | undefined): string | 
   return String(Number(end) + 1);
 }
 
+/** The fields a part takes from its container: an issue's articles never take its authors. */
+export function inheritableFields(container: ContainerType): readonly string[] {
+  return container === "PeriodicalIssue"
+    ? ["publicationDate", "language"]
+    : ["creators", "publicationDate", "language"];
+}
+
 /** What a container gives its new part, read from the container's descriptor values. */
 export interface Inherited {
   /** The fields copied from the container, in the form's names (`creators`, `publicationDate`, `language`). */
@@ -264,12 +271,8 @@ export interface Inherited {
  * know ("und") is not inherited: the part guesses its own.
  */
 export function inheritedValues(container: ContainerType, values: FormValues): Inherited {
-  const names =
-    container === "PeriodicalIssue"
-      ? ["publicationDate", "language"]
-      : ["creators", "publicationDate", "language"];
   const out: FormValues = {};
-  for (const name of names) {
+  for (const name of inheritableFields(container)) {
     const value = values[name]?.trim();
     if (!value || (name === "language" && value === "und")) continue;
     out[name] = value;

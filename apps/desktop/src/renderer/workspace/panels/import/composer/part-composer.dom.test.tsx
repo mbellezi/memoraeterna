@@ -1,0 +1,451 @@
+// The DOM globals must exist before Radix loads: keep this import first.
+import { createTestDom, type TestDom } from "../../../test-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTranslator } from "@app/i18n";
+
+import { createFakeAppEvents } from "../../../../lib/fake-app-events";
+import { writerFixtures } from "../../../add/add-screen-fixtures";
+import { ImportHost } from "../ImportHost";
+import { typingField } from "./__fixtures__/textarea-dom";
+import { composerSession } from "./composer-session";
+import { noParentDraftKey, readDraft, writeDraft } from "./draft-store";
+import { languageOffered } from "./part-context";
+import { readRecents } from "./recents";
+import { workbenchStatus } from "./workbench-status";
+
+/**
+ * T239's part composer in a real DOM over a fake `window.app` (D47): `memora://import?parent=<id>`
+ * filled in from its book, the "Herdado do livro" group, ⌘↵ back to the book, ⌘⇧↵ to the next
+ * part, the sibling pre-check, no lookup on a part, one composer per draft key, the part's draft,
+ * the language guess and a container that is gone.
+ */
+
+const en = createTranslator("en");
+const pt = createTranslator("pt-BR");
+let dom: TestDom;
+let calls: Array<{ path: string; args: unknown }>;
+const storage = new Map<string, string>();
+
+const book = "00000000-0000-4000-8000-0000000000b1";
+const issue = "00000000-0000-4000-8000-0000000000c1";
+const partId = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
+const savedId = "00000000-0000-4000-8000-0000000002aa";
+
+beforeEach(() => {
+  (globalThis as unknown as Record<string, unknown>).HTMLFormElement ??= class {};
+  dom = createTestDom();
+  calls = [];
+  storage.clear();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, String(value)),
+      removeItem: (key: string) => void storage.delete(key)
+    }
+  });
+  composerSession.reset();
+  workbenchStatus.reset();
+  languageOffered.clear();
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await dom.dispose();
+  Reflect.deleteProperty(globalThis.window, "app");
+});
+
+function installApp(answers: Record<string, unknown>) {
+  const events = createFakeAppEvents();
+  (globalThis.window as unknown as { app: unknown }).app = new Proxy(
+    { onAppEvent: events.api.onAppEvent },
+    {
+      get: (target, area: string) =>
+        area in target
+          ? target[area as keyof typeof target]
+          : new Proxy(
+              {},
+              {
+                get: (_, method: string) => (args: never) => {
+                  const path = `${area}.${method}`;
+                  calls.push({ path, args });
+                  if (!(path in answers))
+                    return Promise.reject(new Error(`no fixture for ${path}`));
+                  const answer = answers[path];
+                  try {
+                    return Promise.resolve(
+                      typeof answer === "function"
+                        ? (answer as (a: never) => unknown)(args)
+                        : answer
+                    );
+                  } catch (error) {
+                    return Promise.reject(error);
+                  }
+                }
+              }
+            )
+    }
+  );
+}
+
+const containerDetail = (
+  id: string,
+  type: "Book" | "PeriodicalIssue",
+  overrides: Record<string, unknown> = {}
+) => ({
+  id,
+  type,
+  title: type === "Book" ? "Uma breve história do tempo" : "Quatro Cinco Um, nº 88",
+  language: (overrides.language as string | undefined) ?? "pt-BR",
+  updatedAt: "2026-11-21T10:00:00.000Z",
+  parentSourceItemId: null,
+  metadata: {
+    descriptor: {
+      type,
+      title: type === "Book" ? "Uma breve história do tempo" : "Quatro Cinco Um, nº 88",
+      language: (overrides.language as string | undefined) ?? "pt-BR",
+      creators: [{ name: "Stephen Hawking", role: "author" }],
+      publicationDate: "2015",
+      tags: [],
+      provenance: {},
+      ...(type === "PeriodicalIssue" ? { publicationTitle: "Quatro Cinco Um" } : {}),
+      ...((overrides.descriptor as Record<string, unknown> | undefined) ?? {})
+    }
+  }
+});
+
+const part = (n: number, number: string | null, title = `Capítulo ${n}`) => ({
+  id: partId(n),
+  title,
+  type: "BookChapter",
+  structurePosition: null,
+  number,
+  firstPage: null,
+  noteCount: 0,
+  processingStatus: "succeeded",
+  createdAt: "2026-11-20T10:00:00.000Z",
+  updatedAt: "2026-11-20T10:00:00.000Z"
+});
+
+const saved = (jobId: string | null = "00000000-0000-4000-8000-0000000003aa") => ({
+  sourceItemId: savedId,
+  documentId: null,
+  ingestionRunId: null,
+  jobId,
+  batchId: null,
+  structureId: null,
+  requiresStructureReview: false,
+  duplicate: false
+});
+
+function app(
+  options: {
+    container?: Record<string, unknown> | null;
+    parts?: unknown[];
+    extra?: Record<string, unknown>;
+  } = {}
+) {
+  const container =
+    options.container === undefined ? containerDetail(book, "Book") : options.container;
+  installApp({
+    ...writerFixtures(true),
+    "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] },
+    "budget.estimateImport": { billing: "subscription" },
+    "ingestion.findDuplicate": null,
+    "ingestion.createManual": saved(),
+    "ingestion.editSource": { sourceItemId: book, documentId: null, contentChanged: false },
+    "knowledge.getSourceDetail": (id: string) =>
+      container && id === (container as { id: string }).id
+        ? container
+        : id === partId(3)
+          ? {
+              ...containerDetail(partId(3), "Book"),
+              metadata: { descriptor: { pages: { start: "41", end: "92" } } }
+            }
+          : null,
+    "library.parts": { parts: options.parts ?? [part(1, "1"), part(2, "2"), part(3, "3")] },
+    ...options.extra
+  });
+}
+
+const settle = async (rounds = 3) => {
+  for (let round = 0; round < rounds; round += 1)
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+};
+const wait = (ms: number) =>
+  dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+const text = () => dom.document.body.textContent ?? "";
+const byId = (id: string) => dom.document.getElementById(id)!;
+const click = (element: Element) =>
+  dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
+const button = (label: string) =>
+  [...dom.document.querySelectorAll("button")].find((candidate) =>
+    candidate.textContent?.includes(label)
+  ) as HTMLButtonElement | undefined;
+const propsOf = (element: Element) => {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"));
+  return (element as unknown as Record<string, Record<string, (event: unknown) => void>>)[
+    key ?? ""
+  ]!;
+};
+const valueOf = (element: Element) => (propsOf(element) as unknown as { value?: string }).value;
+const type = (input: Element, value: string) =>
+  dom.act(() => propsOf(input).onChange?.({ target: { value }, currentTarget: { value } }));
+const called = (path: string) => calls.filter((call) => call.path === path);
+const keyInText = (init: Record<string, unknown>) => {
+  const field = byId("compose-text") as HTMLTextAreaElement;
+  typingField(dom, field, 0);
+  return dom.key(field, "Enter", init);
+};
+const save = () => keyInText({ metaKey: true });
+const saveNext = () => keyInText({ metaKey: true, shiftKey: true });
+
+async function open(parent = book, t = en) {
+  const onOpen = vi.fn();
+  const onState = vi.fn();
+  await dom.render(
+    <ImportHost
+      t={t}
+      address={`memora://import?parent=${parent}`}
+      active
+      onState={onState}
+      onOpen={onOpen}
+      portal={false}
+    />
+  );
+  await settle(5);
+  return { onOpen, onState };
+}
+
+describe("the part composer, filled in from its book (D47)", () => {
+  it("prefills the kind, number, first page and the book's fields, and saves them with their provenance", async () => {
+    app();
+    const { onOpen } = await open();
+    expect(text()).toContain("Chapter 4 of Uma breve história do tempo");
+    expect(text()).toContain("Book chapter");
+    const number = byId("part-number");
+    expect(valueOf(number)).toBe("4");
+    expect(number.getAttribute("aria-label")).toBe("Chapter number, 4");
+    expect(valueOf(byId("part-pageStart"))).toBe("93");
+    expect(text()).toContain("suggested");
+    expect(text()).toContain("From the book: Stephen Hawking, 2015");
+    // The title is the number's label until the text gives one.
+    expect(valueOf(byId("compose-title"))).toBe("Chapter 4");
+    await type(
+      byId("compose-text"),
+      "# Buracos negros\n\nHawking começa pela vida de uma estrela."
+    );
+    expect(valueOf(byId("compose-title"))).toBe("Buracos negros");
+    save();
+    await settle(6);
+    const create = called("ingestion.createManual");
+    expect(create).toHaveLength(1);
+    expect(create[0]!.args).toMatchObject({
+      descriptor: {
+        type: "BookChapter",
+        title: "Buracos negros",
+        parentSourceItemId: book,
+        chapterNumber: "4",
+        pages: { start: "93" },
+        creators: [{ name: "Stephen Hawking", role: "author" }],
+        publicationDate: "2015",
+        language: "pt-BR",
+        provenance: {
+          chapterNumber: { source: "extracted" },
+          pageStart: { source: "extracted" },
+          creators: { source: "extracted" },
+          publicationDate: { source: "extracted" },
+          language: { source: "extracted" },
+          title: { source: "manual" }
+        }
+      }
+    });
+    // ⌘↵ goes back to the book, and the live region says the save and the run.
+    expect(onOpen).toHaveBeenCalledWith(`memora://source/${book}`, { replace: true });
+    expect(workbenchStatus.get().announcement?.text).toBe("Chapter 4 saved. Generating notes.");
+    expect(readRecents()[0]).toMatchObject({ id: book, type: "Book", next: { number: "5" } });
+    expect(readDraft(book)).toBeNull();
+  });
+
+  it("marks a typed field manual, and names the chip in Portuguese", async () => {
+    app();
+    await open(book, pt);
+    expect(byId("part-number").getAttribute("aria-label")).toBe("Número do capítulo, 4");
+    expect(text()).toContain("Capítulo 4 de Uma breve história do tempo");
+    expect(text()).toContain("Herdado do livro: Stephen Hawking, 2015");
+    await type(byId("part-number"), "IV");
+    await type(byId("compose-text"), "Mudança\n\nFabiano, sinha Vitória.");
+    save();
+    await settle(6);
+    expect(called("ingestion.createManual")[0]!.args).toMatchObject({
+      descriptor: { chapterNumber: "IV", provenance: { chapterNumber: { source: "manual" } } }
+    });
+  });
+
+  it("groups what the book gives under 'Herdado do livro', marked, in the Details sheet", async () => {
+    app();
+    await open(book, pt);
+    await click(button("Alterar")!);
+    await settle();
+    const sheet = dom.document.querySelector('[aria-labelledby="part-inherited"]');
+    expect(sheet?.textContent).toContain("Herdado do livro");
+    expect(sheet?.querySelector('[aria-label="do livro"]'), "the book's mark").toBeTruthy();
+    expect(dom.document.querySelector('[aria-labelledby="part-own"]')?.textContent).toContain(
+      "Deste capítulo"
+    );
+    // The number and the pages sit in the chip row only.
+    expect(dom.document.getElementById("compose-chapterNumber")).toBeNull();
+  });
+
+  it("⌘⇧↵ keeps the parent, advances the number and the first page, and says 'Chapter 4 saved · Open'", async () => {
+    app();
+    const { onOpen } = await open();
+    await type(byId("part-pageEnd"), "116");
+    await type(byId("compose-text"), "Buracos negros\n\nO texto do capítulo.");
+    saveNext();
+    await settle(6);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(valueOf(byId("part-number"))).toBe("5");
+    expect(valueOf(byId("part-pageStart"))).toBe("117");
+    expect(valueOf(byId("compose-text"))).toBe("");
+    expect(text()).toContain("Chapter 4 saved");
+    expect(button("Open")).toBeTruthy();
+    expect(text()).toContain("Chapter 5 of Uma breve história do tempo");
+    expect(button("Save and write the next")).toBeTruthy();
+  });
+
+  it("says a sibling's title before saving, with the planned title to take instead", async () => {
+    app({
+      container: containerDetail(book, "Book", {
+        descriptor: {
+          tableOfContents: [
+            { number: "1", title: "Nossa imagem do universo" },
+            { number: "2", title: "Espaço e tempo" },
+            { number: "3", title: "O universo em expansão" },
+            { number: "4", title: "O princípio da incerteza" }
+          ]
+        }
+      }),
+      parts: [part(1, "1"), part(2, "2"), part(3, "3", "Buracos negros")]
+    });
+    const { onOpen } = await open();
+    expect(valueOf(byId("compose-title"))).toBe("O princípio da incerteza");
+    expect(text()).toContain("from the plan");
+    await type(byId("compose-text"), "# Buracos negros\n\nO texto.");
+    expect(text()).toContain("This book already has a chapter with this title: “Buracos negros”");
+    await click(button("Open")!);
+    expect(onOpen).toHaveBeenCalledWith(`memora://source/${partId(3)}`);
+    await click(button("Use the planned title")!);
+    await settle();
+    expect(valueOf(byId("compose-title"))).toBe("O princípio da incerteza");
+    expect(dom.document.querySelector("[data-part-sibling]")).toBeNull();
+  });
+});
+
+describe("an issue's article", () => {
+  it("takes no number, keeps its own authors, and runs no lookup on its title", async () => {
+    app({
+      container: containerDetail(issue, "PeriodicalIssue", {
+        descriptor: {
+          tableOfContents: [{ title: "A crítica e o algoritmo", pages: { start: "6", end: "11" } }]
+        }
+      }),
+      parts: []
+    });
+    await open(issue, pt);
+    expect(dom.document.getElementById("part-number")).toBeNull();
+    expect(text()).toContain("Artigo de Quatro Cinco Um, nº 88");
+    expect(text()).toContain("Artigo");
+    expect(valueOf(byId("compose-title"))).toBe("A crítica e o algoritmo");
+    expect(valueOf(byId("part-pageStart"))).toBe("6");
+    expect(valueOf(byId("part-pageEnd"))).toBe("11");
+    expect(valueOf(byId("part-creators"))).toBe("");
+    expect(text()).toContain("Herdado da edição: 2015");
+    expect(dom.document.getElementById("catalogue-entry"), "no catalogue on a part").toBeNull();
+    await type(byId("compose-text"), "A crítica e o algoritmo\n\nO texto do artigo.");
+    await wait(1100);
+    expect(calls.some((call) => call.path.startsWith("enrichment."))).toBe(false);
+    expect(called("ingestion.lookupMetadata")).toHaveLength(0);
+  });
+});
+
+describe("one composer per draft key, and the part's draft (D47)", () => {
+  it("never re-kinds a part composer for a no-parent entry", async () => {
+    app();
+    await open();
+    composerSession.enter({ kind: "WebArticle" });
+    await settle();
+    expect(dom.document.getElementById("compose-url")).toBeNull();
+    expect(valueOf(byId("part-number"))).toBe("4");
+  });
+
+  it("keeps the part's draft under its container, apart from the note's, and none for prefilled fields alone", async () => {
+    app();
+    writeDraft(
+      {
+        kind: "PersonalNote",
+        title: "",
+        titleEdited: false,
+        text: "A nota de antes",
+        savedAt: "2026-11-21T10:00:00.000Z"
+      },
+      noParentDraftKey
+    );
+    await open();
+    await wait(650);
+    expect(readDraft(book), "prefilled fields alone keep no draft").toBeNull();
+    await type(byId("compose-text"), "Rascunho do capítulo");
+    await wait(650);
+    expect(readDraft(book)).toMatchObject({ kind: "BookChapter", text: "Rascunho do capítulo" });
+    expect(readDraft(noParentDraftKey)?.text).toBe("A nota de antes");
+    await dom.dispose();
+    dom = createTestDom();
+    await open();
+    expect(valueOf(byId("compose-text"))).toBe("Rascunho do capítulo");
+    expect(text()).toContain("Draft restored");
+  });
+});
+
+describe("the language guess (final-plan item 8)", () => {
+  it("guesses a book's missing language once the text has 40 words, and offers it to the book once", async () => {
+    app({ container: containerDetail(book, "Book", { language: "und" }) });
+    await open();
+    await type(
+      byId("compose-text"),
+      "Fabiano, sinha Vitória, os dois meninos e a cachorra Baleia atravessam a caatinga seca a pé, " +
+        "fugindo da estiagem. O capítulo abre o ciclo do livro: a família chega a uma fazenda " +
+        "abandonada e fica, sem saber por quanto tempo. A linguagem é seca como a paisagem, com " +
+        "frases curtas, quase sem diálogo, e o narrador fica perto de cada um deles."
+    );
+    await wait(500);
+    expect(text()).toContain("detected");
+    expect(text()).toContain("for the book too?");
+    await click(button("Use")!);
+    await settle(4);
+    expect(called("ingestion.editSource")[0]?.args).toMatchObject({
+      sourceItemId: book,
+      descriptor: { language: "pt-BR" }
+    });
+    expect(languageOffered.has(book)).toBe(true);
+  });
+});
+
+describe("a container that is gone", () => {
+  it("says so, and drops its draft and its recent entry", async () => {
+    app({ container: null });
+    writeDraft(
+      {
+        kind: "BookChapter",
+        title: "",
+        titleEdited: false,
+        text: "Órfão",
+        savedAt: "2026-11-21T10:00:00.000Z"
+      },
+      book
+    );
+    const { onState } = await open();
+    expect(onState).toHaveBeenLastCalledWith("empty");
+    expect(text()).toContain("This source no longer exists.");
+    expect(readDraft(book)).toBeNull();
+  });
+});

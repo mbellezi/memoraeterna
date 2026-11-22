@@ -24,6 +24,7 @@ import {
   type PartUnit,
   type SiblingPart
 } from "./part-rules";
+import { readRecents } from "./recents";
 
 /**
  * The part context (D47, T239): what the part composer of `memora://import?parent=<id>` reads before
@@ -32,6 +33,20 @@ import {
  * own descriptor (the parts list carries only a part's first page). The part rules
  * (`part-rules.ts`) decide what the composer opens with. Renderer only: no new read.
  */
+
+/**
+ * The containers whose part composer already offered "Usar {language} para o livro também?" in this
+ * window: the offer is made once (D47). Session memory only.
+ */
+export const languageOffered = new Set<string>();
+
+/** The containers' types this window has read, for the part composer's panel title. */
+const knownTypes = new Map<string, ContainerType>();
+
+/** A container's type when this window knows it (a read, or the recent list), else null. */
+export function knownContainerType(id: string): ContainerType | null {
+  return knownTypes.get(id) ?? readRecents().find((item) => item.id === id)?.type ?? null;
+}
 
 /** The page size the context asks `library.parts` for (the area's maximum). */
 export const partsPageSize = 100;
@@ -81,7 +96,7 @@ type Api = {
   library: Pick<Window["app"]["library"], "parts">;
 };
 
-const siblingOf = (part: LibraryPart): SiblingPart => ({
+const siblingOf = (part: LibraryPart | SiblingPart): SiblingPart => ({
   id: part.id,
   title: part.title,
   number: part.number,
@@ -108,6 +123,7 @@ function containerOf(detail: SourceDetail): PartContainer | null {
   if (!isContainerKind(detail.type)) return null;
   const descriptor = isRecord(detail.metadata.descriptor) ? detail.metadata.descriptor : {};
   const plan = ContentsPlanSchema.safeParse(descriptor.tableOfContents);
+  knownTypes.set(detail.id, detail.type);
   return {
     id: detail.id,
     title: detail.title,
@@ -152,7 +168,7 @@ async function lastPageOf(api: Api, partId: string): Promise<string | null> {
 /** The context from what was read: pure, so the tests and the screens build it from fixtures. */
 export function buildPartContext(
   container: PartContainer,
-  parts: readonly LibraryPart[],
+  parts: readonly (LibraryPart | SiblingPart)[],
   previousLastPage: string | null = null
 ): PartContext {
   const kind = partKindOf(container.type)!;
@@ -193,6 +209,20 @@ export function buildPartContext(
     plannedTitle: slot.plan?.title ?? null,
     pages: planPages ? "plan" : suggestedStart ? "suggested" : null
   };
+}
+
+/**
+ * The context after a part was saved by ⌘⇧↵ "Salvar e escrever o próximo": the same container with
+ * the saved part among its siblings, so the number advances and the first page follows the saved
+ * part's last (the composer knows it; nothing is read again). A container language the person
+ * adopted meanwhile is kept.
+ */
+export function advancePartContext(
+  context: PartContext,
+  saved: SiblingPart & { lastPage: string | null }
+): PartContext {
+  const { lastPage, ...sibling } = saved;
+  return buildPartContext(context.container, [...context.siblings, sibling], lastPage);
 }
 
 /** Reads the container and its parts, and builds what the part composer opens with. */

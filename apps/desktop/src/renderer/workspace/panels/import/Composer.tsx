@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  BookOpen,
   CheckCircle2,
   FileCheck,
   ChevronDown,
@@ -11,7 +12,7 @@ import {
   Network
 } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
-import type { MessageKey, Translator } from "@app/i18n";
+import { getLanguageDisplayName, type MessageKey, type Translator } from "@app/i18n";
 
 import type {
   DuplicateCandidate,
@@ -74,6 +75,26 @@ import { PasteStatus, pasteOtherForm } from "./composer/PasteStatus";
 import { useComposerDraft } from "./composer/use-composer-draft";
 import type { PasteReport } from "./composer/use-editor-keys";
 import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
+import { guessTextLanguage } from "./composer/language-guess";
+import type { PartContext } from "./composer/part-context";
+import { inheritableFields } from "./composer/part-rules";
+import {
+  inheritedKeys,
+  inheritedMarkKeys,
+  inheritedSummary,
+  languageInText,
+  languageOfferKeys,
+  numberLabelKeys,
+  numberNameKeys,
+  ownKeys,
+  partPlace,
+  partTitle,
+  PartTag,
+  saveNextKeys,
+  savedKeys,
+  SiblingBand,
+  siblingWithTitle
+} from "./composer/PartFields";
 import { FieldControl, FieldGrid } from "./FieldGrid";
 import {
   detailFields,
@@ -83,7 +104,7 @@ import {
 } from "./field-registry";
 import type { CatalogueEntry } from "./import-model";
 import { ImportTextEditor, type ImportTextEditorHandle } from "./ImportTextEditor";
-import { fileKinds, KindChip } from "./KindChip";
+import { fileKinds, KindChip, LockedKindChip } from "./KindChip";
 import {
   FooterPrimary,
   ImportFooter,
@@ -92,6 +113,7 @@ import {
   PageGrid,
   PlaceLine,
   QuietTag,
+  SectionLabel,
   SideSheet
 } from "./page-parts";
 
@@ -149,7 +171,25 @@ export type ComposerEvent =
   | { kind: "said"; key: MessageKey }
   | { kind: "video"; url: string }
   | { kind: "repeated"; title: string; fields: string }
+  /** A part detected its language in a book that has none (D47): "Usar {language} para o livro também?" */
+  | { kind: "languageOffer"; language: string }
+  | { kind: "languageUsed"; language: string }
   | null;
+
+/**
+ * The part composer (D47, T239): the composer opened from a container, already filled in by the
+ * part rules. The panel lends it the container's context and the actions that reach outside it.
+ */
+export interface ComposerPart {
+  context: PartContext;
+  /** "Abrir" on the sibling that already has the title. */
+  onOpenSibling?: (id: string) => void;
+  /** "Usar" on the language offer: one `editSource` of the container; true when it went through. */
+  onUseLanguage?: (language: string) => Promise<boolean>;
+  /** Whether the language was already offered for this container in this session (it is once). */
+  languageOffered?: () => boolean;
+  onLanguageOffered?: () => void;
+}
 
 /** A value as it settles: the cost line is priced on the text once typing pauses. */
 function useSettled<T>(value: T, ms: number): T {
@@ -192,7 +232,8 @@ export function Composer({
   initialDetailsOpen = false,
   initialCatalogueEntry,
   draft,
-  direct
+  direct,
+  part
 }: {
   t: Translator;
   initialKind?: SourceItemType;
@@ -221,11 +262,14 @@ export function Composer({
    * ⌘⇧↵, the draft and the session's status row. A chosen file keeps its own steps.
    */
   direct?: DirectSave;
+  /** A new part of a container (D47): its kind, number, pages and inherited fields come with it. */
+  part?: ComposerPart;
 }) {
   const fileValues = useMemo(() => (file ? draftToValues(file.draft.values) : {}), [file]);
   const isDirect = Boolean(direct) && !file;
+  const partContext = isDirect ? (part?.context ?? null) : null;
   const restore = isDirect ? (direct?.restore ?? null) : null;
-  const firstKind = draft?.kind ?? restore?.kind ?? initialKind;
+  const firstKind = partContext?.kind ?? draft?.kind ?? restore?.kind ?? initialKind;
   const [kind, setKind] = useState<SourceItemType>(firstKind);
   const [values, setValues] = useState<FormValues>(
     () =>
@@ -233,6 +277,7 @@ export function Composer({
         ...initialValues(firstKind),
         ...fileValues,
         ...startValues,
+        ...(partContext?.values ?? {}),
         ...(restore
           ? {
               ...restore.fields,
@@ -244,7 +289,20 @@ export function Composer({
   );
   const valuesRef = useRef(values);
   const [provenance, setProvenance] = useState<FieldProvenance>(
-    () => draft?.provenance ?? (file ? expandProvenance(file.draft.provenance) : {})
+    () =>
+      draft?.provenance ??
+      (file
+        ? expandProvenance(file.draft.provenance)
+        : partContext
+          ? // A restored value the person had changed is theirs; one still as prefilled is not.
+            Object.fromEntries(
+              Object.entries(partContext.provenance).filter(
+                ([name]) =>
+                  restore?.fields?.[name] === undefined ||
+                  restore.fields[name] === partContext.values[name]
+              )
+            )
+          : {})
   );
   const [fromCatalogue, setFromCatalogue] = useState<Set<string>>(
     () => new Set(draft?.fromCatalogue ?? [])
@@ -337,7 +395,21 @@ export function Composer({
   const partsMode = container && mode === "parts" && !isFile;
   const text = partsMode ? compileParts(parts) : content;
   const titleLive = isDirect && !titleEdited;
-  const shownTitle = titleLive ? liveTitle(content) : (values.title ?? "");
+  const numberField = partContext?.numberField ?? null;
+  const partNumber = numberField ? (values[numberField] ?? "") : "";
+  // A part's title follows its own rule (D47): a heading or a short first line, the plan, the number.
+  const partTitled = partContext
+    ? partTitle(t, partContext, {
+        content,
+        edited: titleEdited ? (values.title ?? "") : null,
+        number: partNumber
+      })
+    : null;
+  const shownTitle = partTitled
+    ? partTitled.title
+    : titleLive
+      ? liveTitle(content)
+      : (values.title ?? "");
   const saveValues = useMemo(
     () => (titleLive ? { ...values, title: shownTitle } : values),
     [titleLive, values, shownTitle]
@@ -354,19 +426,47 @@ export function Composer({
       : null;
   /** A save in flight: the editor and the fields are read-only, so nothing typed is lost to it. */
   const locked = busy || saving;
-  const draftStore = useComposerDraft(isDirect, {
-    kind,
-    title: shownTitle,
-    titleEdited,
-    text: content,
-    ...(values.url?.trim() ? { url: values.url } : {}),
-    fields: values,
-    ...(container ? { parts } : {})
-  });
+  const draftStore = useComposerDraft(
+    isDirect,
+    {
+      kind,
+      title: shownTitle,
+      titleEdited,
+      text: content,
+      ...(values.url?.trim() ? { url: values.url } : {}),
+      fields: values,
+      ...(container ? { parts } : {})
+    },
+    // One draft per key (D47): a part composer keeps its container's; its prefilled fields alone
+    // keep none.
+    partContext?.container.id,
+    partContext?.values
+  );
   const settledText = useSettled(text, composerConfig.textSettleMs);
   const link = kind === "WebArticle" || kind === "Video";
   const required = requiredDetailFields(kind);
   const details = detailFields(kind).filter((field) => !required.includes(field.name));
+  // A part's sheet groups what its book gives apart from its own fields; the number, the pages and
+  // an article's authors sit in the chip row instead (frames 3a, 3b, 3g).
+  const inheritable = partContext ? inheritableFields(partContext.container.type) : [];
+  const inChips = partContext
+    ? [
+        partContext.numberField ?? "",
+        "pageStart",
+        "pageEnd",
+        ...(partContext.unit === "articles" ? ["creators"] : [])
+      ]
+    : [];
+  const partInheritable = details.filter((field) => inheritable.includes(field.name));
+  const partOwn = details.filter(
+    (field) => !inheritable.includes(field.name) && !inChips.includes(field.name)
+  );
+  /** The inherited fields that still hold the book's value ("do livro" until changed). */
+  const inheritedNow = new Set(
+    partContext
+      ? partContext.inherited.filter((name) => values[name] === partContext.values[name])
+      : []
+  );
   const missing = missingRequired(kind, values);
   const textReady =
     isFile || container ? (partsMode ? partsReady(parts) : true) : Boolean(content.trim());
@@ -385,8 +485,13 @@ export function Composer({
     ? !busy && !saving && gate.ready && descriptor.success
     : !busy && missing.length === 0 && textReady && descriptor.success;
   const baseline = useMemo(
-    () => ({ ...initialValues(firstKind), ...fileValues, ...startValues }),
-    [firstKind, fileValues, startValues]
+    () => ({
+      ...initialValues(firstKind),
+      ...fileValues,
+      ...startValues,
+      ...(partContext?.values ?? {})
+    }),
+    [firstKind, fileValues, startValues, partContext]
   );
   const dirty =
     Boolean(draft) ||
@@ -421,8 +526,50 @@ export function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The part's language (D47, final-plan item 8): the book's when it has one; else a local guess
+  // once the text reaches 40 words, shown "detectado" and replaced by any choice the person makes.
+  const languageChosen = useRef(
+    Boolean(restore?.fields?.language && restore.fields.language !== "und")
+  );
+  const [languageDetected, setLanguageDetected] = useState(false);
+  const bookLanguageUnknown = partContext?.container.language === "und";
+  useEffect(() => {
+    if (!bookLanguageUnknown) return undefined;
+    // The text as it settles, as the cost line reads it: a keystroke costs no guess.
+    const timer = setTimeout(() => {
+      if (languageChosen.current || savingRef.current || !mounted.current) return;
+      const guess = guessTextLanguage(content);
+      if (!guess || guess === valuesRef.current.language) return;
+      setValues((current) => ({ ...current, language: guess }));
+      setProvenance((current) => ({ ...current, language: { source: "extracted" } }));
+      setLanguageDetected(true);
+      // The book is offered the language once per container and session (frame 3e).
+      if (part?.languageOffered?.() !== true) {
+        part?.onLanguageOffered?.();
+        setEvent({ kind: "languageOffer", language: guess });
+      }
+    }, composerConfig.textSettleMs);
+    return () => clearTimeout(timer);
+    // Only the text decides; the rest is read through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [content, bookLanguageUnknown]);
+
+  const languageName = (code: string) => languageInText(t, code);
+
+  async function adoptLanguageForBook(language: string) {
+    const ok = (await part?.onUseLanguage?.(language)) ?? false;
+    if (!mounted.current) return;
+    setEvent(
+      ok ? { kind: "languageUsed", language } : { kind: "said", key: "import.part.languageFailed" }
+    );
+  }
+
   const set = (name: string, value: string) => {
     if (savingRef.current) return;
+    if (name === "language") {
+      languageChosen.current = true;
+      setLanguageDetected(false);
+    }
     if (repeated?.fields.includes(name)) setRepeated(null);
     setValues((current) => ({ ...current, [name]: value }));
     setProvenance((current) => ({ ...current, [name]: { source: "manual" } }));
@@ -470,7 +617,9 @@ export function Composer({
     window.requestAnimationFrame(() => document.getElementById("compose-url")?.focus());
   }
 
-  const repeatPlan = isDirect && !onCatalogue ? carryPlan(kind, values, session.carry) : null;
+  // A part inherits from its book instead: "Repetir da anterior" is the note composer's.
+  const repeatPlan =
+    isDirect && !onCatalogue && !partContext ? carryPlan(kind, values, session.carry) : null;
 
   /**
    * "Repetir da anterior": the carry values into the empty carry fields; the focus goes to the text,
@@ -806,6 +955,20 @@ export function Composer({
               <span>{t("import.composer.discarded")}</span>
             </>
           );
+        if (notice.kind === "partSaved")
+          // ⌘⇧↵ on a part (frame 3d): "Capítulo 6 salvo · Abrir".
+          return (
+            <>
+              <CheckCircle2 aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {t(savedKeys[partContext?.unit ?? "chapters"], {
+                  values: { number: notice.number ?? "", title: notice.title }
+                })}
+              </span>
+              <span aria-hidden="true">·</span>
+              {openButton(notice.id)}
+            </>
+          );
         return (
           <>
             <CheckCircle2 aria-hidden="true" />
@@ -829,6 +992,39 @@ export function Composer({
       }
       case "said":
         return t(event.key);
+      case "languageOffer": {
+        const language = event.language;
+        return (
+          <>
+            <Info aria-hidden="true" />
+            <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
+              {t(languageOfferKeys[partContext?.container.type ?? "Book"], {
+                values: { language: languageName(language) }
+              })}
+            </span>
+            {part?.onUseLanguage ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void adoptLanguageForBook(language)}
+              >
+                {t("import.part.languageUse")}
+              </Button>
+            ) : null}
+          </>
+        );
+      }
+      case "languageUsed":
+        return (
+          <>
+            <CheckCircle2 aria-hidden="true" />
+            <span>
+              {t("import.part.languageUsed", {
+                values: { language: languageName(event.language) }
+              })}
+            </span>
+          </>
+        );
       case "repeated":
         return (
           <>
@@ -954,7 +1150,12 @@ export function Composer({
             <div className="contents [&_[data-cost]]:min-h-0">{direct.estimate(settledText)}</div>
           </>
         }
-        hint={t(container ? "import.composer.keyHintSingle" : "import.composer.keyHint")}
+        // A part prints its keys on its buttons only (T237's frames 3a-3g dropped the hint).
+        hint={
+          partContext
+            ? undefined
+            : t(container ? "import.composer.keyHintSingle" : "import.composer.keyHint")
+        }
         actions={
           <>
             {container ? null : (
@@ -962,9 +1163,10 @@ export function Composer({
                 variant="secondary"
                 disabled={resting}
                 data-composer-save="another"
+                aria-keyshortcuts="Meta+Shift+Enter"
                 onClick={() => void saveDirect("another")}
               >
-                {t("import.composer.saveAnother")}
+                {t(partContext ? saveNextKeys[partContext.unit] : "import.composer.saveAnother")}
                 <Kbd>⌘⇧↵</Kbd>
               </Button>
             )}
@@ -1052,6 +1254,162 @@ export function Composer({
       />
     ));
 
+  const numbered = partContext && partContext.unit !== "articles" ? partContext.unit : null;
+  const pagesTag =
+    partContext?.pages && values.pageStart === partContext.values.pageStart
+      ? t(partContext.pages === "plan" ? "import.part.fromPlan" : "import.part.suggested")
+      : null;
+  const titleTag =
+    partTitled?.source === "plan"
+      ? t("import.part.fromPlan")
+      : partTitled?.source === "text"
+        ? t("import.composer.titleLive")
+        : null;
+  const inheritedLine = partContext
+    ? inheritedSummary(
+        t,
+        partContext.inherited.filter((name) => inheritedNow.has(name)),
+        values
+      )
+    : "";
+  const creatorsField = detailFields(kind).find((field) => field.name === "creators");
+  /** The part's chip row (frames 3a, 3g): its kind, number and pages, what the book gives. */
+  const partMeta = partContext ? (
+    <MetaLine>
+      <LockedKindChip
+        t={t}
+        kind={kind}
+        {...(partContext.unit === "articles" ? { label: t("import.part.article") } : {})}
+      />
+      {numbered && numberField ? (
+        <span className="inline-flex items-center gap-2">
+          <label
+            htmlFor="part-number"
+            className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
+          >
+            {t(numberLabelKeys[numbered])}
+          </label>
+          <Input
+            id="part-number"
+            value={partNumber}
+            disabled={locked}
+            aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
+            className="h-8 w-16 text-sm tabular-nums"
+            onChange={(event) => set(numberField, event.target.value)}
+          />
+        </span>
+      ) : null}
+      <span role="group" aria-labelledby="part-pages" className="inline-flex items-center gap-2">
+        <span id="part-pages" className="shrink-0 whitespace-nowrap text-sm">
+          {t("import.part.pages")}
+        </span>
+        <Input
+          id="part-pageStart"
+          value={values.pageStart ?? ""}
+          disabled={locked}
+          inputMode="numeric"
+          aria-label={t("import.part.pageStart")}
+          className="h-8 w-16 text-sm tabular-nums"
+          onChange={(event) => set("pageStart", event.target.value)}
+        />
+        <span aria-hidden="true">–</span>
+        <Input
+          id="part-pageEnd"
+          value={values.pageEnd ?? ""}
+          disabled={locked}
+          inputMode="numeric"
+          aria-label={t("import.part.pageEnd")}
+          className="h-8 w-16 text-sm tabular-nums"
+          onChange={(event) => set("pageEnd", event.target.value)}
+        />
+        {pagesTag ? <PartTag>{pagesTag}</PartTag> : null}
+      </span>
+      {partContext.unit === "articles" && creatorsField ? (
+        // An issue's article does not inherit its authors (D47, frame 3g): they sit in the row.
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <label
+            htmlFor="part-creators"
+            className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
+          >
+            {t(fieldLabelKey("creators"))}
+          </label>
+          <span className="w-56 max-w-full">
+            <FieldControl
+              t={t}
+              field={creatorsField}
+              id="part-creators"
+              value={values.creators ?? ""}
+              onChange={(value) => set("creators", value)}
+              disabled={locked}
+            />
+          </span>
+        </span>
+      ) : null}
+      {languageDetected && values.language && values.language !== "und" ? (
+        <span className="inline-flex items-center gap-2">
+          <span>{t("import.part.languageChip")}</span>
+          <span className="text-foreground">
+            {getLanguageDisplayName(t.locale, values.language)}
+          </span>
+          <PartTag>{t("import.part.detected")}</PartTag>
+        </span>
+      ) : null}
+      {titleTag && shownTitle ? <PartTag>{titleTag}</PartTag> : null}
+      <Button
+        variant="ghost"
+        aria-expanded={detailsOpen}
+        className={cn(
+          "h-auto min-h-8 whitespace-normal py-1 text-left text-sm",
+          detailsOpen && "bg-accent-soft text-accent"
+        )}
+        onClick={() => setDetailsOpen(!detailsOpen)}
+      >
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("transition-transform", !detailsOpen && "-rotate-90")}
+        />
+        {t("import.form.details")}
+        {detailsOpen ? null : (
+          <span className={inheritedLine ? "text-foreground" : "text-secondary-foreground"}>
+            {inheritedLine
+              ? t("import.part.inheritedSummary", {
+                  values: {
+                    group: t(inheritedKeys[partContext.container.type]),
+                    values: inheritedLine
+                  }
+                })
+              : t("import.composer.detailsHint")}
+          </span>
+        )}
+      </Button>
+      {!detailsOpen && inheritedLine ? (
+        <Button variant="link" size="sm" onClick={() => setDetailsOpen(true)}>
+          {t("import.part.change")}
+        </Button>
+      ) : null}
+    </MetaLine>
+  ) : null;
+  const sibling = partContext && !saving ? siblingWithTitle(partContext, shownTitle) : null;
+  const planned = partContext?.plannedTitle ?? null;
+  /** "Já existe um capítulo com este título neste livro" (frame 3c), said before saving. */
+  const siblingBand =
+    partContext && sibling ? (
+      <SiblingBand
+        t={t}
+        unit={partContext.unit}
+        title={sibling.title}
+        onOpen={part?.onOpenSibling ? () => part.onOpenSibling?.(sibling.id) : undefined}
+        onUsePlanTitle={
+          planned && planned !== shownTitle && !siblingWithTitle(partContext, planned)
+            ? () => {
+                set("title", planned);
+                setTitleEdited(true);
+              }
+            : undefined
+        }
+      />
+    ) : null;
+
   const sheet =
     detailsOpen && !onCatalogue ? (
       <SideSheet
@@ -1081,7 +1439,7 @@ export function Composer({
             </figcaption>
           </figure>
         ) : null}
-        {isDirect ? (
+        {isDirect && !partContext ? (
           <RepeatAction
             t={t}
             plan={repeatPlan}
@@ -1090,15 +1448,49 @@ export function Composer({
             onRepeat={repeatPrevious}
           />
         ) : null}
-        <FieldGrid
-          t={t}
-          idPrefix="compose"
-          fields={details}
-          values={values}
-          onChange={set}
-          fromCatalogue={fromCatalogue}
-          disabled={locked}
-        />
+        {partContext ? (
+          // A part's sheet (frame 3b): what the book gives, marked, then the part's own fields.
+          <div className="grid gap-5">
+            {partInheritable.length > 0 ? (
+              <section aria-labelledby="part-inherited" className="grid gap-2.5">
+                <SectionLabel id="part-inherited">
+                  {t(inheritedKeys[partContext.container.type])}
+                </SectionLabel>
+                <FieldGrid
+                  t={t}
+                  idPrefix="compose"
+                  fields={partInheritable}
+                  values={values}
+                  onChange={set}
+                  inherited={inheritedNow}
+                  inheritedLabel={t(inheritedMarkKeys[partContext.container.type])}
+                  disabled={locked}
+                />
+              </section>
+            ) : null}
+            <section aria-labelledby="part-own" className="grid gap-2.5">
+              <SectionLabel id="part-own">{t(ownKeys[partContext.unit])}</SectionLabel>
+              <FieldGrid
+                t={t}
+                idPrefix="compose"
+                fields={partOwn}
+                values={values}
+                onChange={set}
+                disabled={locked}
+              />
+            </section>
+          </div>
+        ) : (
+          <FieldGrid
+            t={t}
+            idPrefix="compose"
+            fields={details}
+            values={values}
+            onChange={set}
+            fromCatalogue={fromCatalogue}
+            disabled={locked}
+          />
+        )}
       </SideSheet>
     ) : null;
 
@@ -1116,9 +1508,22 @@ export function Composer({
             <div className="grid gap-3">
               <PlaceLine
                 // The line says where the item goes in the tree: the place glyph the other pages use.
-                icon={isFile ? <FileText aria-hidden="true" /> : <Network aria-hidden="true" />}
+                icon={
+                  isFile ? (
+                    <FileText aria-hidden="true" />
+                  ) : partContext ? (
+                    <BookOpen aria-hidden="true" />
+                  ) : (
+                    <Network aria-hidden="true" />
+                  )
+                }
               >
-                {isFile ? (
+                {partContext ? (
+                  // "Capítulo 6 de Uma breve história do tempo" (frame 3a): the part and its book.
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {partPlace(t, partContext, partNumber)}
+                  </span>
+                ) : isFile ? (
                   <>
                     <span className="min-w-0 [overflow-wrap:anywhere]">{file.fileName}</span>
                     <span aria-hidden="true">·</span>
@@ -1175,108 +1580,113 @@ export function Composer({
                       "text-2xl font-semibold leading-snug text-foreground outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-accent"
                     )}
                   />
-                  <MetaLine>
-                    <KindChip
-                      t={t}
-                      kind={kind}
-                      onKind={chooseKind}
-                      disabled={locked}
-                      {...(isFile ? { kinds: fileKinds } : {})}
-                    />
-                    {required.map((name) => {
-                      const field = detailFields(kind).find((item) => item.name === name)!;
-                      return (
-                        <span key={name} className="inline-flex items-center gap-2">
-                          <label
-                            htmlFor={`compose-${name}`}
-                            className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
-                          >
-                            {t(fieldLabelKey(name))}
-                          </label>
-                          <FieldControl
-                            t={t}
-                            field={field}
-                            id={`compose-${name}`}
-                            value={values[name] ?? ""}
-                            onChange={(value) => set(name, value)}
-                            disabled={locked}
-                          />
-                        </span>
-                      );
-                    })}
-                    {titleLive && shownTitle ? (
-                      // What the chip means, on hover and on focus, and to a screen reader (B7).
-                      <Tooltip
-                        label={t("import.composer.titleLiveHint")}
-                        portal={direct?.portal ?? true}
-                      >
-                        <span
-                          tabIndex={0}
-                          aria-describedby="compose-title-live-hint"
-                          className="focus-ring inline-flex rounded-full"
-                        >
-                          <QuietTag>{t("import.composer.titleLive")}</QuietTag>
-                          <span id="compose-title-live-hint" className="sr-only">
-                            {t("import.composer.titleLiveHint")}
-                          </span>
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                    {isFile && fileMeta.length > 0 ? (
-                      // A read file says who wrote it and how long it is (frame 2b).
-                      <span>{fileMeta.join(" · ")}</span>
-                    ) : !isFile && !text.trim() && fromCatalogue.size > 0 && facts.length > 0 ? (
-                      facts.map((fact, index) => (
-                        <span key={fact} className="inline-flex items-center gap-3">
-                          {index > 0 ? <span aria-hidden="true">·</span> : null}
-                          <span>{fact}</span>
-                        </span>
-                      ))
-                    ) : !isFile ? (
-                      <span className="tabular-nums">
-                        {t(words === 1 ? "import.edit.wordsOne" : "import.edit.words", {
-                          values: { count: words }
-                        })}
-                      </span>
-                    ) : null}
-                    <Button
-                      variant="ghost"
-                      aria-expanded={detailsOpen}
-                      className={cn("text-sm", detailsOpen && "bg-accent-soft text-accent")}
-                      onClick={() => setDetailsOpen(!detailsOpen)}
-                    >
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={cn("transition-transform", !detailsOpen && "-rotate-90")}
-                      />
-                      {t("import.form.details")}
-                      {detailsOpen ? null : (
-                        <span
-                          className={
-                            filledCount > 0 ? "text-foreground" : "text-secondary-foreground"
-                          }
-                        >
-                          {filledCount > 0
-                            ? t(
-                                filledCount === 1
-                                  ? "import.composer.filledOne"
-                                  : "import.composer.filled",
-                                { values: { count: filledCount } }
-                              )
-                            : t("import.composer.detailsHint")}
-                        </span>
-                      )}
-                    </Button>
-                    {isDirect && !detailsOpen ? (
-                      <RepeatAction
+                  {partContext ? (
+                    partMeta
+                  ) : (
+                    <MetaLine>
+                      <KindChip
                         t={t}
-                        plan={repeatPlan}
-                        source={session.carry}
-                        place="meta"
-                        onRepeat={repeatPrevious}
+                        kind={kind}
+                        onKind={chooseKind}
+                        disabled={locked}
+                        {...(isFile ? { kinds: fileKinds } : {})}
                       />
-                    ) : null}
-                  </MetaLine>
+                      {required.map((name) => {
+                        const field = detailFields(kind).find((item) => item.name === name)!;
+                        return (
+                          <span key={name} className="inline-flex items-center gap-2">
+                            <label
+                              htmlFor={`compose-${name}`}
+                              className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
+                            >
+                              {t(fieldLabelKey(name))}
+                            </label>
+                            <FieldControl
+                              t={t}
+                              field={field}
+                              id={`compose-${name}`}
+                              value={values[name] ?? ""}
+                              onChange={(value) => set(name, value)}
+                              disabled={locked}
+                            />
+                          </span>
+                        );
+                      })}
+                      {titleLive && shownTitle ? (
+                        // What the chip means, on hover and on focus, and to a screen reader (B7).
+                        <Tooltip
+                          label={t("import.composer.titleLiveHint")}
+                          portal={direct?.portal ?? true}
+                        >
+                          <span
+                            tabIndex={0}
+                            aria-describedby="compose-title-live-hint"
+                            className="focus-ring inline-flex rounded-full"
+                          >
+                            <QuietTag>{t("import.composer.titleLive")}</QuietTag>
+                            <span id="compose-title-live-hint" className="sr-only">
+                              {t("import.composer.titleLiveHint")}
+                            </span>
+                          </span>
+                        </Tooltip>
+                      ) : null}
+                      {isFile && fileMeta.length > 0 ? (
+                        // A read file says who wrote it and how long it is (frame 2b).
+                        <span>{fileMeta.join(" · ")}</span>
+                      ) : !isFile && !text.trim() && fromCatalogue.size > 0 && facts.length > 0 ? (
+                        facts.map((fact, index) => (
+                          <span key={fact} className="inline-flex items-center gap-3">
+                            {index > 0 ? <span aria-hidden="true">·</span> : null}
+                            <span>{fact}</span>
+                          </span>
+                        ))
+                      ) : !isFile ? (
+                        <span className="tabular-nums">
+                          {t(words === 1 ? "import.edit.wordsOne" : "import.edit.words", {
+                            values: { count: words }
+                          })}
+                        </span>
+                      ) : null}
+                      <Button
+                        variant="ghost"
+                        aria-expanded={detailsOpen}
+                        className={cn("text-sm", detailsOpen && "bg-accent-soft text-accent")}
+                        onClick={() => setDetailsOpen(!detailsOpen)}
+                      >
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={cn("transition-transform", !detailsOpen && "-rotate-90")}
+                        />
+                        {t("import.form.details")}
+                        {detailsOpen ? null : (
+                          <span
+                            className={
+                              filledCount > 0 ? "text-foreground" : "text-secondary-foreground"
+                            }
+                          >
+                            {filledCount > 0
+                              ? t(
+                                  filledCount === 1
+                                    ? "import.composer.filledOne"
+                                    : "import.composer.filled",
+                                  { values: { count: filledCount } }
+                                )
+                              : t("import.composer.detailsHint")}
+                          </span>
+                        )}
+                      </Button>
+                      {isDirect && !detailsOpen ? (
+                        <RepeatAction
+                          t={t}
+                          plan={repeatPlan}
+                          source={session.carry}
+                          place="meta"
+                          onRepeat={repeatPrevious}
+                        />
+                      ) : null}
+                    </MetaLine>
+                  )}
+                  {siblingBand}
                 </>
               )}
 
@@ -1337,6 +1747,8 @@ export function Composer({
               {!onCatalogue &&
               !applied &&
               !isFile &&
+              // No lookup on a part's title (D47): its details come from its book.
+              !partContext &&
               supportsEnrichment(kind) &&
               (initialFocus !== "catalogue" || !enrichmentEnabled) ? (
                 <CatalogueBlock
