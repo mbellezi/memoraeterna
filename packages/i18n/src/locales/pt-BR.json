@@ -2607,8 +2607,8 @@
         "submit": "Criar"
       },
       "move": {
-        "title": "Mover {title}",
-        "titlePlace": "Colocar {title} em um tópico",
+        "title": "Mover “{title}”",
+        "titlePlace": "Colocar “{title}” em um tópico",
         "hint": "Escolha o tópico onde ele ficará.",
         "hintPlace": "Escolha o tópico a que pertence. Abra um tópico para ver o que há dentro.",
         "pathLabel": "Local",
@@ -4388,7 +4388,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "A Equilibrada é o conjunto calibrado e fica só para leitura. Para editar, crie ou duplique uma predefinição.",
+      "help": "Uma predefinição é um conjunto de valores guardado com um nome. A Equilibrada é o conjunto calibrado e fica só para leitura; para editar, crie ou duplique uma predefinição.",
       "label": "Predefinição de correspondência"
     },
     "advancedCallLog": {
@@ -4596,7 +4596,7 @@
     },
     "libraryStorage": {
       "help": "Na pasta de dados do Memora neste Mac; o lugar é fixo.",
-      "label": "Onde ficam os seus dados"
+      "label": "Seus dados ficam neste Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Opcional: só para baixar modelos de repositórios privados ou restritos.",
@@ -5688,6 +5688,21 @@
     "openAdvanced": "Avançado › Obsidian",
     "review": {
       "bothSides": "Páginas editadas dos dois lados",
+      "compare": {
+        "app": "Versão no Memora",
+        "base": "Última versão em que os dois lados concordavam",
+        "discardAsk": "Descartar o texto que você editou?",
+        "discardKeep": "Continuar editando",
+        "discardYes": "Descartar",
+        "editor": "Texto final (você pode editar)",
+        "keepApp": "Ficar com a do Memora",
+        "keepAppHelp": "Mantém o texto do Memora e descarta o que foi editado no Obsidian.",
+        "keepLocal": "Ficar com a do cofre",
+        "keepLocalHelp": "Mantém o texto do Obsidian e descarta o do Memora.",
+        "local": "Versão no cofre (Obsidian)",
+        "saveManual": "Salvar o texto final",
+        "saveManualHelp": "Mantém só o que está na caixa acima e descarta as duas versões."
+      },
       "hint": "O que espera por você depois que o Memora escreve no cofre: páginas editadas dos dois lados, arquivos que não puderam ser gravados e edições do plugin.",
       "none": "nada esperando",
       "plugin": "Edições do plugin",
@@ -5727,7 +5742,8 @@
       "choose": "Escolher pasta…",
       "none": "Nenhum cofre escolhido",
       "pickFailed": "Não foi possível abrir o seletor de pastas.",
-      "readFailed": "Não foi possível ler a pasta do cofre."
+      "readFailed": "Não foi possível ler a pasta do cofre.",
+      "waits": "Espera a pasta do cofre"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5939,7 +5955,7 @@
         "unavailableMemory": "Este Mac não tem memória suficiente para o modelo de escrita local.",
         "unavailableSilicon": "Exige um Mac com Apple silicon.",
         "unavailableSystem": "Não há modelo de escrita local para este sistema.",
-        "unverified": "Ainda sem um modelo de escrita local validado."
+        "unverified": "Ainda sem um modelo de escrita local validado: baixe um em Modelos locais antes de escolher."
       },
       "name": {
         "cloud": "Nuvem",
@@ -5947,6 +5963,7 @@
         "hybrid": "Híbrida",
         "local": "Local"
       },
+      "needsModel": "precisa de modelo",
       "recommended": "recomendada",
       "unset": "Nenhuma configuração escolhida ainda. Escolha onde a IA roda: ela define o modelo de cada trabalho."
     },
@@ -6122,8 +6139,8 @@
       "rankerHelp": "Só um ranqueador validado decide; sem ele, a correspondência espera."
     },
     "groups": {
-      "diagnosticsIntro": "Para investigar problemas. Aqui aparecem os nomes técnicos dos trabalhos.",
-      "matchingIntro": "Cada conexão sugerida guarda os valores com que foi avaliada; um valor novo vale só para as próximas. Para refazer as antigas, use a Caixa de entrada.",
+      "diagnosticsIntro": "Para investigar problemas. Aqui aparecem os nomes técnicos dos trabalhos; canonização é o passo em que a IA junta nomes parecidos numa só entidade.",
+      "matchingIntro": "Correspondência é como o Memora decide que duas notas se ligam. Cada conexão sugerida guarda os valores com que foi avaliada; um valor novo vale só para as próximas. Para refazer as antigas, use a Caixa de entrada.",
       "processingModels": "Processamento e modelos"
     },
     "intro": "Raramente necessário: os padrões servem para a maioria das bibliotecas. Os valores de correspondência foram medidos; mude só se souber por quê.",

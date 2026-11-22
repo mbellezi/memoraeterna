@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import { FolderPlus } from "lucide-react";
 import { topicLimits } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -53,20 +52,16 @@ export function TopicNameDialog({
     >
       <DialogContent
         t={t}
-        size="sm"
+        size="md"
         portal={portal}
-        showClose={false}
+        // A form: a stray click outside must not drop the name being typed.
+        onPointerDownOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => {
           // The name is the one thing to do here: the cursor starts in the field.
           event.preventDefault();
           fieldRef.current?.focus();
         }}
-        title={
-          <span className="flex items-center gap-2">
-            <FolderPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{heading}</span>
-          </span>
-        }
+        title={heading}
       >
         <form
           className="grid gap-3"

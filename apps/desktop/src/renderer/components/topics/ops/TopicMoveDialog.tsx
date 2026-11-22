@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
-import { ChevronRight, CornerLeftUp, FolderInput, LoaderCircle, RefreshCw } from "lucide-react";
+import { ChevronRight, CornerLeftUp, LoaderCircle, RefreshCw } from "lucide-react";
 import type { TopicPlacementRole } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -51,6 +51,7 @@ export function TopicMoveDialog({
   const snapshot = useSyncExternalStore(picker.subscribe, picker.getSnapshot, picker.getSnapshot);
   const listRef = useRef<HTMLUListElement>(null);
   const errorId = useId();
+  const whyId = useId();
   useEffect(() => {
     picker.open();
     return () => picker.dispose();
@@ -86,18 +87,12 @@ export function TopicMoveDialog({
         t={t}
         size="lg"
         portal={portal}
-        showClose={false}
+        // A form: a stray click outside must not drop what was typed or the level being browsed.
+        onPointerDownOutside={(event) => event.preventDefault()}
         description={t(mode === "move" ? "topics.ops.move.hint" : "topics.ops.move.hintPlace")}
-        title={
-          <span className="flex items-center gap-2">
-            <FolderInput className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              {t(mode === "move" ? "topics.ops.move.title" : "topics.ops.move.titlePlace", {
-                values: { title: subject }
-              })}
-            </span>
-          </span>
-        }
+        title={t(mode === "move" ? "topics.ops.move.title" : "topics.ops.move.titlePlace", {
+          values: { title: subject }
+        })}
       >
         {trail.length > 0 ? (
           <nav aria-label={t("topics.ops.move.pathLabel")}>
@@ -234,40 +229,48 @@ export function TopicMoveDialog({
             </div>
           ) : null}
         </div>
-        {sameParent ? (
-          <p className="m-0 text-xs text-muted-foreground">{t("topics.ops.move.alreadyHere")}</p>
-        ) : null}
-        {mode === "place" && atRoot && phase === "ready" ? (
-          <p className="m-0 text-xs text-muted-foreground">{t("topics.ops.move.chooseTopic")}</p>
-        ) : null}
         {error ? (
           <p id={errorId} role="alert" className="m-0 text-sm text-danger">
             {opsErrorText(t, error)}
           </p>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" onClick={onCancel}>
-            {t("topics.ops.cancel")}
-          </Button>
-          {mode === "place" ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* Why the action is disabled stands beside it, not above the list. */}
+          <p
+            id={whyId}
+            className="m-0 min-w-0 flex-1 basis-40 text-xs text-secondary-foreground [text-wrap:pretty]"
+          >
+            {sameParent
+              ? t("topics.ops.move.alreadyHere")
+              : mode === "place" && atRoot && phase === "ready"
+                ? t("topics.ops.move.chooseTopic")
+                : null}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" onClick={onCancel}>
+              {t("topics.ops.cancel")}
+            </Button>
+            {mode === "place" ? (
+              <Button
+                type="button"
+                disabled={!canChoose}
+                onClick={() => here && onConfirm(here, "secondary")}
+              >
+                {t("topics.ops.move.alsoHere")}
+              </Button>
+            ) : null}
             <Button
               type="button"
-              disabled={!canChoose}
-              onClick={() => here && onConfirm(here, "secondary")}
+              variant="primary"
+              disabled={!canChoose || sameParent}
+              aria-describedby={whyId}
+              onClick={() => here && onConfirm(here, "primary")}
             >
-              {t("topics.ops.move.alsoHere")}
+              {busy
+                ? t("topics.ops.working")
+                : t(mode === "move" ? "topics.ops.move.here" : "topics.ops.move.placeHere")}
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="primary"
-            disabled={!canChoose || sameParent}
-            onClick={() => here && onConfirm(here, "primary")}
-          >
-            {busy
-              ? t("topics.ops.working")
-              : t(mode === "move" ? "topics.ops.move.here" : "topics.ops.move.placeHere")}
-          </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

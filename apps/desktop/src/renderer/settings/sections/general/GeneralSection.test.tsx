@@ -160,9 +160,10 @@ describe("General, drawn from the registry", () => {
   });
 
   it("shows the default theme on its screen: dark chosen, no changed marker on that row", () => {
-    const described = screenFixtures.success?.["settings.describe"] as ReturnType<
-      typeof describeFixture
-    >;
+    // The screen's theme row follows the theme the capture is drawn in (dark by default, here).
+    const described = (
+      screenFixtures.success?.["settings.describe"] as () => ReturnType<typeof describeFixture>
+    )();
     const theme = described.entries.find((entry) => entry.id === "themeMode");
     expect(theme).toMatchObject({ value: "dark", default: "dark", changed: false });
     // The row that carries the marker on that screen is the notes language.

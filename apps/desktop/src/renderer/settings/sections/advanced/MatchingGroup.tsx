@@ -43,6 +43,9 @@ import { isSingular } from "../../../lib/plural";
 /** The preset selector's DOM id: focus goes back to it when the calibrated values are restored. */
 const presetSelectId = "matching-preset";
 
+/** The lock line above the matching values: the description of the preset actions that cannot apply to Balanced. */
+const lockedNoteId = "matching-locked-note";
+
 const entryLabelOf = (t: Translator, id: MatchingValueControlId): string => {
   const entry = settingsRegistryV2.find((candidate) => candidate.id === id);
   return entry ? labelOf(t, entry) : id;
@@ -222,38 +225,43 @@ function PresetRow({
     void app.save((current) => savePresetUpdate(current, edit, name, () => crypto.randomUUID()));
   };
 
-  // The four actions stand as one block of two columns, so a narrow row never leaves one of them
-  // alone on a line; a disabled one says why (the title) as well as looking disabled.
+  // The four actions are one row of links that wraps in pairs (create and duplicate, rename and delete),
+  // so a narrow row never leaves one alone; a disabled one says why: the lock line is its description.
+  const locked = !selected;
+  const lockedProps = locked
+    ? { title: t("settingsAdvanced.matching.lockedNote"), "aria-describedby": lockedNoteId }
+    : {};
+  const limitProps = full ? { title: t("settingsAdvanced.matching.presetLimit") } : {};
   const links = (
-    <div className="mt-1 grid w-fit grid-cols-2 gap-x-6 gap-y-1 whitespace-nowrap">
-      <InlineAction
-        disabled={full}
-        {...(full ? { title: t("settingsAdvanced.matching.presetLimit") } : {})}
-        onClick={() => setUi({ kind: "edit", edit: "create" })}
-      >
-        {t("settingsAdvanced.matching.presetCreate")}
-      </InlineAction>
-      <InlineAction
-        disabled={full}
-        {...(full ? { title: t("settingsAdvanced.matching.presetLimit") } : {})}
-        onClick={() => setUi({ kind: "edit", edit: "duplicate" })}
-      >
-        {t("settingsAdvanced.matching.presetDuplicate")}
-      </InlineAction>
-      <InlineAction
-        disabled={!selected}
-        {...(!selected ? { title: t("settingsAdvanced.matching.lockedNote") } : {})}
-        onClick={() => setUi({ kind: "edit", edit: "rename" })}
-      >
-        {t("settingsAdvanced.matching.presetRename")}
-      </InlineAction>
-      <InlineAction
-        disabled={!selected}
-        {...(!selected ? { title: t("settingsAdvanced.matching.lockedNote") } : {})}
-        onClick={() => setUi({ kind: "delete" })}
-      >
-        {t("settingsAdvanced.matching.presetDelete")}
-      </InlineAction>
+    <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+      <span className="inline-flex gap-x-5 whitespace-nowrap">
+        <InlineAction
+          disabled={full}
+          {...limitProps}
+          onClick={() => setUi({ kind: "edit", edit: "create" })}
+        >
+          {t("settingsAdvanced.matching.presetCreate")}
+        </InlineAction>
+        <InlineAction
+          disabled={full}
+          {...limitProps}
+          onClick={() => setUi({ kind: "edit", edit: "duplicate" })}
+        >
+          {t("settingsAdvanced.matching.presetDuplicate")}
+        </InlineAction>
+      </span>
+      <span className="inline-flex gap-x-5 whitespace-nowrap">
+        <InlineAction
+          disabled={locked}
+          {...lockedProps}
+          onClick={() => setUi({ kind: "edit", edit: "rename" })}
+        >
+          {t("settingsAdvanced.matching.presetRename")}
+        </InlineAction>
+        <InlineAction disabled={locked} {...lockedProps} onClick={() => setUi({ kind: "delete" })}>
+          {t("settingsAdvanced.matching.presetDelete")}
+        </InlineAction>
+      </span>
     </div>
   );
 
@@ -433,7 +441,10 @@ export function MatchingGroup({
       <CalibrationNotice app={ready} t={t} />
       {preset ? <PresetRow entry={preset} app={ready} /> : null}
       {isRecommended(ready.settings) ? (
-        <p className="m-0 mt-6 flex items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]">
+        <p
+          id={lockedNoteId}
+          className="m-0 mt-6 flex items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]"
+        >
           <Lock aria-hidden="true" className="size-3.5 shrink-0" />
           {t("settingsAdvanced.matching.lockedNote")}
         </p>

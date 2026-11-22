@@ -50,7 +50,6 @@ export function NoteLeaveDialog({
         t={t}
         size="sm"
         portal={portal}
-        showClose={false}
         role="alertdialog"
         title={t(copy.title)}
         description={t(copy.description)}

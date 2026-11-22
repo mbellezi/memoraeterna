@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { FileWarning } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 import { ReadProblem } from "../../../SettingControls";
@@ -143,9 +143,13 @@ function EditorialComparison({
   /** Tests and the screens tool render the content in place. */
   portal?: boolean;
 }) {
-  const [text, setText] = useState(row.receipt.comparison?.local ?? ""),
+  const original = row.receipt.comparison?.local ?? "";
+  const [text, setText] = useState(original),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(false);
+    [error, setError] = useState(false),
+    [asking, setAsking] = useState(false);
+  // A merge the person has edited is not dropped by a stray Esc or ×: the dialog asks first.
+  const edited = text !== original;
   async function resolve(choice: "local" | "app" | "manual") {
     setBusy(true);
     setError(false);
@@ -165,13 +169,38 @@ function EditorialComparison({
       setBusy(false);
     }
   }
+  const choices = [
+    [
+      "local",
+      "settingsIntegrations.review.compare.keepLocal",
+      "settingsIntegrations.review.compare.keepLocalHelp"
+    ],
+    [
+      "app",
+      "settingsIntegrations.review.compare.keepApp",
+      "settingsIntegrations.review.compare.keepAppHelp"
+    ],
+    [
+      "manual",
+      "settingsIntegrations.review.compare.saveManual",
+      "settingsIntegrations.review.compare.saveManualHelp"
+    ]
+  ] as const;
+  const versions = [
+    ["base", "settingsIntegrations.review.compare.base"],
+    ["local", "settingsIntegrations.review.compare.local"],
+    ["app", "settingsIntegrations.review.compare.app"]
+  ] as const;
   // The comparison is a modal dialog on `ui/dialog`: focus goes in, stays inside while it is open and
-  // returns to the "Review" button that opened it; Esc and the close control wait while a choice is saved.
+  // returns to the "Review" button that opened it. A click outside never closes it (it holds a form);
+  // Esc and the close control wait while a choice is saved, and ask before dropping an edited merge.
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (open || busy) return;
+        if (edited) setAsking(true);
+        else close();
       }}
     >
       <DialogContent
@@ -179,17 +208,37 @@ function EditorialComparison({
         size="lg"
         portal={portal}
         showClose={!busy}
+        onPointerDownOutside={(event) => event.preventDefault()}
         title={<span className="[overflow-wrap:anywhere]">{row.path}</span>}
       >
+        {asking ? (
+          <div
+            role="group"
+            aria-label={t("settingsIntegrations.review.compare.discardAsk")}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border-strong bg-soft p-3 text-sm"
+          >
+            <span className="min-w-0 flex-1 basis-48 font-semibold text-foreground">
+              {t("settingsIntegrations.review.compare.discardAsk")}
+            </span>
+            <span className="flex gap-2">
+              <Button variant="secondary" autoFocus onClick={() => setAsking(false)}>
+                {t("settingsIntegrations.review.compare.discardKeep")}
+              </Button>
+              <Button variant="danger-outline" onClick={close}>
+                {t("settingsIntegrations.review.compare.discardYes")}
+              </Button>
+            </span>
+          </div>
+        ) : null}
         {error && (
           <p role="status" className="m-0 text-sm text-muted-foreground">
             {t("obsidianEditing.stale")}
           </p>
         )}
         <div className="grid gap-3">
-          {(["base", "local", "app"] as const).map((kind) => (
+          {versions.map(([kind, heading]) => (
             <section key={kind}>
-              <h3 className="m-0 mb-2 text-sm font-semibold">{t(`obsidianEditing.${kind}`)}</h3>
+              <h3 className="m-0 mb-2 text-sm font-semibold">{t(heading)}</h3>
               <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-soft p-3 text-xs">
                 {row.receipt.comparison?.[kind]}
               </pre>
@@ -199,24 +248,24 @@ function EditorialComparison({
         <fieldset disabled={busy} className="m-0 border-0 p-0">
           <MarkdownEditor
             id="obsidian-manual-merge"
-            label={t("obsidianEditing.manual")}
+            label={t("settingsIntegrations.review.compare.editor")}
             t={t as Translator}
             value={text}
             onChange={setText}
             minHeightClass="min-h-48"
           />
         </fieldset>
-        <div className="flex flex-wrap gap-2">
-          {(["local", "app", "manual"] as const).map((choice) => (
-            <Button key={choice} disabled={busy} onClick={() => void resolve(choice)}>
-              {t(
-                choice === "local"
-                  ? "obsidianEditing.keepLocal"
-                  : choice === "app"
-                    ? "obsidianEditing.keepApp"
-                    : "obsidianEditing.manual"
-              )}
-            </Button>
+        {/* Each choice says what it keeps and what it discards, in its own line. */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+          {choices.map(([choice, label, help]) => (
+            <Fragment key={choice}>
+              <Button disabled={busy} onClick={() => void resolve(choice)}>
+                {t(label)}
+              </Button>
+              <span className="text-xs text-secondary-foreground [text-wrap:pretty]">
+                {t(help)}
+              </span>
+            </Fragment>
           ))}
         </div>
       </DialogContent>

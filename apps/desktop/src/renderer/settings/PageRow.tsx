@@ -64,7 +64,7 @@ export function PageRow({
       tabIndex={-1}
       className={cn(
         "relative border-b border-border transition-colors [transition-duration:var(--motion-slow)]",
-        "focus-ring",
+        "focus-visible:rounded-lg focus-ring",
         lit ? "-mx-4 bg-surface-selected px-4 [box-shadow:inset_2px_0_0_var(--accent)]" : ""
       )}
     >

@@ -125,7 +125,7 @@ describe("the Move to dialog", () => {
 
   it("says it is loading before the first level is read", () => {
     const html = dialog(new TopicPickerController(() => fake().api, null));
-    expect(html).toContain("Move Decay");
+    expect(html).toContain("Move “Decay”");
     expect(html).toContain("Loading topics…");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Move here<\/button>/);
   });
@@ -174,7 +174,7 @@ describe("the Move to dialog", () => {
     picker.enter({ id: A, title: "Memory & learning" });
     await settle();
     const empty = dialog(picker, { mode: "place", subjectTitle: "A note" });
-    expect(empty).toContain("Place A note in a topic");
+    expect(empty).toContain("Place “A note” in a topic");
     expect(empty).toContain("There are no subtopics here.");
     expect(empty).toContain(">Place here<");
     expect(empty).toContain(">Also show here<");

@@ -2607,8 +2607,8 @@
         "submit": "Create"
       },
       "move": {
-        "title": "Move {title}",
-        "titlePlace": "Place {title} in a topic",
+        "title": "Move “{title}”",
+        "titlePlace": "Place “{title}” in a topic",
         "hint": "Choose the topic it goes under.",
         "hintPlace": "Choose the topic it belongs in. Open a topic to look inside it.",
         "pathLabel": "Location",
@@ -4388,7 +4388,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "Balanced is the calibrated set and is read only. To edit values, create or duplicate a preset.",
+      "help": "A preset is a set of values saved under a name. Balanced is the calibrated set and is read-only; to edit, create or duplicate a preset.",
       "label": "Matching preset"
     },
     "advancedCallLog": {
@@ -4596,7 +4596,7 @@
     },
     "libraryStorage": {
       "help": "In Memora’s data folder on this Mac; the place is fixed.",
-      "label": "Where your data is kept"
+      "label": "Your data stays on this Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Optional: only to download models from private or restricted repositories.",
@@ -5688,6 +5688,21 @@
     "openAdvanced": "Advanced › Obsidian",
     "review": {
       "bothSides": "Pages edited on both sides",
+      "compare": {
+        "app": "Version in Memora",
+        "base": "Last version both sides agreed on",
+        "discardAsk": "Discard the text you edited?",
+        "discardKeep": "Keep editing",
+        "discardYes": "Discard",
+        "editor": "Final text (you can edit it)",
+        "keepApp": "Keep Memora’s",
+        "keepAppHelp": "Keeps Memora’s text and discards what was edited in Obsidian.",
+        "keepLocal": "Keep the vault’s",
+        "keepLocalHelp": "Keeps the Obsidian text and discards Memora’s.",
+        "local": "Version in the vault (Obsidian)",
+        "saveManual": "Save the final text",
+        "saveManualHelp": "Keeps only what is in the box above and discards both versions."
+      },
       "hint": "What waits for you after Memora writes to the vault: pages edited on both sides, files that could not be written and edits from the plugin.",
       "none": "nothing waiting",
       "plugin": "Plugin edits",
@@ -5727,7 +5742,8 @@
       "choose": "Choose folder…",
       "none": "No vault chosen",
       "pickFailed": "Could not open the folder picker.",
-      "readFailed": "Could not read the vault folder."
+      "readFailed": "Could not read the vault folder.",
+      "waits": "Waits for the vault folder"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5939,7 +5955,7 @@
         "unavailableMemory": "This Mac does not have enough memory for the local writing model.",
         "unavailableSilicon": "Needs a Mac with Apple silicon.",
         "unavailableSystem": "No local writing model exists for this system.",
-        "unverified": "No validated local writing model yet."
+        "unverified": "No validated local writing model yet: download one in Local models before choosing."
       },
       "name": {
         "cloud": "Cloud",
@@ -5947,6 +5963,7 @@
         "hybrid": "Hybrid",
         "local": "Local"
       },
+      "needsModel": "needs a model",
       "recommended": "recommended",
       "unset": "No setup chosen yet. Choose where the AI runs: it picks the model of every job."
     },
@@ -6122,8 +6139,8 @@
       "rankerHelp": "Only a validated ranker decides; without one, matching waits."
     },
     "groups": {
-      "diagnosticsIntro": "For investigating problems. The jobs’ technical names appear here.",
-      "matchingIntro": "Each suggested connection keeps the values it was judged with; a new value only applies to the next ones. To redo the old ones, use the Inbox.",
+      "diagnosticsIntro": "For investigating problems. The technical names of the jobs show here; canonicalisation is the step where the AI merges similar names into one entity.",
+      "matchingIntro": "Matching is how Memora decides that two notes are linked. Each suggested connection keeps the values it was judged with; a new value only applies to the next ones. To redo the old ones, use the Inbox.",
       "processingModels": "Processing and models"
     },
     "intro": "Rarely needed: the defaults suit most libraries. The matching values were measured; change them only if you know why.",

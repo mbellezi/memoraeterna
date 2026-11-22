@@ -2607,8 +2607,8 @@
         "submit": "Créer"
       },
       "move": {
-        "title": "Déplacer {title}",
-        "titlePlace": "Placer {title} dans un sujet",
+        "title": "Déplacer « {title} »",
+        "titlePlace": "Placer « {title} » dans un sujet",
         "hint": "Choisissez le sujet sous lequel il va.",
         "hintPlace": "Choisissez le sujet auquel il appartient. Ouvrez un sujet pour regarder dedans.",
         "pathLabel": "Emplacement",
@@ -4388,7 +4388,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "Équilibré est le jeu calibré et reste en lecture seule. Pour modifier les valeurs, créez ou dupliquez un préréglage.",
+      "help": "Un préréglage est un ensemble de valeurs enregistré sous un nom. Équilibré est l’ensemble calibré, en lecture seule ; pour modifier, créez ou dupliquez un préréglage.",
       "label": "Préréglage de correspondance"
     },
     "advancedCallLog": {
@@ -4596,7 +4596,7 @@
     },
     "libraryStorage": {
       "help": "Dans le dossier de données de Memora sur ce Mac ; l’emplacement est fixe.",
-      "label": "Où sont vos données"
+      "label": "Vos données restent sur ce Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Facultatif : uniquement pour télécharger des modèles de dépôts privés ou restreints.",
@@ -5688,6 +5688,21 @@
     "openAdvanced": "Avancé › Obsidian",
     "review": {
       "bothSides": "Pages modifiées des deux côtés",
+      "compare": {
+        "app": "Version dans Memora",
+        "base": "Dernière version sur laquelle les deux côtés étaient d’accord",
+        "discardAsk": "Abandonner le texte que vous avez modifié ?",
+        "discardKeep": "Continuer à modifier",
+        "discardYes": "Abandonner",
+        "editor": "Texte final (vous pouvez le modifier)",
+        "keepApp": "Garder celle de Memora",
+        "keepAppHelp": "Garde le texte de Memora et écarte ce qui a été modifié dans Obsidian.",
+        "keepLocal": "Garder celle du coffre",
+        "keepLocalHelp": "Garde le texte d’Obsidian et écarte celui de Memora.",
+        "local": "Version dans le coffre (Obsidian)",
+        "saveManual": "Enregistrer le texte final",
+        "saveManualHelp": "Garde seulement ce qui est dans la zone ci-dessus et écarte les deux versions."
+      },
       "hint": "Ce qui vous attend après que Memora a écrit dans le coffre : des pages modifiées des deux côtés, des fichiers qui n’ont pas pu être écrits et des modifications du plugin.",
       "none": "rien en attente",
       "plugin": "Modifications du plugin",
@@ -5727,7 +5742,8 @@
       "choose": "Choisir un dossier…",
       "none": "Aucun coffre choisi",
       "pickFailed": "Impossible d’ouvrir le sélecteur de dossier.",
-      "readFailed": "Impossible de lire le dossier du coffre."
+      "readFailed": "Impossible de lire le dossier du coffre.",
+      "waits": "Attend le dossier du coffre"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5939,7 +5955,7 @@
         "unavailableMemory": "Ce Mac n’a pas assez de mémoire pour le modèle d’écriture local.",
         "unavailableSilicon": "Demande un Mac avec puce Apple.",
         "unavailableSystem": "Il n’existe pas de modèle d’écriture local pour ce système.",
-        "unverified": "Pas encore de modèle d’écriture local validé."
+        "unverified": "Pas encore de modèle d’écriture local validé : téléchargez-en un dans Modèles locaux avant de choisir."
       },
       "name": {
         "cloud": "Cloud",
@@ -5947,6 +5963,7 @@
         "hybrid": "Hybride",
         "local": "Local"
       },
+      "needsModel": "demande un modèle",
       "recommended": "recommandée",
       "unset": "Aucune configuration choisie pour l’instant. Choisissez où l’IA tourne : elle fixe le modèle de chaque tâche."
     },
@@ -6122,8 +6139,8 @@
       "rankerHelp": "Seul un classeur validé décide ; sans lui, la correspondance attend."
     },
     "groups": {
-      "diagnosticsIntro": "Pour étudier les problèmes. Les noms techniques des tâches apparaissent ici.",
-      "matchingIntro": "Chaque connexion suggérée garde les valeurs avec lesquelles elle a été évaluée ; une nouvelle valeur ne vaut que pour les suivantes. Pour refaire les anciennes, utilisez la Boîte de réception.",
+      "diagnosticsIntro": "Pour examiner les problèmes. Les noms techniques des tâches apparaissent ici ; la canonisation est l’étape où l’IA fusionne des noms proches en une seule entité.",
+      "matchingIntro": "La correspondance, c’est la façon dont Memora décide que deux notes sont liées. Chaque connexion suggérée garde les valeurs avec lesquelles elle a été évaluée ; une nouvelle valeur ne vaut que pour les suivantes. Pour refaire les anciennes, utilisez la Boîte de réception.",
       "processingModels": "Traitement et modèles"
     },
     "intro": "Rarement utile : les valeurs par défaut conviennent à la plupart des bibliothèques. Les valeurs de correspondance ont été mesurées ; ne les changez que si vous savez pourquoi.",

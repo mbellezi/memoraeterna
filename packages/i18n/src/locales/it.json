@@ -2607,8 +2607,8 @@
         "submit": "Crea"
       },
       "move": {
-        "title": "Sposta {title}",
-        "titlePlace": "Metti {title} in un argomento",
+        "title": "Sposta “{title}”",
+        "titlePlace": "Metti “{title}” in un argomento",
         "hint": "Scegli l’argomento sotto cui va.",
         "hintPlace": "Scegli l’argomento a cui appartiene. Apri un argomento per guardarci dentro.",
         "pathLabel": "Posizione",
@@ -4388,7 +4388,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "Bilanciata è l’insieme calibrato ed è di sola lettura. Per modificare i valori, crea o duplica una preimpostazione.",
+      "help": "Una preimpostazione è un insieme di valori salvato con un nome. Bilanciata è l’insieme calibrato ed è di sola lettura; per modificare, crea o duplica una preimpostazione.",
       "label": "Preimpostazione di corrispondenza"
     },
     "advancedCallLog": {
@@ -4596,7 +4596,7 @@
     },
     "libraryStorage": {
       "help": "Nella cartella dei dati di Memora su questo Mac; il posto è fisso.",
-      "label": "Dove sono i tuoi dati"
+      "label": "I tuoi dati restano su questo Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Facoltativo: serve solo per scaricare modelli da repository privati o con accesso limitato.",
@@ -5688,6 +5688,21 @@
     "openAdvanced": "Avanzate › Obsidian",
     "review": {
       "bothSides": "Pagine modificate su entrambi i lati",
+      "compare": {
+        "app": "Versione in Memora",
+        "base": "Ultima versione su cui i due lati erano d’accordo",
+        "discardAsk": "Scartare il testo che hai modificato?",
+        "discardKeep": "Continua a modificare",
+        "discardYes": "Scarta",
+        "editor": "Testo finale (puoi modificarlo)",
+        "keepApp": "Tieni quella di Memora",
+        "keepAppHelp": "Tiene il testo di Memora e scarta ciò che è stato modificato in Obsidian.",
+        "keepLocal": "Tieni quella del vault",
+        "keepLocalHelp": "Tiene il testo di Obsidian e scarta quello di Memora.",
+        "local": "Versione nel vault (Obsidian)",
+        "saveManual": "Salva il testo finale",
+        "saveManualHelp": "Tiene solo ciò che sta nella casella qui sopra e scarta le due versioni."
+      },
       "hint": "Ciò che ti aspetta dopo che Memora scrive nel vault: pagine modificate su entrambi i lati, file che non è stato possibile scrivere e modifiche del plugin.",
       "none": "niente in attesa",
       "plugin": "Modifiche del plugin",
@@ -5727,7 +5742,8 @@
       "choose": "Scegli la cartella…",
       "none": "Nessun vault scelto",
       "pickFailed": "Non è stato possibile aprire il selettore di cartelle.",
-      "readFailed": "Non è stato possibile leggere la cartella del vault."
+      "readFailed": "Non è stato possibile leggere la cartella del vault.",
+      "waits": "Aspetta la cartella del vault"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5939,7 +5955,7 @@
         "unavailableMemory": "Questo Mac non ha abbastanza memoria per il modello di scrittura locale.",
         "unavailableSilicon": "Richiede un Mac con Apple silicon.",
         "unavailableSystem": "Non esiste un modello di scrittura locale per questo sistema.",
-        "unverified": "Ancora nessun modello di scrittura locale validato."
+        "unverified": "Ancora nessun modello di scrittura locale validato: scaricane uno in Modelli locali prima di scegliere."
       },
       "name": {
         "cloud": "Cloud",
@@ -5947,6 +5963,7 @@
         "hybrid": "Ibrida",
         "local": "Locale"
       },
+      "needsModel": "serve un modello",
       "recommended": "consigliata",
       "unset": "Nessuna configurazione scelta. Scegli dove gira l’IA: imposta il modello di ogni attività."
     },
@@ -6122,8 +6139,8 @@
       "rankerHelp": "Decide solo un ranker validato; senza, la corrispondenza aspetta."
     },
     "groups": {
-      "diagnosticsIntro": "Per indagare sui problemi. Qui compaiono i nomi tecnici delle attività.",
-      "matchingIntro": "Ogni connessione suggerita conserva i valori con cui è stata valutata; un valore nuovo vale solo per le successive. Per rifare quelle vecchie, usa la Posta in arrivo.",
+      "diagnosticsIntro": "Per indagare sui problemi. Qui compaiono i nomi tecnici dei lavori; la canonizzazione è il passo in cui l’IA unisce nomi simili in una sola entità.",
+      "matchingIntro": "La corrispondenza è il modo in cui Memora decide che due note sono collegate. Ogni connessione suggerita conserva i valori con cui è stata valutata; un valore nuovo vale solo per le successive. Per rifare quelle vecchie, usa la Posta in arrivo.",
       "processingModels": "Elaborazione e modelli"
     },
     "intro": "Raramente necessario: i valori predefiniti vanno bene per la maggior parte delle librerie. I valori di corrispondenza sono stati misurati; cambiali solo se sai perché.",

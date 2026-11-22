@@ -4,6 +4,7 @@ import type { AiPresetId, HardwareProfileResult } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
+import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import { ChoiceCard, ChoiceGrid } from "../../SettingControls";
 import type { SetupStage } from "./ai-controller";
@@ -153,6 +154,8 @@ function SetupOption({
 }) {
   const noteId = useId();
   const unavailable = !card.available;
+  // Selectable, but it replaces the writing model with one that is not there yet: it says so as a word, not as a colour.
+  const needsModel = card.note === "settingsAi.preset.local.unverified";
   return (
     <ChoiceCard
       chosen={checked}
@@ -171,6 +174,11 @@ function SetupOption({
             <Check aria-hidden="true" className="size-3 text-success" />
             {t("settingsAi.preset.recommended")}
           </>
+        ) : needsModel ? (
+          <>
+            <SolidTriangle className="size-3 text-warning" />
+            {t("settingsAi.preset.needsModel")}
+          </>
         ) : undefined
       }
     >
@@ -182,7 +190,7 @@ function SetupOption({
           <span
             className={cn(
               "text-xs leading-4 [text-wrap:pretty]",
-              unavailable ? "text-warning" : "text-muted-foreground"
+              unavailable || needsModel ? "text-warning" : "text-muted-foreground"
             )}
           >
             {t(card.note)}

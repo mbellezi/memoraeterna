@@ -21,20 +21,22 @@ export function InlineAction({
   /** "muted" reads as the line's own text and turns accent on hover: a disclosure inside a sentence. */
   tone?: "accent" | "muted";
 }) {
+  const off = props.disabled === true;
   return (
     <button
       type={type}
       className={cn(
         "inline-flex min-w-0 items-baseline gap-1 rounded-sm border-0 bg-transparent p-0 text-left font-medium",
-        tone === "muted" ? "text-secondary-foreground" : "text-accent",
+        // One colour each, never two that win by stylesheet order: a link that is not available takes the
+        // secondary ink (and a dashed underline, the not-allowed cursor), the form primitives' disabled
+        // language for a link, never the accent of the links that work.
+        off
+          ? "cursor-not-allowed text-secondary-foreground underline decoration-dashed underline-offset-4"
+          : tone === "muted"
+            ? "text-secondary-foreground hover:text-accent hover:underline hover:underline-offset-[3px]"
+            : "text-accent hover:text-accent-hover hover:underline hover:underline-offset-[3px]",
         size === "xs" ? "text-xs" : "text-sm",
-        tone === "muted"
-          ? "hover:text-accent hover:underline hover:underline-offset-[3px]"
-          : "hover:text-accent-hover hover:underline hover:underline-offset-[3px]",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
-        // Not available: the form primitives' disabled language for a link (secondary ink, a dashed
-        // underline, the not-allowed cursor), never plain text that only looks quieter.
-        "disabled:cursor-not-allowed disabled:text-secondary-foreground disabled:underline disabled:decoration-dashed disabled:underline-offset-4",
         "[&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:translate-y-[2px]",
         className
       )}
