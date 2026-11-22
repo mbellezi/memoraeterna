@@ -20,6 +20,11 @@ export function wholeRowsHeight(
   return best === null ? null : best + fade;
 }
 
+/** Writes the trimmed height onto the scroller (null gives the layout's own height back). */
+function trim(element: HTMLElement, height: number | null): void {
+  element.style.maxHeight = height === null ? "" : `${height}px`;
+}
+
 /**
  * Keeps a scrolling list from being cut through a row (gate U2, round 2): the scroller ends on a
  * whole row, with the first sixteen pixels of the next one under a fade that says there is more.
@@ -44,12 +49,12 @@ export function useWholeRows(
       else element.removeAttribute("data-more");
     };
     const fit = () => {
-      element.style.maxHeight = "";
+      trim(element, null);
       const bottoms = [...element.querySelectorAll<HTMLElement>(rows)].map(
         (row) => row.offsetTop + row.offsetHeight
       );
       const height = wholeRowsHeight(bottoms, element.clientHeight, element.scrollHeight);
-      if (height !== null) element.style.maxHeight = `${height}px`;
+      trim(element, height);
       mark();
     };
     fit();
