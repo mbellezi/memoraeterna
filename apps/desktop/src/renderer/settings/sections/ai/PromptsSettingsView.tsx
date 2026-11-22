@@ -237,7 +237,7 @@ export function PromptField({
                 part.variable ? (
                   <mark
                     key={i}
-                    className={`rounded text-transparent ${part.known ? "bg-accent-soft" : "bg-danger-soft"}`}
+                    className={`rounded text-transparent ${part.known ? "bg-accent-soft [box-shadow:inset_0_-1px_0_var(--accent)]" : "bg-danger-soft [box-shadow:inset_0_-2px_0_var(--state-danger)]"}`}
                   >
                     {part.text}
                   </mark>
