@@ -5493,6 +5493,7 @@
       "keysOpen": "abre el mejor",
       "label": "Buscar en los ajustes",
       "placeholder": "Buscar: tema, gastos…",
+      "placeholderMid": "Buscar: tema…",
       "placeholderShort": "Buscar…",
       "resultsMany": "{count} resultados para “{query}”",
       "resultsOne": "1 resultado para “{query}”"
@@ -5963,7 +5964,7 @@
         "hybrid": "Híbrida",
         "local": "Local"
       },
-      "needsModel": "necesita un modelo",
+      "needsModel": "sin modelo",
       "recommended": "recomendada",
       "unset": "Aún no has elegido una configuración. Elige dónde se ejecuta la IA: define el modelo de cada tarea."
     },

@@ -217,6 +217,21 @@ describe("Advanced, in the DOM", () => {
     expect(updates[0]).toMatchObject({ activeMatchingPresetId: "recommended-v2" });
   });
 
+  it("takes the notice's link to the differing value: its row is scrolled to, focused and lit", async () => {
+    app = customApp;
+    await mount();
+    const target = () => row("sourceRelationSettings.minConfidence");
+    expect(target()?.className).not.toContain("bg-surface-selected");
+    const link = button("Go to “Minimum confidence”")!;
+    expect(link).toBeTruthy();
+    focused.length = 0;
+    await click(link);
+    await settle();
+    await settle();
+    expect(focused).toContain(target());
+    expect(target()?.className).toContain("bg-surface-selected");
+  });
+
   it("shows rows shaped like rows while the presets are read", async () => {
     getApp = () => new Promise(() => undefined);
     await mount();

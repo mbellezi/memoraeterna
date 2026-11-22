@@ -73,6 +73,18 @@ describe("the spending cap field", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("steps from a cap with cents by whole units and keeps them: 7.50 goes to 8.50, never to 9", async () => {
+    const commit = vi.fn();
+    await dom.render(cap(7.5, commit));
+    expect(input().getAttribute("value")).toBe("7.50");
+    await key("ArrowUp");
+    expect(input().getAttribute("value")).toBe("8.50");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(input().getAttribute("value")).toBe("6.50");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("stops at zero: it never shows a negative cap", async () => {
     const commit = vi.fn();
     await dom.render(cap(0, commit));

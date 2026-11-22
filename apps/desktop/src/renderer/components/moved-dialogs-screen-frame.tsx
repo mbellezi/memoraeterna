@@ -3,7 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "./ui/button";
 import { NoteLeaveDialog } from "./note-page/NoteLeaveDialog";
-import { FakeTopics, id } from "./topics/topic-fixtures";
+import { FakeTopics, id, noteLeaf } from "./topics/topic-fixtures";
 import { TopicMoveDialog } from "./topics/ops/TopicMoveDialog";
 import { TopicNameDialog } from "./topics/ops/TopicNameDialog";
 import { TopicPickerController } from "./topics/ops/topic-picker";
@@ -13,10 +13,34 @@ const topics = new FakeTopics({
   rootId: root,
   topics: [
     { id: root, parentId: null, title: null, children: [id(2), id(3), id(4)] },
-    { id: id(2), parentId: root, title: "Atenção e memória", children: [id(5)] },
-    { id: id(3), parentId: root, title: "Aprendizado", children: [] },
-    { id: id(4), parentId: root, title: "Sono e descanso", children: [] },
-    { id: id(5), parentId: id(2), title: "Memória de trabalho", children: [] }
+    {
+      id: id(2),
+      parentId: root,
+      title: "Atenção e memória",
+      leaves: [noteLeaf(1), noteLeaf(2)],
+      children: [id(5)]
+    },
+    {
+      id: id(3),
+      parentId: root,
+      title: "Aprendizado",
+      leaves: [noteLeaf(3), noteLeaf(4), noteLeaf(5), noteLeaf(6)],
+      children: []
+    },
+    {
+      id: id(4),
+      parentId: root,
+      title: "Sono e descanso",
+      leaves: [noteLeaf(7), noteLeaf(8)],
+      children: []
+    },
+    {
+      id: id(5),
+      parentId: id(2),
+      title: "Memória de trabalho",
+      leaves: [noteLeaf(9), noteLeaf(10), noteLeaf(11)],
+      children: []
+    }
   ]
 });
 

@@ -130,10 +130,12 @@ export function SettingsSearchField({
  */
 function FieldPlaceholder({ t }: { t: Translator }) {
   const full = t("settingsShell.search.placeholder");
+  const mid = t("settingsShell.search.placeholderMid");
   const short = t("settingsShell.search.placeholderShort");
+  // The fullest form that fits: two examples, then one, then the bare verb.
   const { box, content, level } = useOverflowLevel<HTMLSpanElement, HTMLSpanElement>(
-    2,
-    `${full}|${short}`
+    3,
+    `${full}|${mid}|${short}`
   );
   return (
     <span
@@ -147,7 +149,7 @@ function FieldPlaceholder({ t }: { t: Translator }) {
         data-fit-level={level}
         className="inline-block whitespace-nowrap"
       >
-        {level === 0 ? full : short}
+        {level === 0 ? full : level === 1 ? mid : short}
       </span>
     </span>
   );

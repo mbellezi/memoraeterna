@@ -234,11 +234,11 @@ export function TopicMoveDialog({
             {opsErrorText(t, error)}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* Why the action is disabled stands beside it, not above the list. */}
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {/* Why the action is disabled stands right beside it (and describes it), not above the list. */}
           <p
             id={whyId}
-            className="m-0 min-w-0 flex-1 basis-40 text-xs text-secondary-foreground [text-wrap:pretty]"
+            className="m-0 min-w-0 flex-1 basis-40 text-right text-xs text-secondary-foreground [text-wrap:pretty]"
           >
             {sameParent
               ? t("topics.ops.move.alreadyHere")

@@ -131,7 +131,7 @@ describe("General, drawn from the registry", () => {
     });
     const notes = h.row("contentLanguage")!;
     expect(notes.textContent).toContain("Padrão:igual ao do macOS, Português (Brasil)");
-    expect(notes.textContent).toContain("Conhecimento › Conexões");
+    expect(notes.textContent).toContain("Conhecimento › Descrições das conexões");
     // The app language is at its default: no marker, no pointer.
     expect(h.row("language")!.hasAttribute("data-changed")).toBe(false);
     expect(h.row("language")!.textContent).not.toContain("Conhecimento");

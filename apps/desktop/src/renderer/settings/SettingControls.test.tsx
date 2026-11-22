@@ -53,6 +53,9 @@ describe("the Settings control kit on the shared primitives", () => {
     expect(chosen).toContain("bg-surface-selected");
     expect(chosen).toContain("focus-ring");
     expect(html).toContain("recomendada");
+    // A tag is one line and never clipped inside its pill, at any card width.
+    const tag = /<span[^>]*h-5[^>]*>/.exec(html)?.[0] ?? "";
+    expect(tag).toContain("whitespace-nowrap");
   });
 
   it("draws the switch and the select with the shared primitives: the word beside the switch, the lock on a disabled select", () => {

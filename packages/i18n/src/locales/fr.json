@@ -5493,6 +5493,7 @@
       "keysOpen": "ouvre le meilleur",
       "label": "Rechercher dans les réglages",
       "placeholder": "Rechercher : thème, dépenses…",
+      "placeholderMid": "Rechercher : thème…",
       "placeholderShort": "Rechercher…",
       "resultsMany": "{count} résultats pour « {query} »",
       "resultsOne": "1 résultat pour « {query} »"
@@ -5963,7 +5964,7 @@
         "hybrid": "Hybride",
         "local": "Local"
       },
-      "needsModel": "demande un modèle",
+      "needsModel": "sans modèle",
       "recommended": "recommandée",
       "unset": "Aucune configuration choisie pour l’instant. Choisissez où l’IA tourne : elle fixe le modèle de chaque tâche."
     },

@@ -5493,6 +5493,7 @@
       "keysOpen": "apre il migliore",
       "label": "Cerca nelle impostazioni",
       "placeholder": "Cerca: tema, spese…",
+      "placeholderMid": "Cerca: tema…",
       "placeholderShort": "Cerca…",
       "resultsMany": "{count} risultati per “{query}”",
       "resultsOne": "1 risultato per “{query}”"
@@ -5963,7 +5964,7 @@
         "hybrid": "Ibrida",
         "local": "Locale"
       },
-      "needsModel": "serve un modello",
+      "needsModel": "senza modello",
       "recommended": "consigliata",
       "unset": "Nessuna configurazione scelta. Scegli dove gira l’IA: imposta il modello di ogni attività."
     },

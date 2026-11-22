@@ -5493,6 +5493,7 @@
       "keysOpen": "opens the best",
       "label": "Search settings",
       "placeholder": "Search: theme, budget…",
+      "placeholderMid": "Search: theme…",
       "placeholderShort": "Search…",
       "resultsMany": "{count} results for “{query}”",
       "resultsOne": "1 result for “{query}”"
@@ -5963,7 +5964,7 @@
         "hybrid": "Hybrid",
         "local": "Local"
       },
-      "needsModel": "needs a model",
+      "needsModel": "no model",
       "recommended": "recommended",
       "unset": "No setup chosen yet. Choose where the AI runs: it picks the model of every job."
     },

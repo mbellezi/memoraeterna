@@ -212,8 +212,8 @@ export function NumberField({
     event.preventDefault();
     const parsed = parse(draft);
     const from = parsed ?? value ?? clamp(0, min, max);
-    // Round to the step's own precision, so 0.1 + 0.2 never reads 0.30000000000000004.
-    const places = decimalPlaces(step);
+    // Round to the step's own precision or the number's, whichever has more decimals (7,50 steps to 8,50, never to 9), so 0.1 + 0.2 never reads 0.30000000000000004.
+    const places = Math.max(decimalPlaces(step), decimalPlaces(from));
     const next = clamp(
       Number((from + direction * step * (tens ? 10 : 1)).toFixed(places)),
       min,

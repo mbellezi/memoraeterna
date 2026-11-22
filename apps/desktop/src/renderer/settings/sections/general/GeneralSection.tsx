@@ -99,7 +99,7 @@ function LanguageRow({ entry, afterChange }: { entry: SettingEntryV2; afterChang
 /** Notes already written keep their language: where to have the connection descriptions redone. */
 function ConnectionsNote() {
   const { t } = useSettings();
-  const where = `${t("settingsShell.sections.knowledge.name")} › ${t("settingsRegistry.groups.knowledge.connections")}`;
+  const where = `${t("settingsShell.sections.knowledge.name")} › ${t("settingsRegistry.relationLabels.label")}`;
   return (
     <span className="block">
       {t("settingsGeneral.language.connectionsNote")}{" "}

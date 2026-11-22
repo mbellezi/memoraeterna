@@ -31,8 +31,21 @@ const locked: AppSettings = {
   updatedAt: "2026-11-12T09:00:00.000Z"
 };
 
+/**
+ * Balanced is the default preset and the calibrated values are its own: nothing here differs from the
+ * default, so no row shows "Alterado" for the preset or for a matching value (the other screen's
+ * custom preset and its 0,80 are what the changed marks belong to).
+ */
+const atDefault = new Set(["activeMatchingPresetId", "sourceRelationSettings.minConfidence"]);
+const lockedEntries = () =>
+  describeEntries().map((entry) =>
+    atDefault.has(entry.id)
+      ? { ...entry, value: entry.default ?? entry.value, changed: false }
+      : entry
+  );
+
 export const fixtures: ScreenModule["fixtures"] = {
-  success: { "settings.describe": { entries: describeEntries() }, "settings.getApp": locked },
+  success: { "settings.describe": { entries: lockedEntries() }, "settings.getApp": locked },
   // "Nothing found": the surface starts from a search that no setting answers.
   empty: { "settings.describe": { entries: [] }, "settings.getApp": locked }
 };

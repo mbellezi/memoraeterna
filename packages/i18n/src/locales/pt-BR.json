@@ -5493,6 +5493,7 @@
       "keysOpen": "abre o melhor",
       "label": "Buscar nos ajustes",
       "placeholder": "Buscar: tema, orçamento…",
+      "placeholderMid": "Buscar: tema…",
       "placeholderShort": "Buscar…",
       "resultsMany": "{count} resultados para “{query}”",
       "resultsOne": "1 resultado para “{query}”"
@@ -5963,7 +5964,7 @@
         "hybrid": "Híbrida",
         "local": "Local"
       },
-      "needsModel": "precisa de modelo",
+      "needsModel": "sem modelo",
       "recommended": "recomendada",
       "unset": "Nenhuma configuração escolhida ainda. Escolha onde a IA roda: ela define o modelo de cada trabalho."
     },
