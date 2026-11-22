@@ -20,8 +20,14 @@ export interface ExtractedPage {
   html: string;
   textContent: string;
   selection: string;
-  surroundingText?: string;
+  surroundingText?: string | undefined;
   metadata: Record<string, unknown>;
+  /** The extractor refused the page before reading it (too many elements or too much text; a clobbered root). */
+  refused?: "too_large" | "clobbered" | undefined;
+  /** The selection is in a password field and was not read. */
+  selectionBlocked?: boolean | undefined;
+  /** How many iframes the top document holds (to tell "nothing selected" from "maybe in a frame"). */
+  iframes?: number | undefined;
 }
 
 export type CaptureKind = "page" | "selection" | "youtube";
@@ -91,7 +97,7 @@ export function buildWebCapture(page: ExtractedPage): {
     parseOrRefuse(() =>
       captureWebPageRequestSchema.parse({
         requestId: randomUUID(),
-        url: page.url,
+        url: sanitiseAddress(page.url),
         title: titleOf(page),
         capturedAt: new Date().toISOString(),
         ...(withHtml && html ? { html } : {}),
@@ -120,7 +126,7 @@ export function createSelectionCapture(page: ExtractedPage): CaptureSelectionReq
   const payload = parseOrRefuse(() =>
     captureSelectionRequestSchema.parse({
       requestId: randomUUID(),
-      url: page.url,
+      url: sanitiseAddress(page.url),
       title: titleOf(page),
       capturedAt: new Date().toISOString(),
       selection,
@@ -140,13 +146,48 @@ export function createYouTubeCapture(
   return parseOrRefuse(() =>
     captureYouTubeVideoRequestSchema.parse({
       requestId: randomUUID(),
-      url: page.url,
+      url: sanitiseAddress(page.url),
       videoId,
       ...(title ? { title } : {}),
       capturedAt: new Date().toISOString(),
       visibleMetadata: page.metadata
     })
   );
+}
+
+const secretAddressParameters = new Set(["access_token", "id_token", "refresh_token"]);
+
+/**
+ * The address that is sent: a query parameter or a fragment parameter named `access_token`,
+ * `id_token` or `refresh_token` is dropped (an OAuth redirect lands on such an address). A route
+ * fragment (`#/inbox`, `#section`) is kept, as the desktop keeps it.
+ */
+export function sanitiseAddress(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return value;
+  }
+  let changed = false;
+  for (const name of [...url.searchParams.keys()])
+    if (secretAddressParameters.has(name.toLowerCase())) {
+      url.searchParams.delete(name);
+      changed = true;
+    }
+  const fragment = url.hash.slice(1);
+  if (fragment.includes("=")) {
+    const parameters = new URLSearchParams(fragment);
+    const secret = [...parameters.keys()].filter((name) =>
+      secretAddressParameters.has(name.toLowerCase())
+    );
+    for (const name of secret) parameters.delete(name);
+    if (secret.length > 0) {
+      url.hash = parameters.toString();
+      changed = true;
+    }
+  }
+  return changed ? url.href : value;
 }
 
 /** The bytes the gateway would read: the UTF-8 length of the JSON body. */
@@ -160,7 +201,7 @@ function fits(payload: unknown): boolean {
 
 /** The title the contract accepts: the page's, else its address, cut without splitting a character. */
 function titleOf(page: ExtractedPage): string {
-  const title = page.title.trim() || page.url;
+  const title = page.title.trim() || sanitiseAddress(page.url);
   return truncate(title, captureLimits.titleMaxChars);
 }
 

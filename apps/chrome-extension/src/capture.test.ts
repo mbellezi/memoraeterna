@@ -8,6 +8,7 @@ import {
   createWebCapture,
   createYouTubeCapture,
   parseYouTubeVideoId,
+  sanitiseAddress,
   type ExtractedPage
 } from "./capture.js";
 import { captureBodyBudgetBytes, captureLimits, gatewayBodyLimitBytes } from "./config.js";
@@ -175,5 +176,44 @@ describe("what goes where", () => {
     expect(createYouTubeCapture({ ...video, title: " " }, "dQw4w9WgXcQ")).not.toHaveProperty(
       "title"
     );
+  });
+});
+
+describe("the address that is sent", () => {
+  it("drops access, id and refresh tokens from the query and from the fragment", () => {
+    expect(sanitiseAddress("https://a.example/cb?access_token=S&x=1&refresh_token=R")).toBe(
+      "https://a.example/cb?x=1"
+    );
+    expect(sanitiseAddress("https://a.example/cb#access_token=S&id_token=J&state=ok")).toBe(
+      "https://a.example/cb#state=ok"
+    );
+    expect(sanitiseAddress("https://a.example/cb#access_token=S")).toBe("https://a.example/cb");
+    expect(sanitiseAddress("https://a.example/cb?ACCESS_TOKEN=S")).toBe("https://a.example/cb");
+  });
+
+  it("keeps route fragments, other parameters and an address with nothing to drop as it was", () => {
+    for (const same of [
+      "https://a.example/app#/inbox/42",
+      "https://a.example/app#section-2",
+      "https://a.example/a?q=a+b&tag=x#state=y",
+      "https://a.example",
+      "not a url"
+    ])
+      expect(sanitiseAddress(same)).toBe(same);
+  });
+
+  it("is applied to every payload: web page, selection and video", () => {
+    const url = "https://a.example/cb?access_token=SECRET&v=1";
+    const page: ExtractedPage = {
+      ...{ url, title: "T", html: "<p>x</p>", textContent: "x", selection: "x", metadata: {} }
+    };
+    expect(createWebCapture(page).url).toBe("https://a.example/cb?v=1");
+    expect(createSelectionCapture(page).url).toBe("https://a.example/cb?v=1");
+    expect(createWebCapture({ ...page, title: "" }).title).toBe("https://a.example/cb?v=1");
+    const video = createYouTubeCapture(
+      { ...page, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&access_token=S" },
+      "dQw4w9WgXcQ"
+    );
+    expect(video.url).not.toContain("access_token");
   });
 });
