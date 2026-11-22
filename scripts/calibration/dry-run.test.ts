@@ -14,6 +14,7 @@ import {
 } from "../relations/reconcile.ts";
 import {
   assembleLabels,
+  attributeVerdict,
   buildRecalibration,
   edgeRules,
   fitClass,
@@ -38,7 +39,7 @@ import {
   type ScoredRow,
   type TyperRow
 } from "./dry-run.ts";
-import { parseLabels } from "./labels-format.ts";
+import { parseLabels, type LabelDecision } from "./labels-format.ts";
 import { parseSeedDocument, type SeedRecord } from "./seed-labels.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -144,7 +145,16 @@ function seedDoc(profile: string, labels: SeedRecord[]): InputDocument {
 
 function exportDoc(
   profile: string,
-  rows: Array<{ n: number; relationId: string | null; verdict: "kept" | "removed"; score: number }>,
+  rows: Array<{
+    n: number;
+    relationId: string | null;
+    verdict: "kept" | "removed";
+    score: number;
+    /** The relation's decider key in the verdict's before-image (default: the log-odds key). */
+    deciderKey?: string | null;
+    /** The pair's decisions (default: one log-odds decision of `score`). */
+    decisions?: LabelDecision[];
+  }>,
   extra: {
     gaps?: string[];
     excluded?: Array<{ source: string; reason: string; count: number }>;
@@ -161,8 +171,13 @@ function exportDoc(
       verdict: row.verdict,
       at: "2026-11-21T00:00:00.000Z",
       inboxKind: null,
-      before: { band: "suggest", probability: 0.5, type: "supports", deciderKey: key },
-      decisions: [decision(row.score)]
+      before: {
+        band: "suggest",
+        probability: 0.5,
+        type: "supports",
+        deciderKey: row.deciderKey === undefined ? key : row.deciderKey
+      },
+      decisions: row.decisions ?? [decision(row.score)]
     })),
     inbox: {
       review: [],
@@ -1036,7 +1051,7 @@ describe("determinism and content", () => {
     expect(await runRecalCli(argv, () => now)).toBe(0);
     expect((await readdir(out)).sort()).toEqual(["proposal-env-f.json", "report.json"]);
     const report = JSON.parse(await readFile(join(out, "report.json"), "utf8"));
-    expect(report).toMatchObject({ schema: "memora-recal/v1", task: "T227", commit: "c0ffee" });
+    expect(report).toMatchObject({ schema: "memora-recal/v2", task: "T227", commit: "c0ffee" });
     expect(report.deciders[0].current.suggestFrom).toBe(frozenEdge);
     await expect(runRecalCli(argv, () => now)).rejects.toThrow(
       /exists: pick another --out-dir or pass --force/u
@@ -1147,7 +1162,7 @@ describe("RECAL-HYBRID: a probability-scale decider end to end", () => {
     expect(decider.current!.rule).toBe(uncalibratedPassNote);
     expect(decider.fits.panel).toMatchObject({ fitted: true, fit: { labels: 60, positives: 30 } });
     expect(decider.candidate).toMatchObject({
-      status: "probability-scale",
+      status: "probability-scale-routed",
       edgeRule: "d18-accept-level",
       edge: 0.66,
       evidence: { vetoes: 5, fitPositives: 30, fitNegatives: 30 }
@@ -1183,7 +1198,7 @@ describe("RECAL-HYBRID: a probability-scale decider end to end", () => {
     const thin = hybridSet().filter((row) => row.class !== "synthetic");
     const decider = hybridRun([seedDoc("env-f", thin)]).report.deciders[0]!;
     expect(decider.candidate).toMatchObject({
-      status: "probability-scale",
+      status: "probability-scale-diagnostic",
       evidence: { vetoes: 0 }
     });
     expect(decider.noProposal).toBe(
@@ -1220,9 +1235,109 @@ describe("RECAL-HYBRID: a probability-scale decider end to end", () => {
     ]);
     expect(flagged.report.deciders[0]).toMatchObject({
       runtime: null,
-      candidate: { status: "probability-scale" }
+      candidate: { status: "probability-scale-routed" }
     });
     expect(flagged.proposals).toEqual([]);
+  });
+
+  it("K4: settings do not echo a --decider runtime that was ignored, and list it with its warning", () => {
+    const docs = [seedDoc("env-f", [...hybridSet(), ...panelFitSet(3000)])];
+    const flagged = hybridRun(docs, { deciderRuntimes: { [hybridKey]: "mlx", [key]: "mlx" } });
+    expect(flagged.report.settings.deciderRuntimes).toEqual({ [key]: "mlx" });
+    expect(flagged.report.settings.ignoredDeciderRuntimes).toEqual([
+      {
+        deciderKey: hybridKey,
+        runtime: "mlx",
+        warning: `--decider ${hybridKey}=mlx is ignored: that decider stores probabilities and needs no runtime.`
+      }
+    ]);
+    const mlx = flagged.report.deciders.find((d) => d.deciderKey === key)!;
+    expect(mlx.runtime).toBe("mlx");
+    expect(hybridRun(docs).report.settings.ignoredDeciderRuntimes).toEqual([]);
+  });
+
+  it("K5: counts no stored direction per unit, and keeps the log-odds note on every probability path", () => {
+    const unscored = {
+      ...record({ n: 2900 }),
+      decisions: [{ ...hybridDecision(0.5, true), scoreLoHi: null }]
+    };
+    const docs = [
+      seedDoc("env-f", hybridSet()),
+      seedDoc(
+        "env-g",
+        [...hybridSet(2000), unscored].map((row) => ({ ...row, partition: null }))
+      )
+    ];
+    const units = hybridRun(docs).report.deciders;
+    expect(units.map((d) => [d.profiles.join("+"), d.noStoredDirection])).toEqual([
+      ["env-f", 0],
+      ["env-g", 1]
+    ]);
+    expect(hybridRun(docs, { pool: true }).report.deciders[0]!.noStoredDirection).toBe(1);
+    const tiny = hybridRun([seedDoc("env-f", hybridSet().slice(0, 10))]).report.deciders[0]!;
+    expect(tiny.candidate).toBeNull();
+    expect(tiny.noProposal).toBe(
+      `${probabilityScaleNote}; the panel class is not fitted (too_few_labels)`
+    );
+  });
+
+  describe("K3: an exported verdict joins only its relation's decider", () => {
+    it("filters by the named key, falls back to the pair for a null key, else excludes", () => {
+      const both = [hybridDecision(0.8, true), decision(1)];
+      expect(attributeVerdict(hybridKey, both)).toEqual({
+        decisions: [both[0]],
+        attribution: "decider-key"
+      });
+      expect(attributeVerdict(null, both)).toEqual({ decisions: both, attribution: "pair-only" });
+      expect(attributeVerdict("k-other", both)).toBeNull();
+    });
+
+    it("never fits a verdict against another decider's score, and counts pair-only joins per unit", () => {
+      const exported = exportDoc("env-j5", [
+        // The Hybrid made this relation: the ranker's score on the pair is not what was shown.
+        {
+          n: 4000,
+          relationId: uuid(40_000),
+          verdict: "kept",
+          score: 0,
+          deciderKey: hybridKey,
+          decisions: [hybridDecision(0.7, true), decision(2)]
+        },
+        // A relation older than migration 0056: no key, joined by the pair.
+        {
+          n: 4001,
+          relationId: uuid(40_001),
+          verdict: "removed",
+          score: 0,
+          deciderKey: null,
+          decisions: [hybridDecision(0.8, false), decision(1)]
+        },
+        // A relation of a decider with no decision on the pair: excluded, never fitted.
+        {
+          n: 4002,
+          relationId: uuid(40_002),
+          verdict: "kept",
+          score: 0,
+          deciderKey: "k-other",
+          decisions: [hybridDecision(0.9, true)]
+        }
+      ]);
+      const { report } = hybridRun([exported], { fitClass: "owner", assumeOwner: ["env-j5"] });
+      expect(report.excluded).toEqual([
+        { profile: "env-j5", class: "owner", reason: "decision_of_other_decider", count: 1 }
+      ]);
+      const hybrid = report.deciders.find((d) => d.deciderKey === hybridKey)!;
+      const mlx = report.deciders.find((d) => d.deciderKey === key)!;
+      expect(hybrid.labelsByProfile).toEqual([
+        { profile: "env-j5", fit: 2, evaluation: 0, veto: 0 }
+      ]);
+      expect(hybrid.attributedByPairOnly).toBe(1);
+      expect(mlx.labelsByProfile).toEqual([{ profile: "env-j5", fit: 1, evaluation: 0, veto: 0 }]);
+      expect(mlx.attributedByPairOnly).toBe(1);
+      expect(hybrid.noProposal).toBe(
+        `${probabilityScaleNote}; the owner class is not fitted (too_few_labels)`
+      );
+    });
   });
 
   it("keeps the hold-out and attribution rules for a probability decider", () => {
