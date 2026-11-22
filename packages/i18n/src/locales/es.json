@@ -1440,7 +1440,12 @@
       "discardKeep": "Conservar",
       "costSubscription": "Sin coste extra: esta nota usa tu suscripción de ChatGPT.",
       "titleLiveHint": "El título sigue la primera línea del texto. Edita el título para fijarlo.",
-      "textPlaceholderNote": "Escribe o pega aquí…"
+      "textPlaceholderNote": "Escribe o pega aquí…",
+      "draftDropped": "Se descartó el borrador más antiguo, “{title}”, para que quepa este.",
+      "costSubscriptionText": "Sin coste extra: este texto usa tu suscripción de ChatGPT.",
+      "writeToSave": "Escribe el texto para guardar.",
+      "draftDroppedMany": "Se descartaron {count} borradores antiguos para que quepa este.",
+      "untitledDraft": "sin título"
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1753,6 +1758,139 @@
       "draftBody": "Aún no se guardó nada: lo que escribiste y elegiste aquí se pierde.",
       "lockedBody": "Se están generando las notas de esta fuente: los cambios no se pueden guardar ahora. Salir los descarta.",
       "confirm": "Descartar y salir"
+    },
+    "part": {
+      "article": "Artículo",
+      "change": "Cambiar",
+      "containerTitle": {
+        "AcademicPaper": "Nuevo artículo académico",
+        "PeriodicalIssue": "Nuevo número de revista"
+      },
+      "detected": "detectado",
+      "draftMark": "borrador",
+      "fromPlan": "del plan",
+      "inherited": {
+        "AcademicPaper": "Heredado del artículo",
+        "Book": "Heredado del libro",
+        "PeriodicalIssue": "Heredado del número"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "del artículo",
+        "Book": "del libro",
+        "PeriodicalIssue": "del número"
+      },
+      "inheritedSummary": "{group}: {values}",
+      "languageChip": "Idioma",
+      "languageOffer": {
+        "AcademicPaper": "¿Usar {language} también para el artículo?",
+        "Book": "¿Usar {language} también para el libro?",
+        "PeriodicalIssue": "¿Usar {language} también para el número?"
+      },
+      "languageUse": "Usar",
+      "languageUsed": "Idioma guardado: {language}.",
+      "numberLabel": {
+        "chapters": "Capítulo",
+        "sections": "Sección"
+      },
+      "numberName": {
+        "chapters": "Número del capítulo, {number}",
+        "sections": "Número de la sección, {number}"
+      },
+      "own": {
+        "articles": "De este artículo",
+        "chapters": "De este capítulo",
+        "sections": "De esta sección"
+      },
+      "pageEnd": "Última página",
+      "pageStart": "Primera página",
+      "pages": "Páginas",
+      "panelTitle": {
+        "articles": "Nuevo artículo",
+        "chapters": "Nuevo capítulo",
+        "sections": "Nueva sección"
+      },
+      "place": {
+        "articles": "Artículo de {title}",
+        "chapters": "Capítulo {number} de {title}",
+        "sections": "Sección {number} de {title}"
+      },
+      "saveNext": {
+        "articles": "Guardar y escribir el siguiente",
+        "chapters": "Guardar y escribir el siguiente",
+        "sections": "Guardar y escribir la siguiente"
+      },
+      "saved": {
+        "articles": "Artículo guardado: “{title}”",
+        "chapters": "Capítulo {number} guardado",
+        "sections": "Sección {number} guardada"
+      },
+      "savedRunning": {
+        "articles": "Artículo guardado. Generando notas.",
+        "chapters": "Capítulo {number} guardado. Generando notas.",
+        "sections": "Sección {number} guardada. Generando notas."
+      },
+      "sibling": {
+        "articles": "Ya existe un artículo con este título en este número: “{title}”. Puedes guardarlo de todos modos.",
+        "chapters": "Ya existe un capítulo con este título en este libro: “{title}”. Puedes guardarlo de todos modos.",
+        "sections": "Ya existe una sección con este título en este artículo: “{title}”. Puedes guardarlo de todos modos."
+      },
+      "suggested": "sugerido",
+      "titleFallback": {
+        "chapters": "Capítulo {number}",
+        "sections": "Sección {number}"
+      },
+      "usePlanTitle": "Usar el título del plan",
+      "overCap": {
+        "AcademicPaper": "Este artículo tiene más de {count} secciones: Memora no propone el número. Completa el número y la página.",
+        "Book": "Este libro tiene más de {count} partes: Memora no propone el número. Completa el número y la página.",
+        "PeriodicalIssue": "Este número tiene más de {count} artículos: Memora no propone el título. Completa el título y la página."
+      },
+      "languageFailedFor": {
+        "AcademicPaper": "No se pudo cambiar el idioma del artículo.",
+        "Book": "No se pudo cambiar el idioma del libro.",
+        "PeriodicalIssue": "No se pudo cambiar el idioma del número."
+      },
+      "suggestedHint": {
+        "AcademicPaper": "Sugerido a partir de las secciones que el artículo ya tiene. Edítalo para cambiarlo.",
+        "Book": "Sugerido a partir de los capítulos que el libro ya tiene. Edítalo para cambiarlo.",
+        "PeriodicalIssue": "Sugerido a partir de los artículos que el número ya tiene. Edítalo para cambiarlo."
+      },
+      "planTitleHint": {
+        "AcademicPaper": "Título del plan de secciones de este artículo. Edítalo para cambiarlo.",
+        "Book": "Título del plan de capítulos de este libro. Edítalo para cambiarlo.",
+        "PeriodicalIssue": "Título del plan de artículos de este número. Edítalo para cambiarlo."
+      },
+      "planPagesHint": {
+        "AcademicPaper": "Páginas del plan de secciones de este artículo. Edítalas para cambiarlas.",
+        "Book": "Páginas del plan de capítulos de este libro. Edítalas para cambiarlas.",
+        "PeriodicalIssue": "Páginas del plan de artículos de este número. Edítalas para cambiarlas."
+      },
+      "languageNotNow": "Ahora no",
+      "openExisting": "Abrir el existente",
+      "numberShort": "N.º",
+      "saveTip": {
+        "AcademicPaper": "Guarda y abre el artículo",
+        "Book": "Guarda y abre el libro",
+        "PeriodicalIssue": "Guarda y abre el número"
+      },
+      "saveNextTip": {
+        "articles": "Guarda y abre un artículo nuevo",
+        "chapters": "Guarda y abre el capítulo {number}",
+        "sections": "Guarda y abre la sección {number}"
+      },
+      "saveNextTipNext": {
+        "chapters": "Guarda y abre el capítulo siguiente",
+        "sections": "Guarda y abre la sección siguiente"
+      },
+      "changeTip": {
+        "articles": "Lo cambia solo en este artículo",
+        "chapters": "Lo cambia solo en este capítulo",
+        "sections": "Lo cambia solo en esta sección"
+      },
+      "placeNew": {
+        "chapters": "Nuevo capítulo de {title}",
+        "sections": "Nueva sección de {title}"
+      }
     }
   },
   "processing": {
@@ -3986,6 +4124,35 @@
         "hint": "el archivo queda en la Biblioteca, sin IA",
         "name": "Solo guardar"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continuar artículo en {title}",
+        "chapters": "Continuar capítulo {number} en {title}",
+        "sections": "Continuar sección {number} en {title}"
+      },
+      "draft": "borrador de {when}",
+      "heading": "Continuar",
+      "newPart": {
+        "articles": "Nuevo artículo en {title}",
+        "chapters": "Nuevo capítulo en {title}",
+        "sections": "Nueva sección en {title}"
+      },
+      "next": {
+        "chapters": "capítulo {number}",
+        "sections": "sección {number}"
+      },
+      "noRecent": "Ningún libro reciente: abre un libro o crea uno desde Añadir.",
+      "planned": "del plan: “{title}”",
+      "statusLabel": "Aviso",
+      "continueShort": {
+        "articles": "Continuar artículo",
+        "chapters": "Continuar capítulo {number}",
+        "sections": "Continuar sección {number}"
+      },
+      "draftToday": "borrador de hoy",
+      "draftYesterday": "borrador de ayer",
+      "draftShort": "borrador"
     }
   },
   "entityPage": {
@@ -4051,7 +4218,12 @@
       "goSettings": "Abrir Ajustes",
       "theme": "Cambiar de tema",
       "toggleNavigator": "Mostrar u ocultar el árbol",
-      "writeNote": "Escribir una nota"
+      "writeNote": "Escribir una nota",
+      "newPart": {
+        "articles": "Nuevo artículo en {title}",
+        "chapters": "Nuevo capítulo en {title}",
+        "sections": "Nueva sección en {title}"
+      }
     },
     "foot": {
       "all": "todos los resultados",

@@ -5,7 +5,10 @@ import type { Translator } from "@app/i18n";
 import { NoteLeaveDialog, type LeaveCopy } from "../../components/note-page/NoteLeaveDialog";
 import type { PanelProps } from "../PanelStack";
 import { parseViewAddress } from "../route";
-import { composerKindOf, editedSourceId, ImportHost } from "./import/ImportHost";
+import { knownContainerType } from "./import/composer/part-context";
+import { panelTitleKeys } from "./import/composer/PartFields";
+import { partUnitOf } from "./import/composer/part-rules";
+import { composerKindOf, editedSourceId, ImportHost, partParentId } from "./import/ImportHost";
 
 /**
  * The import panel (D20, T208): the rebuilt import in the panel stack. A new import is
@@ -29,6 +32,9 @@ export function match(address: string): boolean {
  */
 export function title(_summary: ObjectSummary | null, t: Translator, address?: string): string {
   if (address && editedSourceId(address)) return t("addFlow.importPanel.editTitle");
+  // A part composer is titled by its part (D47): "Novo capítulo", "Nova seção", "Novo artigo".
+  const parent = address ? partParentId(address) : null;
+  if (parent) return t(panelTitleKeys[partUnitOf(knownContainerType(parent) ?? "Book")]);
   switch (address ? composerKindOf(address) : null) {
     case "PersonalNote":
     case "DailyNote":
@@ -38,6 +44,11 @@ export function title(_summary: ObjectSummary | null, t: Translator, address?: s
       return t("import.composer.panelTitleLink");
     case "Book":
       return t("import.composer.panelTitleBook");
+    // The header follows the kind (T237's round-4 polish): "Nova edição de periódico".
+    case "PeriodicalIssue":
+      return t("import.part.containerTitle.PeriodicalIssue");
+    case "AcademicPaper":
+      return t("import.part.containerTitle.AcademicPaper");
     default:
       return t("import.flow.panelTitle");
   }

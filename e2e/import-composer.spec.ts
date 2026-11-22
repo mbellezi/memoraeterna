@@ -52,7 +52,7 @@ const fixtures = join(
   "composer",
   "__fixtures__"
 );
-const text = (page: Page) => page.locator("#compose-text");
+const text = (page: Page) => page.locator(`[data-field="compose-text"]`);
 const valueOf = (page: Page) => text(page).inputValue();
 
 /** "Só guardar" before the composer opens: Add's mode, read when the window loads. */
@@ -223,7 +223,11 @@ test("the composer: gestures, undo, paste, links, save-another, the draft and Re
     await editRole(session, "selectAll");
     await page.keyboard.insertText("Aula 1");
     await page.getByRole("button", { name: new RegExp(t("import.form.details"), "u") }).click();
-    await page.locator("#compose-context").fill("Curso de memória");
+    await page
+      .locator(`[data-field="compose-context"]`)
+      .locator("input, textarea")
+      .first()
+      .fill("Curso de memória");
     await text(page).focus();
     await page.keyboard.press("Meta+Shift+Enter");
     await expect(page.getByText("Nota salva: “Aula 1”")).toBeVisible({ timeout: 60_000 });

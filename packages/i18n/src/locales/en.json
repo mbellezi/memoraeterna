@@ -1440,7 +1440,12 @@
       "discardKeep": "Keep",
       "costSubscription": "No extra cost: this note uses your ChatGPT subscription.",
       "titleLiveHint": "The title follows the text's first line. Edit the title to keep it.",
-      "textPlaceholderNote": "Write or paste here…"
+      "textPlaceholderNote": "Write or paste here…",
+      "draftDropped": "The oldest draft, “{title}”, was discarded to make room for this one.",
+      "costSubscriptionText": "No extra cost: this text uses your ChatGPT subscription.",
+      "writeToSave": "Write the text to save.",
+      "draftDroppedMany": "{count} old drafts were discarded to make room for this one.",
+      "untitledDraft": "untitled"
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -1753,6 +1758,139 @@
       "draftBody": "Nothing is saved yet: what you wrote and chose here is lost.",
       "lockedBody": "This source's notes are being generated: the changes cannot be saved now. Leaving discards them.",
       "confirm": "Discard and leave"
+    },
+    "part": {
+      "article": "Article",
+      "change": "Change",
+      "containerTitle": {
+        "AcademicPaper": "New academic paper",
+        "PeriodicalIssue": "New periodical issue"
+      },
+      "detected": "detected",
+      "draftMark": "draft",
+      "fromPlan": "from the plan",
+      "inherited": {
+        "AcademicPaper": "From the paper",
+        "Book": "From the book",
+        "PeriodicalIssue": "From the issue"
+      },
+      "inheritedMark": {
+        "AcademicPaper": "from the paper",
+        "Book": "from the book",
+        "PeriodicalIssue": "from the issue"
+      },
+      "inheritedSummary": "{group}: {values}",
+      "languageChip": "Language",
+      "languageOffer": {
+        "AcademicPaper": "Use {language} for the paper too?",
+        "Book": "Use {language} for the book too?",
+        "PeriodicalIssue": "Use {language} for the issue too?"
+      },
+      "languageUse": "Use",
+      "languageUsed": "Language saved: {language}.",
+      "numberLabel": {
+        "chapters": "Chapter",
+        "sections": "Section"
+      },
+      "numberName": {
+        "chapters": "Chapter number, {number}",
+        "sections": "Section number, {number}"
+      },
+      "own": {
+        "articles": "This article",
+        "chapters": "This chapter",
+        "sections": "This section"
+      },
+      "pageEnd": "Last page",
+      "pageStart": "First page",
+      "pages": "Pages",
+      "panelTitle": {
+        "articles": "New article",
+        "chapters": "New chapter",
+        "sections": "New section"
+      },
+      "place": {
+        "articles": "Article in {title}",
+        "chapters": "Chapter {number} of {title}",
+        "sections": "Section {number} of {title}"
+      },
+      "saveNext": {
+        "articles": "Save and write the next",
+        "chapters": "Save and write the next",
+        "sections": "Save and write the next"
+      },
+      "saved": {
+        "articles": "Article saved: “{title}”",
+        "chapters": "Chapter {number} saved",
+        "sections": "Section {number} saved"
+      },
+      "savedRunning": {
+        "articles": "Article saved. Generating notes.",
+        "chapters": "Chapter {number} saved. Generating notes.",
+        "sections": "Section {number} saved. Generating notes."
+      },
+      "sibling": {
+        "articles": "This issue already has an article with this title: “{title}”. You can save it anyway.",
+        "chapters": "This book already has a chapter with this title: “{title}”. You can save it anyway.",
+        "sections": "This paper already has a section with this title: “{title}”. You can save it anyway."
+      },
+      "suggested": "suggested",
+      "titleFallback": {
+        "chapters": "Chapter {number}",
+        "sections": "Section {number}"
+      },
+      "usePlanTitle": "Use the planned title",
+      "overCap": {
+        "AcademicPaper": "This paper has more than {count} sections: Memora does not suggest the number. Fill in the number and the page.",
+        "Book": "This book has more than {count} parts: Memora does not suggest the number. Fill in the number and the page.",
+        "PeriodicalIssue": "This issue has more than {count} articles: Memora does not suggest the title. Fill in the title and the page."
+      },
+      "languageFailedFor": {
+        "AcademicPaper": "Could not change the paper's language.",
+        "Book": "Could not change the book's language.",
+        "PeriodicalIssue": "Could not change the issue's language."
+      },
+      "suggestedHint": {
+        "AcademicPaper": "Suggested from the sections the paper already has. Edit to change it.",
+        "Book": "Suggested from the chapters the book already has. Edit to change it.",
+        "PeriodicalIssue": "Suggested from the articles the issue already has. Edit to change it."
+      },
+      "planTitleHint": {
+        "AcademicPaper": "Title from this paper's plan of sections. Edit to change it.",
+        "Book": "Title from this book's plan of chapters. Edit to change it.",
+        "PeriodicalIssue": "Title from this issue's plan of articles. Edit to change it."
+      },
+      "planPagesHint": {
+        "AcademicPaper": "Pages from this paper's plan of sections. Edit to change them.",
+        "Book": "Pages from this book's plan of chapters. Edit to change them.",
+        "PeriodicalIssue": "Pages from this issue's plan of articles. Edit to change them."
+      },
+      "languageNotNow": "Not now",
+      "openExisting": "Open the existing one",
+      "numberShort": "No.",
+      "saveTip": {
+        "AcademicPaper": "Saves and opens the paper",
+        "Book": "Saves and opens the book",
+        "PeriodicalIssue": "Saves and opens the issue"
+      },
+      "saveNextTip": {
+        "articles": "Saves and opens a new article",
+        "chapters": "Saves and opens chapter {number}",
+        "sections": "Saves and opens section {number}"
+      },
+      "saveNextTipNext": {
+        "chapters": "Saves and opens the next chapter",
+        "sections": "Saves and opens the next section"
+      },
+      "changeTip": {
+        "articles": "Changes it for this article only",
+        "chapters": "Changes it for this chapter only",
+        "sections": "Changes it for this section only"
+      },
+      "placeNew": {
+        "chapters": "New chapter of {title}",
+        "sections": "New section of {title}"
+      }
     }
   },
   "processing": {
@@ -3986,6 +4124,35 @@
         "hint": "the file stays in the Library, without AI",
         "name": "Just keep it"
       }
+    },
+    "continue": {
+      "continuePart": {
+        "articles": "Continue article in {title}",
+        "chapters": "Continue chapter {number} in {title}",
+        "sections": "Continue section {number} in {title}"
+      },
+      "draft": "draft from {when}",
+      "heading": "Continue",
+      "newPart": {
+        "articles": "New article in {title}",
+        "chapters": "New chapter in {title}",
+        "sections": "New section in {title}"
+      },
+      "next": {
+        "chapters": "chapter {number}",
+        "sections": "section {number}"
+      },
+      "noRecent": "No recent book: open a book or create one from Add.",
+      "planned": "from the plan: “{title}”",
+      "statusLabel": "Notice",
+      "continueShort": {
+        "articles": "Continue article",
+        "chapters": "Continue chapter {number}",
+        "sections": "Continue section {number}"
+      },
+      "draftToday": "today's draft",
+      "draftYesterday": "yesterday's draft",
+      "draftShort": "draft"
     }
   },
   "entityPage": {
@@ -4051,7 +4218,12 @@
       "goSettings": "Open Settings",
       "theme": "Switch theme",
       "toggleNavigator": "Show or hide the tree",
-      "writeNote": "Write a note"
+      "writeNote": "Write a note",
+      "newPart": {
+        "articles": "New article in {title}",
+        "chapters": "New chapter in {title}",
+        "sections": "New section in {title}"
+      }
     },
     "foot": {
       "all": "all results",

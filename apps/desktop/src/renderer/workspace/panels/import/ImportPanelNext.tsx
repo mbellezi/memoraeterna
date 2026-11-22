@@ -27,11 +27,21 @@ import { descriptorFromFile } from "../../add/add-descriptor";
 import { modeCopy } from "../../add/add-model";
 import { AddFlowContext } from "../../add/use-add-flow";
 import { Composer, type ComposerDraft } from "./Composer";
+import { fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
 import { entryFocusOf } from "./composer/composer-model";
-import type { ComposerNotice, SaveIntent, SaveOutcome } from "./composer/composer-save";
+import type { ComposerNotice, PartPanel, SaveIntent, SaveOutcome } from "./composer/composer-save";
 import { composerSession } from "./composer/composer-session";
-import { readDraft, removeDraft, type ComposerDraftValue } from "./composer/draft-store";
+import {
+  noParentDraftKey,
+  readDraft,
+  removeDraft,
+  type ComposerDraftValue
+} from "./composer/draft-store";
 import { ModeChip } from "./composer/ModeChip";
+import { languageOffered } from "./composer/part-context";
+import { nextPartSlot } from "./composer/part-rules";
+import { savedKeys, savedRunningKeys } from "./composer/PartFields";
+import { declineLanguage, languageDeclined, rememberContainer } from "./composer/recents";
 import { ConfirmStep } from "./ConfirmStep";
 import {
   buildDescriptor,
@@ -131,6 +141,11 @@ export interface ImportPanelNextProps {
   onReadState?: (state: "ready" | "empty" | "error") => void;
   /** Screens only: start by choosing a file, as ⌘N would. */
   autoChooseFile?: boolean;
+  /**
+   * A new part of a container (`import?parent=<id>`, D47): the composer opens on the part, filled
+   * in from its book, keeps the container's draft and saves under it.
+   */
+  part?: PartPanel;
 }
 
 /**
@@ -144,7 +159,7 @@ export function ImportPanelNext({
   t,
   active = true,
   metadataEnrichmentEnabled,
-  initialKind,
+  initialKind: entryKind,
   onSaved,
   onCancel,
   onOpenSource,
@@ -153,8 +168,12 @@ export function ImportPanelNext({
   onOpenAiSettings,
   portal = true,
   onReadState,
-  autoChooseFile = false
+  autoChooseFile = false,
+  part
 }: ImportPanelNextProps) {
+  // A part composer opens on its part's kind and keeps its container's draft (one per key, D47).
+  const initialKind = part?.context.kind ?? entryKind;
+  const draftKey = part?.context.container.id ?? noParentDraftKey;
   const { ready: writerRouteReady, modelId: writerModel } = useWriterRoute(active);
   const addFlow = useContext(AddFlowContext);
   const {
@@ -200,11 +219,12 @@ export function ImportPanelNext({
   const [notice, setNotice] = useState<ComposerNotice | null>(null);
   /** The stored draft the composer opens with, whatever the entry (D46 "Draft"). */
   const [restore, setRestore] = useState<ComposerDraftValue | null>(() =>
-    initialKind ? readDraft() : null
+    initialKind ? readDraft(draftKey) : null
   );
   /** The duplicate the composer was last shown, named by "Mantida a fonte existente". */
   const lastCandidate = useRef<DuplicateCandidate | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsScope = useComposerScope();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
   const [composerDirty, setComposerDirty] = useState(false);
@@ -414,7 +434,7 @@ export function ImportPanelNext({
 
   function openComposer(origin: StartOrigin) {
     remember(null);
-    setRestore(readDraft());
+    setRestore(readDraft(draftKey));
     setNotice(null);
     setComposeKind(
       origin === "note"
@@ -432,18 +452,23 @@ export function ImportPanelNext({
   const entryState = useRef({ phase, composeKind, composerDirty });
   /** Where this panel is, so an entry meant for another import panel never reaches it. */
   const anchor = useRef<HTMLSpanElement>(null);
+  /** This panel's own box: its composer's fields are found in it, never in another panel's. */
+  const scopeRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     entryState.current = { phase, composeKind, composerDirty };
   });
+  // A part composer takes no entry: a no-parent entry never re-kinds a part (D47); an entry for
+  // the same container only focuses its panel (`partEntryActions`).
+  const isPart = Boolean(part);
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active || isPart) return undefined;
     return composerSession.onEntry(
       (entry) => {
         const current = entryState.current;
         const focus = entryFocusOf(entry.kind);
         if (current.phase.name === "start") {
           remember(null);
-          setRestore(readDraft());
+          setRestore(readDraft(draftKey));
           setNotice(null);
           setComposeKind({ kind: entry.kind, focus });
           setPhase({ name: "compose" });
@@ -454,16 +479,17 @@ export function ImportPanelNext({
             setComposeKind({ kind: entry.kind, focus });
             setComposerKey((key) => key + 1);
           } else
-            document
-              .getElementById(
-                focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
-              )
-              ?.focus();
+            fieldIn(
+              scopeRef.current,
+              focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
+            )?.focus();
         }
       },
       () => anchor.current
     );
-  }, [active]);
+    // `draftKey` is the no-parent key whenever this listens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, isPart]);
 
   /**
    * D46's direct save: the duplicate is looked up first (nothing is saved while one is found and
@@ -507,7 +533,7 @@ export function ImportPanelNext({
               processingPlan: await settledPlan()
             }));
       if (!result) return { status: "failed", message: "errors.common.unknown" };
-      removeDraft();
+      removeDraft(draftKey);
       const kept = duplicatePolicy === "ignore" && result.duplicate;
       if (!kept && !made)
         composerSession.saved({
@@ -515,6 +541,7 @@ export function ImportPanelNext({
           title: descriptor.data.title,
           values: draft.values
         });
+      if (part && !kept) return partSaved(part, result, draft, descriptor.data.title, intent);
       if (result.requiresStructureReview && result.structureId && !result.duplicate) {
         remember(result);
         await openStoredStructure(result, draft);
@@ -548,9 +575,62 @@ export function ImportPanelNext({
     }
   }
 
+  /**
+   * A part saved (D47): its container becomes the newest recent one, with the part that comes next.
+   * ⌘↵ goes back to the container (the host lands, announces "Capítulo 8 salvo. Gerando notas." and
+   * focuses the new row); ⌘⇧↵ "Salvar e escrever o próximo" stays, the parent kept and the number
+   * advanced, and the status line says "Capítulo 8 salvo · Abrir".
+   */
+  function partSaved(
+    current: PartPanel,
+    result: IngestionResult,
+    draft: ComposerDraft,
+    title: string,
+    intent: SaveIntent
+  ): SaveOutcome {
+    remember(null);
+    const { context } = current;
+    const number = context.numberField ? draft.values[context.numberField]?.trim() || null : null;
+    const sibling = {
+      id: result.sourceItemId,
+      title,
+      number,
+      firstPage: draft.values.pageStart?.trim() || null
+    };
+    const next = nextPartSlot({
+      kind: context.kind,
+      siblings: [...context.siblings, sibling],
+      plan: context.container.plan
+    });
+    rememberContainer({
+      id: context.container.id,
+      title: context.container.title,
+      type: context.container.type,
+      next: {
+        ...(next.number ? { number: next.number } : {}),
+        ...(next.plan ? { title: next.plan.title } : {})
+      }
+    });
+    const values = { number: number ?? "", title };
+    if (intent === "open" || !mounted.current) {
+      // A run starts unless the mode stores only: the announcement says so (D47's two words).
+      const running = Boolean(result.jobId ?? result.ingestionRunId);
+      current.onSaved(
+        result.sourceItemId,
+        t((running ? savedRunningKeys : savedKeys)[context.unit], { values })
+      );
+      return { status: "left" };
+    }
+    setNotice({ kind: "partSaved", id: result.sourceItemId, number, title });
+    setRestore(null);
+    current.advance({ ...sibling, lastPage: draft.values.pageEnd?.trim() || null });
+    setComposerKey((key) => key + 1);
+    return { status: "saved" };
+  }
+
   /** "Descartar" confirmed: the draft goes, and an empty composer of the entry's kind opens. */
   function discardDraft() {
-    removeDraft();
+    removeDraft(draftKey);
     setRestore(null);
     setNotice({ kind: "discarded" });
     setComposerKey((key) => key + 1);
@@ -559,7 +639,7 @@ export function ImportPanelNext({
     // the dialog's own return on close.
     const field = composeKind?.focus === "link" ? "compose-url" : "compose-text";
     window.requestAnimationFrame(() =>
-      document.getElementById(field)?.focus({ preventScroll: true })
+      fieldIn(scopeRef.current, field)?.focus({ preventScroll: true })
     );
   }
 
@@ -580,6 +660,8 @@ export function ImportPanelNext({
       t={t}
       variant="caption"
       note
+      // A part's text is not a note: its line says "este texto" (B9).
+      subject={part ? "text" : "note"}
       plan={plan}
       model={writerModel}
       basis={importChunkBasis({ origin: "manual", content, file: null })}
@@ -808,7 +890,7 @@ export function ImportPanelNext({
     <SideSheet
       t={t}
       title={t("import.options.title")}
-      labelledBy="import-options"
+      labelledBy={scopedId(optionsScope, "import-options")}
       takeFocus
       onClose={() => setOptionsOpen(false)}
     >
@@ -863,6 +945,21 @@ export function ImportPanelNext({
         }}
         onDirtyChange={setComposerDirty}
         {...(onOpenSettings ? { onOpenSettings } : {})}
+        {...(part
+          ? {
+              part: {
+                context: part.context,
+                ...(part.onOpenSibling ? { onOpenSibling: part.onOpenSibling } : {}),
+                ...(part.onUseLanguage ? { onUseLanguage: part.onUseLanguage } : {}),
+                // Offered once per container and window; declined, never again (B4).
+                languageOffered: () =>
+                  languageOffered.has(part.context.container.id) ||
+                  languageDeclined(part.context.container.id),
+                onLanguageOffered: () => void languageOffered.add(part.context.container.id),
+                onLanguageDeclined: () => declineLanguage(part.context.container.id)
+              }
+            }
+          : {})}
       />
     </div>
   ) : null;
@@ -1091,10 +1188,10 @@ export function ImportPanelNext({
   })();
 
   return (
-    <>
+    <div ref={scopeRef} className="contents">
       <span ref={anchor} hidden />
       {page}
       {leaveDialog}
-    </>
+    </div>
   );
 }

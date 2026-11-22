@@ -164,6 +164,7 @@ export function ImportEstimate({
   onPaid,
   onOpenAiSettings,
   note = false,
+  subject = "note",
   api = productApi
 }: {
   t: Translator;
@@ -172,6 +173,8 @@ export function ImportEstimate({
   variant: EstimateVariant;
   /** The composer's line: it speaks of "esta nota", not "esta importação", and drops the dash. */
   note?: boolean;
+  /** What the composer's line names: "esta nota", or "este texto" for a book's part (B9). */
+  subject?: "note" | "text";
   /**
    * "Revisar a estrutura antes de importar", for the options sheet: a priced route with no file read
    * yet says whether the person sees the amount before importing.
@@ -192,6 +195,7 @@ export function ImportEstimate({
       basis={basis}
       variant={variant}
       note={note}
+      subject={subject}
       api={api}
       {...(review === undefined ? {} : { review })}
       {...(model ? { model } : {})}
@@ -230,8 +234,11 @@ function StoreOnlyLine({
   );
 }
 
-/** The subscription's line in the composer: the note is what uses it (B5). */
-const noteSubscription = "import.composer.costSubscription" as const;
+/** The subscription's line in the composer: the note (or a part's text) is what uses it (B5). */
+const noteSubscription = {
+  note: "import.composer.costSubscription",
+  text: "import.composer.costSubscriptionText"
+} as const;
 
 function EstimateLine({
   t,
@@ -243,6 +250,7 @@ function EstimateLine({
   onPaid,
   onOpenAiSettings,
   note,
+  subject,
   api
 }: {
   t: Translator;
@@ -250,6 +258,7 @@ function EstimateLine({
   basis: ChunkBasis;
   variant: EstimateVariant;
   note: boolean;
+  subject: "note" | "text";
   review?: boolean;
   model?: string;
   onPaid?: (paid: boolean) => void;
@@ -304,12 +313,15 @@ function EstimateLine({
       variant={variant}
       glyph={line.attention ? "attention" : shownGlyph(glyphOfKind[line.kind], note)}
       tone={line.kind === "metered" ? "money" : "quiet"}
-      text={t(note && line.key === "import.cost.subscription" ? noteSubscription : line.key, {
-        values: {
-          ...line.values,
-          ...(figure ? { figure } : {})
+      text={t(
+        note && line.key === "import.cost.subscription" ? noteSubscription[subject] : line.key,
+        {
+          values: {
+            ...line.values,
+            ...(figure ? { figure } : {})
+          }
         }
-      })}
+      )}
       {...(figure ? { emphasis: figure } : {})}
       state={line.attention ? "meteredAttention" : line.kind}
       {...(line.kind === "noModel" && onOpenAiSettings

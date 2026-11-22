@@ -1,5 +1,15 @@
-import { useState } from "react";
-import { ChevronDown, FileText, Link2, PenLine, Plus, SlidersHorizontal } from "lucide-react";
+import { createElement, useState, useSyncExternalStore } from "react";
+import {
+  BookOpen,
+  ChevronDown,
+  FilePen,
+  FileText,
+  Link2,
+  Newspaper,
+  PenLine,
+  Plus,
+  SlidersHorizontal
+} from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../components/ui/button";
@@ -19,6 +29,12 @@ import { Tooltip } from "../../components/ui/tooltip";
 import { cn } from "../../lib/cn";
 import type { AddFlow, AddFlowSnapshot } from "./add-flow";
 import {
+  pruneRecents,
+  recentsSnapshot,
+  sourceExists,
+  subscribeRecents
+} from "../panels/import/composer/recents";
+import {
   addEntryKeys,
   addMenuEntries,
   importModes,
@@ -26,6 +42,12 @@ import {
   modeCopy,
   type AddMenuEntryId
 } from "./add-model";
+import {
+  continueGlyph,
+  continueRowCopy,
+  currentContinueRows,
+  type ContinueGlyph
+} from "./continue-rows";
 import { useAddFlowSnapshot } from "./use-add-flow";
 
 /**
@@ -47,6 +69,14 @@ const entryIcons: Record<AddMenuEntryId, typeof FileText> = {
   file: FileText,
   link: Link2,
   note: PenLine
+};
+
+/** "Continuar"'s rows told apart by glyph (frame 4a): a draft, a chapter, a section, an article. */
+const continueIcons: Record<ContinueGlyph, typeof FileText> = {
+  draft: FilePen,
+  chapters: BookOpen,
+  sections: FileText,
+  articles: Newspaper
 };
 
 /**
@@ -71,10 +101,16 @@ export function AddMenu({
   const snapshot = useAddFlowSnapshot(flow);
   const [open, setOpen] = useState(openMenu);
   const { busy, readiness, mode } = snapshot;
+  const recents = useSyncExternalStore(subscribeRecents, recentsSnapshot, recentsSnapshot);
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) void flow.refreshReadiness();
+    if (next) {
+      void flow.refreshReadiness();
+      // The recent containers are pruned on read: one that is gone leaves the group.
+      void pruneRecents(sourceExists).catch(() => undefined);
+    }
   };
+  const rows = open ? currentContinueRows(recents) : [];
   const addLabel = t("workspace.titleBar.addSource");
 
   return (
@@ -130,7 +166,8 @@ export function AddMenu({
             align="end"
             portal={portal}
             aria-label={t("addFlow.menu.label")}
-            className="w-90 max-w-[calc(100vw-1rem)]"
+            // Frame 4a's width: a "Continuar" row's second line fits on one line.
+            className="w-113 max-w-[calc(100vw-1rem)]"
           >
             {addMenuEntries.map((entry) => {
               const Icon = entryIcons[entry.id];
@@ -151,6 +188,39 @@ export function AddMenu({
                 </DropdownMenuItem>
               );
             })}
+            {rows.length > 0 ? (
+              // "Continuar" (D47, frame 4a): a group heading, not a submenu; the three most recent
+              // containers, each with the part that comes next, the first by ⌘⌥N from anywhere.
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{t("addFlow.continue.heading")}</DropdownMenuLabel>
+                {rows.map((row, index) => {
+                  const copy = continueRowCopy(t, row);
+                  const glyph = continueGlyph(row);
+                  return (
+                    <DropdownMenuItem
+                      key={row.id}
+                      data-add-continue={row.id}
+                      data-glyph={glyph}
+                      // The first row is the one ⌘⌥N opens: it carries the menu's highlight (frame 4a).
+                      className={index === 0 ? "bg-surface-hover" : undefined}
+                      icon={createElement(continueIcons[glyph], { className: menuIconClass })}
+                      // One line (frame 4a): the book's title is fitted already; the rest ends in "…".
+                      description={<span className="block truncate">{copy.description}</span>}
+                      {...(row.shortcut
+                        ? {
+                            shortcut: row.shortcut.keycap,
+                            "aria-keyshortcuts": row.shortcut.aria
+                          }
+                        : {})}
+                      onSelect={() => flow.openPart(row.id)}
+                    >
+                      {copy.label}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuLabel>{t("addFlow.menu.modeHeading")}</DropdownMenuLabel>
             <DropdownMenuRadioGroup

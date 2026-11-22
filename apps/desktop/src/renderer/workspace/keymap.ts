@@ -10,6 +10,7 @@ import { contextTabIds, type ContextTabId, type WorkspaceAction } from "./state"
  *
  *   Cmd-1..5 destinations · Cmd-, Settings · Cmd-K palette · Cmd-N Add · Cmd-Y quick-look
  *   Cmd-Shift-N new note (the composer, D46; read in the renderer as Cmd-Y is, `add/new-note-key.ts`)
+ *   Cmd-Option-N a new part of the most recent container (D47; read there too)
  *   Cmd-[ / Cmd-] back and forward in the focused panel (Cmd-Shift-[ / ] too) · Cmd-W close
  *   Cmd-Shift-T reopen · Cmd-\ navigator · Cmd-Shift-\ context panel · Cmd-Shift-F focus mode
  *   Ctrl-Tab / Ctrl-Shift-Tab panel focus · F6 / Shift-F6 regions
@@ -24,6 +25,7 @@ export type WorkspaceCommand =
   | { type: "openPalette" }
   | { type: "newImport" }
   | { type: "newNote" }
+  | { type: "newPart" }
   | { type: "quickLook" }
   | { type: "toggleFocusMode" }
   | { type: "cycleRegion"; delta: 1 | -1 }
@@ -88,6 +90,13 @@ export function keymap(event: KeyInput, platform: "mac" | "other" = "mac"): Keym
   }
 
   if (event.altKey) {
+    // Cmd-Option-N, a new part of the most recent container (D47), by physical key: Option-N is a
+    // dead key on macOS layouts. It works from a text field too (the key types nothing).
+    const commandKey = platform === "mac" ? event.metaKey : event.ctrlKey;
+    const otherKey = platform === "mac" ? event.ctrlKey : event.metaKey;
+    const physical = event.code ?? `Key${name.toUpperCase()}`;
+    if (commandKey && !otherKey && !event.shiftKey && physical === "KeyN")
+      return { type: "newPart" };
     // Option-1..6 by physical key only: on ABNT2 and US layouts Option-digit types a character.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.editable) return null;
     const digit = event.code ? /^Digit([1-6])$/.exec(event.code)?.[1] : undefined;

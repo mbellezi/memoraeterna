@@ -1,7 +1,9 @@
 import { parseObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { continueRowCopy, currentContinueRows, type ContinueRow } from "../add/continue-rows";
 import { destinationIds, type DestinationId, type WorkspacePlace } from "../destinations";
+import { partUnitOf, type PartUnit } from "../panels/import/composer/part-rules";
 import { hasNavigator } from "../shell-model";
 import type { WorkspaceAction, WorkspaceState } from "../state";
 import { foldText } from "./highlight";
@@ -23,6 +25,8 @@ export interface PaletteActions {
   addSource(): void;
   /** "Escrever uma nota" (⌘⇧N): the composer, the open one if there is one (D46). */
   writeNote(): void;
+  /** A new part of a recent container (D47): its part composer, the open one if there is one. */
+  newPart(parentId: string): void;
   toggleTheme(): void;
   toggleFocusMode(): void;
 }
@@ -30,6 +34,8 @@ export interface PaletteActions {
 export interface PaletteCommand {
   id: string;
   labelKey: MessageKey;
+  /** The label when it carries values (a recent container's title); else `labelKey`'s words. */
+  label?: (t: Translator) => string;
   /** English words that also find it; the translated label is always searched too. */
   keywords: readonly string[];
   /** The real shortcut, written as the Rail writes it ("⌘5"); absent when there is none. */
@@ -160,6 +166,48 @@ export const paletteCommands: readonly PaletteCommand[] = [
   }
 ];
 
+const newPartKeys: Record<PartUnit, MessageKey> = {
+  chapters: "palette.commands.newPart.chapters",
+  sections: "palette.commands.newPart.sections",
+  articles: "palette.commands.newPart.articles"
+};
+
+/**
+ * The repeated act's commands (D47): "Novo capítulo em {title}" for each recent container, or
+ * "Continuar capítulo 6 em {title}" when its next slot holds a draft, the first with ⌘⌥N. Read when
+ * the palette lists them, so a part saved a moment ago is already counted.
+ */
+export function recentPartCommands(rows: readonly ContinueRow[]): PaletteCommand[] {
+  return rows.map((row) => ({
+    id: `new-part-${row.id}`,
+    labelKey: newPartKeys[partUnitOf(row.type)],
+    label: (t) => continueRowCopy(t, row).longLabel,
+    keywords: ["new", "part", "chapter", "section", "article", "continue", "book", "next"],
+    ...(row.shortcut ? { shortcut: row.shortcut.keycap } : {}),
+    run: (_state, actions) => actions.newPart(row.id)
+  }));
+}
+
+/** The commands Cmd-K offers now: the fixed ones, the recent containers' after "Escrever uma nota". */
+export function currentCommands(): PaletteCommand[] {
+  // The rows are parsed once per change of the recents or the drafts (`currentContinueRows`), and
+  // the list is kept with them: a keystroke in Cmd-K reads nothing again.
+  const rows = currentContinueRows();
+  if (commandsCache?.rows !== rows) {
+    const at = paletteCommands.findIndex((command) => command.id === "write-note") + 1;
+    commandsCache = {
+      rows,
+      commands: [
+        ...paletteCommands.slice(0, at),
+        ...recentPartCommands(rows),
+        ...paletteCommands.slice(at)
+      ]
+    };
+  }
+  return commandsCache.commands;
+}
+let commandsCache: { rows: readonly ContinueRow[]; commands: PaletteCommand[] } | null = null;
+
 /** A command as the palette lists it: its label in the person's language. */
 export interface ResolvedCommand {
   id: string;
@@ -176,12 +224,12 @@ export interface ResolvedCommand {
 export function resolveCommands(
   t: Translator,
   state: WorkspaceState,
-  commands: readonly PaletteCommand[] = paletteCommands
+  commands: readonly PaletteCommand[] = currentCommands()
 ): ResolvedCommand[] {
   return commands
     .filter((command) => command.available?.(state) !== false)
     .map((command) => {
-      const label = t(command.labelKey);
+      const label = command.label?.(t) ?? t(command.labelKey);
       return {
         id: command.id,
         label,
@@ -226,7 +274,7 @@ export function runCommand(
   id: string,
   state: WorkspaceState,
   actions: PaletteActions,
-  commands: readonly PaletteCommand[] = paletteCommands
+  commands: readonly PaletteCommand[] = currentCommands()
 ): boolean {
   const command = commands.find((entry) => entry.id === id);
   if (!command || command.available?.(state) === false) return false;

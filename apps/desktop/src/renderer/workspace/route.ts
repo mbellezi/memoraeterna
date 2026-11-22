@@ -21,7 +21,7 @@ import {
  *   memora://settings[/<section>[#<setting>]]
  *   memora://search?q=…[&kinds=<kind>,<kind>]
  *   memora://ask[?q=…|draft=…][&scope=<object address>]
- *   memora://import[?source=<uuid>|kind=<SourceItemType>]
+ *   memora://import[?source=<uuid>|kind=<SourceItemType>|parent=<uuid>]
  *
  * Query values are percent-encoded. The parser is strict (unknown views, keys or values, repeated
  * keys and empty values are rejected) and accepts keys in any order; the formatter writes them in
@@ -87,9 +87,11 @@ export type ViewAddress =
   /**
    * A new import, or the edit of a source (`source`). `kind` names the composer's entry (Add's
    * "Escrever uma nota" and "Colar link", ⌘⇧N, Cmd-K: D46, spec 3.13): a kind that needs no parent.
-   * An edit keeps its source's kind, so `source` and `kind` never come together.
+   * An edit keeps its source's kind, so `source` and `kind` never come together. `parent` is the
+   * composer of a new part of that container (D47, spec 3.13): the part's kind follows the
+   * container's type, so `parent` comes with neither `source` nor `kind`.
    */
-  | { view: "import"; sourceId?: string; kind?: SourceItemType };
+  | { view: "import"; sourceId?: string; kind?: SourceItemType; parentId?: string };
 export type ViewName = ViewAddress["view"];
 
 export type ParsedAddress = { object: ObjectAddress } | { view: ViewAddress };
@@ -272,11 +274,14 @@ function readView(
       return view;
     }
     case "import": {
-      const fields = readQuery(query, ["source", "kind"]);
+      const fields = readQuery(query, ["source", "kind", "parent"]);
       if (!fields) return null;
       const source = fields.get("source");
       const kind = fields.get("kind");
-      if (source !== undefined && kind !== undefined) return null;
+      const parent = fields.get("parent");
+      if (fields.size > 1) return null;
+      if (parent !== undefined)
+        return uuidPattern.test(parent) ? { view: "import", parentId: parent.toLowerCase() } : null;
       if (kind !== undefined) return oneOf(importKinds, kind) ? { view: "import", kind } : null;
       if (source === undefined) return { view: "import" };
       return uuidPattern.test(source) ? { view: "import", sourceId: source.toLowerCase() } : null;
@@ -367,7 +372,8 @@ function writeView(view: ViewAddress): string {
     case "import":
       return `${prefix}import${writeQuery([
         ["source", view.sourceId?.toLowerCase()],
-        ["kind", view.kind]
+        ["kind", view.kind],
+        ["parent", view.parentId?.toLowerCase()]
       ])}`;
   }
 }

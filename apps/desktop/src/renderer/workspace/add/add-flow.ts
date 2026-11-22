@@ -34,6 +34,11 @@ export interface AddFlowOptions {
    * kind the composer opens on (D46), and the app hands it to the open composer if there is one.
    */
   openImportPanel: (kind?: SourceItemType) => void;
+  /**
+   * The "Continuar" rows (D47): the part composer of a recent container (`import?parent=<id>`),
+   * the open one when there is one. Absent (tests, screens), the rows do nothing.
+   */
+  openPart?: (parentId: string) => void;
   /** Where the chosen mode is remembered (a per-person convenience); absent, it lasts the session. */
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
 }
@@ -193,6 +198,12 @@ export class AddFlow {
   readonly openImportPanel = (kind?: SourceItemType): void => {
     this.dismissFailure();
     this.options.openImportPanel(kind);
+  };
+
+  /** A "Continuar" row: the next part of a recent container (D47). */
+  readonly openPart = (parentId: string): void => {
+    this.dismissFailure();
+    this.options.openPart?.(parentId);
   };
 
   readonly dismissFailure = (): void => {
