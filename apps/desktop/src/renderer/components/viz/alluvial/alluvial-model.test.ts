@@ -4,7 +4,7 @@ import { createTranslator } from "@app/i18n";
 
 import { toTopicDiff, type DiffFixtureInput } from "../__fixtures__/diff-fixtures";
 import { cappedFlowsDiff, clampedCountDiff } from "../__fixtures__/contract-edge-fixtures";
-import { loadDiffInput } from "./__fixtures__/load-diff";
+import { loadDiffInput } from "./__fixtures__/diff-input-fixture";
 import {
   alluvialHeadline,
   blockSentence,

@@ -499,18 +499,6 @@ export const legacyScope: LegacyScope = {
       pattern: `${R}/workspace/palette/omni-latency.ts`,
       reachedBy: "tests",
       reason: "the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26)"
-    },
-    {
-      pattern: `${R}/components/topic-shape/diff-tones.ts`,
-      reachedBy: "tests",
-      reason:
-        "a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's)"
-    },
-    {
-      pattern: `${R}/components/topic-shape/icicle-layout.ts`,
-      reachedBy: "nothing",
-      reason:
-        "a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's)"
     }
   ],
 

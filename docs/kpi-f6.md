@@ -1085,7 +1085,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (31; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (29; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1118,8 +1118,6 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/workspace/test-panels/*.panel.tsx` | tests | the panel the panel-stack tests register; not a surface of the app |
 | `apps/desktop/src/renderer/**/*-fixture{,s}.ts` | tests | test fixtures |
 | `apps/desktop/src/renderer/workspace/palette/omni-latency.ts` | tests | the Cmd-K latency probe of `e2e/cmdk-latency.spec.ts` (reported in each run, D26) |
-| `apps/desktop/src/renderer/components/topic-shape/diff-tones.ts` | tests | a re-export shim only `scripts/contrast/diff-blocks.test.ts` imports; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
-| `apps/desktop/src/renderer/components/topic-shape/icicle-layout.ts` | nothing | a dead re-export shim; T215 deletes `components/topic-shape/` (spec T215; not the removal chain's) |
 
 **Watch list** (1; reported only, never removed by the list: the reachability check names each if it ends up orphaned):
 

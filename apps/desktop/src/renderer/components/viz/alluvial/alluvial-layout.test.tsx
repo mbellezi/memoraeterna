@@ -4,7 +4,7 @@ import { createTranslator, type Translator } from "@app/i18n";
 
 import { toTopicDiff } from "../__fixtures__/diff-fixtures";
 import { tableMeasure } from "../font-metrics";
-import { loadDiffInput } from "./__fixtures__/load-diff";
+import { loadDiffInput } from "./__fixtures__/diff-input-fixture";
 import { alluvialTexts } from "./alluvial-copy";
 import {
   alluvialForm,
