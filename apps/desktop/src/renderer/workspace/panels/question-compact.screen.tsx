@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import type { PanelProps } from "../PanelStack";
 import type { ScreenModule } from "../surfaces";
@@ -36,18 +36,30 @@ const citing = (): string => {
 /** The passage panel the Question was left for: a stand-in with the words the landing carries. */
 function PassageStandIn({ onState }: PanelProps) {
   // The stack's frame reports one state for the pair: the Question's own read, which this panel
-  // stands beside (a stand-in has no read of its own to fail).
+  // stands beside (a stand-in has no read of its own to fail). The previous panel says one neutral
+  // word for a failed read; the sentence and the retry live on the top panel, as here.
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     onState("loading");
     window.app.questions
       .get({ id: askFixture.questionId })
       .then((question) => live && onState(question ? "success" : "empty"))
-      .catch(() => live && onState("error"));
+      .catch(() => {
+        if (!live) return;
+        setFailed(true);
+        onState("error");
+      });
     return () => {
       live = false;
     };
   }, [onState]);
+  if (failed)
+    return (
+      <p role="alert" className="m-0 text-sm text-secondary-foreground">
+        {t("askPanel.error.message")}
+      </p>
+    );
   return (
     <div className="grid max-w-(--measure) gap-3">
       <h1 className="m-0 font-reading text-xl font-semibold text-foreground">Results</h1>
