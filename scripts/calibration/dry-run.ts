@@ -1129,7 +1129,7 @@ export function summaryLines(report: RecalReport): string[] {
     lines.push(`[recal] excluded ${row.profile} ${row.class} ${row.reason}: ${row.count}`);
   for (const warning of report.warnings) lines.push(`[recal] warning: ${warning}`);
   for (const decider of report.deciders) {
-    const id = `${decider.deciderKey.slice(0, 12)} ${decider.scoreScale} ${decider.runtime ?? "no runtime"}${decider.runtimeAssumed ? " (assumed)" : ""}`;
+    const id = `${decider.deciderKey} ${decider.scoreScale} ${decider.runtime ?? "no runtime"}${decider.runtimeAssumed ? " (assumed)" : ""}`;
     const fit = decider.fits[report.settings.fitClass];
     lines.push(
       fit.fitted

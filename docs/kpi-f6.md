@@ -1333,3 +1333,61 @@ each such change (a defect card's step fix with its test, or a calibration).
 *To fill:* the exit runs' table with the informational runs beside it, the E1-E9 results, the final commit and, if
 T232 merged in the exit tail, the exit commit (T232's, same code; `exit-runs.md` 1), and the F7 runner command
 (`exit-runs.md` 9) — T234 at gate X (Sat 12-05 aggressive, Sun 12-06 likely; no later than Fri 12-11 [I], F5 having closed on Fri 11-20).
+
+## 11. Recalibration (reported)
+
+Written by T227 (chain link 6), outside the registered sections. E8's dry run (section 8): **reported, never gating**
+(decision 29, D28). Nothing in the product changes and no threshold moves; recalibration from the owner's real Keep and
+Remove is F7's (decision 34).
+
+**What runs.** `npm run recal:dry-run` (`scripts/calibration/dry-run.ts`) reads label FILES only, T226's
+`memora-labels-seed/v1` and T225's `memora-labels/v1`, one of each per clone, and opens no database. It writes
+`.cache/f6/recal/<run>/report.json` (`memora-recal/v1`) and, per clone, `proposal-<profile>.json`
+(`memora-f3-bakeoff-proposal`), each read back through `reconcile.ts`'s own `readCalibration` before the run ends.
+
+**How labels are kept apart.**
+- Three classes, each fitted alone: `panel` (the decision-21 labels), `synthetic` (the fixture's forbidden tuning root
+  pairs, all "not related"; used only as the band rule's veto and in the routing counts) and `owner` (an exported
+  verdict no seed record claims: J5's in F6, the owner's in F7). An export given without its clone's seed is read as
+  the owner class, with a warning.
+- A held-out fixture pair (`partition: "holdout"`) is counted and never fitted or evaluated; one the writer did not
+  exclude refuses the run. Panel roles as F3 (spec 5.2): the `fit` split is fitted; the `eval` split and the R_v9
+  sample are evaluated only. Source and root pairs carry no decider score. A seed record joins its export row by
+  `relationId` in the same profile, and the two verdicts must agree.
+
+**Fit, band rule and routing.** Per decider key and score scale: the pair score is the decider's rule over both stored
+directions (the frozen entry's, `mean`); F3's `fitIsotonic` (blocks of at least 15, (k+1)/(n+2), weights 1) on the fit
+labels, F3's folds (seed 20261022, 5) for out-of-fold probabilities, and D18's levels on them (`chooseBands`: suggest
+at weighted precision 0.80, apply at 0.95 with Wilson 0.85), the synthetic scores vetoing any level they reach.
+Decision 29 keeps no apply band, so the proposal's suggest edge is the first of: D18's accept level as a score; the
+lowest panel-positive fit score above every synthetic veto score; the frozen edge kept. The report counts each
+class's routing (applied, Inbox, hidden; shown precision and recall) under the frozen bands and the proposal, typer
+precision by the relation's tier before the verdict, and what was excluded and why.
+
+**Clone runs (the orchestrator's, by day; DB slot).** Per base B in ENV-F, ENV-G, ENV-C: two APFS clones of the
+STOPPED base, `.cache/f6/scratch/t227/B-seeded` and `B-sibling` (a seeded clone's relations are final, so reconcile
+runs on the unseeded sibling), each started as for T226's runs (connection file with the live port, `postgres-data`
+beside it). With `S=.cache/f6/scratch/t227`:
+
+```
+npx tsx scripts/calibration/seed-labels.ts --db $S/env-f-seeded/connection.json --profile env-f \
+  --panel scripts/fixtures/f3-relation-labels.json --library fixture \
+  --fixture-mapping .cache/golden/matching-fixture/mapping.json --out $S/env-f.seed.json
+npm run labels:export -- --db $S/env-f-seeded/connection.json --profile env-f --out $S/env-f.labels.json
+# ENV-G and ENV-C alike, with --library golden / corpus and no --fixture-mapping
+npm run recal:dry-run -- --seed $S/env-f.seed.json --seed $S/env-g.seed.json --seed $S/env-c.seed.json \
+  --labels $S/env-f.labels.json --labels $S/env-g.labels.json --labels $S/env-c.labels.json \
+  [--decider <deciderKey>=mlx ...] --out-dir .cache/f6/recal/r1
+npx tsx scripts/relations/reconcile.ts --db $S/env-f-sibling/connection.json --dry-run --runtime mlx \
+  --proposal .cache/f6/recal/r1/proposal-env-f.json --json $S/env-f.reconcile.json --out $S/env-f.reconcile.md
+# then the same dry run again with --reconcile env-f=$S/env-f.reconcile.json (and env-g, env-c) --out-dir .cache/f6/recal/r2
+```
+
+`--decider` is needed when the runs hold more than one log-odds decider key (r1 prints every key; a key's runtime is
+read from the clone, `select decider_key, matching_model, count(*) from atomic_note_relations group by 1, 2`); with one
+key the dry run takes it as MLX and says "(assumed)". r2's proposals equal r1's apart from the timestamp, and the run
+refuses a reconcile output made with another proposal.
+
+*To fill:* the orchestrator, after the clone runs: per decider the fit (labels, blocks, out-of-fold AUC and ECE), D18's
+levels, the proposed and the frozen suggest edge with its rule, the Inbox share and shown precision under both, typer
+precision by tier, the exclusions by reason, and per clone reconcile's transitions (`report.json` of r2).
