@@ -269,6 +269,10 @@
       "openInbox": "Abrir a Caixa de entrada"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Análise interrompida após {judged} de {candidates} fontes mais próximas: o orçamento de tokens de entrada se esgotou",
+        "undecided": "{judged} de {candidates} fontes mais próximas avaliadas · sem decisão: {undecided}, nova tentativa mais tarde"
+      },
       "empty": "Nada foi alterado automaticamente ainda.",
       "loadFailed": "Não foi possível carregar as alterações recentes.",
       "loadFailedKept": "As alterações estão guardadas e poderão ser desfeitas assim que carregarem.",

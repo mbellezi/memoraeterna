@@ -269,6 +269,10 @@
       "openInbox": "Ouvrir la boîte de réception"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analyse interrompue après {judged} sources les plus proches sur {candidates} : le budget de jetons d'entrée est épuisé",
+        "undecided": "{judged} sources les plus proches évaluées sur {candidates} · sans décision : {undecided}, à réévaluer plus tard"
+      },
       "empty": "Rien n’a encore été modifié automatiquement.",
       "loadFailed": "Impossible de charger les modifications récentes.",
       "loadFailedKept": "Les modifications sont enregistrées et pourront être annulées une fois chargées.",

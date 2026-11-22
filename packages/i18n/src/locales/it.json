@@ -269,6 +269,10 @@
       "openInbox": "Apri la posta in arrivo"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analisi interrotta dopo {judged} di {candidates} fonti più vicine: il budget di token in ingresso è esaurito",
+        "undecided": "{judged} di {candidates} fonti più vicine valutate · senza decisione: {undecided}, da rivalutare più tardi"
+      },
       "empty": "Non è ancora stato modificato nulla in automatico.",
       "loadFailed": "Impossibile caricare le modifiche recenti.",
       "loadFailedKept": "Le modifiche sono salvate e potrai annullarle quando saranno caricate.",

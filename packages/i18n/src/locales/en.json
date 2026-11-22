@@ -269,6 +269,10 @@
       "openInbox": "Open Inbox"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Analysis stopped after {judged} of {candidates} nearest sources: the input token budget was exhausted",
+        "undecided": "{judged} of {candidates} nearest sources judged · left undecided: {undecided}, to be judged again later"
+      },
       "empty": "Nothing was changed automatically yet.",
       "loadFailed": "Recent changes could not be loaded.",
       "loadFailedKept": "The changes are stored and can still be undone once they load.",

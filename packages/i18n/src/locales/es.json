@@ -269,6 +269,10 @@
       "openInbox": "Abrir la bandeja de entrada"
     },
     "done": {
+      "coverage": {
+        "incomplete": "Análisis detenido tras {judged} de {candidates} fuentes más cercanas: se agotó el presupuesto de tokens de entrada",
+        "undecided": "{judged} de {candidates} fuentes más cercanas evaluadas · sin decisión: {undecided}, nuevo intento más tarde"
+      },
       "empty": "Todavía no se ha cambiado nada automáticamente.",
       "loadFailed": "No se pudieron cargar los cambios recientes.",
       "loadFailedKept": "Los cambios están guardados y podrás deshacerlos cuando se carguen.",

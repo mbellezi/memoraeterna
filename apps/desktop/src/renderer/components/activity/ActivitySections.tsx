@@ -18,6 +18,7 @@ import { SolidTriangle } from "../ui/solid-glyphs";
 import { LoadingState, SkeletonLines } from "../ui/skeleton";
 import {
   budgetView,
+  coverageNotices,
   percentText,
   undoKey,
   type ActionButton,
@@ -300,11 +301,18 @@ export function DoneList({
   onUndo: (change: ChangeSetSummary) => void;
 }) {
   if (changes.length === 0) return <EmptyLine>{t("activity.done.empty")}</EmptyLine>;
+  const noted = new Set<string>();
   return (
     <ul className="grid">
       {changes.map((change) => {
         const row = snapshot.undo[undoKey(change)];
         const pending = row?.status === "pending";
+        const notices = coverageNotices(
+          t,
+          change,
+          change.jobId !== null && noted.has(change.jobId)
+        );
+        if (notices.length > 0 && change.jobId !== null) noted.add(change.jobId);
         return (
           <li
             key={undoKey(change)}
@@ -318,6 +326,19 @@ export function DoneList({
                 <p className="text-xs text-muted-foreground">
                   {formatStatusTime(t.locale, new Date(change.at), new Date(now))}
                 </p>
+                {notices.map((notice, index) => (
+                  <p
+                    key={index}
+                    className={cn(
+                      "text-xs [text-wrap:pretty]",
+                      index === 0 && change.coverage?.budgetExhausted
+                        ? "text-secondary-foreground"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {notice}
+                  </p>
+                ))}
               </div>
               {change.undo === "available" ? (
                 <button
