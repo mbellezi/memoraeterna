@@ -2554,7 +2554,8 @@
           "failed": "A ordem parou em “{title}”: não foi possível salvar.",
           "processing": "A ordem parou em “{title}”: esta parte está gerando notas."
         },
-        "was": "era {number}"
+        "was": "era {number}",
+        "held": "Para salvar, recarregue a linha ou digite de novo o número de “{title}”."
       },
       "pages": "p. {pages}",
       "partLine": {
@@ -2700,7 +2701,8 @@
       "writeNext": {
         "chapters": "Escrever o próximo capítulo",
         "sections": "Escrever a próxima seção"
-      }
+      },
+      "next": "A seguir: {part}"
     },
     "reader": {
       "empty": "Esta fonte ainda não tem texto.",

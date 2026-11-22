@@ -6,6 +6,7 @@ import {
   fitAmong,
   fitBesideCount,
   fitDistinct,
+  fitEnd,
   fitLabel,
   fitLines,
   fitLinesBesideCount,
@@ -592,5 +593,40 @@ describe("a clamped open leaf (gate U2, sixth reading)", () => {
     expect(
       fitLines("Replicação da curva do esquecimento de Ebbinghaus", chars, 24, 2).lines
     ).toEqual(["Replicação da curva do", `esquecimento de${ellipsis}`]);
+  });
+});
+
+describe("fitEnd: a chapter's title cut at its end, at a word boundary", () => {
+  // One px per character: the widths below are the character counts.
+  const chars: Measure = (text) => [...text].length;
+
+  it("keeps a title that fits whole", () => {
+    expect(fitEnd("Espaço e tempo", chars, 40)).toEqual({ text: "Espaço e tempo", cut: false });
+  });
+
+  it("uses the room it has: as many head words as fit, then the ellipsis", () => {
+    const title = "Buracos negros não são tão negros";
+    expect(fitEnd(title, chars, 23)).toEqual({ text: "Buracos negros não são…", cut: true });
+    expect(fitEnd(title, chars, 22)).toEqual({ text: "Buracos negros não…", cut: true });
+  });
+
+  it("never ends on a function word nor on a dot before the ellipsis", () => {
+    const title = "As partículas elementares e as forças da natureza";
+    expect(fitEnd(title, chars, 28)).toEqual({ text: "As partículas elementares…", cut: true });
+    expect(fitEnd("Node.js internals explained well", chars, 7).text).not.toMatch(/\.…$/u);
+  });
+
+  it("never draws a head…tail form", () => {
+    const fitted = fitEnd("A origem e o destino do universo", chars, 24);
+    expect(fitted.text).toBe("A origem e o destino…");
+    expect(fitted.text.endsWith(ellipsis)).toBe(true);
+  });
+
+  it("leaves the label whole while its width is not known, and to CSS when one word does not fit", () => {
+    expect(fitEnd("Conclusão final", chars, 0)).toEqual({ text: "Conclusão final", cut: false });
+    expect(fitEnd("Supercalifragilístico expialidoso", chars, 5)).toEqual({
+      text: "Supercalifragilístico expialidoso",
+      cut: true
+    });
   });
 });

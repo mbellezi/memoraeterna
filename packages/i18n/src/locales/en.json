@@ -2554,7 +2554,8 @@
           "failed": "The order stopped at “{title}”: it could not be saved.",
           "processing": "The order stopped at “{title}”: this part is generating notes."
         },
-        "was": "was {number}"
+        "was": "was {number}",
+        "held": "To save, reload the row or type the number of “{title}” again."
       },
       "pages": "p. {pages}",
       "partLine": {
@@ -2700,7 +2701,8 @@
       "writeNext": {
         "chapters": "Write the next chapter",
         "sections": "Write the next section"
-      }
+      },
+      "next": "Next: {part}"
     },
     "reader": {
       "empty": "This source has no text yet.",

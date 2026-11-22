@@ -324,35 +324,37 @@ export function RowState({
 
 /**
  * A title on one line (the 40 px rhythm), in the width the row leaves it: when it does not fit it is
- * cut at word boundaries only, never inside a word (the app's list rule, `label-fit.ts`: head
- * words…tail words), and its whole text shows on hover and on the focus of the control that holds
- * it; the accessible name always has it whole. `siblings` are the list's other titles, so two rows
- * never read the same.
+ * cut at its end after whole words ("Buracos negros não são…", `label-fit.ts`'s end form: a chapter
+ * is told apart by its number, so no room goes to its end), never inside a word, and its whole text
+ * shows on hover and on the focus of the control that holds it, to the row's side so it covers no
+ * neighbour's title; the accessible name always has it whole.
  */
 export function FittedTitle({
   title,
   className,
-  siblings,
   children
 }: {
   title: string;
   className?: string;
-  siblings?: readonly string[];
   /** The control the tooltip belongs to, given the title node to draw inside it. */
   children: (titleNode: ReactNode) => ReactElement;
 }) {
   const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
   const node = (
-    <FittedLabel
-      text={title}
-      className={cn("min-w-0", className)}
-      siblings={siblings}
-      onCut={setCut}
-    />
+    <FittedLabel text={title} form="end" className={cn("min-w-0", className)} onCut={setCut} />
   );
-  // Always wrapped, so the control is never remounted when the cut changes; closed when whole.
+  // Always wrapped and always controlled, so the control is never remounted when the cut changes;
+  // it opens only while the title is cut.
   return (
-    <Tooltip label={title} tone="raised" side="top" align="start" {...(cut ? {} : { open: false })}>
+    <Tooltip
+      label={title}
+      tone="raised"
+      side="right"
+      align="center"
+      open={cut && open}
+      onOpenChange={setOpen}
+    >
       {children(node)}
     </Tooltip>
   );

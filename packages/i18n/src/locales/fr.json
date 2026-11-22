@@ -2554,7 +2554,8 @@
           "failed": "L’ordre s’est arrêté à « {title} » : impossible d’enregistrer.",
           "processing": "L’ordre s’est arrêté à « {title} » : cette partie génère des notes."
         },
-        "was": "était {number}"
+        "was": "était {number}",
+        "held": "Pour enregistrer, rechargez la ligne ou retapez le numéro de « {title} »."
       },
       "pages": "p. {pages}",
       "partLine": {
@@ -2700,7 +2701,8 @@
       "writeNext": {
         "chapters": "Écrire le chapitre suivant",
         "sections": "Écrire la section suivante"
-      }
+      },
+      "next": "Ensuite : {part}"
     },
     "reader": {
       "empty": "Cette source n’a pas encore de texte.",

@@ -19,7 +19,6 @@ import { Kbd } from "../../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
-import { internSiblings } from "../../../destinations/explore/label-fit";
 import type { PartUnit } from "../../import/composer/part-rules";
 import {
   changedOrder,
@@ -30,6 +29,7 @@ import {
   sharedNumbers,
   sharedText,
   tabKeys,
+  typedChanges,
   type OrderEdit,
   type OrderProblem,
   type OrderStop,
@@ -121,7 +121,6 @@ export function PartsTab({
   // "Ordem salva." once the whole batch is saved: the editor closes and the list reads again.
   const [announced, setAnnounced] = useState<{ serial: number } | null>(null);
   const { read, rows, target, counts } = workbench;
-  const titles = useMemo(() => internSiblings(rows.map((row) => row.title)), [rows]);
 
   if (read.status === "loading" || read.status === "none")
     return (
@@ -202,14 +201,13 @@ export function PartsTab({
         {rows.map((row) => (
           <li key={row.kind === "part" ? row.id : row.key} className={subgridRow}>
             {row.kind === "part" ? (
-              <WrittenRowView t={t} unit={unit} row={row} titles={titles} onOpen={onOpen} />
+              <WrittenRowView t={t} unit={unit} row={row} onOpen={onOpen} />
             ) : (
               <PlannedRowView
                 t={t}
                 unit={unit}
                 row={row}
                 target={target}
-                titles={titles}
                 onWrite={workbench.write}
               />
             )}
@@ -259,13 +257,7 @@ function StaleDraftLine({
         {t(staleDraftKeys[unit], { values: { number: target.staleDraft?.number ?? "" } })}
       </span>
       {/* The composer restores the container's draft whatever opens it. */}
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
-        className="min-h-0 px-1 py-0"
-        onClick={() => onOpen()}
-      >
+      <Button type="button" variant="link" size="sm" onClick={() => onOpen()}>
         {t("sourcePage.parts.staleDraft.open")}
       </Button>
     </p>
@@ -276,20 +268,17 @@ function WrittenRowView({
   t,
   unit,
   row,
-  titles,
   onOpen
 }: {
   t: Translator;
   unit: PartUnit;
   row: Extract<WorkbenchRow, { kind: "part" }>;
-  titles: readonly string[];
   onOpen: (address: string) => void;
 }) {
   const helpId = useId();
   return (
     <FittedTitle
       title={row.title}
-      siblings={titles}
       className="font-reading text-reading leading-snug text-foreground"
     >
       {(title) => (
@@ -338,14 +327,12 @@ function PlannedRowView({
   unit,
   row,
   target,
-  titles,
   onWrite
 }: {
   t: Translator;
   unit: PartUnit;
   row: Extract<WorkbenchRow, { kind: "planned" }>;
   target: PartTarget;
-  titles: readonly string[];
   onWrite: (slot?: number) => void;
 }) {
   const helpId = useId();
@@ -357,7 +344,7 @@ function PlannedRowView({
       type="button"
       variant="link"
       size="sm"
-      className="-mr-2 min-h-0 py-0 whitespace-nowrap"
+      className="-mr-2 whitespace-nowrap"
       data-planned-action=""
       onClick={() => onWrite()}
     >
@@ -369,7 +356,7 @@ function PlannedRowView({
       variant="link"
       size="sm"
       // Shown on the row's hover and on its own focus; always in the flow, so nothing moves.
-      className="-mr-2 min-h-0 py-0 whitespace-nowrap opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      className="-mr-2 whitespace-nowrap opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       data-planned-write={row.planIndex}
       aria-label={t(writeNameKeys[unit], { values: { number: row.number ?? "", title } })}
       onClick={() => onWrite(row.planIndex ?? undefined)}
@@ -397,7 +384,6 @@ function PlannedRowView({
       )}
       <FittedTitle
         title={title}
-        siblings={titles}
         className="font-reading text-reading leading-snug text-secondary-foreground italic"
       >
         {(node) => (
@@ -506,17 +492,29 @@ function OrderEditor({
     () => rows.filter((row): row is Extract<WorkbenchRow, { kind: "part" }> => row.kind === "part"),
     [rows]
   );
-  const titles = useMemo(() => internSiblings(written.map((row) => row.title)), [written]);
-  // Only what the person typed (a screen's seed counts as typed): the rest falls back to the read.
-  const [fields, setFields] = useState<Record<string, string>>(() => ({ ...(seed ?? {}) }));
+  // Only what the person typed and still means (a screen's seed counts as typed): the rest falls
+  // back to the read, and a field equal to its row's number as read is dropped (`typedChanges`).
+  const [fields, setFields] = useState<Readonly<Record<string, string>>>(() =>
+    typedChanges(written, { ...(seed ?? {}) })
+  );
+  // A re-read that brings a row to its typed number drops that field too (adjusted while drawing).
+  const [readRows, setReadRows] = useState(written);
+  if (readRows !== written) {
+    setReadRows(written);
+    setFields((current) => typedChanges(written, current));
+  }
   const [outcomes, setOutcomes] = useState<Record<string, RowOutcome>>({});
   const [result, setResult] = useState<OrderResult | null>(null);
+  // A row whose save stopped because it changed elsewhere: its typed number waits until the person
+  // reloads the row or types in it again, so a second press never writes it over that change.
+  const [held, setHeld] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const closed = useRef(false);
   const { changes, problems } = changedOrder(written, fields);
   const problemIds = written.filter((row) => problems[row.id]).map((row) => row.id);
-  const canSave = !saving && changes.length > 0 && problemIds.length === 0;
+  const heldRow = held && changes.some((edit) => edit.id === held) ? held : null;
+  const canSave = !saving && changes.length > 0 && problemIds.length === 0 && heldRow === null;
   // Two parts on one number as read: after a stopped save, or already when the editor opens.
   const shared = sharedNumbers(written);
   const sharedIds = new Set(shared.flatMap((group) => group.rows.map((row) => row.id)));
@@ -547,29 +545,45 @@ function OrderEditor({
       next[outcome.stopped.edit.id] = { kind: "stopped", reason: outcome.stopped.reason };
       setOutcomes(next);
       setResult(outcome);
+      setHeld(outcome.stopped.reason === "changed" ? outcome.stopped.edit.id : null);
       return;
     }
     close(true);
   };
 
+  // The status line: Save is never off without a visible reason. The outcome of the last save;
+  // the numbers that save made shared, a row it renumbered among them ("Agora há dois capítulos
+  // 2"); a number shared otherwise (before it, or by a re-read), standing ("Dois capítulos com o
+  // número 3"); a field's own problem; a stopped row's wait.
   const firstProblem = problemIds[0];
   const problemRow = firstProblem ? written.find((row) => row.id === firstProblem) : undefined;
-  const status = result
-    ? [
-        orderOutcomeText(t, result),
-        ...(result.stopped ? shared.map((group) => sharedText(t, unit, group, "now")) : [])
-      ].join(" ")
-    : stillShared[0]
-      ? sharedText(t, unit, stillShared[0], "open")
-      : problemRow
-        ? t(problemKeys[problems[problemRow.id]!], {
-            values: {
-              title: problemRow.title,
-              value: (fields[problemRow.id] ?? "").trim(),
-              number: (fields[problemRow.id] ?? problemRow.number ?? "").trim()
-            }
-          })
-        : null;
+  const renumbered = new Set(result?.saved.map((edit) => edit.id) ?? []);
+  const madeShared = result?.stopped
+    ? shared.filter((group) => group.rows.some((row) => renumbered.has(row.id)))
+    : [];
+  const standing = stillShared.find((group) => !madeShared.includes(group));
+  const named = new Set(
+    [...madeShared, ...(standing ? [standing] : [])].flatMap((group) =>
+      group.rows.map((row) => row.id)
+    )
+  );
+  const heldTitle = heldRow ? written.find((row) => row.id === heldRow)?.title : undefined;
+  const lines = [
+    result ? orderOutcomeText(t, result) : null,
+    ...madeShared.map((group) => sharedText(t, unit, group, "now")),
+    standing ? sharedText(t, unit, standing, "open") : null,
+    problemRow && !named.has(problemRow.id)
+      ? t(problemKeys[problems[problemRow.id]!], {
+          values: {
+            title: problemRow.title,
+            value: (fields[problemRow.id] ?? "").trim(),
+            number: (fields[problemRow.id] ?? problemRow.number ?? "").trim()
+          }
+        })
+      : null,
+    heldTitle ? t("sourcePage.parts.order.held", { values: { title: heldTitle } }) : null
+  ].filter((line): line is string => Boolean(line));
+  const status = lines.length > 0 ? lines.join(" ") : null;
   const pending = changes.map((edit) => edit.after);
   const stoppedReason = result?.stopped?.reason ?? null;
 
@@ -630,7 +644,9 @@ function OrderEditor({
                 onChange={(event) => {
                   const next = event.target.value;
                   setResult(null);
-                  setFields((current) => ({ ...current, [row.id]: next }));
+                  // Typing in the stopped row is the person's answer to the stop: it may save again.
+                  if (held === row.id) setHeld(null);
+                  setFields((current) => typedChanges(written, { ...current, [row.id]: next }));
                 }}
                 className={cn(
                   "h-8 w-12 px-1.5 text-center tabular-nums",
@@ -640,7 +656,6 @@ function OrderEditor({
               />
               <FittedTitle
                 title={row.title}
-                siblings={titles}
                 className="font-reading text-reading leading-snug text-foreground"
               >
                 {(node) => <span className="flex min-w-0">{node}</span>}
@@ -692,12 +707,12 @@ function OrderEditor({
                 type="button"
                 variant="link"
                 size="sm"
-                className="min-h-0 px-1 py-0"
                 data-order-reload=""
                 onClick={() => {
                   const stoppedId = result.stopped?.edit.id;
                   setOutcomes({});
                   setResult(null);
+                  setHeld(null);
                   // The refused row goes back to its number as read, whatever it is now.
                   if (stoppedId)
                     setFields((current) => {

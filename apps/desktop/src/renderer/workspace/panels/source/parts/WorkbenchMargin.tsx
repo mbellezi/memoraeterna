@@ -228,14 +228,19 @@ function NextWords({ t, target, now }: { t: Translator; target: PartTarget; now:
     target.draft ? draftDay(t, target.draft.savedAt, now) : ""
   ].filter(Boolean);
   if (pieces.length === 0) return null;
+  // "A seguir: Buracos negros · rascunho de ontem": the label, then what the button does not say.
+  const sentence = t("sourcePage.parts.next", { values: { part: "{part}" } });
+  const [before, after] = splitSentence(sentence, "{part}") ?? ["", ""];
   return (
     <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]" data-next-line="">
+      {before}
       {pieces.map((piece, index) => (
         <Fragment key={index}>
           {index > 0 ? " · " : null}
           <span className={piece.length <= 40 ? "whitespace-nowrap" : undefined}>{piece}</span>
         </Fragment>
       ))}
+      {after}
     </p>
   );
 }
@@ -346,9 +351,9 @@ const notWrittenKeys: Record<PartUnit, MessageKey> = {
 };
 
 /**
- * "Anterior" or "Próximo" with nowhere to go: the primitives' disabled look drawn solid (dashed means
- * "planned" on this page), dimmed ink, no hover, `aria-disabled` so it keeps its place in the Tab
- * order, and the reason on hover, on focus and as its description.
+ * "Anterior" or "Próximo" with nowhere to go: the kit's unavailable button (the form primitives' one
+ * disabled language, as "Salvar ordem" on the book's page), `aria-disabled` so it keeps its place in
+ * the Tab order, and the reason on hover, on focus and as its description.
  */
 function EdgeButton({
   side,
@@ -367,23 +372,18 @@ function EdgeButton({
         {reason}
       </span>
       <Tooltip label={reason} tone="raised" side="bottom" align="end">
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="compact"
+          unavailable
           data-part-neighbour={side}
-          aria-disabled="true"
           aria-describedby={reasonId}
-          onClick={(event) => event.preventDefault()}
-          className={cn(
-            "inline-flex min-h-8 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border",
-            "bg-transparent px-2.5 py-1 text-xs leading-5 font-medium text-muted-foreground",
-            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            "[&>svg]:size-3.5 [&>svg]:shrink-0"
-          )}
         >
           {side === "previous" ? <ChevronLeft aria-hidden="true" /> : null}
           {label}
           {side === "next" ? <ChevronRight aria-hidden="true" /> : null}
-        </button>
+        </Button>
       </Tooltip>
     </>
   );
@@ -405,8 +405,8 @@ const edgeKeys: Record<"first" | "last", Record<PartUnit, MessageKey>> = {
 /**
  * "Capítulo 7 de <livro>" over a part's `h1`, the book a link back, with "Anterior" and "Próximo"
  * in the list's order (D47). A tooltip names the neighbour; "Próximo" also says the planned parts it
- * steps over ("o 8 ainda não foi escrito"). At an end the button stays in place, disabled (solid,
- * dimmed), and says why on hover and focus (`EdgeButton`).
+ * steps over ("o 8 ainda não foi escrito"). At an end the button stays in place, unavailable, and
+ * says why on hover and focus (`EdgeButton`).
  */
 export function PartLine({
   t,

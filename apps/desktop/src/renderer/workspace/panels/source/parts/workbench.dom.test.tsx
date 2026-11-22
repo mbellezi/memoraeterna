@@ -403,7 +403,7 @@ describe("N¹ and the order editor", () => {
 });
 
 describe("a part's neighbours at the end of the book", () => {
-  it("draws the missing one disabled, solid, with the reason on hover, on focus and as its description", async () => {
+  it("draws the missing one as the kit's unavailable button, with the reason on hover, on focus and as its description", async () => {
     Object.defineProperty(dom.window, "app", { configurable: true, value: bookApp() });
     const detail = chapterDetail("pt-BR", now, 9);
     await dom.render(
@@ -423,7 +423,9 @@ describe("a part's neighbours at the end of the book", () => {
     );
     const next = dom.host.querySelector('[data-part-neighbour="next"]')!;
     expect(next.getAttribute("aria-disabled")).toBe("true");
-    expect(next.className).not.toContain("border-dashed");
+    // The form primitives' one disabled language, as "Salvar ordem" on the book's page.
+    expect(next.className).toContain("border-dashed");
+    expect(next.className).toContain("cursor-not-allowed");
     const reason = dom.document.getElementById(next.getAttribute("aria-describedby")!);
     expect(reason?.textContent).toBe("O capítulo 10 ainda não foi escrito");
     expect(
@@ -496,6 +498,14 @@ describe("Ordenar: what can be saved, and what is said", () => {
   const ch = (n: number) => `00000000-0000-4000-8000-${String(410 + n).padStart(12, "0")}`;
   const save = () => dom.host.querySelector("[data-order-save]") as HTMLButtonElement;
   const status = () => dom.host.querySelector("[data-order-status]")?.textContent ?? "";
+  // The field's own change handler, as React gives it (the test DOM has no input events).
+  const type = (input: Element, value: string) => {
+    const key = Object.keys(input).find((name) => name.startsWith("__reactProps$")) ?? "";
+    const props = (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[
+      key
+    ];
+    return dom.act(() => props?.onChange?.({ target: { value }, currentTarget: { value } }));
+  };
 
   it("keeps the save off for a number that is not one, and says which row", async () => {
     await openOrder({ [ch(7)]: "sete" });
@@ -552,6 +562,31 @@ describe("Ordenar: what can be saved, and what is said", () => {
     );
   });
 
+  it("forgets a field typed back to its number: a later move elsewhere is never undone", async () => {
+    await openOrder({});
+    // 3, typed 5, typed 3 again: nothing to save.
+    await type(field(3), "6");
+    expect(save().disabled).toBe(false);
+    await type(field(3), "3");
+    expect(save().disabled).toBe(true);
+    // Another panel moves chapter 3 to 13: the field shows 13, and there is still nothing to save.
+    await dom.render(page(workbenchOf(bookDetail("pt-BR", now), numbered({ 3: "13" })), {}));
+    expect(field(3).value).toBe("13");
+    expect(save().disabled).toBe(true);
+  });
+
+  it("forgets a field a re-read brings its row to", async () => {
+    await openOrder({ [ch(3)]: "13" });
+    expect(save().disabled).toBe(false);
+    // Elsewhere, chapter 3 became 13: the typed number is the read one now.
+    await dom.render(page(workbenchOf(bookDetail("pt-BR", now), numbered({ 3: "13" })), {}));
+    expect(save().disabled).toBe(true);
+    // Then it moves again, to 14: the field follows the read, nothing is saved back.
+    await dom.render(page(workbenchOf(bookDetail("pt-BR", now), numbered({ 3: "14" })), {}));
+    expect(field(3).value).toBe("14");
+    expect(save().disabled).toBe(true);
+  });
+
   it("names the two chapters a stopped 3-cycle leaves on one number, and outlines them", async () => {
     const bench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
     // 1 → 2, 2 → 3, 3 → 1 saves as 1 → 2, 3 → 1, 2 → 3; the second write is refused.
@@ -578,6 +613,53 @@ describe("Ordenar: what can be saved, and what is said", () => {
     expect(outlined).toEqual([ch(1), ch(2)]);
     // "Recarregar linha" says what it does.
     expect(dom.host.querySelector("[data-order-reload]")).not.toBeNull();
+  });
+
+  it("holds the save for a row stopped as changed until it is reloaded or typed again", async () => {
+    const bench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
+    bench.saveOrder = vi.fn(async (changes: readonly OrderEdit[]) => ({
+      saved: [changes.find((edit) => edit.id === ch(1))!],
+      stopped: { edit: changes.find((edit) => edit.id === ch(3))!, reason: "changed" as const }
+    }));
+    const typed = { [ch(1)]: "2", [ch(2)]: "3", [ch(3)]: "1" };
+    await openOrder(typed, bench);
+    await dom.act(async () => {
+      save().click();
+    });
+    const after = { ...workbenchOf(bookDetail("pt-BR", now), numbered({ 1: "2" })) };
+    after.saveOrder = bench.saveOrder;
+    await dom.render(page(after, typed));
+    // 2 → 3 and 3 → 1 are still typed and unique, but 3's own change was refused: Save waits.
+    expect(save().disabled).toBe(true);
+    expect(status()).toContain(
+      "Para salvar, recarregue a linha ou digite de novo o número de “O universo em expansão”."
+    );
+    // Typing in that row again is the answer: the save comes back.
+    await type(field(3), "1");
+    expect(save().disabled).toBe(false);
+    expect(status()).not.toContain("Para salvar");
+  });
+
+  it("names as new only a number the stopped save made shared; one a re-read brings stands", async () => {
+    const bench = workbenchOf(bookDetail("pt-BR", now), bookParts("pt-BR", now));
+    // 7 → 8 is saved, 9 → 10 stops while generating.
+    bench.saveOrder = vi.fn(async (changes: readonly OrderEdit[]) => ({
+      saved: [changes.find((edit) => edit.id === ch(7))!],
+      stopped: { edit: changes.find((edit) => edit.id === ch(9))!, reason: "processing" as const }
+    }));
+    await openOrder({ [ch(7)]: "8", [ch(9)]: "10" }, bench);
+    await dom.act(async () => {
+      save().click();
+    });
+    // The re-read: 7 is 8 now, and meanwhile another panel made chapter 5 a second 2.
+    const after = workbenchOf(bookDetail("pt-BR", now), numbered({ 5: "2", 7: "8" }));
+    await dom.render(page(after, {}));
+    expect(status()).toContain("esta parte está gerando notas");
+    // This save made no number shared: no "Agora há".
+    expect(status()).not.toContain("Agora há");
+    // The 2 the re-read brought is named while the stop shows: Save is never off without a reason.
+    expect(status()).toContain("Dois capítulos com o número 2");
+    expect(save().disabled).toBe(true);
   });
 
   it("opens on two chapters that already share a number, named, with the save held", async () => {

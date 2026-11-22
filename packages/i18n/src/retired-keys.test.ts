@@ -20,9 +20,7 @@ const retiredKeys: readonly string[] = [
   "inbox.structure.impact.newPathOne",
   "inbox.structure.impact.newPathOther",
   "inbox.structure.impact.movedOne",
-  "inbox.structure.impact.movedOther",
-  // The book card's "A seguir: 6 · …": its line keeps only what the button does not say (T240 r3).
-  "sourcePage.parts.next"
+  "inbox.structure.impact.movedOther"
 ];
 
 const has = (node: unknown, key: string): boolean => {

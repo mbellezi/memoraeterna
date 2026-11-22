@@ -2,7 +2,13 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject
 
 import { cn } from "../../../lib/cn";
 import { partLines } from "../fitted-lines";
-import { fitAmongBesideCount, fitLabel, fitLinesBesideCount, type Measure } from "./label-fit";
+import {
+  fitAmongBesideCount,
+  fitEnd,
+  fitLabel,
+  fitLinesBesideCount,
+  type Measure
+} from "./label-fit";
 
 /**
  * A list label that never ends inside a word (design record 5.3): it is cut at word boundaries,
@@ -123,6 +129,11 @@ export function fitInto(text: string, font: string, size: number, width: number)
   return fitLabel(text, measureFor(font, size), width);
 }
 
+/** The label cut at its end into `width` for a font (`fitEnd`): head words, then "…". */
+export function fitEndInto(text: string, font: string, size: number, width: number) {
+  return fitEnd(text, measureFor(font, size), width);
+}
+
 /**
  * The label fitted into `width` among its siblings, beside a count that is dropped before any word
  * is cut; on up to `maxLines` lines when one line cannot tell it apart from a sibling.
@@ -228,6 +239,12 @@ export interface FittedLabelProps {
   onLines?: ((lines: number) => void) | undefined;
   /** Told whether words were left out, so the row can give the whole label on hover and focus. */
   onCut?: ((cut: boolean) => void) | undefined;
+  /**
+   * "end": cut at the end after whole head words ("Buracos negros não são…"), for rows told apart by
+   * something else (a chapter by its number); `siblings`, `countRoom` and `maxLines` are not used.
+   * The default is the list rule's head…tail form, distinct among siblings.
+   */
+  form?: "distinct" | "end";
 }
 
 const noSiblings: readonly string[] = [];
@@ -243,7 +260,8 @@ export function FittedLabel({
   siblings = noSiblings,
   maxLines = 1,
   onLines,
-  onCut
+  onCut,
+  form = "distinct"
 }: FittedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -256,6 +274,12 @@ export function FittedLabel({
     const node = box.current;
     if (!node) return;
     const { font, size } = fontOf(node);
+    if (form === "end") {
+      const ended = fitEndInto(text, font, size, width);
+      setShown((current) => (sameLines(current, [ended.text]) ? current : [ended.text]));
+      setCut(ended.cut);
+      return;
+    }
     // The width beside the count, whether or not the count is in the flow just now.
     const beside = dropped ? width - countRoom : width;
     const fitted = fitBeside(text, font, size, beside, countRoom, siblings, maxLines);
@@ -263,7 +287,7 @@ export function FittedLabel({
     setDropped(fitted.countDropped);
     setCut(fitted.cut);
     // The epoch is read so a change of fonts or theme fits the label again.
-  }, [text, width, stamp, countRoom, dropped, siblings, maxLines]);
+  }, [text, width, stamp, countRoom, dropped, siblings, maxLines, form]);
 
   useLayoutEffect(() => {
     onCut?.(cut);

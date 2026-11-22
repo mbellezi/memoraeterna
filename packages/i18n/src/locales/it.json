@@ -2554,7 +2554,8 @@
           "failed": "L’ordine si è fermato su “{title}”: impossibile salvare.",
           "processing": "L’ordine si è fermato su “{title}”: questa parte sta generando note."
         },
-        "was": "era {number}"
+        "was": "era {number}",
+        "held": "Per salvare, ricarica la riga o digita di nuovo il numero di “{title}”."
       },
       "pages": "p. {pages}",
       "partLine": {
@@ -2700,7 +2701,8 @@
       "writeNext": {
         "chapters": "Scrivi il prossimo capitolo",
         "sections": "Scrivi la prossima sezione"
-      }
+      },
+      "next": "Prossimo: {part}"
     },
     "reader": {
       "empty": "Questa fonte non ha ancora testo.",
