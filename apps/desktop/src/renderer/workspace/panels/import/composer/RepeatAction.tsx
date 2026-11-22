@@ -83,8 +83,8 @@ export function RepeatAction({
       <span
         className={cn(
           // Never squeezed: when the meta line is full it takes a row of its own under the chips,
-          // its box on the kind chip's left edge.
-          "inline-flex shrink-0 transition-opacity duration-[120ms] motion-reduce:transition-none",
+          // its icon on the kind chip's left edge (the margin takes back the button's padding).
+          "-ml-3 inline-flex shrink-0 transition-opacity duration-[120ms] motion-reduce:transition-none",
           leaving && "opacity-0"
         )}
       >

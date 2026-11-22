@@ -147,8 +147,11 @@ export function ComposerFooter({
           </p>
         ) : null}
       </div>
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--top-pl) py-2.5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary-foreground">
+      {/* One height in every state: in a narrow panel the tallest (the cost line under the chip)
+          sets it and the chip keeps its place at the top, so neither the chip nor the buttons move
+          when the cost line is short enough to sit beside the chip (r3). */}
+      <div className="flex min-h-19 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--top-pl) py-2.5 @[64rem]/import:min-h-14">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 self-start text-xs text-secondary-foreground @[64rem]/import:self-center">
           {start}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">

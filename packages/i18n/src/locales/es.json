@@ -1313,7 +1313,7 @@
       "panelTitle": "Nueva nota",
       "panelTitleBook": "Nuevo libro",
       "destination": "Va a «Sin lugar» hasta tener un tema",
-      "destinationSource": "El lugar en el árbol viene de las notas, cuando haya texto",
+      "destinationSource": "Las notas de esta fuente obtienen un lugar en el árbol cuando haya texto.",
       "titlePlaceholder": "Título (sigue la primera línea)",
       "filledOne": "{count} completado",
       "filled": "{count} completados",

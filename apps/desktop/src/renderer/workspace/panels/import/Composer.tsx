@@ -781,9 +781,13 @@ export function Composer({
       case "restored":
         return (
           <>
-            <span>{t("import.composer.draftRestored")}</span>
-            <span aria-hidden="true">·</span>
-            <span>
+            {/* In the primary ink, so a draft brought back is not missed (r3). */}
+            <CheckCircle2 aria-hidden="true" />
+            <span className="text-foreground">{t("import.composer.draftRestored")}</span>
+            <span aria-hidden="true" className="text-foreground">
+              ·
+            </span>
+            <span className="text-foreground">
               {t("import.composer.draftFrom", {
                 values: { when: draftWhen(event.savedAt, new Date(), t.locale) }
               })}
@@ -795,7 +799,13 @@ export function Composer({
         );
       case "notice": {
         const notice = event.notice;
-        if (notice.kind === "discarded") return t("import.composer.discarded");
+        if (notice.kind === "discarded")
+          return (
+            <>
+              <CheckCircle2 aria-hidden="true" />
+              <span>{t("import.composer.discarded")}</span>
+            </>
+          );
         return (
           <>
             <CheckCircle2 aria-hidden="true" />

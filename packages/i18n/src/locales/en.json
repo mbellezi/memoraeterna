@@ -1313,7 +1313,7 @@
       "panelTitle": "New note",
       "panelTitleBook": "New book",
       "destination": "Goes to “No place” until it gets a topic",
-      "destinationSource": "The place in the tree comes from the notes, when there is text",
+      "destinationSource": "This source’s notes get a place in the tree once there is text.",
       "titlePlaceholder": "Title (follows the first line)",
       "filledOne": "{count} filled",
       "filled": "{count} filled",
