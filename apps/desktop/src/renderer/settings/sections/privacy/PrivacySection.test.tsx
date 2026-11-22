@@ -241,6 +241,21 @@ describe("Privacy, drawn from the registry", () => {
     expect(summary).not.toContain("Compatível com OpenAI");
   });
 
+  it("keeps a name the person typed when it equals another kind's default, beside the default's own provider", async () => {
+    h = await mountSection({
+      section: "privacy",
+      locale: "pt-BR",
+      answers: base({
+        "ai.listProviders": [
+          { provider: "openai-codex", displayName: "ChatGPT subscription", secretConfigured: true },
+          { provider: "google", displayName: "ChatGPT subscription", secretConfigured: true }
+        ]
+      })
+    });
+    const summary = h.row("privacy.summary")!.textContent!;
+    expect(summary).toContain("Assinatura ChatGPT, ChatGPT subscription.");
+  });
+
   it("says Crossref receives article lookups whichever book service is chosen", async () => {
     h = await mountSection({
       section: "privacy",

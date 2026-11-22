@@ -11,7 +11,7 @@ import { InlineAction } from "../../InlineAction";
 import { RegistryRow } from "../../SettingRow";
 import { useSettings } from "../../settings-context";
 import { requestSettingsTarget } from "../../settings-target";
-import { providerNamesOf } from "../ai/provider-names";
+import { givenNameOf, providerNamesOf } from "../ai/provider-names";
 import { useSectionRead } from "../general/use-section-read";
 import { credentialNames, leaveRows, type LeaveJob, type Where } from "./privacy-model";
 
@@ -150,7 +150,7 @@ export function LeavesRow({ entry }: { entry: SettingEntryV2 }) {
       ? credentialNames({
           providers: state.value.providers.map((provider) => ({
             ...provider,
-            displayName: providerNames.get(provider.displayName) ?? provider.displayName
+            displayName: givenNameOf(t, provider) ?? provider.displayName
           })),
           decisionsKeyStored: state.value.decisions.keyStored,
           decisionsName: t("settingsPrivacy.leaves.decisions"),
