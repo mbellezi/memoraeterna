@@ -549,14 +549,12 @@ export function LibraryView(props: LibraryViewProps) {
               {...(inputRef ? { inputRef } : {})}
             />
             {onSources ? (
-              <div
-                inert={state === "error"}
-                className={cn("max-w-full", state === "error" && "opacity-60")}
-              >
+              <div className="max-w-full">
                 <StateChips
                   t={t}
                   facets={sources.state.facets}
                   status={query.status}
+                  disabled={state === "error"}
                   onStatus={(status) =>
                     onQuery((now_) => (status ? { ...now_, status } : withoutField(now_, "status")))
                   }

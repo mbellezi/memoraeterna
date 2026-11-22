@@ -171,8 +171,8 @@ function SetupOption({
           : asked
             ? "border-accent bg-surface"
             : unavailable
-              ? "border-dashed border-border bg-surface"
-              : "border-border bg-surface hover:bg-surface-hover",
+              ? "border-dashed border-border-strong bg-surface"
+              : "border-border-strong bg-surface hover:bg-surface-hover",
         unavailable || disabled ? "cursor-default" : "cursor-pointer"
       )}
     >

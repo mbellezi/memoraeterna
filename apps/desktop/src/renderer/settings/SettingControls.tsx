@@ -227,7 +227,7 @@ export function ChoiceCards<T extends string>({
               "disabled:cursor-not-allowed disabled:opacity-60",
               chosen
                 ? "border-border-strong bg-accent-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-                : "border-border bg-surface hover:bg-surface-hover"
+                : "border-border-strong bg-surface hover:bg-surface-hover"
             )}
           >
             <span className="flex items-center gap-2 text-base font-semibold leading-5 text-foreground">
