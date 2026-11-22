@@ -13,6 +13,8 @@ import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
 import type { CitationOrigin } from "./citation-origin";
+import { useFittedLines } from "../../destinations/fitted-lines";
+import { fitOriginSentence } from "./origin-fit";
 import { useSourceHistory } from "./source-details";
 import { connectionCountWords } from "../../../lib/connection-words";
 import { dateTime } from "../../../lib/date-format";
@@ -256,56 +258,15 @@ export function quotedQuestion(text: string, limit = quotedQuestionLength): stri
 }
 
 /**
- * Where a citation's landing came from, said where the landing puts the eye: the caption over the
- * landed passage (in the text, or its card in the passage list) reads "Aberto pela citação 1 de
- * “…”" with "Voltar à resposta ⌘[", which walks the panel's own history back to the answer (design
- * record 6.4). The banner at the top of the tab would sit above the fold once the passage is
- * landed on, so it is not drawn there.
- */
-function OriginCaption({
-  t,
-  origin,
-  onBack
-}: {
-  t: Translator;
-  origin: CitationOrigin;
-  onBack?: (() => void) | undefined;
-}) {
-  const question = quotedQuestion(origin.question);
-  return (
-    // The citation's number and the way back are marked for the journeys (J6 proves the landing).
-    <span
-      data-landing="citation"
-      data-citation-number={origin.number ?? undefined}
-      className="contents"
-    >
-      <span className="min-w-0 text-sm text-foreground" title={origin.question}>
-        {origin.number !== null
-          ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
-          : t("objects.citation.openedByQuestion", { values: { question } })}
-      </span>
-      {onBack ? (
-        <Button
-          variant="link"
-          size="sm"
-          data-back-to-answer=""
-          className="-my-1 -ml-2.5 shrink-0"
-          onClick={onBack}
-        >
-          {t("objects.citation.backToAnswer")}
-          <Kbd>⌘[</Kbd>
-        </Button>
-      ) : null}
-    </span>
-  );
-}
-
-/**
- * The origin of a landing as a band of its own (eighth reading: inside the passage's accent rule the
- * banner read as part of the source's text): a soft ground, the question's glyph in its hue, the
- * sentence at the small size and the way back as a secondary button with its key. It sits above the
- * passage it names, with room before it. The passage list's card draws it; the reader's own caption
- * is `OriginCaption`, which the Markdown preview places inside the cited block.
+ * The origin of a landing as a band of its own, above the ruled passage and outside its accent rule
+ * (eighth reading: inside the rule the banner read as part of the source's text): a soft ground, the
+ * question's glyph in its hue, the sentence ("Aberto pela citação 1 de “…”") at the small size and the
+ * way back ("Voltar à resposta ⌘[") as a secondary button. The reader draws it above its cited
+ * passage and the passage list's card draws it in the card: one component and one rule. The Question
+ * is the person's own text: it is fitted to the room in at most two lines and, when it does not fit,
+ * cut after a whole word with "…" and its closing quote kept (`fitOriginSentence`); its full text is
+ * the tooltip and the screen reader's. From 480 px the way back sits beside the sentence, below that
+ * under it. The journeys read `data-landing`, `data-citation-number` and `data-back-to-answer` (J6).
  */
 export function OriginBand({
   t,
@@ -316,10 +277,17 @@ export function OriginBand({
   origin: CitationOrigin;
   onBack?: (() => void) | undefined;
 }) {
-  const question = quotedQuestion(origin.question);
+  const sentenceOf = (question: string) =>
+    origin.number !== null
+      ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
+      : t("objects.citation.openedByQuestion", { values: { question } });
+  const full = sentenceOf(origin.question.replace(/\s+/gu, " ").trim());
+  const { box, lines } = useFittedLines(full, (measure, width) =>
+    // A pixel of slack: a box laid out to the sentence's width can round a fraction below its measure.
+    fitOriginSentence(sentenceOf, origin.question, measure, width - 1, 2)
+  );
   return (
-    // The band is its own container: from 480 px the way back sits beside the sentence, below that it
-    // goes under it, so the button never squeezes the words (eighth reading, review).
+    // The band is its own container: the way back goes under the sentence below 480 px.
     <div className="@container mb-3">
       <div
         data-landing="citation"
@@ -327,16 +295,31 @@ export function OriginBand({
         data-citation-number={origin.number ?? undefined}
         className="flex flex-col items-start gap-2 rounded-lg bg-soft px-3 py-2 @[30rem]:flex-row @[30rem]:items-center @[30rem]:gap-3"
       >
-        <span className="flex min-w-0 flex-1 items-start gap-3">
+        <span className="flex w-full min-w-0 items-start gap-3 @[30rem]:w-auto @[30rem]:flex-1">
           <ObjectKindGlyph
             kind="question"
             size={16}
             className={cn("mt-0.5 flex-none", objectKindTextClass.question)}
           />
-          <span className="line-clamp-2 min-w-0 text-sm text-foreground" title={origin.question}>
-            {origin.number !== null
-              ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
-              : t("objects.citation.openedByQuestion", { values: { question } })}
+          <span
+            ref={box}
+            className="min-w-0 flex-1 text-sm text-foreground"
+            title={origin.question}
+          >
+            {lines === null ? (
+              <span className="line-clamp-2">{full}</span>
+            ) : (
+              <>
+                <span aria-hidden="true">
+                  {lines.map((line, at) => (
+                    <span key={at} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </span>
+                <span className="sr-only">{full}</span>
+              </>
+            )}
           </span>
         </span>
         {onBack ? (
@@ -415,16 +398,19 @@ export function ContentTab({
                     ? {
                         ...range,
                         id: "cited-passage",
-                        label: origin ? (
-                          <OriginCaption t={t} origin={origin} onBack={onBack} />
-                        ) : (
-                          [
-                            t("objects.citation.cited"),
-                            ...(cited.page
-                              ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
-                              : [])
-                          ].join(" · ")
-                        )
+                        // A landing from a Question says so in a band above the ruled passage; any
+                        // other landing keeps the quiet caption inside the rule.
+                        ...(origin
+                          ? { band: <OriginBand t={t} origin={origin} onBack={onBack} /> }
+                          : {}),
+                        label: origin
+                          ? undefined
+                          : [
+                              t("objects.citation.cited"),
+                              ...(cited.page
+                                ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
+                                : [])
+                            ].join(" · ")
                       }
                     : undefined
                 }

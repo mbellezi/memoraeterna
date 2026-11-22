@@ -4,6 +4,7 @@ import {
   doneProgress,
   paperFixture,
   paperListedAddress,
+  paperListedChunkId,
   paperQuestionAddress,
   sourcePanelFixtures
 } from "./source/source-panel-fixtures";
@@ -17,8 +18,8 @@ export const surface = "source-passages";
  * carries the origin band. The capture shows the list's cards at their size.
  */
 export const fixtures: ScreenModule["fixtures"] = {
-  success: sourcePanelFixtures(false, doneProgress, paperFixture),
-  empty: sourcePanelFixtures(true, doneProgress, paperFixture)
+  success: sourcePanelFixtures(false, doneProgress, paperFixture, paperListedChunkId),
+  empty: sourcePanelFixtures(true, doneProgress, paperFixture, paperListedChunkId)
 };
 
 export function render() {

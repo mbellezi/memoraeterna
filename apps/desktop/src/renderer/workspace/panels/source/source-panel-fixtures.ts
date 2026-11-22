@@ -355,7 +355,8 @@ export function paperFixture(now: number = Date.now()): SourceDetail {
 /** The Question whose second citation lands on the paper's Results passage (`#passage`). */
 export const paperQuestionAddress = `memora://question/${uuid(90)}`;
 
-export function paperQuestionFixture(): QuestionView {
+/** `chunk` is the passage its second citation names: the Results passage, or a listed one. */
+export function paperQuestionFixture(chunk: string = paperChunkId): QuestionView {
   const cite = (ordinal: number, chunk: string) => ({
     ordinal,
     address: sourceFixtureAddress,
@@ -382,9 +383,8 @@ export function paperQuestionFixture(): QuestionView {
         stale: false,
         paragraphs: [
           {
-            markdown:
-              "Most of a list is lost in the first hour [e1], then slowly [e2], as the method says [e3].",
-            citations: [cite(1, uuid(18)), cite(2, paperChunkId), cite(3, paperListedChunkId)]
+            markdown: "Most of a list is lost in the first hour [e1], then slowly [e2].",
+            citations: [cite(1, uuid(18)), cite(2, chunk)]
           }
         ]
       }
@@ -430,7 +430,9 @@ function located(
 export function sourcePanelFixtures(
   empty: boolean,
   progress: () => LibrarySourceProgress = runningProgress,
-  detail: () => SourceDetail = sourceFixture
+  detail: () => SourceDetail = sourceFixture,
+  /** The passage the Question's second citation names (the passage list screen's own). */
+  citedChunk: string = paperChunkId
 ) {
   // The paper of the passage screens is a psychology paper: the ribbon shows its own place.
   const sourcePath = detail === paperFixture ? memoryPath : urbanPath;
@@ -447,6 +449,6 @@ export function sourcePanelFixtures(
       missing: []
     }),
     "objects.locate": ({ address }: { address: string }) => located(address, empty, sourcePath),
-    "questions.get": () => (empty ? null : paperQuestionFixture())
+    "questions.get": () => (empty ? null : paperQuestionFixture(citedChunk))
   };
 }
