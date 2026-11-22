@@ -38,6 +38,16 @@ describe("a dialog or a menu on screen", () => {
     expect(dialogOrMenuOnScreen(sheet)).toBe(false);
     expect(dialogOrMenuOnScreen(sheet, { previews: true })).toBe(true);
   });
+
+  it("leaves out a menu or a dialog on its way out (closed, its exit animation not ended)", () => {
+    const closing = page(
+      '<div role="menu" data-state="closed"><div role="menuitem">Escrever uma nota</div></div>' +
+        '<div role="dialog" data-state="closed"><button>OK</button></div>'
+    );
+    expect(dialogOrMenuOnScreen(closing)).toBe(false);
+    expect(openDialogs(closing)).toEqual([]);
+    expect(dialogOrMenuOnScreen(page('<div role="menu" data-state="open"></div>'))).toBe(true);
+  });
 });
 
 describe("closing a panel", () => {

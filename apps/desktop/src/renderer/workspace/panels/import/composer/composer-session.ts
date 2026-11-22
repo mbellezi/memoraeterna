@@ -49,16 +49,18 @@ function createSession() {
       emit();
     },
     /**
-     * Hands an entry to the open composer. A composer whose panel is not mounted yet (its
-     * destination was just shown) takes it when it mounts; false then.
+     * Hands an entry to the open composer: one listener, the one mounted first, never every mounted
+     * one (the entries open one import panel at a time, `composer-entry.ts`). A composer whose panel is not
+     * mounted yet (its destination was just shown) takes it when it mounts; false then.
      */
     enter(entry: ComposerEntry): boolean {
-      if (entryListeners.size === 0) {
+      const [composer] = entryListeners;
+      if (!composer) {
         pending = entry;
         return false;
       }
       pending = null;
-      for (const listener of entryListeners) listener(entry);
+      composer(entry);
       return true;
     },
     onEntry(listener: (entry: ComposerEntry) => void): () => void {

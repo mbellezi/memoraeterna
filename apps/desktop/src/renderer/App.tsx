@@ -35,10 +35,13 @@ import { ContextDockContext } from "./workspace/context-dock";
 import { PanelStack, panelRegistry } from "./workspace/PanelStack";
 import { AddFlowContext, useAddFlow } from "./workspace/add/use-add-flow";
 import { newNoteKeyDown } from "./workspace/add/new-note-key";
-import { composerEntryActions } from "./workspace/panels/import/composer/composer-entry";
+import {
+  composerEntryActions,
+  importPanelActions
+} from "./workspace/panels/import/composer/composer-entry";
 import { composerSession } from "./workspace/panels/import/composer/composer-session";
 import { useSwallowFileDrops } from "./workspace/add/use-window-drop";
-import { showImportPanelActions, showSourceActions } from "./workspace/add/add-navigation";
+import { showSourceActions } from "./workspace/add/add-navigation";
 import { AddSourceContext } from "./workspace/workspace-bridge";
 import { QuickLookHost } from "./workspace/QuickLook";
 import { PaletteHost } from "./workspace/palette/PaletteHost";
@@ -339,7 +342,8 @@ export function App({
     },
     openImportPanel: (kind) => {
       if (kind) return openComposer(kind);
-      for (const action of showImportPanelActions(workspace.stacks.explore.focus)) dispatch(action);
+      // D46 "One composer": an open import panel is focused, never opened twice.
+      for (const action of importPanelActions(workspace).actions) dispatch(action);
     }
   });
 

@@ -103,6 +103,62 @@ describe("the paste converter", () => {
     });
   });
 
+  it("stores what was pasted without a backslash the source did not have", () => {
+    const html = [
+      "<p>snake_case [1] e 2 * 3 = 6, __init__ e *ênfase literal*</p>",
+      "<p># não é um título</p>",
+      "<p>- não é um item</p>",
+      "<p>&gt; não é uma citação</p>",
+      "<p>1. não é uma lista</p>",
+      "<p>Como mostra Cowan [1], o limite é 4 ± 1 (ver [2]).</p>",
+      "<p>caminho C:\\pasta\\arquivo</p>"
+    ].join("");
+    const { markdown } = htmlToMarkdown(html, parse)!;
+    expect(markdown).toContain("snake_case [1] e 2 * 3 = 6, __init__ e *ênfase literal*");
+    for (const line of [
+      "# não é um título",
+      "- não é um item",
+      "> não é uma citação",
+      "1. não é uma lista",
+      "Como mostra Cowan [1], o limite é 4 ± 1 (ver [2]).",
+      "caminho C:\\pasta\\arquivo"
+    ])
+      expect(markdown).toContain(line);
+    // The only backslashes are the two the source wrote.
+    expect(markdown.match(/\\/gu)).toHaveLength(2);
+    for (const name of ["web-page.html", "word.html", "google-docs.html"])
+      expect(convert(name).markdown, name).not.toContain("\\");
+  });
+
+  it("keeps only the links the preview opens: an e-mail address keeps its words", () => {
+    const { markdown } = htmlToMarkdown(
+      '<p><a href="mailto:helena@example.org">Helena</a>, <a href="https://example.org/a">a</a>, <a href="ftp://example.org/b">b</a> e <a href="file:///etc/passwd">c</a>.</p>',
+      parse
+    )!;
+    expect(markdown).toBe("Helena, [a](https://example.org/a), b e c.");
+  });
+
+  it("flattens a table nested in a cell to its text, in time linear in its depth", () => {
+    const nested = (depth: number): string =>
+      depth === 0
+        ? "<table><tr><td>folha</td><td>x</td></tr></table>"
+        : `<table><tr><td>nível ${depth}</td><td>${nested(depth - 1)}</td></tr></table>`;
+    const { markdown } = htmlToMarkdown(nested(6), parse)!;
+    expect(markdown).toBe(
+      "| nível 6 | nível 5 nível 4 nível 3 nível 2 nível 1 folha x |\n| --- | --- |"
+    );
+    // Twice the depth costs about twice the time, never 2^6 times more (a ratio, not a clock).
+    const time = (depth: number) => {
+      const html = nested(depth);
+      const start = performance.now();
+      for (let round = 0; round < 20; round += 1) htmlToMarkdown(html, parse);
+      return performance.now() - start;
+    };
+    time(6);
+    const ratio = time(12) / Math.max(time(6), 0.001);
+    expect(ratio).toBeLessThan(8);
+  });
+
   it("hands a 1 MB clipboard to plain paste, and converts a large one on request", () => {
     const lecture = fixture("lecture.txt");
     const paragraphs = lecture

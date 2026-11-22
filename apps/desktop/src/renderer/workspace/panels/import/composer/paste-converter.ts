@@ -267,8 +267,34 @@ function wordLists(root: Element): void {
   }
 }
 
+/** The links the preview opens (`https?` only): any other address keeps its words, not its link. */
 const safeHref = (href: string | null): string | null =>
-  href && /^(https?:|mailto:)/iu.test(href.trim()) ? href.trim() : null;
+  href && /^https?:/iu.test(href.trim()) ? href.trim() : null;
+
+/**
+ * A table inside a table's cell becomes its text (rows and cells separated by spaces): a Markdown
+ * cell holds one line, and converting each nested level again from its cells cost 2^depth.
+ */
+function flattenNestedTables(root: Element): void {
+  // The deepest first (a nested table follows its parent in document order): each one flattened
+  // holds no table of its own any more.
+  for (const table of elements(root)
+    .filter((element) => name(element) === "table")
+    .reverse()) {
+    const cell = table.parentElement?.closest("td, th");
+    if (!cell || !table.parentNode) continue;
+    const text = Array.from(table.querySelectorAll("tr"))
+      .map((row) =>
+        Array.from(row.children)
+          .map((inner) => (inner.textContent ?? "").replace(/\s+/gu, " ").trim())
+          .filter(Boolean)
+          .join(" ")
+      )
+      .filter(Boolean)
+      .join(" ");
+    table.replaceWith(table.ownerDocument.createTextNode(text));
+  }
+}
 
 function createService(): TurndownService {
   const service = new TurndownService({
@@ -281,6 +307,9 @@ function createService(): TurndownService {
     strongDelimiter: "**",
     br: ""
   });
+  // What was pasted is kept as written: turndown's escaping would store `snake\_case \[1\]`, and
+  // the preview unescapes nothing, so the person would see backslashes they never wrote.
+  service.escape = (text: string) => text;
   service.addRule("strikethrough", {
     filter: ["del", "s", "strike"],
     replacement: (content) => (content.trim() ? `~~${content}~~` : content)
@@ -365,6 +394,7 @@ export function htmlToMarkdown(html: string, parse: Parse = defaultParse): Conve
   checklistItems(body);
   nestLists(body);
   plainHeadings(body);
+  flattenNestedTables(body);
   service ??= createService();
   const markdown = service
     .turndown(body)

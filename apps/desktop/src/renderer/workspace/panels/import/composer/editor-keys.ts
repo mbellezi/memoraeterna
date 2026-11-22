@@ -34,8 +34,9 @@ export function editorKeyOf(event: {
   const name = /^[a-z]$/u.test(letter) ? letter : code;
   if (!event.shiftKey && name === "b") return "bold";
   if (!event.shiftKey && name === "i") return "italic";
-  // ⌘K is the application menu's palette accelerator, which fires before the page hears the key,
-  // so the link key is ⌘⇧K (D46 names it as the fallback).
+  // ⌘K is the application menu's palette accelerator: on macOS the menu runs it after the page has
+  // seen the key (`e2e/support/shortcuts.ts`), so ⌘K in the editor would also open the palette. The
+  // link key is ⌘⇧K, which no menu item owns (D46 names it as the fallback).
   if (event.shiftKey && name === "k") return "link";
   if (event.shiftKey && name === "v") return "plainPaste";
   return null;

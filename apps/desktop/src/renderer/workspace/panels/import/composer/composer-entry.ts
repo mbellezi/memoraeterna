@@ -1,5 +1,6 @@
 import type { SourceItemType } from "@app/domain";
 
+import { showImportPanelActions } from "../../../add/add-navigation";
 import { destinationIds, type DestinationId } from "../../../destinations";
 import { formatView, parseViewAddress } from "../../../route";
 import type { WorkspaceAction, WorkspaceState } from "../../../state";
@@ -37,6 +38,26 @@ export function openComposerPanel(state: WorkspaceState): OpenComposer | null {
   return null;
 }
 
+const focusActions = (open: OpenComposer): WorkspaceAction[] => [
+  { type: "go", destination: open.destination },
+  { type: "focus", panel: open.panel }
+];
+
+/**
+ * "Mais opções de importação…" and the window's import without a kind: the open import panel (the
+ * composer or its start page) focused, with what it holds, or the start page opened beside Explore's
+ * focused panel. Never a second one: its manual origin would mount a second composer that restores
+ * the same draft, and each would save it.
+ */
+export function importPanelActions(state: WorkspaceState): {
+  actions: WorkspaceAction[];
+  reused: boolean;
+} {
+  const open = openComposerPanel(state);
+  if (open) return { actions: focusActions(open), reused: true };
+  return { actions: showImportPanelActions(state.stacks.explore.focus), reused: false };
+}
+
 /**
  * What an entry dispatches: the open composer's destination and panel focused, or the import panel
  * opened on the kind beside Explore's focused panel (the address names the entry, `kind=`).
@@ -46,14 +67,7 @@ export function composerEntryActions(
   kind: SourceItemType
 ): { actions: WorkspaceAction[]; reused: boolean } {
   const open = openComposerPanel(state);
-  if (open)
-    return {
-      actions: [
-        { type: "go", destination: open.destination },
-        { type: "focus", panel: open.panel }
-      ],
-      reused: true
-    };
+  if (open) return { actions: focusActions(open), reused: true };
   return {
     actions: [
       { type: "go", destination: "explore" },
