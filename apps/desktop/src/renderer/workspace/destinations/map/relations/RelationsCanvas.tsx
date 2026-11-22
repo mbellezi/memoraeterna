@@ -928,7 +928,27 @@ export function RelationsCanvas({
         if (fitFrame !== null) cancelAnimationFrame(fitFrame);
       });
       /** Fits the camera to `ids` (the notes of the branch, or of one topic): they take the frame less its margins. */
+      // The notes' places, stretched to the frame's proportions (B1): derived from the gathered
+      // places and the frame's size at the moment of the fit, so the picture is a function of both
+      // and not of when the layout happened to settle.
+      let gathered: ArrayLike<number> | null = null;
+      let shapedFor = "";
+      const reshape = () => {
+        if (gathered === null) return;
+        const { width, height } = renderer.getDimensions();
+        const key = `${width}x${height}`;
+        if (key === shapedFor) return;
+        shapedFor = key;
+        const shaped = shapeToFrame(gathered, { width, height });
+        notes.forEach((id, position) => {
+          graph.mergeNodeAttributes(id, {
+            x: shaped[position * 2]!,
+            y: shaped[position * 2 + 1]!
+          });
+        });
+      };
       const fitTo = (ids: readonly string[], margin = 96) => {
+        reshape();
         renderer.refresh();
         const cameraState = camera.getState();
         const points = ids.map((id) =>
@@ -1157,15 +1177,10 @@ export function RelationsCanvas({
           turn = landscapeTurn(settled, width >= height, turn);
           positions = turnPositions(settled, turn);
         }
-        // The layout takes the frame's shape (B1): the long side stretched until the notes' extent
-        // has the frame's proportions, so a small branch is not squeezed into one side of it.
-        const shaped = shapeToFrame(positions, renderer.getDimensions());
-        notes.forEach((id, position) => {
-          graph.mergeNodeAttributes(id, {
-            x: shaped[position * 2]!,
-            y: shaped[position * 2 + 1]!
-          });
-        });
+        // The layout takes the frame's shape (B1), at the frame's size when the camera is fitted.
+        gathered = positions;
+        shapedFor = "";
+        reshape();
         cameraMovedAt = performance.now();
         scheduleFit();
       };

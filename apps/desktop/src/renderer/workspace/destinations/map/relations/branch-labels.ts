@@ -479,7 +479,7 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
         text: disc.text,
         font: graphClusterFont,
         lineHeight: graphLabelLayout.lineHeight,
-        maxLines: 2,
+        maxLines: 3,
         maxWidth: 190,
         minCutWords: 2
       },
@@ -496,7 +496,7 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
                 vertical: "middle",
                 name: "inside",
                 // The name stays inside the disc: it has no plate, so what leaves the fill is lost.
-                maxWidth: Math.floor(disc.r * 1.5)
+                maxWidth: Math.floor(disc.r * 1.8)
               } as const
             ]
           : []),
