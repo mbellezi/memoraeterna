@@ -781,17 +781,29 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
 });
 
 describe("the confidence word in a suggestion's row", () => {
-  it("says how sure the decider was under the pair, with the percentage it wrote", () => {
-    const html = view(stateOf([item("suggestion")]));
+  it("says what the suggestion claims and how sure the decider was under the pair, with the percentage it wrote", () => {
+    const plain = (html: string) => html.replaceAll("<!-- -->", "");
+    const html = plain(view(stateOf([item("suggestion")])));
     expect(html.match(/data-confidence/gu)).toHaveLength(1);
-    expect(html).toMatch(/data-confidence=""[^>]*>medium confidence \(64%\)</u);
+    expect(html).toMatch(/data-confidence=""[^>]*>supports · medium confidence \(64%\)</u);
+    const pt = plain(view(stateOf([item("suggestion")]), {}, "pt-BR"));
+    expect(pt).toMatch(/data-confidence=""[^>]*>apoia · confiança média \(64%\)</u);
   });
 
   it("words a decider with no probability as unknown, with no number", () => {
     const html = view(
       stateOf([item("suggestion", { params: { relationType: "supports", probability: null } })])
+    ).replaceAll("<!-- -->", "");
+    expect(html).toMatch(/data-confidence=""[^>]*>supports · unknown confidence</u);
+  });
+
+  it("never starts the row's line with the confidence words, which the detail's own line does (J5 reads that one)", () => {
+    const html = view(
+      stateOf([item("suggestion", { params: { relationType: "supports", probability: null } })]),
+      {},
+      "pt-BR"
     );
-    expect(html).toMatch(/data-confidence=""[^>]*>unknown confidence</u);
+    expect(html).not.toMatch(/data-confidence=""[^>]*>confiança desconhecida</u);
   });
 
   it("is a suggestion's alone: the other connections carry no confidence in the list", () => {

@@ -3,6 +3,7 @@ import type { InboxItem } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { relationTypeView } from "../../lib/relation-stance";
 import { Button } from "../ui/button";
 import type { InboxItemAction } from "./inbox-state";
 import { keyOf } from "./inbox-state";
@@ -39,6 +40,10 @@ export interface InboxListProps {
 }
 
 export const optionId = (prefix: string, index: number): string => `${prefix}-option-${index}`;
+
+/** The relation type a suggestion proposes (a word the stance table knows, else "related"). */
+const relationTypeOf = (item: InboxItem): string =>
+  typeof item.params.relationType === "string" ? item.params.relationType : "related";
 
 /**
  * The attribute the screen puts on the list while it holds the focus only because the view was
@@ -173,13 +178,16 @@ export function InboxList({
                       <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
                         <PairWords pair={pair} />
                       </p>
-                      {/* How sure the decider was, as the detail's risk line says it: a word, and the
-                        percentage where the decider wrote one, never a number made up (D33). */}
+                      {/* What the suggestion says of the two notes and how sure the decider was, as
+                        the detail's risk line says it: a word, and the percentage where the decider
+                        wrote one, never a number made up (D33). */}
                       {item.kind === "suggestion" ? (
                         <p
                           data-confidence=""
                           className="text-xs text-secondary-foreground [overflow-wrap:anywhere]"
                         >
+                          {t(relationTypeView(relationTypeOf(item)).wordKey)}
+                          {" · "}
                           {confidenceText(t, probabilityOf(item))}
                         </p>
                       ) : null}
