@@ -1,17 +1,206 @@
 {
-  "extensionName": { "message": "Cattura Memora Eterna" },
-  "extensionDescription": {
-    "message": "Cattura pagine, selezioni e video YouTube in Memora Eterna."
+  "extensionName": {
+    "message": "Cattura Memora Eterna"
   },
-  "gatewayAddress": { "message": "Gateway desktop" },
-  "clientId": { "message": "ID client" },
-  "pairingToken": { "message": "Token di associazione" },
-  "saveConnection": { "message": "Salva e connetti" },
-  "capturePage": { "message": "Cattura pagina" },
-  "captureSelection": { "message": "Cattura selezione" },
-  "statusWorking": { "message": "Elaborazione…" },
-  "statusConnected": { "message": "Connesso al desktop." },
-  "statusCaptured": { "message": "Cattura inviata a Memora Eterna." },
-  "statusPairingRequired": { "message": "Associa prima l'estensione nelle impostazioni desktop." },
-  "statusDesktopUnavailable": { "message": "Il desktop Memora Eterna non è disponibile." }
+  "extensionDescription": {
+    "message": "Salva pagine web, selezioni e video di YouTube nella Biblioteca di Memora Eterna."
+  },
+  "commandCapturePage": {
+    "message": "Cattura questa pagina in Memora"
+  },
+  "contextMenuCaptureSelection": {
+    "message": "Cattura la selezione in Memora"
+  },
+  "popupTitle": {
+    "message": "Memora Eterna"
+  },
+  "codeLabel": {
+    "message": "Incolla il codice di connessione"
+  },
+  "codeHint": {
+    "message": "In Memora: Impostazioni › Integrazioni › App abbinate › Abbina un’app…"
+  },
+  "connect": {
+    "message": "Connetti"
+  },
+  "advanced": {
+    "message": "Avanzate"
+  },
+  "gatewayAddress": {
+    "message": "Indirizzo di Memora"
+  },
+  "clientId": {
+    "message": "ID del client"
+  },
+  "pairingToken": {
+    "message": "Token di abbinamento"
+  },
+  "codeSaved": {
+    "message": "codice salvato"
+  },
+  "saveConnection": {
+    "message": "Salva e connetti"
+  },
+  "disconnect": {
+    "message": "Disconnetti"
+  },
+  "capturePage": {
+    "message": "Cattura la pagina"
+  },
+  "captureSelection": {
+    "message": "Cattura la selezione"
+  },
+  "youtubeNote": {
+    "message": "Su YouTube la trascrizione la recupera Memora stesso, non il browser."
+  },
+  "stateConnected": {
+    "message": "Connesso"
+  },
+  "stateConnectedPort": {
+    "message": "Connesso · porta $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateMemoraClosed": {
+    "message": "Memora non è aperto"
+  },
+  "stateChecking": {
+    "message": "Controllo…"
+  },
+  "statusWorking": {
+    "message": "Cattura in corso…"
+  },
+  "statusConnecting": {
+    "message": "Connessione…"
+  },
+  "statusDisconnecting": {
+    "message": "Disconnessione…"
+  },
+  "statusSlow": {
+    "message": "Sta richiedendo più tempo del solito. Memora sta ancora lavorando; puoi lasciare aperta questa finestra."
+  },
+  "resultStored": {
+    "message": "Salvata nella Biblioteca"
+  },
+  "resultDuplicate": {
+    "message": "Già nella Biblioteca"
+  },
+  "openInMemora": {
+    "message": "Apri in Memora"
+  },
+  "noticeStoredOnly": {
+    "message": "Salvata senza indicizzazione: Memora non ha un modello di ricerca locale pronto."
+  },
+  "noticeNoTranscript": {
+    "message": "Il video è stato salvato senza la trascrizione."
+  },
+  "noticeMetadataUnavailable": {
+    "message": "Non è stato possibile leggere i dettagli del video; è stato salvato con ciò che mostrava la pagina."
+  },
+  "noticeTextOnly": {
+    "message": "La pagina era molto grande; è stato salvato solo il testo."
+  },
+  "errorNotPaired": {
+    "message": "Questa estensione non è ancora connessa a Memora. Incolla il codice di connessione (Impostazioni › Integrazioni › App abbinate)."
+  },
+  "errorTokenRejected": {
+    "message": "Memora ha rifiutato questa connessione: è stata revocata o non è più valida. Crea un nuovo codice di connessione in Impostazioni › Integrazioni › App abbinate e incollalo qui."
+  },
+  "errorDesktopClosed": {
+    "message": "Non sono riuscito a contattare Memora su questo Mac. È aperto?"
+  },
+  "errorOtherPort": {
+    "message": "Memora sembra essere su un’altra porta ($PORT$). Crea un nuovo codice di connessione in Impostazioni › Integrazioni › App abbinate e incollalo qui.",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "errorTimeout": {
+    "message": "Memora non ha risposto in tempo. La cattura potrebbe essere stata salvata: controlla la Biblioteca prima di riprovare."
+  },
+  "errorNoSelection": {
+    "message": "Non ho trovato testo selezionato. Seleziona un brano e riprova; se è in un frame incorporato, usa il menu contestuale."
+  },
+  "errorNoText": {
+    "message": "Questa pagina non ha testo da salvare."
+  },
+  "errorCannotCapturePage": {
+    "message": "Questa pagina non può essere catturata (le pagine del browser, lo store delle estensioni e i visualizzatori PDF non lo consentono)."
+  },
+  "errorTooLarge": {
+    "message": "Ciò che hai provato a catturare è troppo grande per essere inviato a Memora."
+  },
+  "errorIncompatible": {
+    "message": "Questa estensione e Memora hanno versioni incompatibili. Aggiorna entrambi."
+  },
+  "errorRateLimited": {
+    "message": "Troppi tentativi di connessione falliti. Aspetta circa mezzo minuto e riprova."
+  },
+  "errorFailed": {
+    "message": "Non è stato possibile completare la cattura. Riprova; se continua, riavvia Memora."
+  },
+  "errorEndpointRefused": {
+    "message": "Indirizzo non valido. Usa http://127.0.0.1 con la porta (ad esempio http://127.0.0.1:47831). Il codice di connessione non viene mai inviato a un altro indirizzo."
+  },
+  "errorInvalidCode": {
+    "message": "Questo non sembra un codice di connessione di Memora. Copialo di nuovo da Impostazioni › Integrazioni › App abbinate."
+  },
+  "errorWrongClient": {
+    "message": "Questo codice è per un’altra app (il plugin di Obsidian). Crea un codice per l’estensione di Chrome."
+  },
+  "errorMissingFields": {
+    "message": "Compila l’indirizzo, l’ID del client e il token."
+  },
+  "stateNoAnswer": {
+    "message": "Nessuna risposta da Memora"
+  },
+  "stateOtherPort": {
+    "message": "Memora su un’altra porta ($PORT$)",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateResponding": {
+    "message": "Memora risponde sulla porta $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "sendNote": {
+    "message": "Il testo e la struttura della pagina vanno solo a Memora su questo Mac; i campi dei moduli e gli script restano fuori."
+  },
+  "disconnectNote": {
+    "message": "Questo dimentica solo il codice in questo browser. L’abbinamento resta valido in Memora finché non lo revochi in Impostazioni › Integrazioni › App abbinate."
+  },
+  "showCode": {
+    "message": "Mostra"
+  },
+  "hideCode": {
+    "message": "Nascondi"
+  },
+  "errorConnectTimeout": {
+    "message": "Memora non ha risposto in tempo. Controlla che sia aperto e riprova."
+  },
+  "errorPageUnreadable": {
+    "message": "Non sono riuscito a leggere questa pagina in modo sicuro: la sua struttura non è accettata dall’estensione."
+  },
+  "errorNoActiveTab": {
+    "message": "Non ho trovato una scheda da catturare. Fai clic sulla pagina e riprova."
+  },
+  "errorSelectionUnreadable": {
+    "message": "Non sono riuscito a leggere la selezione in questa pagina. Se è in un frame incorporato, fai clic destro su di essa e usa “Cattura la selezione in Memora”."
+  }
 }

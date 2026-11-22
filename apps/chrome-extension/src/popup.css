@@ -1,0 +1,298 @@
+/*
+ * The popup's styles: the desktop's "quiet academic instrument" (graphite and paper, one accent,
+ * dark when the system is dark).
+ *
+ * The extension cannot import the desktop's stylesheet, so the token VALUES used here are copied
+ * from `apps/desktop/src/renderer/tokens.css` (the `:root` light block and the `.dark` block, same
+ * names). Contrast (WCAG 2.x AA) of the pairs the popup uses is asserted in `popup-style.test.ts`:
+ *   --text-primary, --text-secondary, --text-tertiary, --accent, --state-*   4.5:1 on every --surface-*
+ *   --text-on-solid                                                         4.5:1 on --accent, --accent-hover
+ *   --border-strong                                                         3:1 on --surface-raised
+ *   --accent as the focus ring                                              3:1 on every --surface-*
+ * Every colour is an opaque hex literal so the test can read it.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --surface-canvas: #f5f7f9;
+  --surface-raised: #ffffff;
+  --surface-soft: #eef2f6;
+
+  --text-primary: #263140;
+  --text-secondary: #4a5668;
+  --text-tertiary: #5a6577;
+  --text-on-solid: #ffffff;
+
+  --border-subtle: #e3e8ee;
+  --border-strong: #78859a;
+
+  --accent: #07707f;
+  --accent-hover: #055b68;
+
+  --state-info: #2a5f9e;
+  --state-info-soft: #e6eef8;
+  --state-success: #1a7345;
+  --state-success-soft: #e3f2e9;
+  --state-warning: #8a4b00;
+  --state-warning-soft: #f8eddb;
+  --state-danger: #b3261e;
+  --state-danger-soft: #fbe6e4;
+
+  --font-family-ui:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --type-caption: 0.75rem;
+  --type-small: 0.8125rem;
+  --type-body: 0.875rem;
+  --type-title: 1.0625rem;
+  --weight-medium: 500;
+  --weight-semibold: 550;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --radius-2: 0.375rem;
+  --radius-3: 0.5rem;
+  --motion-fast: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-canvas: #10151d;
+    --surface-raised: #171e28;
+    --surface-soft: #202b39;
+
+    --text-primary: #e4eaf2;
+    --text-secondary: #b6c3d3;
+    --text-tertiary: #9daabd;
+    --text-on-solid: #0e2530;
+
+    --border-subtle: #2a3544;
+    --border-strong: #7a899f;
+
+    --accent: #65d6e8;
+    --accent-hover: #8be3f1;
+
+    --state-info: #7db4ee;
+    --state-info-soft: #172a40;
+    --state-success: #5fd08f;
+    --state-success-soft: #14301f;
+    --state-warning: #e8b05a;
+    --state-warning-soft: #382b10;
+    --state-danger: #f58b84;
+    --state-danger-soft: #3b1f1e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 340px;
+  margin: 0;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-family-ui);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+.popup {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+h1 {
+  margin: 0;
+  font-size: var(--type-title);
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.chip {
+  margin: 0;
+  font-size: var(--type-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-tertiary);
+}
+.chip[data-tone="ok"] {
+  color: var(--state-success);
+}
+.chip[data-tone="warn"] {
+  color: var(--state-warning);
+}
+
+form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+label {
+  font-size: var(--type-small);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+input {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+}
+input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+button {
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--motion-fast);
+}
+button:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-solid);
+}
+button.primary:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+button:disabled {
+  border-color: var(--border-subtle);
+  background: var(--surface-soft);
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+button.quiet {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  text-decoration: underline;
+}
+button.quiet:hover:not(:disabled) {
+  background: none;
+  color: var(--text-primary);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.advanced {
+  padding-top: var(--space-1);
+}
+summary {
+  width: max-content;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+.advanced form {
+  margin-top: var(--space-2);
+}
+
+/* Every control shows a real ring: plain CSS, and no rule removes an outline. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.status {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+.status:empty {
+  display: none;
+}
+
+.alert {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--state-danger-soft);
+  color: var(--state-danger);
+}
+.alert:empty {
+  display: none;
+}
+
+.notices {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notices:empty {
+  display: none;
+}
+.notices li {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--state-info);
+  border-radius: var(--radius-2);
+  background: var(--state-info-soft);
+  color: var(--text-primary);
+  font-size: var(--type-small);
+}
+
+.link {
+  width: max-content;
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+}
+.link:hover {
+  color: var(--accent-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

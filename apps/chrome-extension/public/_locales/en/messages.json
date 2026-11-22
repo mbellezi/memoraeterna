@@ -1,17 +1,206 @@
 {
-  "extensionName": { "message": "Memora Eterna Capture" },
-  "extensionDescription": {
-    "message": "Capture web pages, selections, and YouTube videos in Memora Eterna."
+  "extensionName": {
+    "message": "Memora Eterna Capture"
   },
-  "gatewayAddress": { "message": "Desktop gateway" },
-  "clientId": { "message": "Client ID" },
-  "pairingToken": { "message": "Pairing token" },
-  "saveConnection": { "message": "Save and connect" },
-  "capturePage": { "message": "Capture page" },
-  "captureSelection": { "message": "Capture selection" },
-  "statusWorking": { "message": "Working…" },
-  "statusConnected": { "message": "Connected to the desktop." },
-  "statusCaptured": { "message": "Capture sent to Memora Eterna." },
-  "statusPairingRequired": { "message": "Pair the extension in desktop Settings first." },
-  "statusDesktopUnavailable": { "message": "The Memora Eterna desktop is unavailable." }
+  "extensionDescription": {
+    "message": "Save web pages, selections and YouTube videos to your Memora Eterna Library."
+  },
+  "commandCapturePage": {
+    "message": "Capture this page in Memora"
+  },
+  "contextMenuCaptureSelection": {
+    "message": "Capture selection in Memora"
+  },
+  "popupTitle": {
+    "message": "Memora Eterna"
+  },
+  "codeLabel": {
+    "message": "Paste the connection code"
+  },
+  "codeHint": {
+    "message": "In Memora: Settings › Integrations › Paired apps › Pair an app…"
+  },
+  "connect": {
+    "message": "Connect"
+  },
+  "advanced": {
+    "message": "Advanced"
+  },
+  "gatewayAddress": {
+    "message": "Memora address"
+  },
+  "clientId": {
+    "message": "Client ID"
+  },
+  "pairingToken": {
+    "message": "Pairing token"
+  },
+  "codeSaved": {
+    "message": "code saved"
+  },
+  "saveConnection": {
+    "message": "Save and connect"
+  },
+  "disconnect": {
+    "message": "Disconnect"
+  },
+  "capturePage": {
+    "message": "Capture page"
+  },
+  "captureSelection": {
+    "message": "Capture selection"
+  },
+  "youtubeNote": {
+    "message": "On YouTube, Memora itself fetches the transcript, not the browser."
+  },
+  "stateConnected": {
+    "message": "Connected"
+  },
+  "stateConnectedPort": {
+    "message": "Connected · port $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateMemoraClosed": {
+    "message": "Memora is not open"
+  },
+  "stateChecking": {
+    "message": "Checking…"
+  },
+  "statusWorking": {
+    "message": "Capturing…"
+  },
+  "statusConnecting": {
+    "message": "Connecting…"
+  },
+  "statusDisconnecting": {
+    "message": "Disconnecting…"
+  },
+  "statusSlow": {
+    "message": "Taking longer than usual. Memora is still working; you can leave this window open."
+  },
+  "resultStored": {
+    "message": "Saved to the Library"
+  },
+  "resultDuplicate": {
+    "message": "Already in the Library"
+  },
+  "openInMemora": {
+    "message": "Open in Memora"
+  },
+  "noticeStoredOnly": {
+    "message": "Saved without indexing: Memora has no local search model ready."
+  },
+  "noticeNoTranscript": {
+    "message": "The video was saved without its transcript."
+  },
+  "noticeMetadataUnavailable": {
+    "message": "The video's details could not be read; it was saved with what the page showed."
+  },
+  "noticeTextOnly": {
+    "message": "The page was very large, so only its text was saved."
+  },
+  "errorNotPaired": {
+    "message": "This extension is not connected to Memora yet. Paste the connection code (Settings › Integrations › Paired apps)."
+  },
+  "errorTokenRejected": {
+    "message": "Memora refused this connection: it was revoked or is no longer valid. Create a new connection code in Settings › Integrations › Paired apps and paste it here."
+  },
+  "errorDesktopClosed": {
+    "message": "I could not reach Memora on this Mac. Is it open?"
+  },
+  "errorOtherPort": {
+    "message": "Memora seems to be on another port ($PORT$). Create a new connection code in Settings › Integrations › Paired apps and paste it here.",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "errorTimeout": {
+    "message": "Memora did not answer in time. The capture may have been saved: check the Library before trying again."
+  },
+  "errorNoSelection": {
+    "message": "I found no selected text. Select some text and try again; if it is inside an embedded frame, use the context menu."
+  },
+  "errorNoText": {
+    "message": "This page has no text to save."
+  },
+  "errorCannotCapturePage": {
+    "message": "This page cannot be captured (browser pages, the extension store and PDF viewers do not allow it)."
+  },
+  "errorTooLarge": {
+    "message": "What you tried to capture is too large to send to Memora."
+  },
+  "errorIncompatible": {
+    "message": "This extension and Memora are on incompatible versions. Update both."
+  },
+  "errorRateLimited": {
+    "message": "Too many failed connection attempts. Wait about half a minute and try again."
+  },
+  "errorFailed": {
+    "message": "The capture could not be completed. Try again; if it keeps happening, restart Memora."
+  },
+  "errorEndpointRefused": {
+    "message": "Invalid address. Use http://127.0.0.1 with the port (for example http://127.0.0.1:47831). The connection code is never sent to any other address."
+  },
+  "errorInvalidCode": {
+    "message": "That does not look like a Memora connection code. Copy it again from Settings › Integrations › Paired apps."
+  },
+  "errorWrongClient": {
+    "message": "This code is for another app (the Obsidian plugin). Create a code for the Chrome extension."
+  },
+  "errorMissingFields": {
+    "message": "Fill in the address, the client ID and the token."
+  },
+  "stateNoAnswer": {
+    "message": "No answer from Memora"
+  },
+  "stateOtherPort": {
+    "message": "Memora on another port ($PORT$)",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "stateResponding": {
+    "message": "Memora answers on port $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "sendNote": {
+    "message": "The page's text and structure go only to Memora on this Mac; form fields and scripts are left out."
+  },
+  "disconnectNote": {
+    "message": "This only forgets the code in this browser. The pairing stays valid in Memora until you revoke it in Settings › Integrations › Paired apps."
+  },
+  "showCode": {
+    "message": "Show"
+  },
+  "hideCode": {
+    "message": "Hide"
+  },
+  "errorConnectTimeout": {
+    "message": "Memora did not answer in time. Check that it is open and try again."
+  },
+  "errorPageUnreadable": {
+    "message": "I could not read this page safely: its structure is not one the extension accepts."
+  },
+  "errorNoActiveTab": {
+    "message": "I could not find a tab to capture. Click the page and try again."
+  },
+  "errorSelectionUnreadable": {
+    "message": "I could not read the selection on this page. If it is inside an embedded frame, right-click it and use “Capture selection in Memora”."
+  }
 }
