@@ -3845,8 +3845,7 @@
       "noFiles": "Rilascia un file per aggiungerlo",
       "titleMany": "Rilascia per aggiungere {count} file",
       "titleOne": "Rilascia per aggiungere 1 file",
-      "modeNoteMenu": "{hint}. Cambiala nel menu Aggiungi.",
-      "needsModel": "Secondo cervello ha bisogno di un modello pronto a scrivere."
+      "modeNoteMenu": "{hint}. Cambiala nel menu Aggiungi."
     },
     "failure": {
       "close": "Chiudi",

@@ -3845,8 +3845,7 @@
       "noFiles": "Drop a file to add it",
       "titleMany": "Drop to add {count} files",
       "titleOne": "Drop to add 1 file",
-      "modeNoteMenu": "{hint}. Change it in the Add menu.",
-      "needsModel": "Second brain needs a model that is ready to write."
+      "modeNoteMenu": "{hint}. Change it in the Add menu."
     },
     "failure": {
       "close": "Close",

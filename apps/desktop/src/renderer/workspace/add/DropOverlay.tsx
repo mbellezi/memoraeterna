@@ -97,23 +97,12 @@ export function DropOverlay({
             {t("addFlow.drop.modeError")}
           </p>
         ) : (
-          <>
-            <p className="m-0 text-sm text-secondary-foreground [text-wrap:balance]">
-              {t("addFlow.drop.modeLabel")}{" "}
-              <strong className="font-semibold text-foreground">{t(copy.name)}</strong>
-              {": "}
-              {t("addFlow.drop.modeNoteMenu", { values: { hint: t(modeHintKey(mode)) } })}
-            </p>
-            {/* No model that can write is ready: the card says why no notes will be written. */}
-            {readiness.writer ? null : (
-              <p
-                data-drop-needs-model=""
-                className="m-0 max-w-prose text-xs text-muted-foreground [text-wrap:balance]"
-              >
-                {t("addFlow.drop.needsModel")}
-              </p>
-            )}
-          </>
+          <p className="m-0 text-sm text-secondary-foreground [text-wrap:balance]">
+            {t("addFlow.drop.modeLabel")}{" "}
+            <strong className="font-semibold text-foreground">{t(copy.name)}</strong>
+            {": "}
+            {t("addFlow.drop.modeNoteMenu", { values: { hint: t(modeHintKey(mode)) } })}
+          </p>
         )}
         <p className="m-0 max-w-prose text-xs text-muted-foreground [text-wrap:balance]">
           {/* Until the mode is known the line promises nothing a mode decides (gate U2, eighth reading). */}

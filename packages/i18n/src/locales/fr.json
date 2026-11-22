@@ -3845,8 +3845,7 @@
       "noFiles": "Déposez un fichier pour l'ajouter",
       "titleMany": "Déposez pour ajouter {count} fichiers",
       "titleOne": "Déposez pour ajouter 1 fichier",
-      "modeNoteMenu": "{hint}. Changez-le dans le menu Ajouter.",
-      "needsModel": "Second cerveau a besoin d’un modèle prêt à écrire."
+      "modeNoteMenu": "{hint}. Changez-le dans le menu Ajouter."
     },
     "failure": {
       "close": "Fermer",

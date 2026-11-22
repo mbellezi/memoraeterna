@@ -3845,8 +3845,7 @@
       "noFiles": "Solte um arquivo para adicioná-lo",
       "titleMany": "Solte para adicionar {count} arquivos",
       "titleOne": "Solte para adicionar 1 arquivo",
-      "modeNoteMenu": "{hint}. Mude no menu Adicionar.",
-      "needsModel": "Segundo cérebro precisa de um modelo pronto para escrever."
+      "modeNoteMenu": "{hint}. Mude no menu Adicionar."
     },
     "failure": {
       "close": "Fechar",
