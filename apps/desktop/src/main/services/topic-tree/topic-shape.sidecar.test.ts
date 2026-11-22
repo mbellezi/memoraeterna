@@ -43,7 +43,7 @@ import { immediateDebounce } from "./topic-triggers.js";
 
 // Tests of a PostgreSQL sidecar: 0.1 to 0.3 s each alone (the start is in beforeAll, with its own limit);
 // the default five seconds failed some under load, so the file sets its limit.
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * The tree shape control (F4 D13, T98) on the real schema and a throwaway PostgreSQL sidecar: the

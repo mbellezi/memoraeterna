@@ -21,11 +21,12 @@ import {
 import { bigNodes, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
 
 /**
- * The 50 ms layout bar as a ratio to this process's own CPU floor (below). Quiet, the layout of
- * 2,000 topics takes 1.3 to 1.5 ms and the floor 1.3 ms; 50 ms was about 38 floors, so 30 keeps the
- * bar a clear order of magnitude over the real cost.
+ * The layout bar as a ratio to this process's own CPU floor (below). The layout of 2,000 topics
+ * measures 0.7 to 1.2 floors on a quiet machine and 0.6 to 1.1 under 8 busy loops (1.0 to 2.0 ms
+ * against a 1.3 to 1.7 ms floor). The bar is 5 floors: a 5-fold slowdown of the layout fails, and
+ * the measured ratios keep a margin of over 4.
  */
-const layoutBarFloors = 30;
+const layoutBarFloors = 5;
 /**
  * What this process's CPU gives right now: the best of five runs of a fixed integer loop. The
  * layout bars below are a ratio to it, so a loaded or throttled machine moves both and a real
@@ -315,9 +316,8 @@ describe("a big tree", () => {
     expectTiling(layout);
     // Every topic is a block, and the root's own items make one more (Unsorted).
     expect(layout.order).toHaveLength(nodes.length + 1);
-    // The bar is 50 ms on a quiet machine, which is `layoutBarFloors` of the calibration loop: a
-    // loaded machine slows the loop as much as the layout, so only a layout that really got
-    // slower fails. The proof records the measured time.
+    // The bar is `layoutBarFloors` of the calibration loop: a loaded machine slows the loop as
+    // much as the layout, so only a layout that really got slower fails.
     const floor = cpuFloorMs();
     expect(Math.min(...times)).toBeLessThan(layoutBarFloors * floor);
   });
@@ -389,7 +389,7 @@ describe("a tree at the depth cap (7)", () => {
     expectTiling(layout);
     expect(layout.rows).toBeGreaterThanOrEqual(8);
     expect(layout.order).toHaveLength(nodes.length + 1);
-    // The bar is 50 ms on a quiet machine, as above: a ratio to the calibration loop.
+    // The bar is a ratio to the calibration loop, as above.
     const floor = cpuFloorMs();
     expect(Math.min(...times)).toBeLessThan(layoutBarFloors * floor);
   });

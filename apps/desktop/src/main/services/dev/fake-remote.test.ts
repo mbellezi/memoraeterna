@@ -76,8 +76,15 @@ const exchanges = (sink: MemoryEventSink): ExchangeRecord[] =>
   sink.events.filter((event): event is ExchangeRecord => event.type === "exchange");
 
 /** Short bounds, so the faults of 25 s and 35 s play in a few hundred milliseconds. */
+const firstByteBoundMs = 300;
+const stallBoundMs = 150;
 const fast: AiRuntimeConfigInput = {
-  deadlines: { connectMs: 1_000, firstByteMs: 300, stallMs: 150, answerStartMs: 5_000 },
+  deadlines: {
+    connectMs: 1_000,
+    firstByteMs: firstByteBoundMs,
+    stallMs: stallBoundMs,
+    answerStartMs: 5_000
+  },
   retry: { maxAttempts: 1, baseDelayMs: 5, maxDelayMs: 10, maxInlineRetryAfterMs: 1_000 }
 };
 
@@ -288,12 +295,31 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
   const lateFirstByte = 1_200;
   const stall = 2_000;
 
+  /** The mean overshoot of a few 5 ms timers, in ms: how late this process's timers run right now. */
+  async function timerLagMs(): Promise<number> {
+    const runs = 8;
+    let late = 0;
+    for (let run = 0; run < runs; run += 1) {
+      const started = performance.now();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      late += Math.max(0, performance.now() - started - 5);
+    }
+    return late / runs;
+  }
+  /**
+   * The upper bar for a client bound that fires at `boundMs`: 140 ms over it on a quiet machine
+   * (440 and 290 ms here), more by 20 timer lags when timers run late. A regression that fires the
+   * bound at 1,000 ms or 1,500 ms still fails; only a loaded machine's own lateness is allowed.
+   */
+  const barAfter = (boundMs: number, lagMs: number) => boundMs + Math.max(140, 20 * lagMs);
+
   it("with treatAsRemote a first byte at 35 s ends at the first-byte bound; without it the bound is not armed", async () => {
     const plan: FaultPlanInput = {
       lateFirstByteMs: lateFirstByte,
       forced: [{ kind: "late_first_byte", afterMinute: 0, count: 2 }]
     };
     const remote = await startFake(kind(), plan);
+    const lag = await timerLagMs();
     const error = await compatible(remote.server.origin, { treatAsRemote: true })
       .runStreaming(askRequest(askPrompt), undefined, () => undefined)
       .catch((reason: unknown) => reason);
@@ -306,10 +332,9 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
       injected: true,
       outcome: "client_closed"
     });
-    // The client left at its 300 ms first-byte bound, long before the fake's late byte. That byte
-    // is far enough out that a loaded machine's delayed timer still lands well before it.
-    expect(late!.closedAfterMs).toBeGreaterThanOrEqual(280);
-    expect(late!.closedAfterMs).toBeLessThan(lateFirstByte - 100);
+    // The client left at its 300 ms first-byte bound, long before the fake's late byte.
+    expect(late!.closedAfterMs).toBeGreaterThanOrEqual(firstByteBoundMs - 20);
+    expect(late!.closedAfterMs).toBeLessThan(barAfter(firstByteBoundMs, lag));
 
     // The same fault with the flag ignored: loopback is local, so no first-byte bound is armed.
     const unflagged = await compatible(remote.server.origin).runStreaming(
@@ -325,6 +350,7 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
       stallMs: stall,
       forced: [{ kind: "stall", afterMinute: 0, count: 1 }]
     });
+    const lag = await timerLagMs();
     const error = await compatible(server.origin, { treatAsRemote: true })
       .runStreaming(askRequest(askPrompt), undefined, () => undefined)
       .catch((reason: unknown) => reason);
@@ -332,8 +358,8 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
     await waitUntil(() => exchanges(sink).length === 1);
     const [stalled] = exchanges(sink);
     expect(stalled).toMatchObject({ kind: "stall", outcome: "client_closed" });
-    expect(stalled!.closedAfterLastWriteMs).toBeGreaterThanOrEqual(130);
-    expect(stalled!.closedAfterLastWriteMs).toBeLessThan(stall - 100);
+    expect(stalled!.closedAfterLastWriteMs).toBeGreaterThanOrEqual(stallBoundMs - 20);
+    expect(stalled!.closedAfterLastWriteMs).toBeLessThan(barAfter(stallBoundMs, lag));
   });
 
   it("answers a 429 with Retry-After and a 503, which the adapter retries", async () => {

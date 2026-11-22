@@ -44,11 +44,13 @@ async function workerFloorMs(): Promise<number> {
 
 /**
  * The bar for an end that waits `waitMs` by design: that wait, plus the slack the test allowed on a
- * quiet machine or 20 worker floors, whichever is more. A fixed slack alone fails when a loaded
- * machine makes every worker start slow; 20 floors scales with what this process just measured.
+ * quiet machine or 20 worker floors, whichever is more, the floors capped at four times the slack.
+ * A fixed slack alone fails when a loaded machine makes every worker start slow; 20 floors scales
+ * with what this process just measured, and the cap keeps "cancel within a second" a few seconds
+ * at most however slow the machine is.
  */
 const barFor = (waitMs: number, slackMs: number, floor: number) =>
-  waitMs + Math.max(slackMs, 20 * floor);
+  waitMs + Math.max(slackMs, Math.min(20 * floor, 4 * slackMs));
 
 /** A request of `rows` random unit rows; the fixture acts out the behavior its seed names. */
 function request(

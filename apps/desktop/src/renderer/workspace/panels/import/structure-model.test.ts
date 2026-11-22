@@ -316,7 +316,7 @@ function everyAction(
 // 100). The pairs are the property's coverage, so the work stays and the limit is explicit.
 describe(
   "every structure the editor can send parses with the save and confirm schemas (review r3 A3, r4 A6)",
-  { timeout: 60_000 },
+  { timeout: 30_000 },
   () => {
     const withProblem = sertoesWithProblem.divisions.map(toCandidate);
     const notas = byTitle(withProblem, "Notas à 2ª edição");

@@ -19,11 +19,12 @@ const hosts: MlxHelperHost[] = [];
 
 /**
  * The bar for an end that waits `waitMs` by design: that wait, plus the slack the test allowed on a
- * quiet machine or 20 floors, whichever is more. A floor is what this process just measured for a
- * helper start and round trip, so a loaded machine that slows every spawn raises the bar with it.
+ * quiet machine or 20 floors, whichever is more, the floors capped at four times the slack. A floor
+ * is what this process just measured for a helper start and round trip, so a loaded machine that
+ * slows every spawn raises the bar with it, and the cap keeps it from stretching without end.
  */
 const barFor = (waitMs: number, slackMs: number, floorMs: number) =>
-  waitMs + Math.max(slackMs, 20 * floorMs);
+  waitMs + Math.max(slackMs, Math.min(20 * floorMs, 4 * slackMs));
 /** The time `run` takes, in ms. */
 async function timed(run: () => Promise<unknown>): Promise<number> {
   const started = performance.now();
