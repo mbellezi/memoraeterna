@@ -155,8 +155,12 @@ export function writeContrastCeilings(
       const reasons = Object.keys(entry)
         .sort()
         .map((reason) => `${JSON.stringify(reason)}: ${entry[reason]}`);
-      // The inline form Prettier keeps: an entry is one line, so a diff of the file reads one capture a line.
-      return `  ${JSON.stringify(key)}: ${reasons.length === 0 ? "{}" : `{ ${reasons.join(", ")} }`}`;
+      // The form Prettier keeps (print width 100): an entry is one line when it fits, so a diff of the file
+      // reads one capture a line, and one line a reason when it does not.
+      const inline = `  ${JSON.stringify(key)}: ${reasons.length === 0 ? "{}" : `{ ${reasons.join(", ")} }`}`;
+      return inline.length + 1 <= 100
+        ? inline
+        : `  ${JSON.stringify(key)}: {\n${reasons.map((reason) => `    ${reason}`).join(",\n")}\n  }`;
     });
   writeFileSync(file, `{\n  "_note": ${JSON.stringify(ceilingsNote)},\n${lines.join(",\n")}\n}\n`);
   return { recorded: Object.keys(entries).length, dropped };

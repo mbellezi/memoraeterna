@@ -30,7 +30,7 @@ import {
  * re-record of the full set changes these numbers, and so this line, in the same commit: the review sees
  * one changed number instead of a file of entries.
  */
-const recordedTotals = { keys: 0, unread: 0, tagged: 0 };
+const recordedTotals = { keys: 1800, unread: 3962, tagged: 387 };
 
 const directories: string[] = [];
 afterEach(() => {
@@ -292,6 +292,33 @@ describe("the exact readings recorded for what a capture leaves unread", () => {
       "a|en|dark|960": { covered: 2, drawing: 1 },
       "b|en|dark|960": { clipped: 1 }
     });
+  });
+
+  it("writes the form Prettier keeps: one line when it fits in 100 columns, one line a reason when not", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
+    directories.push(directory);
+    const file = join(directory, "ceilings.json");
+    writeFileSync(file, "{}");
+    writeContrastCeilings(
+      {
+        "short|en|dark|960": { clipped: 1 },
+        "a-surface-with-a-long-name/success|pt-BR|light|1440": {
+          canvas: 11,
+          clipped: 22,
+          covered: 33,
+          drawing: 44,
+          swatch: 55
+        }
+      },
+      file
+    );
+    const written = readFileSync(file, "utf8");
+    expect(written).toContain('"short|en|dark|960": { "clipped": 1 }');
+    expect(written).toContain(
+      '"a-surface-with-a-long-name/success|pt-BR|light|1440": {\n    "canvas": 11,'
+    );
+    const prettier = await import("prettier");
+    expect(await prettier.format(written, { parser: "json", printWidth: 100 })).toBe(written);
   });
 
   it("drops, on a full run, the entries of its own locale, themes and widths that it no longer shows", () => {
