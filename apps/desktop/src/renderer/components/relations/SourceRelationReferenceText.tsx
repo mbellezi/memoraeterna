@@ -8,8 +8,8 @@ type Endpoints = Pick<
 export function SourceReferenceBadge({ number, title }: { number: 1 | 2; title: string }) {
   const color =
     number === 1
-      ? "border-cyan-600 bg-cyan-100 text-cyan-800 dark:border-cyan-400 dark:bg-cyan-950 dark:text-cyan-200"
-      : "border-violet-600 bg-violet-100 text-violet-800 dark:border-violet-400 dark:bg-violet-950 dark:text-violet-200";
+      ? "border-accent bg-accent-soft text-accent"
+      : "border-border-strong text-secondary-foreground";
   return (
     <span
       className={`mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-0.5 align-baseline text-[10px] font-semibold leading-none ${color}`}
