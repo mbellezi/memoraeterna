@@ -6,6 +6,57 @@ map that is identical on every draw, stays put as the library grows, keeps simil
 area at level 1 and lays out and draws fast enough? F5's UMAP spike (`docs/spikes/atlas-f5.md`) was a no-go because
 random-start layouts were compared with each other; this gate measures a stored layout against its own update.
 
+## Verdict: no-go (2026-11-22)
+
+**The Gosper Atlas does not pass its frozen gate.** It is perfectly repeatable and fast to lay out, but it does not stay
+put when the library grows, it puts similar notes side by side only a little better than chance would inside a topic,
+it cannot name every area at level 1, and drawn the simple way it is far too slow to pan. No Atlas lens ships in F6 and
+no Atlas card is opened; D21 and D12's "no-go" branch stand ("não nesta versão" in the trial guide).
+
+What was measured, in plain terms, on the two reference libraries (golden-small: 160 notes, 7 areas; ENV-C, the corpus
+clone: 18,632 notes, 11 areas), first without and then, as D12 allows once, with reserved cells:
+
+| Bar | Question | golden-small | ENV-C | Bar | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Is the map the same every time? | yes: layout, SVG and PNG byte-identical, also with the input rows shuffled | yes | identical | **pass** |
+| 2 | After about 5 % new notes and the stored change-sets, do old notes stay within 3 cells? | 15 % stay; 9 re-layouts | 2.7 % stay (median move 26 cells); 4 re-layouts | ≥ 95 % and ≤ 1 re-layout | **fail** |
+| 3 | Are a note's map neighbours among its 30 most similar notes? | 0.67, chance-in-topic 0.55 (× 1.23) | 0.55, chance-in-topic 0.43 (× 1.28) | ≥ 0.5 and ≥ 2 × chance | **fail** |
+| 4 | Is every area named at level 1, with no overlap? | 3 of 7 named, 0 overlaps | 7 of 11 named, 0 overlaps | all named, 0 overlaps | **fail** |
+| 5 | Layout ≤ 10 s, a frame ≤ 16 ms at every zoom step (ENV-C)? | 0.05 s; frames ≤ 3.2 ms | layout 0.61 s; frames p95 309 / 301 / 82 / 30 ms at zoom 1 / 2 / 4 / 8 | ≤ 10 s, ≤ 16 ms | layout pass, **frames fail** |
+
+(Values are attempt 2's, the verdict attempt; attempt 1 failed the same bars, below.)
+
+Why, in short:
+
+- **Stability (bar 2)** fails by construction, as the design lead expected: the map is the tree order laid along one
+  curve, so a note that arrives early in the order pushes every later note along the curve. Reserved cells (10 % of the
+  cells, spread over 1,500 topics, about one per topic) absorb almost nothing, because new notes arrive by source and
+  several land in the same topic: 138 to 186 of every ~220-note weekly batch found no free cell, and each batch forced a
+  full re-layout. After four re-layouts the median old note sits 26 cells from where it started. The island's outline
+  also depends on the cell count (ENV-C's level-1 pitch is 4.3 px at 18,632 cells, 3.3 px at 20,495 with the slack), so
+  growth reshapes the coast as well.
+- **Locality (bar 3)** is decent in absolute terms (half of a note's map neighbours are among its 30 most similar
+  notes) but most of that comes from the tree order itself: shuffling notes inside each topic keeps 0.43 of it. The
+  in-topic ordering adds a quarter, not the doubling the bar asks for.
+- **Labels (bar 4):** the island fills the map box, so there is little sea for callouts, and at ENV-C density the 5 %
+  new-note cells (which no label may cover) are spread through every area. Three ENV-C areas ("Ciências da vida e
+  saúde", "Política, direito e instituições", "Ciências físicas e do universo") and four golden-small areas (whose
+  names are long sentences) get no name. Even with every cell tried as an anchor and new cells allowed under labels,
+  ENV-C names only 9 of 11 and golden-small 3 of 7. What is named is clean: no overlap, no word cut.
+- **Frames (bar 5):** drawing 20,495 hexagons and 20,404 topic hairlines as canvas paths every frame takes about 0.3 s
+  at level 1. Drawn without the read-back (0.27 s) or paced by the display (0.26 s) it is the same, so the cost is the
+  drawing, not the measurement. A pre-rendered bitmap per zoom level would be the obvious remedy; it was not tried
+  (no tuning beyond the one retry).
+
+The pictures (`.cache/f6/screens/T228/`, dark then light, both attempts) show a compact island of cleanly separated
+lands with legible serif names where there is room, and four to seven bare lands where there is not. At ENV-C scale
+the topic hairlines (one per topic boundary at a 3-4 px cell) turn every land into a maze-like texture in which area
+borders no longer stand out from topic borders; the new-note cells read as scattered cyan specks rather than "where
+the week landed".
+
+A go would have needed all five bars; this is a no-go on bars 2, 3, 4 and 5 (frames). The 3D variant (T249, D49)
+is a separate spike with its own gate and is not affected by this result.
+
 ## Gate (frozen before any run)
 
 This section is committed alone, before any layout is computed on a reference library. After that commit the
@@ -156,3 +207,141 @@ data the bars need (`npx tsx scripts/spikes/atlas-f6/run.ts export --profile <ab
 --snapshot <dir>`) is written once next to the clone, and every later step reads the snapshot. Both libraries are read
 from their clone alone: golden-small's vectors are the `env-g` clone's own stored vectors in its active tree's space
 (F5 showed they equal the replay store's, cosine 1.0000).
+
+## Results (2026-11-22, measured after the gate commit `20fb129e`)
+
+Code at the commit that carries this section; snapshots exported once from the clones (golden-small: tree `ad4365de…`
+generation 25, 19 topic rows, 160 notes, 25 change-sets; ENV-C: tree `4aa3915b…` generation 327, 1,975 topic rows,
+18,632 notes, 327 change-sets; every note has a vector). Metrics, layout files and timings are copied to
+`.cache/f6/screens/T228/metrics/` (main checkout; `a1/` attempt 1, `a2/` attempt 2).
+
+### Bar 1: byte identity: pass (both attempts, both libraries)
+
+Two `bars` processes per attempt, then `identity`: layout file, dark SVG and light SVG equal between the runs and
+equal for the shuffled snapshot (`twoRunsEqual` and `shuffledEqual` true for all four library × attempt pairs). The two
+PNG captures of every picture are byte-identical too (reported, not gated). Attempt 2 hashes: golden-small layout
+`8aa1e939…`, ENV-C layout `c93cbf35…`.
+
+### Bar 2: stability: fail (both attempts, both libraries)
+
+| | golden-small, attempt 1 (R = 0) | golden-small, attempt 2 (R = 10 %) | ENV-C, attempt 1 | ENV-C, attempt 2 |
+| --- | --- | --- | --- | --- |
+| S0 (after the rebuild at generation) | 6 | 6 | 259 | 259 |
+| Change-sets replayed / note and topic events | 19 / 181 | 19 / 181 | 68 / 33 | 68 / 33 |
+| History round trip (revert, replay = today) | exact, 0 mismatches | exact | exact, 0 mismatches | exact |
+| Base B0 / arrivals H (groups) | 73 / 8 (2) | 73 / 8 (2) | 17,720 / 912 (37), +5.1 % | 17,720 / 912 (37) |
+| Edition 0 cells (reserved) | 73 (0) | 80 (7) | 17,720 (0) | 19,492 (1,772) |
+| Notes measured | 73 | 73 | 17,720 | 17,720 |
+| Within 3 cells | 13 (0.178) | 11 (0.151) | 514 (0.029) | 484 (0.027) |
+| Distance p50 / p95 / max (cells) | 6 / 13 / 16 | 7 / 13 / 15 | 25 / 48 / 67 | 26 / 51 / 75 |
+| New editions | 13 | 9 | 4 | 4 |
+| Notes with no free cell at a step that re-laid out | every placed note | 2 to 19 per step | the whole batch (250, 225, 220, 217) | 186/250, 153/225, 154/220, 138/217 |
+
+ENV-C's four re-layouts are its four arrival batches: its 68 change-sets after the last rebuild move only 33 note or
+topic events (most are naming and source gates). The retry (attempt 2) was taken because attempt 1 failed; it changed
+nothing else.
+
+**Reported as ill-defined on golden-small (the gate is not edited):** the stored history places half of golden-small
+after its rebuild (S0 holds 73 of today's 160 notes), so its trial grows the base by about 120 %, not 5 %, and every
+`place` change-set forces a re-layout. The ENV-C trial is the one that matches D12's "+5 %".
+
+### Bar 3: locality: fail (both attempts, both libraries)
+
+| | value | random in-topic order, seeds 1-5 | baseline | ratio | measured notes |
+| --- | --- | --- | --- | --- | --- |
+| golden-small, attempt 1 | 0.657 | 0.500, 0.526, 0.536, 0.526, 0.525 | 0.523 | 1.26 | 160 |
+| golden-small, attempt 2 | 0.671 | 0.536, 0.549, 0.542, 0.542, 0.562 | 0.546 | 1.23 | 160 |
+| ENV-C, attempt 1 | 0.512 | 0.405, 0.405, 0.405, 0.404, 0.407 | 0.405 | 1.27 | 18,632 |
+| ENV-C, attempt 2 | 0.554 | 0.434, 0.434, 0.432, 0.433, 0.434 | 0.433 | 1.28 | 18,632 |
+
+The 0.5 floor is met everywhere (ENV-C barely); the ×2 is missed everywhere: inside a topic every note is already
+fairly similar to every other, so the order inside a topic changes little. (Exact 30-NN over 18,632 × 1,024-d took
+41 s on six threads; cached next to the snapshot.)
+
+### Bar 4: every area named, zero overlaps: fail (both attempts, both libraries)
+
+| | areas named | inside / callout | unnamed | overlaps (label-label, label-new cell, label-leader) | cut forms / cut inside a word |
+| --- | --- | --- | --- | --- | --- |
+| golden-small, attempt 1 | 4 of 7 | 1 / 3 | Medida de economia na memória; Modelos matemáticos do esquecimento; Estudo clássico do esquecimento por Ebbinghaus | 0, 0, 0 | 0 / 0 |
+| golden-small, attempt 2 | 3 of 7 | 1 / 2 | the three above and Replicação e características da curva do esquecimento | 0, 0, 0 | 0 / 0 |
+| ENV-C, attempt 1 | 8 of 11 | 1 / 7 | Ciências da vida e saúde; Política, direito e instituições; Linguagem e línguas | 0, 0, 0 | 0 / 0 |
+| ENV-C, attempt 2 | 7 of 11 | 1 / 6 | Ciências da vida e saúde; Política, direito e instituições; Ciências físicas e do universo; Esporte e competições | 0, 0, 0 | 0 / 0 |
+
+No topic reaches the 40-note threshold for a topic name at level 1 (ENV-C's largest topic holds 30 own notes), so the
+level-1 maps carry area names only. Diagnostics (not gated): trying every cell as an anchor instead of the 160 deepest
+(the design generator's rule) and letting labels cover new-note cells names ENV-C 8 to 9 of 11 and golden-small 3 to 4
+of 7; the missing names are geometric (no box of the name's size lies wholly over the area, and the sea inside the map
+box is too narrow for a callout). A label-search defect was found and fixed during the run: the two-line form of a
+name was never offered (the board wraps at the width it is given, and the full map width fits one line); the gated
+values above are after the fix (it raised ENV-C attempt 1 from 6 to 8 named); the pre-fix outputs were discarded.
+
+**What the PNGs show** (`.cache/f6/screens/T228/{golden-small,env-c}-level1-{a1,a2}.{dark,light}.png`, 2880 × 1800,
+with `.nw`, `.ne`, `.sw`, `.se` quarter crops of the map at the same ratio; looked at dark first, then light):
+
+- Every placed name is legible at 100 % (Source Serif caps on a land or sheet halo); no name is cut, none touches
+  another; leaders are short and cross only sea.
+- The unnamed areas are plain lands with no name anywhere on the map; on golden-small the headline names the area that
+  grew most ("Replicação e características da curva do esquecimento"), which has no name on the map in attempt 2.
+- A callout's leader sometimes starts at a coast cell where two lands meet (ENV-C attempt 1, "Ciências físicas e do
+  universo" and "Ambiente, tecnologia e sociedade"), so which land it names is ambiguous.
+- At ENV-C's 3-4 px cells the 1 px topic hairlines (20,404 segments) dominate: each land reads as a maze texture and
+  the 1.5 px area borders no longer stand out; in light the lands are pale and the hairlines darker than the tints. The
+  new-note cells read as cyan specks and the hatched reserved cells (attempt 2) are invisible at that size; on
+  golden-small (43 px cells) both read clearly.
+- On golden-small the island reaches the top of the map box, so the coast's waterlines run under the headline's last
+  line (a frame-geometry defect of the prototype: the map box starts at y 212, the two-line headline ends at about y
+  218).
+- Neighbouring lands never share a tint (checked on the layout: 20 ENV-C neighbour pairs, none on the same land). The
+  record's known open items (quiet lands as shadow in dark, grey sage merging in light, one cyan for several marks) are
+  visible and are not this bar's business.
+
+### Bar 5: timing (ENV-C): layout pass, frames fail
+
+Load: at most two other agents' processes, none running vitest, tsc or PostgreSQL; another agent's Electron was
+active during repeats 2 and 5 (`metrics/load-repeats.txt`); `heartbeat.log` had no fresh line (no `GAP`); load
+averages 2.7 to 4.6 before and after. The five repeats agree within 4 %, so none was discarded.
+
+| Repeat | Layout in a worker (5 runs, s) | median | Frame p95 at zoom 1 / 2 / 4 / 8 (ms) | median at zoom 1 (ms) |
+| --- | --- | --- | --- | --- |
+| 1 | 0.638, 0.615, 0.611, 0.600, 0.607 | 0.611 | 308.6 / 307.7 / 82.9 / 30.6 | 291.5 |
+| 2 | 0.623, 0.618, 0.614, 0.609, 0.603 | 0.614 | 309.1 / 298.6 / 83.8 / 29.8 | 306.6 |
+| 3 | 0.638, 0.609, 0.601, 0.607, 0.610 | 0.609 | 311.4 / 301.2 / 81.7 / 29.5 | 307.2 |
+| 4 | 0.662, 0.620, 0.617, 0.604, 0.610 | 0.617 | 307.2 / 303.7 / 83.6 / 30.4 | 303.1 |
+| 5 | 0.621, 0.607, 0.607, 0.605, 0.605 | 0.607 | 310.8 / 288.7 / 80.1 / 27.8 | 305.7 |
+
+Median of the repeats: layout 0.611 s (bar ≤ 10 s: pass; an upper bound, since the worker also places the labels and
+writes the SVG: 0.22 s order and layout, 0.33 s the rest); frame p95 309 / 301 / 82 / 30 ms (bar ≤ 16 ms at every
+step: fail). Electron 43.0.0, GPU compositing and 2D canvas acceleration enabled (Skia Graphite). Diagnostics (not
+gated): without the read-back the frames take 270 / 244 / 51 / 10 ms (p95); one frame per animation frame, 267 / 242 /
+42 / 9 ms. golden-small (reported): layout 0.05 s, frames ≤ 3.2 ms.
+
+### Deviations from the gate's wording, stated
+
+- The callout box stays inside the level-1 map box (the design generator's rule; the gate does not say which frame).
+- Bar 3's denominator counts occupied neighbours that have a vector (every note has one in both libraries, so this
+  changes nothing).
+- Bar 5's frames ran in five separate processes (each a fresh Electron) rather than once; the gate's statistic is
+  applied to each.
+
+### Reproduce
+
+```sh
+mkdir -p .cache/f6/scratch/T228/env-c .cache/f6/scratch/T228/env-g
+cp -cR /Users/marcosbellezi/Projetos/memoraeterna/.cache/profiles/env-c/database .cache/f6/scratch/T228/env-c/database
+cp -cR /Users/marcosbellezi/Projetos/memoraeterna/.cache/profiles/env-g/database .cache/f6/scratch/T228/env-g/database
+S=$PWD/.cache/f6/scratch/T228
+npx tsx scripts/spikes/atlas-f6/run.ts export --profile $S/env-g --name golden-small --snapshot $S/snapshot
+npx tsx scripts/spikes/atlas-f6/run.ts export --profile $S/env-c --name env-c --snapshot $S/snapshot
+npx tsx scripts/spikes/atlas-f6/run.ts bars --snapshot $S/snapshot --out $S/out-a1
+npx tsx scripts/spikes/atlas-f6/run.ts bars --snapshot $S/snapshot --out $S/out-a1b
+npx tsx scripts/spikes/atlas-f6/run.ts identity --a $S/out-a1 --b $S/out-a1b
+npx tsx scripts/spikes/atlas-f6/run.ts bars --snapshot $S/snapshot --out $S/out-a2 --reserve 0.10
+npx tsx scripts/spikes/atlas-f6/run.ts bars --snapshot $S/snapshot --out $S/out-a2b --reserve 0.10
+npx tsx scripts/spikes/atlas-f6/run.ts identity --a $S/out-a2 --b $S/out-a2b
+npx tsx scripts/spikes/atlas-f6/run.ts render --out $S/out-a1 --screens /Users/marcosbellezi/Projetos/memoraeterna/.cache/f6/screens/T228 --tag a1
+npx tsx scripts/spikes/atlas-f6/run.ts render --out $S/out-a2 --screens /Users/marcosbellezi/Projetos/memoraeterna/.cache/f6/screens/T228 --tag a2
+npx tsx scripts/spikes/atlas-f6/run.ts time --snapshot $S/snapshot --out $S/out-a2 --reserve 0.10
+```
+
+Tests: `npx vitest run scripts/spikes/atlas-f6` (curve adjacency and prefix, byte identity and row-order independence,
+the update rule, the history round trip, the arrival rule, locality).
