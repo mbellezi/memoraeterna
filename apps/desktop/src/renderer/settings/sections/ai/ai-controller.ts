@@ -122,6 +122,8 @@ export class AiSettingsController {
   private stops: Array<() => void> = [];
   private holders = 0;
   private started = false;
+  /** Settings is shown; a controller starts active, as it always did. */
+  private active = true;
   /** Grows when the section stops, so an answer that comes after is dropped. */
   private epoch = 0;
 
@@ -144,23 +146,15 @@ export class AiSettingsController {
     return this.api();
   }
 
-  /** Follows the bus and reads everything once for as long as anyone holds the controller. */
+  /**
+   * Follows the bus and reads everything once for as long as anyone holds the controller and
+   * Settings is shown (`setActive`).
+   */
   retain(): () => void {
     this.holders += 1;
     if (!this.started) {
       this.started = true;
-      const app = this.api();
-      this.stops = [
-        app.onAppEvent("settings.changed", (event) => {
-          if (event.stores.includes("ai")) {
-            void this.loadCore();
-            void this.loadDecisions();
-            void this.loadModels();
-          }
-        }),
-        app.onAppEvent("model.download", (event) => this.onDownload(event))
-      ];
-      this.loadAll();
+      if (this.active) this.follow();
     }
     let released = false;
     return () => {
@@ -171,10 +165,42 @@ export class AiSettingsController {
     };
   }
 
-  private stop(): void {
-    this.started = false;
+  /**
+   * The shell's `active` contract: while Settings is hidden the controller reads nothing, listens
+   * to nothing and changes no state from a read (an answer still on its way is dropped); what was
+   * shown stays. Shown again, it listens again and reads everything once more.
+   */
+  setActive(active: boolean): void {
+    if (active === this.active) return;
+    this.active = active;
+    if (!this.started) return;
+    if (active) this.follow();
+    else this.unfollow();
+  }
+
+  private follow(): void {
+    const app = this.api();
+    this.stops = [
+      app.onAppEvent("settings.changed", (event) => {
+        if (event.stores.includes("ai")) {
+          void this.loadCore();
+          void this.loadDecisions();
+          void this.loadModels();
+        }
+      }),
+      app.onAppEvent("model.download", (event) => this.onDownload(event))
+    ];
+    this.loadAll();
+  }
+
+  private unfollow(): void {
     this.epoch += 1;
     for (const stop of this.stops.splice(0)) stop();
+  }
+
+  private stop(): void {
+    this.started = false;
+    this.unfollow();
     this.snapshot = initial;
   }
 
@@ -199,6 +225,8 @@ export class AiSettingsController {
     key: "core" | "hardware" | "decisions" | "models" | "budget",
     read: () => Promise<unknown>
   ): Promise<void> {
+    // Nothing is read while Settings is hidden; the read of its next showing brings everything up to date.
+    if (!this.active) return Promise.resolve();
     const epoch = this.epoch;
     if (this.snapshot[key].status === "error") this.set({ [key]: loading } as Partial<AiSnapshot>);
     // A call that throws before it answers is a failed read like any other.

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AppSettings, AppSettingsUpdate } from "../../../../shared/ipc";
 import { readOnEvents, settingsTouch } from "../../../lib/status-followers";
+import { useSettings } from "../../settings-context";
 
 /**
  * The app settings the Advanced section edits as one document (the matching values and their
- * presets): read once when the section is shown and again on each `settings.changed` of the app
- * store, never on a timer. Saves go one after the other, each built from the latest saved document,
- * so two quick edits of one group never write over each other.
+ * presets): read once when Settings is shown and again on each `settings.changed` of the app
+ * store, never on a timer. A hidden Settings (the shell's `active` contract) reads nothing, listens
+ * to nothing and changes no state: the values that were shown stay, and the read starts again when
+ * Settings is shown. Saves go one after the other, each built from the latest saved document, so
+ * two quick edits of one group never write over each other.
  */
 
 export type AppChange = AppSettingsUpdate | ((current: AppSettings) => AppSettingsUpdate | null);
@@ -23,6 +26,12 @@ export interface AppSettingsState {
 }
 
 export function useAppSettings(): AppSettingsState {
+  const { active } = useSettings();
+  // What a write that finishes later asks: is Settings shown now.
+  const activeNow = useRef(active);
+  useEffect(() => {
+    activeNow.current = active;
+  }, [active]);
   const [status, setStatus] = useState<AppSettingsState["status"]>("loading");
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -31,12 +40,16 @@ export function useAppSettings(): AppSettingsState {
   const follower = useRef<ReturnType<typeof readOnEvents> | null>(null);
 
   const accept = useCallback((next: AppSettings) => {
+    // The latest document is kept for the next save; what is drawn waits until Settings is shown,
+    // when the read that starts then brings it up to date.
     latest.current = next;
+    if (!activeNow.current) return;
     setSettings(next);
     setStatus("ready");
   }, []);
 
   useEffect(() => {
+    if (!active) return undefined;
     const reading = readOnEvents<AppSettings>({
       api: () => window.app,
       sources: [{ type: "settings.changed", when: settingsTouch("app") }],
@@ -50,7 +63,7 @@ export function useAppSettings(): AppSettingsState {
       reading.stop();
       follower.current = null;
     };
-  }, [accept]);
+  }, [accept, active]);
 
   const save = useCallback(
     (change: AppChange): Promise<boolean> => {
@@ -60,10 +73,10 @@ export function useAppSettings(): AppSettingsState {
         if (!update) return false;
         try {
           accept(await window.app.settings.updateApp(update));
-          setSaveFailed(false);
+          if (activeNow.current) setSaveFailed(false);
           return true;
         } catch {
-          setSaveFailed(true);
+          if (activeNow.current) setSaveFailed(true);
           return false;
         }
       };

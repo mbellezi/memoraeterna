@@ -46,7 +46,10 @@ function build(calls: Record<string, unknown>) {
   }
   root.onAppEvent = (type: string, handler: (event: unknown) => void) => {
     emit[type] = handler;
-    return () => undefined;
+    // Taking the listener back removes it, so a test can see that nothing listens.
+    return () => {
+      if (emit[type] === handler) delete emit[type];
+    };
   };
   return root;
 }
@@ -1017,5 +1020,34 @@ describe("settings.changed", () => {
     await dom.act(() => emit["settings.changed"]?.({ type: "settings.changed", stores: ["ai"] }));
     await flush();
     expect(reads()).toBe(before + 1);
+  });
+});
+
+describe("the shell's active contract", () => {
+  const surface = (active: boolean) => (
+    <SettingsSurface t={en} initialSection="ai" sections={{ ai: section }} active={active} />
+  );
+  const reads = () => spies["ai.classRoutes"]!.mock.calls.length;
+
+  it("reads and listens to nothing while Settings is hidden, keeps what it showed, and reads again when shown", async () => {
+    await mount();
+    expect(reads()).toBe(1);
+    const shown = row("ai.preset.v1")!.textContent;
+    expect(shown).toBeTruthy();
+
+    await dom.render(surface(false));
+    await flush();
+    // No subscription: the controller took both listeners back.
+    expect(emit["settings.changed"]).toBeUndefined();
+    expect(emit["model.download"]).toBeUndefined();
+    expect(reads()).toBe(1);
+    expect(row("ai.preset.v1")!.textContent).toBe(shown);
+
+    await dom.render(surface(true));
+    await flush();
+    expect(reads()).toBe(2);
+    expect(spies["hardware.profile"]).toHaveBeenCalledTimes(2);
+    expect(emit["settings.changed"]).toBeDefined();
+    expect(emit["model.download"]).toBeDefined();
   });
 });
