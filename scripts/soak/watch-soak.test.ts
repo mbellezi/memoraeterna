@@ -100,6 +100,20 @@ const output = (child: ReturnType<typeof spawn>) => {
 const exited = (child: ReturnType<typeof spawn>) =>
   new Promise<number | null>((resolveExit) => child.once("exit", resolveExit));
 
+/**
+ * Waits for the watchdog's own evidence instead of a fixed pause: under a loaded machine the first
+ * pass of the script can take longer than any pause one would pick.
+ */
+const until = async (seen: () => boolean, withinMs = 15_000) => {
+  const deadline = Date.now() + withinMs;
+  while (!seen() && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 50));
+  }
+};
+
+/** A pass prints its lines and then, in the same breath, writes STOP or not: a short settle is enough. */
+const settle = () => new Promise((done) => setTimeout(done, 400));
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -138,7 +152,7 @@ describe("the watchdog of a soak", () => {
       const target = app();
       const child = watch(setup, "quick", target.pid!);
       const text = output(child);
-      await new Promise((done) => setTimeout(done, 2_200));
+      await until(() => text().includes("STOP file written"));
       expect(existsSync(join(setup.run, "STOP"))).toBe(true);
       expect(text()).toContain("STOP file written");
       expect(readFileSync(join(setup.run, "status-hourly.log"), "utf8")).toContain(line);
@@ -165,7 +179,9 @@ describe("the watchdog of a soak", () => {
       const target = app();
       const child = watch(setup, "styled", target.pid!);
       const text = output(child);
-      await new Promise((done) => setTimeout(done, 2_200));
+      await until(() => text().includes(line));
+      await settle();
+      expect(text()).toContain(line);
       expect(existsSync(join(setup.run, "STOP"))).toBe(false);
       expect(text()).not.toContain("STOP file written");
       process.kill(target.pid!, "SIGKILL");
@@ -184,7 +200,7 @@ describe("the watchdog of a soak", () => {
       const target = app();
       const child = watch(setup, "styled", target.pid!);
       const text = output(child);
-      await new Promise((done) => setTimeout(done, 2_200));
+      await until(() => text().includes("STOP file written"));
       expect(existsSync(join(setup.run, "STOP"))).toBe(true);
       expect(text()).toContain("STOP file written");
       process.kill(target.pid!, "SIGKILL");
@@ -214,7 +230,7 @@ describe("the watchdog of a soak", () => {
     const setup = rehearsal("Soak run: FAIL so far\nFAIL Swap: worst 24 h 80.0 MB", 0.01);
     const target = app();
     const child = watch(setup, "quick", target.pid!);
-    await new Promise((done) => setTimeout(done, 2_200));
+    await until(() => existsSync(join(setup.run, "STOP")));
     expect(existsSync(join(setup.run, "STOP"))).toBe(true);
     process.kill(target.pid!, "SIGKILL");
     await exited(child);
@@ -239,7 +255,8 @@ describe("the watchdog of a soak", () => {
     const target = app();
     const child = watch(setup, "quick", target.pid!);
     const text = output(child);
-    await new Promise((done) => setTimeout(done, 2_200));
+    await until(() => text().includes("REVIEW E1 blocked by another"));
+    await settle();
     expect(existsSync(join(setup.run, "STOP"))).toBe(false);
     expect(text()).toContain("REVIEW E1 blocked by another");
     process.kill(target.pid!, "SIGKILL");

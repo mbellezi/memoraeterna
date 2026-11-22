@@ -473,6 +473,8 @@ async function fixture(variant: Variant): Promise<ArvoreFixture> {
 }
 
 describe("layoutArvore over generated trees", () => {
+  // 150 trees at two widths per test: seconds of work, several times that on a throttled or loaded
+  // machine, so every test here carries its own limit instead of the default five seconds.
   const seeds = Array.from({ length: 150 }, (_, index) => index + 1);
 
   it("draws each tree as rectangles that hold: no overlap, rows spanned, every node, one ruler", () => {
@@ -493,7 +495,7 @@ describe("layoutArvore over generated trees", () => {
         checkScale(layout, tree.roots, [tree.originKey], label);
       }
     }
-  });
+  }, 60_000);
 
   it("draws the origin, or the deepest cell on its way the scale allows, as a block never cut", () => {
     for (const seed of seeds) {
@@ -526,7 +528,7 @@ describe("layoutArvore over generated trees", () => {
         ).toBe(false);
       }
     }
-  });
+  }, 60_000);
 
   it("shows each topic row's subtopics by one rule, and keeps the pill 3 px clear (round 7)", () => {
     // 300 seeded trees at three widths and varied heights, with an origin and, for a third, a
@@ -575,7 +577,7 @@ describe("layoutArvore over generated trees", () => {
         .reduce((sum, part) => sum + part.printed, 0);
       expect(printed, `seed ${seed}`).toBe(total);
     }
-  });
+  }, 60_000);
 
   it("never rolls the selection, and never cuts its name", () => {
     for (const seed of seeds) {
@@ -600,7 +602,7 @@ describe("layoutArvore over generated trees", () => {
         );
       checkScale(layout, roots, [chosen.key], `seed ${seed} selection`);
     }
-  });
+  }, 60_000);
 });
 
 describe("the review's cases (B3, S1, S2)", () => {
