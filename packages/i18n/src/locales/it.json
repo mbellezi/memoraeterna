@@ -1462,7 +1462,6 @@
       "changedField": "Modificato",
       "conflictTitle": "Questa fonte è cambiata da quando l’hai aperta.",
       "conflictBody": "La tua versione è del {time}. Le tue modifiche sono ancora qui; non è stato salvato nulla.",
-      "conflictChoose": "Per salvare, scegli una delle tre opzioni qui sopra.",
       "conflictCopied": "Copiato",
       "conflictCopy": "Copia il mio testo",
       "conflictDiscard": "Scarta le mie modifiche",

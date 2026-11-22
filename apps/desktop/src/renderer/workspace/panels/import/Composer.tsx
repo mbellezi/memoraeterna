@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import {
   CheckCircle2,
   ChevronDown,
-  ClipboardPaste,
   FileText,
   Film,
   Globe2,
@@ -69,7 +68,7 @@ import {
 import type { ComposerNotice, DirectSave, SaveIntent } from "./composer/composer-save";
 import { composerSession } from "./composer/composer-session";
 import { ComposerFooter, DuplicateStrip } from "./composer/ComposerFooter";
-import { htmlToMarkdown } from "./composer/paste-converter";
+import { PasteStatus, pasteOtherForm } from "./composer/PasteStatus";
 import { useComposerDraft } from "./composer/use-composer-draft";
 import type { PasteReport } from "./composer/use-editor-keys";
 import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
@@ -494,26 +493,9 @@ export function Composer({
   }
 
   /** "Colar como texto simples" / "Converter formatação": the paste's other form, in its place. */
-  function pasteOtherForm(report: PasteReport) {
-    const done =
-      report.kind === "converted"
-        ? editor.current?.replace(report.start, report.markdown, report.plain)
-        : editor.current?.replace(
-            report.start,
-            report.plain,
-            htmlToMarkdown(report.html)?.markdown ?? report.plain
-          );
-    setEvent(
-      done
-        ? {
-            kind: "said",
-            key:
-              report.kind === "converted"
-                ? "import.composer.pastedPlain"
-                : "import.composer.formattingConverted"
-          }
-        : null
-    );
+  function otherForm(report: PasteReport) {
+    const key = pasteOtherForm(editor.current, report);
+    setEvent(key ? { kind: "said", key } : null);
   }
 
   /** The sheet opens on a fill only where it sits beside the text (it would cover it as a drawer). */
@@ -808,29 +790,7 @@ export function Composer({
       }
       case "paste": {
         const report = event.report;
-        return (
-          <>
-            <ClipboardPaste aria-hidden="true" />
-            <span>
-              {t(
-                report.kind === "plainLarge"
-                  ? "import.composer.pastedPlain"
-                  : report.origin === "word"
-                    ? "import.composer.pastedWord"
-                    : report.origin === "googleDocs"
-                      ? "import.composer.pastedGoogleDocs"
-                      : "import.composer.pastedFormatted"
-              )}
-            </span>
-            <Button variant="link" size="sm" onClick={() => pasteOtherForm(report)}>
-              {t(
-                report.kind === "plainLarge"
-                  ? "import.composer.convertFormatting"
-                  : "import.composer.pastePlain"
-              )}
-            </Button>
-          </>
-        );
+        return <PasteStatus t={t} report={report} onOtherForm={() => otherForm(report)} />;
       }
       case "said":
         return t(event.key);

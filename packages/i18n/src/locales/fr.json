@@ -1462,7 +1462,6 @@
       "changedField": "Modifié",
       "conflictTitle": "Cette source a changé depuis que vous l’avez ouverte.",
       "conflictBody": "Votre version date du {time}. Vos modifications sont toujours là ; rien n’a été enregistré.",
-      "conflictChoose": "Pour enregistrer, choisissez l’une des trois options ci-dessus.",
       "conflictCopied": "Copié",
       "conflictCopy": "Copier mon texte",
       "conflictDiscard": "Abandonner mes modifications",

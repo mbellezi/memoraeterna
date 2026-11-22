@@ -1,6 +1,7 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DOMParser as LinkedomParser } from "linkedom";
 import { createTranslator } from "@app/i18n";
 
 import { createFakeAppEvents } from "../../../../lib/fake-app-events";
@@ -8,7 +9,7 @@ import { addModeStorageKey } from "../../../add/add-flow";
 import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { ImportHost } from "../ImportHost";
 import { ImportPanelNext } from "../ImportPanelNext";
-import { typingField } from "./__fixtures__/textarea-dom";
+import { pasteInto, typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
 import { draftStorageKey } from "./draft-store";
 
@@ -390,6 +391,42 @@ describe("links in the composer", () => {
       url: "https://example.org/artigo"
     });
     expect(valueOf(byId("compose-url"))).toBe("https://example.org/artigo");
+  });
+});
+
+describe("a paste in the composer", () => {
+  beforeEach(() => {
+    // The converter reads the clipboard's HTML with the page's DOMParser, which this DOM lacks.
+    (globalThis as unknown as Record<string, unknown>).DOMParser ??= LinkedomParser;
+  });
+
+  it("converts Word's HTML, says so, and pastes it as plain text on request", async () => {
+    app();
+    await compose();
+    const area = typingField(dom, byId("compose-text") as HTMLTextAreaElement, 0);
+    const html =
+      '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body><p class="MsoNormal"><b>Memória</b> de trabalho</p></body></html>';
+    await pasteInto(dom, area.field, { html, text: "Memória de trabalho" });
+    await settle();
+    expect(valueOf(area.field)).toBe("**Memória** de trabalho");
+    expect(text()).toContain("Pasted from Word with formatting.");
+    await click(button("Paste as plain text")!);
+    expect(valueOf(byId("compose-text"))).toBe("Memória de trabalho");
+    expect(text()).toContain("Pasted as plain text.");
+  });
+
+  it("pastes an HTML above 512 KB as plain text, with “Convert formatting”", async () => {
+    app();
+    await compose();
+    const area = typingField(dom, byId("compose-text") as HTMLTextAreaElement, 0);
+    const html = `<p><strong>grande</strong></p>${"<span></span>".repeat(45_000)}`;
+    await pasteInto(dom, area.field, { html, text: "grande" });
+    await settle();
+    expect(valueOf(area.field)).toBe("grande");
+    expect(text()).toContain("Pasted as plain text.");
+    await click(button("Convert formatting")!);
+    expect(valueOf(byId("compose-text"))).toBe("**grande**");
+    expect(text()).toContain("Formatting converted.");
   });
 });
 

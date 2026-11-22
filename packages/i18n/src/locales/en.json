@@ -1462,7 +1462,6 @@
       "changedField": "Changed",
       "conflictTitle": "This source changed since you opened it.",
       "conflictBody": "Your version is from {time}. Your changes are still here; nothing was saved.",
-      "conflictChoose": "To save, choose one of the three options above.",
       "conflictCopied": "Copied",
       "conflictCopy": "Copy my text",
       "conflictDiscard": "Discard my changes",

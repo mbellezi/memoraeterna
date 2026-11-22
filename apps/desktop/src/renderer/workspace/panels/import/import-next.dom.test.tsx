@@ -1,6 +1,7 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DOMParser as LinkedomParser } from "linkedom";
 import { useState } from "react";
 import { resolveProcessingPlan } from "@app/domain";
 import { createTranslator } from "@app/i18n";
@@ -12,7 +13,7 @@ import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import { optionalStages } from "../../add/plan-options";
 import { sourceFixture } from "../source/source-panel-fixtures";
-import { typingField } from "./composer/__fixtures__/textarea-dom";
+import { pasteInto, typingField } from "./composer/__fixtures__/textarea-dom";
 import { Composer } from "./Composer";
 import { PartsEditor, type ManualPart } from "./ComposerParts";
 import { ImportHost } from "./ImportHost";
@@ -373,12 +374,50 @@ describe("the source edit form", () => {
     await click(button("Save changes")!);
     await settle();
     expect(text()).toContain("This source changed since you opened it.");
-    expect(text()).toContain("To save, choose one of the three options above.");
+    // D47's status line, in the composer's words (T236).
+    expect(text()).toContain("Choose how to continue: reload, copy or discard.");
     expect(button("Reload and keep my changes")).toBeTruthy();
     expect(button("Copy my text")).toBeTruthy();
     expect(button("Discard my changes")).toBeTruthy();
     expect(button("Save changes")!.disabled).toBe(true);
     expect((titleInput() as HTMLInputElement).value).toBe("Another title");
+  });
+
+  it("is the composer's edit case: no ⌘⇧↵, no live title, no draft, a converted paste (D46)", async () => {
+    installStorage();
+    // The converter reads the clipboard's HTML with the page's DOMParser, which this DOM lacks.
+    const globals = globalThis as unknown as Record<string, unknown>;
+    globals.DOMParser ??= LinkedomParser;
+    const editSource = vi.fn(() => ({ ...source, title: "Edited" }));
+    await renderForm({ "ingestion.editSource": editSource });
+    const area = typingField(
+      dom,
+      dom.document.getElementById("edit-content") as HTMLTextAreaElement,
+      0
+    );
+    // ⌘⇧↵ is the composer's "save and write another": the edit has no such thing.
+    dom.key(area.field, "Enter", { metaKey: true, shiftKey: true });
+    await settle();
+    expect(editSource).not.toHaveBeenCalled();
+    await type(area.field, "# Uma primeira linha nova\n\ncorpo");
+    expect((titleInput() as HTMLInputElement).value, "the title does not follow the text").toBe(
+      source.title
+    );
+    await pasteInto(dom, area.field, {
+      html: "<p><strong>negrito</strong> e texto</p>",
+      text: "negrito e texto"
+    });
+    await settle();
+    expect(text()).toContain("Pasted with formatting.");
+    expect(button("Paste as plain text")).toBeTruthy();
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 650))));
+    expect(storage.has("memora.import.draft.v1"), "an edit keeps no draft").toBe(false);
+    dom.key(area.field, "Enter", { metaKey: true });
+    await settle(4);
+    expect(editSource).toHaveBeenCalledTimes(1);
+    expect(
+      (editSource.mock.calls[0] as unknown as [{ expectedUpdatedAt: string }])[0].expectedUpdatedAt
+    ).toBe(source.updatedAt);
   });
 
   it("is read-only while the source generates notes, the reason first", async () => {
