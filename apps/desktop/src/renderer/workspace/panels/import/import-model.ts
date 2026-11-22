@@ -119,3 +119,21 @@ export function isSubmitKey(event: {
     event.isComposing !== true
   );
 }
+
+/** ⌘⇧↵ (Ctrl on other systems) outside an IME composition: "Salvar e escrever outra". */
+export function isSaveAnotherKey(event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  isComposing?: boolean;
+}): boolean {
+  return (
+    event.key === "Enter" &&
+    (event.metaKey || event.ctrlKey) &&
+    event.shiftKey &&
+    !event.altKey &&
+    event.isComposing !== true
+  );
+}

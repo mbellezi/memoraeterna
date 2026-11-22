@@ -368,7 +368,7 @@ export function htmlToMarkdown(html: string, parse: Parse = defaultParse): Conve
   service ??= createService();
   const markdown = service
     .turndown(body)
-    .replace(/ /gu, " ")
+    .replace(/\u00a0/gu, " ")
     .replace(/[ \t]+\n/gu, "\n")
     .replace(/^(\s*(?:[-*+]|\d+[.)]) \[[ x]\]) +/gmu, "$1 ")
     .replace(/\n{3,}/gu, "\n\n")

@@ -6,6 +6,8 @@ import { carryFields, fieldSpecs, missingRequired, type KindField } from "../fie
 import { importKinds } from "../../../route";
 import { composerConfig } from "./composer-config";
 
+export { isSaveAnotherKey } from "../import-model";
+
 /**
  * The composer's rules as data (D46, T236): which kinds it writes, the live title, what a save
  * needs, a lone link, the "Detalhes" summary and the carry rule of "Repetir da anterior". Pure: the
@@ -186,20 +188,24 @@ export function fieldList(locale: string, labels: readonly string[]): string {
   }
 }
 
-/** ⌘⇧↵ (Ctrl on other systems) outside an IME composition: "Salvar e escrever outra". */
-export function isSaveAnotherKey(event: {
-  key: string;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  isComposing?: boolean;
-}): boolean {
-  return (
-    event.key === "Enter" &&
-    (event.metaKey || event.ctrlKey) &&
-    event.shiftKey &&
-    !event.altKey &&
-    event.isComposing !== true
-  );
+/** A clock time in the person's language ("22:14"), for the draft's "rascunho guardado 22:14". */
+export function clockTime(at: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
+}
+
+/**
+ * When a restored draft was written, as the restore line says it ("de ontem, 22:14"): the day
+ * relative to today for the last week, the date beyond it, and always the time.
+ */
+export function draftWhen(savedAt: string, now: Date, locale: string): string {
+  const at = new Date(savedAt);
+  if (Number.isNaN(at.getTime())) return "";
+  const startOf = (date: Date) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((startOf(at) - startOf(now)) / 86_400_000);
+  const day =
+    days > -7 && days <= 0
+      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day")
+      : new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(at);
+  return `${day}, ${clockTime(at, locale)}`;
 }

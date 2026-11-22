@@ -192,7 +192,7 @@ export function useEditorKeys({
         if (insertPlain(plain)) pasted.current?.({ kind: "plainLarge", start, plain, html });
         return;
       }
-      let converted: ReturnType<typeof htmlToMarkdown> = null;
+      let converted: ReturnType<typeof htmlToMarkdown>;
       try {
         converted = htmlToMarkdown(html);
       } catch {

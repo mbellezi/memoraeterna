@@ -9,13 +9,19 @@ import { LoadingState } from "../../../components/ui/skeleton";
 import type { PanelLoadState } from "../../PanelFrame";
 import { parseViewAddress } from "../../route";
 import { ImportPanelNext } from "./ImportPanelNext";
-import { EditFormSkeleton, ImportErrorPage, ImportPageSkeleton } from "./page-parts";
+import { ImportErrorPage, ImportSkeleton } from "./page-parts";
 import { SourceEditForm, type EditBlock } from "./SourceEditForm";
 
 /** The source an import address edits (`memora://import?source=<id>`), or null for a new import. */
 export function editedSourceId(address: string): string | null {
   const view = parseViewAddress(address);
   return view?.view === "import" && view.sourceId ? view.sourceId : null;
+}
+
+/** The kind a new import's address opens the composer on (`memora://import?kind=<kind>`, D46). */
+export function composerKindOf(address: string): SourceItemType | null {
+  const view = parseViewAddress(address);
+  return view?.view === "import" && view.kind ? view.kind : null;
 }
 
 type Data =
@@ -108,6 +114,7 @@ export function ImportHost({
   autoChooseFile?: boolean;
 }) {
   const sourceId = editedSourceId(address);
+  const kind = initialKind ?? composerKindOf(address);
   const { data, retry } = useImportStart(sourceId, active);
   const [readState, setReadState] = useState<"ready" | "empty" | "error">("ready");
   const loaded = loadStateOf(data);
@@ -130,7 +137,9 @@ export function ImportHost({
 
   if (data.status === "loading")
     return (
-      <LoadingState t={t}>{sourceId ? <EditFormSkeleton /> : <ImportPageSkeleton />}</LoadingState>
+      <LoadingState t={t}>
+        <ImportSkeleton variant={sourceId ? "edit" : kind ? "compose" : "start"} />
+      </LoadingState>
     );
   if (data.status === "error")
     return (
@@ -183,7 +192,7 @@ export function ImportHost({
       portal={portal}
       onReadState={setReadState}
       autoChooseFile={autoChooseFile ?? false}
-      {...(initialKind ? { initialKind } : {})}
+      {...(kind ? { initialKind: kind } : {})}
       {...(onCancel ? { onCancel } : {})}
       {...(onDirtyChange ? { onDirtyChange } : {})}
     />

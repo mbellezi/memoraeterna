@@ -104,6 +104,15 @@ describe("the import panel's title", () => {
     expect(title(null, pt)).toBe("Importar");
     expect(title(null, pt, `memora://import?source=${sourceId}`)).toBe("Editar fonte");
   });
+
+  it("names the composer by the kind its entry opened it on (D46)", () => {
+    const pt = createTranslator("pt-BR");
+    expect(title(null, pt, "memora://import?kind=PersonalNote")).toBe("Nova nota");
+    expect(title(null, pt, "memora://import?kind=WebArticle")).toBe("Novo link");
+    expect(title(null, pt, "memora://import?kind=Book")).toBe("Novo livro");
+    expect(title(null, en, "memora://import?kind=WebArticle")).toBe("New link");
+    expect(title(null, pt, "memora://import?kind=AcademicPaper")).toBe("Importar");
+  });
 });
 
 describe("the import panel's leave guard", () => {
