@@ -16,7 +16,7 @@ export const menuItemClass = cn(
   "text-sm text-foreground outline-none",
   "data-[disabled]:pointer-events-none data-[disabled]:text-muted-foreground",
   "data-[highlighted]:not-focus-visible:bg-surface-hover",
-  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+  "focus-ring-inset",
   "[&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
 );
 export const menuLabelClass = "px-2 pb-1 pt-2 text-xs font-semibold text-secondary-foreground";

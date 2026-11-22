@@ -109,7 +109,7 @@ export function MapTable({
             data-row={key}
             tabIndex={key === stop ? 0 : -1}
             aria-pressed={selected}
-            className="flex w-full min-w-0 items-center gap-1.5 py-1.5 pr-2 text-left text-sm text-foreground outline-none hover:bg-surface-hover"
+            className="flex w-full min-w-0 items-center gap-1.5 py-1.5 pr-2 text-left text-sm text-foreground outline-none hover:bg-surface-hover focus-ring-inset"
             style={{ paddingLeft: rowIndent(level) }}
             onClick={() => onSelect(key)}
           >

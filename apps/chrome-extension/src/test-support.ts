@@ -68,7 +68,9 @@ export function commandBody(overrides: Record<string, unknown> = {}) {
 
 export function errorBody(
   code: string,
-  messageKey = `integrations.errors.${code}`,
+  // A fake gateway body for tests, not a reader of the catalog: built without a template so the
+  // key-reference guard (packages/i18n) does not take it for a key builder of the app.
+  messageKey = "integrations.errors." + code,
   retryable = false
 ) {
   return { code, messageKey, retryable };

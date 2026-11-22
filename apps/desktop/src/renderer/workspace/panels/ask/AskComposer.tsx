@@ -99,7 +99,7 @@ export function AskComposer({
       <div
         className={cn(
           "min-w-0 rounded-lg border border-border-strong bg-surface",
-          "focus-within:border-accent focus-within:[box-shadow:0_0_0_2px_var(--surface-selected)]",
+          "focus-ring-within",
           // The roomy field keeps its button in a row of its own under the words, so the text uses
           // the whole measure instead of stopping short of a button beside it.
           roomy ? "grid gap-2 p-3" : "flex items-end gap-2 p-2"

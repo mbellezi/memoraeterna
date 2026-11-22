@@ -61,6 +61,7 @@
     "db:restore": "tsx scripts/db/restore-backup.ts",
     "kpi": "tsx scripts/kpi/kpi.ts",
     "labels:export": "tsx scripts/calibration/export-labels.ts",
+    "recal:dry-run": "tsx scripts/calibration/dry-run.ts",
     "golden:evaluate": "tsx scripts/golden/evaluate-matching.ts",
     "golden:rescore": "tsx scripts/golden/rescore.ts",
     "golden:reverse-only": "tsx scripts/golden/reverse-only.ts",

@@ -57,7 +57,7 @@ export function ThisMacBlock({
       tabIndex={-1}
       className={cn(
         "relative mt-3 rounded-lg outline-none transition-colors [transition-duration:var(--motion-slow)]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "focus-ring",
         highlighted && "bg-surface-selected [box-shadow:0_0_0_8px_var(--surface-selected)]"
       )}
     >

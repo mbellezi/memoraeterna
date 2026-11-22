@@ -109,10 +109,9 @@ export function InboxList({
         aria-label={t("inbox.list.label")}
         aria-activedescendant={selectedIndex >= 0 ? optionId(idPrefix, selectedIndex) : undefined}
         className={cn(
-          "group flex flex-col rounded-lg border border-border-strong bg-surface",
-          selectedIndex >= 0
-            ? "focus-visible:outline-none"
-            : "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          "group flex flex-col rounded-lg border border-border-strong bg-surface outline-none",
+          // The list is the tab stop and the options are its active descendants: the list shows the focus.
+          "focus-ring-inset"
         )}
       >
         {items.map((item, index) => {

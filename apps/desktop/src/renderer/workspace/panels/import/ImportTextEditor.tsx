@@ -254,7 +254,7 @@ export function ImportTextEditor({
           onChange={(event) => onChange(event.target.value)}
           className={cn(
             "w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 pt-1 text-base leading-7 text-foreground",
-            "outline-none placeholder:text-muted-foreground focus-visible:outline-none"
+            "outline-none placeholder:text-muted-foreground focus-ring"
           )}
         />
       ) : (

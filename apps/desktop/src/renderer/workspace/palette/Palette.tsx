@@ -710,7 +710,7 @@ export function Palette({
         onKeyDown={onKeyDown}
         className="min-h-0 flex-1 rounded-xl"
       >
-        <div className="relative flex h-14 shrink-0 items-center border-b border-border">
+        <div className="relative flex h-14 shrink-0 items-center border-b border-border-strong">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute left-5 size-[18px] text-muted-foreground"

@@ -80,7 +80,7 @@ export function SettingRow({
       className={cn(
         "relative grid items-center gap-x-6 gap-y-1 border-b border-border py-4 outline-none",
         "transition-colors [transition-duration:var(--motion-slow)]",
-        "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+        "focus-ring-inset",
         stack ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_auto]",
         highlighted
           ? "-mx-4 bg-surface-selected px-4 [box-shadow:inset_2px_0_0_var(--accent)]"
