@@ -177,7 +177,7 @@ export function ResolvedToday(props: ResolvedTodayProps) {
 
 function ResolvedBody({ t, resolved, now, actions, bare, onUndo, onRetry }: ResolvedTodayProps) {
   const scroller = useRef<HTMLUListElement>(null);
-  const rowCap = bare ? 384 : 192;
+  const rowCap = bare ? 384 : 232;
   useWholeRows(
     scroller,
     "[data-resolved-item]",
@@ -238,7 +238,7 @@ function ResolvedBody({ t, resolved, now, actions, bare, onUndo, onRetry }: Reso
             <li
               key={key}
               data-resolved-item={key}
-              className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 border-t border-border px-1 py-2 first:border-t-0"
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 border-t border-border px-1 py-1.5 first:border-t-0"
             >
               <Icon aria-hidden="true" className="mt-0.5 size-3.5 text-muted-foreground" />
               <div className="grid min-w-0 gap-0.5">
