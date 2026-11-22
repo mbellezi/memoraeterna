@@ -492,9 +492,8 @@ describe.skipIf(!sidecarInstalled)("job lanes on a real PostgreSQL database", ()
     );
     expect(settingsAfter).toBe(settingsBefore);
     expect(
-      (
-        await db().query("select 1 from settings where key = 'jobs.history.dismissed-through.v1'")
-      ).rowCount
+      (await db().query("select 1 from settings where key = 'jobs.history.dismissed-through.v1'"))
+        .rowCount
     ).toBe(0);
     // A second call finds nothing new to stamp.
     expect(await jobs.clearCompletedOrFailed()).toBe(0);
