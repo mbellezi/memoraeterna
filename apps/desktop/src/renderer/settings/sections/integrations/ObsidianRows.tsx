@@ -4,6 +4,7 @@ import { FolderOpen } from "lucide-react";
 import type { ObsidianSyncStatus, StorageSettings } from "../../../../shared/ipc";
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
+import { Meter } from "../../../components/ui/meter";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
 import {
@@ -232,19 +233,16 @@ export function SyncRow({
                 ) : null}
               </StatusLine>
               {line.progress !== null ? (
-                <div
-                  role="progressbar"
-                  aria-label={line.text}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(line.progress * 100)}
-                  className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-                >
-                  <div
-                    className="h-full rounded-full bg-muted-foreground"
-                    style={{ width: `${Math.round(line.progress * 100)}%` }}
-                  />
-                </div>
+                <Meter
+                  label={line.text}
+                  hideLabel
+                  value={Math.round(line.progress * 100)}
+                  valueText={new Intl.NumberFormat(t.locale, {
+                    style: "percent",
+                    maximumFractionDigits: 0
+                  }).format(line.progress)}
+                  className="w-56 max-w-full"
+                />
               ) : null}
             </div>
           ) : null}
