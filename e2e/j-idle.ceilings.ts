@@ -5,7 +5,7 @@
 // is deterministic, so more may be a tag that hides a glyph and fewer a chart that stopped being judged. A new
 // chart or key on a place changes its entry here, deliberately, in the commit that adds it. Measured
 // 2026-11-22: the Map's Árvore is one chart root and nine key swatches (the key's chips and marks, the
-// readout table's rows); no other place draws a chart or a key.
+// readout table's rows) and one mark (its path bar); no other place draws a chart or a key.
 export interface SkippedCeiling {
   drawing: number;
   swatch: number;
