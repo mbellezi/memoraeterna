@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildTimeline,
@@ -27,6 +27,10 @@ import {
   type SoakEvent,
   type TaskRunRecord
 } from "./soak-records.js";
+
+// The driver's virtual clock settles with real timers: 2.9 s for the file alone (0.55 s the longest
+// test); the default five seconds failed it under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** A clock the test moves: sleeping waits for `advance` to reach the time it asked for. */
 class VirtualClock implements SoakClock {

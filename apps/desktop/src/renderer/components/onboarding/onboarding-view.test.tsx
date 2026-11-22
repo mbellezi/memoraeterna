@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { createTranslator, supportedLanguageCodes, type LanguageCode } from "@app/i18n";
 import { presetCatalogIds } from "@app/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { OnboardingController, type OnboardingDeps } from "./onboarding-controller";
 import {
@@ -14,6 +14,9 @@ import {
   type RecordedOptions
 } from "./onboarding-fixtures";
 import { OnboardingView } from "./OnboardingView";
+
+// 1.2 s for the file alone (0.46 s the longest test); the default five seconds failed it under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 function make(options: RecordedOptions = {}, language: LanguageCode = "en") {
   const recorded = recordedApi(options);

@@ -5,6 +5,9 @@ import { App } from "./App";
 import { useDocumentLanguage } from "./lib/document-language";
 import { appSettingsSchema, defaultAppSettings } from "../shared/ipc";
 
+// 0.13 s for the file alone (13 renders); the default five seconds failed it under load, twice.
+vi.setConfig({ testTimeout: 30_000 });
+
 // Effects do not run in a server render: spy on the hook that keeps <html lang> in step.
 vi.mock("./lib/document-language", async (importOriginal) => {
   const original = await importOriginal<typeof import("./lib/document-language")>();

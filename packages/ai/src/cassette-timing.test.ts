@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AiCassette,
@@ -17,6 +17,10 @@ import { resolveAiLaneRuntimeConfig } from "./runtime-config.js";
 import { createAiScheduler } from "./scheduler/scheduler.js";
 import { fakeSchedulerClock } from "./scheduler/test-clock.js";
 import type { LaneKey, LaneTicket } from "./scheduler/types.js";
+
+// Each test polls with 5 ms timers and one waits 60 ms for real: 0.2 s for the file alone; a loaded
+// machine stretches every timer, so the limit is explicit.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Recorded-timing replay (F3 3.17, D5): a served entry waits its recorded `durationMs` inside the
 // lane slot its call holds, so a throughput rerun queues and overlaps like the recording did.
@@ -81,7 +85,10 @@ function manualWaits() {
 
 /** Real file reads sit between a call and its wait, so tests poll instead of flushing microtasks. */
 async function until(condition: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 400 && !condition(); attempt += 1)
+  // A deadline, not a count of polls: a loaded machine stretches every 5 ms timer, and 400 polls
+  // then end after seconds of waiting for nothing.
+  const deadline = performance.now() + 20_000;
+  while (!condition() && performance.now() < deadline)
     await new Promise((resolve) => setTimeout(resolve, 5));
   expect(condition()).toBe(true);
 }
@@ -159,6 +166,7 @@ describe("AI cassette recorded timing", () => {
     );
     const live = new FakeAdapter(0);
     let answered = false;
+    const startedAt = performance.now();
     const call = replay
       .wrap(live)
       .run(request("a"))
@@ -167,8 +175,11 @@ describe("AI cassette recorded timing", () => {
         return result;
       });
     await until(() => waits.length === 1);
-    // The recorded 1,200 ms, less the few milliseconds the lookup itself took.
-    expect(waits[0]!.ms).toBeGreaterThan(1_100);
+    const lookedUpIn = performance.now() - startedAt;
+    // The recorded 1,200 ms, less the time the lookup itself took: the bar is what this process
+    // measured the lookup to cost (the poll above included), never a fixed 100 ms a loaded
+    // machine can overrun.
+    expect(waits[0]!.ms).toBeGreaterThanOrEqual(1_200 - lookedUpIn);
     expect(waits[0]!.ms).toBeLessThanOrEqual(1_200);
     expect(answered).toBe(false);
     waits[0]!.end();
