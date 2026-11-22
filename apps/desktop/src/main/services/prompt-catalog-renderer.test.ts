@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, it, expect } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   renderPromptTemplate,
   validatePromptGraph,
@@ -28,6 +28,9 @@ import {
   ingestionConfigForRun,
   type IngestionConfig
 } from "../config/ingestion-levers.js";
+
+// 0.18 s for the file alone; the default five seconds failed it in three builders' runs under load.
+vi.setConfig({ testTimeout: 30_000 });
 const locales = {
   en: "Synthetic input",
   "pt-BR": "Entrada sintética",

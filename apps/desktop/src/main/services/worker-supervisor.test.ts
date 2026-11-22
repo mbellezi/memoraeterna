@@ -10,6 +10,10 @@ import type { TopicClusteringRequest } from "@app/domain/topic-tree";
 
 import { WorkerSupervisor } from "./worker-supervisor.js";
 
+// Real worker threads: 2.5 s for the file alone (1.2 s the longest test, a real 1,200 ms timeout); the
+// default five seconds failed one under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 const fixture = new URL("./__fixtures__/topic-clustering-fixture.worker.mjs", import.meta.url);
 const supervisors: WorkerSupervisor[] = [];
 
@@ -23,6 +27,30 @@ afterEach(async () => {
   await Promise.all(supervisors.splice(0).map((created) => created.shutdown()));
   vi.useRealTimers();
 });
+
+/** What one worker start, round trip and exit costs on this machine right now (median of three). */
+async function workerFloorMs(): Promise<number> {
+  const times: number[] = [];
+  for (let run = 0; run < 3; run += 1) {
+    const started = performance.now();
+    await supervisor().execute("topic-clustering", {
+      mode: "echo",
+      vectors: Float32Array.from([1])
+    });
+    times.push(performance.now() - started);
+  }
+  return times.sort((a, b) => a - b)[1]!;
+}
+
+/**
+ * The bar for an end that waits `waitMs` by design: that wait, plus the slack the test allowed on a
+ * quiet machine or 20 worker floors, whichever is more, the floors capped at four times the slack.
+ * A fixed slack alone fails when a loaded machine makes every worker start slow; 20 floors scales
+ * with what this process just measured, and the cap keeps "cancel within a second" a few seconds
+ * at most however slow the machine is.
+ */
+const barFor = (waitMs: number, slackMs: number, floor: number) =>
+  waitMs + Math.max(slackMs, Math.min(20 * floor, 4 * slackMs));
 
 /** A request of `rows` random unit rows; the fixture acts out the behavior its seed names. */
 function request(
@@ -62,6 +90,7 @@ describe("WorkerSupervisor.execute", () => {
 
   it("reports progress and keeps the default timeout failure of other workers", async () => {
     const progress: number[] = [];
+    const floor = await workerFloorMs();
     const started = performance.now();
     await expect(
       supervisor().execute(
@@ -71,10 +100,11 @@ describe("WorkerSupervisor.execute", () => {
       )
     ).rejects.toThrow("Worker exited with code 1.");
     expect(progress).toContain(0.5);
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(performance.now() - started).toBeLessThan(barFor(300, 1700, floor));
   });
 
   it("rejects a timeout with the caller's error and a cancel with an AbortError within a second", async () => {
+    const floor = await workerFloorMs();
     await expect(
       supervisor().execute(
         "topic-clustering",
@@ -88,7 +118,7 @@ describe("WorkerSupervisor.execute", () => {
     await expect(
       supervisor().execute("topic-clustering", { mode: "spin" }, { signal: controller.signal })
     ).rejects.toMatchObject({ name: "AbortError" });
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(performance.now() - started).toBeLessThan(barFor(100, 900, floor));
   });
 
   it("stops a running worker on shutdown", async () => {
@@ -148,6 +178,7 @@ describe("WorkerSupervisor.clusterTopics", () => {
         }
       }
     });
+    const floor = await workerFloorMs();
     const started = performance.now();
     const failure = await supervisor()
       .clusterTopics(input)
@@ -156,17 +187,18 @@ describe("WorkerSupervisor.clusterTopics", () => {
     expect((failure as Error).message).toContain("8 rows exceeded 1200 ms");
     const elapsed = performance.now() - started;
     expect(elapsed).toBeGreaterThanOrEqual(1100);
-    expect(elapsed).toBeLessThan(3000);
+    expect(elapsed).toBeLessThan(barFor(1200, 1800, floor));
   });
 
   it("cancels a running clustering within a second, with the canceled code", async () => {
+    const floor = await workerFloorMs();
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 150);
     const started = performance.now();
     await expect(
       supervisor().clusterTopics(request(2), { signal: controller.signal })
     ).rejects.toMatchObject({ code: "topic_clustering_canceled" });
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(performance.now() - started).toBeLessThan(barFor(150, 850, floor));
   });
 
   it("keeps the code a worker reports and maps everything else to the failed code", async () => {

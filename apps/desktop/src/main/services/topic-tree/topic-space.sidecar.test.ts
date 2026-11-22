@@ -28,7 +28,7 @@ import {
   walkTopics
 } from "@app/domain/topic-tree";
 import type { TopicClusteringResult, TopicTreeConfig } from "@app/domain/topic-tree";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { clusterTopics } from "../../workers/topic-clustering.worker.js";
 import { JobSupervisor } from "../job-supervisor.js";
@@ -41,6 +41,10 @@ import { topicJobTypes } from "./topic-jobs.js";
 import { TopicSpaceChange, topicSpaceLimits } from "./topic-space.js";
 import type { SpaceResolution } from "./topic-space.js";
 import { immediateDebounce } from "./topic-triggers.js";
+
+// Tests of a PostgreSQL sidecar: 0.1 to 0.5 s each alone (the start is in beforeAll, with its own limit);
+// the default five seconds failed the D29 case under load 100, so the file sets its limit.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * A change of embedding space (D26, T19b) on the real schema and a throwaway PostgreSQL sidecar:

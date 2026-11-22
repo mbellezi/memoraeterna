@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTranslator, messages, supportedLanguageCodes, type LanguageCode } from "@app/i18n";
 
 import { topicCellKey } from "./icicle-layout";
@@ -13,6 +13,9 @@ import {
   shapeId
 } from "./shape-fixtures";
 import { escapeStep, ShapeView, tableFooter, type ShapeViewProps } from "./ShapeView";
+
+// 0.3 s for the file alone (33 renders); the default five seconds failed it under load, twice.
+vi.setConfig({ testTimeout: 30_000 });
 
 const noop = () => undefined;
 

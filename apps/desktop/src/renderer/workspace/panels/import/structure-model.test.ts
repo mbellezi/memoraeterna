@@ -311,40 +311,47 @@ function everyAction(
   return results;
 }
 
-describe("every structure the editor can send parses with the save and confirm schemas (review r3 A3, r4 A6)", () => {
-  const withProblem = sertoesWithProblem.divisions.map(toCandidate);
-  const notas = byTitle(withProblem, "Notas à 2ª edição");
-  const fixtures: Array<[string, Division[], Parameters<typeof boundariesInside>[0]]> = [
-    ["Os sertões", divisions, sertoesStructure],
-    ["the overlap", withProblem, sertoesWithProblem],
-    [
-      "the overlap ending early",
-      withProblem.map((division) =>
-        division.id === notas.id ? { ...division, endPage: 595 } : division
-      ),
-      sertoesWithProblem
-    ],
-    ["the missing parent", sertoesMissingParent.divisions.map(toCandidate), sertoesMissingParent],
-    [
-      "a paper",
-      // The ids as main makes them (ASCII): the fixture's readable ids carry accents.
-      paper.map((division) => ({
-        ...division,
-        id: `paper-${division.position}`,
-        parentId: division.parentId
-          ? `paper-${paper.findIndex((item) => item.id === division.parentId)}`
-          : null
-      })),
-      { boundaries: [] }
-    ]
-  ];
+// Every pair of actions, each parsed by two Zod schemas: 0.1 to 0.4 s a fixture alone, and over 12
+// times that on a machine under load (the default five seconds failed all four fixtures at load
+// 100). The pairs are the property's coverage, so the work stays and the limit is explicit.
+describe(
+  "every structure the editor can send parses with the save and confirm schemas (review r3 A3, r4 A6)",
+  { timeout: 30_000 },
+  () => {
+    const withProblem = sertoesWithProblem.divisions.map(toCandidate);
+    const notas = byTitle(withProblem, "Notas à 2ª edição");
+    const fixtures: Array<[string, Division[], Parameters<typeof boundariesInside>[0]]> = [
+      ["Os sertões", divisions, sertoesStructure],
+      ["the overlap", withProblem, sertoesWithProblem],
+      [
+        "the overlap ending early",
+        withProblem.map((division) =>
+          division.id === notas.id ? { ...division, endPage: 595 } : division
+        ),
+        sertoesWithProblem
+      ],
+      ["the missing parent", sertoesMissingParent.divisions.map(toCandidate), sertoesMissingParent],
+      [
+        "a paper",
+        // The ids as main makes them (ASCII): the fixture's readable ids carry accents.
+        paper.map((division) => ({
+          ...division,
+          id: `paper-${division.position}`,
+          parentId: division.parentId
+            ? `paper-${paper.findIndex((item) => item.id === division.parentId)}`
+            : null
+        })),
+        { boundaries: [] }
+      ]
+    ];
 
-  it.each(fixtures)("%s, after every action and every pair of actions", (_, list, boundaries) => {
-    expect(() => parses(list)).not.toThrow();
-    for (const [action, next] of everyAction(list, boundaries)) {
-      expect(() => parses(next), action).not.toThrow();
-      for (const [second, after] of everyAction(next, boundaries))
-        expect(() => parses(after), `${action}, then ${second}`).not.toThrow();
-    }
-  });
-});
+    it.each(fixtures)("%s, after every action and every pair of actions", (_, list, boundaries) => {
+      expect(() => parses(list)).not.toThrow();
+      for (const [action, next] of everyAction(list, boundaries)) {
+        expect(() => parses(next), action).not.toThrow();
+        for (const [second, after] of everyAction(next, boundaries))
+          expect(() => parses(after), `${action}, then ${second}`).not.toThrow();
+      }
+    });
+  }
+);

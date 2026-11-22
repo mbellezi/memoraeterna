@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   NoteRelationBandSchema,
   noteRelationBandWords,
@@ -12,6 +12,9 @@ import { relationTypeView } from "../../lib/relation-stance";
 import { confidenceLine } from "../../workspace/relation-evidence";
 import { NotePageView, type NotePageViewProps } from "./NotePageView";
 import { fixtureId, idleMore, notePage, relationItem, viewProps } from "./note-page-fixtures";
+
+// 0.2 s for the file alone (39 renders); the default five seconds failed it under load, twice.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Relations v2 on the Note page (F3 D15, D42, R29): band words, state, the three actors, Keep and
 // Remove, the withdrawn and earlier-version groups. Markup only: the behaviour that needs a

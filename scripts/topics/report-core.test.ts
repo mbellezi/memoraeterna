@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { topicTreeConfigWith } from "@app/domain/topic-tree";
 
@@ -22,6 +22,9 @@ import {
 import type { ProfileInput, TruthSource } from "./report-core.js";
 import { writeFixtureExport } from "./report-fixture.js";
 
+// 0.9 s for the file alone; the default five seconds failed it under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 // 6 groups x 4 clusters x 30 notes, one root source per cluster.
 const notes = 720;
 const roots = 24;
@@ -32,7 +35,7 @@ beforeAll(async () => {
   cache = await mkdtemp(join(tmpdir(), "memora-report-core-"));
 });
 afterAll(async () => {
-  await rm(cache, { recursive: true, force: true });
+  await rm(cache, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 async function load(name: string, withVectors = true): Promise<ProfileInput> {

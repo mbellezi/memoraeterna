@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTranslator, type Translator } from "@app/i18n";
 
 import { tableMeasure } from "../../../../components/viz";
@@ -26,6 +26,10 @@ import {
   type RamoLine
 } from "./ramo-layout";
 import { columnHead, type RamoModel } from "./ramo-model";
+
+// Layout loops over 60 to 120 generated branches at two widths: 3.1 s for the file alone (0.75 s the
+// longest test); the default five seconds failed three of them under load 100.
+vi.setConfig({ testTimeout: 30_000 });
 
 const pt = createTranslator("pt-BR");
 const en = createTranslator("en");

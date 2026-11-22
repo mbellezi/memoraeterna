@@ -35,6 +35,10 @@ import type { ReplayRun } from "./replay.js";
 import { auditState, churnSince, pathSnapshot, rowKeys } from "./replay-metrics.js";
 import { syntheticDataset } from "./synthetic-dataset.js";
 
+// Each command runs end to end on a store: 5.6 s for the file alone (0.85 s the longest test); the
+// default five seconds failed five of them in one run under load 100.
+vi.setConfig({ testTimeout: 30_000 });
+
 const dataset = syntheticDataset();
 const rows = Array.from({ length: dataset.rows.length }, (_, row) => row);
 
@@ -445,7 +449,7 @@ describe("reports and the command line", () => {
   });
   afterEach(async () => {
     vi.restoreAllMocks();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it("writes and reads back a report of every kind, JSON and Markdown", async () => {

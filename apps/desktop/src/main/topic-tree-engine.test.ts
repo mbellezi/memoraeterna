@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 
 import Graph from "graphology";
 import louvain from "graphology-communities-louvain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildLouvain,
@@ -19,6 +19,9 @@ import {
   shapeReport
 } from "@app/domain/topic-tree";
 import type { DetectCommunities } from "@app/domain/topic-tree";
+
+// Builds the Spike B tree in process: 0.5 s alone; the default five seconds failed it under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 const config = defaultTopicTreeConfig;
 const seed = 20261014;

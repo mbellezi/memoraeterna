@@ -1,5 +1,5 @@
 import { aiClassIds, budgetClasses } from "@app/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   embedOperations,
@@ -15,6 +15,9 @@ import {
   productFiles,
   type CallSite
 } from "./workload-class-sites.js";
+
+// 0.2 s for the file alone; the default five seconds failed it in eight builders' runs under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * F3 D34: every caller of the AI service states its workload class and its priority, so the class
