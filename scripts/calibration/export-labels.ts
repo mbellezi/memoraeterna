@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { promisify } from "node:util";
 
-import { relationConfidenceBands } from "@app/domain";
+import { calibrationSampleSql } from "@app/db";
+import { relationConfidenceBands, relationsConfig } from "@app/domain";
 import pg from "pg";
 
 import { resolveConnection } from "../kpi/connection.js";
@@ -14,6 +15,7 @@ import { SchemaInfo, type Db } from "../kpi/db.js";
 import {
   labelsSchemaId,
   parseLabels,
+  type CalibrationSampleCoverage,
   type ChangeSetLabel,
   type FindingLabel,
   type InboxLabel,
@@ -170,6 +172,53 @@ export function inboxKindOfVerdict(before: {
   return null;
 }
 
+/** A sample's stored facts kept to scalars (ids, scores, enum words and times; never text). */
+export function sampleFacts(
+  value: Record<string, unknown>
+): Record<string, string | number | boolean | null> {
+  const facts: Record<string, string | number | boolean | null> = {};
+  for (const [key, entry] of Object.entries(value))
+    if (
+      entry === null ||
+      typeof entry === "string" ||
+      typeof entry === "number" ||
+      typeof entry === "boolean"
+    )
+      facts[key] = entry;
+  return facts;
+}
+
+/**
+ * The calibration sample's coverage of one decider key (CALSAMP): the Inbox's own arm with one row
+ * per slice (each row says how many pairs its slice holds), and above the pass the buckets of the
+ * highest typed direction with what became of their pairs. Read-only.
+ */
+const coverageAboveSql = `
+with d as (
+  select d.pair_key,
+         greatest(d.lo_to_hi_score, d.hi_to_lo_score) as top,
+         case when coalesce(d.hi_to_lo_score, -1) > coalesce(d.lo_to_hi_score, -1)
+              then d.hi_to_lo_relation_type else d.lo_to_hi_relation_type end as raw_type,
+         r.id as relation_id, r.veto_source
+    from relation_decisions d
+    left join atomic_note_relations r
+      on r.source_atomic_note_id = d.lo_atomic_note_id and r.target_atomic_note_id = d.hi_atomic_note_id
+   where d.decider_key = $1::text and d.score_scale = 'probability'
+)
+select floor((d.top::numeric - $2::numeric) / $3::numeric)::int as bucket, d.raw_type as "rawType",
+       count(*)::int as decisions,
+       count(d.relation_id)::int as relations,
+       (count(*) filter (where d.veto_source = 'typer')
+        + count(*) filter (where d.relation_id is null and exists (
+            select 1 from relation_events e
+             where e.kind = 'vetoed' and e.relation_id is null and e.pair_key = d.pair_key)))::int
+         as "typerVetoes",
+       count(*) filter (where d.relation_id is null)::int as "noRow"
+  from d
+ where d.top >= $2::float8
+ group by 1, 2
+ order by 1, d.raw_type collate "C"`;
+
 class Exporter {
   public readonly gaps: string[] = [];
   public readonly excluded = new Map<string, { source: string; reason: string; count: number }>();
@@ -229,6 +278,8 @@ class Exporter {
       type: string | null;
       deciderKey: string | null;
       vetoSource: string | null;
+      /** The relation's `metadata.calibrationSample` before the verdict (CALSAMP), else null. */
+      sample: Record<string, unknown> | null;
     }
     const rows = await this.read(
       "noteRelations",
@@ -252,7 +303,8 @@ class Exporter {
                   e.before ->> 'status' as status, e.before ->> 'band' as band,
                   (e.before ->> 'probability')::float8 as probability,
                   e.before ->> 'relation_type' as type, e.before ->> 'decider_key' as "deciderKey",
-                  e.before ->> 'veto_source' as "vetoSource"
+                  e.before ->> 'veto_source' as "vetoSource",
+                  e.before -> 'metadata' -> 'calibrationSample' as sample
              from relation_events e
             where e.relation_kind = 'note' and e.kind in ('kept', 'removed')
             order by e.seq`
@@ -343,7 +395,8 @@ class Exporter {
           type: row.type,
           deciderKey: row.deciderKey
         },
-        decisions: decisions.get(row.pairKey) ?? []
+        decisions: decisions.get(row.pairKey) ?? [],
+        ...(row.sample ? { sample: sampleFacts(row.sample) } : {})
       });
       if (inboxKind)
         inbox[inboxKind].push({
@@ -363,6 +416,87 @@ class Exporter {
         });
     }
     return labels.sort((a, b) => byTime(a, b, (x) => x.relationId ?? x.pair.join(":")));
+  }
+
+  /** The calibration sample's coverage for every generative decider key stored (CALSAMP). */
+  public async calibrationSample(): Promise<CalibrationSampleCoverage[]> {
+    const rule = relationsConfig.calibrationSample;
+    const pass = relationsConfig.decide.uncalibratedPass.probability;
+    const covered = await this.read(
+      "calibrationSample",
+      [
+        [
+          "relation_decisions",
+          "pair_key",
+          "decider_key",
+          "score_scale",
+          "lo_to_hi_score",
+          "hi_to_lo_score",
+          "lo_to_hi_relation_type",
+          "hi_to_lo_relation_type"
+        ],
+        ["relation_events", "kind", "relation_id", "pair_key"]
+      ],
+      async () => {
+        const keys = await this.query<{ key: string }>(
+          `select k.key from (select distinct decider_key as key from relation_decisions
+                                where score_scale = 'probability') k
+            order by k.key collate "C"`
+        );
+        const lowerOf = (index: number, from: number) =>
+          Math.round((from + index * rule.sliceWidth) * 1e6) / 1e6;
+        const out: CalibrationSampleCoverage[] = [];
+        for (const { key } of keys) {
+          // One row per slice (per-slice limit 1): its `eligible` is the slice's size, uncapped. Only
+          // the two numbers leave the database (the arm's titles stay in the subquery).
+          const slices = await this.query<{ slice: number; eligible: number }>(
+            `select x.slice, x.eligible from (${calibrationSampleSql}) x order by x.slice`,
+            [key, rule.lowerScore, pass, rule.sliceWidth, 1, null, 1_000_000]
+          );
+          const above = await this.query<{
+            bucket: number;
+            rawType: string | null;
+            decisions: number;
+            relations: number;
+            typerVetoes: number;
+            noRow: number;
+          }>(coverageAboveSql, [key, pass, rule.sliceWidth]);
+          const buckets = new Map<number, CalibrationSampleCoverage["abovePass"][number]>();
+          for (const row of above) {
+            const bucket = buckets.get(row.bucket) ?? {
+              bucket: row.bucket,
+              lower: lowerOf(row.bucket, pass),
+              decisions: 0,
+              relations: 0,
+              typerVetoes: 0,
+              noRow: 0,
+              rawTypes: {}
+            };
+            bucket.decisions += row.decisions;
+            bucket.relations += row.relations;
+            bucket.typerVetoes += row.typerVetoes;
+            bucket.noRow += row.noRow;
+            const type = row.rawType ?? "none";
+            bucket.rawTypes[type] = (bucket.rawTypes[type] ?? 0) + row.decisions;
+            buckets.set(row.bucket, bucket);
+          }
+          out.push({
+            deciderKey: key,
+            lower: rule.lowerScore,
+            pass,
+            sliceWidth: rule.sliceWidth,
+            slices: slices.map((row) => ({
+              slice: row.slice,
+              lower: lowerOf(row.slice, rule.lowerScore),
+              eligible: row.eligible
+            })),
+            abovePass: [...buckets.values()].sort((a, b) => a.bucket - b.bucket)
+          });
+        }
+        return out;
+      }
+    );
+    return covered ?? [];
   }
 
   /** The change-set view's closed rows, and the `review` Inbox items among them. */
@@ -722,6 +856,7 @@ export async function exportLabels(db: Db, options: ExportLabelsOptions): Promis
   const findings = await exporter.findings(inbox);
   await exporter.quarantines(inbox);
   await exporter.obsidianConflicts(inbox);
+  const calibrationSample = await exporter.calibrationSample();
   for (const section of Object.values(inbox)) section.sort((a, b) => byTime(a, b, (x) => x.key));
   return parseLabels({
     schema: labelsSchemaId,
@@ -735,7 +870,8 @@ export async function exportLabels(db: Db, options: ExportLabelsOptions): Promis
     excluded: [...exporter.excluded.values()].sort((a, b) =>
       codeUnitOrder(`${a.source}\u0000${a.reason}`, `${b.source}\u0000${b.reason}`)
     ),
-    gaps: exporter.gaps
+    gaps: exporter.gaps,
+    calibrationSample
   });
 }
 
