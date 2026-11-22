@@ -1117,7 +1117,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
 
 function DashedSwatch() {
   return (
-    <svg width={14} height={10} viewBox="0 0 14 10" className="block">
+    <svg width={14} height={10} viewBox="0 0 14 10" className="block" data-contrast-key="">
       <rect
         x={0.5}
         y={0.5}
@@ -1139,7 +1139,7 @@ function DashedSwatch() {
 function StripSwatch() {
   return (
     // As drawn (round 5, §1): filled segments 2 px apart on a row's fill, widths by notes.
-    <svg width={22} height={12} viewBox="0 0 22 12" className="block">
+    <svg width={22} height={12} viewBox="0 0 22 12" className="block" data-contrast-key="">
       <rect x={0} y={0} width={22} height={12} rx={2} style={{ fill: "var(--viz-cell-1)" }} />
       <rect x={2} y={4} width={10} height={6} rx={1} style={{ fill: "var(--viz-cell-2)" }} />
       <rect x={14} y={4} width={6} height={6} rx={1} style={{ fill: "var(--viz-cell-0)" }} />
@@ -1149,7 +1149,7 @@ function StripSwatch() {
 
 function PathSwatch() {
   return (
-    <svg width={14} height={10} viewBox="0 0 14 10" className="block">
+    <svg width={14} height={10} viewBox="0 0 14 10" className="block" data-contrast-key="">
       <rect x={0} y={0} width={14} height={10} rx={2} style={{ fill: "var(--viz-cell-0)" }} />
       <rect x={0} y={0} width={3} height={10} style={{ fill: "var(--accent)" }} />
     </svg>

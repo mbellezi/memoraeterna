@@ -9,7 +9,9 @@
 // The screens tool's `--contrast` (F6 T221, D21) runs the same page function with options: the ground
 // is then also read through the elements painted beneath and over the sample (`layers`), and boundary,
 // mark, canvas and focus samples join the text and glyph ones (`controls`, `focus`). Its verdicts
-// are in `contrast-surface.ts`; the journeys call it with no options and get what they always got.
+// are in `contrast-surface.ts`; the journeys call it with no options and get the text and icon samples only.
+// Both read an icon alike: a drawing larger than an icon and a legend swatch (hidden, plain shapes, words
+// beside it) are keys, not icons, so neither scan judges them as a glyph unless the design tags them.
 import type { Page } from "@playwright/test";
 
 import {
@@ -358,12 +360,25 @@ export interface ContrastFinding {
   background: string;
 }
 
+export interface SkippedReading {
+  count: number;
+  examples: string[];
+}
+
 export interface ContrastResult {
   checked: number;
   /** Samples a person cannot see (clipped away, as a screen-reader-only text is): not judged. */
   hidden: number;
   failures: ContrastFinding[];
   unverifiable: { text: string; path: string; reason: string }[];
+  /**
+   * What the scan left out by the design's own tags, counted, never silent: `drawing` is a chart root
+   * (`data-contrast-drawing`), `swatch` a key swatch with its own label (`data-contrast-key`), `mark` a
+   * `data-contrast-mark` inside such a root that the journeys' page cannot judge on what it is painted on
+   * (the screens' scan judges it).
+   * `examples` are the first few elements' short selectors, `<path>: <words or name>`.
+   */
+  skipped: { drawing: SkippedReading; swatch: SkippedReading; mark: SkippedReading };
   /** The theme the page was drawn in when it was scanned (see `readDrawnTheme`), when known. */
   drawnTheme?: DrawnTheme;
 }
@@ -556,6 +571,8 @@ export type UnverifiableCode =
   | "frame"
   | "shadow"
   | "drawing"
+  | "swatch"
+  | "mark"
   | "native-focus-ring"
   | "focus-lost";
 
@@ -672,8 +689,31 @@ export function effectiveColours(
 }
 
 export function evaluateSamples(samples: readonly ContrastSample[]): ContrastResult {
-  const result: ContrastResult = { checked: 0, hidden: 0, failures: [], unverifiable: [] };
+  const result: ContrastResult = {
+    checked: 0,
+    hidden: 0,
+    failures: [],
+    unverifiable: [],
+    skipped: {
+      drawing: { count: 0, examples: [] },
+      swatch: { count: 0, examples: [] },
+      mark: { count: 0, examples: [] }
+    }
+  };
   for (const sample of samples) {
+    // What the design's tags leave out is counted with its examples, never dropped.
+    if (
+      sample.kind === "skipped" &&
+      (sample.reason === "drawing" || sample.reason === "swatch" || sample.reason === "mark")
+    ) {
+      const entry = result.skipped[sample.reason];
+      entry.count += sample.count ?? 0;
+      entry.examples = [
+        ...entry.examples,
+        ...sample.text.split("\n").filter((example) => example !== "")
+      ].slice(0, 5);
+      continue;
+    }
     // The text and glyph samples are the journeys' (the other kinds are judged by `judgeSurface`).
     if (sample.kind !== "text" && sample.kind !== "glyph") continue;
     if (sample.boxes?.some(isClippedAway)) {
@@ -1329,27 +1369,13 @@ export async function collectInPage(
         if (input.value) add(input, "text", input.value, getComputedStyle(input).color);
         else add(input, "text", input.placeholder, getComputedStyle(input, "::placeholder").color);
       }
-      for (const icon of Array.from(root.querySelectorAll("svg"))) {
-        if (doneIcon.has(icon)) continue;
-        if (icon.parentElement?.closest("svg")) continue;
-        const rect = icon.getBoundingClientRect();
-        if (rect.width < 8 || rect.height < 8 || !visible(icon)) continue;
-        if (exempt(icon)) {
-          if (layered) exempted.set(icon, "");
-          continue;
-        }
-        // An svg larger than an icon is a drawing (a chart): its marks are judged where the design tags them.
-        if (layered && (rect.width > 32 || rect.height > 32)) {
-          skip("drawing", icon, `${pathOf(icon)}: ${nameOf(icon) || "svg"}`);
-          continue;
-        }
-        const style = getComputedStyle(icon);
-        const stroke = style.stroke;
-        const color = stroke && stroke !== "none" && stroke !== "transparent" ? stroke : style.fill;
-        const shapes: ShapePaint[] = [];
-        for (const shape of Array.from(
-          icon.querySelectorAll("path, circle, rect, ellipse, line, polyline, polygon")
-        )) {
+      const shapeSelector = "path, circle, rect, ellipse, line, polyline, polygon";
+      /** The paint of every shape of an element: itself when it is one, and those below it. */
+      const shapePaints = (from: Element): ShapePaint[] => {
+        const found: ShapePaint[] = [];
+        const nodes = Array.from(from.querySelectorAll(shapeSelector));
+        if (from.matches(shapeSelector)) nodes.unshift(from);
+        for (const shape of nodes) {
           const paint = getComputedStyle(shape);
           let area = 0;
           let flat = false;
@@ -1361,7 +1387,7 @@ export async function collectInPage(
           } catch {
             // A shape that is not rendered has no box and nothing to judge.
           }
-          shapes.push({
+          found.push({
             tag: shape.tagName.toLowerCase(),
             fill: paint.fill,
             stroke: paint.stroke,
@@ -1372,40 +1398,111 @@ export async function collectInPage(
             ...(flat ? { flat } : {})
           });
         }
+        return found;
+      };
+      /**
+       * The words of a swatch's own label: the text of a sibling of the swatch, or, when the swatch sits
+       * alone in wrappers hidden from readers (a key item's mark), of a sibling of the outermost of them
+       * (three levels at most), and only when the swatch is the one svg of that group. The words must be
+       * outside every aria-hidden subtree: a label nobody is read is no label. A sibling that holds
+       * another key swatch and a heading are not words of its own: a neighbour's words or a title are not
+       * its label, and two swatches never share one.
+       */
+      const labelOf = (swatch: Element): string => {
+        const hidden = '[aria-hidden="true"]';
+        let node: Element = swatch;
+        for (let level = 0; level < 3; level += 1) {
+          const group = node.parentElement;
+          if (group === null || group.querySelectorAll("svg").length !== 1) return "";
+          const words: string[] = [];
+          for (const child of Array.from(group.childNodes)) {
+            if (child === node) continue;
+            const text = (child.textContent ?? "").trim();
+            if (text === "") continue;
+            if (child instanceof Element) {
+              if (child.closest(hidden) !== null) continue;
+              if (
+                /^h[1-6]$/u.test(child.tagName.toLowerCase()) ||
+                child.getAttribute("role") === "heading"
+              )
+                continue;
+              if (
+                child.matches("[data-contrast-key]") ||
+                child.querySelector("[data-contrast-key]")
+              )
+                continue;
+            }
+            words.push(text);
+          }
+          if (words.length > 0) return words.join(" ").replace(/\s+/gu, " ").slice(0, 60);
+          // Only wrappers hidden from readers are climbed out of: they are the swatch's own mark.
+          if (group.closest(hidden) === null) return "";
+          node = group;
+        }
+        return "";
+      };
+      for (const icon of Array.from(root.querySelectorAll("svg"))) {
+        if (doneIcon.has(icon)) continue;
+        if (icon.parentElement?.closest("svg")) continue;
+        const rect = icon.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8 || !visible(icon)) continue;
+        if (exempt(icon)) {
+          if (layered) exempted.set(icon, "");
+          continue;
+        }
+        // The two tags the design puts on a chart's own svg, and nothing else is exempt (opt-in):
+        // `data-contrast-drawing` on a chart's root (its marks are judged where `data-contrast-mark`
+        // tags them), `data-contrast-key` on a key swatch whose own label says its value. Every other
+        // svg is a glyph, whatever its size or shapes (a risk meter, a stance glyph and a pause icon
+        // are made of rects and discs).
+        if (icon.hasAttribute("data-contrast-drawing")) {
+          doneIcon.add(icon);
+          skip("drawing", icon, `${pathOf(icon)}: ${nameOf(icon) || "svg"}`);
+          // A mark means something only inside such a root. The layered scan's mark pass judges each one
+          // against what it is painted on (the layers and the shapes beneath its own points); the
+          // journeys' page has no such read, so it counts them as left out, apart, and the screens'
+          // scan is the authority on a mark (the per-place ceilings count them).
+          if (!layered)
+            for (const mark of Array.from(icon.querySelectorAll("[data-contrast-mark]")))
+              if (inView(mark.getBoundingClientRect()))
+                skip(
+                  "mark",
+                  mark,
+                  `${pathOf(mark)}: ${mark.getAttribute("data-contrast-mark") ?? "mark"}`
+                );
+          continue;
+        }
+        // An svg that is itself one mark (a single shape tagged `data-contrast-mark`, as the Grafo's topic
+        // swatch is) is judged by the layered scan's mark pass; any other svg is a glyph, whatever it
+        // holds, so a tagged dot cannot take a whole icon out of the glyph pass.
+        if (
+          layered &&
+          icon.hasAttribute("data-contrast-mark") &&
+          icon.querySelectorAll("path, circle, rect, ellipse, line, polyline, polygon").length === 1
+        ) {
+          doneIcon.add(icon);
+          continue;
+        }
+        const style = getComputedStyle(icon);
+        const stroke = style.stroke;
+        const color = stroke && stroke !== "none" && stroke !== "transparent" ? stroke : style.fill;
+        const shapes = shapePaints(icon);
         const drawn = (paint: string) => paint !== "" && paint !== "none";
         if (!drawn(color) && !shapes.some((shape) => drawn(shape.fill) || drawn(shape.stroke)))
           continue;
-        // A legend swatch (a hidden svg of plain rectangles or discs beside its own text) is a key, not an
-        // icon: it is judged as a mark where it carries `data-contrast-mark`, and listed as a drawing otherwise.
+        // A key swatch (plain shapes, tagged `data-contrast-key`) with its own words beside it: the
+        // words carry its value (design 3: "the value always in text"). One rule for the journeys'
+        // scan and the layered one; an untagged svg, or a tagged one with no label of its own, is a
+        // glyph in both.
         if (
-          layered &&
+          icon.hasAttribute("data-contrast-key") &&
           shapes.length > 0 &&
           shapes.every((shape) => /^(rect|circle|ellipse)$/u.test(shape.tag))
         ) {
-          // Hidden from assistive technology, or with no accessible name of its own (it only borrows its
-          // figure's label): a key, not a picture of something.
-          const unnamed =
-            icon.getAttribute("aria-hidden") === "true" ||
-            icon.closest('[aria-hidden="true"]') !== null ||
-            (!icon.hasAttribute("aria-label") &&
-              !icon.hasAttribute("aria-labelledby") &&
-              icon.querySelector("title") === null);
-          const parent = icon.parentElement;
-          // Beside its own text: in its parent, or when the parent holds only the swatch, in the next box out.
-          const beside =
-            parent !== null &&
-            ((parent.textContent ?? "").trim() !== "" ||
-              (parent.closest(
-                'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]'
-              ) === null &&
-                (parent.parentElement?.textContent ?? "").trim() !== ""));
-          if (unnamed && beside) {
+          const label = labelOf(icon);
+          if (label !== "") {
             doneIcon.add(icon);
-            if (
-              !icon.hasAttribute("data-contrast-mark") &&
-              !icon.querySelector("[data-contrast-mark]")
-            )
-              skip("drawing", icon, `${pathOf(icon)}: a legend swatch`);
+            skip("swatch", icon, `${pathOf(icon)}: ${label}`);
             continue;
           }
         }

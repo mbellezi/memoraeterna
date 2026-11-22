@@ -68,7 +68,7 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <button style="box-shadow:0 0 0 1px #7a899f">Button ring</button>
   <button>Ghost button</button>
   <button style="border:1px solid transparent">Transparent border button</button>
-  <svg aria-label="Large drawing" width="120" height="40"><rect width="120" height="40" fill="#193233"/></svg>
+  <svg aria-label="Large drawing" data-contrast-drawing="" width="120" height="40"><rect width="120" height="40" fill="#193233"/></svg>
   <svg aria-label="Warning triangle" width="16" height="16" viewBox="0 0 24 24"><path d="M12 3 2 21h20z" fill="none" stroke="#e8b05a"/><path d="M12 9v4" stroke="#e8b05a"/></svg>
   <svg aria-label="Small icon" width="16" height="16" fill="none" stroke="#9daabd"><rect x="2" y="2" width="12" height="12"/></svg>
 </section>
@@ -221,9 +221,9 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       });
     });
 
-    it("lists an svg larger than an icon as a drawing, and still judges an icon", () => {
+    it("lists a tagged chart root as a drawing, and still judges an icon", () => {
       const verdict = judgeSurface(samples.filter((sample) => sample.kind === "skipped"));
-      expect(verdict.unverifiable.byReason.drawing).toBe(2);
+      expect(verdict.unverifiable.byReason.drawing).toBe(1);
       expect(
         samples.some((sample) => sample.kind === "glyph" && sample.name === "Small icon")
       ).toBe(true);
@@ -237,7 +237,6 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       expect(verdict.unverifiable.byReason).toMatchObject({ offscreen: 1, clipped: 1 });
       expect(verdict.unverifiable.listed.map((entry) => entry.code)).toEqual([
         "clipped",
-        "drawing",
         "drawing",
         "offscreen"
       ]);
@@ -386,10 +385,13 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
   });
 
   describe("a read with no options is the journeys' read", () => {
-    it("adds nothing of the screens tool and samples only text and glyphs", () => {
+    it("adds nothing of the screens tool: text and glyphs, and the count of what the tags leave out", () => {
       expect(plain.length).toBeGreaterThan(0);
       for (const sample of plain) {
-        expect(["text", "glyph"]).toContain(sample.kind);
+        expect(["text", "glyph", "skipped"]).toContain(sample.kind);
+        // The only skips the journeys' read reports are the two the design's tags make, never silent.
+        if (sample.kind === "skipped")
+          expect(["drawing", "swatch", "mark"]).toContain(sample.reason);
         expect(sample).not.toHaveProperty("points");
         expect(sample).not.toHaveProperty("role");
       }

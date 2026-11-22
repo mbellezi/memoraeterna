@@ -109,7 +109,13 @@ export function SwatchBox({
 }) {
   const stroke = dashed || strong ? "var(--border-strong)" : outlined ? "var(--thread)" : "none";
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className="block"
+      data-contrast-key=""
+    >
       <rect
         x={0.5}
         y={0.5}
@@ -132,21 +138,37 @@ export function SwatchLine({
   token,
   dashed = false,
   strokeWidth = 2,
-  width = 16
+  width = 16,
+  exception
 }: {
   token: string;
   dashed?: boolean;
   strokeWidth?: number;
   width?: number;
+  /**
+   * The registered contrast exception (`scripts/contrast`) the line is drawn under, as the dial's 13-40
+   * leaders are (`vizLeaderOnBands`, D21). The swatch is then a tagged drawing whose line is a mark that
+   * names the exception, so the screens' scan judges it at the rule's own bar and lists the use.
+   */
+  exception?: string;
 }) {
   return (
-    <svg width={width} height={10} viewBox={`0 0 ${width} 10`} className="block">
+    <svg
+      width={width}
+      height={10}
+      viewBox={`0 0 ${width} 10`}
+      className="block"
+      {...(exception ? { "data-contrast-drawing": "" } : {})}
+    >
       <line
         x1={0}
         y1={5}
         x2={width}
         y2={5}
         style={{ stroke: `var(${token})`, strokeWidth, strokeDasharray: dashed ? "4 3" : "none" }}
+        {...(exception
+          ? { "data-contrast-mark": "leader-swatch", "data-contrast-exception": exception }
+          : {})}
       />
     </svg>
   );

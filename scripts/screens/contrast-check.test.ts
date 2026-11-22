@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -7,15 +7,30 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ContrastSample } from "../../e2e/support/contrast";
 import { judgeSurface } from "../../e2e/support/contrast-surface";
 import {
+  ceilingFailures,
+  ceilingTotals,
+  contrastCeilingKey,
+  contrastCeilingsFile,
   contrastCollect,
   contrastFailures,
   contrastFailuresListed,
   contrastPlan,
+  contrastReadings,
   contrastReadTimeoutMs,
   contrastRunLines,
+  readContrastCeilings,
   readContrastSamples,
-  totalContrast
+  totalContrast,
+  writeContrastCeilings
 } from "./contrast-check";
+
+/**
+ * What `scripts/screens/contrast-ceilings.json` stands for: its captures, and the readings left unread
+ * (all of them, and the ones the tags `data-contrast-drawing` and `data-contrast-key` leave out). A
+ * re-record of the full set changes these numbers, and so this line, in the same commit: the review sees
+ * one changed number instead of a file of entries.
+ */
+const recordedTotals = { keys: 1800, unread: 3962, tagged: 387 };
 
 const directories: string[] = [];
 afterEach(() => {
@@ -179,5 +194,187 @@ describe("the run's contrast", () => {
     );
     // The counts and the coverage line.
     expect(lines).toHaveLength(2);
+  });
+});
+
+describe("the exact readings recorded for what a capture leaves unread", () => {
+  const skipped = (reason: string, count: number): ContrastSample => ({
+    kind: "skipped",
+    text: "",
+    path: "",
+    color: "",
+    backgrounds: [],
+    images: [],
+    opacities: [],
+    fontSizePx: 0,
+    fontWeight: 0,
+    reason,
+    count
+  });
+  const verdict = judgeSurface([
+    text("fine", "rgb(228, 234, 242)"),
+    skipped("drawing", 2),
+    skipped("swatch", 3),
+    skipped("clipped", 4)
+  ]);
+  const key = "destination-map/success|pt-BR|dark|960";
+  const recorded = { drawing: 2, swatch: 3, clipped: 4 };
+
+  it("counts the unverifiable readings by reason", () => {
+    expect(contrastReadings(verdict)).toEqual(recorded);
+  });
+
+  it("passes a capture that matches its record exactly", () => {
+    expect(ceilingFailures(key, verdict, { [key]: recorded })).toEqual([]);
+  });
+
+  it("fails a capture that moved either way and names the reason, the count and how to record it", () => {
+    const more = ceilingFailures(key, verdict, { [key]: { ...recorded, clipped: 3 } });
+    expect(more).toHaveLength(1);
+    expect(more[0]).toContain('4 "clipped" reading(s), more than the 3 recorded for');
+    expect(more[0]).toContain("--record-ceilings");
+    const fewer = ceilingFailures(key, verdict, { [key]: { ...recorded, swatch: 5 } });
+    expect(fewer).toHaveLength(1);
+    expect(fewer[0]).toContain('3 "swatch" reading(s), fewer than the 5');
+  });
+
+  it("fails a swap at an equal total: one reading traded for another", () => {
+    // Same nine readings, but a drawing where a swatch was recorded and an offscreen for a clipped one.
+    const swapped = judgeSurface([
+      text("fine", "rgb(228, 234, 242)"),
+      skipped("drawing", 3),
+      skipped("swatch", 2),
+      skipped("offscreen", 4)
+    ]);
+    expect(contrastReadings(swapped)).not.toEqual(recorded);
+    expect(Object.values(contrastReadings(swapped)).reduce((a, b) => a + b, 0)).toBe(9);
+    const failures = ceilingFailures(key, swapped, { [key]: recorded });
+    expect(failures.map((line) => /"(\w+)" reading/u.exec(line)?.[1]).sort()).toEqual([
+      "clipped",
+      "drawing",
+      "offscreen",
+      "swatch"
+    ]);
+  });
+
+  it("fails a capture that was never recorded", () => {
+    const missing = ceilingFailures("new-surface/success|pt-BR|dark|960", verdict, {});
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toContain("no readings recorded for new-surface/success|pt-BR|dark|960");
+  });
+
+  it("keys a capture by surface, mode, state, interaction, locale, theme, width and variant", () => {
+    const base = { surface: "a", mode: "success", locale: "en", theme: "light", width: 1440 };
+    expect(contrastCeilingKey(base)).toBe("a/success|en|light|1440");
+    expect(
+      contrastCeilingKey({
+        ...base,
+        state: "full",
+        interaction: { name: "full" },
+        variant: { requested: "density-100" }
+      })
+    ).toBe("a/success/full/full|en|light|1440|density-100");
+  });
+
+  it("writes entries one to a line, merged into what is recorded, and reads them back", () => {
+    const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
+    directories.push(directory);
+    const file = join(directory, "ceilings.json");
+    writeFileSync(file, '{"_note": "x", "b|en|dark|960": {"clipped": 1}}');
+    expect(writeContrastCeilings({ "a|en|dark|960": { covered: 2, drawing: 1 } }, file)).toEqual({
+      recorded: 1,
+      dropped: 0
+    });
+    const written = readFileSync(file, "utf8");
+    expect(written.split("\n").filter((line) => line.includes("|en|dark|960"))).toHaveLength(2);
+    expect(written).toContain('"a|en|dark|960": { "covered": 2, "drawing": 1 }');
+    expect(readContrastCeilings(file)).toEqual({
+      "a|en|dark|960": { covered: 2, drawing: 1 },
+      "b|en|dark|960": { clipped: 1 }
+    });
+  });
+
+  it("writes the form Prettier keeps: one line when it fits in 100 columns, one line a reason when not", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
+    directories.push(directory);
+    const file = join(directory, "ceilings.json");
+    writeFileSync(file, "{}");
+    writeContrastCeilings(
+      {
+        "short|en|dark|960": { clipped: 1 },
+        "a-surface-with-a-long-name/success|pt-BR|light|1440": {
+          canvas: 11,
+          clipped: 22,
+          covered: 33,
+          drawing: 44,
+          swatch: 55
+        }
+      },
+      file
+    );
+    const written = readFileSync(file, "utf8");
+    expect(written).toContain('"short|en|dark|960": { "clipped": 1 }');
+    expect(written).toContain(
+      '"a-surface-with-a-long-name/success|pt-BR|light|1440": {\n    "canvas": 11,'
+    );
+    const prettier = await import("prettier");
+    expect(await prettier.format(written, { parser: "json", printWidth: 100 })).toBe(written);
+  });
+
+  it("drops, on a full run, the entries of its own locale, themes and widths that it no longer shows", () => {
+    const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
+    directories.push(directory);
+    const file = join(directory, "ceilings.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        "gone|pt-BR|dark|960": { clipped: 1 },
+        "still|pt-BR|dark|960": { clipped: 1 },
+        "other-width|pt-BR|dark|1440": { clipped: 1 },
+        "other-locale|en|dark|960": { clipped: 1 }
+      })
+    );
+    const done = writeContrastCeilings({ "still|pt-BR|dark|960": { covered: 2 } }, file, {
+      locale: "pt-BR",
+      themes: ["dark"],
+      widths: [960]
+    });
+    expect(done).toEqual({ recorded: 1, dropped: 1 });
+    expect(Object.keys(readContrastCeilings(file)).sort()).toEqual([
+      "other-locale|en|dark|960",
+      "other-width|pt-BR|dark|1440",
+      "still|pt-BR|dark|960"
+    ]);
+    expect(readContrastCeilings(file)["still|pt-BR|dark|960"]).toEqual({ covered: 2 });
+  });
+
+  describe("the recorded file", () => {
+    const ceilings = readContrastCeilings(contrastCeilingsFile);
+
+    it("holds a key per capture and a count per reason, and no capture of a surface that is gone", async () => {
+      const { surfaces } = await import("../../apps/desktop/src/renderer/workspace/surfaces");
+      const { variantNames } = await import("./fixtures/variants");
+      const { supportedLanguageCodes } = await import("../../packages/i18n/src/index");
+      const ids = new Set(surfaces.map((entry) => entry.id));
+      const orphans: string[] = [];
+      for (const name of Object.keys(ceilings)) {
+        const [base = "", locale = "", theme = "", width = "", variant] = name.split("|");
+        const [surface = "", mode = "", ...rest] = base.split("/");
+        const known =
+          ids.has(surface) &&
+          ["loading", "empty", "error", "success"].includes(mode) &&
+          (rest.length === 0 || rest.join("/") === "full/full") &&
+          (supportedLanguageCodes as readonly string[]).includes(locale) &&
+          ["dark", "light"].includes(theme) &&
+          [960, 1440].includes(Number(width)) &&
+          (variant === undefined || (variantNames as readonly string[]).includes(variant));
+        if (!known) orphans.push(name);
+      }
+      expect(orphans).toEqual([]);
+    });
+
+    it("stands for the totals the last full record measured (one changed number when it is re-recorded)", () => {
+      expect(ceilingTotals(ceilings)).toEqual(recordedTotals);
+    });
   });
 });

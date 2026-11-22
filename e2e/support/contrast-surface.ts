@@ -189,7 +189,9 @@ const skippedReasons: Partial<Record<UnverifiableCode, string>> = {
   clipped: "cut away completely by a scroller or an overflow clip: not in the capture",
   offscreen: "drawn outside the capture's viewport",
   drawing:
-    "an svg larger than an icon, or a legend swatch: a drawing whose marks are judged only where the design tags them (data-contrast-mark)",
+    "a chart's own svg (data-contrast-drawing): its marks are judged only where the design tags them (data-contrast-mark)",
+  swatch:
+    "a key swatch (data-contrast-key) with its own label: the words beside it carry its value",
   cap: "left unread because the capture holds more of these than the page reads (a cap of the sampler)",
   "generated-text": "text a ::before or ::after generates: its colours are not read",
   frame: "an iframe: the page does not read inside it",
