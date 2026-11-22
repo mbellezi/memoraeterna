@@ -85,8 +85,12 @@ export function VaultRow({
               {path}
             </span>
           ) : (
-            <span className="text-sm text-muted-foreground">
-              {t("settingsIntegrations.vault.none")}
+            <span className="grid gap-1">
+              <span className="text-sm text-muted-foreground">
+                {t("settingsIntegrations.vault.none")}
+              </span>
+              {/* The one place that says what the rows below wait for. */}
+              <span>{t("settingsIntegrations.sync.needsVault")}</span>
             </span>
           )}
           {failed ? (
@@ -131,6 +135,8 @@ export function SyncRow({
   const mode = choice ?? stored;
   const hasVault = storage.status === "ready" && Boolean(storage.value.obsidianVaultPath?.trim());
   const label = labelOf(t, entry);
+  // The row waits for a vault: its words and its segments say so together (the Vault row above says what to do).
+  const needsVault = storage.status === "ready" && !hasVault;
 
   const pick = async (next: ObsidianSyncMode) => {
     if (next === mode) return;
@@ -161,6 +167,7 @@ export function SyncRow({
   return (
     <RegistryRow
       entry={entry}
+      unavailable={needsVault && mode === "off"}
       defaultLabel={t(syncModeLabel.off)}
       control={
         storage.status === "loading" ? (
@@ -187,9 +194,6 @@ export function SyncRow({
       }
       note={
         <div className="grid gap-1.5">
-          {storage.status === "ready" && !hasVault && mode === "off" ? (
-            <span>{t("settingsIntegrations.sync.needsVault")}</span>
-          ) : null}
           {failed ? (
             <StatusLine tone="warn" role="status">
               {t("settingsIntegrations.sync.saveFailed")}

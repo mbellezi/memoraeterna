@@ -253,8 +253,9 @@ describe("Settings › Integrations", () => {
       Promise.resolve({ ...vaultSettings, obsidianVaultPath: null, obsidianSyncEnabled: false });
     await mount();
     expect(row("obsidianVaultPath").textContent).toContain("No vault chosen");
-    expect(row("obsidianSync").textContent).toContain(
-      "Choose the vault folder above to use the sync and the settings below."
+    // The next step stands on the Vault row, next to "Choose folder…".
+    expect(row("obsidianVaultPath").textContent).toContain(
+      "Choose the vault folder to turn on the sync and the settings below."
     );
     // The instruction is said once: the rows that wait for a vault do not repeat it.
     expect(dom.document.body.textContent?.split("Choose the vault folder").length).toBe(2);
@@ -433,11 +434,17 @@ describe("Settings › Integrations", () => {
     expect(dom.document.querySelectorAll("[role=alert]")).toHaveLength(0);
   });
 
-  it("says once, under the sync, that a vault is needed, and leaves the rows that wait for it bare", async () => {
+  it("says once, on the Vault row, that a vault is needed, and draws the rows that wait for it as waiting", async () => {
     storage = () =>
       Promise.resolve({ ...vaultSettings, obsidianVaultPath: null, obsidianSyncEnabled: false });
     await mount();
-    expect(row("obsidianSync").textContent).toContain("Choose the vault folder above");
+    expect(row("obsidianVaultPath").textContent).toContain("Choose the vault folder");
+    expect(row("obsidianSync").textContent).not.toContain("Choose the vault folder");
+    // The sync, the sources and the chapters all wait for it, and say so by one look (`data-unavailable`).
+    expect(row("obsidianSync").hasAttribute("data-unavailable")).toBe(true);
+    expect(row("obsidian.wiki.scope").hasAttribute("data-unavailable")).toBe(true);
+    expect(row("obsidian.wiki.includeDescendants").hasAttribute("data-unavailable")).toBe(true);
+    expect(row("obsidianVaultPath").hasAttribute("data-unavailable")).toBe(false);
     expect(row("obsidian.wiki.scope").textContent).not.toContain("Choose the vault folder");
     expect(row("obsidian.wiki.includeDescendants").textContent).not.toContain(
       "Choose the vault folder"

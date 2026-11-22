@@ -40,6 +40,12 @@ export interface SettingRowProps {
   stack?: boolean;
   /** Highlighted for 2 s after a link or a search result took the person here. */
   highlighted?: boolean;
+  /**
+   * The row waits for something else (a vault folder, a key): the whole row reads as waiting, its label
+   * and help at the secondary ink with the control in its own disabled look, so it never looks half
+   * enabled. Say what it waits for in the row that provides it, not here.
+   */
+  unavailable?: boolean;
   className?: string;
 }
 
@@ -65,6 +71,7 @@ export function SettingRow({
   note,
   stack = false,
   highlighted = false,
+  unavailable = false,
   className
 }: SettingRowProps) {
   const labelId = useId();
@@ -76,6 +83,7 @@ export function SettingRow({
       aria-labelledby={labelId}
       data-setting-id={id}
       data-changed={changed ? "" : undefined}
+      data-unavailable={unavailable ? "" : undefined}
       tabIndex={-1}
       className={cn(
         "relative grid items-center gap-x-6 gap-y-1 border-b border-border py-4 outline-none",
@@ -92,7 +100,10 @@ export function SettingRow({
     >
       <div
         id={labelId}
-        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-medium leading-5 text-foreground"
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-medium leading-5",
+          unavailable ? "text-secondary-foreground" : "text-foreground"
+        )}
       >
         <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
         {changed ? <ChangedMarker t={t} /> : null}
@@ -195,6 +206,7 @@ export function RegistryRow({
   defaultLabel,
   note,
   stack,
+  unavailable,
   className,
   withoutReset = false
 }: {
@@ -206,6 +218,8 @@ export function RegistryRow({
   defaultLabel?: ReactNode;
   note?: ReactNode;
   stack?: boolean;
+  /** The row waits for something else: see `SettingRowProps.unavailable`. */
+  unavailable?: boolean;
   className?: string;
 }) {
   const settings = useSettings();
@@ -233,6 +247,7 @@ export function RegistryRow({
       {...(control !== undefined ? { control } : {})}
       {...(note !== undefined ? { note } : {})}
       {...(stack !== undefined ? { stack } : {})}
+      {...(unavailable !== undefined ? { unavailable } : {})}
       {...(className !== undefined ? { className } : {})}
     />
   );

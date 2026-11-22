@@ -41,11 +41,11 @@ type DialogContentProps = Omit<
  * Remembers what had the focus when the dialog mounted (a layout effect runs before Radix moves the
  * focus in), so a dialog opened by state, with no `DialogTrigger`, can give it back on close.
  */
-function RememberOpener({ into }: { into: RefObject<HTMLElement | null> }) {
+function RememberOpener({ openerRef }: { openerRef: RefObject<HTMLElement | null> }) {
   useLayoutEffect(() => {
     const active = document.activeElement;
-    into.current = active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [into]);
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+  }, [openerRef]);
   return null;
 }
 
@@ -100,7 +100,7 @@ export function DialogContent({
           }
         }}
       >
-        <RememberOpener into={opener} />
+        <RememberOpener openerRef={opener} />
         <DialogPrimitive.Title
           className={cn(
             hideTitle

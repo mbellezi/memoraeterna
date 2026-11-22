@@ -71,6 +71,23 @@ const client = (id: string, clientType: string, displayName: string, age: number
   updatedAt: daysAgo(0)
 });
 
+const editorialReceipt = {
+  operationId: "6f1f8b2e-1c10-4d3a-9a39-3a9c2b1d7e78",
+  targetId: "6f1f8b2e-1c10-4d3a-9a39-3a9c2b1d7e79",
+  status: "conflict",
+  revision: "r1",
+  syncVersion: 1,
+  contentHash: "a".repeat(64),
+  projection: "conflict",
+  content: "x",
+  reason: null,
+  comparison: {
+    base: "A atenção é um recurso limitado.\nCada tarefa paga um preço de troca.",
+    local: "A atenção é um recurso limitado e finito.\nCada tarefa paga um preço de troca.",
+    app: "A atenção é um recurso limitado.\nTrocar de tarefa custa tempo e erros."
+  }
+};
+
 const shared = {
   "settings.describe": { entries: describeEntries() },
   "settings.get": {
@@ -122,20 +139,11 @@ const shared = {
     {
       id: "6f1f8b2e-1c10-4d3a-9a39-3a9c2b1d7e77",
       path: "Memora/Notas/Atenção dividida.md",
-      receipt: {
-        operationId: "6f1f8b2e-1c10-4d3a-9a39-3a9c2b1d7e78",
-        targetId: "6f1f8b2e-1c10-4d3a-9a39-3a9c2b1d7e79",
-        status: "conflict",
-        revision: "r1",
-        syncVersion: 1,
-        contentHash: "a".repeat(64),
-        projection: "conflict",
-        content: "x",
-        reason: null,
-        comparison: { base: "b", local: "l", app: "a" }
-      }
+      receipt: editorialReceipt
     }
   ],
+  // "Revisar alterações" opens the comparison of the three versions in a dialog.
+  "obsidian.editorialComparison": editorialReceipt,
   "integrations.getGatewayStatus": {
     state: "ready",
     host: "127.0.0.1",

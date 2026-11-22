@@ -223,32 +223,46 @@ function KnowledgeRow({
       );
     }
     case idOf("paused"): {
-      const status = gardener ? statusSentence(gardener, t.locale) : null;
+      const paused = ready?.controls.paused === true;
+      // The gardener's own sentence ("Organizando sua biblioteca…") describes work; while the person
+      // has paused it, the row's state line below says everything, so the sentence does not repeat it.
+      const status = gardener && !paused ? statusSentence(gardener, t.locale) : null;
       return (
         <RegistryRow
           entry={entry}
           defaultLabel={t("settingsKnowledge.pause.default")}
+          // "Retomar" is the way back while paused; a second "Restaurar padrão" would offer the same twice.
+          withoutReset={paused}
           control={
             ready ? (
               <Button
-                variant={ready.controls.paused ? "primary" : "secondary"}
-                onClick={() => ready.edit({ paused: !ready.controls.paused })}
+                variant={paused ? "primary" : "secondary"}
+                onClick={() => ready.edit({ paused: !paused })}
               >
-                {t(
-                  ready.controls.paused
-                    ? "settingsKnowledge.pause.resume"
-                    : "settingsKnowledge.pause.action"
-                )}
+                {t(paused ? "settingsKnowledge.pause.resume" : "settingsKnowledge.pause.action")}
               </Button>
             ) : (
               bar("h-8 w-28 rounded-lg")
             )
           }
           note={
-            status && gardener ? (
-              <StatusLine tone={gardenerTone(gardener)} role="status">
-                {status.text}
-              </StatusLine>
+            ready || (status && gardener) ? (
+              <div className="grid gap-1">
+                {ready ? (
+                  <span className="text-sm font-medium text-foreground">
+                    {t(
+                      paused
+                        ? "settingsKnowledge.pause.nowPaused"
+                        : "settingsKnowledge.pause.nowWorking"
+                    )}
+                  </span>
+                ) : null}
+                {status && gardener ? (
+                  <StatusLine tone={gardenerTone(gardener)} role="status">
+                    {status.text}
+                  </StatusLine>
+                ) : null}
+              </div>
             ) : undefined
           }
         />

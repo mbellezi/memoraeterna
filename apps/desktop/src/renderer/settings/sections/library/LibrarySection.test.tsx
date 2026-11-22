@@ -89,7 +89,7 @@ describe("Library, drawn from the registry", () => {
 
   it("says where the data is kept with the number of sources, and a failed count leaves only the count out", async () => {
     h = await mountSection({ section: "library", locale: "pt-BR", answers: base() });
-    expect(h.row("library.storage")!.textContent).toContain("Banco local · 214 fontes");
+    expect(h.row("library.storage")!.textContent).toContain("Banco de dados local · 214 fontes");
     expect(h.row("library.storage")!.textContent).toContain("Arquivos guardados");
     await h.dispose();
     h = await mountSection({

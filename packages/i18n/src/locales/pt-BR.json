@@ -4279,12 +4279,12 @@
       "saveFailed": "Não foi possível salvar. Nada foi alterado."
     },
     "storage": {
-      "database": "Banco local",
+      "database": "Banco de dados local",
       "files": "Arquivos guardados",
       "filesNote": "os originais que você enviou",
       "sourcesMany": "{count} fontes",
       "sourcesOne": "{count} fonte",
-      "where": "Os dois ficam na pasta de dados do Memora neste Mac, e o lugar deles é fixo. Para ter os originais numa pasta sua, ligue a cópia logo abaixo; para levar tudo a outro disco, use o Backup."
+      "where": "Para ter os originais numa pasta sua, ligue a cópia logo abaixo; para levar tudo a outro disco, use o Backup."
     },
     "uploads": {
       "change": "Trocar pasta",
@@ -4333,6 +4333,7 @@
       },
       "credentials": "Credenciais guardadas neste Mac (só os nomes; os valores nunca aparecem): {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Decidir conexões",
       "internet": "Na internet",
       "local": "Neste Mac",
       "lookupAuto": "Open Library, Google Books e Crossref",
@@ -4562,7 +4563,7 @@
       "label": "Manter o modelo local de busca carregado"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "Quanto o Jardineiro faz sem perguntar.",
+      "help": "Quanto o Jardineiro faz sem perguntar. Desligada não é a pausa: a árvore continua sendo arrumada.",
       "label": "Autonomia"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4579,7 +4580,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Para todo o trabalho em segundo plano até você retomar. Importações e seus pedidos continuam.",
-      "label": "Pausar o Jardineiro"
+      "label": "Pausa do Jardineiro"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Ampla tem menos níveis; profunda, mais. Mudar propõe refazer a árvore, e nada se move até você revisar na Caixa de entrada.",
@@ -4594,7 +4595,7 @@
       "label": "Backup"
     },
     "libraryStorage": {
-      "help": "Onde ficam, neste Mac, o banco e os arquivos guardados da sua biblioteca.",
+      "help": "Na pasta de dados do Memora neste Mac; o lugar é fixo.",
       "label": "Onde ficam os seus dados"
     },
     "localModelsRepositoryTokenRef": {
@@ -5708,7 +5709,7 @@
     "sync": {
       "failed": "A última sincronização parou. Nada foi perdido; tente de novo.",
       "last": "Sincronizado {when}",
-      "needsVault": "Escolha a pasta do cofre acima para usar a sincronização e os ajustes abaixo.",
+      "needsVault": "Escolha a pasta do cofre para ligar a sincronização e os ajustes abaixo.",
       "never": "Ainda não sincronizou.",
       "now": "Sincronizar agora",
       "off": "Desligada",
@@ -5776,6 +5777,8 @@
     "pause": {
       "action": "Pausar agora",
       "default": "Trabalhando",
+      "nowPaused": "Agora: em pausa",
+      "nowWorking": "Agora: trabalhando",
       "resume": "Retomar"
     },
     "saving": {
@@ -6120,7 +6123,7 @@
     },
     "groups": {
       "diagnosticsIntro": "Para investigar problemas. Aqui aparecem os nomes técnicos dos trabalhos.",
-      "matchingIntro": "Cada decisão guarda os valores com que foi tomada; um valor novo vale só para decisões novas. Para refazer as antigas, use a Caixa de entrada.",
+      "matchingIntro": "Cada conexão sugerida guarda os valores com que foi avaliada; um valor novo vale só para as próximas. Para refazer as antigas, use a Caixa de entrada.",
       "processingModels": "Processamento e modelos"
     },
     "intro": "Raramente necessário: os padrões servem para a maioria das bibliotecas. Os valores de correspondência foram medidos; mude só se souber por quê.",

@@ -5,6 +5,7 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/cn";
+import { ChoiceCard, ChoiceGrid } from "../../SettingControls";
 import type { SetupStage } from "./ai-controller";
 import {
   formatUsd,
@@ -74,12 +75,12 @@ export function PresetChoice({
 
   return (
     <div className="grid w-full gap-3">
-      <div
+      <ChoiceGrid
         ref={group}
+        count={cards.length}
         role="radiogroup"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className="grid w-full grid-cols-[repeat(auto-fit,minmax(9.25rem,1fr))] gap-2"
       >
         {cards.map((card) => (
           <SetupOption
@@ -93,7 +94,7 @@ export function PresetChoice({
             onSelect={() => onSelect(card.id)}
           />
         ))}
-      </div>
+      </ChoiceGrid>
 
       {stage.kind === "asking" ? (
         <SetupConfirmation
@@ -153,41 +154,26 @@ function SetupOption({
   const noteId = useId();
   const unavailable = !card.available;
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
+    <ChoiceCard
+      chosen={checked}
+      asked={asked}
+      unavailable={unavailable}
       aria-disabled={unavailable || disabled ? true : undefined}
       aria-describedby={noteId}
       tabIndex={tabbable ? 0 : -1}
       onClick={() => {
         if (!unavailable && !disabled && !checked) onSelect();
       }}
-      className={cn(
-        "flex min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors [transition-duration:var(--motion-fast)]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        checked
-          ? "border-accent bg-surface-selected [box-shadow:inset_0_0_0_1px_var(--accent)]"
-          : asked
-            ? "border-accent bg-surface"
-            : unavailable
-              ? "border-dashed border-border-strong bg-surface"
-              : "border-border-strong bg-surface hover:bg-surface-hover",
-        unavailable || disabled ? "cursor-default" : "cursor-pointer"
-      )}
+      title={t(setupNameKeys[card.id])}
+      tag={
+        card.recommended ? (
+          <>
+            <Check aria-hidden="true" className="size-3 text-success" />
+            {t("settingsAi.preset.recommended")}
+          </>
+        ) : undefined
+      }
     >
-      <span className="flex w-full items-center gap-2 text-base font-semibold leading-5 text-foreground">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "relative size-4 shrink-0 rounded-full border-[1.5px]",
-            checked ? "border-accent" : "border-border-strong"
-          )}
-        >
-          {checked ? <span className="absolute inset-[3px] rounded-full bg-accent" /> : null}
-        </span>
-        <span className="min-w-0">{t(setupNameKeys[card.id])}</span>
-      </span>
       <span id={noteId} className="grid gap-1">
         <span className="text-xs leading-4 text-secondary-foreground [text-wrap:pretty]">
           {t(setupHelpKeys[card.id])}
@@ -210,13 +196,7 @@ function SetupOption({
           </span>
         ) : null}
       </span>
-      {card.recommended ? (
-        <span className="mt-1 inline-flex h-5 items-center gap-1 rounded-full border border-border bg-surface px-2 text-xs leading-none text-secondary-foreground">
-          <Check aria-hidden="true" className="size-3 text-success" />
-          {t("settingsAi.preset.recommended")}
-        </span>
-      ) : null}
-    </button>
+    </ChoiceCard>
   );
 }
 

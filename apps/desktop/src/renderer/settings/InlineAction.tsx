@@ -35,7 +35,7 @@ export function InlineAction({
         // Not available: the form primitives' disabled language for a link (secondary ink, a dashed
         // underline, the not-allowed cursor), never plain text that only looks quieter.
         "disabled:cursor-not-allowed disabled:text-secondary-foreground disabled:underline disabled:decoration-dashed disabled:underline-offset-4",
-        "[&>svg]:size-3.5 [&>svg]:shrink-0",
+        "[&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:translate-y-[2px]",
         className
       )}
       {...props}

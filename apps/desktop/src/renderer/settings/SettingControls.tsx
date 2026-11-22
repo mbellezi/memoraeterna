@@ -210,7 +210,7 @@ export function ChoiceGrid({
         {...props}
         className={cn(
           "grid w-full gap-2",
-          count === 4 ? "grid-cols-2 @[38.5rem]:grid-cols-4" : "grid-cols-3"
+          count === 4 ? "grid-cols-2 @[40rem]:grid-cols-4" : "grid-cols-3"
         )}
       >
         {children}

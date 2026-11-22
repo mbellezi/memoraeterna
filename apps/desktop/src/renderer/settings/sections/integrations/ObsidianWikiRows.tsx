@@ -54,6 +54,7 @@ export function WikiScopeRow({
   return (
     <RegistryRow
       entry={entry}
+      unavailable={vaultBound === false}
       defaultLabel={sourcesText(t, 0)}
       control={
         <Button
@@ -143,10 +144,11 @@ export function WikiDescendantsRow({
     }
   };
 
-  // Without a vault the switch only waits: the Sync row above already says to choose a vault.
+  // Without a vault the switch only waits: the Vault row above says to choose one.
   return (
     <RegistryRow
       entry={entry}
+      unavailable={vaultBound === false}
       control={
         wiki.status === "loading" ? (
           <Skeleton className="h-5 w-20 rounded-full" />

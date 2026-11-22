@@ -4284,7 +4284,7 @@
       "filesNote": "the originals you sent",
       "sourcesMany": "{count} sources",
       "sourcesOne": "{count} source",
-      "where": "Both live inside Memora’s data folder on this Mac, and their place is fixed. To keep the originals in a folder of yours, turn on the copy below; to move everything to another disk, use Backup."
+      "where": "To keep the originals in a folder of yours, turn on the copy below; to move everything to another disk, use Backup."
     },
     "uploads": {
       "change": "Change folder",
@@ -4333,6 +4333,7 @@
       },
       "credentials": "Credentials kept on this Mac (names only; the values never appear): {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Deciding connections",
       "internet": "On the internet",
       "local": "On this Mac",
       "lookupAuto": "Open Library, Google Books and Crossref",
@@ -4562,7 +4563,7 @@
       "label": "Keep the local search model loaded"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "How much the Gardener does without asking.",
+      "help": "How much the Gardener does without asking. Off is not the pause: the tree is still kept in order.",
       "label": "Autonomy"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4579,7 +4580,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Stops all background work until you resume. Imports and your requests keep running.",
-      "label": "Pause the Gardener"
+      "label": "Gardener pause"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Broad has fewer levels, deep has more. Changing it proposes a rebuild; nothing moves until you review it in the Inbox.",
@@ -4594,7 +4595,7 @@
       "label": "Backup"
     },
     "libraryStorage": {
-      "help": "Where the database and the stored files of your library live on this Mac.",
+      "help": "In Memora’s data folder on this Mac; the place is fixed.",
       "label": "Where your data is kept"
     },
     "localModelsRepositoryTokenRef": {
@@ -5708,7 +5709,7 @@
     "sync": {
       "failed": "The last sync stopped. Nothing was lost; try again.",
       "last": "Synced {when}",
-      "needsVault": "Choose the vault folder above to use the sync and the settings below.",
+      "needsVault": "Choose the vault folder to turn on the sync and the settings below.",
       "never": "It has not synced yet.",
       "now": "Sync now",
       "off": "Off",
@@ -5776,6 +5777,8 @@
     "pause": {
       "action": "Pause now",
       "default": "Working",
+      "nowPaused": "Now: paused",
+      "nowWorking": "Now: working",
       "resume": "Resume"
     },
     "saving": {
@@ -6120,7 +6123,7 @@
     },
     "groups": {
       "diagnosticsIntro": "For investigating problems. The jobs’ technical names appear here.",
-      "matchingIntro": "Each decision keeps the values it was made with; a new value only applies to new decisions. To redo old ones, use the Inbox.",
+      "matchingIntro": "Each suggested connection keeps the values it was judged with; a new value only applies to the next ones. To redo the old ones, use the Inbox.",
       "processingModels": "Processing and models"
     },
     "intro": "Rarely needed: the defaults suit most libraries. The matching values were measured; change them only if you know why.",

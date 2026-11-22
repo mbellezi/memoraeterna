@@ -4284,7 +4284,7 @@
       "filesNote": "gli originali che hai inviato",
       "sourcesMany": "{count} fonti",
       "sourcesOne": "{count} fonte",
-      "where": "Entrambi stanno nella cartella dei dati di Memora su questo Mac, e il loro posto è fisso. Per avere gli originali in una cartella tua, attiva la copia qui sotto; per portare tutto su un altro disco, usa il backup."
+      "where": "Per avere gli originali in una cartella tua, attiva la copia qui sotto; per portare tutto su un altro disco, usa il backup."
     },
     "uploads": {
       "change": "Cambia cartella",
@@ -4333,6 +4333,7 @@
       },
       "credentials": "Credenziali conservate su questo Mac (solo i nomi; i valori non compaiono mai): {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Decidere le connessioni",
       "internet": "Su internet",
       "local": "Su questo Mac",
       "lookupAuto": "Open Library, Google Books e Crossref",
@@ -4562,7 +4563,7 @@
       "label": "Tieni caricato il modello di ricerca locale"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "Quanto fa il Giardiniere senza chiedere.",
+      "help": "Quanto fa il Giardiniere senza chiedere. Disattivata non è la pausa: l’albero continua a essere ordinato.",
       "label": "Autonomia"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4579,7 +4580,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Ferma tutto il lavoro in background finché non riprendi. Le importazioni e le tue richieste continuano.",
-      "label": "Metti in pausa il Giardiniere"
+      "label": "Pausa del Giardiniere"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Ampia ha meno livelli, profonda ne ha di più. Cambiarla propone di rifare l’albero; nulla si sposta finché non lo riesamini nella Posta in arrivo.",
@@ -4594,7 +4595,7 @@
       "label": "Backup"
     },
     "libraryStorage": {
-      "help": "Dove si trovano, su questo Mac, il database e i file conservati della tua biblioteca.",
+      "help": "Nella cartella dei dati di Memora su questo Mac; il posto è fisso.",
       "label": "Dove sono i tuoi dati"
     },
     "localModelsRepositoryTokenRef": {
@@ -5708,7 +5709,7 @@
     "sync": {
       "failed": "L’ultima sincronizzazione si è fermata. Non è andato perso nulla; riprova.",
       "last": "Sincronizzato {when}",
-      "needsVault": "Scegli qui sopra la cartella del vault per usare la sincronizzazione e le impostazioni qui sotto.",
+      "needsVault": "Scegli la cartella del vault per attivare la sincronizzazione e le impostazioni qui sotto.",
       "never": "Non si è ancora sincronizzato.",
       "now": "Sincronizza ora",
       "off": "Disattivata",
@@ -5776,6 +5777,8 @@
     "pause": {
       "action": "Metti in pausa",
       "default": "In corso",
+      "nowPaused": "Ora: in pausa",
+      "nowWorking": "Ora: in corso",
       "resume": "Riprendi"
     },
     "saving": {
@@ -6120,7 +6123,7 @@
     },
     "groups": {
       "diagnosticsIntro": "Per indagare sui problemi. Qui compaiono i nomi tecnici delle attività.",
-      "matchingIntro": "Ogni decisione conserva i valori con cui è stata presa; un valore nuovo vale solo per le decisioni nuove. Per rifare quelle vecchie, usa la Posta in arrivo.",
+      "matchingIntro": "Ogni connessione suggerita conserva i valori con cui è stata valutata; un valore nuovo vale solo per le successive. Per rifare quelle vecchie, usa la Posta in arrivo.",
       "processingModels": "Elaborazione e modelli"
     },
     "intro": "Raramente necessario: i valori predefiniti vanno bene per la maggior parte delle librerie. I valori di corrispondenza sono stati misurati; cambiali solo se sai perché.",

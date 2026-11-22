@@ -441,6 +441,29 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings",
     "settings/sections/integrations/GatewayRow.tsx",
     "settings/sections/integrations/integrations-pairing.screen.tsx"
+  ),
+
+  // Two states of Settings the section screens do not show (T219): a library with no Obsidian vault
+  // yet (the rows that wait for one), and Advanced with the built-in Balanced preset (read-only values).
+  entry(
+    "settings-integrations-no-vault",
+    "settings",
+    "settings/sections/integrations/ObsidianRows.tsx",
+    "settings/sections/integrations/integrations-no-vault.screen.tsx"
+  ),
+  entry(
+    "settings-advanced-locked",
+    "settings",
+    "settings/sections/advanced/MatchingGroup.tsx",
+    "settings/sections/advanced/advanced-locked.screen.tsx"
+  ),
+
+  // The three dialogs that left the native <dialog> (T219), behind buttons for `--interact`.
+  entry(
+    "moved-dialogs",
+    "overlay",
+    "components/note-page/NoteLeaveDialog.tsx",
+    "components/moved-dialogs.screen.tsx"
   )
 ];
 

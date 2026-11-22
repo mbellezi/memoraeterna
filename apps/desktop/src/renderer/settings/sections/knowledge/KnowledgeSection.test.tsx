@@ -173,6 +173,33 @@ describe("Settings › Knowledge", () => {
     expect(button("Resume")).toBeTruthy();
   });
 
+  it("names the pause once: the row states its value, and while paused Resume is the only way back", async () => {
+    await mount();
+    const pause = () => row("knowledge.controls.v1.paused");
+    expect(pause().textContent).toContain("Gardener pause");
+    expect(pause().textContent).toContain("Now: working");
+    // Not paused, not changed: no marker, no second way to the default.
+    expect(pause().textContent).not.toContain("Restore default");
+    await click(button("Pause now"));
+    await dom.act(() => void vi.advanceTimersByTime(0));
+    expect(pause().textContent).toContain("Now: paused");
+    expect(pause().textContent).not.toContain("Now: working");
+    expect(pause().textContent).not.toContain("Restore default");
+    expect(pause().querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("marks the chosen card of every card group one way: the accent border and the selected fill", async () => {
+    await mount();
+    const cards = [...row("knowledge.controls.v1.autonomy").querySelectorAll("[role=radio]")];
+    const [off, , auto] = cards as HTMLElement[];
+    expect(auto!.className).toContain("border-accent");
+    expect(auto!.className).toContain("bg-surface-selected");
+    expect(off!.className).not.toContain("border-accent");
+    // Three cards share a row; the group sits in a container of its own for the four-card grid's query.
+    expect(auto!.parentElement!.className).toContain("grid-cols-3");
+    expect(auto!.parentElement!.parentElement!.className).toContain("@container");
+  });
+
   it("commits the cap on blur, reads a comma, and refuses a word without writing", async () => {
     await mount();
     const input = row("knowledge.controls.v1.monthlyCapUsd").querySelector(

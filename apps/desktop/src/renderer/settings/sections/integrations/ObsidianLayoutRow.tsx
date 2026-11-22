@@ -99,6 +99,7 @@ export function AttachmentsRow({
   return (
     <RegistryRow
       entry={entry}
+      unavailable={layout.status !== null && !layout.configured}
       defaultLabel={t("settingsShell.row.valueOff")}
       control={
         layout.status === null && !layout.failed ? (

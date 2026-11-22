@@ -31,7 +31,8 @@ const jobName = (t: Translator, job: LeaveJob): string => {
     case "judge":
       return t("settingsRegistry.aiRouteJudge.label");
     case "decisions":
-      return t("settingsPrivacy.leaves.decisions");
+      // The task, as the other rows name theirs; the product is the provider line of "Onde roda".
+      return t("settingsPrivacy.leaves.decisionsJob");
     case "books":
       return t("settingsPrivacy.leaves.books");
   }
@@ -43,9 +44,11 @@ const whatLeaves = (t: Translator, job: LeaveJob): string =>
 /**
  * Where a job runs: the place in one word and, under it in a quieter line, the service (the model
  * provider, or the book services) when it runs off this Mac. The service's name can be long, so it
- * has its own line instead of pushing the table wider than the window.
+ * has its own line instead of pushing the table wider than the window. A job that is itself one
+ * vendor product (`product`, "OpenAI Decisions") names it here, on the provider line, also while it
+ * is off, so the "Trabalho" column holds tasks only.
  */
-function whereCell(t: Translator, where: Where): ReactNode {
+function whereCell(t: Translator, where: Where, product?: string): ReactNode {
   const word = (glyph: ReactNode, text: string, detail?: string) => (
     <span className="inline-flex items-start gap-1.5">
       <span className="mt-0.5 flex shrink-0 text-muted-foreground [&>svg]:size-3.5">{glyph}</span>
@@ -55,7 +58,8 @@ function whereCell(t: Translator, where: Where): ReactNode {
           <>
             <span className="sr-only"> · </span>
             <span className="block text-xs text-secondary-foreground [text-wrap:pretty]">
-              {detail}
+              {/* A name such as "ChatGPT / Codex" never breaks at its slash. */}
+              {detail.replace(/ \/ /gu, "\u00a0/\u00a0")}
             </span>
           </>
         ) : null}
@@ -72,7 +76,7 @@ function whereCell(t: Translator, where: Where): ReactNode {
       return word(
         <Cloud aria-hidden="true" />,
         t("settingsPrivacy.leaves.cloud"),
-        where.name ?? undefined
+        product ?? where.name ?? undefined
       );
     case "internet":
       return word(
@@ -87,7 +91,7 @@ function whereCell(t: Translator, where: Where): ReactNode {
         )
       );
     case "off":
-      return word(<CircleDashed aria-hidden="true" />, t("settingsPrivacy.leaves.off"));
+      return word(<CircleDashed aria-hidden="true" />, t("settingsPrivacy.leaves.off"), product);
     case "noModel":
       return word(<CircleDashed aria-hidden="true" />, t("settingsPrivacy.leaves.noModel"));
   }
@@ -203,7 +207,13 @@ export function LeavesRow({ entry }: { entry: SettingEntryV2 }) {
                 <th scope="row" className="py-2.5 pr-4 text-left font-normal text-foreground">
                   {jobName(t, row.job)}
                 </th>
-                <td className="py-2.5 pr-4 text-foreground">{whereCell(t, row.where)}</td>
+                <td className="py-2.5 pr-4 text-foreground">
+                  {whereCell(
+                    t,
+                    row.where,
+                    row.job === "decisions" ? t("settingsPrivacy.leaves.decisions") : undefined
+                  )}
+                </td>
                 <td
                   className={`py-2.5 [text-wrap:pretty] ${row.leaves ? "text-foreground" : "text-muted-foreground"}`}
                 >
