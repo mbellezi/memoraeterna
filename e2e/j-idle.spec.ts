@@ -197,16 +197,17 @@ test("J-idle: 60 s idle in each destination and Settings, no invocation without 
           `${place.id} (X12)`
         )
         .toEqual([]);
-      // What the tags leave out of the scan is bounded per place: a tag cannot hide a glyph silently.
-      const ceiling = skippedCeilings[place.id];
+      // What the tags leave out of the scan is recorded exactly per place: the clone is deterministic, so
+      // a count that moved either way is a change (a tag that hides a glyph, or a chart that went).
+      const recorded = skippedCeilings[place.id];
       for (const theme of ["light", "dark"] as const)
         for (const kind of ["drawing", "swatch"] as const)
           expect
             .soft(
               step.contrast[theme].skipped[kind].count,
-              `${place.id} ${theme}: ${kind} reads left out (ceiling in e2e/j-idle.ceilings.ts; ${step.contrast[theme].skipped[kind].examples.join(" | ")})`
+              `${place.id} ${theme}: ${kind} readings left out differ from the ${recorded?.[kind] ?? 0} recorded in e2e/j-idle.ceilings.ts (edit the file deliberately if the place really changed; examples: ${step.contrast[theme].skipped[kind].examples.join(" | ")})`
             )
-            .toBeLessThanOrEqual(ceiling?.[kind] ?? 0);
+            .toBe(recorded?.[kind] ?? 0);
       // The window rests in the product's default theme, dark (Q39), set explicitly, never left to
       // whatever the capture scanned last.
       await setTheme(session, "dark");
