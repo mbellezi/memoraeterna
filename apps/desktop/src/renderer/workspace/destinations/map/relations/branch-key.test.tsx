@@ -253,13 +253,13 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
 
   it("says in one clause how many bands carry a number, left out when every band has one, in the notes view (H2, J3)", () => {
     const clause = (count: number) => en("mapRelations.key.bandsCapped", { values: { count } });
-    expect(clause(10)).toBe("only the 10 thickest bands carry a number; the others are hairlines");
+    expect(clause(10)).toBe("only the 10 thickest bands carry a number");
     // The number actually printed, not the limit.
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(clause(10));
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 7 })).toContain(clause(7));
     // Every band has a number, or none could: nothing to say.
-    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("hairlines");
-    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("hairlines");
+    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("thickest");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("thickest");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10, view: "topics" })).not.toContain(
       clause(10)
     );

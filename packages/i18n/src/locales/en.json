@@ -5324,7 +5324,7 @@
     },
     "key": {
       "arrow": "the arrowhead points to the target note",
-      "bandsCapped": "only the {count} thickest bands carry a number; the others are hairlines",
+      "bandsCapped": "only the {count} thickest bands carry a number",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "disc": "disc = topic, area = number of notes",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",

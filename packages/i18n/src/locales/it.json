@@ -5324,7 +5324,7 @@
     },
     "key": {
       "arrow": "la punta indica la nota di destinazione",
-      "bandsCapped": "solo le {count} fasce più spesse portano un numero; le altre sono fili sottili",
+      "bandsCapped": "solo le {count} fasce più spesse portano un numero",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
       "disc": "disco = argomento, area = numero di note",
       "drill": "sono disegnate solo le note di {topic} e le connessioni tra loro; le {count} con altri argomenti sono nell’elenco accanto",

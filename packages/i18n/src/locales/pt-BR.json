@@ -5324,7 +5324,7 @@
     },
     "key": {
       "arrow": "a ponta indica a nota de destino",
-      "bandsCapped": "só as {count} faixas mais grossas têm número; as outras são fios finos",
+      "bandsCapped": "só as {count} faixas mais grossas têm número",
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "disc": "disco = tópico, área = número de notas",
       "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",
