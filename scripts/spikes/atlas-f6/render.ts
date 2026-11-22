@@ -4,6 +4,7 @@
 import {
   LabelBoard,
   boxesOverlap,
+  textForms,
   round1,
   segmentLengthInBox
 } from "../../../apps/desktop/src/renderer/components/viz/label-board.js";
@@ -16,6 +17,7 @@ import type {
 } from "../../../apps/desktop/src/renderer/components/viz/label-board.js";
 import {
   baselineOf,
+  measureMargin,
   shownText,
   tableMeasure,
   vizFontFamilies
@@ -59,6 +61,11 @@ export interface RenderInput {
   newNotes: ReadonlySet<string>;
   /** Draw free cells hatched (the retry's reserved cells). */
   hatched: boolean;
+  /** Diagnostics only (never the gated run): how many deepest cells are tried as anchors (default
+   * 160, the design generator's rule; 0 = every cell) and whether new-note cells block labels
+   * (default true, design §5.4). */
+  anchorLimit?: number;
+  newCellsBlock?: boolean;
 }
 
 interface Cell {
@@ -339,7 +346,7 @@ export function renderLevel1(
     x1: c.x + R - 1,
     y1: c.y + R - 1
   }));
-  freshBoxes.forEach((box, k) => board.addMark(`new:${k}`, box));
+  if (input.newCellsBlock ?? true) freshBoxes.forEach((box, k) => board.addMark(`new:${k}`, box));
 
   // Kicker and headline (fixed labels).
   const total = cells.filter((c) => c.note !== null).length;
@@ -426,6 +433,33 @@ export function renderLevel1(
   };
   const variants = (font: (size: number) => VizFont, sizes: readonly number[]) =>
     sizes.flatMap((size) => [1, 2].map((lines) => ({ size, lines, font: font(size) })));
+  // The width that makes a name wrap into its two most balanced lines (the design generator's
+  // split2): the narrowest split the board's own wrapper accepts on two whole lines. One line: the
+  // map box's width.
+  const roomFor = (text: string, font: VizFont, lines: number): number => {
+    const words = text.split(" ");
+    if (lines === 1 || words.length < 2) return 832;
+    const widths = words
+      .slice(1)
+      .map((_, j) =>
+        Math.max(
+          tableMeasure(words.slice(0, j + 1).join(" "), font),
+          tableMeasure(words.slice(j + 1).join(" "), font)
+        )
+      )
+      .sort((a, b) => a - b);
+    for (const w of widths) {
+      const room = w * measureMargin + 0.5;
+      const form = textForms(
+        { text, font, lineHeight: 16, maxLines: 2, maxWidth: room, noCut: true },
+        room,
+        tableMeasure,
+        "pt-BR"
+      )[0];
+      if (form && form.lines.length === 2 && !form.cut) return room;
+    }
+    return 832;
+  };
 
   // ---- area names inside their land, largest first; then callouts in the sea.
   const areaLabels: AreaLabelRecord[] = [];
@@ -437,7 +471,7 @@ export function renderLevel1(
   for (const id of order) {
     const region = (areaCells.get(id) ?? []).slice();
     const anchors: LabelAnchor[] = depthOrder(region)
-      .slice(0, 160)
+      .slice(0, (input.anchorLimit ?? 160) || undefined)
       .map((c) => ({ x: c.x, y: c.y, align: "middle", vertical: "middle", name: `c${c.i}` }));
     for (const v of variants(areaFont, [17, 13, 12])) {
       const placed = board.place({
@@ -448,7 +482,7 @@ export function renderLevel1(
           font: v.font,
           lineHeight: Math.round(v.size * 1.3),
           maxLines: v.lines,
-          maxWidth: 832,
+          maxWidth: roomFor(labelText(titles.get(id) ?? null), v.font, v.lines),
           noCut: true
         },
         anchors,
@@ -515,7 +549,7 @@ export function renderLevel1(
           font: t.v.font,
           lineHeight: Math.round(t.v.size * 1.3),
           maxLines: t.v.lines,
-          maxWidth: 832,
+          maxWidth: roomFor(labelText(titles.get(id) ?? null), t.v.font, t.v.lines),
           noCut: true
         },
         anchors: [t.anchor],
@@ -573,7 +607,7 @@ export function renderLevel1(
     const areaId = structure.area.get(id) ?? null;
     const region = (areaCells.get(areaId ?? "") ?? []).filter((c) => c.topic === id);
     const anchors: LabelAnchor[] = depthOrder(region.length > 0 ? region : list)
-      .slice(0, 160)
+      .slice(0, (input.anchorLimit ?? 160) || undefined)
       .map((c) => ({ x: c.x, y: c.y, align: "middle", vertical: "middle", name: `c${c.i}` }));
     for (const lines of [1, 2]) {
       const placed = board.place({
@@ -584,7 +618,7 @@ export function renderLevel1(
           font: topicFont,
           lineHeight: 16,
           maxLines: lines,
-          maxWidth: 832,
+          maxWidth: roomFor(labelText(titles.get(id) ?? null), topicFont, lines),
           noCut: true
         },
         anchors,

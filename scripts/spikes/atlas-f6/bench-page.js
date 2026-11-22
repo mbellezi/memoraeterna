@@ -1,7 +1,7 @@
 // Bar 5 (b) page script (loaded inline by electron.cjs): draws the level-1 scene on a 1440 × 900
 // canvas at ratio 2, at zoom 1, 2, 4 and 8, 65 frames per step along a fixed pan path, each frame
 // read back by one pixel so the drawing has completed. Dark theme colours (tokens.css, design §3.4).
-/* global window, document */
+/* global window, document, requestAnimationFrame */
 (function () {
   const S = window.SCENE;
   const lands = ["#6a4335", "#265451", "#51476c", "#463a1c", "#13414b", "#373d37"];
@@ -99,10 +99,14 @@
       ctx.textAlign = l.align;
       ctx.fillText(l.text, x, y);
     }
-    ctx.getImageData(0, 0, 1, 1);
+    if (readback) ctx.getImageData(0, 0, 1, 1);
     return drawn;
   }
-  window.runBench = async function () {
+  let readback = true;
+  // mode "readback" is the gated measure; "record" (no readback: the time to issue the drawing) and
+  // "raf" (one frame per animation frame, the interval between frames) are diagnostics only.
+  window.runBench = async function (mode = "readback") {
+    readback = mode === "readback";
     await document.fonts.ready;
     const steps = [];
     for (const zoom of [1, 2, 4, 8]) {
@@ -112,6 +116,13 @@
       let cells = 0;
       for (let k = 0; k < 65; k += 1) {
         const t = k / 64;
+        if (mode === "raf") {
+          const t0 = await new Promise((r) => requestAnimationFrame(r));
+          cells = frame(zoom, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+          const t1 = await new Promise((r) => requestAnimationFrame(r));
+          times.push(t1 - t0);
+          continue;
+        }
         const t0 = performance.now();
         cells = frame(zoom, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
         times.push(performance.now() - t0);
@@ -130,6 +141,6 @@
         times: kept
       });
     }
-    return { steps, cells: S.cells.length };
+    return { mode, steps, cells: S.cells.length };
   };
 })();

@@ -40,7 +40,8 @@ const { values, positionals } = parseArgs({
     b: { type: "string" },
     screens: { type: "string" },
     tag: { type: "string" },
-    repeats: { type: "string" }
+    repeats: { type: "string" },
+    "bench-mode": { type: "string" }
   },
   allowPositionals: true,
   strict: true
@@ -199,13 +200,18 @@ if (command === "export") {
   }
   const totals = layoutSeconds.map((s) => s.total).sort((a, b) => a - b);
   const median = totals[Math.floor(totals.length / 2)]!;
-  const benchOut = join(outDir, name, "frames.json");
+  const benchOut = join(
+    outDir,
+    name,
+    `frames${values["bench-mode"] ? `-${values["bench-mode"]}` : ""}.json`
+  );
   await mkdir(join(outDir, name), { recursive: true });
   const plan = join(outDir, `bench-plan-${name}.json`);
   await writeFile(
     plan,
     JSON.stringify({
       mode: "bench",
+      benchMode: values["bench-mode"] ?? "readback",
       scene: join(outDir, name, "bench-scene.json"),
       out: benchOut,
       fontsCss: [
@@ -218,7 +224,10 @@ if (command === "export") {
   await electron([plan]);
   const frames = JSON.parse(await readFile(benchOut, "utf8")) as unknown;
   const result = { library: name, layoutSeconds, layoutMedian: median, frames };
-  await writeFile(join(outDir, name, "timing.json"), `${JSON.stringify(result, null, 2)}\n`);
+  await writeFile(
+    join(outDir, name, `timing${values["bench-mode"] ? `-${values["bench-mode"]}` : ""}.json`),
+    `${JSON.stringify(result, null, 2)}\n`
+  );
   console.info(JSON.stringify(result, null, 2));
 } else {
   console.error("Usage: run.ts export|bars|identity|render|time (see the file header).");

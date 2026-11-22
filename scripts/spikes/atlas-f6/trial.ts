@@ -99,6 +99,7 @@ export interface StepRecord {
   newEdition: boolean;
   placed: number;
   freed: number;
+  unplaceable: number;
 }
 
 export interface TrialResult {

@@ -136,6 +136,8 @@ export interface StepResult {
   newEdition: boolean;
   placed: number;
   freed: number;
+  /** Notes with no free cell in their topic's or an ancestor's block (any one makes a new edition). */
+  unplaceable: number;
 }
 
 /**
@@ -208,6 +210,9 @@ export class LiveMap {
       const tb = structure.index.get(current.get(b)!)!;
       return ta - tb || byId(a, b);
     });
+    // Every note is tried (the edition is replaced anyway when one has no cell), so the step
+    // reports how many could not be placed in place.
+    let unplaceable = 0;
     for (const noteId of toPlace) {
       let cell = -1;
       for (const topicId of chain(current.get(noteId)!)) {
@@ -221,13 +226,17 @@ export class LiveMap {
         if (cell >= 0) break;
       }
       if (cell < 0) {
-        this.edition = layoutEdition(structure, byTopic, this.order, this.reserveShare);
-        this.editions += 1;
-        return { newEdition: true, placed: toPlace.length, freed };
+        unplaceable += 1;
+        continue;
       }
       e.cellNote[cell] = noteId;
       e.noteCell.set(noteId, cell);
     }
-    return { newEdition: false, placed: toPlace.length, freed };
+    if (unplaceable > 0) {
+      this.edition = layoutEdition(structure, byTopic, this.order, this.reserveShare);
+      this.editions += 1;
+      return { newEdition: true, placed: toPlace.length, freed, unplaceable };
+    }
+    return { newEdition: false, placed: toPlace.length, freed, unplaceable: 0 };
   }
 }

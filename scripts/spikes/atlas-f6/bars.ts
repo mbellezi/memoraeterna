@@ -96,7 +96,11 @@ export async function runBars(options: BarsOptions): Promise<Record<string, unkn
   const edition = fullLayout(t, order, reserveShare);
   const fresh = arrivals(snapshot, new Set(t.primaries.keys()));
   const newNotes = new Set(fresh.groups.flatMap((g) => g.notes));
-  const render = (e: typeof edition, s: ReturnType<typeof today>): RenderOutput =>
+  const render = (
+    e: typeof edition,
+    s: ReturnType<typeof today>,
+    diagnostic: { anchorLimit?: number; newCellsBlock?: boolean } = {}
+  ): RenderOutput =>
     renderLevel1(
       {
         name,
@@ -105,11 +109,26 @@ export async function runBars(options: BarsOptions): Promise<Record<string, unkn
         edition: e,
         orientation: null,
         newNotes,
-        hatched: reserveShare > 0
+        hatched: reserveShare > 0,
+        ...diagnostic
       },
       tokens
     );
   const rendered = render(edition, t);
+  // Diagnostics (not gated): is a missing name the anchor search's breadth or the new-note cells?
+  const diagnostics = [
+    { anchorLimit: 0 },
+    { newCellsBlock: false },
+    { anchorLimit: 0, newCellsBlock: false }
+  ].map((d) => {
+    const r = render(edition, t, d);
+    return {
+      ...d,
+      named: r.check.named,
+      unnamed: r.check.unnamed,
+      overlaps: r.check.labelOverlaps
+    };
+  });
   const layout = layoutFile(edition, rendered.fit.orientation, {
     pitch: rendered.fit.pitch,
     lands: rendered.landOf
@@ -186,6 +205,7 @@ export async function runBars(options: BarsOptions): Promise<Record<string, unkn
       pass: value.mean >= 0.5 && value.mean >= 2 * baseline
     },
     bar4: {
+      diagnostics,
       fit: rendered.fit,
       kicker: rendered.kicker,
       headline: rendered.headline,

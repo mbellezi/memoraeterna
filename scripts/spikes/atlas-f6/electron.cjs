@@ -107,7 +107,9 @@ async function bench() {
       `<script>${readFileSync(join(__dirname, "bench-page.js"), "utf8")}</script></body></html>`
   );
   await win.loadFile(html);
-  const result = await win.webContents.executeJavaScript("window.runBench()");
+  const result = await win.webContents.executeJavaScript(
+    `window.runBench(${JSON.stringify(plan.benchMode ?? "readback")})`
+  );
   result.gpu = app.getGPUFeatureStatus();
   result.electron = process.versions.electron;
   writeFileSync(plan.out, JSON.stringify(result, null, 2));
