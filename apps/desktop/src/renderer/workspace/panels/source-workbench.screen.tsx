@@ -1,8 +1,10 @@
 import { screenLocale } from "../screen-locale";
 import type { ScreenModule } from "../surfaces";
 import { FramedSource } from "./source-screen-frame";
+import { orderEditorSeed } from "./source/parts/PartsTab";
 import {
   bookDetail,
+  chapterId,
   workbenchBookAddress,
   workbenchFixtures
 } from "./source/source-workbench-fixtures";
@@ -18,6 +20,10 @@ const locale = screenLocale();
  * the book reads, its chapters are still on their way. "Ordenar capítulos" is an interaction state
  * (`--interact order=click:[data-parts-order]`); its stopped batch is the screen's second refusal.
  */
+// "Ordenar capítulos" opens as if 7 and 9 had been typed as 8 and 10 ("Salvar ordem" on): the
+// screens tool presses keys but types no text. Saving it (`--interact refused=...`) stops at 9.
+orderEditorSeed.fields = { [chapterId(7)]: "8", [chapterId(9)]: "10" };
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: workbenchFixtures({ locale, draft: true, edits: ["ok", "sourceWorkspace.processing"] }),
   empty: workbenchFixtures({ locale, emptyBook: true }),

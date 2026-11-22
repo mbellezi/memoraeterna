@@ -102,7 +102,85 @@ const written: Array<[number, LibraryPart["processingStatus"], number]> = [
   [9, "running", 4]
 ];
 
-const chapterId = (number: number) => id(410 + number);
+export const chapterId = (number: number) => id(410 + number);
+
+/**
+ * The ideas of the chapters a page shows (1, 7 and 9), newest first; the others' notes keep a plain
+ * label (only the book's Notas tab lists them).
+ */
+const chapterIdeas: Record<Locale, Record<number, string[]>> = {
+  pt: {
+    1: [
+      "Aristóteles via a Terra redonda pela sombra dela nos eclipses",
+      "Uma teoria só é boa se prevê observações futuras",
+      "Nenhuma teoria física pode ser provada, só refutada",
+      "Ptolomeu precisou de epiciclos para manter a Terra no centro",
+      "Copérnico pôs o Sol no centro e simplificou as órbitas",
+      "A lei da gravitação de Newton explica as órbitas elípticas"
+    ],
+    7: [
+      "A área do horizonte de eventos nunca diminui",
+      "A entropia de um buraco negro mede a área do seu horizonte",
+      "Buracos negros emitem radiação por efeito quântico",
+      "Um buraco negro pequeno evapora mais depressa que um grande",
+      "Pares de partículas virtuais nascem junto ao horizonte",
+      "A radiação de Hawking liga a gravidade à termodinâmica"
+    ],
+    9: [
+      "A desordem cresce no mesmo sentido em que o universo se expande",
+      "Lembramos o passado porque a entropia cresce para o futuro",
+      "A seta psicológica do tempo segue a seta termodinâmica",
+      "Num universo em contração a desordem continuaria crescendo"
+    ]
+  },
+  en: {
+    1: [
+      "Aristotle took the Earth to be round from its shadow in eclipses",
+      "A theory is good only if it predicts future observations",
+      "No physical theory can be proved, only disproved",
+      "Ptolemy needed epicycles to keep the Earth at the centre",
+      "Copernicus put the Sun at the centre and simplified the orbits",
+      "Newton’s law of gravitation explains elliptical orbits"
+    ],
+    7: [
+      "The area of the event horizon never decreases",
+      "A black hole’s entropy measures the area of its horizon",
+      "Black holes give off radiation through a quantum effect",
+      "A small black hole evaporates faster than a large one",
+      "Pairs of virtual particles appear next to the horizon",
+      "Hawking radiation ties gravity to thermodynamics"
+    ],
+    9: [
+      "Disorder grows in the same direction as the universe expands",
+      "We remember the past because entropy grows toward the future",
+      "The psychological arrow of time follows the thermodynamic one",
+      "In a contracting universe disorder would still grow"
+    ]
+  }
+};
+
+/** What a chapter's page says it argues: its summary (none while its notes are still running). */
+const chapterSummaries: Record<Locale, Record<number, string>> = {
+  pt: {
+    1:
+      "Da Terra redonda de Aristóteles ao universo de Newton, o capítulo mostra que uma teoria vale " +
+      "pelo que prevê e só pode ser refutada.",
+    7:
+      "A área do horizonte de eventos nunca diminui e, seguindo Bekenstein, mede a entropia do buraco negro. " +
+      "Daí a conclusão do capítulo: buracos negros emitem radiação e, com o tempo, evaporam."
+  },
+  en: {
+    1:
+      "From Aristotle’s round Earth to Newton’s universe, the chapter shows that a theory is worth " +
+      "what it predicts and can only be disproved.",
+    7:
+      "The area of the event horizon never decreases and, following Bekenstein, measures the black hole’s entropy. " +
+      "Hence the chapter’s conclusion: black holes give off radiation and, in time, evaporate."
+  }
+};
+/** The first and the last written chapters' pages (a neighbour unavailable at each end). */
+export const workbenchFirstAddress = `memora://source/${id(411)}`;
+export const workbenchLastAddress = `memora://source/${id(419)}`;
 export const workbenchPartId = chapterId(7);
 export const workbenchPartAddress = `memora://source/${workbenchPartId}`;
 
@@ -150,9 +228,11 @@ export function bookDetail(locale: string, now: number = Date.now()): SourceDeta
   const copy = bookCopy[pick(locale)];
   let n = 0;
   const notes = written.flatMap(([number, , count]) =>
-    Array.from({ length: count }, () => {
+    Array.from({ length: count }, (_, index) => {
       n += 1;
-      return note(n, `${copy.notes} ${number}.${n}`, chapterId(number), now - n * minute);
+      const idea = chapterIdeas[pick(locale)][number]?.[index];
+      const title = idea ?? `${copy.notes} ${number}.${index + 1}`;
+      return note(n, title, chapterId(number), now - n * minute);
     })
   );
   return sourceDetailSchema.parse({
@@ -198,20 +278,22 @@ export function bookDetail(locale: string, now: number = Date.now()): SourceDeta
   });
 }
 
-/** A part's page: chapter 7 of the book, with its own notes and pages. */
-export function chapterDetail(locale: string, now: number = Date.now()): SourceDetail {
+/** A part's page: chapter `number` of the book (7 by default), with its own notes and pages. */
+export function chapterDetail(locale: string, now: number = Date.now(), number = 7): SourceDetail {
   const copy = bookCopy[pick(locale)];
-  const title = copy.chapters[6]!;
+  const title = copy.chapters[number - 1]!;
   const book = bookDetail(locale, now);
+  const partId = chapterId(number);
+  const [start, end] = chapterPages[number - 1]!;
   return sourceDetailSchema.parse({
     ...book,
-    id: workbenchPartId,
+    id: partId,
     type: "BookChapter",
     title,
     parentSourceItemId: workbenchBookId,
     breadcrumbs: [
       { id: workbenchBookId, title: copy.title },
-      { id: workbenchPartId, title }
+      { id: partId, title }
     ],
     metadata: {
       descriptor: {
@@ -219,19 +301,14 @@ export function chapterDetail(locale: string, now: number = Date.now()): SourceD
         title,
         parentSourceItemId: workbenchBookId,
         creators: [{ name: "Stephen Hawking", role: "author" }],
-        chapterNumber: "7",
-        pages: { start: "117", end: "132" },
+        chapterNumber: String(number),
+        pages: { start: String(start), ...(end ? { end: String(end) } : {}) },
         language: copy.language
       }
     },
-    summary:
-      pick(locale) === "pt"
-        ? "A área do horizonte de eventos nunca diminui e, seguindo Bekenstein, mede a entropia do buraco negro. " +
-          "Daí a conclusão do capítulo: buracos negros emitem radiação e, com o tempo, evaporam."
-        : "The area of the event horizon never decreases and, following Bekenstein, measures the black hole’s entropy. " +
-          "Hence the chapter’s conclusion: black holes give off radiation and, in time, evaporate.",
+    summary: chapterSummaries[pick(locale)][number] ?? null,
     history: [{ id: id(498), title, createdAt: iso(now - 20 * 24 * 60 * minute), isCurrent: true }],
-    atomicNotes: book.atomicNotes.filter((each) => each.sourceItemId === workbenchPartId)
+    atomicNotes: book.atomicNotes.filter((each) => each.sourceItemId === partId)
   });
 }
 
@@ -419,6 +496,22 @@ function doneWith(notes: number): NonNullable<LibrarySourceProgress> {
   };
 }
 
+/** The strip of a part whose run is still writing notes: `notes` so far of about ten. */
+function writingWith(notes: number): NonNullable<LibrarySourceProgress> {
+  const running = runningProgress();
+  return {
+    ...running,
+    steps: {
+      ...running.steps,
+      read: { state: "done", pages: 12 },
+      chunks: { state: "done", indexed: 64 },
+      notes: { state: "running", soFar: notes, estimate: 10 },
+      placed: { state: "running", count: notes }
+    },
+    sections: []
+  };
+}
+
 const locatePath: ObjectRef[] = [
   { kind: "topic", id: id(480), title: "" },
   { kind: "topic", id: id(481), title: "Física" },
@@ -481,6 +574,8 @@ export function workbenchFixtures(options: WorkbenchFixtureOptions) {
           : bookDetail(locale, now)
       ],
       [workbenchPartId, chapterDetail(locale, now)],
+      [chapterId(1), chapterDetail(locale, now, 1)],
+      [chapterId(9), chapterDetail(locale, now, 9)],
       [workbenchEmptyId, emptyBookDetail(locale, now)],
       [workbenchIssueId, issueDetail(locale, now)]
     ]);
@@ -495,6 +590,8 @@ export function workbenchFixtures(options: WorkbenchFixtureOptions) {
       // A container made by hand (no text of its own) has never run: the read answers with no run
       // (strip "none"), not null; its notes are its parts'.
       const container = ["Book", "AcademicPaper", "PeriodicalIssue"].includes(detail.type);
+      // Chapter 9 is still writing its notes: its page says so, as its row on the book's list does.
+      if (sourceId === chapterId(9)) return writingWith(detail.atomicNotes.length);
       if (detail.atomicNotes.length === 0 || (container && detail.documents.length === 0))
         return { ...doneWith(0), run: null };
       return doneWith(detail.atomicNotes.length);

@@ -45,12 +45,12 @@ function rowGrid(unit: PartUnit): string {
     ? cn(
         "grid min-h-10 w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-2 px-2",
         "@min-[440px]:grid-cols-[minmax(0,1fr)_4.5rem_auto_1rem]",
-        "@min-[560px]:grid-cols-[minmax(0,1fr)_4.5rem_8.75rem_1rem] @min-[560px]:gap-x-2.5"
+        "@min-[560px]:grid-cols-[minmax(0,1fr)_4.5rem_10.5rem_1rem] @min-[560px]:gap-x-2.5"
       )
     : cn(
         "grid min-h-10 w-full grid-cols-[1.75rem_minmax(0,1fr)_auto_1rem] items-center gap-x-2 px-2",
         "@min-[440px]:grid-cols-[2rem_minmax(0,1fr)_4.5rem_auto_1rem]",
-        "@min-[560px]:grid-cols-[2rem_minmax(0,1fr)_4.5rem_8.75rem_1rem] @min-[560px]:gap-x-2.5"
+        "@min-[560px]:grid-cols-[2rem_minmax(0,1fr)_4.5rem_10.5rem_1rem] @min-[560px]:gap-x-2.5"
       );
 }
 /** The pages cell, which a narrow panel leaves out first. */
@@ -165,17 +165,12 @@ export function PartsTab({
         {announced ? <span key={announced.serial}>{t("sourcePage.parts.order.done")}</span> : null}
       </p>
       {planLine}
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      {/* The count and the page's action on one line, the strip under them across the list. */}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <CountLine t={t} counts={counts} />
-        <ProgressLine t={t} unit={unit} rows={rows} className="max-w-[13.5rem] min-w-24 flex-1" />
-        <WriteButton
-          t={t}
-          target={target}
-          unit={unit}
-          onWrite={workbench.write}
-          className="ml-auto"
-        />
+        <WriteButton t={t} target={target} unit={unit} onWrite={workbench.write} />
       </div>
+      <ProgressLine t={t} unit={unit} rows={rows} className="mb-3" />
       {target.staleDraft ? (
         <StaleDraftLine t={t} unit={unit} target={target} onOpen={workbench.write} />
       ) : null}
@@ -344,7 +339,7 @@ function PlannedRowView({
             type="button"
             variant="link"
             size="sm"
-            className="-mr-2 min-h-0 py-0"
+            className="-mr-2 min-h-0 py-0 whitespace-nowrap"
             data-planned-action=""
             onClick={onWrite}
           >
@@ -510,8 +505,8 @@ function OrderEditor({
               data-order-row={row.id}
               className={cn(
                 // The title takes the free width; the pages come only where there is room.
-                "grid min-h-10 grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-2",
-                "@min-[640px]:grid-cols-[3.25rem_minmax(0,1fr)_4.5rem_auto]",
+                "grid min-h-10 grid-cols-[3.25rem_minmax(0,1fr)_minmax(5rem,auto)] items-center gap-x-3 border-b border-border px-2",
+                "@min-[640px]:grid-cols-[3.25rem_minmax(0,1fr)_4.5rem_minmax(5rem,auto)]",
                 stopped && "bg-warning-soft [box-shadow:inset_2px_0_0_var(--state-warning)]"
               )}
             >
