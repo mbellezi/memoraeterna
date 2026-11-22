@@ -113,14 +113,43 @@ export interface ChangeSetViewRow extends QueryResultRow {
   at: string;
   undoneAt: string | null;
   undo: TopicUndoAvailability;
+  /** The discovery coverage of the relation-link job of a pass, when it has a notice to carry. */
+  coverage?: {
+    judgedPairs: number;
+    candidatePairs: number;
+    budgetExhausted: boolean;
+    undecidedPairs: number;
+  } | null;
 }
 
 const utc = (column: string) =>
   `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
+/**
+ * The discovery coverage that a relation-link job stored (`result.discovery.coverage`), for the rows
+ * of its link and discovery passes, when the input budget stopped it or pairs were left undecided
+ * (R2); null for every other row. The result is the job's own JSON, so a value that is not a number
+ * or a boolean reads as nothing.
+ */
+const linkCoverageSql = `(select jsonb_build_object(
+      'judgedPairs', case when jsonb_typeof(cov.c -> 'judgedPairs') = 'number'
+                          then (cov.c ->> 'judgedPairs')::numeric::int else 0 end,
+      'candidatePairs', case when jsonb_typeof(cov.c -> 'candidatePairs') = 'number'
+                             then (cov.c ->> 'candidatePairs')::numeric::int else 0 end,
+      'budgetExhausted', (cov.c -> 'budgetExhausted') = 'true'::jsonb,
+      'undecidedPairs', case when jsonb_typeof(cov.c -> 'undecidedPairs') = 'number'
+                             then (cov.c ->> 'undecidedPairs')::numeric::int else 0 end)
+    from jobs j cross join lateral (select j.result #> '{discovery,coverage}' as c) cov
+   where j.id = change_sets.job_id and j.type = 'relation-link'
+     and change_sets.kind = 'relation' and change_sets.origin in ('link', 'discover')
+     and jsonb_typeof(cov.c) = 'object'
+     and ((cov.c -> 'budgetExhausted') = 'true'::jsonb
+          or (case when jsonb_typeof(cov.c -> 'undecidedPairs') = 'number'
+                   then (cov.c ->> 'undecidedPairs')::numeric else 0 end) > 0))`;
+
 export const changeSetViewColumns = `kind, id, title_key as "titleKey", title_params as "titleParams", risk, status,
   origin, subject_id as "subjectId", job_id as "jobId", ${utc("at")} as at,
-  ${utc("undone_at")} as "undoneAt", undo`;
+  ${utc("undone_at")} as "undoneAt", undo, ${linkCoverageSql} as coverage`;
 
 export const changeSetSql = {
   /**
@@ -454,7 +483,8 @@ function summaryOf(
     jobId: row.jobId,
     at: row.at,
     undoneAt: row.undoneAt,
-    undo
+    undo,
+    ...(row.coverage ? { coverage: row.coverage } : {})
   };
 }
 

@@ -167,7 +167,21 @@ export const ChangeSetSummarySchema = z
     jobId: uuid.nullable(),
     at: isoTimestamp,
     undoneAt: isoTimestamp.nullable(),
-    undo: TopicUndoAvailabilitySchema
+    undo: TopicUndoAvailabilitySchema,
+    /**
+     * How far a relation-link job's source discovery got, on the rows of its passes, only when it
+     * has something to say: the input budget stopped it (`budgetExhausted`) or the judge left pairs
+     * undecided (`undecidedPairs`), which a later run asks again. Absent otherwise.
+     */
+    coverage: z
+      .object({
+        judgedPairs: count,
+        candidatePairs: count,
+        budgetExhausted: z.boolean(),
+        undecidedPairs: count
+      })
+      .strict()
+      .optional()
   })
   .strict();
 export type ChangeSetSummary = z.infer<typeof ChangeSetSummarySchema>;
