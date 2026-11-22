@@ -165,7 +165,7 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "destination-explore-window",
     "destination",
-    "workspace/destinations/explore/explore-window.tsx",
+    "workspace/destinations/explore/ExploreNavigator.tsx",
     "workspace/destinations/explore/explore-window.screen.tsx"
   ),
   // The Inbox and the Map as the previous panel of a stack: their list and table in the 240 px column.

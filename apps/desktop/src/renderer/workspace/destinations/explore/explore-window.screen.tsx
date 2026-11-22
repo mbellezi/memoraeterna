@@ -6,9 +6,8 @@ import { NavigatorHost } from "../../NavigatorHost";
 import { screenTranslator } from "../../screen-locale";
 import { defaultWorkspace, reduce, type WorkspaceAction, type WorkspaceState } from "../../state";
 import type { ScreenModule } from "../../surfaces";
-import { ExploreNavigator } from "./ExploreNavigator";
+import { ExploreNavigator, exploreWindowSurface, ExploreWindowFrame } from "./ExploreNavigator";
 import { fixtures as exploreFixtures } from "./explore.screen";
-import { exploreWindowSurface, ExploreWindowFrame } from "./explore-window";
 
 export const surface = exploreWindowSurface;
 
