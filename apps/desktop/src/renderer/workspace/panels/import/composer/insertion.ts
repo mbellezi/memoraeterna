@@ -26,7 +26,9 @@ function execute(command: "insertText" | "delete", text?: string): boolean {
 function apply(
   field: HTMLTextAreaElement | HTMLInputElement,
   edit: TextEdit,
-  fallback: (next: string) => void
+  fallback: (next: string) => void,
+  /** The text the edit's offsets are in: the component's value (the field's, by default). */
+  current: string = field.value
 ): Applied {
   const caret = edit.start + edit.text.length;
   const selectStart = edit.selectStart ?? caret;
@@ -41,8 +43,7 @@ function apply(
     field.setSelectionRange(selectStart, selectEnd);
     return "native";
   }
-  const value = field.value;
-  fallback(`${value.slice(0, edit.start)}${edit.text}${value.slice(edit.end)}`);
+  fallback(`${current.slice(0, edit.start)}${edit.text}${current.slice(edit.end)}`);
   // The component sets the value on its next render; the selection follows it.
   globalThis.requestAnimationFrame?.(() => {
     field.focus();

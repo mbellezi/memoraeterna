@@ -1,4 +1,12 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref
+} from "react";
 import {
   Bold,
   CheckSquare2,
@@ -19,80 +27,36 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
 import { MarkdownPreview } from "../../../components/reading/MarkdownEditor";
+import {
+  useEditorKeys,
+  type EditorAction,
+  type EditorKeys,
+  type PasteReport
+} from "./composer/use-editor-keys";
 
-type Tool = { key: MessageKey; icon: LucideIcon; divider?: boolean; run: (edit: Editing) => void };
+type Tool = { key: MessageKey; icon: LucideIcon; divider?: boolean; action: EditorAction };
 
-interface Editing {
-  wrap: (before: string, after: string, fallback: string) => void;
-  prefix: (prefix: string, fallback: string) => void;
-  block: (block: string) => void;
-}
-
-const tools = (t: Translator): Tool[] => [
-  {
-    key: "markdown.toolbar.heading1",
-    icon: Heading1,
-    run: (edit) => edit.prefix("# ", t("markdown.placeholders.heading"))
-  },
-  {
-    key: "markdown.toolbar.heading2",
-    icon: Heading2,
-    run: (edit) => edit.prefix("## ", t("markdown.placeholders.heading"))
-  },
-  {
-    key: "markdown.toolbar.bold",
-    icon: Bold,
-    run: (edit) => edit.wrap("**", "**", t("markdown.placeholders.text"))
-  },
-  {
-    key: "markdown.toolbar.italic",
-    icon: Italic,
-    run: (edit) => edit.wrap("_", "_", t("markdown.placeholders.text"))
-  },
-  {
-    key: "markdown.toolbar.strikethrough",
-    icon: Strikethrough,
-    run: (edit) => edit.wrap("~~", "~~", t("markdown.placeholders.text"))
-  },
-  {
-    key: "markdown.toolbar.link",
-    icon: Link2,
-    run: (edit) => edit.wrap("[", "](https://)", t("markdown.placeholders.link"))
-  },
-  {
-    key: "markdown.toolbar.list",
-    icon: List,
-    divider: true,
-    run: (edit) => edit.prefix("- ", t("markdown.placeholders.listItem"))
-  },
-  {
-    key: "markdown.toolbar.orderedList",
-    icon: ListOrdered,
-    run: (edit) => edit.prefix("1. ", t("markdown.placeholders.listItem"))
-  },
-  {
-    key: "markdown.toolbar.checklist",
-    icon: CheckSquare2,
-    run: (edit) => edit.prefix("- [ ] ", t("markdown.placeholders.listItem"))
-  },
-  {
-    key: "markdown.toolbar.quote",
-    icon: Quote,
-    run: (edit) => edit.prefix("> ", t("markdown.placeholders.quote"))
-  },
-  {
-    key: "markdown.toolbar.code",
-    icon: Code2,
-    divider: true,
-    run: (edit) => edit.wrap("`", "`", t("markdown.placeholders.code"))
-  },
-  {
-    key: "markdown.toolbar.codeBlock",
-    icon: SquareCode,
-    run: (edit) => edit.block(`\`\`\`\n${t("markdown.placeholders.codeBlock")}\n\`\`\``)
-  },
-  { key: "markdown.toolbar.rule", icon: Minus, divider: true, run: (edit) => edit.block("---") }
+const tools: Tool[] = [
+  { key: "markdown.toolbar.heading1", icon: Heading1, action: "heading1" },
+  { key: "markdown.toolbar.heading2", icon: Heading2, action: "heading2" },
+  { key: "markdown.toolbar.bold", icon: Bold, action: "bold" },
+  { key: "markdown.toolbar.italic", icon: Italic, action: "italic" },
+  { key: "markdown.toolbar.strikethrough", icon: Strikethrough, action: "strikethrough" },
+  { key: "markdown.toolbar.link", icon: Link2, action: "link" },
+  { key: "markdown.toolbar.list", icon: List, divider: true, action: "list" },
+  { key: "markdown.toolbar.orderedList", icon: ListOrdered, action: "orderedList" },
+  { key: "markdown.toolbar.checklist", icon: CheckSquare2, action: "checklist" },
+  { key: "markdown.toolbar.quote", icon: Quote, action: "quote" },
+  { key: "markdown.toolbar.code", icon: Code2, divider: true, action: "code" },
+  { key: "markdown.toolbar.codeBlock", icon: SquareCode, action: "codeBlock" },
+  { key: "markdown.toolbar.rule", icon: Minus, divider: true, action: "rule" }
 ];
+
+/** The keys a toolbar button carries, printed in its tooltip (D46: ⌘ first). */
+const toolKeys: Partial<Record<EditorAction, string>> = { bold: "⌘B", italic: "⌘I", link: "⌘⇧K" };
+
+/** What a host can ask of the editor after the fact ("Colar como texto simples", "Converter formatação"). */
+export type ImportTextEditorHandle = Pick<EditorKeys, "replace">;
 
 /**
  * The import's text editor as frames 5d and 9a draw it: no card, one toolbar row with the
@@ -112,7 +76,11 @@ export function ImportTextEditor({
   locked = false,
   minRows = 12,
   placeholder,
-  after
+  after,
+  convertPaste = false,
+  onPasted,
+  handle,
+  onFocusChange
 }: {
   id: string;
   t: Translator;
@@ -129,6 +97,12 @@ export function ImportTextEditor({
   placeholder?: string;
   /** A quiet line under the text ("Sem texto, o livro é salvo com a ficha e a capa…"). */
   after?: ReactNode;
+  /** A clipboard's HTML becomes Markdown (the composer and the source edit, D46). */
+  convertPaste?: boolean;
+  onPasted?: (report: PasteReport) => void;
+  handle?: Ref<ImportTextEditorHandle>;
+  /** The text gained or lost the focus (the composer's live title stops while it is away). */
+  onFocusChange?: (focused: boolean) => void;
 }) {
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -141,44 +115,16 @@ export function ImportTextEditor({
     element.style.height = `${element.scrollHeight}px`;
   }, [value, mode]);
 
-  function select(start: number, end: number) {
-    window.requestAnimationFrame(() => {
-      area.current?.focus();
-      area.current?.setSelectionRange(start, end);
-    });
-  }
-  const editing: Editing = {
-    wrap(before, after, fallback) {
-      const element = area.current;
-      if (!element) return;
-      const { selectionStart: start, selectionEnd: end } = element;
-      const selection = value.slice(start, end) || fallback;
-      onChange(`${value.slice(0, start)}${before}${selection}${after}${value.slice(end)}`);
-      select(start + before.length, start + before.length + selection.length);
-    },
-    prefix(prefix, fallback) {
-      const element = area.current;
-      if (!element) return;
-      const { selectionStart: start, selectionEnd: end } = element;
-      const lineStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-      const lines = (value.slice(lineStart, end) || fallback)
-        .split("\n")
-        .map((line) => `${prefix}${line}`)
-        .join("\n");
-      onChange(`${value.slice(0, lineStart)}${lines}${value.slice(end)}`);
-      select(lineStart + prefix.length, lineStart + lines.length);
-    },
-    block(block) {
-      const element = area.current;
-      if (!element) return;
-      const { selectionStart: start, selectionEnd: end } = element;
-      const lead = start > 0 && value[start - 1] !== "\n" ? "\n\n" : "";
-      const trail = end < value.length && value[end] !== "\n" ? "\n\n" : "";
-      onChange(`${value.slice(0, start)}${lead}${block}${trail}${value.slice(end)}`);
-      const cursor = start + lead.length + block.length;
-      select(cursor, cursor);
-    }
-  };
+  const keys = useEditorKeys({
+    area,
+    t,
+    value,
+    onChange,
+    readOnly: readOnly || locked,
+    convertPaste,
+    ...(onPasted ? { onPasted } : {})
+  });
+  useImperativeHandle(handle, () => ({ replace: keys.replace }), [keys.replace]);
 
   return (
     <div className="grid gap-2">
@@ -197,15 +143,22 @@ export function ImportTextEditor({
         hidden={locked}
         className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-border pb-2"
       >
-        {tools(t).map(({ key, icon: Icon, divider, run }) => (
+        {tools.map(({ key, icon: Icon, divider, action }) => (
           <Fragment key={key}>
             {divider ? <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" /> : null}
             <button
               type="button"
-              title={t(key)}
+              title={toolKeys[action] ? `${t(key)} ${toolKeys[action]}` : t(key)}
               aria-label={t(key)}
+              {...(toolKeys[action]
+                ? {
+                    "aria-keyshortcuts": toolKeys[action]
+                      .replace("⌘⇧", "Meta+Shift+")
+                      .replace("⌘", "Meta+")
+                  }
+                : {})}
               disabled={readOnly || mode === "preview"}
-              onClick={() => run(editing)}
+              onClick={() => keys.run(action)}
               className={cn(
                 "grid size-7 place-items-center rounded-md text-secondary-foreground hover:bg-soft hover:text-foreground",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
@@ -252,6 +205,11 @@ export function ImportTextEditor({
           spellCheck
           placeholder={placeholder ?? t("markdown.placeholder")}
           onChange={(event) => onChange(event.target.value)}
+          onKeyDown={keys.onKeyDown}
+          onPaste={keys.onPaste}
+          {...(onFocusChange
+            ? { onFocus: () => onFocusChange(true), onBlur: () => onFocusChange(false) }
+            : {})}
           className={cn(
             "w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 pt-1 text-base leading-7 text-foreground",
             "outline-none placeholder:text-muted-foreground focus-ring"

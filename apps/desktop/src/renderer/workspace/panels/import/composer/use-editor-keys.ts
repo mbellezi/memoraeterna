@@ -64,6 +64,7 @@ export interface EditorKeys {
 export function useEditorKeys({
   area,
   t,
+  value,
   onChange,
   readOnly = false,
   convertPaste = false,
@@ -71,6 +72,8 @@ export function useEditorKeys({
 }: {
   area: RefObject<HTMLTextAreaElement | null>;
   t: Translator;
+  /** The editor's value as the component holds it (the offsets of every edit are in it). */
+  value: string;
   onChange: (value: string) => void;
   readOnly?: boolean;
   convertPaste?: boolean;
@@ -78,18 +81,20 @@ export function useEditorKeys({
 }): EditorKeys {
   const change = useRef(onChange);
   const pasted = useRef(onPasted);
+  const current = useRef(value);
   useLayoutEffect(() => {
     change.current = onChange;
     pasted.current = onPasted;
+    current.current = value;
   });
 
   const apply = useCallback(
     (build: (value: string, start: number, end: number) => TextEdit | null): boolean => {
       const field = area.current;
       if (!field || readOnly) return false;
-      const edit = build(field.value, field.selectionStart, field.selectionEnd);
+      const edit = build(current.current, field.selectionStart, field.selectionEnd);
       if (!edit) return false;
-      editorInsertion.apply(field, edit, (next) => change.current(next));
+      editorInsertion.apply(field, edit, (next) => change.current(next), current.current);
       return true;
     },
     [area, readOnly]
@@ -206,9 +211,13 @@ export function useEditorKeys({
   const replace = useCallback(
     (start: number, expected: string, text: string) => {
       const field = area.current;
-      if (!field || field.value.slice(start, start + expected.length) !== expected) return false;
-      editorInsertion.apply(field, { start, end: start + expected.length, text }, (next) =>
-        change.current(next)
+      if (!field || current.current.slice(start, start + expected.length) !== expected)
+        return false;
+      editorInsertion.apply(
+        field,
+        { start, end: start + expected.length, text },
+        (next) => change.current(next),
+        current.current
       );
       return true;
     },
