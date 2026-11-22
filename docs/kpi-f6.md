@@ -1351,7 +1351,8 @@ decision 29: "proposed vs frozen" compares two rules. Nothing here gates or chan
 
 **What runs.** `npm run recal:dry-run` (`scripts/calibration/dry-run.ts`) reads label FILES only, T226's
 `memora-labels-seed/v1` and T225's `memora-labels/v1`, one of each per clone, and opens no database. It writes
-`.cache/f6/recal/<run>/report.json` (`memora-recal/v1`) and, per clone whose evidence suffices,
+`.cache/f6/recal/<run>/report.json` (`memora-recal/v2` since RECAL-HYBRID round 2, which renamed fields; the
+`r1`, `r1-pooled`, `r2`, `h1` and `h1-pooled` reports below stay `memora-recal/v1`) and, per clone whose evidence suffices,
 `proposal-<profile>.json` (`memora-f3-bakeoff-proposal`), each read back through `reconcile.ts`'s own
 `readCalibration` before the run ends. It refuses to overwrite an existing report or proposal without `--force`, and
 two profiles whose file names collide.
@@ -1378,8 +1379,9 @@ related fit score above every veto score) as a diagnostic only: it is NOT decisi
 finding the most expected fixture-tuning root pairs at 0 forbidden over every decided tuning score and needs the
 tuning candidates and expected root pairs that label files do not carry. Each edge states the vetoes and the related
 labels that decided it. `rawScoreAuc` is in sample; `cv` holds the out-of-fold ECE, Brier and AUC. Routing (applied,
-Inbox, hidden; shown precision and recall) is counted per class and role under the frozen bands and, for a proposal,
-the proposed edge; the evaluation role leads, and the fit role's proposed side is in sample. Typer precision is on
+Inbox, hidden; shown precision and recall) is counted per class and role under the current bands (a frozen entry, or
+the generative decider's uncalibrated pass) and, for a proposal or a routed probability-scale edge, the candidate edge;
+the evaluation role leads, and the fit role's candidate side is in sample. Typer precision is on
 Keeps by the relation's tier before the verdict; Removes are counted apart. The exports' own gaps and exclusions are
 copied in. The duplicate and topic-gate thresholds of the spec's wish list are not produced here.
 
@@ -1415,7 +1417,9 @@ r2's proposals equal r1's apart from the timestamp, and the run refuses a reconc
 here gates anything or describes the owner's behaviour. Outputs: `.cache/f6/recal/r1/report.json` (per clone),
 `.cache/f6/recal/r1-pooled/report.json` (`--pool`), `.cache/f6/recal/r2/report.json` (the r1 command again); seeds,
 exports and clones under `.cache/f6/scratch/t227/`. **The fit did not happen: no pair of any base has a score, so no
-decider is fitted, no edge is read and no proposal exists.** That is the data's answer, not a failed run. As built, the dry run cannot fit the product's own decider (probability scale, one direction); a fit of it needs a change recorded for F7.
+decider is fitted, no edge is read and no proposal exists.** That is the data's answer, not a failed run. The dry run as built at `d970f9d4` could not fit the product's own
+decider (probability scale, one direction). RECAL-HYBRID added the one-direction rule, and it now fits that decider
+(block "Hybrid decider" below). Only applying a probability edge remains F7's.
 
 **Clones.** Source: the stopped, already migrated clones of the same three bases that gate M left in
 `memoraeterna-f6-proof/.cache/f6/scratch/gatem/env-{f,g,c}` (PostgreSQL 18, 69 migrations applied, the last
@@ -1429,8 +1433,10 @@ siblings were never started, because no proposal exists to reconcile. Every serv
 (ENV-F 574 and ENV-G 1195 rows in `relation_decisions`; ENV-C 0), `score_scale` `probability`. The query of the
 procedure gives `decider_key` NULL on every relation (ENV-F 137, ENV-G 108: the rows carry no key in this column) and
 `matching_model` `gpt-5.6-luna`: the Hybrid decider (local embedding, Codex Luna), not a local runtime. So the key
-belongs to neither `mlx` nor `gguf`, and no `--decider` was given. A run with `--decider <key>=mlx` refuses, exit 1,
-before reading anything else: "that decider stores probabilities; reconcile reads log-odds only"; it wrote nothing.
+belongs to neither `mlx` nor `gguf`, and no `--decider` was given. At `d970f9d4`, a run with `--decider <key>=mlx`
+refused (exit 1) before reading anything else, with "that decider stores probabilities; reconcile reads log-odds only",
+and wrote nothing. Since RECAL-HYBRID the flag is ignored for a probability-only key. The run warns, and the report
+lists the flag under `settings.ignoredDeciderRuntimes`, not under `settings.deciderRuntimes`.
 
 **Seeds and exports** (the seed logs; `report.json` `inputs`, `labels`, `excluded`):
 
@@ -1452,14 +1458,15 @@ ENV-C none. These are the labels that carry a stored decision (ENV-F 120 with th
 
 **Why nothing is fitted.** Every stored decision holds ONE direction: `scoreLoHi` set and `scoreHiLo` null for 72 of the
 ENV-F and 33 of the ENV-G decisions, the reverse for 48 and 33. The pair score is the decider's `mean` rule over both
-directions, and a pair with one direction is not scored, so all 186 decisions are `oneDirectionMissing`
-(`r1-pooled/report.json`, `deciders[0]`). Consequently:
+directions. At `d970f9d4` a pair with one direction was not scored, so all 186 decisions were counted under the v1
+field `oneDirectionMissing` (`r1-pooled/report.json`, `deciders[0]`). That field no longer exists: v2 counts
+`scoredFrom` and `noStoredDirection` (only pairs with neither direction). Consequently, in these v1 runs:
 
 - `r1` (one fit per clone): `deciders` is empty; no unit has a scored row, so there are no blocks, note groups,
   out-of-fold AUC or ECE, no D18 levels, no candidate edge (neither `d18-accept-level` nor
   `lowest-positive-above-veto`), and no routing: the Inbox share and shown precision on the evaluation role under the
   frozen and the proposed edge are not produced. The frozen edge is therefore not compared.
-- `r1-pooled` (`--pool`): one decider entry, `runtime` null, `rule` `mean`, `oneDirectionMissing` 186; panel,
+- `r1-pooled` (`--pool`): one decider entry, `runtime` null, `rule` `mean`, v1 `oneDirectionMissing` 186; panel,
   synthetic and owner classes all "not fitted, `too_few_labels`, 0 labels"; `noProposal`: "the panel class is not
   fitted (too_few_labels)".
 - Proposals: none for ENV-F, ENV-G or ENV-C ("no unit of this clone meets the proposal conditions"). Even with scores,
@@ -1519,10 +1526,17 @@ which is not the product's route today: the product decides with the Hybrid rout
 that route's one-direction probability decisions (next block); it still writes no proposal for them, because reconcile
 reads log-odds only.
 
-**Hybrid decider (the product's route), fit on the panel labels** (RECAL-HYBRID, Sun 2026-11-22, code `009295b5`;
-reports `.cache/f6/recal/h1/report.json` (one fit per clone) and `.cache/f6/recal/h1-pooled/report.json` (`--pool`); the
-read-only audit of the route is `.cache/f6/recal/hybrid-audit.md`). Inputs: the first run's seed and label files of
-`.cache/f6/scratch/t227/` as they were. Nothing was re-exported, and no server was started.
+**Hybrid decider (the product's route), fit on the panel labels** (RECAL-HYBRID, Sun 2026-11-22). The numbers below
+come from two runs at code `d207effa`, `memora-recal/v2`:
+- `.cache/f6/recal/h2/report.json`, one fit per clone;
+- `.cache/f6/recal/h2-pooled/report.json`, with `--pool`.
+
+The earlier `h1` and `h1-pooled` runs (code `009295b5`, v1) give every number in this block unchanged. The v2 reports
+differ only in the schema id, the commit, the timestamp, the new `attributedByPairOnly` (0) and the split status name.
+The read-only audit of the route is `.cache/f6/recal/hybrid-audit.md`.
+
+Inputs: the first run's seed and label files of `.cache/f6/scratch/t227/` as they were. Nothing was re-exported, and no
+server was started.
 
 - **Pair score.** The generative (Hybrid) decider asks one direction (the note being matched → the candidate) and the
   product reuses that verdict for the reverse direction without writing it (`relation-matcher.ts:1585-1590`,
@@ -1533,13 +1547,35 @@ read-only audit of the route is `.cache/f6/recal/hybrid-audit.md`). Inputs: the 
   one (`relations-config.ts:113`). That pass is the "current" band here: **no frozen entry applies to this decider**.
 - **Status.** No proposal file for any clone. The status reads "no proposal: reconcile reads log-odds only; applying a
   probability edge is F7's". For the per-clone fits it adds the evidence still missing: ENV-F has 7 unrelated fit labels
-  (10 needed), and ENV-G has 0 synthetic vetoes (5 needed). Those two edges are therefore not routed.
+  (10 needed), and ENV-G has 0 synthetic vetoes (5 needed). Those two edges are `probability-scale-diagnostic` and are
+  not routed. The pooled edge is `probability-scale-routed`: routed beside the current pass, and still no proposal.
+- **Attribution.** Every labelled verdict here comes from a seed record: a panel label of the pair, joined by pair.
+  No exported owner verdict was fitted, so `attributedByPairOnly` is 0 and nothing was excluded as
+  `decision_of_other_decider`. K3's rule therefore moved no number.
 
 | Unit | Fit labels (related) | Blocks (from score: P) | Note groups (largest) | Out-of-fold AUC / ECE / Brier | Raw-score AUC | D18 p_suggest / p_apply | Candidate edge (status; evidence) | Current edge |
 | ---- | -------------------- | ---------------------- | --------------------- | ----------------------------- | ------------- | ----------------------- | --------------------------------- | ------------ |
-| ENV-F | 50 (43) | 0: 0.5789; 0.50: 0.9412; 0.75: 0.95 | 15 (16) | 0.7741 / 0.1434 / 0.1068 | 0.9502 | 0.5882 (precision 0.86, Wilson 0.7381, 50 labels) / 0.9444 (precision 1, Wilson 0.8668, 25 labels) | 0.50 (probability-scale; 5 vetoes, ceiling 0.35, 33 of 43 related at or above) | 0.65 |
-| ENV-G | 42 (26) | 0: 0.4074; 0.70: 0.8947 | 13 (12) | 0.5565 / 0.2123 / 0.2479 | 0.8582 | 0.8889 (precision 1, Wilson 0.2065, 1 label) / none | 0.70 (probability-scale; 0 vetoes, 16 of 26 related at or above) | 0.65 |
-| Pooled (ENV-F + ENV-G) | 92 (69) | 0: 0.2857; 0.35: 0.6667; 0.50: 0.8148; 0.72: 0.9444; 0.88: 0.9444 | 28 (16) | 0.7817 / 0.0766 / 0.1388 | 0.8844 | 0.7097 (precision 0.8841, Wilson 0.7875, 69 labels) / none | 0.50 (probability-scale; 5 vetoes, ceiling 0.35, 53 of 69 related at or above) | 0.65 |
+| ENV-F | 50 (43) | 0: 0.5789; 0.50: 0.9412; 0.75: 0.95 | 15 (16) | 0.7741 / 0.1434 / 0.1068 | 0.9502 | 0.5882 (precision 0.86, Wilson 0.7381, 50 labels) / 0.9444 (precision 1, Wilson 0.8668, 25 labels) | 0.50 (probability-scale-diagnostic; 5 vetoes, ceiling 0.35, 33 of 43 related at or above) | 0.65 |
+| ENV-G | 42 (26) | 0: 0.4074; 0.70: 0.8947 | 13 (12) | 0.5565 / 0.2123 / 0.2479 | 0.8582 | 0.8889 (precision 1, Wilson 0.2065, 1 label) / none | 0.70 (probability-scale-diagnostic; 0 vetoes, 16 of 26 related at or above) | 0.65 |
+| Pooled (ENV-F + ENV-G) | 92 (69) | 0: 0.2857; 0.35: 0.6667; 0.50: 0.8148; 0.72: 0.9444; 0.88: 0.9444 | 28 (16) | 0.7817 / 0.0766 / 0.1388 | 0.8844 | 0.7097 (precision 0.8841, Wilson 0.7875, 69 labels) / none | 0.50 (probability-scale-routed; 5 vetoes, ceiling 0.35, 53 of 69 related at or above) | 0.65 |
+
+The candidate edge is a diagnostic of this run, not a proposal: nothing here recommends moving the 0.65 pass.
+
+**Why the 0.50 edge is fragile.**
+- **ENV-F.** Its 0.50 comes from D18's level 0.5882 against the lowest block's probability 0.5789, a margin of
+  0.009. Below that margin the edge would be "suggest everything": the fit's base rate, 43 of 50 = 0.86, already
+  meets the 0.80 precision bar.
+- **Pooled.** Its 0.50 is driven by ENV-F's 33 positives at or above 0.50. ENV-F has no unrelated fit label between
+  0.50 and 0.75; its 7 unrelated ones sit at 0, 0, 0.25, 0.30, 0.35, 0.35 and 0.40.
+- **ENV-G alone** says 0.70. It has 4 unrelated fit labels in that range: 0.55, 0.55, 0.65 and 0.70.
+- **Different libraries.** ENV-F (fixture library) and ENV-G (golden library) are pooled here.
+
+**Why out-of-fold AUC sits far below in-sample AUC** (0.77 against 0.95 for ENV-F, 0.56 against 0.86 for ENV-G).
+- The folds group 13 to 28 note groups. Each per-clone training fold holds about 34 to 40 rows, and blocks need 15
+  labels, so a fold's isotonic map has at most two blocks.
+- The out-of-fold probability is therefore a coarse step map with large ties, and the AUC of a step map is low by
+  construction.
+- So ENV-G's 0.56 is not evidence that the score fails to discriminate: its raw-score AUC is 0.86 on the same rows.
 
 **Evaluation role** (the eval split and the R_v9 sample, never fitted). Inbox share and shown precision, current pass →
 candidate edge:
@@ -1561,6 +1597,17 @@ decision.
 - The ENV-F fit holds only 7 unrelated labels.
 - ENV-G's D18 suggest level rests on one label (Wilson 0.2065).
 - The pooled unit mixes ENV-F's vetoes into ENV-G's labels.
-- Owner verdicts from the app would exist only at or above the 0.65 pass (audit, gap 1), so a fit from them alone could
-  not place an edge lower.
 - No proposal exists, nothing is applied, and nothing here gates or changes the product.
+
+**What the owner's verdicts can and cannot support** (audit section 6, checked in the code):
+1. He judges only what the app shows: note page, connections tab, Inbox. All of these show Hybrid relations at or
+   above 0.65, and there is no manual-link path. His verdicts can therefore support raising the edge, never lowering it
+   or measuring recall.
+2. Before he sees a pair, retrieval K (10), the top-10-per-note cap and the typer's veto have already selected it, and
+   lists are ordered by score.
+3. A Remove may mean wrong type or direction, not unrelated, and a Keep on a withdrawn pair overrides the typer. The dry
+   run does not separate these cases.
+4. An owner-only fit has no vetoes (they come only from synthetic seed rows), so it can never route a probability edge
+   as built.
+5. A changed decider key is handled by K3 (join by the relation's key). The DEV rematch deletes relations and decisions
+   but, with a root scope, keeps the verdict events. No check ties a decision to the notes' current text.
