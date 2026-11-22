@@ -1004,11 +1004,6 @@ export const persistedStateRegistry: readonly PersistedStateEntry[] = [
   ),
   state("prompts.active", `${repositories}/promptRepository.ts`, "createPromptRepository"),
   state(
-    "jobs.history.dismissed-through.v1",
-    `${repositories}/taskHistory.ts`,
-    "taskHistoryVisibleSql"
-  ),
-  state(
     "obsidian.layout.presence",
     `${repositories}/obsidianLayoutRepository.ts`,
     "createObsidianLayoutRepository"
@@ -1033,6 +1028,7 @@ export const persistedStateRegistry: readonly PersistedStateEntry[] = [
  */
 export const retiredSettingKeys = [
   "deletionPolicy",
+  "jobs.history.dismissed-through.v1",
   "knowledgeGraphMaxEntitiesPerSource",
   "knowledgeGraphMaxRelationsPerSource",
   "navigationCollapsed",

@@ -104,11 +104,7 @@ const deniedReaderExceptions: Readonly<
 const knownUnread: Readonly<Record<string, string>> = {
   // The saved matching presets and the selected one only draw the preset selector (Q4) and are
   // re-derived by the settings loader; no other code reads them.
-  activeMatchingPresetId: "read only by the Settings screen and the settings loader",
-  // `clearCompletedOrFailed` records the cutoff; the one SQL that would read it back,
-  // `taskHistoryVisibleSql`, has no caller (the jobs carry `dashboardDismissedAt` instead).
-  "jobs.history.dismissed-through.v1":
-    "written by the Clear action, read by a function nothing calls"
+  activeMatchingPresetId: "read only by the Settings screen and the settings loader"
 };
 
 function parse(file: string, text: string): ts.SourceFile {
@@ -688,10 +684,10 @@ describe("every persisted setting has an entry", () => {
   const coveredOrNested = (key: string) =>
     covered.has(key) || [...covered].some((id) => id.startsWith(`${key}.`));
 
-  it("lists the keys of today's registry (69 persisted keys after T123 and T135) and the new ones", () => {
+  it("lists the keys of today's registry (68 persisted keys after T123, T135 and T189) and the new ones", () => {
     for (const key of persistedKeys) expect(coveredOrNested(key), key).toBe(true);
-    expect(persistedKeys.length).toBe(69);
-    expect(persistedStateRegistry.length).toBe(20);
+    expect(persistedKeys.length).toBe(68);
+    expect(persistedStateRegistry.length).toBe(19);
   });
 
   it("covers every key of the stored app preferences and storage settings, less the retired", () => {
