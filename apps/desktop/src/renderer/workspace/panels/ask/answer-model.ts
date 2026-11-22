@@ -60,6 +60,19 @@ export function citationAddress(citation: CitationRef): string | null {
   });
 }
 
+/**
+ * Whether `address` (the panel beside the Question) is the passage a citation opens: the same source
+ * and the same passage. The compact Question marks the citation that opened the source beside it.
+ */
+export function opensSamePassage(open: string | null, address: string | undefined): boolean {
+  if (open === null || address === undefined) return false;
+  const cited = parseObjectAddress(open);
+  const here = parseObjectAddress(address);
+  if (!cited || !here || cited.kind !== "source" || here.kind !== "source") return false;
+  const passage = cited.anchor?.passage;
+  return cited.id === here.id && passage !== undefined && passage === here.anchor?.passage;
+}
+
 /** The object of a citation with no anchor: where "ver a fonte" leads. */
 export function citationObject(citation: CitationRef): string | null {
   if (citation.address === null) return null;

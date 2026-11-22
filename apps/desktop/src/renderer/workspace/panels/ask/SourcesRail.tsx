@@ -9,6 +9,7 @@ import { titleOf } from "../../ObjectLinkModel";
 import {
   citationObject,
   citedObjectCount,
+  opensSamePassage,
   uncitedPassages,
   type SourceEntry,
   type UncitedPassage
@@ -405,6 +406,92 @@ export function SourcesRail({
           </ul>
         </div>
       )}
+    </section>
+  );
+}
+
+function CompactSourceRow({
+  t,
+  entry,
+  citing,
+  onOpen
+}: {
+  t: Translator;
+  entry: SourceEntry;
+  citing: boolean;
+  onOpen: (address: string) => void;
+}) {
+  const passage = useEntryPassage(t, entry);
+  const title = passage.status === "ready" ? passage.title : t("objects.kinds.source");
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        data-source-entry={entry.number}
+        aria-current={citing ? "true" : undefined}
+        disabled={entry.open === null}
+        onClick={() => entry.open !== null && onOpen(entry.open)}
+        className={cn(
+          "flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground",
+          "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+          citing
+            ? "bg-surface-selected [box-shadow:inset_2px_0_0_var(--accent)]"
+            : "hover:bg-surface-hover disabled:cursor-default disabled:hover:bg-transparent"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className="mt-px inline-flex h-5 shrink-0 items-center justify-center gap-0.5 rounded-sm border border-border bg-soft px-1 text-xs font-medium tabular-nums text-secondary-foreground"
+        >
+          <ObjectKindGlyph kind="source" size={12} className={objectKindTextClass.source} />
+          {entry.number}
+        </span>
+        <span
+          className="line-clamp-2 min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]"
+          title={title}
+        >
+          {title}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The previous panel's form of the sources list: the citations as numbered rows (chip and title).
+ * The one that opened the passage beside the Question is marked as the current row is elsewhere
+ * (`aria-current`, the selected tint and the 2 px accent bar), so the reader sees which citation the
+ * passage on the right belongs to.
+ */
+export function CompactSources({
+  t,
+  sources,
+  current,
+  onOpen
+}: {
+  t: Translator;
+  sources: readonly SourceEntry[];
+  /** The address of the panel beside this one, which marks the citing row. */
+  current: string | undefined;
+  onOpen: (address: string) => void;
+}) {
+  if (sources.length === 0) return null;
+  return (
+    <section aria-label={t("askPanel.sources.heading")} className="grid gap-1">
+      <h2 className="m-0 text-xs font-medium text-secondary-foreground">
+        {t("askPanel.sources.heading")}
+      </h2>
+      <ol className="m-0 -mx-2 grid list-none gap-0.5 p-0">
+        {sources.map((entry) => (
+          <CompactSourceRow
+            key={entry.number}
+            t={t}
+            entry={entry}
+            citing={opensSamePassage(entry.open, current)}
+            onOpen={onOpen}
+          />
+        ))}
+      </ol>
     </section>
   );
 }
