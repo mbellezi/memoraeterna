@@ -82,6 +82,12 @@ accessibility, visualizations or user-visible backend messages.
   defaulting to a global hairball; global views stay bounded. A relation graph
   draws a suggestion (suggest band, not kept) dashed and softer than an applied
   or kept one, and an arrow only where the owner or a decider gave the direction.
+- Every chart (the Grafo, its dial and the context panel's, the Ramo, the Árvore) shows, while it is on screen, the
+  same icon button in the top right corner of its frame that fills the app window (a layer inside it, never the OS full
+  screen) and returns by a close icon or Esc (`components/viz/full-window.tsx`). Esc asks the chart first (a selection, a
+  step back), then closes; a navigation from inside closes the layer first and leaves the focus where it lands; a chart
+  that goes away closes it with the focus on a stated root, never `body`. The app behind is inert (one counted
+  registry, `lib/page-layers.ts`), toasts stay live over it and the activity drawer closes while it stands.
 - Renderers, workers, listeners and animation frames are disposed when a view
   unmounts; teardown is idempotent. They are rebuilt only when their data or
   mode changes, never because a parent passed a new callback.

@@ -9,7 +9,8 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from "react";
 import { CornerDownLeft, Crosshair, ListChecks } from "lucide-react";
 import type { RelationDetail } from "@app/domain";
@@ -24,6 +25,7 @@ import { Tooltip } from "../../ui/tooltip";
 import { DialBackdrop } from "../backdrop";
 import { ChartFrame, type ChartState, type ChartView } from "../chart-frame";
 import { cursorStep, useChartCursor } from "../chart-cursor";
+import { fullWindowCorner } from "../full-window";
 import { SvgFocusRing } from "../focus-ring";
 import {
   baselineOf,
@@ -1340,10 +1342,22 @@ export function DialView({
   onViewChange,
   initialSelection,
   onState,
-  known = null
+  known = null,
+  corner,
+  escapeRef
 }: {
   t: Translator;
   load: ReturnType<typeof useNeighbourhood>["load"];
+  /**
+   * The full-window button (`FullWindowButton`), drawn in the card's top right corner while the chart
+   * shows (a list twin, loading, empty and failed states have none); the caller owns the layer.
+   */
+  corner?: ReactNode;
+  /**
+   * Where the dial leaves its own Esc: a function that undoes the selection (13-40 neighbours go back
+   * to "Leitura") and says whether it did, for a layer that asks the chart before it closes.
+   */
+  escapeRef?: RefObject<(() => boolean) | null>;
   /** The note's heading when its neighbourhood read failed (`useKnownNote`). */
   known?: KnownNote | null;
   onState?: (state: DialState) => void;
@@ -1422,6 +1436,19 @@ export function DialView({
   });
   // The last key move: its focus event announces once, not twice.
   const keyMove = useRef<string | null>(null);
+  useEffect(() => {
+    if (!escapeRef) return undefined;
+    escapeRef.current = () => {
+      const { selectedId: selected, count: n } = state.current;
+      if (n <= 12 || selected === null) return false;
+      select(null);
+      announce("clear", t("map.grafo.center.announce.cleared"));
+      return true;
+    };
+    return () => {
+      escapeRef.current = null;
+    };
+  }, [escapeRef, select, announce, t]);
 
   const handlers = useMemo<ItemHandlers>(() => {
     const moveTo = (next: string) => {
@@ -1613,6 +1640,7 @@ export function DialView({
               }
             : { status: "ready" };
   const ready = chartState.status === "ready";
+  const shownCorner = corner !== undefined && ready && view === "chart";
   const reservedGeometry = dialGeometry(size, dialRegime(Math.max(count, 1)));
   const errorKnown = chartState.status === "error" ? known : null;
   const headline = model ? model.focus.title : (errorKnown?.title ?? "");
@@ -1701,10 +1729,12 @@ export function DialView({
         onFocus={onHostFocus}
         onBlur={onHostBlur}
         className={cn(
-          "min-w-0 rounded-lg border border-border bg-surface [box-shadow:var(--shadow-sheet)]",
-          beside ? "p-6" : "p-4"
+          "relative min-w-0 rounded-lg border border-border bg-surface [box-shadow:var(--shadow-sheet)]",
+          beside ? "p-6" : "p-4",
+          shownCorner && "[&_header]:pr-10"
         )}
       >
+        {shownCorner ? <div className={fullWindowCorner}>{corner}</div> : null}
         <DialBoundary.Provider value={card}>
           <ChartFrame
             t={t}

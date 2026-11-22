@@ -119,13 +119,19 @@ describe("the Map's three lenses (F6 T216)", () => {
     const tokens = (node: Element | null | undefined) =>
       new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
     const ramo = dom.document.querySelector('[data-surface="map-ramo"]');
-    const panel = ramo?.parentElement;
+    // The lens's own root (the full window's focus fallback, which outlives a new scope) is one more
+    // link of the chain between the tab panel and the lens.
+    const root = ramo?.parentElement;
+    const panel = root?.parentElement;
     const page = panel?.parentElement;
+    expect(root?.hasAttribute("data-ramo-root")).toBe(true);
     expect(panel?.getAttribute("role")).toBe("tabpanel");
     for (const name of ["h-full", "min-h-0", "flex", "flex-col"])
       expect(tokens(page)).toContain(name);
-    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"]) {
       expect(tokens(panel)).toContain(name);
+      expect(tokens(root)).toContain(name);
+    }
     for (const name of ["flex-1", "min-h-0"]) expect(tokens(ramo)).toContain(name);
     // Its display control sits in the Map's header row, as the Árvore's does (round 3b).
     const slot = dom.document.querySelector("[data-map-header-slot]");

@@ -6,7 +6,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
@@ -21,6 +22,9 @@ import {
   ChartFrame,
   countPhrase,
   formatCount,
+  FullWindow,
+  FullWindowButton,
+  fullWindowCorner,
   HowToRead,
   kind as kindScale,
   pluralize,
@@ -28,6 +32,7 @@ import {
   ReadoutSection,
   SwatchOtherBranch,
   tableMeasure,
+  useFullWindow,
   useVizMeasure,
   wrapText,
   type ChartState,
@@ -514,11 +519,23 @@ function placeNames(
 
 export function RamoLens(props: RamoLensProps) {
   const { scope } = props;
-  // A new scope starts over: its selection, its open topics, its root.
-  return <RamoScoped key={scope ? `${scope.kind}:${scope.id}` : "none"} {...props} />;
+  // The lens's own root outlives a new scope (the part below starts over): where the focus goes when
+  // the full window was open over a chart that is gone (FULLW).
+  const root = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
+      data-ramo-root=""
+    >
+      {/* A new scope starts over: its selection, its open topics, its root. */}
+      <RamoScoped key={scope ? `${scope.kind}:${scope.id}` : "none"} {...props} fallback={root} />
+    </div>
+  );
 }
 
-function RamoScoped(props: RamoLensProps) {
+function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement | null> }) {
   const { t, active, scope, frame } = props;
   const [selectedId, setSelectedId] = useState<string | null>(
     scope?.kind === "note" ? scope.id : null
@@ -798,6 +815,15 @@ function RamoScoped(props: RamoLensProps) {
           ? { status: "loading" }
           : { status: "ready" };
   const panelState: PanelLoadState = state.status === "ready" ? "success" : state.status;
+  // The full window is the chart's: with a table alone, a loading, empty or failed branch or a scope
+  // that changed, it is over and the focus goes to the lens's own root (FULLW).
+  const full = useFullWindow(state.status === "ready" && display === "chart");
+  // Going anywhere else closes the full window first, so the page that opens keeps the focus.
+  const openNote = full.leave(props.onOpenNote);
+  const openTopic = full.leave(props.onOpenTopic);
+  const showTree = full.leave(props.onShowTree);
+  const centre = props.onCenter ? full.leave(props.onCenter) : undefined;
+  const changeScope = props.onScopeChange ? full.leave(props.onScopeChange) : undefined;
   const onState = props.onState;
   useEffect(() => {
     onState?.(panelState);
@@ -861,15 +887,15 @@ function RamoScoped(props: RamoLensProps) {
 
   const crumb: RamoCrumb[] = model
     ? [
-        { key: "whole", text: t("map.ramo.crumb.whole"), onClick: props.onShowTree },
+        { key: "whole", text: t("map.ramo.crumb.whole"), onClick: showTree },
         ...model.crumb.map((topic, index) => ({
           key: topic.id,
           text: topic.title && topic.title.trim() !== "" ? topic.title : untitled,
           ...(index === model.crumb.length - 1
             ? { count: countPhrase(t, "notes", topic.items) }
             : {}),
-          ...(index < model.crumb.length - 1 && props.onScopeChange
-            ? { onClick: () => props.onScopeChange!({ kind: "topic", id: topic.id }) }
+          ...(index < model.crumb.length - 1 && changeScope
+            ? { onClick: () => changeScope({ kind: "topic", id: topic.id }) }
             : {})
         }))
       ]
@@ -933,11 +959,12 @@ function RamoScoped(props: RamoLensProps) {
           }}
           onToggle={toggle}
           onPick={pick}
-          onOpenNote={props.onOpenNote}
-          onOpenTopic={props.onOpenTopic}
+          onOpenNote={openNote}
+          onOpenTopic={openTopic}
           onView={(view) => setWhere(view.where)}
-          // Esc at the first level goes back to the tree; the selected note stays the Map's.
-          onEscape={props.onShowTree}
+          // Esc at the first level goes back to the tree; the selected note stays the Map's. In the
+          // full window it is the layer's to close instead, never a navigation.
+          {...(full.open ? {} : { onEscape: showTree })}
           busy={busy}
           busyLabel={t("map.ramo.busy")}
           error={
@@ -964,6 +991,9 @@ function RamoScoped(props: RamoLensProps) {
   const table = model ? <RamoTable t={t} model={model} onPick={pick} /> : null;
 
   const [root, setRoot] = useState<HTMLElement | null>(null);
+  // The table scrolls inside the card; with the full-window button the header leaves room for it.
+  const cardScroll = display === "table" ? "@3xl:overflow-y-auto" : "";
+  const cardCorner = full.live ? "[&_header]:pr-10" : "";
   // The readout beside the chart only when it has something to say: no lone divider (round 3 item 8).
   const hasAside = state.status === "ready" || state.status === "loading";
   const style = {
@@ -1002,76 +1032,91 @@ function RamoScoped(props: RamoLensProps) {
       {/* One row as tall as the host: the card hugs its drawing (sized to fit), the readout fills
           the row and scrolls its lists under its heading. Stacked (a narrow host), the two scroll
           together inside the lens. */}
-      <div
-        ref={hostRef}
-        className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
-        data-ramo-host=""
+      <FullWindow
+        t={t}
+        {...full.layer}
+        fallbackFocus={props.fallback}
+        title={headline || t("map.lens.branch")}
+        className="@container"
       >
-        <div
-          // The Árvore's card, class for class (one sheet for both lenses, round 3b): its ground is the
-          // page's, so the drawing's halos, fades, plates and strips are drawn in the page's colour.
-          className={`min-w-0 rounded-lg border border-border bg-surface-raised p-5 relative @3xl:max-h-full @3xl:self-start ${display === "table" ? "@3xl:overflow-y-auto" : ""}`}
-        >
-          <div ref={widthRef} className="min-w-0 [&_h2]:[text-wrap:balance]">
-            <ChartFrame
-              t={t}
-              label={t("map.lens.branch")}
-              kicker={state.status === "loading" ? "" : kicker}
-              headline={state.status === "ready" ? headline : ""}
-              {...(state.status === "ready" && standfirst ? { standfirst } : {})}
-              state={state}
-              chart={chart}
-              table={table}
-              twin="table"
-              view={display}
-              onViewChange={setDisplay}
-              switchLink={false}
-              howToRead={
-                keyItems.length === 0 ? undefined : keyFolds ? (
-                  <KeyDisclosure
-                    label={t("viz.howToRead.label")}
-                    items={keyShown}
-                    open={keyOpen}
-                    onOpenChange={setKeyOpen}
+        <div className="@container flex min-h-0 min-w-0 flex-1 flex-col" style={style}>
+          <div
+            ref={hostRef}
+            className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
+            data-ramo-host=""
+          >
+            <div
+              // The Árvore's card, class for class (one sheet for both lenses, round 3b): its ground is the
+              // page's, so the drawing's halos, fades, plates and strips are drawn in the page's colour.
+              className={`min-w-0 rounded-lg border border-border bg-surface-raised p-5 relative @3xl:max-h-full @3xl:self-start ${cardScroll} ${cardCorner}`}
+            >
+              {full.live ? (
+                <div className={fullWindowCorner}>
+                  <FullWindowButton t={t} {...full.button} />
+                </div>
+              ) : null}
+              <div ref={widthRef} className="min-w-0 [&_h2]:[text-wrap:balance]">
+                <ChartFrame
+                  t={t}
+                  label={t("map.lens.branch")}
+                  kicker={state.status === "loading" ? "" : kicker}
+                  headline={state.status === "ready" ? headline : ""}
+                  {...(state.status === "ready" && standfirst ? { standfirst } : {})}
+                  state={state}
+                  chart={chart}
+                  table={table}
+                  twin="table"
+                  view={display}
+                  onViewChange={setDisplay}
+                  switchLink={false}
+                  howToRead={
+                    keyItems.length === 0 ? undefined : keyFolds ? (
+                      <KeyDisclosure
+                        label={t("viz.howToRead.label")}
+                        items={keyShown}
+                        open={keyOpen}
+                        onOpenChange={setKeyOpen}
+                      />
+                    ) : (
+                      <HowToRead label={t("viz.howToRead.label")} items={keyShown} />
+                    )
+                  }
+                  {...(truncation ? { truncation } : {})}
+                  skeleton={<RamoSkeleton />}
+                  className="gap-3"
+                  announcement={announcement}
+                />
+              </div>
+            </div>
+            {hasAside ? (
+              <aside
+                aria-label={t("map.ramo.readout.label")}
+                className="flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+              >
+                {state.status === "ready" && model && topics ? (
+                  <RamoReadout
+                    t={t}
+                    model={model}
+                    topics={topics}
+                    where={where}
+                    untitled={untitled}
+                    onOpenNote={openNote}
+                    onCenter={centre}
+                    onShow={(key) => chartRef.current?.scrollTo(key)}
+                    showsChart={display === "chart"}
                   />
-                ) : (
-                  <HowToRead label={t("viz.howToRead.label")} items={keyShown} />
-                )
-              }
-              {...(truncation ? { truncation } : {})}
-              skeleton={<RamoSkeleton />}
-              className="gap-3"
-              announcement={announcement}
-            />
+                ) : state.status === "loading" ? (
+                  <div className="grid content-start gap-3" aria-hidden="true">
+                    <Skeleton className="h-6 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="mt-4 h-48 w-full rounded-lg" />
+                  </div>
+                ) : null}
+              </aside>
+            ) : null}
           </div>
         </div>
-        {hasAside ? (
-          <aside
-            aria-label={t("map.ramo.readout.label")}
-            className="flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
-          >
-            {state.status === "ready" && model && topics ? (
-              <RamoReadout
-                t={t}
-                model={model}
-                topics={topics}
-                where={where}
-                untitled={untitled}
-                onOpenNote={props.onOpenNote}
-                onCenter={props.onCenter}
-                onShow={(key) => chartRef.current?.scrollTo(key)}
-                showsChart={display === "chart"}
-              />
-            ) : state.status === "loading" ? (
-              <div className="grid content-start gap-3" aria-hidden="true">
-                <Skeleton className="h-6 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="mt-4 h-48 w-full rounded-lg" />
-              </div>
-            ) : null}
-          </aside>
-        ) : null}
-      </div>
+      </FullWindow>
     </section>
   );
 }

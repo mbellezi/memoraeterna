@@ -30,6 +30,7 @@ import {
   ChartFrame,
   FullWindow,
   FullWindowButton,
+  useFullWindow,
   type ChartState
 } from "../../../../components/viz";
 import type { PanelLoadState } from "../../../PanelFrame";
@@ -221,6 +222,12 @@ function CenterLens({
       ? load.answer.nodes.find((node) => node.id === load.answer.focus)
       : undefined;
   const place = focus?.place ?? null;
+  // The full window is the dial's: with a table alone, a loading, empty or failed read or a note put
+  // away, it is over, and the focus goes to the lens's own root (FULLW).
+  const full = useFullWindow(state === "success" && display !== "table");
+  // The dial's own Esc (13-40 neighbours: back to "Leitura"), asked of it before the layer closes.
+  const dialEscape = useRef<(() => boolean) | null>(null);
+  const dialRoot = useRef<HTMLDivElement>(null);
   return (
     <section
       data-surface={frame?.surface ?? surfaceId}
@@ -252,18 +259,36 @@ function CenterLens({
           disabled={state === null || state === "loading"}
         />
       </div>
-      <DialView
+      <FullWindow
         t={t}
-        load={load}
-        known={known}
-        onRetry={retry}
-        onOpenNote={onOpenNote}
-        onCentre={(id) => onCenter?.(id)}
-        view={display === "table" ? "table" : "chart"}
-        onViewChange={(next) => setDisplay(next === "table" ? "table" : "both")}
-        onState={setState}
-        {...(frame?.dialSelection === undefined ? {} : { initialSelection: frame.dialSelection })}
-      />
+        {...full.layer}
+        fallbackFocus={dialRoot}
+        onEscape={() => dialEscape.current?.() === true}
+        title={focus?.title || t("map.lens.relations")}
+      >
+        <div
+          ref={dialRoot}
+          tabIndex={-1}
+          className={`@container min-h-0 min-w-0 flex-1 outline-none ${full.open ? "overflow-y-auto" : ""}`}
+        >
+          <DialView
+            t={t}
+            load={load}
+            known={known}
+            onRetry={retry}
+            onOpenNote={full.leave(onOpenNote)}
+            onCentre={(id) => (onCenter ? full.leave(onCenter)(id) : undefined)}
+            view={display === "table" ? "table" : "chart"}
+            onViewChange={(next) => setDisplay(next === "table" ? "table" : "both")}
+            onState={setState}
+            escapeRef={dialEscape}
+            {...(full.live ? { corner: <FullWindowButton t={t} {...full.button} /> } : {})}
+            {...(frame?.dialSelection === undefined
+              ? {}
+              : { initialSelection: frame.dialSelection })}
+          />
+        </div>
+      </FullWindow>
     </section>
   );
 }

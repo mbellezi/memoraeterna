@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
 import { StanceGlyph } from "../../ui/glyphs";
+import { fullWindowCorner } from "../full-window";
 import { Skeleton } from "../../ui/skeleton";
 import { baselineOf, vizTextStyle, type VizFont } from "../font-metrics";
 import { countPhrase, formatCount } from "../headline";
@@ -100,13 +101,16 @@ export function SmallDial({
   onOpenNote,
   onOpenMap,
   onShowList,
-  side = false
+  side = false,
+  corner
 }: {
   t: Translator;
   model: Pick<DialModel, "neighbours"> & Partial<Pick<DialModel, "total">>;
   onOpenNote: (noteId: string) => void;
   onOpenMap?: () => void;
   onShowList?: () => void;
+  /** The full-window button (`FullWindowButton`), in the top right corner of the figure's frame. */
+  corner?: ReactNode;
   /**
    * On a wide page (the Note page): the dial at the left, at most 380 px, its rows in the width
    * left at its right (round 3), from a 640 px container; stacked below that.
@@ -149,90 +153,93 @@ export function SmallDial({
             </button>
           ) : null}
         </p>
-        <svg
-          aria-hidden="true"
-          width={size}
-          height={size}
-          viewBox={`0 0 ${size} ${size}`}
-          className="mx-auto block max-w-full"
-        >
-          <circle
-            cx={cx}
-            cy={cy}
-            r={s.disc}
-            style={{ fill: ink("--surface-raised"), stroke: ink("--thread"), strokeWidth: 1 }}
-          />
-          <circle cx={cx} cy={cy} r={s.bands[1]} style={{ fill: ink("--viz-band-2") }} />
-          <circle cx={cx} cy={cy} r={s.bands[0]} style={{ fill: ink("--viz-band-1") }} />
-          {[s.rings.high, s.rings.medium, s.rings.low].map((r) => (
+        <div className="relative min-w-0" data-small-dial-figure="">
+          {corner ? <div className={fullWindowCorner}>{corner}</div> : null}
+          <svg
+            aria-hidden="true"
+            width={size}
+            height={size}
+            viewBox={`0 0 ${size} ${size}`}
+            className="mx-auto block max-w-full"
+          >
             <circle
-              key={r}
               cx={cx}
               cy={cy}
-              r={r}
-              style={{ fill: "none", stroke: ink("--thread"), strokeWidth: 1 }}
+              r={s.disc}
+              style={{ fill: ink("--surface-raised"), stroke: ink("--thread"), strokeWidth: 1 }}
             />
-          ))}
-          {layout.arcs.map((arc) => (
-            <path
-              key={arc.kind}
-              d={arc.d}
-              style={{
-                fill: "none",
-                stroke: kindScale(arc.kind as SmallMark["item"]["kind"]).color,
-                strokeWidth: s.arcWidth
-              }}
+            <circle cx={cx} cy={cy} r={s.bands[1]} style={{ fill: ink("--viz-band-2") }} />
+            <circle cx={cx} cy={cy} r={s.bands[0]} style={{ fill: ink("--viz-band-1") }} />
+            {[s.rings.high, s.rings.medium, s.rings.low].map((r) => (
+              <circle
+                key={r}
+                cx={cx}
+                cy={cy}
+                r={r}
+                style={{ fill: "none", stroke: ink("--thread"), strokeWidth: 1 }}
+              />
+            ))}
+            {layout.arcs.map((arc) => (
+              <path
+                key={arc.kind}
+                d={arc.d}
+                style={{
+                  fill: "none",
+                  stroke: kindScale(arc.kind as SmallMark["item"]["kind"]).color,
+                  strokeWidth: s.arcWidth
+                }}
+              />
+            ))}
+            {layout.spokes.map((spoke) => (
+              <line
+                key={spoke.id}
+                x1={spoke.x1}
+                y1={spoke.y1}
+                x2={spoke.x2}
+                y2={spoke.y2}
+                style={{
+                  stroke: ink(hover === spoke.id ? "--accent" : "--border-strong"),
+                  strokeWidth: spoke.width,
+                  ...(spoke.dashed ? { strokeDasharray: "4 3" } : {})
+                }}
+              />
+            ))}
+            {marks.map((mark) => (
+              <NumberDisc
+                key={mark.item.id}
+                mark={mark}
+                x={mark.x}
+                y={mark.y}
+                sheet={bandFillAt(mark.ring)}
+                ring={hover === mark.item.id ? "--accent" : null}
+              />
+            ))}
+            <rect
+              x={cx - s.pill.width / 2 - 4}
+              y={cy - s.pill.height / 2 - 4}
+              width={s.pill.width + 8}
+              height={s.pill.height + 8}
+              rx={s.pill.height / 2 + 4}
+              style={{ fill: ink("--surface-selected") }}
             />
-          ))}
-          {layout.spokes.map((spoke) => (
-            <line
-              key={spoke.id}
-              x1={spoke.x1}
-              y1={spoke.y1}
-              x2={spoke.x2}
-              y2={spoke.y2}
-              style={{
-                stroke: ink(hover === spoke.id ? "--accent" : "--border-strong"),
-                strokeWidth: spoke.width,
-                ...(spoke.dashed ? { strokeDasharray: "4 3" } : {})
-              }}
+            <rect
+              x={cx - s.pill.width / 2}
+              y={cy - s.pill.height / 2}
+              width={s.pill.width}
+              height={s.pill.height}
+              rx={s.pill.height / 2}
+              style={{ fill: ink("--surface-raised"), stroke: ink("--accent"), strokeWidth: 2 }}
             />
-          ))}
-          {marks.map((mark) => (
-            <NumberDisc
-              key={mark.item.id}
-              mark={mark}
-              x={mark.x}
-              y={mark.y}
-              sheet={bandFillAt(mark.ring)}
-              ring={hover === mark.item.id ? "--accent" : null}
-            />
-          ))}
-          <rect
-            x={cx - s.pill.width / 2 - 4}
-            y={cy - s.pill.height / 2 - 4}
-            width={s.pill.width + 8}
-            height={s.pill.height + 8}
-            rx={s.pill.height / 2 + 4}
-            style={{ fill: ink("--surface-selected") }}
-          />
-          <rect
-            x={cx - s.pill.width / 2}
-            y={cy - s.pill.height / 2}
-            width={s.pill.width}
-            height={s.pill.height}
-            rx={s.pill.height / 2}
-            style={{ fill: ink("--surface-raised"), stroke: ink("--accent"), strokeWidth: 2 }}
-          />
-          <text
-            x={cx}
-            y={round1(baselineOf(cy - 9, 18, pillFont))}
-            textAnchor="middle"
-            style={{ ...vizTextStyle(pillFont), fill: ink("--text-primary") }}
-          >
-            {t("map.grafo.center.card.thisNote")}
-          </text>
-        </svg>
+            <text
+              x={cx}
+              y={round1(baselineOf(cy - 9, 18, pillFont))}
+              textAnchor="middle"
+              style={{ ...vizTextStyle(pillFont), fill: ink("--text-primary") }}
+            >
+              {t("map.grafo.center.card.thisNote")}
+            </text>
+          </svg>
+        </div>
         <ol aria-label={t("context.graph.listLabel")} className="m-0 grid list-none gap-0.5 p-0">
           {marks.map((mark) => {
             const scale = kindScale(mark.item.kind);
