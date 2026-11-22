@@ -18,36 +18,37 @@ import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 
 /**
- * The full-window layer of a chart (F6 T214 round 2, the owner's rule: every graph window has an icon
- * to fill the window and one to go back, or Esc). Two parts, used together:
+ * The full-window layer of a chart (F6 T214 round 2 and FULLW, the owner's rule: every graph window has
+ * an icon to fill the window and a way back by an icon or Esc). Parts, used together:
  *
- *   - `FullWindowButton`: the maximize glyph, ALWAYS the first of the chart's control stack at its top
- *     right corner, so it is in the same place on every graph. Open, the same button is the exit,
- *     with the minimize glyph, in the same corner of the same frame.
+ *   - `FullWindowButton`: the maximize glyph, at rest, at the top right corner of the chart's outer
+ *     card (`fullWindowCorner`; the small dial's at the right end of its links row), so it is in the
+ *     same place on every graph. `useFullWindow` keeps the state; its `corner` says when to draw it.
  *   - `FullWindow`: wraps the chart (its frame, controls, "Como ler" and readout, all of it as one
  *     `children`). Closed it renders them in place; open it lays them over the APP WINDOW (a fixed
- *     layer in the document, never the OS full screen, no new window, no Electron API). The chart
- *     is not mounted again: its DOM is moved into the layer, so its state, its selection and its
- *     renderer carry over both ways and it only re-fits to the larger frame (its own resize
- *     observer). The layer is a modal dialog for assistive technology named by `title` (the chart's
- *     headline): focus moves to the layer's own container (tabIndex -1) on open, Tab stays inside,
- *     and on close focus returns to the control that opened it; the page behind does not scroll;
- *     there is no transition, so none to turn off for reduced motion.
- *
- *   - The layer has a close button of its own, always present whatever the chart shows (loading,
- *     empty, failed): a chart that draws no stack still has its way out (V5). It sits in the app's
- *     z scale BELOW the dialogs, the command palette, the popovers and the toasts (z-40 and over),
- *     so a dialog opened from the chart, a menu or a toast is never behind it (V6).
- *
+ *     layer in the document, never the OS full screen, no new window, no Electron API). The chart is
+ *     not mounted again: its DOM is moved into the layer, so its state, its selection and its renderer
+ *     carry over both ways, and it lays out again for the larger frame (its own resize observer; the
+ *     layer's body hands its whole height down). The layer is a modal dialog for assistive technology
+ *     named by `title`; on open the focus lands on the chart's own first control (`data-full-window-first`
+ *     marks its main stop), never on the exit; Tab stays inside, through the toasts' buttons after the
+ *     layer's own; on close focus returns to what opened it; the page behind does not scroll; there is
+ *     no transition, so none to turn off for reduced motion.
+ *   - The layer's ONE exit is its own, at the window's top right, in every state of the chart (loading,
+ *     empty, failed): the icon, the words and the Esc key. The chart's corner button is not drawn in it.
+ *     The layer sits in the app's z scale BELOW the dialogs, the command palette, the popovers and the
+ *     toasts (z-40 and over), so a dialog opened from the chart, a menu or a toast is never behind it.
  *   - Over the layer the app's toasts stay usable (the toast viewport is a child of the page that the
  *     page registry leaves out of what it makes inert), and the activity drawer is closed when a layer
  *     opens and cannot be opened while one stands (`lib/page-layers.ts`). Two layers at once share one
- *     counted registry: the app stays inert until the last one closes, whatever the order.
+ *     counted registry: the app stays inert until the last one closes, whatever the order, and the
+ *     hold is taken once per opening, never again by a re-render of the chart's surface.
  *
- * Esc closes the layer unless the chart consumed the key first: a chart that has something to
- * undo on Esc (a chosen mark, a filter) handles the key and stops its propagation, so the first
- * Esc undoes that and the second closes. A key pressed with the focus on another control of the
- * layer reaches the layer directly and closes it.
+ * Esc: what happens in the layer never reaches a handler of the page beneath it. The chart's own
+ * handlers run first and consume the key when they have something to undo (a chosen mark, a filter);
+ * otherwise the layer asks the chart (`onEscape`), and closes when it undid nothing. The first Esc
+ * undoes, the next closes. An Esc with the focus on a toast or on the body after one went is the
+ * layer's too.
  */
 
 export interface FullWindowProps {
