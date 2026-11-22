@@ -17,10 +17,14 @@ import {
   buildRecalibration,
   edgeRules,
   fitClass,
+  frozenRuleNote,
+  noteComponents,
   parseInputDocument,
+  proposalBlockers,
   proposeEdge,
   recalExclusionReasons,
   recalReadings,
+  recalSettings,
   RefusedInput,
   reportedNote,
   routing,
@@ -31,8 +35,8 @@ import {
   type ScoredRow,
   type TyperRow
 } from "./dry-run.ts";
-import { parseSeedDocument, type SeedRecord } from "./seed-labels.ts";
 import { parseLabels } from "./labels-format.ts";
+import { parseSeedDocument, type SeedRecord } from "./seed-labels.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -51,6 +55,18 @@ const decision = (score: number, deciderKey = key) => ({
 
 type RecordInput = Partial<SeedRecord> & { n: number; score?: number | null };
 
+const panelAnswer = (patch: Partial<NonNullable<SeedRecord["panel"]>> = {}) => ({
+  type: "supports",
+  direction: "lo_to_hi" as const,
+  split: "fit",
+  pool: "A",
+  stratum: 1,
+  sets: ["pool-A"],
+  unanimous: true,
+  votes: { yes: 3, no: 0 },
+  ...patch
+});
+
 function record(input: RecordInput): SeedRecord {
   const { n, score, ...rest } = input;
   const base: SeedRecord = {
@@ -62,16 +78,7 @@ function record(input: RecordInput): SeedRecord {
     related: true,
     partition: "tuning",
     expectation: null,
-    panel: {
-      type: "supports",
-      direction: "lo_to_hi",
-      split: "fit",
-      pool: "A",
-      stratum: 1,
-      sets: ["pool-A"],
-      unanimous: true,
-      votes: { yes: 3, no: 0 }
-    },
+    panel: panelAnswer(),
     outcome: "joined_offline",
     reason: "no_relation_row",
     relationId: null,
@@ -96,6 +103,10 @@ const synthetic = (n: number, score: number): SeedRecord =>
     panel: null,
     hashChecked: false
   });
+
+/** `count` synthetic vetoes far below every panel score: they veto nothing D18 would pick. */
+const lowVetoes = (offset: number, count = 5) =>
+  Array.from({ length: count }, (_, i) => synthetic(offset + i, -9 - i * 0.1));
 
 const emptySummary = {
   total: 0,
@@ -130,7 +141,11 @@ function seedDoc(profile: string, labels: SeedRecord[]): InputDocument {
 
 function exportDoc(
   profile: string,
-  rows: Array<{ n: number; relationId: string | null; verdict: "kept" | "removed"; score: number }>
+  rows: Array<{ n: number; relationId: string | null; verdict: "kept" | "removed"; score: number }>,
+  extra: {
+    gaps?: string[];
+    excluded?: Array<{ source: string; reason: string; count: number }>;
+  } = {}
 ): InputDocument {
   const value = parseLabels({
     schema: "memora-labels/v1",
@@ -159,8 +174,8 @@ function exportDoc(
     },
     changeSets: [],
     findings: [],
-    excluded: [],
-    gaps: []
+    excluded: extra.excluded ?? [],
+    gaps: extra.gaps ?? []
   });
   return parseInputDocument(value, sha256(JSON.stringify(value)));
 }
@@ -169,9 +184,8 @@ const negativeScore = (i: number) => -8 + i * 0.2;
 const positiveScore = (i: number) => 0.5 + i * 0.2;
 
 /**
- * 30 "not related" panel fit labels below 30 related ones: a perfectly separated set. F3's fit cuts
- * it in blocks of 15 (no merge of equal rates): two at 1/17 from -8 and from negativeScore(15), two at
- * 16/17 from 0.5 and from positiveScore(15).
+ * 30 "not related" panel fit labels below 30 related ones, every pair on its own notes. F3's fit
+ * cuts it in blocks of 15 (no merge of equal rates): two at 1/17, two at 16/17.
  */
 function panelFitSet(offset = 0): SeedRecord[] {
   const rows: SeedRecord[] = [];
@@ -194,6 +208,18 @@ const run = (
     ...extra
   });
 
+const scoredRows = (records: SeedRecord[]): ScoredRow[] =>
+  records.map((item) => ({
+    key: item.id,
+    profile: "p",
+    class: "panel",
+    role: "fit",
+    related: item.related,
+    cell: "A:1",
+    pair: item.pair,
+    score: item.decisions[0]!.scoreLoHi!
+  }));
+
 describe("the isotonic fit (F3's fitIsotonic, reused)", () => {
   it("fits a known monotone set to its blocks with the (k+1)/(n+2) smoothing", () => {
     const points = [
@@ -208,17 +234,8 @@ describe("the isotonic fit (F3's fitIsotonic, reused)", () => {
     ]);
   });
 
-  it("fits the panel class on its fit split only, with out-of-fold quality", () => {
-    const rows: ScoredRow[] = panelFitSet().map((item) => ({
-      key: item.id,
-      profile: "p",
-      class: "panel",
-      role: "fit",
-      related: item.related,
-      cell: "A:1",
-      score: item.decisions[0]!.scoreLoHi!
-    }));
-    const result = fitClass(rows, []);
+  it("fits a class with out-of-fold quality apart from the raw-score AUC", () => {
+    const result = fitClass(scoredRows(panelFitSet()), []);
     expect(result.fitted).toBe(true);
     if (!result.fitted) return;
     expect(result.fit.blocks).toEqual([
@@ -227,8 +244,17 @@ describe("the isotonic fit (F3's fitIsotonic, reused)", () => {
       { fromScore: 0.5, probability: 16 / 17 },
       { fromScore: positiveScore(15), probability: 16 / 17 }
     ]);
-    expect(result.fit).toMatchObject({ labels: 60, positives: 30, cv: { auc: 1 } });
-    expect(result.fit.d18.pSuggest).not.toBeNull();
+    expect(result.fit).toMatchObject({
+      labels: 60,
+      positives: 30,
+      negatives: 30,
+      rawScoreAuc: 1,
+      grouping: { groups: 60, largestGroup: 1 },
+      cvUnavailable: null
+    });
+    expect(result.fit.cv!.oofAuc).toBeGreaterThan(0.5);
+    expect(result.fit.d18!.pSuggest).not.toBeNull();
+    const rows = scoredRows(panelFitSet());
     expect(fitClass(rows.slice(0, 20), [])).toMatchObject({
       fitted: false,
       reason: "too_few_labels"
@@ -240,16 +266,46 @@ describe("the isotonic fit (F3's fitIsotonic, reused)", () => {
   });
 });
 
+describe("folds grouped by shared notes", () => {
+  it("joins pairs that share a note id into one group", () => {
+    const rows = [
+      { key: "a", pair: ["n1", "n2"] as [string, string] },
+      { key: "b", pair: ["n2", "n3"] as [string, string] },
+      { key: "c", pair: ["n4", "n5"] as [string, string] },
+      { key: "d", pair: ["n3", "n6"] as [string, string] }
+    ];
+    expect(Object.fromEntries(noteComponents(rows))).toEqual({ a: "a", b: "a", c: "c", d: "a" });
+  });
+
+  it("gives no out-of-fold estimate (and no D18 level) when the groups cannot fill the folds", () => {
+    // Every pair shares one hub note: one group.
+    const rows = scoredRows(panelFitSet()).map((row, index) => ({
+      ...row,
+      pair: ["hub", `n${index}`] as [string, string]
+    }));
+    const result = fitClass(rows, []);
+    expect(result).toMatchObject({
+      fitted: true,
+      fit: { grouping: { groups: 1, largestGroup: 60 }, cv: null, d18: null }
+    });
+    expect(result.fitted && result.fit.cvUnavailable).toMatch(/1 note groups cannot fill 5 folds/u);
+  });
+});
+
 describe("the band rule", () => {
   const fit = (acceptLevel: number | null): ClassFit => ({
     labels: 40,
     positives: 20,
+    negatives: 20,
     blocks: [
       { fromScore: -5, probability: 0.1 },
       { fromScore: 0, probability: 0.4 },
       { fromScore: 2, probability: 0.7 }
     ],
-    cv: { ece: 0, brier: 0, auc: 1 },
+    rawScoreAuc: 1,
+    grouping: { groups: 40, largestGroup: 1 },
+    cv: { ece: 0, brier: 0, oofAuc: 1 },
+    cvUnavailable: null,
     d18: {
       pApply: null,
       pSuggest: acceptLevel,
@@ -257,7 +313,7 @@ describe("the band rule", () => {
       apply: null,
       suggest: null,
       bestPrecision: null,
-      vetoAtAcceptLevel: 0
+      vetoes: 0
     }
   });
   const fitRows = [
@@ -265,68 +321,131 @@ describe("the band rule", () => {
     { score: 2.7, related: false },
     { score: 3, related: true },
     { score: 4, related: true }
-  ].map((row, index) => ({
-    ...row,
-    key: `r${index}`,
-    profile: "p",
-    class: "panel" as const,
-    role: "fit" as const,
-    cell: "A:1"
-  }));
+  ];
 
-  it("takes D18's accept level as the score where its block starts", () => {
-    expect(
-      proposeEdge({ fit: fit(0.6), fitRows, vetoScores: [], frozenSuggestFrom: 0.125 })
-    ).toEqual({
+  it("takes D18's accept level as the score where its block starts, with its evidence", () => {
+    expect(proposeEdge({ fit: fit(0.6), fitRows, vetoScores: [-1] })).toEqual({
       edge: 2,
-      rule: "d18-accept-level"
+      rule: "d18-accept-level",
+      evidence: {
+        vetoes: 1,
+        vetoCeiling: -1,
+        vetoesAtOrAboveEdge: 0,
+        positivesAtOrAboveEdge: 3,
+        positivesAboveCeiling: 3,
+        fitPositives: 3,
+        fitNegatives: 1
+      }
     });
     // A level the first block meets suggests every fitted score: the lowest one, never -Infinity.
-    expect(
-      proposeEdge({ fit: fit(0.05), fitRows, vetoScores: [], frozenSuggestFrom: null })
-    ).toEqual({
+    expect(proposeEdge({ fit: fit(0.05), fitRows, vetoScores: [] })).toMatchObject({
       edge: -5,
       rule: "d18-accept-level"
     });
   });
 
-  it("falls back to the lowest related fit score above every veto, then to the frozen edge", () => {
-    expect(
-      proposeEdge({ fit: fit(null), fitRows, vetoScores: [1, 2.5], frozenSuggestFrom: 0.125 })
-    ).toEqual({
+  it("falls back to lowest-positive-above-veto (a diagnostic), else no edge at all", () => {
+    expect(proposeEdge({ fit: fit(null), fitRows, vetoScores: [1, 2.5] })).toMatchObject({
       edge: 3,
-      rule: "d29-label-analog"
+      rule: "lowest-positive-above-veto",
+      evidence: { vetoes: 2, vetoCeiling: 2.5, positivesAboveCeiling: 2 }
     });
-    expect(
-      proposeEdge({ fit: fit(null), fitRows, vetoScores: [], frozenSuggestFrom: 0.125 })
-    ).toEqual({
-      edge: 0.125,
-      rule: "frozen-kept"
-    });
-    expect(
-      proposeEdge({ fit: fit(null), fitRows, vetoScores: [10], frozenSuggestFrom: null })
-    ).toBeNull();
+    expect(proposeEdge({ fit: fit(null), fitRows, vetoScores: [] })).toBeNull();
+    expect(proposeEdge({ fit: fit(null), fitRows, vetoScores: [10] })).toBeNull();
+    expect(edgeRules["lowest-positive-above-veto"]).toMatch(/not decision 29/u);
   });
 
-  it("lets a synthetic veto in the top block cancel D18's level (as F3's forbidden pairs did)", () => {
-    const clean = run([seedDoc("env-f", panelFitSet())]).report.deciders[0]!;
-    expect(clean.proposed).toMatchObject({
+  it("writes a file only for D18's level with the minimum vetoes, outcomes and a runtime", () => {
+    const evidence = {
+      vetoes: 5,
+      vetoCeiling: -9,
+      vetoesAtOrAboveEdge: 0,
+      positivesAtOrAboveEdge: 20,
+      positivesAboveCeiling: 30,
+      fitPositives: 10,
+      fitNegatives: 10
+    };
+    const base = {
+      rule: "d18-accept-level" as const,
+      evidence,
+      runtime: "mlx" as const,
+      scoreScale: "log_odds" as const
+    };
+    expect(recalSettings.proposalMinimums).toEqual({ vetoes: 5, positives: 10, negatives: 10 });
+    expect(proposalBlockers(base)).toEqual([]);
+    expect(proposalBlockers({ ...base, rule: "lowest-positive-above-veto" })).toHaveLength(1);
+    expect(proposalBlockers({ ...base, evidence: { ...evidence, vetoes: 4 } })).toEqual([
+      "4 synthetic vetoes (at least 5)"
+    ]);
+    expect(
+      proposalBlockers({ ...base, evidence: { ...evidence, fitPositives: 9, fitNegatives: 1 } })
+    ).toHaveLength(2);
+    expect(proposalBlockers({ ...base, runtime: null })[0]).toMatch(/no runtime/u);
+  });
+});
+
+describe("the reviewer's cases: an edge without evidence is a diagnostic, never a file", () => {
+  it("writes a proposal for D18's level with five vetoes and enough of both outcomes", () => {
+    const { report, proposals } = run([seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500)])]);
+    const decider = report.deciders[0]!;
+    expect(decider.candidate).toMatchObject({
+      status: "proposal",
       edgeRule: "d18-accept-level",
       edge: 0.5,
-      applyFrom: null
+      evidence: { vetoes: 5, fitPositives: 30, fitNegatives: 30, positivesAtOrAboveEdge: 30 }
     });
-    // Score 3 sits in the 16/17 block: every level it reaches is vetoed, so the label analog decides.
-    const vetoed = run([seedDoc("env-f", [...panelFitSet(), synthetic(500, 3)])]).report
-      .deciders[0]!;
-    expect(vetoed.proposed).toMatchObject({
-      edgeRule: "d29-label-analog",
-      edge: positiveScore(13)
+    expect(decider.proposed).toMatchObject({ edge: 0.5, applyFrom: null });
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]!.proposal.deciders[0]!.threshold.evidence.vetoes).toBe(5);
+  });
+
+  it("keeps a two-veto edge a diagnostic: no file, no proposed routing", () => {
+    const { report, proposals } = run([seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500, 2)])]);
+    const decider = report.deciders[0]!;
+    expect(proposals).toEqual([]);
+    expect(decider.candidate).toMatchObject({ status: "diagnostic", evidence: { vetoes: 2 } });
+    expect(decider.proposed).toBeNull();
+    expect(decider.noProposal).toMatch(/2 synthetic vetoes \(at least 5\)/u);
+    expect(decider.routing.every((route) => route.routing.proposed === null)).toBe(true);
+    expect(report.proposals[0]).toMatchObject({ file: null });
+  });
+
+  it("writes nothing for 29 unrelated labels, one related and one veto", () => {
+    const records = [
+      ...Array.from({ length: 29 }, (_, i) =>
+        record({ n: i, score: negativeScore(i), related: false })
+      ),
+      record({ n: 40, score: 3 }),
+      synthetic(500, -9)
+    ];
+    const { report, proposals } = run([seedDoc("env-f", records)]);
+    expect(proposals).toEqual([]);
+    expect(report.deciders[0]!.noProposal).toMatch(/1 related fit labels \(at least 10\)/u);
+  });
+
+  it("writes nothing on a clone with no synthetic labels (an empty veto set)", () => {
+    const { report, proposals } = run([seedDoc("env-g", panelFitSet())]);
+    expect(proposals).toEqual([]);
+    expect(report.deciders[0]!.candidate).toMatchObject({
+      edgeRule: "d18-accept-level",
+      status: "diagnostic",
+      evidence: { vetoes: 0, vetoCeiling: null }
     });
-    expect(vetoed.veto).toEqual({ labels: 1, maxScore: 3 });
-    // The veto is not a label of the panel fit.
-    expect(vetoed.fits.panel).toMatchObject({
-      fit: { labels: 60, blocks: clean.proposed!.blocks }
+  });
+
+  it("labels the veto fallback lowest-positive-above-veto and never writes it", () => {
+    // Score 3 sits in the 16/17 block: every D18 level it reaches is vetoed.
+    const vetoes = [synthetic(500, 3), ...lowVetoes(510, 4)];
+    const { report, proposals } = run([seedDoc("env-f", [...panelFitSet(), ...vetoes])]);
+    expect(report.deciders[0]!.candidate).toMatchObject({
+      edgeRule: "lowest-positive-above-veto",
+      edge: positiveScore(13),
+      status: "diagnostic",
+      evidence: { vetoes: 5, vetoCeiling: 3, positivesAboveCeiling: 17 }
     });
+    expect(proposals).toEqual([]);
+    expect(report.readings.join(" ")).toMatch(/cannot be reproduced from label files/u);
+    expect(report.deciders[0]!.frozen!.rule).toBe(frozenRuleNote);
   });
 });
 
@@ -374,7 +493,7 @@ describe("routing share arithmetic", () => {
     });
   });
 
-  it("splits an apply band from the Inbox share and has no frozen side without a frozen entry", () => {
+  it("splits an apply band from the Inbox share, and leaves out a missing side", () => {
     const result = routing(rows, null, { applyFrom: 2, suggestFrom: 0.8 });
     expect(result.frozen).toBeNull();
     expect(result.transitions).toEqual({});
@@ -385,42 +504,39 @@ describe("routing share arithmetic", () => {
       autoShare: 0.2,
       inboxShare: 0.2
     });
+    expect(routing(rows, { applyFrom: null, suggestFrom: 0 }, null).proposed).toBeNull();
     expect(routing([], null, { applyFrom: null, suggestFrom: 0 }).proposed).toMatchObject({
       inboxShare: null,
       shownPrecision: null,
       recall: null
     });
   });
+
+  it("leads with the evaluation role and marks the fit role's proposed side in sample", () => {
+    const evalItem = record({ n: 300, score: 1, panel: panelAnswer({ split: "eval" }) });
+    const { report } = run([seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500), evalItem])]);
+    expect(
+      report.deciders[0]!.routing.map((route) => `${route.class}/${route.role}:${route.inSample}`)
+    ).toEqual(["panel/evaluation:false", "panel/fit:true", "synthetic/veto:false"]);
+  });
 });
 
 describe("classes, splits and hold-outs stay apart", () => {
   it("never pools the synthetic class into the panel fit, and evaluates the eval split and R_v9 only", () => {
-    const evalItem = record({
-      n: 300,
-      score: 1,
-      panel: { ...record({ n: 0 }).panel!, split: "eval" }
-    });
+    const evalItem = record({ n: 300, score: 1, panel: panelAnswer({ split: "eval" }) });
     const rv9 = record({
       n: 301,
       score: 2,
-      panel: { ...record({ n: 0 }).panel!, split: null, sets: ["rv9-sample"] }
+      panel: panelAnswer({ split: null, sets: ["rv9-sample"] })
     });
     const rv9InFit = record({
       n: 302,
       score: 2.2,
-      panel: { ...record({ n: 0 }).panel!, sets: ["pool-A", "rv9-sample"] }
+      panel: panelAnswer({ sets: ["pool-A", "rv9-sample"] })
     });
-    const docs = [
-      seedDoc("env-f", [
-        ...panelFitSet(),
-        synthetic(400, -9),
-        synthetic(401, -9.5),
-        evalItem,
-        rv9,
-        rv9InFit
-      ])
-    ];
-    const { report } = run(docs);
+    const { report } = run([
+      seedDoc("env-f", [...panelFitSet(), ...lowVetoes(400), evalItem, rv9, rv9InFit])
+    ]);
     const decider = report.deciders[0]!;
     expect(decider.fits.panel).toMatchObject({ fitted: true, fit: { labels: 60, positives: 30 } });
     expect(decider.fits.synthetic).toMatchObject({
@@ -431,11 +547,8 @@ describe("classes, splits and hold-outs stay apart", () => {
     expect(report.labels).toEqual([
       { profile: "env-f", class: "panel", role: "evaluation", labels: 3, related: 3 },
       { profile: "env-f", class: "panel", role: "fit", labels: 60, related: 30 },
-      { profile: "env-f", class: "synthetic", role: "veto", labels: 2, related: 0 }
+      { profile: "env-f", class: "synthetic", role: "veto", labels: 5, related: 0 }
     ]);
-    expect(
-      decider.routing.map((route) => `${route.class}/${route.role}:${route.routing.total}`)
-    ).toEqual(["panel/fit:60", "panel/evaluation:3", "synthetic/veto:2"]);
   });
 
   it("counts an excluded hold-out pair and refuses one the writer did not exclude", () => {
@@ -450,7 +563,6 @@ describe("classes, splits and hold-outs stay apart", () => {
     expect(report.excluded).toEqual([
       { profile: "env-f", class: "panel", reason: "holdout_partition", count: 1 }
     ]);
-    expect(report.deciders[0]!.fits.panel).toMatchObject({ fit: { labels: 60 } });
     const leaked = record({
       n: 601,
       score: 5,
@@ -461,7 +573,46 @@ describe("classes, splits and hold-outs stay apart", () => {
     expect(() => run([seedDoc("env-f", [...panelFitSet(), leaked])])).toThrow(RefusedInput);
   });
 
-  it("joins the export by relationId, drops a disagreeing verdict, and reads the rest as the owner class", () => {
+  it("M2(i): keeps a held-out pair out of the owner fit when an export brings it back", () => {
+    const heldOut = record({
+      n: 600,
+      partition: "holdout",
+      outcome: "excluded",
+      reason: "holdout_partition"
+    });
+    const exported = exportDoc("env-f", [
+      { n: 600, relationId: uuid(9600), verdict: "kept", score: 5 }
+    ]);
+    const { rows, excluded } = assembleLabels([seedDoc("env-f", [heldOut]), exported]);
+    expect(rows).toEqual([]);
+    expect(excluded).toEqual([
+      { profile: "env-f", class: "owner", reason: "holdout_partition", count: 1 },
+      { profile: "env-f", class: "panel", reason: "holdout_partition", count: 1 }
+    ]);
+  });
+
+  it("M2(ii): refuses the same pair of one class in two profiles", () => {
+    expect(() =>
+      assembleLabels([seedDoc("env-f", panelFitSet()), seedDoc("env-f-sibling", panelFitSet())])
+    ).toThrow(/labelled in the profiles "env-f" and "env-f-sibling"/u);
+  });
+
+  it("M2(iii): a seed record standing on a verdict claims its pair even without the export's relationId", () => {
+    const keep = record({
+      n: 700,
+      score: 4,
+      outcome: "applied",
+      reason: null,
+      relationId: uuid(9000)
+    });
+    for (const relationId of [null, uuid(9999)]) {
+      const exported = exportDoc("env-f", [{ n: 700, relationId, verdict: "kept", score: 4 }]);
+      const { rows } = assembleLabels([seedDoc("env-f", [keep]), exported]);
+      expect(rows.map((row) => `${row.class}:${row.key}`)).toEqual(["panel:env-f:pair-700"]);
+    }
+  });
+
+  it("joins the export, drops a disagreeing verdict, and reads unclaimed rows as the owner's", () => {
     const relation = uuid(9000);
     const keep = record({
       n: 700,
@@ -486,9 +637,38 @@ describe("classes, splits and hold-outs stay apart", () => {
     expect(assembleLabels([seed, disagreeing]).excluded).toEqual([
       { profile: "env-f", class: "panel", reason: "verdict_disagrees_with_export", count: 1 }
     ]);
-    // An export alone is the owner class, with a warning that panel and synthetic cannot be told apart.
-    expect(assembleLabels([agreeing]).warnings).toHaveLength(1);
     expect(() => assembleLabels([seed, seed])).toThrow(RefusedInput);
+  });
+
+  it("M3: an export with no seed is unattributed; --fit-class owner refuses it unless assumed", () => {
+    const exportRows = Array.from({ length: 40 }, (_, i) => ({
+      n: 800 + i,
+      relationId: uuid(10_000 + i),
+      verdict: (i % 2 ? "kept" : "removed") as "kept" | "removed",
+      score: i % 2 ? 2 + i * 0.01 : -2 - i * 0.01
+    }));
+    const exported = exportDoc("env-j5", exportRows);
+    const alone = assembleLabels([exported]);
+    expect(alone.rows).toEqual([]);
+    expect(alone.excluded).toEqual([
+      { profile: "env-j5", class: "unattributed", reason: "unattributed_export", count: 40 }
+    ]);
+    expect(alone.unattributedProfiles).toEqual(["env-j5"]);
+    expect(alone.warnings[0]).toMatch(/unattributed/u);
+    expect(run([exported]).report.deciders).toEqual([]); // never fitted or routed
+    expect(() => run([exported], { fitClass: "owner" })).toThrow(/--assume-owner/u);
+    const assumed = run([exported], { fitClass: "owner", assumeOwner: ["env-j5"] });
+    expect(assumed.report.fitClassAttested).toEqual({
+      fitClass: "owner",
+      assumedOwnerProfiles: ["env-j5"]
+    });
+    expect(assumed.report.deciders[0]!.fits.owner).toMatchObject({
+      fitted: true,
+      fit: { labels: 40 }
+    });
+    expect(() =>
+      run([seedDoc("env-f", panelFitSet()), exported], { assumeOwner: ["env-f"] })
+    ).toThrow(/has a seed document/u);
   });
 
   it("leaves source and root pairs and pairs without decisions out, by reason", () => {
@@ -511,35 +691,121 @@ describe("classes, splits and hold-outs stay apart", () => {
   });
 });
 
-describe("typer precision by tier", () => {
-  it("counts agreeing Keeps over judged typed relations, Removes as misses", () => {
+describe("M4: pooling and runtime are explicit", () => {
+  const twoClones = () => [
+    seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500)]),
+    seedDoc(
+      "env-g",
+      [...panelFitSet(1000), ...lowVetoes(1500)].map((item) => ({ ...item, partition: null }))
+    )
+  ];
+
+  it("fits each profile alone by default", () => {
+    const { report, proposals } = run(twoClones());
+    expect(
+      report.deciders.map((decider) => `${decider.profiles.join("+")}:${decider.pooled}`)
+    ).toEqual(["env-f:false", "env-g:false"]);
+    expect(
+      report.deciders.map((decider) => decider.fits.panel.fitted && decider.fits.panel.fit.labels)
+    ).toEqual([60, 60]);
+    expect(proposals.map((entry) => entry.proposal.deciders[0]!.pooledProfiles)).toEqual([[], []]);
+  });
+
+  it("pools with --pool, and each proposal lists the pooled profiles and their labels", () => {
+    const { report, proposals } = run(twoClones(), { pool: true });
+    expect(report.deciders).toHaveLength(1);
+    expect(report.deciders[0]).toMatchObject({ pooled: true, profiles: ["env-f", "env-g"] });
+    const entry = proposals[0]!.proposal.deciders[0]!;
+    expect(entry).toMatchObject({
+      pooled: true,
+      pooledProfiles: ["env-f", "env-g"],
+      labelsByProfile: [
+        { profile: "env-f", fit: 60 },
+        { profile: "env-g", fit: 60 }
+      ]
+    });
+    expect(entry.threshold.basis).toMatch(/pooled/u);
+  });
+
+  it("assumes no runtime, and warns about a --decider key with no data", () => {
+    const docs = [seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500)])];
+    const none = run(docs, { deciderRuntimes: {} });
+    expect(none.proposals).toEqual([]);
+    expect(none.report.deciders[0]).toMatchObject({ runtime: null, frozen: null });
+    expect(none.report.deciders[0]!.noProposal).toMatch(/no runtime for this decider key/u);
+    const stray = run(docs, { deciderRuntimes: { [key]: "mlx", other: "gguf" } });
+    expect(stray.report.warnings).toEqual([
+      "--decider other=gguf matches no decision in the label documents."
+    ]);
+  });
+});
+
+describe("typer precision by tier (S1)", () => {
+  it("is measured on Keeps only; Removes are their own count; direction only where the panel gave one", () => {
     const rows: TyperRow[] = (
       [
-        { tier: "suggested", related: true, panelType: "supports", typeMismatch: false },
-        { tier: "suggested", related: true, panelType: "supports", typeMismatch: true },
-        { tier: "suggested", related: false, panelType: null, typeMismatch: false },
-        { tier: "suggested", related: true, panelType: null, typeMismatch: false },
-        { tier: "applied", related: true, panelType: "extends", typeMismatch: false }
+        {
+          tier: "suggested",
+          related: true,
+          panelType: "supports",
+          panelDirection: "lo_to_hi",
+          typeMismatch: false,
+          directionMismatch: false
+        },
+        {
+          tier: "suggested",
+          related: true,
+          panelType: "supports",
+          panelDirection: "lo_to_hi",
+          typeMismatch: true,
+          directionMismatch: true
+        },
+        {
+          tier: "suggested",
+          related: false,
+          panelType: null,
+          panelDirection: null,
+          typeMismatch: false,
+          directionMismatch: false
+        },
+        {
+          tier: "suggested",
+          related: true,
+          panelType: null,
+          panelDirection: null,
+          typeMismatch: false,
+          directionMismatch: false
+        },
+        {
+          tier: "applied",
+          related: true,
+          panelType: "extends",
+          panelDirection: null,
+          typeMismatch: false,
+          directionMismatch: false
+        }
       ] as const
-    ).map((row) => ({ profile: "p", storedType: "supports", directionMismatch: false, ...row }));
+    ).map((row) => ({ profile: "p", storedType: "supports", ...row }));
     expect(typerPrecision(rows)).toEqual([
       {
         tier: "applied",
-        typed: 1,
+        keeps: 1,
         typeAgrees: 1,
         panelTypeMissing: 0,
-        removed: 0,
         precision: 1,
-        directionAgrees: 1
+        keepsWithPanelDirection: 0,
+        directionAgrees: 0,
+        removed: 0
       },
       {
         tier: "suggested",
-        typed: 4,
+        keeps: 3,
         typeAgrees: 1,
         panelTypeMissing: 1,
-        removed: 1,
-        precision: 1 / 3,
-        directionAgrees: 3
+        precision: 0.5,
+        keepsWithPanelDirection: 2,
+        directionAgrees: 1,
+        removed: 1
       }
     ]);
   });
@@ -594,30 +860,17 @@ function storedRelation(
   };
 }
 
+const proposalDocs = () => [seedDoc("env-f", [...panelFitSet(), ...lowVetoes(500)])];
+
 describe("the proposal file", () => {
-  it("is accepted by reconcile.ts's own parser and planner, one per clone", async () => {
-    const { proposals, report } = run([
-      seedDoc("env-f", panelFitSet()),
-      seedDoc(
-        "env-g",
-        panelFitSet(1000).map((item) => ({ ...item, library: "golden", partition: null }))
-      )
-    ]);
-    expect(proposals.map((entry) => entry.fileName)).toEqual([
-      "proposal-env-f.json",
-      "proposal-env-g.json"
-    ]);
-    expect(report.proposals.map((row) => row.file)).toEqual([
-      "proposal-env-f.json",
-      "proposal-env-g.json"
-    ]);
+  it("is accepted by reconcile.ts's own parser and planner", async () => {
+    const { proposals, report } = run(proposalDocs());
+    expect(proposals.map((entry) => entry.fileName)).toEqual(["proposal-env-f.json"]);
     const dir = await mkdtemp(join(tmpdir(), "recal-"));
     const path = join(dir, proposals[0]!.fileName);
     await writeFile(path, JSON.stringify(proposals[0]!.proposal));
     const calibration = await readCalibration({ proposal: path, runtime: "mlx" });
     const proposed = report.deciders[0]!.proposed!;
-    // The fit pools both clones (one decider key); each clone gets its own file.
-    expect(report.deciders[0]!.fits.panel).toMatchObject({ fit: { labels: 120 } });
     expect(calibration.frozen).toBe(false);
     expect(calibration.entry).toMatchObject({
       kind: "isotonic",
@@ -625,6 +878,10 @@ describe("the proposal file", () => {
       suggestFrom: proposed.edge,
       blocks: proposed.blocks,
       identity: frozenMlx.identity
+    });
+    expect(proposals[0]!.proposal.fitClassAttested).toEqual({
+      fitClass: "panel",
+      assumedOwnerProfiles: []
     });
     await expect(readCalibration({ proposal: path, runtime: "gguf" })).rejects.toThrow(
       /no gguf decider/u
@@ -644,14 +901,7 @@ describe("the proposal file", () => {
     expect(plan.kept).toBe(1);
   });
 
-  it("is not written for a decider with no runtime, and folds a matching reconcile output in", () => {
-    const docs = [seedDoc("env-f", panelFitSet())];
-    const unmapped = run(docs, { deciderRuntimes: { other: "gguf" } });
-    expect(unmapped.proposals).toEqual([]);
-    expect(unmapped.report.deciders[0]!.noProposal).toMatch(/no runtime/u);
-    // With no mapping at all, the only log-odds decider is taken as MLX and says so.
-    const assumed = run(docs, { deciderRuntimes: {} });
-    expect(assumed.report.deciders[0]).toMatchObject({ runtime: "mlx", runtimeAssumed: true });
+  it("folds a matching reconcile output in, counts only, and refuses another proposal's", () => {
     const plan = (suggestFrom: number) => ({
       plan: {
         calibration: { applyFrom: null, suggestFrom },
@@ -667,10 +917,14 @@ describe("the proposal file", () => {
       },
       applied: null
     });
-    const folded = run(docs, { reconcile: { "env-f": plan(0.5) } }).report.reconcile;
+    expect(run(proposalDocs()).report.reconcile).toEqual([
+      { profile: "env-f", runtime: "mlx", pending: true }
+    ]);
+    const folded = run(proposalDocs(), { reconcile: { "env-f": [plan(0.5)] } }).report.reconcile;
     expect(folded).toEqual([
       {
         profile: "env-f",
+        runtime: "mlx",
         pending: false,
         suggestFrom: 0.5,
         considered: 10,
@@ -683,14 +937,37 @@ describe("the proposal file", () => {
         entering: { apply: 0, suggest: 3, inputChanged: 0 }
       }
     ]);
-    expect(JSON.stringify(folded)).not.toContain(uuid(2)); // counts only, never the relation ids
-    expect(() => run(docs, { reconcile: { "env-f": plan(9) } })).toThrow(RefusedInput);
+    expect(JSON.stringify(folded)).not.toContain(uuid(2));
+    expect(() => run(proposalDocs(), { reconcile: { "env-f": [plan(9)] } })).toThrow(RefusedInput);
+    expect(() => run(proposalDocs(), { reconcile: { "env-x": [plan(0.5)] } })).toThrow(
+      RefusedInput
+    );
+  });
+
+  it("S3: copies the export's gaps and excluded into the report", () => {
+    const exported = exportDoc("env-f", [], {
+      gaps: ["findings"],
+      excluded: [{ source: "change_sets", reason: "engine-rejected rebuild", count: 2 }]
+    });
+    expect(run([...proposalDocs(), exported]).report.exportNotes).toEqual([
+      {
+        profile: "env-f",
+        gaps: ["findings"],
+        excluded: [{ source: "change_sets", reason: "engine-rejected rebuild", count: 2 }]
+      }
+    ]);
+  });
+
+  it("S4: refuses two profiles that map to one file name", () => {
+    expect(() =>
+      run([seedDoc("env f", panelFitSet()), seedDoc("env-f", panelFitSet(1000))])
+    ).toThrow(/map to one proposal file/u);
   });
 });
 
 describe("determinism and content", () => {
   const docs = () => [
-    seedDoc("env-f", [...panelFitSet(), synthetic(400, -9), synthetic(401, -9.5)]),
+    seedDoc("env-f", [...panelFitSet(), ...lowVetoes(400)]),
     exportDoc("env-f", [{ n: 701, relationId: uuid(9001), verdict: "removed", score: -2 }])
   ];
 
@@ -704,17 +981,20 @@ describe("determinism and content", () => {
     });
     const strip = (text: string) =>
       text.replaceAll(now.toISOString(), "T").replaceAll("2027-01-01T00:00:00.000Z", "T");
+    expect(first.proposals).toHaveLength(1);
     expect(strip(JSON.stringify(second.report))).toBe(strip(JSON.stringify(first.report)));
     expect(strip(JSON.stringify(second.proposals))).toBe(strip(JSON.stringify(first.proposals)));
   });
 
-  it("holds no user text: every string is an id, hash, enum, number word or one of the module's own phrases", () => {
+  it("holds no user text: every string is an id, hash, enum, number word or the module's own phrase", () => {
     const { report, proposals } = run(docs());
     const known = new Set<string>([
       ...recalReadings,
       ...Object.keys(recalExclusionReasons),
       ...Object.keys(edgeRules),
       reportedNote,
+      frozenRuleNote,
+      recalSettings.foldGrouping,
       ...proposals.flatMap((entry) =>
         entry.proposal.deciders.map((decider) => decider.threshold.basis)
       )
@@ -732,26 +1012,33 @@ describe("determinism and content", () => {
     };
     walk(report);
     walk(proposals);
-    const prose = strings.filter((text) => !token.test(text) && !known.has(text));
-    // The only free text left is a warning or a no-proposal reason the module itself writes.
-    expect(prose.filter((text) => !/^(the |no |a probability|Profile ")/u.test(text))).toEqual([]);
+    expect(strings.filter((text) => !token.test(text) && !known.has(text))).toEqual([]);
   });
 
-  it("writes report.json and the proposals from the command line, reading files only", async () => {
+  it("writes report.json and the proposals from the command line, refusing to overwrite without --force", async () => {
     const dir = await mkdtemp(join(tmpdir(), "recal-cli-"));
-    const seed = docs()[0]!;
     const seedPath = join(dir, "seed.json");
-    await writeFile(seedPath, JSON.stringify(seed.document));
+    await writeFile(seedPath, JSON.stringify(docs()[0]!.document));
     const out = join(dir, "out");
-    const code = await runRecalCli(
-      ["--seed", seedPath, "--decider", `${key}=mlx`, "--out-dir", out, "--commit", "c0ffee"],
-      () => now
-    );
-    expect(code).toBe(0);
+    const argv = [
+      "--seed",
+      seedPath,
+      "--decider",
+      `${key}=mlx`,
+      "--out-dir",
+      out,
+      "--commit",
+      "c0ffee"
+    ];
+    expect(await runRecalCli(argv, () => now)).toBe(0);
     expect((await readdir(out)).sort()).toEqual(["proposal-env-f.json", "report.json"]);
     const report = JSON.parse(await readFile(join(out, "report.json"), "utf8"));
     expect(report).toMatchObject({ schema: "memora-recal/v1", task: "T227", commit: "c0ffee" });
     expect(report.deciders[0].frozen.suggestFrom).toBe(frozenEdge);
+    await expect(runRecalCli(argv, () => now)).rejects.toThrow(
+      /exists: pick another --out-dir or pass --force/u
+    );
+    expect(await runRecalCli([...argv, "--force"], () => now)).toBe(0);
     await expect(runRecalCli(["--decider", "x=mlx"])).rejects.toThrow(/--seed or --labels/u);
     await expect(runRecalCli(["--seed", seedPath, "--decider", "x=cuda"])).rejects.toThrow(
       /mlx\|gguf/u
