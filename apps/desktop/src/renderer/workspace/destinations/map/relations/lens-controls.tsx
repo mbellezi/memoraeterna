@@ -263,8 +263,8 @@ export function GroupLinks({ t, model }: { t: Translator; model: BranchModel }) 
 /** A topic outside the branch: its title wraps at word boundaries, so a keyboard user reads it whole. */
 const outsideTopicClass = cn(
   "flex w-full min-w-0 items-baseline gap-2 rounded-md border border-transparent bg-soft",
-  "px-3 py-1.5 text-left text-sm text-foreground outline-offset-[-2px]",
-  "hover:border-border-strong focus-visible:outline-2 focus-visible:outline-accent"
+  "px-3 py-1.5 text-left text-sm text-foreground",
+  "hover:border-border-strong focus-ring-inset"
 );
 
 /**

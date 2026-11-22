@@ -7,11 +7,7 @@ import { createGraphPhysics } from "../../../../components/graph/physics";
 import { fallbackGraphPalette } from "../../../../components/graph/graph-tokens";
 import { graphLayoutRadius } from "../../../../components/graph/layout-contract";
 import { toBranchResult, densityScopeId, type DensityInput } from "./__fixtures__/density-fixtures";
-import {
-  clusterMarks,
-  layoutBranchLabels,
-  type BranchLabelMark
-} from "./branch-labels";
+import { clusterMarks, layoutBranchLabels, type BranchLabelMark } from "./branch-labels";
 import { buildBranchModel } from "./branch-model";
 import {
   branchForces,
@@ -92,12 +88,17 @@ async function canvasMarks(
     Math.min(...ys),
     Math.max(...ys)
   ];
+  // The canvas's fit (R6): the frame less its margin, the control column at the right (48 px) and the
+  // view switch along the top (48 px); the extent is centred in that inner box.
+  // Each side keeps the larger of the margin's half (48) and the strip and its 8 px gap (56): 8 px more.
+  const column = 8;
+  const strip = 8;
   const k = Math.min(
-    (size.width - 96) / Math.max(1, right - left),
-    (size.height - 96) / Math.max(1, bottom - top)
+    (size.width - 96 - column) / Math.max(1, right - left),
+    (size.height - 96 - strip) / Math.max(1, bottom - top)
   );
-  const cx = size.width / 2 - ((left + right) / 2) * k;
-  const cy = size.height / 2 - ((top + bottom) / 2) * k;
+  const cx = (size.width - column) / 2 - ((left + right) / 2) * k;
+  const cy = (size.height + strip) / 2 - ((top + bottom) / 2) * k;
   const titles = new Map(model.groups.map((group) => [group.id, group.legendLabel]));
   const marks = notes.map((id, position) => {
     const node = byId.get(id)!;
@@ -166,5 +167,32 @@ describe("a topic's name stands outside its cluster, led to a note of its own to
           crowded,
           `names with another topic's dot nearer: ${crowded.join(", ")}`
         ).toHaveLength(crowded.length > 2 ? 0 : crowded.length);
+      }, 60_000);
+});
+
+describe("a note's label never stands on a dot (round 5, R4)", () => {
+  for (const variant of ["density-10", "density-100", "density-1000"] as const)
+    for (const size of frames)
+      it(`${variant} at ${size.width}x${size.height}: no note label covers any dot, its own included`, async () => {
+        const { marks, groups } = await canvasMarks(variant, "pt-BR", size);
+        const clusters = clusterMarks(marks, size, (group) =>
+          (groups.get(group) ?? "").toLocaleUpperCase("pt-BR")
+        );
+        const result = layoutBranchLabels({
+          ...size,
+          locale: "pt-BR",
+          measure: tableMeasure,
+          marks,
+          clusters
+        });
+        const notes = result.placed.filter((label) => !label.id.startsWith("cluster:"));
+        // A thousand notes in a small frame name none of them: the topics' names are the labels then.
+        if (variant !== "density-1000") expect(notes.length).toBeGreaterThan(0);
+        for (const label of notes)
+          for (const mark of marks)
+            expect(
+              distanceToBox(mark, label.box) - mark.r,
+              `"${label.id}" covers the dot of "${mark.text}"`
+            ).toBeGreaterThanOrEqual(-0.5);
       }, 60_000);
 });

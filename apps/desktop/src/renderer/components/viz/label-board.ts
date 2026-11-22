@@ -888,6 +888,18 @@ interface Option {
   name?: string;
 }
 
+/**
+ * The work the boards do, counted (not timed, so a test can hold a budget on any machine): boards
+ * built, marks added to them, requests placed, options weighed. `resetBoardWork` zeroes it.
+ */
+export const boardWork = { boards: 0, marks: 0, places: 0, options: 0 };
+export function resetBoardWork(): void {
+  boardWork.boards = 0;
+  boardWork.marks = 0;
+  boardWork.places = 0;
+  boardWork.options = 0;
+}
+
 export class LabelBoard {
   readonly width: number;
   readonly height: number;
@@ -908,10 +920,12 @@ export class LabelBoard {
     this.locale = options.locale;
     this.margin = options.margin ?? 0;
     this.clearance = options.clearance ?? labelClearance;
+    boardWork.boards += 1;
   }
 
   /** A mark (a dot, a glyph, a plate): no foreign label touches it. A dot also counts for ownership. */
   addMark(id: string, shape: Box | Dot, owner = id): void {
+    boardWork.marks += 1;
     if ("r" in shape) this.marks.push({ id, owner, box: dotBox(shape), dot: shape });
     else this.marks.push({ id, owner, box: shape });
   }
@@ -929,6 +943,25 @@ export class LabelBoard {
   /** A label placed by other geometry (a sweep column, a header): later labels keep off it. */
   addLabel(id: string, box: Box, owner = id): void {
     this.labels.push({ id, owner, box });
+  }
+
+  /**
+   * Takes back a label this board placed, with its leader, so the board is as it was before (one
+   * board serves many tries: a try that fails is taken back, never a board built again).
+   */
+  unplace(id: string): void {
+    const at = this.labels.findIndex((label) => label.id === id && label.placed !== undefined);
+    if (at >= 0) this.labels.splice(at, 1);
+    const line = this.lines.findIndex((entry) => entry.id === `leader:${id}`);
+    if (line >= 0) this.lines.splice(line, 1);
+  }
+
+  /**
+   * Hands the marks in `ids` to `owner` (null: each its own again): the dots of one topic are its
+   * name's own while that name is placed, and one board serves each topic's name in turn.
+   */
+  reown(ids: ReadonlySet<string>, owner: string | null): void {
+    for (const mark of this.marks) if (ids.has(mark.id)) mark.owner = owner ?? mark.id;
   }
 
   /** The labels this board placed, in placement order. */
@@ -1033,6 +1066,8 @@ export class LabelBoard {
   place(request: LabelRequest): PlacedLabel | null {
     const owner = request.owner ?? request.id;
     const options = this.optionsOf(request);
+    boardWork.places += 1;
+    boardWork.options += options.length;
     const frame = this.frame();
     const labels = this.foreign(this.labels, owner);
     const marks = this.foreign(this.marks, owner);

@@ -5349,6 +5349,10 @@
     "node": {
       "description": "{title}. Argomento: {topic}. {connections}."
     },
+    "phrase": {
+      "pair": "{first} · {second}",
+      "plus": "+ {words}"
+    },
     "readout": {
       "byKind": "Per tipo di connessione",
       "connectionsOf": "Connessioni di questa nota",

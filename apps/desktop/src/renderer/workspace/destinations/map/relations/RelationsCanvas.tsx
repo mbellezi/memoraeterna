@@ -58,6 +58,7 @@ import {
   buildBranchSigmaGraph,
   carryBranchLayout,
   drawMidpointGlyph,
+  fitReserve,
   landscapeTurn,
   nodeEmphasis,
   noteColour,
@@ -164,6 +165,8 @@ const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 /** The controls' boxes, in CSS pixels, that labels keep out of: the stack at the top right and the view switch at the top left. */
 const controlsRight = { width: 48, perButton: 36, base: 12 } as const;
 const controlsLeft = { width: 200, height: 48 } as const;
+/** The room kept between the picture and a control, in px (R6). */
+const controlGap = 8;
 
 /** The ring that marks the chosen note: 2 px accent outside a 2 px gap of the canvas colour. */
 const ringGap = 2;
@@ -346,6 +349,9 @@ export function RelationsCanvas({
     const carried = carry.current?.key === branchCarryKey(model) ? carry.current : null;
     carry.current = null;
     setFailure(null);
+    // A canvas built again has no pointer over anything: the readout is not left on what the last one pointed at.
+    inspect(null);
+    inspectTopic(null);
     // The cursor stays on what it named while it is still drawn.
     const kept = carried ? keptCursor(items, cursorItem.current) : null;
     cursorItem.current = kept === null ? null : items[kept]!;
@@ -518,6 +524,12 @@ export function RelationsCanvas({
         return currentLines;
       };
       let fittedFor = "";
+      // The topic view's counts and names as last placed, with what they were placed for.
+      let topicFrame: {
+        key: string;
+        counts: ReturnType<typeof shownCounts>;
+        result: ReturnType<typeof layoutTopicLabels>;
+      } | null = null;
       let fitted: FittedTopicDisc[] = [];
       let showCounts = true;
       const topicDiscs = (): FittedTopicDisc[] => {
@@ -549,7 +561,12 @@ export function RelationsCanvas({
       };
       /** A disc's name with its count: "Prática de recuperação · 96 notas". */
       const topicName = (id: string): string =>
-        `${groupById.get(id)?.legendLabel ?? ""} · ${countPhrase(t, "notes", groupById.get(id)?.notes ?? 0)}`;
+        t("mapRelations.phrase.pair", {
+          values: {
+            first: groupById.get(id)?.legendLabel ?? "",
+            second: countPhrase(t, "notes", groupById.get(id)?.notes ?? 0)
+          }
+        });
       const topicAt = (x: number, y: number): string | null => {
         let found: string | null = null;
         let nearest = Infinity;
@@ -605,8 +622,11 @@ export function RelationsCanvas({
       const twinOf = new Map<string, number>();
       {
         const byTitle = new Map<string, string[]>();
-        for (const node of model.nodes)
-          byTitle.set(node.title, [...(byTitle.get(node.title) ?? []), node.id]);
+        for (const node of model.nodes) {
+          const same = byTitle.get(node.title);
+          if (same) same.push(node.id);
+          else byTitle.set(node.title, [node.id]);
+        }
         for (const ids of byTitle.values())
           if (ids.length > 1) [...ids].sort().forEach((id, index) => twinOf.set(id, index));
       }
@@ -669,35 +689,49 @@ export function RelationsCanvas({
             context.stroke();
           }
         }
-        // The count of a line, at its midpoint, when the gap between the discs holds it. At rest only
-        // the eight thickest lines carry theirs; a disc chosen or pointed at shows all of its own (C3).
-        const candidates = topicCountCandidates(
-          discs,
-          drawn
-            .filter((line) => line.count > 0)
-            .map((line) => ({ a: line.a, b: line.b, weight: line.count })),
-          tableMeasure
-        );
-        // The names keep clear of the counts the plan counted on (those at rest); a chosen disc's
-        // own counts are drawn only where they touch no name, so a hover never moves a name.
-        const restCounts = showCounts ? shownCounts(candidates, null) : [];
-        const counts = showCounts ? shownCounts(candidates, emphasisId) : [];
-        const marks: TopicDiscMark[] = discs.map((disc) => ({
-          id: disc.id,
-          text: topicName(disc.id),
-          x: disc.x,
-          y: disc.y,
-          r: disc.r
-        }));
-        const result = layoutTopicLabels({
-          width,
-          height,
-          locale: t.locale,
-          measure: tableMeasure,
-          discs: marks,
-          focus: emphasisId,
-          zones: [...controlZones(), ...restCounts.map((count) => grown(count.box, topicNameGap))]
-        });
+        // The counts and the names are a function of the discs (the frame), the lines (the filter), the
+        // disc emphasised and the control zones; they are placed once for each of those, not for each
+        // frame the canvas draws (the performance track): a hover that changes nothing here costs nothing.
+        const frameKey = `${fittedFor}|${linesFor}|${emphasisId ?? ""}|${showCounts}|${latest.current.drillChip ?? ""}`;
+        if (topicFrame?.key !== frameKey) {
+          // The count of a line, at its midpoint, when the gap between the discs holds it. At rest only
+          // the eight thickest lines carry theirs; a disc chosen or pointed at shows all of its own (C3).
+          const candidates = topicCountCandidates(
+            discs,
+            drawn
+              .filter((line) => line.count > 0)
+              .map((line) => ({ a: line.a, b: line.b, weight: line.count })),
+            tableMeasure,
+            t.locale
+          );
+          // The names keep clear of the counts the plan counted on (those at rest); a chosen disc's
+          // own counts are drawn only where they touch no name, so a hover never moves a name.
+          const restCounts = showCounts ? shownCounts(candidates, null) : [];
+          const marks: TopicDiscMark[] = discs.map((disc) => ({
+            id: disc.id,
+            text: topicName(disc.id),
+            x: disc.x,
+            y: disc.y,
+            r: disc.r
+          }));
+          topicFrame = {
+            key: frameKey,
+            counts: showCounts ? shownCounts(candidates, emphasisId) : [],
+            result: layoutTopicLabels({
+              width,
+              height,
+              locale: t.locale,
+              measure: tableMeasure,
+              discs: marks,
+              focus: emphasisId,
+              zones: [
+                ...controlZones(),
+                ...restCounts.map((count) => grown(count.box, topicNameGap))
+              ]
+            })
+          };
+        }
+        const { counts, result } = topicFrame;
         for (const [, leader] of result.leaders) {
           context.beginPath();
           context.moveTo(leader.x1, leader.y1);
@@ -1075,14 +1109,44 @@ export function RelationsCanvas({
           { cameraState }
         );
         const { width, height } = renderer.getDimensions();
-        const ratio =
-          camera.ratio *
-          Math.max(
-            (right - left) / Math.max(1, width - margin),
-            (bottom - top) / Math.max(1, height - margin)
-          );
+        // The picture fits the frame's inner box (R6): the frame less its margin, the control column
+        // at the right and, with two views, the switch along the top. The notes' extent is centred
+        // in that box, not in the frame, so no dot or name stands under a control.
+        // Each side keeps the larger of the margin's half and the control strip and its gap: only
+        // what the margin does not already clear is reserved on top of it.
+        const { right: reserveRight, top: reserveTop } = fitReserve(
+          margin,
+          hasTopics,
+          { right: controlsRight.width, top: controlsLeft.height },
+          controlGap
+        );
+        const ratio = Math.max(
+          0.08,
+          Math.min(
+            8,
+            camera.ratio *
+              Math.max(
+                (right - left) / Math.max(1, width - margin - reserveRight),
+                (bottom - top) / Math.max(1, height - margin - reserveTop)
+              ) || 0.5
+          )
+        );
+        const state = { ...cameraState, ...center, ratio };
+        const here = renderer.viewportToFramedGraph(
+          { x: width / 2, y: height / 2 },
+          { cameraState: state }
+        );
+        const there = renderer.viewportToFramedGraph(
+          { x: width / 2 - reserveRight / 2, y: height / 2 + reserveTop / 2 },
+          { cameraState: state }
+        );
         fitting = true;
-        camera.setState({ ...center, ratio: Math.max(0.08, Math.min(8, ratio || 0.5)) });
+        camera.setState({
+          ...center,
+          x: center.x + (here.x - there.x),
+          y: center.y + (here.y - there.y),
+          ratio
+        });
         fitting = false;
         // A fit is a new picture, not a little movement of the last: the names are placed afresh, so
         // the picture a fit leaves is the same however the frames before it went.
@@ -1342,8 +1406,9 @@ export function RelationsCanvas({
             return;
           }
           interacted = true;
-          if (factor > 1) void camera.animatedZoom({ duration: reducedMotion ? 0 : 160 });
-          else void camera.animatedUnzoom({ duration: reducedMotion ? 0 : 160 });
+          if (factor > 1)
+            void camera.animatedZoom({ duration: reducedMotion ? 0 : branchConfig.zoomMs });
+          else void camera.animatedUnzoom({ duration: reducedMotion ? 0 : branchConfig.zoomMs });
         },
         emphasise: (next) => {
           chosen = next;
@@ -1456,7 +1521,7 @@ export function RelationsCanvas({
     >
       <div
         ref={containerRef}
-        className="absolute inset-0 outline-offset-[-3px] focus-visible:outline-2 focus-visible:outline-accent"
+        className="focus-ring-inset absolute inset-0"
         role="application"
         aria-label={canvasLabel}
         aria-describedby={hintId}

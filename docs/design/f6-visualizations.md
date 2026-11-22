@@ -509,6 +509,50 @@ Ramo's "Como ler ›" disclosure. The table reads De before Para as the subject 
 column of its own when wide, under the title beside the drawing), and stacks De over Para under 1180 px; "Agrupar por"
 offers only the levels the branch has and is absent on a one-level tree.
 
+*Rounds 3-5 (T214, 2026-11-21), what the scope is now.*
+
+- **One colour system at a time (D6 amended).** At rest a dot is its topic's hue and a line is `--border-strong`;
+  a line between two topics rests one step quieter, in the fixed token `--graph-edge-between` (3:1 on the surface in
+  both themes, no runtime opacity; in the contrast token test). While anything is emphasised the lines wear the kind's
+  hue, the arrowheads and glyphs with them, and every dot steps to ink. The key says only what is drawn: the kind
+  glyphs only where they are drawn (a branch of at most `glyphsAtRestMax`, 40, connections at rest, or any emphasis),
+  the sentence about the number in brackets ("notas com o mesmo título") only while such a label is on screen.
+- **Two views of one map.** A branch of more than `topicsFirstAbove` notes opens on the topics: a disc for each,
+  its area by its notes, the lines between them as thick as their connections. The notes view of one topic is a
+  drill-down: a chip "‹ Tópicos · <tópico> · N notas" beside the switch, and "Voltar aos tópicos" in the side panel,
+  both go back; Esc does the same when nothing is chosen. It is a SCOPE, not an emphasis: only its notes and the lines
+  among them are on the canvas whatever is hovered, chosen or toggled, the camera fits them when another topic is
+  chosen from the readout, the table lists only the connections that touch the topic and says so, the canvas is named
+  for the topic and its own counts, and the key says that only its notes are drawn and how many connections with
+  others are in the list. The topic's name is the chip's, not drawn in the picture.
+- **Names.** A label never stands on a dot. A topic's name in the notes view stands outside its cluster's dot mass
+  in the nearest free cell, with a leader to a dot of its own topic (a property test on the three density fixtures at
+  the three frames); a note's label is refused where it would cover a dot. In the topic view the names are planned
+  with the discs and counts: the discs are the largest at which every name has a clean place.
+- **One model for the lines between topics.** They are counted from the drawn relations between the notes drawn
+  (`topicLines` in `branch-model.ts`), the same ones the readout, the table and the headline count: a line's number
+  and thickness are its connections, a suggestion is never in the same sum, and a pair of suggestions only is a dashed
+  line with no number. A kind or the suggestions toggled in the readout narrows them (numbers recomputed, dashed for
+  suggestions, a pair with none draws no line), and the key says which. Locale-formatted numbers everywhere.
+- **What a cut read says.** The read adds the true number of the scope's notes (`noteTotal`, additive on the IPC),
+  so the headline is the same cut or not ("X conexões e Y sugestões ligam A das B notas em T tópicos", T the real
+  topics) and the line under it says which limit applied: the whole branch's (400) or each topic's (80), with the
+  numbers drawn and the total. The notes the tree has not placed are a group of their own, "Sem tópico", in neutral
+  ink, with a reserved id.
+- **Controls.** Under the three numbers the six kinds are toggle chips (glyph, word, count, `aria-pressed`) and the
+  suggestions a toggle of their own; then "Notas mais ligadas". One Esc handler on the lens undoes one thing (the
+  chosen note or relation, the pressed kind or the suggestions, the open topic, the chosen topic) and lets the key
+  through when there is nothing to undo, so the full window around it closes on it. A model read again drops the
+  choices it no longer holds; a scope change clears them all. The full window is a modal layer below the dialogs,
+  the palette, the popovers and the toasts (z-30 against their 40-60), with a close button of its own, focus on its
+  container on open and back to the opener on close; opening a note or leaving for the tree closes it first.
+- **The picture fits its frame's inner box** (the frame less its margin, the control column and the switch, with a
+  gap) at the first draw and at every resize until the person moves the camera.
+- **Cost.** The topic view's counts and names are placed once for each frame size, filter and emphasised disc, not for
+  each frame the canvas draws; the notes view's names are placed on one board, not one for each try
+  (`boardWork` counts boards, marks, requests and options; `branch-work.test.ts` holds the budget at 400 notes and
+  12 topics).
+
 **Primitives.** LabelBoard (curve-hugging two-column sweep, along-ring relaxation), Readout ("Leitura", list twin by
 kind), HowToRead (disc and spoke "decidida", dashed "sugerida", two-colour arc "arco = tipo de conexão", a three-step
 band strip "mais perto do centro, mais confiança", round 4), `kind` scale, FocusRing, ChartFrame with the truncation

@@ -1,6 +1,8 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { suggestionWords } from "../../../../lib/connection-words";
 import { branchId, branchNotes, branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import {
   branchUnplacedId,
@@ -11,7 +13,8 @@ import {
   type BranchCursorItem
 } from "./branch-model";
 import { escapeStep, survivingPicture, type PictureState } from "./branch-state";
-import { branchCutNotice, branchHeadline } from "./branch-words";
+import { BranchReadout } from "./BranchReadout";
+import { branchCutNotice, branchHeadline, topicSummary } from "./branch-words";
 import { groupLinks } from "./table-model";
 
 const en = createTranslator("en");
@@ -227,5 +230,51 @@ describe("one Esc undoes one thing, and never waits on nothing (V7)", () => {
   it("is nothing when nothing is chosen, so the key reaches the full window; a hover is not a choice", () => {
     expect(escapeStep(rest)).toBeNull();
     expect(escapeStep({ ...rest, hovered: note, hoveredTopic: "t" })).toBeNull();
+  });
+});
+
+describe("the readout of a topic says its connections and its suggestions apart (minor list)", () => {
+  const built = model();
+  const readout = (topic: string, t = en) =>
+    renderToStaticMarkup(
+      <BranchReadout
+        t={t}
+        model={model()}
+        item={null}
+        topic={topic}
+        onSelect={() => undefined}
+        onOpenNote={() => undefined}
+        onCenter={() => undefined}
+      />
+    );
+
+  it("counts the links to each other topic by kind, connections and suggestions in two numbers", () => {
+    for (const group of built.groups) {
+      const summary = topicSummary(built, group.id)!;
+      for (const link of summary.links) {
+        expect(link.byKind.reduce((sum, kind) => sum + kind.decided, 0)).toBe(link.decided);
+        expect(link.byKind.reduce((sum, kind) => sum + kind.suggested, 0)).toBe(link.suggested);
+      }
+      // Most connections first; a suggestion never ranks a link above one with more connections.
+      const decided = summary.links.map((link) => link.decided);
+      expect(decided).toEqual([...decided].sort((a, b) => b - a));
+    }
+  });
+
+  it("prints the connections as the row's number, the suggestions in words, and no kind with a 0", () => {
+    // The topic the sample's suggestions touch: its row says them in words, apart from its number.
+    const topic = built.groups.find((group) =>
+      topicSummary(built, group.id)!.links.some((link) => link.suggested > 0)
+    )!;
+    expect(topic).toBeDefined();
+    const html = readout(topic.id);
+    // No "0 supports", "0 depends on": a kind with no connection is not listed.
+    expect(html).not.toMatch(
+      /(^|[^\d.,])0\s(supports|contradicts|extends|depends|example|related)/u
+    );
+    const withSuggestions = topicSummary(built, topic.id)!.links.find(
+      (link) => link.suggested > 0
+    )!;
+    expect(html).toContain(suggestionWords(en, withSuggestions.suggested));
   });
 });

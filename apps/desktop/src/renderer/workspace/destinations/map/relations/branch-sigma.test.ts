@@ -12,6 +12,7 @@ import {
   branchCarryKey,
   buildBranchSigmaGraph,
   carryBranchLayout,
+  fitReserve,
   landscapeTurn,
   midpointOf,
   nodeEmphasis,
@@ -544,6 +545,19 @@ describe("a line between two topics rests one step quieter (R3)", () => {
     expect(between).toBeGreaterThan(0);
     expect(between).toBeLessThan(lines.length);
     expect(palette.edgeBetween).not.toBe(palette.edge);
+  });
+});
+
+describe("the fit reserves what the margin does not clear of the controls (R6)", () => {
+  const strip = { right: 48, top: 48 };
+
+  it("keeps the control column and the switch clear with a 96 px margin: 8 px more on each", () => {
+    expect(fitReserve(96, true, strip, 8)).toEqual({ right: 8, top: 8 });
+  });
+
+  it("reserves nothing where the margin already clears them, and no top strip with one view", () => {
+    expect(fitReserve(160, true, strip, 8)).toEqual({ right: 0, top: 0 });
+    expect(fitReserve(96, false, strip, 8)).toEqual({ right: 8, top: 0 });
   });
 });
 

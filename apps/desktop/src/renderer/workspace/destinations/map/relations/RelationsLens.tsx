@@ -86,8 +86,8 @@ export const surfaceId = "map-relations";
  */
 /** The suggestions toggle at the end of the standfirst: a quiet inline action, not a third accent (B8). */
 const suggestionsLinkClass =
-  "inline cursor-pointer rounded-sm border-0 bg-transparent p-0 align-baseline text-sm text-secondary-foreground underline underline-offset-2 outline-none hover:text-foreground " +
-  "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "focus-ring inline cursor-pointer rounded-sm border-0 bg-transparent p-0 align-baseline text-sm " +
+  "text-secondary-foreground underline underline-offset-2 hover:text-foreground";
 
 const viewChoices = new Map<string, BranchView>();
 
@@ -826,7 +826,7 @@ function BranchLens({
                 type="button"
                 aria-expanded={readoutOpen}
                 onClick={() => setReadoutOpen((open) => !open)}
-                className="inline-flex min-h-6 w-fit items-center gap-1 rounded-sm text-xs font-semibold text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                className="focus-ring inline-flex min-h-6 w-fit items-center gap-1 rounded-sm text-xs font-semibold text-secondary-foreground hover:underline"
               >
                 {t("mapRelations.readout.label")}
                 {readoutOpen ? (

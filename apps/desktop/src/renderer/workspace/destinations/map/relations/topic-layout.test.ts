@@ -51,11 +51,22 @@ describe("the topic layout (A2, B1)", () => {
       const { topics: list, links } = topics(seed);
       const discs = layoutTopics(list, links);
       expect(discs).toHaveLength(list.length);
-      const most = Math.max(...list.map((topic) => topic.notes));
+      // The property, not the formula: a disc's area follows its notes. Never smaller for more notes,
+      // and where two discs are both above the smallest size, their areas are in their notes' ratio.
+      const notesOf = (id: string) => list.find((topic) => topic.id === id)!.notes;
+      for (const one of discs)
+        for (const other of discs) {
+          if (notesOf(one.id) > notesOf(other.id))
+            expect(one.r, `seed ${seed} ${one.id} vs ${other.id}`).toBeGreaterThanOrEqual(other.r);
+          if (one.r > unitDisc.min + 1e-9 && other.r > unitDisc.min + 1e-9)
+            expect(
+              (one.r * one.r) / (other.r * other.r),
+              `seed ${seed} ${one.id} vs ${other.id}`
+            ).toBeCloseTo(notesOf(one.id) / notesOf(other.id), 6);
+        }
       for (const disc of discs) {
-        const notes = list.find((topic) => topic.id === disc.id)!.notes;
-        const wanted = Math.max(unitDisc.min, unitDisc.max * Math.sqrt(notes / most));
-        expect(disc.r, `seed ${seed} ${disc.id}`).toBeCloseTo(wanted, 9);
+        expect(disc.r).toBeGreaterThanOrEqual(unitDisc.min - 1e-9);
+        expect(disc.r).toBeLessThanOrEqual(unitDisc.max + 1e-9);
       }
       for (let i = 0; i < discs.length; i += 1)
         for (let j = i + 1; j < discs.length; j += 1) {

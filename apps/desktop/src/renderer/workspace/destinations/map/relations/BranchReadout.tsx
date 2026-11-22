@@ -171,7 +171,12 @@ function Overview({
     id: `note:${node.id}`,
     title: node.title,
     trailing: formatCount(t.locale, decided + suggested),
-    meta: `${kindCountWords(t, decided, suggested)} · ${nodeGroupLabel(model, node, t)}`
+    meta: t("mapRelations.phrase.pair", {
+      values: {
+        first: kindCountWords(t, decided, suggested),
+        second: nodeGroupLabel(model, node, t)
+      }
+    })
   }));
   const selectedId =
     filter === null ? null : filter.type === "suggested" ? "suggested" : `kind:${filter.key}`;
@@ -352,7 +357,9 @@ function TopicReadout({
           value: formatCount(t.locale, summary.inside.decided),
           ...(summary.inside.suggested > 0
             ? {
-                note: `+ ${suggestionWords(t, summary.inside.suggested)}`
+                note: t("mapRelations.phrase.plus", {
+                  values: { words: suggestionWords(t, summary.inside.suggested) }
+                })
               }
             : {})
         },
@@ -362,7 +369,9 @@ function TopicReadout({
           value: formatCount(t.locale, links.decided),
           ...(links.suggested > 0
             ? {
-                note: `+ ${suggestionWords(t, links.suggested)}`
+                note: t("mapRelations.phrase.plus", {
+                  values: { words: suggestionWords(t, links.suggested) }
+                })
               }
             : {})
         }
@@ -392,14 +401,23 @@ function TopicReadout({
             rows={summary.links.map((link): ReadoutRow => ({
               id: link.id,
               title: link.title,
-              trailing: formatCount(t.locale, link.decided + link.suggested),
-              meta: joinPhrases(
-                t.locale,
-                link.byKind.map(
-                  (entry) =>
-                    `${formatCount(t.locale, entry.count)} ${kindWord(t, entry.kind, entry.count)}`
-                )
-              )
+              // The connections are the number; the suggestions are said apart, never in its sum (D1).
+              trailing:
+                link.decided > 0
+                  ? formatCount(t.locale, link.decided)
+                  : suggestionWords(t, link.suggested),
+              meta: joinPhrases(t.locale, [
+                // A kind with no connection is not listed with a "0 <plural>" beside it.
+                ...link.byKind
+                  .filter((entry) => entry.decided > 0)
+                  .map(
+                    (entry) =>
+                      `${formatCount(t.locale, entry.decided)} ${kindWord(t, entry.kind, entry.decided)}`
+                  ),
+                ...(link.decided > 0 && link.suggested > 0
+                  ? [suggestionWords(t, link.suggested)]
+                  : [])
+              ])
             }))}
           />
         </ReadoutSection>
@@ -461,7 +479,12 @@ function NoteReadout({
             lead: <KindGlyph stance={kind} size={14} />,
             // The state is a caption under the sentence with the direction, like the others.
             meta: edge.suggested
-              ? `${relationPhrase(t, kind, direction)} · ${t("mapRelationsTable.suggested")}`
+              ? t("mapRelations.phrase.pair", {
+                  values: {
+                    first: relationPhrase(t, kind, direction),
+                    second: t("mapRelationsTable.suggested")
+                  }
+                })
               : relationPhrase(t, kind, direction)
           }))}
         />

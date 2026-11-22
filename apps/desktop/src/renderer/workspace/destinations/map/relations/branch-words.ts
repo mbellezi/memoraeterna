@@ -190,7 +190,8 @@ export interface TopicSummary {
     title: string;
     decided: number;
     suggested: number;
-    byKind: { kind: RelationKind; count: number }[];
+    /** By kind, the connections and the suggestions apart (D1): a kind with none of one says none of it. */
+    byKind: { kind: RelationKind; decided: number; suggested: number }[];
   }[];
 }
 
@@ -203,7 +204,11 @@ export function topicSummary(model: BranchModel, topicId: string): TopicSummary 
   const inside = { decided: 0, suggested: 0 };
   const links = new Map<
     string,
-    { decided: number; suggested: number; kinds: Map<RelationKind, number> }
+    {
+      decided: number;
+      suggested: number;
+      kinds: Map<RelationKind, { decided: number; suggested: number }>;
+    }
   >();
   for (const edge of model.edges) {
     const a = groupOf.get(edge.a) ?? null;
@@ -218,7 +223,10 @@ export function topicSummary(model: BranchModel, topicId: string): TopicSummary 
     const link = links.get(other) ?? { decided: 0, suggested: 0, kinds: new Map() };
     if (edge.suggested) link.suggested += 1;
     else link.decided += 1;
-    link.kinds.set(edge.stance, (link.kinds.get(edge.stance) ?? 0) + 1);
+    const kind = link.kinds.get(edge.stance) ?? { decided: 0, suggested: 0 };
+    if (edge.suggested) kind.suggested += 1;
+    else kind.decided += 1;
+    link.kinds.set(edge.stance, kind);
     links.set(other, link);
   }
   return {
@@ -233,12 +241,12 @@ export function topicSummary(model: BranchModel, topicId: string): TopicSummary 
         decided: link.decided,
         suggested: link.suggested,
         byKind: kindOrder.flatMap((kind) =>
-          link.kinds.has(kind) ? [{ kind, count: link.kinds.get(kind)! }] : []
+          link.kinds.has(kind) ? [{ kind, ...link.kinds.get(kind)! }] : []
         )
       }))
       .sort(
         (a, b) =>
-          b.decided + b.suggested - (a.decided + a.suggested) || a.title.localeCompare(b.title)
+          b.decided - a.decided || b.suggested - a.suggested || a.title.localeCompare(b.title)
       )
   };
 }

@@ -90,7 +90,7 @@ function check(
   });
   expect(plan.clean, `${where}: no clean plan (shrink ${plan.shrink})`).toBe(true);
   const counts = plan.counts
-    ? shownCounts(topicCountCandidates(plan.discs, links, tableMeasure), null)
+    ? shownCounts(topicCountCandidates(plan.discs, links, tableMeasure, "pt-BR"), null)
     : [];
   const result = layoutTopicLabels({
     ...size,

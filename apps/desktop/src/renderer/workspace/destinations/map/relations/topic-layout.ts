@@ -257,7 +257,11 @@ export function gatherNotes(input: {
   ids.forEach((id, index) => {
     const group = input.groupOf(id);
     if (group === null || !disc.has(group)) loose.push(index);
-    else members.set(group, [...(members.get(group) ?? []), index]);
+    else {
+      const list = members.get(group);
+      if (list) list.push(index);
+      else members.set(group, [index]);
+    }
   });
   for (const [group, indices] of members) {
     const target = disc.get(group)!;

@@ -133,7 +133,9 @@ export function clusterMarks(
   for (const mark of marks) {
     if (mark.group === null || mark.group === undefined || mark.quiet === true) continue;
     if (mark.x < 0 || mark.y < 0 || mark.x > frame.width || mark.y > frame.height) continue;
-    members.set(mark.group, [...(members.get(mark.group) ?? []), mark]);
+    const list = members.get(mark.group);
+    if (list) list.push(mark);
+    else members.set(mark.group, [mark]);
   }
   return [...members.keys()].sort().map((group) => {
     const own = members.get(group)!;
@@ -287,7 +289,9 @@ export function distinctTexts(
       const text = wanted.get(mark.id);
       if (text === null || text === undefined) continue;
       const shown = visibleText(noteSpec(text, false), frame as BranchLabelFrame) ?? text;
-      groups.set(shown, [...(groups.get(shown) ?? []), mark]);
+      const same = groups.get(shown);
+      if (same) same.push(mark);
+      else groups.set(shown, [mark]);
     }
     return [...groups.values()].filter((group) => group.length > 1);
   };
@@ -453,32 +457,33 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   // OTHER topics' dots), and every dot, its topic's too, keeps the name off it. The names are placed
   // here first and handed to the notes' board as fixed labels and lines.
   const clusterPlaced: PlacedLabel[] = [];
-  for (const cluster of frame.clusters ?? []) {
+  const clusters = frame.clusters ?? [];
+  // One board for all the names: the notes' dots, the zones and the lines go on it once; each topic's
+  // dots are handed to its name while that name is placed, a try that fails is taken back, and a name
+  // placed stays on the board for the names after it.
+  const nameBoard = new LabelBoard({
+    width,
+    height,
+    measure: trackedMeasure(frame.measure),
+    locale: frame.locale,
+    margin: branchLabelMargin,
+    clearance: branchLabelClearance
+  });
+  if (clusters.length > 0) {
+    for (const mark of onScreen) nameBoard.addMark(mark.id, { x: mark.x, y: mark.y, r: mark.r });
+    frame.zones?.forEach((zone, index) => nameBoard.addZone(`zone:${index}`, zone));
+    frame.lines?.forEach((line, index) => nameBoard.addLine(`line:${index}`, line));
+    if (!dropSoft)
+      frame.softLines?.forEach((line, index) => nameBoard.addLine(`soft:${index}`, line));
+  }
+  const idsByGroup = new Map<string, Set<string>>();
+  for (const mark of onScreen)
+    if (mark.group !== null && mark.group !== undefined)
+      idsByGroup.set(mark.group, (idsByGroup.get(mark.group) ?? new Set()).add(mark.id));
+  for (const cluster of clusters) {
     const own = `cluster:${cluster.id}`;
-    const clusterBoard = () => {
-      const copy = new LabelBoard({
-        width,
-        height,
-        measure: trackedMeasure(frame.measure),
-        locale: frame.locale,
-        margin: branchLabelMargin,
-        clearance: branchLabelClearance
-      });
-      for (const mark of onScreen)
-        copy.addMark(
-          mark.id,
-          { x: mark.x, y: mark.y, r: mark.r },
-          mark.group === cluster.id ? own : mark.id
-        );
-      frame.zones?.forEach((zone, index) => copy.addZone(`zone:${index}`, zone));
-      frame.lines?.forEach((line, index) => copy.addLine(`line:${index}`, line));
-      if (!dropSoft) frame.softLines?.forEach((line, index) => copy.addLine(`soft:${index}`, line));
-      for (const label of clusterPlaced) {
-        copy.addLabel(label.id, label.box);
-        if (label.leader) copy.addLine(`leader:${label.id}`, label.leader, label.id);
-      }
-      return copy;
-    };
+    const mine = idsByGroup.get(cluster.id) ?? new Set<string>();
+    nameBoard.reown(mine, own);
     // No dot at all under the name, its topic's included; no other topic's dot nearer to the box
     // than the dot the leader starts at: a reader can tell whose name it is.
     const holds = (box: Box, dot: { x: number; y: number; r: number }, strict = true) => {
@@ -490,7 +495,6 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       }
       return true;
     };
-    let board2 = clusterBoard();
     let found: PlacedLabel | null = null;
     let foundDot: { x: number; y: number; r: number } | undefined;
     // First where its own topic's dot is the nearest; where the topics are packed so close that no
@@ -498,7 +502,7 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     search: for (const strict of [true, false])
       for (const extra of clusterTiers)
         for (const dot of cluster.outer) {
-          const result = board2.place(
+          const result = nameBoard.place(
             clusterRequest(cluster, dot, outward(cluster, dot, extra), strict)
           );
           if (result === null) continue;
@@ -507,22 +511,24 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
             foundDot = dot;
             break search;
           }
-          board2 = clusterBoard();
+          nameBoard.unplace(result.id);
         }
     if (!found) {
       // No free cell at any tier: the least harm, at the outermost note.
       const dot = cluster.outer[0] ?? cluster;
-      found = clusterBoard().place({
+      found = nameBoard.place({
         ...clusterRequest(cluster, dot, outward(cluster, dot, clusterTiers[0]!)),
         required: true
       });
     }
+    nameBoard.reown(mine, null);
     if (found) {
       // The leader is drawn from the dot to the nearest point of the box: it may cross a dot, which
       // is not a reason to move a name that stands clear of every dot (the board's own leader rule
       // would send the central topic's name to no place at all).
       const dot = foundDot ?? cluster.outer[0];
       if (dot) found = { ...found, leader: leaderTo(dot, found.box) };
+      if (found.leader) nameBoard.addLine(`leader:${found.id}`, found.leader, found.id);
       clusterPlaced.push(found);
     }
   }

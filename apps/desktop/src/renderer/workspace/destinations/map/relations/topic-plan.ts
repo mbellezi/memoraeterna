@@ -1,3 +1,4 @@
+import { formatCount } from "../../../../components/viz/headline";
 import type { MeasureText } from "../../../../components/viz/font-metrics";
 import type { Box } from "../../../../components/viz/label-board";
 import { layoutTopicLabels, type TopicDiscMark } from "./branch-labels";
@@ -32,7 +33,8 @@ export interface TopicCount {
 export function topicCountCandidates(
   discs: readonly FittedTopicDisc[],
   links: readonly TopicLink[],
-  measure: MeasureText
+  measure: MeasureText,
+  locale: string
 ): TopicCount[] {
   const byId = new Map(discs.map((disc) => [disc.id, disc]));
   const out: TopicCount[] = [];
@@ -42,7 +44,7 @@ export function topicCountCandidates(
     if (!a || !b) continue;
     const run = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     if (run - a.r - b.r < branchConfig.countMinGapPx) continue;
-    const text = String(link.weight);
+    const text = formatCount(locale, link.weight);
     const wide = measure(text, { family: "ui", size: 12, weight: 500 }) + 8;
     const along = (a.r + (run - b.r)) / 2 / run;
     const x = a.x + (b.x - a.x) * along;
@@ -140,7 +142,10 @@ export function planTopicDiscs(input: TopicPlanInput): TopicPlan {
       ...input.fit,
       maxShare: input.fit.maxShare * shrink
     });
-    const counts = shownCounts(topicCountCandidates(discs, input.links, input.measure), null);
+    const counts = shownCounts(
+      topicCountCandidates(discs, input.links, input.measure, input.locale),
+      null
+    );
     const marks: TopicDiscMark[] = discs.map((disc) => ({
       id: disc.id,
       text: input.text(disc.id),

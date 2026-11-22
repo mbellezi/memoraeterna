@@ -306,7 +306,7 @@ function TableRow({
       tabIndex={tabbable ? 0 : -1}
       onClick={onClick}
       className={cn(
-        "cursor-pointer border-t border-border align-top outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-accent",
+        "focus-ring-inset cursor-pointer border-t border-border align-top",
         rowClass(state)
       )}
     >

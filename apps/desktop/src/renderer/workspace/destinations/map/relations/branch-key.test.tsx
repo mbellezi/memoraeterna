@@ -208,3 +208,40 @@ describe("the key says only what is drawn (R2)", () => {
     expect(words(false)).toContain(en("mapRelations.key.colours"));
   });
 });
+
+describe("the key says which lines and which notes are drawn (V8c, V10)", () => {
+  const model = built(en, largeBranch());
+
+  it("says what the topic view's numbers count while a kind or the suggestions are toggled", () => {
+    const words = (lines: { type: "kind" | "suggested"; key: string } | null) =>
+      branchKeyItems(en, model, null, true, "topics", { glyphs: true, twins: false, lines }).map(
+        (item) => item.text
+      );
+    expect(words(null).some((text) => text.startsWith("the numbers on the lines"))).toBe(false);
+    expect(words({ type: "suggested", key: "suggested" })).toContain(
+      en("mapRelations.key.linesSuggested")
+    );
+    expect(words({ type: "kind", key: "supports" })).toContain(
+      en("mapRelations.key.linesKind", { values: { kind: en("notePage.stance.supports") } })
+    );
+  });
+
+  it("says in one topic's notes view that only its notes are drawn and how many connections reach out of it", () => {
+    const words = branchKeyItems(en, model, null, true, "notes", {
+      glyphs: true,
+      twins: false,
+      drill: { topic: "Fermentação", others: 1234 }
+    }).map((item) => item.text);
+    const sentence = words.find((text) => text.includes("Fermentação"));
+    expect(sentence).toContain("only the notes of Fermentação");
+    expect(sentence).toContain("1,234");
+    // Not in the topic view, where every topic is drawn.
+    expect(
+      branchKeyItems(en, model, null, true, "topics", {
+        glyphs: true,
+        twins: false,
+        drill: { topic: "Fermentação", others: 1 }
+      }).some((item) => item.text.includes("only the notes of"))
+    ).toBe(false);
+  });
+});

@@ -590,6 +590,24 @@ export function carryBranchLayout(
 }
 
 /**
+ * What a fit reserves on top of its margin (R6): the picture fits the frame's inner box, so on each
+ * side that has a control strip it keeps the larger of the margin's half and the strip with its gap.
+ * Returns only the extra, in px: the control column at the right, the view switch along the top
+ * (only where there are two views).
+ */
+export function fitReserve(
+  margin: number,
+  twoViews: boolean,
+  strip: { right: number; top: number },
+  gap: number
+): { right: number; top: number } {
+  return {
+    right: Math.max(0, strip.right + gap - margin / 2),
+    top: twoViews ? Math.max(0, strip.top + gap - margin / 2) : 0
+  };
+}
+
+/**
  * `positions` ([x0, y0, x1, y1, ...]) stretched along one axis until their extent has the shape of
  * the frame's drawing area (the frame less the stage padding), by at most `branchConfig.stretchMax`
  * (B1): a gathered small branch is as wide as the frame is, not a column in one side of it.
