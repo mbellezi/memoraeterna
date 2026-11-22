@@ -375,14 +375,14 @@ describe("--contrast in a harness run's outputs", () => {
   const verdicts = (verdict: ContrastVerdict) => new Map([["scratch/base.json.gz", verdict]]);
   const key = "dial/success|pt-BR|dark|1440|neighbours-40";
   /** A ceilings file in a scratch folder (the repository's own is not read by these tests). */
-  const recorded = (entries: Record<string, { unread: number; tagged: number }>) => {
+  const recorded = (entries: Record<string, Record<string, number>>) => {
     const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
     directories.push(directory);
     const file = join(directory, "ceilings.json");
     writeFileSync(file, JSON.stringify(entries));
     return file;
   };
-  const exact = () => recorded({ [key]: { unread: 0, tagged: 0 } });
+  const exact = () => recorded({ [key]: {} });
   const read = (given: HarnessOutputInput, name: string) =>
     JSON.parse(readFileSync(join(given.outDirectory, name), "utf8")) as {
       verified: boolean;
@@ -448,12 +448,12 @@ describe("--contrast in a harness run's outputs", () => {
         captures: lines,
         contrast: {
           verdicts: verdicts(passing),
-          ceilingsFile: recorded({ [key]: { unread: 2, tagged: 0 } })
+          ceilingsFile: recorded({ [key]: { clipped: 2 } })
         }
       })
     );
     expect(moved.failures).toHaveLength(1);
-    expect(moved.failures[0]).toContain("0 unverifiable reading(s), fewer than the 2 recorded");
+    expect(moved.failures[0]).toContain('0 "clipped" reading(s), fewer than the 2 recorded');
     const unrecorded = writeHarnessOutputs(
       input({
         captures: lines,
@@ -473,8 +473,21 @@ describe("--contrast in a harness run's outputs", () => {
       })
     );
     expect(out.failures).toEqual([]);
-    expect(readFileSync(file, "utf8")).toContain(`"${key}": { "unread": 0, "tagged": 0 }`);
+    expect(readFileSync(file, "utf8")).toContain(`"${key}": {}`);
     expect(out.summary.some((line) => line.includes("recorded 1 capture key(s)"))).toBe(true);
+  });
+
+  it("still reports a failing verdict while recording: recording never turns a failure into a pass", () => {
+    const file = recorded({});
+    const out = writeHarnessOutputs(
+      input({
+        captures: lines,
+        contrast: { verdicts: verdicts(failing), record: true, ceilingsFile: file }
+      })
+    );
+    expect(out.failures).toHaveLength(1);
+    expect(out.failures[0]).toContain('text p "dim"');
+    expect(out.contrast).toMatchObject({ failures: 1, failedCaptures: 1 });
   });
 
   it("adds nothing to a run that did not ask for it", () => {

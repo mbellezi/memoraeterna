@@ -8,6 +8,7 @@ import type { ContrastSample } from "../../e2e/support/contrast";
 import { judgeSurface } from "../../e2e/support/contrast-surface";
 import {
   ceilingFailures,
+  ceilingTotals,
   contrastCeilingKey,
   contrastCeilingsFile,
   contrastCollect,
@@ -22,6 +23,14 @@ import {
   totalContrast,
   writeContrastCeilings
 } from "./contrast-check";
+
+/**
+ * What `scripts/screens/contrast-ceilings.json` stands for: its captures, and the readings left unread
+ * (all of them, and the ones the tags `data-contrast-drawing` and `data-contrast-key` leave out). A
+ * re-record of the full set changes these numbers, and so this line, in the same commit: the review sees
+ * one changed number instead of a file of entries.
+ */
+const recordedTotals = { keys: 0, unread: 0, tagged: 0 };
 
 const directories: string[] = [];
 afterEach(() => {
@@ -209,25 +218,43 @@ describe("the exact readings recorded for what a capture leaves unread", () => {
     skipped("clipped", 4)
   ]);
   const key = "destination-map/success|pt-BR|dark|960";
+  const recorded = { drawing: 2, swatch: 3, clipped: 4 };
 
-  it("counts the unverifiable readings and, apart, the ones the design's tags leave out", () => {
-    expect(contrastReadings(verdict)).toEqual({ unread: 9, tagged: 5 });
+  it("counts the unverifiable readings by reason", () => {
+    expect(contrastReadings(verdict)).toEqual(recorded);
   });
 
   it("passes a capture that matches its record exactly", () => {
-    expect(ceilingFailures(key, verdict, { [key]: { unread: 9, tagged: 5 } })).toEqual([]);
+    expect(ceilingFailures(key, verdict, { [key]: recorded })).toEqual([]);
   });
 
-  it("fails a capture that moved either way and says which count and how to record it", () => {
-    const more = ceilingFailures(key, verdict, { [key]: { unread: 8, tagged: 5 } });
+  it("fails a capture that moved either way and names the reason, the count and how to record it", () => {
+    const more = ceilingFailures(key, verdict, { [key]: { ...recorded, clipped: 3 } });
     expect(more).toHaveLength(1);
-    expect(more[0]).toContain("9 unverifiable reading(s), more than the 8 recorded for");
+    expect(more[0]).toContain('4 "clipped" reading(s), more than the 3 recorded for');
     expect(more[0]).toContain("--record-ceilings");
-    const fewer = ceilingFailures(key, verdict, { [key]: { unread: 9, tagged: 7 } });
+    const fewer = ceilingFailures(key, verdict, { [key]: { ...recorded, swatch: 5 } });
     expect(fewer).toHaveLength(1);
-    expect(fewer[0]).toContain(
-      "5 reading(s) left out by data-contrast-drawing or data-contrast-key, fewer than the 7"
-    );
+    expect(fewer[0]).toContain('3 "swatch" reading(s), fewer than the 5');
+  });
+
+  it("fails a swap at an equal total: one reading traded for another", () => {
+    // Same nine readings, but a drawing where a swatch was recorded and an offscreen for a clipped one.
+    const swapped = judgeSurface([
+      text("fine", "rgb(228, 234, 242)"),
+      skipped("drawing", 3),
+      skipped("swatch", 2),
+      skipped("offscreen", 4)
+    ]);
+    expect(contrastReadings(swapped)).not.toEqual(recorded);
+    expect(Object.values(contrastReadings(swapped)).reduce((a, b) => a + b, 0)).toBe(9);
+    const failures = ceilingFailures(key, swapped, { [key]: recorded });
+    expect(failures.map((line) => /"(\w+)" reading/u.exec(line)?.[1]).sort()).toEqual([
+      "clipped",
+      "drawing",
+      "offscreen",
+      "swatch"
+    ]);
   });
 
   it("fails a capture that was never recorded", () => {
@@ -253,23 +280,74 @@ describe("the exact readings recorded for what a capture leaves unread", () => {
     const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
     directories.push(directory);
     const file = join(directory, "ceilings.json");
-    writeFileSync(file, '{"_note": "x", "b|en|dark|960": {"unread": 1, "tagged": 0}}');
-    expect(writeContrastCeilings({ "a|en|dark|960": { unread: 2, tagged: 1 } }, file)).toBe(1);
+    writeFileSync(file, '{"_note": "x", "b|en|dark|960": {"clipped": 1}}');
+    expect(writeContrastCeilings({ "a|en|dark|960": { covered: 2, drawing: 1 } }, file)).toEqual({
+      recorded: 1,
+      dropped: 0
+    });
     const written = readFileSync(file, "utf8");
     expect(written.split("\n").filter((line) => line.includes("|en|dark|960"))).toHaveLength(2);
+    expect(written).toContain('"a|en|dark|960": { "covered": 2, "drawing": 1 }');
     expect(readContrastCeilings(file)).toEqual({
-      "a|en|dark|960": { unread: 2, tagged: 1 },
-      "b|en|dark|960": { unread: 1, tagged: 0 }
+      "a|en|dark|960": { covered: 2, drawing: 1 },
+      "b|en|dark|960": { clipped: 1 }
     });
   });
 
-  it("reads the recorded file: numbers only, a key per capture", () => {
+  it("drops, on a full run, the entries of its own locale, themes and widths that it no longer shows", () => {
+    const directory = mkdtempSync(join(tmpdir(), "screens-ceilings-"));
+    directories.push(directory);
+    const file = join(directory, "ceilings.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        "gone|pt-BR|dark|960": { clipped: 1 },
+        "still|pt-BR|dark|960": { clipped: 1 },
+        "other-width|pt-BR|dark|1440": { clipped: 1 },
+        "other-locale|en|dark|960": { clipped: 1 }
+      })
+    );
+    const done = writeContrastCeilings({ "still|pt-BR|dark|960": { covered: 2 } }, file, {
+      locale: "pt-BR",
+      themes: ["dark"],
+      widths: [960]
+    });
+    expect(done).toEqual({ recorded: 1, dropped: 1 });
+    expect(Object.keys(readContrastCeilings(file)).sort()).toEqual([
+      "other-locale|en|dark|960",
+      "other-width|pt-BR|dark|1440",
+      "still|pt-BR|dark|960"
+    ]);
+    expect(readContrastCeilings(file)["still|pt-BR|dark|960"]).toEqual({ covered: 2 });
+  });
+
+  describe("the recorded file", () => {
     const ceilings = readContrastCeilings(contrastCeilingsFile);
-    for (const [name, ceiling] of Object.entries(ceilings)) {
-      expect(name).toMatch(
-        /^[a-z0-9-]+\/[a-z]+(\/[a-z-]+){0,2}\|[A-Za-z-]+\|(dark|light)\|\d+(\|[\w-]+)?$/u
-      );
-      expect(ceiling.tagged).toBeLessThanOrEqual(ceiling.unread);
-    }
+
+    it("holds a key per capture and a count per reason, and no capture of a surface that is gone", async () => {
+      const { surfaces } = await import("../../apps/desktop/src/renderer/workspace/surfaces");
+      const { variantNames } = await import("./fixtures/variants");
+      const { supportedLanguageCodes } = await import("../../packages/i18n/src/index");
+      const ids = new Set(surfaces.map((entry) => entry.id));
+      const orphans: string[] = [];
+      for (const name of Object.keys(ceilings)) {
+        const [base = "", locale = "", theme = "", width = "", variant] = name.split("|");
+        const [surface = "", mode = "", ...rest] = base.split("/");
+        const known =
+          ids.has(surface) &&
+          ["loading", "empty", "error", "success"].includes(mode) &&
+          (rest.length === 0 || rest.join("/") === "full/full") &&
+          (supportedLanguageCodes as readonly string[]).includes(locale) &&
+          ["dark", "light"].includes(theme) &&
+          [960, 1440].includes(Number(width)) &&
+          (variant === undefined || (variantNames as readonly string[]).includes(variant));
+        if (!known) orphans.push(name);
+      }
+      expect(orphans).toEqual([]);
+    });
+
+    it("stands for the totals the last full record measured (one changed number when it is re-recorded)", () => {
+      expect(ceilingTotals(ceilings)).toEqual(recordedTotals);
+    });
   });
 });

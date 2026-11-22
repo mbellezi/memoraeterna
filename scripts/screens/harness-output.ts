@@ -28,6 +28,7 @@ import {
   readContrastCeilings,
   totalContrast,
   writeContrastCeilings,
+  type CeilingScope,
   type ContrastCeiling,
   type ContrastTotals
 } from "./contrast-check";
@@ -73,6 +74,8 @@ export interface HarnessOutputInput {
     verdicts: ReadonlyMap<string, ContrastVerdict>;
     /** `--record-ceilings`: write what the run measured into the ceilings file instead of checking it. */
     record?: boolean;
+    /** With `record`, a run of every surface: its entries of this scope that it no longer shows are dropped. */
+    prune?: CeilingScope;
     /** Overrides for the tests: the ceilings file. */
     ceilingsFile?: string;
   };
@@ -286,10 +289,12 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
   const contrast = input.contrast ? totalContrast(counted) : null;
   if (contrast) {
     summary.push(...contrastRunLines(contrast));
-    if (input.contrast?.record)
+    if (input.contrast?.record) {
+      const written = writeContrastCeilings(measured, ceilingsFile, input.contrast.prune);
       summary.push(
-        `  contrast ceilings: recorded ${writeContrastCeilings(measured, ceilingsFile)} capture key(s) in ${ceilingsFile}`
+        `  contrast ceilings: recorded ${written.recorded} capture key(s), dropped ${written.dropped}, in ${ceilingsFile}`
       );
+    }
   }
   return { sidecars, timings, failures, sheets, summary, contrast };
 }

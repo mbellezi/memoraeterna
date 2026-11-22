@@ -145,6 +145,19 @@ export interface ScreensArgs extends HarnessOptions {
   listVariants: boolean;
 }
 
+/** A run with no filter on surfaces, modes, variants, interactions or focus: it shows everything of its scope. */
+export function everySurface(
+  args: Pick<ScreensArgs, "screens" | "modes" | "variants" | "interactions" | "focus">
+): boolean {
+  return (
+    args.screens.length === 0 &&
+    args.modes.length === 0 &&
+    args.variants.length === 0 &&
+    args.interactions.length === 0 &&
+    args.focus === null
+  );
+}
+
 export function parseScreensArgs(argv: readonly string[]): ScreensArgs {
   const args: ScreensArgs = {
     screens: [],
@@ -630,7 +643,22 @@ export async function main(argv: readonly string[]): Promise<number> {
         determinism: captured.determinism,
         determinismAsked: args.determinism,
         ...(args.contrast
-          ? { contrast: { verdicts: contrastVerdicts, record: args.recordCeilings } }
+          ? {
+              contrast: {
+                verdicts: contrastVerdicts,
+                record: args.recordCeilings,
+                // A run of every surface in every mode, plainly, owns its locale, themes and widths.
+                ...(args.recordCeilings && everySurface(args)
+                  ? {
+                      prune: {
+                        locale: args.locale,
+                        themes: args.themes.length > 0 ? args.themes : allThemes,
+                        widths: args.widths.length > 0 ? args.widths : allWidths
+                      }
+                    }
+                  : {})
+              }
+            }
           : {})
       });
       contrastTotals = written.contrast;
