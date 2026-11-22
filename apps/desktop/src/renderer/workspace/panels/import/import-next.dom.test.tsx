@@ -411,7 +411,7 @@ describe("the source edit form", () => {
     expect(text()).toContain("Pasted with formatting.");
     expect(button("Paste as plain text")).toBeTruthy();
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 650))));
-    expect(storage.has("memora.import.draft.v1"), "an edit keeps no draft").toBe(false);
+    expect(storage.has("memora.import.draft"), "an edit keeps no draft").toBe(false);
     dom.key(area.field, "Enter", { metaKey: true });
     await settle(4);
     expect(editSource).toHaveBeenCalledTimes(1);

@@ -5,15 +5,17 @@ import { importKinds } from "../../../route";
 
 /**
  * The composer's draft (D46 "Draft", spec 3.13): one window-storage value per profile,
- * `memora.import.draft.v1`, as the Add mode and the layout are kept (the profile's userData holds
- * the window storage). It holds what the open composer has: the kind, the title (and whether the
+ * `memora.import.draft`, as the Add mode and the layout are kept (the profile's userData holds the
+ * window storage). The version lives in the value (`v: 1`), not in the key: a key spelled `.v1` is a
+ * versioned setting the settings registry (S/, D17) must list, and this one is window storage the
+ * Privacy reset removes. It holds what the open composer has: the kind, the title (and whether the
  * person wrote it), the text, the link, the "Detalhes" values and a container's parts. It is read
  * through its schema (an invalid or unreadable value is dropped), written by the open composer only
  * (debounced, and at once when it closes), restored whatever the entry, and removed on a save, on a
  * confirmed "Descartar" and by the Privacy reset. It never holds the edit of an existing source.
  */
 
-export const draftStorageKey = "memora.import.draft.v1";
+export const draftStorageKey = "memora.import.draft";
 
 const textValue = z.string().max(20 * 1024 * 1024);
 

@@ -39,7 +39,7 @@ describe("the composer's draft", () => {
     const storage = memoryStorage();
     expect(writeDraft(draft, storage)).toBe(true);
     expect([...storage.items.keys()]).toEqual([draftStorageKey]);
-    expect(draftStorageKey).toBe("memora.import.draft.v1");
+    expect(draftStorageKey).toBe("memora.import.draft");
     expect(readDraft(storage)).toEqual(draft);
   });
 
