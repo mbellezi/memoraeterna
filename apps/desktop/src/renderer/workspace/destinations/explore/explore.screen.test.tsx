@@ -1,9 +1,11 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { createTranslator } from "@app/i18n";
+
 import { id } from "../../../components/topics/topic-fixtures";
 import { screenTranslator } from "../../screen-locale";
-import { Areas } from "./ExploreRoot";
+import { Areas, Nothing } from "./ExploreRoot";
 import { render } from "./explore.screen";
 
 describe("Explore's areas", () => {
@@ -33,6 +35,27 @@ describe("Explore's areas", () => {
     );
     const drawn = [...html.matchAll(/<button[^>]*title="([^"]+)"/gu)].map((match) => match[1]);
     expect(drawn).toEqual(topics.map((topic) => topic.title));
+  });
+});
+
+describe("Explore in an empty library", () => {
+  it("leads with the first source and puts the keys after it, under their own heading", () => {
+    const html = renderToString(<Nothing t={createTranslator("pt-BR")} />);
+    const at = (words: string) => html.indexOf(words);
+    expect(at("Comece pela primeira fonte")).toBeGreaterThan(-1);
+    expect(at("os tópicos nascem sozinhos a partir do que você adicionar")).toBeGreaterThan(
+      at("Comece pela primeira fonte")
+    );
+    expect(at("Depois, para navegar")).toBeGreaterThan(at("os tópicos nascem"));
+    // The keys come last: their list follows the heading that names them.
+    expect(at("<ul")).toBeGreaterThan(at("Depois, para navegar"));
+    expect(html).not.toContain("Nada aberto ainda");
+    // The list is named by the heading over it, once: no second label of its own.
+    const heading = html.match(/<h3 id="([^"]+)"[^>]*>Depois, para navegar<\/h3>/u);
+    expect(heading).not.toBeNull();
+    expect(html).toContain(`<ul aria-labelledby="${heading?.[1]}"`);
+    expect(html).not.toMatch(/<ul[^>]*aria-label="/u);
+    expect(html.indexOf("↵")).toBeGreaterThan(at("Depois, para navegar"));
   });
 });
 

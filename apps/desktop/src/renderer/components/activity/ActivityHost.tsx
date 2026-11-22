@@ -28,6 +28,7 @@ import {
 } from "./activity-model";
 import { ActivityDrawer } from "./ActivityDrawer";
 import { ActivityPill, noticeAnnouncement, type PillNotice } from "./ActivityPill";
+import { subscribeOpenActivity } from "./activity-open";
 import { closesDrawer, createDrawerFocus } from "./drawer-focus";
 
 export interface ActivityHostProps {
@@ -127,6 +128,16 @@ export function ActivityHost({
   // layer's right edge, so it steps aside through its own state, and cannot be opened while the
   // layer stands (FULLW).
   useEffect(() => onLayerOpened(() => controller.setOpen(false)), [controller]);
+
+  // "Ver todas" and "Por quê?" ask for the drawer through the typed bridge: it opens, unless a
+  // full-window layer stands, exactly as the pill's own click would.
+  useEffect(
+    () =>
+      subscribeOpenActivity(() => {
+        if (!anyLayerOpen()) controller.setOpen(true);
+      }),
+    [controller]
+  );
 
   // Cmd-W closes the drawer like any other panel, and does nothing when it is not open.
   useEffect(() => {

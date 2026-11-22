@@ -15,14 +15,23 @@ import { TopicNavTree } from "./TopicNavTree";
 
 // Gate U2, fifth reading: at 960 the open topic's row hid its count ("Replicação experimental / do
 // esquecimento" took the count's room), though the design record keeps the count on the open row
-// (§3, §5.3 step 2). It now sits at the end of the name's last line, where that line has room.
-// Sixth reading: the rule had reached the open source leaf, whose count (its notes placed on this
-// topic, 24) read as the source's size beside its page's "85 notas". It is the open TOPIC's rule:
-// the open topic row, or the topic whose window holds the open leaf; a leaf keeps its count to
-// hover and focus at every width.
+// (§3, §5.3 step 2). Sixth reading: the rule had reached the open source leaf, whose count (its
+// notes placed on this topic, 24) read as the source's size beside its page's "85 notas". It is the
+// open TOPIC's rule: the open topic row, or the topic whose window holds the open leaf; a leaf keeps
+// its count to hover and focus at every width. Seventh reading: every topic row keeps its count
+// beside its name on the first line (below).
+
+// Vitest hands CSS to a test as an empty module, so the tokens are read from the disk.
+const { readFileSync } = (
+  globalThis as unknown as {
+    process: {
+      getBuiltinModule(id: "node:fs"): { readFileSync(path: URL, encoding: "utf8"): string };
+    };
+  }
+).process.getBuiltinModule("node:fs");
 
 let dom: TestDom;
-/** The width every observed box reports; the test moves it as the count leaves the flow. */
+/** The width every observed box reports. */
 let boxWidth = 0;
 const observers = new Set<(entries: { contentRect: { width: number } }[]) => void>();
 
@@ -124,14 +133,6 @@ async function draw({
   );
 }
 
-/** The box grows by the count's room once the count leaves the flow, as the layout does. */
-async function countLeavesTheFlow(width: number) {
-  boxWidth = width;
-  await dom.act(() => {
-    for (const report of [...observers]) report([{ contentRect: { width } }]);
-  });
-}
-
 const rowOf = (kind: "topic" | "note" | "source") =>
   [...dom.host.querySelectorAll('[role="treeitem"]')].find((row) =>
     row.textContent?.startsWith(
@@ -145,65 +146,95 @@ const countInSight = (row: HTMLElement) =>
     (span) => /^\d+$/.test(span.textContent ?? "") && !span.className.includes("opacity-0")
   ) ?? null;
 
-describe("the open row at the compact width", () => {
-  it("keeps its count, at the end of the name's last line, when the name takes the count's room", async () => {
-    // Beside its count the name needs three lines; without it, two: "…experimental / do esquecimento".
+/** The lines a wrapped name drew: its `block` spans. */
+const nameLines = (row: HTMLElement) =>
+  [...row.querySelectorAll("[data-wrap-label] span[aria-hidden] > span")].map(
+    (line) => line.textContent ?? ""
+  );
+
+// Seventh reading (2026-11-20): one rule for every topic row. Its count is beside the name on the
+// first line, so the count column is never ragged ("Procedimentos experimentais de / aprendizagem"
+// had none, its siblings had theirs, and a count at the end of the last line was the second form
+// of the same row); the name wraps before the count, whole on up to three lines.
+describe("a topic row at the wide width", () => {
+  it("keeps its count in the flow beside the name, whether the name takes one line or more", async () => {
+    for (const width of [400, 150]) {
+      boxWidth = width;
+      await draw({ compact: false });
+      const row = rowOf("topic");
+      expect(row.querySelector("[data-count-at-end]")).toBeNull();
+      expect(countInSight(row)?.textContent).toBe("24");
+      expect(countInSight(row)?.className).toContain("shrink-0");
+      // On the first line of a row that starts at the top, never absolute at the last one.
+      expect(countInSight(row)?.className).not.toContain("absolute");
+      expect(row.className).toContain("items-start");
+    }
+  });
+
+  it("keeps the count even when the name needs the room, and wraps the name instead", async () => {
     boxWidth = 150;
-    await draw({ selected: true, compact: false });
-    await countLeavesTheFlow(180);
-    const count = dom.host.querySelector("[data-count-at-end]");
-    expect(count?.textContent).toBe("24");
-    expect(count?.className).toContain("bottom-1");
-    expect(count?.className).not.toContain("opacity-0");
+    await draw({ compact: false, name: crowded });
+    const row = rowOf("topic");
+    expect(countInSight(row)?.textContent).toBe("24");
+    expect(row.querySelector("[data-count-at-end]")).toBeNull();
+    expect(nameLines(row).length).toBeLessThanOrEqual(3);
+  });
+
+  it("takes a third line for a name before keeping only its head and its end", async () => {
+    const long = "Procedimentos de aprendizagem e reprodução";
+    boxWidth = 112;
+    await draw({ compact: false, name: long });
+    const lines = nameLines(rowOf("topic"));
+    expect(lines.length).toBe(3);
+    expect(lines.join(" ")).toBe(long);
+    expect(lines.some((line) => line.includes("…"))).toBe(false);
+  });
+
+  it("is the open row's rule too, at the compact width", async () => {
+    boxWidth = 150;
+    await draw({ selected: true, compact: true });
+    const row = rowOf("topic");
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(countInSight(row)?.textContent).toBe("24");
+    expect(row.querySelector("[data-count-at-end]")).toBeNull();
   });
 
   it("leaves a closed row's count to hover and focus at the compact width, as before", async () => {
     boxWidth = 150;
     await draw({ compact: true });
-    await countLeavesTheFlow(180);
-    expect(dom.host.querySelector("[data-count-at-end]")).toBeNull();
     expect(countInSight(rowOf("topic"))).toBeNull();
+    expect(rowOf("topic").innerHTML).toContain("group-hover/row:opacity-100");
   });
 });
 
-// Gate U2, sixth reading (live capture of a first import at 1440): "Procedimentos experimentais de
-// / aprendizagem" was the one root row without its number among siblings that had theirs, because
-// its first line took the count's room. A closed topic row now follows the open row's rule.
-describe("a closed topic row whose name takes the count's room", () => {
-  it("puts its count at the end of the name's last line, in the count column, when that line has room", async () => {
-    boxWidth = 150;
-    await draw({ compact: false });
-    await countLeavesTheFlow(180);
-    const row = rowOf("topic");
-    expect(row.getAttribute("aria-current")).toBeNull();
-    const count = row.querySelector("[data-count-at-end]");
-    expect(count?.textContent).toBe("24");
-    // Right-aligned on the last line, at the row's end like its siblings' counts.
-    expect(count?.className).toContain("bottom-1");
-    expect(count?.className).toContain("text-right");
-    expect(count?.className).toContain("right-1.5");
-    expect(row.className).toContain("pr-1.5");
-    expect(count?.className).not.toContain("opacity-0");
-    expect(row.textContent).toContain("Itens: 24");
-  });
-
-  it("leaves its count to hover and focus when the last line has no room for it", async () => {
-    boxWidth = 150;
-    await draw({ compact: false, name: crowded });
-    await countLeavesTheFlow(180);
-    const row = rowOf("topic");
-    expect(row.querySelector("[data-count-at-end]")).toBeNull();
-    expect(countInSight(row)).toBeNull();
-    expect(row.innerHTML).toContain("group-hover/row:opacity-100");
-  });
-
-  it("keeps a one-line name's count beside it, unchanged", async () => {
+describe("the row's fill, which what is drawn over its end takes as its ground", () => {
+  it("names tokens that exist, so the actions button and the count never show the name through", async () => {
     boxWidth = 400;
+    await draw({ selected: true, compact: false });
     await draw({ compact: false });
-    const row = rowOf("topic");
-    expect(row.querySelector("[data-count-at-end]")).toBeNull();
-    expect(countInSight(row)?.textContent).toBe("24");
-    expect(countInSight(row)?.className).toContain("shrink-0");
+    const tokens = readFileSync(new URL("../../tokens.css", import.meta.url), "utf8");
+    expect(tokens.length).toBeGreaterThan(1000);
+    const classes = [...dom.host.querySelectorAll('[role="treeitem"]')].map(
+      (row) => row.getAttribute("class") ?? ""
+    );
+    const used = new Set(
+      classes.flatMap((value) =>
+        [...value.matchAll(/\[--row-fill:var\((--[a-z0-9-]+)\)\]/gu)].map((match) => match[1]!)
+      )
+    );
+    // The default, the hover and the selected fills.
+    expect(used.size).toBeGreaterThanOrEqual(2);
+    for (const name of used) {
+      expect(name, "never the Tailwind colour alias").not.toBe("--background");
+      expect(tokens, name).toMatch(new RegExp(`^\\s*${name}:\\s*#[0-9a-f]{3,8}`, "mu"));
+    }
+    // The navigator column's own ground is the canvas: the default fill is exactly that token.
+    expect(classes.some((value) => value.includes("[--row-fill:var(--surface-canvas)]"))).toBe(
+      true
+    );
+    // What is drawn over the row's end (a count on demand at the compact width) reads the variable.
+    await draw({ compact: true });
+    expect(dom.host.innerHTML).toContain("bg-(--row-fill)");
   });
 });
 
@@ -241,12 +272,10 @@ describe("an open leaf's count (gate U2, sixth reading)", () => {
     });
   }
 
-  it("the topic holding the open source keeps its count at 960 when its name takes the room", async () => {
+  it("the topic holding the open source keeps its count beside its name at 960", async () => {
     boxWidth = 150;
     await draw({ leaf: sourceFocus, compact: true });
-    await countLeavesTheFlow(180);
-    const topic = rowOf("topic");
-    expect(topic.querySelector("[data-count-at-end]")?.textContent).toBe("24");
-    expect(rowOf("source").querySelector("[data-count-at-end]")).toBeNull();
+    expect(countInSight(rowOf("topic"))?.textContent).toBe("24");
+    expect(countInSight(rowOf("source"))).toBeNull();
   });
 });

@@ -113,8 +113,8 @@ export const RelationCalibrationParitySchema = z.union([
 ]);
 
 /**
- * A calibration of one identity. `threshold`: a provisional rule on the raw score (Spike A's frozen
- * thresholds until T58 freezes), with no probability. `isotonic`: the frozen calibration of T58, a
+ * A calibration of one identity. `threshold`: a rule on the raw score (Spike A's frozen
+ * thresholds), with no probability. `isotonic`: the frozen calibration of T58, a
  * probability per score (the panel's weighted isotonic map, reported) and the bands as score edges:
  * plan decision 29 chooses the suggest edge on the fixture tuning partition, which a probability
  * level of a step map could express only at a block start, and sets no apply band (null).

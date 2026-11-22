@@ -72,7 +72,7 @@ export class ObjectsService {
   }
 
   /**
-   * The local graph around a note (F3 D43, R30; the plan 4.5 name, restricted to notes until F5):
+   * The local graph around a note (F3 D43, R30; the plan 4.5 name, still restricted to notes):
    * the note, its strongest related notes and, at depth 2, theirs, with every shown relation among
    * them. A suggestion is an edge in the `suggested` state; a withdrawn or removed relation is
    * never drawn. Resolves to null when the note does not exist. Read-only, without AI.

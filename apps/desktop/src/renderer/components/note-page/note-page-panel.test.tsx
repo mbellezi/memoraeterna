@@ -267,8 +267,8 @@ describe("the Note page in a panel (design record 6.3)", () => {
     const html = render({ status: "ready", page });
     expect(html).toContain(`<span class="[overflow-wrap:anywhere]">${section}</span>`);
     expect(html).not.toContain(`whitespace-nowrap">${section}`);
-    expect(html).toContain('<span class="whitespace-nowrap">passage 18</span>');
-    expect(html).toContain('<span class="whitespace-nowrap">p. 7</span>');
+    expect(html).toContain('<span class="whitespace-nowrap">passage\u00a018</span>');
+    expect(html).toContain('<span class="whitespace-nowrap">p.\u00a07</span>');
   });
 
   it("quotes Evidence without the importer's Markdown; a heading-only passage is named, not quoted", () => {

@@ -1,5 +1,5 @@
 // The Obsidian projections tell the windows through the bus when a kind of projection into the vault
-// starts, ends or fails (F5 D16, spec 3.7). The old channels keep their own senders until T125.
+// starts, ends or fails (F5 D16, spec 3.7).
 import { obsidianProjectionKinds, obsidianProjectionStates } from "../../shared/app-events.js";
 import { appEventPort } from "./app-events.js";
 

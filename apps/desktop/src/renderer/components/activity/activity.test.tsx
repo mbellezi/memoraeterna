@@ -612,6 +612,59 @@ describe("the Activity drawer", () => {
     expect(html).not.toMatch(/Placed 12\u00a0items in topics[^<]* · /u);
   });
 
+  it("says under a relation-link row that the budget stopped it, then what is left undecided (T189)", () => {
+    const link = changeSet(5, {
+      kind: "relation",
+      titleKey: "changes.titles.relation.link",
+      titleParams: {},
+      origin: "link",
+      coverage: { judgedPairs: 7, candidatePairs: 9, budgetExhausted: true, undecidedPairs: 2 }
+    });
+    const html = drawer(answered({ done: ready([link, changeSet(1)]) }));
+    const warning =
+      "Analysis stopped after 7 of 9 nearest sources: the input token budget was exhausted";
+    const undecided = "7 of 9 nearest sources judged · left undecided: 2, to be judged again later";
+    expect(html).toContain(warning);
+    expect(html).toContain(undecided);
+    // The budget warning comes first; the row without coverage says none of it.
+    expect(html.indexOf(warning)).toBeLessThan(html.indexOf(undecided));
+    expect(html.match(/nearest sources/gu)).toHaveLength(2);
+    // The warning leads in the kit's warning glyph and the foreground ink; the undecided line is muted.
+    expect(html).toMatch(
+      /<p class="flex items-start gap-1\.5 text-xs text-foreground"><svg[^>]*text-warning[^>]*>.*?<\/svg><span[^>]*>Analysis stopped/u
+    );
+    expect(html).toMatch(
+      /<p class="text-xs text-muted-foreground[^"]*">7 of 9 nearest sources judged/u
+    );
+
+    const pt = createTranslator("pt-BR");
+    const portuguese = drawer(answered({ done: ready([link]) }), { t: pt });
+    expect(portuguese).toContain(
+      "Análise interrompida após 7 de 9 fontes mais próximas: o orçamento de tokens de entrada se esgotou"
+    );
+    expect(portuguese).toContain(
+      "7 de 9 fontes mais próximas avaliadas · sem decisão: 2, nova tentativa mais tarde"
+    );
+    // Only undecided pairs: the second sentence alone.
+    const quiet = drawer(
+      answered({
+        done: ready([
+          {
+            ...link,
+            coverage: {
+              judgedPairs: 3,
+              candidatePairs: 3,
+              budgetExhausted: false,
+              undecidedPairs: 1
+            }
+          }
+        ])
+      })
+    );
+    expect(quiet).not.toContain("Analysis stopped");
+    expect(quiet).toContain("left undecided: 1");
+  });
+
   it("keeps Undo on the title's line, flush with the column's right edge", () => {
     const html = drawer(answered({ done: ready([changeSet(1)]) }));
     // Baseline-aligned with the title (not start-aligned), the button's padding pulled back.

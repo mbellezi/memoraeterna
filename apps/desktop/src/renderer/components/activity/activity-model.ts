@@ -84,6 +84,31 @@ export const initialActivitySnapshot = (now: number): ActivitySnapshot => ({
 
 export const undoKey = (ref: ChangeSetRef): string => `${ref.kind}:${ref.id}`;
 
+/**
+ * What a relation-link row says about its discovery, in the order it reads: the input budget
+ * stopped it, then the pairs the judge left undecided, which a later run asks again (R2). A row
+ * without coverage says nothing. Only the first row of a job in the list says it, so a job whose
+ * link and discovery passes are both listed reads once.
+ */
+export function coverageNotices(
+  t: Translator,
+  change: Pick<ChangeSetSummary, "coverage">,
+  alreadyShown = false
+): string[] {
+  const coverage = change.coverage;
+  if (!coverage || alreadyShown) return [];
+  const numbers = new Intl.NumberFormat(t.locale);
+  const values = {
+    judged: numbers.format(coverage.judgedPairs),
+    candidates: numbers.format(coverage.candidatePairs),
+    undecided: numbers.format(coverage.undecidedPairs)
+  };
+  return [
+    ...(coverage.budgetExhausted ? [t("activity.done.coverage.incomplete", { values })] : []),
+    ...(coverage.undecidedPairs > 0 ? [t("activity.done.coverage.undecided", { values })] : [])
+  ];
+}
+
 /** Recent changes listed in the drawer. */
 export const doneListLimit = 8;
 

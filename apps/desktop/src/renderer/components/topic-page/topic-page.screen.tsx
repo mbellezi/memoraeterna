@@ -11,7 +11,15 @@ const noop = () => undefined;
 
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "topics.page": topicPage(),
+    // Autonomy Off with no overview yet (T189): the page says why none is written on its own and
+    // offers the action that writes one.
+    "topics.page": topicPage({
+      overview: {
+        status: "absent",
+        canWrite: true,
+        reasonKey: "topics.overview.reasons.autonomyOff"
+      }
+    }),
     "topics.notes": { items: [], nextCursor: null },
     "objects.locate": null,
     "viewHistory.record": null

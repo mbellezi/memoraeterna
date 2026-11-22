@@ -11,6 +11,7 @@ import {
 import { parseObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { Button } from "../../../components/ui/button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { ErrorState } from "../../../components/ui/error-state";
@@ -472,11 +473,7 @@ export function LibraryView(props: LibraryViewProps) {
       headline={t("libraryTable.states.sourcesEmpty")}
       action={
         <>
-          {onAdd ? (
-            <Button variant="primary" onClick={onAdd}>
-              {t("libraryTable.actions.addFirst")}
-            </Button>
-          ) : null}
+          {onAdd ? <AddFirstSourceButton t={t} onClick={onAdd} /> : null}
           {/* Home's first run and the empty Library teach ⌘N and the drop in the same words (gate U2). */}
           <span className="text-sm text-secondary-foreground">
             {slotted(t("home.firstRun.hint", { values: slotValues("key") }), {

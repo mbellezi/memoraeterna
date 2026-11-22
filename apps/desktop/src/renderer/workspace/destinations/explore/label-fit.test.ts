@@ -9,6 +9,7 @@ import {
   fitLabel,
   fitLines,
   fitLinesBesideCount,
+  fitUrl,
   isFunctionWord,
   type Measure
 } from "./label-fit";
@@ -392,6 +393,181 @@ describe("fitting a label beside its count", () => {
     });
     // A row without a count has nothing to drop.
     expect(fitBesideCount(long, chars, 15, 0).countDropped).toBe(false);
+  });
+});
+
+describe("one rhythm in a small window (seventh reading)", () => {
+  const leaves = [
+    "As curvas clássicas mostram um possível platô depois de dois dias",
+    "Sono e memória",
+    "O esquecimento depende do intervalo entre as repetições feitas"
+  ];
+
+  it("gives a one-line stub its two-line form when a sibling is too long for one line", () => {
+    const stub = fitAmong(leaves[0]!, leaves, chars, 30, 2);
+    expect(stub.lines.length).toBe(2);
+    expect(stub.lines.at(-1)?.endsWith("dias")).toBe(true);
+    expect(stub.lines.at(-1)?.startsWith(ellipsis)).toBe(false);
+  });
+
+  it("leaves a lone leaf and a window of more than five leaves on their one-line form", () => {
+    const one = (siblings: readonly string[]) => fitAmong(leaves[0]!, siblings, chars, 30, 2).lines;
+    // The rhythm needs a sibling too long for one line in a small window: without it, one line.
+    const lone = one([leaves[0]!]);
+    expect(lone).toHaveLength(1);
+    const crowd = one([...leaves, "Quatro", "Cinco", "Seis"]);
+    expect(crowd).toEqual(lone);
+    // And a window of short siblings has no rhythm to follow either.
+    expect(one([leaves[0]!, "Sono e memória", "Imunologia"])).toEqual(lone);
+    // The same leaf in a window of three with a long sibling takes its second line.
+    const windowed = one(leaves);
+    expect(windowed).toHaveLength(2);
+    expect(windowed).not.toEqual(lone);
+  });
+});
+
+describe("a title with no space in it breaks at its '-', '_' and '.' (seventh reading)", () => {
+  const file = "wikibooks-en-memory-and-language";
+
+  it("draws the title whole, with no space the title did not have", () => {
+    expect(fitLabel(file, chars, 40)).toEqual({ text: file, cut: false });
+    expect(fitLines(file, chars, 40, 2)).toEqual({ lines: [file], cut: false });
+  });
+
+  it("wraps at the break and ends the first line on the '-'", () => {
+    expect(fitLines(file, chars, 26, 2).lines).toEqual(["wikibooks-en-memory-and-", "language"]);
+    expect(fitLines("Memory_and_Language.pdf", chars, 16, 2).lines).toEqual([
+      "Memory_and_",
+      "Language.pdf"
+    ]);
+  });
+
+  it("cuts a one-line label between whole pieces, never inside one", () => {
+    const fitted = fitLabel(file, chars, 24);
+    expect(fitted.cut).toBe(true);
+    for (const piece of fitted.text.split(ellipsis))
+      expect(piece === "" || /(^|-)[a-z]+(-|$)/u.test(piece)).toBe(true);
+  });
+
+  it("does not break a number or a sentence's period", () => {
+    expect(fitLines("version 2.0 final", chars, 40, 2)).toEqual({
+      lines: ["version 2.0 final"],
+      cut: false
+    });
+    expect(fitLines("Fim. Começo do texto", chars, 12, 2).lines[0]).toBe("Fim. Começo");
+  });
+});
+
+describe("hyphenated siblings tell each other apart (seventh reading, review)", () => {
+  const read = (titles: readonly string[], width: number, lines = 1) =>
+    titles.map((title) => fitAmong(title, titles, chars, width, lines).lines.join(" / "));
+
+  it("never draws two hyphenated siblings the same, at one line or two", () => {
+    const titles = [
+      "wikibooks-en-memory-and-language-there",
+      "wikibooks-en-memory-and-recall-there",
+      "wikibooks-en-memory-other-things-there"
+    ];
+    for (const lines of [1, 2]) {
+      const forms = read(titles, 20, lines);
+      expect(new Set(forms).size, forms.join(" | ")).toBe(titles.length);
+    }
+    // What a head says is compared word by word, with its mark: a head cut after a "-" could stand
+    // for every sibling that begins with the same pieces.
+    expect(couldRead("wikibooks-en-…there", titles[0]!)).toBe(true);
+    expect(couldRead("wikibooks-en-…there", titles[1]!)).toBe(true);
+    expect(couldRead("wikibooks-en-memory-…there", titles[2]!)).toBe(true);
+    expect(couldRead("wikibooks-en-memory-and-language-there", titles[1]!)).toBe(false);
+  });
+
+  it("does the same for '_' and '.' forms", () => {
+    const underscored = [
+      "memory_and_language_there_x",
+      "memory_and_recall_there_x",
+      "memory_other_things_there_x"
+    ];
+    const dotted = [
+      "report.final.language.there.pdf",
+      "report.final.recall.there.pdf",
+      "report.draft.things.there.pdf"
+    ];
+    for (const [titles, width] of [
+      [underscored, 20],
+      [dotted, 24]
+    ] as const) {
+      const forms = read(titles, width);
+      expect(new Set(forms).size, forms.join(" | ")).toBe(titles.length);
+    }
+  });
+});
+
+describe("a head never ends on a '.' (seventh reading, review)", () => {
+  it("keeps 'Node.js' and 'J.R.R.' whole and never cuts after a dot", () => {
+    const cases: Array<[string, number]> = [
+      ["https://example.org/a/file.name.pdf", 16],
+      ["Node.js internals", 10],
+      ["J.R.R. Tolkien and the Two Towers", 10],
+      ["example.com/page and more", 9]
+    ];
+    for (const [title, width] of cases) {
+      const fitted = fitLabel(title, chars, width);
+      const head = fitted.text.split(ellipsis)[0] ?? "";
+      expect(head.endsWith("."), `${title} -> ${fitted.text}`).toBe(false);
+      expect(fitted.text, title).not.toMatch(/\.…/u);
+    }
+    // A short initial is no break: "J.R.R." stays one word, "Node.js" breaks nowhere.
+    expect(fitLines("J.R.R. Tolkien", chars, 7, 2).lines[0]).toBe("J.R.R.");
+    expect(fitLines("Node.js internals", chars, 9, 2).lines).toEqual(["Node.js", "internals"]);
+  });
+});
+
+describe("wrapped lines never end on a '.', and a URL keeps its host and its file (review)", () => {
+  it("drops an abbreviation's word with the ellipsis, in a one-line and a two-line clamp", () => {
+    for (const [title, width, lines] of [
+      ["see e.g. many things here", 12, 1],
+      ["the U.S.A. policy changed again", 10, 1],
+      ["use e.g. the new approach to X", 14, 2],
+      ["compare i.e. the U.S.A. policy and more", 12, 2]
+    ] as const) {
+      for (const options of [{}, { contentEnd: true }]) {
+        const fitted = fitLines(title, chars, width, lines, false, options);
+        const last = fitted.lines.at(-1) ?? "";
+        expect(
+          last.endsWith(`.${ellipsis}`),
+          `${title} @${width}: ${fitted.lines.join(" / ")}`
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("shows a URL as its host and the end of its file name, as far as it fits", () => {
+    const url = "https://example.org/a/file.name.pdf";
+    expect(fitLabel(url, chars, 27).text).toBe("example.org/…/file.name.pdf");
+    expect(fitLabel(url, chars, 22).text).toBe("example.org/…/name.pdf");
+    expect(fitLabel(url, chars, 16).text).toBe("example.org/…");
+    expect(fitLines(url, chars, 22, 2).lines).toEqual(["example.org/…/name.pdf"]);
+    expect(fitLines(url, chars, 16, 2).lines).toEqual(["example.org/…"]);
+    for (const width of [12, 14, 17, 20, 24, 30]) {
+      for (const text of [
+        fitLabel(url, chars, width).text,
+        fitLines(url, chars, width, 2).lines.join("")
+      ]) {
+        expect(text, `@${width}`).not.toMatch(/^…pdf$|^https?:\/\/example\.…?$|^…/u);
+      }
+    }
+    // A URL that fits is left alone; a sentence is no URL; nothing fits only if the host does not.
+    expect(fitLabel(url, chars, 40)).toEqual({ text: url, cut: false });
+    expect(fitLabel("example.com/page and more", chars, 12).text).not.toMatch(/^example\.…?$/u);
+    expect(fitUrl("not a url", chars, 20)).toBeNull();
+    // A cut URL never keeps its "user:secret@" part, its query string or its fragment.
+    const secret = "https://user:pass@example.org/a/b/file.name.pdf?token=abc&x=1#top";
+    expect(fitUrl(secret, chars, 27)).toBe("example.org/…/file.name.pdf");
+    expect(fitUrl(secret, chars, 22)).toBe("example.org/…/name.pdf");
+    expect(fitUrl(secret, chars, 12)).toBe("example.org");
+    for (const width of [11, 12, 16, 22, 27, 40])
+      expect(fitUrl(secret, chars, width) ?? "").not.toMatch(/user|pass|token|top/u);
+    expect(fitUrl("https://example.org/a/?q=1", chars, 14)).toBe("example.org/…");
+    expect(fitUrl(url, chars, 5)).toBeNull();
   });
 });
 

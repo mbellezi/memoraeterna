@@ -120,6 +120,10 @@ export function nameLines(name: string, measure: Measure, width: number): string
   return ended;
 }
 
+/** How many of the words are not function words ("and", "de", "the"). */
+const contentWordCount = (list: readonly string[]): number =>
+  list.filter((word) => word !== "" && !isFunctionWord(word)).length;
+
 /** What `sourceListName` puts between a part's work and the part ("<work> › <part>"). */
 const partSeparator = " › ";
 
@@ -149,7 +153,13 @@ export function partLines(
   const holdsPart = (lines: readonly string[]) => (lines[lines.length - 1] ?? "").endsWith(part);
   if (!plain.cut && (!ownLine || holdsPart(plain.lines))) return plain;
   let tried = "";
-  if (ownLine)
+  if (ownLine) {
+    // The single-content-word back-off (seventh reading): a work kept as one content word
+    // ("Replication… ›") is a riddle beside a part, as a leaf's one-word head is in the tree. On
+    // the part's own line the work first looks for a head of at least two content words, with its
+    // "›" and then, when only the "›" does not fit, without it ("Replication and Analysis…"); the
+    // single word stays the last resort, so the work never goes.
+    const heads: Array<{ head: string; keep: number }> = [];
     for (let keep = work.length; keep >= 1; keep -= 1) {
       const head =
         keep === work.length
@@ -157,9 +167,21 @@ export function partLines(
           : dropFunctionWordEnd(`${work.slice(0, keep).join(" ")}…`);
       if (head === tried) continue;
       tried = head;
-      const above = fitLines(`${head}${partSeparator.trimEnd()}`, measure, width, maxLines - 1);
-      if (!above.cut) return { lines: [...above.lines, part], cut: keep < work.length };
+      heads.push({ head, keep });
     }
+    const reads = ({ head }: { head: string }) =>
+      contentWordCount(head.replace(/…$/u, "").split(/\s+/u)) >= 2 || contentWordCount(work) < 2;
+    const passes = [
+      { among: heads.filter(reads), mark: partSeparator.trimEnd() },
+      { among: heads.filter(reads), mark: "" },
+      { among: heads, mark: partSeparator.trimEnd() }
+    ];
+    for (const { among, mark } of passes)
+      for (const { head, keep } of among) {
+        const above = fitLines(`${head}${mark}`, measure, width, maxLines - 1);
+        if (!above.cut) return { lines: [...above.lines, part], cut: keep < work.length };
+      }
+  }
   if (!plain.cut) return plain;
   tried = "";
   for (let keep = work.length - 1; keep >= 1; keep -= 1) {

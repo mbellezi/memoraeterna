@@ -212,7 +212,9 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
    */
   let lastRefresh: Promise<void> = Promise.resolve();
 
-  async function world(options: { longB1?: number } = {}): Promise<World> {
+  async function world(
+    options: { longB1?: number; autonomy?: { value: GardenerAutonomy } } = {}
+  ): Promise<World> {
     await lastRefresh;
     await createLibraryResetRepository(pool).reset();
     const writes: WriterCall[] = [];
@@ -318,6 +320,7 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
       getContentLanguage: async () => contentLanguage,
       aiMode: "full",
       writerReady: async () => ai.writer,
+      ...(options.autonomy ? { autonomy: async () => options.autonomy!.value } : {}),
       logger: quiet
     });
 
@@ -614,6 +617,90 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
       expect(updated.stale).toBe(false);
       expect(updated.evidence.total).toBe(5);
       expect(Date.parse(updated.writtenAt)).toBeGreaterThan(Date.parse(patched.writtenAt));
+    } finally {
+      w.dispose();
+    }
+  }, 60_000);
+
+  it("under Off an open page does not patch a stale overview; Update still writes (T189)", async () => {
+    const autonomy: { value: GardenerAutonomy } = { value: "auto" };
+    const w = await world({ autonomy });
+    try {
+      const first = ready(await w.overview.overview({ id: w.topics.A1 }));
+      await w.overview.settled(w.topics.A1);
+      await w.services.service.mutate({
+        op: "placeItem",
+        item: { kind: "note", id: w.notes.A2[0]! },
+        topicId: w.topics.A1,
+        role: "primary"
+      });
+      expect(ready(await w.overview.state(w.topics.A1)).stale).toBe(true);
+      autonomy.value = "off";
+      const before = { writes: w.writes.length, ranks: w.ranks.length };
+
+      // The page asks as it does on open, again and again: the text stays as stored, stale, with
+      // no call to a writer and no support check.
+      for (let round = 0; round < 3; round += 1) {
+        const opened = ready(await w.overview.overview({ id: w.topics.A1 }));
+        expect(opened.stale).toBe(true);
+        expect(opened.paragraphs).toEqual(first.paragraphs);
+      }
+      expect({ writes: w.writes.length, ranks: w.ranks.length }).toEqual(before);
+
+      // The person's own Update is not held by the control.
+      const updated = ready(await w.overview.overview({ id: w.topics.A1, force: true }));
+      expect(w.writes.length).toBe(before.writes + 1);
+      expect(updated.stale).toBe(false);
+      await w.overview.settled(w.topics.A1);
+    } finally {
+      w.dispose();
+    }
+  }, 60_000);
+
+  it("under Off an open page does not write an absent overview; the person's Write does (T189)", async () => {
+    const autonomy: { value: GardenerAutonomy } = { value: "off" };
+    const w = await world({ autonomy });
+    try {
+      const before = { writes: w.writes.length, ranks: w.ranks.length };
+      const versions = async () =>
+        Number(
+          (
+            await pool.query<{ n: string }>(
+              "select count(*)::text as n from topic_overview_versions where topic_id = $1",
+              [w.topics.A1]
+            )
+          ).rows[0]!.n
+        );
+      const stored = async () =>
+        (await pool.query("select 1 from topic_overviews where topic_id = $1", [w.topics.A1]))
+          .rowCount;
+
+      // The page's read says what it can do, and its on-open request (not forced) writes nothing.
+      const read = await w.overview.state(w.topics.A1);
+      expect(read).toEqual({
+        status: "absent",
+        canWrite: true,
+        reasonKey: "topics.overview.reasons.autonomyOff"
+      });
+      for (let round = 0; round < 3; round += 1)
+        expect(await w.overview.overview({ id: w.topics.A1 })).toEqual(read);
+      expect({ writes: w.writes.length, ranks: w.ranks.length }).toEqual(before);
+      expect(await stored()).toBe(0);
+      expect(await versions()).toBe(0);
+
+      // The action the page offers is the person's act: it writes.
+      const written = ready(await w.overview.overview({ id: w.topics.A1, force: true }));
+      expect(w.writes.length).toBe(before.writes + 1);
+      expect(written.stale).toBe(false);
+      expect(await stored()).toBe(1);
+      await w.overview.settled(w.topics.A1);
+
+      // Under Auto the same open writes by itself, as before.
+      autonomy.value = "auto";
+      const other = ready(await w.overview.overview({ id: w.topics.A2 }));
+      expect(other.paragraphs.length).toBeGreaterThan(0);
+      expect(w.writes.length).toBe(before.writes + 2);
+      await w.overview.settled(w.topics.A2);
     } finally {
       w.dispose();
     }

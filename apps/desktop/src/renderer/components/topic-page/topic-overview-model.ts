@@ -244,10 +244,15 @@ export function relativeWhen(t: Translator, iso: string, now: Date): string {
   return format.format(0, "second");
 }
 
-/** "written by AI from 5 of 23 notes". */
+/**
+ * "written by AI from 5 of 23 notes"; from every note it says so ("a partir das 11 notas", not "de
+ * 11 de 11 notas", seventh reading).
+ */
 export function overviewHint(t: Translator, evidence: ReadyOverview["evidence"]): string {
   const number = new Intl.NumberFormat(t.locale);
   if (evidence.total <= 1 && evidence.used <= 1) return t("topics.overview.hintOne");
+  if (evidence.used === evidence.total)
+    return t("topics.overview.hintAll", { values: { total: number.format(evidence.total) } });
   return t("topics.overview.hint", {
     values: { used: number.format(evidence.used), total: number.format(evidence.total) }
   });

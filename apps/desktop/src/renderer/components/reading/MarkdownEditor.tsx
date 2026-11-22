@@ -194,6 +194,11 @@ export interface MarkdownHighlight {
   id: string;
   /** A quiet caption at the top of the passage that says why it is marked ("Trecho citado"). */
   label?: ReactNode;
+  /**
+   * A band above the ruled passage, outside its accent rule (where a landing says which citation of
+   * which Question opened it); it is inside the landing's target, so the landing starts at it.
+   */
+  band?: ReactNode;
 }
 
 /** Whether a Markdown text shows anything to read (a lone "<!-- image -->" marker does not). */
@@ -243,28 +248,34 @@ export function MarkdownPreview({
     // interactions' first reading). Room above it lets a landing show its first line below the
     // ribbon. The landing focuses it for a screen reader; it is no control (never reached by
     // Tab), so it draws no focus ring: with one, it read as a loud ringed block (gate U2 b, 41).
+    // The wrapper is the landing's target (its id, the one tab stop for a screen reader, the margin
+    // that keeps the landing below the ribbon) and holds an optional `band` above the ruled passage,
+    // outside its accent rule, so a note about the landing never reads as the source's own text.
     nodes.push(
       <div
         key={`cited-${index}`}
         id={anchored ? undefined : highlight?.id}
         tabIndex={anchored ? undefined : -1}
         data-cited-passage="true"
-        className={cn(
-          "grid min-w-0 scroll-mt-14 scroll-mb-6 gap-4 border-l-2 border-accent",
-          "py-1 pr-0 pl-4 outline-none"
-        )}
+        className="grid min-w-0 scroll-mt-14 scroll-mb-6 gap-3 outline-none"
       >
-        {highlight?.label && !anchored ? (
-          <p
-            data-cited-label=""
-            className="m-0 -mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs leading-5 font-medium text-secondary-foreground"
-          >
-            {highlight.label}
-          </p>
-        ) : null}
-        {blocks
-          .slice(index, last + 1)
-          .map((block, offset) => renderBlock(block, index + offset, reference, compact))}
+        {highlight?.band && !anchored ? highlight.band : null}
+        <div
+          data-cited-rule=""
+          className={cn("grid min-w-0 gap-4 border-l-2 border-accent", "py-1 pr-0 pl-4")}
+        >
+          {highlight?.label && !anchored ? (
+            <p
+              data-cited-label=""
+              className="m-0 -mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs leading-5 font-medium text-secondary-foreground"
+            >
+              {highlight.label}
+            </p>
+          ) : null}
+          {blocks
+            .slice(index, last + 1)
+            .map((block, offset) => renderBlock(block, index + offset, reference, compact))}
+        </div>
       </div>
     );
     anchored = true;

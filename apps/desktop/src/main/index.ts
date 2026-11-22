@@ -309,7 +309,7 @@ function createMainWindow(): BrowserWindow {
 let settingsService: SettingsService | null = null;
 let databaseService: DatabaseService | null = null;
 let aiService: AiService | null = null;
-/** F4 D14 (T76): meters background remote spend; the monthly cap is the typed default until T75. */
+/** F4 D14 (T76): meters background remote spend against the monthly cap of the Knowledge controls (T75). */
 let remoteBudget: RemoteBudget | null = null;
 let ingestionService: IngestionService | null = null;
 let metadataEnrichmentService: MetadataEnrichmentService | null = null;

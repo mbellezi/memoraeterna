@@ -89,7 +89,6 @@ const heldOutEntry: Readonly<Record<string, string | null>> = {
   "topics.ai.daily.v1": null,
   "topics.corpus.v1": null,
   "local-models.first-run-ranker": null,
-  "jobs.history.dismissed-through.v1": null,
   "obsidian.layout.presence": null,
   "obsidian.editorial.client": null,
   "relations.match.valuesHistory.v1": null,

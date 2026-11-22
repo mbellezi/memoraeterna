@@ -540,7 +540,9 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       resourcesPath: workspaceRoot,
       isPackaged: false,
       logger: quiet,
-      machine: { platform: "darwin", arch: "arm64" }
+      machine: { platform: "darwin", arch: "arm64" },
+      // The helper file on disk, which a status read compares without loading the ranker.
+      mlxHelperBuild: async () => real.helper.build
     });
     const internals = service as unknown as {
       buildRankerAdapter: (model: { modelId: string }) => unknown;
@@ -1083,7 +1085,7 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
     }
   }, 60_000);
 
-  it("ends the cycle once a rank call is refused for another helper build: fallback, no gate job, a settled tree (RNKV)", async () => {
+  it("ends the cycle once the route reads another helper build: fallback, no rank call, no gate job, a settled tree (RNKV, T189)", async () => {
     const validatedOn = "memora-mlx-helper@sha256:" + "2015".padEnd(64, "0");
     const helper = { build: "memora-mlx-helper@sha256:" + "7c39".padEnd(64, "0") };
     let waitingNote = "";
@@ -1128,10 +1130,11 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
     };
     try {
       const ai = w.ai!;
-      // The stored validation names the revision and artifact: the cheap route reads ready until a
-      // call loads the ranker and finds the helper is another build (a cassette run: no startup
-      // re-validation).
-      await expect(ai.decideRouteStatus(topicGateOperation)).resolves.toBe("ready");
+      // The stored validation names the revision and artifact but another helper build (a cassette
+      // run: no startup re-validation). The route compares the build as a rank call does, so it
+      // reads not_validated before any call, for the gate and for the relation decider.
+      await expect(ai.decideRouteStatus(topicGateOperation)).resolves.toBe("not_validated");
+      await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("not_validated");
       await w.services.triggers.request(
         "topic-gate",
         w.treeId,
@@ -1139,9 +1142,9 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
         { debounce: immediateDebounce }
       );
       const first = await finished(await runDue(w, "topic-gate", "model"));
-      expect(first.result).toMatchObject({ status: "no_decider", calls: 0, fallback: 1 });
-      expect(w.ranks).toHaveLength(1);
-      expect(await runsSince()).toEqual({ failed: 1, succeeded: 0 });
+      expect(first.result).toMatchObject({ status: "no_decider", fallback: 1 });
+      expect(w.ranks).toHaveLength(0);
+      expect(await runsSince()).toEqual({ failed: 0, succeeded: 0 });
       // Decision 19: the item gets the gate's "none" in one gate change-set, without a decider.
       expect(await placements(waitingNote)).toMatchObject([
         { topicId: w.topics.A, decidedBy: "fallback-none", needsGate: false }
@@ -1154,7 +1157,7 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
         { summary: expect.objectContaining({ fallback: 1, accepted: 0, calls: 0 }) }
       ]);
 
-      // The route now says what the call found, for the gate and for the relation decider.
+      // The route still says the same, for the gate and for the relation decider.
       await expect(ai.decideRouteStatus(topicGateOperation)).resolves.toBe("not_validated");
       await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("not_validated");
 
@@ -1175,8 +1178,8 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
         expect(await queued("topic-sweep")).toBe(0);
       }
       expect(await treeStillSettling(pool, w.treeId)).toBe(false);
-      expect(w.ranks).toHaveLength(1);
-      expect(await runsSince()).toEqual({ failed: 1, succeeded: 0 });
+      expect(w.ranks).toHaveLength(0);
+      expect(await runsSince()).toEqual({ failed: 0, succeeded: 0 });
 
       // A validation on the new helper is stored (a test or a re-validation): the route is ready
       // again, the recheck sweeps, and the gate decides the waiting item with the ranker.
@@ -1191,8 +1194,8 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       const decided = await finished(await runDue(w, "topic-gate", "model"));
       // The note and its root source, which the first fallback placed too.
       expect(decided.result).toMatchObject({ status: "applied", calls: 2, fallback: 0 });
-      expect(w.ranks).toHaveLength(3);
-      expect(await runsSince()).toEqual({ failed: 1, succeeded: 2 });
+      expect(w.ranks).toHaveLength(2);
+      expect(await runsSince()).toEqual({ failed: 0, succeeded: 2 });
       expect((await placements(waitingNote))[0]).toMatchObject({
         topicId: w.topics.A1,
         decidedBy: "gate"

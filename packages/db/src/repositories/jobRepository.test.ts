@@ -464,6 +464,41 @@ describe.skipIf(!sidecarInstalled)("job lanes on a real PostgreSQL database", ()
     expect(await jobs.activeIdsForBatch(batchC)).toEqual([]);
   });
 
+  it("clears the finished jobs from the dashboard with one stamp and writes no setting", async () => {
+    const jobs = createJobRepository(db());
+    for (const status of ["succeeded", "failed", "canceled", "running", "queued"]) {
+      const job = await jobs.create({ type: "chunking" });
+      await db().query("update jobs set status = $2 where id = $1", [job.id, status]);
+    }
+    const settingsBefore = Number(
+      (await db().query<{ n: string }>("select count(*)::text as n from settings")).rows[0]?.n
+    );
+
+    expect(await jobs.clearCompletedOrFailed()).toBe(3);
+
+    const rows = await db().query<{ status: string; stamp: string | null }>(
+      "select status, payload->>'dashboardDismissedAt' as stamp from jobs order by status"
+    );
+    const stamps = new Map(rows.rows.map((row) => [row.status, row.stamp]));
+    expect(stamps.get("running")).toBeNull();
+    expect(stamps.get("queued")).toBeNull();
+    const finished = ["succeeded", "failed", "canceled"].map((status) => stamps.get(status));
+    expect(finished.every((stamp) => typeof stamp === "string" && stamp.length > 0)).toBe(true);
+    expect(new Set(finished).size).toBe(1);
+    expect(Date.now() - Date.parse(finished[0]!)).toBeLessThan(60_000);
+    // The cutoff lived in a setting nothing read (jobs.history.dismissed-through.v1): none is kept.
+    const settingsAfter = Number(
+      (await db().query<{ n: string }>("select count(*)::text as n from settings")).rows[0]?.n
+    );
+    expect(settingsAfter).toBe(settingsBefore);
+    expect(
+      (await db().query("select 1 from settings where key = 'jobs.history.dismissed-through.v1'"))
+        .rowCount
+    ).toBe(0);
+    // A second call finds nothing new to stamp.
+    expect(await jobs.clearCompletedOrFailed()).toBe(0);
+  });
+
   it("enforces the lane and key checks in the database", async () => {
     await expect(
       db().query("insert into jobs (type, lane) values ('x', 'medium')")

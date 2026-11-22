@@ -357,7 +357,6 @@ const keyBuilders: readonly (readonly [string, string])[] = [
     "apps/desktop/src/renderer/workspace/panels/source/source-panel-model.ts",
     "sourcePage.types.${detail.type}"
   ],
-  ["apps/desktop/src/renderer/workspace/panels/source/source-parts.tsx", "notePage.band.${word}"],
   [
     "apps/desktop/src/renderer/workspace/panels/source/source-parts.tsx",
     "knowledge.relations.types.${type}"

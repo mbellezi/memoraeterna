@@ -266,7 +266,8 @@ const emptyShape = (): HomeShape => ({
 
 /** The reads of one digest over one connection (a snapshot), none of which writes. */
 function digestReads(db: Queryable) {
-  const objects = createObjectReadRepository(db);
+  // `db` is the snapshot's one connection: the object reads run in sequence on it.
+  const objects = createObjectReadRepository(db, { sequential: true });
 
   /** The resolved summaries of `ids` of one kind, in the order of `ids`, without the missing ones. */
   async function resolved(
@@ -313,24 +314,22 @@ function digestReads(db: Queryable) {
   }
 
   async function arrivals(since: Date): Promise<HomeArrivals> {
-    const [sourceRows, sourceCount, noteRows, noteCounts] = await Promise.all([
-      db.query<Row>(arrivalsSql.sources, [since, homeDigestLimits.arrivals]),
-      db.query<Row>(arrivalsSql.sourceCount, [since]),
-      db.query<Row>(arrivalsSql.notes, [since, homeDigestLimits.arrivals]),
-      db.query<Row>(arrivalsSql.noteCounts, [since])
-    ]);
-    const [sources, notes] = await Promise.all([
-      resolved(
-        "source",
-        sourceRows.rows.map((row) => String(row.id)),
-        true
-      ),
-      resolved(
-        "note",
-        noteRows.rows.map((row) => String(row.id)),
-        true
-      )
-    ]);
+    // One connection: a statement starts when the one before it has ended (never `Promise.all`,
+    // which gives pg a second query while the first runs, deprecated in pg 8 and an error in 9).
+    const sourceRows = await db.query<Row>(arrivalsSql.sources, [since, homeDigestLimits.arrivals]);
+    const sourceCount = await db.query<Row>(arrivalsSql.sourceCount, [since]);
+    const noteRows = await db.query<Row>(arrivalsSql.notes, [since, homeDigestLimits.arrivals]);
+    const noteCounts = await db.query<Row>(arrivalsSql.noteCounts, [since]);
+    const sources = await resolved(
+      "source",
+      sourceRows.rows.map((row) => String(row.id)),
+      true
+    );
+    const notes = await resolved(
+      "note",
+      noteRows.rows.map((row) => String(row.id)),
+      true
+    );
     const items = (rows: Row[], found: Map<string, ObjectResolved>): HomeArrival[] =>
       rows.flatMap((row) => {
         const object = found.get(String(row.id));
@@ -354,10 +353,8 @@ function digestReads(db: Queryable) {
 
   async function inbox(): Promise<{ total: number; top: HomeInboxRow[] }> {
     const repository = createInboxRepository(db);
-    const [counts, page] = await Promise.all([
-      repository.counts(),
-      repository.page({ limit: homeDigestLimits.inbox })
-    ]);
+    const counts = await repository.counts();
+    const page = await repository.page({ limit: homeDigestLimits.inbox });
     const total = Object.values(counts.byKind).reduce((sum, n) => sum + (n ?? 0), 0);
     return {
       total,
@@ -432,12 +429,13 @@ function digestReads(db: Queryable) {
     tree: { id: string; rootId: string },
     arrivalsThisWeek: number
   ): Promise<HomeShape> {
-    const [roots, rootNotes, stored, outOfBounds] = await Promise.all([
-      db.query<Row>(shapeRootsSql, [tree.id, tree.rootId]),
-      db.query<Row>(rootNotesSql, [tree.rootId]),
-      db.query<Row>(topicReadSql.violations, [tree.id, topicReadDefaults.violations]),
-      db.query<Row>(outOfBoundsSql, [tree.id])
+    const roots = await db.query<Row>(shapeRootsSql, [tree.id, tree.rootId]);
+    const rootNotes = await db.query<Row>(rootNotesSql, [tree.rootId]);
+    const stored = await db.query<Row>(topicReadSql.violations, [
+      tree.id,
+      topicReadDefaults.violations
     ]);
+    const outOfBounds = await db.query<Row>(outOfBoundsSql, [tree.id]);
     // The same count the Shape screen makes: a proposed repair that waits for approval is not a
     // violation yet.
     const counted = stored.rows.filter((row) => row.reason && !row.awaiting);

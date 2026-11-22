@@ -243,7 +243,13 @@ describe("the notes", () => {
     expect(html).toContain("section Introduction");
     expect(html).toContain("section Bogotá");
     // The "·" before the section stays with the place: a wrapped section never starts on it.
-    expect(html).toMatch(/<\/span><span aria-hidden="true" class="[^"]*">\u00a0·<\/span><\/span>/u);
+    // Its left margin is the row's gap, so the space around it is even (eighth reading).
+    expect(html).toMatch(
+      /<\/span><span aria-hidden="true" class="ml-1\.5 [^"]*">·<\/span><\/span>/u
+    );
+    expect(html).not.toContain("\u00a0·");
+    // Only the newest row carries the new-dot.
+    expect(html.match(/just now/gu)?.length).toBe(1);
     expect(html).not.toMatch(/<span aria-hidden="true">·<\/span>/u);
   });
 
@@ -452,7 +458,7 @@ describe("the tabs", () => {
         handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
       />
     );
-    expect(html).toMatch(/id="cited-passage"[^>]*><p data-cited-label=""[^>]*>Trecho citado<\/p>/u);
+    expect(html).toMatch(/data-cited-rule=""[^>]*><p data-cited-label=""[^>]*>Trecho citado<\/p>/u);
     expect(html).toContain("<table");
     expect(html).not.toContain("&lt;!--");
     expect(html).not.toContain("|---");
@@ -463,12 +469,17 @@ describe("the tabs", () => {
     // A quiet mark (gate U2 b, 41): the 2 px bar and its caption, no focus ring on the landing
     // target, which the reader focuses for a screen reader only, and no fill: a whole chunk
     // painted with the selection tint was a 30-line block (gate U2, the interactions' reading).
+    // The wrapper is the landing's target (no rule, no ring, no fill); the accent rule is the
+    // ruled block inside it, so a band above the passage sits outside the rule.
     const passage = html.match(/<div id="cited-passage"[^>]*>/u)?.[0] ?? "";
-    expect(passage).toContain("border-l-2 border-accent");
     expect(passage).toContain("outline-none");
+    expect(passage).not.toContain("border-l-2");
     expect(passage).not.toMatch(
       /ring-|focus-visible:outline-2|bg-accent-soft|bg-surface-selected/u
     );
+    const rule = html.match(/<div data-cited-rule=""[^>]*>/u)?.[0] ?? "";
+    expect(rule).toContain("border-l-2 border-accent");
+    expect(rule).not.toMatch(/ring-|bg-accent-soft|bg-surface-selected/u);
   });
 
   it("says which Question's citation opened the passage, with the way back to the answer", () => {
@@ -501,9 +512,19 @@ describe("the tabs", () => {
     // The marks J6 reads: the citation's number and the way back.
     expect(landed).toContain('data-citation-number="2"');
     expect(landed).toContain("data-back-to-answer");
+    // Drawn before it is measured, the sentence is whole and closes its quote.
     expect(landed).toContain(
-      "Aberto pela citação 2 de “How does what we remember fade as time passes after learning…”"
+      "Aberto pela citação 2 de “How does what we remember fade as time passes after learning something new?”"
     );
+    // The band sits above the ruled passage, inside the landing's target and outside its rule; the
+    // quiet caption is only for a landing that no Question opened.
+    const wrapper = landed.indexOf('id="cited-passage"');
+    const band = landed.indexOf("data-origin-band");
+    const rule = landed.indexOf("data-cited-rule");
+    expect(wrapper).toBeGreaterThan(-1);
+    expect(band).toBeGreaterThan(wrapper);
+    expect(rule).toBeGreaterThan(band);
+    expect(landed).not.toContain("data-cited-label");
     expect(landed).toContain(`title="${question}"`);
     expect(landed).toMatch(/Voltar à resposta(?:<!-- -->)?<kbd[^>]*>⌘\[<\/kbd>/u);
     expect(landed).not.toContain("Mostrando o trecho citado");
@@ -541,6 +562,40 @@ describe("the tabs", () => {
     expect(list).toContain("Este trecho não tem texto para ler.");
     expect(list).not.toContain("Comece a escrever");
     expect(list).not.toContain("&lt;!--");
+  });
+
+  it("draws the origin of a listed passage as a band of its own above the passage", () => {
+    const paper = paperFixture(now);
+    const html = renderToString(
+      <SourcePanelView
+        t={pt}
+        address={paperListedAddress}
+        mode="full"
+        detail={paper}
+        snapshot={snapshot({
+          load: { status: "ready", detail: paper },
+          ...stripOf(doneProgress(now))
+        })}
+        handlers={{
+          onOpen: vi.fn(),
+          onRetryStrip: vi.fn(),
+          onRun: vi.fn(),
+          want: vi.fn(),
+          onBack: vi.fn()
+        }}
+        origin={{ question: "What fades?", number: 1 }}
+      />
+    );
+    const list = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+    const band = list.match(
+      /<div data-landing="citation" data-origin-band=""[^>]*class="([^"]*)"/u
+    );
+    // A soft ground, never the passage's accent rule, and the way back as a button with its key.
+    expect(band?.[1]).toContain("bg-soft");
+    expect(band?.[1]).not.toContain("border-l");
+    expect(list).toContain("Aberto pela citação 1 de “What fades?”");
+    expect(list).toMatch(/data-back-to-answer=""[^>]*>Voltar à resposta/u);
+    expect(list.indexOf("data-origin-band")).toBeLessThan(list.indexOf("Method"));
   });
 
   it("opens Content on a span too, and says so when the passage is no longer there", () => {
