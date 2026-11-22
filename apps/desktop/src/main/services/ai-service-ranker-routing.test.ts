@@ -5,6 +5,11 @@ import {
   rankerCatalogArtifactSha256,
   type LocalModelCatalogEntry
 } from "@app/ai";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { aiRouteKeys, bumpAiConfigGeneration } from "@app/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -301,6 +306,7 @@ function service(
     machine?: { platform: string; arch: string };
     onRoutesSeeded?: (tasks: readonly string[]) => void;
     onStaleRankerValidation?: (localModelId: string, runtimeBuild: string) => void;
+    mlxHelperBuild?: (helperPath: string) => Promise<string>;
   } = {}
 ) {
   const getContentLanguage = vi.fn(async () => "pt-BR");
@@ -315,7 +321,8 @@ function service(
     ...(options.onRoutesSeeded ? { onRoutesSeeded: options.onRoutesSeeded } : {}),
     ...(options.onStaleRankerValidation
       ? { onStaleRankerValidation: options.onStaleRankerValidation }
-      : {})
+      : {}),
+    ...(options.mlxHelperBuild ? { mlxHelperBuild: options.mlxHelperBuild } : {})
   });
   const remote = vi.fn(
     async (request: { taskType: string; input: unknown; workloadClass?: string }) => ({
@@ -643,7 +650,11 @@ describe("a ranker refused for another runtime build (RNKV)", () => {
   function staleRanker() {
     const { model } = addRanker("mlx", { route: true });
     const onStaleRankerValidation = vi.fn();
-    const { ai, build } = service({ onStaleRankerValidation });
+    // The helper file on disk is the rebuilt one: a status read finds it without loading anything.
+    const { ai, build } = service({
+      onStaleRankerValidation,
+      mlxHelperBuild: async () => rebuilt
+    });
     const stale = fakeRanker(rebuilt);
     const runtimeBuild = vi.fn(async () => rebuilt);
     build.mockImplementation((record) => ({ ...stale.adapter(record.modelId), runtimeBuild }));
@@ -653,53 +664,134 @@ describe("a ranker refused for another runtime build (RNKV)", () => {
   const failedRuns = () =>
     db.recordTaskRun.mock.calls.filter(([run]) => run.status === "failed").length;
 
-  it("reads not_validated at once, with no call, when the stored validation names another build (T189)", async () => {
-    const { ai, stale, runtimeBuild, onStaleRankerValidation, model } = staleRanker();
+  /** Every way a status read could take residency, spied: none may run. */
+  function residencySpies(ai: unknown) {
+    const internals = ai as Record<string, (...args: unknown[]) => unknown>;
+    const spy = (name: string) => vi.spyOn(internals, name as never);
+    return {
+      makeRoom: spy("makeRoomForRanker"),
+      resident: spy("residentRanker"),
+      make: spy("makeResident"),
+      release: spy("releaseSlot"),
+      stopHelper: spy("stopIdleMlxHelper"),
+      register: spy("registerAdapter")
+    };
+  }
+  const untouched = (spies: ReturnType<typeof residencySpies>) => {
+    for (const [name, spy] of Object.entries(spies)) expect(spy, name).not.toHaveBeenCalled();
+  };
 
-    // One rule for "the ranker can decide": the status compares the build as `rank` does, so it
-    // never reads ready for a ranker that the next call refuses.
+  it("reads not_validated at once, with no call and no residency, when the helper file is another build (T189)", async () => {
+    const { ai, stale, runtimeBuild, onStaleRankerValidation, model } = staleRanker();
+    const spies = residencySpies(ai);
+
     await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("not_validated");
     await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("not_validated");
     await expect(ai.decideRouteStatus()).resolves.toBe("not_validated");
 
-    expect(runtimeBuild).toHaveBeenCalledOnce();
+    // A status read takes no slot, loads nothing, stops no helper and builds no adapter.
+    untouched(spies);
+    expect(runtimeBuild).not.toHaveBeenCalled();
     expect(stale.run).not.toHaveBeenCalled();
     expect(db.recordTaskRun).not.toHaveBeenCalled();
     // The refusal asks for one re-validation with the refusing build, as a refused call does.
     expect(onStaleRankerValidation).toHaveBeenCalledOnce();
     expect(onStaleRankerValidation).toHaveBeenCalledWith(model.id, rebuilt);
-    // A call is then refused by the route, before the lane: no second build read, no run row.
+    // A call is then refused by the route, before the lane: no load, no run row.
     await expect(ai.rank(gateInput)).rejects.toThrow("errors.localModels.rankerNotValidated");
-    expect(runtimeBuild).toHaveBeenCalledOnce();
+    expect(runtimeBuild).not.toHaveBeenCalled();
     expect(db.recordTaskRun).not.toHaveBeenCalled();
   });
 
-  it("reads ready while the stored validation holds on the build the ranker runs on", async () => {
+  it("reads ready, with no residency, while the helper file is the build the validation names", async () => {
     addRanker("mlx", { route: true });
-    const { ai, build } = service();
+    const helper = vi.fn(async () => mlxBuild);
+    const { ai, build } = service({ mlxHelperBuild: helper });
     const current = fakeRanker(mlxBuild);
     const runtimeBuild = vi.fn(async () => mlxBuild);
     build.mockImplementation((record) => ({ ...current.adapter(record.modelId), runtimeBuild }));
+    const spies = residencySpies(ai);
 
     await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
     await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    untouched(spies);
+    expect(build).not.toHaveBeenCalled();
+    expect(helper).toHaveBeenCalled();
+
+    // The call that follows loads the ranker and reads its own build once.
+    spies.make.mockRestore();
     await expect(ai.rank(gateInput)).resolves.toMatchObject({ runtimeBuild: mlxBuild });
-    // The build is read once while the ranker stays resident, whoever asks first.
     expect(runtimeBuild).toHaveBeenCalledOnce();
   });
 
-  it("reads not_ready, and asks again next time, when the build cannot be read", async () => {
+  it("uses the cached build of a ranker that is already resident, and never reads the file again", async () => {
     addRanker("mlx", { route: true });
-    const { ai, build } = service();
-    const broken = fakeRanker(mlxBuild);
-    const runtimeBuild = vi
+    const helper = vi.fn(async () => mlxBuild);
+    const { ai, build } = service({ mlxHelperBuild: helper });
+    const current = fakeRanker(mlxBuild);
+    const runtimeBuild = vi.fn(async () => mlxBuild);
+    build.mockImplementation((record) => ({ ...current.adapter(record.modelId), runtimeBuild }));
+    await ai.rank(gateInput);
+    const spies = residencySpies(ai);
+    helper.mockClear();
+
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    expect(helper).not.toHaveBeenCalled();
+    expect(runtimeBuild).toHaveBeenCalledOnce();
+    untouched(spies);
+  });
+
+  it("answers from the stored record, with no load, for a GGUF ranker that is not resident", async () => {
+    addRanker("gguf", { route: true });
+    const { ai, build } = service({ machine: { platform: "linux", arch: "x64" } });
+    const spies = residencySpies(ai);
+
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    untouched(spies);
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it("answers from the stored record when the helper file cannot be read, and is asked again next time (T189)", async () => {
+    addRanker("mlx", { route: true });
+    const onStale = vi.fn();
+    const helper = vi
       .fn<() => Promise<string>>()
       .mockRejectedValueOnce(new Error("ENOENT: the helper is missing"))
       .mockResolvedValue(mlxBuild);
-    build.mockImplementation((record) => ({ ...broken.adapter(record.modelId), runtimeBuild }));
+    const { ai } = service({ mlxHelperBuild: helper, onStaleRankerValidation: onStale });
+    const spies = residencySpies(ai);
 
-    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("not_ready");
+    // Never `not_ready`: the matcher would read validated = false, validating = false and pick the
+    // generative reranking route (remote calls), and the gate would settle on fallback-none.
+    await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("ready");
+    await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("ready");
+    expect(helper).toHaveBeenCalledTimes(2);
+    expect(onStale).not.toHaveBeenCalled();
+    untouched(spies);
+  });
+
+  it("does nothing to residency while a generation runs and the ranker is not resident", async () => {
+    const { model } = addRanker("mlx", { route: true });
+    const { ai } = service({ mlxHelperBuild: async () => mlxBuild });
+    const internals = ai as unknown as {
+      resident: Record<string, unknown>;
+      activeLocalModels: Set<string>;
+    };
+    // A generative model is resident and busy with a call.
+    internals.resident.generate = {
+      localModelId: "generative",
+      runtime: "mlx",
+      adapter: { describe: () => ({ providerId: "p", modelId: "m" }) },
+      minimumMemoryBytes: 1
+    };
+    internals.activeLocalModels.add("generative");
+    const spies = residencySpies(ai);
+
     await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    untouched(spies);
+    expect(internals.resident.generate).toBeDefined();
+    expect(internals.resident.rank).toBeUndefined();
+    expect(model.id).toBeDefined();
   });
 
   it("closes the route for both purposes after the first refusal, so no call asks again", async () => {
@@ -1050,5 +1142,54 @@ describe("the DEV install knob (MEMORA_LOCAL_MODEL_INSTALL)", () => {
 
     expect(db.routes.get(decideRouteKey)).toBe(ids.ggufRankerProfile);
     expect(db.profiles.some((candidate) => candidate.localModelId === ids.mlxRanker)).toBe(true);
+  });
+});
+
+describe("the helper build a status read compares (T189)", () => {
+  it("hashes the helper file, and again only when its size or modification time changed", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ai-helper-build-"));
+    const dir = join(root, "native", "mlx-helper", ".build", "release");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "memora-mlx-helper");
+    const sha = (text: string) =>
+      `memora-mlx-helper@sha256:${createHash("sha256").update(text).digest("hex")}`;
+    writeFileSync(file, "one");
+    const ai = new AiService({
+      userDataPath: root,
+      getPool: () => ({}) as never,
+      workspaceRoot: root,
+      resourcesPath: root,
+      isPackaged: false,
+      getContentLanguage: async () => "en"
+    });
+    const read = () =>
+      (
+        ai as unknown as { knownRankerBuild: (model: unknown) => Promise<string | null> }
+      ).knownRankerBuild({ id: "m", runtime: "mlx" });
+
+    expect(await read()).toBe(sha("one"));
+    // Same size, same time: the cached build answers, whatever the bytes (no rehash of a binary
+    // on every poll).
+    const { mtimeMs } = await import("node:fs").then((fs) => fs.statSync(file));
+    writeFileSync(file, "two");
+    utimesSync(file, mtimeMs / 1000, mtimeMs / 1000);
+    expect(await read()).toBe(sha("one"));
+    // A different size is a different file.
+    writeFileSync(file, "three!");
+    expect(await read()).toBe(sha("three!"));
+    // No file: unknown, never a throw.
+    const gone = new AiService({
+      userDataPath: root,
+      getPool: () => ({}) as never,
+      workspaceRoot: join(root, "elsewhere"),
+      resourcesPath: root,
+      isPackaged: false,
+      getContentLanguage: async () => "en"
+    });
+    expect(
+      await (
+        gone as unknown as { knownRankerBuild: (model: unknown) => Promise<string | null> }
+      ).knownRankerBuild({ id: "m", runtime: "mlx" })
+    ).toBeNull();
   });
 });

@@ -540,7 +540,9 @@ describe.skipIf(!sidecarAvailable)("the placement gate on the PostgreSQL sidecar
       resourcesPath: workspaceRoot,
       isPackaged: false,
       logger: quiet,
-      machine: { platform: "darwin", arch: "arm64" }
+      machine: { platform: "darwin", arch: "arm64" },
+      // The helper file on disk, which a status read compares without loading the ranker.
+      mlxHelperBuild: async () => real.helper.build
     });
     const internals = service as unknown as {
       buildRankerAdapter: (model: { modelId: string }) => unknown;

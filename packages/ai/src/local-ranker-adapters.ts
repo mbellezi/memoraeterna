@@ -178,7 +178,7 @@ export class MlxRerankerAdapter implements AiModelAdapter {
 
   /** The runtime build a validation is bound to: the helper executable's SHA-256. */
   public async runtimeBuild(): Promise<string> {
-    return `memora-mlx-helper@sha256:${await sha256File(this.options.helperPath)}`;
+    return mlxHelperBuild(this.options.helperPath);
   }
 
   public async dispose(): Promise<void> {
@@ -673,4 +673,9 @@ function unsupported(): LocalRankerError {
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new DOMException("Local inference canceled.", "AbortError");
+}
+
+/** The runtime build of an MLX helper: its executable's SHA-256 (what a validation is bound to). */
+export async function mlxHelperBuild(helperPath: string): Promise<string> {
+  return `memora-mlx-helper@sha256:${await sha256File(helperPath)}`;
 }

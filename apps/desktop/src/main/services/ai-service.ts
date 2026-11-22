@@ -27,6 +27,7 @@ import {
   MlxAdapter,
   MlxHelperHost,
   MlxRerankerAdapter,
+  mlxHelperBuild,
   NodeLlamaCppAdapter,
   NodeLlamaRankerAdapter,
   OpenAiCompatibleAdapter,
@@ -199,6 +200,7 @@ import {
   type OpenAiCodexCredential
 } from "./openai-codex-oauth.js";
 import { totalmem } from "node:os";
+import { stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 
 export interface AiServiceOptions {
@@ -308,6 +310,12 @@ export interface AiServiceOptions {
    * golden run) and ignores it elsewhere.
    */
   onStaleRankerValidation?: (localModelId: string, runtimeBuild: string) => void;
+  /**
+   * The build of the MLX helper at a path, for tests to inject (default: its SHA-256, kept per path,
+   * size and modification time). The ranker route status compares it with a stored validation
+   * without loading anything.
+   */
+  mlxHelperBuild?: (helperPath: string) => Promise<string>;
 }
 
 /** The `class:decide` route: a validated dedicated ranker (D17, D18). */
@@ -436,8 +444,9 @@ export interface RankerParityModelIdentity {
  * Whether rank calls of an operation have a ranker to run on, without loading it: `missing` (no
  * usable `op:` or `class:decide` route: none, an inactive one, or one whose model is not
  * installed), `incompatible` (the route's model is not a dedicated ranker), `not_ready` (its files
- * are gone) or `not_validated` (no current decide validation). The runtime build is checked when
- * the ranker is loaded, by `rank` itself.
+ * are gone) or `not_validated` (no current decide validation, or one made on another runtime
+ * build). The build is compared without taking residency (see `decideRouteStatus`) and checked
+ * again when the ranker is loaded, by `rank` itself.
  */
 export type DecideRouteStatus =
   "ready" | "missing" | "incompatible" | "not_ready" | "not_validated";
@@ -2555,8 +2564,10 @@ export class AiService {
    * Whether rank calls of an operation have a ranker to run on (see {@link DecideRouteStatus}).
    * `purpose` is `documents` for the topic gate's calibrated scores (a failed parity check closes
    * it, D13) and `pairs` for the relation decider. A ranker whose stored validation names another
-   * runtime build reads `not_validated`, as the call that would have found it refuses it; one whose
-   * build cannot be read reads `not_ready`.
+   * runtime build reads `not_validated`, as the call that would have found it refuses it. The status never
+   * takes residency, loads a model or stops a helper (callers poll it): it compares the build of an
+   * already-resident ranker, else of the MLX helper file, and answers from the stored record when
+   * it knows neither.
    */
   public async decideRouteStatus(
     operation?: string,
@@ -2579,8 +2590,6 @@ export class AiService {
       if (key === "errors.ai.unsupportedTask") return "incompatible";
       if (key === "errors.localModels.notReady") return "not_ready";
       if (key === "errors.localModels.rankerNotValidated") return "not_validated";
-      // The build could not be read (the helper is missing or the runtime did not load).
-      if (error instanceof RankerBuildUnreadable) return "not_ready";
       throw error;
     }
   }
@@ -2945,14 +2954,13 @@ export class AiService {
   /**
    * The one rule for "the ranker can decide" on the runtime build: the stored validation holds only
    * for the build the ranker runs on (T11). A validation made on another build keeps decide closed
-   * until it changes, so no call asks again (`refusedForStaleValidation`).
+   * until it changes, so no call asks again (`refusedForStaleValidation`). Returns whether it holds.
    */
-  private async checkRankerValidation(
-    ranker: ResidentLocalAdapter,
+  private judgeRankerBuild(
     model: LocalModelRecord,
-    entry: LocalModelCatalogEntry
-  ): Promise<{ runtimeBuild: string; current: boolean }> {
-    const runtimeBuild = await this.rankerBuild(ranker);
+    entry: LocalModelCatalogEntry,
+    runtimeBuild: string
+  ): boolean {
     const current = isDecideValidationCurrent(model.metadata.decideValidation, {
       runtime: entry.runtime,
       revision: entry.revision,
@@ -2960,30 +2968,66 @@ export class AiService {
       runtimeBuild
     });
     if (!current) this.staleRankerValidations.set(model.id, storedValidationIdentity(model, entry));
-    return { runtimeBuild, current };
+    return current;
+  }
+
+  /** A call's own check, on the build of the ranker it loaded. */
+  private async checkRankerValidation(
+    ranker: ResidentLocalAdapter,
+    model: LocalModelRecord,
+    entry: LocalModelCatalogEntry
+  ): Promise<{ runtimeBuild: string; current: boolean }> {
+    const runtimeBuild = await this.rankerBuild(ranker);
+    return { runtimeBuild, current: this.judgeRankerBuild(model, entry, runtimeBuild) };
   }
 
   /**
-   * {@link checkRankerValidation} for a status read, outside the lane and with no AI call: it reads
-   * the build of the resident ranker (loading it as the next call would, without a usage claim), and
-   * a refusal asks the model service for one re-validation with the refusing build, as a refused
-   * call does after its lane is free.
+   * {@link judgeRankerBuild} for a status read, outside the lane and with no AI call. A status read
+   * is polled, so it takes no residency, loads no model and stops no helper: it uses the build of a
+   * ranker that is already resident (its cached value), else, for MLX, the hash of the helper file
+   * read directly, and otherwise (a GGUF ranker that is not resident, an unreadable file, a failed
+   * read) answers from the stored record and leaves the check to the call. A refusal asks the model
+   * service once for a re-validation with the refusing build, as a refused call does.
    */
   private async rankerValidationHolds(
     model: LocalModelRecord,
     entry: LocalModelCatalogEntry
   ): Promise<boolean> {
-    let checked: { runtimeBuild: string; current: boolean };
+    const runtimeBuild = await this.knownRankerBuild(model);
+    if (runtimeBuild === null) return true;
+    const current = this.judgeRankerBuild(model, entry, runtimeBuild);
+    if (!current) this.noteStaleRankerValidation(model.id, runtimeBuild);
+    return current;
+  }
+
+  /** The runtime build a status read can know without loading anything, or null. */
+  private async knownRankerBuild(model: LocalModelRecord): Promise<string | null> {
     try {
       const resident = this.resident.rank;
-      const ranker =
-        resident?.localModelId === model.id ? resident : await this.residentRanker(model);
-      checked = await this.checkRankerValidation(ranker, model, entry);
-    } catch (error) {
-      throw new RankerBuildUnreadable(error);
+      if (resident?.localModelId === model.id && resident.runtimeBuild)
+        return await resident.runtimeBuild;
+      if (model.runtime !== "mlx") return null;
+      return await this.helperBuild(this.resolveMlxHelperPath());
+    } catch {
+      return null;
     }
-    if (!checked.current) this.noteStaleRankerValidation(model.id, checked.runtimeBuild);
-    return checked.current;
+  }
+
+  private readonly helperBuilds = new Map<
+    string,
+    { mtimeMs: number; size: number; build: Promise<string> }
+  >();
+
+  /** The MLX helper's build, hashed again only when its size or modification time changed. */
+  private async helperBuild(helperPath: string): Promise<string> {
+    if (this.options.mlxHelperBuild) return this.options.mlxHelperBuild(helperPath);
+    const { mtimeMs, size } = await stat(helperPath);
+    const kept = this.helperBuilds.get(helperPath);
+    if (kept && kept.mtimeMs === mtimeMs && kept.size === size) return kept.build;
+    const build = mlxHelperBuild(helperPath);
+    this.helperBuilds.set(helperPath, { mtimeMs, size, build });
+    build.catch(() => this.helperBuilds.delete(helperPath));
+    return build;
   }
 
   /** Tells the model service of a stale validation; its failure never reaches the caller. */
@@ -4043,13 +4087,6 @@ function defaultBaseUrl(provider: AiProviderConfigInput["provider"]): string {
 }
 
 type RankerAdapter = AiModelAdapter & { runtimeBuild(): Promise<string> };
-
-/** A status read could not load the ranker or read its runtime build; the cause is kept. */
-class RankerBuildUnreadable extends Error {
-  constructor(cause: unknown) {
-    super("errors.localModels.notReady", { cause });
-  }
-}
 
 /**
  * The route keys of a call (D18): its operation override, the class route of a class it states,
