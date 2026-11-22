@@ -8,7 +8,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import {
   PostgresSidecarManager,
+  calibrationSampleDirectionsSql,
+  calibrationSampleHashSeed,
+  calibrationSampleSql,
   closePgPool,
+  currentNoteJoinSql,
   createAtomicNoteRelationRepository,
   createCalibrationSampleRepository,
   createInboxRepository,
@@ -358,6 +362,227 @@ describe.skipIf(!sidecarInstalled)("the calibration sample on a real PostgreSQL 
     expect(first.map((row) => row.pairKey)).toEqual(expected);
     expect(await listed({ limit: 2 })).toHaveLength(2);
   });
+
+  // --- the plan at scale (CALSAMP r3) --------------------------------------------------------------
+
+  /**
+   * A library in bulk on one chunk: `notes` current notes (one in 33 archived), `decisions` verdicts
+   * under the key on distinct pairs (scores around the sample's range, 30 % with both directions,
+   * one hash in 20 stale), then relations on about one pair in 25, and the planner's statistics.
+   */
+  const seedLibrary = async (notes: number, decisions: number) => {
+    const client = await pool!.connect();
+    try {
+      const sourceId = randomUUID(),
+        documentId = randomUUID(),
+        chunkId = randomUUID();
+      await client.query(
+        `insert into source_items (id, type, title) values ($1, 'PersonalNote', 'Library')`,
+        [sourceId]
+      );
+      await client.query(
+        `insert into documents (id, source_item_id, title, canonical_markdown, content_hash)
+         values ($1, $2, 'Library', 'seed', $3)`,
+        [documentId, sourceId, `hash-${documentId}`]
+      );
+      await client.query(
+        `insert into chunks (id, document_id, source_item_id, chunk_index, content, content_hash)
+         values ($1, $2, $3, 0, 'Library passage.', $4)`,
+        [chunkId, documentId, sourceId, `chunk-${chunkId}`]
+      );
+      await client.query("begin");
+      await client.query("select setseed(0.31)");
+      await client.query(
+        `insert into atomic_notes (id, title, body_markdown, idea_statement, status,
+           supersession_status, ownership, created_from_source_item_id, owning_source_item_id,
+           evidence_chunk_id, generation_provider, generation_model, generation_runtime,
+           generation_prompt_version, generation_key)
+         select gen_random_uuid(), 'Nota ' || g || ' — ' || md5(g::text), 'Corpo ' || g,
+                'Ideia ' || g || ' ' || md5((g * 3)::text),
+                (case when g % 33 = 0 then 'archived' else 'pending_review' end)::atomic_note_status,
+
+                'current', 'source', $1, $1, $2, 'seed', 'seed', 'local', 'seed', 'lib-' || g
+           from generate_series(1, $3::int) g`,
+        [sourceId, chunkId, notes]
+      );
+      await client.query(
+        `create temp table lib_notes on commit drop as
+           select row_number() over (order by n.id) as k, n.id, ${noteDecisionHashSql("n")} as hash
+             from atomic_notes n where n.created_from_source_item_id = $1`,
+        [sourceId]
+      );
+      await client.query(
+        `create temp table lib_pairs on commit drop as
+           select distinct on (least(a.id, b.id), greatest(a.id, b.id))
+                  least(a.id, b.id) as lo_id, greatest(a.id, b.id) as hi_id,
+                  case when a.id < b.id then a.hash else b.hash end as lo_hash,
+                  case when a.id < b.id then b.hash else a.hash end as hi_hash,
+                  random() < 0.3 as two
+             from (select 1 + floor(random() * $1::int)::int as x,
+                          1 + floor(random() * $1::int)::int as y
+                     from generate_series(1, $2::int)) r
+             join lib_notes a on a.k = r.x join lib_notes b on b.k = r.y
+            where a.id <> b.id`,
+        [notes, decisions]
+      );
+      const types = `(array['supports','contrasts','extends','similar_to','depends_on','clarifies','mentions','related'])[1 + floor(random() * 8)::int]`;
+      await client.query(
+        `insert into relation_decisions (pair_key, lo_atomic_note_id, hi_atomic_note_id,
+           lo_content_hash, hi_content_hash, decider_key, lo_to_hi_score, lo_to_hi_relation_type,
+           hi_to_lo_score, hi_to_lo_relation_type, score_scale, lo_to_hi_decided_at, hi_to_lo_decided_at)
+         select lo_id::text || ':' || hi_id::text, lo_id, hi_id,
+                case when random() < 0.05 then 'stale' else lo_hash end, hi_hash, $1,
+                round((0.3 + random() * 0.45)::numeric, 4), ${types},
+                case when two then round((0.3 + random() * 0.45)::numeric, 4) end,
+                case when two then ${types} end,
+                'probability', now(), case when two then now() end
+           from lib_pairs`,
+        [deciderKey]
+      );
+      const taken = await client.query<{ lo: string; hi: string }>(
+        `select lo_id::text as lo, hi_id::text as hi from lib_pairs where random() < 0.04`
+      );
+      await client.query("commit");
+      const run = await createRelationMatchRunRepository(pool!).start({ kind: "match" });
+      for (const pair of taken.rows)
+        await createAtomicNoteRelationRepository(pool!).upsert({
+          loAtomicNoteId: pair.lo,
+          hiAtomicNoteId: pair.hi,
+          direction: "symmetric",
+          relationType: null,
+          band: "suggest",
+          finalScore: 0.5,
+          explanation: "knowledge.relations.explanations.reranked",
+          runId: run.id
+        });
+      await client.query("analyze atomic_notes");
+      await client.query("analyze relation_decisions");
+      await client.query("analyze atomic_note_relations");
+    } finally {
+      client.release();
+    }
+  };
+
+  /**
+   * Round two's arm (the notes it names read once in a materialized CTE), kept as the reference the
+   * rewrite must answer byte for byte. Its plan is the one that stalled at scale; its rows are right.
+   */
+  const referenceSql = (() => {
+    const rule = calibrationSampleDirectionsSql("d");
+    const note = currentNoteJoinSql("n");
+    return `
+with d as materialized (
+  select s.* from (select d.pair_key, d.lo_atomic_note_id as lo_id, d.hi_atomic_note_id as hi_id,
+         d.lo_content_hash, d.hi_content_hash, d.lo_to_hi_score, d.hi_to_lo_score,
+         d.lo_to_hi_relation_type, d.hi_to_lo_relation_type, ${rule.score} as score,
+         ${rule.topScore} as top_score, ${rule.subjectEnd} as subject_end,
+         greatest(d.lo_to_hi_decided_at, d.hi_to_lo_decided_at) as decided_at
+    from relation_decisions d
+   where d.decider_key = $1::text and d.score_scale = 'probability'
+     and ($6::text is null or d.pair_key = $6::text)) s
+   where s.score >= $2::float8 and s.top_score < $3::float8
+),
+n as materialized (
+  select n.id, n.created_at, ${noteDecisionHashSql("n")} as content_hash
+    from atomic_notes n ${note.joins}
+   where n.id in (select d.lo_id from d union select d.hi_id from d) and ${note.current}
+),
+e as (
+  select d.pair_key, d.lo_id, d.hi_id, d.score, d.subject_end,
+         d.lo_to_hi_score, d.hi_to_lo_score, d.lo_to_hi_relation_type, d.hi_to_lo_relation_type,
+         least(greatest(floor((d.score::numeric - $2::numeric) / $4::numeric), 0),
+               greatest(ceil(($3::numeric - $2::numeric) / $4::numeric) - 1, 0))::int as slice,
+         coalesce(d.decided_at, greatest(lo.created_at, hi.created_at)) as listed_at
+    from d
+    join n lo on lo.id = d.lo_id and lo.content_hash = d.lo_content_hash
+    join n hi on hi.id = d.hi_id and hi.content_hash = d.hi_content_hash
+   where not exists (select 1 from atomic_note_relations existing
+                      where existing.source_atomic_note_id = d.lo_id
+                        and existing.target_atomic_note_id = d.hi_id)
+),
+ranked as (
+  select e.*, row_number() over (partition by e.slice
+           order by md5('${calibrationSampleHashSeed}' || e.pair_key), e.pair_key collate "C") as ord,
+         count(*) over (partition by e.slice) as eligible
+    from e
+)
+select ranked.pair_key as "pairKey", ranked.lo_id::text as "loId", ranked.hi_id::text as "hiId",
+       lo.title as "loTitle", hi.title as "hiTitle", ranked.score,
+       ranked.lo_to_hi_score as "loToHiScore", ranked.hi_to_lo_score as "hiToLoScore",
+       ranked.lo_to_hi_relation_type as "loToHiType", ranked.hi_to_lo_relation_type as "hiToLoType",
+       ranked.subject_end as "subjectEnd", ranked.slice, ranked.ord::int as ord,
+       ranked.eligible::int as eligible,
+       to_char(ranked.listed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+  from ranked
+  join atomic_notes lo on lo.id = ranked.lo_id
+  join atomic_notes hi on hi.id = ranked.hi_id
+ where ranked.ord <= $5::int
+ order by ranked.slice, ranked.ord
+ limit $7::int`;
+  })();
+
+  const params = (perSlice: number, limit: number, pairKey: string | null = null) => [
+    deciderKey,
+    rule.lowerScore,
+    decider.pass,
+    rule.sliceWidth,
+    perSlice,
+    pairKey,
+    limit
+  ];
+
+  /** The nodes on the inner side of a nested loop that scan a CTE: the plan that stalled at scale. */
+  type PlanNode = { "Node Type": string; "CTE Name"?: string; Plans?: PlanNode[] };
+  const cteScansInsideNestedLoops = (node: PlanNode): string[] => {
+    const scans = (each: PlanNode): string[] => [
+      ...(each["Node Type"] === "CTE Scan" ? [each["CTE Name"] ?? "?"] : []),
+      ...(each.Plans ?? []).flatMap(scans)
+    ];
+    const inner =
+      node["Node Type"] === "Nested Loop" && node.Plans?.[1] ? scans(node.Plans[1]) : [];
+    return [...inner, ...(node.Plans ?? []).flatMap(cteScansInsideNestedLoops)];
+  };
+
+  it("never scans a CTE on the inner side of a nested loop, with the planner's statistics (r3)", async () => {
+    // The guard itself sees such a plan.
+    expect(
+      cteScansInsideNestedLoops({
+        "Node Type": "Nested Loop",
+        Plans: [
+          { "Node Type": "CTE Scan", "CTE Name": "d" },
+          { "Node Type": "Hash", Plans: [{ "Node Type": "CTE Scan", "CTE Name": "n" }] }
+        ]
+      })
+    ).toEqual(["n"]);
+    await seedLibrary(600, 6000);
+    for (const values of [params(4, 20), params(1, 1_000_000), params(1_000_000, 1_000_000)]) {
+      const explained = await pool!.query<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>(
+        `explain (format json) ${calibrationSampleSql}`,
+        values
+      );
+      expect(cteScansInsideNestedLoops(explained.rows[0]!["QUERY PLAN"][0]!.Plan)).toEqual([]);
+    }
+  }, 60_000);
+
+  it("answers byte for byte what round two's arm answered, listed, uncapped and pair by pair (r3)", async () => {
+    await seedLibrary(500, 5000);
+    const read = async (sql: string, values: unknown[]) =>
+      JSON.stringify((await pool!.query(sql, values)).rows);
+    for (const values of [params(4, 20), params(1_000_000, 1_000_000), params(1, 1_000_000)])
+      expect(await read(calibrationSampleSql, values)).toBe(await read(referenceSql, values));
+    const all = (await pool!.query<{ pairKey: string }>(referenceSql, params(1e6, 1e6))).rows;
+    expect(all.length).toBeGreaterThan(500);
+    // One pair at a time (the verdict's re-check): eligible pairs, and pairs that are not.
+    const others = (
+      await pool!.query<{ key: string }>(
+        `select pair_key as key from relation_decisions order by md5(pair_key) limit 30`
+      )
+    ).rows.map((row) => row.key);
+    for (const key of [...all.slice(0, 30).map((row) => row.pairKey), ...others])
+      expect(await read(calibrationSampleSql, params(1, 1, key))).toBe(
+        await read(referenceSql, params(1, 1, key))
+      );
+  }, 60_000);
 
   // --- the verdict ---------------------------------------------------------------------------------
 

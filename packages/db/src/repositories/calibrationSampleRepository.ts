@@ -91,18 +91,21 @@ export function noteDecisionHashSql(note: string): string {
     || convert_to(${note}.idea_statement, 'UTF8')), 'hex')`;
 }
 
-const note = currentNoteJoinSql("n");
+const lo = currentNoteJoinSql("lo");
+const hi = currentNoteJoinSql("hi");
 
 /**
  * $1 decider key, $2 lower, $3 pass, $4 slice width, $5 per slice, $6 one pair key or null, $7 the
  * read's limit. No visibility column of a relation is compared: any relation row excludes the pair.
  *
- * The plan is driven from the decisions, never from the notes: `d` keeps only the decider key's rows
- * in the score range; `n` reads each note those rows name once, current notes only, with its content
- * hash computed once per note (not once per pair); the window sorts narrow rows, and the titles join
- * the few rows listed. The bounds are compared as the matcher compares them (doubles); the slice
- * comes from the same score, clamped to the slices the range holds (a score a hair below the pass,
- * which rounds up to it as a numeric, stays in the last slice).
+ * The plan is driven from the decisions: `d` (materialized) keeps only the decider key's rows in the
+ * score range, then the two notes join by primary key as real tables (the planner has their
+ * statistics: hash joins, never a nested loop over a CTE), current notes only, and the pairs that
+ * already have a relation leave; the content hashes, the dearest test, are compared last, on what
+ * is left. The window sorts narrow rows, and the titles join the few rows listed. One pair key reads
+ * one row through the indexes. The bounds are compared as the matcher compares them (doubles); the
+ * slice comes from the same score, clamped to the slices the range holds (a score a hair below the
+ * pass, which rounds up to it as a numeric, stays in the last slice).
  */
 export const calibrationSampleSql = `
 with d as materialized (
@@ -120,13 +123,6 @@ with d as materialized (
              and ($6::text is null or d.pair_key = $6::text)) s
    where s.score >= $2::float8 and s.top_score < $3::float8
 ),
-n as materialized (
-  select n.id, n.created_at, ${noteDecisionHashSql("n")} as content_hash
-    from atomic_notes n
-    ${note.joins}
-   where n.id in (select d.lo_id from d union select d.hi_id from d)
-     and ${note.current}
-),
 e as (
   select d.pair_key, d.lo_id, d.hi_id, d.score, d.subject_end,
          d.lo_to_hi_score, d.hi_to_lo_score, d.lo_to_hi_relation_type, d.hi_to_lo_relation_type,
@@ -134,11 +130,16 @@ e as (
                greatest(ceil(($3::numeric - $2::numeric) / $4::numeric) - 1, 0))::int as slice,
          coalesce(d.decided_at, greatest(lo.created_at, hi.created_at)) as listed_at
     from d
-    join n lo on lo.id = d.lo_id and lo.content_hash = d.lo_content_hash
-    join n hi on hi.id = d.hi_id and hi.content_hash = d.hi_content_hash
-   where not exists (select 1 from atomic_note_relations existing
+    join atomic_notes lo on lo.id = d.lo_id
+    ${lo.joins}
+    join atomic_notes hi on hi.id = d.hi_id
+    ${hi.joins}
+   where ${lo.current} and ${hi.current}
+     and not exists (select 1 from atomic_note_relations existing
                       where existing.source_atomic_note_id = d.lo_id
                         and existing.target_atomic_note_id = d.hi_id)
+     and d.lo_content_hash = ${noteDecisionHashSql("lo")}
+     and d.hi_content_hash = ${noteDecisionHashSql("hi")}
 ),
 ranked as (
   select e.*,
