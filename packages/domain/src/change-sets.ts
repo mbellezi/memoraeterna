@@ -24,7 +24,9 @@ import {
 const uuid = z.string().uuid();
 const isoTimestamp = z.string().datetime({ offset: true });
 /** The largest count a contract carries (items, topics, notes): far above any library, never unbounded. */
-const countMax = 10_000_000;
+/** The largest count a change-set summary carries (titles, coverage). */
+export const changeSetCountMax = 10_000_000;
+const countMax = changeSetCountMax;
 const count = z.number().int().min(0).max(countMax);
 const share = z.number().min(0).max(1);
 const int = (min: number, max: number) => z.number().int().min(min).max(max);

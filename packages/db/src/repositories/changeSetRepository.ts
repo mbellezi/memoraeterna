@@ -1,6 +1,7 @@
 import type { QueryResultRow } from "pg";
 
 import {
+  changeSetCountMax,
   changeSetReadLimits,
   type ChangeSetKind,
   type ChangeSetRisk,
@@ -128,24 +129,26 @@ const utc = (column: string) =>
 /**
  * The discovery coverage that a relation-link job stored (`result.discovery.coverage`), for the rows
  * of its link and discovery passes, when the input budget stopped it or pairs were left undecided
- * (R2); null for every other row. The result is the job's own JSON, so a value that is not a number
- * or a boolean reads as nothing.
+ * (R2); null for every other row. The result is the job's own JSON, so it is read defensively: a
+ * result that is not an object, or a coverage that is not, reads as none; a count that is not a number
+ * reads as 0 and one out of range is clamped, so one bad row never fails a whole change-set list.
  */
+/** A stored count as an integer between 0 and the contract's maximum; anything else reads as 0. */
+const coverageCount = (field: string) =>
+  `case when jsonb_typeof(cov.c -> '${field}') = 'number'
+        then greatest(0, least((cov.c ->> '${field}')::numeric, ${changeSetCountMax}))::int
+        else 0 end`;
+
 const linkCoverageSql = `(select jsonb_build_object(
-      'judgedPairs', case when jsonb_typeof(cov.c -> 'judgedPairs') = 'number'
-                          then (cov.c ->> 'judgedPairs')::numeric::int else 0 end,
-      'candidatePairs', case when jsonb_typeof(cov.c -> 'candidatePairs') = 'number'
-                             then (cov.c ->> 'candidatePairs')::numeric::int else 0 end,
+      'judgedPairs', ${coverageCount("judgedPairs")},
+      'candidatePairs', ${coverageCount("candidatePairs")},
       'budgetExhausted', (cov.c -> 'budgetExhausted') = 'true'::jsonb,
-      'undecidedPairs', case when jsonb_typeof(cov.c -> 'undecidedPairs') = 'number'
-                             then (cov.c ->> 'undecidedPairs')::numeric::int else 0 end)
+      'undecidedPairs', ${coverageCount("undecidedPairs")})
     from jobs j cross join lateral (select j.result #> '{discovery,coverage}' as c) cov
    where j.id = change_sets.job_id and j.type = 'relation-link'
      and change_sets.kind = 'relation' and change_sets.origin in ('link', 'discover')
      and jsonb_typeof(cov.c) = 'object'
-     and ((cov.c -> 'budgetExhausted') = 'true'::jsonb
-          or (case when jsonb_typeof(cov.c -> 'undecidedPairs') = 'number'
-                   then (cov.c ->> 'undecidedPairs')::numeric else 0 end) > 0))`;
+     and ((cov.c -> 'budgetExhausted') = 'true'::jsonb or ${coverageCount("undecidedPairs")} > 0))`;
 
 export const changeSetViewColumns = `kind, id, title_key as "titleKey", title_params as "titleParams", risk, status,
   origin, subject_id as "subjectId", job_id as "jobId", ${utc("at")} as at,

@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ChangesDiffSchema,
   ChangeSetSummarySchema,
+  changeSetCountMax,
   changeSetReadLimits,
   relationChangeSetKinds,
   TopicMessageParamsSchema,
@@ -649,6 +650,101 @@ describe.skipIf(!sidecarInstalled)("change-sets on a real PostgreSQL database", 
       expect(byId.get(id)?.coverage, id).toBeUndefined();
     expect(() => ChangeSetSummarySchema.parse(byId.get(stopped))).not.toThrow();
     expect((await changeSets().get("relation", stopped))?.coverage?.undecidedPairs).toBe(2);
+  });
+
+  it("reads a malformed coverage defensively, so one bad row never fails the whole list (T189)", async () => {
+    const job = async (result: unknown) =>
+      (
+        await db().query<{ id: string }>(
+          `insert into jobs (type, status, result) values ('relation-link', 'succeeded', $1::jsonb) returning id`,
+          [JSON.stringify(result)]
+        )
+      ).rows[0]!.id;
+    const passOf = async (jobId: string) => {
+      const run = await runs().start({ kind: "link", jobId });
+      await events().append({
+        runId: run.id,
+        relationKind: "note",
+        relationId: randomUUID(),
+        pairKey: `pair-${randomUUID()}`,
+        kind: "suggested",
+        before: null,
+        after: null
+      });
+      await runs().finish(run.id, { outcome: "completed" });
+      return run.id;
+    };
+    const cover = (coverage: unknown) => ({ discovery: { coverage } });
+    const negative = await passOf(
+      await job(
+        cover({ judgedPairs: -4, candidatePairs: 2, budgetExhausted: true, undecidedPairs: -1 })
+      )
+    );
+    const huge = await passOf(
+      await job(
+        cover({
+          judgedPairs: 1e30,
+          candidatePairs: 5e9,
+          budgetExhausted: false,
+          undecidedPairs: 1e12
+        })
+      )
+    );
+    const text = await passOf(
+      await job(
+        cover({
+          judgedPairs: "many",
+          candidatePairs: null,
+          budgetExhausted: "yes",
+          undecidedPairs: "3"
+        })
+      )
+    );
+    const fractional = await passOf(
+      await job(
+        cover({ judgedPairs: 2.6, candidatePairs: 3, budgetExhausted: false, undecidedPairs: 1.2 })
+      )
+    );
+    const scalars = [
+      await passOf(await job("finished")),
+      await passOf(await job(7)),
+      await passOf(await job([1, 2])),
+      await passOf(await job({ discovery: "none" })),
+      await passOf(await job({ discovery: { coverage: "all" } })),
+      await passOf(await job({ discovery: { coverage: [3] } }))
+    ];
+
+    // The list still answers, and every row still parses.
+    const page = await changeSets().list({ kind: "relation", limit: 50 });
+    const byId = new Map(page.items.map((item) => [item.id, item]));
+    for (const item of page.items) expect(() => ChangeSetSummarySchema.parse(item)).not.toThrow();
+    // A negative count reads as 0 (the budget flag still makes it notable).
+    expect(byId.get(negative)?.coverage).toEqual({
+      judgedPairs: 0,
+      candidatePairs: 2,
+      budgetExhausted: true,
+      undecidedPairs: 0
+    });
+    // A huge count is clamped to the contract's maximum.
+    expect(byId.get(huge)?.coverage).toEqual({
+      judgedPairs: changeSetCountMax,
+      candidatePairs: changeSetCountMax,
+      budgetExhausted: false,
+      undecidedPairs: changeSetCountMax
+    });
+    // Non-numeric values read as 0 and "yes" is not true: nothing to say.
+    expect(byId.get(text)?.coverage).toBeUndefined();
+    // A fraction rounds like any stored count; one undecided pair is worth saying.
+    expect(byId.get(fractional)?.coverage).toEqual({
+      judgedPairs: 3,
+      candidatePairs: 3,
+      budgetExhausted: false,
+      undecidedPairs: 1
+    });
+    // A result or a coverage that is not an object carries none.
+    for (const id of scalars) expect(byId.get(id)?.coverage, id).toBeUndefined();
+    for (const id of [negative, huge, text, fractional, ...scalars])
+      expect(await changeSets().get("relation", id)).not.toBeNull();
   });
 
   it("pages newest first with a keyset cursor, filtered by kind, status and risk", async () => {
