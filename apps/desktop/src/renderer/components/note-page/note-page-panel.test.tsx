@@ -348,7 +348,7 @@ describe("the Note page in a panel (design record 6.3)", () => {
       meta(render({ status: "ready", page: notePage({ relations: { total: 1, items: [item] } }) }));
     // An applied relation with a calibrated probability: "Gardener · high confidence".
     const high = render1(row(70, { band: "apply", calibration: "frozen", probability: 0.9 }));
-    expect(high).toContain("Gardener · high confidence");
+    expect(high).toContain("Gardener · high confidence (90%)");
     expect(high).not.toContain("strong");
     // An applied relation nobody calibrated says no word at all.
     expect(
@@ -356,10 +356,10 @@ describe("the Note page in a panel (design record 6.3)", () => {
     ).not.toMatch(/confidence/);
     // A suggestion always has a word: "unknown" with no probability.
     expect(render1(row(72, { state: "suggested", band: "suggest", probability: null }))).toContain(
-      "Gardener · unknown confidence"
+      "Gardener · confidence unknown"
     );
     expect(render1(row(73, { state: "suggested", band: "suggest", probability: 0.7 }))).toContain(
-      "Gardener · medium confidence"
+      "Gardener · medium confidence (70%)"
     );
   });
 
@@ -379,7 +379,7 @@ describe("the Note page in a panel (design record 6.3)", () => {
       page: notePage({ relations: { total: 1, items: [item] } })
     });
     const words = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-    expect(words).toContain("suggestion · Gardener · medium confidence · also in the Inbox");
+    expect(words).toContain("suggestion · Gardener · medium confidence (70%) · also in the Inbox");
     expect(words).not.toContain("Suggested");
     expect(html).toMatch(/aria-keyshortcuts="a"[^>]*>.*Keep<kbd[^>]*>A<\/kbd>/);
     expect(html).toContain('aria-keyshortcuts="Backspace"');

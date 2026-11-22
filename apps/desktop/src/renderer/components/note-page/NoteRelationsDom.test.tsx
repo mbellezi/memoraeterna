@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 import type { NotePageRelation, RelationDetail, RelationDetailResult } from "@app/domain";
 
-import { hoverCardOpenDelayMs } from "../ui/hover-card";
 import { NoteRelations } from "./NoteRelations";
 import { fixtureId, idleMore, relationItem } from "./note-page-fixtures";
 
@@ -40,7 +39,7 @@ const detail: RelationDetail = {
     hi: { sourceId: fixtureId(7), chunkId: fixtureId(8), excerpt: "There.", anchor: "passage=y" }
   },
   explanation: "Both describe the same barrier.",
-  writer: null,
+  writer: { kind: "local", model: "m", writtenAt: new Date(2026, 10, 21, 23, 14).toISOString() },
   directionShown: true,
   otherPath: ["Memory", "Spacing"]
 };
@@ -113,80 +112,77 @@ async function mount(openCard: string | null = null, embedded = false) {
 
 const row = () =>
   dom.document.querySelector(`[data-relation-button="${relation.id}"]`) as HTMLElement;
+const ownCard = () =>
+  dom.document.querySelector(
+    '[aria-label="Evidence for the relation: supports"]'
+  ) as HTMLElement | null;
 const hoverCard = () => dom.document.querySelector('[data-card="relation"]');
 const advance = (ms: number) => dom.act(() => void vi.advanceTimersByTime(ms));
+const words = () => (ownCard()?.textContent ?? "").replaceAll("\u00a0", " ");
 
-describe("a relation row's hover card, on the real note relations", () => {
-  it("shows the relation's card after 300 ms of keyboard focus on the row, read from this note", async () => {
-    await mount();
-    expect(hoverCard()).toBeNull();
-    dom.focus(row());
-    await advance(hoverCardOpenDelayMs - 1);
-    expect(hoverCard()).toBeNull();
-    expect(detailReads).toEqual([]);
-    await advance(2);
-    await advance(20);
-    expect(hoverCard()?.getAttribute("data-state")).toBe("success");
+describe("a relation row's own card, on the real note relations", () => {
+  it("draws the shared body at once from what the row knows, then reads the detail from this note", async () => {
+    await mount(relation.id);
+    expect(ownCard()?.querySelector("[data-relation-evidence]")).not.toBeNull();
+    // The detail is read when the card opens, from this note.
     expect(detailReads).toEqual([{ relationIds: [relation.id], noteId: thisId }]);
-    // The card says what the row's own card says: the kind, the sentence, both passages.
-    const text = hoverCard()?.textContent ?? "";
-    expect(text).toContain("Support");
+    await advance(20);
+    // The row's own words (its source line) stay, and the detail's arrive: where it goes, who wrote
+    // the explanation and when, the percentage.
+    const text = words();
+    expect(text).toContain("Go to");
+    expect(text).toContain("Memory");
+    expect(text).toContain("Explanation written by the local AI · yesterday");
+    expect(text).toContain("medium confidence (64%)");
+    expect(text).toContain("Spacing handbook · passage 5");
+    expect(text).toContain("The Gardener suggested");
     expect(text).toContain("Passage from the other note");
-    expect(text).toContain("Both describe the same barrier.");
-    expect(text.replaceAll(" ", " ")).toContain("supports this note");
+    // The row's card wears the Enter key it can honour, and no Space it cannot.
+    expect(text).toContain("open beside");
+    expect(text).not.toContain("peek");
   });
 
-  it("shows it in the context panel's Connections too, where the row is the same", async () => {
-    await mount(null, true);
-    dom.focus(row());
-    await advance(hoverCardOpenDelayMs + 40);
+  it("keeps what the row knows on screen when the detail cannot be read", async () => {
+    const original = (dom.window as unknown as { app: { objects: { relationDetail: unknown } } })
+      .app;
+    original.objects.relationDetail = () => Promise.reject(new Error("offline"));
+    await mount(relation.id);
     await advance(20);
-    expect(hoverCard()?.getAttribute("data-state")).toBe("success");
-    expect(detailReads).toEqual([{ relationIds: [relation.id], noteId: thisId }]);
+    const text = words();
+    expect(text).toContain("Passage from the other note");
+    expect(text).toContain("medium confidence (64%)");
+    expect(text).not.toContain("Go to");
   });
 
-  it("shows it after the same 300 ms of pointer hover", async () => {
+  it("says where it goes from the panel's own path when the detail cannot be read", async () => {
+    const app = (dom.window as unknown as { app: { objects: { relationDetail: unknown } } }).app;
+    app.objects.relationDetail = () => Promise.reject(new Error("offline"));
+    await mount(relation.id, true);
+    await advance(20);
+    expect(words()).toContain("Go to");
+    expect(words()).toContain("Memory");
+  });
+
+  it("has no second card around the row: focus or hover reads nothing and shows no hover card", async () => {
     await mount();
+    dom.focus(row());
+    await advance(400);
     await dom.act(() => {
       row().dispatchEvent(new dom.window.Event("pointerover", { bubbles: true }));
     });
-    await advance(hoverCardOpenDelayMs + 20);
-    await advance(20);
-    expect(hoverCard()).not.toBeNull();
-  });
-
-  it("closes with Esc, takes no focus and nests no link in the row's button", async () => {
-    await mount();
-    dom.focus(row());
-    await advance(hoverCardOpenDelayMs + 40);
-    expect(hoverCard()).not.toBeNull();
-    expect(dom.document.activeElement).toBe(row());
-    dom.key(dom.document.body, "Escape");
-    await advance(20);
+    await advance(400);
     expect(hoverCard()).toBeNull();
-    // One interactive element: the row is its button, with no anchor inside it.
-    expect(row().querySelector("a")).toBeNull();
+    expect(detailReads).toEqual([]);
     expect(row().tagName).toBe("BUTTON");
+    expect(row().querySelector("a")).toBeNull();
   });
 
   it("activating the row still opens the other note, once, as it always did", async () => {
     await mount();
     await dom.act(() => row().click());
     expect(opened).toEqual([otherId]);
-    // Even with the card open over it.
-    dom.focus(row());
-    await advance(hoverCardOpenDelayMs + 40);
+    await mount(relation.id);
     await dom.act(() => row().click());
     expect(opened).toEqual([otherId, otherId]);
-  });
-
-  it("never shows two cards: while the row's own evidence card is open the hover card yields", async () => {
-    await mount(relation.id);
-    // The row's own card is open (the note page's state) and draws the same body.
-    const own = dom.document.querySelector('[aria-label="Evidence for the relation: supports"]');
-    expect(own?.querySelector("[data-relation-evidence]")).not.toBeNull();
-    dom.focus(row());
-    await advance(hoverCardOpenDelayMs + 40);
-    expect(hoverCard()).toBeNull();
   });
 });

@@ -8,14 +8,14 @@ import type {
 import type { Translator } from "@app/i18n";
 
 import { ErrorState } from "../components/ui/error-state";
-import { Kbd } from "../components/ui/kbd";
 import { LoadingState, Skeleton } from "../components/ui/skeleton";
 import { useObjectChanged } from "../lib/object-events";
 import { noteRelationOf, placeOf, titleOf, type SurfaceState } from "./ObjectLinkModel";
-import { RelationEvidenceBody } from "./RelationEvidenceBody";
+import { EvidenceKeys, RelationEvidenceBody } from "./RelationEvidenceBody";
 import { previewBatcher, type PreviewBatcher } from "./preview-batcher";
 import {
-  evidenceOfDetail,
+  evidenceOf,
+  factsOfDetail,
   hasEvidence,
   relationEnds,
   type RelationEnds
@@ -109,6 +109,37 @@ export function useRelationPreview(
   };
 }
 
+/**
+ * The detail of one relation, read once while `enabled` (a row's card reads it when it opens, so it
+ * can say what only `objects.relationDetail` knows: who decided and when, the percentage, the
+ * explanation's writer and time, where it goes). Null until it answers, and when the read fails: the
+ * card keeps what the row already knows on screen.
+ */
+export function useRelationDetailRead(
+  relationId: string,
+  noteId: string,
+  enabled: boolean,
+  read: ReadRelationDetail = defaultRead
+): RelationDetail | null {
+  const [held, setHeld] = useState<{ key: string; detail: RelationDetail } | null>(null);
+  const key = `${relationId}|${noteId}`;
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    read({ relationIds: [relationId], noteId }).then(
+      (answer) => {
+        const detail = answer.relations.find((each) => each.id === relationId);
+        if (live && detail) setHeld({ key, detail });
+      },
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [relationId, noteId, enabled, read, key]);
+  return held && held.key === key ? held.detail : null;
+}
+
 /** The four states of the card: missing and "nothing to rest on" are the empty one. */
 export function relationSurfaceState(state: RelationCardState): SurfaceState {
   switch (state.status) {
@@ -158,11 +189,11 @@ function RelationBody({
   ends: RelationEnds;
   now: Date;
 }) {
-  const evidence = evidenceOfDetail(t, detail, ends, titleOf(item, t("objects.kinds.note")), now);
-  const place = detail.otherPath
-    ? detail.otherPath.map((crumb) => ({ title: crumb }))
-    : placeOf(item);
-  return <RelationEvidenceBody t={t} evidence={evidence} place={place} />;
+  const facts = factsOfDetail(detail, ends, titleOf(item, t("objects.kinds.note")));
+  // Without the note the link is read from there is no `otherPath`: the place of the note the link
+  // points at is the same path.
+  const place = facts.place ?? placeOf(item).map((crumb) => crumb.title);
+  return <RelationEvidenceBody t={t} evidence={evidenceOf(t, { ...facts, place }, now)} />;
 }
 
 /** The card with its own read: mounted when the card opens, so nothing is read before. */
@@ -248,16 +279,7 @@ export function RelationCard({
       className="grid min-w-0 gap-3 font-sans"
     >
       {body}
-      <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2.5 text-xs text-secondary-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>↵</Kbd>
-          {t("preview.card.keys.open")}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>{t("preview.quickLook.keys.space")}</Kbd>
-          {t("preview.card.keys.peek")}
-        </span>
-      </p>
+      {state.status === "ready" ? <EvidenceKeys t={t} /> : null}
     </div>
   );
 }

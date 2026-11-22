@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { interpolateNodes } from "../components/note-page/note-page-model";
 import { StanceGlyph } from "../components/ui/glyphs";
+import { Kbd } from "../components/ui/kbd";
 import { sentenceCase } from "../components/viz/headline";
 import { kind as kindScale, kindWord } from "../components/viz/scales";
 import { cn } from "../lib/cn";
@@ -11,22 +13,20 @@ import { PlaceText } from "./PlaceText";
 import {
   clipText,
   deciderKeys,
-  relationExplanationCut,
-  relationExplanationWhole,
   relationQuoteMax,
   relationSentence,
   relationTitleMax,
   type EvidenceQuote,
   type RelationEvidence
 } from "./relation-evidence";
-import { ArrowRight } from "lucide-react";
 
 /**
  * One body for a relation's evidence (design record §10.1, F6 T218): what kind of link it is (the
  * stance's glyph and word, the only hue), who decided and how sure, in words where it points, where
  * it goes, and the text each note rests on. The hover card of a link into a relation and the
  * evidence card of a note's row both draw it from a `RelationEvidence`, so their words are one.
- * Every quote and the explanation run the card's full inner width.
+ * Every quote and the explanation run the card's full inner width; the explanation is shown whole
+ * (the card's own height cap scrolls it).
  */
 
 /** One side's evidence: its label, then the passage in the reading face, or why there is none. */
@@ -65,57 +65,35 @@ function Passage({
 }
 
 /**
- * The stored explanation. Short, it is shown whole; long, it is cut at a sentence and offers "Ver
- * tudo", a button that opens the rest in place (the card stays open while the pointer is on it).
- * A caller that draws the text its own way (note references) passes `renderText` and sees it whole.
+ * The keys a relation card wears: Enter opens the other note beside. A link's card also says Space
+ * peeks (the link carries the quick-look address); a row's button does not, so its card never
+ * promises it.
  */
-function Explanation({
-  t,
-  explanation,
-  renderText
-}: {
-  t: Translator;
-  explanation: NonNullable<RelationEvidence["explanation"]>;
-  renderText?: ((text: string) => ReactNode) | undefined;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const long = !renderText && [...explanation.text].length > relationExplanationWhole;
-  const cut = long && !expanded;
+export function EvidenceKeys({ t, peek = true }: { t: Translator; peek?: boolean }) {
   return (
-    <div className="grid gap-1" data-relation-explanation={cut ? "cut" : "whole"}>
-      {explanation.byline ? (
-        <span className="text-xs font-medium text-secondary-foreground">{explanation.byline}</span>
+    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2.5 text-xs text-secondary-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        <Kbd>↵</Kbd>
+        {t("preview.card.keys.open")}
+      </span>
+      {peek ? (
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>{t("preview.quickLook.keys.space")}</Kbd>
+          {t("preview.card.keys.peek")}
+        </span>
       ) : null}
-      <p dir="auto" className="m-0 text-sm leading-snug text-secondary-foreground">
-        {renderText
-          ? renderText(explanation.text)
-          : cut
-            ? clipText(explanation.text, relationExplanationCut)
-            : explanation.text}
-      </p>
-      {cut ? (
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          className="focus-ring w-fit cursor-pointer rounded-sm border-0 bg-transparent p-0 text-xs font-medium text-accent hover:underline"
-        >
-          {t("objectLink.relation.explanation.more")}
-        </button>
-      ) : null}
-    </div>
+    </p>
   );
 }
 
 export function RelationEvidenceBody({
   t,
   evidence,
-  place,
   renderExplanation
 }: {
   t: Translator;
   evidence: RelationEvidence;
-  /** "Vai para": the other note's path, root first; absent or empty, no box. */
-  place?: readonly { title: string }[];
+  /** Draws the explanation its own way (note references); absent, its plain text. */
   renderExplanation?: (text: string) => ReactNode;
 }) {
   const view = relationTypeView(evidence.type);
@@ -129,6 +107,8 @@ export function RelationEvidenceBody({
     </strong>
   );
   const noEvidence = evidence.there === null && evidence.here === null;
+  const place = (evidence.place ?? []).map((title) => ({ title }));
+  const gardener = evidence.decider === "gardener" || evidence.decider === "gardenerSuggested";
   return (
     <div className="grid min-w-0 gap-3" data-relation-evidence="">
       <div className="grid gap-1" data-relation-head="">
@@ -146,7 +126,10 @@ export function RelationEvidenceBody({
           className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
           data-relation-decider=""
         >
-          <span className="text-xs text-secondary-foreground">
+          <span
+            className="text-xs text-secondary-foreground"
+            {...(gardener ? { title: t("home.gardener.tip") } : {})}
+          >
             {t(deciderKeys[evidence.decider])}
           </span>
           {evidence.confidence ? (
@@ -174,7 +157,7 @@ export function RelationEvidenceBody({
       {evidence.directionNote ? (
         <p className="m-0 text-xs text-secondary-foreground">{evidence.directionNote}</p>
       ) : null}
-      {place && place.length > 0 ? (
+      {place.length > 0 ? (
         <div className="grid gap-0.5 rounded-md bg-soft px-3 py-2" data-go-to="">
           <span className="inline-flex items-center gap-1.5 text-xs text-secondary-foreground">
             <ArrowRight aria-hidden="true" className="size-3 text-muted-foreground" />
@@ -206,7 +189,18 @@ export function RelationEvidenceBody({
         </div>
       )}
       {evidence.explanation ? (
-        <Explanation t={t} explanation={evidence.explanation} renderText={renderExplanation} />
+        <div className="grid gap-1" data-relation-explanation="">
+          {evidence.explanation.byline ? (
+            <span className="text-xs font-medium text-secondary-foreground">
+              {evidence.explanation.byline}
+            </span>
+          ) : null}
+          <p dir="auto" className="m-0 text-sm leading-snug text-secondary-foreground">
+            {renderExplanation
+              ? renderExplanation(evidence.explanation.text)
+              : evidence.explanation.text}
+          </p>
+        </div>
       ) : null}
     </div>
   );

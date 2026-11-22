@@ -146,10 +146,14 @@ describe("the relation card", () => {
     expect(kept).not.toContain("confiança");
   });
 
-  it("prints the confidence word alone when no percentage is stored", () => {
-    const html = card(ready({ state: "suggested" }, { probability: null, confidence: "medium" }));
-    expect(html).toContain("confiança média");
-    expect(html).not.toContain("média (");
+  it("says the confidence in one lower-case grammar, and 'unknown' when no probability is stored", () => {
+    expect(card(ready({ state: "suggested", probability: 0.64 }))).toContain(
+      "confiança média (64%)"
+    );
+    expect(card(ready({ state: "suggested", probability: null }))).toContain(
+      "confiança desconhecida"
+    );
+    expect(card(ready())).not.toMatch(/Confiança:/u);
   });
 
   it("never states a direction nobody gave: a guessed one reads as linked", () => {
@@ -206,17 +210,13 @@ describe("the relation card", () => {
     expect(html).toContain('dir="auto"');
   });
 
-  it("shows a short explanation whole, and cuts a long one with a button that opens the rest", () => {
-    const short = card(ready({ explanation: "Uma frase curta." }));
-    expect(short).toContain('data-relation-explanation="whole"');
-    expect(short).not.toContain("Ver tudo");
+  it("shows the explanation whole, however long: no button, the card's own height scrolls it", () => {
     const sentences = "Esta é uma frase completa sobre a barreira do pH. ".repeat(14).trim();
-    const long = card(ready({ explanation: sentences }));
-    expect(long).toContain('data-relation-explanation="cut"');
-    // It ends at a sentence, not at a word, and the button is a real one.
-    expect(long).toContain("barreira do pH.</p>");
-    expect(long).toMatch(/<button type="button"[^>]*>Ver tudo<\/button>/u);
-    expect(long).toContain("focus-ring");
+    const html = card(ready({ explanation: sentences }));
+    expect(html).toContain("data-relation-explanation");
+    expect(html).not.toContain("Ver tudo");
+    expect(html).not.toContain("<button");
+    expect(html.split("barreira do pH.").length - 1).toBe(14);
   });
 
   it("holds one measure: every quote and the explanation wrap to the card's full width", () => {
@@ -224,7 +224,7 @@ describe("the relation card", () => {
     // No balancing that breaks a line early (text-wrap: pretty) on the quotes or the explanation.
     for (const part of html.split("<blockquote").slice(1))
       expect(part.split("</blockquote>")[0]).not.toContain("text-wrap:pretty");
-    expect(html.split('data-relation-explanation="whole"')[1]!.split("</p>")[0]).not.toContain(
+    expect(html.split("data-relation-explanation")[1]!.split("</p>")[0]).not.toContain(
       "text-wrap:pretty"
     );
   });
@@ -234,7 +234,31 @@ describe("the relation card", () => {
     expect(html).toMatch(
       /<span class="text-sm font-medium whitespace-nowrap text-foreground">confiança alta \(91%\)/u
     );
-    expect(html).toMatch(/<span class="text-xs text-secondary-foreground">Jardineiro decidiu/u);
+    expect(html).toMatch(
+      /<span class="text-xs text-secondary-foreground"[^>]*>Jardineiro decidiu/u
+    );
+  });
+
+  it("explains the Gardener where it is named, from the catalog", () => {
+    const html = card(ready());
+    expect(html).toContain(`title="${pt("home.gardener.tip")}"`);
+    // Nothing to explain when the owner decided.
+    expect(card(ready({ state: "kept" }))).not.toContain(pt("home.gardener.tip"));
+  });
+
+  it("gives 'Esta nota' the weight of the rest in every form: only the quoted title is stronger", () => {
+    for (const type of [
+      "supports",
+      "extends",
+      "depends_on",
+      "example_of",
+      "contradicts",
+      "related"
+    ])
+      for (const way of ["in", "out", "none"] as const) {
+        const html = card(ready({ type, way, directionShown: way !== "none" }));
+        expect(html.match(/<strong/gu), `${type} ${way}`).toHaveLength(1);
+      }
   });
 
   it("styles a missing passage as a quote placeholder at the quotes' size", () => {
@@ -255,11 +279,13 @@ describe("the relation card", () => {
     expect(html).toContain("Vai para");
   });
 
-  it("holds its layout while loading: a busy status and bars shaped like the card, with the keys", () => {
+  it("holds its layout while loading: a busy status and bars, and says only what it knows", () => {
     const html = card({ status: "loading" });
     expect(html).toContain('data-state="loading"');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("abrir ao lado");
+    expect(html).toContain("Carregando");
+    // The keys come with the content, not before it.
+    expect(html).not.toContain("abrir ao lado");
   });
 
   it("says plainly what failed, keeps nothing changed and offers one way back", () => {
@@ -268,6 +294,8 @@ describe("the relation card", () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain("Não foi possível ler a prévia.");
     expect(html.match(/Tentar de novo/gu)).toHaveLength(1);
+    // Failed, the card says only what it knows: no keys.
+    expect(html).not.toContain("abrir ao lado");
   });
 
   it("is empty for a connection that no longer shows, or whose note is no end of it", () => {

@@ -3230,7 +3230,7 @@
       "thisNoteObject": "questa nota",
       "quoted": "«{text}»",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} e {object} sono collegate: {word}",
+      "undirected": "{subject} e {object} sono collegate come {word}; la direzione non è stata registrata.",
       "verbs": {
         "supports": "sostiene",
         "contradicts": "contraddice",
@@ -4256,7 +4256,6 @@
       },
       "explanation": {
         "local": "Spiegazione scritta dall’IA locale · {when}",
-        "more": "Mostra tutto",
         "owner": "Spiegazione scritta da te · {when}",
         "remote": "Spiegazione scritta dall’IA nel cloud · {when}",
         "stored": "Spiegazione salvata"
@@ -4272,6 +4271,9 @@
         "thereNone": "L’altra nota non conserva un brano per questa connessione."
       },
       "passagesNone": "Nessuna delle due note conserva un brano per questa connessione.",
+      "verb": {
+        "suggested": "ha suggerito"
+      },
       "when": {
         "today": "oggi, {time}",
         "yesterday": "ieri, {time}"

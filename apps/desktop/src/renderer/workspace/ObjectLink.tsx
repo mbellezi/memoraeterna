@@ -7,11 +7,9 @@ import {
   useState,
   type ComponentPropsWithoutRef,
   type MouseEvent,
-  type ReactNode,
-  type RefObject
+  type ReactNode
 } from "react";
 import { ArrowRight } from "lucide-react";
-import { Slot } from "radix-ui";
 import { parseObjectAddress, type ObjectKind } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -331,12 +329,6 @@ export interface ObjectLinkProps extends AnchorProps {
   /** False for a link that must show no card. */
   preview?: boolean;
   /**
-   * The link is the one child, which is already an interactive element of its own (a row's
-   * button): it takes the card's hover and focus and nothing else (no address, no click, no
-   * quick-look), so nothing interactive is nested in anything interactive.
-   */
-  asChild?: boolean;
-  /**
    * Where the card goes. A link in running text hangs it in the margin beside its text block, on
    * this side when it has room and on the other when it has not, and shows none when neither does;
    * a bare link (a crumb) hangs it beside itself.
@@ -439,7 +431,6 @@ export function ObjectLink({
   onOpen: givenOpen,
   appearance = "inline",
   preview = true,
-  asChild = false,
   side = "right",
   previewOpen,
   portal = true,
@@ -457,7 +448,7 @@ export function ObjectLink({
   const open = previewOpen ?? opened;
   // A link into a note's relation hangs the relation's own card; every other link the object card.
   const relation = noteRelationOf(address) !== null;
-  const anchor = useRef<HTMLElement>(null);
+  const anchor = useRef<HTMLAnchorElement>(null);
   // Where the card hangs, measured when it opens: `undefined` before, `null` when no margin holds it.
   const [placed, setPlaced] = useState<CardPlacement | { side: typeof side } | null | undefined>(
     // A server render (tests) has no layout and no effect: the card hangs beside the link.
@@ -501,28 +492,15 @@ export function ObjectLink({
     };
   }, [open, preview, appearance, side, relation]);
   const card = useObjectPreview(address, open && preview && Boolean(placed) && !relation, batcher);
-  // A card the caller turns off (another card took its place) closes, and the next opening
-  // measures again; it does not come back by itself when the other card goes.
-  const [wasOn, setWasOn] = useState(preview);
-  if (wasOn !== preview) {
-    setWasOn(preview);
-    if (!preview) {
-      setOpened(false);
-      setPlaced(undefined);
-    }
-  }
-
   const activate = (event: MouseEvent<HTMLAnchorElement>) => {
     // The window never navigates to a `memora://` address: the workspace opens it.
     event.preventDefault();
     onOpen?.(address, event.altKey ? { replace: true } : undefined);
   };
 
-  const link = asChild ? (
-    <Slot.Root ref={anchor}>{children}</Slot.Root>
-  ) : (
+  const link = (
     <a
-      ref={anchor as RefObject<HTMLAnchorElement>}
+      ref={anchor}
       href={address}
       data-object-link={address}
       data-quick-look={address}

@@ -9,6 +9,7 @@ import {
 import { createTranslator, supportedLanguageCodes, type Translator } from "@app/i18n";
 
 import { relationTypeView } from "../../lib/relation-stance";
+import { confidenceLine } from "../../workspace/relation-evidence";
 import { NotePageView, type NotePageViewProps } from "./NotePageView";
 import { fixtureId, idleMore, notePage, relationItem, viewProps } from "./note-page-fixtures";
 
@@ -41,7 +42,7 @@ const pageOf = (
   total = shown.length
 ): NotePage => notePage({ relations: { items: shown, total }, ...extra });
 
-describe("band words, never a percentage (D42)", () => {
+describe("how sure, in one grammar on the row and in its card (D42, F6 T218)", () => {
   const strong = rel(60, { band: "apply", calibration: "frozen", probability: 0.93 });
   const possible = rel(62, {
     state: "suggested",
@@ -58,47 +59,63 @@ describe("band words, never a percentage (D42)", () => {
   const legacy = rel(66);
   const kept = rel(68, { state: "kept", band: "suggest", calibration: "frozen", probability: 0.6 });
 
-  it("says the band of a row that has no state chip, and nothing for a legacy or a kept one", () => {
-    // A suggested row says "Suggested" and keeps its confidence for the card; an applied one (an
-    // apply band wrote it) has no chip, so its band is in the row.
+  it("says how sure in the row, in one grammar, and nothing for a legacy or a kept one", () => {
+    // By the note page's rule: a suggestion always has a word, an applied relation one only when a
+    // decider calibrated a probability, a kept one none; the word carries its percentage.
     const html = render(pageOf([strong, possible, notCalibrated, legacy, kept]));
-    expect(html).toContain(">Strong</strong>");
-    expect(html.match(/Confidence: /g)).toHaveLength(1);
+    expect(text(html)).toContain("high confidence (93%)");
+    expect(text(html)).toContain("medium confidence (71%)");
+    expect(text(html)).toContain("confidence unknown");
+    expect(text(html).match(/confidence/g)).toHaveLength(3);
+    expect(text(html)).not.toMatch(/Confidence:/);
     expect(text(html).match(/Suggested/g)).toHaveLength(2);
     expect(text(html).match(/Kept/g)).toHaveLength(1);
-    expect(text(html)).not.toContain("Possible");
     expect(text(html)).not.toContain("Not calibrated");
   });
 
-  it("puts the word in the card beside the type, and the probability never on screen", () => {
-    for (const relation of [strong, possible, notCalibrated]) {
+  it("says the row's own line in its card, and the verb agrees: 'suggested' for a suggestion", () => {
+    for (const [relation, line] of [
+      [strong, "high confidence (93%)"],
+      [possible, "medium confidence (71%)"],
+      [notCalibrated, "confidence unknown"]
+    ] as const) {
       const html = render(pageOf([relation]), { openCard: relation.id });
-      expect(text(html)).toMatch(/Confidence:\s+(Strong|Possible|Not calibrated)/);
-      expect(text(html)).not.toMatch(/\d\s*%/);
-      expect(html).not.toContain(String(relation.probability ?? "never"));
+      // Once in the row, once in the card, the same words.
+      expect(text(html).split(line).length - 1, line).toBe(2);
     }
-    expect(text(render(pageOf([legacy]), { openCard: legacy.id }))).not.toContain("Confidence");
+    expect(text(render(pageOf([legacy]), { openCard: legacy.id }))).not.toContain("confidence");
+    // The verb of who decided is one word from one place: the row and the card agree.
+    const suggested = text(render(pageOf([possible]), { openCard: possible.id }));
+    expect(suggested).toMatch(/suggested\s+decider-model/);
+    expect(suggested).toContain("The Gardener suggested");
+    const applied = text(render(pageOf([strong]), { openCard: strong.id }));
+    expect(applied).toMatch(/decided\s+decider-model/);
+    expect(applied).toContain("The Gardener decided");
   });
 
-  it("works with no apply band at all (decision 29): suggestions, kept and withdrawn relations never say strong or applied", () => {
+  it("works with no apply band at all (decision 29): suggestions, kept and withdrawn relations never say applied", () => {
     const withdrawn = rel(70, { state: "withdrawn", vetoSource: "explainer" });
     const page = pageOf([possible, notCalibrated, kept], {
       withdrawn: { items: [withdrawn], total: 1 }
     });
     for (const relation of [possible, notCalibrated, kept]) {
       const html = render(page, { withdrawnOpen: true, openCard: relation.id });
-      expect(text(html)).not.toContain("Strong");
       expect(text(html)).not.toContain("applied automatically");
     }
     const opened = render(page, { withdrawnOpen: true, openCard: possible.id });
-    expect(text(opened)).toMatch(/Confidence:\s+Possible/);
+    expect(text(opened)).toContain("medium confidence (71%)");
     const uncalibrated = render(page, { withdrawnOpen: true, openCard: notCalibrated.id });
-    expect(text(uncalibrated)).toMatch(/Confidence:\s+Not calibrated/);
+    expect(text(uncalibrated)).toContain("confidence unknown");
     // Only the owner makes a relation final: Keep and Remove are there, and a kept one says so.
     expect(text(opened)).toContain("Keep confirms this relation. Remove is final");
     expect(text(render(page, { openCard: kept.id }))).toContain("You kept this relation.");
-    expect(text(render(page, { withdrawnOpen: true, openCard: withdrawn.id }))).not.toContain(
-      "Confidence"
+    // No confidence beside the owner's decision, and none on a withdrawn relation.
+    const keptCard = text(render(page, { openCard: kept.id }));
+    expect(keptCard).toContain("You decided");
+    expect(keptCard.split("(60%)").length - 1).toBe(0);
+    const count = (html: string) => text(html).match(/confidence/g)?.length ?? 0;
+    expect(count(render(page, { withdrawnOpen: true, openCard: withdrawn.id }))).toBe(
+      count(render(page, { withdrawnOpen: true }))
     );
   });
 
@@ -121,21 +138,19 @@ describe("band words, never a percentage (D42)", () => {
     }
   });
 
-  it("says it in every language, with the word of the band and its own state words", () => {
+  it("says it in every language: the row and the card say the same line, with its own state words", () => {
     for (const code of supportedLanguageCodes) {
       const t = createTranslator(code);
       const row = render(pageOf([strong, possible, notCalibrated]), {}, t);
-      expect(row, code).toContain(t("notePage.band.strong"));
       expect(row, code).toContain(t("notePage.state.suggested"));
-      for (const [relation, key] of [
-        [possible, "notePage.band.possible"],
-        [notCalibrated, "notePage.band.uncalibrated"]
-      ] as const) {
-        expect(t(key), `${code} ${key}`).not.toBe(key);
+      for (const relation of [strong, possible, notCalibrated]) {
+        const line = confidenceLine(t, relation)!;
+        expect(line, code).toBeTruthy();
+        expect(row, `${code} ${line}`).toContain(line);
         expect(
           render(pageOf([relation]), { openCard: relation.id }, t),
-          `${code} ${key}`
-        ).toContain(t(key));
+          `${code} ${line}`
+        ).toContain(line);
       }
     }
   });

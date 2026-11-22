@@ -1,11 +1,12 @@
-import { type NotePageRelation, type RelationDetail, type RelationPassageRef } from "@app/domain";
+import {
+  confidenceBand,
+  type NotePageRelation,
+  type RelationDetail,
+  type RelationPassageRef
+} from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import {
-  bandWordKey,
-  relationConfidenceKey,
-  type CardContent
-} from "../components/note-page/note-page-model";
+import { relationConfidenceKey, type CardContent } from "../components/note-page/note-page-model";
 import { kindWord } from "../components/viz/scales";
 import { confidenceText } from "../components/viz/dial/dial-model";
 import { dateTime, timeOfDay } from "../lib/date-format";
@@ -22,9 +23,6 @@ import { relationTypeView } from "../lib/relation-stance";
 
 /** The passages the card quotes are cut at a sentence or clause, else a word, never inside one. */
 export const relationQuoteMax = 150;
-/** An explanation up to this long is shown whole; a longer one is cut and offers "Ver tudo". */
-export const relationExplanationWhole = 420;
-export const relationExplanationCut = 260;
 export const relationTitleMax = 140;
 
 const segmenter =
@@ -208,15 +206,47 @@ export interface RelationEvidence {
   otherTitle: string;
   decider: Decider;
   /**
-   * How sure, in the words the note page says it with: null where the page says nothing (a kept
-   * relation, an owner's decision, a relation with no calibrated probability).
+   * How sure, in the one grammar both cards and the row use ("confiança alta (91%)", "confiança
+   * alta", "confiança desconhecida"): null where the note page says nothing (a kept relation, an
+   * owner's decision, an applied relation with no calibrated probability).
    */
   confidence: string | null;
   /** Said under the sentence: who gave the direction. */
   directionNote: string | null;
+  /** "Vai para": the other note's path, first level down, or null while it is not known. */
+  place: readonly string[] | null;
   there: EvidenceQuote | null;
   here: EvidenceQuote | null;
   explanation: { text: string; byline: string | null } | null;
+}
+
+/** Who wrote a stored explanation, and when it is known. */
+export interface ExplanationWriter {
+  kind: "local" | "remote" | "owner" | null;
+  writtenAt: string | null;
+}
+
+/** A relation's state as the cards and the rows read it (a withdrawn one is only in the note page). */
+export type FactsState = "applied" | "kept" | "suggested" | "withdrawn";
+
+/**
+ * The fields both cards are built from, whichever read they came from: `objects.relationDetail`
+ * (the link's card, and the row's card once it has read the detail) or the note page's row (what the
+ * row's card knows before that). One function (`evidenceOf`) turns them into the words.
+ */
+export interface RelationFacts {
+  type: string;
+  way: RelationWay;
+  title: string;
+  state: FactsState;
+  decider: Decider;
+  /** The stored calibrated probability; null when none. */
+  probability: number | null;
+  there: EvidenceQuote | null;
+  here: EvidenceQuote | null;
+  explanation: { text: string; writer: ExplanationWriter | null } | null;
+  directionNote: string | null;
+  place: readonly string[] | null;
 }
 
 const quote = (
@@ -225,58 +255,78 @@ const quote = (
   lang: string | null = null
 ): EvidenceQuote | null => (hasText(excerpt) ? { text: excerpt, meta, lang } : null);
 
-/** The evidence of a relation read through `objects.relationDetail`, from the note the link points at. */
-export function evidenceOfDetail(
+/**
+ * How sure, as one line, by the note page's own rule (`relationConfidenceKey`): a suggestion always
+ * has a word ("desconhecida" with no probability), an applied relation only with a calibrated
+ * probability, a kept or withdrawn one none. The word carries its percentage when one is stored.
+ */
+export function confidenceLine(
   t: Translator,
+  relation: { state: FactsState; probability: number | null }
+): string | null {
+  return relationConfidenceKey(relation) === null
+    ? null
+    : confidenceText(t, confidenceBand(relation.probability), relation.probability);
+}
+
+/** The verb of who decided a relation, from one place: the row's line and both cards say it. */
+export function deciderVerbKey(state: FactsState): MessageKey {
+  return state === "suggested"
+    ? "objectLink.relation.verb.suggested"
+    : "notePage.relations.decided";
+}
+
+/** The facts of a relation read through `objects.relationDetail`, from the note the link points at. */
+export function factsOfDetail(
   detail: RelationDetail,
   ends: RelationEnds,
-  title: string,
-  now: Date
-): RelationEvidence {
-  const decider = deciderOf(detail);
-  const explanation = hasText(detail.explanation) ? detail.explanation.trim() : null;
+  title: string
+): RelationFacts {
+  const text = hasText(detail.explanation) ? detail.explanation.trim() : null;
   return {
     type: detail.type,
     way: relationWay(detail, ends.thisId),
-    otherTitle: title,
-    decider,
-    // The page's own rule decides whether anything is said (a suggestion always has a word, an
-    // applied relation only with a calibrated probability, a kept one none); the card adds the
-    // percentage the design record gives it.
-    confidence:
-      decider !== "owner" && relationConfidenceKey(detail) !== null
-        ? confidenceText(t, detail.confidence, detail.probability)
-        : null,
-    directionNote: null,
+    title,
+    state: detail.state,
+    decider: deciderOf(detail),
+    probability: detail.probability,
     there: quote(ends.there?.excerpt),
     here: quote(ends.here?.excerpt),
-    explanation: explanation
-      ? { text: explanation, byline: explanationByline(t, detail.writer, now) }
-      : null
+    explanation: text
+      ? {
+          text,
+          writer: detail.writer
+            ? { kind: detail.writer.kind, writtenAt: detail.writer.writtenAt }
+            : null
+        }
+      : null,
+    directionNote: null,
+    place: detail.otherPath
   };
 }
 
-/** The evidence of a relation row of the note page or the context panel (`notes.page`). */
-export function evidenceOfRow(
+/** The facts of a relation row of the note page (`notes.page`): what the row's card knows at once. */
+export function factsOfRow(
   t: Translator,
   relation: NotePageRelation,
   content: CardContent,
   {
     title,
-    embedded,
-    directionNote
-  }: { title: string; embedded: boolean; directionNote: string | null }
-): RelationEvidence {
+    directionNote,
+    place
+  }: { title: string; directionNote: string | null; place: readonly string[] | null }
+): RelationFacts {
   const view = relationTypeView(relation.type);
+  const suggested = relation.state === "suggested";
   const decider: Decider =
     relation.state === "kept"
       ? "owner"
-      : relation.state === "suggested"
-        ? relation.decidedBy
+      : relation.decidedBy
+        ? suggested
           ? "gardenerSuggested"
-          : "unknownSuggested"
-        : relation.decidedBy
-          ? "gardener"
+          : "gardener"
+        : suggested
+          ? "unknownSuggested"
           : "unknown";
   const label = (source: string, index: number | null) =>
     index === null
@@ -292,40 +342,99 @@ export function evidenceOfRow(
         : relation.direction === "outgoing"
           ? "out"
           : "in",
-    otherTitle: title,
+    title,
+    state: relation.state,
     decider,
-    // In a panel the Connections list's words, on the page the band's; neither is a percentage.
-    confidence: embedded
-      ? ((key) => (key === null ? null : t(key)))(relationConfidenceKey(relation))
-      : ((key) => (key === null ? null : t("notePage.card.confidence").replace("{word}", t(key))))(
-          bandWordKey(relation)
-        ),
-    directionNote,
+    probability: relation.probability,
     there: there
       ? quote(there.excerpt, label(there.sourceTitle, there.chunkIndex), there.language)
       : null,
     here: here
       ? quote(here.excerpt, label(here.sourceTitle, here.chunkIndex), here.language)
       : null,
-    explanation: content.explanation ? { text: content.explanation.text, byline: null } : null
+    explanation: content.explanation
+      ? {
+          text: content.explanation.text,
+          writer: relation.explainedBy?.kind
+            ? { kind: relation.explainedBy.kind, writtenAt: null }
+            : null
+        }
+      : null,
+    directionNote,
+    place
   };
 }
 
-/** Who wrote the stored explanation, and when: "Explicação escrita pela IA local · ontem, 23:14". */
+/**
+ * The row's facts once the detail is read: the detail's fields win (who decided, how sure, who wrote
+ * the explanation and when, where it goes), and what only the row knows stays (the source line of
+ * each passage, who gave the direction, the explanation's text with its note references).
+ */
+export function mergeFacts(detail: RelationFacts, row: RelationFacts): RelationFacts {
+  return {
+    ...detail,
+    there: detail.there && {
+      ...detail.there,
+      meta: row.there?.meta ?? null,
+      lang: row.there?.lang ?? null
+    },
+    here: detail.here && {
+      ...detail.here,
+      meta: row.here?.meta ?? null,
+      lang: row.here?.lang ?? null
+    },
+    explanation:
+      detail.explanation && row.explanation
+        ? { text: row.explanation.text, writer: detail.explanation.writer }
+        : (detail.explanation ?? row.explanation),
+    directionNote: row.directionNote,
+    place: detail.place ?? row.place
+  };
+}
+
+/** The words of a relation's evidence, from its facts: the one function both cards read through. */
+export function evidenceOf(t: Translator, facts: RelationFacts, now: Date): RelationEvidence {
+  return {
+    type: facts.type,
+    way: facts.way,
+    otherTitle: facts.title,
+    decider: facts.decider,
+    confidence:
+      facts.decider === "owner"
+        ? null
+        : confidenceLine(t, { state: facts.state, probability: facts.probability }),
+    directionNote: facts.directionNote,
+    place: facts.place,
+    there: facts.there,
+    here: facts.here,
+    explanation: facts.explanation
+      ? {
+          text: facts.explanation.text,
+          byline: explanationByline(t, facts.explanation.writer, now)
+        }
+      : null
+  };
+}
+
+/**
+ * Who wrote the stored explanation, and when it is known: "Explicação escrita pela IA local ·
+ * ontem, 23:14", or without the time ("Explicação escrita pela IA local") while only the row's own
+ * read is on screen; "Explicação guardada" when nobody known wrote it.
+ */
 export function explanationByline(
   t: Translator,
-  writer: RelationDetail["writer"],
+  writer: ExplanationWriter | null,
   now: Date
 ): string {
-  if (writer === null) return t("objectLink.relation.explanation.stored");
-  const when = writtenWhen(t, writer.writtenAt, now);
+  if (writer === null || writer.kind === null) return t("objectLink.relation.explanation.stored");
   const key: MessageKey =
     writer.kind === "local"
       ? "objectLink.relation.explanation.local"
       : writer.kind === "remote"
         ? "objectLink.relation.explanation.remote"
         : "objectLink.relation.explanation.owner";
-  return t(key, { values: { when } });
+  if (writer.writtenAt === null) return t(key).replace(/\s*·\s*\{when\}/u, "");
+  return t(key, { values: { when: writtenWhen(t, writer.writtenAt, now) } });
 }
 
 const dayStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());

@@ -34,7 +34,6 @@ import { useContextLink } from "../../workspace/context-dock";
 import { connectionsDetail, suggestionVerdict } from "../../workspace/context-model";
 import { PathLine, StanceLegend } from "../../workspace/context/context-parts";
 import { useResolved } from "../../workspace/context/context-reads";
-import { ObjectLink } from "../../workspace/ObjectLink";
 import { relationTypeView } from "../../lib/relation-stance";
 import { buildDialModel } from "../viz/dial/dial-model";
 import { useNeighbourhood } from "../viz/dial/dial-reads";
@@ -43,17 +42,16 @@ import { SmallDial, SmallDialSkeleton } from "../viz/dial/SmallDial";
 import { SmallDialWindow } from "../viz/dial/SmallDialWindow";
 import { LoadingState } from "../ui/skeleton";
 import { ObjectKindGlyph } from "../ui/glyphs";
+import { confidenceLine, deciderVerbKey } from "../../workspace/relation-evidence";
 import { RelationStanceLabel } from "../relations/RelationStanceLabel";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { Kbd } from "../ui/kbd";
 import { RelationEvidenceCard, type ExplanationState } from "./RelationEvidenceCard";
 import {
-  bandWordKey,
   cardContent,
   interpolateNodes,
   isLinkedOnly,
-  relationConfidenceKey,
   relationSentence,
   relationStateKey,
   type RelationGroup,
@@ -328,13 +326,10 @@ function RelationRow({
   const leaves = (event: FocusEvent<HTMLLIElement>) =>
     !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget));
   const stateKey = relationStateKey(relation.state);
-  // A suggested relation says so; its confidence is in the card. A row with no state chip (an
-  // applied one) says its band, so the list always tells how sure the matcher was (D42).
-  const bandKey = stateKey ? null : bandWordKey(relation);
-  // In a panel the row says what the context panel's Connections list says, in the same words: the
-  // Gardener and a confidence word. A suggestion always has a word ("unknown" with no probability);
-  // an applied relation has one only when a decider calibrated a probability.
-  const panelConfidence = embedded ? relationConfidenceKey(relation) : null;
+  // How sure, in the one grammar both evidence cards use ("confiança alta (91%)", "confiança
+  // desconhecida" for a suggestion with neither): by the note page's own rule, so a kept or
+  // withdrawn relation, or an applied one nobody calibrated, says nothing.
+  const confidence = confidenceLine(t, relation);
   // In a panel a suggestion is drawn as one: a dashed outline, and its two answers on the row.
   const suggestion = embedded && relation.state === "suggested";
   const reviewing = review?.status === "pending";
@@ -369,152 +364,131 @@ function RelationRow({
         onCardEvent({ type: "escape" });
       }}
     >
-      {/* Resting on the row (pointer or keyboard focus) hangs the relation's own card beside it,
-          the same body the row's evidence card draws; the row stays one button, and activating it
-          opens the other note as it always did. While the row's own card is open, this one is not. */}
-      <ObjectLink
-        asChild
-        t={t}
-        address={`${noteAddress(other.id)}#relation=${id}`}
-        relationFrom={thisId}
-        preview={!open}
+      <button
+        ref={button}
+        type="button"
+        data-relation-button={id}
+        className={cn(
+          "flex w-full flex-wrap gap-x-3 gap-y-1 rounded-md p-3 text-left text-foreground hover:bg-surface-hover",
+          open && "bg-surface-hover"
+        )}
+        onClick={() => onOpenNote(other.id)}
       >
-        <button
-          ref={button}
-          type="button"
-          data-relation-button={id}
+        <span
           className={cn(
-            "flex w-full flex-wrap gap-x-3 gap-y-1 rounded-md p-3 text-left text-foreground hover:bg-surface-hover",
-            open && "bg-surface-hover"
+            "flex-none",
+            // In a panel narrower than the wide sheet the row stacks: the stance's phrase reads on
+            // one caption line above the note ("está relacionada a esta nota" broke after "está"
+            // in a 104 px column at 960, gate U2 fifth reading); the wide sheet keeps its columns.
+            embedded ? "basis-full @min-[760px]:basis-44 @min-[760px]:pt-1" : "basis-26 pt-1"
           )}
-          onClick={() => onOpenNote(other.id)}
         >
-          <span
-            className={cn(
-              "flex-none",
-              // In a panel narrower than the wide sheet the row stacks: the stance's phrase reads on
-              // one caption line above the note ("está relacionada a esta nota" broke after "está"
-              // in a 104 px column at 960, gate U2 fifth reading); the wide sheet keeps its columns.
-              embedded ? "basis-full @min-[760px]:basis-44 @min-[760px]:pt-1" : "basis-26 pt-1"
-            )}
-          >
-            <RelationStanceLabel
-              type={relation.type}
-              t={t}
-              linked={isLinkedOnly(relation)}
-              phrase={embedded ? stancePhrase(t, relation) : null}
-            />
-          </span>
-          <span className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
-            <span className="flex gap-2">
-              <ObjectKindGlyph kind="note" className="mt-1.5 text-object-note" />
-              <span className="sr-only">{t("objects.kinds.note")}: </span>
-              <span
-                lang={other.language ?? undefined}
-                className="font-reading text-reading leading-6 text-pretty"
-              >
-                {/* In a panel a note is called by its title, as every list and its own page call it. */}
-                {embedded ? other.title : other.ideaStatement}
-              </span>
+          <RelationStanceLabel
+            type={relation.type}
+            t={t}
+            linked={isLinkedOnly(relation)}
+            phrase={embedded ? stancePhrase(t, relation) : null}
+          />
+        </span>
+        <span className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
+          <span className="flex gap-2">
+            <ObjectKindGlyph kind="note" className="mt-1.5 text-object-note" />
+            <span className="sr-only">{t("objects.kinds.note")}: </span>
+            <span
+              lang={other.language ?? undefined}
+              className="font-reading text-reading leading-6 text-pretty"
+            >
+              {/* In a panel a note is called by its title, as every list and its own page call it. */}
+              {embedded ? other.title : other.ideaStatement}
             </span>
-            {embedded ? (
-              // Where the other note sits (design record 6.3, 10.1), as the context panel's row says
-              // it: the topic glyph and its crumbs. A part of a source is not where a note goes.
-              <PathLine titles={path} label={t("contextPanel.locate.label")} />
+          </span>
+          {embedded ? (
+            // Where the other note sits (design record 6.3, 10.1), as the context panel's row says
+            // it: the topic glyph and its crumbs. A part of a source is not where a note goes.
+            <PathLine titles={path} label={t("contextPanel.locate.label")} />
+          ) : null}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {embedded ? null : <span className="max-w-full truncate">{other.sourceTitle}</span>}
+            {other.authorship === "edited" ? (
+              <span className={pill}>{t("notePage.badge.yours")}</span>
             ) : null}
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {embedded ? null : <span className="max-w-full truncate">{other.sourceTitle}</span>}
-              {other.authorship === "edited" ? (
-                <span className={pill}>{t("notePage.badge.yours")}</span>
-              ) : null}
-              {other.superseded ? <span>{t("notePage.relations.superseded")}</span> : null}
-              {suggestion ? (
-                // The context panel's words for the same suggestion (design record 5.6, 6.3):
-                // "sugestão · Jardineiro · confiança média · também na Caixa de entrada" (gate U2,
-                // sixth reading: the body said "Sugerida" in a pill and other words).
-                <span>
-                  {[
-                    t("contextPanel.connections.suggestionTag"),
-                    t("contextPanel.connections.meta.gardener")
-                  ].join(" · ")}
-                  {panelConfidence ? (
-                    <>
-                      {" · "}
-                      <strong className="font-semibold text-secondary-foreground">
-                        {t(panelConfidence)}
-                      </strong>
-                    </>
-                  ) : null}
-                  {" · "}
-                  {t(
-                    routesToInbox({ stance: relation.type, probability: relation.probability })
-                      ? "contextPanel.connections.meta.alsoInInbox"
-                      : "contextPanel.connections.meta.decideWhenever"
-                  )}
-                </span>
-              ) : null}
-              {stateKey && !suggestion ? (
-                <span className={cn(pill, relation.state === "suggested" && "border-accent")}>
-                  {t(stateKey)}
-                </span>
-              ) : null}
-              {relation.state === "suggested" && !suggestion ? (
-                <span>
-                  {t(
-                    routesToInbox({ stance: relation.type, probability: relation.probability })
-                      ? "explore.note.alsoInInbox"
-                      : "explore.note.gardenerSuggestion"
-                  )}
-                </span>
-              ) : null}
-              {panelConfidence && !suggestion ? (
-                <span>
-                  {t("contextPanel.connections.meta.gardener")} ·{" "}
-                  <strong className="font-semibold text-secondary-foreground">
-                    {t(panelConfidence)}
-                  </strong>
-                </span>
-              ) : null}
-              {!embedded && bandKey ? (
-                <span>
-                  {interpolateNodes(t("notePage.card.confidence"), {
-                    word: (
-                      <strong className="font-semibold text-secondary-foreground">
-                        {t(bandKey)}
-                      </strong>
-                    )
-                  })}
-                </span>
-              ) : null}
-              {relation.decidedBy && !embedded ? (
-                <span className="inline-flex items-center gap-1">
-                  <Check className="size-3" aria-hidden="true" />
-                  <MetaName
-                    t={t}
-                    label="notePage.relations.decided"
-                    name={relation.decidedBy.model}
-                  />
-                </span>
-              ) : null}
-              {embedded && relation.explainedBy?.kind === "local" ? (
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="size-3" aria-hidden="true" />
-                  {t("explore.note.explainedLocally")}
-                </span>
-              ) : relation.explanation?.writtenBy ? (
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="size-3" aria-hidden="true" />
-                  <MetaName
-                    t={t}
-                    label="notePage.relations.explained"
-                    name={relation.explanation.writtenBy}
-                  />
-                </span>
-              ) : null}
-            </span>
+            {other.superseded ? <span>{t("notePage.relations.superseded")}</span> : null}
+            {suggestion ? (
+              // The context panel's words for the same suggestion (design record 5.6, 6.3):
+              // "sugestão · Jardineiro · confiança média · também na Caixa de entrada" (gate U2,
+              // sixth reading: the body said "Sugerida" in a pill and other words).
+              <span>
+                {[
+                  t("contextPanel.connections.suggestionTag"),
+                  t("contextPanel.connections.meta.gardener")
+                ].join(" · ")}
+                {confidence ? (
+                  <>
+                    {" · "}
+                    <strong className="font-semibold text-secondary-foreground">
+                      {confidence}
+                    </strong>
+                  </>
+                ) : null}
+                {" · "}
+                {t(
+                  routesToInbox({ stance: relation.type, probability: relation.probability })
+                    ? "contextPanel.connections.meta.alsoInInbox"
+                    : "contextPanel.connections.meta.decideWhenever"
+                )}
+              </span>
+            ) : null}
+            {stateKey && !suggestion ? (
+              <span className={cn(pill, relation.state === "suggested" && "border-accent")}>
+                {t(stateKey)}
+              </span>
+            ) : null}
+            {relation.state === "suggested" && !suggestion ? (
+              <span>
+                {t(
+                  routesToInbox({ stance: relation.type, probability: relation.probability })
+                    ? "explore.note.alsoInInbox"
+                    : "explore.note.gardenerSuggestion"
+                )}
+              </span>
+            ) : null}
+            {embedded && confidence && !suggestion ? (
+              <span>
+                {t("contextPanel.connections.meta.gardener")} ·{" "}
+                <strong className="font-semibold text-secondary-foreground">{confidence}</strong>
+              </span>
+            ) : null}
+            {!embedded && confidence ? (
+              <strong className="font-semibold text-secondary-foreground">{confidence}</strong>
+            ) : null}
+            {relation.decidedBy && !embedded ? (
+              <span className="inline-flex items-center gap-1">
+                <Check className="size-3" aria-hidden="true" />
+                <MetaName
+                  t={t}
+                  label={deciderVerbKey(relation.state)}
+                  name={relation.decidedBy.model}
+                />
+              </span>
+            ) : null}
+            {embedded && relation.explainedBy?.kind === "local" ? (
+              <span className="inline-flex items-center gap-1">
+                <Sparkles className="size-3" aria-hidden="true" />
+                {t("explore.note.explainedLocally")}
+              </span>
+            ) : relation.explanation?.writtenBy ? (
+              <span className="inline-flex items-center gap-1">
+                <Sparkles className="size-3" aria-hidden="true" />
+                <MetaName
+                  t={t}
+                  label="notePage.relations.explained"
+                  name={relation.explanation.writtenBy}
+                />
+              </span>
+            ) : null}
           </span>
-        </button>
-      </ObjectLink>
+        </span>
+      </button>
       {suggestion ? (
         // The context panel's controls for a suggestion (design record 6.3: "Manter A" and
         // "Remover ⌫"), and its keys while focus is in the row (D34).
@@ -569,6 +543,7 @@ function RelationRow({
           thisId={thisId}
           relation={relation}
           content={cardContent(relation, thisPrimary)}
+          path={path}
           explanation={explanation}
           review={review}
           onRetryExplanation={() => onRetryExplanation(id)}

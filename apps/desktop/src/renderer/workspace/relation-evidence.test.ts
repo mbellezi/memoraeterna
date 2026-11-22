@@ -6,8 +6,12 @@ import { noteRelationOf } from "./ObjectLinkModel";
 import {
   clipText,
   deciderOf,
-  evidenceOfDetail,
-  evidenceOfRow,
+  confidenceLine,
+  deciderVerbKey,
+  evidenceOf,
+  factsOfDetail,
+  factsOfRow,
+  mergeFacts,
   explanationByline,
   hasEvidence,
   relationEnds,
@@ -71,11 +75,9 @@ describe("the ends of the relation", () => {
     expect(hasEvidence({ ...blank, explanation: "  " }, lo)).toBe(false);
     expect(hasEvidence({ ...blank, explanation: "Why." }, lo)).toBe(true);
     const detail = relationDetailOf({ ...defaultRelationCard, there: "  ", here: "Text." });
-    const evidence = evidenceOfDetail(
+    const evidence = evidenceOf(
       pt,
-      detail,
-      relationEnds(detail, relationCardIds.otherNote)!,
-      "Title",
+      factsOfDetail(detail, relationEnds(detail, relationCardIds.otherNote)!, "Title"),
       now
     );
     expect([evidence.there, evidence.here?.text]).toEqual([null, "Text."]);
@@ -216,46 +218,71 @@ describe("who decided", () => {
   });
 });
 
-describe("how sure, in the note page's own rule", () => {
-  const detail = (over: Partial<RelationDetail>): RelationDetail => ({
-    ...relationDetailOf(defaultRelationCard),
-    ...over
-  });
-  const sure = (over: Partial<RelationDetail>) => {
-    const d = detail(over);
-    return evidenceOfDetail(pt, d, relationEnds(d, relationCardIds.otherNote)!, "T", now)
-      .confidence;
-  };
+const fromDetail = (over: Partial<RelationDetail>, title = "T") => {
+  const d: RelationDetail = { ...relationDetailOf(defaultRelationCard), ...over };
+  return evidenceOf(pt, factsOfDetail(d, relationEnds(d, relationCardIds.otherNote)!, title), now);
+};
 
-  it("adds the percentage to the word for an applied relation with a calibrated probability", () => {
-    expect(sure({ state: "applied", probability: 0.91, confidence: "high" })).toBe(
+describe("how sure, in one grammar", () => {
+  it("adds the percentage to the word when a calibrated probability exists", () => {
+    expect(fromDetail({ state: "applied", probability: 0.91, confidence: "high" }).confidence).toBe(
       "confiança alta (91%)"
+    );
+    expect(confidenceLine(pt, { state: "suggested", probability: 0.64 })).toBe(
+      "confiança média (64%)"
     );
   });
 
   it("says a suggestion's word even with no probability, and nothing for an applied one without", () => {
-    expect(sure({ state: "suggested", probability: null, confidence: "unknown" })).toBe(
-      "confiança desconhecida"
-    );
-    expect(sure({ state: "applied", probability: null, confidence: "unknown" })).toBeNull();
+    expect(
+      fromDetail({ state: "suggested", probability: null, confidence: "unknown" }).confidence
+    ).toBe("confiança desconhecida");
+    expect(
+      fromDetail({ state: "applied", probability: null, confidence: "unknown" }).confidence
+    ).toBeNull();
   });
 
   it("says no confidence beside the owner's decision: a kept relation, an owner's decider", () => {
     expect(
-      sure({ state: "kept", probability: 0.64, confidence: "medium", ownerVerdictAt: at(20, 9, 0) })
+      fromDetail({
+        state: "kept",
+        probability: 0.64,
+        confidence: "medium",
+        ownerVerdictAt: at(20, 9, 0)
+      }).confidence
     ).toBeNull();
     expect(
-      sure({
+      fromDetail({
         state: "applied",
         probability: 0.64,
         confidence: "medium",
         decider: { key: "owner", kind: "owner" }
-      })
+      }).confidence
     ).toBeNull();
+    expect(confidenceLine(pt, { state: "kept", probability: 0.64 })).toBeNull();
+    expect(confidenceLine(pt, { state: "withdrawn", probability: 0.64 })).toBeNull();
+  });
+
+  it("is lower case in every locale, never the 'Confiança: Possível' form", () => {
+    for (const code of locales) {
+      const line = confidenceLine(createTranslator(code), {
+        state: "suggested",
+        probability: 0.64
+      })!;
+      expect(line, code).not.toContain(":");
+      expect(line, code).toMatch(/\(64\s?%\)/u);
+      expect(line, code).toBe(line.charAt(0).toLowerCase() + line.slice(1));
+    }
+  });
+
+  it("agrees with the verb of the row: 'sugeriu' for a suggestion, 'decidiu' for the rest", () => {
+    expect(pt(deciderVerbKey("suggested"))).toBe("sugeriu");
+    expect(pt(deciderVerbKey("applied"))).toBe("decidiu");
+    expect(deciderVerbKey("withdrawn")).toBe(deciderVerbKey("applied"));
   });
 });
 
-describe("the row's evidence is the same model", () => {
+describe("one builder for the link's card and the row's card", () => {
   const row = (over: Partial<NotePageRelation> = {}): NotePageRelation => ({
     id: uuid(50),
     type: "supports",
@@ -291,12 +318,14 @@ describe("the row's evidence is the same model", () => {
     },
     ...over
   });
-  const words = (relation: NotePageRelation, embedded = true) =>
-    evidenceOfRow(en, relation, cardContent(relation, null), {
+  const rowFacts = (relation: NotePageRelation, place: string[] | null = null) =>
+    factsOfRow(en, relation, cardContent(relation, null), {
       title: relation.other.title,
-      embedded,
-      directionNote: null
+      directionNote: null,
+      place
     });
+  const words = (relation: NotePageRelation, place: string[] | null = null) =>
+    evidenceOf(en, rowFacts(relation, place), now);
 
   it("says the direction from this note on a directed kind, and none on a kind without one", () => {
     expect(words(row({ direction: "incoming" })).way).toBe("in");
@@ -305,13 +334,11 @@ describe("the row's evidence is the same model", () => {
     expect(words(row({ type: "contradicts", direction: "incoming" })).way).toBe("none");
   });
 
-  it("says confidence as the panel and the page do: a suggestion always, a kept one never", () => {
-    expect(words(row()).confidence).toBe("medium confidence");
-    expect(words(row({ probability: null })).confidence).toMatch(/unknown/u);
+  it("says confidence in the one grammar: a suggestion always, a kept one never", () => {
+    expect(words(row()).confidence).toBe("medium confidence (64%)");
+    expect(words(row({ probability: null })).confidence).toBe("confidence unknown");
     expect(words(row({ state: "kept" })).confidence).toBeNull();
     expect(words(row({ state: "kept" })).decider).toBe("owner");
-    // On the page the band's own word, never a percentage.
-    expect(words(row({ probability: 0.64 }), false).confidence).not.toMatch(/%/u);
   });
 
   it("carries the other note's passage with its source line, and the stored explanation", () => {
@@ -320,6 +347,55 @@ describe("the row's evidence is the same model", () => {
     expect(evidence.there?.meta).toContain("A book");
     expect(evidence.explanation?.text).toBe("Why they relate.");
     expect(words(row({ explanation: null })).explanation).toBeNull();
+    // Known now: the writer's place, without the time the row does not have.
+    expect(evidence.explanation?.byline).toBe("Explanation written by the local AI");
+  });
+
+  it("names the same decider and words for one relation whichever card builds it", () => {
+    const relation = row({ state: "applied", probability: 0.91 });
+    const detail: RelationDetail = {
+      ...relationDetailOf(defaultRelationCard),
+      id: relation.id,
+      lo: relation.other.id,
+      hi: uuid(1),
+      type: "supports",
+      direction: "lo_to_hi",
+      directionShown: true,
+      state: "applied",
+      probability: 0.91,
+      confidence: "high",
+      decider: { key: "m", kind: "model" },
+      ownerVerdictAt: null,
+      otherPath: ["Memory"]
+    };
+    const ends = relationEnds(detail, relation.other.id)!;
+    const fromLink = evidenceOf(en, factsOfDetail(detail, ends, relation.other.title), now);
+    const fromRow = evidenceOf(
+      en,
+      mergeFacts(factsOfDetail(detail, ends, relation.other.title), rowFacts(relation)),
+      now
+    );
+    for (const key of ["decider", "confidence", "way", "place", "type"] as const)
+      expect(fromRow[key], key).toEqual(fromLink[key]);
+    // What only the row knows stays: the source line of each passage.
+    expect(fromRow.there?.meta).toContain("A book");
+    expect(fromLink.there?.meta).toBeNull();
+    // Before the detail arrives the row says who decided from its own field, as the link would.
+    expect(rowFacts(relation).decider).toBe(factsOfDetail(detail, ends, "T").decider);
+  });
+
+  it("says where it goes from the row's path until the detail's arrives", () => {
+    expect(words(row(), ["Memory", "Spacing"]).place).toEqual(["Memory", "Spacing"]);
+    expect(words(row()).place).toBeNull();
+    const detail = { ...relationDetailOf(defaultRelationCard), otherPath: ["Elsewhere"] };
+    const merged = mergeFacts(
+      factsOfDetail(detail, relationEnds(detail, relationCardIds.otherNote)!, "T"),
+      rowFacts(row(), ["Memory"])
+    );
+    expect(merged.place).toEqual(["Elsewhere"]);
+    expect(mergeFacts({ ...merged, place: null }, rowFacts(row(), ["Memory"])).place).toEqual([
+      "Memory"
+    ]);
   });
 });
 
@@ -333,16 +409,23 @@ describe("when the explanation was written", () => {
 
   it("names the writer in one whole sentence, and 'stored' when the provenance is unknown", () => {
     const written = at(21, 23, 14);
-    expect(explanationByline(pt, { kind: "local", model: "m", writtenAt: written }, now)).toBe(
+    expect(explanationByline(pt, { kind: "local", writtenAt: written }, now)).toBe(
       "Explicação escrita pela IA local · ontem, 23:14"
     );
-    expect(explanationByline(pt, { kind: "remote", model: "m", writtenAt: written }, now)).toBe(
+    expect(explanationByline(pt, { kind: "remote", writtenAt: written }, now)).toBe(
       "Explicação escrita pela IA na nuvem · ontem, 23:14"
     );
-    expect(explanationByline(pt, { kind: "owner", model: null, writtenAt: written }, now)).toBe(
+    expect(explanationByline(pt, { kind: "owner", writtenAt: written }, now)).toBe(
       "Explicação escrita por você · ontem, 23:14"
     );
     expect(explanationByline(pt, null, now)).toBe("Explicação guardada");
+    expect(explanationByline(pt, { kind: null, writtenAt: written }, now)).toBe(
+      "Explicação guardada"
+    );
+    // The row's own read knows the writer's place but not the time: no dangling separator.
+    expect(explanationByline(pt, { kind: "local", writtenAt: null }, now)).toBe(
+      "Explicação escrita pela IA local"
+    );
   });
 });
 

@@ -3230,7 +3230,7 @@
       "thisNoteObject": "this note",
       "quoted": "“{text}”",
       "sentence": "{subject} {verb} {object}",
-      "undirected": "{subject} and {object} are linked: {word}",
+      "undirected": "{subject} and {object} are linked as {word}; the direction was not recorded.",
       "verbs": {
         "supports": "supports",
         "contradicts": "contradicts",
@@ -4256,7 +4256,6 @@
       },
       "explanation": {
         "local": "Explanation written by the local AI · {when}",
-        "more": "See all",
         "owner": "Explanation written by you · {when}",
         "remote": "Explanation written by the cloud AI · {when}",
         "stored": "Stored explanation"
@@ -4272,6 +4271,9 @@
         "thereNone": "The other note keeps no passage for this connection."
       },
       "passagesNone": "Neither note keeps a passage for this connection.",
+      "verb": {
+        "suggested": "suggested"
+      },
       "when": {
         "today": "today, {time}",
         "yesterday": "yesterday, {time}"

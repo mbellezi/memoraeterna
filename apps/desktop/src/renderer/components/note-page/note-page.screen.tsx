@@ -1,4 +1,9 @@
-import type { NotePage, NotePageRelation } from "@app/domain";
+import {
+  confidenceBand,
+  type NotePage,
+  type NotePageRelation,
+  type RelationDetail
+} from "@app/domain";
 
 import { PanelBodyStand } from "../../workspace/panel-body-stand";
 import { screenLocale, screenTranslator } from "../../workspace/screen-locale";
@@ -33,6 +38,8 @@ const words = pt
       otherExcerpt: "Quem revê no dia seguinte esquece menos do que quem revê uma semana depois.",
       explanation:
         "As duas notas tratam da mesma curva: uma mede a queda do esquecimento, a outra mostra como a revisão espaçada a achata.",
+      longExplanation:
+        "As duas notas descrevem o mesmo fenômeno por lados diferentes. A primeira registra que quem revê no dia seguinte esquece bem menos do que quem revê uma semana depois; a segunda mede a economia na reaprendizagem e mostra que ela cai rápido nas primeiras horas e devagar depois. Juntas, apoiam a ideia de que a revisão espaçada achata a curva do esquecimento, porque cada revisão recomeça a queda de um ponto mais alto. A relação não depende de uma ordem: qualquer das duas notas ajuda a ler a outra.",
       library: "Exemplos fictícios",
       also: "Recordação",
       back: "Voltar à biblioteca",
@@ -46,6 +53,8 @@ const words = pt
       otherExcerpt: "Those who review the next day forget less than those who review a week later.",
       explanation:
         "Both notes are about the same curve: one measures how forgetting falls, the other shows how spaced review flattens it.",
+      longExplanation:
+        "The two notes describe the same phenomenon from two sides. The first records that those who review the next day forget far less than those who review a week later; the second measures the savings in relearning and shows that they fall fast in the first hours and slowly afterwards. Together they support the idea that spaced review flattens the forgetting curve, because each review restarts the fall from a higher point. The relation does not depend on an order: either note helps read the other.",
       library: "Fictional classics",
       also: "Recall",
       back: "Back to library",
@@ -70,9 +79,18 @@ const relations: NotePageRelation[] = answer.edges.map((edge, index) => {
     direction: fromThis === null ? "unknown" : fromThis ? "outgoing" : "incoming",
     state: edge.state === "kept" ? "kept" : edge.state === "suggested" ? "suggested" : "applied",
     band: edge.band,
+    // A calibrated probability for the relations the neighbourhood sorts as strong or middling.
+    probability: edge.confidence === "high" ? 0.91 : edge.confidence === "medium" ? 0.72 : null,
     decidedBy: { model: words.decider, kind: "local" },
-    // The first relation carries what its card quotes and says (a stored explanation, a passage).
-    explanation: index === 0 ? { text: words.explanation, writtenBy: words.writer } : null,
+    // The first two relations carry what their card quotes and says: a stored explanation (the
+    // second a long one) and a passage.
+    explainedBy: index < 2 ? { model: words.writer, kind: "local" } : null,
+    explanation:
+      index === 0
+        ? { text: words.explanation, writtenBy: words.writer }
+        : index === 1
+          ? { text: words.longExplanation, writtenBy: words.writer }
+          : null,
     other: {
       ...relationItem().other,
       id: other.id,
@@ -82,9 +100,9 @@ const relations: NotePageRelation[] = answer.edges.map((edge, index) => {
       sourceItemId: fixtureId(200 + index),
       sourceTitle: words.source,
       passage:
-        index === 0
+        index < 2
           ? {
-              chunkId: fixtureId(300),
+              chunkId: fixtureId(300 + index),
               sourceSpanId: null,
               chunkIndex: 4,
               excerpt: words.otherExcerpt,
@@ -94,6 +112,61 @@ const relations: NotePageRelation[] = answer.edges.map((edge, index) => {
     }
   });
 });
+
+/** Yesterday at 23:14, local time: "ontem, 23:14" on every run. */
+const writtenAt = (() => {
+  const day = new Date();
+  day.setDate(day.getDate() - 1);
+  day.setHours(23, 14, 0, 0);
+  return day.toISOString();
+})();
+
+/** What `objects.relationDetail` answers for a relation of the page, seen from the page's note. */
+function detailOf(relation: NotePageRelation): RelationDetail {
+  const thisId = fixtureId(1);
+  const [lo, hi] = [thisId, relation.other.id].sort() as [string, string];
+  const outgoing = relation.direction === "outgoing";
+  const evidence = page().evidence.items[0]!;
+  const passage = (id: string) =>
+    id === thisId
+      ? { sourceId: evidence.sourceItemId, chunkId: evidence.chunkId, excerpt: evidence.excerpt }
+      : relation.other.passage
+        ? {
+            sourceId: relation.other.sourceItemId ?? fixtureId(3),
+            chunkId: relation.other.passage.chunkId,
+            excerpt: relation.other.passage.excerpt
+          }
+        : null;
+  const keep = (id: string) => {
+    const found = passage(id);
+    return found ? { ...found, anchor: `passage=${found.chunkId}` } : null;
+  };
+  return {
+    id: relation.id,
+    kind: "note",
+    lo,
+    hi,
+    direction:
+      relation.direction === "unknown"
+        ? "unknown"
+        : outgoing === (thisId === lo)
+          ? "lo_to_hi"
+          : "hi_to_lo",
+    type: relation.type,
+    state: relation.state === "withdrawn" ? "suggested" : relation.state,
+    confidence: confidenceBand(relation.probability),
+    probability: relation.probability,
+    decider: { key: words.decider, kind: "model" },
+    ownerVerdictAt: relation.state === "kept" ? fixtureAt : null,
+    passages: { lo: keep(lo), hi: keep(hi) },
+    explanation: relation.explanation?.text ?? null,
+    writer: relation.explanation ? { kind: "local", model: words.writer, writtenAt } : null,
+    directionShown: relation.direction !== "unknown",
+    otherPath: pt
+      ? ["Memória e aprendizagem", "Modelos da curva do esquecimento"]
+      : ["Memory and learning", "Forgetting-curve models"]
+  };
+}
 
 const page = (overrides: Partial<NotePage> = {}): NotePage => {
   const base = notePage();
@@ -144,7 +217,12 @@ export const fixtures: ScreenModule["fixtures"] = {
     "objects.locate": null,
     "viewHistory.record": null,
     "knowledge.reviewNote": null,
-    "objects.neighborhood": () => answer
+    "objects.neighborhood": () => answer,
+    // The row's card reads the relation's detail when it opens.
+    "objects.relationDetail": (input: { relationIds: string[] }) => ({
+      relations: relations.filter((each) => input.relationIds.includes(each.id)).map(detailOf),
+      missing: []
+    })
   },
   empty: {
     // A note that nothing supports or connects yet: no evidence and no relations.
