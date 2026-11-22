@@ -3,15 +3,34 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { toGrammarJsonSchema } from "@app/domain";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { MlxAdapter } from "./local-adapters.js";
 import type { LocalDisposeStep } from "./dispose-step.js";
 import { MlxHelperError, MlxHelperHost } from "./mlx-helper-host.js";
 
+// A real child process per test and waits of a few hundred ms: 25 s for the file alone, 2.3 to 2.5 s
+// for the seven slowest tests; the default five seconds failed one of them under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 const roots: string[] = [];
 const hosts: MlxHelperHost[] = [];
+
+/**
+ * The bar for an end that waits `waitMs` by design: that wait, plus the slack the test allowed on a
+ * quiet machine or 20 floors, whichever is more, the floors capped at four times the slack. A floor
+ * is what this process just measured for a helper start and round trip, so a loaded machine that
+ * slows every spawn raises the bar with it, and the cap keeps it from stretching without end.
+ */
+const barFor = (waitMs: number, slackMs: number, floorMs: number) =>
+  waitMs + Math.max(slackMs, Math.min(20 * floorMs, 4 * slackMs));
+/** The time `run` takes, in ms. */
+async function timed(run: () => Promise<unknown>): Promise<number> {
+  const started = performance.now();
+  await run();
+  return performance.now() - started;
+}
 /** A PATH on which the fake helper's `#!/usr/bin/env node` can find node. */
 const nodePath = `${dirname(process.execPath)}:/usr/bin:/bin`;
 
@@ -213,7 +232,7 @@ describe("MlxHelperHost", () => {
   it("kills the helper on a timeout and respawns it for the next call", async () => {
     const { helperPath } = await createFakeHelper();
     const host = createHost(helperPath);
-    await host.health();
+    const floor = await timed(() => host.health());
     const firstPid = host.pid!;
 
     const startedAt = Date.now();
@@ -223,7 +242,7 @@ describe("MlxHelperHost", () => {
       message: "errors.localModels.runtimeFailed",
       code: "timeout"
     });
-    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    expect(Date.now() - startedAt).toBeLessThan(barFor(200, 1_800, floor));
     expect(host.pid).toBeUndefined();
 
     const output = (await host.generate({ modelPath: "/m", prompt: "again" })).output;
@@ -290,17 +309,22 @@ describe("MlxHelperHost", () => {
     const host = createHost(helperPath);
     await host.health();
 
-    const slow = host.generate({ modelPath: "/m", prompt: "slow" });
+    // The order the two end in, never a millisecond bar: the helper takes 150 ms for "slow", and a
+    // canceled request must not wait for it.
+    const ended: string[] = [];
+    const slow = host.generate({ modelPath: "/m", prompt: "slow" }).finally(() => {
+      ended.push("slow");
+    });
     const controller = new AbortController();
-    const canceled = host.generate(
-      { modelPath: "/m", prompt: "never" },
-      { signal: controller.signal }
-    );
+    const canceled = host
+      .generate({ modelPath: "/m", prompt: "never" }, { signal: controller.signal })
+      .finally(() => {
+        ended.push("canceled");
+      });
     setTimeout(() => controller.abort(), 20);
-    const startedAt = Date.now();
 
     await expect(canceled).rejects.toMatchObject({ name: "AbortError" });
-    expect(Date.now() - startedAt).toBeLessThan(120);
+    expect(ended).toEqual(["canceled"]);
     await slow;
     await expect(host.generate({ modelPath: "/m", prompt: "after" })).resolves.toBeDefined();
 
@@ -626,7 +650,7 @@ describe("MlxHelperHost with a helper that can cancel, unload and stream (F3 T61
   it("cancels a generation at its deadline and keeps the PID and the loaded model", async () => {
     const { helperPath, log } = await createCapableHelper();
     const host = createHost(helperPath);
-    await host.generate({ modelPath: "/m", prompt: "load" });
+    const floor = await timed(() => host.generate({ modelPath: "/m", prompt: "load" }));
     const pid = host.pid;
     expect(host.loadedModel("generate")).toBe("/m");
 
@@ -635,7 +659,7 @@ describe("MlxHelperHost with a helper that can cancel, unload and stream (F3 T61
       host.generate({ modelPath: "/m", prompt: "long" }, { timeoutMs: 100 })
     ).rejects.toMatchObject({ name: "MlxHelperError", code: "timeout" });
     // It stopped on the cancel, well before the 2 s grace would have killed it.
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(Date.now() - startedAt).toBeLessThan(barFor(100, 900, floor));
     expect(host.pid).toBe(pid);
     expect(isAlive(pid!)).toBe(true);
     expect(host.loadedModel("generate")).toBe("/m");
@@ -649,7 +673,7 @@ describe("MlxHelperHost with a helper that can cancel, unload and stream (F3 T61
   it("honours a cancel that arrives while a scoring batch runs, on an abort", async () => {
     const { helperPath, log } = await createCapableHelper();
     const host = createHost(helperPath);
-    await host.health();
+    const floor = await timed(() => host.health());
     const pid = host.pid;
     const controller = new AbortController();
     const scoring = host.score(
@@ -660,7 +684,7 @@ describe("MlxHelperHost with a helper that can cancel, unload and stream (F3 T61
     const startedAt = Date.now();
 
     await expect(scoring).rejects.toMatchObject({ name: "AbortError" });
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(Date.now() - startedAt).toBeLessThan(barFor(100, 900, floor));
     const batches = (await log()).filter((entry) => entry[1] === "batch").length;
     expect(batches).toBeGreaterThan(0);
     expect(batches).toBeLessThan(50);

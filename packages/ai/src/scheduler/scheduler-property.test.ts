@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { resolveAiLaneRuntimeConfig } from "../runtime-config.js";
 import { createAiScheduler } from "./scheduler.js";
 import { fakeSchedulerClock, flush } from "./test-clock.js";
 import type { AiPriority, LaneKey, LanePermit, RemoteLaneKind } from "./types.js";
+
+// 10,000 seeded operations: 0.43 s alone; the default five seconds failed it in three runs under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Deterministic pseudo-random numbers (mulberry32). */
 function random(seed: number): () => number {

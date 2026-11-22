@@ -9,7 +9,7 @@ import {
   defaultKnowledgeControls
 } from "@app/domain";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   appSettingsSchema,
@@ -30,6 +30,9 @@ import {
   type SettingEntryV2,
   type StoreRef
 } from "../shared/settings-registry";
+
+// 0.45 s for the file alone; the default five seconds failed it once under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 // The settings registry v2 (F5 T159, D17), checked statically. Every persisted setting has an
 // entry; each entry's reader is a symbol whose body reads the key (part 1), in a file that is not a

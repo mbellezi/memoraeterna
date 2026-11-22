@@ -12,6 +12,10 @@ import { topicJobTypes } from "./topic-jobs.js";
 import { topicsChangedCoalesceMs } from "./topic-changes.js";
 import type { TopicServiceStatus } from "./topic-tree-service.js";
 
+// 33 ms for the file alone; one test polls for a background run's record, and the deadline of that
+// poll is a clock, so the test's limit must not be the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
+
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 // `topicsHistory` belongs to the topics-history area (F5 T171), registered by its own IPC module.
@@ -341,7 +345,9 @@ describe("the topic services factory", () => {
         // barrier stays up (a stopped run never lets queued topic work through).
         const folder = join(workspace, ".cache", "topics", "corpus-runs");
         let files: string[] = [];
-        for (let attempt = 0; attempt < 100 && files.length === 0; attempt += 1) {
+        // A deadline, not a count of polls: a loaded machine stretches every 20 ms timer.
+        const deadline = Date.now() + 30_000;
+        while (files.length === 0 && Date.now() < deadline) {
           files = await readdir(folder).catch(() => []);
           if (files.length === 0) await new Promise((done) => setTimeout(done, 20));
         }
@@ -352,7 +358,7 @@ describe("the topic services factory", () => {
         });
         expect(created.service.isHeld()).toBe(true);
       } finally {
-        await rm(workspace, { recursive: true, force: true });
+        await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       }
     });
   });

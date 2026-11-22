@@ -20,6 +20,30 @@ import {
 } from "./icicle-layout";
 import { bigNodes, sample, sampleNodes, shapeId, shapeNode } from "./shape-fixtures";
 
+/**
+ * The layout bar as a ratio to this process's own CPU floor (below). The layout of 2,000 topics
+ * measures 0.7 to 1.2 floors on a quiet machine and 0.6 to 1.1 under 8 busy loops (1.0 to 2.0 ms
+ * against a 1.3 to 1.7 ms floor). The bar is 5 floors: a 5-fold slowdown of the layout fails, and
+ * the measured ratios keep a margin of over 4.
+ */
+const layoutBarFloors = 5;
+/**
+ * What this process's CPU gives right now: the best of five runs of a fixed integer loop. The
+ * layout bars below are a ratio to it, so a loaded or throttled machine moves both and a real
+ * slowdown of the layout moves only one. (Quiet, on an M4 Max, the loop takes about 1.3 ms.)
+ */
+function cpuFloorMs(): number {
+  const times: number[] = [];
+  for (let run = 0; run < 5; run += 1) {
+    const start = performance.now();
+    let x = 0;
+    for (let i = 0; i < 5_000_000; i += 1) x = (x + i) | 0;
+    if (Number.isNaN(x)) throw new Error("unreachable: keeps the loop's result in use");
+    times.push(performance.now() - start);
+  }
+  return Math.min(...times);
+}
+
 const key = (n: number) => topicCellKey(shapeId(n));
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
@@ -292,8 +316,10 @@ describe("a big tree", () => {
     expectTiling(layout);
     // Every topic is a block, and the root's own items make one more (Unsorted).
     expect(layout.order).toHaveLength(nodes.length + 1);
-    // The bar is 50 ms; a loaded machine gets headroom here and the proof records the measured time.
-    expect(Math.min(...times)).toBeLessThan(50);
+    // The bar is `layoutBarFloors` of the calibration loop: a loaded machine slows the loop as
+    // much as the layout, so only a layout that really got slower fails.
+    const floor = cpuFloorMs();
+    expect(Math.min(...times)).toBeLessThan(layoutBarFloors * floor);
   });
 });
 
@@ -363,7 +389,8 @@ describe("a tree at the depth cap (7)", () => {
     expectTiling(layout);
     expect(layout.rows).toBeGreaterThanOrEqual(8);
     expect(layout.order).toHaveLength(nodes.length + 1);
-    // The bar is 50 ms; the best of five keeps a loaded machine from deciding it.
-    expect(Math.min(...times)).toBeLessThan(50);
+    // The bar is a ratio to the calibration loop, as above.
+    const floor = cpuFloorMs();
+    expect(Math.min(...times)).toBeLessThan(layoutBarFloors * floor);
   });
 });

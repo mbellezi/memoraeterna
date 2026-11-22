@@ -178,7 +178,9 @@ describe("the extremes, folded and never spread (FU-25)", () => {
   });
 });
 
-describe("the report on a run longer than a call's arguments (FU-25)", () => {
+// 0.3 to 0.8 s alone for 300,000 rows; the default five seconds failed three of them under load
+// 100. The row count is the point of the tests (a run longer than a call's arguments), so it stays.
+describe("the report on a run longer than a call's arguments (FU-25)", { timeout: 60_000 }, () => {
   const row = (index: number): TaskRunRecord => ({
     id: `r${index}`,
     taskType: "summarization",

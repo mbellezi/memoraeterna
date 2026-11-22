@@ -6,7 +6,7 @@ import {
   type AiRuntimeConfigInput,
   type AiTaskRequest
 } from "@app/ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { consultationEvidence, consultationSnapshot } from "../consultation-fixture.js";
 import { consultationPrompt, parseConsultationAnswer } from "../consultation-service.js";
@@ -43,6 +43,10 @@ import {
 } from "./fault-decorator.js";
 import { MemoryEventSink, type ExchangeRecord } from "./soak-records.js";
 
+// Real sockets and real waits: 9 s for the file alone (3 s the longest test, a stretched answer in a
+// slow window); the default five seconds failed it in several runs under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 /**
  * The fake remote providers of the soak (F3 R6, T62), driven by the real adapters: faults end the
  * way the remote deadlines say, the flag `treatAsRemote` is what arms those deadlines on loopback,
@@ -72,8 +76,15 @@ const exchanges = (sink: MemoryEventSink): ExchangeRecord[] =>
   sink.events.filter((event): event is ExchangeRecord => event.type === "exchange");
 
 /** Short bounds, so the faults of 25 s and 35 s play in a few hundred milliseconds. */
+const firstByteBoundMs = 300;
+const stallBoundMs = 150;
 const fast: AiRuntimeConfigInput = {
-  deadlines: { connectMs: 1_000, firstByteMs: 300, stallMs: 150, answerStartMs: 5_000 },
+  deadlines: {
+    connectMs: 1_000,
+    firstByteMs: firstByteBoundMs,
+    stallMs: stallBoundMs,
+    answerStartMs: 5_000
+  },
   retry: { maxAttempts: 1, baseDelayMs: 5, maxDelayMs: 10, maxInlineRetryAfterMs: 1_000 }
 };
 
@@ -280,12 +291,35 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
     await expect(wrong.testConnection()).rejects.toMatchObject({ status: 401, transient: false });
   });
 
+  /** How long the fake holds a late first byte or a stall: far past the 300 and 150 ms bounds. */
+  const lateFirstByte = 1_200;
+  const stall = 2_000;
+
+  /** The mean overshoot of a few 5 ms timers, in ms: how late this process's timers run right now. */
+  async function timerLagMs(): Promise<number> {
+    const runs = 8;
+    let late = 0;
+    for (let run = 0; run < runs; run += 1) {
+      const started = performance.now();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      late += Math.max(0, performance.now() - started - 5);
+    }
+    return late / runs;
+  }
+  /**
+   * The upper bar for a client bound that fires at `boundMs`: 140 ms over it on a quiet machine
+   * (440 and 290 ms here), more by 20 timer lags when timers run late. A regression that fires the
+   * bound at 1,000 ms or 1,500 ms still fails; only a loaded machine's own lateness is allowed.
+   */
+  const barAfter = (boundMs: number, lagMs: number) => boundMs + Math.max(140, 20 * lagMs);
+
   it("with treatAsRemote a first byte at 35 s ends at the first-byte bound; without it the bound is not armed", async () => {
     const plan: FaultPlanInput = {
-      lateFirstByteMs: 450,
+      lateFirstByteMs: lateFirstByte,
       forced: [{ kind: "late_first_byte", afterMinute: 0, count: 2 }]
     };
     const remote = await startFake(kind(), plan);
+    const lag = await timerLagMs();
     const error = await compatible(remote.server.origin, { treatAsRemote: true })
       .runStreaming(askRequest(askPrompt), undefined, () => undefined)
       .catch((reason: unknown) => reason);
@@ -298,9 +332,9 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
       injected: true,
       outcome: "client_closed"
     });
-    // The client left at its 300 ms first-byte bound, long before the 450 ms the fake waited.
-    expect(late!.closedAfterMs).toBeGreaterThanOrEqual(280);
-    expect(late!.closedAfterMs).toBeLessThan(440);
+    // The client left at its 300 ms first-byte bound, long before the fake's late byte.
+    expect(late!.closedAfterMs).toBeGreaterThanOrEqual(firstByteBoundMs - 20);
+    expect(late!.closedAfterMs).toBeLessThan(barAfter(firstByteBoundMs, lag));
 
     // The same fault with the flag ignored: loopback is local, so no first-byte bound is armed.
     const unflagged = await compatible(remote.server.origin).runStreaming(
@@ -313,9 +347,10 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
 
   it("ends a 25 s stall at the stall bound, after the first text", async () => {
     const { server, sink } = await startFake(kind(), {
-      stallMs: 600,
+      stallMs: stall,
       forced: [{ kind: "stall", afterMinute: 0, count: 1 }]
     });
+    const lag = await timerLagMs();
     const error = await compatible(server.origin, { treatAsRemote: true })
       .runStreaming(askRequest(askPrompt), undefined, () => undefined)
       .catch((reason: unknown) => reason);
@@ -323,8 +358,8 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
     await waitUntil(() => exchanges(sink).length === 1);
     const [stalled] = exchanges(sink);
     expect(stalled).toMatchObject({ kind: "stall", outcome: "client_closed" });
-    expect(stalled!.closedAfterLastWriteMs).toBeGreaterThanOrEqual(130);
-    expect(stalled!.closedAfterLastWriteMs).toBeLessThan(500);
+    expect(stalled!.closedAfterLastWriteMs).toBeGreaterThanOrEqual(stallBoundMs - 20);
+    expect(stalled!.closedAfterLastWriteMs).toBeLessThan(barAfter(stallBoundMs, lag));
   });
 
   it("answers a 429 with Retry-After and a 503, which the adapter retries", async () => {
@@ -375,7 +410,7 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
       .runStreaming(askRequest(askPrompt), undefined, () => undefined)
       .catch((reason: unknown) => reason);
     expect(error).toMatchObject({ kind: "network", transient: true });
-    await waitUntil(() => sink.events.some((event) => event.type === "window"), 2_000);
+    await waitUntil(() => sink.events.some((event) => event.type === "window"));
     expect(sink.events.find((event) => event.type === "window")).toMatchObject({
       kind: "outage",
       provider: "openai-compatible"
@@ -536,7 +571,7 @@ describe("a third remote kind", () => {
 });
 
 /** Polls until the condition holds. */
-async function waitUntil(condition: () => boolean, timeoutMs = 3_000): Promise<void> {
+async function waitUntil(condition: () => boolean, timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error("Timed out waiting for the condition.");

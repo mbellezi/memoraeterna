@@ -8,6 +8,9 @@ import {
   renderPrompt,
   installPromptPin
 } from "./prompt-runtime.js";
+
+// 0.16 s for the file alone; the default five seconds failed it in nine builders' runs under load.
+vi.setConfig({ testTimeout: 30_000 });
 const state = vi.hoisted(() => ({
   selection: {} as any,
   model: {} as any,

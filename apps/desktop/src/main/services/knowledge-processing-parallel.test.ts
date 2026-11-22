@@ -12,6 +12,9 @@ import {
   type KnowledgeGraphBatchCheckpoint
 } from "./knowledge-processing.js";
 
+// 0.28 s for the file alone; the default five seconds failed it in four builders' runs under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 /**
  * Parallel calls inside one import (F5 D22): the summary map and the graph extraction run their
  * batches up to the lane limit, and nothing they produce depends on the order the calls finish in.

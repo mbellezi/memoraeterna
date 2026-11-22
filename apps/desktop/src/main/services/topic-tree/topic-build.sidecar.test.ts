@@ -47,7 +47,7 @@ import type {
   TopicTreeConfig,
   TopicTreeState
 } from "@app/domain/topic-tree";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { clusterTopics } from "../../workers/topic-clustering.worker.js";
 import { detectCommunitiesLouvain } from "../../workers/topic-communities.js";
@@ -63,6 +63,10 @@ import { createStoredVectorSpaceResolver } from "./topic-space.js";
 import type { SpaceResolution } from "./topic-space.js";
 import { structuralConfigHash } from "./topic-tree-service.js";
 import { TopicTriggers, immediateDebounce } from "./topic-triggers.js";
+
+// Tests of a PostgreSQL sidecar: 0.1 to 0.5 s each alone (the start is in beforeAll, with its own limit);
+// the default five seconds failed some under load 100, then cascaded; the file sets its limit.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * The structure jobs (T19) on the real schema and a throwaway PostgreSQL sidecar: the cold start

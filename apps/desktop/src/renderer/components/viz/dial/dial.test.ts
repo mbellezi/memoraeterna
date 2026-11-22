@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 import type {
   ObjectNeighborhood,
@@ -42,6 +42,10 @@ import {
 } from "./dial-model";
 import { centreCardFonts, sectorJump, shownSelection, verdictLine } from "./Dial";
 import { smallDialFonts } from "./SmallDial";
+
+// Layout loops over every set, size and language: 0.9 s for the file alone (0.4 s the longest
+// test); the default five seconds failed the five-language test under load 100.
+vi.setConfig({ testTimeout: 30_000 });
 
 const pt = createTranslator("pt-BR");
 const en = createTranslator("en");
