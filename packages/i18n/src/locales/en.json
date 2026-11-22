@@ -5281,7 +5281,7 @@
     "drill": {
       "back": "Back to the topics",
       "chip": "Topics · {topic} · {notes}",
-      "chipLabel": "Back to the topics: {topic}, {notes}"
+      "chipLabel": "{chip}, {action}"
     },
     "edge": {
       "description": "“{first}” {verb} “{second}”.",
@@ -5314,7 +5314,8 @@
       "capBoth": "The {drawn} most connected notes of {total}, at most {limit} for each topic: {connections} across {topics}{linked}",
       "capGlobal": "The {drawn} most connected notes of {total}: {connections} across {topics}{linked}",
       "capGlobalPlain": "The {drawn} most connected notes of {total}: {connections}{linked}",
-      "capLinked": ", linking {linked} of them",
+      "capLinkedOne": ", linking {linked} of them",
+      "capLinkedOther": ", linking {linked} of them",
       "capPerTopic": "The {limit} most connected notes of each topic, {drawn} of {total}: {connections} across {topics}{linked}",
       "ofNotes": "{linked} of {total}",
       "one": "{connections} links {notes} across {topics}",
@@ -5324,7 +5325,8 @@
     },
     "key": {
       "arrow": "the arrowhead points to the target note",
-      "bandsCapped": "only the {count} thickest bands carry a number",
+      "bandsCountedOne": "{count} of {total} bands has a number",
+      "bandsCountedOther": "{count} of {total} bands have a number",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "disc": "disc = topic, area = number of notes",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",

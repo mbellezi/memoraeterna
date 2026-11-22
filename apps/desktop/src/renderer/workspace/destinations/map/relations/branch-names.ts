@@ -360,9 +360,9 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
       for (const inside of [true, false]) {
         if (found !== null) break;
         for (const [formIndex, form] of forms.entries()) {
-          if (found !== null) break;
+          if (found !== null || budget <= 0) break;
           // Offsets from the middle, the nearest first.
-          for (let step = 0; step <= disc * 1.5 && found === null; step += 4) {
+          for (let step = 0; step <= disc * 1.5 && found === null && budget > 0; step += 4) {
             const ring =
               step === 0
                 ? [[0, 0]]
@@ -371,6 +371,9 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
                     Math.sin((k / 16) * Math.PI * 2) * step
                   ]);
             for (const [dx, dy] of ring as [number, number][]) {
+              // The ring search is inside the name's budget too (round 9, M4).
+              if (budget <= 0) break;
+              budget -= 1;
               if (frame.work) frame.work.candidates += 1;
               const cx = cluster.centre.x + dx;
               const cy = cluster.centre.y + dy;
@@ -398,49 +401,11 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
       }
     }
     if (found === null) {
-      // No place holds even the last level: the name stands outward at the leader gap, kept inside
-      // the frame, where it harms least; the fit reserves more room for it (and says it did not hold).
-      const form = forms[0]!;
-      const dot = supportDots(cluster, Math.cos(base), Math.sin(base))[0] ?? cluster.outer[0]!;
-      const dx = Math.cos(base);
-      const dy = Math.sin(base);
-      const at = boxAt(
-        form,
-        dot.x + dx * (dot.r + 14),
-        dot.y + dy * (dot.r + 14),
-        dx > 0.4 ? "start" : dx < -0.4 ? "end" : "middle",
-        dy > 0.4 ? "top" : dy < -0.4 ? "bottom" : "middle"
-      );
-      const shiftX = Math.max(
-        frameMargin - at.box.x0,
-        Math.min(0, width - frameMargin - at.box.x1)
-      );
-      const shiftY = Math.max(
-        frameMargin - at.box.y0,
-        Math.min(0, height - frameMargin - at.box.y1)
-      );
-      const box = {
-        x0: at.box.x0 + shiftX,
-        y0: at.box.y0 + shiftY,
-        x1: at.box.x1 + shiftX,
-        y1: at.box.y1 + shiftY
-      };
-      (cluster.central ? exempt : relaxed).push(cluster.id);
-      found = {
-        id: `cluster:${cluster.id}`,
-        owner: `cluster:${cluster.id}`,
-        anchor: 0,
-        anchorName: "fallback",
-        form: 0,
-        box,
-        left: at.left + shiftX,
-        top: at.top + shiftY,
-        textX: at.textX + shiftX,
-        align: dx > 0.4 ? "start" : dx < -0.4 ? "end" : "middle",
-        shift: 0,
-        text: form,
-        leader: nameLeader(dot, box)
-      };
+      // No place holds even the last level, and an enclosed cluster's own plate found no room either:
+      // the name is NOT drawn (the legend carries it) rather than drawn over another topic's dot. It
+      // is `relaxed`, so the fit tries a larger reserve before it gives up (round 9, M4).
+      relaxed.push(cluster.id);
+      continue;
     }
     placed.push(found);
   }

@@ -78,8 +78,15 @@ import {
 } from "./branch-sigma";
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { planNotesFit } from "./branch-fit";
-import { rankedNotes } from "./branch-words";
-import { bandZones, planBands, type Band, type BandDot } from "./branch-bands";
+import { drillChipLabel as drillChipName, rankedNotes } from "./branch-words";
+import {
+  bandZones,
+  nextBandPlan,
+  planBands,
+  type Band,
+  type BandDot,
+  type BandSession
+} from "./branch-bands";
 import { inkOn } from "./ink-on";
 import {
   grown,
@@ -284,6 +291,7 @@ export function RelationsCanvas({
         }
       })
     : null;
+  const drillChipLabel = drillChip ? drillChipName(t, drillChip) : undefined;
   const latest = useRef({ view, filter, topic, drillChip });
   // Written before the build effect below reads it (layout effects run in the order declared).
   useLayoutEffect(() => {
@@ -668,6 +676,7 @@ export function RelationsCanvas({
       // The topics' names, placed once for a camera, a layout and a frame: a hover, a choice or a
       // toggle changes none of those, so none re-plans a name (round 6, W7).
       let layoutTicks = 0;
+      let bandSession: BandSession | null = null;
       let namesPlan: { key: string; placed: PlacedLabel[] } | null = null;
       // Notes that share a title are numbered by their ids, once, so a number means the same note in
       // every state ("Ano 3 (2)", never "Ano 3" in one state and "(2)" in another).
@@ -1061,7 +1070,35 @@ export function RelationsCanvas({
         // The bands and their counts at rest, planned from the dots and the names as they stand
         // (the names are those of the last settled plan while the camera moves).
         const nameBoxes = namesPlan?.placed.map((label) => label.box) ?? [];
-        const bands = planBandsNow(marks, nameBoxes);
+        // The bands are planned like the names (M7): once for each frame, layout, camera and what is
+        // drawn with them; while the camera moves the last plan follows its clusters.
+        let bands: Band[] = [];
+        if (bundleNow() && effective() === null) {
+          const middles = new Map<string, { x: number; y: number }>();
+          const sums = new Map<string, { x: number; y: number; n: number }>();
+          for (const mark of marks) {
+            if (mark.group === null || mark.group === undefined) continue;
+            const sum = sums.get(mark.group) ?? { x: 0, y: 0, n: 0 };
+            sums.set(mark.group, { x: sum.x + mark.x, y: sum.y + mark.y, n: sum.n + 1 });
+          }
+          for (const [group, sum] of sums)
+            middles.set(group, { x: sum.x / sum.n, y: sum.y / sum.n });
+          const cameraAt = camera.getState();
+          const bandsKey = `${width}x${height}|${layoutTicks}|${cameraAt.x.toFixed(5)}|${cameraAt.y.toFixed(5)}|${cameraAt.ratio.toFixed(5)}|${marks.length}|${namesPlan?.key ?? ""}`;
+          const next = nextBandPlan(bandSession, bandsKey, moving(), middles, () =>
+            planBandsNow(marks, nameBoxes)
+          );
+          bandSession = next.session;
+          bands = next.bands;
+          if (next.session.key !== bandsKey) {
+            // Carried, not planned: the settled camera is planned once, after this quiet.
+            if (settleTimer !== null) clearTimeout(settleTimer);
+            settleTimer = setTimeout(() => {
+              settleTimer = null;
+              renderer.scheduleRefresh();
+            }, branchConfig.settleMs + 20);
+          }
+        }
         drawBands(bands);
         if (bands.length > 0) {
           const printed = bands.filter((band) => band.countLabel).length;
@@ -1840,12 +1877,7 @@ export function RelationsCanvas({
             <button
               type="button"
               data-branch-drill-chip=""
-              aria-label={t("mapRelations.drill.chipLabel", {
-                values: {
-                  topic: drillGroup?.legendLabel ?? "",
-                  notes: countPhrase(t, "notes", drillGroup?.notes ?? 0)
-                }
-              })}
+              aria-label={drillChipLabel}
               title={`${t("mapRelations.drill.back")} (Esc)`}
               onClick={onBackToTopics}
               className={cn(

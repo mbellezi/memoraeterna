@@ -3,12 +3,19 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { graphLabelFont, graphLabelLayout } from "../../../../components/graph/labels";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
-import { boxesOverlap, textForms } from "../../../../components/viz/label-board";
+import { boxesOverlap, distanceToBox, textForms } from "../../../../components/viz/label-board";
 import { branchId, branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
-import { bandPath, bandPoints, measureCluster, planBands } from "./branch-bands";
+import {
+  bandPath,
+  bandPoints,
+  measureCluster,
+  nextBandPlan,
+  planBands,
+  translateBands
+} from "./branch-bands";
 import { buildBranchModel, topicLines } from "./branch-model";
 import { layoutBranchLabels, rankMarks, type BranchLabelMark } from "./branch-labels";
-import { rankedNotes } from "./branch-words";
+import { branchHeadline, drillChipLabel, rankedNotes } from "./branch-words";
 import { branchConfig } from "./branch-config";
 
 /** A cluster of dots round a middle: a disc of `radius` px (a ring of eight dots at it, one at the middle). */
@@ -295,4 +302,189 @@ describe("the notes the picture names first are the overview's ranked list (roun
           Math.hypot(label.leader.x2 - label.leader.x1, label.leader.y2 - label.leader.y1)
         ).toBeLessThanOrEqual(branchConfig.rankedLeaderMax + 0.01);
   });
+});
+
+describe("a band never bends round an enclosed cluster, in a narrow frame, or out of the frame (round 9, M1)", () => {
+  /** Three clusters in a row: a, b and a third c standing a little below the straight line. */
+  const row = (third: { x: number; y: number }, frame: { width: number; height: number }) => {
+    const clusters = [
+      cluster("a", 100, 300, 30),
+      cluster("b", 700, 300, 30),
+      cluster("c", third.x, third.y, 50),
+      cluster("d", 420, 60, 20),
+      cluster("e", 380, 60, 20)
+    ];
+    const lines = [
+      { a: "a", b: "b", count: 9, decided: 9, suggested: 0, dashed: false },
+      { a: "a", b: "c", count: 2, decided: 2, suggested: 0, dashed: false },
+      { a: "b", b: "c", count: 2, decided: 2, suggested: 0, dashed: false }
+    ];
+    return planBands({ clusters, lines, locale: "en", measure: tableMeasure, frame });
+  };
+
+  it("bends round a third cluster that is not enclosed, in a wide frame", () => {
+    // c is far from the graph's centre (the mean of the three): off to the side.
+    const bands = row({ x: 400, y: 340 }, { width: 900, height: 600 });
+    expect(bands.find((band) => band.a === "a" && band.b === "b")!.control).toBeDefined();
+  });
+
+  it("runs straight past an enclosed cluster: the one at the graph's centre", () => {
+    // c stands at the middle of the three: the graph's centre.
+    const clusters = [
+      cluster("a", 100, 300, 30),
+      cluster("b", 700, 300, 30),
+      cluster("c", 400, 300, 50)
+    ];
+    const bands = planBands({
+      clusters,
+      lines: [{ a: "a", b: "b", count: 9, decided: 9, suggested: 0, dashed: false }],
+      locale: "en",
+      measure: tableMeasure,
+      frame: { width: 900, height: 600 }
+    });
+    expect(bands[0]!.control).toBeUndefined();
+  });
+
+  it("bends no band in a frame narrower than 600 px", () => {
+    const narrow = row({ x: 400, y: 340 }, { width: 590, height: 600 });
+    expect(narrow.every((band) => band.control === undefined)).toBe(true);
+  });
+
+  it("drops a bend whose control point would leave the frame", () => {
+    // A frame as tall as the band is: the bend would have to go out of it.
+    const bands = row({ x: 400, y: 305 }, { width: 900, height: 330 });
+    const through = bands.find((band) => band.a === "a" && band.b === "b")!;
+    if (through.control) {
+      expect(through.control.y).toBeGreaterThanOrEqual(0);
+      expect(through.control.y).toBeLessThanOrEqual(330);
+    }
+  });
+});
+
+describe("a count keeps clear of every other band's stroke, and of the dots as they are drawn (round 9, M2a)", () => {
+  it("is not on a crossing: every count's plate is 6 px from the other bands", () => {
+    const clusters = Array.from({ length: 8 }, (_, index) => {
+      const angle = (index / 8) * Math.PI * 2;
+      return cluster(`t${index}`, 450 + Math.cos(angle) * 300, 300 + Math.sin(angle) * 200, 22);
+    });
+    const lines = clusters.flatMap((first, i) =>
+      clusters.slice(i + 1).map((second, j) => ({
+        a: first.id,
+        b: second.id,
+        count: 1 + ((i * 7 + j * 3) % 40),
+        decided: 1,
+        suggested: 0,
+        dashed: false
+      }))
+    );
+    const bands = planBands({
+      clusters,
+      lines,
+      locale: "en",
+      measure: tableMeasure,
+      frame: { width: 900, height: 600 }
+    });
+    const counted = bands.filter((band) => band.countLabel);
+    expect(counted.length).toBeGreaterThan(0);
+    for (const band of counted)
+      for (const other of bands.filter((entry) => entry !== band))
+        for (const point of bandPoints(other, 40))
+          expect(distanceToBox(point, band.countLabel!.box)).toBeGreaterThanOrEqual(
+            other.width / 2 + branchConfig.countStrokeGap - 0.01
+          );
+    // A dot is taken as drawn: its measured radius and a pixel of antialiasing.
+    for (const band of counted)
+      for (const dot of clusters.flatMap((entry) => entry.dots))
+        expect(
+          distanceToBox(dot, band.countLabel!.box) - (dot.r + branchConfig.dotDrawnExtra)
+        ).toBeGreaterThanOrEqual(branchConfig.countDotGap - 0.01);
+  });
+});
+
+describe("the bands are planned once for a settled camera, a pan costs none (round 9, M7)", () => {
+  it("plans once for a key, carries the plan while the camera moves, and plans the settled camera once", () => {
+    let plans = 0;
+    const plan = () => {
+      plans += 1;
+      return [] as ReturnType<typeof planBands>;
+    };
+    const middles = new Map([["a", { x: 0, y: 0 }]]);
+    let state = nextBandPlan(null, "k0", false, middles, plan);
+    expect(plans).toBe(1);
+    // The same frame again and again (a hover that changes nothing here): no plan.
+    for (let frame = 0; frame < 20; frame += 1)
+      state = nextBandPlan(state.session, "k0", false, middles, plan);
+    expect(plans).toBe(1);
+    // A pan of 60 frames, each a new camera: the plan is carried, none is made.
+    for (let frame = 1; frame <= 60; frame += 1)
+      state = nextBandPlan(
+        state.session,
+        `k${frame}`,
+        true,
+        new Map([["a", { x: frame, y: 0 }]]),
+        plan
+      );
+    expect(plans).toBe(1);
+    // The camera settles: one plan; and a second frame at rest costs none.
+    state = nextBandPlan(state.session, "k61", false, middles, plan);
+    nextBandPlan(state.session, "k61", false, middles, plan);
+    expect(plans).toBe(2);
+  });
+
+  it("carries a band with its clusters while it is carried", () => {
+    const moved = translateBands(
+      [
+        {
+          a: "a",
+          b: "b",
+          count: 3,
+          dashed: false,
+          thick: true,
+          width: 4,
+          from: { x: 10, y: 10 },
+          to: { x: 110, y: 10 },
+          blocked: false
+        }
+      ],
+      new Map([
+        ["a", { x: 0, y: 0 }],
+        ["b", { x: 100, y: 0 }]
+      ]),
+      new Map([
+        ["a", { x: 5, y: 7 }],
+        ["b", { x: 105, y: 7 }]
+      ])
+    );
+    expect(moved[0]!.from).toEqual({ x: 15, y: 17 });
+    expect(moved[0]!.to).toEqual({ x: 115, y: 17 });
+  });
+});
+
+describe("the capped headline agrees in number with its connections, the drill chip is named by its visible text (round 9, M6, M5)", () => {
+  it('says "que liga" after one connection and "que ligam" after more', () => {
+    const base = sampleBranch();
+    const cut = (edges: typeof base.edges) =>
+      buildBranchModel(sampleBranch({ edges, noteTotal: 1000 }), {
+        scope: { kind: "topic", id: branchTopics.fermentation },
+        colourDepth: 1,
+        t: createTranslator("pt-BR")
+      });
+    const one = cut(base.edges.filter((edge) => !edge.suggested).slice(0, 1));
+    expect(branchHeadline(createTranslator("pt-BR"), one)).toMatch(
+      /1\s+conexão em 3\s+tópicos, que liga 2 delas$/u
+    );
+    const many = cut(base.edges.filter((edge) => !edge.suggested).slice(0, 3));
+    expect(branchHeadline(createTranslator("pt-BR"), many)).toMatch(/que ligam \d+ delas$/u);
+  });
+
+  for (const code of supportedLanguageCodes)
+    it(`begins the chip's name with its visible text in ${code}`, () => {
+      const t = createTranslator(code);
+      const chip = t("mapRelations.drill.chip", {
+        values: { topic: "Fermentação", notes: "29 notas" }
+      });
+      const name = drillChipLabel(t, chip);
+      expect(name.startsWith(chip)).toBe(true);
+      expect(name.length).toBeGreaterThan(chip.length + 3);
+    });
 });

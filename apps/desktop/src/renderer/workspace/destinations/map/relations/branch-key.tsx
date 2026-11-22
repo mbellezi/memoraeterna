@@ -13,6 +13,7 @@ import {
   type HowToReadItem
 } from "../../../../components/viz";
 import { KeyDisclosure } from "../branch/RamoLens";
+import { pluralize } from "../../../../components/viz/headline";
 import { branchConfig } from "./branch-config";
 import { linksOutOf, type BranchModel } from "./branch-model";
 import type { BranchView } from "./RelationsCanvas";
@@ -441,8 +442,24 @@ export function BranchKey({
   // number after a shared title (G8), each only while it is on screen.
   const visible = [
     // The bands are explained in the frame, in a caption (H3); here only what a clause can add (H2).
-    ...(view === "notes" && bundled && !drilled && bandsPrinted > 0 && bandsPrinted < bandPairs
-      ? [t("mapRelations.key.bandsCapped", { values: { count: bandsPrinted } })]
+    // Only the fact, only while the bands are drawn (not under a pressed kind, the suggestions or a chosen note).
+    ...(view === "notes" &&
+    bundled &&
+    !drilled &&
+    !emphasised &&
+    bandsPrinted > 0 &&
+    bandsPrinted < bandPairs
+      ? [
+          pluralize(
+            t,
+            {
+              one: "mapRelations.key.bandsCountedOne",
+              other: "mapRelations.key.bandsCountedOther"
+            },
+            bandsPrinted,
+            { total: bandPairs }
+          )
+        ]
       : []),
     ...(view === "notes" && twins ? [t("mapRelations.key.twin")] : [])
   ];

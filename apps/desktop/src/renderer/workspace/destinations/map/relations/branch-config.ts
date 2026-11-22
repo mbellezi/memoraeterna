@@ -41,7 +41,7 @@ export const branchConfig = {
   /** No two topic names come nearer than this, in px (G2). */
   nameApart: 8,
   /** The boxes weighed for each topic name at most: the search is bounded (W7). */
-  nameCandidates: 800,
+  nameCandidates: 1600,
   /** The first notes of the ranked list are named wherever a place exists (H5), on rings this far out (px) and led back by a leader longer than this. */
   rankedFirst: 3,
   rankedRings: [18, 30, 44, 58],
@@ -54,6 +54,12 @@ export const branchConfig = {
   countDotGap: 4,
   countApart: 20,
   countsNarrow: 8,
+  /** No band bends in a frame narrower than this (round 9, M1); a cluster this near the graph's centre (a share of the frame's shorter side) is enclosed: no band bends round it. */
+  bendMinWidth: 600,
+  centralShare: 0.1,
+  /** A dot is drawn this much larger than its measured radius when a count keeps clear of it (antialiasing), and a count keeps this far from another band's stroke (M2). */
+  dotDrawnExtra: 1,
+  countStrokeGap: 6,
   /** The thickest pairs drawn as bands and counted; the rest are hairlines with no count (round 7, H2). */
   bandsCounted: 12,
   /** A band's stroke is an obstacle to note labels, widened by this many px (round 7, H1). */

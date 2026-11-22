@@ -10,6 +10,7 @@ import {
   type PlacedLabel
 } from "../../../../components/viz/label-board";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
+import { newWorkCounter } from "../../../../components/viz/label-board";
 import { createGraphPhysics } from "../../../../components/graph/physics";
 import { fallbackGraphPalette } from "../../../../components/graph/graph-tokens";
 import { graphLayoutRadius } from "../../../../components/graph/layout-contract";
@@ -349,6 +350,22 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
             if (other !== box)
               expect(boxesOverlap(box, other, branchConfig.countApart - 0.01)).toBe(false);
         }
+        // M2a: nor on a crossing: 6 px from the stroke of every other band.
+        for (const band of bands.filter((entry) => entry.countLabel))
+          for (const other of bands.filter((entry) => entry !== band))
+            for (const point of bandPoints(other, 40))
+              expect(distanceToBox(point, band.countLabel!.box)).toBeGreaterThanOrEqual(
+                other.width / 2 + branchConfig.countStrokeGap - 0.01
+              );
+        // M1: no band bends in a narrow frame, and none round the enclosed cluster; every control point is in the frame.
+        for (const band of bands)
+          if (band.control) {
+            expect(size.width).toBeGreaterThanOrEqual(branchConfig.bendMinWidth);
+            expect(band.control.x).toBeGreaterThanOrEqual(0);
+            expect(band.control.x).toBeLessThanOrEqual(size.width);
+            expect(band.control.y).toBeGreaterThanOrEqual(0);
+            expect(band.control.y).toBeLessThanOrEqual(size.height);
+          }
         if (size.width < 600) expect(counts.length).toBeLessThanOrEqual(branchConfig.countsNarrow);
         for (const band of bands.filter((entry) => !entry.thick))
           expect(band.control, "a hairline bends").toBeUndefined();
@@ -381,6 +398,26 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
             expect(boxesOverlap(label.box, box, 0), `"${label.id}" covers a count`).toBe(false);
           const leader = label.leader;
           const length = leader ? Math.hypot(leader.x2 - leader.x1, leader.y2 - leader.y1) : 0;
+          // M3: a ranked note named by a leader stands where the nearest dot to its box is its own topic's,
+          // and its leader crosses no control, no caption and no band's stroke.
+          if (leader && length >= branchConfig.rankedLeaderMin) {
+            const home = marks.find((mark) => mark.id === label.id)!.group;
+            let nearest: (typeof marks)[number] | null = null;
+            let least = Infinity;
+            for (const mark of marks) {
+              const gap = distanceToBox(mark, label.box) - mark.r;
+              if (gap < least) {
+                least = gap;
+                nearest = mark;
+              }
+            }
+            expect(nearest!.group, `"${label.id}" stands under another topic`).toBe(home);
+            for (const zone of [...zones, ...bandZones(bands)])
+              expect(
+                segmentLengthInBox(leader, zone, 0),
+                `"${label.id}"'s leader crosses a control or a band`
+              ).toBe(0);
+          }
           if (leader && length >= branchConfig.rankedLeaderMin) {
             // J2: at most 60 px; never across a topic's name, another label, a count, or another topic's cluster.
             expect(
@@ -408,4 +445,40 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
         }
         if (variant !== "density-1000") expect(labels.length).toBeGreaterThan(0);
       }, 60_000);
+});
+
+describe("a name with no place is not drawn, and the fit looks for more room first (round 9, M4)", () => {
+  it("leaves out a name that fits nowhere without a foreign dot under it, marked relaxed", () => {
+    // Two topics interleaved on one lattice across the whole frame: no free cell, no cluster of one
+    // topic that is free of the other's dots.
+    const size = { width: 300, height: 200 };
+    const marks: BranchLabelMark[] = [];
+    for (let x = 6; x < size.width; x += 9)
+      for (let y = 6; y < size.height; y += 9)
+        marks.push({
+          id: `m${x}-${y}`,
+          text: "n",
+          x,
+          y,
+          r: 4,
+          weight: 1,
+          group: (x / 9 + y / 9) % 2 < 1 ? "a" : "b"
+        });
+    const clusters = clusterMarks(marks, size, (group) => `TOPIC ${group.toUpperCase()}`);
+    const counter = newWorkCounter();
+    const plan = namesPlanOf(
+      { ...size, locale: "en", measure: tableMeasure, work: counter },
+      marks,
+      clusters
+    );
+    expect(plan.placed.length).toBeLessThan(clusters.length);
+    expect(plan.relaxed.length + plan.exempt.length).toBeGreaterThan(0);
+    expect(plan.strict).toBe(false);
+    // No placed name stands over another topic's dot.
+    for (const label of plan.placed)
+      for (const mark of marks.filter((entry) => `cluster:${entry.group}` !== label.id))
+        expect(distanceToBox(mark, label.box) - mark.r).toBeGreaterThanOrEqual(0);
+    // The ring search is inside the budget: no name weighs more boxes than the bound.
+    expect(counter.candidates).toBeLessThanOrEqual(branchConfig.nameCandidates * clusters.length);
+  });
 });

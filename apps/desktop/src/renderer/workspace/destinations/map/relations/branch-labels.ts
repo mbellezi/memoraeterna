@@ -3,6 +3,7 @@ import {
   anchorsAround,
   distanceToBox,
   distanceToSegment,
+  segmentLengthInBox,
   fitText,
   isFunctionWord,
   textWords,
@@ -540,11 +541,27 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       ...(index < branchConfig.rankedFirst && !focus
         ? {
             leaderMayCross: true,
+            // The nearest dot to the box is a dot of the note's own topic: a label under another group
+            // reads as that group's note (round 9, M3), so it is not placed there.
+            boxAllows: (box: Box) => {
+              let nearest: BranchLabelMark | null = null;
+              let least = Infinity;
+              for (const other of onScreen) {
+                const gap = distanceToBox(other, box) - other.r;
+                if (gap < least) {
+                  least = gap;
+                  nearest = other;
+                }
+              }
+              return nearest !== null && nearest.group === mark.group;
+            },
             // At most 60 px, and never across another topic's cluster (its disc); names, other labels
             // and counts are labels of the board and the board refuses a leader across them.
             leaderAllows: (segment: Segment) =>
               Math.hypot(segment.x2 - segment.x1, segment.y2 - segment.y1) <=
                 branchConfig.rankedLeaderMax &&
+              // Nor across a control, the caption or a band's stroke: the zones.
+              (frame.zones ?? []).every((zone) => segmentLengthInBox(segment, zone, 0) === 0) &&
               [...discs].every(
                 ([group, disc]) =>
                   group === mark.group || distanceToSegmentPoint(disc, segment) >= disc.r

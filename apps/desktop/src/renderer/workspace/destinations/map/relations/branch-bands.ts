@@ -150,7 +150,8 @@ function clears(
 export function bandPath(
   one: Measured,
   other: Measured,
-  thirds: readonly Measured[]
+  thirds: readonly Measured[],
+  bounds?: { width: number; height: number }
 ): Pick<Band, "from" | "to" | "control" | "blocked"> | null {
   const length = Math.hypot(other.middle.x - one.middle.x, other.middle.y - one.middle.y);
   if (length < 1) return null;
@@ -183,6 +184,12 @@ export function bandPath(
         x: middle.x + nx * side * offset * 2,
         y: middle.y + ny * side * offset * 2
       };
+      // A bend whose control point would leave the frame is dropped: the band stays straight (M1).
+      if (
+        bounds &&
+        (control.x < 0 || control.y < 0 || control.x > bounds.width || control.y > bounds.height)
+      )
+        continue;
       const path = { from, to, control };
       if (thirds.every((third) => clears(path, third, gap))) return { ...path, blocked: false };
     }
@@ -214,6 +221,23 @@ export function planBands(input: BandInput): Band[] {
     .map(measureCluster)
     .filter((cluster): cluster is Measured => cluster !== null);
   const byId = new Map(measured.map((cluster) => [cluster.id, cluster]));
+  // The enclosed cluster is the one the names planner treats as central: at the graph's centre. A
+  // band never bends around it (it would draw a ring round it): it runs straight, under the dots (M1).
+  const centre = {
+    x: measured.reduce((sum, cluster) => sum + cluster.middle.x, 0) / Math.max(1, measured.length),
+    y: measured.reduce((sum, cluster) => sum + cluster.middle.y, 0) / Math.max(1, measured.length)
+  };
+  const enclosed = new Set(
+    measured
+      .filter(
+        (cluster) =>
+          Math.hypot(cluster.middle.x - centre.x, cluster.middle.y - centre.y) <
+          branchConfig.centralShare * Math.min(input.frame.width, input.frame.height)
+      )
+      .map((cluster) => cluster.id)
+  );
+  // In a frame narrower than 600 px no band bends at all.
+  const mayBend = input.frame.width >= branchConfig.bendMinWidth;
   // The thickest pairs first (ties by id): they are the bands and carry counts.
   const ordered = [...input.lines].sort(
     (p, q) => q.count - p.count || (p.a + p.b < q.a + q.b ? -1 : 1)
@@ -224,23 +248,22 @@ export function planBands(input: BandInput): Band[] {
   );
   const allDots = measured.flatMap((cluster) => cluster.dots);
   const obstacles: readonly Box[] = input.obstacles ?? [];
-  // The plates already printed: another count keeps `countApart` px from each (round 8, J3).
-  const printed: Box[] = [];
-  const countsAllowed = input.frame.width < 600 ? branchConfig.countsNarrow : Infinity;
   const bands: Band[] = [];
   ordered.forEach((line, rank) => {
     const one = byId.get(line.a);
     const other = byId.get(line.b);
     if (!one || !other) return;
     const thick = rank < branchConfig.bandsCounted;
-    // Only the bands bend (round 8, J4): a hairline is straight, under the dots.
-    const path = bandPath(
-      one,
-      other,
-      thick ? measured.filter((cluster) => cluster !== one && cluster !== other) : []
-    );
+    // Only the bands bend, and only round a cluster that is not enclosed, in a wide frame.
+    const thirds =
+      thick && mayBend
+        ? measured.filter(
+            (cluster) => cluster !== one && cluster !== other && !enclosed.has(cluster.id)
+          )
+        : [];
+    const path = bandPath(one, other, thirds, input.frame);
     if (!path) return;
-    const band: Band = {
+    bands.push({
       a: line.a,
       b: line.b,
       count: line.count,
@@ -248,37 +271,125 @@ export function planBands(input: BandInput): Band[] {
       thick,
       width: thick ? superEdgeThickness(line.count, heaviest) : 1,
       ...path
-    };
-    // The count of a thick band with a number, at its middle: where its plate covers no dot, no name
-    // or control, no other count, and stays in the frame (the topic view's rules).
-    if (thick && line.count > 0 && printed.length < countsAllowed) {
-      const text = formatCount(input.locale, line.count);
-      const wide = input.measure(text, countFont) + 8;
-      for (const stop of countStops) {
-        const at = bandAt(band, stop);
-        const box = {
-          x0: at.x - wide / 2 - 2,
-          y0: at.y - 11,
-          x1: at.x + wide / 2 + 2,
-          y1: at.y + 11
-        };
-        if (
-          box.x0 < 4 ||
-          box.y0 < 4 ||
-          box.x1 > input.frame.width - 4 ||
-          box.y1 > input.frame.height - 4
+    });
+  });
+  // The counts, once every stroke is known: the thickest first, each where its plate covers no dot
+  // (by its drawn radius), no name or control, keeps clear of every OTHER band's stroke (a count is
+  // never on a crossing), 20 px from another count, and in the frame (the topic view's rules).
+  const strokes = bands.map((band) => bandPoints(band, 40));
+  const printed: Box[] = [];
+  const countsAllowed = input.frame.width < 600 ? branchConfig.countsNarrow : Infinity;
+  bands.forEach((band, index) => {
+    if (!band.thick || band.count <= 0 || printed.length >= countsAllowed) return;
+    const text = formatCount(input.locale, band.count);
+    const wide = input.measure(text, countFont) + 8;
+    for (const stop of countStops) {
+      const at = bandAt(band, stop);
+      const box = {
+        x0: at.x - wide / 2 - 2,
+        y0: at.y - 11,
+        x1: at.x + wide / 2 + 2,
+        y1: at.y + 11
+      };
+      if (
+        box.x0 < 4 ||
+        box.y0 < 4 ||
+        box.x1 > input.frame.width - 4 ||
+        box.y1 > input.frame.height - 4
+      )
+        continue;
+      if (
+        allDots.some(
+          (dot) =>
+            distanceToBox(dot, box) - (dot.r + branchConfig.dotDrawnExtra) <
+            branchConfig.countDotGap
         )
-          continue;
-        if (allDots.some((dot) => distanceToBox(dot, box) - dot.r < branchConfig.countDotGap))
-          continue;
-        if (obstacles.some((other) => boxesOverlap(box, other, 2))) continue;
-        if (printed.some((other) => boxesOverlap(box, other, branchConfig.countApart))) continue;
-        band.countLabel = { text, at, box };
-        printed.push(box);
-        break;
-      }
+      )
+        continue;
+      if (obstacles.some((other) => boxesOverlap(box, other, 2))) continue;
+      if (printed.some((other) => boxesOverlap(box, other, branchConfig.countApart))) continue;
+      if (
+        bands.some(
+          (other, otherIndex) =>
+            otherIndex !== index &&
+            strokes[otherIndex]!.some(
+              (point) => distanceToBox(point, box) < other.width / 2 + branchConfig.countStrokeGap
+            )
+        )
+      )
+        continue;
+      band.countLabel = { text, at, box };
+      printed.push(box);
+      break;
     }
-    bands.push(band);
   });
   return bands;
+}
+
+/** Moves a plan by how far each cluster's middle has moved: a pan keeps the bands with their clusters until the camera settles. */
+export function translateBands(
+  bands: readonly Band[],
+  was: ReadonlyMap<string, Pt>,
+  now: ReadonlyMap<string, Pt>
+): Band[] {
+  const shift = (group: string): Pt => {
+    const before = was.get(group);
+    const after = now.get(group);
+    return before && after ? { x: after.x - before.x, y: after.y - before.y } : { x: 0, y: 0 };
+  };
+  return bands.map((band) => {
+    const one = shift(band.a);
+    const other = shift(band.b);
+    const both = { x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 };
+    const move = (point: Pt, by: Pt): Pt => ({ x: point.x + by.x, y: point.y + by.y });
+    return {
+      ...band,
+      from: move(band.from, one),
+      to: move(band.to, other),
+      ...(band.control ? { control: move(band.control, both) } : {}),
+      ...(band.countLabel
+        ? {
+            countLabel: {
+              text: band.countLabel.text,
+              at: move(band.countLabel.at, both),
+              box: {
+                x0: band.countLabel.box.x0 + both.x,
+                y0: band.countLabel.box.y0 + both.y,
+                x1: band.countLabel.box.x1 + both.x,
+                y1: band.countLabel.box.y1 + both.y
+              }
+            }
+          }
+        : {})
+    };
+  });
+}
+
+export interface BandSession {
+  key: string;
+  bands: Band[];
+  middles: Map<string, Pt>;
+}
+
+/**
+ * The bands of this frame, planned like the names (M7): a plan is a function of the frame, the layout,
+ * the camera and the rest of what is drawn (`key`), made once for each. While the camera moves the last
+ * plan is carried by its clusters' movement and nothing is planned; the settled camera is planned once.
+ */
+export function nextBandPlan(
+  session: BandSession | null,
+  key: string,
+  moving: boolean,
+  middles: Map<string, Pt>,
+  plan: () => Band[]
+): { bands: Band[]; session: BandSession; planned: boolean } {
+  if (session && session.key === key) return { bands: session.bands, session, planned: false };
+  if (session && moving)
+    return {
+      bands: translateBands(session.bands, session.middles, middles),
+      session,
+      planned: false
+    };
+  const bands = plan();
+  return { bands, session: { key, bands, middles }, planned: true };
 }

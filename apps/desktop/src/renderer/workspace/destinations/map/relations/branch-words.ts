@@ -69,11 +69,18 @@ export function branchHeadline(t: Translator, model: BranchModel): string {
       limit: formatCount(t.locale, relationsBranchLimits.perTopicMax),
       connections: joinPhrases(t.locale, parts),
       topics: countPhrase(t, "topics", topics),
+      // "que liga" / "que ligam": the verb agrees with the connections it follows.
       linked:
         linked < model.nodes.length
-          ? t("mapRelations.headline.capLinked", {
-              values: { linked: formatCount(t.locale, linked) }
-            })
+          ? pluralize(
+              t,
+              {
+                one: "mapRelations.headline.capLinkedOne",
+                other: "mapRelations.headline.capLinkedOther"
+              },
+              parts.length > 1 ? 2 : decided > 0 ? decided : suggested,
+              { linked }
+            )
           : ""
     };
     if (model.capReason === "both" && topics > 0)
@@ -295,4 +302,15 @@ export function rankedNotes(
         (a.node.title < b.node.title ? -1 : a.node.title > b.node.title ? 1 : 0) ||
         (a.node.id < b.node.id ? -1 : 1)
     );
+}
+
+/**
+ * The drill chip's accessible name: its visible text first, then the action (round 9, M5): "Tópicos ·
+ * Prática · 29 notas, voltar aos tópicos", so a voice-control user who says what they read is understood.
+ */
+export function drillChipLabel(t: Translator, chip: string): string {
+  const back = t("mapRelations.drill.back");
+  return t("mapRelations.drill.chipLabel", {
+    values: { chip, action: back.charAt(0).toLocaleLowerCase(t.locale) + back.slice(1) }
+  });
 }

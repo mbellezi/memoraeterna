@@ -251,17 +251,30 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
   const html = (props: Partial<Parameters<typeof BranchKey>[0]>) =>
     renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" {...props} />);
 
-  it("says in one clause how many bands carry a number, left out when every band has one, in the notes view (H2, J3)", () => {
-    const clause = (count: number) => en("mapRelations.key.bandsCapped", { values: { count } });
-    expect(clause(10)).toBe("only the 10 thickest bands carry a number");
-    // The number actually printed, not the limit.
-    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(clause(10));
-    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 7 })).toContain(clause(7));
+  it("states only the fact, with plural forms, only while the bands are drawn, left out when every band has a number (M2b)", () => {
+    const fact = (t: typeof en, count: number, total: number) =>
+      t(count === 1 ? "mapRelations.key.bandsCountedOne" : "mapRelations.key.bandsCountedOther", {
+        values: { count, total }
+      });
+    expect(fact(en, 10, 28)).toBe("10 of 28 bands have a number");
+    expect(fact(en, 1, 28)).toBe("1 of 28 bands has a number");
+    expect(fact(pt, 1, 28)).toBe("1 de 28 faixas tem número");
+    expect(fact(pt, 8, 10)).toBe("8 de 10 faixas têm número");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(
+      "10 of 28 bands have a number"
+    );
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 1 })).toContain(
+      "1 of 28 bands has a number"
+    );
     // Every band has a number, or none could: nothing to say.
-    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("thickest");
-    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("thickest");
+    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("bands");
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("of 28 bands");
+    // Not under a pressed kind, the suggestions or a chosen note (emphasis: the bands are not drawn).
+    expect(
+      html({ bundled: true, bandPairs: 28, bandsPrinted: 10, emphasised: true })
+    ).not.toContain("of 28 bands");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10, view: "topics" })).not.toContain(
-      clause(10)
+      "of 28 bands"
     );
     expect(
       html({
@@ -271,7 +284,7 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
         drilled: true,
         drillTopic: model.groups[0]!.id
       })
-    ).not.toContain(clause(10));
+    ).not.toContain("of 28 bands");
   });
 
   it("leaves the bands' explanation to the caption in the frame, not the key lines below it (H3)", () => {

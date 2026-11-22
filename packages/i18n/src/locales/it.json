@@ -5281,7 +5281,7 @@
     "drill": {
       "back": "Torna agli argomenti",
       "chip": "Argomenti · {topic} · {notes}",
-      "chipLabel": "Torna agli argomenti: {topic}, {notes}"
+      "chipLabel": "{chip}, {action}"
     },
     "edge": {
       "description": "«{first}» {verb} «{second}».",
@@ -5314,7 +5314,8 @@
       "capBoth": "Le {drawn} note più connesse su {total}, al massimo {limit} per argomento: {connections} in {topics}{linked}",
       "capGlobal": "Le {drawn} note più connesse su {total}: {connections} in {topics}{linked}",
       "capGlobalPlain": "Le {drawn} note più connesse su {total}: {connections}{linked}",
-      "capLinked": ", che ne collegano {linked}",
+      "capLinkedOne": ", che ne collega {linked}",
+      "capLinkedOther": ", che ne collegano {linked}",
       "capPerTopic": "Le {limit} note più connesse di ogni argomento, {drawn} su {total}: {connections} in {topics}{linked}",
       "ofNotes": "{linked} delle {total}",
       "one": "{connections} collega {notes} in {topics}",
@@ -5324,7 +5325,8 @@
     },
     "key": {
       "arrow": "la punta indica la nota di destinazione",
-      "bandsCapped": "solo le {count} fasce più spesse portano un numero",
+      "bandsCountedOne": "{count} fascia su {total} ha un numero",
+      "bandsCountedOther": "{count} fasce su {total} hanno un numero",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
       "disc": "disco = argomento, area = numero di note",
       "drill": "sono disegnate solo le note di {topic} e le connessioni tra loro; le {count} con altri argomenti sono nell’elenco accanto",

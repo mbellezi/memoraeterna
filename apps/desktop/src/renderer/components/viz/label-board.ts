@@ -782,6 +782,8 @@ export interface LabelRequest {
   text: TextSpec;
   /** Tried in order, for each form (the whole form at every anchor before a shorter one). */
   anchors: readonly LabelAnchor[];
+  /** A last say on where the box may stand, after the board's own rules (round 9, M3): false refuses the option. */
+  boxAllows?: (box: Box) => boolean;
   /** A last say on the leader's path, after the board's own rules (round 8, J2): false refuses the option. */
   leaderAllows?: (segment: Segment) => boolean;
   /** The leader may cross dots and zones (a leading note named in free room far from the mass it sits in). */
@@ -1109,7 +1111,9 @@ export class LabelBoard {
         : previous.anchor === option.anchor);
     const slack = (option: Option) => (held(option) ? labelHold : 0);
     const inside = (option: Option) =>
-      boxInside(option.box, frame) && (!request.within || boxInside(option.box, request.within));
+      boxInside(option.box, frame) &&
+      (!request.within || boxInside(option.box, request.within)) &&
+      (!request.boxAllows || request.boxAllows(option.box));
     const clearOfLabels = (option: Option) =>
       labels.every((other) => !boxesOverlap(option.box, other.box, this.clearance));
     const clearOfZones = (option: Option) =>
