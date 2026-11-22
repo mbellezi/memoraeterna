@@ -29,10 +29,10 @@ export { UsageError, generationCapabilities } from "./codex-writer.js";
 
 export const defaultSourceKey = "plos-one-murre-dros-2015";
 /**
- * F5's cassette, recorded on the Hybrid route (the Codex writer); `e2e-plos-f4` (a local writer)
- * stays readable through `--cassette-dir`.
+ * F6's cassette, recorded on the Hybrid route (the Codex writer) on the final build (D18); F5's
+ * `e2e-plos-f5` and F4's `e2e-plos-f4` (a local writer) stay readable through `--cassette-dir`.
  */
-export const defaultCassetteName = "e2e-plos-f5";
+export const defaultCassetteName = "e2e-plos-f6";
 export const routeFileName = "e2e-route.json";
 export const defaultEmbeddingCatalogId = "gguf-qwen3-embedding-0.6b-q8-0";
 export const defaultApiKeyEnv = "MEMORA_E2E_API_KEY";

@@ -9,9 +9,11 @@ import {
 
 /**
  * The request snapshots of the summary and graph stages (F6 T183, D18): every request the stages
- * hand the AI service for one synthetic library, recorded per path before the windowed extraction
- * and the one-call summaries existed. With their flag off those levers must leave every file here
- * byte for byte as it was recorded; a change that moves one moves a cassette key.
+ * hand the AI service for one synthetic library, per path, with the shipped defaults (T211, D55:
+ * one-call summaries on a remote writer, windowed extraction off). The local, unrouted and pinned
+ * files are byte for byte as recorded before the levers existed; the remote file differs from
+ * `remote-levers-off.json` (the same path with every lever off, `knowledge-requests-windowed.test.ts`)
+ * only in its summary requests. A change that moves one moves a cassette key.
  */
 
 const repositories = vi.hoisted(() => ({ current: null as unknown }));
@@ -48,6 +50,12 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+/** The summary requests of the chapter and of the short source: a remote writer's budget holds the chapter in one call. */
+const summaryOperations = (path: KnowledgeRequestPath) =>
+  path === "remote"
+    ? ["summary", "summary"]
+    : ["summary_map", "summary_map", "summary_reduce", "summary"];
+
 describe("the requests of the summary and graph stages, as recorded", () => {
   it.each([
     "remote",
@@ -58,13 +66,11 @@ describe("the requests of the summary and graph stages, as recorded", () => {
     "hands the AI service the recorded requests on the %s path",
     async (path) => {
       const requests = await recordKnowledgeRequests(mocks(), path);
-      // The chapter's map (two calls) and reduction, the short source's one call, the passage graph
-      // (five batches, the first repaired), the same with the notes pass, and the catalog graph.
+      // The chapter's map (two calls) and reduction, or one call on a remote writer; the short
+      // source's one call, the passage graph (five batches, the first repaired), the same with the
+      // notes pass, and the catalog graph.
       expect(requests.map((request) => request.context.operation)).toEqual([
-        "summary_map",
-        "summary_map",
-        "summary_reduce",
-        "summary",
+        ...summaryOperations(path),
         "graph_source_chunks",
         "graph_source_chunks_repair",
         ...Array<string>(4).fill("graph_source_chunks"),

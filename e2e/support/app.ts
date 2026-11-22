@@ -1,7 +1,7 @@
 // Launching Memora in a journey (F5 T137, spec 5.3): the built, unpackaged app
 // (`apps/desktop/out/main/index.js`, from `npm run build -w @app/desktop`) through Playwright's
 // `_electron.launch`, on one scratch profile, with the IPC trace on, `NODE_ENV=production` and, by
-// default, the AI cassette `firstrun-hybrid-f4` in replay (a call it does not hold fails, never runs
+// default, the AI cassette `journeys-f6` in replay (a call it does not hold fails, never runs
 // live); MEMORA_JOURNEYS_CASSETTE names another one, and a record run (`record.ts`) launches every
 // profile in record mode on the run's take. A replay launch fails its test (softly, when it closes)
 // on any cassette miss it left, naming the task types (`launchMissFailure`). Local models install only from the DEV seed folder: the product falls back to a download

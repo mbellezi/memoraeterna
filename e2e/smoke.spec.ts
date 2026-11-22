@@ -4,9 +4,9 @@
 // the gesture counter, the performance marks and the IPC trace.
 //
 // J0's second test is the card's [I] check: on another clone, FR2's second source is imported with
-// the default plan and every AI call must come from the run's cassette (`firstrun-hybrid-f4` unless
+// the default plan and every AI call must come from the run's cassette (`journeys-f6` unless
 // MEMORA_JOURNEYS_CASSETTE names another). A miss fails it, names the task types that missed and
-// means the orchestrator records `journeys-f5` (R4).
+// means the orchestrator records `journeys-f6` (R4).
 import { expect, test } from "@playwright/test";
 
 import {
@@ -118,7 +118,7 @@ test(j0SecondSourceTitle(journeysCassette()), async () => {
     expect(
       missed,
       `${journeysCassette()} missed ${missed} calls for ${secondSourceKey} (${JSON.stringify(byTask)}): ` +
-        "record journeys-f5 (R4)"
+        "record journeys-f6 (R4)"
     ).toBe(0);
   } finally {
     await db?.close();

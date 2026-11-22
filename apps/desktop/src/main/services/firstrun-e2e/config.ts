@@ -35,7 +35,10 @@ import {
 } from "./topic-release.js";
 import type { TopicReleaseSettings } from "./topic-release.js";
 
-export const firstRunCassetteName = "firstrun-hybrid-f4";
+/** F6's record, made live on the final build (D36); `--cassette-name` or `--cassette-dir` names another. */
+export const firstRunCassetteName = "firstrun-hybrid-f6";
+/** A cassette folder name: lower case, no path, no dot first (the journeys harness's rule). */
+const cassetteNamePattern = /^[a-z0-9][a-z0-9.-]*$/u;
 export const recordFileName = "firstrun-record.json";
 /** The E6 paper and a short, related public text of the golden manifest (spec 5.1, FR2). */
 export const defaultFirstSourceKey = "plos-one-murre-dros-2015";
@@ -173,6 +176,8 @@ export interface FirstRunConfig {
   manifestPath: string;
   sources: { first: string; second: string };
   cassetteDir: string | null;
+  /** The folder of `.cache/topics/cassettes/` used when `cassetteDir` is null (`--cassette-name`). */
+  cassetteName: string;
   /** Record: the writer to sign in to. */
   writer: WriterRoute | null;
   /** Cap on the live remote tokens of a recording. */
@@ -223,6 +228,7 @@ export const usage = `Usage: npm run firstrun:e2e -- [options]
   --mode record|replay|both   both = record then replay (synthetic only)
   --synthetic                 synthetic library, models and writer
   --cassette-dir <dir>        default <repo>/.cache/topics/cassettes/${firstRunCassetteName}
+  --cassette-name <name>      a folder of <repo>/.cache/topics/cassettes/ (default ${firstRunCassetteName}); not with --cassette-dir
   --first-source <key>        golden manifest key (default ${defaultFirstSourceKey})
   --second-source <key>       golden manifest key (default ${defaultSecondSourceKey})
   --manifest <file>           default scripts/golden/manifest.json
@@ -296,6 +302,7 @@ export function parseFirstRunArgs(
         mode: { type: "string" },
         synthetic: { type: "boolean" },
         "cassette-dir": { type: "string" },
+        "cassette-name": { type: "string" },
         "first-source": { type: "string" },
         "second-source": { type: "string" },
         manifest: { type: "string" },
@@ -365,6 +372,12 @@ export function parseFirstRunArgs(
   }
 
   const cassetteDir = v["cassette-dir"] ? resolve(v["cassette-dir"]) : null;
+  const cassetteName = v["cassette-name"] ?? firstRunCassetteName;
+  if (v["cassette-name"] !== undefined) {
+    if (cassetteDir) throw new UsageError("Give --cassette-name or --cassette-dir, not both");
+    if (!cassetteNamePattern.test(cassetteName))
+      throw new UsageError(`--cassette-name must be a plain folder name, not ${cassetteName}`);
+  }
   if (cassetteDir && !synthetic && !insideCache(root, cassetteDir))
     throw new UsageError(
       `--cassette-dir must be a folder inside ${join(root, ".cache")}: a cassette holds full prompts and outputs`
@@ -394,6 +407,7 @@ export function parseFirstRunArgs(
       second: v["second-source"] ?? defaultSecondSourceKey
     },
     cassetteDir,
+    cassetteName,
     writer: recording && !synthetic ? writer : null,
     maxTokens,
     seedDir,

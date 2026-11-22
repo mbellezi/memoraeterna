@@ -277,9 +277,12 @@ describe("the options of the zero-config end-to-end test", () => {
     ).toEqual(config.route);
   });
 
-  it("replays F5's Hybrid cassette by default and says how to record it", () => {
-    expect(defaultCassetteName).toBe("e2e-plos-f5");
-    // F4's cassette (a local writer) stays readable.
+  it("replays F6's Hybrid cassette by default and says how to record it", () => {
+    expect(defaultCassetteName).toBe("e2e-plos-f6");
+    // F5's cassette and F4's (a local writer) stay readable.
+    expect(parse("--cassette-dir", "/repo/.cache/topics/cassettes/e2e-plos-f5").cassetteDir).toBe(
+      "/repo/.cache/topics/cassettes/e2e-plos-f5"
+    );
     expect(parse("--cassette-dir", "/repo/.cache/topics/cassettes/e2e-plos-f4").cassetteDir).toBe(
       "/repo/.cache/topics/cassettes/e2e-plos-f4"
     );

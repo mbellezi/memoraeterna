@@ -90,7 +90,7 @@ import { waitForLocalModelSlot } from "../topics-e2e/run.js";
 import type { WaitStop } from "../topics-e2e/wait.js";
 import { evaluateFirstRun, renderFirstRunMarkdown } from "./assertions.js";
 import type { ClockFacts, FirstRunFacts, FirstRunReport } from "./assertions.js";
-import { UsageError, firstRunCassetteName, recordedWriter, replayWriter } from "./config.js";
+import { UsageError, recordedWriter, replayWriter } from "./config.js";
 import type { FirstRunConfig, RecordedFirstRun, WriterRoute } from "./config.js";
 import {
   activeJobs,
@@ -222,7 +222,7 @@ export async function runFirstRunE2e(config: FirstRunConfig, deps: RunDeps): Pro
   const cassetteDir =
     config.cassetteDir ??
     scratchCassette ??
-    join(config.repositoryRoot, ".cache", "topics", "cassettes", firstRunCassetteName);
+    join(config.repositoryRoot, ".cache", "topics", "cassettes", config.cassetteName);
   try {
     for (const pass of passes) {
       const result = await runPass(config, deps, pass, cassetteDir, stamp);

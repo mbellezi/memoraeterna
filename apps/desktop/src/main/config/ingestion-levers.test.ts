@@ -6,7 +6,6 @@ import {
 } from "@app/domain";
 import {
   defaultIngestionConfig,
-  graphWindowArmNotice,
   graphWindowKnob,
   ingestionConfigForRun,
   readGraphWindowKnob
@@ -78,39 +77,22 @@ describe("the A/B's DEV knob (F6 D15, section 3.6)", () => {
       batching: defaultKnowledgeGraphBatching
     };
     const config = ingestionConfigForRun({ MEMORA_GRAPH_WINDOW: "off" }, unpackaged, on);
-    expect(config.levers).toEqual(defaultIngestionLevers);
+    expect(config.levers).toEqual({
+      windowedExtraction: { enabled: false },
+      summaryOneCallOnRemote: { enabled: false },
+      identityRegroup: { enabled: false },
+      coverageRepair: { maxRounds: 1 }
+    });
     expect(config.batching).toBe(defaultKnowledgeGraphBatching);
   });
 
-  it("keeps the typed defaults off", () => {
+  it("ships the one-call summaries on and keeps the windows and the regroup off (D55)", () => {
     expect(defaultIngestionConfig).toEqual({
       levers: defaultIngestionLevers,
       batching: defaultKnowledgeGraphBatching
     });
     expect(defaultIngestionConfig.levers.windowedExtraction.enabled).toBe(false);
-    expect(defaultIngestionConfig.levers.summaryOneCallOnRemote.enabled).toBe(false);
+    expect(defaultIngestionConfig.levers.summaryOneCallOnRemote.enabled).toBe(true);
     expect(defaultIngestionConfig.levers.identityRegroup.enabled).toBe(false);
-  });
-});
-
-describe("the startup notice of an arm", () => {
-  it("names the arm an unpackaged app runs", () => {
-    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10500" }, unpackaged)).toBe(
-      "[ingestion] MEMORA_GRAPH_WINDOW=10500: windowed extraction (10500 characters), one-call summaries and the identity regroup on"
-    );
-    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "7000" }, unpackaged)).toContain(
-      "(7000 characters)"
-    );
-    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "off" }, unpackaged)).toBe(
-      "[ingestion] MEMORA_GRAPH_WINDOW=off: windowed extraction, one-call summaries and the identity regroup off"
-    );
-  });
-
-  it("says nothing when the knob is unset or the app is packaged, and refuses an unknown value", () => {
-    expect(graphWindowArmNotice({}, unpackaged)).toBeNull();
-    expect(graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10500" }, packaged)).toBeNull();
-    expect(() => graphWindowArmNotice({ MEMORA_GRAPH_WINDOW: "10.5k" }, unpackaged)).toThrow(
-      /MEMORA_GRAPH_WINDOW must be/
-    );
   });
 });

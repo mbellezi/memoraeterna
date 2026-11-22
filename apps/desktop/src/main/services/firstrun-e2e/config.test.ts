@@ -44,12 +44,23 @@ describe("the first-run end-to-end options", () => {
       writer: null,
       maxTokens: null,
       cassetteDir: null,
+      cassetteName: "firstrun-hybrid-f6",
       budgetMs: e6BudgetMinutes * 60_000,
       seedDir: join(root, ".cache", "models"),
       locale: "pt-BR"
     });
     expect(config.manifestPath).toBe(join(root, "scripts", "golden", "manifest.json"));
-    expect(firstRunCassetteName).toBe("firstrun-hybrid-f4");
+    expect(firstRunCassetteName).toBe("firstrun-hybrid-f6");
+    expect(config.cassetteName).toBe(firstRunCassetteName);
+  });
+
+  it("takes the cassette folder's name from --cassette-name, a plain name only", () => {
+    expect(parse(["--cassette-name", "firstrun-hybrid-f4"]).cassetteName).toBe(
+      "firstrun-hybrid-f4"
+    );
+    expect(parse(["--cassette-name", "firstrun-hybrid-f4"]).cassetteDir).toBeNull();
+    for (const name of ["../firstrun-hybrid-f4", "a/b", ".hidden", "Upper"])
+      expect(refused(["--cassette-name", name])).toMatch(/plain folder name/u);
   });
 
   it("takes the seed folder from the flag, else from MEMORA_LOCAL_MODEL_SEED_DIR, else the cache", () => {
@@ -192,6 +203,9 @@ describe("the first-run end-to-end options", () => {
     expect(refused(["--cassette-dir", "/elsewhere/cassette"])).toMatch(/inside .*\.cache/u);
     expect(parse(["--synthetic", "--cassette-dir", "/anywhere/cassette"]).cassetteDir).toBe(
       "/anywhere/cassette"
+    );
+    expect(refused(["--cassette-name", "firstrun-hybrid-f6", "--cassette-dir", "/x"])).toMatch(
+      /not both/u
     );
     expect(refused(["--mode", "both"])).toMatch(/needs --synthetic/u);
     expect(refused(["--mode", "sideways"])).toMatch(/record, replay or both/u);

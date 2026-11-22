@@ -1,5 +1,5 @@
 // The cassette of a journeys run and its record mode (F5 spec R4, JF5). `npm run journeys` replays an
-// AI cassette, `firstrun-hybrid-f4` unless MEMORA_JOURNEYS_CASSETTE names another folder of
+// AI cassette, `journeys-f6` unless MEMORA_JOURNEYS_CASSETTE names another folder of
 // `.cache/topics/cassettes/`. With MEMORA_JOURNEYS_RECORD=1 the same run records instead, through the
 // real built app: every launch runs with MEMORA_AI_CASSETTE=record on the run's own clone of that
 // cassette (`<run>/cassettes/<name>`: the source folder is never written; a good take is promoted by
@@ -27,7 +27,7 @@ import { execFileSync } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
-export const defaultCassette = "firstrun-hybrid-f4";
+export const defaultCassette = "journeys-f6";
 export const cassetteKnob = "MEMORA_JOURNEYS_CASSETTE";
 export const recordKnob = "MEMORA_JOURNEYS_RECORD";
 export const credentialFileKnob = "MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE";
@@ -57,7 +57,7 @@ export function assertCassetteName(name: string): string {
   return name;
 }
 
-/** The cassette this run replays or records: MEMORA_JOURNEYS_CASSETTE, else `firstrun-hybrid-f4`. */
+/** The cassette this run replays or records: MEMORA_JOURNEYS_CASSETTE, else `journeys-f6`. */
 export function journeysCassette(env: Readonly<Record<string, string | undefined>> = process.env) {
   const given = env[cassetteKnob]?.trim();
   return given ? assertCassetteName(given) : defaultCassette;

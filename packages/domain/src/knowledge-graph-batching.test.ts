@@ -175,10 +175,10 @@ describe("the windowed extraction's batch and levers (F6 D15, section 3.6)", () 
     });
   });
 
-  it("keeps every lever off by default, with one coverage repair", () => {
+  it("ships the one-call summaries and keeps the windows and the regroup off, with one coverage repair (D55)", () => {
     expect(defaultIngestionLevers).toEqual({
       windowedExtraction: { enabled: false },
-      summaryOneCallOnRemote: { enabled: false },
+      summaryOneCallOnRemote: { enabled: true },
       identityRegroup: { enabled: false },
       coverageRepair: { maxRounds: 1 }
     });

@@ -97,7 +97,7 @@ export async function readRecordedRoute(
     throw new UsageError(
       `${file} is missing: the cassette was not recorded by this harness (record it first)` +
         (basename(cassetteDir) === defaultCassetteName
-          ? `; F4's local-writer cassette is readable with --cassette-dir ${join(dirname(cassetteDir), "e2e-plos-f4")}`
+          ? `; F5's cassette is readable with --cassette-dir ${join(dirname(cassetteDir), "e2e-plos-f5")}`
           : "")
     );
   }

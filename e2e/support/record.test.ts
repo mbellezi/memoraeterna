@@ -54,9 +54,9 @@ afterAll(async () => {
 });
 
 describe("the run's cassette", () => {
-  it("is firstrun-hybrid-f4 unless MEMORA_JOURNEYS_CASSETTE names another", () => {
+  it("is journeys-f6 unless MEMORA_JOURNEYS_CASSETTE names another", () => {
     expect(journeysCassette({})).toBe(defaultCassette);
-    expect(defaultCassette).toBe("firstrun-hybrid-f4");
+    expect(defaultCassette).toBe("journeys-f6");
     expect(journeysCassette({ MEMORA_JOURNEYS_CASSETTE: " " })).toBe(defaultCassette);
     expect(journeysCassette({ MEMORA_JOURNEYS_CASSETTE: "journeys-f5" })).toBe("journeys-f5");
   });
@@ -73,7 +73,7 @@ describe("the run's cassette", () => {
       expect(title).toContain(cassette);
       expect(new RegExp(recordGrep, "u").test(title)).toBe(false);
     }
-    expect(j0SecondSourceTitle("journeys-f5")).not.toContain("firstrun-hybrid-f4");
+    expect(j0SecondSourceTitle("journeys-f5")).not.toContain("journeys-f6");
   });
 });
 
