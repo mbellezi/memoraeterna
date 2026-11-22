@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { inboxKinds, type InboxItem } from "@app/domain";
 import { createTranslator, supportedLanguageCodes, type LanguageCode } from "@app/i18n";
 
-import { countsOf, item, resolvedToday, topicDiff, uuid } from "./inbox-fixtures";
+import { defaultDiffInput } from "../viz/alluvial/__fixtures__/alluvial-screen-fixtures";
+import { toTopicDiff } from "../viz/__fixtures__/diff-fixtures";
+import { countsOf, item, resolvedToday, uuid } from "./inbox-fixtures";
 import {
   initialInboxState,
   keyOf,
@@ -163,7 +165,7 @@ describe("the Inbox screen", () => {
     expect(failed).toContain("The changes could not be loaded.");
     expect(failed).toContain(">Retry<");
     expect(diff({ status: "missing" })).toContain("This change is no longer available.");
-    const topic = topicDiff();
+    const topic = toTopicDiff(defaultDiffInput("en"));
     const html = view(
       reduceInbox(stateOf([item("review", { changeSet: topic.summary })]), {
         type: "diff",
@@ -171,17 +173,14 @@ describe("the Inbox screen", () => {
         load: { status: "ready", diff: topic }
       })
     );
-    // T95's icicles before and after, with the Chart/Table switch to their table alternative.
-    expect(html).toContain("data-icicle-diff");
-    expect(html).toContain("Change in the topic structure");
-    expect(html).toContain("Topic tree before the change.");
-    expect(html).toContain("Topic tree after the change.");
-    expect(html).toContain(">Chart<");
-    expect(html).toContain(">Table<");
-    expect(html).toContain("3 more changed topics, deeper in the tree, are not listed.");
-    expect(html).toContain("Select a block or a row to see what changed in that topic.");
+    // T215's alluvial: before and after on one scale, the impact numbers, the "What changes" table.
+    expect(html).toContain("data-alluvial-card");
+    expect(html).toContain("BEFORE AND AFTER · ONE SCALE ON BOTH SIDES");
+    expect(html).toContain("data-alluvial=");
+    expect(html).toContain("connections lost");
+    expect(html).toContain("What changes");
     // The change is a word, not only a colour.
-    for (const word of ["Moved", "Renamed", "Added", "Unchanged"]) expect(html).toContain(word);
+    for (const word of ["moved", "renamed", "new"]) expect(html).toContain(word);
   });
 
   it("shows a refusal beside the verbs, and a verb that is working", () => {

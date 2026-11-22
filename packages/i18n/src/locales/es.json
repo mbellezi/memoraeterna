@@ -578,7 +578,7 @@
       "undoNote": "Solo lo descartado se puede deshacer."
     },
     "structure": {
-      "chartHelp": "Las flechas recorren los bloques, primero Antes y luego Después; Intro abre el tema.",
+      "chartHelp": "Las flechas recorren los bloques, primero Antes y luego Después; Intro selecciona un bloque, Esc lo borra.",
       "definition": "Ruta nueva: la nota pasa a tener otra dirección en el árbol.",
       "definitionPaths": "Ruta nueva: la nota pasa a tener otra dirección en el árbol; {count} de las {total} solo porque hay temas que cambian de nombre o de lugar.",
       "definitionRename": "Ruta nueva: la nota pasa a tener otra dirección en el árbol; {count} de las {total} solo porque {from} pasa a ser {to}.",

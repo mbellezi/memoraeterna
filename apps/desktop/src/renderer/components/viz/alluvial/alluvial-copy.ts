@@ -1,6 +1,8 @@
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { countPhrase, formatCount, joinPhrases, pluralize, sentenceCase } from "../headline";
+import { delta } from "../scales";
+import type { AlluvialBlockText, AlluvialTexts } from "./alluvial-layout";
 import type { AlluvialBlock, AlluvialModel, AlluvialRow } from "./alluvial-model";
 
 /**
@@ -125,7 +127,7 @@ export function impactFacts(t: Translator, model: AlluvialModel): ImpactFact[] {
 export function impactLine(t: Translator, model: AlluvialModel): string {
   return impactFacts(t, model)
     .filter((fact) => fact.id === "newPath" || fact.id === "moved" || fact.id === "lost")
-    .map((fact) => `${fact.value} ${fact.label}`)
+    .map((fact) => `${fact.value}\u00a0${fact.label}`)
     .join(" · ");
 }
 
@@ -281,4 +283,56 @@ export function blockSentence(t: Translator, model: AlluvialModel, block: Alluvi
   return t("inbox.structure.readout.topic", {
     values: { name: row.name, numbers, what: provenanceForms(t, row)[0]! }
   });
+}
+
+/** Every block's words for the layout: its name, its count line, its tag, provenance and change. */
+export function alluvialTexts(t: Translator, model: AlluvialModel): AlluvialTexts {
+  const blocks = new Map<string, AlluvialBlockText>();
+  for (const block of model.before)
+    blocks.set(block.key, {
+      name: blockName(t, block),
+      meta: blockMeta(t, block),
+      tag: null,
+      provenance: [],
+      delta: null
+    });
+  for (const block of model.after) {
+    const row =
+      block.topicId === null ? null : model.rows.find((entry) => entry.topicId === block.topicId);
+    const drawsChange = block.kind === "topic" || block.kind === "new";
+    blocks.set(block.key, {
+      name: blockName(t, block),
+      meta: blockMeta(t, block),
+      tag: blockTag(t, block),
+      provenance: row ? provenanceForms(t, row) : [],
+      delta: drawsChange ? delta(block.delta ?? 0, { locale: t.locale }).text : null
+    });
+  }
+  return {
+    heads: {
+      before: t("inbox.structure.heads.before"),
+      after: t("inbox.structure.heads.after"),
+      delta: t("inbox.structure.heads.delta")
+    },
+    blocks
+  };
+}
+
+/** What the drawing leaves out, as sentences under it (moves outside it, deeper topics, a clamp). */
+export function truncationLines(t: Translator, model: AlluvialModel): string[] {
+  const lines: string[] = [];
+  if (model.hiddenMoves > 0)
+    lines.push(
+      t("inbox.structure.notes.hiddenMoves", {
+        values: { count: formatCount(t.locale, model.hiddenMoves) }
+      })
+    );
+  if (model.hiddenTopics > 0)
+    lines.push(
+      t("inbox.structure.notes.hiddenTopics", {
+        values: { count: formatCount(t.locale, model.hiddenTopics) }
+      })
+    );
+  if (model.clamped) lines.push(t("inbox.structure.notes.clamped"));
+  return lines;
 }

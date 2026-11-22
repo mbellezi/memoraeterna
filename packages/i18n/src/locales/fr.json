@@ -578,7 +578,7 @@
       "undoNote": "Seul ce qui a été écarté peut être annulé."
     },
     "structure": {
-      "chartHelp": "Les flèches parcourent les blocs, Avant puis Après ; Entrée ouvre le sujet.",
+      "chartHelp": "Les flèches parcourent les blocs, Avant puis Après ; Entrée sélectionne un bloc, Échap l’efface.",
       "definition": "Nouveau chemin : la note prend une autre adresse dans l'arbre.",
       "definitionPaths": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que des sujets changent de nom ou de place.",
       "definitionRename": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que {from} devient {to}.",

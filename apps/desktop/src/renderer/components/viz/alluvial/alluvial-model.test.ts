@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ChangesDiffSchema, type TopicDiffNode } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
-import { buildDiff } from "../../../../../../../scripts/screens/fixtures/diff";
 import { toTopicDiff, type DiffFixtureInput } from "../__fixtures__/diff-fixtures";
 import { cappedFlowsDiff, clampedCountDiff } from "../__fixtures__/contract-edge-fixtures";
+import { loadDiffInput } from "./__fixtures__/load-diff";
 import {
   alluvialHeadline,
   blockSentence,
@@ -19,6 +19,12 @@ const pt = createTranslator("pt-BR");
 const en = createTranslator("en");
 const unnamed = "Tópico sem nome";
 
+const inputs = {
+  "diff-6": { "pt-BR": await loadDiffInput("diff-6"), en: await loadDiffInput("diff-6", "en") },
+  "diff-12": { "pt-BR": await loadDiffInput("diff-12"), en: await loadDiffInput("diff-12", "en") }
+};
+const buildDiff = (variant: "diff-6" | "diff-12", language: "pt-BR" | "en"): DiffFixtureInput =>
+  inputs[variant][language];
 const diffOf = (variant: "diff-6" | "diff-12", language: "pt-BR" | "en" = "pt-BR") =>
   toTopicDiff(buildDiff(variant, language));
 const modelOf = (variant: "diff-6" | "diff-12", language: "pt-BR" | "en" = "pt-BR") =>
@@ -98,17 +104,17 @@ describe("alluvialModel on the record's proposal (diff-6)", () => {
     expect(definitionLine(pt, model)).toBe(
       "Caminho novo: a nota passa a ter outro endereço na árvore; 31 das 64 só porque Repetição espaçada vira Espaçamento e revisão."
     );
-    expect(impactLine(pt, model).replace(/ /gu, " ")).toBe(
+    expect(impactLine(pt, model).replace(/\u00a0/gu, " ")).toBe(
       "64 notas com caminho novo · 33 trocam de tópico · 0 conexões perdidas"
     );
   });
 
   it("states a headline its own numbers make true, in each language", () => {
-    expect(alluvialHeadline(pt, model).replace(/ /gu, " ")).toBe(
+    expect(alluvialHeadline(pt, model).replace(/\u00a0/gu, " ")).toBe(
       "33 das 168 notas trocam de tópico, e 6 tópicos viram 5"
     );
     const english = modelOf("diff-6", "en");
-    expect(alluvialHeadline(en, english).replace(/ /gu, " ")).toBe(
+    expect(alluvialHeadline(en, english).replace(/\u00a0/gu, " ")).toBe(
       "33 of 168 notes change topic, and 6 topics become 5"
     );
     for (const locale of ["es", "fr", "it"] as const)
@@ -130,7 +136,7 @@ describe("alluvialModel on the record's proposal (diff-6)", () => {
     // The table holds every row: the six topics before and the new one.
     expect(model.rows).toHaveLength(7);
     const medidas = model.after.find((b) => b.kind === "new")!;
-    expect(blockSentence(pt, model, medidas).replace(/ /gu, " ")).toBe(
+    expect(blockSentence(pt, model, medidas).replace(/\u00a0/gu, " ")).toBe(
       "Medidas de retenção: novo, 9 notas; 6 de Modelos da curva do esquecimento e 3 de Tópico sem nome, que sai"
     );
   });

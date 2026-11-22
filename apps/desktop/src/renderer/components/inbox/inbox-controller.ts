@@ -382,7 +382,11 @@ export class InboxController {
     this.diffTokens.set(id, token);
     this.dispatch({ type: "diff", changeSetId: id, load: { status: "loading" } });
     try {
-      const diff = await this.deps.api().changes.diff({ kind, id });
+      // A structure change-set is read with its unchanged siblings: the alluvial's stay blocks and
+      // its fold (spec §3.2, F6 T215). The other kinds keep the plain reference.
+      const diff = await this.deps
+        .api()
+        .changes.diff(kind === "topic" ? { kind, id, includeSiblings: true } : { kind, id });
       if (this.diffTokens.get(id) !== token) return;
       this.dispatch({
         type: "diff",

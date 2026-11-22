@@ -578,7 +578,7 @@
       "undoNote": "Si può annullare solo ciò che è stato scartato."
     },
     "structure": {
-      "chartHelp": "Le frecce percorrono i blocchi, prima Prima e poi Dopo; Invio apre l'argomento.",
+      "chartHelp": "Le frecce percorrono i blocchi, prima Prima e poi Dopo; Invio seleziona un blocco, Esc annulla la scelta.",
       "definition": "Percorso nuovo: la nota prende un altro indirizzo nell'albero.",
       "definitionPaths": "Percorso nuovo: la nota prende un altro indirizzo nell'albero; {count} delle {total} solo perché alcuni argomenti cambiano nome o posto.",
       "definitionRename": "Percorso nuovo: la nota prende un altro indirizzo nell'albero; {count} delle {total} solo perché {from} diventa {to}.",

@@ -578,7 +578,7 @@
       "undoNote": "Só o que foi dispensado pode ser desfeito."
     },
     "structure": {
-      "chartHelp": "As setas percorrem os blocos, primeiro Antes, depois Depois; Enter abre o tópico.",
+      "chartHelp": "As setas percorrem os blocos, primeiro Antes, depois Depois; Enter seleciona um bloco, Esc limpa.",
       "definition": "Caminho novo: a nota passa a ter outro endereço na árvore.",
       "definitionPaths": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque tópicos mudam de nome ou de lugar.",
       "definitionRename": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque {from} vira {to}.",

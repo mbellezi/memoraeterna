@@ -536,6 +536,27 @@ export const surfaces: readonly SurfaceEntry[] = [
     "chrome",
     "components/moved-dialogs-screen-frame.tsx",
     "components/moved-dialogs.screen.tsx"
+  ),
+
+  // The Inbox alluvial (F6 T215) in its two hosts: the Inbox's structure item, and Map › Árvore's
+  // history in the inspector's column, each with its full-window layer opened once.
+  withStanding(
+    entry(
+      "inbox-structure",
+      "hosted",
+      "components/inbox/InboxDiff.tsx",
+      "components/inbox/inbox-structure.screen.tsx"
+    ),
+    openLayer
+  ),
+  withStanding(
+    entry(
+      "shape-history",
+      "hosted",
+      "workspace/destinations/map/shape/ShapeChanges.tsx",
+      "workspace/destinations/map/shape/shape-history.screen.tsx"
+    ),
+    openLayer
   )
 ];
 

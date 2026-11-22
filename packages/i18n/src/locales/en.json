@@ -578,7 +578,7 @@
       "undoNote": "Only what was dismissed can be undone."
     },
     "structure": {
-      "chartHelp": "Arrows go through the blocks, Before first, then After; Enter opens the topic.",
+      "chartHelp": "Arrows go through the blocks, Before first, then After; Enter selects a block, Esc clears it.",
       "definition": "New path: the note gets another address in the tree.",
       "definitionPaths": "New path: the note gets another address in the tree; {count} of the {total} only because topics change name or place.",
       "definitionRename": "New path: the note gets another address in the tree; {count} of the {total} only because {from} becomes {to}.",
