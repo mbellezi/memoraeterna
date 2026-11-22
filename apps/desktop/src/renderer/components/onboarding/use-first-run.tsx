@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createTranslator, type LanguageCode } from "@app/i18n";
 
+import { providerDisplayName } from "../../lib/provider-display-name";
 import type { AppSettings, DesktopApi } from "../../../shared/ipc";
 import { onboardingHardwareOf } from "../../../shared/onboarding";
 import { FirstImportStep } from "../../workspace/panels/import/FirstImportStep";
@@ -55,7 +56,11 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
       new OnboardingController({
         api: () => onboardingApiOf(window.app),
         initial: () => ({ language: "en", contentLanguage: "en" }),
-        names: () => ({ profile: "", codexProvider: "" })
+        names: () => ({
+          profile: "",
+          codexProvider: "",
+          keyProvider: { google: "", "openai-compatible": "" }
+        })
       })
   );
   // What the first run reads from the app is bound before it starts (effects run in order) and
@@ -67,7 +72,11 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
         const t = createTranslator(language);
         return {
           profile: t("onboarding.setup.steps.writer"),
-          codexProvider: t("settings.ai.openAiCodex")
+          codexProvider: providerDisplayName(t, "openai-codex"),
+          keyProvider: {
+            google: providerDisplayName(t, "google"),
+            "openai-compatible": providerDisplayName(t, "openai-compatible")
+          }
         };
       },
       onSettings

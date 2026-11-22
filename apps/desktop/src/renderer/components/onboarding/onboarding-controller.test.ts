@@ -29,7 +29,11 @@ function make(options: RecordedOptions = {}, extra: Partial<OnboardingDeps> = {}
   const controller = new OnboardingController({
     api: () => recorded.api,
     initial: () => ({ language: "pt-BR", contentLanguage: "pt-BR" }),
-    names: () => ({ profile: "Writing model", codexProvider: "ChatGPT" }),
+    names: () => ({
+      profile: "Writing model",
+      codexProvider: "ChatGPT",
+      keyProvider: { google: "Google Gemini", "openai-compatible": "OpenAI-compatible" }
+    }),
     ...extra
   });
   return { recorded, controller };
@@ -295,12 +299,26 @@ describe("step 2: Hybrid signs in to the writer first", () => {
     expect(recorded.payloads[ipcChannels.aiProvidersSave]).toEqual([
       expect.objectContaining({
         provider: "openai-compatible",
+        displayName: "OpenAI-compatible",
         baseUrl: "https://models.example.com/v1",
         apiKey: "sk-secret-key-value",
         modelId: "writer-1",
         capabilities: [...writerCapabilities]
       })
     ]);
+  });
+
+  it("stores the provider's display name for an API key writer, never the kind with a model id", async () => {
+    const { controller, recorded } = await toMode();
+    controller.setWriterMethod("key");
+    controller.setKeyProvider("google");
+    controller.setKeyField("modelId", "gemini-fake-model");
+    controller.setApiKey("fake-test-key");
+    controller.startSetup();
+    await settle();
+    const [saved] = recorded.payloads[ipcChannels.aiProvidersSave] as { displayName: string }[];
+    expect(saved?.displayName).toBe("Google Gemini");
+    expect(saved?.displayName).not.toContain("gemini-fake-model");
   });
 
   it("never keeps the API key in what the screen reads, and forgets it once it is saved", async () => {

@@ -1,3 +1,4 @@
+import { screenVariant } from "../../../workspace/screen-variant";
 import type { ScreenModule } from "../../../workspace/surfaces";
 import { SectionScreen, describeFixture } from "../general/section-screen";
 import { section } from "./PrivacySection";
@@ -60,11 +61,19 @@ const routes = {
   }
 };
 
+/** Only the key paths of the variant reach `settings.describe`, as on the real channel. */
+const repairedOf = (data: { repaired: readonly string[] } | undefined) =>
+  data ? { repaired: [...data.repaired] } : {};
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
-    "settings.describe": describeFixture({
-      bookLookup: { value: "auto", default: "auto" },
-      debugFullCapture: { value: false, default: false }
+    // `--variant settings-repaired-2`: a read that repaired two stored settings, so Settings shows its notice.
+    "settings.describe": () => ({
+      ...describeFixture({
+        bookLookup: { value: "auto", default: "auto" },
+        debugFullCapture: { value: false, default: false }
+      }),
+      ...repairedOf(screenVariant<{ repaired: readonly string[] }>("settings")?.data)
     }),
     "ai.classRoutes": routes,
     "ai.decisionsStatus": {

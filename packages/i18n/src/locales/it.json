@@ -5753,6 +5753,9 @@
     "navHitsMany": "{count} risultati",
     "navHitsOne": "{count} risultato",
     "navLabel": "Sezioni delle impostazioni",
+    "repairedLead": "Alcune impostazioni salvate non erano valide e sono tornate a un valore sicuro:",
+    "repairedList": "Impostazioni tornate a un valore sicuro",
+    "repairedMore": "e altri {count}",
     "row": {
       "changed": "Modificata",
       "default": "Predefinito:",
@@ -5897,7 +5900,7 @@
       "privacyClearQuestions": "eliminare domande risposte cronologia conversazioni salvate rimuovere chat pulire",
       "privacyClearViewHistory": "cancellare recenti cronologia aperti di recente elenco eliminare elementi recenti",
       "privacyReset": "reimposta tutto cancellare dati di fabbrica ricominciare da zero libreria pulire pericolo ripristino",
-      "privacySummary": "privacy cosa esce da questo mac dati inviati remoto cloud provider esterni rete offline solo locale condivisione riservatezza",
+      "privacySummary": "privacy cosa esce escono uscire computer pc da questo mac dati inviati remoto cloud provider esterni rete offline solo locale condivisione riservatezza",
       "processingPresets": "piani di importazione elaborazione preimpostazioni salvate rinominare eliminare modelli opzioni impostazioni",
       "relationLabels": "descrizioni collegamenti etichette connessioni testo rigenerare riscrivere mancanti lingua spiegazione",
       "relationsDeciderMode": "chi decide relazioni tra note modalità decisore classificatore giudice automatico connessioni decisione come si decidono i collegamenti",

@@ -46,7 +46,7 @@ import { ThisMacBlock } from "./ThisMacBlock";
  */
 export function AiSection() {
   const settings = useSettings();
-  const { t, section } = settings;
+  const { t, section, active } = settings;
   const controller = useMemo(
     () =>
       new AiSettingsController(() => window.app, {
@@ -54,6 +54,8 @@ export function AiSection() {
       }),
     []
   );
+  // Declared before `retain`, so the first read already knows whether Settings is shown.
+  useEffect(() => controller.setActive(active), [controller, active]);
   useEffect(() => controller.retain(), [controller]);
   const snap = useSyncExternalStore(
     controller.subscribe,

@@ -38,21 +38,40 @@ function defaultNamesOf(kind: ProviderKind): Set<string> {
 
 const defaultNames = new Map(providerKinds.map((kind) => [kind, defaultNamesOf(kind)] as const));
 
+type StoredProvider = { provider: string; displayName: string };
+
+/**
+ * The name of this provider's kind in this language when the stored name is one the app gave to a
+ * provider of that kind (a default in any language), else null: a name the person typed, a model id,
+ * or a default of ANOTHER kind (a Google provider the person called "OpenAI-compatible") is theirs.
+ */
+export function givenNameOf(t: Translator, provider: StoredProvider): string | null {
+  const kind = providerKinds.find((candidate) => candidate === provider.provider);
+  const entry = kind ? entryOf(kind) : undefined;
+  return kind && entry && defaultNames.get(kind)?.has(provider.displayName)
+    ? labelOf(t, entry)
+    : null;
+}
+
 /**
  * A stored provider name to the name its kind has in this language, only for a name the app gave
- * (a default in any language): one name for such a provider in every section and every language.
- * A name the person typed, or a model id, stays as it was saved.
+ * (a default in any language) to a provider of that same kind: one name for such a provider in every
+ * section and every language. A name the person typed, or a model id, stays as it was saved. Callers
+ * that hold only the name (a route names its provider that way) get a name here when every stored
+ * provider that carries it was given it by the app; when a provider of another kind carries the same
+ * text as a name the person typed, the name is ambiguous and stays as saved, never renamed.
  */
 export function providerNamesOf(
   t: Translator,
-  providers: readonly { provider: string; displayName: string }[]
+  providers: readonly StoredProvider[]
 ): Map<string, string> {
-  const names = new Map<string, string>();
+  const labels = new Map<string, string | null>();
   for (const provider of providers) {
-    const kind = providerKinds.find((candidate) => candidate === provider.provider);
-    const entry = kind ? entryOf(kind) : undefined;
-    if (kind && entry && defaultNames.get(kind)?.has(provider.displayName))
-      names.set(provider.displayName, labelOf(t, entry));
+    const label = givenNameOf(t, provider);
+    const seen = labels.get(provider.displayName);
+    labels.set(provider.displayName, seen === undefined || seen === label ? label : null);
   }
+  const names = new Map<string, string>();
+  for (const [stored, label] of labels) if (label !== null) names.set(stored, label);
   return names;
 }

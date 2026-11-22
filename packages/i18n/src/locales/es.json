@@ -5753,6 +5753,9 @@
     "navHitsMany": "{count} resultados",
     "navHitsOne": "{count} resultado",
     "navLabel": "Secciones de los ajustes",
+    "repairedLead": "Algunos ajustes guardados no eran válidos y volvieron a un valor seguro:",
+    "repairedList": "Ajustes que volvieron a un valor seguro",
+    "repairedMore": "y {count} más",
     "row": {
       "changed": "Cambiado",
       "default": "Predeterminado:",
@@ -5895,7 +5898,7 @@
       "obsidianWikiScope": "wiki obsidian páginas fuentes alcance cuáles se convierten elegir límite publicar exportar subconjunto",
       "privacyCallLog": "llamadas de ia registro recientes qué se envió modelos solicitudes proveedores tokens historial auditoría transparencia",
       "privacyClearQuestions": "borrar preguntas respuestas historial conversaciones guardadas quitar chats limpiar",
-      "privacyClearViewHistory": "borrar recientes historial abiertos recientemente lista eliminar elementos recientes",
+      "privacyClearViewHistory": "borrar limpia vista visitas recientes historial abiertos recientemente lista eliminar elementos recientes",
       "privacyReset": "restablecer todo borrar datos de fábrica empezar de cero biblioteca limpiar peligro reiniciar",
       "privacySummary": "privacidad qué sale de este mac datos enviados remoto nube proveedores externos red sin conexión solo local compartir",
       "processingPresets": "planes de importación procesamiento preajustes guardados renombrar borrar plantillas opciones ajustes",

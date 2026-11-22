@@ -34,6 +34,21 @@ describe("createSettingsDescribeApi", () => {
     ).rejects.toThrow();
   });
 
+  it("lets the repaired key paths through and nothing else beside the entries", async () => {
+    const repaired = ["themeMode", "sourceRelationSettings.minImportance"];
+    expect(
+      await createSettingsDescribeApi(async () => ({ entries: [description], repaired })).describe()
+    ).toEqual({ entries: [description], repaired });
+    // A key path is a short string: a long text (a value in disguise) and any other field are refused.
+    for (const answer of [
+      { entries: [description], repaired: ["x".repeat(201)] },
+      { entries: [description], repaired: [1] },
+      { entries: [description], repaired: Array.from({ length: 101 }, (_, n) => `k${n}`) },
+      { entries: [description], repairedValues: { themeMode: "auto" } }
+    ])
+      await expect(createSettingsDescribeApi(async () => answer).describe()).rejects.toThrow();
+  });
+
   it("validates the request of reset before it leaves and its answer before the page sees it", async () => {
     const invoke = vi.fn(async () => ({ id: "themeMode", value: "dark" }));
     const api = createSettingsDescribeApi(invoke);

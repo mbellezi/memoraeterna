@@ -708,7 +708,7 @@ describe("theme preference", () => {
     });
   });
 
-  it("fills a missing timestamp and still replaces a file that holds an invalid value, as before", async () => {
+  it("fills a missing timestamp, and an invalid value falls back alone without rewriting the file", async () => {
     const path = await settingsDirectory("memora-theme-invalid-");
     const stored = without(storedApp({}), "updatedAt");
     await writeFile(join(path, "app-settings.json"), JSON.stringify(stored));
@@ -719,14 +719,16 @@ describe("theme preference", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect((await new SettingsService(path).getApp()).updatedAt).toBe(read.updatedAt);
 
-    await writeFile(
-      join(path, "app-settings.json"),
-      JSON.stringify(storedApp({ themeMode: "auto" }))
-    );
-    const replaced = await new SettingsService(path).getApp();
-    expect(replaced).toMatchObject({ themeMode: "dark", navigationCollapsed: false });
-    const rewritten = JSON.parse(await readFile(join(path, "app-settings.json"), "utf8"));
-    expect(rewritten).toMatchObject({ themeMode: "dark", navigationCollapsed: false });
+    const invalid = JSON.stringify(storedApp({ themeMode: "auto" }));
+    await writeFile(join(path, "app-settings.json"), invalid);
+    const repaired = await new SettingsService(path, { logger: { warn: vi.fn() } }).getApp();
+    // Only the invalid field falls back; the file still holds what the person stored.
+    expect(repaired).toMatchObject({
+      themeMode: "dark",
+      navigationCollapsed: true,
+      debugMode: true
+    });
+    expect(await readFile(join(path, "app-settings.json"), "utf8")).toBe(invalid);
   });
 
   it.each(["system", "dark", "light"] as const)(

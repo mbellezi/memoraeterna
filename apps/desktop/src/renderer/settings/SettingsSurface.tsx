@@ -21,11 +21,13 @@ import { LoadingState, Skeleton } from "../components/ui/skeleton";
 import { cn } from "../lib/cn";
 import { GenericSection } from "./GenericSection";
 import { InlineAction } from "./InlineAction";
+import { RepairedNotice } from "./RepairedNotice";
 import { SectionNav } from "./SectionNav";
 import { SettingsContext, type SectionState, type SettingsContextValue } from "./settings-context";
 import {
   changedCounts,
   changedIn,
+  entriesOfRepairedKeys,
   entryForAddress,
   groupsOf,
   hitCounts,
@@ -104,6 +106,10 @@ export function SettingsSurface({
   const { store, snapshot } = useSettingsStore(active && visited);
   const read = snapshot.read;
   const index = read.status === "ready" ? read.index : null;
+  const repairedEntries = useMemo(
+    () => (read.status === "ready" ? entriesOfRepairedKeys(read.repaired ?? [], registry) : []),
+    [read, registry]
+  );
 
   const hits = useMemo(
     () => searchSettings(query, t.locale, registry),
@@ -193,7 +199,7 @@ export function SettingsSurface({
     if (scroller.current) scroller.current.scrollTop = 0;
   };
 
-  const openHit = (hit: SettingHit) => {
+  const openHit = (hit: Pick<SettingHit, "id" | "section">) => {
     setQuery("");
     setSection(hit.section);
     setPendingRow(hit.id);
@@ -300,6 +306,7 @@ export function SettingsSurface({
         className="min-h-0 overflow-auto bg-surface [scroll-padding-block:1.5rem]"
       >
         <div className="max-w-[45rem] px-10 pb-16 pt-6">
+          <RepairedNotice t={t} entries={repairedEntries} onOpen={openHit} />
           {searching ? (
             <SettingsResults
               t={t}
