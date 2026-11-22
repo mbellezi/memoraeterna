@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "A connection was withdrawn",
         "body": {
-          "explainer": "Its explanation found that “{first}” and “{second}” are not related. Keep the connection to restore it, or remove it for good.",
+          "explainer": "The Gardener’s check found that “{first}” and “{second}” are not related. Keep the connection to restore it, or remove it for good.",
           "typer": "Typing the connection between “{first}” and “{second}” found no relation. Keep it to restore it, or remove it for good.",
           "unknown": "The connection between “{first}” and “{second}” was withdrawn automatically. Keep it to restore it, or remove it for good."
         }
@@ -554,6 +554,22 @@
       "invalidCursor": "The list changed meanwhile. Load it again.",
       "invalidItem": "This item is not valid.",
       "unavailable": "The Inbox is not available right now."
+    },
+    "resolved": {
+      "by": {
+        "closed": "Closed",
+        "dismissed": "You dismissed it",
+        "kept": "You kept it",
+        "removed": "You removed it"
+      },
+      "empty": "Nothing resolved today yet. What you decide appears here, with Undo.",
+      "error": "Could not read what was resolved today.",
+      "hide": "Hide resolved",
+      "loading": "Reading what was resolved today",
+      "more": "And {count} more resolved today.",
+      "show": "See resolved",
+      "title": "Resolved today",
+      "undoLabel": "Undo: {title}"
     }
   },
   "consultation": {
@@ -676,6 +692,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Add your first source",
+      "askQuestion": "Ask a question",
       "generate": "Generate notes",
       "generateFor": "Generate notes for {title}"
     },
@@ -3504,6 +3521,7 @@
       "indexedOther": "You can already ask: the {count} passages are indexed.",
       "indexing": "The passages are still being indexed. An answer now may find nothing to cite.",
       "notesArriving": "The notes are still arriving.",
+      "placeholder": "Ask a question",
       "title": {
         "entity": "Ask about this entity",
         "library": "Ask your library",
@@ -3827,7 +3845,8 @@
       "noFiles": "Drop a file to add it",
       "titleMany": "Drop to add {count} files",
       "titleOne": "Drop to add 1 file",
-      "modeNoteMenu": "{hint}. Change it in the Add menu."
+      "modeNoteMenu": "{hint}. Change it in the Add menu.",
+      "needsModel": "Second brain needs a model that is ready to write."
     },
     "failure": {
       "close": "Close",
@@ -4052,8 +4071,7 @@
   "askPanel": {
     "answer": {
       "label": "Answer",
-      "saved": "Saved in Questions. Each citation leads to the exact passage.",
-      "savedPlace": "Saved in Questions. Its place in the tree comes from the citations when the answer ends. Each citation leads to the exact passage."
+      "saved": "Saved in Questions. Each citation leads to the exact passage."
     },
     "band": {
       "again": "Ask again",

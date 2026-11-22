@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "Uma conexão foi retirada",
         "body": {
-          "explainer": "Sua explicação concluiu que “{first}” e “{second}” não estão relacionadas. Mantenha a conexão para restaurá-la ou remova-a de vez.",
+          "explainer": "A conferência do Jardineiro concluiu que “{first}” e “{second}” não estão relacionadas. Mantenha a conexão para restaurá-la ou remova-a de vez.",
           "typer": "Tipar a conexão entre “{first}” e “{second}” não encontrou relação. Mantenha-a para restaurá-la ou remova-a de vez.",
           "unknown": "A conexão entre “{first}” e “{second}” foi retirada automaticamente. Mantenha-a para restaurá-la ou remova-a de vez."
         }
@@ -554,6 +554,22 @@
       "invalidCursor": "A lista mudou enquanto isso. Carregue-a de novo.",
       "invalidItem": "Este item não é válido.",
       "unavailable": "A caixa de entrada não está disponível agora."
+    },
+    "resolved": {
+      "by": {
+        "closed": "Encerrado",
+        "dismissed": "Você dispensou",
+        "kept": "Você manteve",
+        "removed": "Você removeu"
+      },
+      "empty": "Nada resolvido hoje ainda. O que você decidir aparece aqui, com Desfazer.",
+      "error": "Não deu para ler o que foi resolvido hoje.",
+      "hide": "Ocultar resolvidas",
+      "loading": "Lendo o que foi resolvido hoje",
+      "more": "E mais {count} resolvidas hoje.",
+      "show": "Ver resolvidas",
+      "title": "Resolvidas hoje",
+      "undoLabel": "Desfazer: {title}"
     }
   },
   "consultation": {
@@ -676,6 +692,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Adicionar a primeira fonte",
+      "askQuestion": "Fazer uma pergunta",
       "generate": "Gerar notas",
       "generateFor": "Gerar notas de {title}"
     },
@@ -3504,6 +3521,7 @@
       "indexedOther": "Já dá para perguntar: os {count} trechos estão indexados.",
       "indexing": "Os trechos ainda estão sendo indexados. Uma resposta agora pode não achar o que citar.",
       "notesArriving": "As notas ainda estão chegando.",
+      "placeholder": "O que você quer saber?",
       "title": {
         "entity": "Perguntar sobre esta entidade",
         "library": "Perguntar à biblioteca",
@@ -3827,7 +3845,8 @@
       "noFiles": "Solte um arquivo para adicioná-lo",
       "titleMany": "Solte para adicionar {count} arquivos",
       "titleOne": "Solte para adicionar 1 arquivo",
-      "modeNoteMenu": "{hint}. Mude no menu Adicionar."
+      "modeNoteMenu": "{hint}. Mude no menu Adicionar.",
+      "needsModel": "Segundo cérebro precisa de um modelo pronto para escrever."
     },
     "failure": {
       "close": "Fechar",
@@ -4052,8 +4071,7 @@
   "askPanel": {
     "answer": {
       "label": "Resposta",
-      "saved": "Salva em Perguntas. Cada citação leva ao trecho exato.",
-      "savedPlace": "Salva em Perguntas. O lugar na árvore sai das citações quando a resposta terminar. Cada citação leva ao trecho exato."
+      "saved": "Salva em Perguntas. Cada citação leva ao trecho exato."
     },
     "band": {
       "again": "Refazer",

@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "Un collegamento è stato ritirato",
         "body": {
-          "explainer": "La sua spiegazione ha concluso che “{first}” e “{second}” non sono collegate. Mantieni il collegamento per ripristinarlo, oppure rimuovilo definitivamente.",
+          "explainer": "Il controllo del Giardiniere ha concluso che “{first}” e “{second}” non sono collegate. Mantieni il collegamento per ripristinarlo, oppure rimuovilo definitivamente.",
           "typer": "La classificazione del collegamento tra “{first}” e “{second}” non ha trovato alcuna relazione. Mantienilo per ripristinarlo, oppure rimuovilo definitivamente.",
           "unknown": "Il collegamento tra “{first}” e “{second}” è stato ritirato automaticamente. Mantienilo per ripristinarlo, oppure rimuovilo definitivamente."
         }
@@ -554,6 +554,22 @@
       "invalidCursor": "Nel frattempo la lista è cambiata. Caricala di nuovo.",
       "invalidItem": "Questo elemento non è valido.",
       "unavailable": "La posta in arrivo non è disponibile in questo momento."
+    },
+    "resolved": {
+      "by": {
+        "closed": "Chiuso",
+        "dismissed": "L’hai scartato",
+        "kept": "L’hai mantenuto",
+        "removed": "L’hai rimosso"
+      },
+      "empty": "Nulla di risolto oggi. Ciò che decidi compare qui, con Annulla.",
+      "error": "Impossibile leggere ciò che è stato risolto oggi.",
+      "hide": "Nascondi le risolte",
+      "loading": "Lettura di ciò che è stato risolto oggi",
+      "more": "E altre {count} risolte oggi.",
+      "show": "Vedi le risolte",
+      "title": "Risolte oggi",
+      "undoLabel": "Annulla: {title}"
     }
   },
   "consultation": {
@@ -676,6 +692,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Aggiungi la prima fonte",
+      "askQuestion": "Fai una domanda",
       "generate": "Genera note",
       "generateFor": "Genera note per {title}"
     },
@@ -3504,6 +3521,7 @@
       "indexedOther": "Puoi già chiedere: i {count} passaggi sono indicizzati.",
       "indexing": "I passaggi sono ancora in fase di indicizzazione. Una risposta ora potrebbe non trovare nulla da citare.",
       "notesArriving": "Le note stanno ancora arrivando.",
+      "placeholder": "Fai una domanda",
       "title": {
         "entity": "Chiedi di questa entità",
         "library": "Chiedi alla biblioteca",
@@ -3827,7 +3845,8 @@
       "noFiles": "Rilascia un file per aggiungerlo",
       "titleMany": "Rilascia per aggiungere {count} file",
       "titleOne": "Rilascia per aggiungere 1 file",
-      "modeNoteMenu": "{hint}. Cambiala nel menu Aggiungi."
+      "modeNoteMenu": "{hint}. Cambiala nel menu Aggiungi.",
+      "needsModel": "Secondo cervello ha bisogno di un modello pronto a scrivere."
     },
     "failure": {
       "close": "Chiudi",
@@ -4052,8 +4071,7 @@
   "askPanel": {
     "answer": {
       "label": "Risposta",
-      "saved": "Salvata in Domande. Ogni citazione porta al passaggio esatto.",
-      "savedPlace": "Salvata in Domande. Il suo posto nell’albero deriva dalle citazioni quando la risposta sarà finita. Ogni citazione porta al passaggio esatto."
+      "saved": "Salvata in Domande. Ogni citazione porta al passaggio esatto."
     },
     "band": {
       "again": "Rifai",
