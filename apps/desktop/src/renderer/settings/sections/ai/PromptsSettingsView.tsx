@@ -13,10 +13,10 @@ import {
   type PromptCommand
 } from "@app/domain";
 import type { LanguageCode, MessageKey, Translator } from "@app/i18n";
-const control =
-  "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-950";
-const card =
-  "min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900";
+import { Button } from "../../../components/ui/button";
+import { Input } from "../../../components/ui/input";
+import { Select } from "../../../components/ui/select";
+const card = "min-w-0 rounded-xl border border-border bg-surface p-4";
 const command = (input: PromptCommand) => window.app.prompts.command(input);
 const errorKey = (error: unknown) =>
   (String(error).match(/prompts\.errors\.[a-z_]+/)?.[0] ?? "prompts.errors.invalid") as MessageKey;
@@ -227,7 +227,7 @@ export function PromptField({
       </label>
       {field.editable ? (
         <>
-          <div className="relative overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700">
+          <div className="relative overflow-hidden rounded-lg border border-border-strong">
             <pre
               ref={highlight}
               aria-hidden="true"
@@ -237,7 +237,7 @@ export function PromptField({
                 part.variable ? (
                   <mark
                     key={i}
-                    className={`rounded text-transparent ${part.known ? "bg-cyan-500/20" : "bg-red-500/25"}`}
+                    className={`rounded text-transparent ${part.known ? "bg-accent-soft" : "bg-danger-soft"}`}
                   >
                     {part.text}
                   </mark>
@@ -253,7 +253,7 @@ export function PromptField({
               aria-describedby={`variables-${field.id}`}
               aria-invalid={!!errors.length}
               spellCheck={false}
-              className="relative block min-h-64 w-full resize-y bg-transparent p-3 font-mono text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500"
+              className="relative block min-h-64 w-full resize-y bg-transparent p-3 font-mono text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
               value={text}
               onChange={(e) => onChange(e.target.value)}
               onScroll={(e) => {
@@ -264,7 +264,7 @@ export function PromptField({
               }}
             />
           </div>
-          <p className="mt-2 text-xs leading-5 text-slate-500">{t("prompts.syntax")}</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("prompts.syntax")}</p>
         </>
       ) : (
         <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5">
@@ -272,31 +272,29 @@ export function PromptField({
         </pre>
       )}
       {errors.map((error, i) => (
-        <p key={i} role="alert" className="mt-2 break-words text-sm text-red-700 dark:text-red-300">
+        <p key={i} role="alert" className="mt-2 break-words text-sm text-danger">
           {t(errorKey(error.code))} {error.variable && `%${error.variable}%`}
         </p>
       ))}
       <div id={`variables-${field.id}`} className="mt-4">
         <h4 className="text-sm font-semibold">{t("prompts.variables")}</h4>
         {!variables.length ? (
-          <p className="mt-2 text-xs text-slate-500">{t("prompts.none")}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{t("prompts.none")}</p>
         ) : (
-          <dl className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">
+          <dl className="mt-2 divide-y divide-border">
             {variables.map(({ key, definition: v }) => (
               <div key={key} className="grid min-w-0 gap-1 py-3">
-                <dt className="break-words font-mono text-xs text-cyan-700 dark:text-cyan-300">
-                  %{key}%
-                </dt>
+                <dt className="break-words font-mono text-xs text-accent">%{key}%</dt>
                 <dd className="text-sm">{v?.description[language] ?? t("prompts.unknown")}</dd>
                 {v && (
                   <>
-                    <dd className="break-words text-xs text-slate-500">
+                    <dd className="break-words text-xs text-muted-foreground">
                       {t("prompts.type")}: {v.valueType} ·{" "}
                       {t(v.required ? "prompts.required" : "prompts.optional")} ·{" "}
                       {t("prompts.origin")}: {t("prompts.backend")} ({v.originResolver}) ·{" "}
                       {v.serialization}
                     </dd>
-                    <dd className="break-words text-xs text-slate-500">
+                    <dd className="break-words text-xs text-muted-foreground">
                       {t("prompts.example")}:{" "}
                       <code>
                         {typeof v.example === "string" ? v.example : JSON.stringify(v.example)}
@@ -310,19 +308,18 @@ export function PromptField({
         )}
       </div>
       {field.editable && (
-        <details className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+        <details className="mt-3 border-t border-border pt-3">
           <summary className="cursor-pointer text-sm font-medium">{t("prompts.available")}</summary>
           <div className="mt-2 flex flex-wrap gap-2">
             {definition.variables.map((v) => (
-              <button
+              <Button
                 key={v.key}
-                className={control}
                 title={v.description[language]}
                 onClick={() => insert(v.key)}
                 aria-label={`${t("prompts.insert")}: %${v.key}%`}
               >
                 %{v.key}%
-              </button>
+              </Button>
             ))}
           </div>
         </details>
@@ -477,7 +474,7 @@ export function PromptsSettingsView({
             data-tree-key={child.key}
             tabIndex={focusKey === child.key ? 0 : -1}
             onFocus={() => setTreeFocus(child.key)}
-            className={`flex w-full min-w-0 items-start gap-2 rounded-lg py-2 pr-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${selected === child.key ? "bg-cyan-500/15 text-cyan-800 dark:text-cyan-200" : "hover:bg-slate-100 dark:hover:bg-slate-800"}`}
+            className={`flex w-full min-w-0 items-start gap-2 rounded-lg py-2 pr-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${leaf && selected === leaf.id ? "bg-surface-selected [box-shadow:inset_2px_0_0_var(--accent)]" : "hover:bg-surface-hover"}`}
             style={{ paddingLeft: 8 + depth * 12 }}
             onClick={() =>
               leaf
@@ -499,7 +496,7 @@ export function PromptsSettingsView({
             )}
             <span className="break-words">
               {child.label}
-              {leaf && customized.has(leaf.id) && <span className="ml-1 text-cyan-600">•</span>}
+              {leaf && customized.has(leaf.id) && <span className="ml-1 text-accent">•</span>}
             </span>
           </button>
           {!leaf && !closed && <div role="group">{nodes(child, depth + 1)}</div>}
@@ -563,20 +560,18 @@ export function PromptsSettingsView({
     <div className="grid min-w-0 gap-4">
       <header>
         <h2 className="text-2xl font-semibold">{t("prompts.title")}</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
           {t("prompts.description")}
         </p>
       </header>
       {error && (
-        <div role="alert" className={`${card} text-red-700 dark:text-red-300`}>
+        <div role="alert" className={`${card} text-danger`}>
           {t(error)}{" "}
-          <button className={control} onClick={() => setRetry((v) => v + 1)}>
-            {t("organization.refresh")}
-          </button>
+          <Button onClick={() => setRetry((v) => v + 1)}>{t("organization.refresh")}</Button>
         </div>
       )}
       {notice && (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
+        <p role="status" className="text-sm text-success">
           {t(notice)}
         </p>
       )}
@@ -584,31 +579,25 @@ export function PromptsSettingsView({
         <aside className={`${card} grid gap-3 xl:sticky xl:top-0`}>
           <label className="relative">
             <Search
-              className="pointer-events-none absolute left-3 top-3 text-slate-400"
+              className="pointer-events-none absolute left-3 top-3 text-muted-foreground"
               size={16}
             />
-            <input
-              className={`${control} w-full pl-9`}
+            <Input
+              className="pl-9"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label={t("prompts.search")}
               placeholder={t("prompts.search")}
             />
           </label>
-          <select
-            className={`${control} w-full`}
+          <Select<Filter>
             aria-label={t("prompts.all")}
             value={filter}
-            onChange={(e) => setFilter(e.target.value as Filter)}
-          >
-            {(["all", "customized", "inherited", "invalid", "active", "drafts"] as const).map(
-              (v) => (
-                <option key={v} value={v}>
-                  {t(`prompts.${v}`)}
-                </option>
-              )
-            )}
-          </select>
+            onValueChange={setFilter}
+            options={(
+              ["all", "customized", "inherited", "invalid", "active", "drafts"] as const
+            ).map((v) => ({ value: v, label: t(`prompts.${v}`) }))}
+          />
           <div
             role="tree"
             aria-label={t("prompts.title")}
@@ -634,7 +623,9 @@ export function PromptsSettingsView({
             }}
           >
             {nodes(tree)}
-            {!visible.length && <p className="py-4 text-sm text-slate-500">{t("prompts.empty")}</p>}
+            {!visible.length && (
+              <p className="py-4 text-sm text-muted-foreground">{t("prompts.empty")}</p>
+            )}
           </div>
         </aside>
         <main className="grid min-w-0 gap-4">
@@ -644,16 +635,16 @@ export function PromptsSettingsView({
             ) : (
               <>
                 <header className={card}>
-                  <p className="mb-2 break-words text-xs text-slate-500">
+                  <p className="mb-2 break-words text-xs text-muted-foreground">
                     {detail.definition.category
                       .map((k) => (promptCategoryLabels[k] ?? promptLabel(k))[language])
                       .join(" / ")}
                   </p>
                   <h3 className="text-xl font-semibold">{detail.definition.title[language]}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
                     {detail.definition.purpose[language]}
                   </p>
-                  <p className="mt-3 break-words text-xs text-slate-500">
+                  <p className="mt-3 break-words text-xs text-muted-foreground">
                     {detail.definition.id} · {t("prompts.origin")}:{" "}
                     {t(
                       `organization.${detail.effective.origin === "default" ? "built_in" : detail.effective.origin}` as MessageKey
@@ -666,41 +657,36 @@ export function PromptsSettingsView({
                       : (model?.modelId ?? t("organization.noModel"))}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <select
-                      className={control}
-                      aria-label={t("organization.domains")}
-                      value={domainId ?? ""}
-                      disabled={busy || !detail.definition.supportsDomain}
-                      onChange={(e) => {
-                        setDomainId(e.target.value || null);
-                        setLevel(e.target.value ? "domain_function" : "function");
-                      }}
-                    >
-                      <option value="">{t("organization.global")}</option>
-                      {overview?.domains.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className={control}
-                      disabled={busy}
-                      aria-label={t("prompts.origin")}
-                      value={level}
-                      onChange={(e) => {
-                        setLevel(e.target.value as typeof level);
-                        setRevisionId(null);
-                      }}
-                    >
-                      {(domainId ? ["domain", "domain_function"] : ["global", "function"]).map(
-                        (l) => (
-                          <option key={l} value={l}>
-                            {t(`organization.${l}` as MessageKey)}
-                          </option>
-                        )
-                      )}
-                    </select>
+                    <span className="inline-flex w-60 max-w-full">
+                      <Select
+                        aria-label={t("organization.domains")}
+                        value={domainId ?? ""}
+                        disabled={busy || !detail.definition.supportsDomain}
+                        onValueChange={(next) => {
+                          setDomainId(next || null);
+                          setLevel(next ? "domain_function" : "function");
+                        }}
+                        options={[
+                          { value: "", label: t("organization.global") },
+                          ...(overview?.domains ?? []).map((d) => ({ value: d.id, label: d.name }))
+                        ]}
+                      />
+                    </span>
+                    <span className="inline-flex w-52 max-w-full">
+                      <Select<typeof level>
+                        disabled={busy}
+                        aria-label={t("prompts.origin")}
+                        value={level}
+                        onValueChange={(next) => {
+                          setLevel(next);
+                          setRevisionId(null);
+                        }}
+                        options={(domainId
+                          ? (["domain", "domain_function"] as const)
+                          : (["global", "function"] as const)
+                        ).map((l) => ({ value: l, label: t(`organization.${l}` as MessageKey) }))}
+                      />
+                    </span>
                   </div>
                 </header>
                 {detail.definition.fields.map((field) => (
@@ -719,9 +705,11 @@ export function PromptsSettingsView({
                     errors={preview?.errors.filter((e) => e.field === field.id) ?? []}
                   />
                 ))}
-                <p className="text-xs leading-5 text-slate-500">{t("prompts.sampleBounds")}</p>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {t("prompts.sampleBounds")}
+                </p>
                 {sampleProgress && (
-                  <p role="status" className="text-xs text-slate-500">
+                  <p role="status" className="text-xs text-muted-foreground">
                     {t("prompts.sampleProgress", {
                       values: {
                         completed: sampleProgress.completedKeys.length,
@@ -732,9 +720,8 @@ export function PromptsSettingsView({
                   </p>
                 )}
                 <div className={`${card} flex flex-wrap gap-2`}>
-                  <button
+                  <Button
                     disabled={busy}
-                    className={control}
                     onClick={() =>
                       void act(async () => {
                         await save();
@@ -742,10 +729,9 @@ export function PromptsSettingsView({
                     }
                   >
                     {t("prompts.save")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     disabled={busy}
-                    className={control}
                     onClick={() =>
                       void act(async () => {
                         const id = revisionId ?? (await save());
@@ -758,10 +744,9 @@ export function PromptsSettingsView({
                     }
                   >
                     {t("prompts.validate")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     disabled={busy || !!preview?.errors.length}
-                    className={control}
                     onClick={() =>
                       void act(async () => {
                         const id = revisionId ?? (await save());
@@ -786,10 +771,10 @@ export function PromptsSettingsView({
                     }
                   >
                     {t("prompts.sample")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     disabled={busy || !canActivate || !!preview?.errors.length}
-                    className={`${control} border-cyan-700 bg-cyan-700 text-white dark:bg-cyan-700`}
+                    variant="primary"
                     onClick={() =>
                       void act(async () => {
                         await command({
@@ -802,10 +787,9 @@ export function PromptsSettingsView({
                     }
                   >
                     {t("prompts.activate")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     disabled={busy}
-                    className={control}
                     onClick={() =>
                       void act(async () => {
                         const id = z
@@ -835,9 +819,9 @@ export function PromptsSettingsView({
                       })
                     }
                   >
-                    <RotateCcw className="mr-1 inline" size={14} />
+                    <RotateCcw aria-hidden="true" />
                     {t("prompts.reset")}
-                  </button>
+                  </Button>
                 </div>
                 <details className={card} open>
                   <summary className="cursor-pointer font-semibold">{t("prompts.preview")}</summary>
@@ -845,10 +829,7 @@ export function PromptsSettingsView({
                     {preview?.text}
                   </pre>
                   {preview?.fragments.map((fragment) => (
-                    <section
-                      key={fragment.id}
-                      className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800"
-                    >
+                    <section key={fragment.id} className="mt-4 border-t border-border pt-3">
                       <h4 className="text-sm font-medium">
                         {overview?.definitions.find((d) => d.id === fragment.id)?.title[language] ??
                           fragment.id}{" "}
@@ -859,7 +840,7 @@ export function PromptsSettingsView({
                       </pre>
                     </section>
                   ))}
-                  <p className="mt-2 break-all font-mono text-xs text-slate-500">
+                  <p className="mt-2 break-all font-mono text-xs text-muted-foreground">
                     {preview?.compositionHash}
                   </p>
                 </details>
@@ -881,16 +862,16 @@ export function PromptsSettingsView({
                         ...detail.affected
                       ])
                     ].map((id) => (
-                      <button
+                      <Button
                         key={id}
-                        className={`${control} break-all`}
+
                         onClick={() => choose(id)}
                       >
                         {overview?.definitions.find((d) => d.id === id)?.title[language] ?? id}
-                      </button>
+                      </Button>
                     ))}
                   </div>
-                  <p className="mt-3 break-words text-xs text-slate-500">
+                  <p className="mt-3 break-words text-xs text-muted-foreground">
                     {detail.definition.caller}
                   </p>
                 </details>
@@ -903,7 +884,7 @@ export function PromptsSettingsView({
                     .map((r) => (
                       <div
                         key={r.id}
-                        className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-800"
+                        className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs"
                       >
                         <span>
                           {new Date(r.createdAt).toLocaleString(language)} · {r.id.slice(0, 8)} ·{" "}
@@ -911,9 +892,8 @@ export function PromptsSettingsView({
                           {overview?.active.some((a) => a.id === r.id) &&
                             ` · ${t("organization.active")}`}
                         </span>
-                        <button
+                        <Button
                           disabled={busy}
-                          className={control}
                           onClick={() =>
                             void act(async () => {
                               const id = z
@@ -928,7 +908,7 @@ export function PromptsSettingsView({
                           }
                         >
                           {t("prompts.restore")}
-                        </button>
+                        </Button>
                         {r.legacy && (
                           <details className="w-full">
                             <summary className="cursor-pointer">
@@ -944,7 +924,7 @@ export function PromptsSettingsView({
                       </div>
                     ))}
                   {detail.activations.map((a) => (
-                    <p key={a.id} className="mt-2 break-words text-xs text-slate-500">
+                    <p key={a.id} className="mt-2 break-words text-xs text-muted-foreground">
                       {new Date(a.createdAt).toLocaleString(language)} · {a.revisionId}
                     </p>
                   ))}

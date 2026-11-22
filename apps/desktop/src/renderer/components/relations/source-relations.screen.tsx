@@ -93,6 +93,9 @@ function page(empty: boolean) {
   return { relations, hasMore: false, total: relations.length };
 }
 
+/** An opened row is taller than the window: the list scrolls inside it. */
+export const fullWindow = true;
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "knowledge.listSourceRelations": () => page(false),
@@ -113,8 +116,10 @@ export const fixtures: ScreenModule["fixtures"] = {
 
 export function render() {
   return (
-    <div className="mx-auto max-w-2xl bg-surface text-foreground">
-      <SourceRelationsList sourceItemId={ownId} t={t} onOpenNote={() => undefined} />
+    <div className="h-screen overflow-y-auto bg-background p-4 text-foreground">
+      <div className="mx-auto max-w-2xl bg-surface">
+        <SourceRelationsList sourceItemId={ownId} t={t} onOpenNote={() => undefined} />
+      </div>
     </div>
   );
 }
