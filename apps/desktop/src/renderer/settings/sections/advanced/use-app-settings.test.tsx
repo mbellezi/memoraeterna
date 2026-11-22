@@ -22,6 +22,7 @@ let reads: number;
 let listening: Array<(event: unknown) => void>;
 let document: AppSettings;
 let updateApp: (update: Record<string, unknown>) => Promise<AppSettings>;
+let getApp: () => Promise<AppSettings>;
 
 function Probe() {
   const value = useAppSettings();
@@ -48,12 +49,13 @@ beforeEach(() => {
   reads = 0;
   listening = [];
   document = stored(40);
+  getApp = () => Promise.resolve(document);
   updateApp = (update) => Promise.resolve({ ...document, ...update } as AppSettings);
   (dom.window as unknown as { app: unknown }).app = {
     settings: {
       getApp: () => {
         reads += 1;
-        return Promise.resolve(document);
+        return getApp();
       },
       updateApp: (update: Record<string, unknown>) => updateApp(update)
     },
@@ -92,7 +94,9 @@ describe("the app settings hook and the shell's active contract", () => {
     expect(listening).toHaveLength(0);
     // The document changed while hidden; nothing reads it and the shown values stay.
     document = stored(55);
-    await dom.act(() => listening.forEach((handler) => handler({ type: "settings.changed" })));
+    await dom.act(() =>
+      listening.forEach((handler) => handler({ type: "settings.changed", stores: ["app"] }))
+    );
     await settle();
     expect(reads).toBe(1);
     expect(now().settings?.summaryMinimumWordCount).toBe(40);
@@ -103,12 +107,15 @@ describe("the app settings hook and the shell's active contract", () => {
     expect(now().settings?.summaryMinimumWordCount).toBe(55);
   });
 
-  it("changes no state from a save that ends while hidden, and builds the next save on it", async () => {
+  it("draws nothing from a save that ends while hidden, and reads the stored document when shown", async () => {
     await show(true);
     let finish: () => void = () => undefined;
     updateApp = (update) =>
       new Promise((resolve) => {
-        finish = () => resolve({ ...document, ...update } as AppSettings);
+        finish = () => {
+          document = { ...document, ...update } as AppSettings;
+          resolve(document);
+        };
       });
     let saved: Promise<boolean> = Promise.resolve(false);
     await dom.act(() => {
@@ -120,17 +127,107 @@ describe("the app settings hook and the shell's active contract", () => {
     await settle();
     // What is drawn is what was drawn when Settings was hidden; no read came either.
     expect(now().settings?.summaryMinimumWordCount).toBe(40);
-    expect(now().saveFailed).toBe(false);
     expect(reads).toBe(1);
-    // The next save starts from the document that save stored, not from the older one drawn.
-    const seen: number[] = [];
-    updateApp = (update) => Promise.resolve({ ...document, ...update } as AppSettings);
+    await show(true);
+    expect(reads).toBe(2);
+    expect(now().settings?.summaryMinimumWordCount).toBe(90);
+  });
+
+  it("records the outcome of a save that ends while hidden, a failure included", async () => {
+    await show(true);
+    let fail: () => void = () => undefined;
+    updateApp = () =>
+      new Promise((_, reject) => {
+        fail = () => reject(new Error("closed"));
+      });
+    let saved: Promise<boolean> = Promise.resolve(true);
+    await dom.act(() => {
+      saved = now().save({ summaryMinimumWordCount: 90 });
+    });
+    await show(false);
+    fail();
     await dom.act(async () => {
-      await now().save((current) => {
-        seen.push(current.summaryMinimumWordCount);
-        return null;
+      expect(await saved).toBe(false);
+    });
+    await settle();
+    expect(now().saveFailed).toBe(true);
+    expect(now().settings?.summaryMinimumWordCount).toBe(40);
+    // Shown again, the next save that works clears it.
+    updateApp = (update) => Promise.resolve({ ...document, ...update } as AppSettings);
+    await show(true);
+    await dom.act(async () => {
+      expect(await now().save({ summaryMinimumWordCount: 91 })).toBe(true);
+    });
+    expect(now().saveFailed).toBe(false);
+  });
+
+  it("holds a save while Settings is read again after it was shown, and builds it on the answer", async () => {
+    await show(true);
+    await show(false);
+    // The stored document moved while Settings was hidden.
+    document = stored(55);
+    let answer: (value: AppSettings) => void = () => undefined;
+    getApp = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const sent: unknown[] = [];
+    updateApp = (update) => {
+      sent.push(update);
+      return Promise.resolve({ ...document, ...update } as AppSettings);
+    };
+    await show(true);
+    expect(now().refreshing).toBe(true);
+    expect(now().settings?.summaryMinimumWordCount).toBe(40);
+    const built: number[] = [];
+    let saved: Promise<boolean> = Promise.resolve(false);
+    await dom.act(() => {
+      saved = now().save((current) => {
+        built.push(current.summaryMinimumWordCount);
+        return { debugMode: true };
       });
     });
-    expect(seen).toEqual([90]);
+    await settle();
+    // Not built, not sent: the list the person sees is older than the stored one.
+    expect(built).toEqual([]);
+    expect(sent).toEqual([]);
+    await dom.act(async () => {
+      answer(document);
+      expect(await saved).toBe(true);
+    });
+    expect(built).toEqual([55]);
+    expect(sent).toEqual([{ debugMode: true }]);
+    expect(now().refreshing).toBe(false);
+  });
+
+  it("refuses a save whose read failed, and one asked for while hidden, and sends neither", async () => {
+    await show(true);
+    const sent: unknown[] = [];
+    updateApp = (update) => {
+      sent.push(update);
+      return Promise.resolve({ ...document, ...update } as AppSettings);
+    };
+    await show(false);
+    await dom.act(async () => {
+      expect(await now().save({ debugMode: true })).toBe(false);
+    });
+    getApp = () => Promise.reject(new Error("closed"));
+    await show(true);
+    expect(now().refreshing).toBe(false);
+    await dom.act(async () => {
+      expect(await now().save({ debugMode: true })).toBe(false);
+    });
+    expect(now().saveFailed).toBe(true);
+    expect(sent).toEqual([]);
+    // A read that answers later frees the saves again.
+    getApp = () => Promise.resolve(document);
+    await dom.act(() =>
+      listening.forEach((handler) => handler({ type: "settings.changed", stores: ["app"] }))
+    );
+    await settle();
+    await dom.act(async () => {
+      expect(await now().save({ debugMode: true })).toBe(true);
+    });
+    expect(sent).toEqual([{ debugMode: true }]);
   });
 });

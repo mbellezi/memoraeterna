@@ -89,7 +89,8 @@ export function AdvancedBody({ app }: { app: AppSettingsState }) {
   }, [app.status, rowsChanged]);
   const saveApp: SaveApp = (update) => app.save(update);
   return (
-    <>
+    // While the document is read again after Settings was shown, an edit waits for that read.
+    <div aria-busy={app.refreshing || undefined}>
       <p className="m-0 mt-3 max-w-[32rem] text-sm text-secondary-foreground [text-wrap:pretty]">
         {t("settingsAdvanced.intro")}
       </p>
@@ -120,7 +121,7 @@ export function AdvancedBody({ app }: { app: AppSettingsState }) {
           </section>
         );
       })}
-    </>
+    </div>
   );
 }
 
