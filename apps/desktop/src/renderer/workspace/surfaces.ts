@@ -349,6 +349,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/context/topic-shape-block.tsx",
     "workspace/context/topic-shape-block.screen.tsx"
   ),
+  // The same block with a structure change waiting for review (F6 T215): its pending line.
+  entry(
+    "context-topic-pending",
+    "context",
+    "workspace/context/topic-shape-block.tsx",
+    "workspace/context/topic-shape-pending.screen.tsx"
+  ),
 
   // Overlays: Cmd-K, the Add menu, the drop overlay and quick-look (a non-modal sheet).
   entry(

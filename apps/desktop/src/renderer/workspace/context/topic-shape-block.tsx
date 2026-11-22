@@ -3,11 +3,15 @@ import type { Translator } from "@app/i18n";
 
 import { Skeleton } from "../../components/ui/skeleton";
 import { cell, countPhrase, formatCount } from "../../components/viz";
+import { impactLine } from "../../components/viz/alluvial/alluvial-copy";
+import { alluvialModel } from "../../components/viz/alluvial/alluvial-model";
+import { useAlluvialRead } from "../../components/viz/alluvial/use-alluvial-read";
 import { buildArvTree, cellStepOf, type ArvNode } from "../destinations/map/shape/map-icicle";
 import { HealthMark } from "../destinations/map/shape/health-marks";
 import { nodeName } from "../destinations/map/shape/shape-model";
 import { isSingular } from "../../lib/plural";
 import type { PanelLoadState } from "../PanelFrame";
+import { formatView } from "../route";
 import { useContextRead } from "./context-reads";
 import { ContextFrame } from "./context-parts";
 
@@ -17,6 +21,10 @@ import { ContextFrame } from "./context-parts";
  * filled with the step of its own share new in 7 days (`newThisWeek`), the direct notes last in the
  * dashed outline. "Abrir na Árvore" opens the Map at the topic, in this window; "Abrir no Ramo" only
  * where the Map has that lens (`branchAddress`). Chain link 1: T215 follows.
+ *
+ * Chain link 2 (T215, design §5.5 "Context panel"): when a structure change waiting for review
+ * touches the topic or its subtopics (a `pendingReview` warning of the same read), one line says so
+ * with its impact numbers and "Ver na Caixa de entrada"; no chart at the panel's width.
  */
 export interface TopicShapeBlockProps {
   t: Translator;
@@ -76,6 +84,11 @@ export function TopicShapeBlock({
     follow: [address],
     load: (app) => app.topics.shape({ rootId: id, depth: 2, nodeLimit: 200 })
   });
+  const pending =
+    read.status === "ready" && read.value
+      ? (read.value.warnings.find((warning) => warning.pendingReview && warning.changeSetId)
+          ?.changeSetId ?? null)
+      : null;
   const tree =
     read.status === "ready" && read.value
       ? buildArvTree(read.value.nodes, (node) => nodeName(t, node, false), {
@@ -117,6 +130,7 @@ export function TopicShapeBlock({
       ) : tree ? (
         <ShapeRows t={t} tree={tree} label={heading} level={level} />
       ) : null}
+      {pending && active ? <PendingLine t={t} changeSetId={pending} onOpen={onOpen} /> : null}
       {/* The Map opens in this window: no "↗" (that mark means another window). */}
       {/* Under the rows the links start where the rows' words do; under a sentence, where it does. */}
       <p
@@ -142,6 +156,49 @@ export function TopicShapeBlock({
     </ContextFrame>
   ) : (
     block
+  );
+}
+
+const inboxReview = formatView({ view: "inbox", kind: "review" });
+
+/**
+ * The structure change waiting for review, in one line: "Uma reorganização espera por você", its
+ * impact numbers once the diff is read ("64 notas com caminho novo · 33 trocam de tópico · 0 conexões
+ * perdidas"), and the way to the Inbox's review items, in this window (no "↗", as the Map's links).
+ * A failed or gone read leaves the lead and the link: the Inbox says the rest.
+ */
+function PendingLine({
+  t,
+  changeSetId,
+  onOpen
+}: {
+  t: Translator;
+  changeSetId: string;
+  onOpen: (address: string) => void;
+}) {
+  const load = useAlluvialRead(changeSetId);
+  const unnamed = t("topics.page.unnamed");
+  const impact =
+    load?.status === "ready" ? impactLine(t, alluvialModel(load.diff, { unnamed })) : null;
+  return (
+    <div
+      role="note"
+      aria-label={t("inbox.structure.pending.label")}
+      className="grid min-w-0 gap-1 rounded-sm border border-dashed border-border-strong px-2 py-1.5 text-xs"
+      data-topic-shape-pending=""
+    >
+      <p className="m-0 text-sm text-foreground">{t("inbox.structure.pending.lead")}</p>
+      {load?.status === "loading" ? (
+        <Skeleton className="h-4 w-4/5 rounded-sm" />
+      ) : impact ? (
+        <p className="m-0 text-secondary-foreground [text-wrap:pretty]">{impact}</p>
+      ) : null}
+      <p className="m-0">
+        <BlockLink onClick={() => onOpen(inboxReview)}>
+          {t("inbox.structure.pending.open")}
+        </BlockLink>
+      </p>
+    </div>
   );
 }
 
