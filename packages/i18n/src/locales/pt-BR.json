@@ -2333,6 +2333,7 @@
         "unknownSource": "Fonte não disponível"
       },
       "reasons": {
+        "autonomyOff": "A autonomia está desligada: a visão geral só é escrita quando você pedir.",
         "root": "Visões gerais são escritas para tópicos, não para a biblioteca inteira.",
         "empty": "Este tópico ainda não tem notas para escrever uma visão geral.",
         "noWriter": "Nenhum modelo de escrita está configurado. Escolha um em Ajustes › IA para escrever visões gerais.",

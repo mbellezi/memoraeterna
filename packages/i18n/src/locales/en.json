@@ -2333,6 +2333,7 @@
         "unknownSource": "Source no longer available"
       },
       "reasons": {
+        "autonomyOff": "Autonomy is off, so no overview is written until you ask.",
         "root": "Overviews are written for topics, not for the whole library.",
         "empty": "This topic has no notes to write an overview from yet.",
         "noWriter": "No writing model is set up. Choose one in Settings › AI to write overviews.",

@@ -2333,6 +2333,7 @@
         "unknownSource": "Fonte non disponibile"
       },
       "reasons": {
+        "autonomyOff": "L’autonomia è disattivata: la panoramica viene scritta solo su tua richiesta.",
         "root": "Le panoramiche si scrivono per gli argomenti, non per l'intera biblioteca.",
         "empty": "Questo argomento non ha ancora note da cui scrivere una panoramica.",
         "noWriter": "Nessun modello di scrittura è configurato. Scegline uno in Impostazioni › IA per scrivere panoramiche.",

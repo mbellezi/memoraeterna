@@ -657,6 +657,55 @@ describe.skipIf(!sidecarAvailable)("topic overviews on the PostgreSQL sidecar", 
     }
   }, 60_000);
 
+  it("under Off an open page does not write an absent overview; the person's Write does (T189)", async () => {
+    const autonomy: { value: GardenerAutonomy } = { value: "off" };
+    const w = await world({ autonomy });
+    try {
+      const before = { writes: w.writes.length, ranks: w.ranks.length };
+      const versions = async () =>
+        Number(
+          (
+            await pool.query<{ n: string }>(
+              "select count(*)::text as n from topic_overview_versions where topic_id = $1",
+              [w.topics.A1]
+            )
+          ).rows[0]!.n
+        );
+      const stored = async () =>
+        (await pool.query("select 1 from topic_overviews where topic_id = $1", [w.topics.A1]))
+          .rowCount;
+
+      // The page's read says what it can do, and its on-open request (not forced) writes nothing.
+      const read = await w.overview.state(w.topics.A1);
+      expect(read).toEqual({
+        status: "absent",
+        canWrite: true,
+        reasonKey: "topics.overview.reasons.autonomyOff"
+      });
+      for (let round = 0; round < 3; round += 1)
+        expect(await w.overview.overview({ id: w.topics.A1 })).toEqual(read);
+      expect({ writes: w.writes.length, ranks: w.ranks.length }).toEqual(before);
+      expect(await stored()).toBe(0);
+      expect(await versions()).toBe(0);
+
+      // The action the page offers is the person's act: it writes.
+      const written = ready(await w.overview.overview({ id: w.topics.A1, force: true }));
+      expect(w.writes.length).toBe(before.writes + 1);
+      expect(written.stale).toBe(false);
+      expect(await stored()).toBe(1);
+      await w.overview.settled(w.topics.A1);
+
+      // Under Auto the same open writes by itself, as before.
+      autonomy.value = "auto";
+      const other = ready(await w.overview.overview({ id: w.topics.A2 }));
+      expect(other.paragraphs.length).toBeGreaterThan(0);
+      expect(w.writes.length).toBe(before.writes + 2);
+      await w.overview.settled(w.topics.A2);
+    } finally {
+      w.dispose();
+    }
+  }, 60_000);
+
   it("cancels a writing in progress: nothing is stored and the page can write again", async () => {
     const w = await world();
     try {
