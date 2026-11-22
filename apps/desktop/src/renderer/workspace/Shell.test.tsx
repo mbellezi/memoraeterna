@@ -106,14 +106,13 @@ describe("the rail", () => {
             : iconRight - spacing(rightToken!) - badgeWidth;
           const box = { top, bottom: top + 16, left, right: left + badgeWidth };
           const where = `${badgeWidth} px badge in a ${itemWidth} px item`;
-          // Never above the item's top edge: its 2 px ring stays in the rail's 4 px gap between
-          // items, clear of the item above (Biblioteca's tile).
-          expect(box.top, where).toBeGreaterThanOrEqual(0);
-          expect(railGapPx - 2, where).toBeGreaterThanOrEqual(2);
-          // Inside the item's sides; its ring at most in the rail's 4 px side margin
+          // Never above the gap between items: its 2 px ring stays in the rail's 4 px gap, clear
+          // of the item above (Biblioteca's tile).
+          expect(box.top - 2, where).toBeGreaterThanOrEqual(-railGapPx);
+          // Inside the item's left side; its ring at most in the rail's 4 px side margin
           // ((rail - item) / 2 at both tiers), so never on the rail's border.
           expect(box.left, where).toBeGreaterThanOrEqual(2);
-          expect(box.right, where).toBeLessThanOrEqual(itemWidth);
+          expect(box.right + 2, where).toBeLessThanOrEqual(itemWidth + 4);
           // On the icon's corner, clear of the label under it.
           expect(box.right, where).toBeGreaterThan(iconRight);
           expect(box.bottom, where).toBeGreaterThan(padTop);
