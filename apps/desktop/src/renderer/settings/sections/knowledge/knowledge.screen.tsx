@@ -54,6 +54,8 @@ const money = {
 const shared = {
   "settings.describe": { entries: describeEntries() },
   "knowledgeControls.get": controls,
+  // A press (the pause, a card) is saved and answered with the controls as they are now.
+  "knowledgeControls.update": (change: Record<string, unknown>) => ({ ...controls, ...change }),
   "budget.snapshot": { money },
   "gardener.status": {
     state: "running",

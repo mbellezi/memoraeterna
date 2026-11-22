@@ -3,6 +3,7 @@ import type { LanguageCode, Translator } from "@app/i18n";
 
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
+import { Meter } from "../../../components/ui/meter";
 import { InlineAction } from "../../InlineAction";
 import { RegistryRow } from "../../SettingRow";
 import { ReadProblem, StatusLine } from "../../SettingControls";
@@ -88,19 +89,16 @@ export function RelationLabelsRow({ t, entry }: { t: Translator; entry: SettingE
             ) : null}
           </StatusLine>
           {!view.queued ? (
-            <div
-              role="progressbar"
-              aria-label={t("settingsKnowledge.labels.running")}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(view.progress * 100)}
-              className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-            >
-              <div
-                className="h-full rounded-full bg-muted-foreground"
-                style={{ width: `${Math.round(view.progress * 100)}%` }}
-              />
-            </div>
+            <Meter
+              label={t("settingsKnowledge.labels.running")}
+              hideLabel
+              value={Math.round(view.progress * 100)}
+              valueText={new Intl.NumberFormat(t.locale, {
+                style: "percent",
+                maximumFractionDigits: 0
+              }).format(view.progress)}
+              className="w-56 max-w-full"
+            />
           ) : null}
         </div>
       ) : null}

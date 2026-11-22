@@ -2626,8 +2626,8 @@
         "submit": "Crea"
       },
       "move": {
-        "title": "Sposta {title}",
-        "titlePlace": "Metti {title} in un argomento",
+        "title": "Sposta “{title}”",
+        "titlePlace": "Metti “{title}” in un argomento",
         "hint": "Scegli l’argomento sotto cui va.",
         "hintPlace": "Scegli l’argomento a cui appartiene. Apri un argomento per guardarci dentro.",
         "pathLabel": "Posizione",
@@ -4339,7 +4339,7 @@
       "filesNote": "gli originali che hai inviato",
       "sourcesMany": "{count} fonti",
       "sourcesOne": "{count} fonte",
-      "where": "Entrambi stanno nella cartella dei dati di Memora su questo Mac, e il loro posto è fisso. Per avere gli originali in una cartella tua, attiva la copia qui sotto; per portare tutto su un altro disco, usa il backup."
+      "where": "Per avere gli originali in una cartella tua, attiva la copia qui sotto; per portare tutto su un altro disco, usa il backup."
     },
     "uploads": {
       "change": "Cambia cartella",
@@ -4388,6 +4388,7 @@
       },
       "credentials": "Credenziali conservate su questo Mac (solo i nomi; i valori non compaiono mai): {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Decidere le connessioni",
       "internet": "Su internet",
       "local": "Su questo Mac",
       "lookupAuto": "Open Library, Google Books e Crossref",
@@ -4442,7 +4443,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "Bilanciata è l’insieme calibrato ed è di sola lettura. Per modificare i valori, crea o duplica una preimpostazione.",
+      "help": "Una preimpostazione è un insieme di valori salvato con un nome. Bilanciata è l’insieme calibrato ed è di sola lettura; per modificare, crea o duplica una preimpostazione.",
       "label": "Preimpostazione di corrispondenza"
     },
     "advancedCallLog": {
@@ -4617,7 +4618,7 @@
       "label": "Tieni caricato il modello di ricerca locale"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "Quanto fa il Giardiniere senza chiedere.",
+      "help": "Quanto fa il Giardiniere senza chiedere. Disattivata non è la pausa: l’albero continua a essere ordinato.",
       "label": "Autonomia"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4634,7 +4635,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Ferma tutto il lavoro in background finché non riprendi. Le importazioni e le tue richieste continuano.",
-      "label": "Metti in pausa il Giardiniere"
+      "label": "Pausa del Giardiniere"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Ampia ha meno livelli, profonda ne ha di più. Cambiarla propone di rifare l’albero; nulla si sposta finché non lo riesamini nella Posta in arrivo.",
@@ -4649,8 +4650,8 @@
       "label": "Backup"
     },
     "libraryStorage": {
-      "help": "Dove si trovano, su questo Mac, il database e i file conservati della tua biblioteca.",
-      "label": "Dove sono i tuoi dati"
+      "help": "Nella cartella dei dati di Memora su questo Mac; il posto è fisso.",
+      "label": "I tuoi dati restano su questo Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Facoltativo: serve solo per scaricare modelli da repository privati o con accesso limitato.",
@@ -5547,6 +5548,7 @@
       "keysOpen": "apre il migliore",
       "label": "Cerca nelle impostazioni",
       "placeholder": "Cerca: tema, spese…",
+      "placeholderMid": "Cerca: tema…",
       "placeholderShort": "Cerca…",
       "resultsMany": "{count} risultati per “{query}”",
       "resultsOne": "1 risultato per “{query}”"
@@ -5742,6 +5744,21 @@
     "openAdvanced": "Avanzate › Obsidian",
     "review": {
       "bothSides": "Pagine modificate su entrambi i lati",
+      "compare": {
+        "app": "Versione in Memora",
+        "base": "Ultima versione su cui i due lati erano d’accordo",
+        "discardAsk": "Scartare il testo che hai modificato?",
+        "discardKeep": "Continua a modificare",
+        "discardYes": "Scarta",
+        "editor": "Testo finale (puoi modificarlo)",
+        "keepApp": "Tieni quella di Memora",
+        "keepAppHelp": "Tiene il testo di Memora e scarta ciò che è stato modificato in Obsidian.",
+        "keepLocal": "Tieni quella del vault",
+        "keepLocalHelp": "Tiene il testo di Obsidian e scarta quello di Memora.",
+        "local": "Versione nel vault (Obsidian)",
+        "saveManual": "Salva il testo finale",
+        "saveManualHelp": "Tiene solo ciò che sta nella casella qui sopra e scarta le due versioni."
+      },
       "hint": "Ciò che ti aspetta dopo che Memora scrive nel vault: pagine modificate su entrambi i lati, file che non è stato possibile scrivere e modifiche del plugin.",
       "none": "niente in attesa",
       "plugin": "Modifiche del plugin",
@@ -5763,7 +5780,7 @@
     "sync": {
       "failed": "L’ultima sincronizzazione si è fermata. Non è andato perso nulla; riprova.",
       "last": "Sincronizzato {when}",
-      "needsVault": "Scegli qui sopra la cartella del vault per usare la sincronizzazione e le impostazioni qui sotto.",
+      "needsVault": "Scegli la cartella del vault per attivare la sincronizzazione e le impostazioni qui sotto.",
       "never": "Non si è ancora sincronizzato.",
       "now": "Sincronizza ora",
       "off": "Disattivata",
@@ -5781,7 +5798,8 @@
       "choose": "Scegli la cartella…",
       "none": "Nessun vault scelto",
       "pickFailed": "Non è stato possibile aprire il selettore di cartelle.",
-      "readFailed": "Non è stato possibile leggere la cartella del vault."
+      "readFailed": "Non è stato possibile leggere la cartella del vault.",
+      "waits": "Aspetta la cartella del vault"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5831,6 +5849,8 @@
     "pause": {
       "action": "Metti in pausa",
       "default": "In corso",
+      "nowPaused": "Ora: in pausa",
+      "nowWorking": "Ora: in corso",
       "resume": "Riprendi"
     },
     "saving": {
@@ -5991,7 +6011,7 @@
         "unavailableMemory": "Questo Mac non ha abbastanza memoria per il modello di scrittura locale.",
         "unavailableSilicon": "Richiede un Mac con Apple silicon.",
         "unavailableSystem": "Non esiste un modello di scrittura locale per questo sistema.",
-        "unverified": "Ancora nessun modello di scrittura locale validato."
+        "unverified": "Ancora nessun modello di scrittura locale validato: scaricane uno in Modelli locali prima di scegliere."
       },
       "name": {
         "cloud": "Cloud",
@@ -5999,6 +6019,7 @@
         "hybrid": "Ibrida",
         "local": "Locale"
       },
+      "needsModel": "senza modello",
       "recommended": "consigliata",
       "unset": "Nessuna configurazione scelta. Scegli dove gira l’IA: imposta il modello di ogni attività."
     },
@@ -6174,8 +6195,8 @@
       "rankerHelp": "Decide solo un ranker validato; senza, la corrispondenza aspetta."
     },
     "groups": {
-      "diagnosticsIntro": "Per indagare sui problemi. Qui compaiono i nomi tecnici delle attività.",
-      "matchingIntro": "Ogni decisione conserva i valori con cui è stata presa; un valore nuovo vale solo per le decisioni nuove. Per rifare quelle vecchie, usa la Posta in arrivo.",
+      "diagnosticsIntro": "Per indagare sui problemi. Qui compaiono i nomi tecnici dei lavori; la canonizzazione è il passo in cui l’IA unisce nomi simili in una sola entità.",
+      "matchingIntro": "La corrispondenza è il modo in cui Memora decide che due note sono collegate. Ogni connessione suggerita conserva i valori con cui è stata valutata; un valore nuovo vale solo per le successive. Per rifare quelle vecchie, usa la Posta in arrivo.",
       "processingModels": "Elaborazione e modelli"
     },
     "intro": "Raramente necessario: i valori predefiniti vanno bene per la maggior parte delle librerie. I valori di corrispondenza sono stati misurati; cambiali solo se sai perché.",
@@ -6199,6 +6220,7 @@
       "differsOne": "{count} valore differisce dall’insieme calibrato.",
       "errorKept": "I tuoi valori salvati restano come erano.",
       "errorTitle": "Non è stato possibile leggere le preimpostazioni di corrispondenza.",
+      "lockedNote": "Sola lettura su Bilanciata. Duplica la preimpostazione per modificare.",
       "nameInvalid": "Dai alla preimpostazione un nome di massimo 100 caratteri.",
       "nameNew": "Nome della nuova preimpostazione",
       "nameRename": "Nuovo nome della preimpostazione",
@@ -6215,6 +6237,7 @@
       "presetRecommended": "Bilanciata (consigliata)",
       "presetRename": "Rinomina",
       "restoreCalibrated": "Ripristina i valori calibrati",
+      "showValue": "Vai a “{label}”",
       "subgroups": {
         "identity": {
           "intro": "Dal grafo della conoscenza: come l’IA unisce tipi di relazione simili ed entità che sono la stessa.",
@@ -6229,6 +6252,9 @@
           "title": "Relazioni tra fonti"
         }
       }
+    },
+    "number": {
+      "invalid": "Scrivi un numero da {min} a {max}."
     },
     "prompts": {
       "body": "Apri l’editor per leggere, cambiare o ripristinare un prompt.",

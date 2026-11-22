@@ -2626,8 +2626,8 @@
         "submit": "Créer"
       },
       "move": {
-        "title": "Déplacer {title}",
-        "titlePlace": "Placer {title} dans un sujet",
+        "title": "Déplacer « {title} »",
+        "titlePlace": "Placer « {title} » dans un sujet",
         "hint": "Choisissez le sujet sous lequel il va.",
         "hintPlace": "Choisissez le sujet auquel il appartient. Ouvrez un sujet pour regarder dedans.",
         "pathLabel": "Emplacement",
@@ -4339,7 +4339,7 @@
       "filesNote": "les originaux que vous avez envoyés",
       "sourcesMany": "{count} sources",
       "sourcesOne": "{count} source",
-      "where": "Les deux se trouvent dans le dossier de données de Memora sur ce Mac, et leur emplacement est fixe. Pour garder les originaux dans un dossier à vous, activez la copie juste en dessous ; pour tout déplacer sur un autre disque, utilisez la sauvegarde."
+      "where": "Pour garder les originaux dans un dossier à vous, activez la copie juste en dessous ; pour tout déplacer sur un autre disque, utilisez la sauvegarde."
     },
     "uploads": {
       "change": "Changer de dossier",
@@ -4388,6 +4388,7 @@
       },
       "credentials": "Identifiants conservés sur ce Mac (seulement les noms ; les valeurs n’apparaissent jamais) : {names}.",
       "decisions": "OpenAI Decisions",
+      "decisionsJob": "Décider des connexions",
       "internet": "Sur Internet",
       "local": "Sur ce Mac",
       "lookupAuto": "Open Library, Google Books et Crossref",
@@ -4442,7 +4443,7 @@
   },
   "settingsRegistry": {
     "activeMatchingPresetId": {
-      "help": "Équilibré est le jeu calibré et reste en lecture seule. Pour modifier les valeurs, créez ou dupliquez un préréglage.",
+      "help": "Un préréglage est un ensemble de valeurs enregistré sous un nom. Équilibré est l’ensemble calibré, en lecture seule ; pour modifier, créez ou dupliquez un préréglage.",
       "label": "Préréglage de correspondance"
     },
     "advancedCallLog": {
@@ -4617,7 +4618,7 @@
       "label": "Garder le modèle de recherche local chargé"
     },
     "knowledgeControlsV1Autonomy": {
-      "help": "Ce que le Jardinier fait sans demander.",
+      "help": "Ce que le Jardinier fait sans demander. Désactivée n’est pas la pause : l’arbre continue d’être rangé.",
       "label": "Autonomie"
     },
     "knowledgeControlsV1MonthlyCapUsd": {
@@ -4634,7 +4635,7 @@
     },
     "knowledgeControlsV1Paused": {
       "help": "Arrête tout le travail en arrière-plan jusqu’à la reprise. Les imports et vos demandes continuent.",
-      "label": "Mettre le Jardinier en pause"
+      "label": "Pause du Jardinier"
     },
     "knowledgeControlsV1TreeShape": {
       "help": "Large a moins de niveaux, profonde en a plus. La changer propose de refaire l’arbre ; rien ne bouge avant votre relecture dans la Boîte de réception.",
@@ -4649,8 +4650,8 @@
       "label": "Sauvegarde"
     },
     "libraryStorage": {
-      "help": "Où se trouvent, sur ce Mac, la base de données et les fichiers conservés de votre bibliothèque.",
-      "label": "Où sont vos données"
+      "help": "Dans le dossier de données de Memora sur ce Mac ; l’emplacement est fixe.",
+      "label": "Vos données restent sur ce Mac"
     },
     "localModelsRepositoryTokenRef": {
       "help": "Facultatif : uniquement pour télécharger des modèles de dépôts privés ou restreints.",
@@ -5547,6 +5548,7 @@
       "keysOpen": "ouvre le meilleur",
       "label": "Rechercher dans les réglages",
       "placeholder": "Rechercher : thème, dépenses…",
+      "placeholderMid": "Rechercher : thème…",
       "placeholderShort": "Rechercher…",
       "resultsMany": "{count} résultats pour « {query} »",
       "resultsOne": "1 résultat pour « {query} »"
@@ -5742,6 +5744,21 @@
     "openAdvanced": "Avancé › Obsidian",
     "review": {
       "bothSides": "Pages modifiées des deux côtés",
+      "compare": {
+        "app": "Version dans Memora",
+        "base": "Dernière version sur laquelle les deux côtés étaient d’accord",
+        "discardAsk": "Abandonner le texte que vous avez modifié ?",
+        "discardKeep": "Continuer à modifier",
+        "discardYes": "Abandonner",
+        "editor": "Texte final (vous pouvez le modifier)",
+        "keepApp": "Garder celle de Memora",
+        "keepAppHelp": "Garde le texte de Memora et écarte ce qui a été modifié dans Obsidian.",
+        "keepLocal": "Garder celle du coffre",
+        "keepLocalHelp": "Garde le texte d’Obsidian et écarte celui de Memora.",
+        "local": "Version dans le coffre (Obsidian)",
+        "saveManual": "Enregistrer le texte final",
+        "saveManualHelp": "Garde seulement ce qui est dans la zone ci-dessus et écarte les deux versions."
+      },
       "hint": "Ce qui vous attend après que Memora a écrit dans le coffre : des pages modifiées des deux côtés, des fichiers qui n’ont pas pu être écrits et des modifications du plugin.",
       "none": "rien en attente",
       "plugin": "Modifications du plugin",
@@ -5763,7 +5780,7 @@
     "sync": {
       "failed": "La dernière synchronisation s’est arrêtée. Rien n’a été perdu ; réessayez.",
       "last": "Synchronisé {when}",
-      "needsVault": "Choisissez le dossier du coffre ci-dessus pour utiliser la synchronisation et les réglages ci-dessous.",
+      "needsVault": "Choisissez le dossier du coffre pour activer la synchronisation et les réglages ci-dessous.",
       "never": "Pas encore synchronisé.",
       "now": "Synchroniser maintenant",
       "off": "Désactivée",
@@ -5781,7 +5798,8 @@
       "choose": "Choisir un dossier…",
       "none": "Aucun coffre choisi",
       "pickFailed": "Impossible d’ouvrir le sélecteur de dossier.",
-      "readFailed": "Impossible de lire le dossier du coffre."
+      "readFailed": "Impossible de lire le dossier du coffre.",
+      "waits": "Attend le dossier du coffre"
     },
     "when": {
       "other": "{date}, {time}",
@@ -5831,6 +5849,8 @@
     "pause": {
       "action": "Mettre en pause",
       "default": "En cours",
+      "nowPaused": "Maintenant : en pause",
+      "nowWorking": "Maintenant : en cours",
       "resume": "Reprendre"
     },
     "saving": {
@@ -5991,7 +6011,7 @@
         "unavailableMemory": "Ce Mac n’a pas assez de mémoire pour le modèle d’écriture local.",
         "unavailableSilicon": "Demande un Mac avec puce Apple.",
         "unavailableSystem": "Il n’existe pas de modèle d’écriture local pour ce système.",
-        "unverified": "Pas encore de modèle d’écriture local validé."
+        "unverified": "Pas encore de modèle d’écriture local validé : téléchargez-en un dans Modèles locaux avant de choisir."
       },
       "name": {
         "cloud": "Cloud",
@@ -5999,6 +6019,7 @@
         "hybrid": "Hybride",
         "local": "Local"
       },
+      "needsModel": "sans modèle",
       "recommended": "recommandée",
       "unset": "Aucune configuration choisie pour l’instant. Choisissez où l’IA tourne : elle fixe le modèle de chaque tâche."
     },
@@ -6174,8 +6195,8 @@
       "rankerHelp": "Seul un classeur validé décide ; sans lui, la correspondance attend."
     },
     "groups": {
-      "diagnosticsIntro": "Pour étudier les problèmes. Les noms techniques des tâches apparaissent ici.",
-      "matchingIntro": "Chaque décision garde les valeurs avec lesquelles elle a été prise ; une nouvelle valeur ne vaut que pour les nouvelles décisions. Pour refaire les anciennes, utilisez la Boîte de réception.",
+      "diagnosticsIntro": "Pour examiner les problèmes. Les noms techniques des tâches apparaissent ici ; la canonisation est l’étape où l’IA fusionne des noms proches en une seule entité.",
+      "matchingIntro": "La correspondance, c’est la façon dont Memora décide que deux notes sont liées. Chaque connexion suggérée garde les valeurs avec lesquelles elle a été évaluée ; une nouvelle valeur ne vaut que pour les suivantes. Pour refaire les anciennes, utilisez la Boîte de réception.",
       "processingModels": "Traitement et modèles"
     },
     "intro": "Rarement utile : les valeurs par défaut conviennent à la plupart des bibliothèques. Les valeurs de correspondance ont été mesurées ; ne les changez que si vous savez pourquoi.",
@@ -6199,6 +6220,7 @@
       "differsOne": "{count} valeur diffère du jeu calibré.",
       "errorKept": "Vos valeurs enregistrées restent telles quelles.",
       "errorTitle": "Les préréglages de correspondance n’ont pas pu être lus.",
+      "lockedNote": "Lecture seule sur Équilibré. Dupliquez le préréglage pour modifier.",
       "nameInvalid": "Donnez au préréglage un nom de 100 caractères au plus.",
       "nameNew": "Nom du nouveau préréglage",
       "nameRename": "Nouveau nom du préréglage",
@@ -6215,6 +6237,7 @@
       "presetRecommended": "Équilibré (recommandé)",
       "presetRename": "Renommer",
       "restoreCalibrated": "Rétablir les valeurs calibrées",
+      "showValue": "Aller à « {label} »",
       "subgroups": {
         "identity": {
           "intro": "Du graphe de connaissances : comment l’IA réunit les types de relations proches et les entités identiques.",
@@ -6229,6 +6252,9 @@
           "title": "Relations entre sources"
         }
       }
+    },
+    "number": {
+      "invalid": "Saisissez un nombre de {min} à {max}."
     },
     "prompts": {
       "body": "Ouvrez l’éditeur pour lire, modifier ou rétablir un prompt.",

@@ -1,9 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import type { Translator } from "@app/i18n";
 
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { Input } from "../../components/ui/input";
 import { SettingSelect } from "../sections/advanced/advanced-controls";
-import { ConfirmDialog } from "./ConfirmDialog";
 import {
   canConfirmPrune,
   defaultPruneForm,
@@ -85,11 +85,14 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
 
   const stage = pruneStageOf(form, counted);
 
+  // Editing the form clears the failure sentence, as it always did: it was about the last form.
   const change = (next: Partial<PruneForm>) => {
     setForm((current) => ({ ...current, ...next }));
     setFailed(false);
   };
 
+  // The dialog's `busy` and `error` carry the running words and the failure; Esc and the scrim wait
+  // while the deletion runs, and a failed one removed nothing.
   const confirm = () => {
     if (request === null || !canConfirmPrune(stage)) return;
     setBusy(true);
@@ -116,10 +119,9 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
     <ConfirmDialog
       t={t}
       open={open}
-      onOpenChange={(next) => {
-        if (!busy) onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
       portal={portal}
+      size="md"
       title={t("diagnostics.prune.title")}
       description={t("diagnostics.prune.description")}
       confirmLabel={t("diagnostics.prune.confirm")}
@@ -127,6 +129,7 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
       danger
       canConfirm={canConfirmPrune(stage)}
       busy={busy}
+      error={failed ? t("diagnostics.prune.failed") : null}
     >
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
@@ -167,22 +170,20 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
           role="status"
           className="m-0 min-h-10 text-sm text-secondary-foreground [text-wrap:pretty]"
         >
-          {failed
-            ? t("diagnostics.prune.failed")
-            : stage.kind === "invalid"
-              ? t("diagnostics.prune.invalid")
-              : stage.kind === "counting"
-                ? t("diagnostics.prune.counting")
-                : stage.kind === "failed"
-                  ? t("diagnostics.prune.countFailed")
-                  : stage.kind === "nothing"
-                    ? t("diagnostics.prune.nothing")
-                    : t(
-                        isSingular(t.locale, stage.count)
-                          ? "diagnostics.prune.previewOne"
-                          : "diagnostics.prune.previewMany",
-                        { values: { count, date } }
-                      )}
+          {stage.kind === "invalid"
+            ? t("diagnostics.prune.invalid")
+            : stage.kind === "counting"
+              ? t("diagnostics.prune.counting")
+              : stage.kind === "failed"
+                ? t("diagnostics.prune.countFailed")
+                : stage.kind === "nothing"
+                  ? t("diagnostics.prune.nothing")
+                  : t(
+                      isSingular(t.locale, stage.count)
+                        ? "diagnostics.prune.previewOne"
+                        : "diagnostics.prune.previewMany",
+                      { values: { count, date } }
+                    )}
         </p>
       </div>
     </ConfirmDialog>

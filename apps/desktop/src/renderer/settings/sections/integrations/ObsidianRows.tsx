@@ -4,6 +4,7 @@ import { FolderOpen } from "lucide-react";
 import type { ObsidianSyncStatus, StorageSettings } from "../../../../shared/ipc";
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
+import { Meter } from "../../../components/ui/meter";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
 import {
@@ -84,8 +85,12 @@ export function VaultRow({
               {path}
             </span>
           ) : (
-            <span className="text-sm text-muted-foreground">
-              {t("settingsIntegrations.vault.none")}
+            <span className="grid gap-1">
+              <span className="text-sm text-muted-foreground">
+                {t("settingsIntegrations.vault.none")}
+              </span>
+              {/* The one place that says what the rows below wait for. */}
+              <span>{t("settingsIntegrations.sync.needsVault")}</span>
             </span>
           )}
           {failed ? (
@@ -130,6 +135,8 @@ export function SyncRow({
   const mode = choice ?? stored;
   const hasVault = storage.status === "ready" && Boolean(storage.value.obsidianVaultPath?.trim());
   const label = labelOf(t, entry);
+  // The row waits for a vault: its words and its segments say so together (the Vault row above says what to do).
+  const needsVault = storage.status === "ready" && !hasVault;
 
   const pick = async (next: ObsidianSyncMode) => {
     if (next === mode) return;
@@ -160,6 +167,8 @@ export function SyncRow({
   return (
     <RegistryRow
       entry={entry}
+      unavailable={needsVault && mode === "off"}
+      unavailableReason={t("settingsIntegrations.vault.waits")}
       defaultLabel={t(syncModeLabel.off)}
       control={
         storage.status === "loading" ? (
@@ -186,9 +195,6 @@ export function SyncRow({
       }
       note={
         <div className="grid gap-1.5">
-          {storage.status === "ready" && !hasVault && mode === "off" ? (
-            <span>{t("settingsIntegrations.sync.needsVault")}</span>
-          ) : null}
           {failed ? (
             <StatusLine tone="warn" role="status">
               {t("settingsIntegrations.sync.saveFailed")}
@@ -232,19 +238,16 @@ export function SyncRow({
                 ) : null}
               </StatusLine>
               {line.progress !== null ? (
-                <div
-                  role="progressbar"
-                  aria-label={line.text}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(line.progress * 100)}
-                  className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-                >
-                  <div
-                    className="h-full rounded-full bg-muted-foreground"
-                    style={{ width: `${Math.round(line.progress * 100)}%` }}
-                  />
-                </div>
+                <Meter
+                  label={line.text}
+                  hideLabel
+                  value={Math.round(line.progress * 100)}
+                  valueText={new Intl.NumberFormat(t.locale, {
+                    style: "percent",
+                    maximumFractionDigits: 0
+                  }).format(line.progress)}
+                  className="w-56 max-w-full"
+                />
               ) : null}
             </div>
           ) : null}

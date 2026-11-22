@@ -1,17 +1,26 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { ChevronDown } from "lucide-react";
+import {
+  useRef,
+  type ComponentPropsWithRef,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject
+} from "react";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { NumberField as NumberInput } from "../components/ui/number-field";
+import { Select } from "../components/ui/select";
 import { RunningRing, SolidCheck, SolidTriangle } from "../components/ui/solid-glyphs";
+import { Switch } from "../components/ui/toggle-switch";
 import { InlineAction } from "./InlineAction";
 import { cn } from "../lib/cn";
 
 /**
  * The controls the Knowledge and Integrations sections share (F5 T164, design record §7.6 and the
  * Settings v2 mockup): a switch that says its word, a native select, radio cards, a number field, a
- * status line with its glyph, a read problem with its retry and a group heading. Tokens only; every
- * control is named by its row's label (`aria-labelledby`) so a screen reader hears the setting. The
- * disclosure of a "page" row is `PageRow.tsx`, not here.
+ * status line with its glyph, a read problem with its retry and a group heading. The switch, the
+ * select and the number field are the shared primitives of `components/ui` (D17); the cards, the
+ * status line and the group heading are Settings' own. Tokens only; every control is named by its
+ * row's label so a screen reader hears the setting. The disclosure of a "page" row is `PageRow.tsx`.
  */
 
 /** The heading of a group of rows, the same one `GenericSection` draws. */
@@ -53,7 +62,10 @@ export function SettingsGroup({
 /** The id of the label of a setting row, for a control that names itself by it. */
 export const labelIdOf = (entryId: string): string => `settings-label-${entryId}`;
 
-/** On or off, with the word beside it (colour is never the only signal). */
+/**
+ * On or off, with the word beside it (colour is never the only signal): the shared `Switch` of
+ * `components/ui`, which draws a disabled switch dashed and neutral, never half transparent.
+ */
 export function SwitchControl({
   t,
   checked,
@@ -71,40 +83,19 @@ export function SwitchControl({
   disabled?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <span aria-hidden="true" className="text-sm text-secondary-foreground">
-        {t(checked ? "settingsShell.row.valueOn" : "settingsShell.row.valueOff")}
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        {...(describedBy ? { "aria-describedby": describedBy } : {})}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative h-5 w-9 shrink-0 cursor-pointer rounded-full border-0 p-0",
-          "transition-colors [transition-duration:var(--motion-fast)]",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-          "disabled:cursor-not-allowed disabled:opacity-50",
-          checked ? "bg-accent" : "bg-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute left-[3px] top-[3px] size-3.5 rounded-full",
-            "transition-transform [transition-duration:var(--motion-fast)]",
-            checked ? "translate-x-4 bg-accent-foreground" : "translate-x-0 bg-border-strong"
-          )}
-        />
-      </button>
-    </span>
+    <Switch
+      label={label}
+      checked={checked}
+      onCheckedChange={onChange}
+      onLabel={t("settingsShell.row.valueOn")}
+      offLabel={t("settingsShell.row.valueOff")}
+      disabled={disabled}
+      {...(describedBy ? { "aria-describedby": describedBy } : {})}
+    />
   );
 }
 
-/** A native select (the OS draws the list), with the row's chevron. */
+/** A native select (the OS draws the list) on the shared field of `components/ui`. */
 export function SelectControl<T extends string>({
   value,
   options,
@@ -120,35 +111,115 @@ export function SelectControl<T extends string>({
   label: string;
   describedBy?: string;
   disabled?: boolean;
+  /** A width that keeps a long choice from stretching the row (one `Select` width for all rows). */
   width?: string;
 }) {
   return (
-    <span className="relative inline-flex max-w-full">
-      <select
-        value={value}
+    <span className="inline-flex max-w-full" style={width ? { width } : undefined}>
+      <Select<T>
         aria-label={label}
-        {...(describedBy ? { "aria-describedby": describedBy } : {})}
+        value={value}
+        options={options}
+        onValueChange={onChange}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value as T)}
-        style={width ? { width } : undefined}
-        className={cn(
-          "h-8 max-w-full cursor-pointer appearance-none rounded-md border border-border-strong",
-          "bg-surface py-0 pl-3 pr-8 text-sm text-foreground hover:bg-surface-hover",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-          "disabled:cursor-not-allowed disabled:border-border disabled:bg-soft disabled:text-muted-foreground"
-        )}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute right-2.5 top-2.5 size-3.5 text-secondary-foreground"
+        {...(describedBy ? { "aria-describedby": describedBy } : {})}
       />
     </span>
+  );
+}
+
+/**
+ * One card of a choice that is the point of a section: a radio dot and the label, then the words
+ * under it. The chosen card is marked one way everywhere in Settings (the accent border and the
+ * selected fill, with the filled dot); a card that cannot be chosen is drawn dashed on the soft
+ * surface, never dimmed. `asked` is a card waiting for its confirmation: it reads as pressed, not as
+ * chosen. A `tag` stands at the foot of the card ("recomendada"), a word as well as a colour.
+ */
+export function ChoiceCard({
+  chosen,
+  asked = false,
+  unavailable = false,
+  title,
+  tag,
+  className,
+  children,
+  ...props
+}: Omit<ComponentPropsWithRef<"button">, "role" | "aria-checked" | "title" | "type"> & {
+  chosen: boolean;
+  asked?: boolean;
+  unavailable?: boolean;
+  title: ReactNode;
+  tag?: ReactNode;
+}) {
+  return (
+    <button
+      {...props}
+      type="button"
+      role="radio"
+      aria-checked={chosen}
+      className={cn(
+        "focus-ring flex min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-left",
+        "transition-colors [transition-duration:var(--motion-fast)]",
+        chosen
+          ? "border-accent bg-surface-selected [box-shadow:inset_0_0_0_1px_var(--accent)]"
+          : asked
+            ? "border-accent bg-surface"
+            : unavailable
+              ? "border-dashed border-border-strong bg-soft"
+              : "border-border-strong bg-surface hover:bg-surface-hover",
+        unavailable || props.disabled ? "cursor-not-allowed" : "cursor-pointer",
+        className
+      )}
+    >
+      <span className="flex w-full items-center gap-2 text-base font-semibold leading-5 text-foreground">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "relative size-4 shrink-0 rounded-full border-[1.5px]",
+            chosen ? "border-accent" : "border-border-strong"
+          )}
+        >
+          {chosen ? <span className="absolute inset-[3px] rounded-full bg-accent" /> : null}
+        </span>
+        <span className="min-w-0">{title}</span>
+      </span>
+      {children}
+      {tag ? (
+        <span
+          className={cn(
+            "mt-1 inline-flex h-5 max-w-full shrink-0 items-center gap-1 whitespace-nowrap",
+            "rounded-full border border-border bg-surface px-2 text-xs leading-none text-secondary-foreground"
+          )}
+        >
+          {tag}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/**
+ * The grid of a group of cards: three across, and four in a 2 x 2 grid until the room holds all four
+ * on one row (a container query on the column's own width, so a narrow window never leaves one card
+ * alone on a second row).
+ */
+export function ChoiceGrid({
+  count,
+  children,
+  ...props
+}: ComponentPropsWithRef<"div"> & { count: number }) {
+  return (
+    <div className="@container w-full">
+      <div
+        {...props}
+        className={cn(
+          "grid w-full gap-2",
+          count === 4 ? "grid-cols-2 @[40rem]:grid-cols-4" : "grid-cols-3"
+        )}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -156,6 +227,8 @@ export interface ChoiceOption<T extends string> {
   value: T;
   label: string;
   description: string;
+  /** A word at the foot of the card ("recomendada"). */
+  tag?: ReactNode;
 }
 
 /**
@@ -201,61 +274,43 @@ export function ChoiceCards<T extends string>({
     cards[next]?.focus();
   };
   return (
-    <div
+    <ChoiceGrid
       ref={group}
+      count={options.length}
       role="radiogroup"
       aria-label={label}
       {...(describedBy ? { "aria-describedby": describedBy } : {})}
-      className="grid w-full grid-cols-3 gap-2"
     >
       {options.map((option) => {
         const chosen = option.value === value;
         return (
-          <button
+          <ChoiceCard
             key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={chosen}
+            chosen={chosen}
             tabIndex={chosen ? 0 : -1}
             disabled={disabled}
+            unavailable={disabled}
+            title={option.label}
+            tag={option.tag}
             onClick={() => onChange(option.value)}
             onKeyDown={move}
-            className={cn(
-              "flex min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-left",
-              "transition-colors [transition-duration:var(--motion-fast)]",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              "disabled:cursor-not-allowed disabled:opacity-60",
-              chosen
-                ? "border-border-strong bg-accent-soft [box-shadow:inset_0_0_0_1px_var(--border-strong)]"
-                : "border-border-strong bg-surface hover:bg-surface-hover"
-            )}
           >
-            <span className="flex items-center gap-2 text-base font-semibold leading-5 text-foreground">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "relative size-4 shrink-0 rounded-full border-2",
-                  chosen ? "border-accent" : "border-border-strong"
-                )}
-              >
-                {chosen ? <span className="absolute inset-[3px] rounded-full bg-accent" /> : null}
-              </span>
-              {option.label}
-            </span>
             <span className="text-xs leading-4 text-secondary-foreground [text-wrap:pretty]">
               {option.description}
             </span>
-          </button>
+          </ChoiceCard>
         );
       })}
-    </div>
+    </ChoiceGrid>
   );
 }
 
 /**
- * A number typed in, with a prefix or a suffix: committed on blur or Enter, put back by Escape. What
- * was typed is parsed by the caller (a comma is a decimal mark in some languages); a text that does
- * not parse says so in place and writes nothing.
+ * A number typed in, with a prefix or a suffix: the shared `NumberField` of `components/ui`, set to
+ * write only when the person confirms (Enter or leaving the field, put back by Escape). The arrows
+ * step the number in the box within `min` and `max` and never save it; Home and End move the caret.
+ * What was typed is parsed by the caller (a comma is a decimal mark in some languages); a text that
+ * does not parse, an empty box included, says so in place, writes nothing and keeps the focus.
  */
 export function NumberField({
   value,
@@ -267,6 +322,9 @@ export function NumberField({
   prefix,
   suffix,
   invalidMessage,
+  min,
+  max,
+  step,
   disabled = false,
   inputRef
 }: {
@@ -280,74 +338,35 @@ export function NumberField({
   prefix?: string;
   suffix?: string;
   invalidMessage: string;
+  /** The range the arrow keys stay within (a number written outside it is the caller's `parse` to bring in). */
+  min?: number;
+  max?: number;
+  step?: number;
   disabled?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
-  const [draft, setDraft] = useState(format(value));
-  const [invalid, setInvalid] = useState(false);
-  // A saved or restored value replaces the text being edited.
-  const [shown, setShown] = useState(value);
-  if (shown !== value) {
-    setShown(value);
-    setDraft(format(value));
-    setInvalid(false);
-  }
-  const errorId = useId();
-  const commit = () => {
-    const parsed = parse(draft);
-    if (parsed === null) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    setDraft(format(parsed));
-    if (parsed !== value) onCommit(parsed);
-  };
   return (
-    <span className="inline-grid justify-items-end gap-1">
-      <span
-        className={cn(
-          "inline-flex h-8 min-w-28 items-center justify-end gap-1.5 rounded-md border px-2.5 text-sm",
-          "bg-surface text-muted-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent",
-          invalid ? "border-danger" : "border-border-strong",
-          disabled && "bg-soft opacity-60"
-        )}
-      >
-        {prefix ? <span aria-hidden="true">{prefix}</span> : null}
-        <input
-          ref={inputRef}
-          type="text"
-          inputMode="decimal"
-          value={draft}
-          disabled={disabled}
-          aria-label={label}
-          aria-invalid={invalid}
-          aria-describedby={
-            [describedBy, invalid ? errorId : null].filter(Boolean).join(" ") || undefined
-          }
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setInvalid(false);
-          }}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-            else if (event.key === "Escape") {
-              event.preventDefault();
-              setDraft(format(value));
-              setInvalid(false);
-            }
-          }}
-          className="h-[1.875rem] w-16 border-0 bg-transparent p-0 text-right tabular-nums text-foreground outline-none"
-        />
-        {suffix ? <span aria-hidden="true">{suffix}</span> : null}
-      </span>
-      {invalid ? (
-        <span id={errorId} role="alert" className="max-w-56 text-right text-xs text-danger">
-          {invalidMessage}
-        </span>
-      ) : null}
-    </span>
+    <NumberInput
+      {...(inputRef ? { ref: inputRef } : {})}
+      aria-label={label}
+      {...(describedBy ? { "aria-describedby": describedBy } : {})}
+      value={value}
+      format={format}
+      parse={parse}
+      {...(prefix ? { prefix } : {})}
+      {...(suffix ? { suffix } : {})}
+      {...(min === undefined ? {} : { min })}
+      {...(max === undefined ? {} : { max })}
+      {...(step === undefined ? {} : { step })}
+      invalidMessage={invalidMessage}
+      commitOnKeys={false}
+      allowEmpty={false}
+      disabled={disabled}
+      className="w-36"
+      onValueChange={(next) => {
+        if (next !== null && next !== value) onCommit(next);
+      }}
+    />
   );
 }
 

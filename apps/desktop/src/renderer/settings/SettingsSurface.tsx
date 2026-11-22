@@ -137,13 +137,18 @@ export function SettingsSurface({
   // field, so the wish stays until the field can take it (once per time shown).
   const fieldWaits = read.status === "loading" && !searching;
   const wantsFocus = useRef(false);
+  // The focus that Settings gives the field when it opens is quiet (no ring) until the person acts in it.
+  const [quiet, setQuiet] = useState(false);
+  const focusedByDefault = useRef(false);
   useEffect(() => {
     wantsFocus.current = active && pendingRow === null;
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps -- once per time shown
   useEffect(() => {
     if (!wantsFocus.current || fieldWaits) return;
     wantsFocus.current = false;
+    focusedByDefault.current = true;
     inputRef.current?.focus();
+    focusedByDefault.current = false;
   }, [active, fieldWaits]);
 
   // A row asked for: scroll to it, focus it and light it, once the row is on screen.
@@ -173,6 +178,8 @@ export function SettingsSurface({
       if (event.defaultPrevented || !(event.metaKey || event.ctrlKey)) return;
       if (event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") return;
       event.preventDefault();
+      // ⌘F is the person's own: the field shows its ring even if it already held the focus quietly.
+      setQuiet(false);
       inputRef.current?.focus();
       inputRef.current?.select();
     };
@@ -198,6 +205,7 @@ export function SettingsSurface({
   }, []);
 
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    setQuiet(false);
     if (event.key === "ArrowDown" && hits.length > 0) {
       event.preventDefault();
       scroller.current?.querySelector<HTMLElement>("[data-result]")?.focus();
@@ -270,6 +278,10 @@ export function SettingsSurface({
           inputRef={inputRef}
           onKeyDown={onSearchKeyDown}
           controls={searching ? resultsId : undefined}
+          quiet={quiet}
+          onFocus={() => setQuiet(focusedByDefault.current)}
+          onBlur={() => setQuiet(false)}
+          onEngage={() => setQuiet(false)}
         />
         <SectionNav
           t={t}

@@ -44,9 +44,13 @@ export function BookLookupRow({ entry }: { entry: SettingEntryV2 }) {
   return (
     <RegistryRow
       entry={entry}
+      // The longest choice names two services, so the select stands under the help at the width of its
+      // text instead of squeezing the row's label beside it (and never truncates a service's name).
+      stack
       defaultLabel={t(bookModeLabel[defaultMode])}
       control={
         <SelectControl<BookLookupMode>
+          width="min(100%, 22rem)"
           label={labelOf(t, entry)}
           value={choice ?? stored}
           disabled={settings.describe(entry.id) === undefined || choice !== null}

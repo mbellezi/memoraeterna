@@ -9,6 +9,7 @@ export const fullWindow = true;
 export const surface = "settings-library";
 
 const here = screenLocale();
+const pt = here === "pt-BR";
 const plan = (id: string, name: string, stages: string[]) => ({
   id,
   name,
@@ -30,7 +31,9 @@ export const fixtures: ScreenModule["fixtures"] = {
       obsidianSyncEnabled: false,
       obsidianSyncPaused: false,
       uploadCopiesEnabled: true,
-      uploadCopiesFolderPath: "/Users/you/Documents/Memora copies",
+      uploadCopiesFolderPath: pt
+        ? "/Users/ana/Documentos/Cópias do Memora"
+        : "/Users/you/Documents/Memora copies",
       updatedAt: now
     },
     "settings.getApp": {
@@ -38,19 +41,16 @@ export const fixtures: ScreenModule["fixtures"] = {
       contentLanguage: here,
       themeMode: "dark",
       processingPresets: [
-        plan("0b2a4a7e-5f6e-4c8b-9a3b-1c2d3e4f5a61", "Short articles (example)", [
-          "parse",
-          "segment",
-          "embed"
-        ]),
-        plan("1c3b5b8f-6a7f-4d9c-8b4c-2d3e4f5a6b72", "Large books (example)", [
-          "parse",
-          "segment",
-          "embed",
-          "summarize",
-          "notes",
-          "graph"
-        ])
+        plan(
+          "0b2a4a7e-5f6e-4c8b-9a3b-1c2d3e4f5a61",
+          pt ? "Artigos curtos (exemplo)" : "Short articles (example)",
+          ["parse", "segment", "embed"]
+        ),
+        plan(
+          "1c3b5b8f-6a7f-4d9c-8b4c-2d3e4f5a6b72",
+          pt ? "Livros longos (exemplo)" : "Large books (example)",
+          ["parse", "segment", "embed", "summarize", "notes", "graph"]
+        )
       ],
       updatedAt: now
     }

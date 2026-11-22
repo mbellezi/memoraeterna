@@ -1,18 +1,19 @@
 import { useId, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Lock, RotateCcw } from "lucide-react";
 import { recommendedMatchingPresetId, type MatchingValueControlId } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { settingsRegistryV2, type SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { ErrorState } from "../../../components/ui/error-state";
 import { Input } from "../../../components/ui/input";
 import { LoadingState, Skeleton } from "../../../components/ui/skeleton";
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
-import { ConfirmDialog } from "../../diagnostics/ConfirmDialog";
 import { InlineAction } from "../../InlineAction";
 import { RegistryRow } from "../../SettingRow";
 import { useSettings } from "../../settings-context";
+import { requestSettingsTarget } from "../../settings-target";
 import { labelOf } from "../../settings-model";
 import { NumberField, SettingSelect, SettingSwitch, useHeldValue } from "./advanced-controls";
 import {
@@ -42,6 +43,9 @@ import { isSingular } from "../../../lib/plural";
 
 /** The preset selector's DOM id: focus goes back to it when the calibrated values are restored. */
 const presetSelectId = "matching-preset";
+
+/** The lock line above the matching values: the description of the preset actions that cannot apply to Balanced. */
+const lockedNoteId = "matching-locked-note";
 
 const entryLabelOf = (t: Translator, id: MatchingValueControlId): string => {
   const entry = settingsRegistryV2.find((candidate) => candidate.id === id);
@@ -101,7 +105,7 @@ function CalibrationNotice({
           </span>
         </span>
       </p>
-      <div className="pl-7">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pl-7">
         <InlineAction
           onClick={() => {
             void app
@@ -114,6 +118,17 @@ function CalibrationNotice({
           <RotateCcw aria-hidden="true" />
           {t("settingsAdvanced.matching.restoreCalibrated")}
         </InlineAction>
+        {/* Where the differing value is: its own row says "Alterado" and the calibrated value. */}
+        {differences.map((difference) => (
+          <InlineAction
+            key={difference.id}
+            onClick={() => requestSettingsTarget({ section: "advanced", setting: difference.id })}
+          >
+            {t("settingsAdvanced.matching.showValue", {
+              values: { label: entryLabelOf(t, difference.id) }
+            })}
+          </InlineAction>
+        ))}
       </div>
     </div>
   );
@@ -222,20 +237,43 @@ function PresetRow({
     void app.save((current) => savePresetUpdate(current, edit, name, () => crypto.randomUUID()));
   };
 
+  // The four actions are one row of links that wraps in pairs (create and duplicate, rename and delete),
+  // so a narrow row never leaves one alone; a disabled one says why: the lock line is its description.
+  const locked = !selected;
+  const lockedProps = locked
+    ? { title: t("settingsAdvanced.matching.lockedNote"), "aria-describedby": lockedNoteId }
+    : {};
+  const limitProps = full ? { title: t("settingsAdvanced.matching.presetLimit") } : {};
   const links = (
-    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-      <InlineAction disabled={full} onClick={() => setUi({ kind: "edit", edit: "create" })}>
-        {t("settingsAdvanced.matching.presetCreate")}
-      </InlineAction>
-      <InlineAction disabled={full} onClick={() => setUi({ kind: "edit", edit: "duplicate" })}>
-        {t("settingsAdvanced.matching.presetDuplicate")}
-      </InlineAction>
-      <InlineAction disabled={!selected} onClick={() => setUi({ kind: "edit", edit: "rename" })}>
-        {t("settingsAdvanced.matching.presetRename")}
-      </InlineAction>
-      <InlineAction disabled={!selected} onClick={() => setUi({ kind: "delete" })}>
-        {t("settingsAdvanced.matching.presetDelete")}
-      </InlineAction>
+    <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+      <span className="inline-flex gap-x-5 whitespace-nowrap">
+        <InlineAction
+          disabled={full}
+          {...limitProps}
+          onClick={() => setUi({ kind: "edit", edit: "create" })}
+        >
+          {t("settingsAdvanced.matching.presetCreate")}
+        </InlineAction>
+        <InlineAction
+          disabled={full}
+          {...limitProps}
+          onClick={() => setUi({ kind: "edit", edit: "duplicate" })}
+        >
+          {t("settingsAdvanced.matching.presetDuplicate")}
+        </InlineAction>
+      </span>
+      <span className="inline-flex gap-x-5 whitespace-nowrap">
+        <InlineAction
+          disabled={locked}
+          {...lockedProps}
+          onClick={() => setUi({ kind: "edit", edit: "rename" })}
+        >
+          {t("settingsAdvanced.matching.presetRename")}
+        </InlineAction>
+        <InlineAction disabled={locked} {...lockedProps} onClick={() => setUi({ kind: "delete" })}>
+          {t("settingsAdvanced.matching.presetDelete")}
+        </InlineAction>
+      </span>
     </div>
   );
 
@@ -414,10 +452,19 @@ export function MatchingGroup({
     <>
       <CalibrationNotice app={ready} t={t} />
       {preset ? <PresetRow entry={preset} app={ready} /> : null}
+      {isRecommended(ready.settings) ? (
+        <p
+          id={lockedNoteId}
+          className="m-0 mt-6 flex items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]"
+        >
+          <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+          {t("settingsAdvanced.matching.lockedNote")}
+        </p>
+      ) : null}
       {bySubgroup.map(({ subgroup, rows }) =>
         rows.length === 0 ? null : (
           <div key={subgroup}>
-            <h4 className="m-0 mt-8 text-sm font-semibold text-foreground">
+            <h4 className="m-0 mt-6 text-sm font-semibold text-foreground">
               {t(subgroupKeys(subgroup).title)}
             </h4>
             <p className="m-0 mt-1 max-w-[27.5rem] text-sm text-secondary-foreground [text-wrap:pretty]">

@@ -261,15 +261,15 @@ describe("Note page header", () => {
 
   it("asks before leaving an unsaved edit: keep editing or discard, as a labelled alert dialog", () => {
     const html = plain(
-      renderToString(<NoteLeaveDialog t={en} onKeepEditing={noop} onDiscard={noop} />)
+      renderToString(
+        <NoteLeaveDialog t={en} onKeepEditing={noop} onDiscard={noop} portal={false} />
+      )
     );
-    expect(html).toMatch(/^<dialog[^>]*role="alertdialog"/);
-    const labelledBy = /aria-labelledby="([^"]+)"/.exec(html)?.[1];
-    const describedBy = /aria-describedby="([^"]+)"/.exec(html)?.[1];
-    expect(html).toMatch(
-      new RegExp(`<h2 id="${labelledBy}"[^>]*>Discard your unsaved edit\\?</h2>`)
-    );
-    expect(html).toMatch(new RegExp(`<p id="${describedBy}"[^>]*>You changed this note`));
+    expect(html).toMatch(/<div[^>]*role="alertdialog"/);
+    // Radix names the dialog by its title and describes it by its text once mounted (ui/dialog's own
+    // tests hold that); the markup carries the heading and the sentence.
+    expect(html).toMatch(/<h2 id="[^"]+"[^>]*>Discard your unsaved edit\?<\/h2>/);
+    expect(html).toMatch(/<p id="[^"]+"[^>]*>You changed this note/);
     expect(html).toContain(">Keep editing<");
     expect(html).toContain(">Discard changes<");
     // Keeping the edit comes last, as the default action of the dialog.
@@ -678,7 +678,7 @@ describe("Note page translations", () => {
         t
       );
       const dialog = renderToString(
-        <NoteLeaveDialog t={t} onKeepEditing={noop} onDiscard={noop} />
+        <NoteLeaveDialog t={t} onKeepEditing={noop} onDiscard={noop} portal={false} />
       );
       for (const html of [unavailable, dialog]) {
         expect(html, locale).not.toContain("[[missing");

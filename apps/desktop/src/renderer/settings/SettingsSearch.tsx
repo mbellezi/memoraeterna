@@ -36,6 +36,15 @@ export interface SettingsSearchFieldProps {
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   /** Where the results are, for assistive technology. */
   controls?: string | undefined;
+  /**
+   * The field took the focus by itself (Settings just opened): it keeps its strong border and the caret and
+   * draws no ring until the person acts in it, so the loudest outline on the page is never a field nobody used.
+   */
+  quiet?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  /** The person pressed in the field (a click on a field that already holds the focus): the ring shows at once. */
+  onEngage?: () => void;
 }
 
 /**
@@ -50,14 +59,19 @@ export function SettingsSearchField({
   disabled = false,
   inputRef,
   onKeyDown,
-  controls
+  controls,
+  quiet = false,
+  onFocus,
+  onBlur,
+  onEngage
 }: SettingsSearchFieldProps) {
   return (
     <div>
       <div
         className={cn(
           "flex h-8 items-center gap-2 rounded-md border bg-surface pl-2 pr-1 text-sm text-muted-foreground",
-          "focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent",
+          // The shared ring (styles.css), drawn once the person works in the field, not on the automatic focus.
+          !quiet && "focus-ring-within",
           disabled ? "border-border bg-soft" : "border-border-strong"
         )}
       >
@@ -75,6 +89,9 @@ export function SettingsSearchField({
             spellCheck={false}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={onKeyDown}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            onPointerDown={onEngage}
             className="absolute inset-0 h-[30px] w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {value === "" ? <FieldPlaceholder t={t} /> : null}
@@ -113,10 +130,12 @@ export function SettingsSearchField({
  */
 function FieldPlaceholder({ t }: { t: Translator }) {
   const full = t("settingsShell.search.placeholder");
+  const mid = t("settingsShell.search.placeholderMid");
   const short = t("settingsShell.search.placeholderShort");
+  // The fullest form that fits: two examples, then one, then the bare verb.
   const { box, content, level } = useOverflowLevel<HTMLSpanElement, HTMLSpanElement>(
-    2,
-    `${full}|${short}`
+    3,
+    `${full}|${mid}|${short}`
   );
   return (
     <span
@@ -130,7 +149,7 @@ function FieldPlaceholder({ t }: { t: Translator }) {
         data-fit-level={level}
         className="inline-block whitespace-nowrap"
       >
-        {level === 0 ? full : short}
+        {level === 0 ? full : level === 1 ? mid : short}
       </span>
     </span>
   );

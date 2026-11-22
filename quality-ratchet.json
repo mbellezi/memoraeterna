@@ -1,10 +1,10 @@
 {
-  "rawPaletteClasses": 376,
-  "rawColourClassesAll": 532,
-  "arbitraryFontSizes": 7,
-  "windowDialogs": 1,
+  "rawPaletteClasses": 110,
+  "rawColourClassesAll": 144,
+  "arbitraryFontSizes": 4,
+  "windowDialogs": 0,
   "rendererSetIntervals": 0,
   "rendererPollLoops": 0,
-  "productLinesOver200": 121,
+  "productLinesOver200": 120,
   "untypedTunables": 26
 }

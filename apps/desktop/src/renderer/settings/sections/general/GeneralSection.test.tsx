@@ -111,7 +111,7 @@ describe("General, drawn from the registry", () => {
           )![1] as unknown as {
             onChange: (event: unknown) => void;
           }
-        ).onChange({ target: { value: "es" } })
+        ).onChange({ target: { value: "es" }, currentTarget: { value: "es" } })
     );
     expect(
       h.calls.filter((call) => call.path === "settings.updateApp").map((call) => call.args[0])
@@ -131,7 +131,7 @@ describe("General, drawn from the registry", () => {
     });
     const notes = h.row("contentLanguage")!;
     expect(notes.textContent).toContain("Padrão:igual ao do macOS, Português (Brasil)");
-    expect(notes.textContent).toContain("Conhecimento › Conexões");
+    expect(notes.textContent).toContain("Conhecimento › Descrições das conexões");
     // The app language is at its default: no marker, no pointer.
     expect(h.row("language")!.hasAttribute("data-changed")).toBe(false);
     expect(h.row("language")!.textContent).not.toContain("Conhecimento");
@@ -160,9 +160,10 @@ describe("General, drawn from the registry", () => {
   });
 
   it("shows the default theme on its screen: dark chosen, no changed marker on that row", () => {
-    const described = screenFixtures.success?.["settings.describe"] as ReturnType<
-      typeof describeFixture
-    >;
+    // The screen's theme row follows the theme the capture is drawn in (dark by default, here).
+    const described = (
+      screenFixtures.success?.["settings.describe"] as () => ReturnType<typeof describeFixture>
+    )();
     const theme = described.entries.find((entry) => entry.id === "themeMode");
     expect(theme).toMatchObject({ value: "dark", default: "dark", changed: false });
     // The row that carries the marker on that screen is the notes language.

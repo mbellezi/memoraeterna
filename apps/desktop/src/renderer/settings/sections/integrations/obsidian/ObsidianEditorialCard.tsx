@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { FileWarning, X } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { FileWarning } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 import { ReadProblem } from "../../../SettingControls";
 import { Button } from "../../../../components/ui/button";
+import { Dialog, DialogContent } from "../../../../components/ui/dialog";
 import { MarkdownEditor } from "../../../../components/reading/MarkdownEditor";
 import { followEditorialConflicts } from "./obsidian-followers";
 type Conflict = Awaited<ReturnType<typeof window.app.obsidian.editorialConflicts>>[number];
@@ -132,25 +133,23 @@ function EditorialComparison({
   row,
   t,
   close,
-  complete
+  complete,
+  portal = true
 }: {
   row: Conflict;
   t: (key: MessageKey) => string;
   close: () => void;
   complete: () => void;
+  /** Tests and the screens tool render the content in place. */
+  portal?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null),
-    [text, setText] = useState(row.receipt.comparison?.local ?? ""),
+  const original = row.receipt.comparison?.local ?? "";
+  const [text, setText] = useState(original),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(false);
-  useEffect(() => {
-    const focus = document.activeElement;
-    ref.current?.showModal();
-    return () => {
-      ref.current?.close();
-      if (focus instanceof HTMLElement) focus.focus();
-    };
-  }, []);
+    [error, setError] = useState(false),
+    [asking, setAsking] = useState(false);
+  // A merge the person has edited is not dropped by a stray Esc or ×: the dialog asks first.
+  const edited = text !== original;
   async function resolve(choice: "local" | "app" | "manual") {
     setBusy(true);
     setError(false);
@@ -170,65 +169,106 @@ function EditorialComparison({
       setBusy(false);
     }
   }
+  const choices = [
+    [
+      "local",
+      "settingsIntegrations.review.compare.keepLocal",
+      "settingsIntegrations.review.compare.keepLocalHelp"
+    ],
+    [
+      "app",
+      "settingsIntegrations.review.compare.keepApp",
+      "settingsIntegrations.review.compare.keepAppHelp"
+    ],
+    [
+      "manual",
+      "settingsIntegrations.review.compare.saveManual",
+      "settingsIntegrations.review.compare.saveManualHelp"
+    ]
+  ] as const;
+  const versions = [
+    ["base", "settingsIntegrations.review.compare.base"],
+    ["local", "settingsIntegrations.review.compare.local"],
+    ["app", "settingsIntegrations.review.compare.app"]
+  ] as const;
+  // The comparison is a modal dialog on `ui/dialog`: focus goes in, stays inside while it is open and
+  // returns to the "Review" button that opened it. A click outside never closes it (it holds a form);
+  // Esc and the close control wait while a choice is saved, and ask before dropping an edited merge.
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="editorial-comparison-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (open || busy) return;
+        if (edited) setAsking(true);
+        else close();
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") e.stopPropagation();
-      }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl overflow-auto rounded-2xl bg-surface p-5 text-foreground backdrop:bg-black/60"
     >
-      <header className="mb-4 flex gap-3">
-        <h2 id="editorial-comparison-title" className="min-w-0 flex-1 break-words font-semibold">
-          {row.path}
-        </h2>
-        <Button autoFocus disabled={busy} onClick={close} aria-label={t("organization.close")}>
-          <X size={18} />
-        </Button>
-      </header>
-      {error && (
-        <p role="status" className="mb-3 text-sm text-muted-foreground">
-          {t("obsidianEditing.stale")}
-        </p>
-      )}
-      <div className="grid gap-3 lg:grid-cols-3">
-        {(["base", "local", "app"] as const).map((kind) => (
-          <section key={kind}>
-            <h3 className="mb-2 text-sm font-semibold">{t(`obsidianEditing.${kind}`)}</h3>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-soft p-3 text-xs">
-              {row.receipt.comparison?.[kind]}
-            </pre>
-          </section>
-        ))}
-      </div>
-      <fieldset disabled={busy} className="mt-4">
-        <MarkdownEditor
-          id="obsidian-manual-merge"
-          label={t("obsidianEditing.manual")}
-          t={t as Translator}
-          value={text}
-          onChange={setText}
-          minHeightClass="min-h-48"
-        />
-      </fieldset>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {(["local", "app", "manual"] as const).map((choice) => (
-          <Button key={choice} disabled={busy} onClick={() => void resolve(choice)}>
-            {t(
-              choice === "local"
-                ? "obsidianEditing.keepLocal"
-                : choice === "app"
-                  ? "obsidianEditing.keepApp"
-                  : "obsidianEditing.manual"
-            )}
-          </Button>
-        ))}
-      </div>
-    </dialog>
+      <DialogContent
+        t={t as Translator}
+        size="lg"
+        portal={portal}
+        showClose={!busy}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        title={<span className="[overflow-wrap:anywhere]">{row.path}</span>}
+      >
+        {asking ? (
+          <div
+            role="group"
+            aria-label={t("settingsIntegrations.review.compare.discardAsk")}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border-strong bg-soft p-3 text-sm"
+          >
+            <span className="min-w-0 flex-1 basis-48 font-semibold text-foreground">
+              {t("settingsIntegrations.review.compare.discardAsk")}
+            </span>
+            <span className="flex gap-2">
+              <Button variant="secondary" autoFocus onClick={() => setAsking(false)}>
+                {t("settingsIntegrations.review.compare.discardKeep")}
+              </Button>
+              <Button variant="danger-outline" onClick={close}>
+                {t("settingsIntegrations.review.compare.discardYes")}
+              </Button>
+            </span>
+          </div>
+        ) : null}
+        {error && (
+          <p role="status" className="m-0 text-sm text-muted-foreground">
+            {t("obsidianEditing.stale")}
+          </p>
+        )}
+        <div className="grid gap-3">
+          {versions.map(([kind, heading]) => (
+            <section key={kind}>
+              <h3 className="m-0 mb-2 text-sm font-semibold">{t(heading)}</h3>
+              <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-soft p-3 text-xs">
+                {row.receipt.comparison?.[kind]}
+              </pre>
+            </section>
+          ))}
+        </div>
+        <fieldset disabled={busy} className="m-0 border-0 p-0">
+          <MarkdownEditor
+            id="obsidian-manual-merge"
+            label={t("settingsIntegrations.review.compare.editor")}
+            t={t as Translator}
+            value={text}
+            onChange={setText}
+            minHeightClass="min-h-48"
+          />
+        </fieldset>
+        {/* Each choice says what it keeps and what it discards, in its own line. */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+          {choices.map(([choice, label, help]) => (
+            <Fragment key={choice}>
+              <Button disabled={busy} onClick={() => void resolve(choice)}>
+                {t(label)}
+              </Button>
+              <span className="text-xs text-secondary-foreground [text-wrap:pretty]">
+                {t(help)}
+              </span>
+            </Fragment>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
