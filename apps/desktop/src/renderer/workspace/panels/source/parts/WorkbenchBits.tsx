@@ -170,9 +170,10 @@ export function ProgressLine({
 }
 
 /**
- * "Escrever capítulo 6" (or "Continuar capítulo 6" when its slot holds a draft) with the N keycap
- * and `aria-keyshortcuts` (D47 "Keys": the key is listed on its control). `data-part-write` is the
- * stable hook for journeys and for the container entry that focuses it (T242).
+ * "Escrever capítulo 6" (or "Continuar rascunho do capítulo 6" when its slot holds a draft) with
+ * the N keycap and `aria-keyshortcuts` (D47 "Keys": the key is listed on its control).
+ * `data-part-write` is the stable hook for journeys and for the container entry that focuses it
+ * (T242); `data-number` is the slot it writes, read without the label's words.
  */
 export function WriteButton({
   t,
@@ -195,6 +196,7 @@ export function WriteButton({
         type="button"
         variant={variant}
         data-part-write=""
+        data-number={target.number ?? undefined}
         aria-keyshortcuts={writeKey.aria}
         onClick={onWrite}
         className={cn("shrink-0", className)}

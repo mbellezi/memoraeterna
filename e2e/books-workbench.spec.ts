@@ -8,16 +8,20 @@
 //     the page lists it and the focus lands on its row;
 //   - later (the window reloaded, no recent container, no draft), the book's page again: N writes
 //     chapter 2, ⌘↵ saves it, and it is a part of that book, numbered 2, its row focused;
-//   - the two chapters are the book's parts in the database, with no AI call made.
+//   - "Ordenar capítulos": the two chapters swapped (1 ↔ 2), "Salvar ordem", and the database and
+//     the re-read rows say the new numbers;
+//   - a chapter's own page: N writes the book's next chapter (3) from there;
+//   - no AI call made.
+//
+// Asserts read `data-*` hooks (`data-number` is the slot a row or the write button holds), the test's
+// own titles, and the database; no product word is matched.
 //
 // Keys: N and ⌘↵ are page keys read in the renderer (`rules/frontend.md`), pressed as keys; a menu
 // accelerator would go through `pressShortcut` (`support/shortcuts.ts`), and none is used.
-import { createTranslator } from "@app/i18n";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
   cassetteMisses,
-  defaultLocale,
   openClone,
   runCassetteDir,
   waitForDatabase,
@@ -27,7 +31,6 @@ import { openProfileDb, type ProfileDb } from "./support/db.js";
 import { journeysRun } from "./support/profile.js";
 import { openObject } from "./support/workspace-steps.js";
 
-const t = createTranslator(defaultLocale);
 const bookTitle = "Livro da bancada (E2E T240)";
 const text = (page: Page) => page.locator(`[data-field="compose-text"]`);
 const number = (page: Page) => page.locator(`[data-field="part-number"]`);
@@ -115,9 +118,7 @@ test("the book's page is the workbench: chapter N from the page", async () => {
     await expect(page.locator("[data-planned-row]")).toHaveCount(3);
     await expect(page.locator("[data-part-row]")).toHaveCount(0);
     await expect(write(page).first()).toHaveAttribute("aria-keyshortcuts", "N");
-    await expect(write(page).first()).toContainText(
-      t("sourcePage.parts.write.chapters", { values: { number: "1" } })
-    );
+    await expect(write(page).first()).toHaveAttribute("data-number", "1");
 
     // Gesture 1: "Escrever capítulo 1". The composer opens on chapter 1, its planned title beside.
     await write(page).first().click();
@@ -141,11 +142,10 @@ test("the book's page is the workbench: chapter N from the page", async () => {
     await openObject(session, `memora://source/${bookId}`);
     const row = page.locator(`[data-part-row="${first!.id}"]`).first();
     await expect(row).toBeVisible({ timeout: 60_000 });
-    // Named in full: number, title, state (stored, or queued while its run has not started).
-    await expect(row).toHaveAttribute("aria-label", /^Capítulo 1, O começo, /u);
-    await expect(write(page).first()).toContainText(
-      t("sourcePage.parts.write.chapters", { values: { number: "2" } })
-    );
+    // Its slot and its title; the write button names the next slot, 2.
+    await expect(row).toHaveAttribute("data-number", "1");
+    await expect(row).toHaveAttribute("aria-label", /O começo/u);
+    await expect(write(page).first()).toHaveAttribute("data-number", "2");
 
     // N, with the focus in the page (on its first row): chapter 2's composer.
     await row.focus();
@@ -160,11 +160,59 @@ test("the book's page is the workbench: chapter N from the page", async () => {
     const parts = await partsOf(db, bookId);
     await expect(focused(page)).toHaveAttribute("data-part-row", parts[1]!.id, { timeout: 10_000 });
 
-    // The two chapters are the book's parts, numbered 1 and 2, with no AI call made.
+    // The two chapters are the book's parts, numbered 1 and 2.
     expect(parts.map(({ title, number }) => ({ title, number }))).toEqual([
       { title: "O começo", number: "1" },
       { title: "O meio", number: "2" }
     ]);
+
+    // "Ordenar capítulos": 1 ↔ 2 typed, "Salvar ordem" (on only once the numbers are valid and
+    // unique), and the edit lands: the stamp it sends matches the row's to the millisecond (A1).
+    await page.locator("[data-parts-order]").first().click();
+    const field = (id: string) => page.locator(`[data-order-field="${id}"]`);
+    await expect(field(parts[0]!.id)).toHaveValue("1");
+    await field(parts[0]!.id).fill("2");
+    await expect(page.locator("[data-order-save]")).toBeDisabled();
+    await field(parts[1]!.id).fill("1");
+    await expect(page.locator("[data-order-save]")).toBeEnabled();
+    await page.locator("[data-order-save]").click();
+    await expect
+      .poll(
+        async () =>
+          (await partsOf(db!, bookId)).map(({ title, number }) => `${number} ${title}`).sort(),
+        { timeout: 60_000 }
+      )
+      .toEqual(["1 O meio", "2 O começo"]);
+    // The editor closes on a full save and the list is read again with the new numbers.
+    await expect(page.locator("[data-parts-ordering]")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator(`[data-part-row="${parts[1]!.id}"]`).first()).toHaveAttribute(
+      "data-number",
+      "1",
+      { timeout: 30_000 }
+    );
+    await expect(page.locator(`[data-part-row="${parts[0]!.id}"]`).first()).toHaveAttribute(
+      "data-number",
+      "2"
+    );
+
+    // A chapter's own page ("O começo", now 2): N writes the book's next chapter, 3, from there.
+    await page.locator(`[data-part-row="${parts[0]!.id}"]`).first().click();
+    const partPanel = page.locator("[data-panel-id]", {
+      has: page.locator("[data-part-neighbour]")
+    });
+    await expect(partPanel.locator("h1", { hasText: "O começo" })).toBeVisible({ timeout: 60_000 });
+    // The book's card (wide) or its line (narrow): one of the two is on screen.
+    await expect(partPanel.locator("[data-part-write]:visible")).toHaveAttribute(
+      "data-number",
+      "3"
+    );
+    await partPanel.locator('[data-part-neighbour="previous"]').focus();
+    await page.keyboard.press("n");
+    await expect(text(page)).toBeFocused({ timeout: 60_000 });
+    await expect(number(page)).toHaveValue("3");
+    await expect(page.locator(`[data-field="compose-title"]`)).toHaveValue("O fim");
+
+    // No AI call made.
     expect((await cassetteMisses(cassetteDir)).total - missesBefore.total).toBe(0);
   } catch (error) {
     await page

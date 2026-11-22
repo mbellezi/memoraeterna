@@ -262,6 +262,7 @@ function WrittenRowView({
         <button
           type="button"
           data-part-row={row.id}
+          data-number={row.number ?? undefined}
           aria-label={rowName(row, unit, t)}
           aria-describedby={helpId}
           onClick={() => onOpen(formatObjectAddress({ kind: "source", id: row.id }))}
