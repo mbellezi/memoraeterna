@@ -24,6 +24,7 @@ const drawingRoots: Record<string, number> = {
   "components/viz/dial/SmallDial.tsx": 1,
   "components/viz/readout.tsx": 1,
   "components/viz/sparkline.tsx": 1,
+  "components/viz/viz-primitives-sheet.tsx": 2,
   "workspace/destinations/map/branch/RamoChart.tsx": 4,
   "workspace/destinations/map/shape/MapChart.tsx": 1
 };

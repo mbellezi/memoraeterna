@@ -71,6 +71,7 @@ export function Sparkline({
         {line ? (
           <path
             d={line}
+            data-contrast-mark="sparkline-line"
             style={{
               fill: "none",
               stroke: "var(--viz-seq-4)",

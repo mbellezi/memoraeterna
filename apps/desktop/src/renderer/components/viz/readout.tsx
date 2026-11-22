@@ -281,6 +281,7 @@ export function ReadoutBars({
                   height={6}
                   rx={1}
                   style={{ fill: `var(${token})` }}
+                  {...(length > 0 ? { "data-contrast-mark": "readout-bar" } : {})}
                 />
               </svg>
               <span className="min-w-8 text-right text-xs tabular-nums text-secondary-foreground">
