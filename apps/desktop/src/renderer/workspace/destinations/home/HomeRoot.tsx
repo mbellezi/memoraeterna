@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ChangeSetSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { openActivity } from "../../../components/activity/activity-open";
 import { ErrorState } from "../../../components/ui/error-state";
 import {
   LoadingState,
@@ -81,16 +82,6 @@ function focusGardenerColumn() {
   heading.tabIndex = -1;
   heading.scrollIntoView({ block: "center" });
   heading.focus({ preventScroll: true });
-}
-
-/**
- * The Activity drawer is the shell's: its pill (`data-fit="pill"`) is the one control that opens
- * it, so Home presses that control and the drawer behaves as if the person had. Nothing happens
- * where no shell hosts Home, and a drawer that is already open stays open.
- */
-export function openActivityDrawer(root: ParentNode = document) {
-  const pill = root.querySelector<HTMLButtonElement>("button[data-fit='pill']");
-  if (pill && pill.getAttribute("aria-expanded") !== "true") pill.click();
 }
 
 /** Home as a pure function of a snapshot, its width, the day and its actions. */
@@ -400,7 +391,8 @@ export function homeActions({
           }
         }
       : {}),
-    openActivity: () => openActivityDrawer(),
+    // The Activity drawer is the shell's: the typed bridge asks it to open, as its pill would.
+    openActivity: () => void openActivity(),
     undo: (change) => void store.undo({ kind: change.kind, id: change.id }),
     retry: () => store.retry(),
     ...(addSource ? { addSource } : {})
