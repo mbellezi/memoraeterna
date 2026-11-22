@@ -11,7 +11,7 @@ import {
 import { appSettingsSchema, defaultAppSettings, type AppSettings } from "../../shared/ipc";
 import { appEventPort } from "./app-events.js";
 import { SettingsService, parseSavedAppSettings } from "./settings-service.js";
-import { safeOffFields, type AppSettingsRepairs } from "./settings-repair.js";
+import { numericDirections, safeOffFields, type AppSettingsRepairs } from "./settings-repair.js";
 
 // T188 R6: a stored field that is invalid reads as a SAFE value, alone, and tells the person.
 // Obviously fake values: a stored setting can hold a secret or a path, and none may reach a log,
@@ -67,93 +67,281 @@ function read(document: unknown, locale?: string) {
   const settings = parseSavedAppSettings(document, locale, (found) => (repairs = found));
   return { settings, repairs: repairs as AppSettingsRepairs | null };
 }
+afterEach(() => vi.unstubAllEnvs());
+async function directory(document: unknown) {
+  vi.stubEnv("MEMORA_DATABASE_URL", "");
+  const path = await mkdtemp(join(tmpdir(), "memora-repair-top-"));
+  await writeFile(join(path, "app-settings.json"), JSON.stringify(document, null, 2));
+  return { path };
+}
 const presetOf = (settings: AppSettings, id: string) =>
   settings.matchingPresets.find((preset) => preset.id === id);
 
-describe("a number out of range or of the wrong type under a named active preset", () => {
-  it.each([
-    ["too big", 999_999_999],
-    ["too small", 0],
-    ["a string", secret],
-    ["null", null],
-    ["not whole", 12_345.5]
-  ])("%s: the effective field takes the preset's value and the preset is untouched", (_, bad) => {
-    const document = withSource({ maxInputTokens: bad });
-    const { settings, repairs } = read(document);
-    // 10,000 is what "Mine A" holds: not the default (60,000) and not the bound.
-    expect(settings.sourceRelationSettings.maxInputTokens).toBe(10_000);
-    expect(presetOf(settings, idA)).toEqual(mineA);
-    expect(repairs?.invalid).toContain("sourceRelationSettings.maxInputTokens");
-    // Stored as read, the document has nothing left to repair or to reconcile.
-    const again = read(JSON.parse(JSON.stringify(settings)));
-    expect(again.repairs).toEqual({ invalid: [], unknown: [] });
-    expect(presetOf(again.settings, idA)).toEqual(mineA);
-    expect(again.settings.sourceRelationSettings.maxInputTokens).toBe(10_000);
-  });
+/** Sets `value` at a dotted path of a document (a copy), for the table-driven cases. */
+function withLeaf(document: object, path: string, value: unknown): Record<string, unknown> {
+  const copy = structuredClone(document) as Record<string, unknown>;
+  const parts = path.split(".");
+  let node = copy;
+  for (const part of parts.slice(0, -1)) node = node[part] as Record<string, unknown>;
+  node[parts[parts.length - 1]!] = value;
+  return copy;
+}
+const leafOf = (object: object, path: string): unknown =>
+  path.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], object);
 
-  it("repairs a preset's own bad field in place, keeping its name and id", () => {
-    const broken = {
-      ...mineA,
-      settings: {
-        ...mineA.settings,
-        sourceRelationSettings: {
-          ...mineA.settings.sourceRelationSettings,
-          maxInputTokens: 999_999_999
-        }
-      }
-    };
-    const { settings } = read(stored({}, mineA, [broken, mineB, mineC]));
-    // The active preset takes the effective value, which is valid; it is not the default.
-    expect(presetOf(settings, idA)).toEqual(mineA);
-    const other = {
-      ...mineB,
-      settings: {
-        ...mineB.settings,
-        sourceRelationSettings: {
-          ...mineB.settings.sourceRelationSettings,
-          maxInputTokens: 999_999_999,
-          minConfidence: secret
-        }
-      }
-    };
-    const second = read(stored({}, mineA, [mineA, other as never, mineC])).settings;
-    // A preset that is not active has no mirror: the number is clamped, the string takes the default.
-    expect(presetOf(second, idB)).toMatchObject({ id: idB, name: "Mine B" });
-    expect(presetOf(second, idB)?.settings.sourceRelationSettings).toMatchObject({
-      maxInputTokens: 200_000,
-      minConfidence: source.minConfidence
-    });
+/** The range of a numeric field, as the schema's own refusals of absurd values state it. */
+function boundsOf(path: string): { min: number; max: number } {
+  const base = stored({}, { ...mineA, id: recommendedMatchingPresetId, settings: recommended }, []);
+  const issue = (value: number) =>
+    appSettingsSchema.safeParse(withLeaf(base, path, value)).error?.issues[0];
+  const high = issue(1e12);
+  const low = issue(-1e12);
+  if (high?.code !== "too_big" || low?.code !== "too_small")
+    throw new Error(`no range for ${path}`);
+  return { min: Number(low.minimum), max: Number(high.maximum) };
+}
+
+const numericLeaves = Object.keys(numericDirections);
+const matchingNumeric = numericLeaves.filter((path) =>
+  [
+    "entityIdentitySimilarityThreshold",
+    "relationTypeSimilarityThreshold",
+    "atomicNoteMatchingSettings",
+    "canonicalMatchingSettings",
+    "sourceRelationSettings"
+  ].includes(path.split(".")[0]!)
+);
+const otherNumeric = numericLeaves.filter((path) => !matchingNumeric.includes(path));
+
+describe("every numeric field of the app settings has a declared safe direction", () => {
+  it("names each numeric field of the defaults, and no other", () => {
+    const leaves = (object: Record<string, unknown>, prefix = ""): string[] =>
+      Object.entries(object).flatMap(([key, value]) =>
+        typeof value === "number"
+          ? [`${prefix}${key}`]
+          : isRecord(value)
+            ? leaves(value, `${prefix}${key}.`)
+            : []
+      );
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      typeof value === "object" && value !== null && !Array.isArray(value);
+    expect(leaves(defaultAppSettings as unknown as Record<string, unknown>).sort()).toEqual(
+      [...numericLeaves].sort()
+    );
+    expect(Object.values(numericDirections).every((direction) => direction !== undefined)).toBe(
+      true
+    );
   });
 });
 
-describe("a number out of range with no named preset to follow", () => {
-  it.each([
-    [{ graphWheelZoomSensitivity: 9.5 }, "graphWheelZoomSensitivity", 1.5],
-    [{ graphWheelZoomSensitivity: -4 }, "graphWheelZoomSensitivity", 0.5],
-    [{ summaryMinimumWordCount: 5_000 }, "summaryMinimumWordCount", 1_000],
-    [{ summaryMinimumWordCount: -3 }, "summaryMinimumWordCount", 0],
-    [{ summaryMinimumWordCount: 40.9 }, "summaryMinimumWordCount", 40],
-    [{ entityIdentitySimilarityThreshold: 7 }, "entityIdentitySimilarityThreshold", 1],
-    [{ relationTypeSimilarityThreshold: -7 }, "relationTypeSimilarityThreshold", 0]
-  ])("%j is clamped to the bound it passed, not replaced by the default", (over, key, bound) => {
-    const { settings, repairs } = read({
-      ...stored({}, { ...mineA, id: recommendedMatchingPresetId, settings: recommended }, []),
-      ...over
-    });
-    expect(settings[key as keyof AppSettings]).toBe(bound);
-    expect(repairs?.invalid).toContain(key);
+/** The value a repaired number must not pass: on its unsafe side, never beyond the reference. */
+const notBeyond = (path: string, got: unknown, reference: number) => {
+  const direction = numericDirections[path];
+  if (direction === "lower-is-safer") expect(got as number, path).toBeLessThanOrEqual(reference);
+  if (direction === "higher-is-safer")
+    expect(got as number, path).toBeGreaterThanOrEqual(reference);
+};
+
+describe("a matching number above or below its range, or of the wrong type", () => {
+  // A preset that holds every field at its safe end, so a repair that follows it is told from one
+  // that follows the recommendation or the bound.
+  const safeEnd = (path: string) => {
+    const { min, max } = boundsOf(path);
+    return numericDirections[path] === "higher-is-safer" ? max : min;
+  };
+  const safeSettings = matchingNumeric.reduce<Record<string, unknown>>(
+    (settings, path) => withLeaf(settings, path, safeEnd(path)),
+    structuredClone(recommended) as unknown as Record<string, unknown>
+  );
+  const named = {
+    id: idA,
+    name: "Mine A",
+    settings: MatchingConfigurationSchema.parse(safeSettings)
+  };
+  const cases = matchingNumeric.flatMap((path) => {
+    const { min, max } = boundsOf(path);
+    return [
+      [path, "above", max + 1],
+      [path, "below", min - 1],
+      [path, "a string", secret]
+    ] as const;
   });
 
-  it("clamps a source-relation limit too, before the preset logic keeps it as the person's custom values", () => {
-    const { settings } = read(
-      stored(
-        { sourceRelationSettings: { ...source, minImportance: 5, maxOutputTokens: 1 } },
+  it.each(cases)("%s %s, under a named active preset, takes the preset's value", (path, _, bad) => {
+    const document = withLeaf(stored({}, named, [named]), path, bad);
+    const { settings, repairs } = read(document);
+    expect(leafOf(settings, path)).toEqual(leafOf(named.settings, path));
+    expect(presetOf(settings, idA)).toEqual(named);
+    expect(repairs?.invalid).toContain(path);
+    // Nothing is left to reconcile: the read document reads the same, with the preset untouched.
+    const again = read(JSON.parse(JSON.stringify(settings)));
+    expect(again.repairs).toEqual({ invalid: [], unknown: [] });
+    expect(presetOf(again.settings, idA)).toEqual(named);
+  });
+
+  it.each(cases)(
+    "%s %s, with the recommended preset in force, takes the recommended value and creates no preset",
+    (path, _, bad) => {
+      const base = stored(
+        {},
         { ...mineA, id: recommendedMatchingPresetId, settings: recommended },
         []
-      )
+      );
+      const { settings } = read(withLeaf(base, path, bad));
+      expect(leafOf(settings, path)).toEqual(leafOf(recommended, path));
+      expect(settings.matchingPresets).toEqual([]);
+      expect(settings.activeMatchingPresetId).toBe(recommendedMatchingPresetId);
+    }
+  );
+
+  it.each(cases)(
+    "%s %s, with no preset in force, is clamped toward the safe end only and never passes the reference",
+    (path, side, bad) => {
+      const base = stored({ activeMatchingPresetId: folder }, mineB);
+      const { settings } = read(withLeaf(base, path, bad));
+      const reference = leafOf(recommended, path) as number;
+      const got = leafOf(settings, path);
+      notBeyond(path, got, reference);
+      const { min, max } = boundsOf(path);
+      const direction = numericDirections[path];
+      if (side === "above") expect(got).toBe(direction === "higher-is-safer" ? max : reference);
+      if (side === "below") expect(got).toBe(direction === "lower-is-safer" ? min : reference);
+      if (side === "a string") expect(got).toBe(reference);
+    }
+  );
+});
+
+describe("a number of another setting above or below its range, or of the wrong type", () => {
+  const defaultsOf = (path: string) =>
+    (defaultAppSettings as unknown as Record<string, number>)[path]!;
+  const cases = otherNumeric.flatMap((path) => {
+    const { min, max } = boundsOf(path);
+    return [
+      [path, "above", max + 1],
+      [path, "below", min - 1],
+      [path, "a string", secret]
+    ] as const;
+  });
+  it.each(cases)("%s %s", (path, side, bad) => {
+    const { settings } = read(withLeaf(stored(), path, bad));
+    const got = (settings as unknown as Record<string, number>)[path]!;
+    const direction = numericDirections[path];
+    const { min, max } = boundsOf(path);
+    notBeyond(path, got, defaultsOf(path));
+    if (direction === "neutral")
+      expect(got).toBe(side === "above" ? max : side === "below" ? min : defaultsOf(path));
+    else if (side === "above")
+      expect(got).toBe(direction === "higher-is-safer" ? max : defaultsOf(path));
+    else if (side === "below")
+      expect(got).toBe(direction === "lower-is-safer" ? min : defaultsOf(path));
+    else expect(got).toBe(defaultsOf(path));
+  });
+
+  it("rounds a number that is not whole toward the safe end", () => {
+    expect(
+      read(withLeaf(stored(), "summaryMinimumWordCount", 40.2)).settings.summaryMinimumWordCount
+    ).toBe(41);
+    const base = stored(
+      {},
+      { ...mineA, id: recommendedMatchingPresetId, settings: recommended },
+      []
     );
-    expect(settings.sourceRelationSettings.minImportance).toBe(1);
-    expect(settings.sourceRelationSettings.maxOutputTokens).toBe(512);
+    // With the recommendation in force the recommended value wins; with none, the safe rounding.
+    expect(
+      read(
+        withLeaf(
+          stored({ activeMatchingPresetId: folder }, mineB),
+          "sourceRelationSettings.maxInputTokens",
+          12_345.5
+        )
+      ).settings.sourceRelationSettings.maxInputTokens
+    ).toBe(12_345);
+    expect(
+      read(withLeaf(base, "sourceRelationSettings.maxInputTokens", 12_345.5)).settings
+        .sourceRelationSettings.maxInputTokens
+    ).toBe(source.maxInputTokens);
+  });
+});
+
+describe("the reviewer's scenarios", () => {
+  it("maxInputTokens 999999 with 'Mine A' at 10,000 active reads 10,000 and 'Mine A' is never rewritten", async () => {
+    const { settings } = read(withSource({ maxInputTokens: 999_999 }));
+    expect(settings.sourceRelationSettings.maxInputTokens).toBe(10_000);
+    expect(presetOf(settings, idA)).toEqual(mineA);
+    // An unrelated save keeps it as it was.
+    const { path } = await directory(withSource({ maxInputTokens: 999_999 }));
+    const service = new SettingsService(path, { logger: { warn: vi.fn() } });
+    await service.updateApp({ navigationCollapsed: false });
+    const savedDoc = JSON.parse(await readFile(join(path, "app-settings.json"), "utf8"));
+    expect(savedDoc.matchingPresets.find((preset: { id: string }) => preset.id === idA)).toEqual(
+      mineA
+    );
+  });
+
+  it("the same with the recommended preset active reads 60,000 and creates no nameless preset", () => {
+    const base = stored(
+      {},
+      { ...mineA, id: recommendedMatchingPresetId, settings: recommended },
+      []
+    );
+    const { settings } = read(withLeaf(base, "sourceRelationSettings.maxInputTokens", 999_999));
+    expect(settings.sourceRelationSettings.maxInputTokens).toBe(60_000);
+    expect(settings.matchingPresets.map((preset) => preset.id)).toEqual([]);
+    expect(settings.activeMatchingPresetId).toBe(recommendedMatchingPresetId);
+  });
+
+  it("minImportance -0.1 and entityIdentitySimilarityThreshold -1 read the reference, never 0", () => {
+    const base = stored(
+      {},
+      { ...mineA, id: recommendedMatchingPresetId, settings: recommended },
+      []
+    );
+    const bad = withLeaf(
+      withLeaf(base, "sourceRelationSettings.minImportance", -0.1),
+      "entityIdentitySimilarityThreshold",
+      -1
+    );
+    const { settings } = read(bad);
+    expect(settings.sourceRelationSettings.minImportance).toBe(source.minImportance);
+    expect(settings.entityIdentitySimilarityThreshold).toBe(
+      recommended.entityIdentitySimilarityThreshold
+    );
+    const none = read(
+      withLeaf(
+        withLeaf(
+          stored({ activeMatchingPresetId: folder }, mineB),
+          "sourceRelationSettings.minImportance",
+          -0.1
+        ),
+        "entityIdentitySimilarityThreshold",
+        -1
+      )
+    ).settings;
+    expect(none.sourceRelationSettings.minImportance).toBe(source.minImportance);
+    expect(none.entityIdentitySimilarityThreshold).toBe(
+      recommended.entityIdentitySimilarityThreshold
+    );
+  });
+
+  it("an invalid active id plus one bad leaf keeps every other valid value of the person", () => {
+    const custom = configuration({ minConfidence: 0.9, maxInputTokens: 10_000 });
+    const document = {
+      ...stored({ activeMatchingPresetId: secret }, mineB),
+      ...custom,
+      sourceRelationSettings: { ...custom.sourceRelationSettings, maxOutputTokens: 999_999 }
+    };
+    const { settings, repairs } = read(document);
+    expect(settings.sourceRelationSettings).toMatchObject({
+      minConfidence: 0.9,
+      maxInputTokens: 10_000,
+      maxOutputTokens: source.maxOutputTokens
+    });
+    // None is active, none is created, the named presets are as they were.
+    expect(settings.activeMatchingPresetId).toBeUndefined();
+    expect(settings.matchingPresets).toEqual([mineA, mineB, mineC]);
+    expect(repairs?.invalid).toEqual(
+      expect.arrayContaining(["activeMatchingPresetId", "sourceRelationSettings.maxOutputTokens"])
+    );
   });
 });
 
@@ -348,15 +536,17 @@ describe("a problem inside a list removes only that element", () => {
     expect(JSON.stringify(repairs)).not.toContain(folder);
   });
 
-  it("else the recommended one, with its values, and never a third nameless preset", () => {
+  it("else none is active, the person's values stay as they are, and no preset is created", () => {
     const odd = {
       ...stored({ activeMatchingPresetId: secret }),
       ...configuration({ maxRelationsPerPair: 9 })
     };
     const { settings } = read(odd);
-    expect(settings.activeMatchingPresetId).toBe(recommendedMatchingPresetId);
+    // The schema allows no active preset (the field is optional): nothing is copied into a new one.
+    expect(settings.activeMatchingPresetId).toBeUndefined();
     expect(settings.matchingPresets.map((preset) => preset.id)).toEqual([idA, idB, idC]);
-    expect(MatchingConfigurationSchema.parse(settings)).toEqual(recommended);
+    expect(settings.sourceRelationSettings.maxRelationsPerPair).toBe(9);
+    expect(settings.matchingPresets.some((preset) => preset.id === nameless)).toBe(false);
   });
 
   it("an active preset that was dropped is chosen again by the read values", () => {
