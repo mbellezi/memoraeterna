@@ -17,6 +17,7 @@ import {
   parsePartNumber,
   partKindOf,
   partUnitOf,
+  planSlotAt,
   prefilledProvenance,
   type ContainerType,
   type PartKind,
@@ -181,13 +182,13 @@ export function buildPartContext(
   container: PartContainer,
   parts: readonly (LibraryPart | SiblingPart)[],
   previousLastPage: string | null = null,
-  truncated = false
+  truncated = false,
+  /** A plan row the composer opens on (the workbench's "Escrever" on that row), by its index. */
+  planIndex: number | null = null
 ): PartContext {
   const kind = partKindOf(container.type)!;
   const siblings = parts.map(siblingOf);
-  const slot: PartSlot = truncated
-    ? { number: null, plan: null }
-    : nextPartSlot({ kind, siblings, plan: container.plan });
+  const slot: PartSlot = slotOf(kind, siblings, container.plan, truncated, planIndex);
   const numberField = numberFieldOf(kind);
   const containerValues: FormValues = {
     ...draftToValues(container.descriptor),
@@ -245,10 +246,27 @@ export function advancePartContext(
   );
 }
 
+/**
+ * The slot a new part takes: the plan row asked for (when the plan has it), else the next one
+ * (`nextPartSlot`); none past the read's limit, unless a row was asked for.
+ */
+function slotOf(
+  kind: PartKind,
+  siblings: readonly SiblingPart[],
+  plan: readonly ContentsPlanEntry[] | null,
+  truncated: boolean,
+  planIndex: number | null
+): PartSlot {
+  const asked = planIndex === null ? null : planSlotAt({ kind, plan, index: planIndex });
+  if (asked) return asked;
+  return truncated ? { number: null, plan: null } : nextPartSlot({ kind, siblings, plan });
+}
+
 /** Reads the container and its parts, and builds what the part composer opens with. */
 export async function readPartContext(
   parentId: string,
-  api: Api = window.app
+  api: Api = window.app,
+  planIndex: number | null = null
 ): Promise<PartContextRead> {
   try {
     const detail = await api.knowledge.getSourceDetail(parentId);
@@ -256,11 +274,14 @@ export async function readPartContext(
     if (!container) return { status: "gone" };
     const { parts, truncated } = await readParts(api, parentId);
     const kind = partKindOf(container.type)!;
-    const slot = nextPartSlot({ kind, siblings: parts.map(siblingOf), plan: container.plan });
-    const previous =
-      truncated || slot.plan?.pages ? null : previousPart(parts.map(siblingOf), slot);
+    const siblings = parts.map(siblingOf);
+    const slot = slotOf(kind, siblings, container.plan, truncated, planIndex);
+    const previous = truncated || slot.plan?.pages ? null : previousPart(siblings, slot);
     const lastPage = previous ? await lastPageOf(api, previous.id) : null;
-    return { status: "ready", context: buildPartContext(container, parts, lastPage, truncated) };
+    return {
+      status: "ready",
+      context: buildPartContext(container, parts, lastPage, truncated, planIndex)
+    };
   } catch {
     return { status: "error" };
   }

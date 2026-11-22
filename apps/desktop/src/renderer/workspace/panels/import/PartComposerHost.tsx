@@ -31,6 +31,7 @@ import { ImportErrorPage, ImportSkeleton } from "./page-parts";
 export function PartComposerHost({
   t,
   parentId,
+  planSlot = null,
   active,
   onState,
   onOpen,
@@ -41,6 +42,8 @@ export function PartComposerHost({
 }: {
   t: Translator;
   parentId: string;
+  /** The plan row the composer opens on (`&slot=<index>`, a planned row's "Escrever"), or null. */
+  planSlot?: number | null;
   active: boolean;
   onState: (state: PanelLoadState) => void;
   onOpen: (address: string, options?: { replace?: boolean }) => void;
@@ -60,7 +63,7 @@ export function PartComposerHost({
   useEffect(() => {
     if (!active || initial || read?.attempt === attempt) return undefined;
     let live = true;
-    void readPartContext(parentId).then((value) => {
+    void readPartContext(parentId, window.app, planSlot).then((value) => {
       if (!live) return;
       if (value.status === "gone") {
         // A draft whose parent is gone is dropped on read (spec 3.13), and so is its recent entry.
@@ -73,7 +76,7 @@ export function PartComposerHost({
     return () => {
       live = false;
     };
-  }, [active, attempt, initial, parentId, read?.attempt]);
+  }, [active, attempt, initial, parentId, planSlot, read?.attempt]);
 
   const status = read?.attempt === attempt ? read.value.status : "loading";
   const state: PanelLoadState =
@@ -88,9 +91,10 @@ export function PartComposerHost({
 
   const containerId = context?.container.id ?? parentId;
   const onSaved = useCallback(
-    (partId: string, announcement: string) => {
-      // The composer's panel, read before the address is replaced (the panel keeps its id).
-      const panelId = panelIdOf(globalThis.document?.activeElement ?? null);
+    // `panelId`: the composer's panel, read when the save started (the panel keeps its id when its
+    // address is replaced); without it, where the focus is now.
+    (partId: string, announcement: string, savedFrom?: string | null) => {
+      const panelId = savedFrom ?? panelIdOf(globalThis.document?.activeElement ?? null);
       onDirtyChange?.(false);
       onOpen(formatObjectAddress({ kind: "source", id: containerId }), { replace: true });
       workbenchStatus.announce(announcement);

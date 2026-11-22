@@ -172,32 +172,12 @@ export class WorkbenchController {
         if (event.kinds.includes("source")) this.schedule();
         return;
       }
+      // A change to the container or one of its parts, or a source created anywhere (it may be a new
+      // part: the event does not say whose): the one debounced parts read, never a read per id. A
+      // burst of creations elsewhere costs one cheap read of this container per quiet window.
       const sources = event.refs.filter((ref) => ref.kind === "source");
-      if (sources.some((ref) => ref.change !== "created" && this.concerns(ref.id))) {
-        this.schedule();
-        return;
-      }
-      const created = sources.filter((ref) => ref.change === "created").map((ref) => ref.id);
-      if (created.length > 0) void this.checkCreated(created);
+      if (sources.some((ref) => ref.change === "created" || this.concerns(ref.id))) this.schedule();
     });
-  }
-
-  /** A source created elsewhere is read again only when it is a part of this container. */
-  private async checkCreated(ids: readonly string[]): Promise<void> {
-    const containerId = this.containerId();
-    if (!containerId) return;
-    try {
-      const api = this.deps.api();
-      for (const id of ids.slice(0, 20)) {
-        const detail = await api.knowledge.getSourceDetail(id);
-        if (detail?.parentSourceItemId === containerId) {
-          this.schedule();
-          return;
-        }
-      }
-    } catch {
-      // A created source that cannot be read is not one the list can show either.
-    }
   }
 
   private containerId(): string | null {

@@ -350,8 +350,8 @@ export function App({
 
   // D47 "the repeated act": Add's "Continuar" rows, Cmd-K's commands and ⌘⌥N open a container's
   // part composer, or focus the text of the one already open for it (one composer per draft key).
-  const openPart = useStableCallback((parentId: string) => {
-    const entry = partEntryActions(workspace, parentId);
+  const openPart = useStableCallback((parentId: string, slot?: number) => {
+    const entry = partEntryActions(workspace, parentId, slot);
     for (const action of entry.actions) dispatch(action);
     if (entry.reused && entry.target) focusComposerText(entry.target);
   });

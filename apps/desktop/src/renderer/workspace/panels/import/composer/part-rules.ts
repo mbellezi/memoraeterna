@@ -211,8 +211,8 @@ export function nextPartSlot(input: {
     ? { value: highest.value + 1, style: highest.style }
     : { value: input.siblings.length + 1, style: "arabic" };
   const taken = new Set(numbers.map((number) => number.value));
-  // A row is written when a part holds its number, or its title (an unnumbered part "a" written
-  // already is never proposed again).
+  // A numbered plan row is written when a part holds its number (two rows may share a title, as
+  // two "Interlúdio" do); a row the plan left unnumbered also when a part has its title.
   const written = new Set(input.siblings.map((part) => fold(part.title)));
   // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list.
   const slots = plan
@@ -220,7 +220,11 @@ export function nextPartSlot(input: {
       row,
       number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
     }))
-    .filter((slot) => !taken.has(slot.number.value) && !written.has(fold(slot.row.title)));
+    .filter(
+      (slot) =>
+        !taken.has(slot.number.value) &&
+        (Boolean(slot.row.number) || !written.has(fold(slot.row.title)))
+    );
   const lowest = slots.reduce<(typeof slots)[number] | null>(
     (best, slot) => (best === null || slot.number.value < best.number.value ? slot : best),
     null
@@ -229,6 +233,26 @@ export function nextPartSlot(input: {
     return { number: formatPartNumber(lowest.number), plan: lowest.row };
   const same = slots.find((slot) => slot.number.value === candidate.value);
   return { number: formatPartNumber(candidate), plan: same?.row ?? null };
+}
+
+/**
+ * The slot of one plan row (the workbench's "Escrever" on a planned row): its number (its own, or
+ * its place in the plan when it has none; none for an article) and the row. Null when the plan has
+ * no such row.
+ */
+export function planSlotAt(input: {
+  kind: PartKind;
+  plan?: readonly ContentsPlanEntry[] | null;
+  index: number;
+}): PartSlot | null {
+  const row = input.plan?.[input.index];
+  if (!row) return null;
+  if (numberFieldOf(input.kind) === null) return { number: null, plan: row };
+  const number = parsePartNumber(row.number) ?? {
+    value: input.index + 1,
+    style: "arabic" as const
+  };
+  return { number: formatPartNumber(number), plan: row };
 }
 
 /** The longest first line that becomes a part's title without being a heading (D47). */

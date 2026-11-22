@@ -89,9 +89,16 @@ export type ViewAddress =
    * "Escrever uma nota" and "Colar link", ⌘⇧N, Cmd-K: D46, spec 3.13): a kind that needs no parent.
    * An edit keeps its source's kind, so `source` and `kind` never come together. `parent` is the
    * composer of a new part of that container (D47, spec 3.13): the part's kind follows the
-   * container's type, so `parent` comes with neither `source` nor `kind`.
+   * container's type, so `parent` comes with neither `source` nor `kind`. `slot` comes only with
+   * `parent`: the index of the plan row the composer opens on (a planned row's "Escrever", T240).
    */
-  | { view: "import"; sourceId?: string; kind?: SourceItemType; parentId?: string };
+  | {
+      view: "import";
+      sourceId?: string;
+      kind?: SourceItemType;
+      parentId?: string;
+      slot?: number;
+    };
 export type ViewName = ViewAddress["view"];
 
 export type ParsedAddress = { object: ObjectAddress } | { view: ViewAddress };
@@ -274,11 +281,20 @@ function readView(
       return view;
     }
     case "import": {
-      const fields = readQuery(query, ["source", "kind", "parent"]);
+      const fields = readQuery(query, ["source", "kind", "parent", "slot"]);
       if (!fields) return null;
       const source = fields.get("source");
       const kind = fields.get("kind");
       const parent = fields.get("parent");
+      const slot = fields.get("slot");
+      if (slot !== undefined) {
+        // A plan row's index, with its parent only: "0" to "999", no sign, no leading zero.
+        if (parent === undefined || fields.size > 2 || !/^(?:0|[1-9]\d{0,2})$/u.test(slot))
+          return null;
+        return uuidPattern.test(parent)
+          ? { view: "import", parentId: parent.toLowerCase(), slot: Number(slot) }
+          : null;
+      }
       if (fields.size > 1) return null;
       if (parent !== undefined)
         return uuidPattern.test(parent) ? { view: "import", parentId: parent.toLowerCase() } : null;
@@ -373,7 +389,8 @@ function writeView(view: ViewAddress): string {
       return `${prefix}import${writeQuery([
         ["source", view.sourceId?.toLowerCase()],
         ["kind", view.kind],
-        ["parent", view.parentId?.toLowerCase()]
+        ["parent", view.parentId?.toLowerCase()],
+        ["slot", view.parentId && view.slot !== undefined ? String(view.slot) : undefined]
       ])}`;
   }
 }

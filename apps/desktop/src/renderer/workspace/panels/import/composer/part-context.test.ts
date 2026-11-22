@@ -82,6 +82,35 @@ describe("the part context", () => {
     expect(fake.knowledge.getSourceDetail).toHaveBeenCalledWith(partId(3));
   });
 
+  it("opens on the plan row it is asked for: its number, planned title and pages", async () => {
+    const plan = [
+      { number: "1", title: "Nossa imagem do universo" },
+      { number: "2", title: "Espaço e tempo" },
+      { number: "3", title: "O universo em expansão", pages: { start: "47", end: "64" } },
+      { number: "4", title: "O princípio da incerteza", pages: { start: "65", end: "74" } }
+    ];
+    const fake = api([part(1, "1")]);
+    fake.knowledge.getSourceDetail = vi.fn(async (id: string) =>
+      id === bookId
+        ? detail({
+            metadata: { descriptor: { ...detail().metadata.descriptor, tableOfContents: plan } }
+          })
+        : null
+    ) as never;
+    // The next slot is 2; the planned row "4" was asked for (its "Escrever" on the book's page).
+    const read = await readPartContext(bookId, fake as never, 3);
+    if (read.status !== "ready") throw new Error(read.status);
+    expect(read.context.values).toMatchObject({
+      chapterNumber: "4",
+      pageStart: "65",
+      pageEnd: "74"
+    });
+    expect(read.context.plannedTitle).toBe("O princípio da incerteza");
+    // A row the plan does not have falls back to the next slot.
+    const missing = await readPartContext(bookId, fake as never, 9);
+    expect(missing.status === "ready" && missing.context.values.chapterNumber).toBe("2");
+  });
+
   it("reads the parts 100 at a time", async () => {
     const many = Array.from({ length: 230 }, (_, index) => part(index % 100, String(index + 1)));
     const fake = api(many);

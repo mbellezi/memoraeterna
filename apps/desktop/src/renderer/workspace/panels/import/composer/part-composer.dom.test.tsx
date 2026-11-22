@@ -11,7 +11,14 @@ import { composerSession } from "./composer-session";
 import { noParentDraftKey, readDraft, removeDraft, writeDraft } from "./draft-store";
 import { languageOffered } from "./part-context";
 import { languageDeclined, readRecents, rememberContainer } from "./recents";
-import { workbenchStatus } from "./workbench-status";
+import { focusPartRow, workbenchStatus } from "./workbench-status";
+
+// The row's focus after ⌘↵ is `focusPartRow`'s (its own tests follow the focus); here, which panel
+// it is asked to look in.
+vi.mock("./workbench-status", async (original) => ({
+  ...(await original<typeof import("./workbench-status")>()),
+  focusPartRow: vi.fn()
+}));
 import { fieldIn } from "./composer-ids";
 
 /**
@@ -265,6 +272,61 @@ describe("the part composer, filled in from its book (D47)", () => {
     expect(workbenchStatus.get().announcement?.text).toBe("Chapter 4 saved. Generating notes.");
     expect(readRecents()[0]).toMatchObject({ id: book, type: "Book", next: { number: "5" } });
     expect(readDraft(book)).toBeNull();
+  });
+
+  it("asks for the row in the panel the save started from, wherever the focus is when it ends", async () => {
+    let release: () => void = () => undefined;
+    app({
+      extra: {
+        "ingestion.createManual": () =>
+          new Promise((done) => {
+            release = () => done(saved());
+          })
+      }
+    });
+    await dom.render(
+      <>
+        <div data-panel-id="other">
+          <button type="button" data-elsewhere="">
+            elsewhere
+          </button>
+        </div>
+        <div data-panel-id="composer">
+          <ImportHost
+            t={en}
+            address={`memora://import?parent=${book}`}
+            active
+            onState={vi.fn()}
+            onOpen={vi.fn()}
+            portal={false}
+          />
+        </div>
+      </>
+    );
+    await settle(5);
+    await type(
+      byId("compose-text"),
+      "# Buracos negros\n\nHawking começa pela vida de uma estrela."
+    );
+    // The focus, as the browser holds it: in the composer's text when ⌘↵ is pressed.
+    let current: Element | null = byId("compose-text");
+    const own = Object.getOwnPropertyDescriptor(dom.document, "activeElement");
+    Object.defineProperty(dom.document, "activeElement", {
+      get: () => current,
+      configurable: true
+    });
+    try {
+      save();
+      await settle(3);
+      // While the save runs, the person moves to the other panel.
+      current = dom.document.querySelector("[data-elsewhere]");
+      release();
+      await settle(4);
+    } finally {
+      if (own) Object.defineProperty(dom.document, "activeElement", own);
+      else Reflect.deleteProperty(dom.document, "activeElement");
+    }
+    expect(vi.mocked(focusPartRow)).toHaveBeenCalledWith(savedId, 2000, undefined, "composer");
   });
 
   it("marks a typed field manual, and names the chip in Portuguese", async () => {

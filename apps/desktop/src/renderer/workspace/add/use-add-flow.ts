@@ -21,7 +21,7 @@ function browserStorage(): Pick<Storage, "getItem" | "setItem"> | null {
 export function useAddFlow(callbacks: {
   openSource: (sourceItemId: string) => void;
   openImportPanel: (kind?: SourceItemType) => void;
-  openPart: (parentId: string) => void;
+  openPart: (parentId: string, slot?: number) => void;
 }): AddFlow {
   const openSource = useStableCallback(callbacks.openSource);
   const openImportPanel = useStableCallback(callbacks.openImportPanel);

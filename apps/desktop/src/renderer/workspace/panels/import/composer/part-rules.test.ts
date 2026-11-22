@@ -5,6 +5,7 @@ import {
   inheritedValues,
   nextFirstPage,
   nextPartSlot,
+  planSlotAt,
   numberFieldOf,
   parsePartNumber,
   partKindOf,
@@ -111,6 +112,40 @@ describe("the next part's number", () => {
     expect(parsePartNumber("Capítulo 8".normalize("NFD"))).toEqual({ value: 8, style: "arabic" });
     expect(parsePartNumber("Seção IX".normalize("NFD"))).toEqual({ value: 9, style: "roman" });
     expect(chapter(parts("Capítulo 7".normalize("NFD"))).number).toBe("8");
+  });
+
+  it("takes a numbered plan row by its number: two rows may share a title", () => {
+    const plan = [
+      { number: "1", title: "A" },
+      { number: "2", title: "Interlúdio" },
+      { number: "3", title: "B" },
+      { number: "4", title: "Interlúdio" },
+      { number: "5", title: "C" }
+    ];
+    const siblings: SiblingPart[] = [
+      { id: "1", title: "A", number: "1", firstPage: null },
+      { id: "2", title: "Interlúdio", number: "2", firstPage: null },
+      { id: "3", title: "B", number: "3", firstPage: null }
+    ];
+    expect(chapter(siblings, plan)).toEqual({ number: "4", plan: plan[3] });
+  });
+
+  it("gives one plan row's slot when it is asked for by its index", () => {
+    const plan = [{ number: "1", title: "Um" }, { title: "Dois" }, { number: "IX", title: "Nove" }];
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 1 })).toEqual({
+      number: "2",
+      plan: plan[1]
+    });
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 2 })).toEqual({
+      number: "IX",
+      plan: plan[2]
+    });
+    expect(planSlotAt({ kind: "StandaloneArticle", plan, index: 0 })).toEqual({
+      number: null,
+      plan: plan[0]
+    });
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 3 })).toBeNull();
+    expect(planSlotAt({ kind: "BookChapter", plan: null, index: 0 })).toBeNull();
   });
 
   it("reads an unnumbered plan row by its place in the plan", () => {
