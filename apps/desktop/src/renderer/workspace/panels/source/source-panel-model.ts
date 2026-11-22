@@ -12,7 +12,14 @@ import type { PassageAnchor } from "../../../lib/object-navigation";
  * `now` is the instant of the read, so nothing here ticks.
  */
 
-export const sourceTabs = ["parts", "overview", "notes", "connections", "content", "details"] as const;
+export const sourceTabs = [
+  "parts",
+  "overview",
+  "notes",
+  "connections",
+  "content",
+  "details"
+] as const;
 export type SourceTab = (typeof sourceTabs)[number];
 
 /** The notes the Overview lists before "see all"; the Notes tab pages by `notesPageSize`. */

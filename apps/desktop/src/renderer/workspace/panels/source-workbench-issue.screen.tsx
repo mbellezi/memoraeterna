@@ -1,11 +1,8 @@
 import { screenLocale } from "../screen-locale";
 import type { ScreenModule } from "../surfaces";
 import { FramedSource } from "./source-screen-frame";
-import {
-  issueDetail,
-  workbenchFixtures,
-  workbenchIssueAddress
-} from "./source/source-workbench-fixtures";
+import { workbenchIssueFixtures } from "./source/source-workbench-issue-fixtures";
+import { issueDetail, workbenchIssueAddress } from "./source/source-workbench-fixtures";
 
 export const surface = "source-workbench-issue";
 
@@ -17,10 +14,7 @@ const locale = screenLocale();
  * summary rolls up from the articles: on "Visão geral" the stale line carries "Atualizar resumo da
  * edição" (A2's outcome; `--interact overview=click:[data-tab="overview"]`).
  */
-export const fixtures: ScreenModule["fixtures"] = {
-  success: workbenchFixtures({ locale }),
-  empty: workbenchFixtures({ locale, gone: true })
-};
+export const fixtures: ScreenModule["fixtures"] = workbenchIssueFixtures(locale);
 
 export function render() {
   return (

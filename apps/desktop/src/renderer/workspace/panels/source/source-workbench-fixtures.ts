@@ -46,7 +46,8 @@ const bookCopy = {
       "Conclusão"
     ],
     summary:
-      "Hawking parte da imagem antiga do universo e chega à relatividade geral e à mecânica quântica. O livro mostra por que o universo teve um começo e por que os buracos negros emitem radiação.",
+      "Hawking parte da imagem antiga do universo e chega à relatividade geral e à mecânica quântica. " +
+      "O livro mostra por que o universo teve um começo e por que os buracos negros emitem radiação.",
     notes: "Nota do capítulo"
   },
   en: {
@@ -68,7 +69,8 @@ const bookCopy = {
       "Conclusion"
     ],
     summary:
-      "Hawking starts from the ancient picture of the universe and arrives at general relativity and quantum mechanics. The book shows why the universe had a beginning and why black holes give off radiation.",
+      "Hawking starts from the ancient picture of the universe and arrives at general relativity and quantum mechanics. " +
+      "The book shows why the universe had a beginning and why black holes give off radiation.",
     notes: "Chapter note"
   }
 } as const;
@@ -218,8 +220,10 @@ export function chapterDetail(locale: string, now: number = Date.now()): SourceD
     },
     summary:
       pick(locale) === "pt"
-        ? "A área do horizonte de eventos nunca diminui e, seguindo Bekenstein, mede a entropia do buraco negro. Daí a conclusão do capítulo: buracos negros emitem radiação e, com o tempo, evaporam."
-        : "The area of the event horizon never decreases and, following Bekenstein, measures the black hole’s entropy. Hence the chapter’s conclusion: black holes give off radiation and, in time, evaporate.",
+        ? "A área do horizonte de eventos nunca diminui e, seguindo Bekenstein, mede a entropia do buraco negro. " +
+          "Daí a conclusão do capítulo: buracos negros emitem radiação e, com o tempo, evaporam."
+        : "The area of the event horizon never decreases and, following Bekenstein, measures the black hole’s entropy. " +
+          "Hence the chapter’s conclusion: black holes give off radiation and, in time, evaporate.",
     history: [{ id: id(498), title, createdAt: iso(now - 20 * 24 * 60 * minute), isCurrent: true }],
     atomicNotes: book.atomicNotes.filter((each) => each.sourceItemId === workbenchPartId)
   });

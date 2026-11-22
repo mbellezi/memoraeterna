@@ -1,11 +1,11 @@
 import { screenLocale } from "../screen-locale";
 import type { ScreenModule } from "../surfaces";
 import { FramedSource } from "./source-screen-frame";
+import { workbenchPairFixtures } from "./source/source-workbench-pair-fixtures";
 import {
   bookDetail,
   chapterDetail,
   workbenchBookAddress,
-  workbenchFixtures,
   workbenchPartAddress
 } from "./source/source-workbench-fixtures";
 
@@ -18,10 +18,7 @@ const locale = screenLocale();
  * its chapter 7 on the right. Each panel reads, draws and answers N¹ for itself; nothing on one page
  * is found through the other.
  */
-export const fixtures: ScreenModule["fixtures"] = {
-  success: workbenchFixtures({ locale, draft: true }),
-  empty: workbenchFixtures({ locale, gone: true })
-};
+export const fixtures: ScreenModule["fixtures"] = workbenchPairFixtures(locale);
 
 export function render() {
   return (

@@ -196,7 +196,10 @@ function WrittenRowView({
   onOpen: (address: string) => void;
 }) {
   return (
-    <FittedTitle title={row.title} className="font-reading text-[0.9375rem] text-foreground">
+    <FittedTitle
+      title={row.title}
+      className="font-reading text-reading leading-snug text-foreground"
+    >
       {(title) => (
         <button
           type="button"
@@ -256,7 +259,7 @@ function PlannedRowView({
       </span>
       <span
         aria-hidden="true"
-        className="min-w-0 truncate font-reading text-[0.9375rem] text-secondary-foreground italic"
+        className="min-w-0 truncate font-reading text-reading leading-snug text-secondary-foreground italic"
         title={title}
       >
         {title}
@@ -432,7 +435,7 @@ function OrderEditor({
               />
               <span className="min-w-0">
                 <span
-                  className="block truncate font-reading text-[0.9375rem] text-foreground"
+                  className="block truncate font-reading text-reading leading-snug text-foreground"
                   title={row.title}
                 >
                   {row.title}

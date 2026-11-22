@@ -261,28 +261,28 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "source-workbench",
     "panel",
-    "workspace/panels/source/parts/PartsTab.tsx",
+    "workspace/panels/source/source-workbench-fixtures.ts",
     "workspace/panels/source-workbench.screen.tsx"
   ),
   // An issue's workbench: its articles by first page, and the stale line with A2's action (T240).
   entry(
     "source-workbench-issue",
     "panel",
-    "workspace/panels/source/parts/PartsTab.tsx",
+    "workspace/panels/source/source-workbench-issue-fixtures.ts",
     "workspace/panels/source-workbench-issue.screen.tsx"
   ),
   // A chapter's page: "Capítulo 7 de <livro>", its neighbours and the book's card (T240).
   entry(
     "source-workbench-part",
     "panel",
-    "workspace/panels/source/parts/WorkbenchMargin.tsx",
+    "workspace/panels/source/source-workbench-part-fixtures.ts",
     "workspace/panels/source-workbench-part.screen.tsx"
   ),
   // A book and one of its chapters in two Source panels side by side (T240).
   entry(
     "source-workbench-pair",
     "panel",
-    "workspace/panels/source/parts/use-workbench.ts",
+    "workspace/panels/source/source-workbench-pair-fixtures.ts",
     "workspace/panels/source-workbench-pair.screen.tsx"
   ),
   panel("note", true),

@@ -178,7 +178,7 @@ export function ContainerMargin({
     <div className="grid content-start gap-5" data-workbench-margin="">
       <TypeCover container={container} />
       {entries.length > 0 ? (
-        <dl className="m-0 grid grid-cols-[7.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-[0.8125rem] leading-5">
+        <dl className="m-0 grid grid-cols-[7.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm leading-5">
           {entries.map(([key, value]) => (
             <div key={key} className="contents">
               <dt className="whitespace-nowrap text-secondary-foreground">{recordLabel(key, t)}</dt>
@@ -267,7 +267,11 @@ export function BookCard({
           <button
             type="button"
             onClick={() => onOpen(formatObjectAddress({ kind: "source", id: container.id }))}
-            className="rounded-sm text-left font-reading text-base leading-snug font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [overflow-wrap:anywhere]"
+            className={cn(
+              "rounded-sm text-left font-reading text-base leading-snug font-semibold text-foreground",
+              "hover:underline focus-visible:outline-2 focus-visible:outline-offset-2",
+              "focus-visible:outline-accent [overflow-wrap:anywhere]"
+            )}
           >
             {container.title}
           </button>
