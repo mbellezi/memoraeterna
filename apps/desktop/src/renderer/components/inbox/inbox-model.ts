@@ -157,6 +157,24 @@ export function confidenceText(t: Translator, probability: number | null): strin
   return t(confidenceKeys[band], { values: { percent } });
 }
 
+const confidenceWordKeys = {
+  high: "contextPanel.connections.meta.confidenceHigh",
+  medium: "contextPanel.connections.meta.confidenceMedium",
+  low: "contextPanel.connections.meta.confidenceLow",
+  unknown: "contextPanel.connections.meta.confidenceUnknown"
+} as const satisfies Record<ReturnType<typeof confidenceBand>, MessageKey>;
+
+/**
+ * The confidence as the word alone ("confiança média"), which is what a list row says: the
+ * percentage stays out of normal rows (F3 D42, the F5 vocabulary); cards and the detail pane add it
+ * through `confidenceText`. A row says the word only when it is known: with no probability this is
+ * null and the row names the relation alone (the detail and the cards say "unknown").
+ */
+export function confidenceWord(t: Translator, probability: number | null): string | null {
+  const band = confidenceBand(probability);
+  return band === "unknown" ? null : t(confidenceWordKeys[band]);
+}
+
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const finite = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;

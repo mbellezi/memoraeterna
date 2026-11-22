@@ -23,7 +23,17 @@ export const fixtures: ScreenModule["fixtures"] = {
     "inbox.counts": inboxCounts(3),
     "jobs.list": [{ status: "queued" }, { status: "queued" }, { status: "running" }],
     "changes.list": {
-      items: [changeSet(1), changeSet(2, { titleParams: { items: 4 } }), changeSet(3)],
+      // Three different changes at three different times, newest first, as the drawer lists them.
+      items: [
+        changeSet(1, { at: "2026-10-24T11:30:00.000Z" }),
+        changeSet(2, {
+          titleKey: "topics.changeSets.naming",
+          titleParams: { topics: 3 },
+          origin: "naming",
+          at: "2026-10-24T09:10:00.000Z"
+        }),
+        changeSet(3, { titleParams: { items: 4 }, at: "2026-10-23T18:45:00.000Z" })
+      ],
       nextCursor: null
     },
     "changes.undo": { status: "undone" },

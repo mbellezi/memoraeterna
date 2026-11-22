@@ -15,7 +15,8 @@ const t = screenTranslator();
 const noop = () => undefined;
 
 export const fixtures: ScreenModule["fixtures"] = {
-  // The widest mark ("99+") under the widest word (Biblioteca, current): the case where they meet.
+  // The "99+" case, by name: 235 decisions wait here on purpose (the Inbox screens' fixtures hold ten), so
+  // the widest mark sits under the widest word (Biblioteca, current), the case where they meet.
   success: { "inbox.counts": inboxCounts(235) },
   empty: { "inbox.counts": inboxCounts(0) }
 };

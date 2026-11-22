@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "Un lien a été retiré",
         "body": {
-          "explainer": "Son explication a conclu que « {first} » et « {second} » ne sont pas liées. Conservez le lien pour le rétablir, ou supprimez-le définitivement.",
+          "explainer": "La vérification du Jardinier a conclu que « {first} » et « {second} » ne sont pas liées. Conservez le lien pour le rétablir, ou supprimez-le définitivement.",
           "typer": "Le typage du lien entre « {first} » et « {second} » n'a trouvé aucune relation. Conservez-le pour le rétablir, ou supprimez-le définitivement.",
           "unknown": "Le lien entre « {first} » et « {second} » a été retiré automatiquement. Conservez-le pour le rétablir, ou supprimez-le définitivement."
         }
@@ -554,6 +554,24 @@
       "invalidCursor": "La liste a changé entre-temps. Rechargez-la.",
       "invalidItem": "Cet élément n'est pas valide.",
       "unavailable": "La boîte de réception n'est pas disponible pour le moment."
+    },
+    "resolved": {
+      "by": {
+        "closed": "Il s’est clos",
+        "dismissed": "Vous l’avez écarté",
+        "kept": "Vous l’avez conservé",
+        "removed": "Vous l’avez supprimé"
+      },
+      "empty": "Rien de résolu aujourd’hui pour l’instant. Seuls les liens que vous avez conservés ou supprimés et les avis du Jardinier que vous avez écartés apparaissent ici ; seul ce qui est écarté peut être annulé.",
+      "error": "Impossible de lire ce qui a été résolu aujourd’hui.",
+      "hide": "Masquer les résolues",
+      "loading": "Lecture de ce qui a été résolu aujourd’hui",
+      "moreOne": "Et {count} autre résolue aujourd’hui.",
+      "moreOther": "Et {count} autres résolues aujourd’hui.",
+      "show": "Voir les résolues",
+      "title": "Résolues aujourd’hui",
+      "undoLabel": "Annuler : {title}",
+      "undoNote": "Seul ce qui a été écarté peut être annulé."
     }
   },
   "consultation": {
@@ -676,6 +694,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Ajouter votre première source",
+      "askQuestion": "Poser une question",
       "generate": "Générer des notes",
       "generateFor": "Générer des notes pour {title}"
     },
@@ -3504,6 +3523,7 @@
       "indexedOther": "Vous pouvez déjà poser une question : les {count} passages sont indexés.",
       "indexing": "Les passages sont encore en cours d’indexation. Une réponse maintenant pourrait ne rien trouver à citer.",
       "notesArriving": "Les notes arrivent encore.",
+      "placeholder": "Posez une question",
       "title": {
         "entity": "Interroger cette entité",
         "library": "Interroger la bibliothèque",
@@ -4052,8 +4072,7 @@
   "askPanel": {
     "answer": {
       "label": "Réponse",
-      "saved": "Enregistrée dans Questions. Chaque citation mène au passage exact.",
-      "savedPlace": "Enregistrée dans Questions. Sa place dans l’arbre vient des citations quand la réponse sera terminée. Chaque citation mène au passage exact."
+      "saved": "Enregistrée dans Questions. Chaque citation mène au passage exact."
     },
     "band": {
       "again": "Refaire",

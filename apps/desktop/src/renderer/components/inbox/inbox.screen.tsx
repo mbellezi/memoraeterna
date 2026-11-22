@@ -2,7 +2,7 @@ import { inboxKinds, type InboxItem } from "@app/domain";
 
 import { screenTranslator } from "../../workspace/screen-locale";
 import type { ScreenModule } from "../../workspace/surfaces";
-import { countsOf, item, page, topicDiff, uuid } from "./inbox-fixtures";
+import { countsOf, item, page, resolvedToday, topicDiff, uuid } from "./inbox-fixtures";
 import { InboxScreen } from "./InboxScreen";
 
 export const surface = "inbox";
@@ -26,7 +26,19 @@ const items: InboxItem[] = [
       { kind: "note", id: uuid(85), title: "Evening routines" }
     ]
   }),
-  ...inboxKinds.filter((kind) => kind !== "suggestion").map((kind) => item(kind))
+  ...inboxKinds
+    .filter((kind) => kind !== "suggestion")
+    .map((kind) =>
+      // A withdrawn connection joins two titled notes (the base fixture's second note is untitled).
+      kind === "withdrawn"
+        ? item(kind, {
+            objects: [
+              { kind: "note", id: uuid(31), title: "Cafeína e qualidade do sono" },
+              { kind: "note", id: uuid(32), title: "Café depois do almoço" }
+            ]
+          })
+        : item(kind)
+    )
 ];
 
 const riskRank = { high: 0, medium: 1, low: 2 } as const;
@@ -49,12 +61,16 @@ export const fixtures: ScreenModule["fixtures"] = {
     "inbox.list": list(items),
     "inbox.counts": countsOf(items),
     "changes.diff": topicDiff(),
-    "inbox.act": { status: "done" }
+    "inbox.act": { status: "done" },
+    // Decided today: the foot of the list ("Resolvidas hoje").
+    "inbox.resolved": () => resolvedToday(Date.now())
   },
   empty: {
     "inbox.list": list([]),
     "inbox.counts": countsOf([]),
-    "changes.diff": null
+    "changes.diff": null,
+    // Something was decided today, so "Ver resolvidas" has rows to show.
+    "inbox.resolved": () => resolvedToday(Date.now())
   }
 };
 

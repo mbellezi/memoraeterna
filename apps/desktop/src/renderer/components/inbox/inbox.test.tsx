@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { inboxKinds, type InboxItem } from "@app/domain";
 import { createTranslator, supportedLanguageCodes, type LanguageCode } from "@app/i18n";
 
-import { countsOf, item, topicDiff, uuid } from "./inbox-fixtures";
+import { countsOf, item, resolvedToday, topicDiff, uuid } from "./inbox-fixtures";
 import {
   initialInboxState,
   keyOf,
@@ -51,6 +51,9 @@ function view(
       onHideUndo={noop}
       onToggleHelp={noop}
       onRetryDiff={noop}
+      onToggleResolved={noop}
+      onUndoResolved={noop}
+      onRetryResolved={noop}
       onOpenObject={noop}
       onOpenSettings={noop}
       {...overrides}
@@ -658,6 +661,226 @@ describe("the Inbox after gate U2", () => {
     expect(html).toContain("Nada precisa de você");
     expect(html).toContain("font-reading text-2xl");
     expect(html).toContain("lucide-inbox");
+  });
+});
+
+describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
+  const resolved = resolvedToday(now);
+  const ready = { status: "ready" as const, ...resolved };
+  const withResolved = (items: InboxItem[], ...events: InboxEvent[]) =>
+    stateOf(items, { type: "resolvedLoaded", resolved }, ...events);
+
+  it("closes the section at the foot of the list, with the day's count", () => {
+    const html = view(withResolved(everyKind));
+    expect(html).toContain("data-inbox-resolved");
+    expect(html).toContain("Resolved today");
+    // The toggle names the region it controls only while that region exists.
+    expect(html).toMatch(/aria-expanded="false"/u);
+    expect(html).not.toMatch(/aria-controls="[^"]*-resolved"/u);
+    expect(view(withResolved(everyKind, { type: "resolvedToggle", open: true }))).toMatch(
+      /aria-expanded="true" aria-controls="[^"]*-resolved"/u
+    );
+    // Closed: no row of it is drawn.
+    expect(html).not.toContain("data-resolved-item");
+    // The list's scroll area and the section are siblings: the items keep their height.
+    expect(html.indexOf('role="listbox"')).toBeLessThan(html.indexOf("data-inbox-resolved"));
+  });
+
+  it("lists each decision with who decided it and how long ago, never struck through", () => {
+    const html = view(withResolved(everyKind, { type: "resolvedToggle", open: true }));
+    expect(html).toContain("data-resolved-item");
+    expect(html).toContain("You kept it");
+    expect(html).toContain("You removed it");
+    expect(html).toContain("You dismissed it");
+    // A finding the store only records as closed names no actor.
+    expect(html).toContain("It closed");
+    expect(html).not.toContain("line-through");
+    // The fresh decision wears the new-dot and "just now".
+    expect(html).toContain("just now");
+    expect(html).toContain("bg-accent");
+  });
+
+  it("offers Undo only where the store can take the decision back", () => {
+    const html = view(withResolved(everyKind, { type: "resolvedToggle", open: true }));
+    // Four rows, one of them (the dismissed duplicate) undoable: a relation's Keep and Remove are final.
+    expect(html.match(/data-resolved-item/gu)).toHaveLength(4);
+    expect(html.match(/aria-label="Undo: /gu)).toHaveLength(1);
+    // Its name says which decision it takes back.
+    expect(html).toMatch(/aria-label="Undo: [^"]+"/u);
+  });
+
+  it("says once under the header what can be undone, and puts an undoable row among the first (round 3)", () => {
+    const html = view(withResolved(everyKind, { type: "resolvedToggle", open: true }));
+    expect(html).toContain("Only what was dismissed can be undone.");
+    expect(html.indexOf("data-resolved-undo-note")).toBeLessThan(
+      html.indexOf("data-resolved-item")
+    );
+    expect(resolved.items.slice(0, 2).some((entry) => entry.undoable)).toBe(true);
+    // Desfazer is a button at rest on that row, not something a hover brings.
+    expect(html).toMatch(/data-resolved-undo="[^"]*"/u);
+    expect(html).not.toMatch(/group-hover|hover:visible|invisible/u);
+    expect(
+      view(withResolved(everyKind, { type: "resolvedToggle", open: true }), {}, "pt-BR")
+    ).toContain("Só o que foi dispensado pode ser desfeito.");
+  });
+
+  it("teaches when nothing was resolved today", () => {
+    const html = view(
+      stateOf(
+        everyKind,
+        { type: "resolvedLoaded", resolved: { items: [], total: 0, omitted: 0 } },
+        { type: "resolvedToggle", open: true }
+      )
+    );
+    // Only what is true: which decisions are listed, and that only a dismissal can be undone. A
+    // decision on a topic proposal or a relation pass is not listed (no decision time is kept), so
+    // the line promises none of them.
+    expect(html).toContain(
+      "Nothing resolved today yet. Only the connections you kept or removed and the Gardener’s notices you dismissed appear here; only a dismissal can be undone."
+    );
+    expect(html).not.toMatch(/what you decide/iu);
+  });
+
+  it("says when it could not be read, with a Retry of its own, and keeps the list", () => {
+    const html = view(
+      stateOf(everyKind, { type: "resolvedFailed" }, { type: "resolvedToggle", open: true })
+    );
+    expect(html).toContain("Could not read what was resolved today.");
+    expect(html).toContain("Retry");
+    expect(html).toContain('role="listbox"');
+  });
+
+  it("holds the place with bars while it is read", () => {
+    const html = view(
+      stateOf(everyKind, { type: "resolvedLoading" }, { type: "resolvedToggle", open: true })
+    );
+    expect(html).toContain("Reading what was resolved today");
+    expect(html).not.toContain("data-resolved-item");
+  });
+
+  it("says how many more were decided today than the page holds", () => {
+    const html = view(
+      stateOf(
+        everyKind,
+        { type: "resolvedLoaded", resolved: { ...resolved, total: 60 } },
+        { type: "resolvedToggle", open: true }
+      )
+    );
+    expect(html).toContain("And 56 more resolved today.");
+    // One and many take their own sentences (Portuguese says "resolvida" and "resolvidas").
+    const one = (count: number) =>
+      view(
+        stateOf(
+          everyKind,
+          { type: "resolvedLoaded", resolved: { ...resolved, total: 4 + count } },
+          { type: "resolvedToggle", open: true }
+        ),
+        {},
+        "pt-BR"
+      );
+    expect(one(1)).toContain("E mais 1 resolvida hoje.");
+    expect(one(2)).toContain("E mais 2 resolvidas hoje.");
+  });
+
+  it("offers Ver resolvidas in the empty Inbox and opens the same section beside it", () => {
+    const empty = stateOf([], { type: "resolvedLoaded", resolved });
+    const closed = view(empty);
+    expect(closed).toContain("See resolved");
+    expect(closed).not.toContain("data-resolved-item");
+    const open = view(reduceInbox(empty, { type: "resolvedToggle", open: true }));
+    expect(open).toContain("Hide resolved");
+    expect(open).toContain("data-resolved-item");
+    // An empty filter is a way back, not a place to look at yesterday.
+    const filtered = view(
+      stateOf(
+        [],
+        { type: "resolvedLoaded", resolved },
+        { type: "filter", filter: { kind: "review" } },
+        { type: "loaded", items: [], nextCursor: null, at: now }
+      )
+    );
+    expect(filtered).not.toContain("See resolved");
+  });
+
+  it("is not in the previous panel's item list", () => {
+    expect(view(withResolved(everyKind), { compact: true })).not.toContain("data-inbox-resolved");
+  });
+
+  it("keeps a resolved state in the reducer: ready rows survive a refresh and a failed refresh", () => {
+    const after = [
+      { type: "resolvedLoading" },
+      { type: "resolvedFailed" }
+    ] as const satisfies readonly InboxEvent[];
+    expect(after.reduce(reduceInbox, withResolved(everyKind)).resolved).toEqual(ready);
+    // With nothing read yet a failure is shown, and a read that follows replaces it.
+    const failed = reduceInbox(initialInboxState(), { type: "resolvedFailed" });
+    expect(failed.resolved).toEqual({ status: "error" });
+    expect(reduceInbox(failed, { type: "resolvedLoaded", resolved }).resolved).toEqual(ready);
+  });
+});
+
+describe("the confidence word in a suggestion's row", () => {
+  it("says what the suggestion claims and how sure the decider was under the pair, as the word alone (no percentage in a row)", () => {
+    const plain = (html: string) => html.replaceAll("<!-- -->", "");
+    const html = plain(view(stateOf([item("suggestion")])));
+    expect(html.match(/data-confidence/gu)).toHaveLength(1);
+    expect(html).toMatch(/data-confidence=""[^>]*>supports · medium confidence</u);
+    const pt = plain(view(stateOf([item("suggestion")]), {}, "pt-BR"));
+    expect(pt).toMatch(/data-confidence=""[^>]*>apoia · confiança média</u);
+  });
+
+  it('names the relation alone when the confidence is unknown: a row never says "unknown" (round 3)', () => {
+    const unknown = item("suggestion", { params: { relationType: "supports", probability: null } });
+    const html = view(stateOf([unknown])).replaceAll("<!-- -->", "");
+    expect(html).toMatch(/data-confidence=""[^>]*>supports</u);
+    const list = html.slice(html.indexOf('role="listbox"'), html.indexOf("data-inbox-resolved"));
+    expect(list).not.toMatch(/unknown confidence/u);
+    // The detail pane keeps it, once: journey J5's /^confiança desconhecida/ matches that one only.
+    const pt = view(stateOf([unknown]), {}, "pt-BR").replaceAll("<!-- -->", "");
+    expect(pt.match(/confiança desconhecida/gu)).toHaveLength(1);
+    expect(pt).not.toMatch(/data-confidence=""[^>]*>apoia · confiança/u);
+  });
+
+  it("is every relation suggestion's, a contradiction between two notes included, with the same words (X3)", () => {
+    const html = view(stateOf([item("suggestion"), item("contradiction")])).replaceAll(
+      "<!-- -->",
+      ""
+    );
+    expect(html.match(/data-confidence/gu)).toHaveLength(2);
+    expect(html).toMatch(/data-confidence=""[^>]*>contradicts</u);
+    const decided = view(
+      stateOf([
+        item("contradiction", { params: { relationType: "contradicts", probability: 0.8 } })
+      ]),
+      {},
+      "pt-BR"
+    ).replaceAll("<!-- -->", "");
+    expect(decided).toMatch(/data-confidence=""[^>]*>contradiz · confiança média</u);
+  });
+
+  it("shows no percentage in any row of the list, while the detail pane keeps its own", () => {
+    const items = [
+      item("suggestion"),
+      item("contradiction", { params: { relationType: "contradicts", probability: 0.8 } })
+    ];
+    const html = view(stateOf(items));
+    const list = html.slice(html.indexOf('role="listbox"'), html.indexOf("data-inbox-resolved"));
+    expect(list).not.toMatch(/\d\s?%/u);
+    expect(list).toContain("data-confidence");
+    // The selected item's detail still says the word with its number (journey J5 reads it there).
+    const detail = html.slice(html.indexOf("data-inbox-detail"));
+    expect(detail).toMatch(/medium confidence \(64%\)/u);
+  });
+
+  it("is not on a row that is no relation suggestion: a withdrawn connection, a duplicate, a Divergence", () => {
+    const html = view(
+      stateOf([
+        item("withdrawn"),
+        item("duplicate"),
+        item("contradiction", { variant: "divergence" })
+      ])
+    );
+    expect(html).not.toContain("data-confidence");
   });
 });
 

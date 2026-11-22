@@ -34,7 +34,16 @@ export function title(summary: ObjectSummary | null): string {
   return summary?.title ?? "";
 }
 
-export function Component({ t, address, mode, active, onState, onPlace, onOpen }: PanelProps) {
+export function Component({
+  t,
+  address,
+  mode,
+  active,
+  onState,
+  onPlace,
+  onOpen,
+  current
+}: PanelProps) {
   const id = parseObjectAddress(address)?.id ?? null;
   const viewportWidth = useViewportWidth();
   const [controller] = useState(
@@ -112,6 +121,7 @@ export function Component({ t, address, mode, active, onState, onPlace, onOpen }
       onRetry={() => controller.retry()}
       onStop={() => controller.stop()}
       onAskAgain={() => controller.askAgain()}
+      current={current}
       followUp={{
         send: followSnapshot.send,
         onEdit: () => follow.clearError(),

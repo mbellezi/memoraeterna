@@ -5,7 +5,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import type { QuestionView } from "../../../../shared/ipc-questions";
-import { applyDelta, applyStatus, emptyStream, streamFor, type StreamState } from "./answer-model";
+import {
+  applyDelta,
+  applyStatus,
+  emptyStream,
+  numberCitations,
+  opensSamePassage,
+  storedParagraphs,
+  streamFor,
+  type StreamState
+} from "./answer-model";
 import {
   askFixture,
   citationAddresses,
@@ -717,5 +726,118 @@ describe("the four states", () => {
     expect(html).toContain("Fermented foods keep because the bacteria");
     expect(html).not.toContain("data-citation");
     expect(html).not.toContain("<textarea");
+  });
+});
+
+describe("the loading page keeps the page's own grid (W3T L23)", () => {
+  const loaded = async (viewportWidth: number) => {
+    await dom.render(
+      <QuestionPageView
+        {...props(snapshot(null, emptyStream, { status: "loading" }), { viewportWidth })}
+      />
+    );
+    // The bars show after the skeleton delay.
+    await dom.act(() => sleep(220));
+    return dom.document.body.innerHTML;
+  };
+  const columns = "@[58rem]:grid-cols-[minmax(0,40rem)_minmax(15rem,20rem)]";
+
+  it("draws the evidence column beside the answer from 1280 px, as the page does", async () => {
+    const html = await loaded(1440);
+    expect(html).toContain(columns);
+    expect(html).toContain("@[58rem]:col-start-2");
+    expect(html).toContain("@container");
+  });
+
+  it("draws the one column below 1280 px, where the tray replaces the Evidência tab", async () => {
+    const html = await loaded(960);
+    expect(html).not.toContain(columns);
+    expect(html).not.toContain("@[58rem]:col-start-2");
+    // The evidence skeleton still follows the answer's, in the one column.
+    expect(html.match(/grid-cols-\[2\.5rem_minmax\(0,1fr\)\]/gu)).toHaveLength(3);
+  });
+});
+
+describe("the page says its place once and keeps the follow-up field in reach (gate U2, eighth reading)", () => {
+  it("says only where the answer is kept at the foot while it writes: the place is in the ribbon", async () => {
+    const running = questionFixture("running");
+    const writing = applyDelta(
+      applyStatus(streamFor(request), { requestId: request, stage: "answering" }),
+      { requestId: request, paragraphs: deltaParagraphs(2), restart: false }
+    );
+    await dom.render(<QuestionPageView {...props(snapshot(running, writing))} />);
+    const text = dom.document.body.textContent ?? "";
+    expect(text).toContain("Saved in Questions. Each citation leads to the exact passage.");
+    expect(text).not.toContain("comes from the citations");
+    expect(text.match(/place in the tree/gu) ?? []).toHaveLength(0);
+  });
+
+  it("puts the follow-up field before the evidence list in the one column, so the tray covers evidence", async () => {
+    await dom.render(<QuestionPageView {...props(done(), { viewportWidth: 960 })} />);
+    const html = dom.document.body.innerHTML;
+    expect(html.indexOf("<textarea")).toBeGreaterThan(-1);
+    expect(html.indexOf("<textarea")).toBeLessThan(html.indexOf("Evidence for this answer"));
+    // No `order` class pushes it after the sources list (the list is not ordered after it).
+    expect(html).not.toMatch(/\border-1\b/u);
+  });
+});
+
+describe("the compact Question marks the citation that opened the passage beside it (gate U2, eighth reading)", () => {
+  const compact = (current: string | undefined) =>
+    dom.render(<QuestionPageView {...props(done(), { mode: "compact", current })} />);
+
+  it("lists the cited sources as numbered rows and marks only the citing one", async () => {
+    // The address the second citation opens is the one the passage panel then holds.
+    const newest = questionFixture("done").answers.at(-1);
+    const passage = numberCitations(newest ? storedParagraphs(newest) : []).sources[1]?.open;
+    expect(passage).toContain("#passage=");
+    await compact(passage as string);
+    await settle();
+    const rows = [...dom.document.querySelectorAll("[data-source-entry]")];
+    expect(rows.map((row) => row.getAttribute("data-source-entry"))).toEqual(["1", "2", "3"]);
+    const current = rows.filter((row) => row.getAttribute("aria-current") === "true");
+    expect(current.map((row) => row.getAttribute("data-source-entry"))).toEqual(["2"]);
+    // The selected tint and the 2 px accent bar, as the current row is marked everywhere.
+    expect(current[0]?.className).toContain("bg-surface-selected");
+    expect(current[0]?.className).toContain("var(--accent)");
+    expect(dom.document.body.textContent).toContain("Evidence for this answer");
+  });
+
+  it("marks nothing when the panel beside it is not one of its passages", async () => {
+    await compact("memora://topic/00000000-0000-4000-8000-000000000012");
+    await settle();
+    expect(dom.document.querySelectorAll('[data-source-entry][aria-current="true"]')).toHaveLength(
+      0
+    );
+    expect(dom.document.querySelectorAll("[data-source-entry]")).toHaveLength(3);
+  });
+
+  it("opens a row's passage beside the Question, as the sources list does", async () => {
+    await compact(undefined);
+    await settle();
+    await dom.act(() =>
+      (dom.document.querySelector('[data-source-entry="1"]') as HTMLElement).click()
+    );
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toContain("memora://source/");
+  });
+});
+
+describe("opensSamePassage", () => {
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const source = uuid(101);
+  const at = (id: string, passage?: string, span?: string) =>
+    `memora://source/${id}${passage ? `#passage=${passage}${span ? `&span=${span}` : ""}` : ""}`;
+  it("matches the same source and passage, whatever the span", () => {
+    expect(opensSamePassage(at(source, uuid(1), uuid(7)), at(source, uuid(1)))).toBe(true);
+    expect(opensSamePassage(at(source, uuid(1)), at(source, uuid(1), uuid(8)))).toBe(true);
+  });
+  it("matches nothing for another passage, another source, no passage or no address", () => {
+    expect(opensSamePassage(at(source, uuid(1)), at(source, uuid(2)))).toBe(false);
+    expect(opensSamePassage(at(source, uuid(1)), at(uuid(102), uuid(1)))).toBe(false);
+    expect(opensSamePassage(at(source, uuid(1)), at(source))).toBe(false);
+    expect(opensSamePassage(at(source), at(source))).toBe(false);
+    expect(opensSamePassage(null, at(source, uuid(1)))).toBe(false);
+    expect(opensSamePassage(at(source, uuid(1)), undefined)).toBe(false);
   });
 });

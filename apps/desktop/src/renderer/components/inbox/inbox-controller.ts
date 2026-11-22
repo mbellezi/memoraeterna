@@ -30,7 +30,7 @@ import {
 
 /** What the controller needs of `window.app`. */
 export interface InboxApi {
-  inbox: Pick<DesktopApi["inbox"], "list" | "counts" | "act">;
+  inbox: Pick<DesktopApi["inbox"], "list" | "counts" | "act" | "resolved">;
   changes: Pick<DesktopApi["changes"], "diff">;
   onAppEvent: DesktopApi["onAppEvent"];
 }
@@ -113,6 +113,8 @@ export class InboxController {
   private wasHidden = false;
   private outcome: LoadOutcome | null = null;
   private loadToken = 0;
+  private resolvedToken = 0;
+  private dayTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribe: (() => void) | null = null;
   private readonly diffTokens = new Map<string, number>();
 
@@ -179,11 +181,35 @@ export class InboxController {
       void this.load(true);
     };
     this.unsubscribe = this.deps.api().onAppEvent("inbox.changed", handler);
+    this.scheduleDayChange();
+  }
+
+  /**
+   * "Resolvidas hoje" counts from the start of the person's day: when the local day turns while the
+   * Inbox stays shown, the list and the resolved items are read again, so yesterday's decisions
+   * leave the section and the ages are measured to the new day.
+   */
+  private scheduleDayChange(): void {
+    if (this.dayTimer !== null) clearTimeout(this.dayTimer);
+    const now = new Date((this.deps.now ?? Date.now)());
+    const next = new Date(now);
+    next.setHours(24, 0, 1, 0);
+    this.dayTimer = setTimeout(
+      () => {
+        this.dayTimer = null;
+        if (!this.active) return;
+        void this.load(true);
+        this.scheduleDayChange();
+      },
+      Math.max(1_000, next.getTime() - now.getTime())
+    );
   }
 
   private stopListening(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    if (this.dayTimer !== null) clearTimeout(this.dayTimer);
+    this.dayTimer = null;
   }
 
   // -------------------------------------------------------------------------
@@ -231,12 +257,72 @@ export class InboxController {
         at: (this.deps.now ?? Date.now)()
       });
       this.dispatch({ type: "counts", counts });
+      // What was decided today reads beside the list: its failure is the section's, never the list's.
+      void this.loadResolved();
     } catch {
       if (token !== this.loadToken) return;
       const keeping = silent && this.state.load.status === "ready";
       this.outcome = { key, ok: keeping, hasData: this.state.items.length > 0 };
       // A silent refresh that failed keeps the list the person is working in.
       if (!keeping) this.dispatch({ type: "loadFailed" });
+    }
+  }
+
+  /** The start of today in the person's own zone, as the instant `inbox.resolved` counts from. */
+  private resolvedSince(): string {
+    const start = new Date((this.deps.now ?? Date.now)());
+    start.setHours(0, 0, 0, 0);
+    return start.toISOString();
+  }
+
+  /**
+   * "Resolvidas hoje": what was decided since the start of today. A read that fails leaves the open
+   * list alone; the section shows its own failure (or keeps what it had) and offers a retry.
+   */
+  private async loadResolved(): Promise<void> {
+    const token = ++this.resolvedToken;
+    this.dispatch({ type: "resolvedLoading" });
+    try {
+      const resolved = await this.deps.api().inbox.resolved({ since: this.resolvedSince() });
+      if (token === this.resolvedToken) this.dispatch({ type: "resolvedLoaded", resolved });
+    } catch {
+      if (token === this.resolvedToken) this.dispatch({ type: "resolvedFailed" });
+    }
+  }
+
+  /** The person asked to read the resolved items again after a failure. */
+  retryResolved(): void {
+    if (this.active) void this.loadResolved();
+  }
+
+  /** Opens or closes the "Resolvidas hoje" section ("Ver resolvidas"). */
+  toggleResolved(open?: boolean): void {
+    this.dispatch(
+      open === undefined ? { type: "resolvedToggle" } : { type: "resolvedToggle", open }
+    );
+  }
+
+  /** Takes a resolved item back through the store's own `undo`; only an item that offers it. */
+  async undoResolved(kind: InboxKind, id: string): Promise<void> {
+    const key = keyOf({ kind, id });
+    if (this.state.resolvedActions[key]?.status === "pending") return;
+    this.dispatch({ type: "resolvedActionPending", key });
+    try {
+      const result = await this.deps.api().inbox.act({ kind, id, action: "undo" });
+      if (result.status === "done") {
+        this.dispatch({ type: "resolvedActionDone", key });
+        this.dispatch({ type: "announce", announcement: "inbox.result.undone" });
+        void this.load(true);
+        return;
+      }
+      const code = result.status === "blocked" ? result.blockers[0]?.code : undefined;
+      this.dispatch({
+        type: "resolvedActionRefused",
+        key,
+        message: code ? blockerMessages[code] : "inbox.result.undoUnavailable"
+      });
+    } catch (error) {
+      this.dispatch({ type: "resolvedActionRefused", key, message: inboxErrorMessage(error) });
     }
   }
 
@@ -373,6 +459,8 @@ export class InboxController {
           const message = doneMessage(item.kind, verb, item.variant);
           const params = result.queued === undefined ? {} : { count: result.queued };
           this.dispatch({ type: "actionDone", key, announcement: message, params });
+          // The item moves to "Resolvidas hoje" in place.
+          void this.loadResolved();
           if (result.undoable)
             this.dispatch({
               type: "undoable",

@@ -83,6 +83,7 @@ export function InboxDetail({
     return (
       <section
         ref={regionRef}
+        data-inbox-detail=""
         tabIndex={-1}
         aria-label={t("inbox.detail.empty")}
         className="flex min-h-0 flex-col justify-center rounded-lg border border-border bg-surface p-5 focus-visible:outline-2 focus-visible:outline-accent"
@@ -121,6 +122,7 @@ export function InboxDetail({
   return (
     <section
       ref={regionRef}
+      data-inbox-detail=""
       tabIndex={-1}
       aria-label={itemTitle(t, item)}
       className="relative flex min-h-0 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-surface p-5 focus-visible:outline-2 focus-visible:outline-accent"
@@ -391,6 +393,7 @@ export function UndoBanner({
   return (
     <div
       role="status"
+      data-inbox-undo-banner=""
       className="flex flex-wrap items-center gap-2 rounded-md border border-border-strong bg-soft px-3 py-2 text-sm text-foreground"
     >
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

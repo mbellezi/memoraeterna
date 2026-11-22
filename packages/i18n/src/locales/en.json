@@ -411,7 +411,7 @@
       "withdrawn": {
         "title": "A connection was withdrawn",
         "body": {
-          "explainer": "Its explanation found that “{first}” and “{second}” are not related. Keep the connection to restore it, or remove it for good.",
+          "explainer": "The Gardener’s check found that “{first}” and “{second}” are not related. Keep the connection to restore it, or remove it for good.",
           "typer": "Typing the connection between “{first}” and “{second}” found no relation. Keep it to restore it, or remove it for good.",
           "unknown": "The connection between “{first}” and “{second}” was withdrawn automatically. Keep it to restore it, or remove it for good."
         }
@@ -554,6 +554,24 @@
       "invalidCursor": "The list changed meanwhile. Load it again.",
       "invalidItem": "This item is not valid.",
       "unavailable": "The Inbox is not available right now."
+    },
+    "resolved": {
+      "by": {
+        "closed": "It closed",
+        "dismissed": "You dismissed it",
+        "kept": "You kept it",
+        "removed": "You removed it"
+      },
+      "empty": "Nothing resolved today yet. Only the connections you kept or removed and the Gardener’s notices you dismissed appear here; only a dismissal can be undone.",
+      "error": "Could not read what was resolved today.",
+      "hide": "Hide resolved",
+      "loading": "Reading what was resolved today",
+      "moreOne": "And {count} more resolved today.",
+      "moreOther": "And {count} more resolved today.",
+      "show": "See resolved",
+      "title": "Resolved today",
+      "undoLabel": "Undo: {title}",
+      "undoNote": "Only what was dismissed can be undone."
     }
   },
   "consultation": {
@@ -676,6 +694,7 @@
   "libraryTable": {
     "actions": {
       "addFirst": "Add your first source",
+      "askQuestion": "Ask a question",
       "generate": "Generate notes",
       "generateFor": "Generate notes for {title}"
     },
@@ -3504,6 +3523,7 @@
       "indexedOther": "You can already ask: the {count} passages are indexed.",
       "indexing": "The passages are still being indexed. An answer now may find nothing to cite.",
       "notesArriving": "The notes are still arriving.",
+      "placeholder": "Ask a question",
       "title": {
         "entity": "Ask about this entity",
         "library": "Ask your library",
@@ -4052,8 +4072,7 @@
   "askPanel": {
     "answer": {
       "label": "Answer",
-      "saved": "Saved in Questions. Each citation leads to the exact passage.",
-      "savedPlace": "Saved in Questions. Its place in the tree comes from the citations when the answer ends. Each citation leads to the exact passage."
+      "saved": "Saved in Questions. Each citation leads to the exact passage."
     },
     "band": {
       "again": "Ask again",

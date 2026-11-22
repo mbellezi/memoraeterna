@@ -1,14 +1,25 @@
-import { Fragment, type Ref } from "react";
+import { Fragment, useRef, type ReactNode, type Ref } from "react";
 import type { InboxItem } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import { relationTypeView } from "../../lib/relation-stance";
+import { useWholeRows, wholeRowsFadeClass } from "../../lib/use-whole-rows";
 import { Button } from "../ui/button";
 import type { InboxItemAction } from "./inbox-state";
 import { keyOf } from "./inbox-state";
 import { isConnection } from "./inbox-keys";
 import { kindIcon, RiskMark } from "./inbox-marks";
-import { ageText, itemSubject, itemTitle, kindWords, objectName, riskLabels } from "./inbox-model";
+import {
+  ageText,
+  confidenceWord,
+  itemSubject,
+  itemTitle,
+  kindWords,
+  objectName,
+  probabilityOf,
+  riskLabels
+} from "./inbox-model";
 
 export interface InboxListProps {
   t: Translator;
@@ -25,9 +36,23 @@ export interface InboxListProps {
   moreFailed: boolean;
   onSelect: (key: string) => void;
   onLoadMore: () => void;
+  /** Stands under the scrolling items, in the list's column ("Resolvidas hoje"). */
+  footer?: ReactNode;
 }
 
 export const optionId = (prefix: string, index: number): string => `${prefix}-option-${index}`;
+
+/**
+ * A row that asks "keep this connection?" of a relation a decider proposed: a suggestion, or a
+ * contradiction between two notes (not a Divergence an overview patch kept). Each says how sure the
+ * decider was, with the same words.
+ */
+const isRelationSuggestion = (item: InboxItem): boolean =>
+  item.kind === "suggestion" || (item.kind === "contradiction" && item.variant !== "divergence");
+
+/** The relation type a suggestion proposes (a word the stance table knows, else "related"). */
+const relationTypeOf = (item: InboxItem): string =>
+  typeof item.params.relationType === "string" ? item.params.relationType : "related";
 
 /**
  * The attribute the screen puts on the list while it holds the focus only because the view was
@@ -97,95 +122,138 @@ export function InboxList({
   loadingMore,
   moreFailed,
   onSelect,
-  onLoadMore
+  onLoadMore,
+  footer
 }: InboxListProps) {
   const selectedIndex = items.findIndex((item) => keyOf(item) === selectedKey);
+  // The list ends on a whole row above the footer, the next one under a fade.
+  const scroller = useRef<HTMLDivElement>(null);
+  useWholeRows(
+    scroller,
+    "ul > li",
+    [items, hasMore, moreFailed, loadingMore, footer !== undefined],
+    // The column's height less the footer under the list and the gap between them: read from the
+    // layout, never from the scroller, so a trim is never undone to measure.
+    (element) => {
+      const footerBox = element.nextElementSibling as HTMLElement | null;
+      return (
+        (element.parentElement?.clientHeight ?? 0) - (footerBox ? footerBox.offsetHeight + 8 : 0)
+      );
+    },
+    (element) => (element.nextElementSibling ? [element.nextElementSibling] : [])
+  );
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-      <ul
-        ref={listRef}
-        role="listbox"
-        tabIndex={0}
-        aria-label={t("inbox.list.label")}
-        aria-activedescendant={selectedIndex >= 0 ? optionId(idPrefix, selectedIndex) : undefined}
+    <div className="relative flex min-h-0 flex-1 flex-col gap-2">
+      {/* The scroller is `relative`, so the screen-reader labels inside it never lengthen the page. */}
+      <div
+        ref={scroller}
         className={cn(
-          "group flex flex-col rounded-lg border border-border-strong bg-surface outline-none",
-          // The list is the tab stop and the options are its active descendants: the list shows the focus.
-          "focus-ring-inset"
+          "relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto",
+          wholeRowsFadeClass
         )}
       >
-        {items.map((item, index) => {
-          const key = keyOf(item);
-          const selected = key === selectedKey;
-          const Icon = kindIcon[item.kind];
-          const pending = actions[key]?.status === "pending";
-          const firstOfRisk = index === 0 || items[index - 1]!.risk !== item.risk;
-          const pair = connectionPair(t, item);
-          return (
-            <Fragment key={key}>
-              {firstOfRisk ? (
+        <ul
+          ref={listRef}
+          role="listbox"
+          tabIndex={0}
+          aria-label={t("inbox.list.label")}
+          aria-activedescendant={selectedIndex >= 0 ? optionId(idPrefix, selectedIndex) : undefined}
+          className={cn(
+            "group flex flex-col rounded-lg border border-border-strong bg-surface outline-none",
+            // The list is the tab stop and the options are its active descendants: the list shows the focus.
+            "focus-ring-inset"
+          )}
+        >
+          {items.map((item, index) => {
+            const key = keyOf(item);
+            const selected = key === selectedKey;
+            const Icon = kindIcon[item.kind];
+            const pending = actions[key]?.status === "pending";
+            const firstOfRisk = index === 0 || items[index - 1]!.risk !== item.risk;
+            const pair = connectionPair(t, item);
+            const relationRow = isRelationSuggestion(item);
+            const confidence = relationRow ? confidenceWord(t, probabilityOf(item)) : null;
+            return (
+              <Fragment key={key}>
+                {firstOfRisk ? (
+                  <li
+                    role="presentation"
+                    aria-hidden="true"
+                    className="flex items-center border-b border-border bg-soft px-3 py-1.5 first:rounded-t-lg"
+                  >
+                    <RiskMark t={t} risk={item.risk} />
+                  </li>
+                ) : null}
                 <li
-                  role="presentation"
-                  aria-hidden="true"
-                  className="flex items-center border-b border-border bg-soft px-3 py-1.5 first:rounded-t-lg"
+                  id={optionId(idPrefix, index)}
+                  role="option"
+                  aria-selected={selected}
+                  aria-current={selected ? "true" : undefined}
+                  aria-busy={pending || undefined}
+                  onClick={() => onSelect(key)}
+                  className={cn(
+                    "flex cursor-pointer flex-col gap-1 border-b border-border px-3 py-2.5 last:border-b-0",
+                    selected ? selectedRowClass : "hover:bg-surface-hover",
+                    pending && "opacity-60"
+                  )}
                 >
-                  <RiskMark t={t} risk={item.risk} />
+                  <span className="sr-only">{t(riskLabels[item.risk])}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-secondary-foreground">
+                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                      {t(kindWords[item.kind])}
+                    </span>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                      {ageText(t, item.at, now)}
+                    </span>
+                  </div>
+                  {pair ? (
+                    <>
+                      <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                        <PairWords pair={pair} />
+                      </p>
+                      {/* What the suggestion says of the two notes and how sure the decider was, as
+                        the detail's risk line says it: a word, and the percentage where the decider
+                        wrote one, never a number made up (D33). */}
+                      {relationRow ? (
+                        <p
+                          data-confidence=""
+                          className="text-xs text-secondary-foreground [overflow-wrap:anywhere]"
+                        >
+                          {t(relationTypeView(relationTypeOf(item)).wordKey)}
+                          {confidence === null ? null : ` · ${confidence}`}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                        {itemTitle(t, item)}
+                      </p>
+                      <p className="text-xs text-secondary-foreground [overflow-wrap:anywhere]">
+                        {itemSubject(t, item)}
+                      </p>
+                    </>
+                  )}
                 </li>
-              ) : null}
-              <li
-                id={optionId(idPrefix, index)}
-                role="option"
-                aria-selected={selected}
-                aria-current={selected ? "true" : undefined}
-                aria-busy={pending || undefined}
-                onClick={() => onSelect(key)}
-                className={cn(
-                  "flex cursor-pointer flex-col gap-1 border-b border-border px-3 py-2.5 last:border-b-0",
-                  selected ? selectedRowClass : "hover:bg-surface-hover",
-                  pending && "opacity-60"
-                )}
-              >
-                <span className="sr-only">{t(riskLabels[item.risk])}</span>
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-secondary-foreground">
-                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                    {t(kindWords[item.kind])}
-                  </span>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {ageText(t, item.at, now)}
-                  </span>
-                </div>
-                {pair ? (
-                  <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                    <PairWords pair={pair} />
-                  </p>
-                ) : (
-                  <>
-                    <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                      {itemTitle(t, item)}
-                    </p>
-                    <p className="text-xs text-secondary-foreground [overflow-wrap:anywhere]">
-                      {itemSubject(t, item)}
-                    </p>
-                  </>
-                )}
-              </li>
-            </Fragment>
-          );
-        })}
-      </ul>
-      {hasMore ? (
-        <div className="flex flex-col items-start gap-1">
-          <Button type="button" disabled={loadingMore} onClick={onLoadMore}>
-            {loadingMore ? t("inbox.states.loadingMore") : t("inbox.states.loadMore")}
-          </Button>
-          {moreFailed ? (
-            <p role="alert" className="text-xs text-danger">
-              {t("inbox.states.moreFailed")}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+              </Fragment>
+            );
+          })}
+        </ul>
+        {hasMore ? (
+          <div className="flex flex-col items-start gap-1">
+            <Button type="button" disabled={loadingMore} onClick={onLoadMore}>
+              {loadingMore ? t("inbox.states.loadingMore") : t("inbox.states.loadMore")}
+            </Button>
+            {moreFailed ? (
+              <p role="alert" className="text-xs text-danger">
+                {t("inbox.states.moreFailed")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {footer ? <div className="flex-none">{footer}</div> : null}
     </div>
   );
 }

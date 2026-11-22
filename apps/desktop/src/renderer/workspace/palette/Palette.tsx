@@ -30,6 +30,8 @@ import { Kbd } from "../../components/ui/kbd";
 import { fadeOut, popSurface } from "../../components/ui/popover";
 import { LoadingState, Skeleton, skeletonDelayMs } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
+import { useWholeRows, wholeRowsFadeClass } from "../../lib/use-whole-rows";
+import { paletteRowsKey } from "./palette-model";
 import { markKey } from "../../lib/omni-marks";
 import { useLocalAnswerMark, useOmni } from "../../lib/use-omni";
 import { useOverflowLevel } from "../../lib/use-overflow-level";
@@ -589,6 +591,8 @@ export function Palette({
   const [selected, setSelected] = useState<string | null>(null);
   const inputId = useId();
   const clickedWith = useRef({ alt: false });
+  // The list ends on a whole row with the next under a fade: a heading is never half-hidden.
+  const listScroller = useRef<HTMLDivElement>(null);
 
   const parsed = parsePaletteQuery(raw);
   const params = omniParamsFor(parsed);
@@ -609,6 +613,18 @@ export function Palette({
 
   const commands = resolveCommands(t, state);
   const view = buildPalette({ parsed, items, settled, recents: history, commands });
+  useWholeRows(
+    listScroller,
+    "[cmdk-item]",
+    // The rows really change (not the selection, not a render): a key, never the `view` object.
+    [paletteRowsKey(view)],
+    (element) => {
+      const box = element.parentElement;
+      if (!box) return element.clientHeight;
+      const limit = Number.parseFloat(getComputedStyle(box).maxHeight);
+      return Number.isFinite(limit) ? limit : box.clientHeight;
+    }
+  );
   const active = reconcileSelection(selected, view.rows);
   const activeRow = view.rows.find((row) => row.id === active) ?? null;
 
@@ -765,11 +781,12 @@ export function Palette({
           )}
         >
           <CommandList
+            ref={listScroller}
             aria-label={t("palette.listLabel")}
             onClickCapture={(event) => {
               clickedWith.current = { alt: event.altKey };
             }}
-            className="min-w-0 flex-1"
+            className={cn("relative min-w-0 flex-1", wholeRowsFadeClass)}
           >
             {failed ? (
               <div className="px-3 pt-3">

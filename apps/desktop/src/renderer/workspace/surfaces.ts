@@ -481,6 +481,16 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings",
     "settings/sections/integrations/GatewayRow.tsx",
     "settings/sections/integrations/integrations-pairing.screen.tsx"
+  ),
+
+  // The Question as the previous panel beside a passage opened from one of its citations: its
+  // numbered sources, the citing one marked (T223, gate U2's eighth reading). The real panel; what
+  // is its own is the rule that finds the citing citation (`opensSamePassage`).
+  entry(
+    "question-compact",
+    "panel",
+    "workspace/panels/ask/answer-model.ts",
+    "workspace/panels/question-compact.screen.tsx"
   )
 ];
 

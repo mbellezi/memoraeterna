@@ -68,13 +68,16 @@ export const ids = {
   question: uuid(201)
 } as const;
 
+/** The digest's `since` in hours before now: the last visit, which the screen's clock reads too. */
+export const sinceHours = 26;
+
 export function homeDigest(
   now: number,
   options: { calm?: boolean; firstRun?: boolean } = {}
 ): HomeDigest {
   const empty = options.firstRun === true;
   const calm = options.calm === true;
-  const since = hoursBefore(now, 26);
+  const since = hoursBefore(now, sinceHours);
   const shape = {
     hasTree: !empty,
     notes: empty ? 0 : 412,

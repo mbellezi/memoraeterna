@@ -4,6 +4,7 @@ import type { ChangeSetSummary } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { changeSetTitle } from "../../components/activity/change-title";
+import { LoadingState, Skeleton } from "../../components/ui/skeleton";
 import { useAppEvent } from "../../lib/app-events";
 import { useStableCallback } from "../../lib/stable-callback";
 import { cn } from "../../lib/cn";
@@ -16,7 +17,6 @@ import {
   ContextFrame,
   ContextHeading,
   ContextLink,
-  ContextLoading,
   MetaLine,
   useReportedCount,
   useReportedState,
@@ -30,6 +30,7 @@ import {
   historyUndoKey,
   historyUndoOutcome,
   historyWho,
+  type HistoryNode,
   type HistoryNote,
   type HistoryUndo
 } from "./history-model";
@@ -60,6 +61,53 @@ const noteKeys = {
 } as const satisfies Record<HistoryNote, MessageKey>;
 
 const inboxAddress = formatView({ view: "inbox" });
+
+/**
+ * The three nodes of the thread, told apart by shape as well as colour: a change that stands is a
+ * filled node, one that waits for a decision a solid warning node, one that no longer stands (undone,
+ * dismissed) a muted dashed ring.
+ */
+const nodeClass = {
+  done: "bg-muted-foreground",
+  waiting: "bg-warning",
+  undone: "border border-dashed border-muted-foreground bg-background"
+} as const satisfies Record<HistoryNode, string>;
+
+/**
+ * The thread while it reads: a count line, then rows with the node column the thread runs through,
+ * so the tab keeps its shape when the rows arrive.
+ */
+export function HistoryLoading({
+  t,
+  rows = 3,
+  delayMs
+}: {
+  t: Translator;
+  rows?: number;
+  /** The bars show after this long (the skeleton delay); a test reads them at 0. */
+  delayMs?: number;
+}) {
+  return (
+    <LoadingState t={t} className="gap-4" {...(delayMs === undefined ? {} : { delayMs })}>
+      <Skeleton className="h-3 w-24" />
+      <ol aria-hidden="true" className="relative m-0 grid list-none gap-4 p-0">
+        {Array.from({ length: rows }, (_, index) => (
+          <li
+            key={index}
+            className={cn(
+              "relative grid gap-1.5 pl-5",
+              "not-last:after:absolute not-last:after:top-[0.9rem] not-last:after:-bottom-[1.4rem] not-last:after:left-[3.5px] not-last:after:w-px not-last:after:bg-[var(--thread)]"
+            )}
+          >
+            <Skeleton className="absolute top-[0.4rem] left-0 size-2 rounded-full" />
+            <Skeleton className={cn("h-3.5", index % 2 === 0 ? "w-11/12" : "w-3/4")} />
+            <Skeleton className="h-3 w-2/5" />
+          </li>
+        ))}
+      </ol>
+    </LoadingState>
+  );
+}
 
 /** The thread: one 1 px line behind the nodes, which are solid when the change stands. */
 function HistoryRow({
@@ -99,10 +147,8 @@ function HistoryRow({
     >
       <span
         aria-hidden="true"
-        className={cn(
-          "absolute top-[0.4rem] left-0 size-2 rounded-full",
-          row.node === "done" ? "bg-muted-foreground" : "border border-border-strong bg-background"
-        )}
+        data-node={row.node}
+        className={cn("absolute top-[0.4rem] left-0 size-2 rounded-full", nodeClass[row.node])}
       />
       <p className="m-0 text-sm leading-5 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]">
         {sentence}
@@ -191,7 +237,7 @@ export function HistoryView({
         detail={detail}
       />
       {read.status === "loading" ? (
-        <ContextLoading t={t} rows={3} />
+        <HistoryLoading t={t} />
       ) : read.status === "error" ? (
         <ContextError t={t} message="contextPanel.errors.history" kept={kind} onRetry={onRetry} />
       ) : state === "empty" ? (

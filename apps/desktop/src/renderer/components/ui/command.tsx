@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithRef, ComponentPropsWithoutRef } from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "../../lib/cn";
 
@@ -42,7 +42,7 @@ export function CommandInput({
 export function CommandList({
   className,
   ...props
-}: ComponentPropsWithoutRef<typeof CommandPrimitive.List>) {
+}: ComponentPropsWithRef<typeof CommandPrimitive.List>) {
   return (
     <CommandPrimitive.List
       className={cn("min-h-0 overflow-y-auto overscroll-contain p-2", className)}

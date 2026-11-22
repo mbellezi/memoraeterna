@@ -4,7 +4,8 @@ import type {
   InboxCounts,
   InboxItem,
   InboxKind,
-  InboxList
+  InboxList,
+  InboxResolved
 } from "@app/domain";
 import { emptyInboxCounts } from "@app/domain";
 
@@ -130,6 +131,77 @@ export const page = (items: readonly InboxItem[], nextCursor: string | null = nu
   items: [...items],
   nextCursor
 });
+
+/** An instant `minutes` before `now`, as the store writes it (microseconds). */
+const minutesBefore = (now: number, minutes: number): string =>
+  `${new Date(now - minutes * 60_000).toISOString().slice(0, 23)}000Z`;
+
+/**
+ * What was decided today (`inbox.resolved`): the owner's Keep on a suggestion a few seconds ago (it
+ * wears the new-dot), a Remove, a dismissed duplicate that can still be taken back, and a finding
+ * the store only records as closed. Newest first, as the read gives them.
+ */
+export const resolvedToday = (now: number): InboxResolved => ({
+  items: [
+    {
+      kind: "suggestion",
+      id: uuid(80),
+      resolution: "kept",
+      by: "owner",
+      at: minutesBefore(now, 0.3),
+      variant: "relation",
+      params: { relationType: "supports", probability: 0.64 },
+      objects: [
+        { kind: "note", id: uuid(81), title: "A luz do dia ajusta o relógio biológico" },
+        { kind: "note", id: uuid(82), title: "A luz da manhã desloca o horário do sono" }
+      ],
+      undoable: false
+    },
+    {
+      kind: "duplicate",
+      id: uuid(40),
+      resolution: "dismissed",
+      by: "owner",
+      at: minutesBefore(now, 60),
+      variant: "vector",
+      params: { cosine: 0.98 },
+      objects: [
+        { kind: "note", id: uuid(41), title: "Cochilo" },
+        { kind: "note", id: uuid(42), title: "Soneca" }
+      ],
+      undoable: true
+    },
+    {
+      kind: "contradiction",
+      id: uuid(20),
+      resolution: "removed",
+      by: "owner",
+      at: minutesBefore(now, 140),
+      variant: "relation",
+      params: { relationType: "contradicts" },
+      objects: [
+        { kind: "note", id: uuid(21), title: "Cochilos ajudam" },
+        { kind: "note", id: uuid(22), title: "Cochilos prejudicam" }
+      ],
+      undoable: false
+    },
+    {
+      kind: "backlog",
+      id: uuid(70),
+      resolution: "resolved",
+      by: null,
+      at: minutesBefore(now, 310),
+      variant: "match",
+      params: { notes: 12 },
+      objects: [],
+      undoable: false
+    }
+  ],
+  total: 4,
+  omitted: 0
+});
+
+export const emptyResolved = (): InboxResolved => ({ items: [], total: 0, omitted: 0 });
 
 export const countsOf = (items: readonly InboxItem[]): InboxCounts => {
   const counts = emptyInboxCounts();

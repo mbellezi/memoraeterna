@@ -5,6 +5,7 @@ import {
   type InboxCounts,
   type InboxItem,
   type InboxKind,
+  type InboxResolved,
   type InboxVerb
 } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
@@ -47,6 +48,16 @@ export type InboxDiffLoad =
   | { status: "missing" }
   | { status: "ready"; diff: ChangesDiff };
 
+/**
+ * What "Resolvidas hoje" holds: not asked yet, being read, read, or failed. A failed read never fails
+ * the open list: the section says so by itself and offers its own retry.
+ */
+export type InboxResolvedLoad =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error" }
+  | ({ status: "ready" } & InboxResolved);
+
 export interface InboxState {
   load: InboxLoad;
   items: readonly InboxItem[];
@@ -65,6 +76,12 @@ export interface InboxState {
   /** When the first page on screen was read: ages are measured to it (a render is not a clock). */
   readAt: number;
   helpOpen: boolean;
+  /** What was decided today (`inbox.resolved`), for the foot of the list and the empty Inbox. */
+  resolved: InboxResolvedLoad;
+  /** The "Resolvidas hoje" section is open ("Ver resolvidas"). */
+  resolvedOpen: boolean;
+  /** Per resolved item key: an Undo under way, or why it was refused. */
+  resolvedActions: Readonly<Record<string, InboxItemAction>>;
   /** Polite announcement of the last result, replaced as results arrive. */
   announcement: MessageKey | null;
   announcementParams: Readonly<Record<string, string | number>>;
@@ -84,6 +101,9 @@ export const initialInboxState = (): InboxState => ({
   diffs: {},
   readAt: 0,
   helpOpen: false,
+  resolved: { status: "idle" },
+  resolvedOpen: false,
+  resolvedActions: {},
   announcement: null,
   announcementParams: {}
 });
@@ -121,6 +141,18 @@ export type InboxEvent =
   | { type: "clearUndo" }
   | { type: "diff"; changeSetId: string; load: InboxDiffLoad | null }
   | { type: "help"; open?: boolean }
+  | { type: "resolvedLoading" }
+  | { type: "resolvedLoaded"; resolved: InboxResolved }
+  | { type: "resolvedFailed" }
+  | { type: "resolvedToggle"; open?: boolean }
+  | { type: "resolvedActionPending"; key: string }
+  | {
+      type: "resolvedActionRefused";
+      key: string;
+      message: MessageKey;
+      params?: Record<string, string | number>;
+    }
+  | { type: "resolvedActionDone"; key: string }
   | { type: "announce"; announcement: MessageKey; params?: Record<string, string | number> };
 
 const without = <T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> =>
@@ -302,6 +334,42 @@ export function reduceInbox(state: InboxState, event: InboxEvent): InboxState {
     }
     case "help":
       return { ...state, helpOpen: event.open ?? !state.helpOpen };
+    case "resolvedLoading":
+      // A read that was ready keeps its rows while it reads again (the list moves, the section stays).
+      return state.resolved.status === "ready"
+        ? state
+        : { ...state, resolved: { status: "loading" } };
+    case "resolvedLoaded":
+      return { ...state, resolved: { status: "ready", ...event.resolved } };
+    case "resolvedFailed":
+      // A failed refresh keeps what the section already shows.
+      return state.resolved.status === "ready"
+        ? state
+        : { ...state, resolved: { status: "error" } };
+    case "resolvedToggle":
+      return { ...state, resolvedOpen: event.open ?? !state.resolvedOpen };
+    case "resolvedActionPending":
+      return {
+        ...state,
+        resolvedActions: {
+          ...state.resolvedActions,
+          [event.key]: { status: "pending", verb: "undo" }
+        }
+      };
+    case "resolvedActionRefused":
+      return {
+        ...state,
+        resolvedActions: {
+          ...state.resolvedActions,
+          [event.key]: {
+            status: "refused",
+            message: event.message,
+            ...(event.params ? { params: event.params } : {})
+          }
+        }
+      };
+    case "resolvedActionDone":
+      return { ...state, resolvedActions: without(state.resolvedActions, event.key) };
     case "announce":
       return { ...state, announcement: event.announcement, announcementParams: event.params ?? {} };
   }

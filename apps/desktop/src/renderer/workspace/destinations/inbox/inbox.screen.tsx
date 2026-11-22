@@ -1,6 +1,12 @@
 import type { InboxItem } from "@app/domain";
 
-import { countsOf, item, page, uuid } from "../../../components/inbox/inbox-fixtures";
+import {
+  countsOf,
+  item,
+  page,
+  resolvedToday,
+  uuid
+} from "../../../components/inbox/inbox-fixtures";
 import { fixtures as inboxFixtures } from "../../../components/inbox/inbox.screen";
 import { screenTranslator } from "../../screen-locale";
 import { formatView } from "../../route";
@@ -101,6 +107,7 @@ export const fixtures: ScreenModule["fixtures"] = {
     "inbox.counts": countsOf(items),
     "changes.diff": null,
     "inbox.act": { status: "done" },
+    "inbox.resolved": () => resolvedToday(Date.now()),
     "objects.resolveMany": resolveMany
   },
   empty: inboxFixtures.empty

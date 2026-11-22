@@ -167,8 +167,11 @@ export function InboxScreen({
   // The selected item stays in view as the keys move through a long list.
   useEffect(() => {
     if (!active) return;
-    const index = state.items.findIndex((item) => `${item.kind}:${item.id}` === state.selectedKey);
-    if (index >= 0) listRef.current?.children.item(index)?.scrollIntoView?.({ block: "nearest" });
+    // The list holds risk headers between the options, so the option is found by its mark, not by
+    // its place among the children (the n-th child is not the n-th item).
+    listRef.current
+      ?.querySelector('[role="option"][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
   }, [active, state.items, state.selectedKey]);
 
   // Cmd-W closes the keyboard help when it is the thing that is open.
@@ -237,6 +240,9 @@ export function InboxScreen({
       onHideUndo={() => controller.dismissUndo()}
       onToggleHelp={() => controller.setHelp(!state.helpOpen)}
       onRetryDiff={() => controller.retryDiff()}
+      onToggleResolved={() => controller.toggleResolved()}
+      onUndoResolved={(item) => void controller.undoResolved(item.kind, item.id)}
+      onRetryResolved={() => controller.retryResolved()}
       onOpenObject={openObject}
       onOpenSettings={onOpenConnections}
       compact={compact}

@@ -155,11 +155,26 @@ const shellOf = (compact: boolean) =>
  * The needs-you clause. With the phrase beside it a hairline divides the two; without it (the ring
  * and the clause are all the pill has) the divider goes, so a bare ring never reads as a lone spinner.
  */
-function NeedsYou({ text, divided = true }: { text: string; divided?: boolean }) {
+function NeedsYou({
+  text,
+  divided = true,
+  quiet = false
+}: {
+  text: string;
+  divided?: boolean;
+  /** The drawer is open and carries the warning itself: the clause steps down to the secondary ink. */
+  quiet?: boolean;
+}) {
   return (
     <>
       {divided ? <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" /> : null}
-      <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-warning">
+      <span
+        data-needs-you={quiet ? "quiet" : "warning"}
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 font-semibold",
+          quiet ? "text-secondary-foreground" : "text-warning"
+        )}
+      >
         <SolidTriangle className="size-3" />
         {text}
       </span>
@@ -313,7 +328,7 @@ export function ActivityPill({
             </span>
           ) : null}
           {needsYou && shows.needsYou !== "none" ? (
-            <NeedsYou text={needsYou} divided={shows.phrase !== "none"} />
+            <NeedsYou text={needsYou} divided={shows.phrase !== "none"} quiet={open} />
           ) : null}
         </button>
       </div>

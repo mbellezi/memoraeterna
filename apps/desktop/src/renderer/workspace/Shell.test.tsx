@@ -71,7 +71,7 @@ describe("the rail", () => {
   it("keeps the badge inside its own item at both rails: clear of the item above, the label, the edges (gate U2)", () => {
     // The box the classes give, in px of the item: the icon box is 20 px, centred, under the item's
     // top padding; the label starts 4 px under the icon. A badge is 16 px tall; one digit is 16 px
-    // wide, two about 23 px with 4 px sides, "99+" about 26 px with its 2 px sides (31 px with 4).
+    // wide, two about 23 px with 4 px sides, "99+" about 24 px with its 1 px sides.
     const spacing = (token: string): number => {
       const match = /^(-?)(top|bottom|left|right)-(\d+(?:\.\d+)?)$/u.exec(token);
       if (!match) throw new Error(`not a spacing token: ${token}`);
@@ -85,7 +85,7 @@ describe("the rail", () => {
     const labelTop = padTop + icon + 4;
     const cases = [
       { position: railBadgePositions.short, widths: [16, 23] },
-      { position: railBadgePositions.capped, widths: [26] }
+      { position: railBadgePositions.capped, widths: [24] }
     ];
     for (const { position, widths } of cases) {
       const tokens = position.split(" ");
@@ -106,14 +106,19 @@ describe("the rail", () => {
             : iconRight - spacing(rightToken!) - badgeWidth;
           const box = { top, bottom: top + 16, left, right: left + badgeWidth };
           const where = `${badgeWidth} px badge in a ${itemWidth} px item`;
-          // Never above the item's top edge: its 2 px ring stays in the rail's 4 px gap between
-          // items, clear of the item above (Biblioteca's tile).
-          expect(box.top, where).toBeGreaterThanOrEqual(0);
-          expect(railGapPx - 2, where).toBeGreaterThanOrEqual(2);
-          // Inside the item's sides; its ring at most in the rail's 4 px side margin
-          // ((rail - item) / 2 at both tiers), so never on the rail's border.
-          expect(box.left, where).toBeGreaterThanOrEqual(2);
-          expect(box.right, where).toBeLessThanOrEqual(itemWidth);
+          // Never above the gap between items: its 2 px ring stays in the rail's 4 px gap, clear
+          // of the item above (Biblioteca's tile).
+          expect(box.top - 2, where).toBeGreaterThanOrEqual(-railGapPx);
+          // The rule (gate U2, round 2): the 2 px ring lies wholly inside the rail and at least 2 px
+          // from its outer edge. The rail is 72 px wide round a 60 px item and 64 round a 56 px one,
+          // so the item sits (rail - item) / 2 = 6 and 4 px from the edge.
+          const railWidth = itemWidth === 60 ? 72 : 64;
+          expect(layoutCustomProperties(itemWidth === 60 ? 1440 : 960)["--rail-w"], where).toBe(
+            `${railWidth}px`
+          );
+          const margin = (railWidth - itemWidth) / 2;
+          expect(box.left - 2 + margin, where).toBeGreaterThanOrEqual(2);
+          expect(box.right + 2 + margin, where).toBeLessThanOrEqual(railWidth - 2);
           // On the icon's corner, clear of the label under it.
           expect(box.right, where).toBeGreaterThan(iconRight);
           expect(box.bottom, where).toBeGreaterThan(padTop);

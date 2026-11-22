@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type MouseEvent } from "react";
+import { TextQuote } from "lucide-react";
 import { objectKinds, type ObjectKind, type ObjectResolved } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -153,11 +154,21 @@ function ResultRow({
         onClick={click}
         className={cn(rowClass, current && currentRowClass)}
       >
-        <ObjectKindGlyph
-          kind={kind}
-          size={16}
-          className={cn(objectKindTextClass[kind], "mt-[3px]")}
-        />
+        {isPassage(address) ? (
+          // A passage is a quoted stretch of its source: its own glyph, so the row never reads as a
+          // second copy of the source it sits in (the source keeps the book glyph).
+          <TextQuote
+            aria-hidden="true"
+            data-passage-glyph=""
+            className={cn(objectKindTextClass[kind], "mt-[3px] size-4 shrink-0")}
+          />
+        ) : (
+          <ObjectKindGlyph
+            kind={kind}
+            size={16}
+            className={cn(objectKindTextClass[kind], "mt-[3px]")}
+          />
+        )}
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex min-w-0 items-baseline justify-between gap-3">
             <span className="min-w-0 [overflow-wrap:anywhere] [text-wrap:pretty]">

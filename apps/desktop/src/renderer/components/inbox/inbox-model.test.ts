@@ -73,7 +73,12 @@ describe("what an item says", () => {
     expect(body).toContain("“Caffeine”");
     // A note without a title reads as untitled, never as an ID.
     expect(body).toContain("“Untitled”");
-    expect(body).toContain("explanation");
+    // The Gardener's own check, never "your explanation" (it read as the person's own words).
+    expect(body).toContain("The Gardener’s check found");
+    expect(body).not.toMatch(/\byour\b/iu);
+    expect(itemBody(createTranslator("pt-BR"), item("withdrawn"))).toContain(
+      "A conferência do Jardineiro concluiu que"
+    );
     expect(itemBody(en, item("withdrawn", { variant: "typer" }))).toContain("Typing");
     expect(itemBody(en, item("withdrawn", { variant: "other" }))).toContain("automatically");
     expect(itemBody(en, item("contradiction"))).toContain("“Naps help”");

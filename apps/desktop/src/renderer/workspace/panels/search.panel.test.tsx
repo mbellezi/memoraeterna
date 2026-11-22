@@ -80,6 +80,23 @@ describe("the search results panel, hidden and shown again", () => {
     expect(rows()).toBe(before);
   });
 
+  it("draws a passage row with its own quote glyph, never the source's book (W3T L31)", async () => {
+    await show(true);
+    await settle();
+    const all = [...dom.document.querySelectorAll("[data-search-row]")];
+    const passages = all.filter((row) =>
+      (row.getAttribute("data-quick-look") ?? "").includes("#passage=")
+    );
+    expect(passages.length).toBeGreaterThan(0);
+    for (const row of passages) {
+      expect(row.querySelector("[data-passage-glyph]")).not.toBeNull();
+      expect(row.querySelector("svg.lucide-text-quote")).not.toBeNull();
+    }
+    // Every other row keeps the glyph of its kind.
+    for (const row of all.filter((entry) => !passages.includes(entry)))
+      expect(row.querySelector("[data-passage-glyph]")).toBeNull();
+  });
+
   it("leaves a failed load visible while hidden and shown, without asking again by itself", async () => {
     failing = true;
     await show(true);

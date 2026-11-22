@@ -412,25 +412,32 @@ export function ArrivedColumn({
                 <ObjectKindGlyph
                   kind="source"
                   size={16}
-                  className={cn("mt-0.5", objectKindTextClass.source)}
+                  className={cn("col-start-1 row-start-1 mt-0.5", objectKindTextClass.source)}
                 />
-                <span className="min-w-0 text-sm font-medium text-foreground [text-wrap:balance]">
+                {/* Two rows, three columns: the title and the count share row 1, the place and the
+                    date share row 2, so the count never pushes the place down a line. */}
+                <span
+                  className={cn(
+                    "col-start-2 row-start-1 min-w-0 text-sm font-medium text-foreground [text-wrap:pretty]",
+                    row.notes === null && "col-end-4"
+                  )}
+                >
                   {row.title}
                 </span>
-                <span className="grid content-start justify-items-end text-xs text-muted-foreground">
-                  {row.notes !== null ? (
-                    // Every number with its noun (design record §2): "12 notas", never a bare "12".
-                    <span
-                      data-arrived-notes=""
-                      className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground"
-                    >
-                      {countText(t, "notes", row.notes)}
-                    </span>
-                  ) : null}
-                  <span className="whitespace-nowrap">{whenText(t, row.createdAt, readAt)}</span>
+                {row.notes !== null ? (
+                  // Every number with its noun (design record §2): "12 notas", never a bare "12".
+                  <span
+                    data-arrived-notes=""
+                    className="col-start-3 row-start-1 justify-self-end whitespace-nowrap text-sm font-semibold tabular-nums text-foreground"
+                  >
+                    {countText(t, "notes", row.notes)}
+                  </span>
+                ) : null}
+                <span className="col-start-3 row-start-2 justify-self-end whitespace-nowrap text-xs text-muted-foreground">
+                  {whenText(t, row.createdAt, readAt)}
                 </span>
                 <span
-                  className="col-start-2 col-end-4 min-w-0 text-xs text-muted-foreground"
+                  className="col-start-2 row-start-2 min-w-0 text-xs text-muted-foreground"
                   title={path === "" ? undefined : path}
                 >
                   {row.generating ? (
