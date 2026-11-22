@@ -6,6 +6,7 @@ import type { AiClassRoutes, AiProfile, AiProviderConfig } from "../../../../sha
 import type { SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
+import { providerDisplayName } from "../../../lib/provider-display-name";
 import { InlineAction } from "../../InlineAction";
 import { SettingRow } from "../../SettingRow";
 import type { AiSettingsController } from "./ai-controller";
@@ -428,7 +429,8 @@ function ProviderForm({
       }
       await controller.app.ai.saveProvider({
         provider: kind,
-        displayName: modelId.trim(),
+        // The provider's own name, as the first run stores it; the model id is the model's.
+        displayName: providerDisplayName(t, kind),
         modelId: modelId.trim(),
         capabilities: purposeCapabilities(codex ? "generation" : purpose, kind),
         defaultParameters: {},

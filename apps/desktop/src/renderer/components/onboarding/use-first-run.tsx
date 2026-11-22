@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createTranslator, type LanguageCode } from "@app/i18n";
 
+import { providerDisplayName } from "../../lib/provider-display-name";
 import type { AppSettings, DesktopApi } from "../../../shared/ipc";
 import { onboardingHardwareOf } from "../../../shared/onboarding";
 import { FirstImportStep } from "../../workspace/panels/import/FirstImportStep";
@@ -71,10 +72,10 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
         const t = createTranslator(language);
         return {
           profile: t("onboarding.setup.steps.writer"),
-          codexProvider: t("settings.ai.openAiCodex"),
+          codexProvider: providerDisplayName(t, "openai-codex"),
           keyProvider: {
-            google: t("settings.ai.google"),
-            "openai-compatible": t("settings.ai.openAiCompatible")
+            google: providerDisplayName(t, "google"),
+            "openai-compatible": providerDisplayName(t, "openai-compatible")
           }
         };
       },

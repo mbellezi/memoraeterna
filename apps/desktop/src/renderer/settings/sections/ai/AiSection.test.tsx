@@ -493,6 +493,8 @@ describe("providers and credentials", () => {
     expect(saved).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: "google",
+        // The provider's name, as the first run stores it; the model id is the model's.
+        displayName: "Google Gemini",
         modelId: "gemini-3-pro",
         apiKey: "AIza-secret-key"
       })
