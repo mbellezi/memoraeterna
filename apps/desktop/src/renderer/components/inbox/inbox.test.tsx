@@ -805,13 +805,13 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
 });
 
 describe("the confidence word in a suggestion's row", () => {
-  it("says what the suggestion claims and how sure the decider was under the pair, with the percentage it wrote", () => {
+  it("says what the suggestion claims and how sure the decider was under the pair, as the word alone (no percentage in a row)", () => {
     const plain = (html: string) => html.replaceAll("<!-- -->", "");
     const html = plain(view(stateOf([item("suggestion")])));
     expect(html.match(/data-confidence/gu)).toHaveLength(1);
-    expect(html).toMatch(/data-confidence=""[^>]*>supports · medium confidence \(64%\)</u);
+    expect(html).toMatch(/data-confidence=""[^>]*>supports · medium confidence</u);
     const pt = plain(view(stateOf([item("suggestion")]), {}, "pt-BR"));
-    expect(pt).toMatch(/data-confidence=""[^>]*>apoia · confiança média \(64%\)</u);
+    expect(pt).toMatch(/data-confidence=""[^>]*>apoia · confiança média</u);
   });
 
   it("words a decider with no probability as unknown, with no number", () => {
@@ -844,7 +844,21 @@ describe("the confidence word in a suggestion's row", () => {
       {},
       "pt-BR"
     ).replaceAll("<!-- -->", "");
-    expect(decided).toMatch(/data-confidence=""[^>]*>contradiz · confiança média \(80%\)</u);
+    expect(decided).toMatch(/data-confidence=""[^>]*>contradiz · confiança média</u);
+  });
+
+  it("shows no percentage in any row of the list, while the detail pane keeps its own", () => {
+    const items = [
+      item("suggestion"),
+      item("contradiction", { params: { relationType: "contradicts", probability: 0.8 } })
+    ];
+    const html = view(stateOf(items));
+    const list = html.slice(html.indexOf('role="listbox"'), html.indexOf("data-inbox-resolved"));
+    expect(list).not.toMatch(/\d\s?%/u);
+    expect(list).toContain("data-confidence");
+    // The selected item's detail still says the word with its number (journey J5 reads it there).
+    const detail = html.slice(html.indexOf("data-inbox-detail"));
+    expect(detail).toMatch(/medium confidence \(64%\)/u);
   });
 
   it("is not on a row that is no relation suggestion: a withdrawn connection, a duplicate, a Divergence", () => {

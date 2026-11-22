@@ -12,7 +12,7 @@ import { isConnection } from "./inbox-keys";
 import { kindIcon, RiskMark } from "./inbox-marks";
 import {
   ageText,
-  confidenceText,
+  confidenceWord,
   itemSubject,
   itemTitle,
   kindWords,
@@ -207,7 +207,7 @@ export function InboxList({
                         >
                           {t(relationTypeView(relationTypeOf(item)).wordKey)}
                           {" · "}
-                          {confidenceText(t, probabilityOf(item))}
+                          {confidenceWord(t, probabilityOf(item))}
                         </p>
                       ) : null}
                     </>
