@@ -296,6 +296,8 @@ export function FieldGrid({
   inheritedLabel,
   disabled,
   locked = false,
+  fieldPrefix,
+  labelColumn,
   className
 }: {
   t: Translator;
@@ -311,12 +313,22 @@ export function FieldGrid({
   disabled?: boolean;
   /** Locked for a while (a source generating notes, 9d): every field in the one read-only look. */
   locked?: boolean;
+  /**
+   * The name each field's box carries (`data-field="<prefix>-<name>"`), for a lookup inside its own
+   * page; `idPrefix` by default. A composer's ids are scoped, its field names are not.
+   */
+  fieldPrefix?: string;
+  /** "fixed": a 9rem label column, so two grids one above the other line up (a part's sheet). */
+  labelColumn?: "fit" | "fixed";
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "grid grid-cols-[minmax(5rem,max-content)_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5",
+        "grid items-start gap-x-4 gap-y-2.5",
+        labelColumn === "fixed"
+          ? "grid-cols-[9rem_minmax(0,1fr)]"
+          : "grid-cols-[minmax(5rem,max-content)_minmax(0,1fr)]",
         className
       )}
     >
@@ -341,7 +353,7 @@ export function FieldGrid({
                 />
               ) : null}
             </label>
-            <div className="min-w-0">
+            <div className="min-w-0" data-field={`${fieldPrefix ?? idPrefix}-${field.name}`}>
               {locked ? (
                 <LockedValue t={t} field={field} id={id} value={values[field.name] ?? ""} />
               ) : (

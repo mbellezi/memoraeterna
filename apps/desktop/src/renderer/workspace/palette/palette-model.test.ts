@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import type { SearchOmniItem } from "../../../shared/ipc-search";
+import { continueRows } from "../add/continue-rows";
 import { parseAddress, routeLimits } from "../route";
 import { defaultWorkspace } from "../state";
 import {
   matchCommands,
   paletteCommands,
+  currentCommands,
   recentPartCommands,
   resolveCommands,
   runCommand,
@@ -462,7 +464,7 @@ describe("the commands", () => {
     const drafts = new Map([
       [uuid(7), { number: "6", title: "", savedAt: "2026-11-22T09:00:00Z" }]
     ]);
-    const recentCommands = recentPartCommands([book, issue], drafts);
+    const recentCommands = recentPartCommands(continueRows([book, issue], drafts));
     const pt = createTranslator("pt-BR");
     const resolved = resolveCommands(pt, state, recentCommands);
     expect(resolved.map((command) => [command.label, command.shortcut])).toEqual([
@@ -485,6 +487,8 @@ describe("the commands", () => {
     expect(runCommand(`new-part-${uuid(8)}`, state, actions, recentCommands)).toBe(true);
     expect(calls).toEqual([uuid(8)]);
     // With no recent container there is no such command.
-    expect(recentPartCommands([], new Map())).toEqual([]);
+    expect(recentPartCommands([])).toEqual([]);
+    // Parsed once per change: the same list while neither the recents nor the drafts moved.
+    expect(currentCommands()).toBe(currentCommands());
   });
 });

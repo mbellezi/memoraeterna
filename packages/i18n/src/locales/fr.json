@@ -1440,7 +1440,8 @@
       "discardKeep": "Conserver",
       "costSubscription": "Aucun coût supplémentaire : cette note utilise votre abonnement ChatGPT.",
       "titleLiveHint": "Le titre suit la première ligne du texte. Modifiez le titre pour le figer.",
-      "textPlaceholderNote": "Écrivez ou collez ici…"
+      "textPlaceholderNote": "Écrivez ou collez ici…",
+      "draftDropped": "Le brouillon le plus ancien, “{title}”, a été supprimé pour faire de la place à celui-ci."
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -1776,7 +1777,6 @@
       },
       "inheritedSummary": "{group} : {values}",
       "languageChip": "Langue",
-      "languageFailed": "Impossible de changer la langue.",
       "languageOffer": {
         "AcademicPaper": "Utiliser {language} aussi pour l’article ?",
         "Book": "Utiliser {language} aussi pour le livre ?",
@@ -1835,7 +1835,17 @@
         "chapters": "Chapitre {number}",
         "sections": "Section {number}"
       },
-      "usePlanTitle": "Utiliser le titre du plan"
+      "usePlanTitle": "Utiliser le titre du plan",
+      "overCap": {
+        "AcademicPaper": "Cet article a plus de {count} sections : vérifiez le numéro.",
+        "Book": "Ce livre a plus de {count} parties : vérifiez le numéro.",
+        "PeriodicalIssue": "Ce numéro a plus de {count} articles : vérifiez le titre."
+      },
+      "languageFailedFor": {
+        "AcademicPaper": "Impossible de changer la langue de l’article.",
+        "Book": "Impossible de changer la langue du livre.",
+        "PeriodicalIssue": "Impossible de changer la langue du numéro."
+      }
     }
   },
   "processing": {

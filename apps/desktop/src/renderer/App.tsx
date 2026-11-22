@@ -35,6 +35,7 @@ import { ContextDockContext } from "./workspace/context-dock";
 import { PanelStack, panelRegistry } from "./workspace/PanelStack";
 import { AddFlowContext, useAddFlow } from "./workspace/add/use-add-flow";
 import { newNoteKeyDown, newPartKeyDown } from "./workspace/add/new-note-key";
+import { openMostRecentPart } from "./workspace/add/new-part";
 import {
   composerEntryActions,
   focusComposerText,
@@ -352,12 +353,14 @@ export function App({
     for (const action of entry.actions) dispatch(action);
     if (entry.reused && entry.target) focusComposerText(entry.target);
   });
-  // ⌘⌥N: the most recent container's next part; with none, a status line and nothing opened.
+  // ⌘⌥N: the most recent container's next part, pruned first so a deleted latest book never opens
+  // its "gone" page; with none, a status line and nothing opened.
   const openRecentPart = useStableCallback(() => {
-    const [recent] = readRecents();
-    if (recent) openPart(recent.id);
-    else workbenchStatus.show(t("addFlow.continue.noRecent"));
-    void pruneRecents(sourceExists).catch(() => undefined);
+    void openMostRecentPart({
+      prune: () => pruneRecents(sourceExists).catch(() => readRecents()),
+      open: openPart,
+      noRecent: () => workbenchStatus.show(t("addFlow.continue.noRecent"))
+    });
   });
 
   // Adicionar (D32): the picker, the window's drop and the menu share one flow. The new Source is pushed

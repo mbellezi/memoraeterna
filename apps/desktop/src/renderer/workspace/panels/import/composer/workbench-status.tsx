@@ -57,7 +57,9 @@ export const workbenchStatus = {
 /**
  * Puts the focus on the new part's row of its container's page once the page draws it: the page
  * marks each part's row `data-part-row="<id>"` (T240's list). Tries for `timeoutMs`; a page that
- * draws no such row keeps the focus where it put it.
+ * draws no such row keeps the focus where it put it: the book's panel frame, which focuses itself on
+ * its new address (`part-landing.dom.test.tsx`). Until T240 draws the rows this is a seam: the
+ * assertion that the focus reaches the row in the app belongs to T240.
  */
 export function focusPartRow(
   partId: string,

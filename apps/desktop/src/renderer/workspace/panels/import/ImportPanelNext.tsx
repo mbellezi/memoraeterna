@@ -27,6 +27,7 @@ import { descriptorFromFile } from "../../add/add-descriptor";
 import { modeCopy } from "../../add/add-model";
 import { AddFlowContext } from "../../add/use-add-flow";
 import { Composer, type ComposerDraft } from "./Composer";
+import { fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
 import { entryFocusOf } from "./composer/composer-model";
 import type { ComposerNotice, PartPanel, SaveIntent, SaveOutcome } from "./composer/composer-save";
 import { composerSession } from "./composer/composer-session";
@@ -223,6 +224,7 @@ export function ImportPanelNext({
   /** The duplicate the composer was last shown, named by "Mantida a fonte existente". */
   const lastCandidate = useRef<DuplicateCandidate | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsScope = useComposerScope();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
   const [composerDirty, setComposerDirty] = useState(false);
@@ -450,6 +452,8 @@ export function ImportPanelNext({
   const entryState = useRef({ phase, composeKind, composerDirty });
   /** Where this panel is, so an entry meant for another import panel never reaches it. */
   const anchor = useRef<HTMLSpanElement>(null);
+  /** This panel's own box: its composer's fields are found in it, never in another panel's. */
+  const scopeRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     entryState.current = { phase, composeKind, composerDirty };
   });
@@ -475,11 +479,10 @@ export function ImportPanelNext({
             setComposeKind({ kind: entry.kind, focus });
             setComposerKey((key) => key + 1);
           } else
-            document
-              .getElementById(
-                focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
-              )
-              ?.focus();
+            fieldIn(
+              scopeRef.current,
+              focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
+            )?.focus();
         }
       },
       () => anchor.current
@@ -636,7 +639,7 @@ export function ImportPanelNext({
     // the dialog's own return on close.
     const field = composeKind?.focus === "link" ? "compose-url" : "compose-text";
     window.requestAnimationFrame(() =>
-      document.getElementById(field)?.focus({ preventScroll: true })
+      fieldIn(scopeRef.current, field)?.focus({ preventScroll: true })
     );
   }
 
@@ -885,7 +888,7 @@ export function ImportPanelNext({
     <SideSheet
       t={t}
       title={t("import.options.title")}
-      labelledBy="import-options"
+      labelledBy={scopedId(optionsScope, "import-options")}
       takeFocus
       onClose={() => setOptionsOpen(false)}
     >
@@ -1179,10 +1182,10 @@ export function ImportPanelNext({
   })();
 
   return (
-    <>
+    <div ref={scopeRef} className="contents">
       <span ref={anchor} hidden />
       {page}
       {leaveDialog}
-    </>
+    </div>
   );
 }

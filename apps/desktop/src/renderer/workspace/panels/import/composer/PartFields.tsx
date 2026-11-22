@@ -73,6 +73,18 @@ export const languageOfferKeys: Record<ContainerType, MessageKey> = {
   PeriodicalIssue: "import.part.languageOffer.PeriodicalIssue",
   AcademicPaper: "import.part.languageOffer.AcademicPaper"
 };
+/** "Não deu para mudar o idioma do livro.": the offer stays, with this before it. */
+export const languageFailedKeys: Record<ContainerType, MessageKey> = {
+  Book: "import.part.languageFailedFor.Book",
+  PeriodicalIssue: "import.part.languageFailedFor.PeriodicalIssue",
+  AcademicPaper: "import.part.languageFailedFor.AcademicPaper"
+};
+/** "Este livro tem mais de 1.000 partes: confira o número." (the read stopped at its cap). */
+export const overCapKeys: Record<ContainerType, MessageKey> = {
+  Book: "import.part.overCap.Book",
+  PeriodicalIssue: "import.part.overCap.PeriodicalIssue",
+  AcademicPaper: "import.part.overCap.AcademicPaper"
+};
 export const panelTitleKeys: Record<PartUnit, MessageKey> = {
   chapters: "import.part.panelTitle.chapters",
   sections: "import.part.panelTitle.sections",

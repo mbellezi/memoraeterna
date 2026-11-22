@@ -53,12 +53,15 @@ export function PartsEditor({
   t,
   parts,
   onParts,
-  unit
+  unit,
+  idScope
 }: {
   t: Translator;
   parts: ManualPart[];
   onParts: (parts: ManualPart[]) => void;
   unit: PartUnit;
+  /** The composer's id scope (`composer-ids.ts`). */
+  idScope?: string;
 }) {
   const [openId, setOpenId] = useState(parts[0]?.id ?? null);
   const [stack, setStack] = useState<Array<{ part: ManualPart; index: number }>>([]);
@@ -133,7 +136,8 @@ export function PartsEditor({
             {openId === part.id ? (
               <div className="mt-2 pl-8">
                 <ImportTextEditor
-                  id={`compose-part-${part.id}`}
+                  id={`${idScope ? `${idScope}-` : ""}compose-part-${part.id}`}
+                  field={`compose-part-${part.id}`}
                   t={t}
                   label={t("import.composer.partText")}
                   value={part.content}

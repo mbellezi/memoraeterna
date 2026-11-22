@@ -1440,7 +1440,8 @@
       "discardKeep": "Manter",
       "costSubscription": "Sem custo extra: esta nota usa sua assinatura do ChatGPT.",
       "titleLiveHint": "O título acompanha a primeira linha do texto. Edite o título para fixá-lo.",
-      "textPlaceholderNote": "Escreva ou cole aqui…"
+      "textPlaceholderNote": "Escreva ou cole aqui…",
+      "draftDropped": "O rascunho mais antigo, de “{title}”, foi descartado para caber este."
     },
     "confirm": {
       "checking": "Procurando uma fonte parecida…",
@@ -1776,7 +1777,6 @@
       },
       "inheritedSummary": "{group}: {values}",
       "languageChip": "Idioma",
-      "languageFailed": "Não deu para mudar o idioma.",
       "languageOffer": {
         "AcademicPaper": "Usar {language} para o artigo também?",
         "Book": "Usar {language} para o livro também?",
@@ -1835,7 +1835,17 @@
         "chapters": "Capítulo {number}",
         "sections": "Seção {number}"
       },
-      "usePlanTitle": "Usar o título do plano"
+      "usePlanTitle": "Usar o título do plano",
+      "overCap": {
+        "AcademicPaper": "Este artigo tem mais de {count} seções: confira o número.",
+        "Book": "Este livro tem mais de {count} partes: confira o número.",
+        "PeriodicalIssue": "Esta edição tem mais de {count} artigos: confira o título."
+      },
+      "languageFailedFor": {
+        "AcademicPaper": "Não deu para mudar o idioma do artigo.",
+        "Book": "Não deu para mudar o idioma do livro.",
+        "PeriodicalIssue": "Não deu para mudar o idioma da edição."
+      }
     }
   },
   "processing": {

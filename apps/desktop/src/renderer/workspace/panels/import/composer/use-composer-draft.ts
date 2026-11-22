@@ -3,9 +3,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { composerConfig } from "./composer-config";
 import {
   draftHasContent,
+  draftTextChars,
   noParentDraftKey,
   removeDraft,
-  writeDraft,
+  writeDraftWithin,
   type ComposerDraftValue,
   type DraftKey
 } from "./draft-store";
@@ -17,14 +18,15 @@ export type DraftContent = Omit<ComposerDraftValue, "savedAt">;
 
 /** The text a draft would keep: the text and every part's title and text. */
 export function draftTextLength(draft: DraftContent): number {
-  return (
-    draft.text.length +
-    (draft.parts ?? []).reduce((sum, part) => sum + part.title.length + part.content.length, 0)
-  );
+  return draftTextChars(draft);
 }
 
-/** The status row's right side: nothing yet, kept at a time, or a write the storage refused. */
-export type DraftState = { kind: "idle" } | { kind: "kept"; at: Date } | { kind: "failed" };
+/**
+ * The status row's right side: nothing yet, kept at a time (and the title of an older draft dropped
+ * to make room for it, `draftTotalMaxTextChars`), or a write the storage refused.
+ */
+export type DraftState =
+  { kind: "idle" } | { kind: "kept"; at: Date; dropped?: string } | { kind: "failed" };
 
 /**
  * Keeps the open composer's draft (D46 "Draft"): written 500 ms *(cal.)* after the last change and
@@ -66,13 +68,20 @@ export function useComposerDraft(
       return;
     }
     const at = new Date();
-    const ok =
-      draftTextLength(draft) <= composerConfig.draftMaxTextChars &&
-      writeDraft({ ...draft, savedAt: at.toISOString() }, draftKey);
+    const write =
+      draftTextLength(draft) <= composerConfig.draftMaxTextChars
+        ? writeDraftWithin({ ...draft, savedAt: at.toISOString() }, draftKey)
+        : { ok: false, dropped: [] };
     // A draft too large to keep, or one the storage refused (its quota): the older one goes too, so
     // a reopen never restores a text older than the one on screen as if it were current.
-    if (!ok) removeDraft(draftKey);
-    if (mounted.current) setState(ok ? { kind: "kept", at } : { kind: "failed" });
+    if (!write.ok) removeDraft(draftKey);
+    const dropped = write.dropped[0]?.title;
+    if (mounted.current)
+      setState(
+        write.ok
+          ? { kind: "kept", at, ...(dropped !== undefined ? { dropped } : {}) }
+          : { kind: "failed" }
+      );
   }, []);
 
   const { kind, title, titleEdited, text, url, fields, parts } = content;

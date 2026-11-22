@@ -101,6 +101,18 @@ describe("the next part's number", () => {
     expect(chapter(parts("1", "2", "3", "4"), plan)).toEqual({ number: "5", plan: null });
   });
 
+  it("never proposes a plan row a part already carries by its title, numbered or not", () => {
+    const plan = [{ title: "a" }, { title: "b" }, { title: "c" }];
+    const siblings: SiblingPart[] = [{ id: "x", title: "A", number: null, firstPage: null }];
+    expect(chapter(siblings, plan)).toEqual({ number: "2", plan: plan[1] });
+  });
+
+  it("reads a decomposed (NFD) label as its composed form", () => {
+    expect(parsePartNumber("Capítulo 8".normalize("NFD"))).toEqual({ value: 8, style: "arabic" });
+    expect(parsePartNumber("Seção IX".normalize("NFD"))).toEqual({ value: 9, style: "roman" });
+    expect(chapter(parts("Capítulo 7".normalize("NFD"))).number).toBe("8");
+  });
+
   it("reads an unnumbered plan row by its place in the plan", () => {
     const plan = [{ title: "Um" }, { title: "Dois" }, { title: "Três" }];
     expect(chapter(parts("1", "3"), plan)).toEqual({ number: "2", plan: plan[1] });
@@ -138,6 +150,16 @@ describe("the part's title", () => {
       null
     ],
     ["a short line with a final period", "Era uma vez.", null],
+    ["a list item's text, without its marker", "- item one\n- item two", "item one"],
+    ["a numbered item's text", "1. Primeiro passo", "Primeiro passo"],
+    ["a quote's text, without its marker", "> Uma citação curta", "Uma citação curta"],
+    [
+      "a fence and its code are skipped",
+      "```js\nconst a = 1;\n```\nDepois do código",
+      "Depois do código"
+    ],
+    ["a fence that never closes gives none", "~~~\ncódigo", null],
+    ["a marker alone is no title", "-   \n", null],
     ["no text", "  \n ", null]
   ])("%s", (_name, text, title) => {
     expect(partTitleFromText(text)).toBe(title);

@@ -10,8 +10,9 @@ import { typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
 import { noParentDraftKey, readDraft, writeDraft } from "./draft-store";
 import { languageOffered } from "./part-context";
-import { readRecents } from "./recents";
+import { readRecents, rememberContainer } from "./recents";
 import { workbenchStatus } from "./workbench-status";
+import { fieldIn } from "./composer-ids";
 
 /**
  * T239's part composer in a real DOM over a fake `window.app` (D47): `memora://import?parent=<id>`
@@ -174,7 +175,7 @@ const settle = async (rounds = 3) => {
 const wait = (ms: number) =>
   dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 const text = () => dom.document.body.textContent ?? "";
-const byId = (id: string) => dom.document.getElementById(id)!;
+const byId = (id: string) => (fieldIn(dom.document, id) ?? dom.document.getElementById(id))!;
 const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const button = (label: string) =>
@@ -286,14 +287,14 @@ describe("the part composer, filled in from its book (D47)", () => {
     await open(book, pt);
     await click(button("Alterar")!);
     await settle();
-    const sheet = dom.document.querySelector('[aria-labelledby="part-inherited"]');
+    const sheet = dom.document.querySelector('[data-part-group="inherited"]');
     expect(sheet?.textContent).toContain("Herdado do livro");
     expect(sheet?.querySelector('[aria-label="do livro"]'), "the book's mark").toBeTruthy();
-    expect(dom.document.querySelector('[aria-labelledby="part-own"]')?.textContent).toContain(
+    expect(dom.document.querySelector('[data-part-group="own"]')?.textContent).toContain(
       "Deste capítulo"
     );
     // The number and the pages sit in the chip row only.
-    expect(dom.document.getElementById("compose-chapterNumber")).toBeNull();
+    expect(fieldIn(dom.document, "compose-chapterNumber")).toBeNull();
   });
 
   it("⌘⇧↵ keeps the parent, advances the number and the first page, and says 'Chapter 4 saved · Open'", async () => {
@@ -353,7 +354,7 @@ describe("an issue's article", () => {
       parts: []
     });
     await open(issue, pt);
-    expect(dom.document.getElementById("part-number")).toBeNull();
+    expect(fieldIn(dom.document, "part-number")).toBeNull();
     expect(text()).toContain("Artigo de Quatro Cinco Um, nº 88");
     expect(text()).toContain("Artigo");
     expect(valueOf(byId("compose-title"))).toBe("A crítica e o algoritmo");
@@ -361,7 +362,7 @@ describe("an issue's article", () => {
     expect(valueOf(byId("part-pageEnd"))).toBe("11");
     expect(valueOf(byId("part-creators"))).toBe("");
     expect(text()).toContain("Herdado da edição: 2015");
-    expect(dom.document.getElementById("catalogue-entry"), "no catalogue on a part").toBeNull();
+    expect(fieldIn(dom.document, "catalogue-entry"), "no catalogue on a part").toBeNull();
     await type(byId("compose-text"), "A crítica e o algoritmo\n\nO texto do artigo.");
     await wait(1100);
     expect(calls.some((call) => call.path.startsWith("enrichment."))).toBe(false);
@@ -375,7 +376,7 @@ describe("one composer per draft key, and the part's draft (D47)", () => {
     await open();
     composerSession.enter({ kind: "WebArticle" });
     await settle();
-    expect(dom.document.getElementById("compose-url")).toBeNull();
+    expect(fieldIn(dom.document, "compose-url")).toBeNull();
     expect(valueOf(byId("part-number"))).toBe("4");
   });
 
@@ -406,27 +407,100 @@ describe("one composer per draft key, and the part's draft (D47)", () => {
   });
 });
 
+const fortyWords =
+  "Fabiano, sinha Vitória, os dois meninos e a cachorra Baleia atravessam a caatinga seca a pé, " +
+  "fugindo da estiagem. O capítulo abre o ciclo do livro: a família chega a uma fazenda " +
+  "abandonada e fica, sem saber por quanto tempo. A linguagem é seca como a paisagem, com " +
+  "frases curtas, quase sem diálogo, e o narrador fica perto de cada um deles.";
+const otherBook = "00000000-0000-4000-8000-0000000000b9";
+
 describe("the language guess (final-plan item 8)", () => {
   it("guesses a book's missing language once the text has 40 words, and offers it to the book once", async () => {
     app({ container: containerDetail(book, "Book", { language: "und" }) });
     await open();
-    await type(
-      byId("compose-text"),
-      "Fabiano, sinha Vitória, os dois meninos e a cachorra Baleia atravessam a caatinga seca a pé, " +
-        "fugindo da estiagem. O capítulo abre o ciclo do livro: a família chega a uma fazenda " +
-        "abandonada e fica, sem saber por quanto tempo. A linguagem é seca como a paisagem, com " +
-        "frases curtas, quase sem diálogo, e o narrador fica perto de cada um deles."
-    );
+    await type(byId("compose-text"), fortyWords);
     await wait(500);
     expect(text()).toContain("detected");
     expect(text()).toContain("for the book too?");
     await click(button("Use")!);
     await settle(4);
+    // The book's own stamp goes with it, so a book changed meanwhile refuses rather than loses.
     expect(called("ingestion.editSource")[0]?.args).toMatchObject({
       sourceItemId: book,
+      expectedUpdatedAt: "2026-11-21T10:00:00.000Z",
       descriptor: { language: "pt-BR" }
     });
     expect(languageOffered.has(book)).toBe(true);
+    expect(text()).toContain("Language saved: Brazilian Portuguese.");
+    expect(dom.document.querySelector("[data-language-offer]")).toBeNull();
+  });
+
+  for (const [name, refusal] of [
+    [
+      "a conflict (the book changed meanwhile)",
+      Object.assign(new Error("conflict"), { code: "conflict" })
+    ],
+    ["a failure", new Error("disk full")]
+  ] as const) {
+    it(`keeps the offer after ${name}, and says the book was not changed`, async () => {
+      app({
+        container: containerDetail(book, "Book", { language: "und" }),
+        extra: {
+          "ingestion.editSource": () => {
+            throw refusal;
+          }
+        }
+      });
+      await open();
+      await type(byId("compose-text"), fortyWords);
+      await wait(500);
+      await click(button("Use")!);
+      await settle(4);
+      expect(called("ingestion.editSource")).toHaveLength(1);
+      const offer = dom.document.querySelector('[data-language-offer="failed"]');
+      expect(offer?.textContent).toContain("Could not change the book's language.");
+      expect(offer?.textContent).toContain("for the book too?");
+      expect(button("Use"), "the offer can be taken again").toBeTruthy();
+      // The part keeps the detected language for itself.
+      expect(text()).toContain("detected");
+    });
+  }
+});
+
+describe("a part's save that fails (D46: nothing typed is lost)", () => {
+  it("keeps the text, the fields and the draft, and stays in the composer", async () => {
+    app({
+      extra: {
+        "ingestion.createManual": () => {
+          throw new Error("disk full");
+        }
+      }
+    });
+    const { onOpen } = await open();
+    await type(byId("compose-text"), "Buracos negros\n\nO texto que não pode se perder.");
+    await wait(650);
+    expect(readDraft(book)?.text).toBe("Buracos negros\n\nO texto que não pode se perder.");
+    save();
+    await settle(6);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(valueOf(byId("compose-text"))).toBe("Buracos negros\n\nO texto que não pode se perder.");
+    expect(valueOf(byId("part-number"))).toBe("4");
+    expect(readDraft(book)?.text).toBe("Buracos negros\n\nO texto que não pode se perder.");
+    expect(readRecents()[0]?.next, "nothing advanced").toBeUndefined();
+  });
+});
+
+describe("the recents after a part's save (D47)", () => {
+  it("⌘⇧↵ puts its container first, with the next number", async () => {
+    rememberContainer({ id: otherBook, title: "Outro livro", type: "Book" });
+    app();
+    await open();
+    await type(byId("compose-text"), "Buracos negros\n\nO texto do capítulo.");
+    saveNext();
+    await settle(6);
+    expect(readRecents().map((item) => item.id)).toEqual([book, otherBook]);
+    expect(readRecents()[0]).toMatchObject({ type: "Book", next: { number: "5" } });
   });
 });
 

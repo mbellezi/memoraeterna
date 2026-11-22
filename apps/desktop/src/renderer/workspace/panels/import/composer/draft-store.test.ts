@@ -9,7 +9,9 @@ import {
   readDrafts,
   removeAllDrafts,
   removeDraft,
+  draftTotalMaxTextChars,
   writeDraft,
+  writeDraftWithin,
   type ComposerDraftValue
 } from "./draft-store";
 
@@ -163,5 +165,50 @@ describe("the composer's drafts", () => {
     expect(
       draftHasContent({ ...empty, fields: { ...prefilled, chapterNumber: "7" } }, prefilled)
     ).toBe(true);
+  });
+});
+
+describe("the drafts' total (they share the window's storage)", () => {
+  const big = (title: string, at: string, kind: ComposerDraftValue["kind"] = "BookChapter") => ({
+    kind,
+    title,
+    titleEdited: true,
+    text: "a".repeat(1_100_000),
+    savedAt: at
+  });
+
+  it("drops the oldest other draft first when the total would pass 3 MB, and names it", () => {
+    const storage = memoryStorage();
+    expect(draftTotalMaxTextChars).toBe(3 * 1024 * 1024);
+    expect(writeDraftWithin(big("Mais antigo", "2026-11-20T10:00:00.000Z"), book, storage)).toEqual(
+      {
+        ok: true,
+        dropped: []
+      }
+    );
+    writeDraftWithin(big("Do meio", "2026-11-21T10:00:00.000Z"), otherBook, storage);
+    const third = writeDraftWithin(
+      big("Nota de agora", "2026-11-22T10:00:00.000Z", "PersonalNote"),
+      noParentDraftKey,
+      storage
+    );
+    expect(third).toEqual({ ok: true, dropped: [{ key: book, title: "Mais antigo" }] });
+    expect(
+      readDrafts(storage)
+        .map((entry) => entry.key)
+        .sort()
+    ).toEqual([noParentDraftKey, otherBook].sort());
+  });
+
+  it("drops nothing when a draft is rewritten under its own key within the total", () => {
+    const storage = memoryStorage();
+    writeDraftWithin(big("Um", "2026-11-20T10:00:00.000Z"), book, storage);
+    writeDraftWithin(big("Dois", "2026-11-21T10:00:00.000Z"), otherBook, storage);
+    expect(writeDraftWithin(big("Um, de novo", "2026-11-22T10:00:00.000Z"), book, storage)).toEqual(
+      {
+        ok: true,
+        dropped: []
+      }
+    );
   });
 });

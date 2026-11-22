@@ -88,8 +88,15 @@ function write(items: RecentContainer[], storage: RecentStorage | null): void {
     // A storage that refuses the write keeps the previous list; the menus read what is there.
   }
   snapshot = null;
+  confirmed.clear();
   for (const listener of listeners) listener();
 }
+
+/**
+ * The containers a read found, so a menu opened again (or ⌘⌥N pressed again) does not read them
+ * again; any write of the list forgets them.
+ */
+const confirmed = new Set<string>();
 
 /** A container was written to or opened: it goes first, the oldest beyond three goes. */
 export function rememberContainer(
@@ -149,15 +156,20 @@ export async function pruneRecents(
   const items = readRecents(storage);
   const answers = await Promise.all(
     items.map((item) =>
-      exists(item.id).then(
-        (found) => found,
-        () => true
-      )
+      confirmed.has(item.id)
+        ? true
+        : exists(item.id).then(
+            (found) => {
+              if (found) confirmed.add(item.id);
+              return found;
+            },
+            () => true
+          )
     )
   );
   const gone = items.filter((_, index) => !answers[index]).map((item) => item.id);
   for (const id of gone) forgetContainer(id, storage);
-  return readRecents(storage);
+  return gone.length > 0 ? readRecents(storage) : items;
 }
 
 /** Whether the source still exists, as `knowledge.getSourceDetail` answers (null: not found). */

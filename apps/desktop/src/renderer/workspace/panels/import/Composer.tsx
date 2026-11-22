@@ -76,15 +76,18 @@ import { useComposerDraft } from "./composer/use-composer-draft";
 import type { PasteReport } from "./composer/use-editor-keys";
 import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
 import { guessTextLanguage } from "./composer/language-guess";
-import type { PartContext } from "./composer/part-context";
+import { partsReadLimit, type PartContext } from "./composer/part-context";
 import { inheritableFields } from "./composer/part-rules";
+import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import {
   inheritedKeys,
   inheritedMarkKeys,
   inheritedSummary,
+  languageFailedKeys,
   languageInText,
   languageOfferKeys,
   numberLabelKeys,
+  overCapKeys,
   numberNameKeys,
   ownKeys,
   partPlace,
@@ -104,6 +107,7 @@ import {
 } from "./field-registry";
 import type { CatalogueEntry } from "./import-model";
 import { ImportTextEditor, type ImportTextEditorHandle } from "./ImportTextEditor";
+import { composerPage, fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
 import { fileKinds, KindChip, LockedKindChip } from "./KindChip";
 import {
   FooterPrimary,
@@ -172,7 +176,7 @@ export type ComposerEvent =
   | { kind: "video"; url: string }
   | { kind: "repeated"; title: string; fields: string }
   /** A part detected its language in a book that has none (D47): "Usar {language} para o livro também?" */
-  | { kind: "languageOffer"; language: string }
+  | { kind: "languageOffer"; language: string; failed?: boolean }
   | { kind: "languageUsed"; language: string }
   | null;
 
@@ -365,6 +369,11 @@ export function Composer({
     entry: { kind: "empty" }
   });
   const root = useRef<HTMLDivElement>(null);
+  // This composer's ids and lookups (`composer-ids.ts`): a second composer on the page never takes
+  // its focus or its labels.
+  const scope = useComposerScope();
+  const idOf = (name: string) => scopedId(scope, name);
+  const fieldEl = (name: string) => fieldIn(composerPage(root.current), name);
   /** The newest link preview asked for; an older answer is dropped. */
   const linkToken = useRef(0);
   const mounted = useRef(true);
@@ -515,11 +524,11 @@ export function Composer({
   useEffect(() => {
     const target =
       initialFocus === "link"
-        ? document.getElementById("compose-url")
+        ? fieldEl("compose-url")
         : initialFocus === "catalogue"
-          ? document.getElementById("catalogue-entry")
+          ? fieldEl("catalogue-entry")
           : initialFocus === "text"
-            ? document.getElementById("compose-text")
+            ? fieldEl("compose-text")
             : null;
     target?.focus();
     // Only where the composer opens.
@@ -559,8 +568,9 @@ export function Composer({
   async function adoptLanguageForBook(language: string) {
     const ok = (await part?.onUseLanguage?.(language)) ?? false;
     if (!mounted.current) return;
+    // A refused or failed change keeps the offer on screen, saying the book was not changed.
     setEvent(
-      ok ? { kind: "languageUsed", language } : { kind: "said", key: "import.part.languageFailed" }
+      ok ? { kind: "languageUsed", language } : { kind: "languageOffer", language, failed: true }
     );
   }
 
@@ -614,7 +624,7 @@ export function Composer({
       setEvent({ kind: "video", url });
     }
     void fetchLink(url, isYouTubeUrl(url) ? "Video" : "WebArticle");
-    window.requestAnimationFrame(() => document.getElementById("compose-url")?.focus());
+    window.requestAnimationFrame(() => fieldEl("compose-url")?.focus());
   }
 
   // A part inherits from its book instead: "Repetir da anterior" is the note composer's.
@@ -644,7 +654,7 @@ export function Composer({
       const empty = detailsOpen
         ? details.find((field) => !plan.fields.includes(field.name) && !values[field.name]?.trim())
         : undefined;
-      document.getElementById(empty ? `compose-${empty.name}` : "compose-text")?.focus();
+      fieldEl(empty ? `compose-${empty.name}` : "compose-text")?.focus();
     });
   }
 
@@ -738,7 +748,7 @@ export function Composer({
       setTitleEdited(true);
     }
     setOnCatalogue(false);
-    window.requestAnimationFrame(() => document.getElementById("compose-text")?.focus());
+    window.requestAnimationFrame(() => fieldEl("compose-text")?.focus());
   }
 
   async function fetchLink(urlOverride?: string, kindOverride?: SourceItemType) {
@@ -994,11 +1004,20 @@ export function Composer({
         return t(event.key);
       case "languageOffer": {
         const language = event.language;
+        const container = partContext?.container.type ?? "Book";
         return (
           <>
-            <Info aria-hidden="true" />
-            <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
-              {t(languageOfferKeys[partContext?.container.type ?? "Book"], {
+            {event.failed ? (
+              <SolidTriangle aria-hidden="true" className="text-warning" />
+            ) : (
+              <Info aria-hidden="true" />
+            )}
+            <span
+              className="min-w-0 text-foreground [overflow-wrap:anywhere]"
+              data-language-offer={event.failed ? "failed" : ""}
+            >
+              {event.failed ? `${t(languageFailedKeys[container])} ` : null}
+              {t(languageOfferKeys[container], {
                 values: { language: languageName(language) }
               })}
             </span>
@@ -1089,7 +1108,15 @@ export function Composer({
     </span>
   ) : null;
   const draftLine =
-    draftStore.state.kind === "kept" ? (
+    draftStore.state.kind === "kept" && draftStore.state.dropped !== undefined ? (
+      // The drafts' total was full: the oldest other one went, and the row names it.
+      <span className="inline-flex items-center gap-1.5 text-foreground [&>svg]:size-3.5 [&>svg]:text-warning">
+        <Info aria-hidden="true" />
+        {t("import.composer.draftDropped", {
+          values: { title: draftStore.state.dropped || t("panelFrame.untitled") }
+        })}
+      </span>
+    ) : draftStore.state.kind === "kept" ? (
       <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
         <FileCheck aria-hidden="true" />
         {t("import.composer.draftKept", {
@@ -1125,7 +1152,7 @@ export function Composer({
               }
               onBack={() => {
                 setDuplicate(null);
-                document.getElementById("compose-text")?.focus();
+                fieldEl("compose-text")?.focus();
               }}
               onSubmit={(intent) => void saveDirect(intent)}
             />
@@ -1284,14 +1311,15 @@ export function Composer({
       {numbered && numberField ? (
         <span className="inline-flex items-center gap-2">
           <label
-            htmlFor="part-number"
+            htmlFor={idOf("part-number")}
             className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
           >
             {t(numberLabelKeys[numbered])}
           </label>
           <span className="w-16 shrink-0">
             <Input
-              id="part-number"
+              id={idOf("part-number")}
+              data-field="part-number"
               value={partNumber}
               disabled={locked}
               aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
@@ -1301,13 +1329,18 @@ export function Composer({
           </span>
         </span>
       ) : null}
-      <span role="group" aria-labelledby="part-pages" className="inline-flex items-center gap-2">
-        <span id="part-pages" className="shrink-0 whitespace-nowrap text-sm">
+      <span
+        role="group"
+        aria-labelledby={idOf("part-pages")}
+        className="inline-flex items-center gap-2"
+      >
+        <span id={idOf("part-pages")} className="shrink-0 whitespace-nowrap text-sm">
           {t("import.part.pages")}
         </span>
         <span className="w-16 shrink-0">
           <Input
-            id="part-pageStart"
+            id={idOf("part-pageStart")}
+            data-field="part-pageStart"
             value={values.pageStart ?? ""}
             disabled={locked}
             inputMode="numeric"
@@ -1319,7 +1352,8 @@ export function Composer({
         <span aria-hidden="true">–</span>
         <span className="w-16 shrink-0">
           <Input
-            id="part-pageEnd"
+            id={idOf("part-pageEnd")}
+            data-field="part-pageEnd"
             value={values.pageEnd ?? ""}
             disabled={locked}
             inputMode="numeric"
@@ -1334,16 +1368,16 @@ export function Composer({
         // An issue's article does not inherit its authors (D47, frame 3g): they sit in the row.
         <span className="inline-flex min-w-0 items-center gap-2">
           <label
-            htmlFor="part-creators"
+            htmlFor={idOf("part-creators")}
             className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
           >
             {t(fieldLabelKey("creators"))}
           </label>
-          <span className="w-56 max-w-full">
+          <span className="w-56 max-w-full" data-field="part-creators">
             <FieldControl
               t={t}
               field={creatorsField}
-              id="part-creators"
+              id={idOf("part-creators")}
               value={values.creators ?? ""}
               onChange={(value) => set("creators", value)}
               disabled={locked}
@@ -1359,6 +1393,20 @@ export function Composer({
           </span>
           <PartTag>{t("import.part.detected")}</PartTag>
         </span>
+      ) : null}
+      {partContext.truncated ? (
+        // Past the parts read (D47): no number is proposed, and the line says to check it.
+        <p
+          className="m-0 inline-flex basis-full items-start gap-1.5 text-foreground [&>svg]:mt-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-warning"
+          data-part-over-cap=""
+        >
+          <SolidTriangle aria-hidden="true" />
+          <span>
+            {t(overCapKeys[partContext.container.type], {
+              values: { count: partsReadLimit.toLocaleString(t.locale) }
+            })}
+          </span>
+        </p>
       ) : null}
       {/* "Detalhes" and what the book gives start their own line, "Alterar" kept beside them. */}
       <span className="flex min-w-0 basis-full flex-wrap items-center gap-x-1">
@@ -1412,6 +1460,8 @@ export function Composer({
             ? () => {
                 set("title", planned);
                 setTitleEdited(true);
+                // The band and its button leave: the focus goes to this composer's title.
+                window.requestAnimationFrame(() => fieldEl("compose-title")?.focus());
               }
             : undefined
         }
@@ -1433,7 +1483,7 @@ export function Composer({
             t(isDirect ? "import.composer.detailsScopeDirect" : "import.composer.detailsScope")
           )
         }
-        labelledBy="compose-details"
+        labelledBy={idOf("compose-details")}
         onClose={() => setDetailsOpen(false)}
         footnote={t("import.composer.detailsFootnote")}
       >
@@ -1460,13 +1510,18 @@ export function Composer({
           // A part's sheet (frame 3b): what the book gives, marked, then the part's own fields.
           <div className="grid gap-5">
             {partInheritable.length > 0 ? (
-              <section aria-labelledby="part-inherited" className="grid gap-2.5">
-                <SectionLabel id="part-inherited">
+              <section
+                aria-labelledby={idOf("part-inherited")}
+                data-part-group="inherited"
+                className="grid gap-2.5"
+              >
+                <SectionLabel id={idOf("part-inherited")}>
                   {t(inheritedKeys[partContext.container.type])}
                 </SectionLabel>
                 <FieldGrid
                   t={t}
-                  idPrefix="compose"
+                  idPrefix={idOf("compose")}
+                  fieldPrefix="compose"
                   fields={partInheritable}
                   values={values}
                   onChange={set}
@@ -1476,11 +1531,16 @@ export function Composer({
                 />
               </section>
             ) : null}
-            <section aria-labelledby="part-own" className="grid gap-2.5">
-              <SectionLabel id="part-own">{t(ownKeys[partContext.unit])}</SectionLabel>
+            <section
+              aria-labelledby={idOf("part-own")}
+              data-part-group="own"
+              className="grid gap-2.5"
+            >
+              <SectionLabel id={idOf("part-own")}>{t(ownKeys[partContext.unit])}</SectionLabel>
               <FieldGrid
                 t={t}
-                idPrefix="compose"
+                idPrefix={idOf("compose")}
+                fieldPrefix="compose"
                 fields={partOwn}
                 values={values}
                 onChange={set}
@@ -1491,7 +1551,8 @@ export function Composer({
         ) : (
           <FieldGrid
             t={t}
-            idPrefix="compose"
+            idPrefix={idOf("compose")}
+            fieldPrefix="compose"
             fields={details}
             values={values}
             onChange={set}
@@ -1551,6 +1612,7 @@ export function Composer({
                 <CatalogueBlock
                   t={t}
                   asPage
+                  idScope={scope}
                   enabled={enrichmentEnabled}
                   sourceType={kind}
                   onKind={chooseKind}
@@ -1561,12 +1623,13 @@ export function Composer({
                 />
               ) : (
                 <>
-                  <label htmlFor="compose-title" className="sr-only">
+                  <label htmlFor={idOf("compose-title")} className="sr-only">
                     {t("import.metadataFields.title")}
                   </label>
                   <div className="flex min-w-0 items-center gap-3">
                     <input
-                      id="compose-title"
+                      id={idOf("compose-title")}
+                      data-field="compose-title"
                       value={isDirect ? shownTitle : (values.title ?? "")}
                       readOnly={saving}
                       required
@@ -1610,9 +1673,13 @@ export function Composer({
                       {required.map((name) => {
                         const field = detailFields(kind).find((item) => item.name === name)!;
                         return (
-                          <span key={name} className="inline-flex items-center gap-2">
+                          <span
+                            key={name}
+                            className="inline-flex items-center gap-2"
+                            data-field={`compose-${name}`}
+                          >
                             <label
-                              htmlFor={`compose-${name}`}
+                              htmlFor={idOf(`compose-${name}`)}
                               className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
                             >
                               {t(fieldLabelKey(name))}
@@ -1620,7 +1687,7 @@ export function Composer({
                             <FieldControl
                               t={t}
                               field={field}
-                              id={`compose-${name}`}
+                              id={idOf(`compose-${name}`)}
                               value={values[name] ?? ""}
                               onChange={(value) => set(name, value)}
                               disabled={locked}
@@ -1636,11 +1703,11 @@ export function Composer({
                         >
                           <span
                             tabIndex={0}
-                            aria-describedby="compose-title-live-hint"
+                            aria-describedby={idOf("compose-title-live-hint")}
                             className="focus-ring inline-flex rounded-full"
                           >
                             <QuietTag>{t("import.composer.titleLive")}</QuietTag>
-                            <span id="compose-title-live-hint" className="sr-only">
+                            <span id={idOf("compose-title-live-hint")} className="sr-only">
                               {t("import.composer.titleLiveHint")}
                             </span>
                           </span>
@@ -1708,7 +1775,10 @@ export function Composer({
 
               {!onCatalogue && link ? (
                 <div className="grid gap-1.5">
-                  <label htmlFor="compose-url" className="text-sm text-secondary-foreground">
+                  <label
+                    htmlFor={idOf("compose-url")}
+                    className="text-sm text-secondary-foreground"
+                  >
                     {t("import.composer.link")}
                   </label>
                   <div className="flex gap-2">
@@ -1718,7 +1788,8 @@ export function Composer({
                         className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-secondary-foreground"
                       />
                       <Input
-                        id="compose-url"
+                        id={idOf("compose-url")}
+                        data-field="compose-url"
                         value={values.url ?? ""}
                         readOnly={saving}
                         placeholder="https://"
@@ -1728,7 +1799,7 @@ export function Composer({
                           if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
                             event.preventDefault();
                             if (enrichmentEnabled) void fetchLink();
-                            else document.getElementById("compose-text")?.focus();
+                            else fieldEl("compose-text")?.focus();
                           }
                         }}
                       />
@@ -1769,6 +1840,7 @@ export function Composer({
               (initialFocus !== "catalogue" || !enrichmentEnabled) ? (
                 <CatalogueBlock
                   t={t}
+                  idScope={scope}
                   enabled={enrichmentEnabled}
                   sourceType={kind}
                   onKind={chooseKind}
@@ -1779,9 +1851,9 @@ export function Composer({
               ) : null}
 
               {onCatalogue ? null : isFile ? (
-                <section aria-labelledby="compose-preview" className="mt-2 grid gap-2">
+                <section aria-labelledby={idOf("compose-preview")} className="mt-2 grid gap-2">
                   <h2
-                    id="compose-preview"
+                    id={idOf("compose-preview")}
                     className="m-0 text-xs font-semibold uppercase tracking-[0.08em] text-secondary-foreground"
                   >
                     {t("import.flow.preview")}
@@ -1827,7 +1899,13 @@ export function Composer({
                   {partsMode ? (
                     // A save in flight leaves the parts as they are (a disabled fieldset).
                     <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
-                      <PartsEditor t={t} parts={parts} onParts={setParts} unit={unitLabel} />
+                      <PartsEditor
+                        t={t}
+                        parts={parts}
+                        onParts={setParts}
+                        unit={unitLabel}
+                        idScope={scope}
+                      />
                     </fieldset>
                   ) : (
                     <div
@@ -1837,7 +1915,8 @@ export function Composer({
                       }}
                     >
                       <ImportTextEditor
-                        id="compose-text"
+                        id={idOf("compose-text")}
+                        field="compose-text"
                         t={t}
                         label={t(container ? "import.composer.wholeText" : "import.composer.text")}
                         value={content}

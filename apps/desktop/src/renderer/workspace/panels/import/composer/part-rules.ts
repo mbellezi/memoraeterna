@@ -133,7 +133,9 @@ export function toRoman(value: number): string {
  */
 export function parsePartNumber(label: string | null | undefined): PartNumber | null {
   if (!label) return null;
-  let rest = label.trim();
+  // NFC first: a decomposed "Capítulo" folds to as many characters as it has, so the prefix's
+  // length slices the label where it ends.
+  let rest = label.normalize("NFC").trim();
   const folded = fold(rest);
   for (const prefix of numberPrefixes) {
     const match = new RegExp(`^${prefix === "§" ? "§" : prefix}\\.?(?=\\s|\\d|$)`, "u").exec(
@@ -209,13 +211,16 @@ export function nextPartSlot(input: {
     ? { value: highest.value + 1, style: highest.style }
     : { value: input.siblings.length + 1, style: "arabic" };
   const taken = new Set(numbers.map((number) => number.value));
+  // A row is written when a part holds its number, or its title (an unnumbered part "a" written
+  // already is never proposed again).
+  const written = new Set(input.siblings.map((part) => fold(part.title)));
   // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list.
   const slots = plan
     .map((row, index) => ({
       row,
       number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
     }))
-    .filter((slot) => !taken.has(slot.number.value));
+    .filter((slot) => !taken.has(slot.number.value) && !written.has(fold(slot.row.title)));
   const lowest = slots.reduce<(typeof slots)[number] | null>(
     (best, slot) => (best === null || slot.number.value < best.number.value ? slot : best),
     null
@@ -229,17 +234,40 @@ export function nextPartSlot(input: {
 /** The longest first line that becomes a part's title without being a heading (D47). */
 export const partTitleLineMax = 80;
 
+/** A code fence's line ("```js", "~~~"). */
+const fenceLine = /^\s{0,3}(`{3,}|~{3,})/u;
+/** A list item's or a quote's marker ("- ", "* ", "1. ", "> "), which is not part of a title. */
+const lineMarker = /^\s{0,3}(?:>\s?)*(?:[-*+]\s+|\d{1,9}[.)]\s+)?/u;
+
 /**
- * The title a part's text gives (D47): its first non-empty line when it is a Markdown heading, or
- * when it has at most 80 characters and no final period; otherwise null (the title stays the
- * planned title or the number's label).
+ * The title a part's text gives (D47): its first non-empty line outside a code fence, without a
+ * list's or a quote's marker, when it is a Markdown heading, or when it has at most 80 characters and
+ * no final period; otherwise null (the title stays the planned title or the number's label). A
+ * fence and the code in it are never a title.
  */
 export function partTitleFromText(text: string): string | null {
-  const line = text.split("\n").find((each) => each.trim());
+  let fence: string | null = null;
+  let line: string | undefined;
+  for (const each of text.split("\n")) {
+    const opens = fenceLine.exec(each)?.[1];
+    if (fence !== null) {
+      if (opens && opens[0] === fence[0] && opens.length >= fence.length) fence = null;
+      continue;
+    }
+    if (opens) {
+      fence = opens;
+      continue;
+    }
+    if (each.trim()) {
+      line = each;
+      break;
+    }
+  }
   if (!line) return null;
   const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/u.exec(line);
   if (heading) return heading[1]?.trim().slice(0, 160) || null;
-  const plain = line.trim();
+  const plain = line.replace(lineMarker, "").trim();
+  if (!plain) return null;
   return plain.length <= partTitleLineMax && !plain.endsWith(".") ? plain : null;
 }
 

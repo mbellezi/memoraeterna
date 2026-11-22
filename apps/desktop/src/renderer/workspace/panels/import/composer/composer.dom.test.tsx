@@ -12,6 +12,7 @@ import { ImportPanelNext } from "../ImportPanelNext";
 import { pasteInto, typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
 import { draftStorageKey, readDraft } from "./draft-store";
+import { fieldIn } from "./composer-ids";
 
 /**
  * T236's composer in a real DOM over a fake `window.app` (D46): the kind from the address, the
@@ -102,7 +103,7 @@ const settle = async (rounds = 3) => {
 const wait = (ms: number) =>
   dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 const text = () => dom.document.body.textContent ?? "";
-const byId = (id: string) => dom.document.getElementById(id)!;
+const byId = (id: string) => (fieldIn(dom.document, id) ?? dom.document.getElementById(id))!;
 const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const button = (label: string) =>
@@ -175,7 +176,7 @@ describe("the composer's entry by address (D46, section 3.13)", () => {
       />
     );
     await settle(4);
-    expect(dom.document.getElementById("compose-url"), "the link field").toBeTruthy();
+    expect(fieldIn(dom.document, "compose-url"), "the link field").toBeTruthy();
     expect(text()).not.toContain("Drop a file here");
     expect(text()).toContain("Web article");
   });
@@ -459,12 +460,12 @@ describe("the footer's mode chip and the entries", () => {
     await compose();
     await dom.act(() => void composerSession.enter({ kind: "WebArticle" }));
     await settle();
-    expect(dom.document.getElementById("compose-url"), "the link kind").toBeTruthy();
+    expect(fieldIn(dom.document, "compose-url"), "the link kind").toBeTruthy();
     await type(byId("compose-text"), "texto");
     await settle();
     await dom.act(() => void composerSession.enter({ kind: "PersonalNote" }));
     await settle();
-    expect(dom.document.getElementById("compose-url"), "kept its kind").toBeTruthy();
+    expect(fieldIn(dom.document, "compose-url"), "kept its kind").toBeTruthy();
     expect(valueOf(byId("compose-text"))).toBe("texto");
   });
 });
@@ -697,6 +698,6 @@ describe("the focus after a confirmed Discard (T219's dialogs return it to their
     await settle(3);
     await wait(60);
     expect(valueOf(byId("compose-text"))).toBe("");
-    expect(dom.document.activeElement?.id).toBe("compose-text");
+    expect(dom.document.activeElement?.getAttribute("data-field")).toBe("compose-text");
   });
 });

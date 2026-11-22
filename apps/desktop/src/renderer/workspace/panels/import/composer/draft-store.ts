@@ -93,7 +93,12 @@ function windowStorage(): DraftStorage | null {
   }
 }
 
+/** Moves on every write of the drafts, so a reader can keep what it parsed until the next one. */
+let version = 0;
+export const draftsVersion = (): number => version;
+
 function removeKey(storage: DraftStorage | null): void {
+  version += 1;
   try {
     storage?.removeItem(draftStorageKey);
   } catch {
@@ -104,6 +109,7 @@ function removeKey(storage: DraftStorage | null): void {
 /** Writes the entries (none: the key goes); false when the storage refused it. */
 function store(entries: DraftEntry[], storage: DraftStorage | null): boolean {
   if (!storage) return false;
+  version += 1;
   if (entries.length === 0) {
     removeKey(storage);
     return true;
@@ -177,12 +183,60 @@ export function writeDraft(
   key: DraftKey = noParentDraftKey,
   storage: DraftStorage | null = windowStorage()
 ): boolean {
-  if (!storage) return false;
+  return writeDraftWithin(draft, key, storage).ok;
+}
+
+/**
+ * The text all drafts may hold together *(cal.)*: they share the window's storage with the layout
+ * and the theme, and each one is already held to `draftMaxTextChars` (1 MB) by its composer.
+ */
+export const draftTotalMaxTextChars: number = 3 * 1024 * 1024;
+
+/** The text a draft holds: its text and every part's title and text. */
+export function draftTextChars(draft: Pick<ComposerDraftValue, "text" | "parts">): number {
+  return (
+    draft.text.length +
+    (draft.parts ?? []).reduce((sum, part) => sum + part.title.length + part.content.length, 0)
+  );
+}
+
+/** A write, and the other drafts it dropped (oldest first) to stay under the total. */
+export interface DraftWrite {
+  ok: boolean;
+  dropped: Array<{ key: DraftKey; title: string }>;
+}
+
+/**
+ * Writes one key's draft, keeping the others; when all of them together would pass
+ * `draftTotalMaxTextChars`, the oldest other drafts are dropped first, and the result names them
+ * (the composer says so). A refused write keeps every draft as it was.
+ */
+export function writeDraftWithin(
+  draft: ComposerDraftValue,
+  key: DraftKey = noParentDraftKey,
+  storage: DraftStorage | null = windowStorage()
+): DraftWrite {
+  if (!storage) return { ok: false, dropped: [] };
   const { savedAt, ...content } = draft;
   const entry = entrySchema.safeParse({ key, draft: content, savedAt });
-  if (!entry.success) return false;
-  const others = readDrafts(storage).filter((each) => each.key !== key);
-  return store([...others, entry.data], storage);
+  if (!entry.success) return { ok: false, dropped: [] };
+  const others = readDrafts(storage)
+    .filter((each) => each.key !== key)
+    .sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+  let total =
+    draftTextChars(entry.data.draft) +
+    others.reduce((sum, each) => sum + draftTextChars(each.draft), 0);
+  const dropped: DraftEntry[] = [];
+  while (total > draftTotalMaxTextChars && others.length > 0) {
+    const oldest = others.shift()!;
+    dropped.push(oldest);
+    total -= draftTextChars(oldest.draft);
+  }
+  const ok = store([...others, entry.data], storage);
+  return {
+    ok,
+    dropped: ok ? dropped.map((each) => ({ key: each.key, title: each.draft.title })) : []
+  };
 }
 
 /** Removes one key's draft (`none` by default); the others stay. */

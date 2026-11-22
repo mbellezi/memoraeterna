@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { LibraryPart } from "../../../../../shared/ipc-library";
-import { partsPageSize, previousPart, readPartContext } from "./part-context";
+import { partsPageSize, partsReadLimit, previousPart, readPartContext } from "./part-context";
 
 const bookId = "00000000-0000-4000-8000-0000000000b1";
 const partId = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
@@ -92,6 +92,22 @@ describe("the part context", () => {
       limit: partsPageSize
     });
     expect(read.status === "ready" && read.context.values.chapterNumber).toBe("231");
+  });
+
+  it("past the 1,000 parts it reads, proposes no number, no plan slot and no first page", async () => {
+    const many = Array.from({ length: 1_050 }, (_, index) =>
+      part(index % 100, String(index + 1), String(index * 10 + 1))
+    );
+    const fake = api(many);
+    const read = await readPartContext(bookId, fake as never);
+    expect(fake.library.parts).toHaveBeenCalledTimes(partsReadLimit / partsPageSize);
+    if (read.status !== "ready") throw new Error(read.status);
+    expect(read.context.truncated).toBe(true);
+    expect(read.context.values.chapterNumber).toBeUndefined();
+    expect(read.context.values.pageStart).toBeUndefined();
+    expect(read.context.plannedTitle).toBeNull();
+    // No part's last page is read for a number that is not proposed.
+    expect(fake.knowledge.getSourceDetail).toHaveBeenCalledTimes(1);
   });
 
   it("is gone when the container is gone or is not a container, and an error when a read fails", async () => {

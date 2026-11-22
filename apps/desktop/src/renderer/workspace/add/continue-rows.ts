@@ -1,9 +1,9 @@
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { draftWhen } from "../panels/import/composer/composer-model";
-import { partDrafts } from "../panels/import/composer/draft-store";
+import { draftsVersion, partDrafts } from "../panels/import/composer/draft-store";
 import { partUnitOf, type PartUnit } from "../panels/import/composer/part-rules";
-import type { RecentContainer } from "../panels/import/composer/recents";
+import { recentsSnapshot, type RecentContainer } from "../panels/import/composer/recents";
 
 /**
  * The repeated act's entries (D47, frame 4a): Add's "Continuar" group and Cmd-K's commands list the
@@ -54,6 +54,25 @@ export function continueRows(
       shortcut: index === 0 ? newPartShortcut : null
     };
   });
+}
+
+let cached: {
+  recents: readonly RecentContainer[];
+  version: number;
+  rows: ContinueRow[];
+} | null = null;
+
+/**
+ * The rows now, parsed once per change: the recents' snapshot and the drafts' version are their
+ * keys, so a render, a keystroke in Cmd-K or a second open of Add reads nothing again.
+ */
+export function currentContinueRows(
+  recents: readonly RecentContainer[] = recentsSnapshot()
+): ContinueRow[] {
+  const version = draftsVersion();
+  if (cached && cached.recents === recents && cached.version === version) return cached.rows;
+  cached = { recents, version, rows: continueRows(recents, continueDrafts()) };
+  return cached.rows;
 }
 
 /** The part drafts the rows read: each container's, its number and title. */

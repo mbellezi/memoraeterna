@@ -121,7 +121,9 @@ export function focusComposerText(
 ): void {
   if (!/^[\w:-]+$/u.test(panelId)) return;
   const focus = () =>
-    root()?.querySelector<HTMLElement>(`[data-panel-id="${panelId}"] #compose-text`)?.focus();
+    root()
+      ?.querySelector<HTMLElement>(`[data-panel-id="${panelId}"] [data-field="compose-text"]`)
+      ?.focus();
   if (typeof globalThis.requestAnimationFrame === "function")
     globalThis.requestAnimationFrame(focus);
   else focus();

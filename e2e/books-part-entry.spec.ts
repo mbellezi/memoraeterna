@@ -29,8 +29,8 @@ import { journeysRun } from "./support/profile.js";
 
 const t = createTranslator(defaultLocale);
 const bookTitle = "Livro do ato repetido (E2E T239)";
-const text = (page: Page) => page.locator("#compose-text");
-const number = (page: Page) => page.locator("#part-number");
+const text = (page: Page) => page.locator(`[data-field="compose-text"]`);
+const number = (page: Page) => page.locator(`[data-field="part-number"]`);
 // Window-storage keys, spelled as the renderer spells them (`composer/recents.ts`).
 const recentKey = `memora.workbench.recent.v${1}`;
 
@@ -116,7 +116,7 @@ test("the repeated act: a part written from its book", async () => {
     await page.keyboard.press("Meta+Alt+KeyN");
     await expect(text(page)).toBeFocused({ timeout: 60_000 });
     await expect(number(page)).toHaveValue("1");
-    await expect(page.locator("#compose-title")).toHaveValue("O começo");
+    await expect(page.locator(`[data-field="compose-title"]`)).toHaveValue("O começo");
     await expect(page.getByText(t("import.part.inherited.Book"), { exact: false })).toBeVisible();
 
     // ⌘⇧↵: chapter 1 saved, the book kept, chapter 2 next.
@@ -126,7 +126,7 @@ test("the repeated act: a part written from its book", async () => {
       page.getByText(t("import.part.saved.chapters", { values: { number: "1" } }))
     ).toBeVisible({ timeout: 60_000 });
     await expect(number(page)).toHaveValue("2");
-    await expect(page.locator("#compose-title")).toHaveValue("O meio");
+    await expect(page.locator(`[data-field="compose-title"]`)).toHaveValue("O meio");
     await expect(text(page)).toHaveValue("");
 
     // ⌘↵: chapter 2 saved, back on the book, announced.
@@ -146,7 +146,7 @@ test("the repeated act: a part written from its book", async () => {
     await expect(row).toContainText("⌘⌥N");
     await row.click();
     await expect(number(page)).toHaveValue("3", { timeout: 60_000 });
-    await expect(page.locator("#compose-title")).toHaveValue("O fim");
+    await expect(page.locator(`[data-field="compose-title"]`)).toHaveValue("O fim");
 
     // The two chapters are the book's parts, numbered 1 and 2, with no AI call made.
     const parts = await db.query<{ title: string; number: string | null }>(

@@ -98,7 +98,8 @@ export function CatalogueBlock({
   onOpenSettings,
   initialEntry = "",
   asPage = false,
-  entryRef
+  entryRef,
+  idScope
 }: {
   t: Translator;
   enabled: boolean;
@@ -112,8 +113,11 @@ export function CatalogueBlock({
   /** The catalogue's page (4a): the entry is the title, in the reading face. */
   asPage?: boolean;
   entryRef?: React.Ref<HTMLInputElement>;
+  /** The composer's id scope (`composer-ids.ts`): two composers never share an id. */
+  idScope?: string;
 }) {
   const [text, setText] = useState(initialEntry);
+  const entryId = idScope ? `${idScope}-catalogue-entry` : "catalogue-entry";
   const entry = recogniseCatalogueEntry(text);
   const [lookup, setLookup] = useState<{
     key: string;
@@ -245,10 +249,10 @@ export function CatalogueBlock({
           : "";
 
   return (
-    <section aria-labelledby="catalogue-entry-label" className="grid gap-2">
+    <section aria-labelledby={`${entryId}-label`} className="grid gap-2">
       <label
-        id="catalogue-entry-label"
-        htmlFor="catalogue-entry"
+        id={`${entryId}-label`}
+        htmlFor={entryId}
         className={
           asPage
             ? "text-xs font-semibold uppercase tracking-[0.08em] text-secondary-foreground"
@@ -260,7 +264,8 @@ export function CatalogueBlock({
       {asPage ? (
         <input
           ref={entryRef}
-          id="catalogue-entry"
+          id={entryId}
+          data-field="catalogue-entry"
           value={text}
           autoComplete="off"
           placeholder={t("import.catalogue.entryPlaceholder")}
@@ -278,7 +283,8 @@ export function CatalogueBlock({
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-secondary-foreground"
           />
           <Input
-            id="catalogue-entry"
+            id={entryId}
+            data-field="catalogue-entry"
             value={text}
             placeholder={t("import.catalogue.entryLabel")}
             className="h-10 pl-9 text-sm"

@@ -33,7 +33,7 @@ import {
   modeCopy,
   type AddMenuEntryId
 } from "./add-model";
-import { continueDrafts, continueRowCopy, continueRows } from "./continue-rows";
+import { continueRowCopy, currentContinueRows } from "./continue-rows";
 import { useAddFlowSnapshot } from "./use-add-flow";
 
 /**
@@ -88,7 +88,7 @@ export function AddMenu({
       void pruneRecents(sourceExists).catch(() => undefined);
     }
   };
-  const rows = open ? continueRows(recents, continueDrafts()) : [];
+  const rows = open ? currentContinueRows(recents) : [];
   const addLabel = t("workspace.titleBar.addSource");
 
   return (

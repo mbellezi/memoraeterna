@@ -1,10 +1,9 @@
 import { parseObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { continueDrafts, continueRowCopy, continueRows } from "../add/continue-rows";
+import { continueRowCopy, currentContinueRows, type ContinueRow } from "../add/continue-rows";
 import { destinationIds, type DestinationId, type WorkspacePlace } from "../destinations";
 import { partUnitOf, type PartUnit } from "../panels/import/composer/part-rules";
-import { readRecents, type RecentContainer } from "../panels/import/composer/recents";
 import { hasNavigator } from "../shell-model";
 import type { WorkspaceAction, WorkspaceState } from "../state";
 import { foldText } from "./highlight";
@@ -178,11 +177,8 @@ const newPartKeys: Record<PartUnit, MessageKey> = {
  * "Continuar capítulo 6 em {title}" when its next slot holds a draft, the first with ⌘⌥N. Read when
  * the palette lists them, so a part saved a moment ago is already counted.
  */
-export function recentPartCommands(
-  recents: readonly RecentContainer[] = readRecents(),
-  drafts = continueDrafts()
-): PaletteCommand[] {
-  return continueRows(recents, drafts).map((row) => ({
+export function recentPartCommands(rows: readonly ContinueRow[]): PaletteCommand[] {
+  return rows.map((row) => ({
     id: `new-part-${row.id}`,
     labelKey: newPartKeys[partUnitOf(row.type)],
     label: (t) => continueRowCopy(t, row).label,
@@ -194,9 +190,23 @@ export function recentPartCommands(
 
 /** The commands Cmd-K offers now: the fixed ones, the recent containers' after "Escrever uma nota". */
 export function currentCommands(): PaletteCommand[] {
-  const at = paletteCommands.findIndex((command) => command.id === "write-note") + 1;
-  return [...paletteCommands.slice(0, at), ...recentPartCommands(), ...paletteCommands.slice(at)];
+  // The rows are parsed once per change of the recents or the drafts (`currentContinueRows`), and
+  // the list is kept with them: a keystroke in Cmd-K reads nothing again.
+  const rows = currentContinueRows();
+  if (commandsCache?.rows !== rows) {
+    const at = paletteCommands.findIndex((command) => command.id === "write-note") + 1;
+    commandsCache = {
+      rows,
+      commands: [
+        ...paletteCommands.slice(0, at),
+        ...recentPartCommands(rows),
+        ...paletteCommands.slice(at)
+      ]
+    };
+  }
+  return commandsCache.commands;
 }
+let commandsCache: { rows: readonly ContinueRow[]; commands: PaletteCommand[] } | null = null;
 
 /** A command as the palette lists it: its label in the person's language. */
 export interface ResolvedCommand {
