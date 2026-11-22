@@ -1,9 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import type { Translator } from "@app/i18n";
 
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { Input } from "../../components/ui/input";
 import { SettingSelect } from "../sections/advanced/advanced-controls";
-import { ConfirmDialog } from "./ConfirmDialog";
 import {
   canConfirmPrune,
   defaultPruneForm,
@@ -47,8 +47,6 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
     | { key: string; status: "counted"; count: number; cutoff: string }
     | null
   >(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const request = pruneRequestOf(form);
   const key = request === null ? "" : `${request.amount}|${request.unit}|${request.scope}`;
   const amountId = useId();
@@ -87,21 +85,19 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
 
   const change = (next: Partial<PruneForm>) => {
     setForm((current) => ({ ...current, ...next }));
-    setFailed(false);
   };
 
-  const confirm = () => {
-    if (request === null || !canConfirmPrune(stage)) return;
-    setBusy(true);
-    setFailed(false);
-    window.app.monitoring
-      .prune({ ...request, preview: false })
-      .then((result) => {
-        onOpenChange(false);
-        onDeleted(result.count);
-      })
-      .catch(() => setFailed(true))
-      .finally(() => setBusy(false));
+  // The dialog owns the running state: it shows the working words, holds Esc and the scrim while the
+  // deletion runs, and says in place what a failed deletion left behind (nothing was deleted).
+  const confirm = async (): Promise<string | null> => {
+    if (request === null || !canConfirmPrune(stage)) return null;
+    try {
+      const result = await window.app.monitoring.prune({ ...request, preview: false });
+      onDeleted(result.count);
+      return null;
+    } catch {
+      return t("diagnostics.prune.failed");
+    }
   };
 
   const date =
@@ -116,17 +112,15 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
     <ConfirmDialog
       t={t}
       open={open}
-      onOpenChange={(next) => {
-        if (!busy) onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
       portal={portal}
+      size="md"
       title={t("diagnostics.prune.title")}
       description={t("diagnostics.prune.description")}
       confirmLabel={t("diagnostics.prune.confirm")}
       onConfirm={confirm}
       danger
       canConfirm={canConfirmPrune(stage)}
-      busy={busy}
     >
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
@@ -167,22 +161,20 @@ function PruneDialogBody({ t, open, onOpenChange, onDeleted, portal = true }: Pr
           role="status"
           className="m-0 min-h-10 text-sm text-secondary-foreground [text-wrap:pretty]"
         >
-          {failed
-            ? t("diagnostics.prune.failed")
-            : stage.kind === "invalid"
-              ? t("diagnostics.prune.invalid")
-              : stage.kind === "counting"
-                ? t("diagnostics.prune.counting")
-                : stage.kind === "failed"
-                  ? t("diagnostics.prune.countFailed")
-                  : stage.kind === "nothing"
-                    ? t("diagnostics.prune.nothing")
-                    : t(
-                        isSingular(t.locale, stage.count)
-                          ? "diagnostics.prune.previewOne"
-                          : "diagnostics.prune.previewMany",
-                        { values: { count, date } }
-                      )}
+          {stage.kind === "invalid"
+            ? t("diagnostics.prune.invalid")
+            : stage.kind === "counting"
+              ? t("diagnostics.prune.counting")
+              : stage.kind === "failed"
+                ? t("diagnostics.prune.countFailed")
+                : stage.kind === "nothing"
+                  ? t("diagnostics.prune.nothing")
+                  : t(
+                      isSingular(t.locale, stage.count)
+                        ? "diagnostics.prune.previewOne"
+                        : "diagnostics.prune.previewMany",
+                      { values: { count, date } }
+                    )}
         </p>
       </div>
     </ConfirmDialog>

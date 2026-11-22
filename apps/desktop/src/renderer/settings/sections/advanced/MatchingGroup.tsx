@@ -1,15 +1,15 @@
 import { useId, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Lock, RotateCcw } from "lucide-react";
 import { recommendedMatchingPresetId, type MatchingValueControlId } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { settingsRegistryV2, type SettingEntryV2 } from "../../../../shared/settings-registry";
 import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { ErrorState } from "../../../components/ui/error-state";
 import { Input } from "../../../components/ui/input";
 import { LoadingState, Skeleton } from "../../../components/ui/skeleton";
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
-import { ConfirmDialog } from "../../diagnostics/ConfirmDialog";
 import { InlineAction } from "../../InlineAction";
 import { RegistryRow } from "../../SettingRow";
 import { useSettings } from "../../settings-context";
@@ -222,18 +222,36 @@ function PresetRow({
     void app.save((current) => savePresetUpdate(current, edit, name, () => crypto.randomUUID()));
   };
 
+  // The four actions stand as one block of two columns, so a narrow row never leaves one of them
+  // alone on a line; a disabled one says why (the title) as well as looking disabled.
   const links = (
-    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-      <InlineAction disabled={full} onClick={() => setUi({ kind: "edit", edit: "create" })}>
+    <div className="mt-1 grid w-fit grid-cols-2 gap-x-6 gap-y-1 whitespace-nowrap">
+      <InlineAction
+        disabled={full}
+        {...(full ? { title: t("settingsAdvanced.matching.presetLimit") } : {})}
+        onClick={() => setUi({ kind: "edit", edit: "create" })}
+      >
         {t("settingsAdvanced.matching.presetCreate")}
       </InlineAction>
-      <InlineAction disabled={full} onClick={() => setUi({ kind: "edit", edit: "duplicate" })}>
+      <InlineAction
+        disabled={full}
+        {...(full ? { title: t("settingsAdvanced.matching.presetLimit") } : {})}
+        onClick={() => setUi({ kind: "edit", edit: "duplicate" })}
+      >
         {t("settingsAdvanced.matching.presetDuplicate")}
       </InlineAction>
-      <InlineAction disabled={!selected} onClick={() => setUi({ kind: "edit", edit: "rename" })}>
+      <InlineAction
+        disabled={!selected}
+        {...(!selected ? { title: t("settingsAdvanced.matching.lockedNote") } : {})}
+        onClick={() => setUi({ kind: "edit", edit: "rename" })}
+      >
         {t("settingsAdvanced.matching.presetRename")}
       </InlineAction>
-      <InlineAction disabled={!selected} onClick={() => setUi({ kind: "delete" })}>
+      <InlineAction
+        disabled={!selected}
+        {...(!selected ? { title: t("settingsAdvanced.matching.lockedNote") } : {})}
+        onClick={() => setUi({ kind: "delete" })}
+      >
         {t("settingsAdvanced.matching.presetDelete")}
       </InlineAction>
     </div>
@@ -414,10 +432,16 @@ export function MatchingGroup({
     <>
       <CalibrationNotice app={ready} t={t} />
       {preset ? <PresetRow entry={preset} app={ready} /> : null}
+      {isRecommended(ready.settings) ? (
+        <p className="m-0 mt-6 flex items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]">
+          <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+          {t("settingsAdvanced.matching.lockedNote")}
+        </p>
+      ) : null}
       {bySubgroup.map(({ subgroup, rows }) =>
         rows.length === 0 ? null : (
           <div key={subgroup}>
-            <h4 className="m-0 mt-8 text-sm font-semibold text-foreground">
+            <h4 className="m-0 mt-6 text-sm font-semibold text-foreground">
               {t(subgroupKeys(subgroup).title)}
             </h4>
             <p className="m-0 mt-1 max-w-[27.5rem] text-sm text-secondary-foreground [text-wrap:pretty]">
