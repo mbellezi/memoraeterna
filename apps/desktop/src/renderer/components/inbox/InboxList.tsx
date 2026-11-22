@@ -200,12 +200,13 @@ export function InboxList({
                   )}
                 >
                   <span className="sr-only">{t(riskLabels[item.risk])}</span>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs text-secondary-foreground">
-                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                  {/* The age ends the kind's line, in the 240 px column too: it never drops to a line of its own. */}
+                  <div className="flex items-start gap-x-2">
+                    <span className="inline-flex min-w-0 items-start gap-1.5 text-xs leading-5 text-secondary-foreground">
+                      <Icon className="mt-[3px] size-3.5 shrink-0" aria-hidden="true" />
                       {t(kindWords[item.kind])}
                     </span>
-                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                    <span className="ml-auto shrink-0 text-xs leading-5 whitespace-nowrap text-muted-foreground">
                       {ageText(t, item.at, now)}
                     </span>
                   </div>

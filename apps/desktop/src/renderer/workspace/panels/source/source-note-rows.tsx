@@ -134,20 +134,26 @@ export function SourceNoteRows({
               <span className="text-sm leading-5 font-medium text-foreground [text-wrap:pretty]">
                 {row.title}
               </span>
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              {/* Every part of the line is one 20 px line box and starts at the top, so a place
+                  with a ring (still being placed) sits on the same line as one with a glyph. */}
+              <span className="flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-0.5">
                 {/* The "·" stays with the place before it, and the section wraps whole after it, so
                     a wrapped line never starts on "·" (gate U2, the interactions' first reading;
-                    the change strip's ClauseLine does the same). */}
-                <span className="inline-flex max-w-full min-w-0 items-baseline">
+                    the change strip's ClauseLine does the same). Its left margin is the row's gap,
+                    so the space is 6 px on both sides of it (eighth reading). */}
+                <span className="inline-flex max-w-full min-w-0 items-start">
                   <Place path={paths.get(row.id)} generating={generating} t={t} />
                   {row.section ? (
-                    <span aria-hidden="true" className="text-xs leading-5 text-muted-foreground">
-                      {"\u00a0·"}
+                    <span
+                      aria-hidden="true"
+                      className="ml-1.5 text-xs leading-5 text-muted-foreground"
+                    >
+                      ·
                     </span>
                   ) : null}
                 </span>
                 {row.section ? (
-                  <span className="inline-flex max-w-full min-w-0 items-baseline text-xs leading-5 whitespace-nowrap text-muted-foreground">
+                  <span className="inline-flex max-w-full min-w-0 items-start text-xs leading-5 whitespace-nowrap text-muted-foreground">
                     <span
                       className="min-w-0 truncate"
                       {...(row.section.kind === "heading"

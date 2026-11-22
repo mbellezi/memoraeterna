@@ -263,7 +263,7 @@ describe("the table in success", () => {
     expect(html).toContain("Needs you");
     expect(html).toContain("No notes");
     expect(html).not.toContain("Blocked");
-    expect(html).toContain("By area:");
+    expect(html).toContain("By topic:");
     expect(html).toContain("Nutrition");
   });
 
@@ -413,7 +413,7 @@ describe("loading, empty and error", () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain(">Library<");
-    expect(html).toContain("By area:");
+    expect(html).toContain("By topic:");
   });
 
   it("teaches what to do in an empty library", () => {
@@ -434,7 +434,7 @@ describe("loading, empty and error", () => {
     expect(html).not.toContain("Clear filters");
     // Nothing to filter yet: no filter field, chips, territory bar or count above the sentence.
     expect(html).not.toContain("searchbox");
-    expect(html).not.toContain("By area:");
+    expect(html).not.toContain("By topic:");
     expect(html).not.toContain("0 sources");
     // No table, so no density to choose (gate U2): the toggle would control nothing visible.
     expect(html).not.toContain("Comfortable");
@@ -460,10 +460,8 @@ describe("loading, empty and error", () => {
     // The drop line and the ⌘N hint are Home's first-run words too (gate U2).
     expect(html).toContain("Drop files here, or choose one from your Mac:");
     expect(html).toContain("From any screen, ");
-    for (const locale of ["en", "pt-BR", "es", "it", "fr"] as const) {
-      const t = createTranslator(locale);
-      expect(t("libraryTable.actions.addFirst")).toBe(t("home.firstRun.add"));
-    }
+    // The one shared button: the same file-plus glyph and words as Home's, never a local copy.
+    expect(html).toContain("data-add-first-source");
   });
 
   it("keeps the filter and the chips under an error, truly disabled (no dimmed wrapper)", () => {
@@ -545,7 +543,7 @@ describe("loading, empty and error", () => {
       "Sem lugar",
       "provável:",
       "Gerar notas",
-      "Por área:",
+      "Por tópico:",
       "escolher",
       "abrir ao lado"
     ])
@@ -638,8 +636,8 @@ describe("the Questions tab", () => {
 
   it("has no state chips or territory bar, only the filter, and reads in Portuguese", () => {
     const html = tab(pt);
-    expect(html).not.toContain("By area");
-    expect(html).not.toContain("Por área");
+    expect(html).not.toContain("By topic");
+    expect(html).not.toContain("Por tópico");
     expect(html).toContain("Filtrar perguntas");
     expect(html).toContain("Toda a biblioteca");
     expect(html).toContain("Tópico: Nutrition");
@@ -679,7 +677,7 @@ describe("the compact form, as the previous panel", () => {
     expect(html).toContain('aria-current="true"');
     expect(html).toContain("Source 1");
     expect(html).not.toContain('role="columnheader"');
-    expect(html).not.toContain("By area");
+    expect(html).not.toContain("By topic");
     expect(html).toContain(surface);
   });
 

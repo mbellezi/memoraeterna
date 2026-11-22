@@ -263,11 +263,12 @@ export function SeparatedRow({
 }) {
   return (
     <span className={cn("block overflow-clip [overflow-clip-margin:4px]", className)}>
-      <span className="-ml-4 flex flex-wrap items-baseline">
+      <span className="-ml-3 flex flex-wrap items-baseline">
         {items.map((item, index) => (
+          // The separator column is 12 px, and the dot has empty alternative text: it is drawn, not read.
           <span
             key={index}
-            className="relative pl-4 before:absolute before:left-0 before:w-4 before:text-center before:text-muted-foreground before:content-['·']"
+            className="relative pl-3 before:absolute before:left-0 before:w-3 before:text-center before:text-muted-foreground before:[content:'·'_/_'']"
           >
             {item}
           </span>

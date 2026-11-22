@@ -92,13 +92,36 @@ export function TopicPageView(props: TopicPageViewProps) {
         {snapshot.announcement}
       </p>
       {!embedded && load.status === "loading" ? (
-        <div role="status" aria-busy="true" className="flex w-full max-w-190 flex-col gap-4">
+        // The success page's own grid, so nothing moves when the page arrives: the article column
+        // with a title, a meta line, an overview and four note rows, and from `@4xl` the side column.
+        <div
+          role="status"
+          aria-busy="true"
+          className="grid min-w-0 gap-8 @4xl:grid-cols-[minmax(0,47.5rem)_16rem]"
+        >
           <span className="sr-only">{t("shell.states.loading")}</span>
-          <div className="h-4 w-1/2 rounded-md bg-soft" />
-          <div className="h-8 w-3/4 rounded-md bg-soft" />
-          <div className="h-16 rounded-md bg-soft" />
-          <div className="h-12 rounded-md bg-soft" />
-          <div className="h-12 rounded-md bg-soft" />
+          <div aria-hidden="true" className="flex min-w-0 flex-col gap-8 pb-12">
+            <div className="grid gap-3">
+              <Skeleton className="h-3 w-1/3" />
+              <Skeleton className="h-8 w-3/4" />
+              <Skeleton className="w-1/2" />
+            </div>
+            <SkeletonLines lines={3} />
+            <div className="grid gap-4">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} data-note-skeleton="" className="grid gap-2">
+                  <Skeleton className="h-4 w-4/5" />
+                  <Skeleton className="w-2/5" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div aria-hidden="true" className="hidden gap-4 @4xl:grid">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-16" />
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-16" />
+          </div>
         </div>
       ) : null}
       {!embedded && load.status === "error" ? (
@@ -237,6 +260,40 @@ function TopicCompact(props: TopicPageViewProps & { page: TopicPage }) {
               />
             );
           })}
+          {/* The panel counts every note of the topic, so it lists them all or says how many are
+              left and where they are: a row that opens the topic, in whole words, never cut. */}
+          {page.moreNotes > 0 ? (
+            <li>
+              {(() => {
+                const words = t(
+                  page.moreNotes === 1 ? "explore.topic.moreNotesOne" : "explore.topic.moreNotes",
+                  { values: { count: new Intl.NumberFormat(t.locale).format(page.moreNotes) } }
+                );
+                const open = props.onOpenNoteAddress;
+                // Without a way to open the topic the row is the words alone, never a dead button.
+                return open ? (
+                  <button
+                    type="button"
+                    data-more-notes=""
+                    onClick={() => open(formatObjectAddress({ kind: "topic", id: page.topic.id }))}
+                    className={cn(
+                      "w-full rounded-md px-2 py-1.5 pl-7 text-left text-xs text-accent hover:bg-surface-hover",
+                      "focus-visible:[outline-offset:-2px] focus-visible:[outline:2px_solid_var(--accent)]"
+                    )}
+                  >
+                    {words}
+                  </button>
+                ) : (
+                  <span
+                    data-more-notes=""
+                    className="block px-2 py-1.5 pl-7 text-xs text-muted-foreground"
+                  >
+                    {words}
+                  </span>
+                );
+              })()}
+            </li>
+          ) : null}
         </ul>
       ) : (
         <p className="m-0 text-sm text-muted-foreground">{t("explore.topic.noDirectNotes")}</p>
@@ -277,7 +334,7 @@ function CompactRow({
           size={14}
           className={cn("mt-[3px]", kind === "topic" ? "text-object-topic" : "text-object-note")}
         />
-        <span className="min-w-0 flex-1 [text-wrap:pretty]">{label}</span>
+        <span className="min-w-0 flex-1 [text-wrap:balance]">{label}</span>
         {count ? (
           <span className="shrink-0 pt-px text-xs font-normal text-muted-foreground tabular-nums">
             {count}

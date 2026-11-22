@@ -611,6 +611,17 @@ Rules:
    lines: "head… / tail" ("Procedimentos… / reprodução"); no line starts on "…", and no word of one or two letters
    starts the tail or ends the head. *(amended 2026-11-17, gate U2)*
 
+   *(amended 2026-11-22, T222, gate U2 seventh reading and the owner's refresh of 2026-11-20)* A topic's name takes
+   up to **three** lines whole before its head and its end are kept ("Procedimentos de / aprendizagem e / reprodução"
+   at the wide width), and its count is **always beside the name on the first line** wherever counts are drawn
+   (the wide tiers, and the open topic at the compact width): one rule for every topic row, so the count column is
+   never ragged and no count goes to the end of a last line. In a topic's window of at most five leaves, a leaf whose
+   one-line form is a stub takes its two-line form when a sibling is too long for one line and the two lines show more
+   of its name (one rhythm). A title with no space ("wikibooks-en-memory-and-language") breaks after a "-" or "_"
+   that follows a letter and after a "." between two letters, and a line cut there ends on the "-". A Recentes entry
+   for a part ("<work> › <part>") looks first for a work head of at least two content words, then drops the "›" to
+   keep them, and keeps a single word only as the last resort.
+
    The mockup's `fitTree` cuts inside words ("Fermentaç…alcoólica", "Microbiologi…ap. 3"). That is a known defect of
    the mockup, and this rule binds (orchestrator review, gate D). The same rule applies to every list label in the
    app: Fixados, Recentes, the Library, Cmd-K, the Inbox and the Map table.

@@ -238,6 +238,62 @@ export function sourceMeta(t: Translator, row: Pick<LibraryRow, "type" | "author
   return [t(sourceTypeKeys[row.type]), row.authors.join(", ")].filter(Boolean).join(" · ");
 }
 
+/** Words that follow a surname and are not it ("Martin Luther King Jr.", "Carlos Silva Filho"). */
+const surnameSuffixes: ReadonlySet<string> = new Set(
+  ["jr", "sr", "ii", "iii", "iv", "filho", "neto", "junior", "júnior", "sobrinho"].map(
+    (word) => word
+  )
+);
+
+const isSuffix = (word: string): boolean =>
+  surnameSuffixes.has(word.replace(/[.,]/gu, "").toLocaleLowerCase());
+
+/**
+ * The surname of a name as written: before the comma of "Murre, Jaap", else its last word without a
+ * suffix ("Jaap M. J. Murre" gives "Murre", "Martin Luther King Jr." gives "King").
+ */
+export function surnameOf(name: string): string {
+  let trimmed = name.trim();
+  const comma = trimmed.indexOf(",");
+  if (comma > 0) {
+    const after = trimmed.slice(comma + 1).trim();
+    // "Murre, Jaap" says the surname first; "King, Jr." only adds a suffix to a name in order.
+    if (!isSuffix(after)) return trimmed.slice(0, comma).trim();
+    trimmed = trimmed.slice(0, comma).trim();
+  }
+  const parts = trimmed.split(/\s+/u).filter(Boolean);
+  while (parts.length > 1 && isSuffix(parts.at(-1) ?? "")) parts.pop();
+  return parts.at(-1) ?? trimmed;
+}
+
+/**
+ * The meta line's forms from the longest to the shortest (seventh reading: "Jaap M. J. Murre,… ·
+ * 85 notas" ended on a comma): the whole author list, then the first author with "e mais N" ("e
+ * outro" for one more), then the first surname alone. Authors step down by whole names, never by a
+ * cut in a name or a dangling comma; the row picks the first form that fits and keeps the full list
+ * in its tooltip.
+ */
+export function sourceMetaForms(
+  t: Translator,
+  row: Pick<LibraryRow, "type" | "authors">
+): string[] {
+  const type = t(sourceTypeKeys[row.type]);
+  const [first, ...others] = row.authors;
+  const forms = [sourceMeta(t, row)];
+  if (first !== undefined && others.length > 0) {
+    forms.push(
+      [
+        type,
+        t(others.length === 1 ? "libraryTable.authorsOne" : "libraryTable.authorsMore", {
+          values: { name: first, count: others.length }
+        })
+      ].join(" · ")
+    );
+    forms.push([type, surnameOf(first)].join(" · "));
+  }
+  return forms.filter((form, at) => forms.indexOf(form) === at);
+}
+
 // ---------------------------------------------------------------------------
 // Dates
 

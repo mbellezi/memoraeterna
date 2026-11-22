@@ -8,6 +8,7 @@ import {
   rulerLabelMinPx,
   rulerLabelsShown,
   rulerSections,
+  rulerSegments,
   stripModel
 } from "./source-strip-model";
 
@@ -77,15 +78,24 @@ describe("the strip's form", () => {
 });
 
 describe("the six steps", () => {
-  it("say nothing under a read text with no page count, never the step's own word again", () => {
-    // Gate U2, the interactions' first reading: "Lida" over "lida".
+  it("always fill the read value: pages, else sections, else that the whole text was read", () => {
+    // Gate U2, the interactions' first reading ("Lida" over "lida"), and the eighth's: the slot was
+    // empty for a text with no page count while every other step had a value.
     const progress = base();
-    const read = (state: "done" | "running") =>
+    const read = (state: "done" | "running", sections = progress.sections) =>
       stripModel(
-        { ...progress, steps: { ...progress.steps, read: { state, pages: null } } },
+        { ...progress, sections, steps: { ...progress.steps, read: { state, pages: null } } },
         now
       ).steps.find((step) => step.id === "read")?.value;
-    expect(read("done")).toBeNull();
+    expect(read("done")).toEqual({
+      key: "sourcePage.strip.values.sections",
+      values: { count: progress.sections.length }
+    });
+    expect(read("done", progress.sections.slice(0, 1))).toEqual({
+      key: "sourcePage.strip.values.sectionsOne",
+      values: { count: 1 }
+    });
+    expect(read("done", [])).toEqual({ key: "sourcePage.strip.values.textDone" });
     expect(read("running")).toEqual({ key: "sourcePage.strip.values.reading" });
   });
 
@@ -233,5 +243,59 @@ describe("the section ruler", () => {
     expect(shown.slice(0, 4)).toEqual([true, true, true, true]);
     for (const [index, section] of sections.entries())
       expect(shown[index]).toBe((section.widthPct / 100) * 300 >= rulerLabelMinPx);
+  });
+
+  describe("segments", () => {
+    const section = (title: string, widthPct: number, state: "done" | "reading" | "pending") => ({
+      title,
+      widthPct,
+      state,
+      notes: 1
+    });
+    const forty = [
+      section("A", 40, "done"),
+      section("b", 0.5, "done"),
+      section("c", 0.5, "reading"),
+      section("d", 0.5, "pending"),
+      section("E", 58.5, "pending")
+    ];
+
+    it("draw every section on its own where nothing is measured or nothing is small", () => {
+      expect(rulerSegments(forty, 0).map((segment) => segment.merged)).toEqual([1, 1, 1, 1, 1]);
+      const even = rulerSections(base());
+      expect(rulerSegments(even, 300).map((segment) => segment.merged)).toEqual(even.map(() => 1));
+    });
+
+    it("merge consecutive sections under 6 px into one, named by its sections and count", () => {
+      const segments = rulerSegments(forty, 300);
+      expect(segments.map((segment) => segment.merged)).toEqual([1, 3, 1]);
+      const [, merged] = segments;
+      expect(merged?.title).toBe("b · c · d");
+      expect(merged?.state).toBe("reading");
+      expect(merged?.widthPct).toBeCloseTo(1.5, 5);
+      expect(segments.reduce((sum, segment) => sum + segment.widthPct, 0)).toBeCloseTo(100, 5);
+    });
+
+    it("merge a small tail, and keep a lone small section and its wide neighbours whole", () => {
+      const tail = [section("A", 90, "done"), section("b", 5, "done"), section("c", 5, "pending")];
+      expect(rulerSegments(tail, 100).map((segment) => segment.merged)).toEqual([1, 2]);
+      const lone = rulerSegments(
+        [section("A", 49, "done"), section("b", 1, "done"), section("C", 50, "pending")],
+        200
+      );
+      expect(lone.map((segment) => segment.merged)).toEqual([1, 1, 1]);
+      expect(lone.map((segment) => segment.title)).toEqual(["A", "b", "C"]);
+    });
+
+    it("state the most pressing state of the sections merged", () => {
+      const all = (states: Array<"done" | "reading" | "pending">) =>
+        rulerSegments(
+          [section("A", 90, "done"), ...states.map((state, i) => section(`s${i}`, 1, state))],
+          200
+        ).at(-1)?.state;
+      expect(all(["done", "done"])).toBe("done");
+      expect(all(["done", "pending"])).toBe("pending");
+      expect(all(["pending", "reading"])).toBe("reading");
+    });
   });
 });

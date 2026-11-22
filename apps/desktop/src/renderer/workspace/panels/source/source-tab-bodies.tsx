@@ -3,7 +3,7 @@ import { ExternalLink, FileText, Pencil } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
-import { StanceGlyph } from "../../../components/ui/glyphs";
+import { ObjectKindGlyph, objectKindTextClass, StanceGlyph } from "../../../components/ui/glyphs";
 import { MarkdownPreview, markdownHasText } from "../../../components/reading/MarkdownEditor";
 import { SourceRelationsList } from "../../../components/relations/SourceRelationsList";
 import { Button } from "../../../components/ui/button";
@@ -13,11 +13,13 @@ import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
 import type { CitationOrigin } from "./citation-origin";
+import { useFittedLines } from "../../destinations/fitted-lines";
+import { fitOriginSentence } from "./origin-fit";
 import { useSourceHistory } from "./source-details";
 import { connectionCountWords } from "../../../lib/connection-words";
 import { dateTime } from "../../../lib/date-format";
 import { connectionsPageSize, relationCounts } from "./source-panel-model";
-import { metadataEntries, relationConfidenceLabel, relationTypeKey } from "./source-parts";
+import { metadataEntries, relationStateLabel, relationTypeKey } from "./source-parts";
 
 /**
  * The bodies of the Source panel's Connections, Content and Details tabs. They are the parts the
@@ -92,6 +94,7 @@ export function ConnectionsTab({
           <ol className="m-0 list-none p-0">
             {detail.relations.slice(0, shown).map((relation) => {
               const view = relationTypeView(relation.relationType);
+              const state = relationStateLabel(relation, t);
               const explanation = relation.explanation.startsWith("knowledge.")
                 ? t(relation.explanation as MessageKey)
                 : relation.explanation;
@@ -130,8 +133,12 @@ export function ConnectionsTab({
                         {t(relationTypeKey(relation.relationType))}
                       </span>
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{relationConfidenceLabel(relation, t)}</span>
+                    {state ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{state}</span>
+                      </>
+                    ) : null}
                   </p>
                   {explanation ? (
                     <p className="m-0 mt-1 max-w-(--measure) text-xs leading-5 text-secondary-foreground [text-wrap:pretty]">
@@ -251,13 +258,17 @@ export function quotedQuestion(text: string, limit = quotedQuestionLength): stri
 }
 
 /**
- * Where a citation's landing came from, said where the landing puts the eye: the caption over the
- * landed passage (in the text, or its card in the passage list) reads "Aberto pela citação 1 de
- * “…”" with "Voltar à resposta ⌘[", which walks the panel's own history back to the answer (design
- * record 6.4). The banner at the top of the tab would sit above the fold once the passage is
- * landed on, so it is not drawn there.
+ * The origin of a landing as a band of its own, above the ruled passage and outside its accent rule
+ * (eighth reading: inside the rule the banner read as part of the source's text): a soft ground, the
+ * question's glyph in its hue, the sentence ("Aberto pela citação 1 de “…”") at the small size and the
+ * way back ("Voltar à resposta ⌘[") as a secondary button. The reader draws it above its cited
+ * passage and the passage list's card draws it in the card: one component and one rule. The Question
+ * is the person's own text: it is fitted to the room in at most two lines and, when it does not fit,
+ * cut after a whole word with "…" and its closing quote kept (`fitOriginSentence`); its full text is
+ * the tooltip and the screen reader's. From 480 px the way back sits beside the sentence, below that
+ * under it. The journeys read `data-landing`, `data-citation-number` and `data-back-to-answer` (J6).
  */
-function OriginCaption({
+export function OriginBand({
   t,
   origin,
   onBack
@@ -266,32 +277,65 @@ function OriginCaption({
   origin: CitationOrigin;
   onBack?: (() => void) | undefined;
 }) {
-  const question = quotedQuestion(origin.question);
+  const sentenceOf = (question: string) =>
+    origin.number !== null
+      ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
+      : t("objects.citation.openedByQuestion", { values: { question } });
+  const full = sentenceOf(origin.question.replace(/\s+/gu, " ").trim());
+  const { box, lines } = useFittedLines(full, (measure, width) =>
+    // A pixel of slack: a box laid out to the sentence's width can round a fraction below its measure.
+    fitOriginSentence(sentenceOf, origin.question, measure, width - 1, 2)
+  );
   return (
-    // The citation's number and the way back are marked for the journeys (J6 proves the landing).
-    <span
-      data-landing="citation"
-      data-citation-number={origin.number ?? undefined}
-      className="contents"
-    >
-      <span className="min-w-0 text-sm text-foreground" title={origin.question}>
-        {origin.number !== null
-          ? t("objects.citation.openedBy", { values: { number: origin.number, question } })
-          : t("objects.citation.openedByQuestion", { values: { question } })}
-      </span>
-      {onBack ? (
-        <Button
-          variant="link"
-          size="sm"
-          data-back-to-answer=""
-          className="-my-1 -ml-2.5 shrink-0"
-          onClick={onBack}
-        >
-          {t("objects.citation.backToAnswer")}
-          <Kbd>⌘[</Kbd>
-        </Button>
-      ) : null}
-    </span>
+    // The band is its own container: the way back goes under the sentence below 480 px.
+    <div className="@container mb-3 font-sans">
+      <div
+        data-landing="citation"
+        data-origin-band=""
+        data-citation-number={origin.number ?? undefined}
+        className="flex flex-col items-start gap-2 rounded-lg bg-soft px-3 py-2 @[30rem]:flex-row @[30rem]:items-center @[30rem]:gap-3"
+      >
+        <span className="flex w-full min-w-0 items-start gap-3 @[30rem]:w-auto @[30rem]:flex-1">
+          <ObjectKindGlyph
+            kind="question"
+            size={16}
+            className={cn("mt-0.5 flex-none", objectKindTextClass.question)}
+          />
+          <span
+            ref={box}
+            className="min-w-0 flex-1 text-sm text-foreground"
+            title={origin.question}
+          >
+            {lines === null ? (
+              <span className="line-clamp-2">{full}</span>
+            ) : (
+              <>
+                <span aria-hidden="true">
+                  {lines.map((line, at) => (
+                    <span key={at} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </span>
+                <span className="sr-only">{full}</span>
+              </>
+            )}
+          </span>
+        </span>
+        {onBack ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            data-back-to-answer=""
+            className="shrink-0"
+            onClick={onBack}
+          >
+            {t("objects.citation.backToAnswer")}
+            <Kbd>⌘[</Kbd>
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -354,16 +398,19 @@ export function ContentTab({
                     ? {
                         ...range,
                         id: "cited-passage",
-                        label: origin ? (
-                          <OriginCaption t={t} origin={origin} onBack={onBack} />
-                        ) : (
-                          [
-                            t("objects.citation.cited"),
-                            ...(cited.page
-                              ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
-                              : [])
-                          ].join(" · ")
-                        )
+                        // A landing from a Question says so in a band above the ruled passage; any
+                        // other landing keeps the quiet caption inside the rule.
+                        ...(origin
+                          ? { band: <OriginBand t={t} origin={origin} onBack={onBack} /> }
+                          : {}),
+                        label: origin
+                          ? undefined
+                          : [
+                              t("objects.citation.cited"),
+                              ...(cited.page
+                                ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
+                                : [])
+                            ].join(" · ")
                       }
                     : undefined
                 }
@@ -397,9 +444,7 @@ export function ContentTab({
                         {chunk.id === chunkId && !origin ? ` · ${t("objects.citation.cited")}` : ""}
                       </p>
                       {chunk.id === chunkId && origin ? (
-                        <p className="m-0 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <OriginCaption t={t} origin={origin} onBack={onBack} />
-                        </p>
+                        <OriginBand t={t} origin={origin} onBack={onBack} />
                       ) : null}
                       {/* A passage is Markdown like the text it comes from: never shown raw, at
                           the list's size. One that holds only markup says so, never "empty". */}

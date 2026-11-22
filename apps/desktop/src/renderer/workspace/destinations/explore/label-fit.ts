@@ -20,7 +20,39 @@ export type Measure = (text: string) => number;
 
 export const ellipsis = "…";
 
-const words = (text: string): string[] => text.trim().split(/\s+/u).filter(Boolean);
+/**
+ * A title with no space in it ("wikibooks-en-memory-and-language", "Memory_and_Language.pdf") has
+ * word breaks too: after a "-" or "_" that follows a letter, and after a "." between two letters,
+ * as long as another letter or digit follows. Each break is a word boundary for every rule here:
+ * its word ends with an invisible mark, the words are joined with a space the mark takes back, so
+ * the drawn text never has a space the title did not have, and a line cut at the break ends on the
+ * "-" ("wikibooks-en-memory-and- / language", gate U2, seventh reading). A "." breaks only between
+ * words of two letters or more ("file.name.pdf", not "J.R.R." nor "Node.js"), and a cut head never
+ * ends on a "." ("Node.…internals").
+ */
+const breakMark = "\u2060";
+const softBreak = /(?<=\p{L})[-_](?=[\p{L}\p{N}])|(?<=\p{L}{2})\.(?=\p{L}{2})/gu;
+const markedBreak = new RegExp(`${breakMark} ?`, "gu");
+
+const words = (text: string): string[] =>
+  text
+    .trim()
+    .replace(softBreak, (dash) => `${dash}${breakMark} `)
+    .split(/\s+/u)
+    .filter(Boolean);
+
+/** The words as compared between forms: a break's mark is the layout's, not part of the word. */
+const bareWords = (text: string): string[] => words(text).map(plainText);
+
+/** Text without the break marks and the spaces that follow them: what is drawn and measured. */
+const plainText = (text: string): string =>
+  text.includes(breakMark) ? text.replace(markedBreak, "") : text;
+
+/** A measure that never sees a break mark: the words joined across a break measure as one. */
+const plainMeasure =
+  (measure: Measure): Measure =>
+  (text) =>
+    measure(plainText(text));
 
 /** A tail word too short to tell labels apart ("3", "II", "p.") takes the word before it along. */
 const thinWord = (word: string): boolean => word.replace(/[^\p{L}\p{N}]/gu, "").length < 3;
@@ -51,7 +83,9 @@ function headEndsOnFunctionWord(text: string): boolean {
   const at = text.indexOf(ellipsis);
   if (at <= 0) return false;
   const head = words(text.slice(0, at));
-  return head.length > 0 && isFunctionWord(head[head.length - 1] ?? "");
+  const last = plainText(head[head.length - 1] ?? "");
+  // A head that ends on a "." ("Node.…internals", "example.…") leaves its word half said.
+  return head.length > 0 && (isFunctionWord(last) || last.endsWith("."));
 }
 
 /** The words of a drawn form that are not function words, its ellipsis set aside. */
@@ -96,6 +130,36 @@ export interface FitLabelOptions {
   contentHead?: boolean;
 }
 
+const endsOnDot = (word: string): boolean => plainText(word).endsWith(".");
+
+const urlLike = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^\s/]+\.[^\s/.]{2,})((?:\/[^\s/]*)+)$/iu;
+
+/**
+ * A URL that does not fit, as its host and the end of its file name, as far as it fits
+ * ("example.org/…/file.name.pdf", then "example.org/…/name.pdf", then "example.org/…"), never as a
+ * tail alone ("…pdf") or a cut host ("https://example."), and never with its "user:secret@" part,
+ * its query string or its fragment. Null for what is not a URL (a host, a path with a segment) or
+ * when not even the host fits.
+ */
+export function fitUrl(label: string, measure: Measure, width: number): string | null {
+  const match = urlLike.exec(label.trim());
+  if (!match || width <= 0) return null;
+  // The host alone: a "user:secret@" part is never what a cut label keeps.
+  const host = (match[1] ?? "").replace(/^[^@]*@/u, "");
+  const segments = (match[2] ?? "").split("/").filter(Boolean);
+  // The file name alone: a query string or a fragment is not its end.
+  const last = segments.at(-1)?.split(/[?#]/u)[0];
+  if (host === "" || last === undefined) return null;
+  if (last === "") return [`${host}/…`, host].find((form) => measure(form) <= width) ?? null;
+  const pieces = last.split(/(?<=[-_.])/u);
+  const forms = pieces.map((_, from) => {
+    const tail = pieces.slice(from).join("");
+    if (from === 0) return segments.length > 1 ? `${host}/…/${tail}` : `${host}/${tail}`;
+    return segments.length > 1 || from > 0 ? `${host}/…/${tail}` : `${host}/${tail}`;
+  });
+  return [...forms, `${host}/…`, host].find((form) => measure(form) <= width) ?? null;
+}
+
 /**
  * The label in `width` px. `measure` must measure with the font the label is drawn in. A width that
  * is not known yet (0 or less) leaves the label whole, so a row that is not laid out is not cut.
@@ -106,8 +170,20 @@ export function fitLabel(
   width: number,
   options: FitLabelOptions = {}
 ): FittedLabel {
+  const fitted = fitLabelWords(label, plainMeasure(measure), width, options);
+  return { ...fitted, text: plainText(fitted.text) };
+}
+
+function fitLabelWords(
+  label: string,
+  measure: Measure,
+  width: number,
+  options: FitLabelOptions
+): FittedLabel {
   const whole = words(label).join(" ");
   if (width <= 0 || whole === "" || measure(whole) <= width) return { text: whole, cut: false };
+  const url = fitUrl(label, measure, width);
+  if (url !== null) return { text: url, cut: true };
   const parts = words(whole);
   // One word that does not fit: the end is cut by the caller's own ellipsis.
   if (parts.length === 1) return { text: whole, cut: true };
@@ -121,7 +197,8 @@ export function fitLabel(
   // takes more tail words ("Número de…por intervalo", not "Número de…intervalo" and empty room).
   const headRoom = parts.length - tailCount;
   const endsOnFunctionWord = (head: number) =>
-    options.contentHead === true && isFunctionWord(parts[head - 1] ?? "");
+    plainText(parts[head - 1] ?? "").endsWith(".") ||
+    (options.contentHead === true && isFunctionWord(parts[head - 1] ?? ""));
   for (let head = headRoom; head >= 1; head -= 1) {
     if (endsOnFunctionWord(head)) continue;
     const text = `${parts.slice(0, head).join(" ")}${ellipsis}${tail}`;
@@ -191,7 +268,11 @@ function headThenTail(
   while (ending.length > 1 && measure(`${ending.join(" ")}${ellipsis}`) > width)
     ending = ending.slice(0, -1);
   // Nor does the head end on one: "Procedimentos…", not "Procedimentos de…".
-  while (ending.length > 1 && [...(ending[ending.length - 1] ?? "")].length <= 2)
+  while (
+    ending.length > 1 &&
+    ([...(ending[ending.length - 1] ?? "")].length <= 2 ||
+      endsOnDot(ending[ending.length - 1] ?? ""))
+  )
     ending = ending.slice(0, -1);
   const ended = `${ending.join(" ")}${ellipsis}`;
   if (ending.length === 0 || measure(ended) > width) return null;
@@ -226,9 +307,17 @@ export function fitLines(
   keepEnd = false,
   options: FitLinesOptions = {}
 ): { lines: string[]; cut: boolean } {
-  const fitted = fitLinesGreedy(label, measure, width, maxLines, keepEnd);
-  if (!fitted.cut || options.contentEnd !== true) return fitted;
-  return { lines: endOnContentWord(fitted.lines, measure, width), cut: true };
+  const plain = plainMeasure(measure);
+  if (width > 0 && measure(plainText(words(label).join(" "))) > width) {
+    const url = fitUrl(label, plain, width);
+    if (url !== null) return { lines: [url], cut: true };
+  }
+  const fitted = fitLinesGreedy(label, plain, width, maxLines, keepEnd);
+  const done =
+    !fitted.cut || options.contentEnd !== true
+      ? fitted
+      : { lines: endOnContentWord(fitted.lines, plain, width), cut: true };
+  return { ...done, lines: done.lines.map(plainText) };
 }
 
 export interface FitLinesOptions {
@@ -252,6 +341,7 @@ function endOnContentWord(lines: readonly string[], measure: Measure, width: num
     while (
       head.length > 0 &&
       (isFunctionWord(head[head.length - 1] ?? "") ||
+        (head.length > 1 && endsOnDot(head[head.length - 1] ?? "")) ||
         measure(`${head.join(" ")}${ellipsis}`) > width)
     )
       head = head.slice(0, -1);
@@ -326,6 +416,8 @@ function fitLinesGreedy(
     let last = words(kept[kept.length - 1] ?? "");
     while (last.length > 1 && measure(`${last.join(" ")}${ellipsis}`) > width)
       last = last.slice(0, -1);
+    // A cut never leaves "e.g.…" or "U.S.A.…": the word that ends on a "." goes with the ellipsis.
+    while (last.length > 1 && endsOnDot(last[last.length - 1] ?? "")) last = last.slice(0, -1);
     const ended = `${last.join(" ")}${ellipsis}`;
     if (measure(ended) <= width || kept.length === 1) {
       kept[kept.length - 1] = ended;
@@ -363,7 +455,7 @@ export function fitLinesBesideCount(
  * does not tell them apart, even when the other one happens to be drawn otherwise.
  */
 export function couldRead(text: string, label: string): boolean {
-  return formReads(formOf(text), words(label.toLocaleLowerCase()));
+  return formReads(formOf(text), bareWords(label.toLocaleLowerCase()));
 }
 
 /** A drawn form split once: the whole words, or the head and tail words around its ellipsis. */
@@ -372,8 +464,11 @@ type Form = { whole: string[] } | { head: string[]; tail: string[] };
 function formOf(text: string): Form {
   const lower = text.toLocaleLowerCase();
   const at = lower.indexOf(ellipsis);
-  if (at < 0) return { whole: words(lower) };
-  return { head: words(lower.slice(0, at)), tail: words(lower.slice(at + ellipsis.length)) };
+  if (at < 0) return { whole: bareWords(lower) };
+  return {
+    head: bareWords(lower.slice(0, at)),
+    tail: bareWords(lower.slice(at + ellipsis.length))
+  };
 }
 
 /** Whether a split form could stand for a title given as its lower-case words. */
@@ -403,7 +498,7 @@ function siblingWords(siblings: readonly string[]): SiblingWords {
   if (known) return known;
   const made: SiblingWords = {
     joined: siblings.map((title) => words(title).join(" ")),
-    lower: siblings.map((title) => words(title.toLocaleLowerCase()))
+    lower: siblings.map((title) => bareWords(title.toLocaleLowerCase()))
   };
   groupWords.set(siblings, made);
   return made;
@@ -490,6 +585,9 @@ const asOne = (lines: readonly string[]) =>
     ""
   );
 
+/** The most leaves in a topic's window for which the rows share one rhythm ({@link fitAmong}). */
+export const rhythmWindow = 5;
+
 /**
  * The label fitted among the labels of the rows beside it, so that it never reads the same as one
  * of theirs (design record 5.3, step 4: the distinguishing end is kept). The plain fit is kept
@@ -505,6 +603,17 @@ export function fitAmong(
   measure: Measure,
   width: number,
   maxLines = 1
+): { lines: string[]; cut: boolean } {
+  const fitted = fitAmongWords(label, siblings, plainMeasure(measure), width, maxLines);
+  return { ...fitted, lines: fitted.lines.map(plainText) };
+}
+
+function fitAmongWords(
+  label: string,
+  siblings: readonly string[],
+  measure: Measure,
+  width: number,
+  maxLines: number
 ): { lines: string[]; cut: boolean } {
   const whole = words(label).join(" ");
   // A leaf's head never ends on a function word, and the room that leaves takes tail words.
@@ -522,11 +631,20 @@ export function fitAmong(
   // esquecimento", "Questões…estudo"): with a second line, the row uses it first (gate U2, 11-20).
   const plainAlone = alone(plain.text);
   const riddle = plainAlone && maxLines >= 2 && contentHeadWords(plain.text) <= 1;
-  if (plainAlone && !riddle) return { lines: [plain.text], cut: true };
+  // One rhythm in a small window (seventh reading): where a window holds at most `rhythmWindow`
+  // leaves and a sibling is too long for one line, a one-line stub ("As curvas clássicas…dias")
+  // beside whole two-line names takes its two-line form whenever that shows more of its name.
+  const rhythm =
+    plainAlone &&
+    !riddle &&
+    maxLines >= 2 &&
+    siblings.length <= rhythmWindow &&
+    group.joined.some((other) => other !== "" && other !== whole && measure(other) > width);
+  if (plainAlone && !riddle && !rhythm) return { lines: [plain.text], cut: true };
   if (maxLines >= 2)
     for (const lines of twoLineForms(whole, measure, width)) {
       const text = asOne(lines);
-      if (alone(text) && (!riddle || readsBetter(lines, plain.text, whole)))
+      if (alone(text) && (!(riddle || rhythm) || readsBetter(lines, plain.text, whole)))
         return { lines, cut: text !== whole };
     }
   if (plainAlone) return { lines: [plain.text], cut: true };

@@ -281,7 +281,7 @@ describe("Note page evidence", () => {
   it("lists each passage with its locator and an exact link", () => {
     const html = render(ready());
     expect(html).toContain("<figure");
-    expect(html).toContain("passage 18");
+    expect(html).toContain("passage\u00a018");
     // A passage's character offsets are never shown.
     expect(html).not.toContain("412–618");
     expect(html).toContain(">Open at passage<");

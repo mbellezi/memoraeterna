@@ -15,7 +15,9 @@ describe("Markdown highlight", () => {
     expect(html.match(/data-cited-passage="true"/g)).toHaveLength(1);
     expect(html.match(/id="here"/g)).toHaveLength(1);
     // Both touched blocks share the one highlight; their neighbours stay outside it.
-    expect(html).toMatch(/id="here"[^>]*><p[^>]*>beta<\/p><p[^>]*>gamma<\/p><\/div>/);
+    expect(html).toMatch(
+      /id="here"[^>]*><div data-cited-rule=""[^>]*><p[^>]*>beta<\/p><p[^>]*>gamma<\/p><\/div><\/div>/
+    );
     expect(html).toMatch(/<p[^>]*>alpha<\/p><div id="here"/);
     expect(html).toMatch(/<\/div><p[^>]*>delta<\/p>/);
   });
@@ -24,7 +26,7 @@ describe("Markdown highlight", () => {
     const value = "one\r\n\r\ntwo\r\n\r\nthree";
     const start = value.indexOf("two");
     const html = render(value, { start, end: start + 3, id: "here" });
-    expect(html).toMatch(/id="here"[^>]*><p[^>]*>two/);
+    expect(html).toMatch(/id="here"[^>]*><div data-cited-rule=""[^>]*><p[^>]*>two/);
     expect(html.match(/data-cited-passage="true"/g)).toHaveLength(1);
   });
 
@@ -36,16 +38,16 @@ describe("Markdown highlight", () => {
       id: "x"
     });
     expect(list).toMatch(
-      /data-cited-passage="true"[^>]*><ul[^>]*><li[^>]*>one<\/li><li[^>]*>two<\/li>/
+      /data-cited-passage="true"[^>]*><div data-cited-rule=""[^>]*><ul[^>]*><li[^>]*>one<\/li><li[^>]*>two<\/li>/
     );
     const code = render(value, {
       start: value.indexOf("code"),
       end: value.indexOf("code") + 4,
       id: "x"
     });
-    expect(code).toMatch(/data-cited-passage="true"[^>]*><pre/);
+    expect(code).toMatch(/data-cited-passage="true"[^>]*><div data-cited-rule=""[^>]*><pre/);
     expect(render(value, { start: 0, end: 4, id: "x" })).toMatch(
-      /data-cited-passage="true"[^>]*><h1/
+      /data-cited-passage="true"[^>]*><div data-cited-rule=""[^>]*><h1/
     );
   });
 
@@ -110,11 +112,47 @@ describe("the Markdown a source reader shows", () => {
       />
     );
     expect(cited).toMatch(
-      /id="cited-passage"[^>]*><p data-cited-label=""[^>]*>Cited passage<\/p>/u
+      /data-cited-rule=""[^>]*><p data-cited-label=""[^>]*>Cited passage<\/p>/u
     );
     const box = cited.match(/<div id="cited-passage"[^>]*>/u)?.[0] ?? "";
     expect(box).toContain("scroll-mt-14");
-    expect(box).toContain("border-l-2");
+    // The wrapper is the landing's target; the accent rule is the block inside it.
+    expect(box).not.toContain("border-l-2");
+    expect(cited.match(/<div data-cited-rule=""[^>]*>/u)?.[0]).toContain("border-l-2");
     expect(box).not.toMatch(/-mx-|ring-2/u);
+  });
+
+  it("draws a band above the ruled passage, outside its rule, inside the landing's target", () => {
+    const start = paper.indexOf("Table 1.");
+    const html = renderToString(
+      <MarkdownPreview
+        markdown={paper}
+        emptyLabel="empty"
+        highlight={{
+          start,
+          end: start + 20,
+          id: "cited-passage",
+          band: <aside data-the-band="">Aberto pela citação 1</aside>
+        }}
+      />
+    );
+    const wrapper = html.indexOf('id="cited-passage"');
+    const band = html.indexOf("data-the-band");
+    const rule = html.indexOf("data-cited-rule");
+    expect(band).toBeGreaterThan(wrapper);
+    expect(rule).toBeGreaterThan(band);
+    // Closed before the ruled block opens: the band is not inside the rule.
+    expect(html.slice(band, rule)).toContain("</aside>");
+    expect(html.slice(wrapper, rule)).not.toContain("border-l-2");
+    // With no band the wrapper holds the rule alone.
+    expect(
+      renderToString(
+        <MarkdownPreview
+          markdown={paper}
+          emptyLabel="empty"
+          highlight={{ start, end: start + 20, id: "cited-passage" }}
+        />
+      )
+    ).not.toContain("data-the-band");
   });
 });

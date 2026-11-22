@@ -112,6 +112,19 @@ describe("the note rows", () => {
     expect(noteRows(detail, now, false).some((row) => row.fresh)).toBe(false);
   });
 
+  it("mark the newest row alone, even when several arrived in the last minutes", () => {
+    const recent = {
+      ...detail,
+      atomicNotes: detail.atomicNotes.map((note, index) => ({
+        ...note,
+        createdAt: new Date(now - 10_000 - index * 5_000).toISOString()
+      }))
+    };
+    const rows = noteRows(recent, now, true);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.map((row) => row.fresh)).toEqual(rows.map((_, index) => index === 0));
+  });
+
   it("address each note as an object", () => {
     expect(noteRows(detail, now, false)[0]?.address).toBe(`memora://note/${noteIds[0]}`);
   });

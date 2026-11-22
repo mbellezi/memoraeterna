@@ -1,7 +1,7 @@
-import { FileDown, FilePlus2, ShieldCheck } from "lucide-react";
+import { FilePlus2, ShieldCheck } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { Button } from "../../../components/ui/button";
+import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { Kbd } from "../../../components/ui/kbd";
 import { slotted, slotValues } from "./home-text";
@@ -35,10 +35,7 @@ export function HomeFirstRun({ t, onAdd }: { t: Translator; onAdd?: (() => void)
         headline={t("home.firstRun.headline")}
         action={
           <>
-            <Button variant="primary" onClick={onAdd} disabled={!onAdd}>
-              <FilePlus2 aria-hidden="true" />
-              {t("home.firstRun.add")}
-            </Button>
+            <AddFirstSourceButton t={t} onClick={onAdd} />
             <span className="text-sm text-muted-foreground">
               {slotted(t("home.firstRun.hint", { values: slotValues("key") }), {
                 key: <Kbd>⌘N</Kbd>
@@ -55,10 +52,8 @@ export function HomeFirstRun({ t, onAdd }: { t: Translator; onAdd?: (() => void)
           {t("home.firstRun.lead")}
         </p>
         {/* The dashed frame is a drop zone, so it says so, right before the way to choose (§7.7). */}
-        <p className="mb-0 mt-4 flex items-center gap-2 font-medium text-foreground">
-          <FileDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {t("home.firstRun.drop")}
-        </p>
+        {/* Words only: the page icon above and the button's glyph already carry the file. */}
+        <p className="mb-0 mt-4 font-medium text-foreground">{t("home.firstRun.drop")}</p>
       </EmptyState>
       <div className="grid min-w-0 gap-8 [grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))]">
         <section aria-labelledby="home-steps" className="grid min-w-0 content-start gap-3">

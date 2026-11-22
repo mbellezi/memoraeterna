@@ -702,11 +702,12 @@
   },
   "libraryTable": {
     "actions": {
-      "addFirst": "Add your first source",
       "askQuestion": "Ask a question",
       "generate": "Generate notes",
       "generateFor": "Generate notes for {title}"
     },
+    "authorsMore": "{name} and {count} more",
+    "authorsOne": "{name} and one more",
     "chips": {
       "all": "All",
       "failed": "Blocked",
@@ -849,12 +850,12 @@
     },
     "territory": {
       "fewer": "Show fewer",
-      "heading": "By area:",
-      "label": "Sources by area of the tree",
-      "more": "Show all {count} areas",
+      "heading": "By topic:",
+      "label": "Sources by topic of the tree",
+      "more": "Show all {count} topics",
       "sourceMany": "sources",
       "sourceOne": "source",
-      "untitled": "Untitled area"
+      "untitled": "Untitled topic"
     },
     "title": "Library",
     "types": {
@@ -2179,8 +2180,10 @@
       "remainingMinutes": "about {count} min left",
       "ruler": {
         "caption": "Notes by section of the text",
+        "key": "full: section already turned into notes · striped: in progress · empty: not yet",
         "done": "done",
         "label": "Notes by section",
+        "more": "+{count} sections",
         "pending": "waiting",
         "reading": "reading"
       },
@@ -2226,7 +2229,10 @@
         "searchable": "{count} searchable",
         "searchableOne": "1 searchable",
         "searching": "searching",
+        "sections": "{count} sections",
+        "sectionsOne": "1 section",
         "summaryDone": "ready",
+        "textDone": "whole text",
         "waiting": "waiting",
         "writing": "writing"
       }
@@ -2324,7 +2330,8 @@
       "placesError": "Pinned and recent items could not be loaded.",
       "preparing": "Your topic tree is being prepared.",
       "moreTopics": "Show more topics",
-      "moreInTopic": "{count} more in this topic",
+      "moreInTopic": "Open the topic · {count} more items",
+      "moreInTopicOne": "Open the topic · 1 more item",
       "moreItems": "Show more · {count} items",
       "moreItemsOne": "Show more · 1 item",
       "moreFailed": "Could not load more. Retry",
@@ -2371,6 +2378,7 @@
       "errorKeptNotes": "The notes below are still here.",
       "title": "Overview",
       "hint": "written by AI from {used} of {total} notes",
+      "hintAll": "written by AI from all {total} notes",
       "hintOne": "written by AI from 1 note",
       "writing": "Writing an overview from this topic's notes…",
       "write": "Write overview",
@@ -3874,18 +3882,17 @@
       "summaryHint": "Each connection, with its evidence, is in the context panel."
     },
     "root": {
-      "addFirst": "Add your first source",
-      "areasLead": "Choose an area to open it beside. Whatever you open stays here, side by side.",
-      "areasTitle": "Your areas",
-      "emptyBody": "Whatever you open appears here, one panel beside the other. The oldest ones fold into strips on the left, with their kind and title in view; one click reopens them. That way the path that led here is never lost.",
-      "emptyHeadline": "Nothing open yet",
-      "error": "Could not load your areas.",
+      "areasLead": "Choose a topic to open it beside. Whatever you open stays here, side by side.",
+      "areasTitle": "Your topics",
+      "emptyBody": "Add an article, a book or a note; topics grow on their own from what you add.",
+      "emptyHeadline": "Start with your first source",
+      "error": "Could not load your topics.",
       "errorKept": "Your sources and notes are untouched.",
       "keyClose": "closes the focused panel",
       "keyOpen": "opens beside",
       "keyPeek": "peeks without opening",
       "keySpace": "Space",
-      "keysLabel": "Keys",
+      "keysHeading": "Then, to move around",
       "unsortedOpen": "open the sources with no place in the Library"
     },
     "topic": {
@@ -3893,6 +3900,8 @@
       "errorKept": "The rest of Explore stays open and your notes are untouched.",
       "goneBody": "It may have been merged into another topic or removed. Nothing else changed.",
       "goneHeadline": "This topic is no longer in the tree.",
+      "moreNotes": "{count} more notes",
+      "moreNotesOne": "1 more note",
       "noDirectNotes": "No notes of its own yet. The notes are in the subtopics."
     }
   },

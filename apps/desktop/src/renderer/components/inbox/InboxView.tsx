@@ -418,11 +418,15 @@ function FilterMenu({
             disabled={disabled}
             aria-label={`${label}: ${chosen.label}`}
             data-filter-menu=""
+            // The same width whichever choice is open, so the filters beside it never move.
+            className="min-w-[14rem]"
           >
-            <span className="whitespace-nowrap">{chosen.label}</span>
-            {count(chosen) === null ? null : (
-              <span className="tabular-nums text-muted-foreground">{count(chosen)}</span>
-            )}
+            <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+              <span className="whitespace-nowrap">{chosen.label}</span>
+              {count(chosen) === null ? null : (
+                <span className="tabular-nums text-muted-foreground">{count(chosen)}</span>
+              )}
+            </span>
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
