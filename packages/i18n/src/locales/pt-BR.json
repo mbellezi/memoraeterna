@@ -562,7 +562,7 @@
         "kept": "Você manteve",
         "removed": "Você removeu"
       },
-      "empty": "Nada resolvido hoje ainda. Aqui aparecem as conexões que você mantém ou remove e os itens que você dispensa; só o que foi dispensado dá para desfazer.",
+      "empty": "Nada resolvido hoje ainda. Aqui aparecem só as conexões que você manteve ou removeu e os avisos do Jardineiro que você dispensou; só o que foi dispensado dá para desfazer.",
       "error": "Não deu para ler o que foi resolvido hoje.",
       "hide": "Ocultar resolvidas",
       "loading": "Lendo o que foi resolvido hoje",
@@ -570,7 +570,8 @@
       "moreOther": "E mais {count} resolvidas hoje.",
       "show": "Ver resolvidas",
       "title": "Resolvidas hoje",
-      "undoLabel": "Desfazer: {title}"
+      "undoLabel": "Desfazer: {title}",
+      "undoNote": "Só o que foi dispensado pode ser desfeito."
     }
   },
   "consultation": {

@@ -167,10 +167,12 @@ const confidenceWordKeys = {
 /**
  * The confidence as the word alone ("confiança média"), which is what a list row says: the
  * percentage stays out of normal rows (F3 D42, the F5 vocabulary); cards and the detail pane add it
- * through `confidenceText`. No probability reads "unknown", never a number made up.
+ * through `confidenceText`. A row says the word only when it is known: with no probability this is
+ * null and the row names the relation alone (the detail and the cards say "unknown").
  */
-export function confidenceWord(t: Translator, probability: number | null): string {
-  return t(confidenceWordKeys[confidenceBand(probability)]);
+export function confidenceWord(t: Translator, probability: number | null): string | null {
+  const band = confidenceBand(probability);
+  return band === "unknown" ? null : t(confidenceWordKeys[band]);
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");

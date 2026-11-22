@@ -31,6 +31,7 @@ import { fadeOut, popSurface } from "../../components/ui/popover";
 import { LoadingState, Skeleton, skeletonDelayMs } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { useWholeRows, wholeRowsFadeClass } from "../../lib/use-whole-rows";
+import { paletteRowsKey } from "./palette-model";
 import { markKey } from "../../lib/omni-marks";
 import { useLocalAnswerMark, useOmni } from "../../lib/use-omni";
 import { useOverflowLevel } from "../../lib/use-overflow-level";
@@ -612,7 +613,18 @@ export function Palette({
 
   const commands = resolveCommands(t, state);
   const view = buildPalette({ parsed, items, settled, recents: history, commands });
-  useWholeRows(listScroller, "[cmdk-item]", [view], false);
+  useWholeRows(
+    listScroller,
+    "[cmdk-item]",
+    // The rows really change (not the selection, not a render): a key, never the `view` object.
+    [paletteRowsKey(view)],
+    (element) => {
+      const box = element.parentElement;
+      if (!box) return element.clientHeight;
+      const limit = Number.parseFloat(getComputedStyle(box).maxHeight);
+      return Number.isFinite(limit) ? limit : box.clientHeight;
+    }
+  );
   const active = reconcileSelection(selected, view.rows);
   const activeRow = view.rows.find((row) => row.id === active) ?? null;
 

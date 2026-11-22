@@ -709,6 +709,21 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
     expect(html).toMatch(/aria-label="Undo: [^"]+"/u);
   });
 
+  it("says once under the header what can be undone, and puts an undoable row among the first (round 3)", () => {
+    const html = view(withResolved(everyKind, { type: "resolvedToggle", open: true }));
+    expect(html).toContain("Only what was dismissed can be undone.");
+    expect(html.indexOf("data-resolved-undo-note")).toBeLessThan(
+      html.indexOf("data-resolved-item")
+    );
+    expect(resolved.items.slice(0, 2).some((entry) => entry.undoable)).toBe(true);
+    // Desfazer is a button at rest on that row, not something a hover brings.
+    expect(html).toMatch(/data-resolved-undo="[^"]*"/u);
+    expect(html).not.toMatch(/group-hover|hover:visible|invisible/u);
+    expect(
+      view(withResolved(everyKind, { type: "resolvedToggle", open: true }), {}, "pt-BR")
+    ).toContain("Só o que foi dispensado pode ser desfeito.");
+  });
+
   it("teaches when nothing was resolved today", () => {
     const html = view(
       stateOf(
@@ -721,7 +736,7 @@ describe("Resolvidas hoje and Ver resolvidas (FU-10)", () => {
     // decision on a topic proposal or a relation pass is not listed (no decision time is kept), so
     // the line promises none of them.
     expect(html).toContain(
-      "Nothing resolved today yet. Connections you keep or remove and items you dismiss appear here; only a dismissal can be undone."
+      "Nothing resolved today yet. Only the connections you kept or removed and the Gardener’s notices you dismissed appear here; only a dismissal can be undone."
     );
     expect(html).not.toMatch(/what you decide/iu);
   });
@@ -814,20 +829,16 @@ describe("the confidence word in a suggestion's row", () => {
     expect(pt).toMatch(/data-confidence=""[^>]*>apoia · confiança média</u);
   });
 
-  it("words a decider with no probability as unknown, with no number", () => {
-    const html = view(
-      stateOf([item("suggestion", { params: { relationType: "supports", probability: null } })])
-    ).replaceAll("<!-- -->", "");
-    expect(html).toMatch(/data-confidence=""[^>]*>supports · unknown confidence</u);
-  });
-
-  it("never starts the row's line with the confidence words, which the detail's own line does (J5 reads that one)", () => {
-    const html = view(
-      stateOf([item("suggestion", { params: { relationType: "supports", probability: null } })]),
-      {},
-      "pt-BR"
-    );
-    expect(html).not.toMatch(/data-confidence=""[^>]*>confiança desconhecida</u);
+  it('names the relation alone when the confidence is unknown: a row never says "unknown" (round 3)', () => {
+    const unknown = item("suggestion", { params: { relationType: "supports", probability: null } });
+    const html = view(stateOf([unknown])).replaceAll("<!-- -->", "");
+    expect(html).toMatch(/data-confidence=""[^>]*>supports</u);
+    const list = html.slice(html.indexOf('role="listbox"'), html.indexOf("data-inbox-resolved"));
+    expect(list).not.toMatch(/unknown confidence/u);
+    // The detail pane keeps it, once: journey J5's /^confiança desconhecida/ matches that one only.
+    const pt = view(stateOf([unknown]), {}, "pt-BR").replaceAll("<!-- -->", "");
+    expect(pt.match(/confiança desconhecida/gu)).toHaveLength(1);
+    expect(pt).not.toMatch(/data-confidence=""[^>]*>apoia · confiança/u);
   });
 
   it("is every relation suggestion's, a contradiction between two notes included, with the same words (X3)", () => {
@@ -836,7 +847,7 @@ describe("the confidence word in a suggestion's row", () => {
       ""
     );
     expect(html.match(/data-confidence/gu)).toHaveLength(2);
-    expect(html).toMatch(/data-confidence=""[^>]*>contradicts · unknown confidence</u);
+    expect(html).toMatch(/data-confidence=""[^>]*>contradicts</u);
     const decided = view(
       stateOf([
         item("contradiction", { params: { relationType: "contradicts", probability: 0.8 } })

@@ -562,7 +562,7 @@
         "kept": "You kept it",
         "removed": "You removed it"
       },
-      "empty": "Nothing resolved today yet. Connections you keep or remove and items you dismiss appear here; only a dismissal can be undone.",
+      "empty": "Nothing resolved today yet. Only the connections you kept or removed and the Gardener’s notices you dismissed appear here; only a dismissal can be undone.",
       "error": "Could not read what was resolved today.",
       "hide": "Hide resolved",
       "loading": "Reading what was resolved today",
@@ -570,7 +570,8 @@
       "moreOther": "And {count} more resolved today.",
       "show": "See resolved",
       "title": "Resolved today",
-      "undoLabel": "Undo: {title}"
+      "undoLabel": "Undo: {title}",
+      "undoNote": "Only what was dismissed can be undone."
     }
   },
   "consultation": {

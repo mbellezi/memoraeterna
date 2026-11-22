@@ -70,6 +70,13 @@ describe("the Inbox keys", () => {
     });
   });
 
+  it("lets `u` work from the undo banner's own button, the same act, and no other verb key", () => {
+    const banner = target({ tagName: "BUTTON", inside: ["data-inbox-undo-banner", "button"] });
+    expect(inboxCommand(press("u", { target: banner }))).toEqual({ type: "undo" });
+    for (const key of ["a", "x", "r", "e", "Backspace"])
+      expect(inboxCommand(press(key, { target: banner })), key).toBeNull();
+  });
+
   it("acts from the list, the detail pane's buttons and the screen itself", () => {
     const list = target({ tagName: "UL", inside: ["listbox"] });
     const verbButton = target({ tagName: "BUTTON", inside: ["data-inbox-detail", "button"] });

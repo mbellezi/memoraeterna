@@ -562,7 +562,7 @@
         "kept": "L’hai mantenuto",
         "removed": "L’hai rimosso"
       },
-      "empty": "Nulla di risolto oggi. Qui compaiono i collegamenti che mantieni o rimuovi e gli elementi che scarti; si può annullare solo ciò che è stato scartato.",
+      "empty": "Nulla di risolto oggi. Qui compaiono solo i collegamenti che hai mantenuto o rimosso e gli avvisi del Giardiniere che hai scartato; si può annullare solo ciò che è stato scartato.",
       "error": "Impossibile leggere ciò che è stato risolto oggi.",
       "hide": "Nascondi le risolte",
       "loading": "Lettura di ciò che è stato risolto oggi",
@@ -570,7 +570,8 @@
       "moreOther": "E altre {count} risolte oggi.",
       "show": "Vedi le risolte",
       "title": "Risolte oggi",
-      "undoLabel": "Annulla: {title}"
+      "undoLabel": "Annulla: {title}",
+      "undoNote": "Si può annullare solo ciò che è stato scartato."
     }
   },
   "consultation": {

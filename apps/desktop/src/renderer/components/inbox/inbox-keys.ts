@@ -46,6 +46,8 @@ const listSelector = '[role="listbox"]';
 const detailSelector = "[data-inbox-detail]";
 /** "Resolvidas hoje": a place of its own, whose buttons act on resolved items and nothing else. */
 const resolvedSelector = "[data-inbox-resolved]";
+/** The banner of the last verb: its own button is the same act as `u`, so `u` works from it. */
+const undoBannerSelector = "[data-inbox-undo-banner]";
 /** The icicle diff of the detail (T95): its keys are its own. */
 const icicleSelector = "[data-icicle-diff]";
 /**
@@ -254,6 +256,7 @@ export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (!command || key.length !== 1) return null;
   // Moving may repeat while the key is held; a verb or an undo never does.
   if (event.repeat && command.type !== "move") return null;
+  if (command.type === "undo" && closest(event.target, undoBannerSelector)) return command;
   if (command.type !== "move" && !verbKeyReaches(event.target)) return null;
   return command;
 }

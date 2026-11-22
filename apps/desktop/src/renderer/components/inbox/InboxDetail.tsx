@@ -393,6 +393,7 @@ export function UndoBanner({
   return (
     <div
       role="status"
+      data-inbox-undo-banner=""
       className="flex flex-wrap items-center gap-2 rounded-md border border-border-strong bg-soft px-3 py-2 text-sm text-foreground"
     >
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

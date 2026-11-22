@@ -128,7 +128,20 @@ export function InboxList({
   const selectedIndex = items.findIndex((item) => keyOf(item) === selectedKey);
   // The list ends on a whole row above the footer, the next one under a fade.
   const scroller = useRef<HTMLDivElement>(null);
-  useWholeRows(scroller, "ul > li", [items, footer, hasMore, moreFailed, loadingMore]);
+  useWholeRows(
+    scroller,
+    "ul > li",
+    [items, hasMore, moreFailed, loadingMore, footer !== undefined],
+    // The column's height less the footer under the list and the gap between them: read from the
+    // layout, never from the scroller, so a trim is never undone to measure.
+    (element) => {
+      const footerBox = element.nextElementSibling as HTMLElement | null;
+      return (
+        (element.parentElement?.clientHeight ?? 0) - (footerBox ? footerBox.offsetHeight + 8 : 0)
+      );
+    },
+    (element) => (element.nextElementSibling ? [element.nextElementSibling] : [])
+  );
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-2">
       {/* The scroller is `relative`, so the screen-reader labels inside it never lengthen the page. */}
@@ -158,6 +171,8 @@ export function InboxList({
             const pending = actions[key]?.status === "pending";
             const firstOfRisk = index === 0 || items[index - 1]!.risk !== item.risk;
             const pair = connectionPair(t, item);
+            const relationRow = isRelationSuggestion(item);
+            const confidence = relationRow ? confidenceWord(t, probabilityOf(item)) : null;
             return (
               <Fragment key={key}>
                 {firstOfRisk ? (
@@ -200,14 +215,13 @@ export function InboxList({
                       {/* What the suggestion says of the two notes and how sure the decider was, as
                         the detail's risk line says it: a word, and the percentage where the decider
                         wrote one, never a number made up (D33). */}
-                      {isRelationSuggestion(item) ? (
+                      {relationRow ? (
                         <p
                           data-confidence=""
                           className="text-xs text-secondary-foreground [overflow-wrap:anywhere]"
                         >
                           {t(relationTypeView(relationTypeOf(item)).wordKey)}
-                          {" · "}
-                          {confidenceWord(t, probabilityOf(item))}
+                          {confidence === null ? null : ` · ${confidence}`}
                         </p>
                       ) : null}
                     </>

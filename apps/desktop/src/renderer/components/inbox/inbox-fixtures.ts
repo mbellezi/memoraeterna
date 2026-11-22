@@ -158,6 +158,20 @@ export const resolvedToday = (now: number): InboxResolved => ({
       undoable: false
     },
     {
+      kind: "duplicate",
+      id: uuid(40),
+      resolution: "dismissed",
+      by: "owner",
+      at: minutesBefore(now, 60),
+      variant: "vector",
+      params: { cosine: 0.98 },
+      objects: [
+        { kind: "note", id: uuid(41), title: "Cochilo" },
+        { kind: "note", id: uuid(42), title: "Soneca" }
+      ],
+      undoable: true
+    },
+    {
       kind: "contradiction",
       id: uuid(20),
       resolution: "removed",
@@ -170,20 +184,6 @@ export const resolvedToday = (now: number): InboxResolved => ({
         { kind: "note", id: uuid(22), title: "Cochilos prejudicam" }
       ],
       undoable: false
-    },
-    {
-      kind: "duplicate",
-      id: uuid(40),
-      resolution: "dismissed",
-      by: "owner",
-      at: minutesBefore(now, 200),
-      variant: "vector",
-      params: { cosine: 0.98 },
-      objects: [
-        { kind: "note", id: uuid(41), title: "Cochilo" },
-        { kind: "note", id: uuid(42), title: "Soneca" }
-      ],
-      undoable: true
     },
     {
       kind: "backlog",

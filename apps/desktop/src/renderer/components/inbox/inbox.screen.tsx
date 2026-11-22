@@ -26,7 +26,19 @@ const items: InboxItem[] = [
       { kind: "note", id: uuid(85), title: "Evening routines" }
     ]
   }),
-  ...inboxKinds.filter((kind) => kind !== "suggestion").map((kind) => item(kind))
+  ...inboxKinds
+    .filter((kind) => kind !== "suggestion")
+    .map((kind) =>
+      // A withdrawn connection joins two titled notes (the base fixture's second note is untitled).
+      kind === "withdrawn"
+        ? item(kind, {
+            objects: [
+              { kind: "note", id: uuid(31), title: "Cafeína e qualidade do sono" },
+              { kind: "note", id: uuid(32), title: "Café depois do almoço" }
+            ]
+          })
+        : item(kind)
+    )
 ];
 
 const riskRank = { high: 0, medium: 1, low: 2 } as const;

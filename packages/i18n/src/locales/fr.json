@@ -562,7 +562,7 @@
         "kept": "Vous l’avez conservé",
         "removed": "Vous l’avez supprimé"
       },
-      "empty": "Rien de résolu aujourd’hui pour l’instant. Ici apparaissent les liens que vous conservez ou supprimez et les éléments que vous écartez ; seul ce qui est écarté peut être annulé.",
+      "empty": "Rien de résolu aujourd’hui pour l’instant. Seuls les liens que vous avez conservés ou supprimés et les avis du Jardinier que vous avez écartés apparaissent ici ; seul ce qui est écarté peut être annulé.",
       "error": "Impossible de lire ce qui a été résolu aujourd’hui.",
       "hide": "Masquer les résolues",
       "loading": "Lecture de ce qui a été résolu aujourd’hui",
@@ -570,7 +570,8 @@
       "moreOther": "Et {count} autres résolues aujourd’hui.",
       "show": "Voir les résolues",
       "title": "Résolues aujourd’hui",
-      "undoLabel": "Annuler : {title}"
+      "undoLabel": "Annuler : {title}",
+      "undoNote": "Seul ce qui a été écarté peut être annulé."
     }
   },
   "consultation": {

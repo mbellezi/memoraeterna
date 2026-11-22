@@ -177,10 +177,19 @@ export function ResolvedToday(props: ResolvedTodayProps) {
 
 function ResolvedBody({ t, resolved, now, actions, bare, onUndo, onRetry }: ResolvedTodayProps) {
   const scroller = useRef<HTMLUListElement>(null);
-  useWholeRows(scroller, "[data-resolved-item]", [
-    resolved.status === "ready" ? resolved.items : null,
-    actions
-  ]);
+  const rowCap = bare ? 384 : 192;
+  useWholeRows(
+    scroller,
+    "[data-resolved-item]",
+    [
+      resolved.status === "ready" ? resolved.items : null,
+      // A refusal or a busy label changes a row's height.
+      Object.entries(actions)
+        .map(([key, action]) => `${key}:${action.status}`)
+        .join("|")
+    ],
+    () => rowCap
+  );
   if (resolved.status === "idle" || resolved.status === "loading")
     return (
       <div role="status" aria-busy="true" className="relative grid gap-2 px-1 py-1">
@@ -208,13 +217,13 @@ function ResolvedBody({ t, resolved, now, actions, bare, onUndo, onRetry }: Reso
   const hidden = Math.max(0, resolved.total - shown);
   return (
     <>
+      {/* What can be undone, said once under the header (every undoable row shows its Desfazer). */}
+      <p data-resolved-undo-note="" className="m-0 px-1 text-xs text-muted-foreground">
+        {t("inbox.resolved.undoNote")}
+      </p>
       <ul
         ref={scroller}
-        className={cn(
-          "relative m-0 grid list-none gap-0 overflow-y-auto p-0",
-          bare ? "max-h-96" : "max-h-48",
-          wholeRowsFadeClass
-        )}
+        className={cn("relative m-0 grid list-none gap-0 overflow-y-auto p-0", wholeRowsFadeClass)}
       >
         {resolved.items.map((item) => {
           const key = keyOf(item);

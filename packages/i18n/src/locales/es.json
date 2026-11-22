@@ -562,7 +562,7 @@
         "kept": "Lo conservaste",
         "removed": "Lo eliminaste"
       },
-      "empty": "Nada resuelto hoy todavía. Aquí aparecen las conexiones que conservas o eliminas y los elementos que descartas; solo lo descartado se puede deshacer.",
+      "empty": "Nada resuelto hoy todavía. Aquí aparecen solo las conexiones que conservaste o eliminaste y los avisos del Jardinero que descartaste; solo lo descartado se puede deshacer.",
       "error": "No se pudo leer lo resuelto hoy.",
       "hide": "Ocultar resueltas",
       "loading": "Leyendo lo resuelto hoy",
@@ -570,7 +570,8 @@
       "moreOther": "Y {count} más resueltas hoy.",
       "show": "Ver resueltas",
       "title": "Resueltas hoy",
-      "undoLabel": "Deshacer: {title}"
+      "undoLabel": "Deshacer: {title}",
+      "undoNote": "Solo lo descartado se puede deshacer."
     }
   },
   "consultation": {
