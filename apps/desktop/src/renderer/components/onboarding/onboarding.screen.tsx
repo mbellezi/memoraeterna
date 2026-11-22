@@ -184,7 +184,11 @@ function DrivenFirstRun({ step }: { step: "done" | "source" | "importing" | "set
         const t = createTranslator(screenLocale());
         return {
           profile: t("onboarding.setup.steps.writer"),
-          codexProvider: t("settings.ai.openAiCodex")
+          codexProvider: t("settings.ai.openAiCodex"),
+          keyProvider: {
+            google: t("settings.ai.google"),
+            "openai-compatible": t("settings.ai.openAiCompatible")
+          }
         };
       }
     });

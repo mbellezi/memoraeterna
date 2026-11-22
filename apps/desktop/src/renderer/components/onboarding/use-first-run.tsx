@@ -55,7 +55,11 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
       new OnboardingController({
         api: () => onboardingApiOf(window.app),
         initial: () => ({ language: "en", contentLanguage: "en" }),
-        names: () => ({ profile: "", codexProvider: "" })
+        names: () => ({
+          profile: "",
+          codexProvider: "",
+          keyProvider: { google: "", "openai-compatible": "" }
+        })
       })
   );
   // What the first run reads from the app is bound before it starts (effects run in order) and
@@ -67,7 +71,11 @@ export function useFirstRun(options: FirstRunOptions): ReactNode {
         const t = createTranslator(language);
         return {
           profile: t("onboarding.setup.steps.writer"),
-          codexProvider: t("settings.ai.openAiCodex")
+          codexProvider: t("settings.ai.openAiCodex"),
+          keyProvider: {
+            google: t("settings.ai.google"),
+            "openai-compatible": t("settings.ai.openAiCompatible")
+          }
         };
       },
       onSettings
