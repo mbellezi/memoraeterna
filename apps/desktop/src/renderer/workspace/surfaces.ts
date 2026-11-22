@@ -583,12 +583,6 @@ export const surfaces: readonly SurfaceEntry[] = [
     "settings/sections/ai/prompts.screen.tsx"
   ),
   entry(
-    "settings-ai-parameters",
-    "hosted",
-    "settings/sections/ai/AiParameterFields.tsx",
-    "settings/sections/ai/ai-parameters.screen.tsx"
-  ),
-  entry(
     "source-relations",
     "hosted",
     "components/relations/SourceRelationsList.tsx",

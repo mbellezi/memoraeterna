@@ -69,7 +69,6 @@ describe("the surface list", () => {
       "inbox-structure",
       "shape-history",
       "settings-prompts",
-      "settings-ai-parameters",
       "source-relations"
     ]);
   });
