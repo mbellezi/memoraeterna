@@ -99,7 +99,8 @@ describe("readRelationsBranch", () => {
       { scope: { topicId: id(1) } }
     );
     expect(answer?.noteTotal).toBe(5);
-    const { noteTotal: _dropped, ...older } = read;
+    const older: Partial<RelationBranchRead> = { ...read };
+    delete older.noteTotal;
     const parsed = await readRelationsBranch(
       vi.fn<RelationsBranchReader>(async () => older as RelationBranchRead),
       { scope: { topicId: id(1) } }

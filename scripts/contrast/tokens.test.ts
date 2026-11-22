@@ -160,7 +160,9 @@ describe("colour tokens", () => {
       const ratio = (name: string) => contrastRatio(parseHexColour(tokens.get(name)!)!, canvas);
       expect(ratio("--border-strong"), `${theme} --border-strong`).toBeGreaterThanOrEqual(3);
       // A line between two topics rests one step quieter and keeps the bar too (T214 R3).
-      expect(ratio("--graph-edge-between"), `${theme} --graph-edge-between`).toBeGreaterThanOrEqual(3);
+      expect(ratio("--graph-edge-between"), `${theme} --graph-edge-between`).toBeGreaterThanOrEqual(
+        3
+      );
       expect(ratio("--text-tertiary"), `${theme} --text-tertiary`).toBeGreaterThanOrEqual(4.5);
       // The kind hues of an emphasised line are marks too.
       for (const name of stances)
