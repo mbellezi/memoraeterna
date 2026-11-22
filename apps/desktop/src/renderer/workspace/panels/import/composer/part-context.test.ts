@@ -109,6 +109,11 @@ describe("the part context", () => {
     // A row the plan does not have falls back to the next slot.
     const missing = await readPartContext(bookId, fake as never, 9);
     expect(missing.status === "ready" && missing.context.values.chapterNumber).toBe("2");
+    // A row a written part already holds (an address kept from before a save) does too: chapter 1
+    // is written, so asking for the plan's first row opens on the next free slot, never a second 1.
+    const taken = await readPartContext(bookId, fake as never, 0);
+    expect(taken.status === "ready" && taken.context.values.chapterNumber).toBe("2");
+    expect(taken.status === "ready" && taken.context.plannedTitle).toBe("Espaço e tempo");
   });
 
   it("reads the parts 100 at a time", async () => {

@@ -238,20 +238,27 @@ export function nextPartSlot(input: {
 /**
  * The slot of one plan row (the workbench's "Escrever" on a planned row): its number (its own, or
  * its place in the plan when it has none; none for an article) and the row. Null when the plan has
- * no such row.
+ * no such row, or when a written part (`siblings`) already holds it: its number for a numbered kind,
+ * its title for an article (an address kept from before a save never makes a second chapter 7).
  */
 export function planSlotAt(input: {
   kind: PartKind;
   plan?: readonly ContentsPlanEntry[] | null;
   index: number;
+  siblings?: readonly SiblingPart[];
 }): PartSlot | null {
   const row = input.plan?.[input.index];
   if (!row) return null;
-  if (numberFieldOf(input.kind) === null) return { number: null, plan: row };
+  const siblings = input.siblings ?? [];
+  if (numberFieldOf(input.kind) === null) {
+    const title = fold(row.title);
+    return siblings.some((part) => fold(part.title) === title) ? null : { number: null, plan: row };
+  }
   const number = parsePartNumber(row.number) ?? {
     value: input.index + 1,
     style: "arabic" as const
   };
+  if (siblings.some((part) => parsePartNumber(part.number)?.value === number.value)) return null;
   return { number: formatPartNumber(number), plan: row };
 }
 

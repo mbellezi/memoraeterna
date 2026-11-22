@@ -125,5 +125,42 @@ describe("after ⌘↵, the focus lands on the book (D47)", () => {
     );
     await wait(120);
     expect(dom.document.activeElement?.hasAttribute("data-menu-entry")).toBe(true);
+
+    // The menu closes within the window: the next attempt puts the focus on the row.
+    await dom.render(
+      frame(
+        `memora://source/${book}`,
+        <>
+          <div />
+          <ol>
+            <li tabIndex={-1} data-part-row={saved}>
+              Capítulo 8
+            </li>
+          </ol>
+        </>
+      )
+    );
+    await wait(120);
+    expect(dom.document.activeElement?.getAttribute("data-part-row")).toBe(saved);
+  });
+
+  it("never takes the focus from a field the person types in", async () => {
+    await dom.render(
+      frame(
+        `memora://source/${book}`,
+        <>
+          <textarea data-field="compose-text" />
+          <ol>
+            <li tabIndex={-1} data-part-row={saved}>
+              Capítulo 8
+            </li>
+          </ol>
+        </>
+      )
+    );
+    dom.document.querySelector<HTMLElement>("textarea")!.focus();
+    focusPartRow(saved, 300);
+    await wait(120);
+    expect(dom.document.activeElement?.tagName).toBe("TEXTAREA");
   });
 });

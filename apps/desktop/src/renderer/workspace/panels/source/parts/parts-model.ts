@@ -488,6 +488,28 @@ export interface OrderEdit {
   updatedAt: string;
 }
 
+/**
+ * The typed fields that still mean a change (the order editor's state): a field whose value is the
+ * row's number as read is dropped, whether the person typed the number back or a re-read brought
+ * the row to it. A field kept would turn into a change the person no longer means once another
+ * panel moves that row (3, typed 5, typed 3; moved elsewhere to 6: the next save would write 3 over
+ * it). The same object when nothing is dropped.
+ */
+export function typedChanges(
+  rows: readonly WorkbenchRow[],
+  fields: Readonly<Record<string, string>>
+): Readonly<Record<string, string>> {
+  const read = new Map<string, string>();
+  for (const row of rows) if (row.kind === "part") read.set(row.id, (row.number ?? "").trim());
+  let kept: Record<string, string> | null = null;
+  for (const [id, value] of Object.entries(fields)) {
+    if (read.get(id) !== value.trim()) continue;
+    kept ??= { ...fields };
+    delete kept[id];
+  }
+  return kept ?? fields;
+}
+
 /** Why a field cannot be saved: left empty, not a part number, or a number another row has. */
 export type OrderProblem = "empty" | "invalid" | "duplicate";
 

@@ -148,6 +148,26 @@ describe("the next part's number", () => {
     expect(planSlotAt({ kind: "BookChapter", plan: null, index: 0 })).toBeNull();
   });
 
+  it("gives no slot a written part already holds: by number, or by title for an article", () => {
+    const plan = [{ number: "1", title: "Um" }, { title: "Dois" }, { number: "IX", title: "Nove" }];
+    const written: SiblingPart[] = [
+      { id: "a", title: "Outro título", number: "2", firstPage: null },
+      { id: "b", title: "Nove", number: "9", firstPage: null }
+    ];
+    // "Dois" is slot 2 by its place, and chapter 2 is written; "IX" is 9, written too.
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toBeNull();
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 2, siblings: written })).toBeNull();
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 0, siblings: written })).toEqual({
+      number: "1",
+      plan: plan[0]
+    });
+    expect(planSlotAt({ kind: "StandaloneArticle", plan, index: 2, siblings: written })).toBeNull();
+    expect(planSlotAt({ kind: "StandaloneArticle", plan, index: 1, siblings: written })).toEqual({
+      number: null,
+      plan: plan[1]
+    });
+  });
+
   it("reads an unnumbered plan row by its place in the plan", () => {
     const plan = [{ title: "Um" }, { title: "Dois" }, { title: "Três" }];
     expect(chapter(parts("1", "3"), plan)).toEqual({ number: "2", plan: plan[1] });

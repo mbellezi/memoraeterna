@@ -87,6 +87,11 @@ export function subjectOf(detail: SourceDetail): WorkbenchSubject {
 
 /** Quiet time after a pushed change before the parts are read again. */
 const refreshDelayMs = 250;
+/**
+ * The longest a pushed change waits for its read, however many follow it (the navigator's
+ * `object.changed` debounce has the same ceiling): a fast import never postpones the open book's.
+ */
+const refreshMaxWaitMs = 2000;
 
 export class WorkbenchController {
   private read: WorkbenchRead = { status: "loading" };
@@ -97,6 +102,8 @@ export class WorkbenchController {
   private again = false;
   private token = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first change of the current quiet window came (for `refreshMaxWaitMs`). */
+  private waitingSince: number | null = null;
   private unsubscribe: (() => void) | null = null;
 
   constructor(
@@ -197,16 +204,24 @@ export class WorkbenchController {
 
   private schedule(): void {
     if (!this.active) return;
+    const now = Date.now();
+    this.waitingSince ??= now;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.load();
-    }, refreshDelayMs);
+    const left = this.waitingSince + refreshMaxWaitMs - now;
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        this.waitingSince = null;
+        void this.load();
+      },
+      Math.max(0, Math.min(refreshDelayMs, left))
+    );
   }
 
   private stop(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.waitingSince = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
   }

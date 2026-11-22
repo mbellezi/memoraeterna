@@ -247,8 +247,9 @@ export function advancePartContext(
 }
 
 /**
- * The slot a new part takes: the plan row asked for (when the plan has it), else the next one
- * (`nextPartSlot`); none past the read's limit, unless a row was asked for.
+ * The slot a new part takes: the plan row asked for (when the plan still has it and no written part
+ * holds it), else the next one (`nextPartSlot`); none past the read's limit, unless a row was asked
+ * for.
  */
 function slotOf(
   kind: PartKind,
@@ -257,7 +258,7 @@ function slotOf(
   truncated: boolean,
   planIndex: number | null
 ): PartSlot {
-  const asked = planIndex === null ? null : planSlotAt({ kind, plan, index: planIndex });
+  const asked = planIndex === null ? null : planSlotAt({ kind, plan, index: planIndex, siblings });
   if (asked) return asked;
   return truncated ? { number: null, plan: null } : nextPartSlot({ kind, siblings, plan });
 }

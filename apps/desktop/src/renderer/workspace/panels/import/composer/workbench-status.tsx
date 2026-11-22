@@ -57,10 +57,17 @@ export const workbenchStatus = {
 /** A layer the person opens over the page: the focus inside it belongs to it. */
 const openLayer = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
 
-/** Whether `active` is inside an open menu, dialog or list box, or is the trigger holding one open. */
-function inOpenLayer(active: Element | null): boolean {
+/** A field the person types in. */
+const typingField = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+
+/**
+ * Whether the focus is the person's just now: inside an open menu, dialog or list box, on the
+ * trigger holding one open, or in a field they type in (the composer's text while it is still on
+ * the page, or a composer opened since).
+ */
+function focusIsTheirs(active: Element | null): boolean {
   if (!active || typeof active.closest !== "function") return false;
-  if (active.closest(openLayer)) return true;
+  if (active.closest(openLayer) || active.matches(typingField)) return true;
   return active.getAttribute("aria-expanded") === "true" && active.hasAttribute("aria-haspopup");
 }
 
@@ -71,9 +78,10 @@ function inOpenLayer(active: Element | null): boolean {
  * keeps its id). When the book is already open in another panel the stack focuses that one instead,
  * so after the first half of `timeoutMs` a row in any panel that is not hidden is taken. An attempt
  * succeeds only when the row holds the focus; until then it tries again. A page that draws no such
- * row keeps the focus where it put it: the book's panel frame (`part-landing.dom.test.tsx`). Once
- * the person has opened a menu, a dialog or a list box (the focus is in it, or on its open trigger),
- * the focus is theirs: no later attempt takes it, since moving it would close what they opened.
+ * row keeps the focus where it put it: the book's panel frame (`part-landing.dom.test.tsx`). While
+ * the focus is the person's (`focusIsTheirs`: a menu, a dialog or a list box they opened, or a field
+ * they type in) an attempt leaves it there, since moving it would close what they opened, and the
+ * next attempt looks again: once the layer closes within `timeoutMs`, the row takes the focus.
  */
 export function focusPartRow(
   partId: string,
@@ -99,9 +107,9 @@ export function focusPartRow(
     return null;
   };
   const attempt = () => {
-    if (inOpenLayer(globalThis.document?.activeElement ?? null)) return;
     const elapsed = Date.now() - started;
-    const row = find(elapsed >= timeoutMs / 2);
+    const theirs = focusIsTheirs(globalThis.document?.activeElement ?? null);
+    const row = theirs ? null : find(elapsed >= timeoutMs / 2);
     if (row) {
       row.focus({ preventScroll: false });
       if (row.ownerDocument.activeElement === row) return;

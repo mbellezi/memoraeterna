@@ -732,4 +732,27 @@ describe("the workbench's reads", () => {
       vi.useRealTimers();
     }
   });
+
+  it("reads within 2 s of a change however fast the creations keep coming", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, parts, emit } = busController();
+      controller.show({ kind: "container", detail: container }, true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(parts).toHaveBeenCalledTimes(1);
+      // A creation every 200 ms (a fast import) never leaves the 250 ms quiet window.
+      for (let at = 0; at < 25; at += 1) {
+        emit({
+          type: "object.changed",
+          refs: [{ kind: "source", id: uuid(800 + at), change: "created" }]
+        });
+        await vi.advanceTimersByTimeAsync(200);
+      }
+      // 5 s of creations: a read at the 2 s ceiling, and another one 2 s later.
+      expect(parts.mock.calls.length).toBeGreaterThanOrEqual(3);
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
