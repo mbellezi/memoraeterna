@@ -563,6 +563,14 @@ offers only the levels the branch has and is absent on a one-level tree.
   de 1.000, no máximo 80 por tópico: ..." when both limits applied). (G6) The topic view's key says a line's
   number is the decided connections between the two topics. (G7) One control for the suggestions filter, the chip.
   (G8) The density fixtures repeat one title pair each; the sentence about a number after a title is in view.
+- **Round 7.** Band strokes (widened by their thickness and 3 px) and the plates of their counts are obstacles to
+  note labels at rest, and a note label keeps 2 px from any dot it does not own. The 12 thickest pairs are bands
+  with the topic view's number at their middle (the same collision rules); the other pairs are hairlines in the same
+  quiet token with no number, and the key says so in one clause. The bands' explanation is a caption under the view
+  switch ("faixa = conexões entre dois tópicos · …"), drawn only while the bands are, kept clear by the fit, the names
+  and the labels. A band that would cross a third cluster's clipped disc bends once around it (a quadratic, at most a
+  third of its length out); where one bend cannot clear them all it stays straight. Notes are named in the order of
+  the overview's "Notas mais ligadas"; the first three wherever free room exists, on a leader that may cross the mass.
 - **The picture fits its frame's inner box** (the frame less its margin, the control column and the switch, with a
   gap) at the first draw and at every resize until the person moves the camera.
 - **Cost.** The topic view's counts and names are placed once for each frame size, filter and emphasised disc, not for

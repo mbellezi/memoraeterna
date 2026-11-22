@@ -337,24 +337,34 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
       // An enclosed cluster at the graph's centre has no free cell beside it: its name stands at the
       // free cell nearest it anywhere in the frame (no dot under it, none of the others' names
       // within 8 px), on a leader that may cross the picture. Said plainly: `exempt`.
-      let best: { box: Box; form: number; at: ReturnType<typeof boxAt>; reach: number } | null =
+      let best: { box: Box; form: number; at: ReturnType<typeof boxAt>; cost: number } | null =
         null;
       for (const [formIndex, form] of forms.entries())
         for (let y = frameMargin; y + form.height <= height - frameMargin; y += 8)
           for (let x = frameMargin; x + form.boxWidth <= width - frameMargin; x += 8) {
             const at = boxAt(form, x, y, "start", "top");
-            const reach = Math.hypot(
-              (at.box.x0 + at.box.x1) / 2 - cluster.centre.x,
-              (at.box.y0 + at.box.y1) / 2 - cluster.centre.y
-            );
-            if (best !== null && reach >= best.reach) continue;
             if (frame.work) frame.work.candidates += 1;
             if (frame.zones?.some((zone) => boxesOverlap(at.box, zone, 0))) continue;
             if (placed.some((other) => boxesOverlap(at.box, other.box, branchConfig.nameApart)))
               continue;
-            if (frame.dots.some((dot) => distanceToBox(dot, at.box) - dot.r < foreignClearance))
-              continue;
-            best = { box: at.box, form: formIndex, at, reach };
+            // The nearest of its own dots, and of the others': a name that stands next to another
+            // topic's cluster reads as that topic's, so the cost grows as it nears one.
+            let own = Infinity;
+            let foreign = Infinity;
+            let covered = false;
+            for (const dot of frame.dots) {
+              const gap = distanceToBox(dot, at.box) - dot.r;
+              if (gap < foreignClearance) {
+                covered = true;
+                break;
+              }
+              if (dot.group === cluster.id) own = Math.min(own, gap);
+              else foreign = Math.min(foreign, gap);
+            }
+            if (covered) continue;
+            const cost = own + 3 * Math.max(0, 60 - foreign);
+            if (best === null || cost < best.cost)
+              best = { box: at.box, form: formIndex, at, cost };
           }
       if (best !== null) {
         const form = forms[best.form]!;
