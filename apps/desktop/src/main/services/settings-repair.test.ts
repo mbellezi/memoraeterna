@@ -336,9 +336,10 @@ describe("the reviewer's scenarios", () => {
       maxInputTokens: 10_000,
       maxOutputTokens: source.maxOutputTokens
     });
-    // None is active, none is created, the named presets are as they were.
-    expect(settings.activeMatchingPresetId).toBeUndefined();
-    expect(settings.matchingPresets).toEqual([mineA, mineB, mineC]);
+    // The values are represented at once as the nameless "Custom settings", selected; the named
+    // presets are as they were.
+    expect(settings.activeMatchingPresetId).toBe(nameless);
+    expect(settings.matchingPresets.slice(0, 3)).toEqual([mineA, mineB, mineC]);
     expect(repairs?.invalid).toEqual(
       expect.arrayContaining(["activeMatchingPresetId", "sourceRelationSettings.maxOutputTokens"])
     );
@@ -536,17 +537,54 @@ describe("a problem inside a list removes only that element", () => {
     expect(JSON.stringify(repairs)).not.toContain(folder);
   });
 
-  it("else none is active, the person's values stay as they are, and no preset is created", () => {
+  it("else the values read as the one nameless preset, selected, and the named presets are untouched", () => {
     const odd = {
       ...stored({ activeMatchingPresetId: secret }),
       ...configuration({ maxRelationsPerPair: 9 })
     };
     const { settings } = read(odd);
-    // The schema allows no active preset (the field is optional): nothing is copied into a new one.
-    expect(settings.activeMatchingPresetId).toBeUndefined();
-    expect(settings.matchingPresets.map((preset) => preset.id)).toEqual([idA, idB, idC]);
+    expect(settings.matchingPresets.map((preset) => preset.id)).toEqual([idA, idB, idC, nameless]);
+    expect(settings.activeMatchingPresetId).toBe(nameless);
+    expect(settings.matchingPresets.slice(0, 3)).toEqual([mineA, mineB, mineC]);
+    expect(presetOf(settings, nameless)).toMatchObject({ name: null });
     expect(settings.sourceRelationSettings.maxRelationsPerPair).toBe(9);
-    expect(settings.matchingPresets.some((preset) => preset.id === nameless)).toBe(false);
+  });
+
+  it("values that equal the recommended configuration select the recommended preset, creating none", () => {
+    const { settings } = read({
+      ...stored({ activeMatchingPresetId: secret }),
+      ...recommended
+    });
+    expect(settings.activeMatchingPresetId).toBe(recommendedMatchingPresetId);
+    expect(settings.matchingPresets.map((preset) => preset.id)).toEqual([idA, idB, idC]);
+  });
+
+  it("holds across a save and a read: the label and the values agree at every step", async () => {
+    const custom = configuration({ minConfidence: 0.9, maxInputTokens: 10_000 });
+    const { path } = await directory({
+      ...stored({ activeMatchingPresetId: secret }, mineB),
+      ...custom
+    });
+    const warn = vi.fn();
+    const service = new SettingsService(path, { logger: { warn } });
+    const values = (app: AppSettings) => MatchingConfigurationSchema.parse(app);
+    const first = await service.getApp();
+    expect(first.activeMatchingPresetId).toBe(nameless);
+    expect(presetOf(first, nameless)?.settings).toEqual(values(first));
+    expect(values(first)).toEqual(custom);
+    // An unrelated save: the label the document stores is the nameless preset's, beside its values.
+    await service.updateApp({ themeMode: "light" });
+    const onDisk = JSON.parse(await readFile(join(path, "app-settings.json"), "utf8"));
+    expect(onDisk.activeMatchingPresetId).toBe(nameless);
+    expect(MatchingConfigurationSchema.parse(onDisk)).toEqual(custom);
+    const second = await new SettingsService(path, { logger: { warn } }).getApp();
+    expect(second.activeMatchingPresetId).toBe(nameless);
+    expect(values(second)).toEqual(custom);
+    // Exactly one nameless preset, there from the first read; the named ones untouched.
+    for (const app of [first, onDisk, second] as AppSettings[]) {
+      expect(app.matchingPresets.filter((preset) => preset.name === null)).toHaveLength(1);
+      expect(app.matchingPresets.slice(0, 3)).toEqual([mineA, mineB, mineC]);
+    }
   });
 
   it("an active preset that was dropped is chosen again by the read values", () => {

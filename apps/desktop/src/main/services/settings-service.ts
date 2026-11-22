@@ -173,8 +173,7 @@ export function parseSavedAppSettings(
   const {
     data,
     value: repaired,
-    repairs,
-    activeUnset
+    repairs
   } = repairAppSettings(
     withoutRetiredPresetId(migrateMatchingSettingsV2(withMissingKeysDefaulted(value, locale))),
     locale
@@ -187,10 +186,7 @@ export function parseSavedAppSettings(
   if (active) {
     // The effective fields remain authoritative for compatibility with older writers.
     active.settings = configuration;
-  } else if (!activeUnset) {
-    // A repair that left no preset active (none matches the person's valid values) creates none and
-    // marks none: the values stay as they are, and a document that holds values and no active
-    // preset reads as "Custom settings" only on a later read, as any such document does.
+  } else {
     // Values still equal to the retired recommendation follow the recommendation; any other are the owner's.
     // The comparison runs after the matching settings v2 migration (T53b), so a document that differs
     // from the recommendation only in a field that no longer exists now follows it too, instead of

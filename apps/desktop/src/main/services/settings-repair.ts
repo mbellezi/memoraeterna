@@ -32,8 +32,9 @@ import { appSettingsSchema, defaultAppSettings, type AppSettings } from "../../s
  * A problem inside a list removes only that element (a saved import plan, a matching preset); a
  * preset that stays keeps its id and name, and an unknown key (a newer build's) is dropped from the
  * object that holds it, not the object. An active preset id that is invalid or names a preset that
- * is gone selects the preset whose values equal the read values, else none is active (the schema
- * allows it) and the person's valid values stay as they are: nothing is copied into a new preset.
+ * is gone selects the preset whose values equal the read values, else none is chosen here and the
+ * person's valid values stay as they are; the read then represents them as any document with values
+ * and no active preset is (the nameless "Custom settings", or the recommendation when they equal it).
  * Only key paths ever leave this module, never a value.
  */
 
@@ -53,8 +54,6 @@ export interface AppSettingsRepair {
   /** The document as repaired, for that parse. */
   readonly value: unknown;
   readonly repairs: AppSettingsRepairs;
-  /** The active preset id was repaired and no preset matches: none is active, and none is created. */
-  readonly activeUnset: boolean;
 }
 
 /** Which end of a number's range is the conservative one. */
@@ -122,7 +121,6 @@ interface State {
   /** An element of the presets went away: the active id may name one that is gone. */
   presetsRemoved: boolean;
   notesLanguage: boolean;
-  activeUnset: boolean;
 }
 
 export function repairAppSettings(
@@ -134,14 +132,12 @@ export function repairAppSettings(
     unknown: new Set(),
     activeInvalid: false,
     presetsRemoved: false,
-    notesLanguage: false,
-    activeUnset: false
+    notesLanguage: false
   };
   const done = (data: AppSettings | null, value: unknown): AppSettingsRepair => ({
     data,
     value,
-    repairs: { invalid: [...state.invalid], unknown: [...state.unknown] },
-    activeUnset: state.activeUnset
+    repairs: { invalid: [...state.invalid], unknown: [...state.unknown] }
   });
   if (!isPlainObject(prepared)) return done(null, prepared);
   const defaults: Doc = {
@@ -186,10 +182,10 @@ function settle(valid: Doc, state: State): Doc | null {
       matchingConfigurationsEqual(MatchingConfigurationSchema.parse(preset.settings), configuration)
     );
     if (same) edit().activeMatchingPresetId = same.id;
-    else {
-      delete edit().activeMatchingPresetId;
-      state.activeUnset = true;
-    }
+    // None matching: no preset is active here, and the ordinary rule of a document with values and
+    // no active preset settles it in the same read (the nameless "Custom settings", or the
+    // recommendation when the values equal it).
+    else delete edit().activeMatchingPresetId;
     state.invalid.add("activeMatchingPresetId");
   }
   if (state.notesLanguage) edit().contentLanguage = normalizeLanguageCode(String(valid.language));
