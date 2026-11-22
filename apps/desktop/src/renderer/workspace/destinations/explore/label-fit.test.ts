@@ -9,6 +9,7 @@ import {
   fitLabel,
   fitLines,
   fitLinesBesideCount,
+  fitUrl,
   isFunctionWord,
   type Measure
 } from "./label-fit";
@@ -517,6 +518,48 @@ describe("a head never ends on a '.' (seventh reading, review)", () => {
     // A short initial is no break: "J.R.R." stays one word, "Node.js" breaks nowhere.
     expect(fitLines("J.R.R. Tolkien", chars, 7, 2).lines[0]).toBe("J.R.R.");
     expect(fitLines("Node.js internals", chars, 9, 2).lines).toEqual(["Node.js", "internals"]);
+  });
+});
+
+describe("wrapped lines never end on a '.', and a URL keeps its host and its file (review)", () => {
+  it("drops an abbreviation's word with the ellipsis, in a one-line and a two-line clamp", () => {
+    for (const [title, width, lines] of [
+      ["see e.g. many things here", 12, 1],
+      ["the U.S.A. policy changed again", 10, 1],
+      ["use e.g. the new approach to X", 14, 2],
+      ["compare i.e. the U.S.A. policy and more", 12, 2]
+    ] as const) {
+      for (const options of [{}, { contentEnd: true }]) {
+        const fitted = fitLines(title, chars, width, lines, false, options);
+        const last = fitted.lines.at(-1) ?? "";
+        expect(
+          last.endsWith(`.${ellipsis}`),
+          `${title} @${width}: ${fitted.lines.join(" / ")}`
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("shows a URL as its host and the end of its file name, as far as it fits", () => {
+    const url = "https://example.org/a/file.name.pdf";
+    expect(fitLabel(url, chars, 27).text).toBe("example.org/…/file.name.pdf");
+    expect(fitLabel(url, chars, 22).text).toBe("example.org/…/name.pdf");
+    expect(fitLabel(url, chars, 16).text).toBe("example.org/…");
+    expect(fitLines(url, chars, 22, 2).lines).toEqual(["example.org/…/name.pdf"]);
+    expect(fitLines(url, chars, 16, 2).lines).toEqual(["example.org/…"]);
+    for (const width of [12, 14, 17, 20, 24, 30]) {
+      for (const text of [
+        fitLabel(url, chars, width).text,
+        fitLines(url, chars, width, 2).lines.join("")
+      ]) {
+        expect(text, `@${width}`).not.toMatch(/^…pdf$|^https?:\/\/example\.…?$|^…/u);
+      }
+    }
+    // A URL that fits is left alone; a sentence is no URL; nothing fits only if the host does not.
+    expect(fitLabel(url, chars, 40)).toEqual({ text: url, cut: false });
+    expect(fitLabel("example.com/page and more", chars, 12).text).not.toMatch(/^example\.…?$/u);
+    expect(fitUrl("not a url", chars, 20)).toBeNull();
+    expect(fitUrl(url, chars, 5)).toBeNull();
   });
 });
 

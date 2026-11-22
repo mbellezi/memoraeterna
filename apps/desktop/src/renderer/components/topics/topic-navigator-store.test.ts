@@ -12,6 +12,7 @@ import { createFakeAppEvents } from "../../lib/fake-app-events";
 import {
   followNavigatorEvents,
   objectChangeDebounceMs,
+  objectChangeMaxWaitMs,
   TopicNavigatorStore
 } from "./topic-navigator-store";
 import { rootBranchKey, topicRows, unsortedKey, unsortedRows } from "./topic-navigation";
@@ -919,6 +920,70 @@ describe("the navigator follows the bus", () => {
       await vi.advanceTimersByTimeAsync(objectChangeDebounceMs * 3);
       expect(fake.calls.tree.length - before).toBe(oneRefresh);
       stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads at the latest objectChangeMaxWaitMs after the first event of a steady stream", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = sample();
+      const store = new TopicNavigatorStore(fake.api);
+      store.setActive(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const bus = createFakeAppEvents();
+      const stop = followNavigatorEvents(() => bus.api, store);
+      const before = fake.calls.tree.length;
+      // An event every 100 ms: the trailing debounce alone would never fire while it lasts.
+      let n = 0;
+      const emit = () =>
+        bus.emit({
+          type: "object.changed",
+          refs: [{ kind: "note", id: id(2000 + n++), change: "created" }]
+        });
+      emit();
+      for (let at = 100; at < objectChangeMaxWaitMs - 100; at += 100) {
+        await vi.advanceTimersByTimeAsync(100);
+        emit();
+      }
+      expect(fake.calls.tree.length).toBe(before);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fake.calls.tree.length).toBeGreaterThan(before);
+      // The next burst starts its own wait, and is read again within it.
+      const after = fake.calls.tree.length;
+      emit();
+      await vi.advanceTimersByTimeAsync(objectChangeDebounceMs + 10);
+      expect(fake.calls.tree.length).toBeGreaterThan(after);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves no timer behind: setActive(false) and dispose() cancel a pending read", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const stopHow of ["hide", "dispose"] as const) {
+        const fake = sample();
+        const store = new TopicNavigatorStore(fake.api);
+        store.setActive(true);
+        await vi.advanceTimersByTimeAsync(0);
+        const bus = createFakeAppEvents();
+        const stop = followNavigatorEvents(() => bus.api, store);
+        const before = fake.calls.tree.length;
+        bus.emit({
+          type: "object.changed",
+          refs: [{ kind: "topic", id: id(9), change: "created" }]
+        });
+        expect(vi.getTimerCount(), stopHow).toBeGreaterThan(0);
+        if (stopHow === "hide") store.setActive(false);
+        else store.dispose();
+        expect(vi.getTimerCount(), stopHow).toBe(0);
+        await vi.advanceTimersByTimeAsync(objectChangeMaxWaitMs * 2);
+        expect(fake.calls.tree.length, stopHow).toBe(before);
+        stop();
+      }
     } finally {
       vi.useRealTimers();
     }

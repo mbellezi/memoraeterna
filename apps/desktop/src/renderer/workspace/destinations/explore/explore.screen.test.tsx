@@ -48,8 +48,13 @@ describe("Explore in an empty library", () => {
     );
     expect(at("Depois, para navegar")).toBeGreaterThan(at("os tópicos nascem"));
     // The keys come last: their list follows the heading that names them.
-    expect(at('aria-label="')).toBeGreaterThan(at("Depois, para navegar"));
+    expect(at("<ul")).toBeGreaterThan(at("Depois, para navegar"));
     expect(html).not.toContain("Nada aberto ainda");
+    // The list is named by the heading over it, once: no second label of its own.
+    const heading = html.match(/<h3 id="([^"]+)"[^>]*>Depois, para navegar<\/h3>/u);
+    expect(heading).not.toBeNull();
+    expect(html).toContain(`<ul aria-labelledby="${heading?.[1]}"`);
+    expect(html).not.toMatch(/<ul[^>]*aria-label="/u);
     expect(html.indexOf("↵")).toBeGreaterThan(at("Depois, para navegar"));
   });
 });

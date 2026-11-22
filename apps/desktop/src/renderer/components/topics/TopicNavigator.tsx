@@ -481,6 +481,9 @@ export function TopicNavigator({
     store.setActive(active);
   }, [store, active]);
 
+  // A navigator that unmounts leaves no timer behind (the debounced read of object changes).
+  useEffect(() => () => store.dispose(), [store]);
+
   // A hidden navigator keeps no editor and no menu open (adjusted while rendering, not in an effect).
   const [wasActive, setWasActive] = useState(active);
   if (active !== wasActive) {

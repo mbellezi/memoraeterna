@@ -1,4 +1,4 @@
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useId } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -57,7 +57,8 @@ export function areaFacts(t: Translator, area: { items: number; children: number
   return parts;
 }
 
-function Keys({ t }: { t: Translator }) {
+/** The three keys; the list is named by the heading that stands over it (`labelledBy`). */
+function Keys({ t, labelledBy }: { t: Translator; labelledBy: string }) {
   const rows: [string, string][] = [
     ["↵", t("explore.root.keyOpen")],
     [t("explore.root.keySpace"), t("explore.root.keyPeek")],
@@ -65,7 +66,7 @@ function Keys({ t }: { t: Translator }) {
   ];
   return (
     <ul
-      aria-label={t("explore.root.keysLabel")}
+      aria-labelledby={labelledBy}
       className="m-0 grid max-w-(--measure) list-none gap-0 p-0 text-sm text-secondary-foreground"
     >
       {rows.map(([key, what]) => (
@@ -83,6 +84,7 @@ function Keys({ t }: { t: Translator }) {
 
 export function Nothing({ t }: { t: Translator }) {
   const onAddSource = useAddSource();
+  const keysId = useId();
   // An empty library leads with its first step: what to do, the one button, and only then the keys
   // that matter once there is something to open (review of the seventh reading).
   return (
@@ -98,10 +100,10 @@ export function Nothing({ t }: { t: Translator }) {
           <AddFirstSourceButton t={t} onClick={onAddSource} />
         </div>
       ) : null}
-      <h3 className="m-0 mt-3 text-xs font-semibold text-muted-foreground">
+      <h3 id={keysId} className="m-0 mt-3 text-xs font-semibold text-muted-foreground">
         {t("explore.root.keysHeading")}
       </h3>
-      <Keys t={t} />
+      <Keys t={t} labelledBy={keysId} />
     </div>
   );
 }

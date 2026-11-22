@@ -130,6 +130,32 @@ export interface FitLabelOptions {
   contentHead?: boolean;
 }
 
+const endsOnDot = (word: string): boolean => plainText(word).endsWith(".");
+
+const urlLike = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^\s/]+\.[^\s/.]{2,})((?:\/[^\s/]*)+)$/iu;
+
+/**
+ * A URL that does not fit, as its host and the end of its file name, as far as it fits
+ * ("example.org/…/file.name.pdf", then "example.org/…/name.pdf", then "example.org/…"), never as a
+ * tail alone ("…pdf") or a cut host ("https://example."). Null for what is not a URL (a host, a
+ * path with a segment) or when not even the host fits.
+ */
+export function fitUrl(label: string, measure: Measure, width: number): string | null {
+  const match = urlLike.exec(label.trim());
+  if (!match || width <= 0) return null;
+  const host = match[1] ?? "";
+  const segments = (match[2] ?? "").split("/").filter(Boolean);
+  const last = segments.at(-1);
+  if (last === undefined) return null;
+  const pieces = last.split(/(?<=[-_.])/u);
+  const forms = pieces.map((_, from) => {
+    const tail = pieces.slice(from).join("");
+    if (from === 0) return segments.length > 1 ? `${host}/…/${tail}` : `${host}/${tail}`;
+    return segments.length > 1 || from > 0 ? `${host}/…/${tail}` : `${host}/${tail}`;
+  });
+  return [...forms, `${host}/…`, host].find((form) => measure(form) <= width) ?? null;
+}
+
 /**
  * The label in `width` px. `measure` must measure with the font the label is drawn in. A width that
  * is not known yet (0 or less) leaves the label whole, so a row that is not laid out is not cut.
@@ -152,6 +178,8 @@ function fitLabelWords(
 ): FittedLabel {
   const whole = words(label).join(" ");
   if (width <= 0 || whole === "" || measure(whole) <= width) return { text: whole, cut: false };
+  const url = fitUrl(label, measure, width);
+  if (url !== null) return { text: url, cut: true };
   const parts = words(whole);
   // One word that does not fit: the end is cut by the caller's own ellipsis.
   if (parts.length === 1) return { text: whole, cut: true };
@@ -236,7 +264,11 @@ function headThenTail(
   while (ending.length > 1 && measure(`${ending.join(" ")}${ellipsis}`) > width)
     ending = ending.slice(0, -1);
   // Nor does the head end on one: "Procedimentos…", not "Procedimentos de…".
-  while (ending.length > 1 && [...(ending[ending.length - 1] ?? "")].length <= 2)
+  while (
+    ending.length > 1 &&
+    ([...(ending[ending.length - 1] ?? "")].length <= 2 ||
+      endsOnDot(ending[ending.length - 1] ?? ""))
+  )
     ending = ending.slice(0, -1);
   const ended = `${ending.join(" ")}${ellipsis}`;
   if (ending.length === 0 || measure(ended) > width) return null;
@@ -272,6 +304,10 @@ export function fitLines(
   options: FitLinesOptions = {}
 ): { lines: string[]; cut: boolean } {
   const plain = plainMeasure(measure);
+  if (width > 0 && measure(plainText(words(label).join(" "))) > width) {
+    const url = fitUrl(label, plain, width);
+    if (url !== null) return { lines: [url], cut: true };
+  }
   const fitted = fitLinesGreedy(label, plain, width, maxLines, keepEnd);
   const done =
     !fitted.cut || options.contentEnd !== true
@@ -301,6 +337,7 @@ function endOnContentWord(lines: readonly string[], measure: Measure, width: num
     while (
       head.length > 0 &&
       (isFunctionWord(head[head.length - 1] ?? "") ||
+        (head.length > 1 && endsOnDot(head[head.length - 1] ?? "")) ||
         measure(`${head.join(" ")}${ellipsis}`) > width)
     )
       head = head.slice(0, -1);
@@ -375,6 +412,8 @@ function fitLinesGreedy(
     let last = words(kept[kept.length - 1] ?? "");
     while (last.length > 1 && measure(`${last.join(" ")}${ellipsis}`) > width)
       last = last.slice(0, -1);
+    // A cut never leaves "e.g.…" or "U.S.A.…": the word that ends on a "." goes with the ellipsis.
+    while (last.length > 1 && endsOnDot(last[last.length - 1] ?? "")) last = last.slice(0, -1);
     const ended = `${last.join(" ")}${ellipsis}`;
     if (measure(ended) <= width || kept.length === 1) {
       kept[kept.length - 1] = ended;

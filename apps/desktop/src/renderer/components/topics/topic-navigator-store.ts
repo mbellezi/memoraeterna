@@ -116,6 +116,11 @@ const itemPageReads = 4;
  * agree with the strip's once the burst settles.
  */
 export const objectChangeDebounceMs = 300;
+/**
+ * The longest the first event of a burst waits before the read: a burst whose gaps stay under the
+ * debounce (an import's steady stream) would otherwise starve the refresh for as long as it lasts.
+ */
+export const objectChangeMaxWaitMs = 2000;
 
 /**
  * The navigator's state and its loading, without React: branches of the tree read on demand, the
@@ -155,6 +160,8 @@ export class TopicNavigatorStore {
   /** `object.changed` events were gathered and the branches in view are to be read again. */
   private objectsDirty = false;
   private objectsTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first event of the burst now gathered arrived (`Date.now()`). */
+  private objectsSince = 0;
   /**
    * Topics a follow opened, not the person: only these may a follow close again, whichever follow
    * opened them (a later one may land while an earlier one still reads the leaves).
@@ -183,8 +190,7 @@ export class TopicNavigatorStore {
     if (active === this.active) return;
     this.active = active;
     if (!active) {
-      if (this.objectsTimer !== null) clearTimeout(this.objectsTimer);
-      this.objectsTimer = null;
+      this.clearObjectsTimer();
       return;
     }
     if (!this.started) {
@@ -225,12 +231,32 @@ export class TopicNavigatorStore {
             (ref) => ref.kind === "topic" || (ref.kind === "note" && ref.change !== "updated")
           );
     if (!drawn) return;
+    const now = Date.now();
+    if (!this.objectsDirty) this.objectsSince = now;
     this.objectsDirty = true;
+    // Trailing debounce, capped: the read comes `objectChangeDebounceMs` after the last event, and
+    // never later than `objectChangeMaxWaitMs` after the first.
+    const wait = Math.min(objectChangeDebounceMs, this.objectsSince + objectChangeMaxWaitMs - now);
     if (this.objectsTimer !== null) clearTimeout(this.objectsTimer);
-    this.objectsTimer = setTimeout(() => {
-      this.objectsTimer = null;
-      if (this.active) void this.flush();
-    }, objectChangeDebounceMs);
+    this.objectsTimer = setTimeout(
+      () => {
+        this.objectsTimer = null;
+        if (this.active) void this.flush();
+      },
+      Math.max(0, wait)
+    );
+  }
+
+  private clearObjectsTimer() {
+    if (this.objectsTimer !== null) clearTimeout(this.objectsTimer);
+    this.objectsTimer = null;
+  }
+
+  /** The navigator is gone: nothing is read after it, and no timer outlives it. */
+  dispose() {
+    this.clearObjectsTimer();
+    this.objectsDirty = false;
+    this.active = false;
   }
 
   /** The view history changed: Pinned and Recents are read again. */
