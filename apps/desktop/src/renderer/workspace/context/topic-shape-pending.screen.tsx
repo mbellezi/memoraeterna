@@ -43,6 +43,18 @@ export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "topics.shape": () => shapeWithPending(),
     "changes.diff": () => screenTopicDiff(language())
+  },
+  // No subtopics and nothing waiting: the block's own empty sentence, no pending line.
+  empty: {
+    "topics.shape": () => {
+      const leaf = shapeWithPending().nodes[0]!;
+      return sampleShape({
+        nodes: [{ ...leaf, children: 0, directItems: leaf.items }],
+        warnings: [],
+        changedToday: []
+      });
+    },
+    "changes.diff": null
   }
 };
 
