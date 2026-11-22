@@ -534,6 +534,87 @@ describe("the language guess (final-plan item 8)", () => {
   }
 });
 
+describe("the row and the status of an empty part (T239 r3)", () => {
+  it("says the text is what “Save” waits for, until an event line takes its place", async () => {
+    app();
+    await open(book, pt);
+    expect(text()).toContain("Escreva o texto para salvar.");
+    await type(byId("compose-text"), "Buracos negros\n\nO texto.");
+    await settle();
+    expect(text()).not.toContain("Escreva o texto para salvar.");
+    // After ⌘⇧↵ the text is empty again, and the saved line is what the row says.
+    saveNext();
+    await settle(6);
+    expect(valueOf(byId("compose-text"))).toBe("");
+    expect(text()).toContain("Capítulo 4 salvo");
+    expect(text()).not.toContain("Escreva o texto para salvar.");
+  });
+
+  it("keeps the number and the pages in one group that wraps as one", async () => {
+    app();
+    await open();
+    const group = dom.document.querySelector("[data-part-numbers]");
+    expect(group?.contains(byId("part-number"))).toBe(true);
+    expect(group?.contains(byId("part-pageStart"))).toBe(true);
+    expect(group?.contains(byId("part-pageEnd"))).toBe(true);
+  });
+
+  it("past the parts read, names the part “Novo capítulo de …” and says to fill the number and the page", async () => {
+    app({
+      extra: {
+        // Every page says there is more: the read stops at its 1,000.
+        "library.parts": () => ({
+          parts: Array.from({ length: 100 }, (_, index) => part(index + 1, String(index + 1))),
+          next: "more"
+        })
+      }
+    });
+    await open(book, pt);
+    expect(text()).toContain("Novo capítulo de Uma breve história do tempo");
+    expect(text()).toContain(
+      "Este livro tem mais de 1.000 partes: o Memora não propõe o número. Preencha o número e a página."
+    );
+  });
+});
+
+describe("the drafts' total from the composer (3 MB)", () => {
+  const old = (title: string, chars: number, day: number) => ({
+    kind: "BookChapter" as const,
+    title,
+    titleEdited: true,
+    text: "a".repeat(chars),
+    savedAt: `2026-11-${String(day).padStart(2, "0")}T10:00:00.000Z`
+  });
+  const keyOf = (n: number) => `00000000-0000-4000-8000-0000000009${String(n).padStart(2, "0")}`;
+
+  it("names one dropped draft, and an untitled one as “untitled”", async () => {
+    writeDraft(old("", 1_000_000, 10), keyOf(1));
+    writeDraft(old("B", 1_000_000, 11), keyOf(2));
+    writeDraft(old("C", 1_100_000, 12), keyOf(3));
+    app();
+    await open();
+    await type(byId("compose-text"), "b".repeat(100_000));
+    await wait(650);
+    expect(text()).toContain(
+      "The oldest draft, “untitled”, was discarded to make room for this one."
+    );
+  });
+
+  it("counts several dropped drafts", async () => {
+    writeDraft(old("A", 200_000, 10), keyOf(1));
+    writeDraft(old("B", 200_000, 11), keyOf(2));
+    writeDraft(old("C", 1_100_000, 12), keyOf(3));
+    writeDraft(old("D", 1_100_000, 13), keyOf(4));
+    writeDraft(old("E", 500_000, 14), keyOf(5));
+    app();
+    await open();
+    await type(byId("compose-text"), "b".repeat(300_000));
+    await wait(650);
+    expect(text()).toContain("2 old drafts were discarded to make room for this one.");
+    expect(readDraft(keyOf(3))).not.toBeNull();
+  });
+});
+
 describe("a part's save that fails (D46: nothing typed is lost)", () => {
   it("keeps the text, the fields and the draft, and stays in the composer", async () => {
     app({

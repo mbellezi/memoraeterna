@@ -22,6 +22,11 @@ const placeKeys: Record<PartUnit, MessageKey> = {
   sections: "import.part.place.sections",
   articles: "import.part.place.articles"
 };
+/** "Novo capítulo de {title}": the part before its number is known (past the parts read). */
+const placeNewKeys: Record<"chapters" | "sections", MessageKey> = {
+  chapters: "import.part.placeNew.chapters",
+  sections: "import.part.placeNew.sections"
+};
 const titleFallbackKeys: Record<"chapters" | "sections", MessageKey> = {
   chapters: "import.part.titleFallback.chapters",
   sections: "import.part.titleFallback.sections"
@@ -161,9 +166,13 @@ export function partTitle(
   };
 }
 
-/** The line over the title: "Capítulo 6 de Uma breve história do tempo", "Artigo de Piauí nº 218". */
+/**
+ * The line over the title: "Capítulo 6 de Uma breve história do tempo", "Artigo de Piauí nº 218";
+ * with no number yet, "Novo capítulo de Uma breve história do tempo".
+ */
 export function partPlace(t: Translator, context: PartContext, number: string): string {
-  if (context.unit !== "articles" && !number.trim()) return context.container.title;
+  if (context.unit !== "articles" && !number.trim())
+    return t(placeNewKeys[context.unit], { values: { title: context.container.title } });
   return t(placeKeys[context.unit], {
     values: { number: number.trim(), title: context.container.title }
   });

@@ -1442,7 +1442,10 @@
       "titleLiveHint": "O título acompanha a primeira linha do texto. Edite o título para fixá-lo.",
       "textPlaceholderNote": "Escreva ou cole aqui…",
       "draftDropped": "O rascunho mais antigo, de “{title}”, foi descartado para caber este.",
-      "costSubscriptionText": "Sem custo extra: este texto usa sua assinatura do ChatGPT."
+      "costSubscriptionText": "Sem custo extra: este texto usa sua assinatura do ChatGPT.",
+      "writeToSave": "Escreva o texto para salvar.",
+      "draftDroppedMany": "{count} rascunhos antigos foram descartados para caber este.",
+      "untitledDraft": "sem título"
     },
     "confirm": {
       "checking": "Procurando uma fonte parecida…",
@@ -1838,9 +1841,9 @@
       },
       "usePlanTitle": "Usar o título do plano",
       "overCap": {
-        "AcademicPaper": "Este artigo tem mais de {count} seções: confira o número.",
-        "Book": "Este livro tem mais de {count} partes: confira o número.",
-        "PeriodicalIssue": "Esta edição tem mais de {count} artigos: confira o título."
+        "AcademicPaper": "Este artigo tem mais de {count} seções: o Memora não propõe o número. Preencha o número e a página.",
+        "Book": "Este livro tem mais de {count} partes: o Memora não propõe o número. Preencha o número e a página.",
+        "PeriodicalIssue": "Esta edição tem mais de {count} artigos: o Memora não propõe o título. Preencha o título e a página."
       },
       "languageFailedFor": {
         "AcademicPaper": "Não deu para mudar o idioma do artigo.",
@@ -1883,6 +1886,10 @@
         "articles": "Altera só neste artigo",
         "chapters": "Altera só neste capítulo",
         "sections": "Altera só nesta seção"
+      },
+      "placeNew": {
+        "chapters": "Novo capítulo de {title}",
+        "sections": "Nova seção de {title}"
       }
     }
   },
@@ -4144,7 +4151,8 @@
         "sections": "Continuar seção {number}"
       },
       "draftToday": "rascunho de hoje",
-      "draftYesterday": "rascunho de ontem"
+      "draftYesterday": "rascunho de ontem",
+      "draftShort": "rascunho"
     }
   },
   "entityPage": {

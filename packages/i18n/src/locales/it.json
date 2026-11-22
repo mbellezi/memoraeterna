@@ -1442,7 +1442,10 @@
       "titleLiveHint": "Il titolo segue la prima riga del testo. Modifica il titolo per fissarlo.",
       "textPlaceholderNote": "Scrivi o incolla qui…",
       "draftDropped": "La bozza più vecchia, “{title}”, è stata scartata per fare spazio a questa.",
-      "costSubscriptionText": "Nessun costo extra: questo testo usa il tuo abbonamento ChatGPT."
+      "costSubscriptionText": "Nessun costo extra: questo testo usa il tuo abbonamento ChatGPT.",
+      "writeToSave": "Scrivi il testo per salvare.",
+      "draftDroppedMany": "{count} bozze vecchie sono state scartate per far posto a questa.",
+      "untitledDraft": "senza titolo"
     },
     "confirm": {
       "checking": "Ricerca di una fonte simile…",
@@ -1838,9 +1841,9 @@
       },
       "usePlanTitle": "Usa il titolo del piano",
       "overCap": {
-        "AcademicPaper": "Questo articolo ha più di {count} sezioni: controlla il numero.",
-        "Book": "Questo libro ha più di {count} parti: controlla il numero.",
-        "PeriodicalIssue": "Questo numero ha più di {count} articoli: controlla il titolo."
+        "AcademicPaper": "Questo articolo ha più di {count} sezioni: Memora non propone il numero. Inserisci il numero e la pagina.",
+        "Book": "Questo libro ha più di {count} parti: Memora non propone il numero. Inserisci il numero e la pagina.",
+        "PeriodicalIssue": "Questo numero ha più di {count} articoli: Memora non propone il titolo. Inserisci il titolo e la pagina."
       },
       "languageFailedFor": {
         "AcademicPaper": "Non è stato possibile cambiare la lingua dell’articolo.",
@@ -1883,6 +1886,10 @@
         "articles": "Cambia solo in questo articolo",
         "chapters": "Cambia solo in questo capitolo",
         "sections": "Cambia solo in questa sezione"
+      },
+      "placeNew": {
+        "chapters": "Nuovo capitolo di {title}",
+        "sections": "Nuova sezione di {title}"
       }
     }
   },
@@ -4144,7 +4151,8 @@
         "sections": "Continua la sezione {number}"
       },
       "draftToday": "bozza di oggi",
-      "draftYesterday": "bozza di ieri"
+      "draftYesterday": "bozza di ieri",
+      "draftShort": "bozza"
     }
   },
   "entityPage": {

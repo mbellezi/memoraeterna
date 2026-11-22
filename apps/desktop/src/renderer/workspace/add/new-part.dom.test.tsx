@@ -7,8 +7,10 @@ import {
   clearRecents,
   pruneRecents,
   readRecents,
+  recentsOnObjectChanged,
   rememberContainer
 } from "../panels/import/composer/recents";
+import { currentContinueRows } from "./continue-rows";
 import { WorkbenchStatus, workbenchStatus } from "../panels/import/composer/workbench-status";
 import { openMostRecentPart } from "./new-part";
 
@@ -69,6 +71,33 @@ describe("⌘⌥N (D47)", () => {
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith(bookB);
     expect(readRecents().map((item) => item.id)).toEqual([bookB]);
+  });
+
+  it("drops a book the app deletes after it was found once: gone from the rows, never opened", async () => {
+    rememberContainer({ id: bookB, title: "Livro B", type: "Book" });
+    rememberContainer({ id: bookA, title: "Livro A", type: "Book" });
+    const exists = vi.fn(async () => true);
+    await press(exists).done;
+    expect(currentContinueRows().map((row) => row.id)).toEqual([bookA, bookB]);
+    // Found once, then deleted: the app's own event takes it out, cache and all.
+    recentsOnObjectChanged({
+      type: "object.changed",
+      refs: [{ kind: "source", id: bookA, change: "deleted" }]
+    });
+    expect(currentContinueRows().map((row) => row.id)).toEqual([bookB]);
+    const { open, done } = press(exists);
+    await done;
+    expect(open).toHaveBeenCalledWith(bookB);
+    expect(open).not.toHaveBeenCalledWith(bookA);
+  });
+
+  it("forgets every cached answer on an overflowing batch that names sources", async () => {
+    rememberContainer({ id: bookA, title: "Livro A", type: "Book" });
+    const exists = vi.fn(async () => true);
+    await press(exists).done;
+    recentsOnObjectChanged({ type: "object.changed", overflow: true, kinds: ["source"] });
+    await press(exists).done;
+    expect(exists).toHaveBeenCalledTimes(2);
   });
 
   it("reads each recent source once: a second press asks nothing again", async () => {

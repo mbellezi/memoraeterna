@@ -207,9 +207,30 @@ export interface DraftWrite {
 }
 
 /**
+ * The draft keys of the composers open now: the total's bound never drops one of them (two large
+ * composers side by side keep each other's text). A composer holds its key while it is mounted.
+ */
+const openKeys = new Map<DraftKey, number>();
+
+/** Marks `key` open until the returned function is called. */
+export function holdOpenDraft(key: DraftKey): () => void {
+  openKeys.set(key, (openKeys.get(key) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const count = (openKeys.get(key) ?? 1) - 1;
+    if (count > 0) openKeys.set(key, count);
+    else openKeys.delete(key);
+  };
+}
+
+/**
  * Writes one key's draft, keeping the others; when all of them together would pass
  * `draftTotalMaxTextChars`, the oldest other drafts are dropped first, and the result names them
- * (the composer says so). A refused write keeps every draft as it was.
+ * (the composer says so). The draft of a composer open now is never dropped: past the bound with
+ * only open ones left, the write goes on (each is held to 1 MB) and the storage's own refusal is
+ * what says it was not kept. A refused write keeps every draft as it was.
  */
 export function writeDraftWithin(
   draft: ComposerDraftValue,
@@ -227,12 +248,15 @@ export function writeDraftWithin(
     draftTextChars(entry.data.draft) +
     others.reduce((sum, each) => sum + draftTextChars(each.draft), 0);
   const dropped: DraftEntry[] = [];
-  while (total > draftTotalMaxTextChars && others.length > 0) {
-    const oldest = others.shift()!;
-    dropped.push(oldest);
-    total -= draftTextChars(oldest.draft);
+  const kept = [...others];
+  for (const candidate of others) {
+    if (total <= draftTotalMaxTextChars) break;
+    if (openKeys.has(candidate.key)) continue;
+    dropped.push(candidate);
+    kept.splice(kept.indexOf(candidate), 1);
+    total -= draftTextChars(candidate.draft);
   }
-  const ok = store([...others, entry.data], storage);
+  const ok = store([...kept, entry.data], storage);
   return {
     ok,
     dropped: ok ? dropped.map((each) => ({ key: each.key, title: each.draft.title })) : []

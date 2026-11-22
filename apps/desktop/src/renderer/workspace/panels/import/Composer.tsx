@@ -1146,9 +1146,15 @@ export function Composer({
       // The drafts' total was full: the oldest other one went, and the row names it.
       <span className="inline-flex items-center gap-1.5 text-foreground [&>svg]:size-3.5 [&>svg]:text-warning">
         <Info aria-hidden="true" />
-        {t("import.composer.draftDropped", {
-          values: { title: draftStore.state.dropped || t("panelFrame.untitled") }
-        })}
+        {draftStore.state.dropped.length > 1
+          ? t("import.composer.draftDroppedMany", {
+              values: { count: draftStore.state.dropped.length }
+            })
+          : t("import.composer.draftDropped", {
+              values: {
+                title: draftStore.state.dropped[0] || t("import.composer.untitledDraft")
+              }
+            })}
       </span>
     ) : draftStore.state.kind === "kept" ? (
       <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
@@ -1171,6 +1177,11 @@ export function Composer({
         : "import.composer.save"
   );
   const resting = busy || saving || gate.reason === "text";
+  // "Salvar" waits for the text: the status row says so until any event line takes its place.
+  const textHint =
+    isDirect && !onCatalogue && !saving && gate.reason === "text"
+      ? t("import.composer.writeToSave")
+      : null;
   // A part's save buttons say where each lands (B8): its book, or the next part's composer.
   const nextNumber = partContext && partNumber ? parsePartNumber(partNumber) : null;
   const saveTip = partContext ? t(saveTipKeys[partContext.container.type]) : null;
@@ -1204,10 +1215,10 @@ export function Composer({
             />
           ) : null
         }
-        event={eventLine ?? sessionLine}
+        event={eventLine ?? textHint ?? sessionLine}
         eventTone={!saving && (failureKey || gateStatus) ? "warning" : "neutral"}
         aside={
-          eventLine && sessionCount ? (
+          (eventLine ?? textHint) && sessionCount ? (
             <>
               {sessionCount}
               {draftLine}
@@ -1377,64 +1388,71 @@ export function Composer({
         kind={kind}
         {...(partContext.unit === "articles" ? { label: t("import.part.article") } : {})}
       />
-      {numbered && numberField ? (
-        <span className="inline-flex items-center gap-2">
-          <label
-            htmlFor={idOf("part-number")}
-            className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
-          >
-            {compact ? t("import.part.numberShort") : t(numberLabelKeys[numbered])}
-          </label>
+      {/* The number and the pages wrap as one: on the kind's row when it has room, else together
+          on the next; apart only when they alone do not fit (T239 r3). */}
+      <span
+        data-part-numbers=""
+        className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
+      >
+        {numbered && numberField ? (
+          <span className="inline-flex items-center gap-2">
+            <label
+              htmlFor={idOf("part-number")}
+              className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
+            >
+              {compact ? t("import.part.numberShort") : t(numberLabelKeys[numbered])}
+            </label>
+            <span className="w-16 shrink-0">
+              <Input
+                id={idOf("part-number")}
+                data-field="part-number"
+                value={partNumber}
+                disabled={locked}
+                aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
+                {...(numberMark ? { "aria-describedby": idOf("part-number-mark") } : {})}
+                className="tabular-nums"
+                onChange={(event) => set(numberField, event.target.value)}
+              />
+            </span>
+            {numberMark ? <PartMark id={idOf("part-number-mark")} {...numberMark} /> : null}
+          </span>
+        ) : null}
+        <span
+          role="group"
+          aria-labelledby={idOf("part-pages")}
+          className="inline-flex items-center gap-2"
+        >
+          <span id={idOf("part-pages")} className="shrink-0 whitespace-nowrap text-sm">
+            {t("import.part.pages")}
+          </span>
           <span className="w-16 shrink-0">
             <Input
-              id={idOf("part-number")}
-              data-field="part-number"
-              value={partNumber}
+              id={idOf("part-pageStart")}
+              data-field="part-pageStart"
+              value={values.pageStart ?? ""}
               disabled={locked}
-              aria-label={t(numberNameKeys[numbered], { values: { number: partNumber } })}
-              {...(numberMark ? { "aria-describedby": idOf("part-number-mark") } : {})}
+              inputMode="numeric"
+              aria-label={t("import.part.pageStart")}
+              {...(pagesMark ? { "aria-describedby": idOf("part-pages-mark") } : {})}
               className="tabular-nums"
-              onChange={(event) => set(numberField, event.target.value)}
+              onChange={(event) => set("pageStart", event.target.value)}
             />
           </span>
-          {numberMark ? <PartMark id={idOf("part-number-mark")} {...numberMark} /> : null}
+          <span aria-hidden="true">–</span>
+          <span className="w-16 shrink-0">
+            <Input
+              id={idOf("part-pageEnd")}
+              data-field="part-pageEnd"
+              value={values.pageEnd ?? ""}
+              disabled={locked}
+              inputMode="numeric"
+              aria-label={t("import.part.pageEnd")}
+              className="tabular-nums"
+              onChange={(event) => set("pageEnd", event.target.value)}
+            />
+          </span>
+          {pagesMark ? <PartMark id={idOf("part-pages-mark")} {...pagesMark} /> : null}
         </span>
-      ) : null}
-      <span
-        role="group"
-        aria-labelledby={idOf("part-pages")}
-        className="inline-flex items-center gap-2"
-      >
-        <span id={idOf("part-pages")} className="shrink-0 whitespace-nowrap text-sm">
-          {t("import.part.pages")}
-        </span>
-        <span className="w-16 shrink-0">
-          <Input
-            id={idOf("part-pageStart")}
-            data-field="part-pageStart"
-            value={values.pageStart ?? ""}
-            disabled={locked}
-            inputMode="numeric"
-            aria-label={t("import.part.pageStart")}
-            {...(pagesMark ? { "aria-describedby": idOf("part-pages-mark") } : {})}
-            className="tabular-nums"
-            onChange={(event) => set("pageStart", event.target.value)}
-          />
-        </span>
-        <span aria-hidden="true">–</span>
-        <span className="w-16 shrink-0">
-          <Input
-            id={idOf("part-pageEnd")}
-            data-field="part-pageEnd"
-            value={values.pageEnd ?? ""}
-            disabled={locked}
-            inputMode="numeric"
-            aria-label={t("import.part.pageEnd")}
-            className="tabular-nums"
-            onChange={(event) => set("pageEnd", event.target.value)}
-          />
-        </span>
-        {pagesMark ? <PartMark id={idOf("part-pages-mark")} {...pagesMark} /> : null}
       </span>
       {partContext.unit === "articles" && creatorsField ? (
         // An issue's article does not inherit its authors (D47, frame 3g): they sit in the row.

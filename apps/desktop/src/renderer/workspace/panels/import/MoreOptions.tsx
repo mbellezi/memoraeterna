@@ -78,6 +78,7 @@ function RadioCards({
 /** A radio choice drawn as a card (frame 1d): the selected one carries the accent's border and fill. */
 function OptionCard({
   id,
+  field,
   value,
   selected,
   name,
@@ -85,6 +86,8 @@ function OptionCard({
   tag = null
 }: {
   id: string;
+  /** The control's name for tests and journeys (`data-field`), as the composer's fields have. */
+  field?: string;
   value: string;
   selected: boolean;
   name: string;
@@ -99,7 +102,7 @@ function OptionCard({
         selected ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-hover"
       )}
     >
-      <RadioGroupItem id={id} value={value} className="mt-0.5" />
+      <RadioGroupItem id={id} data-field={field} value={value} className="mt-0.5" />
       <span className="grid min-w-0 gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-foreground">
           {name}
@@ -237,6 +240,7 @@ export function MoreOptions({
             <OptionCard
               key={item}
               id={oid(`options-mode-${item}`)}
+              field={`options-mode-${item}`}
               value={item}
               selected={!customPlan && mode === item}
               name={t(modeCopy(item, readiness).name)}
@@ -353,6 +357,7 @@ export function MoreOptions({
         />
         <Checkbox
           id={oid("options-review")}
+          data-field="options-review"
           checked={reviewStructure}
           onCheckedChange={onReviewStructure}
           label={t("import.options.reviewStructure")}

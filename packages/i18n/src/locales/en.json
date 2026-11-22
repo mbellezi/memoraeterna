@@ -1442,7 +1442,10 @@
       "titleLiveHint": "The title follows the text's first line. Edit the title to keep it.",
       "textPlaceholderNote": "Write or paste here…",
       "draftDropped": "The oldest draft, “{title}”, was discarded to make room for this one.",
-      "costSubscriptionText": "No extra cost: this text uses your ChatGPT subscription."
+      "costSubscriptionText": "No extra cost: this text uses your ChatGPT subscription.",
+      "writeToSave": "Write the text to save.",
+      "draftDroppedMany": "{count} old drafts were discarded to make room for this one.",
+      "untitledDraft": "untitled"
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -1838,9 +1841,9 @@
       },
       "usePlanTitle": "Use the planned title",
       "overCap": {
-        "AcademicPaper": "This paper has more than {count} sections: check the number.",
-        "Book": "This book has more than {count} parts: check the number.",
-        "PeriodicalIssue": "This issue has more than {count} articles: check the title."
+        "AcademicPaper": "This paper has more than {count} sections: Memora does not suggest the number. Fill in the number and the page.",
+        "Book": "This book has more than {count} parts: Memora does not suggest the number. Fill in the number and the page.",
+        "PeriodicalIssue": "This issue has more than {count} articles: Memora does not suggest the title. Fill in the title and the page."
       },
       "languageFailedFor": {
         "AcademicPaper": "Could not change the paper's language.",
@@ -1883,6 +1886,10 @@
         "articles": "Changes it for this article only",
         "chapters": "Changes it for this chapter only",
         "sections": "Changes it for this section only"
+      },
+      "placeNew": {
+        "chapters": "New chapter of {title}",
+        "sections": "New section of {title}"
       }
     }
   },
@@ -4144,7 +4151,8 @@
         "sections": "Continue section {number}"
       },
       "draftToday": "today's draft",
-      "draftYesterday": "yesterday's draft"
+      "draftYesterday": "yesterday's draft",
+      "draftShort": "draft"
     }
   },
   "entityPage": {

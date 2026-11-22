@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { AppEventOf } from "../../../../../shared/app-events";
 import type { ContainerType } from "./part-rules";
 
 /**
@@ -122,6 +123,26 @@ export function forgetContainer(id: string, storage: RecentStorage | null = wind
       current.filter((item) => item.id !== id),
       storage
     );
+}
+
+/**
+ * The app's own `object.changed` (T239 r3): a source it deleted leaves the recents at once, and its
+ * cached "found" goes with it, so "Continuar" and Cmd-K never offer it again, nor open its "gone"
+ * page. An overflowing batch that names sources forgets every cached answer.
+ */
+export function recentsOnObjectChanged(
+  event: AppEventOf<"object.changed">,
+  storage: RecentStorage | null = windowStorage()
+): void {
+  if ("overflow" in event) {
+    if (event.kinds.includes("source")) confirmed.clear();
+    return;
+  }
+  for (const ref of event.refs)
+    if (ref.kind === "source" && ref.change === "deleted") {
+      confirmed.delete(ref.id);
+      forgetContainer(ref.id, storage);
+    }
 }
 
 /** The Privacy reset: nothing is remembered. */

@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  partDrafts,
+  type ComposerDraftValue,
   draftHasContent,
   draftStorageKey,
+  draftTotalMaxTextChars,
+  holdOpenDraft,
   noParentDraftKey,
-  partDrafts,
   readDraft,
   readDrafts,
   removeAllDrafts,
   removeDraft,
-  draftTotalMaxTextChars,
   writeDraft,
-  writeDraftWithin,
-  type ComposerDraftValue
+  writeDraftWithin
 } from "./draft-store";
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -198,6 +199,43 @@ describe("the drafts' total (they share the window's storage)", () => {
         .map((entry) => entry.key)
         .sort()
     ).toEqual([noParentDraftKey, otherBook].sort());
+  });
+
+  it("never drops the draft of a composer open now: the next oldest goes instead", () => {
+    const storage = memoryStorage();
+    writeDraftWithin(big("Aberto", "2026-11-20T10:00:00.000Z"), book, storage);
+    writeDraftWithin(big("Fechado", "2026-11-21T10:00:00.000Z"), otherBook, storage);
+    const release = holdOpenDraft(book);
+    try {
+      const third = writeDraftWithin(
+        big("Nota de agora", "2026-11-22T10:00:00.000Z", "PersonalNote"),
+        noParentDraftKey,
+        storage
+      );
+      expect(third).toEqual({ ok: true, dropped: [{ key: otherBook, title: "Fechado" }] });
+      expect(readDrafts(storage).map((entry) => entry.key)).toContain(book);
+    } finally {
+      release();
+    }
+  });
+
+  it("drops no open composer's draft at all: two large composers keep each other's text", () => {
+    const storage = memoryStorage();
+    writeDraftWithin(big("Um", "2026-11-20T10:00:00.000Z"), book, storage);
+    writeDraftWithin(big("Dois", "2026-11-21T10:00:00.000Z"), otherBook, storage);
+    const releases = [holdOpenDraft(book), holdOpenDraft(otherBook)];
+    try {
+      expect(
+        writeDraftWithin(
+          big("Três", "2026-11-22T10:00:00.000Z", "PersonalNote"),
+          noParentDraftKey,
+          storage
+        )
+      ).toEqual({ ok: true, dropped: [] });
+      expect(readDrafts(storage)).toHaveLength(3);
+    } finally {
+      for (const release of releases) release();
+    }
   });
 
   it("drops nothing when a draft is rewritten under its own key within the total", () => {

@@ -1442,7 +1442,10 @@
       "titleLiveHint": "Le titre suit la première ligne du texte. Modifiez le titre pour le figer.",
       "textPlaceholderNote": "Écrivez ou collez ici…",
       "draftDropped": "Le brouillon le plus ancien, “{title}”, a été supprimé pour faire de la place à celui-ci.",
-      "costSubscriptionText": "Aucun coût supplémentaire : ce texte utilise votre abonnement ChatGPT."
+      "costSubscriptionText": "Aucun coût supplémentaire : ce texte utilise votre abonnement ChatGPT.",
+      "writeToSave": "Écrivez le texte pour enregistrer.",
+      "draftDroppedMany": "{count} anciens brouillons ont été supprimés pour faire de la place à celui-ci.",
+      "untitledDraft": "sans titre"
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -1838,9 +1841,9 @@
       },
       "usePlanTitle": "Utiliser le titre du plan",
       "overCap": {
-        "AcademicPaper": "Cet article a plus de {count} sections : vérifiez le numéro.",
-        "Book": "Ce livre a plus de {count} parties : vérifiez le numéro.",
-        "PeriodicalIssue": "Ce numéro a plus de {count} articles : vérifiez le titre."
+        "AcademicPaper": "Cet article a plus de {count} sections : Memora ne propose pas le numéro. Saisissez le numéro et la page.",
+        "Book": "Ce livre a plus de {count} parties : Memora ne propose pas le numéro. Saisissez le numéro et la page.",
+        "PeriodicalIssue": "Ce numéro a plus de {count} articles : Memora ne propose pas le titre. Saisissez le titre et la page."
       },
       "languageFailedFor": {
         "AcademicPaper": "Impossible de changer la langue de l’article.",
@@ -1883,6 +1886,10 @@
         "articles": "Ne change que cet article",
         "chapters": "Ne change que ce chapitre",
         "sections": "Ne change que cette section"
+      },
+      "placeNew": {
+        "chapters": "Nouveau chapitre de {title}",
+        "sections": "Nouvelle section de {title}"
       }
     }
   },
@@ -4144,7 +4151,8 @@
         "sections": "Continuer la section {number}"
       },
       "draftToday": "brouillon d’aujourd’hui",
-      "draftYesterday": "brouillon d’hier"
+      "draftYesterday": "brouillon d’hier",
+      "draftShort": "brouillon"
     }
   },
   "entityPage": {

@@ -90,8 +90,8 @@ const settle = async (rounds = 3) => {
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 };
 const text = () => dom.document.body.textContent ?? "";
-/** The options sheet's control by its name: its ids carry the sheet's own scope (`useId`). */
-const optionEl = (name: string) => dom.document.querySelector(`[id$="-${name}"]`)!;
+/** The options sheet's control by its name (`data-field`); its id carries the sheet's own scope. */
+const optionEl = (name: string) => dom.document.querySelector(`[data-field="${name}"]`)!;
 const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const button = (label: string) =>

@@ -1442,7 +1442,10 @@
       "titleLiveHint": "El título sigue la primera línea del texto. Edita el título para fijarlo.",
       "textPlaceholderNote": "Escribe o pega aquí…",
       "draftDropped": "Se descartó el borrador más antiguo, “{title}”, para que quepa este.",
-      "costSubscriptionText": "Sin coste extra: este texto usa tu suscripción de ChatGPT."
+      "costSubscriptionText": "Sin coste extra: este texto usa tu suscripción de ChatGPT.",
+      "writeToSave": "Escribe el texto para guardar.",
+      "draftDroppedMany": "Se descartaron {count} borradores antiguos para que quepa este.",
+      "untitledDraft": "sin título"
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -1838,9 +1841,9 @@
       },
       "usePlanTitle": "Usar el título del plan",
       "overCap": {
-        "AcademicPaper": "Este artículo tiene más de {count} secciones: revisa el número.",
-        "Book": "Este libro tiene más de {count} partes: revisa el número.",
-        "PeriodicalIssue": "Este número tiene más de {count} artículos: revisa el título."
+        "AcademicPaper": "Este artículo tiene más de {count} secciones: Memora no propone el número. Completa el número y la página.",
+        "Book": "Este libro tiene más de {count} partes: Memora no propone el número. Completa el número y la página.",
+        "PeriodicalIssue": "Este número tiene más de {count} artículos: Memora no propone el título. Completa el título y la página."
       },
       "languageFailedFor": {
         "AcademicPaper": "No se pudo cambiar el idioma del artículo.",
@@ -1883,6 +1886,10 @@
         "articles": "Lo cambia solo en este artículo",
         "chapters": "Lo cambia solo en este capítulo",
         "sections": "Lo cambia solo en esta sección"
+      },
+      "placeNew": {
+        "chapters": "Nuevo capítulo de {title}",
+        "sections": "Nueva sección de {title}"
       }
     }
   },
@@ -4144,7 +4151,8 @@
         "sections": "Continuar sección {number}"
       },
       "draftToday": "borrador de hoy",
-      "draftYesterday": "borrador de ayer"
+      "draftYesterday": "borrador de ayer",
+      "draftShort": "borrador"
     }
   },
   "entityPage": {

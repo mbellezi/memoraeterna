@@ -5,6 +5,7 @@ import { createTranslator } from "@app/i18n";
 
 import { AddFailureNotice } from "./AddFailureNotice";
 import { AddMenu } from "./AddMenu";
+import { draftLine } from "./continue-rows";
 import { AddFlow } from "./add-flow";
 import { useWindowDrop } from "./use-window-drop";
 import { writeDraft } from "../panels/import/composer/draft-store";
@@ -160,14 +161,10 @@ describe("Add's “Continuar” group (D47)", () => {
     expect(row?.dataset.glyph).toBe("draft");
   });
 
-  it("fits a long book title on the draft row's second line and says the draft's day only", async () => {
+  it("keeps the book's name on the draft row's one line: the draft's title goes first", async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    rememberContainer({
-      id: book,
-      title: "Uma breve história do tempo: do big bang aos buracos negros",
-      type: "Book"
-    });
+    rememberContainer({ id: book, title: "Uma breve história do tempo", type: "Book" });
     writeDraft(
       {
         kind: "BookChapter",
@@ -183,7 +180,23 @@ describe("Add's “Continuar” group (D47)", () => {
     await dom.render(<AddMenu t={pt} flow={flow} portal={false} openMenu />);
     const row = dom.document.querySelector<HTMLElement>("[data-add-continue]");
     expect(row?.textContent).toContain("Continuar capítulo 6");
-    expect(row?.textContent).toContain("Uma breve… · Buracos negros · rascunho de ontem");
+    expect(row?.textContent).toContain("Uma breve história do tempo · rascunho de ontem");
+    expect(row?.textContent).not.toContain("Buracos negros");
+  });
+
+  it("gives up the draft's title, then the day, and cuts the book's name only when it alone does not fit", () => {
+    const line = (container: string, room?: number) =>
+      draftLine(container, "Buracos negros", "rascunho de ontem", pt, room);
+    expect(line("Cosmos")).toBe("Cosmos · Buracos negros · rascunho de ontem");
+    expect(line("Uma breve história do tempo")).toBe(
+      "Uma breve história do tempo · rascunho de ontem"
+    );
+    expect(line("Uma breve história do tempo: do big bang")).toBe(
+      "Uma breve história do tempo: do big bang · rascunho"
+    );
+    expect(line("Uma breve história do tempo: do big bang aos buracos negros")).toBe(
+      "Uma breve história do tempo: do big bang… · rascunho"
+    );
   });
 });
 

@@ -132,12 +132,8 @@ export function continueGlyph(row: ContinueRow): ContinueGlyph {
 const isContinuing = (row: ContinueRow, unit: PartUnit) =>
   row.draft !== null && (row.number !== null || unit === "articles");
 
-/**
- * A draft row's second line, in characters, beside its keycap in the 452 px menu (frame 4a): the
- * container's title gets what the draft's title and day leave, at least `continueTitleMin`.
- */
+/** A draft row's second line, in characters, beside its keycap in the 452 px menu (frame 4a). */
 export const continueLineChars = 52;
-export const continueTitleMin = 12;
 
 /** A title cut at a word near `max` characters, ending in "…"; a short one is kept whole. */
 export function fitTitle(title: string, max: number): string {
@@ -163,11 +159,29 @@ export function draftDay(t: Translator, savedAt: string, now: Date): string {
   const when = new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "short" }).format(at);
   return t("addFlow.continue.draft", { values: { when } });
 }
-/** "Uma breve história… · Buracos negros · rascunho de ontem": one line, the book's title fitted. */
-function draftLine(container: string, rest: readonly string[]): string {
-  const tail = rest.filter(Boolean);
-  const room = continueLineChars - tail.reduce((sum, part) => sum + part.length + 3, 0);
-  return [fitTitle(container, Math.max(continueTitleMin, room)), ...tail].join(" · ");
+/**
+ * A draft row's one line (T239 r3): the container's title, the one thing that says where the text
+ * goes, is kept whole as far as the line allows. When the line does not fit, the draft's title goes
+ * first, then "rascunho de ontem" shortens to "rascunho"; the container's title is cut ("…") only
+ * when it alone does not fit.
+ */
+export function draftLine(
+  container: string,
+  partTitle: string,
+  day: string,
+  t: Translator,
+  room: number = continueLineChars
+): string {
+  const short = t("addFlow.continue.draftShort");
+  const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+  const fits = (text: string) => Array.from(text).length <= room;
+  for (const candidate of [
+    line(container, partTitle, day),
+    line(container, day),
+    line(container, short)
+  ])
+    if (fits(candidate)) return candidate;
+  return line(fitTitle(container, Math.max(1, room - Array.from(short).length - 3)), short);
 }
 
 const nextKeys: Record<"chapters" | "sections", MessageKey> = {
@@ -178,8 +192,8 @@ const nextKeys: Record<"chapters" | "sections", MessageKey> = {
 /**
  * A row's words. A next part: "Novo capítulo em {title}" over "capítulo 6 · do plano: “Buracos
  * negros”" (the part and its planned title). A slot that holds a draft (frame 4a, T239 r2):
- * "Continuar capítulo 6" over "Uma breve… · Buracos negros · rascunho de ontem" (the
- * container fitted, the draft's title and its day). A drafted title that only repeats the number
+ * "Continuar capítulo 6" over "Uma breve história do tempo · rascunho de ontem" (the container,
+ * then the draft's title and its day as the line allows: `draftLine`). A drafted title that only repeats the number
  * ("Capítulo 6") is not said twice. `longLabel` names the container in one line, for Cmd-K, whose
  * rows have no second line.
  */
@@ -197,7 +211,7 @@ export function continueRowCopy(
     return {
       label: t(continueShortKeys[unit], { values: { number: number ?? "" } }),
       longLabel: t(continuePartKeys[unit], { values: { number: number ?? "", title: row.title } }),
-      description: draftLine(row.title, [partTitle, draftDay(t, row.draft.savedAt, now)])
+      description: draftLine(row.title, partTitle, draftDay(t, row.draft.savedAt, now), t)
     };
   }
   const label = t(newPartKeys[unit], { values: { title: row.title } });

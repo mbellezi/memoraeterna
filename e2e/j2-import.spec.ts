@@ -348,9 +348,12 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     await page.getByRole("menuitem", { name: t("addFlow.menu.more"), exact: true }).click();
     await expect(importPage(page, "import-start")).toBeVisible({ timeout: 60_000 });
     await importPage(page, "import-start").locator("button[aria-expanded]").first().click();
-    await page.locator(`[id$="-options-mode-storeOnly"]`).click();
-    await page.locator(`[id$="-options-review"]`).click();
-    await expect(page.locator(`[id$="-options-review"]`)).toHaveAttribute("aria-checked", "true");
+    await page.locator(`[data-field="options-mode-storeOnly"]`).click();
+    await page.locator(`[data-field="options-review"]`).click();
+    await expect(page.locator(`[data-field="options-review"]`)).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
     await page.keyboard.press("Escape");
     const handbook = join(run.evidenceDir, "j2", "fixtures", "handbook.epub");
     await mkdir(join(run.evidenceDir, "j2", "fixtures"), { recursive: true });

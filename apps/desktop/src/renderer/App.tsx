@@ -45,8 +45,10 @@ import {
 import {
   pruneRecents,
   readRecents,
+  recentsOnObjectChanged,
   sourceExists
 } from "./workspace/panels/import/composer/recents";
+import { subscribe } from "./lib/app-events";
 import {
   WorkbenchStatus,
   workbenchStatus
@@ -362,6 +364,8 @@ export function App({
       noRecent: () => workbenchStatus.show(t("addFlow.continue.noRecent"))
     });
   });
+  // A book the app deletes leaves "Continuar" and Cmd-K at once (T239 r3).
+  useEffect(() => subscribe("object.changed", (event) => recentsOnObjectChanged(event)), []);
 
   // Adicionar (D32): the picker, the window's drop and the menu share one flow. The new Source is pushed
   // onto Explore's stack at once, with no toast; the import panel opens beside the focused panel.

@@ -6,6 +6,7 @@ import {
   draftTextChars,
   noParentDraftKey,
   removeDraft,
+  holdOpenDraft,
   writeDraftWithin,
   type ComposerDraftValue,
   type DraftKey
@@ -26,7 +27,7 @@ export function draftTextLength(draft: DraftContent): number {
  * to make room for it, `draftTotalMaxTextChars`), or a write the storage refused.
  */
 export type DraftState =
-  { kind: "idle" } | { kind: "kept"; at: Date; dropped?: string } | { kind: "failed" };
+  { kind: "idle" } | { kind: "kept"; at: Date; dropped?: readonly string[] } | { kind: "failed" };
 
 /**
  * Keeps the open composer's draft (D46 "Draft"): written 500 ms *(cal.)* after the last change and
@@ -75,14 +76,17 @@ export function useComposerDraft(
     // A draft too large to keep, or one the storage refused (its quota): the older one goes too, so
     // a reopen never restores a text older than the one on screen as if it were current.
     if (!write.ok) removeDraft(draftKey);
-    const dropped = write.dropped[0]?.title;
+    const dropped = write.dropped.map((each) => each.title);
     if (mounted.current)
       setState(
         write.ok
-          ? { kind: "kept", at, ...(dropped !== undefined ? { dropped } : {}) }
+          ? { kind: "kept", at, ...(dropped.length > 0 ? { dropped } : {}) }
           : { kind: "failed" }
       );
   }, []);
+
+  // While this composer is open its draft is never the one the total's bound drops.
+  useEffect(() => (enabled ? holdOpenDraft(key) : undefined), [enabled, key]);
 
   const { kind, title, titleEdited, text, url, fields, parts } = content;
   useEffect(() => {

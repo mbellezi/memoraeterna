@@ -2,6 +2,7 @@ import { createPreviewBatcher } from "../preview-batcher";
 import { screenTranslator } from "../screen-locale";
 import { defaultWorkspace } from "../state";
 import type { ScreenModule } from "../surfaces";
+import { writeDraft } from "../panels/import/composer/draft-store";
 import { clearRecents, rememberContainer } from "../panels/import/composer/recents";
 import { screenVariant } from "../panels/import/screen-variant";
 import { Palette } from "./Palette";
@@ -29,8 +30,9 @@ export const fixtures: ScreenModule["fixtures"] = {
 };
 
 /**
- * The "continue" variant (`screen-variant.ts`, T239): three recent containers and "> capítulo"
- * typed, so the actions list "Novo capítulo em …", the first with ⌘⌥N (frame 4b).
+ * The "continue" variant (`screen-variant.ts`, T239): three recent containers, the book holding a
+ * draft of its chapter 6, and "> capítulo" typed: the actions list "Continuar capítulo 6 em …"
+ * (the card's D1), the first with ⌘⌥N (frame 4b).
  */
 const continuing = screenVariant === "continue";
 let seeded = false;
@@ -55,6 +57,17 @@ function seedRecents(): void {
     type: "Book",
     next: { number: "6", title: "Buracos negros" }
   });
+  writeDraft(
+    {
+      kind: "BookChapter",
+      title: "Buracos negros",
+      titleEdited: false,
+      text: "O termo buraco negro é de origem muito recente.",
+      fields: { chapterNumber: "6" },
+      savedAt: new Date(Date.now() - 16 * 3_600_000).toISOString()
+    },
+    "00000000-0000-4000-8000-0000000000b1"
+  );
 }
 
 /**
