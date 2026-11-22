@@ -48,16 +48,24 @@ describe("the Add menu, in the DOM", () => {
   });
 
   // The menu closes on a choice, so each item gets its own menu.
-  it.each(["Paste a link", "Write a note", "More import options"])(
-    "sends %s to the advanced import panel",
-    async (name) => {
-      const { flow, openImportPanel, pickFile } = flowOver();
-      await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
-      await click(itemNamed(name));
-      expect(openImportPanel).toHaveBeenCalledTimes(1);
-      expect(pickFile).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    ["Paste a link", "WebArticle"],
+    ["Write a note", "PersonalNote"],
+    ["More import options", undefined]
+  ])("sends %s to the import panel, the composer on its kind (D46)", async (name, kind) => {
+    const { flow, openImportPanel, pickFile } = flowOver();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    await click(itemNamed(name));
+    expect(openImportPanel).toHaveBeenCalledTimes(1);
+    expect(openImportPanel).toHaveBeenCalledWith(kind);
+    expect(pickFile).not.toHaveBeenCalled();
+  });
+
+  it("prints ⌘⇧N on “Write a note”", async () => {
+    const { flow } = flowOver();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    expect(itemNamed("Write a note").textContent).toContain("⌘⇧N");
+  });
 });
 
 function Probe({

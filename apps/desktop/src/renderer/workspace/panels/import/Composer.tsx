@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode
-} from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -235,7 +228,11 @@ export function Composer({
         ...fileValues,
         ...startValues,
         ...(restore
-          ? { ...restore.fields, title: restore.title, ...(restore.url ? { url: restore.url } : {}) }
+          ? {
+              ...restore.fields,
+              title: restore.title,
+              ...(restore.url ? { url: restore.url } : {})
+            }
           : {})
       }
   );
@@ -628,7 +625,8 @@ export function Composer({
     draftStore.hold(false);
     if (!mounted.current) return;
     setSaving(false);
-    if (outcome.status === "duplicate") setDuplicate({ candidate: outcome.candidate, policy: "version" });
+    if (outcome.status === "duplicate")
+      setDuplicate({ candidate: outcome.candidate, policy: "version" });
     else setSaveFailure(outcome.message);
   }
 
@@ -707,7 +705,11 @@ export function Composer({
                 .join(t("import.edit.listJoin"))
             }
           })
-        : t(gate.reason === "parts" ? "import.composer.partsIncomplete" : "import.composer.textRequired")
+        : t(
+            gate.reason === "parts"
+              ? "import.composer.partsIncomplete"
+              : "import.composer.textRequired"
+          )
       : null;
   const sessionLine = session.last ? (
     <>
@@ -900,79 +902,81 @@ export function Composer({
       />
     ) : null;
 
-  const footer = directFooter ?? (onCatalogue ? (
-    <ImportFooter
-      note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
-      actions={
-        <>
-          {onCancel ? (
-            <Button variant="ghost" disabled={busy} onClick={onCancel}>
-              {t("shell.actions.cancel")}
-            </Button>
-          ) : null}
-          {lookup.state === "results" ? (
-            <Button variant="secondary" onClick={skipCatalogue}>
-              {t("import.catalogue.skip")}
-            </Button>
+  const footer =
+    directFooter ??
+    (onCatalogue ? (
+      <ImportFooter
+        note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
+        actions={
+          <>
+            {onCancel ? (
+              <Button variant="ghost" disabled={busy} onClick={onCancel}>
+                {t("shell.actions.cancel")}
+              </Button>
+            ) : null}
+            {lookup.state === "results" ? (
+              <Button variant="secondary" onClick={skipCatalogue}>
+                {t("import.catalogue.skip")}
+              </Button>
+            ) : (
+              <FooterPrimary onClick={skipCatalogue}>{t("import.catalogue.skip")}</FooterPrimary>
+            )}
+          </>
+        }
+      />
+    ) : (
+      <ImportFooter
+        {...(status
+          ? { status: status.text, statusTone: status.tone }
+          : applied
+            ? {
+                status: (
+                  <>
+                    <CheckCircle2 aria-hidden="true" className="text-accent" />
+                    <span>
+                      {providerKey
+                        ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
+                        : t("import.catalogue.appliedByOther", {
+                            values: { provider: applied.provider }
+                          })}
+                    </span>
+                    <Button variant="link" size="sm" onClick={undoRecord}>
+                      {t("import.catalogue.undo")}
+                    </Button>
+                  </>
+                )
+              }
+            : {})}
+        note={
+          // What the primary does next, never a promise it does not keep: a note waits for its text,
+          // a file goes to its structure or its confirmation first. A book without text says what is
+          // saved once, in the box under its text; here only the next step (nothing is processed yet).
+          needsText ? (
+            t("import.composer.textRequired")
+          ) : isFile ? (
+            t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
+          ) : container && !text.trim() ? (
+            t("import.composer.nextConfirm")
           ) : (
-            <FooterPrimary onClick={skipCatalogue}>{t("import.catalogue.skip")}</FooterPrimary>
-          )}
-        </>
-      }
-    />
-  ) : (
-    <ImportFooter
-      {...(status
-        ? { status: status.text, statusTone: status.tone }
-        : applied
-          ? {
-              status: (
-                <>
-                  <CheckCircle2 aria-hidden="true" className="text-accent" />
-                  <span>
-                    {providerKey
-                      ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
-                      : t("import.catalogue.appliedByOther", {
-                          values: { provider: applied.provider }
-                        })}
-                  </span>
-                  <Button variant="link" size="sm" onClick={undoRecord}>
-                    {t("import.catalogue.undo")}
-                  </Button>
-                </>
-              )
-            }
-          : {})}
-      note={
-        // What the primary does next, never a promise it does not keep: a note waits for its text,
-        // a file goes to its structure or its confirmation first. A book without text says what is
-        // saved once, in the box under its text; here only the next step (nothing is processed yet).
-        needsText ? (
-          t("import.composer.textRequired")
-        ) : isFile ? (
-          t(container ? "import.composer.nextStructure" : "import.composer.nextConfirm")
-        ) : container && !text.trim() ? (
-          t("import.composer.nextConfirm")
-        ) : (
-          <span>
-            {t("import.composer.modeLine")} <strong>{modeName}</strong>
-          </span>
-        )
-      }
-      actions={
-        <>
-          {onCancel ? (
-            <Button variant="secondary" disabled={busy} onClick={onCancel}>
-              {t("shell.actions.cancel")}
-            </Button>
-          ) : null}
-          <FooterPrimary disabled={busy || needsText} onClick={proceed}>
-            {primaryLabel}
-          </FooterPrimary>
-        </>
-      }
-    />
-  ));
+            <span>
+              {t("import.composer.modeLine")} <strong>{modeName}</strong>
+            </span>
+          )
+        }
+        actions={
+          <>
+            {onCancel ? (
+              <Button variant="secondary" disabled={busy} onClick={onCancel}>
+                {t("shell.actions.cancel")}
+              </Button>
+            ) : null}
+            <FooterPrimary disabled={busy || needsText} onClick={proceed}>
+              {primaryLabel}
+            </FooterPrimary>
+          </>
+        }
+      />
+    ));
 
   const sheet =
     detailsOpen && !onCatalogue ? (
@@ -1316,11 +1320,7 @@ export function Composer({
                             <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-secondary-foreground [&>svg]:size-4 [&>svg]:shrink-0">
                               <Link2 aria-hidden="true" />
                               <span>{t("import.composer.loneLink")}</span>
-                              <Button
-                                variant="link"
-                                size="sm"
-                                onClick={() => fetchLonePage(lone)}
-                              >
+                              <Button variant="link" size="sm" onClick={() => fetchLonePage(lone)}>
                                 {t("import.composer.fetchThisPage")}
                               </Button>
                             </p>

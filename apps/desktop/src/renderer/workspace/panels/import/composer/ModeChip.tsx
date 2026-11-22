@@ -10,7 +10,13 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from "../../../../components/ui/dropdown-menu";
-import { importModes, isImportMode, modeCopy, type ImportMode, type Readiness } from "../../../add/add-model";
+import {
+  importModes,
+  isImportMode,
+  modeCopy,
+  type ImportMode,
+  type Readiness
+} from "../../../add/add-model";
 
 /**
  * The footer's mode chip (D46, frame 5b): "Ao salvar: Segundo cérebro ▾". It is Add's mode, one

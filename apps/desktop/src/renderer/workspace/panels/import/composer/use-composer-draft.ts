@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { composerConfig } from "./composer-config";
-import {
-  draftHasContent,
-  removeDraft,
-  writeDraft,
-  type ComposerDraftValue
-} from "./draft-store";
+import { draftHasContent, removeDraft, writeDraft, type ComposerDraftValue } from "./draft-store";
 
 /** What the open composer holds, as the draft keeps it. */
 export type DraftContent = Omit<ComposerDraftValue, "v" | "savedAt">;
@@ -74,7 +69,8 @@ export function useComposerDraft(enabled: boolean, content: DraftContent) {
     (on: boolean) => {
       held.current = on;
       if (timer.current) clearTimeout(timer.current);
-      timer.current = !on && pending.current ? setTimeout(flush, composerConfig.draftDebounceMs) : null;
+      timer.current =
+        !on && pending.current ? setTimeout(flush, composerConfig.draftDebounceMs) : null;
     },
     [flush]
   );

@@ -64,7 +64,9 @@ function installApp(answers: Record<string, unknown>) {
                   const answer = answers[path];
                   try {
                     return Promise.resolve(
-                      typeof answer === "function" ? (answer as (a: never) => unknown)(args) : answer
+                      typeof answer === "function"
+                        ? (answer as (a: never) => unknown)(args)
+                        : answer
                     );
                   } catch (error) {
                     return Promise.reject(error);
@@ -243,7 +245,10 @@ describe("the direct save (D46: no confirmation step)", () => {
       content: "# Aula 6\n\nO texto.",
       descriptor: { title: "Aula 6", type: "PersonalNote" }
     });
-    expect(onSaved).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000001", "import.status.saved");
+    expect(onSaved).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000001",
+      "import.status.saved"
+    );
     expect(storage.has(draftStorageKey)).toBe(false);
   });
 
@@ -256,7 +261,9 @@ describe("the direct save (D46: no confirmation step)", () => {
     expect(called("ingestion.createManual")).toHaveLength(0);
     expect(text()).toContain("A similar source already exists: “Aula 6”");
     expect(text()).toContain("Nothing saved yet");
-    const chosen = dom.document.querySelector('[data-composer-duplicate] [role="radio"][aria-checked="true"]');
+    const chosen = dom.document.querySelector(
+      '[data-composer-duplicate] [role="radio"][aria-checked="true"]'
+    );
     expect(chosen?.closest("label, div")?.textContent).toContain("Save as a new source");
     dom.key(chosen!, "Enter", { metaKey: true });
     await settle(4);
@@ -279,9 +286,9 @@ describe("the direct save (D46: no confirmation step)", () => {
     expect(dom.document.querySelector("[data-composer-duplicate]")).toBeNull();
     saveAnother();
     await settle(4);
-    const keep = [...dom.document.querySelectorAll('[data-composer-duplicate] [role="radio"]')].find(
-      (radio) => radio.getAttribute("value") === "ignore"
-    )!;
+    const keep = [
+      ...dom.document.querySelectorAll('[data-composer-duplicate] [role="radio"]')
+    ].find((radio) => radio.getAttribute("value") === "ignore")!;
     await click(keep);
     saveAnother();
     await settle(5);
@@ -337,9 +344,9 @@ describe("the draft (D46)", () => {
     expect(text()).toContain("Draft restored");
     await click(button("Discard")!);
     await settle();
-    const confirm = [...dom.document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')].find(
-      (candidate) => candidate.textContent?.includes("Discard")
-    )!;
+    const confirm = [
+      ...dom.document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')
+    ].find((candidate) => candidate.textContent?.includes("Discard"))!;
     await click(confirm);
     await settle(3);
     expect(storage.has(draftStorageKey)).toBe(false);
@@ -378,7 +385,10 @@ describe("links in the composer", () => {
     await type(byId("compose-text"), "https://example.org/artigo");
     await click(button("Fetch this page")!);
     await settle(4);
-    expect(previewUrl).toHaveBeenCalledWith({ type: "WebArticle", url: "https://example.org/artigo" });
+    expect(previewUrl).toHaveBeenCalledWith({
+      type: "WebArticle",
+      url: "https://example.org/artigo"
+    });
     expect(valueOf(byId("compose-url"))).toBe("https://example.org/artigo");
   });
 });

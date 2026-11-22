@@ -1,5 +1,7 @@
 import { createContext, useState, useSyncExternalStore } from "react";
 
+import type { SourceItemType } from "@app/domain";
+
 import { useStableCallback } from "../../lib/stable-callback";
 import { AddFlow, type AddFlowSnapshot } from "./add-flow";
 
@@ -18,7 +20,7 @@ function browserStorage(): Pick<Storage, "getItem" | "setItem"> | null {
  */
 export function useAddFlow(callbacks: {
   openSource: (sourceItemId: string) => void;
-  openImportPanel: () => void;
+  openImportPanel: (kind?: SourceItemType) => void;
 }): AddFlow {
   const openSource = useStableCallback(callbacks.openSource);
   const openImportPanel = useStableCallback(callbacks.openImportPanel);

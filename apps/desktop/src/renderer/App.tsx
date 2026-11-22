@@ -8,7 +8,7 @@ import {
 import { applyMenuCommand } from "./lib/menu-commands";
 import type { AppMenuCommand, AppViewId } from "../shared/app-menu";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatObjectAddress } from "@app/domain";
+import { formatObjectAddress, type SourceItemType } from "@app/domain";
 import { Database, RefreshCw } from "lucide-react";
 import {
   createTranslator,
@@ -33,7 +33,10 @@ import * as exploreRoot from "./workspace/destinations/explore/ExploreRoot";
 import { ExploreNavigator, hoistAction } from "./workspace/destinations/explore/ExploreNavigator";
 import { ContextDockContext } from "./workspace/context-dock";
 import { PanelStack, panelRegistry } from "./workspace/PanelStack";
-import { useAddFlow } from "./workspace/add/use-add-flow";
+import { AddFlowContext, useAddFlow } from "./workspace/add/use-add-flow";
+import { newNoteKeyDown } from "./workspace/add/new-note-key";
+import { composerEntryActions } from "./workspace/panels/import/composer/composer-entry";
+import { composerSession } from "./workspace/panels/import/composer/composer-session";
 import { useSwallowFileDrops } from "./workspace/add/use-window-drop";
 import { showImportPanelActions, showSourceActions } from "./workspace/add/add-navigation";
 import { AddSourceContext } from "./workspace/workspace-bridge";
@@ -320,13 +323,22 @@ export function App({
   );
   const openInbox = useStableCallback(() => goToView("inbox"));
 
+  // D46 "One composer": Add's "Escrever uma nota" and "Colar link", ⌘⇧N and Cmd-K's command focus
+  // the open composer (which takes the entry's kind when it is empty) or open one beside Explore's.
+  const openComposer = useStableCallback((kind: SourceItemType) => {
+    const entry = composerEntryActions(workspace, kind);
+    for (const action of entry.actions) dispatch(action);
+    if (entry.reused) composerSession.enter({ kind });
+  });
+
   // Adicionar (D32): the picker, the window's drop and the menu share one flow. The new Source is pushed
   // onto Explore's stack at once, with no toast; the import panel opens beside the focused panel.
   const addFlow = useAddFlow({
     openSource: (sourceItemId) => {
       for (const action of showSourceActions(sourceItemId)) dispatch(action);
     },
-    openImportPanel: () => {
+    openImportPanel: (kind) => {
+      if (kind) return openComposer(kind);
       for (const action of showImportPanelActions(workspace.stacks.explore.focus)) dispatch(action);
     }
   });
@@ -340,6 +352,9 @@ export function App({
       case "newImport":
         // Cmd-N and Adicionar: the file picker, then the new Source on Explore's stack (D32, A7).
         return void addFlow.pickFile();
+      case "newNote":
+        // ⌘⇧N and Cmd-K's "Escrever uma nota": the composer on a note (D46).
+        return openComposer("PersonalNote");
       case "toggleFocusMode":
         return toggleFocusMode();
       case "quickLook":
@@ -385,6 +400,14 @@ export function App({
   );
 
   useEffect(() => window.app.menu.subscribeCommand(handleMenuCommand), [handleMenuCommand]);
+
+  // ⌘⇧N has no menu row yet (D43 counts the File menu): the renderer reads it, as Cmd-Y.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) =>
+      void newNoteKeyDown(event, () => handleWorkspaceResult({ type: "newNote" }));
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [handleWorkspaceResult]);
 
   // Cmd-W: a dialog closes first. The Library and the panels inside views register their own
   // listeners. With nothing open, nothing happens.
@@ -503,24 +526,26 @@ export function App({
         }
         context={contextHost.element}
       >
-        <AddSourceContext.Provider value={addSource}>
-          {/* A note's body lists its relations in full unless the context panel is docked. */}
-          <ContextDockContext.Provider value={contextHost.dock}>
-            <PanelStack
-              t={t}
-              workspace={workspace}
-              dispatch={dispatch}
-              viewportWidth={viewportWidth}
-              chrome={{ navigator: showNavigator, context: contextHost.present }}
-              shown={stackShown}
-              focusMode={focusMode}
-              onToggleFocusMode={toggleFocusMode}
-              onAdd={addSource}
-              registry={stackRegistry}
-              pin={pin}
-            />
-          </ContextDockContext.Provider>
-        </AddSourceContext.Provider>
+        <AddFlowContext.Provider value={addFlow}>
+          <AddSourceContext.Provider value={addSource}>
+            {/* A note's body lists its relations in full unless the context panel is docked. */}
+            <ContextDockContext.Provider value={contextHost.dock}>
+              <PanelStack
+                t={t}
+                workspace={workspace}
+                dispatch={dispatch}
+                viewportWidth={viewportWidth}
+                chrome={{ navigator: showNavigator, context: contextHost.present }}
+                shown={stackShown}
+                focusMode={focusMode}
+                onToggleFocusMode={toggleFocusMode}
+                onAdd={addSource}
+                registry={stackRegistry}
+                pin={pin}
+              />
+            </ContextDockContext.Provider>
+          </AddSourceContext.Provider>
+        </AddFlowContext.Provider>
         <SettingsSurface t={t} active={settingsShown} />
       </Shell>
       <QuickLookHost t={t} />
@@ -533,6 +558,7 @@ export function App({
         actions={{
           go: goToPlace,
           addSource: () => handleWorkspaceResult({ type: "newImport" }),
+          writeNote: () => handleWorkspaceResult({ type: "newNote" }),
           toggleTheme: toggleThemeMode,
           toggleFocusMode
         }}

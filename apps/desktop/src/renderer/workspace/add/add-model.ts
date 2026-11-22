@@ -83,8 +83,9 @@ export function modeHintKey(mode: ImportMode): MessageKey {
 /** The chevron menu's entries, top to bottom. "Escolher arquivo…" carries Cmd-N. */
 export const addMenuEntries = [
   { id: "file", action: "pickFile", shortcut: "⌘N" },
-  { id: "link", action: "openImportPanel" },
-  { id: "note", action: "openImportPanel" }
+  // D46: each opens the composer on its kind, "Colar link" with the focus in the link field.
+  { id: "link", action: "openImportPanel", kind: "WebArticle" },
+  { id: "note", action: "openImportPanel", kind: "PersonalNote", shortcut: "⌘⇧N" }
 ] as const;
 export type AddMenuEntryId = (typeof addMenuEntries)[number]["id"];
 /** The menu's last item, after the mode group: the advanced import panel. */

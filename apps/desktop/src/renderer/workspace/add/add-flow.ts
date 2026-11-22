@@ -1,3 +1,5 @@
+import type { SourceItemType } from "@app/domain";
+
 import type { DesktopApi, IngestionResult } from "../../../shared/ipc";
 import type { DroppedFile, DroppedFileHandle } from "../../../shared/ipc-drop";
 import { isWriterRouteReady } from "../../lib/writer-route";
@@ -27,8 +29,11 @@ export interface AddFlowOptions {
   api: () => Api;
   /** The Source was added: push it onto Explore's stack and show Explore. */
   openSource: (sourceItemId: string) => void;
-  /** "Mais opções de importação…", "Colar link" and "Escrever uma nota": the import panel. */
-  openImportPanel: () => void;
+  /**
+   * "Mais opções de importação…": the import panel; "Colar link" and "Escrever uma nota" name the
+   * kind the composer opens on (D46), and the app hands it to the open composer if there is one.
+   */
+  openImportPanel: (kind?: SourceItemType) => void;
   /** Where the chosen mode is remembered (a per-person convenience); absent, it lasts the session. */
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
 }
@@ -184,10 +189,10 @@ export class AddFlow {
     this.set({ chosen: mode });
   }
 
-  /** "Colar link", "Escrever uma nota" and "Mais opções de importação…": the advanced import panel. */
-  readonly openImportPanel = (): void => {
+  /** "Colar link" and "Escrever uma nota" (the composer on a kind), "Mais opções de importação…". */
+  readonly openImportPanel = (kind?: SourceItemType): void => {
     this.dismissFailure();
-    this.options.openImportPanel();
+    this.options.openImportPanel(kind);
   };
 
   readonly dismissFailure = (): void => {

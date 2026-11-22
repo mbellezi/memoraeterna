@@ -926,7 +926,10 @@ describe("review round 3", () => {
     await settle();
     await type(dom.document.getElementById("compose-title")!, "Aula 6");
     await type(dom.document.getElementById("compose-text")!, "A recuperação ativa.");
-    const field = typingField(dom, dom.document.getElementById("compose-text") as HTMLTextAreaElement);
+    const field = typingField(
+      dom,
+      dom.document.getElementById("compose-text") as HTMLTextAreaElement
+    );
     dom.key(field.field, "Enter", { metaKey: true });
     await settle();
     expect(button("Continue"), "no confirmation step").toBeUndefined();

@@ -452,7 +452,9 @@ export function ImportPanelNext({
           setComposerKey((key) => key + 1);
         } else
           document
-            .getElementById(focus === "link" && !current.composerDirty ? "compose-url" : "compose-text")
+            .getElementById(
+              focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
+            )
             ?.focus();
       }
     });

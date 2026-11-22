@@ -74,7 +74,9 @@ export function DuplicateStrip({
           <AlertTriangle aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{found}</span>
         </p>
-        <span className="text-xs text-secondary-foreground">{t("import.composer.nothingSaved")}</span>
+        <span className="text-xs text-secondary-foreground">
+          {t("import.composer.nothingSaved")}
+        </span>
       </div>
       <RadioGroup<DuplicatePolicy>
         label={t("import.composer.duplicateChoice")}
