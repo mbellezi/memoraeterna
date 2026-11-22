@@ -1411,7 +1411,108 @@ done
 Only ENV-F carries synthetic vetoes, so per clone only ENV-F can reach a proposal; ENV-G and ENV-C report diagnostics.
 r2's proposals equal r1's apart from the timestamp, and the run refuses a reconcile output made with another proposal.
 
-*To fill:* the orchestrator, after the clone runs: per decider and clone the fit (labels, blocks, note groups,
-out-of-fold AUC and ECE), D18's levels, the candidate edge with its status and evidence beside the frozen edge, the
-Inbox share and shown precision on the evaluation role under both, typer precision on Keeps by tier, the exclusions by
-reason, and per clone reconcile's transitions (`report.json` of r2).
+**Result of the clone runs (Sun 2026-11-22, 01:42 -03 / 04:42 UTC; code head `d970f9d4`).** Reported only; no number
+here gates anything or describes the owner's behaviour. Outputs: `.cache/f6/recal/r1/report.json` (per clone),
+`.cache/f6/recal/r1-pooled/report.json` (`--pool`), `.cache/f6/recal/r2/report.json` (the r1 command again); seeds,
+exports and clones under `.cache/f6/scratch/t227/`. **The fit did not happen: no pair of any base has a score, so no
+decider is fitted, no edge is read and no proposal exists.** That is the data's answer, not a failed run. As built, the dry run cannot fit the product's own decider (probability scale, one direction); a fit of it needs a change recorded for F7.
+
+**Clones.** Source: the stopped, already migrated clones of the same three bases that gate M left in
+`memoraeterna-f6-proof/.cache/f6/scratch/gatem/env-{f,g,c}` (PostgreSQL 18, 69 migrations applied, the last
+`0068_f6_legacy_drop`, `when` 1795290165102). The bases themselves (`.cache/profiles/env-{f,g,c}`, 56 migrations) were
+only COPIED, into throwaway probe clones, to confirm that the gate-M clones hold the bases' data: 137 / 108 / 0
+`atomic_note_relations` rows in ENV-F / ENV-G / ENV-C on both. Per base, two APFS clones `<base>-seeded` and
+`<base>-sibling`; only the seeded ones were started (loopback, own port, connection file inside the clone folder); the
+siblings were never started, because no proposal exists to reconcile. Every server started is stopped.
+
+**Decider keys and runtimes.** One decider key in all three bases: `e78e23d9263b083944a65c80bc192f7002a3e0b0c791a26505e647141474ea42`
+(ENV-F 574 and ENV-G 1195 rows in `relation_decisions`; ENV-C 0), `score_scale` `probability`. The query of the
+procedure gives `decider_key` NULL on every relation (ENV-F 137, ENV-G 108: the rows carry no key in this column) and
+`matching_model` `gpt-5.6-luna`: the Hybrid decider (local embedding, Codex Luna), not a local runtime. So the key
+belongs to neither `mlx` nor `gguf`, and no `--decider` was given. A run with `--decider <key>=mlx` refuses, exit 1,
+before reading anything else: "that decider stores probabilities; reconcile reads log-odds only"; it wrote nothing.
+
+**Seeds and exports** (the seed logs; `report.json` `inputs`, `labels`, `excluded`):
+
+| Clone | Panel labels (of 460) | Verdicts written | Joined offline (with a stored decision) | Excluded in the seed | Export records |
+| ----- | --------------------- | ---------------- | --------------------------------------- | -------------------- | -------------- |
+| ENV-F | 460, `--library fixture` | 55 applied (1 removed what the engine had applied) | 102 (60) | 303: 250 other library, 37 no clone, 16 held-out | 55 |
+| ENV-G | 460, `--library golden` | 14 applied | 93 (52) | 353: 316 other library, 37 no clone | 14 |
+| ENV-C | 460, `--library corpus` | 0 | 143 (0) | 317: 280 other library, 37 no clone | 0 |
+
+ENV-F also carries 119 synthetic labels: 56 joined offline (5 with a stored decision), 63 excluded as held-out
+(`holdout_partition`). The panel's type differed from the stored one on 40 Keeps in ENV-F and 7 in ENV-G, its direction
+from the shown one on 28 and 10 (the stored relation is never changed). ENV-C has no relation and no decision, so
+nothing of the panel reaches a score there. The seeds queued 29 and 8 `relation-promote` jobs in ENV-F and ENV-G; they
+wait in the scratch clones and nothing ran them.
+
+**What the dry run counted** (`r1/report.json`, `labels`): ENV-F panel `fit` 50 labels (43 related), panel `evaluation`
+65 (58 related), synthetic `veto` 5 (0 related); ENV-G panel `fit` 42 (26 related), panel `evaluation` 24 (12 related);
+ENV-C none. These are the labels that carry a stored decision (ENV-F 120 with the vetoes, ENV-G 66).
+
+**Why nothing is fitted.** Every stored decision holds ONE direction: `scoreLoHi` set and `scoreHiLo` null for 72 of the
+ENV-F and 33 of the ENV-G decisions, the reverse for 48 and 33. The pair score is the decider's `mean` rule over both
+directions, and a pair with one direction is not scored, so all 186 decisions are `oneDirectionMissing`
+(`r1-pooled/report.json`, `deciders[0]`). Consequently:
+
+- `r1` (one fit per clone): `deciders` is empty; no unit has a scored row, so there are no blocks, note groups,
+  out-of-fold AUC or ECE, no D18 levels, no candidate edge (neither `d18-accept-level` nor
+  `lowest-positive-above-veto`), and no routing: the Inbox share and shown precision on the evaluation role under the
+  frozen and the proposed edge are not produced. The frozen edge is therefore not compared.
+- `r1-pooled` (`--pool`): one decider entry, `runtime` null, `rule` `mean`, `oneDirectionMissing` 186; panel,
+  synthetic and owner classes all "not fitted, `too_few_labels`, 0 labels"; `noProposal`: "the panel class is not
+  fitted (too_few_labels)".
+- Proposals: none for ENV-F, ENV-G or ENV-C ("no unit of this clone meets the proposal conditions"). Even with scores,
+  ENV-F would still lack a runtime (the key stores probabilities) and the other two have no synthetic vetoes. Reconcile's
+  dry run on the siblings was therefore not run, and `r2` (the r1 command again, no `--reconcile`) wrote the same
+  report as `r1` apart from `generatedAt`; its `reconcile` list is empty.
+
+**Typer precision on Keeps by tier** (`r1/report.json`, `typer`; it needs no score): tier `applied` only, as the seeded
+Keeps are applied relations. All clones: 68 Keeps, the panel's type agrees on 21 (precision 0.3088235294117647),
+direction agrees on 29 of 67 with a panel direction, 1 Remove. ENV-F: 54 Keeps, 14 agree (0.25925925925925924), direction
+26 of 54, 1 Remove. ENV-G: 14 Keeps, 7 agree (0.5), direction 3 of 13, 0 Removes. These compare the typer with the
+panel's majority type, not with an owner.
+
+**Exclusions by reason** (`r1/report.json`, `excluded`; the same in `r1-pooled` and `r2`):
+
+| Clone | Class | `no_decision` | `source_pair` | `holdout_partition` | `root_pair` | `seed:library_other` | `seed:library_without_clone` |
+| ----- | ----- | ------------- | ------------- | ------------------- | ----------- | -------------------- | ---------------------------- |
+| ENV-F | panel | 27 | 15 | 16 | 0 | 250 | 37 |
+| ENV-F | synthetic | 0 | 0 | 63 | 51 | 0 | 0 |
+| ENV-G | panel | 24 | 17 | 0 | 0 | 316 | 37 |
+| ENV-C | panel | 90 | 53 | 0 | 0 | 280 | 37 |
+
+`exportNotes` shows no gap and no excluded row for any of the three exports; the ENV-C export has 0 records.
+
+**Caveats the runs showed.**
+- The scripts derive "this repository" from their own location and accept only clones under that checkout's
+  `.cache/f<N>/scratch/`. They were run by absolute path from the main checkout's `scripts/` (the worktree's copy of
+  `scripts/`, `packages/db/src`, `packages/domain/src` and `relation-review-writer.ts` is byte-identical to it), with
+  `npx tsx`, which is what `npm run labels:export` and `npm run recal:dry-run` call.
+- The seeded ENV-F and ENV-G clones now hold the panel's Keep and Remove verdicts as relation reviews; they are scratch
+  clones and not the bases.
+- To get a fit, the decider must have stored both directions of each pair. The Hybrid decider stores one, so a
+  recalibration of this decider on these bases needs either a decider run that scores both directions or a rule
+  that reads one; neither is in this dry run, and none was forced (`--force`, `--assume-owner` and `--fit-class owner`
+  were not used). The `-m2b` profiles were probed afterwards (next block).
+
+**Local-decider profiles (the fit path on real scores).** Probed Sun 2026-11-22, 01:45 -03, code head `d970f9d4`, on
+read-only probe clones of the stopped profiles `env-f-m2b`, `env-g-m2b`, `env-c-m2b`, `env-f-gguf-m2b`,
+`env-c-gguf-m2b` and `env-g-local-m2b` (copied, never started in place; 60 migrations each, so the schema was not at
+0068 and was not migrated). **None of them holds a local-ranker decision, so this block has no fit, no D18 levels, no
+candidate edge, no routing and no reconcile counts.**
+
+| Profile | Relations | `relation_decisions` | Decider keys | `score_scale` | Both directions stored | `matching_model` |
+| ------- | --------- | -------------------- | ------------ | ------------- | ---------------------- | ---------------- |
+| `env-f-m2b`, `env-f-gguf-m2b` | 137 | 574 each | 1, `e78e23d9…ea42` | `probability` | 0 of 574 (264 lo-to-hi, 310 hi-to-lo) | `gpt-5.6-luna` |
+| `env-g-m2b`, `env-g-local-m2b` | 108 | 1195 each | 1, `e78e23d9…ea42` | `probability` | 0 of 1195 (603, 592) | `gpt-5.6-luna` |
+| `env-c-m2b`, `env-c-gguf-m2b` | 0 | 0 | none | none | none | none |
+
+These profiles carry the same Hybrid key and the same decisions as the gate-M clones of the first block. The runtime a
+key belongs to is read from `matching_model` and `score_scale` on the clone; here that is the Codex Luna Hybrid route,
+never `mlx` or `gguf`. The local rankers' log-odds scores are not stored in these databases (files named for them,
+such as `.cache/f3/scores/env-f-mlx-mechanism.json`, exist; they were not opened). Because no profile can be scored,
+no seeded or sibling clone was made, no migration was run, and no `m2b-r1`, `m2b-r1-pooled` or `m2b-r2` run exists:
+the dry run's fit path has still not met real log-odds data. The `-m2b` profiles are the local-ranker route's profiles,
+which is not the product's route today: the product decides with the Hybrid route, whose decisions the dry run cannot
+fit as built.
