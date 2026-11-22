@@ -237,6 +237,9 @@ export function InboxScreen({
       onHideUndo={() => controller.dismissUndo()}
       onToggleHelp={() => controller.setHelp(!state.helpOpen)}
       onRetryDiff={() => controller.retryDiff()}
+      onToggleResolved={() => controller.toggleResolved()}
+      onUndoResolved={(item) => void controller.undoResolved(item.kind, item.id)}
+      onRetryResolved={() => controller.retryResolved()}
       onOpenObject={openObject}
       onOpenSettings={onOpenConnections}
       compact={compact}

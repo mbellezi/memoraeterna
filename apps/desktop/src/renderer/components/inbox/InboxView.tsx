@@ -1,6 +1,12 @@
 import { useId, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { ChevronDown, Inbox, Keyboard } from "lucide-react";
-import type { ChangeSetRisk, InboxKind, InboxObject, InboxVerb } from "@app/domain";
+import type {
+  ChangeSetRisk,
+  InboxKind,
+  InboxObject,
+  InboxResolvedItem,
+  InboxVerb
+} from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
@@ -18,6 +24,7 @@ import { InboxDetail, UndoBanner } from "./InboxDetail";
 import { KeyBar, KeySheet } from "./InboxKeys";
 import { InboxList } from "./InboxList";
 import { InboxLoading } from "./InboxLoading";
+import { ResolvedToday } from "./InboxResolved";
 import { keyRows } from "./inbox-keys";
 import { kindIcon } from "./inbox-marks";
 import { kindLabels, kindOrder, riskLabels } from "./inbox-model";
@@ -45,6 +52,10 @@ export interface InboxViewProps {
   onHideUndo: () => void;
   onToggleHelp: () => void;
   onRetryDiff: () => void;
+  /** "Resolvidas hoje": opens or closes it, takes an item back, reads it again after a failure. */
+  onToggleResolved: () => void;
+  onUndoResolved: (item: InboxResolvedItem) => void;
+  onRetryResolved: () => void;
   onOpenObject: (object: InboxObject) => void;
   onOpenSettings: () => void;
   /**
@@ -71,6 +82,21 @@ const riskFilters: readonly ChangeSetRisk[] = ["high", "medium", "low"];
 export function InboxView({ rootRef, ...props }: InboxViewProps) {
   const { t, state } = props;
   const helpId = useId();
+  const resolvedId = `${helpId}-resolved`;
+  const resolvedToday = (bare: boolean) => (
+    <ResolvedToday
+      t={t}
+      resolved={state.resolved}
+      open={state.resolvedOpen}
+      bare={bare}
+      now={state.readAt}
+      actions={state.resolvedActions}
+      panelId={resolvedId}
+      onToggle={props.onToggleResolved}
+      onUndo={props.onUndoResolved}
+      onRetry={props.onRetryResolved}
+    />
+  );
   const item = selectedItem(state);
   const counts = state.counts;
   // A kind with nothing waiting is not offered, unless it is the one being shown.
@@ -268,20 +294,34 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
           onRetry={props.onRetry}
         />
       ) : empty ? (
-        <div role="status" className="self-start">
-          {filtered ? (
-            <EmptyState className="max-w-xl" headline={t("inbox.states.emptyFiltered")} />
-          ) : (
-            // The destination is empty as a whole: the page form its siblings use (Library, Map).
-            <EmptyState
-              variant="page"
-              className="max-w-xl bg-surface"
-              icon={<Inbox />}
-              headline={t("inbox.states.empty.title")}
-            >
-              {t("inbox.states.empty.body")}
-            </EmptyState>
-          )}
+        <div className="grid max-w-xl self-start gap-4">
+          <div role="status">
+            {filtered ? (
+              <EmptyState className="max-w-xl" headline={t("inbox.states.emptyFiltered")} />
+            ) : (
+              // The destination is empty as a whole: the page form its siblings use (Library, Map).
+              <EmptyState
+                variant="page"
+                className="max-w-xl bg-surface"
+                icon={<Inbox />}
+                headline={t("inbox.states.empty.title")}
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    aria-expanded={state.resolvedOpen}
+                    aria-controls={resolvedId}
+                    onClick={props.onToggleResolved}
+                  >
+                    {t(state.resolvedOpen ? "inbox.resolved.hide" : "inbox.resolved.show")}
+                  </Button>
+                }
+              >
+                {t("inbox.states.empty.body")}
+              </EmptyState>
+            )}
+          </div>
+          {!filtered && state.resolvedOpen ? resolvedToday(true) : null}
         </div>
       ) : (
         <div
@@ -301,6 +341,7 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
             moreFailed={state.moreFailed}
             onSelect={props.onSelect}
             onLoadMore={props.onLoadMore}
+            footer={resolvedToday(false)}
           />
           <InboxDetail
             t={t}
