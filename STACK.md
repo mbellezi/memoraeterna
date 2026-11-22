@@ -84,6 +84,7 @@ and AGE are query and projection layers.
 | Capability | Required implementation |
 | --- | --- |
 | Web article extraction | `defuddle` `0.19.1` |
+| HTML to Markdown for pasted text in the renderer (the manual-entry composer and the source editor, F6 D46) | `turndown` `7.2.4` (MIT; with its `@mixmark-io/domino` `2.2.0`, BSD-2-Clause), a direct dependency of the desktop app; already installed through `defuddle` |
 | Complex documents and OCR | Docling `2.111.0` in the CPython sidecar |
 | PDF outline and page labels | `pdfjs-dist` `6.1.200` |
 | Textual formats | Native TypeScript converters in `@app/conversion` |

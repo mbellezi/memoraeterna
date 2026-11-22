@@ -168,6 +168,51 @@ describe("the files a job writes", () => {
   });
 });
 
+describe("a surface's standing interactions (FULLW I4)", () => {
+  const job = { surface: "dial", mode: "success" as const, theme: "dark" as const, width: 960 };
+  const standing = [parseInteraction("full=click:[data-full-window-toggle];wait:900")];
+
+  it("make a bare run a harness run, and are taken after the run's own states, success only", () => {
+    expect(isHarnessRun(noHarness())).toBe(false);
+    expect(isHarnessRun(noHarness(), true)).toBe(true);
+    const own = { ...noHarness(), interactions: [parseInteraction("hover=hover:#a")] };
+    expect(
+      plannedFiles(job, own, "pt-BR", false, standing).interactions.map((entry) => entry.file)
+    ).toEqual(["dial/success-dark-960.pt-BR.hover.png", "dial/success-dark-960.pt-BR.full.png"]);
+    expect(
+      plannedFiles({ ...job, mode: "error" }, own, "en", false, standing).interactions
+    ).toEqual([]);
+  });
+
+  it("do not repeat a state the run asked for by name", () => {
+    const asked = { ...noHarness(), interactions: [parseInteraction("full=click:#mine")] };
+    const planned = plannedFiles(job, asked, "en", false, standing).interactions;
+    expect(planned).toHaveLength(1);
+    expect(planned[0]!.source).toBe("click:#mine");
+  });
+
+  it("are registered for every graph surface, and parse as interactions", async () => {
+    const { surfaces } = await import("../../apps/desktop/src/renderer/workspace/surfaces");
+    const graphs = [
+      "destination-map",
+      "map-ramo",
+      "map-relations",
+      "map-dial",
+      "context-graph",
+      "note-page"
+    ];
+    for (const id of graphs) {
+      const found = surfaces.find((surface) => surface.id === id);
+      expect(
+        found?.standing?.map((state) => state.name),
+        id
+      ).toEqual(["full"]);
+      for (const state of found!.standing!)
+        expect(parseInteraction(`${state.name}=${state.steps}`).steps.length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("reading the capture process's lines", () => {
   it("keeps the old fields and adds the harness lines, by job index", () => {
     const text = [

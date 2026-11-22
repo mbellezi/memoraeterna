@@ -20,7 +20,7 @@ describe("the full-window layer rendered by a server (no document)", () => {
 
   it("names the same button for the way back when the layer is open", () => {
     const html = renderToStaticMarkup(<FullWindowButton t={pt} open onClick={() => undefined} />);
-    expect(html).toContain('aria-label="Voltar ao tamanho normal"');
+    expect(html).toContain('aria-label="Sair da janela cheia"');
     expect(html).toContain("(Esc)");
   });
 });

@@ -119,13 +119,19 @@ describe("the Map's three lenses (F6 T216)", () => {
     const tokens = (node: Element | null | undefined) =>
       new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
     const ramo = dom.document.querySelector('[data-surface="map-ramo"]');
-    const panel = ramo?.parentElement;
+    // The lens's own root (the full window's focus fallback, which outlives a new scope) is one more
+    // link of the chain between the tab panel and the lens.
+    const root = ramo?.parentElement;
+    const panel = root?.parentElement;
     const page = panel?.parentElement;
+    expect(root?.hasAttribute("data-ramo-root")).toBe(true);
     expect(panel?.getAttribute("role")).toBe("tabpanel");
     for (const name of ["h-full", "min-h-0", "flex", "flex-col"])
       expect(tokens(page)).toContain(name);
-    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"]) {
       expect(tokens(panel)).toContain(name);
+      expect(tokens(root)).toContain(name);
+    }
     for (const name of ["flex-1", "min-h-0"]) expect(tokens(ramo)).toContain(name);
     // Its display control sits in the Map's header row, as the Árvore's does (round 3b).
     const slot = dom.document.querySelector("[data-map-header-slot]");
@@ -173,7 +179,7 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
     expect(aside?.querySelector("[data-readout-scroll]")).toBeTruthy();
   });
 
-  it("leaves the dial's page to its own flow: a note scope is not bounded here", async () => {
+  it("bounds the dial's page too: a note scope scrolls its card inside", async () => {
     // The dial's read never answers: the page's chain is the same in every state.
     (dom.window as unknown as { app: { objects: Record<string, unknown> } }).app.objects = {
       resolveMany: () => Promise.resolve({ items: {} }),
@@ -192,7 +198,8 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
     );
     await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
     const panel = dom.document.querySelector('[role="tabpanel"]');
-    expect(tokens(panel)).not.toContain("flex-1");
+    // The dial's page is bounded like the others (FULLW): its card scrolls inside, with the fade.
+    expect(tokens(panel)).toContain("flex-1");
     expect(tokens(panel)).toContain("min-h-0");
   });
 });

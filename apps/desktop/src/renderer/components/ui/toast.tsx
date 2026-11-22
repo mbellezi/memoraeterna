@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Info, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { SolidCheck, SolidTriangle } from "./solid-glyphs";
@@ -107,7 +108,7 @@ export function ToastViewport({
   onDismiss: (id: number) => void;
 }) {
   if (toasts.length === 0) return null;
-  return (
+  const viewport = (
     <div
       data-toast-viewport
       className="pointer-events-none fixed bottom-4 right-4 z-[60] grid w-80 gap-2"
@@ -117,4 +118,8 @@ export function ToastViewport({
       ))}
     </div>
   );
+  // A child of the document body, not of the app root: a full-window layer makes the whole app inert
+  // and its toasts, drawn over it, must keep a live dismiss button (FULLW). The page registry leaves
+  // `[data-toast-viewport]` out of what it makes inert.
+  return typeof document === "undefined" ? viewport : createPortal(viewport, document.body);
 }

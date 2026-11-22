@@ -67,7 +67,7 @@ export function render() {
   const centre = library().center.id;
   return (
     // The Map page's chain around the Grafo (MapRoot): the window bounds the page, the page scrolls inside it.
-    <div className="h-full min-h-0 overflow-y-auto bg-background px-6 py-5 max-[1179px]:px-4">
+    <div className="flex h-full min-h-0 flex-col bg-background px-6 py-5 max-[1179px]:px-4">
       <RelationsLens
         t={t}
         active

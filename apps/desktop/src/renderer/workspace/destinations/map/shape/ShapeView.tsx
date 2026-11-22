@@ -30,6 +30,10 @@ import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-g
 import {
   ChartFrame,
   formatCount,
+  FullWindow,
+  FullWindowButton,
+  fullWindowCorner,
+  chartPhase,
   HowToRead,
   Readout,
   ReadoutList,
@@ -37,15 +41,17 @@ import {
   Sparkline,
   SwatchBox,
   tableMeasure,
+  useFullWindow,
   useVizMeasureState,
   type HowToReadItem
 } from "../../../../components/viz";
-import { isSingular } from "../../../../lib/plural";
 import { useViewportWidth } from "../../../use-workspace";
 import { useAddSource } from "../../../workspace-bridge";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle } from "./icicle-layout";
+import { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
+export { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
 import { ReadoutScroll } from "./ReadoutScroll";
 import { useHostBottom } from "./use-host-bottom";
 import {
@@ -118,9 +124,6 @@ export interface ShapeViewProps {
   onRetryDetails: (changeSetId: string) => void;
 }
 
-/** Over this many topics, or under the wide tier, the Árvore opens at one area (design §5.2 hoist). */
-export const arvoreHoistNodes = 300;
-export const arvoreHoistWidth = 1180;
 /** Up to this many topics every row may open its subtopics; above it only the focused area's. */
 export const arvoreOpenAllTopics = 60;
 /** A frame narrower than this draws two columns (40 / 60 %): a 25 % first column cuts its names. */
@@ -733,6 +736,33 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
             } as const)
           : ({ status: "ready" } as const);
 
+  // The full window is the chart's: a table alone, a loading, empty or failed tree, or a tree put
+  // away, ends it, and the focus goes to the lens's own root (FULLW).
+  const full = useFullWindow(chartPhase(state.status, display === "chart"));
+  // The lens's own root: where the focus goes when what opened the full window is gone.
+  const root = useRef<HTMLDivElement>(null);
+  // Going anywhere else closes the full window first, so the page that opens keeps the focus.
+  const openTopic = full.leave(props.onOpenTopic);
+  const goBack = props.onBack ? full.leave(props.onBack) : undefined;
+  const openInbox = props.onOpenInbox ? full.leave(props.onOpenInbox) : undefined;
+  // What Esc undoes inside the chart (a branch opened alone, a zoom), asked of the layer's own
+  // container and its close button too; leaving for the page the Map was opened from is not one.
+  const undoOnce = (): boolean => {
+    if (!atRoot) {
+      viewUp();
+      return true;
+    }
+    if (snapshot.zoom.length > 1) {
+      props.onZoomTo(snapshot.zoom.length - 2);
+      return true;
+    }
+    return false;
+  };
+
+  // The table scrolls inside the card; with the full-window button the header leaves room for it.
+  const cardScroll = display === "table" ? "@3xl:overflow-y-auto" : "";
+  const cardCorner = full.corner ? "[&_header]:pr-10" : "";
+
   const whole = atRoot && (data?.whole ?? true);
   // The view's own warning: ⚠ right after its name in the kicker (round 3, §2).
   const kicker = viewRoot
@@ -751,26 +781,30 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const serverParent = snapshot.zoom.at(-2);
   const band =
     viewRoot && tree && state.status === "ready"
-      ? zoomBand(t, {
-          name: viewRoot.name,
-          hoisted: hoistedDefault,
-          here: hereInView,
-          topics: topicCount,
-          atRoot,
-          parentName,
-          serverParent: zoomed
-            ? !serverParent || serverParent.id === null
-              ? t("map.shape.zoom.whole")
-              : (serverParent.title ?? "")
-            : null,
-          originName: props.onBack ? originName : null
-        })
+      ? zoomBand(
+          t,
+          {
+            name: viewRoot.name,
+            hoisted: hoistedDefault,
+            here: hereInView,
+            topics: topicCount,
+            atRoot,
+            parentName,
+            serverParent: zoomed
+              ? !serverParent || serverParent.id === null
+                ? t("map.shape.zoom.whole")
+                : (serverParent.title ?? "")
+              : null,
+            originName: props.onBack ? originName : null
+          },
+          full.open
+        )
       : null;
   const onBand =
     band?.kind === "server"
       ? () => props.onZoomTo(snapshot.zoom.length - 2)
       : band?.kind === "whole"
-        ? props.onBack
+        ? goBack
         : viewUp;
   const zoomOut =
     band && band.kind !== "whole" && onBand
@@ -913,210 +947,175 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     // Bounded by its host (F6 OVF): the lens, its grid's one row and the inspector are one height
     // chain, so the page never outgrows its window; the card and the inspector's table scroll inside.
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4" onKeyDown={onKeyDown}>
-      <div
-        ref={hostRef}
-        className="grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)] @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible"
+      <FullWindow
+        t={t}
+        {...full.layer}
+        fallbackFocus={root}
+        onEscape={undoOnce}
+        title={headline || t("map.shape.chartLabel")}
+        className="@container"
       >
-        <div className="flex min-h-0 min-w-0 flex-col gap-6">
+        <div
+          ref={root}
+          tabIndex={-1}
+          className="@container flex min-h-0 min-w-0 flex-1 flex-col outline-none"
+          style={
+            {
+              "--map-inspector-w": `${columnWidth("mapInspector", viewportWidth)}px`
+            } as CSSProperties
+          }
+        >
           <div
-            className={`relative min-w-0 rounded-lg border border-border bg-surface-raised p-5 @3xl:max-h-full ${display === "table" ? "@3xl:overflow-y-auto" : ""}`}
+            ref={hostRef}
+            className="grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)] @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible"
           >
-            {/* The headline wraps at the frame's width, not balanced to half of it (round 2, §3). */}
-            <div ref={chartRef} className="min-w-0 [&_h2]:[text-wrap:pretty]">
-              <ChartFrame
-                t={t}
-                label={t("map.shape.chartLabel")}
-                kicker={state.status === "loading" ? "" : kicker}
-                headline={state.status === "ready" ? headline : ""}
-                state={
-                  state.status === "empty" ? { ...state, action: <AddSourceButton t={t} /> } : state
-                }
-                chart={chart}
-                table={table}
-                twin="table"
-                view={display}
-                onViewChange={props.onDisplay}
-                switchLink={false}
-                howToRead={
-                  keyItems.length > 0 ? (
-                    <div ref={keyAllRef} className="grid min-w-0" data-arvore-key="">
-                      <div ref={keyLineRef} className="min-w-0">
-                        <HowToRead
-                          label={t("viz.howToRead.label")}
-                          items={keyItems}
-                          className={keyDense}
-                        />
-                      </div>
-                      {[keyMarks, keyMore].map((items, index) =>
-                        items.length > 0 ? (
-                          <HowToRead
-                            key={index}
-                            label={t("viz.howToRead.label")}
-                            items={items}
-                            className={`${keyDense} [&>span:first-child]:hidden`}
-                          />
-                        ) : null
-                      )}
-                    </div>
-                  ) : undefined
-                }
-                {...(zoomOut ? { zoomOut } : {})}
-                {...(kickerAside ? { kickerAside } : {})}
-                skeleton={<ArvoreSkeleton height={chartHeight} />}
-                className="gap-3 [&>[aria-hidden]:empty]:hidden"
-                announcement={announcement}
-                reservedHeight={chartHeight + 150}
-              />
+            <div className="flex min-h-0 min-w-0 flex-col gap-6">
+              <div
+                className={`relative min-w-0 rounded-lg border border-border bg-surface-raised p-5 @3xl:max-h-full ${cardScroll} ${cardCorner}`}
+              >
+                {full.corner ? (
+                  <div className={fullWindowCorner}>
+                    <FullWindowButton t={t} {...full.button} />
+                  </div>
+                ) : null}
+                {/* The headline wraps at the frame's width, not balanced to half of it (round 2, §3). */}
+                <div ref={chartRef} className="min-w-0 [&_h2]:[text-wrap:pretty]">
+                  <ChartFrame
+                    t={t}
+                    label={t("map.shape.chartLabel")}
+                    kicker={state.status === "loading" ? "" : kicker}
+                    headline={state.status === "ready" ? headline : ""}
+                    state={
+                      state.status === "empty"
+                        ? { ...state, action: <AddSourceButton t={t} /> }
+                        : state
+                    }
+                    chart={chart}
+                    table={table}
+                    twin="table"
+                    view={display}
+                    onViewChange={props.onDisplay}
+                    switchLink={false}
+                    howToRead={
+                      keyItems.length > 0 ? (
+                        <div ref={keyAllRef} className="grid min-w-0" data-arvore-key="">
+                          <div ref={keyLineRef} className="min-w-0">
+                            <HowToRead
+                              label={t("viz.howToRead.label")}
+                              items={keyItems}
+                              className={keyDense}
+                            />
+                          </div>
+                          {[keyMarks, keyMore].map((items, index) =>
+                            items.length > 0 ? (
+                              <HowToRead
+                                key={index}
+                                label={t("viz.howToRead.label")}
+                                items={items}
+                                className={`${keyDense} [&>span:first-child]:hidden`}
+                              />
+                            ) : null
+                          )}
+                        </div>
+                      ) : undefined
+                    }
+                    {...(zoomOut ? { zoomOut } : {})}
+                    {...(kickerAside ? { kickerAside } : {})}
+                    skeleton={<ArvoreSkeleton height={chartHeight} />}
+                    className="gap-3 [&>[aria-hidden]:empty]:hidden"
+                    announcement={announcement}
+                    reservedHeight={chartHeight + 150}
+                  />
+                </div>
+              </div>
             </div>
+            <aside
+              aria-label={t("topics.shape.panel.label")}
+              className="relative flex min-h-0 min-w-0 flex-col border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+            >
+              {/* The inspector scrolls whole when its readout leaves the table less than 12 rem: the same
+              4 px thumb as the lens's other scrollers and a fade at the foot while more lies below. */}
+              <ReadoutScroll
+                label={t("topics.shape.panel.label")}
+                fade
+                gutter="scrolling"
+                className="flex h-full min-w-0 flex-col gap-6"
+              >
+                {readout ? (
+                  <ArvReadout
+                    t={t}
+                    readout={readout}
+                    viewKey={viewRoot?.key ?? null}
+                    originKey={originKey}
+                    onOpenTopic={openTopic}
+                    onOpen={(id) => open(id)}
+                    onOpenInbox={warnings.length > 0 ? openInbox : undefined}
+                    onSelect={select}
+                    changes={
+                      shape ? (
+                        <ShapeChanges
+                          t={t}
+                          changes={shape.changedToday}
+                          actions={snapshot.actions}
+                          details={snapshot.details}
+                          onUndo={props.onUndo}
+                          onToggleDetails={props.onToggleDetails}
+                          onRetryDetails={props.onRetryDetails}
+                        />
+                      ) : null
+                    }
+                  />
+                ) : state.status === "loading" ? (
+                  <div className="grid content-start gap-3" aria-hidden="true">
+                    <Skeleton className="h-6 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="mt-4 h-48 w-full rounded-lg" />
+                  </div>
+                ) : null}
+                {display === "chart" && viewRoot && state.status === "ready" ? (
+                  // The heading stays; the rows scroll under it, in the room the readout leaves (never less
+                  // than 12 rem: the aside itself scrolls then).
+                  <ReadoutSection
+                    title={t("map.inspector.table")}
+                    className="min-h-48 flex-1 grid-rows-[auto_minmax(0,1fr)]"
+                  >
+                    <ReadoutScroll label={t("map.inspector.table")}>
+                      <MapTable
+                        t={t}
+                        rows={inspectorRows}
+                        rootRow={rootRow}
+                        selectedKey={selectedKey ?? rootRow?.key ?? null}
+                        growthColumn={wideInspector}
+                        stickyHead
+                        onSelect={props.onSelect}
+                        footer={tableFooter(
+                          t,
+                          allRows.length + (rootRow ? 1 : 0),
+                          atRoot && data?.whole ? null : viewRoot.name
+                        )}
+                      />
+                    </ReadoutScroll>
+                  </ReadoutSection>
+                ) : null}
+                {warnings.length > 0 ? (
+                  <ShapeWarnings
+                    t={t}
+                    warnings={warnings}
+                    actions={snapshot.actions}
+                    details={snapshot.details}
+                    onSelect={props.onSelect}
+                    onReview={props.onReview}
+                    onToggleDetails={props.onToggleDetails}
+                    onRetryDetails={props.onRetryDetails}
+                  />
+                ) : null}
+              </ReadoutScroll>
+            </aside>
           </div>
         </div>
-        <aside
-          aria-label={t("topics.shape.panel.label")}
-          className="relative flex min-h-0 min-w-0 flex-col border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
-        >
-          {/* The inspector scrolls whole when its readout leaves the table less than 12 rem: the same
-              4 px thumb as the lens's other scrollers and a fade at the foot while more lies below. */}
-          <ReadoutScroll
-            label={t("topics.shape.panel.label")}
-            fade
-            gutter="scrolling"
-            className="flex h-full min-w-0 flex-col gap-6"
-          >
-            {readout ? (
-              <ArvReadout
-                t={t}
-                readout={readout}
-                viewKey={viewRoot?.key ?? null}
-                originKey={originKey}
-                onOpenTopic={props.onOpenTopic}
-                onOpen={(id) => open(id)}
-                onOpenInbox={warnings.length > 0 ? props.onOpenInbox : undefined}
-                onSelect={select}
-                changes={
-                  shape ? (
-                    <ShapeChanges
-                      t={t}
-                      changes={shape.changedToday}
-                      actions={snapshot.actions}
-                      details={snapshot.details}
-                      onUndo={props.onUndo}
-                      onToggleDetails={props.onToggleDetails}
-                      onRetryDetails={props.onRetryDetails}
-                    />
-                  ) : null
-                }
-              />
-            ) : state.status === "loading" ? (
-              <div className="grid content-start gap-3" aria-hidden="true">
-                <Skeleton className="h-6 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="mt-4 h-48 w-full rounded-lg" />
-              </div>
-            ) : null}
-            {display === "chart" && viewRoot && state.status === "ready" ? (
-              // The heading stays; the rows scroll under it, in the room the readout leaves (never less
-              // than 12 rem: the aside itself scrolls then).
-              <ReadoutSection
-                title={t("map.inspector.table")}
-                className="min-h-48 flex-1 grid-rows-[auto_minmax(0,1fr)]"
-              >
-                <ReadoutScroll label={t("map.inspector.table")}>
-                  <MapTable
-                    t={t}
-                    rows={inspectorRows}
-                    rootRow={rootRow}
-                    selectedKey={selectedKey ?? rootRow?.key ?? null}
-                    growthColumn={wideInspector}
-                    stickyHead
-                    onSelect={props.onSelect}
-                    footer={tableFooter(
-                      t,
-                      allRows.length + (rootRow ? 1 : 0),
-                      atRoot && data?.whole ? null : viewRoot.name
-                    )}
-                  />
-                </ReadoutScroll>
-              </ReadoutSection>
-            ) : null}
-            {warnings.length > 0 ? (
-              <ShapeWarnings
-                t={t}
-                warnings={warnings}
-                actions={snapshot.actions}
-                details={snapshot.details}
-                onSelect={props.onSelect}
-                onReview={props.onReview}
-                onToggleDetails={props.onToggleDetails}
-                onRetryDetails={props.onRetryDetails}
-              />
-            ) : null}
-          </ReadoutScroll>
-        </aside>
-      </div>
+      </FullWindow>
     </div>
   );
-}
-
-/**
- * The frame's one band (round 2, section 3): the level shown and what Esc does from it. `hoisted`
- * is the page's default over 300 topics or under 1180 px; `serverParent` names the level above a
- * zoom read; `originName` the topic the person came from (the whole tree's band).
- */
-export function zoomBand(
-  t: Translator,
-  input: {
-    name: string;
-    hoisted: boolean;
-    here: boolean;
-    topics: number;
-    atRoot: boolean;
-    parentName: string;
-    serverParent: string | null;
-    originName: string | null;
-  }
-): { kind: "hoist" | "up" | "server" | "whole"; text: string; action: string } | null {
-  if (input.hoisted) {
-    const key =
-      input.topics > arvoreHoistNodes
-        ? input.here
-          ? "map.shape.band.hoistHere"
-          : "map.shape.band.hoistBusy"
-        : input.here
-          ? "map.shape.band.narrowHere"
-          : "map.shape.band.narrowBusy";
-    return {
-      kind: "hoist",
-      text: t(key, { values: { count: formatCount(t.locale, input.topics), name: input.name } }),
-      action: t("map.shape.band.showWhole")
-    };
-  }
-  if (!input.atRoot || input.serverParent !== null) {
-    const parent = input.atRoot ? (input.serverParent ?? "") : input.parentName;
-    return {
-      kind: input.atRoot ? "server" : "up",
-      text: t("map.shape.zoom.text", { values: { name: input.name, parent } }),
-      action: t("map.shape.zoom.up", { values: { parent } })
-    };
-  }
-  // The whole tree: no band row, a link on the kicker line (round 3, §1).
-  if (input.originName !== null)
-    return {
-      kind: "whole",
-      text: t("map.shape.band.back", { values: { name: input.originName } }),
-      action: t("map.band.action")
-    };
-  return null;
-}
-
-/** "Todas as 18 linhas da árvore…", or of the branch opened alone (S7): the count with its root row. */
-export function tableFooter(t: Translator, count: number, branch: string | null): string {
-  const values = { count: formatCount(t.locale, count), name: branch ?? "" };
-  const one = isSingular(t.locale, count);
-  if (branch !== null)
-    return t(one ? "map.shape.table.branchRowsOne" : "map.shape.table.branchRowsOther", {
-      values
-    });
-  return t(one ? "map.shape.table.allRowsOne" : "map.shape.table.allRowsOther", { values });
 }
 
 function DashedSwatch() {

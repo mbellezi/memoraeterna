@@ -436,6 +436,12 @@ export const legacyScope: LegacyScope = {
       reason: "test data for the label wrap's function-word rule (T200)"
     },
     {
+      pattern: `${R}/workspace/destinations/map/relations/__fixtures__/canvas-marks.ts`,
+      reachedBy: "tests",
+      reason:
+        "the notes view's marks as the canvas would draw them, shared by the names and collisions property tests (T214, FULLW)"
+    },
+    {
       pattern: `${R}/components/viz/index.ts`,
       reachedBy: "nothing",
       reason:

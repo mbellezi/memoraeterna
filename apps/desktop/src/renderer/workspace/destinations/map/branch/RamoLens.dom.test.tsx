@@ -467,8 +467,12 @@ describe("Ramo never outgrows its host (round 3b)", () => {
     await settle();
     const section = dom.document.querySelector('[data-surface="map-ramo"]');
     expect(section?.getAttribute("data-state")).toBe("success");
-    // The page box: as tall as its stand, a column the lens fills.
-    const page = section!.parentElement;
+    // The page box: as tall as its stand, a column the lens fills. The lens's own root (the full
+    // window's focus fallback, which outlives a new scope) is one more link of the same chain.
+    const root = section!.closest("[data-ramo-root]");
+    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+      expect(tokens(root)).toContain(name);
+    const page = root!.parentElement;
     for (const name of ["flex", "h-full", "min-h-0", "flex-col"])
       expect(tokens(page)).toContain(name);
     // The lens: a flex child that may shrink below its content.

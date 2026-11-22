@@ -14,15 +14,21 @@ vi.mock("./RelationsCanvas", () => ({
     view: string;
     topic?: string | null;
     model: { groups: { id: string }[]; nodes: { id: string }[] };
-    controlsStart?: unknown;
+    refitOn?: boolean;
     onShowTopic?: (topic: string) => void;
     onBackToTopics?: () => void;
     onSelect?: (item: { type: "node"; id: string } | null) => void;
     onOpenNote: (id: string) => void;
     onViewChange: (view: "topics" | "notes") => void;
   }) => (
-    <div role="application" tabIndex={0} data-view={props.view} id="canvas">
-      {props.controlsStart as never}
+    <div
+      role="application"
+      tabIndex={0}
+      data-view={props.view}
+      data-refit={String(props.refitOn)}
+      data-full-window-first=""
+      id="canvas"
+    >
       <div data-branch-view-switch="">
         <button type="button" onClick={() => props.onViewChange("topics")}>
           Topics
@@ -149,8 +155,10 @@ describe("the full window around the lens (W2, W3)", () => {
     await ready();
     await dom.act(() => byId("pick").click());
     await open();
-    expect(dom.document.activeElement).toBe(layer());
+    // The focus lands on the chart's own stop (the canvas), not on the exit.
+    expect(dom.document.activeElement).toBe(byId("canvas"));
     // First Esc, with the focus on the container: the chosen note is undone, the layer stays.
+    dom.focus(layer()!);
     await dom.act(() => {
       dom.key(layer()!, "Escape");
     });
@@ -171,6 +179,7 @@ describe("the full window around the lens (W2, W3)", () => {
       )
     ];
     let passed = true;
+    dom.focus(layer()!);
     await dom.act(() => {
       passed = dom.key(layer()!, "Tab", { shiftKey: true });
     });
@@ -224,5 +233,75 @@ describe("the full window around the lens (W2, W3)", () => {
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(probe);
     expect(branchNotes.acid.id).toBeTruthy();
+  });
+
+  it("has its button in the corner of the outer card, out of the canvas's zoom stack, and one exit in the layer (F1, F2)", async () => {
+    await ready();
+    const button = toggle();
+    expect(button.getAttribute("aria-label")).toBe(en("viz.fullWindow.enter"));
+    expect(button.parentElement!.className).toContain("right-2");
+    expect(button.parentElement!.className).toContain("top-2");
+    expect(byId("canvas").contains(button)).toBe(false);
+    // The card that carries the kicker and the headline gives its header room for the button.
+    const card = button.closest(".relative") as HTMLElement;
+    expect(card.className).toContain("[&_header]:pr-10");
+    expect(card.querySelector("header")).not.toBeNull();
+    await open();
+    // In the layer: the layer's labelled exit only, no second toggle, and no room kept for one.
+    expect(dom.document.querySelector("[data-full-window-toggle]")).toBeNull();
+    expect(closeButton().querySelector("kbd")?.textContent).toBe("Esc");
+    expect(
+      (layer()!.querySelector("header")!.closest(".relative") as HTMLElement).className
+    ).not.toContain("[&_header]:pr-10");
+  });
+
+  it("fits the camera again when the layer opens and when it closes (F3)", async () => {
+    await ready();
+    expect(byId("canvas").getAttribute("data-refit")).toBe("false");
+    await open();
+    expect(byId("canvas").getAttribute("data-refit")).toBe("true");
+    await dom.act(() => closeButton().click());
+    expect(byId("canvas").getAttribute("data-refit")).toBe("false");
+  });
+
+  /** The lens's frame is `width` px wide (the layer's, once it is open): the DOM here has no layout. */
+  const frameWidth = (width: number) => {
+    for (const proto of [dom.window.HTMLElement.prototype, dom.window.Element.prototype])
+      Object.defineProperty(proto, "getBoundingClientRect", {
+        value: () => ({
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 600,
+          width,
+          height: 600
+        }),
+        configurable: true,
+        writable: true
+      });
+  };
+  const disclosure = () =>
+    [...layer()!.querySelectorAll("aside button[aria-expanded]")].find((each) =>
+      (each.textContent ?? "").includes(en("mapRelations.readout.label"))
+    );
+
+  it("keeps the readout open beside the card in a layer as wide as the lens's two columns (F3)", async () => {
+    frameWidth(1100);
+    await ready();
+    await open();
+    expect(disclosure()).toBeUndefined();
+    expect(layer()!.querySelector("aside")).not.toBeNull();
+  });
+
+  it("puts the readout under a closed disclosure only in a layer narrower than that (F3)", async () => {
+    frameWidth(700);
+    await ready();
+    // At rest the lens is laid out by the page, whatever its width: no disclosure there.
+    expect(dom.document.querySelector("aside button[aria-expanded]")).toBeNull();
+    await open();
+    expect(disclosure()).toBeDefined();
+    expect(disclosure()!.getAttribute("aria-expanded")).toBe("false");
   });
 });

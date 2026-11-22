@@ -77,6 +77,12 @@ export interface DialGeometry {
 export const wideFigureWidth = 832;
 
 /**
+ * How far a full window may grow the figure above its natural size, text with it (FULLW). Never
+ * below it: the figure is drawn at its own size or larger, so no chart text falls under 12 px.
+ */
+export const figureMaxGrow = 1.25;
+
+/**
  * The narrowest chart host that draws the wide figure at its own size (T212 round 3): the widest
  * wide view (labels, headers and ring words, padded) of the record's sets in every locale is under
  * it, so the SVG is never scaled down and no chart text falls under 12 px. Below it, compact.

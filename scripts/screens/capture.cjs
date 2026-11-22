@@ -33,6 +33,7 @@ const {
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
 const { applyMatrix, comparePixels, inspectCapture } = require("./pixels.cjs");
+const { layerProblems, readLayersExpression } = require("./layer-check.cjs");
 
 const plan = JSON.parse(readFileSync(process.argv[process.argv.length - 1], "utf8"));
 const temporary = mkdtempSync(join(tmpdir(), "memora-screens-"));
@@ -264,9 +265,15 @@ async function run() {
     return [
       ...problems,
       ...(await layoutDefects(when)),
+      ...(await layerDefects(when)),
       ...(await lateErrors(when)),
       ...(await motionProblems(when))
     ];
+  }
+
+  /** A full window open in the shot: its main figure has a real box and the reading panel is not over it (H2). */
+  async function layerDefects(when) {
+    return layerProblems(await evalJs(readLayersExpression), when);
   }
 
   /** A surface that knows its own layout broke says so in `data-layout-defects`; the shot fails. */
