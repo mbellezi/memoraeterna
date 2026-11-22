@@ -322,6 +322,15 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
               : null
           : null;
       view.errorBox = { text: failureText, where: advanced ?? "top" };
+    } else if (connection.link === "other_port") {
+      // Found on another port by the health check alone: the box says what to do about it.
+      view.errorBox = {
+        text: t(
+          "errorOtherPort",
+          connection.otherPort === null ? [] : [String(connection.otherPort)]
+        ),
+        where: "top"
+      };
     }
     return view;
   }

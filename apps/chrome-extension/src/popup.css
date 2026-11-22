@@ -157,7 +157,7 @@ h1 {
 
 .intro {
   margin: 0;
-  font-size: var(--type-small);
+  font-size: var(--type-caption);
   color: var(--text-secondary);
 }
 
@@ -308,6 +308,13 @@ summary {
 
 .advanced form {
   margin-top: var(--space-2);
+}
+/*
+ * "Avançado" is the other way to pair: while it is open it replaces the code field (the popup never
+ * reaches Chrome's 600 px cap, and the person is not asked the same thing twice).
+ */
+#pairing:has(#advanced[open]) #pairForm {
+  display: none;
 }
 
 /* Every control shows a real ring: plain CSS, and no rule removes an outline. */

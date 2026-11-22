@@ -321,6 +321,10 @@ describe("the three layouts", () => {
       glyph: "warning"
     });
     expect(viewOf(state, pt).layout).toBe("pairing");
+    expect(viewOf(state, pt).errorBox).toEqual({
+      text: expect.stringMatching(/outra porta \(47835\).*novo código de conexão/),
+      where: "top"
+    });
   });
 
   it("pairing: an error about an Avançado field shows under that field; a bad code does not", () => {

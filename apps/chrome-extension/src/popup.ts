@@ -137,7 +137,11 @@ nodes.confirmDisconnect.addEventListener("click", () => {
 });
 addEventListener("pagehide", () => controller.dispose());
 
-void controller.init();
+// The opening is over when the saved pairing is read and, for a paired popup, the health check and
+// the one confirmation are answered: the page says so (the browser proof waits for this marker).
+void controller.init().then(() => {
+  nodes.app.dataset.opened = "true";
+});
 
 function cancelDisconnect(): void {
   controller.cancelDisconnect();
