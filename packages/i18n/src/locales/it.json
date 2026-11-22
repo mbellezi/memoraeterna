@@ -576,6 +576,115 @@
       "title": "Risolte oggi",
       "undoLabel": "Annulla: {title}",
       "undoNote": "Si può annullare solo ciò che è stato scartato."
+    },
+    "structure": {
+      "chartHelp": "Le frecce percorrono i blocchi, prima Prima e poi Dopo; Invio apre l'argomento.",
+      "definition": "Percorso nuovo: la nota prende un altro indirizzo nell'albero.",
+      "definitionPaths": "Percorso nuovo: la nota prende un altro indirizzo nell'albero; {count} delle {total} solo perché alcuni argomenti cambiano nome o posto.",
+      "definitionRename": "Percorso nuovo: la nota prende un altro indirizzo nell'albero; {count} delle {total} solo perché {from} diventa {to}.",
+      "empty": {
+        "body": "Questa modifica dà solo nomi o descrizioni nuove agli argomenti; la tabella li elenca.",
+        "headline": "Nessuna nota cambia posto"
+      },
+      "foldOne": "altro {count} argomento senza modifiche",
+      "foldOther": "altri {count} argomenti senza modifiche",
+      "headline": {
+        "join": "{first}, e {second}",
+        "movedOne": "{count} delle {total} note cambia argomento",
+        "movedOther": "{count} delle {total} note cambiano argomento",
+        "none": "Nessuna nota cambia posto",
+        "pathOnlyOne": "Nessuna nota cambia argomento; {count} riceve un percorso nuovo",
+        "pathOnlyOther": "Nessuna nota cambia argomento; {count} ricevono un percorso nuovo",
+        "topicsOne": "{before} diventa {after}",
+        "topicsOther": "{before} diventano {after}"
+      },
+      "heads": {
+        "after": "Dopo",
+        "before": "Prima",
+        "delta": "Δ note"
+      },
+      "impact": {
+        "label": "Cosa fa la modifica",
+        "leavingOne": "argomento esce",
+        "leavingOther": "argomenti escono",
+        "lostOne": "connessione persa",
+        "lostOther": "connessioni perse",
+        "movedOne": "cambia argomento",
+        "movedOther": "cambiano argomento",
+        "newPathOne": "nota con percorso nuovo",
+        "newPathOther": "note con percorso nuovo",
+        "newTopicsOne": "argomento nuovo",
+        "newTopicsOther": "argomenti nuovi",
+        "relocatedOne": "argomento spostato",
+        "relocatedOther": "argomenti spostati",
+        "renamedOne": "rinominato",
+        "renamedOther": "rinominati"
+      },
+      "key": {
+        "height": "altezza = note, stessa scala",
+        "leaves": "esce",
+        "moved": "cambiano argomento",
+        "new": "nuovo",
+        "path": "restano, con percorso nuovo",
+        "renamed": "restano, con nome nuovo",
+        "stay": "restano"
+      },
+      "kicker": "Prima e dopo · stessa scala sui due lati",
+      "label": "Prima e dopo in {scope}",
+      "labelRoot": "Prima e dopo nell'albero degli argomenti",
+      "metaLeaves": "{notes} · esce",
+      "metaOut": "{notes} · escono dall'albero",
+      "none": "Senza argomento",
+      "notes": {
+        "clamped": "Alcune note sono state eliminate dopo questa modifica, quindi alcuni numeri non tornano.",
+        "hiddenMoves": "Note che cambiano argomento fuori dal disegno: {count}.",
+        "hiddenTopics": "Argomenti che cambiano più in basso nell'albero, fuori dal disegno: {count}."
+      },
+      "pending": {
+        "label": "Modifica di struttura in attesa",
+        "lead": "Una riorganizzazione ti aspetta",
+        "open": "Vedi nella Posta in arrivo"
+      },
+      "provenance": {
+        "from": "{count} da {name}",
+        "fromLeaves": "{count} da {name}, che esce",
+        "fromMany": "{count} da {topics}",
+        "same": "senza modifiche",
+        "toManyOne": "{count} va in {topics}",
+        "toManyOther": "{count} vanno in {topics}",
+        "toOne": "{count} va in {name}",
+        "toOther": "{count} vanno in {name}",
+        "under": "ora in {name}",
+        "was": "era {name}"
+      },
+      "readout": {
+        "both": "{before} prima, {after} dopo",
+        "hint": "Indica un blocco, o usa le frecce, per vedere da dove vengono e dove vanno le note.",
+        "leaves": "{before}, esce",
+        "new": "nuovo, {after}",
+        "open": "Apri l'argomento",
+        "plain": "{name}: {meta}",
+        "topic": "{name}: {numbers}; {what}"
+      },
+      "seeTable": "Vedi come tabella",
+      "table": {
+        "after": "Dopo",
+        "before": "Prima",
+        "caption": "Cosa cambia",
+        "change": "Modifica",
+        "delta": "Δ",
+        "topic": "Argomento",
+        "what": "Da dove vengono e dove vanno le note"
+      },
+      "tag": {
+        "gains": "riceve",
+        "leaves": "esce",
+        "loses": "perde",
+        "moved": "spostato",
+        "new": "nuovo",
+        "renamed": "rinominato",
+        "same": "senza modifiche"
+      }
     }
   },
   "consultation": {

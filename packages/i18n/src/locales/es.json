@@ -576,6 +576,115 @@
       "title": "Resueltas hoy",
       "undoLabel": "Deshacer: {title}",
       "undoNote": "Solo lo descartado se puede deshacer."
+    },
+    "structure": {
+      "chartHelp": "Las flechas recorren los bloques, primero Antes y luego Después; Intro abre el tema.",
+      "definition": "Ruta nueva: la nota pasa a tener otra dirección en el árbol.",
+      "definitionPaths": "Ruta nueva: la nota pasa a tener otra dirección en el árbol; {count} de las {total} solo porque hay temas que cambian de nombre o de lugar.",
+      "definitionRename": "Ruta nueva: la nota pasa a tener otra dirección en el árbol; {count} de las {total} solo porque {from} pasa a ser {to}.",
+      "empty": {
+        "body": "Este cambio solo da nombres o descripciones nuevas a los temas; la tabla los enumera.",
+        "headline": "Ninguna nota cambia de lugar"
+      },
+      "foldOne": "{count} tema más sin cambios",
+      "foldOther": "{count} temas más sin cambios",
+      "headline": {
+        "join": "{first}, y {second}",
+        "movedOne": "{count} de las {total} notas cambia de tema",
+        "movedOther": "{count} de las {total} notas cambian de tema",
+        "none": "Ninguna nota cambia de lugar",
+        "pathOnlyOne": "Ninguna nota cambia de tema; {count} recibe una ruta nueva",
+        "pathOnlyOther": "Ninguna nota cambia de tema; {count} reciben una ruta nueva",
+        "topicsOne": "{before} pasa a ser {after}",
+        "topicsOther": "{before} pasan a ser {after}"
+      },
+      "heads": {
+        "after": "Después",
+        "before": "Antes",
+        "delta": "Δ notas"
+      },
+      "impact": {
+        "label": "Qué hace el cambio",
+        "leavingOne": "tema sale",
+        "leavingOther": "temas salen",
+        "lostOne": "conexión perdida",
+        "lostOther": "conexiones perdidas",
+        "movedOne": "cambia de tema",
+        "movedOther": "cambian de tema",
+        "newPathOne": "nota con ruta nueva",
+        "newPathOther": "notas con ruta nueva",
+        "newTopicsOne": "tema nuevo",
+        "newTopicsOther": "temas nuevos",
+        "relocatedOne": "tema movido",
+        "relocatedOther": "temas movidos",
+        "renamedOne": "renombrado",
+        "renamedOther": "renombrados"
+      },
+      "key": {
+        "height": "altura = notas, misma escala",
+        "leaves": "sale",
+        "moved": "cambian de tema",
+        "new": "nuevo",
+        "path": "se quedan, con ruta nueva",
+        "renamed": "se quedan, con nombre nuevo",
+        "stay": "se quedan"
+      },
+      "kicker": "Antes y después · misma escala en los dos lados",
+      "label": "Antes y después en {scope}",
+      "labelRoot": "Antes y después en el árbol de temas",
+      "metaLeaves": "{notes} · sale",
+      "metaOut": "{notes} · salen del árbol",
+      "none": "Sin tema",
+      "notes": {
+        "clamped": "Algunas notas se borraron después de este cambio, así que algunas cifras no cuadran.",
+        "hiddenMoves": "Notas que cambian de tema fuera del dibujo: {count}.",
+        "hiddenTopics": "Temas que cambian más abajo en el árbol, fuera del dibujo: {count}."
+      },
+      "pending": {
+        "label": "Cambio de estructura pendiente",
+        "lead": "Una reorganización te espera",
+        "open": "Ver en la Bandeja de entrada"
+      },
+      "provenance": {
+        "from": "{count} de {name}",
+        "fromLeaves": "{count} de {name}, que sale",
+        "fromMany": "{count} de {topics}",
+        "same": "sin cambios",
+        "toManyOne": "{count} va a {topics}",
+        "toManyOther": "{count} van a {topics}",
+        "toOne": "{count} va a {name}",
+        "toOther": "{count} van a {name}",
+        "under": "ahora en {name}",
+        "was": "era {name}"
+      },
+      "readout": {
+        "both": "{before} antes, {after} después",
+        "hint": "Señala un bloque, o usa las flechas, para ver de dónde vienen y adónde van sus notas.",
+        "leaves": "{before}, sale",
+        "new": "nuevo, {after}",
+        "open": "Abrir tema",
+        "plain": "{name}: {meta}",
+        "topic": "{name}: {numbers}; {what}"
+      },
+      "seeTable": "Ver como tabla",
+      "table": {
+        "after": "Después",
+        "before": "Antes",
+        "caption": "Qué cambia",
+        "change": "Cambio",
+        "delta": "Δ",
+        "topic": "Tema",
+        "what": "De dónde vienen y adónde van las notas"
+      },
+      "tag": {
+        "gains": "recibe",
+        "leaves": "sale",
+        "loses": "pierde",
+        "moved": "movido",
+        "new": "nuevo",
+        "renamed": "renombrado",
+        "same": "sin cambios"
+      }
     }
   },
   "consultation": {

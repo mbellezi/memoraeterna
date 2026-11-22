@@ -576,6 +576,115 @@
       "title": "Resolved today",
       "undoLabel": "Undo: {title}",
       "undoNote": "Only what was dismissed can be undone."
+    },
+    "structure": {
+      "chartHelp": "Arrows go through the blocks, Before first, then After; Enter opens the topic.",
+      "definition": "New path: the note gets another address in the tree.",
+      "definitionPaths": "New path: the note gets another address in the tree; {count} of the {total} only because topics change name or place.",
+      "definitionRename": "New path: the note gets another address in the tree; {count} of the {total} only because {from} becomes {to}.",
+      "empty": {
+        "body": "This change only gives topics new names or descriptions; the table lists each one.",
+        "headline": "No note changes place"
+      },
+      "foldOne": "{count} more topic with no change",
+      "foldOther": "{count} more topics with no change",
+      "headline": {
+        "join": "{first}, and {second}",
+        "movedOne": "{count} of {total} notes changes topic",
+        "movedOther": "{count} of {total} notes change topic",
+        "none": "No note changes place",
+        "pathOnlyOne": "No note changes topic; {count} gets a new path",
+        "pathOnlyOther": "No note changes topic; {count} get a new path",
+        "topicsOne": "{before} becomes {after}",
+        "topicsOther": "{before} become {after}"
+      },
+      "heads": {
+        "after": "After",
+        "before": "Before",
+        "delta": "Δ notes"
+      },
+      "impact": {
+        "label": "What the change does",
+        "leavingOne": "topic leaves",
+        "leavingOther": "topics leave",
+        "lostOne": "connection lost",
+        "lostOther": "connections lost",
+        "movedOne": "changes topic",
+        "movedOther": "change topic",
+        "newPathOne": "note with a new path",
+        "newPathOther": "notes with a new path",
+        "newTopicsOne": "new topic",
+        "newTopicsOther": "new topics",
+        "relocatedOne": "topic moved",
+        "relocatedOther": "topics moved",
+        "renamedOne": "renamed",
+        "renamedOther": "renamed"
+      },
+      "key": {
+        "height": "height = notes, one scale",
+        "leaves": "leaves",
+        "moved": "change topic",
+        "new": "new",
+        "path": "stay, with a new path",
+        "renamed": "stay, with a new name",
+        "stay": "stay"
+      },
+      "kicker": "Before and after · one scale on both sides",
+      "label": "Before and after in {scope}",
+      "labelRoot": "Before and after in the topic tree",
+      "metaLeaves": "{notes} · leaves",
+      "metaOut": "{notes} · leave the tree",
+      "none": "No topic",
+      "notes": {
+        "clamped": "Some notes were deleted after this change, so a few counts no longer add up.",
+        "hiddenMoves": "Notes that change topic outside the drawing: {count}.",
+        "hiddenTopics": "Topics that change deeper in the tree, outside the drawing: {count}."
+      },
+      "pending": {
+        "label": "Pending structure change",
+        "lead": "A reorganization waits for you",
+        "open": "See in the Inbox"
+      },
+      "provenance": {
+        "from": "{count} from {name}",
+        "fromLeaves": "{count} from {name}, which leaves",
+        "fromMany": "{count} from {topics}",
+        "same": "no change",
+        "toManyOne": "{count} goes to {topics}",
+        "toManyOther": "{count} go to {topics}",
+        "toOne": "{count} goes to {name}",
+        "toOther": "{count} go to {name}",
+        "under": "now in {name}",
+        "was": "was {name}"
+      },
+      "readout": {
+        "both": "{before} before, {after} after",
+        "hint": "Point at a block, or use the arrows, to see where its notes come from and where they go.",
+        "leaves": "{before}, leaves",
+        "new": "new, {after}",
+        "open": "Open topic",
+        "plain": "{name}: {meta}",
+        "topic": "{name}: {numbers}; {what}"
+      },
+      "seeTable": "See as a table",
+      "table": {
+        "after": "After",
+        "before": "Before",
+        "caption": "What changes",
+        "change": "Change",
+        "delta": "Δ",
+        "topic": "Topic",
+        "what": "Where the notes come from and go"
+      },
+      "tag": {
+        "gains": "gains",
+        "leaves": "leaves",
+        "loses": "loses",
+        "moved": "moved",
+        "new": "new",
+        "renamed": "renamed",
+        "same": "no change"
+      }
     }
   },
   "consultation": {

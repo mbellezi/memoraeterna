@@ -576,6 +576,115 @@
       "title": "Résolues aujourd’hui",
       "undoLabel": "Annuler : {title}",
       "undoNote": "Seul ce qui a été écarté peut être annulé."
+    },
+    "structure": {
+      "chartHelp": "Les flèches parcourent les blocs, Avant puis Après ; Entrée ouvre le sujet.",
+      "definition": "Nouveau chemin : la note prend une autre adresse dans l'arbre.",
+      "definitionPaths": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que des sujets changent de nom ou de place.",
+      "definitionRename": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que {from} devient {to}.",
+      "empty": {
+        "body": "Ce changement ne donne que de nouveaux noms ou descriptions aux sujets ; le tableau les liste.",
+        "headline": "Aucune note ne change de place"
+      },
+      "foldOne": "{count} sujet de plus sans changement",
+      "foldOther": "{count} sujets de plus sans changement",
+      "headline": {
+        "join": "{first}, et {second}",
+        "movedOne": "{count} des {total} notes change de sujet",
+        "movedOther": "{count} des {total} notes changent de sujet",
+        "none": "Aucune note ne change de place",
+        "pathOnlyOne": "Aucune note ne change de sujet ; {count} reçoit un nouveau chemin",
+        "pathOnlyOther": "Aucune note ne change de sujet ; {count} reçoivent un nouveau chemin",
+        "topicsOne": "{before} devient {after}",
+        "topicsOther": "{before} deviennent {after}"
+      },
+      "heads": {
+        "after": "Après",
+        "before": "Avant",
+        "delta": "Δ notes"
+      },
+      "impact": {
+        "label": "Ce que fait le changement",
+        "leavingOne": "sujet part",
+        "leavingOther": "sujets partent",
+        "lostOne": "connexion perdue",
+        "lostOther": "connexions perdues",
+        "movedOne": "change de sujet",
+        "movedOther": "changent de sujet",
+        "newPathOne": "note avec un nouveau chemin",
+        "newPathOther": "notes avec un nouveau chemin",
+        "newTopicsOne": "nouveau sujet",
+        "newTopicsOther": "nouveaux sujets",
+        "relocatedOne": "sujet déplacé",
+        "relocatedOther": "sujets déplacés",
+        "renamedOne": "renommé",
+        "renamedOther": "renommés"
+      },
+      "key": {
+        "height": "hauteur = notes, même échelle",
+        "leaves": "part",
+        "moved": "changent de sujet",
+        "new": "nouveau",
+        "path": "restent, avec un nouveau chemin",
+        "renamed": "restent, avec un nouveau nom",
+        "stay": "restent"
+      },
+      "kicker": "Avant et après · même échelle des deux côtés",
+      "label": "Avant et après dans {scope}",
+      "labelRoot": "Avant et après dans l'arbre des sujets",
+      "metaLeaves": "{notes} · part",
+      "metaOut": "{notes} · quittent l'arbre",
+      "none": "Sans sujet",
+      "notes": {
+        "clamped": "Des notes ont été supprimées après ce changement : quelques nombres ne tombent plus juste.",
+        "hiddenMoves": "Notes qui changent de sujet hors du dessin : {count}.",
+        "hiddenTopics": "Sujets qui changent plus bas dans l'arbre, hors du dessin : {count}."
+      },
+      "pending": {
+        "label": "Changement de structure en attente",
+        "lead": "Une réorganisation vous attend",
+        "open": "Voir dans la Boîte de réception"
+      },
+      "provenance": {
+        "from": "{count} de {name}",
+        "fromLeaves": "{count} de {name}, qui part",
+        "fromMany": "{count} de {topics}",
+        "same": "sans changement",
+        "toManyOne": "{count} va vers {topics}",
+        "toManyOther": "{count} vont vers {topics}",
+        "toOne": "{count} va vers {name}",
+        "toOther": "{count} vont vers {name}",
+        "under": "désormais dans {name}",
+        "was": "était {name}"
+      },
+      "readout": {
+        "both": "{before} avant, {after} après",
+        "hint": "Pointez un bloc, ou utilisez les flèches, pour voir d'où viennent ses notes et où elles vont.",
+        "leaves": "{before}, part",
+        "new": "nouveau, {after}",
+        "open": "Ouvrir le sujet",
+        "plain": "{name} : {meta}",
+        "topic": "{name} : {numbers} ; {what}"
+      },
+      "seeTable": "Voir en tableau",
+      "table": {
+        "after": "Après",
+        "before": "Avant",
+        "caption": "Ce qui change",
+        "change": "Changement",
+        "delta": "Δ",
+        "topic": "Sujet",
+        "what": "D'où viennent et où vont les notes"
+      },
+      "tag": {
+        "gains": "reçoit",
+        "leaves": "part",
+        "loses": "perd",
+        "moved": "déplacé",
+        "new": "nouveau",
+        "renamed": "renommé",
+        "same": "sans changement"
+      }
     }
   },
   "consultation": {
