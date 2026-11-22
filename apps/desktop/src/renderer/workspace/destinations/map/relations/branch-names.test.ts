@@ -5,7 +5,6 @@ import {
   distanceToBox,
   distanceToSegment,
   segmentLengthInBox,
-  type Box,
   type PlacedLabel
 } from "../../../../components/viz/label-board";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
