@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +29,7 @@ import {
   launchMissFailure,
   missesWrittenSince,
   missFileTimes,
+  prepareCassette,
   runCassetteDir,
   setTheme,
   stepFailures,
@@ -192,6 +194,39 @@ describe("the run's copy of a cassette", () => {
     const run = { scratchDir: "/repo/.cache/f5/scratch/journeys/r" };
     expect(runCassetteDir(run, "journeys-f5")).toBe(`${run.scratchDir}/cassettes/journeys-f5`);
     expect(() => runCassetteDir(run, "../journeys-f5")).toThrow(/Not a cassette name/);
+  });
+});
+
+describe("prepareCassette", () => {
+  const runIn = async () => {
+    const repoRoot = await mkdtemp(join(tmpdir(), "memora-prepare-cassette-"));
+    return { repoRoot, scratchDir: join(repoRoot, "scratch"), phase: "f6" };
+  };
+
+  it("refuses a replay of a cassette that was never recorded, naming the folder and how to record it", async () => {
+    const run = await runIn();
+    try {
+      await expect(prepareCassette(run, "journeys-f6", false)).rejects.toThrow(
+        `No cassette at ${join(run.repoRoot, ".cache", "topics", "cassettes", "journeys-f6")}: a replay needs a recorded one (record journeys-f6 first`
+      );
+    } finally {
+      await rm(run.repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("starts a record run's take empty when its name has no source yet, and never writes the source", async () => {
+    const run = await runIn();
+    try {
+      const take = await prepareCassette(run, "journeys-f6", true);
+      expect(take).toBe(runCassetteDir(run, "journeys-f6"));
+      expect(existsSync(take)).toBe(true);
+      expect(existsSync(join(take, "cassette.json"))).toBe(false);
+      expect(existsSync(join(run.repoRoot, ".cache"))).toBe(false);
+      // A second launch of the same run finds the take it has.
+      expect(await prepareCassette(run, "journeys-f6", true)).toBe(take);
+    } finally {
+      await rm(run.repoRoot, { recursive: true, force: true });
+    }
   });
 });
 

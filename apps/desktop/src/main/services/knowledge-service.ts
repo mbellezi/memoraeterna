@@ -186,9 +186,10 @@ export interface KnowledgeServiceOptions {
   /** An explicit graph batch size (tests); it keeps the passage batches on every writer. */
   graphMaxInputCharacters?: number;
   /**
-   * The lean-ingestion levers and graph batches (F6 D15). The product passes none and takes the typed
-   * defaults (D55); tests and DEV tools pass an arm (`ingestionConfigForRun`). The service itself
-   * never reads the environment.
+   * The lean-ingestion levers and graph batches (F6 D15), read by the composition root through
+   * `ingestionSetupForApp`: the typed defaults (D55), or in an unpackaged app the A/B's DEV arm
+   * (`MEMORA_GRAPH_WINDOW`). Absent (tests, scripts), the typed defaults: the service itself never
+   * reads the environment.
    */
   ingestionConfig?: IngestionConfig;
   userDataPath: string;

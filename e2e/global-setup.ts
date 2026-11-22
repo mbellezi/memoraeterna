@@ -39,7 +39,9 @@
 // The credential file is what `export-codex-cred.cjs` writes (mode 600, outside the repository and its
 // worktrees, access token valid for 24 h more); MEMORA_JOURNEYS_CASSETTE may name the source cassette
 // (default `journeys-f6`); MEMORA_JOURNEYS_BASE_FROM is refused. Every launch records on the
-// run's clone of that cassette; the source is never written. It leaves, under
+// run's clone of that cassette; the source is never written, and a name with no folder yet (the first
+// record of `journeys-f6`) starts from an empty take, so nothing is created by hand (`prepareCassette`).
+// It leaves, under
 // `.cache/<phase>/scratch/journeys/<run>/`: `cassettes/<name>/`, the take (the calls the source held plus
 // every new one); `record.json`, what each launch served and recorded per task type, the live tokens,
 // failed AI calls, failed or repeated jobs and its `void` list (promote the take only when it is

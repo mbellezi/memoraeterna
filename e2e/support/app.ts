@@ -263,15 +263,28 @@ export function runCassetteDir(
 /**
  * The run's copy of a cassette: an APFS clone of `.cache/topics/cassettes/<name>` made once per run
  * under `<run>/cassettes/`, without the source's `misses/`, so the misses a run leaves are its own
- * and the recorded cassette is never written (a record run appends to this copy only).
+ * and the recorded cassette is never written (a record run appends to this copy only). A record run of a
+ * name with no source yet (the first record of `journeys-f6`) starts from an empty copy: the cassette
+ * writes its own manifest on the first call it records; a replay of it fails here, naming the folder.
  */
-export async function prepareCassette(run: JourneysRun, name: string): Promise<string> {
+export async function prepareCassette(
+  run: Pick<JourneysRun, "repoRoot" | "scratchDir" | "phase">,
+  name: string,
+  recording: boolean = recordMode()
+): Promise<string> {
   const target = runCassetteDir(run, name);
   if (existsSync(target)) return target;
   const source = join(run.repoRoot, ".cache", "topics", "cassettes", name);
   if (resolve(source) === resolve(target))
     throw new Error(`The run's copy of ${name} would be its source`);
-  if (!existsSync(join(source, "cassette.json"))) throw new Error(`No cassette at ${source}`);
+  if (!existsSync(join(source, "cassette.json"))) {
+    if (!recording)
+      throw new Error(
+        `No cassette at ${source}: a replay needs a recorded one (record ${name} first, e2e/global-setup.ts)`
+      );
+    await mkdir(target, { recursive: true });
+    return target;
+  }
   await cloneProfile(source, target, run.repoRoot, run.phase);
   await rm(join(target, "misses"), { recursive: true, force: true });
   return target;

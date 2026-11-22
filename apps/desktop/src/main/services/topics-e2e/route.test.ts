@@ -290,6 +290,19 @@ describe("the route of a replay", () => {
       readRecordedRoute("/cassettes/e2e-plos", async () => JSON.stringify({ format: "other" }))
     ).rejects.toThrow(/not a recorded route/);
   });
+
+  it("says, for the default cassette, that an older recording misses what this build changed and to record e2e-plos-f6", async () => {
+    await expect(
+      readRecordedRoute("/cassettes/e2e-plos-f6", async () => {
+        throw new Error("ENOENT");
+      })
+    ).rejects.toThrow(/misses the requests this build changed, so record e2e-plos-f6 instead/);
+    await expect(
+      readRecordedRoute("/cassettes/other", async () => {
+        throw new Error("ENOENT");
+      })
+    ).rejects.not.toThrow(/record e2e-plos-f6 instead/);
+  });
 });
 
 describe("the routes the first-run seeding must make", () => {

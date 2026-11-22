@@ -337,6 +337,9 @@ describe("initRun", () => {
     expect(await gitCommitHasLanes(worktree, "HEAD")).toBe(true);
     // The base of refactoring before T183 and before the lanes patch has neither.
     expect(await gitCommitHasLevers(worktree, "237691b0")).toBe(false);
+    // The levers file names the knob on the trunk before T211 too, but its root does not apply it through
+    // `ingestionSetupForApp` (T211): a build whose app ignored the knob would run every arm as a control.
+    expect(await gitCommitHasLevers(worktree, "c265dc14")).toBe(false);
     expect(await gitCommitHasLanes(worktree, "237691b0")).toBe(false);
   });
 });

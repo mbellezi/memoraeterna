@@ -1,9 +1,10 @@
 // The lean-ingestion levers of a run (F6 D15): the typed flags and graph batches of `@app/domain`.
-// Since T211 the product takes the typed defaults (D55: one-call summaries on, windowed extraction and
-// the identity regroup off) and its composition root reads no environment variable for them. The
-// A/B's DEV knob `MEMORA_GRAPH_WINDOW` stays here only as tooling for tests and scripts that run a
-// service outside the app: `ingestionConfigForRun` applies it to the config they pass in
-// (`knowledge-service.ts` takes `ingestionConfig`; absent, the typed defaults).
+// Since T211 the typed defaults are the only switch of a packaged app (D55: one-call summaries on,
+// windowed extraction and the identity regroup off): it ignores every environment variable named
+// here. An unpackaged (DEV) app keeps the A/B's knob `MEMORA_GRAPH_WINDOW`, read at the composition
+// root through `ingestionSetupForApp` with `app.isPackaged`, as the other DEV knobs, so the A/B's
+// control and lever arms still run on a build that ships one-call summaries. A service given no
+// configuration (tests, scripts) takes the typed defaults and never reads the environment.
 import {
   defaultIngestionLevers,
   defaultKnowledgeGraphBatching,
@@ -70,5 +71,35 @@ export function ingestionConfigForRun(
       arm === "7000"
         ? { ...base.batching, remoteWindowed: ladderKnowledgeGraphWindow }
         : base.batching
+  };
+}
+
+/**
+ * The line an unpackaged app logs once at startup when the knob names an arm, so a value inherited
+ * from a shell is never in force unseen; null when the knob is unset or the app is packaged.
+ */
+export function graphWindowArmNotice(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { isPackaged: boolean }
+): string | null {
+  const arm = readGraphWindowKnob(env, options);
+  if (arm === null) return null;
+  return arm === "off"
+    ? `[ingestion] ${graphWindowKnob}=off: windowed extraction, one-call summaries and the identity regroup off`
+    : `[ingestion] ${graphWindowKnob}=${arm}: windowed extraction (${arm} characters), one-call summaries and the identity regroup on`;
+}
+
+/**
+ * What the composition root hands the knowledge service: the typed defaults in a packaged app
+ * (whatever its environment holds), the arm the knob names in an unpackaged one, with its startup
+ * notice. A refused value throws, so the app stops before anything starts.
+ */
+export function ingestionSetupForApp(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { isPackaged: boolean }
+): { config: IngestionConfig; notice: string | null } {
+  return {
+    config: ingestionConfigForRun(env, options),
+    notice: graphWindowArmNotice(env, options)
   };
 }

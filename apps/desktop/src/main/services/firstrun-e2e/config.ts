@@ -375,6 +375,10 @@ export function parseFirstRunArgs(
   const cassetteName = v["cassette-name"] ?? firstRunCassetteName;
   if (v["cassette-name"] !== undefined) {
     if (cassetteDir) throw new UsageError("Give --cassette-name or --cassette-dir, not both");
+    if (synthetic)
+      throw new UsageError(
+        "--cassette-name does not apply to --synthetic: the self-test records into a throwaway cassette (--cassette-dir names another)"
+      );
     if (!cassetteNamePattern.test(cassetteName))
       throw new UsageError(`--cassette-name must be a plain folder name, not ${cassetteName}`);
   }

@@ -27,6 +27,7 @@ import {
 } from "./__fixtures__/knowledge-rows.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { knowledgeGraphWindowPromptVersion } from "./knowledge-processing.js";
+import { summaryBudget } from "./summary-batching.js";
 import { capturePromptPin, promptFingerprint, windowedGraphPromptIds } from "./prompt-runtime.js";
 
 /**
@@ -135,6 +136,35 @@ describe("with the shipped defaults, only a remote writer's summary requests dif
         .filter((request) => String(request.context.operation).startsWith("summary"))
         .map((request) => request.context.operation)
     ).toEqual(["summary", "summary"]);
+  });
+});
+
+describe("a source past the one-call budget, on the remote route with the shipped defaults", () => {
+  // A remote route stating a small window: its prompt budget is 7,566 bytes, so the chapter (about
+  // 14,000 bytes) does not fit in one call and is summarized as before: budget-sized maps, then the
+  // reduction, whose budget is the same writer's.
+  const smallWindow = { contextWindow: 11_000, maxOutputTokens: 1_000 };
+
+  it("maps the chapter in budget-sized groups and reduces them; the short source stays one call", async () => {
+    const budget = summaryBudget({ ...smallWindow, source: "provider" }).bytes;
+    expect(budget).toBe(7_566);
+    const requests = await recordKnowledgeRequests(mocks(), "remote", {}, undefined, smallWindow);
+    const summaries = requests.filter((request) =>
+      String(request.context.operation).startsWith("summary")
+    );
+    const operations = summaries.map((request) => request.context.operation);
+    expect(operations.at(-1)).toBe("summary");
+    expect(operations.at(-2)).toBe("summary_reduce");
+    const maps = summaries.filter((request) => request.context.operation === "summary_map");
+    expect(maps.length).toBeGreaterThanOrEqual(2);
+    for (const request of maps)
+      expect(Buffer.byteLength(request.prompt, "utf8")).toBeLessThanOrEqual(budget);
+    expect(maps.flatMap((request) => request.context.chunkIds as string[])).toEqual(
+      knowledgeRequestSources.chapter.chunks.map((chunk) => chunk.id)
+    );
+    await expect(knowledgeRequestSnapshot(summaries)).toMatchFileSnapshot(
+      "./__snapshots__/knowledge-requests/remote-past-budget-summaries.json"
+    );
   });
 });
 

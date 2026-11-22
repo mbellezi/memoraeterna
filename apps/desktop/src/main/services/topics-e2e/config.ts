@@ -29,8 +29,10 @@ export { UsageError, generationCapabilities } from "./codex-writer.js";
 
 export const defaultSourceKey = "plos-one-murre-dros-2015";
 /**
- * F6's cassette, recorded on the Hybrid route (the Codex writer) on the final build (D18); F5's
- * `e2e-plos-f5` and F4's `e2e-plos-f4` (a local writer) stay readable through `--cassette-dir`.
+ * F6's cassette, recorded on the Hybrid route (the Codex writer) on the final build (D18). An older
+ * recording (`e2e-plos-f5`, F4's `e2e-plos-f4`) can still be named with `--cassette-dir`, but it
+ * replays only the requests this build did not change: the one-call summaries (D55) miss on it, so the
+ * way to a passing replay is a record run of `e2e-plos-f6`.
  */
 export const defaultCassetteName = "e2e-plos-f6";
 export const routeFileName = "e2e-route.json";

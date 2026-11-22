@@ -207,6 +207,9 @@ describe("the first-run end-to-end options", () => {
     expect(refused(["--cassette-name", "firstrun-hybrid-f6", "--cassette-dir", "/x"])).toMatch(
       /not both/u
     );
+    expect(refused(["--synthetic", "--cassette-name", "firstrun-hybrid-f6"])).toMatch(
+      /does not apply to --synthetic/u
+    );
     expect(refused(["--mode", "both"])).toMatch(/needs --synthetic/u);
     expect(refused(["--mode", "sideways"])).toMatch(/record, replay or both/u);
     expect(refused(["--nonsense"])).toMatch(/Unknown option/iu);

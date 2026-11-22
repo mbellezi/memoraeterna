@@ -76,7 +76,8 @@ Folders: <root>/.cache/f6/ab/<run>/<arm>/ (a rerun after a void is <arm>.2). --r
         Writes run.json before the first arm: the build commit, the helper, the floor threshold, the dry run. The
         threshold and the no-lever dry run come from O1's report (the threshold is checked against the registered formula);
         without a report only the registered 0.85 is accepted and there is no dry run. The commit's tree must hold
-        apps/desktop/src/main/config/ingestion-levers.ts naming MEMORA_GRAPH_WINDOW (a build with T183) and
+        apps/desktop/src/main/config/ingestion-levers.ts naming MEMORA_GRAPH_WINDOW (a build with T183), with
+        apps/desktop/src/main/index.ts applying it (ingestionSetupForApp: an unpackaged app only, since T211), and
         apps/desktop/src/main/services/topics-e2e/record-retry.ts holding goldenRecordLanes (the record's breaker).
 
   --arm <A1|A2|B1|B2|A3|L2a> --run <id> --profile <clone> --helper-sha256 <64 hex>
