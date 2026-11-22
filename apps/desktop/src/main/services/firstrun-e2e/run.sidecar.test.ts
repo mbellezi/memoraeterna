@@ -25,6 +25,10 @@ import { topicReleaseSettings } from "./topic-release.js";
 import { replaysAgree, runFirstRunE2e } from "./run.js";
 import type { PassResult } from "./run.js";
 
+// Each test reads passes the beforeAll ran, except the replay that lacks calls (1.9 s alone, a whole
+// pass); the file sets its limit so a loaded machine does not time out the default five seconds.
+vi.setConfig({ testTimeout: 60_000 });
+
 // The services import Electron for its secure storage and dialogs; the harness runs without it.
 vi.mock("electron", async () => {
   const { sharedElectronStub: stub } = await import("../topics-e2e/electron-stub.js");

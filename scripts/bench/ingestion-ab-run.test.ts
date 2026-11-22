@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWindowPrompt } from "../golden/graph-window-fixtures.ts";
 import { ArmRunnerError, abFolder, armFolderName } from "./ingestion-ab-arm-runner.ts";
@@ -28,6 +28,10 @@ import {
 } from "./ingestion-ab-run.ts";
 import { ArmInputError } from "./ingestion-ab-validity.ts";
 
+// A real file tree per test: 2.9 s for the file alone (0.34 s the longest test); the default five
+// seconds failed two of them under load 100.
+vi.setConfig({ testTimeout: 30_000 });
+
 // The three pipeline tests below build 30-source fixtures many times: slow under a loaded machine, never wrong.
 const slow = 60_000;
 
@@ -40,7 +44,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "memora-ab-run-"));
 });
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const lever = (extra: Filing = {}): Filing => ({
@@ -784,7 +788,7 @@ describe("configuration refusals are named hard stops, not voids (round 3, item 
       ]
     ] as const) {
       const folder = join(abFolder(root, run), "A2");
-      await rm(folder, { recursive: true, force: true });
+      await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       const filed = await fileArm("A2");
       await patchFiled(filed, "golden-summary.json", patch);
       await expect(writeArmReport(root, run, "A2", 1), label).rejects.toThrow(reason);

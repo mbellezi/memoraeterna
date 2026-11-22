@@ -22,6 +22,10 @@ import { FakeProviderServer, fixedLatency } from "./dev/fake-remote-core.js";
 import { MemoryEventSink } from "./dev/soak-records.js";
 import { interruptedErrorKey, QuestionsService, type QuestionsStore } from "./questions-service.js";
 
+// 2.9 s for the file alone (0.65 s the longest test, a stream over the fake remote); the default five
+// seconds failed it once under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 const mocks = vi.hoisted(() => ({
   retrieval: { candidates: vi.fn(), vector: vi.fn() },
   grounding: {

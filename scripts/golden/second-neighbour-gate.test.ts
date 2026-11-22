@@ -465,8 +465,9 @@ describe.skipIf(!storedPresent)("F3's stored second library and replay", () => {
     expect(one.expected.min).toBe(54);
     expect(one.forbiddenMax).toBe(0);
     await rm(join(out, ".."), { recursive: true, force: true });
-    // The whole sweep over 50 orders takes about 1.3 s alone but over 5 s on a loaded machine.
-  }, 60_000);
+    // The whole sweep over 50 orders takes about 1.3 s alone. The second test (4.7 s alone) failed
+    // its 60 s under load 100, so both carry 180 s.
+  }, 180_000);
 
   it("prices the S1 re-measure at two neighbours: 140 pairs F3 never judged are reached by 5% of orders, none at one", async () => {
     const input = replayInputSchema.parse(JSON.parse(await readFile(stored.replay, "utf8")));
@@ -478,6 +479,7 @@ describe.skipIf(!storedPresent)("F3's stored second library and replay", () => {
     expect(two.closure).toEqual({ reached: 1045, atLeast1: 590, atLeast5: 140, atLeast10: 36 });
     expect(one.callsPerSource.mean).toBeCloseTo(1.517, 3);
     expect(two.callsPerSource.mean).toBeCloseTo(2.745, 3);
-    // Two replays of 2,000 orders each take about 4.6 s alone, so the 5 s default fails under load.
-  }, 60_000);
+    // Two replays of 2,000 orders each take 4.7 s alone: a plain CPU loop, which is why it scales
+    // with the load (see above for the limit).
+  }, 180_000);
 });

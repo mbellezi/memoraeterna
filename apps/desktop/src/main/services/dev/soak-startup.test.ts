@@ -21,7 +21,8 @@ const quiet = { error: () => undefined, info: () => undefined };
 const scratch: string[] = [];
 afterEach(() => {
   setAiAdapterDecorator(null);
-  for (const path of scratch.splice(0)) rmSync(path, { recursive: true, force: true });
+  for (const path of scratch.splice(0))
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 function setup() {

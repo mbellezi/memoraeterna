@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ComparisonDocumentSchema } from "./report-core.js";
 import type { ComparisonDocument } from "./report-core.js";
@@ -17,6 +17,9 @@ import {
 } from "./report.js";
 import type { ReportArgs } from "./report.js";
 import { writeFixtureExport } from "./report-fixture.js";
+
+// 0.3 s for the file alone; the default five seconds failed it under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 let cache = "";
 beforeAll(async () => {
@@ -37,7 +40,7 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
-  await rm(cache, { recursive: true, force: true });
+  await rm(cache, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const args = (overrides: Partial<ReportArgs> = {}): ReportArgs => ({
@@ -135,7 +138,7 @@ describe("reading exports", () => {
         /index rows|export it again/u
       );
     } finally {
-      await rm(broken, { recursive: true, force: true });
+      await rm(broken, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -258,7 +261,7 @@ describe("the report", () => {
       );
       expect(await readFile(join(narrow, "r.json"), "utf8")).toContain('"status": "fail"');
     } finally {
-      await rm(narrow, { recursive: true, force: true });
+      await rm(narrow, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 

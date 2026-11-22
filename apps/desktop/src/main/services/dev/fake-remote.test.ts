@@ -6,7 +6,7 @@ import {
   type AiRuntimeConfigInput,
   type AiTaskRequest
 } from "@app/ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { consultationEvidence, consultationSnapshot } from "../consultation-fixture.js";
 import { consultationPrompt, parseConsultationAnswer } from "../consultation-service.js";
@@ -42,6 +42,10 @@ import {
   type FaultPlanInput
 } from "./fault-decorator.js";
 import { MemoryEventSink, type ExchangeRecord } from "./soak-records.js";
+
+// Real sockets and real waits: 9 s for the file alone (3 s the longest test, a stretched answer in a
+// slow window); the default five seconds failed it in several runs under load.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * The fake remote providers of the soak (F3 R6, T62), driven by the real adapters: faults end the
@@ -280,9 +284,13 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
     await expect(wrong.testConnection()).rejects.toMatchObject({ status: 401, transient: false });
   });
 
+  /** How long the fake holds a late first byte or a stall: far past the 300 and 150 ms bounds. */
+  const lateFirstByte = 1_200;
+  const stall = 2_000;
+
   it("with treatAsRemote a first byte at 35 s ends at the first-byte bound; without it the bound is not armed", async () => {
     const plan: FaultPlanInput = {
-      lateFirstByteMs: 450,
+      lateFirstByteMs: lateFirstByte,
       forced: [{ kind: "late_first_byte", afterMinute: 0, count: 2 }]
     };
     const remote = await startFake(kind(), plan);
@@ -298,9 +306,10 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
       injected: true,
       outcome: "client_closed"
     });
-    // The client left at its 300 ms first-byte bound, long before the 450 ms the fake waited.
+    // The client left at its 300 ms first-byte bound, long before the fake's late byte. That byte
+    // is far enough out that a loaded machine's delayed timer still lands well before it.
     expect(late!.closedAfterMs).toBeGreaterThanOrEqual(280);
-    expect(late!.closedAfterMs).toBeLessThan(440);
+    expect(late!.closedAfterMs).toBeLessThan(lateFirstByte - 100);
 
     // The same fault with the flag ignored: loopback is local, so no first-byte bound is armed.
     const unflagged = await compatible(remote.server.origin).runStreaming(
@@ -313,7 +322,7 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
 
   it("ends a 25 s stall at the stall bound, after the first text", async () => {
     const { server, sink } = await startFake(kind(), {
-      stallMs: 600,
+      stallMs: stall,
       forced: [{ kind: "stall", afterMinute: 0, count: 1 }]
     });
     const error = await compatible(server.origin, { treatAsRemote: true })
@@ -324,7 +333,7 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
     const [stalled] = exchanges(sink);
     expect(stalled).toMatchObject({ kind: "stall", outcome: "client_closed" });
     expect(stalled!.closedAfterLastWriteMs).toBeGreaterThanOrEqual(130);
-    expect(stalled!.closedAfterLastWriteMs).toBeLessThan(500);
+    expect(stalled!.closedAfterLastWriteMs).toBeLessThan(stall - 100);
   });
 
   it("answers a 429 with Retry-After and a 503, which the adapter retries", async () => {
@@ -375,7 +384,7 @@ describe("the OpenAI-compatible fake through the real adapter", () => {
       .runStreaming(askRequest(askPrompt), undefined, () => undefined)
       .catch((reason: unknown) => reason);
     expect(error).toMatchObject({ kind: "network", transient: true });
-    await waitUntil(() => sink.events.some((event) => event.type === "window"), 2_000);
+    await waitUntil(() => sink.events.some((event) => event.type === "window"));
     expect(sink.events.find((event) => event.type === "window")).toMatchObject({
       kind: "outage",
       provider: "openai-compatible"
@@ -536,7 +545,7 @@ describe("a third remote kind", () => {
 });
 
 /** Polls until the condition holds. */
-async function waitUntil(condition: () => boolean, timeoutMs = 3_000): Promise<void> {
+async function waitUntil(condition: () => boolean, timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error("Timed out waiting for the condition.");

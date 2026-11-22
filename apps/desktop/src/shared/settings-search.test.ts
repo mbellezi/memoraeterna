@@ -214,7 +214,8 @@ describe("searchSettings", () => {
         expect(rank, `${locale} ${entry.id} "${label}"`).toBeGreaterThanOrEqual(0);
         expect(rank, `${locale} ${entry.id} "${label}"`).toBeLessThan(5);
       }
-  });
+    // 0.9 s alone (one search per entry and locale); the default five seconds failed under load.
+  }, 60_000);
 });
 
 // X9, part 2 (F5 T161, spec 5.2): the held-out queries. T109 wrote them, per entry and locale,
@@ -312,7 +313,7 @@ describe("the held-out queries (X9, held-out part)", () => {
           .join("; ")}`
       ).toBeGreaterThanOrEqual(0.9);
     }
-    // 970 searches over the real registry: about 5 s alone, more on a loaded machine.
+    // 970 searches over the real registry: 1.9 s alone, over 10 times that on a loaded machine.
   }, 60_000);
 
   it("has held-out queries for every registry entry, so the bar is not met by leaving one out", () => {
@@ -337,5 +338,6 @@ describe("the held-out queries (X9, held-out part)", () => {
           );
         expect(found, `${locale} ${entry}`).toBe(true);
       }
-  });
+    // 0.9 s alone, like the label part above.
+  }, 60_000);
 });
