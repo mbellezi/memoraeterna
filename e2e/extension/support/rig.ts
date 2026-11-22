@@ -14,14 +14,31 @@ import {
 } from "./desktop.ts";
 import { Fixtures } from "./fixtures.ts";
 import type { Popup, PopupView } from "./popup.ts";
-import { extensionRun } from "./run.ts";
+import { assertMachineFree, extensionRun } from "./run.ts";
 
 export interface RigOptions {
   locale?: Locale;
+  /**
+   * The gateway's own settings for this rig. Two of them are LOWERED from the product's defaults so a
+   * state can be reached for real: `bodyMaxBytes` (default 10 MiB) makes an ordinary page "too large",
+   * and `authFailureLimit` (default 10 failed handshakes per client id) makes the throttle answer 429
+   * after two. A spec whose title depends on one says so.
+   */
   desktop?: DesktopOptions;
   /** A host name that resolves to the loopback fixtures and that the loaded extension may script. */
   youtubeHost?: boolean;
+  /**
+   * Host names that resolve to the loopback fixtures with the build UNMODIFIED: the manifest allows
+   * only `http://127.0.0.1/*`, so a page on one of these is not readable without the toolbar click's grant.
+   */
+  otherHosts?: string[];
   scale?: number;
+}
+
+/** The secrets of a pairing, for assertions only: they are compared, never printed or logged. */
+export interface Secrets {
+  pairingToken: string | undefined;
+  sessionToken: string | undefined;
 }
 
 /**
@@ -38,30 +55,37 @@ export class Rig {
     public readonly locale: Locale
   ) {}
 
+  /**
+   * Every spec file starts here: it checks the machine lock again (a lock that appears while the run
+   * is going stops it at the next spec file) and releases whatever it had started when anything fails.
+   */
   public static async start(name: string, options: RigOptions = {}): Promise<Rig> {
+    assertMachineFree();
     const run = extensionRun();
     const locale = options.locale ?? "en";
-    const desktop = await startDesktop(options.desktop);
-    const fixtures = new Fixtures();
-    await fixtures.start();
+    let desktop: Desktop | null = null;
+    let fixtures: Fixtures | null = null;
     try {
+      desktop = await startDesktop(options.desktop);
+      fixtures = new Fixtures();
+      await fixtures.start();
       const youtube = options.youtubeHost === true;
+      const loopbackHosts = [
+        ...(youtube ? ["www.youtube.com"] : []),
+        ...(options.otherHosts ?? [])
+      ];
       const browser = await launchExtension({
         runDir: run.dir,
         name,
         locale,
         ...(options.scale ? { scale: options.scale } : {}),
-        ...(youtube
-          ? {
-              dist: copyDistWithHost(run.dir, name, "http://www.youtube.com/*"),
-              loopbackHosts: ["www.youtube.com"]
-            }
-          : {})
+        ...(youtube ? { dist: copyDistWithHost(run.dir, name, "http://www.youtube.com/*") } : {}),
+        ...(loopbackHosts.length > 0 ? { loopbackHosts } : {})
       });
       return new Rig(browser, desktop, fixtures, locale);
     } catch (error) {
-      await desktop.stop();
-      await fixtures.stop();
+      await desktop?.stop().catch(() => undefined);
+      await fixtures?.stop().catch(() => undefined);
       throw error;
     }
   }
@@ -118,7 +142,26 @@ export class Rig {
     })()`);
   }
 
-  /** Back to a browser that was never paired, with a quiet desktop and only the pages the spec opens next. */
+  /** The pairing token and the session token the browser holds now, for assertions only (never printed). */
+  public async secrets(): Promise<Secrets> {
+    return this.browser.inWorker<Secrets>(`(async () => {
+      const local = await chrome.storage.local.get("pairingToken");
+      const session = await chrome.storage.session.get("gatewaySession");
+      return { pairingToken: local.pairingToken, sessionToken: session.gatewaySession?.sessionToken };
+    })()`);
+  }
+
+  /** A short settle after a popup reached its end state, before a spec reads what the gateway did NOT receive. */
+  public async quiet(ms = 300): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Back to a browser that was never paired, with a quiet desktop and only the pages the spec opens
+   * next. The worker's memory is not reset (a stopped worker is not simulated here); it cannot matter:
+   * a session it still holds is used only for the same address AND the same client id, every spec pairs
+   * afresh (a new client id), and the specs that count handshakes would see a missing one.
+   */
   public async reset(): Promise<void> {
     await this.browser.closePopups();
     for (const page of this.pages.splice(0)) await page.close().catch(() => undefined);

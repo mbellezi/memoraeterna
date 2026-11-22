@@ -1,6 +1,7 @@
 // Launches the cached Chrome for Testing, headless (the new headless mode, which supports
-// extensions), with the BUILT extension loaded, a fresh temporary profile, no network but loopback,
-// and the browser's UI language set to the one the run asks for.
+// extensions), with the BUILT extension loaded, a fresh temporary profile, no network but loopback
+// (names do not resolve and every other address goes to a dead proxy), and the browser's UI language
+// set to the one the run asks for.
 import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -8,7 +9,7 @@ import { chromium, type BrowserContext, type Page, type Worker } from "@playwrig
 
 import { Cdp } from "./cdp.ts";
 import { Popup } from "./popup.ts";
-import { cachedChrome, extensionDist } from "./run.ts";
+import { chromeBuild, extensionDist } from "./run.ts";
 
 export type Locale = "en" | "pt-BR";
 
@@ -20,7 +21,7 @@ export interface LaunchOptions {
   locale: Locale;
   /** The unpacked extension to load; the built one by default. */
   dist?: string;
-  /** Host names that resolve to the loopback fixtures (a YouTube-shaped address, for instance). */
+  /** Host names that resolve to the loopback fixtures (a YouTube-shaped address, another host, ...). */
   loopbackHosts?: string[];
   scale?: number;
 }
@@ -140,7 +141,15 @@ export async function launchExtension(options: LaunchOptions): Promise<Extension
       "--window-size=1000,1000",
       "--screen-info={1600x1400}",
       // Nothing but loopback resolves: Chrome's own background traffic and a stray page cannot leave.
-      `--host-resolver-rules=${[...hosts, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1", "EXCLUDE localhost"].join(", ")}`
+      `--host-resolver-rules=${[...hosts, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1", "EXCLUDE localhost"].join(", ")}`,
+      // The resolver rules block names, not IP literals: every address that is not loopback (Chrome
+      // never proxies loopback unless asked to) goes to a proxy nothing listens on (port 9, discard).
+      "--proxy-server=http://127.0.0.1:9",
+      // ...except the fixtures' own host names (mapped above): Chrome decides on the NAME before it
+      // resolves it, so a mapped name would otherwise go to the dead proxy as well.
+      ...(options.loopbackHosts && options.loopbackHosts.length > 0
+        ? [`--proxy-bypass-list=${options.loopbackHosts.join(";")}`]
+        : [])
     ],
     viewport: { width: 1000, height: 700 },
     deviceScaleFactor: options.scale ?? 1,
@@ -172,11 +181,16 @@ function writeLauncher(runDir: string, name: string, locale: Locale): string {
     path,
     `#!/bin/sh
 for a in "$@"; do shift; [ "$a" = "about:blank" ] || set -- "$@" "$a"; done
-exec "${cachedChrome}" -AppleLanguages "(${locale})" "$@"
+exec ${shellQuote(chromeBuild().executable)} -AppleLanguages ${shellQuote(`(${locale})`)} "$@"
 `
   );
   chmodSync(path, 0o755);
   return path;
+}
+
+/** A value as one word for `sh`: single quotes, with each single quote written as `'\''`. */
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 /** A copy of the built extension whose manifest also allows one more loopback host name (see `youtube.proof.ts`). */

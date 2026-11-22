@@ -12,6 +12,9 @@ interface Reply {
   error?: { message: string };
 }
 
+/** A call that gets no reply in this long is rejected (a stuck browser must not hang the run). */
+export const cdpReplyTimeoutMs = 15_000;
+
 export class Cdp {
   private nextId = 0;
   private readonly pending = new Map<number, (reply: Reply) => void>();
@@ -56,11 +59,15 @@ export class Cdp {
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = (this.nextId += 1);
-      this.pending.set(id, (reply) =>
-        reply.error
-          ? reject(new Error(`${method}: ${reply.error.message}`))
-          : resolve((reply.result ?? {}) as T)
-      );
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${method}: no reply from the browser in ${cdpReplyTimeoutMs} ms`));
+      }, cdpReplyTimeoutMs);
+      this.pending.set(id, (reply) => {
+        clearTimeout(timer);
+        if (reply.error) reject(new Error(`${method}: ${reply.error.message}`));
+        else resolve((reply.result ?? {}) as T);
+      });
       this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
@@ -136,9 +143,13 @@ export class CdpPage {
     });
   }
 
-  /** Focuses the field with a click and inserts the text as typing would (one event). */
+  /**
+   * Focuses the field with a click, selects what it holds (so the text REPLACES it, as when a person
+   * selects all and pastes) and inserts the text as typing would (one event).
+   */
   public async fill(selector: string, text: string): Promise<void> {
     await this.click(selector);
+    await this.evaluate(`document.querySelector(${JSON.stringify(selector)}).select()`);
     await this.send("Input.insertText", { text });
   }
 

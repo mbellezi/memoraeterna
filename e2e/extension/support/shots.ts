@@ -1,12 +1,13 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { chromium } from "@playwright/test";
 
 import type { Locale } from "./browser.ts";
-import type { PopupView } from "./popup.ts";
-import { cachedChrome, screenshotsDir } from "./run.ts";
+import type { PopupShot, PopupView } from "./popup.ts";
+import { chromeBuild, screenshotsDir } from "./run.ts";
 
 export type Theme = "dark" | "light";
 export const themes: Theme[] = ["dark", "light"];
@@ -21,6 +22,13 @@ export interface Shot {
   height: number;
   /** The body's own height: more than `height` when Chrome's 600 px cap cuts the window. */
   contentHeight: number;
+  /** How many pictures were taken for this one (more than one: a stale surface was thrown away). */
+  attempts: number;
+  /**
+   * Set when the state was PLAYED rather than reached by the product alone: how (the 503 health answer,
+   * the 409 answered by the proxy, the storage cleared or restored in the worker, a listener closed).
+   */
+  played?: string;
   /** What the popup said. */
   shows: {
     chip: string | null;
@@ -31,21 +39,36 @@ export interface Shot {
   };
 }
 
-/** Writes the popup PNGs of one run: `<dir>/<locale>-<theme>/<state>.png`, plus an index and contact sheets. */
+/**
+ * Writes the popup PNGs of one run: `<dir>/<locale>-<theme>/<state>.png`, plus an index and contact sheets.
+ *
+ * A FULL run (every locale, every state) writes `<dir>` itself, from an empty folder: the folder of the
+ * run before it is kept as `<dir>-previous` (the one before that goes to the Trash). A run that is
+ * narrowed (`MEMORA_EXTENSION_LOCALES`, `MEMORA_EXTENSION_SKIP_TIMEOUT`) writes `<dir>-partial` and
+ * never touches the main folder.
+ */
 export class Shots {
   public readonly dir: string;
   public readonly all: Shot[] = [];
 
-  public constructor(dir = screenshotsDir()) {
-    this.dir = dir;
+  public constructor(options: { partial?: boolean; dir?: string } = {}) {
+    const base = options.dir ?? screenshotsDir();
+    this.dir = options.partial ? `${base}-partial` : base;
+    if (existsSync(this.dir)) {
+      const previous = options.partial ? null : `${base}-previous`;
+      if (previous && existsSync(previous)) toTrash(previous);
+      if (previous) renameSync(this.dir, previous);
+      else toTrash(this.dir);
+    }
   }
 
   public write(
     locale: Locale,
     theme: Theme,
     state: string,
-    shot: { png: Buffer; width: number; height: number; contentHeight: number },
-    view: PopupView
+    shot: PopupShot,
+    view: PopupView,
+    played?: string
   ): Shot {
     const folder = join(this.dir, `${locale}-${theme}`);
     mkdirSync(folder, { recursive: true });
@@ -59,6 +82,8 @@ export class Shots {
       width: shot.width,
       height: shot.height,
       contentHeight: shot.contentHeight,
+      attempts: shot.attempts,
+      ...(played ? { played } : {}),
       shows: {
         chip: view.chip?.text ?? null,
         status: view.status,
@@ -77,7 +102,7 @@ export class Shots {
     writeFileSync(join(this.dir, "index.json"), `${JSON.stringify(this.all, null, 2)}\n`);
     // The same cached Chrome for Testing (the new headless mode), no extension: only to lay the PNGs out.
     const browser = await chromium.launch({
-      executablePath: cachedChrome,
+      executablePath: chromeBuild().executable,
       headless: false,
       args: ["--headless=new"]
     });
@@ -122,4 +147,11 @@ async function contactSheet(
   } finally {
     await page.close();
   }
+}
+
+/** Never `rm`: a folder that is replaced goes to the Trash under a name that says when. */
+function toTrash(path: string): void {
+  const trash = join(homedir(), ".Trash");
+  mkdirSync(trash, { recursive: true });
+  renameSync(path, join(trash, `${basename(dirname(path))}-${basename(path)}-${Date.now()}`));
 }

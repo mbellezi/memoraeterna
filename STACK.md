@@ -90,8 +90,8 @@ and AGE are query and projection layers.
 | ZIP handling | `fflate` `0.8.3` with bounded extraction |
 | XML/HTML parsing; the DOM of renderer tests that press keys or wait on timers (`workspace/test-dom.ts`) | `linkedom` `0.18.13` where already used |
 | YouTube metadata/transcripts | `youtubei.js` `17.2.0` |
-| Gateway events | `ws` `8.21.0` |
-| Gateway WebSocket types | `@types/ws` `8.18.1` |
+| Gateway events; the Chrome extension proof's DevTools client (`e2e/extension/support/cdp.ts`, a root dev dependency at the same version) | `ws` `8.21.0` |
+| Gateway WebSocket types (also the root dev dependency for `e2e/extension`) | `@types/ws` `8.18.1` |
 | Chrome extension types | `@types/chrome` `0.2.2` |
 | Obsidian plugin API | `obsidian` `1.13.1` |
 

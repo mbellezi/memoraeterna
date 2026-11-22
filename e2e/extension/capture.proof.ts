@@ -2,13 +2,21 @@ import { expect, test } from "@playwright/test";
 
 import { markers, selectContents, selectPhrase } from "./support/fixtures.ts";
 import { Rig } from "./support/rig.ts";
+import { contains, expectWire, summaryOf } from "./support/wire.ts";
 
 // Captures through the real popup: what it shows AND what the (real) gateway received.
+//
+// Every page here is a LOOPBACK page on `127.0.0.1`, a host the manifest already allows
+// (`http://127.0.0.1/*`): the `activeTab` path (the toolbar click that grants a page the manifest does
+// not name) is not exercised by these specs. The one negative proof of it is the last-but-one spec.
+const otherHost = "elsewhere.example";
+
 test.describe.serial("capture", () => {
   let rig: Rig;
 
   test.beforeAll(async () => {
-    rig = await Rig.start("capture");
+    // `otherHost` resolves to the loopback fixtures, with the build UNMODIFIED (see the negative proof).
+    rig = await Rig.start("capture", { otherHosts: [otherHost] });
   });
   test.afterAll(async () => {
     await rig?.stop();
@@ -18,6 +26,26 @@ test.describe.serial("capture", () => {
   });
 
   const captures = () => rig.desktop.log.filter((entry) => entry.path.startsWith("/v1/capture"));
+
+  /** All of them, not the first: the session token on each capture; the pairing token nowhere else than the handshake. */
+  async function expectSessionOnEveryCapture(pairingToken: string): Promise<void> {
+    const { sessionToken } = await rig.secrets();
+    expect(sessionToken, "the browser holds a session").toBeTruthy();
+    expect(captures().length).toBeGreaterThan(0);
+    for (const entry of captures()) {
+      expect(entry.authorization === `Bearer ${sessionToken}`, `${entry.path}: session token`).toBe(
+        true
+      );
+      expect(entry.authorization === `Bearer ${pairingToken}`, `${entry.path}: pairing token`).toBe(
+        false
+      );
+    }
+    for (const entry of rig.desktop.log.filter((item) => item.path !== "/v1/handshake"))
+      expect(
+        contains(entry, pairingToken),
+        `${entry.method} ${entry.path}: the pairing token`
+      ).toBe(false);
+  }
 
   test("a page is sent as visible text and sanitised HTML, never a secret of the page", async () => {
     const page = await rig.open("/article");
@@ -32,9 +60,10 @@ test.describe.serial("capture", () => {
     const [request] = captures();
     expect(request?.path).toBe("/v1/capture/web-page");
     expect(request?.status).toBe(202);
-    // The capture carries the session, never the pairing token.
-    expect(request?.authorization).toMatch(/^Bearer /);
-    expect(request?.authorization).not.toBe(`Bearer ${pairing.token}`);
+    // Every capture carries the SESSION token (the one the browser holds), never the pairing token, and
+    // the pairing token is in no request but the handshake's Authorization header.
+    await expectSessionOnEveryCapture(pairing.token);
+    expectWire(rig);
     const answer = request?.answer as {
       sourceItemId: string;
       accepted: boolean;
@@ -87,7 +116,7 @@ test.describe.serial("capture", () => {
 
   test("the same page again is told as already in the Library", async () => {
     await rig.open("/article");
-    const { popup } = await rig.pair();
+    const { pairing, popup } = await rig.pair();
     const first = await popup.capturePage();
     expect(first.status).toBe(popup.words("resultStored"));
     const firstId = (captures()[0]?.answer as { sourceItemId: string }).sourceItemId;
@@ -99,6 +128,9 @@ test.describe.serial("capture", () => {
     expect(secondAnswer.duplicate).toBe(true);
     expect(secondAnswer.sourceItemId).toBe(firstId);
     expect(second.link?.href).toBe(`memora://source/${firstId}`);
+    // Both captures carry the session token; the pairing token is in no request but the handshake.
+    await expectSessionOnEveryCapture(pairing.token);
+    expectWire(rig);
   });
 
   test("a selection is sent with its paragraph, and the desktop's notice is told in words", async () => {
@@ -161,7 +193,8 @@ test.describe.serial("capture", () => {
     expect(view.alert).toBe(popup.words("errorNoSelection"));
     expect(view.status).toBe("");
     expect(view.chip?.tone).toBe("ok");
-    expect(captures()).toEqual([]);
+    await rig.quiet();
+    expect(captures().map(summaryOf)).toEqual([]);
   });
 
   test("a selection inside a sandboxed frame (an opaque origin) is still found", async () => {
@@ -187,7 +220,8 @@ test.describe.serial("capture", () => {
 
     expect(view.alert).toBe(popup.words("errorSelectionUnreadable"));
     expect(view.status).toBe("");
-    expect(captures()).toEqual([]);
+    await rig.quiet();
+    expect(captures().map(summaryOf)).toEqual([]);
   });
 
   test("a page that cannot be injected (chrome://version) is told as a page that cannot be captured", async () => {
@@ -196,7 +230,8 @@ test.describe.serial("capture", () => {
     const view = await popup.capturePage();
 
     expect(view.alert).toBe(popup.words("errorCannotCapturePage"));
-    expect(captures()).toEqual([]);
+    await rig.quiet();
+    expect(captures().map(summaryOf)).toEqual([]);
   });
 
   test("a page the browser cannot read as a document is told as unreadable", async () => {
@@ -205,32 +240,54 @@ test.describe.serial("capture", () => {
     const view = await popup.capturePage();
 
     expect(view.alert).toBe(popup.words("errorPageUnreadable"));
-    expect(captures()).toEqual([]);
+    await rig.quiet();
+    expect(captures().map(summaryOf)).toEqual([]);
   });
 
-  test("a slow desktop shows the 'taking longer' state while the capture is still running, then the result", async () => {
+  test("a slow desktop shows one progress line and then the 'taking longer' box under it, never the buttons, then the result", async () => {
+    test.setTimeout(8 * 60_000);
     await rig.open("/article");
     const { popup } = await rig.pair();
+    // The notice appears after 8 s of waiting; the desktop answers after 9.5 s (the waits are generous: slow machine).
     rig.desktop.script.delayMs = 9_500;
     await popup.startCapture("page");
 
-    const working = await popup.waitFor((view) => view.busy);
+    const working = await popup.waitFor((view) => view.busy, 60_000);
     expect(working.status).toBe(popup.words("statusWorking"));
-    const slow = await popup.waitFor((view) => view.status === popup.words("statusSlow"), 12_000);
+    expect(working.capture).toBe(false);
+    expect(working.disconnect).toBe(false);
+    const slow = await popup.waitFor((view) => view.status === popup.words("statusSlow"), 90_000);
     expect(slow.busy).toBe(true);
     expect(slow.alert).toBe("");
-    const done = await popup.waitFor((view) => !view.busy, 15_000);
+    expect(slow.capture).toBe(false);
+    const done = await popup.waitFor((view) => !view.busy, 90_000);
     expect(done.status).toBe(popup.words("resultStored"));
+    expect(done).toMatchObject({ capture: true, disconnect: true, alert: "" });
   });
 
-  test("a page that was open before the extension did anything with it is captured: the extractor is injected on demand", async () => {
-    // The page is loaded first; the popup, the pairing and the first message to the worker come after.
-    const page = await rig.open("/article");
-    expect(
-      await page.evaluate(
-        () => (window as { chrome?: { runtime?: { id?: string } } }).chrome?.runtime?.id
-      )
-    ).toBeUndefined();
+  test("a page on ANOTHER host name cannot be read without the toolbar click's grant: it is told as a page that cannot be captured and the gateway receives nothing", async () => {
+    // `elsewhere.example` resolves to the loopback fixture (the browser's resolver rules), and the
+    // build is UNMODIFIED: the manifest allows `http://127.0.0.1/*` only. Opening the popup from the
+    // worker (`chrome.action.openPopup`) is not the person's click on the toolbar icon, so no
+    // `activeTab` grant exists for this page.
+    const page = await rig.open("/article", otherHost);
+    expect(new URL(page.url()).hostname).toBe(otherHost);
+    const { popup } = await rig.pair();
+    const view = await popup.capturePage();
+
+    expect(view.alert).toBe(popup.words("errorCannotCapturePage"));
+    expect(view.status).toBe("");
+    await rig.quiet();
+    expect(captures().map(summaryOf)).toEqual([]);
+    expect(rig.desktop.stored).toEqual([]);
+    // Only the pairing's own handshake reached the gateway.
+    expect(rig.desktop.log.map((entry) => `${entry.method} ${entry.path}`)).toEqual([
+      "POST /v1/handshake"
+    ]);
+  });
+
+  test("a loopback page (a host the manifest already names) is captured with the extractor injected on demand: no content script exists", async () => {
+    await rig.open("/article");
     const manifest = await rig.browser.inWorker<{ content_scripts?: unknown }>(
       `chrome.runtime.getManifest()`
     );

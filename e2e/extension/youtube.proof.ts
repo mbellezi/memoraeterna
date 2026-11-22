@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { Rig } from "./support/rig.ts";
+import { contains, expectWire } from "./support/wire.ts";
 
 // A YouTube-shaped address goes to the YouTube route with only the fields the contract lists.
 //
@@ -20,13 +21,14 @@ test.describe("YouTube", () => {
     await rig?.stop();
   });
 
-  test("a video address is sent to the YouTube route, with no page content, and its notices are told", async () => {
+  test("a video address (a page on www.youtube.com, a name resolved to loopback and added to a COPY of the build's manifest) is sent to the YouTube route, with no page content, and its notices are told", async () => {
     const page = await rig.open(
       "/watch?v=dQw4w9WgXcQ&t=3&access_token=SECRET-TOKEN-VALUE",
       "www.youtube.com"
     );
     expect(new URL(page.url()).hostname).toBe("www.youtube.com");
-    const { popup } = await rig.pair();
+    const { pairing, popup } = await rig.pair();
+    // The note about the transcript lives in "Saiba mais" (closed: its text is still the page's).
     expect(await popup.evaluate<string>(`document.getElementById("youtubeNote").textContent`)).toBe(
       popup.words("youtubeNote")
     );
@@ -40,7 +42,14 @@ test.describe("YouTube", () => {
     ]);
     expect(view.notices[0]).toContain("without its transcript");
 
+    await rig.quiet();
     const request = rig.desktop.log.find((entry) => entry.path.startsWith("/v1/capture"));
+    const { sessionToken } = await rig.secrets();
+    expect(request?.authorization === `Bearer ${sessionToken}`).toBe(true);
+    expect(
+      contains({ ...request, authorization: undefined, headers: undefined }, pairing.token)
+    ).toBe(false);
+    expectWire(rig);
     expect(request?.path).toBe("/v1/capture/youtube");
     expect(request?.status).toBe(202);
     expect(rig.desktop.stored[0]?.route).toBe("youtube");

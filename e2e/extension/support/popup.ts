@@ -4,16 +4,37 @@ import { words } from "./messages.ts";
 
 /** What the popup's page shows, read from its DOM (the words are the person's). */
 export interface PopupView {
-  chip: { text: string; tone: string } | null;
+  /** The layout the popup chose: loading, pairing, connected or blocked. */
+  layout: string;
+  /** The status line under the title: its words, tone and glyph; null when it is not shown. */
+  chip: { text: string; tone: string; glyph: string } | null;
+  /** The pairing form is shown. */
   pairing: boolean;
+  /** The first-run sentence is shown. */
+  intro: boolean;
+  /** The two capture buttons are shown (enabled or disabled). */
   capture: boolean;
+  /** The two capture buttons are shown and disabled (the browser's `disabled`, not only a look). */
+  actionsDisabled: boolean;
+  /** "Tentar de novo" is shown. */
+  retry: boolean;
+  /** The footer's "Desconectar" button is shown. */
   disconnect: boolean;
+  /** The footer shows its question instead of the button. */
+  confirming: boolean;
+  /** What a running task, the slow notice or the success box says. */
   status: string;
+  /** What the error box says (empty when none is shown) and where it sits (its container's id). */
   alert: string;
+  alertPlace: string;
   notices: string[];
   link: { href: string; text: string } | null;
+  /** A task runs: its progress line is shown. */
   busy: boolean;
   advancedOpen: boolean;
+  learnMoreOpen: boolean;
+  /** The one line under the buttons. */
+  note: string;
   codeInputType: string;
   /** The popup's body size: the window is as large as this (Chrome caps it at 800 x 600). */
   width: number;
@@ -22,23 +43,63 @@ export interface PopupView {
 
 const viewScript = `(() => {
   const $ = (id) => document.getElementById(id);
+  const shown = (id) => { const el = $(id); return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); };
   const root = document.body.getBoundingClientRect();
+  const busy = shown("progress") || shown("connecting");
+  let status = "";
+  if (shown("progress")) status = shown("slowBox") ? $("slow").textContent : $("progressText").textContent;
+  else if (shown("connecting")) status = $("connectingText").textContent;
+  else if (shown("successBox")) status = $("status").textContent;
   return {
-    chip: $("connection").hidden ? null : { text: $("connection").textContent, tone: $("connection").dataset.tone },
-    pairing: !$("pairing").hidden,
-    capture: !$("capture").hidden,
-    disconnect: !$("disconnectBox").hidden,
-    status: $("status").textContent,
-    alert: $("alert").textContent,
-    notices: [...$("notices").children].map((item) => item.textContent),
-    link: $("open").hidden ? null : { href: $("open").href, text: $("open").textContent },
-    busy: $("capturePage").disabled,
+    layout: $("app").dataset.layout,
+    chip: shown("connection") ? { text: $("connectionText").textContent, tone: $("connection").dataset.tone, glyph: $("connectionGlyph").getAttribute("href").replace("#glyph-", "") } : null,
+    pairing: shown("pairing"),
+    intro: shown("intro"),
+    capture: shown("actions"),
+    actionsDisabled: shown("actions") && $("capturePage").disabled && $("captureSelection").disabled,
+    retry: shown("retry"),
+    disconnect: shown("disconnect"),
+    confirming: shown("confirmBox"),
+    status,
+    alert: shown("alertBox") ? $("alert").textContent : "",
+    alertPlace: $("alertBox").parentElement.id,
+    notices: shown("noticesBox") ? [...$("notices").children].map((item) => item.textContent) : [],
+    link: shown("open") ? { href: $("open").href, text: $("open").textContent } : null,
+    busy,
     advancedOpen: $("advanced").open,
+    learnMoreOpen: $("learnMore").open,
+    note: shown("sendNote") ? $("sendNote").textContent : "",
     codeInputType: $("code").type,
     width: Math.ceil(root.width),
     height: Math.ceil(root.height)
   };
 })()`;
+
+/**
+ * Counts every change of a progress line's visibility, so a task that began and ended between two polls
+ * is still seen as having run. Installed once per page; returns the count.
+ */
+const watchScript = `(() => {
+  if (!window.__tasks) {
+    window.__tasks = { n: 0 };
+    for (const id of ["progress", "connecting"])
+      new MutationObserver((records) => { window.__tasks.n += records.length; })
+        .observe(document.getElementById(id), { attributes: true, attributeFilter: ["hidden"] });
+  }
+  return window.__tasks.n;
+})()`;
+
+/** A screenshot that could not be taken honestly is an error; this many retakes are made first. */
+const maxRetakes = 12;
+
+export interface PopupShot {
+  png: Buffer;
+  width: number;
+  height: number;
+  contentHeight: number;
+  /** How many times the picture was taken (more than one: a stale surface was thrown away). */
+  attempts: number;
+}
 
 export class Popup {
   private constructor(
@@ -100,12 +161,20 @@ export class Popup {
   }
 
   /**
-   * The popup after it has loaded: its saved pairing read and, when paired, the `/health` and session
-   * check answered (the chip no longer says "Checking…"), and the view unchanged for a moment.
+   * The popup after it has OPENED: the popup says so itself (`#app[data-opened]`, set when its saved
+   * pairing was read and, for a paired one, the `/health` check and the one confirmation were
+   * answered), and its view then holds still for a moment.
    */
   public async settled(): Promise<PopupView> {
-    const checking = this.words("stateChecking");
-    await this.waitFor((view) => (view.pairing || view.capture) && view.chip?.text !== checking);
+    const until = Date.now() + 30_000;
+    while (
+      !(await this.page.evaluate<boolean>(
+        `document.getElementById("app").dataset.opened === "true"`
+      ))
+    ) {
+      if (Date.now() > until) throw new Error("The popup never finished opening");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     let previous = JSON.stringify(await this.view());
     for (let attempt = 0; attempt < 20; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 150));
@@ -119,18 +188,15 @@ export class Popup {
   /** Pastes a connection code into the code field and presses "Connect"; returns after the answer. */
   public async connectWithCode(code: string): Promise<PopupView> {
     await this.page.fill("#code", code);
-    await this.page.click("#connect");
-    return this.afterTask();
+    return this.task(() => this.page.click("#connect"));
   }
 
-  public async capturePage(): Promise<PopupView> {
-    await this.page.click("#capturePage");
-    return this.afterTask();
+  public capturePage(): Promise<PopupView> {
+    return this.task(() => this.page.click("#capturePage"));
   }
 
-  public async captureSelection(): Promise<PopupView> {
-    await this.page.click("#captureSelection");
-    return this.afterTask();
+  public captureSelection(): Promise<PopupView> {
+    return this.task(() => this.page.click("#captureSelection"));
   }
 
   /** Starts a capture without waiting for its end (for the "working" states). */
@@ -138,9 +204,31 @@ export class Popup {
     await this.page.click(mode === "page" ? "#capturePage" : "#captureSelection");
   }
 
+  /** "Desconectar", then its inline confirmation: returns when the disconnection is over. */
   public async disconnect(): Promise<PopupView> {
+    await this.askDisconnect();
+    return this.task(() => this.page.click("#confirmDisconnect"));
+  }
+
+  /** Presses "Desconectar": the footer asks first, nothing is forgotten yet. */
+  public async askDisconnect(): Promise<PopupView> {
     await this.page.click("#disconnect");
-    return this.afterTask();
+    return this.waitFor((view) => view.confirming);
+  }
+
+  public async cancelDisconnect(): Promise<PopupView> {
+    await this.page.click("#cancelDisconnect");
+    return this.waitFor((view) => !view.confirming);
+  }
+
+  /** "Tentar de novo": returns when its check is over (the button is enabled again). */
+  public async retryCheck(): Promise<PopupView> {
+    await this.page.click("#retry");
+    await this.page.evaluate(`new Promise((resolve) => setTimeout(resolve, 50))`);
+    return this.waitFor(
+      (view) => !view.retry || !view.chip || view.chip.glyph !== "dot" || view.layout !== "blocked",
+      30_000
+    );
   }
 
   public click(selector: string): Promise<void> {
@@ -159,25 +247,40 @@ export class Popup {
     return this.page.evaluate<T>(expression);
   }
 
-  /** After a click: the controller has started its task and finished it (nothing "working" is shown). */
-  private async afterTask(): Promise<PopupView> {
-    // `busy` is set while the task runs; the task may already be over by the first look.
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    return this.waitFor((view) => !view.busy, 150_000);
+  /**
+   * A click that starts a task, and the wait for the task's OWN end: the popup's progress line was seen
+   * (a watcher counts its changes, so a task that is over between two polls still counts) and is gone.
+   */
+  private async task(click: () => Promise<void>, timeoutMs = 150_000): Promise<PopupView> {
+    const before = await this.page.evaluate<number>(watchScript);
+    await click();
+    const until = Date.now() + timeoutMs;
+    for (;;) {
+      const seen = await this.page.evaluate<number>(watchScript);
+      const view = await this.view();
+      if (seen > before && !view.busy) return view;
+      if (Date.now() > until)
+        throw new Error(`The popup's task never ended; it shows ${JSON.stringify(view)}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 
   /**
    * The popup as the person sees it. A popup window follows its content's height a moment late and
    * Chrome caps it at 600 px, so the shot waits for the window to be as tall as the content (or 600)
-   * and takes what the window shows; `height` is that, `contentHeight` the body's own.
+   * and takes what the window shows; `height` is that, `contentHeight` the body's own. A window that
+   * never reaches its height, or a picture that still repeats its top after every retake, is an ERROR
+   * (a shot that cannot be trusted is not taken); `attempts` says how many pictures were taken.
    */
-  public async screenshot(
-    scale = 2
-  ): Promise<{ png: Buffer; width: number; height: number; contentHeight: number }> {
+  public async screenshot(scale = 2): Promise<PopupShot> {
     await this.page.evaluate(`window.scrollTo(0, 0)`);
     let view = await this.view();
     let window = await this.page.evaluate<number>(`innerHeight`);
-    for (let attempt = 0; attempt < 30 && window < Math.min(view.height, 600) - 3; attempt += 1) {
+    for (let attempt = 0; window < Math.min(view.height, 600) - 3; attempt += 1) {
+      if (attempt >= 30)
+        throw new Error(
+          `The popup window never reached its content's height (window ${window}px, content ${view.height}px)`
+        );
       await new Promise((resolve) => setTimeout(resolve, 100));
       view = await this.view();
       window = await this.page.evaluate<number>(`innerHeight`);
@@ -186,15 +289,16 @@ export class Popup {
     // then repeats the top of the page where the surface ends. A shot with that repeat is thrown away
     // and taken again after a repaint (the check is `repeatsItsTop`).
     const height = Math.min(Math.max(view.height, 1), window);
-    let png: Buffer | null = null;
-    for (let attempt = 0; attempt < 12; attempt += 1) {
+    for (let attempt = 1; attempt <= maxRetakes; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 250));
-      if (attempt > 0 && attempt % 2 === 0) await this.repaint();
-      png = await this.page.screenshot(view.width, height, scale);
-      if (!(await this.repeatsItsTop(png))) break;
+      if (attempt > 2 && attempt % 2 === 1) await this.repaint();
+      const png = await this.page.screenshot(view.width, height, scale);
+      if (!(await this.repeatsItsTop(png)))
+        return { png, width: view.width, height, contentHeight: view.height, attempts: attempt };
     }
-    if (png === null) throw new Error("no popup shot was taken");
-    return { png, width: view.width, height, contentHeight: view.height };
+    throw new Error(
+      `No trustworthy popup picture after ${maxRetakes} retakes: every one repeated its top or was cut at its bottom edge`
+    );
   }
 
   /**

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { Rig } from "./support/rig.ts";
-import { extensionDist } from "./support/run.ts";
+import { chromeBuild, extensionDist } from "./support/run.ts";
 
 // The BUILT extension, as Chrome loaded it: its manifest read in the service worker, not from the source.
 test.describe("the loaded extension", () => {
@@ -32,11 +32,39 @@ test.describe("the loaded extension", () => {
     expect(info.name).toBe("Memora Eterna Capture");
     expect(info.language).toBe("en-US");
     const browserVersion = rig.browser.context.browser()?.version() ?? "";
-    expect(browserVersion).toMatch(/^151\./);
+    // The manifest's own floor: the build in the cache must be one the extension claims to support.
+    const floor = Number(
+      (
+        await rig.browser.inWorker<{ minimum_chrome_version: string }>(
+          `chrome.runtime.getManifest()`
+        )
+      ).minimum_chrome_version
+    );
+    expect(Number(browserVersion.split(".")[0])).toBeGreaterThanOrEqual(floor);
+    const build = chromeBuild();
     test.info().annotations.push({
       type: "browser",
-      description: `Chrome for Testing ${browserVersion}, --headless=new`
+      description: `Chrome for Testing ${browserVersion}, --headless=new, ${build.executable}${build.substituted ? ` (Playwright asks for ${build.wanted}; that build is not cached, the newest cached one runs)` : ""}`
     });
+  });
+
+  test("nothing but loopback is reachable: a name does not resolve and any other address goes to a dead proxy", async () => {
+    // The resolver rules block NAMES, not IP literals; the dead proxy the browser is started with does the rest.
+    // Loopback itself still works (the fixtures and the gateway are there).
+    const loopback = await rig.browser.context.newPage();
+    await loopback.goto(rig.fixtures.url("/plain"));
+    expect(await loopback.title()).toBe("A plain page");
+    await loopback.close();
+    // The tab that meets the errors is left to the browser's own close at the end of the spec file:
+    // closing a tab that ended on a proxy error page does not return in this Chrome.
+    const page = await rig.browser.context.newPage();
+    for (const address of ["http://example.com/", "http://93.184.216.34/"]) {
+      const outcome = await page
+        .goto(address, { timeout: 15_000 })
+        .then(() => "loaded")
+        .catch((error: Error) => /net::(\w+)/.exec(error.message)?.[1] ?? error.message);
+      expect(outcome, address).toMatch(/^ERR_/);
+    }
   });
 
   test("the permissions Chrome holds are exactly the decided set", async () => {

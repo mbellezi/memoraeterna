@@ -33,7 +33,10 @@ export interface LoggedRequest {
   /** The Authorization header, only for specs that assert on its presence (never printed). */
   authorization: string | undefined;
   origin: string | undefined;
+  /** The Host header exactly as the BROWSER sent it: recorded before the proxy rewrites it for the gateway. */
   host: string | undefined;
+  /** Every header the browser sent (they hold secrets: asserted on, never printed). */
+  headers: IncomingHttpHeaders;
   /** The parsed JSON body, when there was one. */
   body: unknown;
   /** What the proxy answered. */
@@ -192,6 +195,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Deskto
       authorization: request.headers.authorization,
       origin: request.headers.origin,
       host: request.headers.host,
+      headers: { ...request.headers },
       body: parseJson(raw),
       status: 0,
       answer: undefined
@@ -334,14 +338,20 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Deskto
   return desktop;
 }
 
-/** The extension's one-way listener on another port of the range: it only ever answers `/health`. */
+/**
+ * A stranger on a port of the gateway's range (whatever else listens on this Mac): it records every
+ * request raw, so a spec can scan ALL of it for a secret, and answers only `/health`, as a gateway
+ * only when `answerReady` says so.
+ */
 export interface Listener {
   readonly port: number;
+  /** Every request as it came, raw: the URL, every header, the body. */
   readonly requests: Array<{
     method: string;
-    path: string;
-    authorization: string | undefined;
-    origin: string | undefined;
+    url: string;
+    headers: IncomingHttpHeaders;
+    rawHeaders: string[];
+    body: string;
   }>;
   stop(): Promise<void>;
 }
@@ -349,18 +359,23 @@ export interface Listener {
 export async function listenOn(port: number, answerReady: boolean): Promise<Listener> {
   const requests: Listener["requests"] = [];
   const server = createServer((request, response) => {
-    requests.push({
-      method: request.method ?? "",
-      path: request.url ?? "",
-      authorization: request.headers.authorization,
-      origin: request.headers.origin
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      requests.push({
+        method: request.method ?? "",
+        url: request.url ?? "",
+        headers: { ...request.headers },
+        rawHeaders: [...request.rawHeaders],
+        body: Buffer.concat(chunks).toString("utf8")
+      });
+      if (answerReady && request.method === "GET" && request.url === "/health") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ status: "ready", contractVersion: "1.1.0" }));
+        return;
+      }
+      response.writeHead(404).end();
     });
-    if (answerReady && request.method === "GET" && request.url === "/health") {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ status: "ready", contractVersion: "1.1.0" }));
-      return;
-    }
-    response.writeHead(404).end();
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
