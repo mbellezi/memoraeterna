@@ -5753,9 +5753,11 @@
     "navHitsMany": "{count} résultats",
     "navHitsOne": "{count} résultat",
     "navLabel": "Sections des réglages",
-    "repairedLead": "Certains réglages enregistrés étaient invalides et sont revenus à une valeur sûre :",
+    "repairedLead": "Certains réglages enregistrés étaient invalides et sont revenus à une valeur sûre.",
     "repairedList": "Réglages revenus à une valeur sûre",
-    "repairedMore": "et {count} autres",
+    "repairedReassure": "Rien n’est requis ; vérifiez-les si vous le souhaitez. Cet avis disparaît dès que vous enregistrez un réglage.",
+    "repairedShowMany": "Voir les {count} autres",
+    "repairedShowOne": "Voir l’autre",
     "row": {
       "changed": "Modifié",
       "default": "Par défaut :",

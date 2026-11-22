@@ -5753,9 +5753,11 @@
     "navHitsMany": "{count} resultados",
     "navHitsOne": "{count} resultado",
     "navLabel": "Secciones de los ajustes",
-    "repairedLead": "Algunos ajustes guardados no eran válidos y volvieron a un valor seguro:",
+    "repairedLead": "Algunos ajustes guardados no eran válidos y volvieron a un valor seguro.",
     "repairedList": "Ajustes que volvieron a un valor seguro",
-    "repairedMore": "y {count} más",
+    "repairedReassure": "No hace falta hacer nada; revísalos si quieres. Este aviso desaparece cuando guardes cualquier ajuste.",
+    "repairedShowMany": "Ver los otros {count}",
+    "repairedShowOne": "Ver el otro",
     "row": {
       "changed": "Cambiado",
       "default": "Predeterminado:",

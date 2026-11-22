@@ -1,17 +1,19 @@
+import { useId, useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import type { SettingEntryV2 } from "../../shared/settings-registry";
 import { InlineAction } from "./InlineAction";
 import { labelOf } from "./settings-model";
 
-/** The most settings the notice names; the rest are counted. */
+/** The most settings the notice lists before the button that shows the others. */
 export const repairedNamed = 5;
 
 /**
  * The one quiet notice at the top of Settings while stored settings that were invalid read as a safe
- * value (the next save stores the repair): which settings, each a link to its row, at most five and
- * then how many more. Only the settings' names are drawn, never a stored value; main sends key paths
- * and nothing else.
+ * value (the next save stores the repair): what happened, that nothing is required, when it goes away,
+ * then the settings, one link per line to its row. Past five, a button expands the list in place (focus
+ * stays on it, the other links follow it). A region, never an alert: it must not interrupt. Only the
+ * settings' names are drawn, never a stored value; main sends key paths and nothing else.
  */
 export function RepairedNotice({
   t,
@@ -22,29 +24,56 @@ export function RepairedNotice({
   entries: readonly SettingEntryV2[];
   onOpen: (entry: SettingEntryV2) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const leadId = useId();
+  const restId = useId();
   if (entries.length === 0) return null;
   const named = entries.slice(0, repairedNamed);
-  const more = entries.length - named.length;
+  const rest = entries.slice(repairedNamed);
+  const links = (list: readonly SettingEntryV2[], id?: string) => (
+    <ul
+      id={id}
+      aria-label={t("settingsShell.repairedList")}
+      className="m-0 mt-1.5 flex list-none flex-col items-start gap-1 p-0"
+    >
+      {list.map((entry) => (
+        <li key={entry.id}>
+          <InlineAction onClick={() => onOpen(entry)}>{labelOf(t, entry)}</InlineAction>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <div
-      role="status"
+    <section
+      aria-labelledby={leadId}
       data-repaired-notice=""
       className="mb-5 rounded-lg border border-border bg-soft px-3.5 py-2.5 text-sm leading-6 text-secondary-foreground [text-wrap:pretty]"
     >
-      <span>{t("settingsShell.repairedLead")}</span>{" "}
-      <ul aria-label={t("settingsShell.repairedList")} className="m-0 inline list-none p-0">
-        {named.map((entry, index) => (
-          <li key={entry.id} className="inline">
-            <InlineAction onClick={() => onOpen(entry)}>{labelOf(t, entry)}</InlineAction>
-            {index < named.length - 1 ? ", " : more > 0 ? " " : "."}
-          </li>
-        ))}
-      </ul>
-      {more > 0 ? (
-        <span data-repaired-more="">
-          {t("settingsShell.repairedMore", { values: { count: more } })}.
-        </span>
+      <p className="m-0">
+        <span id={leadId}>{t("settingsShell.repairedLead")}</span>{" "}
+        <span>{t("settingsShell.repairedReassure")}</span>
+      </p>
+      {links(named)}
+      {rest.length > 0 ? (
+        <>
+          <div className="mt-1.5">
+            <InlineAction
+              data-repaired-more=""
+              aria-expanded={expanded}
+              aria-controls={expanded ? restId : undefined}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {t(
+                rest.length === 1
+                  ? "settingsShell.repairedShowOne"
+                  : "settingsShell.repairedShowMany",
+                { values: { count: rest.length } }
+              )}
+            </InlineAction>
+          </div>
+          {expanded ? links(rest, restId) : null}
+        </>
       ) : null}
-    </div>
+    </section>
   );
 }

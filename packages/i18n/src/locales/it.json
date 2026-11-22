@@ -5753,9 +5753,11 @@
     "navHitsMany": "{count} risultati",
     "navHitsOne": "{count} risultato",
     "navLabel": "Sezioni delle impostazioni",
-    "repairedLead": "Alcune impostazioni salvate non erano valide e sono tornate a un valore sicuro:",
+    "repairedLead": "Alcune impostazioni salvate non erano valide e sono tornate a un valore sicuro.",
     "repairedList": "Impostazioni tornate a un valore sicuro",
-    "repairedMore": "e altri {count}",
+    "repairedReassure": "Non serve fare nulla; controllale se vuoi. Questo avviso scompare quando salvi qualsiasi impostazione.",
+    "repairedShowMany": "Mostra le altre {count}",
+    "repairedShowOne": "Mostra l’altra",
     "row": {
       "changed": "Modificata",
       "default": "Predefinito:",

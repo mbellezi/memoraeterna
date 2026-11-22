@@ -91,7 +91,7 @@ describe("the notice", () => {
     expect(notice()).toBeNull();
   });
 
-  it("names the repaired settings by their labels, each a link, and shows no value", async () => {
+  it("names the repaired settings by their labels, one link per list item, and shows no value", async () => {
     h = await mountSection({
       section: "general",
       answers: answers([
@@ -102,23 +102,49 @@ describe("the notice", () => {
       ])
     });
     const text = notice()!.textContent!;
-    expect(text.startsWith("Some saved settings were invalid and went back to a safe value:")).toBe(
-      true
-    );
+    expect(
+      text.startsWith("Some stored settings were invalid and went back to a safe value.")
+    ).toBe(true);
+    // The second sentence: nothing is required, and when the notice goes away.
+    expect(text).toContain("Nothing is required; check them if you like.");
+    expect(text).toContain("This notice goes away when you save any setting.");
     expect(text).toContain(labelOf(en, entry("themeMode")));
     // Two keys of one row name it once.
     expect(text.split(labelOf(en, entry("bookLookup")))).toHaveLength(2);
-    expect(notice()!.querySelectorAll("button")).toHaveLength(2);
-    expect(text.endsWith(".")).toBe(true);
-    expect(notice()!.getAttribute("role")).toBe("status");
+    const items = notice()!.querySelectorAll("ul > li");
+    expect(items).toHaveLength(2);
+    expect([...items].every((item) => item.querySelectorAll("button").length === 1)).toBe(true);
+    // A region named by its first sentence, never an alert.
+    expect(notice()!.tagName).toBe("SECTION");
+    expect(notice()!.getAttribute("role")).toBeNull();
+    const name = h.dom.document.getElementById(notice()!.getAttribute("aria-labelledby")!);
+    expect(name?.textContent).toBe(
+      "Some stored settings were invalid and went back to a safe value."
+    );
+    expect(notice()!.querySelector('[role="alert"]')).toBeNull();
+    expect(notice()!.querySelector("[data-repaired-more]")).toBeNull();
   });
 
-  it("names at most five settings and counts the rest, also for a whole object that was repaired", async () => {
+  it("lists five settings and a button for the others; the button expands the list in place", async () => {
     h = await mountSection({ section: "general", answers: answers(["sourceRelationSettings"]) });
     const all = entriesOfRepairedKeys(["sourceRelationSettings"]);
-    expect(notice()!.querySelectorAll("button")).toHaveLength(repairedNamed);
-    expect(notice()!.textContent).toContain(`and ${all.length - repairedNamed} more.`);
+    expect(all.length).toBeGreaterThanOrEqual(9);
+    const links = () => notice()!.querySelectorAll("ul > li button");
+    expect(links()).toHaveLength(repairedNamed);
     expect(notice()!.textContent).not.toContain(labelOf(en, all[repairedNamed]!));
+    const more = notice()!.querySelector("[data-repaired-more]") as HTMLButtonElement;
+    expect(more.textContent).toBe(`Show the other ${all.length - repairedNamed}`);
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await h.click(more);
+    await h.settle();
+    expect(links()).toHaveLength(all.length);
+    const after = notice()!.querySelector("[data-repaired-more]") as HTMLButtonElement;
+    expect(after.getAttribute("aria-expanded")).toBe("true");
+    expect(notice()!.textContent).toContain(labelOf(en, all[repairedNamed]!));
+    // The new links follow the button in the document (and so the tab order).
+    const order = [...notice()!.querySelectorAll("button")];
+    expect(order.indexOf(after)).toBe(repairedNamed);
+    expect(order).toHaveLength(all.length + 1);
   });
 
   it("is written in the person's language", async () => {
@@ -128,7 +154,7 @@ describe("the notice", () => {
       answers: answers(["themeMode"])
     });
     expect(notice()!.textContent).toContain(
-      "Alguns ajustes guardados estavam inválidos e voltaram a um valor seguro:"
+      "Alguns ajustes guardados estavam inválidos e voltaram a um valor seguro. Não é preciso fazer nada; confira se quiser. Este aviso some quando você salvar qualquer ajuste."
     );
   });
 
