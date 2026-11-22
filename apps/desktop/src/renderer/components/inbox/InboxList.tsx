@@ -63,6 +63,12 @@ const relationTypeOf = (item: InboxItem): string =>
 export const quietFocusAttribute = "data-quiet-focus";
 
 /**
+ * The rows the list may end on (whole-rows fit): the items, never a group's heading, so a heading
+ * shows with at least one row of its group under it, or not at all.
+ */
+export const inboxListStops = "ul > li:not([data-inbox-group])";
+
+/**
  * The selected row (design record §7.4): a raised sheet (`--shadow-sheet`) with the selected tint
  * and the 2 px accent bar, as the palette and the Map table mark their current row. The full inset
  * ring is the list's keyboard focus only (§4.8), and not while the focus is the one the view took
@@ -132,7 +138,7 @@ export function InboxList({
   const scroller = useRef<HTMLDivElement>(null);
   useWholeRows(
     scroller,
-    "ul > li",
+    inboxListStops,
     [items, hasMore, moreFailed, loadingMore, footer !== undefined],
     // The column's height less the footer under the list and the gap between them: read from the
     // layout, never from the scroller, so a trim is never undone to measure.

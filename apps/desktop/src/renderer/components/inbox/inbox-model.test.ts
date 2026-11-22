@@ -364,13 +364,13 @@ describe("a calibration sample's words (CALSAMP, D60)", () => {
 
   it("words a typed, an untyped and a contradiction sample as a question that may stay unanswered (C4)", () => {
     expect(itemBody(pt, sample("suggestion", "supports"))).toBe(
-      `Amostra de baixa confiança. O Jardineiro achou fraca demais para sugerir a ligação de que “Retenção” ${pt("notePage.card.verbs.supports")} “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas.`
+      `Amostra de baixa confiança. O Jardineiro achou esta conexão fraca demais para sugerir: “Retenção” ${pt("notePage.card.verbs.supports")} “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas.`
     );
     expect(itemBody(pt, sample("suggestion", null))).toBe(
       itemBody(pt, sample("suggestion", "related"))
     );
     expect(itemBody(pt, sample("contradiction", "contradicts"))).toBe(
-      "Amostra de baixa confiança. O Jardineiro achou fraca demais para sugerir a ideia de que “Retenção” contradiz “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
+      "Amostra de baixa confiança. O Jardineiro achou esta contradição fraca demais para sugerir: “Retenção” contradiz “Espaçamento”. Ela faz sentido para você? Sua resposta calibra o que ele sugere; se preferir, deixe sem responder: nada muda nas suas notas."
     );
     expect(itemTitle(pt, sample("contradiction", "contradicts"))).toBe(
       pt("inbox.items.contradiction.title")

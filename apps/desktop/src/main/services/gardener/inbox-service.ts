@@ -873,8 +873,8 @@ export class InboxService {
   /**
    * Reads the sample once: the generative decider, peeked only now that the setting is on (C6),
    * then the eligible pairs. A failed read leaves no samples (the rest of the Inbox is untouched)
-   * and stays stale, so a later read can recover; a read the setting turned off during is
-   * discarded. When the listed entries changed the Inbox is told, even with the same counts.
+   * and stays stale, so a later read can recover; a read the setting turned off during, or the
+   * decider key changed during, is discarded. When the listed entries changed the Inbox is told, even with the same counts.
    */
   private async readSamples(): Promise<void> {
     const options = this.options.calibrationSample;
@@ -927,6 +927,23 @@ export class InboxService {
       } catch {
         this.sampleFailed("readFailed");
         failed = true;
+      }
+    }
+    // The decider key changed while the read ran (another profile, another model): its pairs are
+    // not the key's that a verdict now checks, so nothing of it is listed; the read starts over,
+    // and a snapshot of another key leaves the list meanwhile.
+    if (!failed && decider) {
+      const current = await options.decider().catch(() => null);
+      if (current?.deciderKey !== decider.deciderKey) {
+        if (generation !== this.sampleGeneration || this.sampleEnabled !== true) return;
+        this.sampleStale = true;
+        this.sampleAgain = true;
+        const shown = this.sampleSnapshot;
+        if (shown?.entries.length && shown.decider?.deciderKey !== current?.deciderKey) {
+          this.sampleSnapshot = { readAt: shown.readAt, decider: null, entries: [] };
+          void this.refreshNow({ force: true });
+        }
+        return;
       }
     }
     // The setting turned off while the read ran: nothing of it is kept.

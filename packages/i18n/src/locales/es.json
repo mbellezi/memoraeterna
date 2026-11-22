@@ -412,13 +412,13 @@
         "body": "Una conexión sugerida dice que «{first}» y «{second}» sostienen posturas opuestas. Consérvala para registrar la contradicción o elimínala.",
         "divergenceTitle": "Nuevas pruebas discrepan del resumen de un tema",
         "divergenceBody": "El resumen de «{topic}» se amplió y algunas pruebas nuevas discrepan de lo que dice. La discrepancia queda junto al texto, nunca mezclada con él. Consérvala ahí o descarta este elemento. Puntos de discrepancia: {count}.",
-        "sampleBody": "Muestra de baja confianza. Al Jardinero le pareció demasiado débil para sugerirla la idea de que «{first}» contradice «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
+        "sampleBody": "Muestra de baja confianza. Al Jardinero esta contradicción le pareció demasiado débil para sugerirla: «{first}» contradice «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
       },
       "suggestion": {
         "title": "¿Mantener esta conexión?",
         "body": "Sugerencia: «{first}» {relation} «{second}». Consérvala para que cuente como decisión tuya o elimínala.",
         "hint": "No se borra nada: solo cambia la conexión. Si la eliminas, no se vuelve a sugerir.",
-        "sampleBody": "Muestra de baja confianza. Al Jardinero le pareció demasiado débil para sugerirla la conexión de que «{first}» {relation} «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
+        "sampleBody": "Muestra de baja confianza. Al Jardinero esta conexión le pareció demasiado débil para sugerirla: «{first}» {relation} «{second}». ¿Tiene sentido para ti? Tu respuesta calibra lo que sugiere; si prefieres, déjala sin responder: nada cambia en tus notas."
       },
       "withdrawn": {
         "title": "Se retiró una conexión",

@@ -412,13 +412,13 @@
         "body": "Un lien suggéré indique que « {first} » et « {second} » défendent des positions opposées. Conservez-le pour consigner la contradiction, ou supprimez-le.",
         "divergenceTitle": "De nouvelles preuves divergent de la vue d'ensemble d'un sujet",
         "divergenceBody": "La vue d'ensemble de « {topic} » a été complétée, et de nouvelles preuves divergent de ce qu'elle dit. La divergence reste à côté du texte, sans jamais s'y fondre. Conservez-la, ou écartez cet élément. Points de divergence : {count}.",
-        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé trop faible, pour la suggérer, l'idée que « {first} » contredit « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé cette contradiction trop faible pour la suggérer : « {first} » contredit « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "suggestion": {
         "title": "Garder ce lien ?",
         "body": "Suggestion : « {first} » {relation} « {second} ». Conservez-le pour qu'il compte comme votre décision, ou supprimez-le.",
         "hint": "Rien n'est effacé : seul le lien change. Si vous le supprimez, il ne sera plus suggéré.",
-        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé trop faible, pour la suggérer, la connexion selon laquelle « {first} » {relation} « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
+        "sampleBody": "Échantillon de faible confiance. Le Jardinier a jugé cette connexion trop faible pour la suggérer : « {first} » {relation} « {second} ». Cela a-t-il du sens pour vous ? Votre réponse calibre ce qu'il suggère ; si vous préférez, laissez-la sans réponse : rien ne change dans vos notes."
       },
       "withdrawn": {
         "title": "Un lien a été retiré",

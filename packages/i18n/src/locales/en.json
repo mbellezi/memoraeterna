@@ -412,13 +412,13 @@
         "body": "A suggested connection says “{first}” and “{second}” hold opposing positions. Keep it to record the contradiction, or remove it.",
         "divergenceTitle": "New evidence disagrees with a topic overview",
         "divergenceBody": "The overview of “{topic}” was extended, and some new evidence disagrees with what it says. The disagreement is kept beside the text, never merged into it. Keep it there, or dismiss this. Points of disagreement: {count}.",
-        "sampleBody": "Low-confidence sample. The Gardener found the idea that “{first}” contradicts “{second}” too weak to suggest. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
+        "sampleBody": "Low-confidence sample. The Gardener found this contradiction too weak to suggest: “{first}” contradicts “{second}”. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
       },
       "suggestion": {
         "title": "Keep this connection?",
         "body": "Suggestion: “{first}” {relation} “{second}”. Keep it to make it your decision, or remove it.",
         "hint": "Nothing is deleted: only the connection changes. If you remove it, it is not suggested again.",
-        "sampleBody": "Low-confidence sample. The Gardener found the link that “{first}” {relation} “{second}” too weak to suggest. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
+        "sampleBody": "Low-confidence sample. The Gardener found this connection too weak to suggest: “{first}” {relation} “{second}”. Does it make sense to you? Your answer calibrates what it suggests; you may leave it unanswered: nothing changes on your notes."
       },
       "withdrawn": {
         "title": "A connection was withdrawn",

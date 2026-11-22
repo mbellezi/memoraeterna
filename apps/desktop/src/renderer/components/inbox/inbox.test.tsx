@@ -1,3 +1,4 @@
+import { parseHTML } from "linkedom";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -13,7 +14,8 @@ import {
   type InboxState
 } from "./inbox-state";
 import { Excerpt } from "./InboxDetail";
-import { quietFocusAttribute } from "./InboxList";
+import { createWholeRows, type WholeRowsElement } from "../../lib/use-whole-rows";
+import { inboxListStops, quietFocusAttribute } from "./InboxList";
 import { InboxView, type InboxViewProps } from "./InboxView";
 import { RiskMark } from "./inbox-marks";
 
@@ -947,5 +949,44 @@ describe("the calibration samples in the Inbox (CALSAMP r2)", () => {
     expect(detail).toContain(pt("inbox.consequence.removeSampleContradiction"));
     expect(detail).toContain('data-sample-why=""');
     expect(detail).toContain("Ajustes › Avançado e diagnóstico</button>");
+  });
+
+  it("never ends the fitted list on a group's heading: it shows with a row of its group or not at all (r3)", () => {
+    const { document } = parseHTML(
+      `<html><body>${view(stateOf(items), {}, "pt-BR")}</body></html>`
+    );
+    const list = document.querySelector("ul")!;
+    const scroller = list.parentElement!;
+    // Rows 40 px tall, headings 24 px, stacked in order: their boxes as the layout would give them.
+    let top = 0;
+    const boxes: Array<{ heading: boolean; bottom: number }> = [];
+    for (const li of Array.from(list.children) as HTMLElement[]) {
+      const heading = li.hasAttribute("data-inbox-group");
+      const height = heading ? 24 : 40;
+      Object.defineProperties(li, {
+        offsetTop: { value: top, configurable: true },
+        offsetHeight: { value: height, configurable: true }
+      });
+      top += height;
+      boxes.push({ heading, bottom: top });
+    }
+    const sampleHeading = boxes.findLastIndex((box) => box.heading);
+    expect(sampleHeading).toBeGreaterThan(0);
+    // The room ends just under the samples' heading, before its first row.
+    const available = boxes[sampleHeading]!.bottom + 20;
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: top, configurable: true },
+      clientHeight: { value: available, configurable: true },
+      scrollTop: { value: 0, writable: true, configurable: true }
+    });
+    const fitted = (stops: string) => {
+      createWholeRows(scroller as unknown as WholeRowsElement, stops, () => available).fit();
+      return (scroller as HTMLElement).style.maxHeight;
+    };
+    // Every li a stop: the list would end on the heading (the bug).
+    expect(fitted("ul > li")).toBe(`${boxes[sampleHeading]!.bottom}px`);
+    // The list's stops: it ends on the last row above the heading, which leaves with its group.
+    expect(fitted(inboxListStops)).toBe(`${boxes[sampleHeading - 1]!.bottom}px`);
+    expect(boxes[sampleHeading - 1]!.heading).toBe(false);
   });
 });

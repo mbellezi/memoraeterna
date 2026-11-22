@@ -412,13 +412,13 @@
         "body": "Un collegamento suggerito dice che “{first}” e “{second}” sostengono posizioni opposte. Mantienilo per registrare la contraddizione, oppure rimuovilo.",
         "divergenceTitle": "Nuove evidenze non concordano con la panoramica di un argomento",
         "divergenceBody": "La panoramica di “{topic}” è stata ampliata e alcune nuove evidenze non concordano con ciò che dice. Il disaccordo resta accanto al testo, mai fuso con esso. Mantienilo lì oppure scarta questo elemento. Punti di disaccordo: {count}.",
-        "sampleBody": "Campione a bassa confidenza. Il Giardiniere ha trovato troppo debole per suggerirla l'idea che “{first}” contraddica “{second}”. Ha senso per te? La tua risposta calibra ciò che suggerisce; se preferisci, lasciala senza risposta: nelle tue note non cambia nulla."
+        "sampleBody": "Campione a bassa confidenza. Il Giardiniere ha trovato questa contraddizione troppo debole per suggerirla: “{first}” contraddice “{second}”. Ha senso per te? La tua risposta calibra ciò che suggerisce; se preferisci, lasciala senza risposta: nelle tue note non cambia nulla."
       },
       "suggestion": {
         "title": "Mantenere questo collegamento?",
         "body": "Suggerimento: “{first}” {relation} “{second}”. Mantienilo perché conti come una tua decisione, oppure rimuovilo.",
         "hint": "Non viene cancellato nulla: cambia solo il collegamento. Se lo rimuovi, non verrà più suggerito.",
-        "sampleBody": "Campione a bassa confidenza. Il Giardiniere ha trovato troppo debole per suggerirlo il collegamento per cui “{first}” {relation} “{second}”. Ha senso per te? La tua risposta calibra ciò che suggerisce; se preferisci, lascialo senza risposta: nelle tue note non cambia nulla."
+        "sampleBody": "Campione a bassa confidenza. Il Giardiniere ha trovato questo collegamento troppo debole per suggerirlo: “{first}” {relation} “{second}”. Ha senso per te? La tua risposta calibra ciò che suggerisce; se preferisci, lascialo senza risposta: nelle tue note non cambia nulla."
       },
       "withdrawn": {
         "title": "Un collegamento è stato ritirato",

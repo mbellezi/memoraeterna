@@ -326,7 +326,8 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
 
   it("peeks the decider only while the setting is on (C6)", async () => {
     const harness = await ready();
-    expect(harness.sample.decider).toHaveBeenCalledTimes(1);
+    // Before the read, and after it (the key must not have changed while it ran).
+    expect(harness.sample.decider).toHaveBeenCalledTimes(2);
     harness.service.start();
     harness.setEnabled(false);
     harness.emit(settingsChanged([calibrationSampleSettingKey]));
@@ -336,7 +337,7 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
     await harness.service.list({});
     await harness.service.counts();
     await harness.service.samplesIdle();
-    expect(harness.sample.decider).toHaveBeenCalledTimes(1);
+    expect(harness.sample.decider).toHaveBeenCalledTimes(2);
     expect((await harness.service.counts()).total).toBe(0);
     harness.service.dispose();
   });
@@ -381,7 +382,7 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
       await vi.advanceTimersByTimeAsync(10_000);
     }
     expect(harness.sampleReads()).toBe(reads);
-    expect(harness.sample.decider).toHaveBeenCalledTimes(1);
+    expect(harness.sample.decider).toHaveBeenCalledTimes(2);
     harness.service.dispose();
   });
 
@@ -443,6 +444,52 @@ describe("the calibration sample with the setting on (CALSAMP)", () => {
     await harness.service.samplesIdle();
     expect((await harness.service.counts()).total).toBe(0);
     expect((await harness.service.list({})).items).toEqual([]);
+    harness.service.dispose();
+  });
+
+  it("discards a read the decider key changed during, and lists the new key's pairs (r3)", async () => {
+    const harness = await ready();
+    harness.service.start();
+    expect((await harness.service.list({})).items).toHaveLength(3);
+    // The key changes while the next read runs: its rows are the old key's.
+    const other = { ...decider, deciderKey: "other-key" };
+    harness.emit({ type: "relation.created" } as AppEvent);
+    harness.tick(config.refreshMinIntervalMs);
+    const release = harness.hold();
+    await harness.service.list({});
+    harness.sample.decider.mockImplementation(async () => other);
+    harness.setRows([row(1)]);
+    release();
+    await harness.service.samplesIdle();
+    // Discarded, then read again under the new key: only that read's pairs are listed.
+    expect(harness.sampleReads()).toBe(3);
+    expect((await harness.service.list({})).items.map((item) => item.id)).toEqual([row(1).pairKey]);
+    harness.sample.review.mockClear();
+    await harness.service.act({ kind: "suggestion", id: row(1).pairKey, action: "apply" });
+    expect(harness.sample.review.mock.calls[0]?.[0]).toMatchObject({ decider: other });
+    harness.service.dispose();
+  });
+
+  it("leaves the list empty, not the old key's, while a changed key's read is held", async () => {
+    const harness = await ready();
+    harness.service.start();
+    harness.emit({ type: "relation.created" } as AppEvent);
+    harness.tick(config.refreshMinIntervalMs);
+    let calls = 0;
+    harness.sample.decider.mockImplementation(async () =>
+      calls++ === 0 ? decider : { ...decider, deciderKey: "other-key" }
+    );
+    // The read peeks the old key, lists, then sees the new one; its retry is held.
+    const release = harness.hold();
+    await harness.service.list({});
+    release();
+    const second = harness.hold();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.sampleReads()).toBe(3);
+    expect((await harness.service.list({})).items).toEqual([]);
+    second();
+    await harness.service.samplesIdle();
+    expect((await harness.service.list({})).items).toHaveLength(3);
     harness.service.dispose();
   });
 
