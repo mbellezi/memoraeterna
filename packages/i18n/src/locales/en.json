@@ -593,7 +593,7 @@
         "applyPaths": "Gives {notes} a new path; no connection is lost.",
         "applySame": "Moves {notes} between the topics; no connection is lost.",
         "dismiss": "Nothing changes; the proposal leaves the Inbox.",
-        "undo": "You can undo it in Activity while these topics do not change again."
+        "undo": "You can undo it in Activity, until another change touches these topics."
       },
       "definition": "New path: the note gets another address in the tree.",
       "definitionPaths": "New path: the note gets another address in the tree; {count} of the {total} only because topics change name or place.",
@@ -617,7 +617,8 @@
       "heads": {
         "after": "After",
         "before": "Before",
-        "delta": "Δ notes"
+        "delta": "Change in notes",
+        "deltaDescription": "notes more or fewer after the change"
       },
       "history": {
         "hide": "Hide what changed",

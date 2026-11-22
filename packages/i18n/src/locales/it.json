@@ -593,7 +593,7 @@
         "applyPaths": "Dà un percorso nuovo a {notes}; nessuna connessione va persa.",
         "applySame": "Sposta {notes} tra gli argomenti; nessuna connessione va persa.",
         "dismiss": "Non cambia nulla; la proposta esce dalla Posta in arrivo.",
-        "undo": "Si può annullare in Attività finché questi argomenti non cambiano di nuovo."
+        "undo": "Si può annullare in Attività, finché un’altra modifica non tocca questi argomenti."
       },
       "definition": "Percorso nuovo: la nota prende un altro indirizzo nell'albero.",
       "definitionPaths": "Percorso nuovo: la nota prende un altro indirizzo nell'albero; {count} delle {total} solo perché alcuni argomenti cambiano nome o posto.",
@@ -617,7 +617,8 @@
       "heads": {
         "after": "Dopo",
         "before": "Prima",
-        "delta": "Δ note"
+        "delta": "Variazione delle note",
+        "deltaDescription": "note in più o in meno dopo la modifica"
       },
       "history": {
         "hide": "Nascondi cosa è cambiato",

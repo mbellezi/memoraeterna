@@ -593,7 +593,7 @@
         "applyPaths": "Dá caminho novo a {notes}; nenhuma conexão se perde.",
         "applySame": "Move {notes} entre os tópicos; nenhuma conexão se perde.",
         "dismiss": "Nada muda; a proposta sai da Caixa de entrada.",
-        "undo": "Dá para desfazer em Atividade enquanto esses tópicos não mudarem de novo."
+        "undo": "Dá para desfazer em Atividade, até que outra mudança mexa nesses tópicos."
       },
       "definition": "Caminho novo: a nota passa a ter outro endereço na árvore.",
       "definitionPaths": "Caminho novo: a nota passa a ter outro endereço na árvore; {count} das {total} só porque tópicos mudam de nome ou de lugar.",
@@ -617,7 +617,8 @@
       "heads": {
         "after": "Depois",
         "before": "Antes",
-        "delta": "Δ notas"
+        "delta": "Variação de notas",
+        "deltaDescription": "notas a mais ou a menos depois da mudança"
       },
       "history": {
         "hide": "Ocultar o que mudou",

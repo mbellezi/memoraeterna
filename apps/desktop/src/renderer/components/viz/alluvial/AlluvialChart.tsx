@@ -29,9 +29,15 @@ export interface AlluvialChartProps {
   /** Hover and focus: the block the readout says (null: back to the selection or nothing). */
   onActive: (key: string | null, via: "pointer" | "focus") => void;
   activeKey: string | null;
+  /**
+   * What the Δ column's head means ("notas a mais ou a menos depois da mudança"): the head's
+   * accessible description and its hover title (round 3).
+   */
+  deltaDescription?: string;
 }
 
 const ink = (token: string) => `var(${token})`;
+const headText = (line: LaidLine) => line.runs.map((run) => run.text).join("");
 
 function TextLine({ line }: { line: LaidLine }) {
   const first = line.runs[0];
@@ -131,12 +137,13 @@ function Ribbon({ ribbon, strong = false }: { ribbon: LaidRibbon; strong?: boole
   return (
     <g data-ribbon={ribbon.kind}>
       <path d={ribbon.d} style={{ fill, ...edge }} />
-      {/* The stay fill is a ground (1.4:1 on the card): a hairline in the strong border draws its
-          two curves, so a staying ribbon is seen as a mark (3:1), not guessed from the rails. */}
+      {/* The stay fill is a ground (1.4:1 on the card): a hairline in the leader's ink draws its
+          two curves, the quietest line of the chart (about 2.6:1 on the card), so a staying ribbon
+          is seen and recedes behind the moved notes (round 3). */}
       {ribbon.kind === "stay" ? (
         <path
           d={ribbon.outline}
-          style={{ fill: "none", stroke: ink("--border-strong"), strokeWidth: 1 }}
+          style={{ fill: "none", stroke: ink("--viz-leader"), strokeWidth: 1 }}
         />
       ) : null}
       {ribbon.edges ? (
@@ -170,9 +177,12 @@ export function AlluvialChart({
   selectedKey,
   onSelect,
   onActive,
-  activeKey
+  activeKey,
+  deltaDescription
 }: AlluvialChartProps) {
   const hatch = `${useId().replace(/[^a-zA-Z0-9_-]/gu, "")}-hatch`;
+  // The layout lays the heads out as before, after and, with a Δ column, the Δ head third.
+  const deltaHead = layout.deltaAxis && layout.heads.length >= 3 ? 2 : null;
   const cursor = useChartCursor({
     ids: layout.order,
     onSelect: (key) => onSelect(key === selectedKey ? null : key),
@@ -286,10 +296,24 @@ export function AlluvialChart({
           <Ribbon key={`lit:${ribbon.key}`} ribbon={ribbon} strong />
         ))}
         {marks}
-        {layout.heads.map((line, index) => (
-          <TextLine key={`head:${index}`} line={line} />
-        ))}
+        {layout.heads.map((line, index) =>
+          index === deltaHead ? null : <TextLine key={`head:${index}`} line={line} />
+        )}
       </g>
+      {/* The Δ column's head is read: its name and what it counts ("Variação de notas, notas a mais
+          ou a menos depois da mudança"); the hover shows the same words. */}
+      {deltaHead !== null && layout.heads[deltaHead] ? (
+        <g
+          role="note"
+          aria-label={[headText(layout.heads[deltaHead]), deltaDescription]
+            .filter(Boolean)
+            .join(", ")}
+          data-alluvial-delta-head=""
+        >
+          {deltaDescription ? <title>{deltaDescription}</title> : null}
+          <TextLine line={layout.heads[deltaHead]} />
+        </g>
+      ) : null}
       {layout.blocks.map((block) => {
         const props = cursor.itemProps(block.key);
         return (

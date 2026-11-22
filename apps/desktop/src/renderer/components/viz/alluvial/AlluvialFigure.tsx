@@ -29,7 +29,7 @@ import {
   impactSentence,
   truncationLines
 } from "./alluvial-copy";
-import { alluvialForm, alluvialGeometry, layoutAlluvial } from "./alluvial-layout";
+import { alluvialGeometry, layoutAlluvial } from "./alluvial-layout";
 import { alluvialModel, type AlluvialModel } from "./alluvial-model";
 import { AlluvialChart } from "./AlluvialChart";
 import { AlluvialTable, alluvialKeyItems } from "./alluvial-parts";
@@ -189,8 +189,8 @@ export function AlluvialFigure({
   );
   const chartTop = useRef<HTMLDivElement | null>(null);
   const truncation = model ? truncationLines(t, model) : [];
-  const layoutForm = width === null ? null : alluvialForm(width);
-  const keyItems = model ? alluvialKeyItems(t, model, layoutForm === "compact") : [];
+  // Two balanced lines under 960 px of drawing (the Inbox at 960 and the window at 960), one wider.
+  const keyItems = model ? alluvialKeyItems(t, model, width !== null && width < 960) : [];
   const room = useLayerRoom(full.open, chartTop, 140 + truncation.length * 20);
   const layout = useMemo(
     () =>
@@ -279,6 +279,11 @@ export function AlluvialFigure({
   const chart =
     layout && model && !pictureless ? (
       <div ref={chartTop} className="grid min-w-0 gap-3">
+        {/* The key above the drawing (round 3): in the Inbox the chart runs on below the fold, so
+            a key under it would be out of view while the chart is first read. */}
+        {keyItems.length > 0 ? (
+          <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
+        ) : null}
         <AlluvialChart
           layout={layout}
           label={`${alluvialLabel(t, model)}. ${t("inbox.structure.chartHelp")}`}
@@ -290,6 +295,7 @@ export function AlluvialFigure({
           selectedKey={selectedKey}
           onSelect={select}
           activeKey={hoverKey ?? focusKey}
+          deltaDescription={t("inbox.structure.heads.deltaDescription")}
           onActive={(key, via) => {
             if (via === "pointer") setHoverKey(key);
             else {
@@ -384,11 +390,6 @@ export function AlluvialFigure({
               ) : null
             }
             {...(impact ? { subhead: impact } : {})}
-            howToRead={
-              keyItems.length > 0 && !pictureless ? (
-                <HowToRead label={t("viz.howToRead.label")} items={keyItems} />
-              ) : undefined
-            }
             {...(truncation.length > 0 ? { truncation: truncation.join(" ") } : {})}
             skeleton={<AlluvialSkeleton />}
             announcement={announcement}

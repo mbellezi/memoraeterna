@@ -60,6 +60,8 @@ export const alluvialGeometry = {
   lineHeight: 16,
   headHeight: 16,
   headGap: 8,
+  /** A topic name takes up to this many lines before it would be cut (a name of 120 characters). */
+  nameLinesMost: 8,
   /** Labels may stand this far past the plot's ends (the record's relaxation). */
   overhang: 8,
   /** The plot's least height per form. */
@@ -302,14 +304,16 @@ function fitted(
   }
   return {
     cut: fit.cut,
-    lines: fit.lines.map((line) => ({
-      width: line.width,
-      runs: line.runs.map((run) => ({
+    lines: fit.lines.map((line) => {
+      const runs = line.runs.map((run) => ({
         text: run.text,
         font: run.font,
         ink: run.role === "name" ? ink : (run.ink ?? ink)
-      }))
-    }))
+      }));
+      // The width as drawn, every run of the line measured (the tail included): the label's box,
+      // the full form's spread and the frame check all read it (round 3, item 7).
+      return { width: Math.max(line.width, lineWidth(runs, measure)), runs };
+    })
   };
 }
 
@@ -335,26 +339,81 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
     };
   const compact = form === "compact";
   /**
-   * A name fitted to its column; when a long word with its tail still spans past it (a name with
-   * no space), fitted again narrower by what it overflowed, so no label leaves its column (A4).
+   * A name fitted to its column, in two lines, or more where two would cut it: no topic name ends
+   * in "…" in the drawing (round 3, item 4). When a long word with its tail still spans past the
+   * column (a name with no space), fitted again narrower by what it overflowed, so no label leaves
+   * its column (A4).
    */
   const fitName = (
     words: string,
     font: VizFont,
-    maxLines: number,
+    fewest: number,
     column: number,
     ink: string,
     tail?: LaidRun
   ) => {
-    let room = column;
-    let name = fitted(words, font, maxLines, room, measure, locale, ink, tail);
-    for (let pass = 0; pass < 3; pass += 1) {
-      const widest = Math.max(...name.lines.map((line) => lineWidth(line.runs, measure)));
-      if (widest <= column + 0.5) break;
-      room = Math.max(24, room - (widest - column) - 2);
-      name = fitted(words, font, maxLines, room, measure, locale, ink, tail);
+    const fit = (maxLines: number) => {
+      let room = column;
+      let name = fitted(words, font, maxLines, room, measure, locale, ink, tail);
+      for (let pass = 0; pass < 3; pass += 1) {
+        // As the label's box reads it: the drawn width with the measuring margin.
+        const widest = Math.max(...name.lines.map((line) => line.width)) * measureMargin;
+        if (widest <= column + 0.5) break;
+        room = Math.max(24, room - (widest - column) - 2);
+        name = fitted(words, font, maxLines, room, measure, locale, ink, tail);
+      }
+      return name;
+    };
+    let name = fit(fewest);
+    for (let lines = fewest + 1; name.cut && lines <= g.nameLinesMost; lines += 1)
+      name = fit(lines);
+    return name.cut ? hardWrap(words, font, column, ink, tail) : name;
+  };
+  /**
+   * A name the wrap still cuts holds a word wider than its column (a title with no space): it is
+   * broken between graphemes, line by line, and the tail closes its last line (or a line of its own
+   * with the name's last graphemes), so the whole name is drawn and nothing ends in "…".
+   */
+  const hardWrap = (
+    words: string,
+    font: VizFont,
+    column: number,
+    ink: string,
+    tail?: LaidRun
+  ): { lines: { runs: LaidRun[]; width: number }[]; cut: boolean } => {
+    const graphemes = [
+      ...new Intl.Segmenter(locale, { granularity: "grapheme" }).segment(words.trim())
+    ].map((part) => part.segment);
+    const room = column / measureMargin;
+    const rows: string[] = [];
+    let current = "";
+    for (const grapheme of graphemes) {
+      const candidate = current + grapheme;
+      if (current === "" || measure(candidate, font) <= room) current = candidate;
+      else {
+        rows.push(current.trimEnd());
+        current = grapheme.trimStart();
+      }
     }
-    return name;
+    if (current) rows.push(current);
+    const tailWidth = tail ? measure(tail.text, tail.font) : 0;
+    if (tail && rows.length > 0 && measure(rows.at(-1)!, font) + tailWidth > room) {
+      const last = [...rows.pop()!];
+      const moved: string[] = [];
+      while (last.length > 1 && measure(moved.join(""), font) + tailWidth <= room)
+        moved.unshift(last.pop()!);
+      if (measure(moved.join(""), font) + tailWidth > room && moved.length > 1)
+        last.push(moved.shift()!);
+      rows.push(last.join(""), moved.join(""));
+    }
+    return {
+      cut: false,
+      lines: rows.map((row, i) => {
+        const runs: LaidRun[] = [{ text: row, font, ink }];
+        if (tail && i === rows.length - 1) runs.push(tail);
+        return { runs, width: lineWidth(runs, measure) };
+      })
+    };
   };
   const leftLabels: Label[] = labelled
     ? model.before.map((block) => {
@@ -764,7 +823,8 @@ export function layoutAlluvial(input: AlluvialLayoutInput): AlluvialLayout {
 
   const layoutCols = { ...cols, rightRail, rightLabel: rightLabelX };
 
-  // The heads: "Antes" over the left rail's end, "Depois" from the right rail, "Δ notas" on the tick.
+  // The heads: "Antes" over the left rail's end, "Depois" from the right rail, "Variação de notas" on
+  // the tick, in this order (the chart reads the Δ head as the third).
   const heads: LaidLine[] = [];
   const head = (words: string, x: number, anchor: LaidLine["anchor"]) => {
     const runs = [{ text: words, font: fonts.head, ink: "--text-secondary" }];

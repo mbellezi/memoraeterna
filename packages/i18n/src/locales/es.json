@@ -593,7 +593,7 @@
         "applyPaths": "Da una ruta nueva a {notes}; no se pierde ninguna conexión.",
         "applySame": "Mueve {notes} entre los temas; no se pierde ninguna conexión.",
         "dismiss": "Nada cambia; la propuesta sale de la Bandeja de entrada.",
-        "undo": "Se puede deshacer en Actividad mientras estos temas no vuelvan a cambiar."
+        "undo": "Se puede deshacer en Actividad, hasta que otro cambio toque estos temas."
       },
       "definition": "Ruta nueva: la nota pasa a tener otra dirección en el árbol.",
       "definitionPaths": "Ruta nueva: la nota pasa a tener otra dirección en el árbol; {count} de las {total} solo porque hay temas que cambian de nombre o de lugar.",
@@ -617,7 +617,8 @@
       "heads": {
         "after": "Después",
         "before": "Antes",
-        "delta": "Δ notas"
+        "delta": "Variación de notas",
+        "deltaDescription": "notas de más o de menos después del cambio"
       },
       "history": {
         "hide": "Ocultar qué cambió",

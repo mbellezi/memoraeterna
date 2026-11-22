@@ -593,7 +593,7 @@
         "applyPaths": "Donne un nouveau chemin à {notes} ; aucune connexion n’est perdue.",
         "applySame": "Déplace {notes} entre les sujets ; aucune connexion n’est perdue.",
         "dismiss": "Rien ne change ; la proposition quitte la Boîte de réception.",
-        "undo": "Annulable dans Activité tant que ces sujets ne changent pas de nouveau."
+        "undo": "Annulable dans Activité, jusqu’à ce qu’un autre changement touche ces sujets."
       },
       "definition": "Nouveau chemin : la note prend une autre adresse dans l'arbre.",
       "definitionPaths": "Nouveau chemin : la note prend une autre adresse dans l'arbre ; {count} des {total} seulement parce que des sujets changent de nom ou de place.",
@@ -617,7 +617,8 @@
       "heads": {
         "after": "Après",
         "before": "Avant",
-        "delta": "Δ notes"
+        "delta": "Variation des notes",
+        "deltaDescription": "notes en plus ou en moins après le changement"
       },
       "history": {
         "hide": "Masquer ce qui a changé",

@@ -170,10 +170,20 @@ describe("layoutAlluvial", () => {
     const medidas = model.after.find((b) => b.kind === "new")!;
     expect(medidas.notes * layout.k).toBeLessThan(30);
     expect(textOf(medidas.key)).toEqual(["Medidas de retenção  novo", "9 notas"]);
-    // Compact: the count rides on the name, no Δ column, no provenance.
+    // Compact: the count rides on the name, no Δ column, no provenance; a name that two lines
+    // would cut takes a third ("Procedimentos experimentais de memória  38"), never "…" (round 3).
     const compact = build("diff-6", 510).layout;
     expect(compact.deltaAxis).toBeNull();
-    for (const block of compact.blocks) expect(block.lines.length).toBeLessThanOrEqual(2);
+    for (const block of compact.blocks) {
+      expect(block.lines.length).toBeLessThanOrEqual(3);
+      expect(block.cut, block.key).toBe(false);
+      for (const line of block.lines)
+        for (const run of line.runs) expect(run.text).not.toContain("…");
+    }
+    const procCompact = compact.blocks.find((b) =>
+      b.lines.some((line) => line.runs.some((run) => run.text.startsWith("Procedimentos")))
+    )!;
+    expect(procCompact.lines).toHaveLength(3);
   });
 
   it("spreads the full form to the frame's right edge (round 2, B9)", () => {
@@ -232,7 +242,7 @@ describe("layoutAlluvial", () => {
       }
   });
 
-  it("fits a 120-character name with no space and its tag inside the frame (A4)", () => {
+  it("fits a 120-character name with no space and its tag inside the frame, uncut (A4, round 3)", () => {
     const t = translators["pt-BR"];
     const diff = toTopicDiff(inputs["diff-6"]["pt-BR"]);
     const renamed = diff.nodes.find((n) => n.change === "renamed")!;
@@ -242,7 +252,8 @@ describe("layoutAlluvial", () => {
       nodes: diff.nodes.map((n) => (n.id === renamed.id ? { ...n, titleAfter: long } : n))
     };
     const model = alluvialModel(edited, { unnamed: t("topics.page.unnamed") });
-    for (const width of [960, 760, 520]) {
+    // The full form at 960, 880 (the window at 960) and 720, the compact at 520 (round 3, item 7).
+    for (const width of [960, 880, 720, 520]) {
       const layout = layoutAlluvial({
         model,
         width,
@@ -250,8 +261,17 @@ describe("layoutAlluvial", () => {
         locale: t.locale,
         text: alluvialTexts(t, model)
       });
-      for (const block of layout.blocks)
+      expect(layout.form).toBe(width >= 720 ? "full" : "compact");
+      for (const block of layout.blocks) {
         if (block.labelBox) expect(block.labelBox.x1, `${width}`).toBeLessThanOrEqual(width + 0.5);
+        // Every run as drawn, tail and all, ends inside the frame; the name is never cut.
+        for (const line of block.lines) {
+          const drawn = line.runs.reduce((sum, run) => sum + tableMeasure(run.text, run.font), 0);
+          if (line.anchor === "start")
+            expect(line.x + drawn, `${width} ${block.key}`).toBeLessThanOrEqual(width + 0.5);
+        }
+        expect(block.cut, `${width} ${block.key}`).toBe(false);
+      }
       expect(layout.defects).toEqual([]);
     }
   });

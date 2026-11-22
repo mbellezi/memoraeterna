@@ -160,8 +160,16 @@ export function AlluvialTable({
           <th scope="col" className="py-1 pr-3 text-right font-semibold">
             {t("inbox.structure.table.after")}
           </th>
-          <th scope="col" className="py-1 pr-2 text-right font-semibold">
-            {t("inbox.structure.table.delta")}
+          <th
+            scope="col"
+            className="py-1 pr-2 text-right font-semibold"
+            title={t("inbox.structure.heads.deltaDescription")}
+          >
+            {/* "Δ" to the eye; read as the chart's head says it, with what it counts (round 3). */}
+            <span aria-hidden="true">{t("inbox.structure.table.delta")}</span>
+            <span className="sr-only">
+              {`${t("inbox.structure.heads.delta")}, ${t("inbox.structure.heads.deltaDescription")}`}
+            </span>
           </th>
         </tr>
       </thead>

@@ -8,6 +8,7 @@ import { toTopicDiff } from "../__fixtures__/diff-fixtures";
 import { defaultDiffInput } from "./__fixtures__/alluvial-screen-fixtures";
 import { AlluvialFigure, type AlluvialLoad } from "./AlluvialFigure";
 import { alluvialModel } from "./alluvial-model";
+import { inboxCommand } from "../../inbox/inbox-keys";
 
 // The alluvial in a real DOM (F6 T215): the four states, the keyboard through the blocks, one
 // selection shared by the drawing, the readout and the table, Esc, and the full-window corner.
@@ -144,5 +145,85 @@ describe("one selection across the drawing, the readout and the table", () => {
     const model = alluvialModel(diff(), { unnamed: pt("topics.page.unnamed") });
     const esp = model.after.find((block) => block.name === "Espaçamento e revisão");
     expect(opened).toEqual([esp?.topicId]);
+  });
+});
+
+describe("the full window from both hosts (round 3)", () => {
+  it("keeps the Inbox's letters off the chart inside the layer, outside the detail's DOM", async () => {
+    await dom.render(
+      <StrictMode>
+        <div data-inbox-detail="">
+          <AlluvialFigure t={pt} load={{ status: "ready", diff: diff() }} />
+        </div>
+      </StrictMode>
+    );
+    await settle();
+    const corner = q("[data-alluvial-card] [data-full-window-toggle]") as HTMLButtonElement;
+    await dom.act(() => corner.click());
+    await settle();
+    const block = q('[data-full-window] svg [data-block][role="button"]') as HTMLElement;
+    const row = q("[data-full-window] [data-alluvial-card] tbody th button") as HTMLElement;
+    expect(block, "a block drawn in the layer").toBeTruthy();
+    expect(row, "a row of the layer's table").toBeTruthy();
+    // The layer lives at the page's end: the detail's own selector no longer holds the chart.
+    expect(block.closest("[data-inbox-detail]")).toBeNull();
+    for (const inside of [block, row])
+      for (const key of ["j", "k", "a", "x", "e", "r", "u", "Backspace", "Enter", " "])
+        expect(
+          inboxCommand({
+            key,
+            metaKey: false,
+            ctrlKey: false,
+            altKey: false,
+            shiftKey: false,
+            defaultPrevented: false,
+            repeat: false,
+            target: inside
+          }),
+          key
+        ).toBeNull();
+  });
+
+  it('opens the layer from the history column\'s "Ver antes e depois"; Esc gives the focus back to it', async () => {
+    await dom.render(
+      <StrictMode>
+        <AlluvialFigure t={pt} load={{ status: "ready", diff: diff() }} mode="summary" />
+      </StrictMode>
+    );
+    await settle();
+    // The column draws no picture: its words, its table and the one button.
+    expect(q("svg[data-alluvial]")).toBeNull();
+    expect(q('[data-alluvial-card][data-alluvial-mode="summary"]')).toBeTruthy();
+    const button = q("[data-alluvial-impact] [data-full-window-toggle]") as HTMLButtonElement;
+    expect(button.textContent).toBe(pt("inbox.structure.openFull"));
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    dom.focus(button);
+    await dom.act(() => button.click());
+    await settle();
+    expect(q("[data-full-window]")).toBeTruthy();
+    const svg = q("[data-full-window] svg[data-alluvial]") as Element;
+    expect(svg).toBeTruthy();
+    // The key stands above the drawing in the window too.
+    const order = [
+      ...dom.document.querySelectorAll(
+        "[data-full-window] [data-viz-how-to-read], [data-full-window] svg[data-alluvial]"
+      )
+    ];
+    expect(order.map((node) => node.tagName.toLowerCase())).toEqual(["p", "svg"]);
+    dom.key(dom.document.activeElement as Element, "Escape");
+    await settle();
+    expect(q("[data-full-window]")).toBeNull();
+    const back = q("[data-alluvial-impact] [data-full-window-toggle]") as HTMLButtonElement;
+    expect(back).toBeTruthy();
+    expect(dom.document.activeElement).toBe(back);
+    expect(dom.document.activeElement).not.toBe(q("[data-alluvial-card]"));
+  });
+
+  it("says the definition line once, under the drawing, not in the table", async () => {
+    await dom.render(view({ status: "ready", diff: diff() }));
+    await settle();
+    const text = q("[data-alluvial-card]")?.textContent ?? "";
+    expect(text.split("Caminho novo:").length - 1).toBe(1);
+    expect(q("[data-alluvial-table]")?.textContent ?? "").not.toContain("Caminho novo:");
   });
 });
