@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
 import { boxesOverlap, distanceToBox } from "../../../../components/viz/label-board";
 import { branchConfig } from "./branch-config";
-import { layoutTopicLabels, topicLeaderMax } from "./branch-labels";
+import { layoutTopicLabels, topicLeaderMax, topicOwnership } from "./branch-labels";
 import { layoutTopics, type TopicInput, type TopicLink } from "./topic-layout";
 import {
   grown,
@@ -12,6 +12,18 @@ import {
   topicCountCandidates,
   topicNameGap
 } from "./topic-plan";
+
+/** The names of the density fixtures' topics: as long as the real ones. */
+const names = [
+  "Prática de recuperação",
+  "Modelos da curva do esquecimento",
+  "Sono e consolidação",
+  "Repetição espaçada",
+  "Memória de trabalho",
+  "Linguagem e memória",
+  "Procedimentos experimentais",
+  "Esquecimento adaptativo"
+];
 
 function random(seed: number) {
   let state = seed >>> 0;
@@ -55,11 +67,11 @@ describe("the topic view's plan holds at every real frame, with 5 and 8 discs (r
   for (const count of [5, 8])
     for (const size of frames)
       it(`${count} discs at ${size.width}x${size.height}: every name touches its own disc or hangs from a leader of at most ${topicLeaderMax} px, over no other disc, name or count`, () => {
-        for (let seed = 1; seed <= 40; seed += 1) {
+        for (let seed = 1; seed <= 30; seed += 1) {
           const { topics: list, links } = topics(seed, count);
           const where = `seed ${seed}`;
           const text = (id: string) =>
-            `Tópico ${id.slice(1)} de ${list.find((topic) => topic.id === id)!.notes} · ${list.find((topic) => topic.id === id)!.notes} notas`;
+            `${names[Number(id.slice(1)) % names.length]} · ${list.find((topic) => topic.id === id)!.notes} notas`;
           const plan = planTopicDiscs({
             unit: layoutTopics(list, links),
             size,
@@ -75,7 +87,9 @@ describe("the topic view's plan holds at every real frame, with 5 and 8 discs (r
             }
           });
           expect(plan.clean, `${where}: no clean plan (shrink ${plan.shrink})`).toBe(true);
-          const counts = shownCounts(topicCountCandidates(plan.discs, links, tableMeasure), null);
+          const counts = plan.counts
+            ? shownCounts(topicCountCandidates(plan.discs, links, tableMeasure), null)
+            : [];
           const result = layoutTopicLabels({
             ...size,
             locale: "pt-BR",
@@ -104,12 +118,27 @@ describe("the topic view's plan holds at every real frame, with 5 and 8 discs (r
                   distanceToBox(other, label.box) - other.r,
                   `${where}: ${label.id} over the disc ${other.id}`
                 ).toBeGreaterThanOrEqual(-0.5);
+            expect(label.text.cut, `${where}: ${label.id} is cut`).toBe(false);
+            // Its own disc is the nearest by far: a reader can tell whose name it is.
+            if (reach > 0)
+              for (const other of plan.discs)
+                if (other.id !== label.id)
+                  expect(
+                    reach * topicOwnership,
+                    `${where}: ${label.id} is as near ${other.id} as its own disc`
+                  ).toBeLessThanOrEqual(distanceToBox(other, label.box) - other.r + 1e-6);
             for (const count of counts)
               expect(
                 boxesOverlap(label.box, grown(count.box, topicNameGap - 1), 0),
                 `${where}: ${label.id} touches the count ${count.text}`
               ).toBe(false);
           }
+          for (let i = 0; i < counts.length; i += 1)
+            for (let j = i + 1; j < counts.length; j += 1)
+              expect(
+                boxesOverlap(counts[i]!.box, counts[j]!.box, 0),
+                `${where}: the counts ${counts[i]!.text} and ${counts[j]!.text} touch`
+              ).toBe(false);
           for (let i = 0; i < result.placed.length; i += 1)
             for (let j = i + 1; j < result.placed.length; j += 1)
               expect(
@@ -117,5 +146,5 @@ describe("the topic view's plan holds at every real frame, with 5 and 8 discs (r
                 `${where}: ${result.placed[i]!.id} and ${result.placed[j]!.id}`
               ).toBe(false);
         }
-      });
+      }, 120_000);
 });

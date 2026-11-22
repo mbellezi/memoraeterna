@@ -8,12 +8,7 @@ import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
-import {
-  boxesOverlap,
-  countPhrase,
-  tableMeasure,
-  type Segment
-} from "../../../../components/viz";
+import { boxesOverlap, countPhrase, tableMeasure, type Segment } from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
   readGraphPalette,
@@ -94,12 +89,7 @@ import {
   type BranchLabelMark,
   type TopicDiscMark
 } from "./branch-labels";
-import {
-  gatherNotes,
-  layoutTopics,
-  type FittedTopicDisc,
-  type TopicDisc
-} from "./topic-layout";
+import { gatherNotes, layoutTopics, type FittedTopicDisc, type TopicDisc } from "./topic-layout";
 
 /**
  * What lays the notes out: the renderer Web Worker (`KnowledgeGraphLayout`) in the app. It hands
@@ -450,12 +440,13 @@ export function RelationsCanvas({
       const heaviestLink = Math.max(1, ...model.superEdges.map((edge) => edge.weight));
       let fittedFor = "";
       let fitted: FittedTopicDisc[] = [];
+      let showCounts = true;
       const topicDiscs = (): FittedTopicDisc[] => {
         const { width, height } = renderer.getDimensions();
         const key = `${width}x${height}`;
         if (key !== fittedFor) {
           // The largest discs at which every name has a clean place (round 4, item 6).
-          fitted = planTopicDiscs({
+          const plan = planTopicDiscs({
             unit: unitDiscs,
             size: { width, height },
             links: model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
@@ -468,7 +459,9 @@ export function RelationsCanvas({
               minPx: branchConfig.disc.minPx,
               pad: branchConfig.topicsPadding
             }
-          }).discs;
+          });
+          fitted = plan.discs;
+          showCounts = plan.counts;
           fittedFor = key;
         }
         return fitted;
@@ -571,14 +564,15 @@ export function RelationsCanvas({
         }
         // The count of a line, at its midpoint, when the gap between the discs holds it. At rest only
         // the eight thickest lines carry theirs; a disc chosen or pointed at shows all of its own (C3).
-        const counts = shownCounts(
-          topicCountCandidates(
-            discs,
-            model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
-            tableMeasure
-          ),
-          emphasisId
+        const candidates = topicCountCandidates(
+          discs,
+          model.superEdges.map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
+          tableMeasure
         );
+        // The names keep clear of the counts the plan counted on (those at rest); a chosen disc's
+        // own counts are drawn only where they touch no name, so a hover never moves a name.
+        const restCounts = showCounts ? shownCounts(candidates, null) : [];
+        const counts = showCounts ? shownCounts(candidates, emphasisId) : [];
         const marks: TopicDiscMark[] = discs.map((disc) => ({
           id: disc.id,
           text: topicName(disc.id),
@@ -593,7 +587,7 @@ export function RelationsCanvas({
           measure: tableMeasure,
           discs: marks,
           focus: emphasisId,
-          zones: [...controlZones(), ...counts.map((count) => grown(count.box, topicNameGap))]
+          zones: [...controlZones(), ...restCounts.map((count) => grown(count.box, topicNameGap))]
         });
         for (const [, leader] of result.leaders) {
           context.beginPath();

@@ -66,21 +66,35 @@ export function topicCountCandidates(
   return out;
 }
 
-/** The counts shown at rest: the thickest few; a chosen disc adds its own. */
+/**
+ * The counts shown: the thickest lines first, each kept only where its box touches no count already
+ * kept (so "36" never sits on "58"); at rest the first `countsAtRest`, and a chosen disc adds its own.
+ */
 export function shownCounts(
   candidates: readonly TopicCount[],
   emphasisId: string | null
 ): TopicCount[] {
-  const thickest = new Set(
-    [...candidates]
-      .sort((p, q) => q.weight - p.weight || (p.a + p.b < q.a + q.b ? -1 : 1))
-      .slice(0, branchConfig.countsAtRest)
+  const ordered = [...candidates].sort(
+    (p, q) => q.weight - p.weight || (p.a + p.b < q.a + q.b ? -1 : 1)
   );
-  return candidates.filter(
-    (count) =>
-      thickest.has(count) ||
-      (emphasisId !== null && (count.a === emphasisId || count.b === emphasisId))
-  );
+  const kept: TopicCount[] = [];
+  const clear = (count: TopicCount) =>
+    kept.every(
+      (other) =>
+        count.box.x1 + 2 <= other.box.x0 ||
+        other.box.x1 + 2 <= count.box.x0 ||
+        count.box.y1 + 2 <= other.box.y0 ||
+        other.box.y1 + 2 <= count.box.y0
+    );
+  let rest = 0;
+  for (const count of ordered) {
+    const mine = emphasisId !== null && (count.a === emphasisId || count.b === emphasisId);
+    if (!mine && rest >= branchConfig.countsAtRest) continue;
+    if (!clear(count)) continue;
+    kept.push(count);
+    if (!mine) rest += 1;
+  }
+  return kept;
 }
 
 /** A box grown by `by` px on every side. */
@@ -113,9 +127,11 @@ export interface TopicPlan {
   shrink: number;
   /** Every name has a clean place at this size. */
   clean: boolean;
+  /** The counts on the lines are drawn: a frame that holds the names only without them drops them (the readout carries the list). */
+  counts: boolean;
 }
 
-const shrinks = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.44, 0.38, 0.32] as const;
+const shrinks = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.44, 0.38, 0.32, 0.27] as const;
 
 export function planTopicDiscs(input: TopicPlanInput): TopicPlan {
   let last: TopicPlan | null = null;
@@ -132,15 +148,22 @@ export function planTopicDiscs(input: TopicPlanInput): TopicPlan {
       y: disc.y,
       r: disc.r
     }));
-    const result = layoutTopicLabels({
-      ...input.size,
-      locale: input.locale,
-      measure: input.measure,
-      discs: marks,
-      zones: [...input.zones, ...counts.map((count) => grown(count.box, topicNameGap))]
-    });
-    last = { discs, shrink, clean: result.harmed.length === 0 };
-    if (last.clean) return last;
+    // The names clear of the counts first; where the frame holds the names only without them, the
+    // counts are dropped at this size rather than the discs shrunk further.
+    for (const withCounts of [true, false]) {
+      const result = layoutTopicLabels({
+        ...input.size,
+        locale: input.locale,
+        measure: input.measure,
+        discs: marks,
+        zones: [
+          ...input.zones,
+          ...(withCounts ? counts.map((count) => grown(count.box, topicNameGap)) : [])
+        ]
+      });
+      last = { discs, shrink, clean: result.harmed.length === 0, counts: withCounts };
+      if (last.clean) return last;
+    }
   }
   return last!;
 }

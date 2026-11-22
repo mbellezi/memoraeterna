@@ -95,7 +95,7 @@ export interface BranchClusterMark {
 }
 
 /** How many notes of a topic its name may try, medoid first. */
-const clusterAlternatives = 40;
+const clusterAlternatives = 16;
 
 /**
  * The medoid of each group of marks: the member with the least total distance to the others (ties by
@@ -132,9 +132,12 @@ export function clusterMarks(
       y: best.y,
       r: best.r,
       medoid: best.id,
-      alternatives: ranked
-        .slice(0, clusterAlternatives)
-        .map(({ mark }) => ({ id: mark.id, x: mark.x, y: mark.y, r: mark.r }))
+      alternatives: [
+        ...ranked.slice(0, clusterAlternatives),
+        ...ranked
+          .slice(Math.max(clusterAlternatives, ranked.length - clusterAlternatives))
+          .reverse()
+      ].map(({ mark }) => ({ id: mark.id, x: mark.x, y: mark.y, r: mark.r }))
     };
   });
 }
@@ -570,7 +573,10 @@ export interface TopicLabelResult {
 }
 
 /** The width of a topic's name in its narrow form (three lines at most). */
-const topicNarrowWidth = 92;
+const topicNarrowWidths = [140, 112, 92] as const;
+
+/** A topic's name stands where its own disc is nearer than any other by this factor. */
+export const topicOwnership = 1.3;
 
 /** The longest leader a topic's name may hang from (C2). */
 export const topicLeaderMax = 24;
@@ -640,7 +646,9 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
         lineHeight: graphLabelLayout.lineHeight,
         maxLines: 4,
         maxWidth: 190,
-        minCutWords: 2
+        minCutWords: 2,
+        // A topic's name is never cut: whole, or the plan shrinks the discs until it is.
+        noCut: true
       },
       // A disc big enough to carry its own name keeps it as the last resort before a far one: the
       // name on its plate in the middle of the disc leaves no doubt whose it is (A2).
@@ -661,11 +669,13 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
           : []),
         ...far,
         // The same places with a narrower name (three lines): where the wide one has no room.
-        ...[...near, ...far].map((anchor) => ({
-          ...anchor,
-          name: `${anchor.name ?? "a"}-narrow`,
-          maxWidth: topicNarrowWidth
-        }))
+        ...topicNarrowWidths.flatMap((width) =>
+          [...near, ...far].map((anchor) => ({
+            ...anchor,
+            name: `${anchor.name ?? "a"}-${width}`,
+            maxWidth: width
+          }))
+        )
       ],
       target: dot,
       leader: (box: Box): Segment => {
@@ -688,11 +698,56 @@ export function layoutTopicLabels(frame: TopicLabelFrame): TopicLabelResult {
     (a, b) => (a.priority ?? 0) - (b.priority ?? 0) || (a.id < b.id ? -1 : 1)
   );
   const harmed: string[] = [];
-  for (const request of ordered) {
-    if (!board.place({ ...request, required: false })) {
-      board.place(request);
-      harmed.push(request.id);
+  // A name stands where its own disc is the nearest by half: not between two discs, where a reader
+  // cannot tell whose it is (round 4, item 6). Tried anchor by anchor on a board of its own.
+  const owns = (id: string, box: Box) => {
+    const own = frame.discs.find((disc) => disc.id === id)!;
+    const near = distanceToBox(own, box) - own.r;
+    if (near <= 0) return true;
+    let other = Infinity;
+    for (const disc of frame.discs)
+      if (disc.id !== id) other = Math.min(other, distanceToBox(disc, box) - disc.r);
+    return near * topicOwnership <= other;
+  };
+  const fresh = () => {
+    const copy = new LabelBoard({
+      width: frame.width,
+      height: frame.height,
+      measure: frame.measure,
+      locale: frame.locale,
+      margin: branchLabelMargin,
+      clearance: branchLabelClearance
+    });
+    for (const disc of frame.discs) copy.addMark(disc.id, { x: disc.x, y: disc.y, r: disc.r });
+    frame.zones?.forEach((zone, index) => copy.addZone(`zone:${index}`, zone));
+    for (const label of board.placed) {
+      copy.addLabel(label.id, label.box);
+      if (label.leader) copy.addLine(`leader:${label.id}`, label.leader, label.id);
     }
+    return copy;
+  };
+  // The places a name may take, by their anchor's own distances: nearer its disc by the same margin
+  // (a cheap test of the anchor point; the box is checked after).
+  const anchorOwned = (id: string, anchor: LabelAnchor) => {
+    const own = frame.discs.find((disc) => disc.id === id)!;
+    const near = Math.max(0, Math.hypot(anchor.x - own.x, anchor.y - own.y) - own.r);
+    if (near <= 0.5) return true;
+    let other = Infinity;
+    for (const disc of frame.discs)
+      if (disc.id !== id)
+        other = Math.min(other, Math.hypot(anchor.x - disc.x, anchor.y - disc.y) - disc.r);
+    return near * topicOwnership <= other;
+  };
+  for (const request of ordered) {
+    const mine = request.anchors.filter((anchor) => anchorOwned(request.id, anchor));
+    const trial =
+      mine.length > 0 ? fresh().place({ ...request, anchors: mine, required: false }) : null;
+    if (trial && owns(request.id, trial.box)) {
+      board.place({ ...request, anchors: mine, required: false });
+    } else if (!board.place({ ...request, required: false })) {
+      board.place({ ...request, text: { ...request.text, noCut: false } });
+      harmed.push(request.id);
+    } else harmed.push(request.id);
   }
   const leaders = new Map<string, Segment>();
   for (const label of board.placed) {
