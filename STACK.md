@@ -33,7 +33,7 @@ approved version changes, update this file in the same change.
 | `typescript-eslint` | `8.71.0` | TypeScript lint rules; supports TypeScript `>=4.8.4 <6.1.0` |
 | `eslint-plugin-react-hooks` | `7.1.1` | Hooks rules for renderer code |
 | `globals` | `17.12.0` | Environment globals for the ESLint config |
-| `@playwright/test` | `1.64.1` | Electron journeys and live screens in `e2e/` only (F5 D2, Apache-2.0); install with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, never `playwright install` |
+| `@playwright/test` | `1.64.1` | Electron journeys and live screens in `e2e/`, and the Chrome extension suite in `e2e/extension` (CHX-3: the cached Chrome for Testing through `executablePath`, headless, no download); nowhere else (F5 D2, Apache-2.0); install with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, never `playwright install` |
 | `umap-js` | `1.4.0` | Dev only: the Atlas spike's runner in `scripts/spikes/atlas/` (F5 D2, MIT) |
 | CPython | `3.13.13` | Isolated Docling sidecar only |
 
