@@ -105,7 +105,10 @@ export function FullWindow({
   // The parts of the page made inert while the layer is open: given back before the focus is.
   const inerted = useRef<Element[]>([]);
   const choices = useRef({ restoreFocus, fallbackFocus, onEscape });
-  choices.current = { restoreFocus, fallbackFocus, onEscape };
+  // Written before the layer's own layout effect below reads it (effects run in the order declared).
+  useLayoutEffect(() => {
+    choices.current = { restoreFocus, fallbackFocus, onEscape };
+  });
 
   // It moves between the page and the layer, never re-created.
   useLayoutEffect(() => {

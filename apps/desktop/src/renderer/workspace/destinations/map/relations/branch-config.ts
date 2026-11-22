@@ -42,6 +42,8 @@ export const branchConfig = {
   nameApart: 8,
   /** The boxes weighed for each topic name at most: the search is bounded (W7). */
   nameCandidates: 800,
+  /** A band starts beyond this share of its cluster's dots along its direction (G1). */
+  bandClipShare: 0.85,
   /** A band between two clusters shorter than this, in px, is not drawn: the clusters touch (G1). */
   bandMinPx: 6,
   /** The camera's step for the zoom buttons, in ms (none for someone who prefers less motion). */

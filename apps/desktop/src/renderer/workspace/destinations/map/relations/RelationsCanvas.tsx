@@ -888,16 +888,15 @@ export function RelationsCanvas({
             x: list.reduce((sum, dot) => sum + dot.x, 0) / list.length,
             y: list.reduce((sum, dot) => sum + dot.y, 0) / list.length
           });
-        // Where a cluster's own dots end along a direction: the band starts just beyond them.
+        // Where a cluster's own dots end along a direction: the band starts just beyond the great
+        // majority of them (a few outliers of the topic do not push the band away from its cluster).
         const reach = (group: string, ux: number, uy: number) => {
           const middle = middles.get(group)!;
-          return (
-            Math.max(
-              ...dots
-                .get(group)!
-                .map((dot) => (dot.x - middle.x) * ux + (dot.y - middle.y) * uy + dot.r)
-            ) + 2
-          );
+          const along = dots
+            .get(group)!
+            .map((dot) => (dot.x - middle.x) * ux + (dot.y - middle.y) * uy + dot.r)
+            .sort((x, y) => x - y);
+          return along[Math.floor(branchConfig.bandClipShare * (along.length - 1))]! + 2;
         };
         const heaviest = Math.max(1, ...restLines.map((line) => line.count));
         context.lineCap = "butt";
