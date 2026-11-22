@@ -38,8 +38,10 @@ function buildReaders() {
   const command = z.object({
     ...integrationCommandResultSchema.shape,
     notices: knownOnly(integrationCaptureNoticeSchema).optional(),
+    // Optional first: a capture result carries no sync status, and a bare `unknown()` key is required.
     syncStatus: z
       .unknown()
+      .optional()
       .transform((value) =>
         integrationCommandResultSchema.shape.syncStatus.safeParse(value).success
           ? (value as IntegrationCommandResult["syncStatus"])
