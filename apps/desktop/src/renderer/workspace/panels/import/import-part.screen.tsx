@@ -146,10 +146,18 @@ function contextOf(): PartContext {
   }
 }
 
-const chapterSix =
-  "# Buracos negros\n\nO termo buraco negro é de origem muito recente. Foi cunhado em 1969 pelo cientista americano John Wheeler como uma descrição gráfica de uma ideia que remonta a pelo menos duzentos anos, a uma época em que havia duas teorias sobre a luz.";
+const chapterSix = [
+  "# Buracos negros",
+  "",
+  "O termo buraco negro é de origem muito recente. Foi cunhado em 1969 pelo cientista americano " +
+    "John Wheeler como uma descrição gráfica de uma ideia que remonta a pelo menos duzentos anos, " +
+    "a uma época em que havia duas teorias sobre a luz."
+].join("\n");
 const plainPortuguese =
-  "O termo buraco negro é de origem muito recente e foi cunhado em 1969 pelo cientista americano John Wheeler como uma descrição gráfica de uma ideia que remonta a pelo menos duzentos anos, a uma época em que havia duas teorias sobre a luz: uma delas, que Newton defendia, era a de que a luz era composta de partículas; a outra era a de que ela era feita de ondas.";
+  "O termo buraco negro é de origem muito recente e foi cunhado em 1969 pelo cientista americano " +
+  "John Wheeler como uma descrição gráfica de uma ideia que remonta a pelo menos duzentos anos, a " +
+  "uma época em que havia duas teorias sobre a luz: uma delas, que Newton defendia, era a de que a " +
+  "luz era composta de partículas; a outra era a de que ela era feita de ondas.";
 
 function contentOf(empty: boolean): string {
   if (empty || variant === "advanced" || variant === "restored") return "";

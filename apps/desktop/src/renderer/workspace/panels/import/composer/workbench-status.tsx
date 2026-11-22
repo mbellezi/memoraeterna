@@ -80,7 +80,11 @@ export function focusPartRow(
 
 /** The app's one region for those words: a polite live region and, when there is one, the line. */
 export function WorkbenchStatus({ label }: { label: string }) {
-  const current = useSyncExternalStore(workbenchStatus.subscribe, workbenchStatus.get);
+  const current = useSyncExternalStore(
+    workbenchStatus.subscribe,
+    workbenchStatus.get,
+    workbenchStatus.get
+  );
   const line = current.line;
   useEffect(() => {
     if (!line) return undefined;
