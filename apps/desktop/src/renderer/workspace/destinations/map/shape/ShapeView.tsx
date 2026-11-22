@@ -33,6 +33,7 @@ import {
   FullWindow,
   FullWindowButton,
   fullWindowCorner,
+  chartPhase,
   HowToRead,
   Readout,
   ReadoutList,
@@ -44,12 +45,14 @@ import {
   useVizMeasureState,
   type HowToReadItem
 } from "../../../../components/viz";
-import { isSingular } from "../../../../lib/plural";
 import { useViewportWidth } from "../../../use-workspace";
 import { useAddSource } from "../../../workspace-bridge";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle } from "./icicle-layout";
+import { withoutEsc } from "./esc-hint";
+import { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
+export { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
 import { ReadoutScroll } from "./ReadoutScroll";
 import { useHostBottom } from "./use-host-bottom";
 import {
@@ -122,9 +125,6 @@ export interface ShapeViewProps {
   onRetryDetails: (changeSetId: string) => void;
 }
 
-/** Over this many topics, or under the wide tier, the Árvore opens at one area (design §5.2 hoist). */
-export const arvoreHoistNodes = 300;
-export const arvoreHoistWidth = 1180;
 /** Up to this many topics every row may open its subtopics; above it only the focused area's. */
 export const arvoreOpenAllTopics = 60;
 /** A frame narrower than this draws two columns (40 / 60 %): a 25 % first column cuts its names. */
@@ -325,8 +325,6 @@ function onEscape(event: KeyboardEvent<HTMLElement>, props: ShapeViewProps): voi
   if (target.closest('input, textarea, select, [role="dialog"], [role="menu"]')) return;
   const { zoom } = props.snapshot;
   const step = escapeStep(zoom.length, Boolean(props.onBack && props.origin));
-  // In the full window the last Esc closes the layer: it never leaves the Map (FULLW).
-  if (step === "leave" && target.closest("[data-full-window]")) return;
   if (step === "zoomOut") {
     event.preventDefault();
     props.onZoomTo(zoom.length - 2);
@@ -741,7 +739,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
 
   // The full window is the chart's: a table alone, a loading, empty or failed tree, or a tree put
   // away, ends it, and the focus goes to the lens's own root (FULLW).
-  const full = useFullWindow(state.status === "ready" && display === "chart");
+  const full = useFullWindow(chartPhase(state.status, display === "chart"));
   // The lens's own root: where the focus goes when what opened the full window is gone.
   const root = useRef<HTMLDivElement>(null);
   // Going anywhere else closes the full window first, so the page that opens keeps the focus.
@@ -763,8 +761,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   };
 
   // The table scrolls inside the card; with the full-window button the header leaves room for it.
+  // In the full window Esc closes the layer and the exit says so: the band's own hint is left out.
+  const hint = full.open ? withoutEsc : (text: string) => text;
   const cardScroll = display === "table" ? "@3xl:overflow-y-auto" : "";
-  const cardCorner = full.live ? "[&_header]:pr-10" : "";
+  const cardCorner = full.corner ? "[&_header]:pr-10" : "";
 
   const whole = atRoot && (data?.whole ?? true);
   // The view's own warning: ⚠ right after its name in the kicker (round 3, §2).
@@ -807,14 +807,13 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         : viewUp;
   const zoomOut =
     band && band.kind !== "whole" && onBand
-      ? { text: band.text, action: band.action, onAction: onBand }
+      ? { text: hint(band.text), action: band.action, onAction: onBand }
       : undefined;
   const kickerAside =
     band?.kind === "whole" && onBand ? (
       <Button type="button" variant="link" onClick={onBand} data-band="whole">
         <ArrowLeft aria-hidden="true" />
-        {/* In the full window Esc closes the layer, so the hint is not the button's. */}
-        {full.open ? band.text.replace(/\s*·\s*Esc$/u, "") : band.text}
+        {hint(band.text)}
       </Button>
     ) : null;
 
@@ -973,7 +972,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
               <div
                 className={`relative min-w-0 rounded-lg border border-border bg-surface-raised p-5 @3xl:max-h-full ${cardScroll} ${cardCorner}`}
               >
-                {full.live ? (
+                {full.corner ? (
                   <div className={fullWindowCorner}>
                     <FullWindowButton t={t} {...full.button} />
                   </div>
@@ -1116,68 +1115,6 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       </FullWindow>
     </div>
   );
-}
-
-/**
- * The frame's one band (round 2, section 3): the level shown and what Esc does from it. `hoisted`
- * is the page's default over 300 topics or under 1180 px; `serverParent` names the level above a
- * zoom read; `originName` the topic the person came from (the whole tree's band).
- */
-export function zoomBand(
-  t: Translator,
-  input: {
-    name: string;
-    hoisted: boolean;
-    here: boolean;
-    topics: number;
-    atRoot: boolean;
-    parentName: string;
-    serverParent: string | null;
-    originName: string | null;
-  }
-): { kind: "hoist" | "up" | "server" | "whole"; text: string; action: string } | null {
-  if (input.hoisted) {
-    const key =
-      input.topics > arvoreHoistNodes
-        ? input.here
-          ? "map.shape.band.hoistHere"
-          : "map.shape.band.hoistBusy"
-        : input.here
-          ? "map.shape.band.narrowHere"
-          : "map.shape.band.narrowBusy";
-    return {
-      kind: "hoist",
-      text: t(key, { values: { count: formatCount(t.locale, input.topics), name: input.name } }),
-      action: t("map.shape.band.showWhole")
-    };
-  }
-  if (!input.atRoot || input.serverParent !== null) {
-    const parent = input.atRoot ? (input.serverParent ?? "") : input.parentName;
-    return {
-      kind: input.atRoot ? "server" : "up",
-      text: t("map.shape.zoom.text", { values: { name: input.name, parent } }),
-      action: t("map.shape.zoom.up", { values: { parent } })
-    };
-  }
-  // The whole tree: no band row, a link on the kicker line (round 3, §1).
-  if (input.originName !== null)
-    return {
-      kind: "whole",
-      text: t("map.shape.band.back", { values: { name: input.originName } }),
-      action: t("map.band.action")
-    };
-  return null;
-}
-
-/** "Todas as 18 linhas da árvore…", or of the branch opened alone (S7): the count with its root row. */
-export function tableFooter(t: Translator, count: number, branch: string | null): string {
-  const values = { count: formatCount(t.locale, count), name: branch ?? "" };
-  const one = isSingular(t.locale, count);
-  if (branch !== null)
-    return t(one ? "map.shape.table.branchRowsOne" : "map.shape.table.branchRowsOther", {
-      values
-    });
-  return t(one ? "map.shape.table.allRowsOne" : "map.shape.table.allRowsOther", { values });
 }
 
 function DashedSwatch() {

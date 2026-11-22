@@ -37,6 +37,7 @@ import { relationTypeView } from "../../lib/relation-stance";
 import { buildDialModel } from "../viz/dial/dial-model";
 import { useNeighbourhood } from "../viz/dial/dial-reads";
 import { SmallDial, SmallDialSkeleton } from "../viz/dial/SmallDial";
+import { SmallDialWindow } from "../viz/dial/SmallDialWindow";
 import { LoadingState } from "../ui/skeleton";
 import { ObjectKindGlyph } from "../ui/glyphs";
 import { RelationStanceLabel } from "../relations/RelationStanceLabel";
@@ -81,7 +82,7 @@ export interface RelationsMore {
  * note's connections, read from `objects.neighborhood` while the page is shown and again on each
  * revision. A read that fails turns the tab off (the list stays), as the ego graph did.
  */
-function NoteDial({
+export function NoteDial({
   t,
   noteId,
   revision,
@@ -110,17 +111,30 @@ function NoteDial({
   useEffect(() => {
     if (failed) unavailable.current();
   }, [failed]);
-  if (load.status === "loading")
-    return (
-      <LoadingState t={t}>
-        <SmallDialSkeleton />
-      </LoadingState>
-    );
-  if (!model) return null;
+  if (!model && load.status !== "loading") return null;
   return (
     <div data-note-dial="">
-      {/* No "Ver como lista" here: the Lista/Grafo toggle right above already says it (round 4). */}
-      <SmallDial t={t} model={model} onOpenNote={onOpenNote} side />
+      {/* The same header-row button and the same full window as the context panel's (FULLW). */}
+      <SmallDialWindow
+        t={t}
+        state={model ? "success" : "loading"}
+        load={load}
+        scope={noteId}
+        title={model?.focus.title ?? ""}
+        onRetry={() => undefined}
+        onOpenNote={onOpenNote}
+      >
+        {(corner) =>
+          model ? (
+            // No "Ver como lista" here: the Lista/Grafo toggle right above already says it (round 4).
+            <SmallDial t={t} model={model} onOpenNote={onOpenNote} side corner={corner} />
+          ) : (
+            <LoadingState t={t}>
+              <SmallDialSkeleton />
+            </LoadingState>
+          )
+        }
+      </SmallDialWindow>
     </div>
   );
 }

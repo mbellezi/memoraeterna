@@ -1,5 +1,5 @@
 // The DOM globals must exist before Radix loads: keep this import first.
-import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
+import { createTestDom, enableFocus, heightChainBreaks, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
@@ -130,22 +130,25 @@ describe("the Ramo's full window (FULLW)", () => {
     expect(tree()).toBe(before);
     expect(layer()!.querySelector("aside")).not.toBeNull();
     expect(layer()!.textContent).toContain(pt("viz.howToRead.label"));
-    expect(toggle()!.getAttribute("aria-label")).toBe(pt("viz.fullWindow.exit"));
-    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    // One exit in the layer, the layer's own, labelled with the key; the corner toggle is not drawn in it.
+    expect(toggle()).toBeNull();
+    expect(closeButton().getAttribute("aria-label")).toBe(pt("viz.fullWindow.exit"));
+    expect(closeButton().querySelector("kbd")?.textContent).toBe("Esc");
     expect(dom.host.hasAttribute("inert")).toBe(true);
   });
 
-  it("closes by the corner button and by the layer's close button, the focus back on the opener", async () => {
+  it("closes by the layer's one exit and by Esc, the focus back on the opener", async () => {
     await ready();
-    const opener = toggle()!;
-    dom.focus(opener);
-    await dom.act(() => opener.click());
+    dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
+    await dom.act(() => closeButton().click());
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
     dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
-    await dom.act(() => closeButton().click());
+    await dom.act(() => {
+      dom.key(closeButton(), "Escape");
+    });
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
     expect(dom.host.hasAttribute("inert")).toBe(false);
@@ -206,5 +209,18 @@ describe("the Ramo's full window (FULLW)", () => {
     expect(dom.document.activeElement).not.toBe(dom.document.body);
     expect((dom.document.activeElement as HTMLElement).getAttribute("tabindex")).toBe("-1");
     expect(dom.host.hasAttribute("inert")).toBe(false);
+  });
+
+  it("hands the layer's whole height down to the card and the readout, and lands the focus on the outline", async () => {
+    await ready();
+    await dom.act(() => toggle()!.click());
+    expect(heightChainBreaks(layer()!, dom.document.querySelector("[data-ramo-host]")!)).toEqual(
+      []
+    );
+    // The focus is on the tree's tab stop, not on the exit.
+    expect(tree().contains(dom.document.activeElement)).toBe(true);
+    // No room is kept for a corner button in there, and none is drawn.
+    expect(layer()!.querySelector("[data-full-window-toggle]")).toBeNull();
+    expect(layer()!.querySelector("[data-ramo-host] .\\[\\&_header\\]\\:pr-10")).toBeNull();
   });
 });

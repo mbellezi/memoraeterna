@@ -4,7 +4,6 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
 import { StanceGlyph } from "../../ui/glyphs";
-import { fullWindowCorner } from "../full-window";
 import { Skeleton } from "../../ui/skeleton";
 import { baselineOf, vizTextStyle, type VizFont } from "../font-metrics";
 import { countPhrase, formatCount } from "../headline";
@@ -109,7 +108,7 @@ export function SmallDial({
   onOpenNote: (noteId: string) => void;
   onOpenMap?: () => void;
   onShowList?: () => void;
-  /** The full-window button (`FullWindowButton`), in the top right corner of the figure's frame. */
+  /** The full-window button (`FullWindowButton`): the right end of the links row above the figure. */
   corner?: ReactNode;
   /**
    * On a wide page (the Note page): the dial at the left, at most 380 px, its rows in the width
@@ -152,9 +151,10 @@ export function SmallDial({
               {t("context.graph.showList")}
             </button>
           ) : null}
+          {/* The full-window button: the right end of this row, level with the links, never over the figure. */}
+          {corner ? <span className="ml-auto">{corner}</span> : null}
         </p>
-        <div className="relative min-w-0" data-small-dial-figure="">
-          {corner ? <div className={fullWindowCorner}>{corner}</div> : null}
+        <div className="min-w-0">
           <svg
             aria-hidden="true"
             width={size}

@@ -1,5 +1,5 @@
 // The DOM globals must exist before Radix loads: keep this import first.
-import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
+import { createTestDom, enableFocus, heightChainBreaks, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
@@ -116,21 +116,25 @@ describe("the dial's full window (FULLW)", () => {
     expect(marks()[0]).toBe(figure);
     expect(layer()!.querySelector("[data-dial-inspector]")).not.toBeNull();
     expect(layer()!.textContent).toContain(pt("viz.howToRead.label"));
-    expect(toggle()!.getAttribute("aria-label")).toBe(pt("viz.fullWindow.exit"));
-    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    // One exit in the layer, the layer's own, labelled with the key; the corner toggle is not drawn in it.
+    expect(toggle()).toBeNull();
+    expect(closeButton().getAttribute("aria-label")).toBe(pt("viz.fullWindow.exit"));
+    expect(closeButton().querySelector("kbd")?.textContent).toBe("Esc");
     expect(dom.host.hasAttribute("inert")).toBe(true);
   });
 
-  it("closes by the corner button and by the layer's close button, the focus back on the opener", async () => {
+  it("closes by the layer's one exit and by Esc, the focus back on the opener", async () => {
     await ready();
     dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
-    await dom.act(() => toggle()!.click());
+    await dom.act(() => closeButton().click());
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
     dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
-    await dom.act(() => closeButton().click());
+    await dom.act(() => {
+      dom.key(closeButton(), "Escape");
+    });
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
     expect(dom.host.hasAttribute("inert")).toBe(false);
@@ -192,5 +196,34 @@ describe("the dial's full window (FULLW)", () => {
     expect(dom.document.activeElement).not.toBe(dom.document.body);
     expect((dom.document.activeElement as HTMLElement).getAttribute("tabindex")).toBe("-1");
     expect(dom.host.hasAttribute("inert")).toBe(false);
+  });
+
+  it("fills the layer's height: the card to the window, the figure scaled to it, the list scrolling in its column", async () => {
+    await ready();
+    await dom.act(() => toggle()!.click());
+    const root = $("[data-dial-state]")!;
+    expect(heightChainBreaks(layer()!, root)).toEqual([]);
+    const tokens = (node: Element | null) =>
+      new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
+    expect(tokens(root)).toContain("grid-rows-[minmax(0,1fr)]");
+    // The card is the row's height, not the figure's: no reserved minimum, no scroll of the card.
+    const card = root.firstElementChild as HTMLElement;
+    expect(tokens(card)).toContain("h-full");
+    expect((card.querySelector("figure") as HTMLElement).style.minHeight).toBe("");
+    // The figure takes the height left, never above its size and never under 85 % of it.
+    const svg = card.querySelector('svg[role="group"]') as SVGElement;
+    expect(tokens(svg)).toContain("h-full");
+    const height = Number(svg.getAttribute("height"));
+    expect(svg.style.maxHeight).toBe(`${height}px`);
+    expect(svg.style.minHeight).toBe(`${Math.round(height * 0.85)}px`);
+    // The inspector scrolls in its own column.
+    expect(tokens(root.querySelector("aside"))).toContain("overflow-y-auto");
+    // The focus is on the dial's own stop, not on the exit.
+    expect(svg.contains(dom.document.activeElement)).toBe(true);
+    // At rest none of that: the figure is drawn at its own size, never scaled.
+    await dom.act(() => closeButton().click());
+    const resting = $('svg[role="group"]') as SVGElement;
+    expect(resting.style.maxHeight).toBe("");
+    expect(tokens(resting)).not.toContain("h-full");
   });
 });

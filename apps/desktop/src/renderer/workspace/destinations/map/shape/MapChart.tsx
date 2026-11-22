@@ -537,6 +537,7 @@ export function MapChart({
       viewBox={`0 0 ${layout.x1} ${height}`}
       className="block max-w-full select-none"
       data-arvore=""
+      data-full-window-first=""
       data-area-size={layout.areaSize}
       onKeyDown={onKeyDown}
       onFocus={(event) => {

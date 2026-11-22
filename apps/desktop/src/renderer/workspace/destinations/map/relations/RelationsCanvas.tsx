@@ -1,6 +1,14 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from "react";
 import type Sigma from "sigma";
-import { ChevronLeft, Minus, Plus, Scan } from "lucide-react";
+import { ChevronLeft, Frame, Minus, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -172,14 +180,23 @@ export interface RelationsCanvasProps {
   onBandCounts?: (counts: { printed: number; total: number }) => void;
   /** A request to show one topic's notes (from the readout's button): each request has its own nonce. */
   showTopicRequest?: { topic: string; nonce: number } | null;
-  /** The first of the control stack at the top right: the full-window button (a shared primitive). */
-  controlsStart?: ReactNode;
+  /** Changes when the full window opens or closes: the camera fits the picture to the new frame, even after a move. */
+  refitOn?: boolean;
   /** The layout engine; the worker unless a screen module settles it another way. */
   createLayout?: BranchLayoutFactory;
   className?: string;
 }
 
 type Failure = "layout" | "context";
+
+/** Whether the focus came by keyboard (or cannot be told): the canvas's key hint is for the keyboard, not for a layer a click opened. */
+const keyboardFocus = (target: Element) => {
+  try {
+    return target.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+};
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
@@ -231,13 +248,15 @@ export function RelationsCanvas({
   onTwinsShown,
   onBandCounts,
   showTopicRequest = null,
-  controlsStart,
+  refitOn,
   createLayout = workerLayout,
   className
 }: RelationsCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const api = useRef<{
     fit: () => void;
+    /** The frame changed size under a camera the person had moved: fit again once it is laid out. */
+    refit: () => void;
     zoom: (factor: number) => void;
     emphasise: (target: BranchTarget | null) => void;
     setSensitivity: (value: number) => void;
@@ -247,6 +266,13 @@ export function RelationsCanvas({
     setCursorTopic: (topic: string | null) => void;
     showTopic: (topic: string) => void;
   } | null>(null);
+  // The full window opened or closed: the picture is fitted to the frame it now has (not on mount).
+  const refitted = useRef(refitOn);
+  useEffect(() => {
+    if (refitted.current === refitOn) return;
+    refitted.current = refitOn;
+    api.current?.refit();
+  }, [refitOn]);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [retry, setRetry] = useState(0);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -276,7 +302,6 @@ export function RelationsCanvas({
     [model]
   );
   const hasTopics = model.groups.length >= 2;
-  const hasControlsStart = controlsStart !== undefined && controlsStart !== null;
   const sensitivity = useRef(wheelZoomSensitivity);
   // A model read again for the same branch rebuilds the canvas where the last one left off.
   const carry = useRef<BranchCarry | null>(null);
@@ -628,7 +653,7 @@ export function RelationsCanvas({
       };
       const controlZones = () => {
         const { width } = renderer.getDimensions();
-        const stack = (hasTopics ? 4 : 3) + (hasControlsStart ? 1 : 0);
+        const stack = hasTopics ? 4 : 3;
         return [
           {
             x0: width - controlsRight.width,
@@ -1692,6 +1717,15 @@ export function RelationsCanvas({
           interacted = false;
           if (currentView === "notes") fit();
         },
+        refit: () => {
+          interacted = false;
+          fittedFor = "";
+          // After the frame's new size is read (the resize observer's), not before.
+          requestAnimationFrame(() => {
+            renderer.resize();
+            scheduleFit();
+          });
+        },
         zoom: (factor) => {
           if (currentView === "topics") {
             if (factor > 1) switchView("notes");
@@ -1831,11 +1865,12 @@ export function RelationsCanvas({
       <div
         ref={containerRef}
         className="focus-ring-inset absolute inset-0"
+        data-full-window-first=""
         role="application"
         aria-label={canvasLabel}
         aria-describedby={hintId}
         tabIndex={0}
-        onFocus={() => setFocused(true)}
+        onFocus={(event) => setFocused(keyboardFocus(event.currentTarget))}
         onBlur={() => {
           setFocused(false);
           if (cursor !== null) stand(null);
@@ -1893,10 +1928,9 @@ export function RelationsCanvas({
         </div>
       ) : null}
       <div className="absolute right-2 top-2 flex flex-col gap-1">
-        {controlsStart}
         {view === "notes" ? (
           <CanvasControl label={t("mapRelations.controls.fit")} onClick={() => api.current?.fit()}>
-            <Scan aria-hidden="true" />
+            <Frame aria-hidden="true" />
           </CanvasControl>
         ) : null}
         <CanvasControl

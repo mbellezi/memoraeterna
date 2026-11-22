@@ -1,5 +1,5 @@
 // The DOM globals must exist before Radix loads: keep this import first.
-import { createTestDom, enableFocus, type TestDom } from "../test-dom";
+import { createTestDom, enableFocus, heightChainBreaks, type TestDom } from "../test-dom";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
@@ -62,6 +62,12 @@ function Panel({ initial }: { initial: NeighbourhoodLoad }) {
       <button type="button" id="reload" onClick={() => setLoad({ status: "loading" })}>
         reload
       </button>
+      <button type="button" id="again" onClick={() => setLoad(initial)}>
+        again
+      </button>
+      <button type="button" id="fail" onClick={() => setLoad({ status: "error" })}>
+        fail
+      </button>
       <NoteGraphView
         t={pt}
         load={load}
@@ -94,9 +100,12 @@ describe("the context panel's graph full window (FULLW)", () => {
     expect(button.getAttribute("aria-label")).toBe(pt("viz.fullWindow.enter"));
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.getAttribute("title")).toBe(pt("viz.fullWindow.enter"));
-    expect(button.parentElement!.className).toContain("right-2");
-    expect(button.parentElement!.className).toContain("top-2");
-    expect(button.closest("[data-small-dial-figure]")!.querySelector("svg")).not.toBeNull();
+    // In the header row of the dial, at its right end, level with its links, never over the figure.
+    const row = button.parentElement!.parentElement!;
+    expect(button.parentElement!.className).toContain("ml-auto");
+    expect(row.tagName).toBe("P");
+    expect(row.textContent).toContain(pt("context.graph.openMap"));
+    expect(row.nextElementSibling!.querySelector("svg")).not.toBeNull();
     // Loading, empty and failed reads draw no dial: no button.
     await dom.render(<Panel key="loading" initial={{ status: "loading" }} />);
     expect(toggle()).toBeNull();
@@ -123,27 +132,31 @@ describe("the context panel's graph full window (FULLW)", () => {
     expect(layer()!.querySelector("[data-dial-inspector]")).not.toBeNull();
     expect(layer()!.textContent).toContain(pt("viz.howToRead.label"));
     expect(marks().length).toBeGreaterThan(0);
-    expect(toggle()!.getAttribute("aria-label")).toBe(pt("viz.fullWindow.exit"));
-    expect(toggle()!.getAttribute("aria-expanded")).toBe("true");
+    // One exit in the layer, the layer's own, labelled with the key; the corner toggle is not drawn in it.
+    expect(toggle()).toBeNull();
+    expect(closeButton().getAttribute("aria-label")).toBe(pt("viz.fullWindow.exit"));
+    expect(closeButton().querySelector("kbd")?.textContent).toBe("Esc");
     expect(dom.host.hasAttribute("inert")).toBe(true);
     // Back to the small dial in the panel.
-    await dom.act(() => toggle()!.click());
+    await dom.act(() => closeButton().click());
     expect(layer()).toBeNull();
     expect($("[data-small-dial]")).not.toBeNull();
   });
 
-  it("closes by the corner button and by the layer's close button, the focus back on the opener", async () => {
+  it("closes by the layer's one exit and by Esc, the focus back on the opener", async () => {
     await dom.render(<Panel initial={ready} />);
     dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
     await settle();
-    await dom.act(() => toggle()!.click());
+    await dom.act(() => closeButton().click());
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
     dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
     await settle();
-    await dom.act(() => closeButton().click());
+    await dom.act(() => {
+      dom.key(closeButton(), "Escape");
+    });
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).toBe(toggle());
     expect(dom.host.hasAttribute("inert")).toBe(false);
@@ -193,17 +206,36 @@ describe("the context panel's graph full window (FULLW)", () => {
     expect(layer()).toBeNull();
   });
 
-  it("closes when the read starts again, and the focus goes to the panel body's own root, never body", async () => {
+  it("keeps the layer over a read of the same note again, and ends it on a failed read, the focus on the panel body's root", async () => {
     await dom.render(<Panel initial={ready} />);
     dom.focus(toggle()!);
     await dom.act(() => toggle()!.click());
     await settle();
-    // The panel's note changed: its graph is read again and is not drawn while it loads.
+    // The same note is read again (a relation was kept): the layer stays over the dial's own loading
+    // state, with its one exit, and the dial is back when the read lands.
     await dom.act(() => (dom.document.getElementById("reload") as HTMLElement).click());
+    await settle();
+    expect(layer()).not.toBeNull();
+    expect(marks()).toHaveLength(0);
+    expect(closeButton()).not.toBeNull();
+    await dom.act(() => (dom.document.getElementById("again") as HTMLElement).click());
+    await settle();
+    expect(layer()).not.toBeNull();
+    expect(marks().length).toBeGreaterThan(0);
+    // A failed read is no chart: the layer ends.
+    await dom.act(() => (dom.document.getElementById("fail") as HTMLElement).click());
     await settle();
     expect(layer()).toBeNull();
     expect(dom.document.activeElement).not.toBe(dom.document.body);
     expect((dom.document.activeElement as HTMLElement).getAttribute("tabindex")).toBe("-1");
     expect(dom.host.hasAttribute("inert")).toBe(false);
+  });
+
+  it("fills the layer's height with the Map's dial, and lands the focus on its figure, not on the exit", async () => {
+    await dom.render(<Panel initial={ready} />);
+    await dom.act(() => toggle()!.click());
+    await settle();
+    expect(heightChainBreaks(layer()!, $("[data-dial-state]")!)).toEqual([]);
+    expect($('svg[role="group"]')!.contains(dom.document.activeElement)).toBe(true);
   });
 });

@@ -1,4 +1,3 @@
-import { flushSync } from "react-dom";
 import {
   useEffect,
   useMemo,
@@ -28,8 +27,10 @@ import {
 import { Skeleton } from "../../../../components/ui/skeleton";
 import {
   ChartFrame,
+  chartPhase,
   FullWindow,
   FullWindowButton,
+  fullWindowCorner,
   useFullWindow,
   type ChartState
 } from "../../../../components/viz";
@@ -77,7 +78,11 @@ import {
 import { RelationsTable, TableKeys } from "./RelationsTable";
 import { ReadoutScroll } from "../shape/ReadoutScroll";
 import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
-import { useKnownNote, useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
+import {
+  useElementWidth,
+  useKnownNote,
+  useNeighbourhood
+} from "../../../../components/viz/dial/dial-reads";
 import { useObjectChanged } from "../../../../lib/object-events";
 
 export const surfaceId = "map-relations";
@@ -222,9 +227,12 @@ function CenterLens({
       ? load.answer.nodes.find((node) => node.id === load.answer.focus)
       : undefined;
   const place = focus?.place ?? null;
-  // The full window is the dial's: with a table alone, a loading, empty or failed read or a note put
-  // away, it is over, and the focus goes to the lens's own root (FULLW).
-  const full = useFullWindow(state === "success" && display !== "table");
+  // The full window is the dial's: with a table alone, an empty or failed read or another note it is
+  // over, and the focus goes to the lens's own root (FULLW); a read again of the same note keeps it.
+  const full = useFullWindow(
+    chartPhase(load.status === "loading" ? "loading" : (state ?? ""), display !== "table"),
+    noteId
+  );
   // The dial's own Esc (13-40 neighbours: back to "Leitura"), asked of it before the layer closes.
   const dialEscape = useRef<(() => boolean) | null>(null);
   const dialRoot = useRef<HTMLDivElement>(null);
@@ -269,7 +277,7 @@ function CenterLens({
         <div
           ref={dialRoot}
           tabIndex={-1}
-          className={`@container min-h-0 min-w-0 flex-1 outline-none ${full.open ? "overflow-y-auto" : ""}`}
+          className="@container min-h-0 min-w-0 flex-1 outline-none"
         >
           <DialView
             t={t}
@@ -277,12 +285,13 @@ function CenterLens({
             known={known}
             onRetry={retry}
             onOpenNote={full.leave(onOpenNote)}
-            onCentre={(id) => (onCenter ? full.leave(onCenter)(id) : undefined)}
+            onCentre={onCenter ? full.leave(onCenter) : undefined}
             view={display === "table" ? "table" : "chart"}
             onViewChange={(next) => setDisplay(next === "table" ? "table" : "both")}
             onState={setState}
             escapeRef={dialEscape}
-            {...(full.live ? { corner: <FullWindowButton t={t} {...full.button} /> } : {})}
+            fit={full.open}
+            {...(full.corner ? { corner: <FullWindowButton t={t} {...full.button} /> } : {})}
             {...(frame?.dialSelection === undefined
               ? {}
               : { initialSelection: frame.dialSelection })}
@@ -326,33 +335,9 @@ function BranchLens({
   const [topic, setTopic] = useState<string | null>(null);
   const [hoveredTopic, setHoveredTopic] = useState<string | null>(null);
   const [showRequest, setShowRequest] = useState<{ topic: string; nonce: number } | null>(null);
-  const [fullWindow, setFullWindow] = useState(false);
-  // Going anywhere else closes the full window first, so the page that opens is the one in view (V6).
-  const [leaving, setLeaving] = useState(false);
   // The lens's own root: where the focus goes when what opened the full window is gone (W2d).
   const hostRef = useRef<HTMLDivElement>(null);
   const [returnFocus, setReturnFocus] = useState<{ topic: string; nonce: number } | null>(null);
-  // The layer is closed for good, and at once, before the navigation runs: its focus trap must not
-  // pull the focus back from the page that opens, and it restores nothing over it (W3).
-  const leave = () =>
-    flushSync(() => {
-      setLeaving(true);
-      setFullWindow(false);
-    });
-  const onOpenNote = (noteId: string) => {
-    leave();
-    openNoteBeyond(noteId);
-  };
-  const onShowTree = () => {
-    leave();
-    showTreeBeyond();
-  };
-  const onCenter = centerBeyond
-    ? (noteId: string) => {
-        leave();
-        centerBeyond(noteId);
-      }
-    : undefined;
   const [, setViewVersion] = useState(0);
   const [display, setDisplay] = useState<RelationsDisplay>(frame?.display ?? "both");
   const [webgl] = useState(() => isWebGLAvailable());
@@ -571,7 +556,7 @@ function BranchLens({
                 status: "empty",
                 headline: t("mapRelations.empty.missing"),
                 body: t("mapRelations.empty.missingBody"),
-                action: <TreeButton t={t} onClick={onShowTree} />
+                action: <TreeButton t={t} onClick={showTreeBeyond} />
               }
             : ready
               ? { status: "ready" }
@@ -579,7 +564,7 @@ function BranchLens({
                   status: "empty",
                   headline: t("mapRelations.empty.headline"),
                   body: t("mapRelations.empty.body"),
-                  action: <TreeButton t={t} onClick={onShowTree} />
+                  action: <TreeButton t={t} onClick={showTreeBeyond} />
                 };
   const style = {
     // At 960 the side panel keeps 288 px so the card keeps its drawing (the Ramo's rule).
@@ -608,14 +593,18 @@ function BranchLens({
   const [twinsShown, setTwinsShown] = useState(false);
   // How many of the bands print a count in this frame, as the canvas reports (the key says it).
   const [bandCounts, setBandCounts] = useState<{ printed: number; total: number } | null>(null);
-  // The full window is the live chart's: with no chart on screen (a table alone, no WebGL, a lens put
-  // away, a branch read again that is loading, empty or failed) it is over, and stays over when the
-  // chart comes back; the focus goes to the lens root then (W2d).
-  const chartLive = canvasShown && active && frameState.status === "ready" && model !== null;
-  if (fullWindow && !chartLive) {
-    setFullWindow(false);
-    setLeaving(false);
-  }
+  // The full window is the chart's: with no chart on screen (a table alone, no WebGL, a lens put away,
+  // an empty or failed branch, another scope) it is over, and stays over when the chart comes back;
+  // the focus goes to the lens root then (W2d). A branch read again in place keeps it open.
+  const full = useFullWindow(chartPhase(frameState.status, canvasShown && active), scopeKey);
+  // Going anywhere else closes the full window first, so the page that opens keeps the focus (W3).
+  const onOpenNote = full.leave(openNoteBeyond);
+  const onCenter = centerBeyond ? full.leave(centerBeyond) : undefined;
+  const [frameRef, frameWidth] = useElementWidth<HTMLDivElement>();
+  // In the full window the layout answers to the layer's size: the readout stays beside the card from
+  // the lens's two-column width (48 rem), under a disclosure, closed at first, below it.
+  const readoutFolds = full.open && frameWidth > 0 && frameWidth < 768;
+
   // Where the focus went when the way back to the topics took the focused button away (W1): the
   // canvas has the topic cursor; with no canvas (a table alone) the Tópicos switch, else the root.
   useEffect(() => {
@@ -712,25 +701,19 @@ function BranchLens({
       onTwinsShown={setTwinsShown}
       onBandCounts={setBandCounts}
       showTopicRequest={showRequest}
-      controlsStart={
-        <FullWindowButton
-          t={t}
-          open={fullWindow}
-          onClick={() => {
-            setLeaving(false);
-            setFullWindow((open) => !open);
-          }}
-        />
-      }
+      refitOn={full.open}
       {...(createLayout ? { createLayout } : {})}
-      // Stacked it has a height of its own; beside the readout it takes what the card leaves.
-      className="h-[clamp(20rem,52vh,34rem)] flex-1 @3xl:h-auto @3xl:min-h-0"
+      // Stacked it has a height of its own; beside the readout (or over a disclosure, in the full
+      // window) it takes what the card leaves.
+      className={
+        readoutFolds
+          ? "h-auto min-h-0 flex-1"
+          : "h-[clamp(20rem,52vh,34rem)] flex-1 @3xl:h-auto @3xl:min-h-0"
+      }
     />
   ) : null;
 
   const hasAside = frameState.status === "ready" || frameState.status === "loading";
-  // Full window under 1200 px: the readout is under a disclosure, closed at first (G1).
-  const readoutFolds = fullWindow && viewportWidth < 1200;
   const [readoutOpen, setReadoutOpen] = useState(false);
   const readout =
     model && ready && tableModel ? (
@@ -821,19 +804,24 @@ function BranchLens({
       className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto ${
         readoutFolds ? "" : "@3xl:overflow-visible"
       } ${hasAside && !readoutFolds ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""} ${
-        readoutFolds ? "" : "@3xl:grid-rows-[minmax(0,1fr)]"
+        readoutFolds ? "grid-rows-[minmax(0,1fr)_auto]" : "@3xl:grid-rows-[minmax(0,1fr)]"
       }`}
       data-branch-host=""
     >
       <div
         // The Árvore's card, class for class: one sheet for the lenses (round 3b).
         className={`relative min-w-0 rounded-lg border border-border p-5 @3xl:min-h-0 ${
-          canvasShown ? "@3xl:overflow-hidden" : "@3xl:overflow-y-auto"
-        } ${
+          readoutFolds ? "min-h-0" : ""
+        } ${canvasShown ? "@3xl:overflow-hidden" : "@3xl:overflow-y-auto"} ${
           // An empty or failed branch has no drawing to give the card its height: it hugs its words.
           frameState.status === "empty" || frameState.status === "error" ? "@3xl:self-start" : ""
-        }`}
+        } ${full.corner ? "[&_header]:pr-10" : ""}`}
       >
+        {full.corner ? (
+          <div className={fullWindowCorner}>
+            <FullWindowButton t={t} {...full.button} />
+          </div>
+        ) : null}
         <ChartFrame
           t={t}
           label={t("map.lens.relations")}
@@ -952,18 +940,14 @@ function BranchLens({
       </div>
       <FullWindow
         t={t}
-        open={fullWindow && chartLive}
-        onOpenChange={(next) => {
-          if (next) setLeaving(false);
-          setFullWindow(next);
-        }}
+        {...full.layer}
         onEscape={escapeOnce}
-        restoreFocus={!leaving}
         fallbackFocus={hostRef}
         title={headline || t("map.lens.relations")}
         className="@container"
       >
         <div
+          ref={frameRef}
           className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-4"
           style={style}
           data-branch-frame=""
