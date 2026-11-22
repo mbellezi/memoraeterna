@@ -12,6 +12,7 @@ import {
   itemHint,
   itemSubject,
   confidenceText,
+  confidenceWord,
   itemTitle,
   kindLabels,
   kindWords,
@@ -324,5 +325,53 @@ describe("a note card's excerpt (gate U2)", () => {
     for (const word of lines.join(" ").replace("…", "").split(" ")) expect(text).toContain(word);
     expect(fitExcerpt(text, measure, 0)).toBeNull();
     expect(fitExcerpt("Short.", measure, 280)).toEqual(["Short."]);
+  });
+});
+
+describe("a calibration sample's words (CALSAMP, D60)", () => {
+  const pt = createTranslator("pt-BR");
+  const sample = (kind: "suggestion" | "contradiction", relationType: string | null) =>
+    item(kind, {
+      id: `${uuid(1)}:${uuid(2)}`,
+      risk: "low",
+      variant: "sample",
+      params: kind === "suggestion" ? { relationType, probability: null } : { relationType },
+      objects: [
+        { kind: "note", id: uuid(1), title: "Retenção" },
+        { kind: "note", id: uuid(2), title: "Espaçamento" }
+      ]
+    });
+
+  it("says low-confidence sample where a suggestion says how sure: never a percentage, never unknown", () => {
+    for (const locale of supportedLanguageCodes) {
+      const t = createTranslator(locale);
+      for (const probability of [null, 0.42]) {
+        const word = confidenceWord(t, probability, "sample");
+        const text = confidenceText(t, probability, "sample");
+        expect(word).toBe(t("inbox.confidence.sample"));
+        expect(text).toBe(word);
+        expect(text).not.toMatch(/\d|%/u);
+        expect(text).not.toBe(t("inbox.confidence.unknown"));
+      }
+    }
+    expect(confidenceWord(pt, null, "sample")).toBe("amostra de baixa confiança");
+    // An ordinary suggestion keeps its words.
+    expect(confidenceWord(pt, null, "relation")).toBeNull();
+    expect(confidenceText(pt, null, "relation")).toBe("confiança desconhecida");
+  });
+
+  it("words a typed, an untyped and a contradiction sample as the Gardener's low-confidence sample (C4)", () => {
+    expect(itemBody(pt, sample("suggestion", "supports"))).toBe(
+      `Amostra de baixa confiança: o Jardineiro não sugeriria que “Retenção” ${pt("notePage.card.verbs.supports")} “Espaçamento”. Sua resposta ajuda a calibrar o que ele sugere.`
+    );
+    expect(itemBody(pt, sample("suggestion", null))).toBe(
+      itemBody(pt, sample("suggestion", "related"))
+    );
+    expect(itemBody(pt, sample("contradiction", "contradicts"))).toBe(
+      "Amostra de baixa confiança: o Jardineiro não sugeriria que “Retenção” contradiz “Espaçamento”. Sua resposta ajuda a calibrar o que ele sugere."
+    );
+    expect(itemTitle(pt, sample("contradiction", "contradicts"))).toBe(
+      pt("inbox.items.contradiction.title")
+    );
   });
 });

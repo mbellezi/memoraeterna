@@ -8,6 +8,7 @@ import { useSettings } from "../../settings-context";
 import { groupLabelOf, groupsOf } from "../../settings-model";
 import type { SettingsSectionModule } from "../../sections-registry";
 import {
+  CalibrationSampleRow,
   DeciderRow,
   KeepLoadedRow,
   LayoutLanguageRow,
@@ -58,6 +59,8 @@ function plainRow(entry: SettingEntryV2, saveApp: SaveApp): ReactNode {
       return <SummaryWordsRow key={entry.id} entry={entry} saveApp={saveApp} />;
     case "keepLocalEmbeddingModelsLoaded":
       return <KeepLoadedRow key={entry.id} entry={entry} saveApp={saveApp} />;
+    case "relationCalibrationSample":
+      return <CalibrationSampleRow key={entry.id} entry={entry} saveApp={saveApp} />;
     case "relations.deciderMode":
       return <DeciderRow key={entry.id} entry={entry} />;
     case "graphWheelZoomSensitivity":

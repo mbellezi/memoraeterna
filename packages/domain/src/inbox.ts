@@ -69,10 +69,17 @@ export type InboxAction = z.infer<typeof InboxActionSchema>;
 export const inboxVariants = {
   review: ["topic", "relation", "overview"],
   quarantined: ["place", "rebalance", "audit", "match", "refresh", "derived", "other"],
-  /** A suggested `contradicts` relation, or the Divergences an automatic overview patch kept (D17). */
-  contradiction: ["relation", "divergence"],
-  /** A suggested relation below the "high" confidence band, or with no probability (D33). */
-  suggestion: ["relation"],
+  /**
+   * A suggested `contradicts` relation, the Divergences an automatic overview patch kept (D17), or a
+   * calibration sample whose verdict says `contrasts` (CALSAMP, written `contradicts`).
+   */
+  contradiction: ["relation", "divergence", "sample"],
+  /**
+   * A suggested relation below the "high" confidence band, or with no probability (D33); `sample`:
+   * a pair the decider scored below the pass, listed only while the calibration sample is on
+   * (CALSAMP). A sample has no relation row until the owner's verdict; its id is the pair key.
+   */
+  suggestion: ["relation", "sample"],
   withdrawn: ["explainer", "typer", "unknown"],
   duplicate: ["vector", "title", "both"],
   obsidian_conflict: ["editorial", "deleted", "projection"],

@@ -304,7 +304,9 @@
     "consequence": {
       "keep": "The connection stays and counts as your decision.",
       "remove": "The connection goes, and the Gardener does not suggest it again.",
-      "restore": "The connection comes back and counts as your decision."
+      "restore": "The connection comes back and counts as your decision.",
+      "keepSample": "The connection takes effect on your notes, as your decision.",
+      "removeSample": "The connection stays off your notes and does not come back."
     },
     "summary": "{count} decisions · riskiest first",
     "summaryOne": "1 decision waits for you",
@@ -336,7 +338,8 @@
       "high": "high confidence ({percent})",
       "medium": "medium confidence ({percent})",
       "low": "low confidence ({percent})",
-      "unknown": "unknown confidence"
+      "unknown": "unknown confidence",
+      "sample": "low-confidence sample"
     },
     "kind": {
       "review": "To review",
@@ -405,12 +408,14 @@
         "title": "These notes may contradict each other",
         "body": "A suggested connection says “{first}” and “{second}” hold opposing positions. Keep it to record the contradiction, or remove it.",
         "divergenceTitle": "New evidence disagrees with a topic overview",
-        "divergenceBody": "The overview of “{topic}” was extended, and some new evidence disagrees with what it says. The disagreement is kept beside the text, never merged into it. Keep it there, or dismiss this. Points of disagreement: {count}."
+        "divergenceBody": "The overview of “{topic}” was extended, and some new evidence disagrees with what it says. The disagreement is kept beside the text, never merged into it. Keep it there, or dismiss this. Points of disagreement: {count}.",
+        "sampleBody": "Low-confidence sample: the Gardener would not have suggested that “{first}” contradicts “{second}”. Your answer helps calibrate what it suggests."
       },
       "suggestion": {
         "title": "Keep this connection?",
         "body": "Suggestion: “{first}” {relation} “{second}”. Keep it to make it your decision, or remove it.",
-        "hint": "Nothing is deleted: only the connection changes. If you remove it, it is not suggested again."
+        "hint": "Nothing is deleted: only the connection changes. If you remove it, it is not suggested again.",
+        "sampleBody": "Low-confidence sample: the Gardener would not have suggested that “{first}” {relation} “{second}”. Your answer helps calibrate what it suggests."
       },
       "withdrawn": {
         "title": "A connection was withdrawn",
@@ -4627,6 +4632,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibration",
         "connections": "Connections",
         "diagnostics": "Diagnostics",
         "localModels": "Local models",
@@ -4775,6 +4781,10 @@
     "processingPresets": {
       "help": "Created and edited while importing; here you rename or delete them.",
       "label": "Saved import plans"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporary, for calibrating the Gardener. When on, the Inbox shows a few connections it judged below the point of suggesting them, including between notes you already have. Nothing changes on your notes until you keep or remove one. When off, they leave the Inbox and nothing is stored for the ones you did not decide.",
+      "label": "Low-confidence samples in the Inbox"
     },
     "relationLabels": {
       "help": "Writes the missing ones, or rewrites them all in the notes language, with the Quick writing model.",
@@ -5694,6 +5704,7 @@
       "graphWheelZoomSensitivity": "graph zoom sensitivity speed mouse wheel scroll trackpad map faster slower scale pinch",
       "integrationsGateway": "paired apps pairing chrome extension obsidian plugin connect local gateway mcp token browser clipper pair devices",
       "keepLocalEmbeddingModelsLoaded": "keep model loaded memory ram local embedding preload unload faster search free resident",
+      "relationCalibrationSample": "calibration sample low confidence below threshold inbox connections teach gardener weak suggestions training labels review uncertain",
       "knowledgeControlsV1Autonomy": "autonomy gardener automation off suggest automatic how much auto ask first confirm approve manual hands",
       "knowledgeControlsV1MonthlyCapUsd": "monthly cap budget spending limit cost money dollars usd cloud spend maximum price",
       "knowledgeControlsV1OnlyIdle": "idle only when mac not in use background wait inactive away battery cpu schedule quiet",

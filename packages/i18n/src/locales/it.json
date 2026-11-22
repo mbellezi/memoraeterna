@@ -304,7 +304,9 @@
     "consequence": {
       "keep": "Il collegamento resta e conta come tua decisione.",
       "remove": "Il collegamento esce e il Giardiniere non lo suggerisce più.",
-      "restore": "Il collegamento torna e conta come tua decisione."
+      "restore": "Il collegamento torna e conta come tua decisione.",
+      "keepSample": "Il collegamento vale nelle tue note, come una tua decisione.",
+      "removeSample": "Il collegamento resta fuori dalle tue note e non torna."
     },
     "summary": "{count} decisioni · la più rischiosa per prima",
     "summaryOne": "1 decisione ti aspetta",
@@ -336,7 +338,8 @@
       "high": "confidenza alta ({percent})",
       "medium": "confidenza media ({percent})",
       "low": "confidenza bassa ({percent})",
-      "unknown": "confidenza sconosciuta"
+      "unknown": "confidenza sconosciuta",
+      "sample": "campione a bassa confidenza"
     },
     "kind": {
       "review": "Da rivedere",
@@ -405,12 +408,14 @@
         "title": "Queste note potrebbero contraddirsi",
         "body": "Un collegamento suggerito dice che “{first}” e “{second}” sostengono posizioni opposte. Mantienilo per registrare la contraddizione, oppure rimuovilo.",
         "divergenceTitle": "Nuove evidenze non concordano con la panoramica di un argomento",
-        "divergenceBody": "La panoramica di “{topic}” è stata ampliata e alcune nuove evidenze non concordano con ciò che dice. Il disaccordo resta accanto al testo, mai fuso con esso. Mantienilo lì oppure scarta questo elemento. Punti di disaccordo: {count}."
+        "divergenceBody": "La panoramica di “{topic}” è stata ampliata e alcune nuove evidenze non concordano con ciò che dice. Il disaccordo resta accanto al testo, mai fuso con esso. Mantienilo lì oppure scarta questo elemento. Punti di disaccordo: {count}.",
+        "sampleBody": "Campione a bassa confidenza: il Giardiniere non avrebbe suggerito che “{first}” contraddice “{second}”. La tua risposta aiuta a calibrare ciò che suggerisce."
       },
       "suggestion": {
         "title": "Mantenere questo collegamento?",
         "body": "Suggerimento: “{first}” {relation} “{second}”. Mantienilo perché conti come una tua decisione, oppure rimuovilo.",
-        "hint": "Non viene cancellato nulla: cambia solo il collegamento. Se lo rimuovi, non verrà più suggerito."
+        "hint": "Non viene cancellato nulla: cambia solo il collegamento. Se lo rimuovi, non verrà più suggerito.",
+        "sampleBody": "Campione a bassa confidenza: il Giardiniere non avrebbe suggerito che “{first}” {relation} “{second}”. La tua risposta aiuta a calibrare ciò che suggerisce."
       },
       "withdrawn": {
         "title": "Un collegamento è stato ritirato",
@@ -4627,6 +4632,7 @@
     },
     "groups": {
       "advanced": {
+        "calibration": "Calibrazione",
         "connections": "Collegamenti",
         "diagnostics": "Diagnostica",
         "localModels": "Modelli locali",
@@ -4775,6 +4781,10 @@
     "processingPresets": {
       "help": "Si creano e si modificano durante l’importazione; qui li rinomini o li elimini.",
       "label": "Piani di importazione salvati"
+    },
+    "relationCalibrationSample": {
+      "help": "Temporaneo, per calibrare il Giardiniere. Se attivo, la Posta in arrivo mostra alcuni collegamenti che ha valutato sotto la soglia per suggerirli, anche tra note che hai già. Nulla cambia nelle tue note finché non ne mantieni o rimuovi uno. Se disattivo, escono dalla Posta in arrivo e non resta nulla di quelli che non hai deciso.",
+      "label": "Campioni a bassa confidenza nella Posta in arrivo"
     },
     "relationLabels": {
       "help": "Scrive quelle mancanti o le riscrive tutte nella lingua delle note, con il modello di Scrittura rapida.",
@@ -5694,6 +5704,7 @@
       "graphWheelZoomSensitivity": "zoom grafo sensibilità velocità rotella del mouse scorrimento trackpad mappa più veloce più lento scala pizzico",
       "integrationsGateway": "app abbinate abbinamento estensione chrome plugin obsidian collegare gateway locale mcp token browser clipper dispositivi altra applicazione",
       "keepLocalEmbeddingModelsLoaded": "mantenere modello locale ricerca caricato memoria ram embedding precaricare scaricare più veloce liberare residente in memoria",
+      "relationCalibrationSample": "campione bassa confidenza calibrazione calibrare posta in arrivo collegamenti sotto soglia insegnare giardiniere suggerimenti deboli etichette incerti",
       "knowledgeControlsV1Autonomy": "autonomia giardiniere automazione spento suggerire automatico quanto lavorare da solo senza chiedere confermare approvare manuale",
       "knowledgeControlsV1MonthlyCapUsd": "limite mensile tetto budget spese costo denaro dollari cloud spesa massimo prezzo",
       "knowledgeControlsV1OnlyIdle": "inattivo riposo solo quando mac non in uso background attendere assente batteria cpu orario tranquillo computer",

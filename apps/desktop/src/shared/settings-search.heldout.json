@@ -280,6 +280,13 @@
       "mantieni caricati i modelli di embedd"
     ]
   },
+  "relationCalibrationSample": {
+    "en": ["show weak connections so I can judge them", "low confidnce samples"],
+    "pt-BR": ["mostrar conexoes fracas para eu avaliar", "amostras de baixa confianca"],
+    "es": ["mostrar conexiones debiles para valorarlas", "muestras de baja confinza"],
+    "fr": ["montrer les connexions faibles pour les juger", "echantillons faible confiance"],
+    "it": ["mostrare collegamenti deboli da giudicare", "campioni bassa confidnza"]
+  },
   "relations.deciderMode": {
     "en": ["how links between notes are decided", "note link deicder mode"],
     "pt-BR": ["como as ligacoes entre notas sao decididas", "modo do decisor de relac"],

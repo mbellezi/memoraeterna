@@ -15,6 +15,7 @@ import {
   fitExcerpt,
   itemBody,
   itemHint,
+  isSample,
   itemTitle,
   kindWords,
   objectName,
@@ -113,12 +114,16 @@ export function InboxDetail({
   // safe default, and each says in a line what it stores (design record §7.4).
   const verdicts =
     isConnection(item) && item.actions.includes("apply") && item.actions.includes("dismiss");
-  const consequence: Partial<Record<InboxVerb, MessageKey>> = verdicts
-    ? {
-        apply: item.kind === "withdrawn" ? "inbox.consequence.restore" : "inbox.consequence.keep",
-        dismiss: "inbox.consequence.remove"
-      }
-    : {};
+  // A calibration sample has no relation yet (CALSAMP): Keep creates it, Remove keeps it out.
+  const sample = isSample(item.variant);
+  const consequence: Partial<Record<InboxVerb, MessageKey>> = !verdicts
+    ? {}
+    : sample
+      ? { apply: "inbox.consequence.keepSample", dismiss: "inbox.consequence.removeSample" }
+      : {
+          apply: item.kind === "withdrawn" ? "inbox.consequence.restore" : "inbox.consequence.keep",
+          dismiss: "inbox.consequence.remove"
+        };
   return (
     <section
       ref={regionRef}
@@ -134,9 +139,9 @@ export function InboxDetail({
             <Icon className="size-3.5" aria-hidden="true" />
             {t(kindWords[item.kind])}
           </span>
-          {item.kind === "suggestion" ? (
+          {item.kind === "suggestion" || sample ? (
             <span className="text-xs text-secondary-foreground">
-              {confidenceText(t, probabilityOf(item))}
+              {confidenceText(t, probabilityOf(item), item.variant)}
             </span>
           ) : null}
           <span className="text-xs text-muted-foreground">{ageText(t, item.at, now)}</span>

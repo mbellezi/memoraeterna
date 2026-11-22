@@ -219,6 +219,24 @@ export const RelationsConfigSchema = z
     ai: RelationAiSchema.prefault({}),
     /** The MATCH task of the Gardener (F4 D16). */
     match: MatchSchema.prefault({}),
+    /**
+     * The Inbox's calibration sample (CALSAMP, opt-in setting `relationCalibrationSample`): pairs
+     * the generative decider scored at or above `lowerScore` and below its uncalibrated pass, in
+     * slices of `sliceWidth` on the pair's mean score, at most `perSliceListed` listed per slice in
+     * a stable hash order; the list is read again at most once per `refreshMinIntervalMs` after a
+     * relation was created or the last read aged.
+     */
+    calibrationSample: z
+      .object({
+        lowerScore: z.number().min(0).max(1).default(0.4),
+        sliceWidth: z.number().gt(0).max(1).default(0.05),
+        perSliceListed: int(1, 20).default(4),
+        /** The most samples the Inbox holds at once, whatever the slices. */
+        maxListed: int(1, 50).default(20),
+        refreshMinIntervalMs: z.number().int().min(0).max(86_400_000).default(60_000)
+      })
+      .strict()
+      .prefault({}),
     /** The uncertain-band escalation (T58e); off until the selection rule adopts it. */
     escalation: z
       .object({ enabled: z.boolean().default(false) })

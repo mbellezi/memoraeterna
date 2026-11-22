@@ -172,7 +172,9 @@ export function InboxList({
             const firstOfRisk = index === 0 || items[index - 1]!.risk !== item.risk;
             const pair = connectionPair(t, item);
             const relationRow = isRelationSuggestion(item);
-            const confidence = relationRow ? confidenceWord(t, probabilityOf(item)) : null;
+            const confidence = relationRow
+              ? confidenceWord(t, probabilityOf(item), item.variant)
+              : null;
             return (
               <Fragment key={key}>
                 {firstOfRisk ? (

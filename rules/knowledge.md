@@ -78,7 +78,8 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   relation; it needs evidence from both endpoints and is shown only while both are current. A note
   relation stores its pair once; the band stays apart from the human review status. An automatic
   relation has no direction but the owner's choice on Keep or a clear decider's (the Decisions decider
-  for notes, the source judge for sources). A decider applies only in its frozen apply band, else suggests.
+  for notes, the source judge for sources). A decider applies only in its frozen apply band, else suggests;
+  below the pass only the opt-in calibration sample reaches the Inbox, stored only by the owner's verdict.
 - Source relations come from typed shown note relations (applied, kept or suggested) plus
   decider-confirmed discovery pairs, never same-root pairs; each is a suggestion until the owner
   keeps it or a note relation supporting it is applied. Matching runs per source as its notes exist, no batch barrier; a failed graph stage never stops it (the run ends "graph incomplete" with that stage retryable).

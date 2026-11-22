@@ -527,6 +527,7 @@ reads is removed.
 | `sourceRelationSettings.minImportance` | advanced › matching | number | app.preferences: `sourceRelationSettings.minImportance` | `0.75` | matching-value | `D/source-relations.ts` sourceDecisionPassesFloors |
 | `sourceRelationSettings.minConfidence` | advanced › matching | number | app.preferences: `sourceRelationSettings.minConfidence` | `0.85` | matching-value | `D/source-relations.ts` sourceDecisionPassesFloors |
 | `sourceRelationSettings.includeWeakTypes` | advanced › matching | switch | app.preferences: `sourceRelationSettings.includeWeakTypes` | `false` | matching-value | `M/services/source-relation-processing.ts` sourceJudgeRequestSettings |
+| `relationCalibrationSample` | advanced › calibration | switch | app.preferences: `relationCalibrationSample` | `false` | app-preference | `M/index.ts` <module> |
 | `summaryMinimumWordCount` | advanced › processing | number | app.preferences: `summaryMinimumWordCount` | `40` | app-preference | `M/index.ts` <module> |
 | `keepLocalEmbeddingModelsLoaded` | advanced › localModels | switch | app.preferences: `keepLocalEmbeddingModelsLoaded` | `true` | app-preference | `M/index.ts` <module> |
 | `relations.deciderMode` | advanced › connections | select | settings: `relations.deciderMode` | unset | decider-mode | `M/services/relations/relation-matcher.ts` RelationMatcher.resolveDecider |

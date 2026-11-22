@@ -141,10 +141,23 @@ const confidenceKeys = {
 } as const satisfies Record<ReturnType<typeof confidenceBand>, MessageKey>;
 
 /**
- * How sure the decider was, as a word with its number ("confidence medium (64%)"); with no
- * probability only the word "unknown", never a number made up for it.
+ * A calibration sample (CALSAMP, variant `sample`): a pair the decider scored below the point of
+ * suggesting it. Where an ordinary suggestion says how sure the decider was, a sample says it is a
+ * low-confidence sample, never a percentage and never "unknown" (D60).
  */
-export function confidenceText(t: Translator, probability: number | null): string {
+export const isSample = (variant: string | undefined): boolean => variant === "sample";
+
+/**
+ * How sure the decider was, as a word with its number ("confidence medium (64%)"); with no
+ * probability only the word "unknown", never a number made up for it. A calibration sample's
+ * `variant` makes it "low-confidence sample".
+ */
+export function confidenceText(
+  t: Translator,
+  probability: number | null,
+  variant?: string
+): string {
+  if (isSample(variant)) return t("inbox.confidence.sample");
   const band = confidenceBand(probability);
   if (band === "unknown" || probability === null) return t(confidenceKeys.unknown);
   // Rounded down (the epsilon absorbs 0.57 * 100 = 56.99...), so the number never crosses the
@@ -168,9 +181,15 @@ const confidenceWordKeys = {
  * The confidence as the word alone ("confiança média"), which is what a list row says: the
  * percentage stays out of normal rows (F3 D42, the F5 vocabulary); cards and the detail pane add it
  * through `confidenceText`. A row says the word only when it is known: with no probability this is
- * null and the row names the relation alone (the detail and the cards say "unknown").
+ * null and the row names the relation alone (the detail and the cards say "unknown"). A
+ * calibration sample's row says "low-confidence sample" in its place.
  */
-export function confidenceWord(t: Translator, probability: number | null): string | null {
+export function confidenceWord(
+  t: Translator,
+  probability: number | null,
+  variant?: string
+): string | null {
+  if (isSample(variant)) return t("inbox.confidence.sample");
   const band = confidenceBand(probability);
   return band === "unknown" ? null : t(confidenceWordKeys[band]);
 }
@@ -289,15 +308,22 @@ export function itemBody(t: Translator, item: InboxItem): string {
             count: new Intl.NumberFormat(t.locale).format(finite(item.params.divergences))
           }
         });
+      if (isSample(item.variant))
+        return t("inbox.items.contradiction.sampleBody", { values: { first, second } });
       return t("inbox.items.contradiction.body", { values: { first, second } });
     case "suggestion":
-      return t("inbox.items.suggestion.body", {
-        values: {
-          first,
-          second,
-          relation: t(relationTypeView(text(item.params.relationType)).verbKey)
+      return t(
+        isSample(item.variant)
+          ? "inbox.items.suggestion.sampleBody"
+          : "inbox.items.suggestion.body",
+        {
+          values: {
+            first,
+            second,
+            relation: t(relationTypeView(text(item.params.relationType)).verbKey)
+          }
         }
-      });
+      );
     case "withdrawn":
       return t(
         item.variant === "explainer"
