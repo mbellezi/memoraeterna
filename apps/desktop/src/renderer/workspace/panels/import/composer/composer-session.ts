@@ -23,13 +23,29 @@ export interface ComposerEntry {
   kind: SourceItemType;
 }
 
+/** The attribute the panel stack writes on each panel's box: the panel's id in its stack. */
+export const panelIdAttribute = "data-panel-id";
+
+/** Where a listening composer is: a node inside its panel (null before it mounts). */
+export type ComposerPlace = () => Node | null;
+
+/** The id of the panel holding `node` (the nearest `data-panel-id`), or null. */
+export function panelIdOf(node: Node | null): string | null {
+  // Duck-typed: the session also runs where no DOM globals exist (node tests).
+  const element = node && "closest" in node ? (node as Element) : (node?.parentElement ?? null);
+  return element?.closest(`[${panelIdAttribute}]`)?.getAttribute(panelIdAttribute) ?? null;
+}
+
 const empty: ComposerSessionState = { count: 0, last: null, carry: null };
 
 function createSession() {
   let state = empty;
-  let pending: ComposerEntry | null = null;
+  let pending: { entry: ComposerEntry; target: string | null } | null = null;
   const listeners = new Set<() => void>();
-  const entryListeners = new Set<(entry: ComposerEntry) => void>();
+  const entryListeners = new Map<(entry: ComposerEntry) => void, ComposerPlace | null>();
+  /** Whether a listener at `place` is the one `target` names (no target: any listener). */
+  const isTarget = (place: ComposerPlace | null, target: string | null) =>
+    target === null || (place !== null && panelIdOf(place()) === target);
   const emit = () => {
     for (const listener of listeners) listener();
   };
@@ -49,25 +65,33 @@ function createSession() {
       emit();
     },
     /**
-     * Hands an entry to the open composer: one listener, the one mounted first, never every mounted
-     * one (the entries open one import panel at a time, `composer-entry.ts`). A composer whose panel is not
-     * mounted yet (its destination was just shown) takes it when it mounts; false then.
+     * Hands an entry to the composer the app focuses for it (`composer-entry.ts`): the one in the
+     * panel `target` names (a panel id of the stack), never every mounted one, and never another
+     * composer of an older layout that holds two import panels. With no target, the first listener
+     * takes it. A composer whose panel is not mounted yet (its destination was just shown) takes it
+     * when it mounts; false then.
      */
-    enter(entry: ComposerEntry): boolean {
-      const [composer] = entryListeners;
+    enter(entry: ComposerEntry, target: string | null = null): boolean {
+      const composer = [...entryListeners].find(([, place]) => isTarget(place, target))?.[0];
       if (!composer) {
-        pending = entry;
+        pending = { entry, target };
         return false;
       }
       pending = null;
       composer(entry);
       return true;
     },
-    onEntry(listener: (entry: ComposerEntry) => void): () => void {
-      entryListeners.add(listener);
+    /** A composer listens for entries; `place` says which panel it is in. */
+    onEntry(
+      listener: (entry: ComposerEntry) => void,
+      place: ComposerPlace | null = null
+    ): () => void {
+      entryListeners.set(listener, place);
       const waiting = pending;
-      pending = null;
-      if (waiting) queueMicrotask(() => listener(waiting));
+      if (waiting && isTarget(place, waiting.target)) {
+        pending = null;
+        queueMicrotask(() => listener(waiting.entry));
+      }
       return () => entryListeners.delete(listener);
     },
     /** Tests and the screens start from a session of their own. */

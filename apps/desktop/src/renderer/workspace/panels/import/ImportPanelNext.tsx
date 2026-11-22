@@ -430,34 +430,39 @@ export function ImportPanelNext({
   // into the composer on the entry's kind; an empty composer takes the kind; one holding text keeps
   // its kind and text and only takes the focus. A file under way keeps its page.
   const entryState = useRef({ phase, composeKind, composerDirty });
+  /** Where this panel is, so an entry meant for another import panel never reaches it. */
+  const anchor = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     entryState.current = { phase, composeKind, composerDirty };
   });
   useEffect(() => {
     if (!active) return undefined;
-    return composerSession.onEntry((entry) => {
-      const current = entryState.current;
-      const focus = entryFocusOf(entry.kind);
-      if (current.phase.name === "start") {
-        remember(null);
-        setRestore(readDraft());
-        setNotice(null);
-        setComposeKind({ kind: entry.kind, focus });
-        setPhase({ name: "compose" });
-      } else if (current.phase.name === "compose" && current.composeKind) {
-        if (!current.composerDirty && current.composeKind.kind !== entry.kind) {
+    return composerSession.onEntry(
+      (entry) => {
+        const current = entryState.current;
+        const focus = entryFocusOf(entry.kind);
+        if (current.phase.name === "start") {
+          remember(null);
+          setRestore(readDraft());
           setNotice(null);
-          setRestore(null);
           setComposeKind({ kind: entry.kind, focus });
-          setComposerKey((key) => key + 1);
-        } else
-          document
-            .getElementById(
-              focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
-            )
-            ?.focus();
-      }
-    });
+          setPhase({ name: "compose" });
+        } else if (current.phase.name === "compose" && current.composeKind) {
+          if (!current.composerDirty && current.composeKind.kind !== entry.kind) {
+            setNotice(null);
+            setRestore(null);
+            setComposeKind({ kind: entry.kind, focus });
+            setComposerKey((key) => key + 1);
+          } else
+            document
+              .getElementById(
+                focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
+              )
+              ?.focus();
+        }
+      },
+      () => anchor.current
+    );
   }, [active]);
 
   /**
@@ -1087,6 +1092,7 @@ export function ImportPanelNext({
 
   return (
     <>
+      <span ref={anchor} hidden />
       {page}
       {leaveDialog}
     </>

@@ -331,7 +331,7 @@ export function App({
   const openComposer = useStableCallback((kind: SourceItemType) => {
     const entry = composerEntryActions(workspace, kind);
     for (const action of entry.actions) dispatch(action);
-    if (entry.reused) composerSession.enter({ kind });
+    if (entry.reused) composerSession.enter({ kind }, entry.target);
   });
 
   // Adicionar (D32): the picker, the window's drop and the menu share one flow. The new Source is pushed

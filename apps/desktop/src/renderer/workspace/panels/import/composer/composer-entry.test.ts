@@ -49,6 +49,9 @@ describe("D46's one-composer predicate", () => {
     const elsewhere = reduce(opened, { type: "go", destination: "library" });
     const entry = composerEntryActions(elsewhere, "WebArticle");
     expect(entry.reused).toBe(true);
+    // The entry is meant for that composer's panel and no other import panel (review r3, item 7).
+    expect(entry.target).toBe(opened.stacks.explore.panels.at(-1)?.id);
+    expect(composerEntryActions(defaultWorkspace("2026-11-22"), "Video").target).toBeNull();
     const after = run(elsewhere, entry.actions);
     expect(after.destination).toBe("explore");
     // The address keeps its kind: the panel itself decides whether it takes the entry's.

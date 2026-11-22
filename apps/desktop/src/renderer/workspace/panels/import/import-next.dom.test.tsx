@@ -14,6 +14,7 @@ import { writerFixtures } from "../../add/add-screen-fixtures";
 import { optionalStages } from "../../add/plan-options";
 import { sourceFixture } from "../source/source-panel-fixtures";
 import { pasteInto, typingField } from "./composer/__fixtures__/textarea-dom";
+import { composerSession } from "./composer/composer-session";
 import { Composer } from "./Composer";
 import { PartsEditor, type ManualPart } from "./ComposerParts";
 import { ImportHost } from "./ImportHost";
@@ -1819,5 +1820,97 @@ describe("the cost line in the import (owner question 33)", () => {
     await settle(4);
     await click(button("Set up a model")!);
     expect(onOpen).toHaveBeenCalledWith("memora://settings/ai");
+  });
+});
+
+describe("an entry goes to the composer focused, and one save makes one source (review r3)", () => {
+  beforeEach(installStorage);
+  beforeEach(() => composerSession.reset());
+  afterEach(() => composerSession.reset());
+  const createManual = vi.fn(() => ({
+    sourceItemId: "s-r3",
+    jobId: "j-r3",
+    duplicate: false,
+    requiresStructureReview: false
+  }));
+  beforeEach(() => createManual.mockClear());
+  const inPanel = (id: string) => dom.document.querySelector(`[data-panel-id="${id}"]`)!;
+  const field = (id: string, name: string) => inPanel(id).querySelector(`#${name}`)!;
+  const panel = (kind: "PersonalNote" | "WebArticle") => (
+    <ImportPanelNext
+      t={en}
+      active
+      metadataEnrichmentEnabled={false}
+      onSaved={vi.fn()}
+      portal={false}
+      initialKind={kind}
+    />
+  );
+
+  it("hands two entries to the panel they name, never the other import panel, and saves once", async () => {
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "budget.estimateImport": { billing: "subscription" },
+      "ingestion.findDuplicate": null,
+      "ingestion.createManual": createManual
+    });
+    // An older saved layout with two import panels in one stack: p1 holds text, p2 is empty.
+    await dom.render(
+      <>
+        <div data-panel-id="p1">{panel("PersonalNote")}</div>
+        <div data-panel-id="p2">{panel("WebArticle")}</div>
+      </>
+    );
+    await settle();
+    await type(field("p1", "compose-text"), "Texto do primeiro");
+    await settle();
+    // Two entries for the composer the app focuses (p2, the second panel, not the first mounted).
+    expect(composerSession.enter({ kind: "PersonalNote" }, "p2")).toBe(true);
+    expect(composerSession.enter({ kind: "PersonalNote" }, "p2")).toBe(true);
+    await settle(4);
+    expect(valueOf(field("p1", "compose-text")), "the other composer keeps its text").toBe(
+      "Texto do primeiro"
+    );
+    expect(inPanel("p2").querySelector("#compose-url"), "p2 took the note's kind").toBeNull();
+    await type(field("p2", "compose-text"), "Nota da entrada");
+    await settle();
+    const save = [...inPanel("p2").querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Save⌘↵"
+    )!;
+    await click(save);
+    await settle(4);
+    expect(createManual).toHaveBeenCalledTimes(1);
+    expect((createManual.mock.calls[0] as unknown as [{ content: string }])[0].content).toBe(
+      "Nota da entrada"
+    );
+  });
+
+  it("keeps an entry for a panel not mounted yet until that panel's composer listens", async () => {
+    const heard: string[] = [];
+    const box = (id: string) => {
+      const element = dom.document.createElement("div");
+      element.setAttribute("data-panel-id", id);
+      dom.document.body.append(element);
+      return element;
+    };
+    const [first, later] = [box("p1"), box("p3")];
+    const offFirst = composerSession.onEntry(
+      () => heard.push("p1"),
+      () => first
+    );
+    expect(composerSession.enter({ kind: "Video" }, "p3")).toBe(false);
+    expect(heard).toEqual([]);
+    const offLater = composerSession.onEntry(
+      () => heard.push("p3"),
+      () => later
+    );
+    await settle();
+    expect(heard).toEqual(["p3"]);
+    // With no target the first listener takes it, as before.
+    expect(composerSession.enter({ kind: "Video" })).toBe(true);
+    expect(heard).toEqual(["p3", "p1"]);
+    offFirst();
+    offLater();
   });
 });

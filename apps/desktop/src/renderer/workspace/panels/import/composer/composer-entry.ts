@@ -60,15 +60,23 @@ export function importPanelActions(state: WorkspaceState): {
 
 /**
  * What an entry dispatches: the open composer's destination and panel focused, or the import panel
- * opened on the kind beside Explore's focused panel (the address names the entry, `kind=`).
+ * opened on the kind beside Explore's focused panel (the address names the entry, `kind=`). When a
+ * composer is reused, `target` is its panel's id, so the entry goes to the composer focused and to
+ * no other (`composerSession.enter`).
  */
 export function composerEntryActions(
   state: WorkspaceState,
   kind: SourceItemType
-): { actions: WorkspaceAction[]; reused: boolean } {
+): { actions: WorkspaceAction[]; reused: boolean; target: string | null } {
   const open = openComposerPanel(state);
-  if (open) return { actions: focusActions(open), reused: true };
+  if (open)
+    return {
+      actions: focusActions(open),
+      reused: true,
+      target: state.stacks[open.destination].panels[open.panel]?.id ?? null
+    };
   return {
+    target: null,
     actions: [
       { type: "go", destination: "explore" },
       {

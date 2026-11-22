@@ -691,6 +691,8 @@ export function PanelStack({
       <div
         key={key}
         className="panel-stack__item"
+        // The panel's id in its stack: an entry to the composer goes to the one in this panel.
+        data-panel-id={panel.id}
         data-mode={drawn ? mode : "spine"}
         hidden={!drawn || !active}
       >

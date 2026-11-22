@@ -147,16 +147,22 @@ describe("the paste converter", () => {
     expect(markdown).toBe(
       "| nível 6 | nível 5 nível 4 nível 3 nível 2 nível 1 folha x |\n| --- | --- |"
     );
-    // Twice the depth costs about twice the time, never 2^6 times more (a ratio, not a clock).
-    const time = (depth: number) => {
+    // Twice the depth costs about twice the time; the old per-cell conversion cost 2^6 = 64 times
+    // more. A ratio, not a clock, and each depth's best of several rounds, so a loaded machine's
+    // pauses do not count; the bound (16) sits far from both the fixed cost and the old 64.
+    const best = (depth: number) => {
       const html = nested(depth);
-      const start = performance.now();
-      for (let round = 0; round < 20; round += 1) htmlToMarkdown(html, parse);
-      return performance.now() - start;
+      let fastest = Number.POSITIVE_INFINITY;
+      for (let round = 0; round < 12; round += 1) {
+        const start = performance.now();
+        for (let repeat = 0; repeat < 5; repeat += 1) htmlToMarkdown(html, parse);
+        fastest = Math.min(fastest, performance.now() - start);
+      }
+      return fastest;
     };
-    time(6);
-    const ratio = time(12) / Math.max(time(6), 0.001);
-    expect(ratio).toBeLessThan(8);
+    best(6);
+    const ratio = best(12) / Math.max(best(6), 0.001);
+    expect(ratio).toBeLessThan(16);
   });
 
   it("hands a 1 MB clipboard to plain paste, and converts a large one on request", () => {
