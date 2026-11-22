@@ -16,6 +16,7 @@ export interface Shot {
   locale: Locale;
   theme: Theme;
   state: string;
+  /** The picture, relative to the run's folder. */
   file: string;
   /** The popup's size in CSS pixels (the PNG is twice as large). */
   width: number;
@@ -42,24 +43,40 @@ export interface Shot {
 /**
  * Writes the popup PNGs of one run: `<dir>/<locale>-<theme>/<state>.png`, plus an index and contact sheets.
  *
- * A FULL run (every locale, every state) writes `<dir>` itself, from an empty folder: the folder of the
- * run before it is kept as `<dir>-previous` (the one before that goes to the Trash). A run that is
- * narrowed (`MEMORA_EXTENSION_LOCALES`, `MEMORA_EXTENSION_SKIP_TIMEOUT`) writes `<dir>-partial` and
- * never touches the main folder.
+ * A run writes into its OWN STAGING folder (`<target>-staging`) and swaps it in only when `commit()` is
+ * called, after the whole run passed. A FULL run (every locale, every state) targets `<dir>`: the
+ * folder of the run before it becomes `<dir>-previous` (the one before that goes to the Trash, by
+ * rename) and the staging folder becomes `<dir>`. A run narrowed with `MEMORA_EXTENSION_LOCALES` or
+ * `MEMORA_EXTENSION_SKIP_TIMEOUT` targets `<dir>-partial` and never touches the main folder. A run
+ * that fails leaves the main folder and its previous exactly as they were (a staging folder left by
+ * it goes to the Trash when the next run starts).
  */
 export class Shots {
+  /** The folder this run writes into (staging). */
   public readonly dir: string;
+  /** The folder the run replaces when it passes. */
+  public readonly target: string;
+  private readonly previous: string | null;
   public readonly all: Shot[] = [];
 
   public constructor(options: { partial?: boolean; dir?: string } = {}) {
     const base = options.dir ?? screenshotsDir();
-    this.dir = options.partial ? `${base}-partial` : base;
-    if (existsSync(this.dir)) {
-      const previous = options.partial ? null : `${base}-previous`;
-      if (previous && existsSync(previous)) toTrash(previous);
-      if (previous) renameSync(this.dir, previous);
-      else toTrash(this.dir);
+    this.target = options.partial ? `${base}-partial` : base;
+    this.previous = options.partial ? null : `${base}-previous`;
+    this.dir = `${this.target}-staging`;
+    if (existsSync(this.dir)) toTrash(this.dir);
+    mkdirSync(this.dir, { recursive: true });
+  }
+
+  /** The run passed: the staging folder becomes the target (the target before it is kept as previous). */
+  public commit(): void {
+    if (this.previous === null) {
+      if (existsSync(this.target)) toTrash(this.target);
+    } else if (existsSync(this.target)) {
+      if (existsSync(this.previous)) toTrash(this.previous);
+      renameSync(this.target, this.previous);
     }
+    renameSync(this.dir, this.target);
   }
 
   public write(
@@ -72,8 +89,8 @@ export class Shots {
   ): Shot {
     const folder = join(this.dir, `${locale}-${theme}`);
     mkdirSync(folder, { recursive: true });
-    const file = join(folder, `${state}.png`);
-    writeFileSync(file, shot.png);
+    const file = `${locale}-${theme}/${state}.png`;
+    writeFileSync(join(this.dir, file), shot.png);
     const entry: Shot = {
       locale,
       theme,
@@ -129,7 +146,7 @@ async function contactSheet(
   const cells = shots
     .map(
       (shot) =>
-        `<figure><img src="${pathToFileURL(shot.file).href}" width="${shot.width}" height="${shot.height}"><figcaption>${shot.state} · ${shot.width}×${shot.height}</figcaption></figure>`
+        `<figure><img src="${basename(shot.file)}" width="${shot.width}" height="${shot.height}"><figcaption>${shot.state} · ${shot.width}×${shot.height}</figcaption></figure>`
     )
     .join("");
   const page = await browser.newPage({ viewport: { width: 1800, height: 800 } });

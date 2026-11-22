@@ -52,6 +52,11 @@ export interface HealthReport {
 
 export interface ClientOptions {
   sessionStore?: SessionStore;
+  /**
+   * Called when a handshake made with the pairing token is answered 401 or 403: the worker marks the
+   * pairing as rejected. Never called for a timeout, a 429 or any other failure.
+   */
+  onPairingRejected?: () => Promise<void>;
   now?: () => number;
   timeouts?: Partial<Record<keyof typeof gatewayTimeoutMs, number>>;
 }
@@ -71,6 +76,7 @@ export class ChromeGatewayClient {
   private session: StoredSession | null = null;
   private handshaking: Promise<StoredSession> | null = null;
   private readonly store: SessionStore;
+  private readonly onPairingRejected: () => Promise<void>;
   private readonly now: () => number;
   private readonly timeouts: Record<keyof typeof gatewayTimeoutMs, number>;
 
@@ -79,6 +85,7 @@ export class ChromeGatewayClient {
     options: ClientOptions = {}
   ) {
     this.store = options.sessionStore ?? memorySessionStore();
+    this.onPairingRejected = options.onPairingRejected ?? (async () => undefined);
     this.now = options.now ?? Date.now;
     this.timeouts = { ...gatewayTimeoutMs, ...options.timeouts };
   }
@@ -86,21 +93,6 @@ export class ChromeGatewayClient {
   /** Opens a session now (the pairing check). Throws an `ExtensionError`. */
   public async connect(): Promise<void> {
     await this.handshake(await this.settings());
-  }
-
-  /**
-   * Proves the saved pairing works now: one fresh handshake (the only authenticated call that
-   * changes nothing in the Library). A refusal (401, 403) also forgets the stored session. It is
-   * made at most once per popup opening and never retried by the popup on a refusal.
-   */
-  public async confirmSession(): Promise<void> {
-    const settings = await this.settings();
-    try {
-      await this.handshake(settings);
-    } catch (error) {
-      if (error instanceof ExtensionError && error.code === "token_rejected") await this.forget();
-      throw error;
-    }
   }
 
   /** Sends one capture. A 401 for the session is answered by one new handshake and one retry. */
@@ -132,10 +124,17 @@ export class ChromeGatewayClient {
 
   /**
    * What the stored address answers to `GET /health` (no token is sent). It says nothing about the
-   * pairing: any local process can answer `/health`, so "connected" comes from `confirmSession`.
+   * pairing: any local process can answer `/health`, and no token is sent to anything on the strength
+   * of it. A stored port that answers with something that is not a ready gateway is looked at like a
+   * port that does not answer: a Memora elsewhere in the range is reported as `other_port`.
    */
   public async checkHealth(): Promise<HealthReport> {
     const settings = await this.settings();
+    const storedPort = Number(new URL(settings.gatewayBaseUrl).port);
+    const elsewhere = async (fallback: HealthReport): Promise<HealthReport> => {
+      const other = await this.findOtherPort(storedPort).catch(() => null);
+      return other === null ? fallback : { link: "other_port", otherPort: other };
+    };
     try {
       const response = await this.fetchGateway(`${settings.gatewayBaseUrl}/health`, {
         method: "GET",
@@ -147,15 +146,12 @@ export class ChromeGatewayClient {
         typeof body === "object" &&
         body !== null &&
         (body as { status?: unknown }).status === "ready";
-      return { link: ready ? "answered" : "unknown" };
+      return ready ? { link: "answered" } : await elsewhere({ link: "unknown" });
     } catch (error) {
       if (!(error instanceof ExtensionError)) return { link: "unknown" };
       if (error.code === "endpoint_refused" || error.code === "not_paired") throw error;
       if (error.code !== "desktop_closed") return { link: "unknown" };
-      const other = await this.findOtherPort(Number(new URL(settings.gatewayBaseUrl).port)).catch(
-        () => null
-      );
-      return other === null ? { link: "refused" } : { link: "other_port", otherPort: other };
+      return elsewhere({ link: "refused" });
     }
   }
 
@@ -243,7 +239,12 @@ export class ChromeGatewayClient {
       }
     });
     const body = await readBody(response);
-    if (!response.ok) throw errorFromGatewayResponse(response.status, body);
+    if (!response.ok) {
+      const refusal = errorFromGatewayResponse(response.status, body);
+      // The desktop does not accept this pairing token: remembered, so a new opening does not look paired.
+      if (refusal.code === "token_rejected") await this.onPairingRejected().catch(() => undefined);
+      throw refusal;
+    }
     let session: StoredSession;
     try {
       const handshake = parseIntegrationHandshakeResponse(body);

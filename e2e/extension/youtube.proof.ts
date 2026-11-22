@@ -45,6 +45,9 @@ test.describe("YouTube", () => {
     await rig.quiet();
     const request = rig.desktop.log.find((entry) => entry.path.startsWith("/v1/capture"));
     const { sessionToken } = await rig.secrets();
+    expect(typeof sessionToken === "string" && sessionToken.length > 0, "a session exists").toBe(
+      true
+    );
     expect(request?.authorization === `Bearer ${sessionToken}`).toBe(true);
     expect(
       contains({ ...request, authorization: undefined, headers: undefined }, pairing.token)

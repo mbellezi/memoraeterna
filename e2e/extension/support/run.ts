@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
@@ -116,21 +116,24 @@ export function extensionRun(): ExtensionRun {
   return { id, dir };
 }
 
-/** Where the popup screenshots go (the main checkout's `.cache`, as the design review reads them). */
+/**
+ * Where the popup screenshots go (the main checkout's `.cache`, as the design review reads them). A
+ * folder given with `MEMORA_EXTENSION_SHOTS_DIR` must resolve inside `.cache/f6/screens/` of this
+ * repository (or of its main checkout) and its last segment must start with `CHX-popup`: this suite
+ * moves folders aside, so it only ever touches folders that are its own.
+ */
 export function screenshotsDir(): string {
   const wanted = process.env.MEMORA_EXTENSION_SHOTS_DIR;
   if (wanted === undefined) return join(commonCheckoutRoot(), ".cache/f6/screens/CHX-popup");
   const resolved = resolve(wanted);
-  const allowed = [repoRoot, commonCheckoutRoot()].map((root) => join(root, ".cache/f6"));
+  const allowed = [repoRoot, commonCheckoutRoot()].map((root) => join(root, ".cache/f6/screens"));
   const inside = allowed.some((root) => {
     const path = relative(root, resolved);
-    return (
-      path !== "" && !path.startsWith("..") && !path.startsWith(sep) && !path.includes(`..${sep}`)
-    );
+    return path !== "" && !path.startsWith("..") && !isAbsolute(path);
   });
-  if (!inside)
+  if (!inside || !basename(resolved).startsWith("CHX-popup"))
     throw new Error(
-      `MEMORA_EXTENSION_SHOTS_DIR must be a folder inside the repository's .cache/f6/ (got ${resolved}).`
+      `MEMORA_EXTENSION_SHOTS_DIR must be a folder inside the repository's .cache/f6/screens/ whose name starts with CHX-popup (got ${resolved}).`
     );
   return resolved;
 }

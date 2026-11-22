@@ -61,7 +61,7 @@ test.describe.serial("pairing", () => {
     expect(view.alert).toBe("");
     expect(view.layout).toBe("connected");
     expect(view.chip).toEqual({
-      text: popup.words("stateConnectedPort", String(rig.desktop.port)),
+      text: popup.words("statePairedPort", String(rig.desktop.port)),
       tone: "ok",
       glyph: "check"
     });
@@ -103,43 +103,89 @@ test.describe.serial("pairing", () => {
     expect(stored.session).toEqual(["gatewaySession"]);
   });
 
-  test("a paired popup confirms the pairing with ONE authenticated handshake when it opens, then says Conectado", async () => {
+  test("opening a paired popup sends no token to anyone: one token-less health check, and the status says 'Paired'", async () => {
     const { pairing } = await rig.pair();
     await rig.browser.closePopups();
-    rig.desktop.log.length = 0;
-
-    const { view } = await rig.popup();
-    await rig.quiet();
-    expect(rig.desktop.log.map((entry) => `${entry.method} ${entry.path} ${entry.status}`)).toEqual(
-      ["GET /health 200", "POST /v1/handshake 200"]
-    );
-    const [health, handshake] = rig.desktop.log;
-    expect(health?.authorization === undefined).toBe(true);
-    expect(handshake?.authorization === `Bearer ${pairing.token}`).toBe(true);
-    expectWire(rig);
-    expect(view.layout).toBe("connected");
-    expect(view.chip).toMatchObject({ tone: "ok", glyph: "check" });
-  });
-
-  test("a pairing the desktop revoked is told at once, by one refused handshake that is never retried", async () => {
-    const { pairing } = await rig.pair();
-    await rig.browser.closePopups();
-    await rig.desktop.revoke(pairing.clientId);
     rig.desktop.log.length = 0;
 
     const { popup, view } = await rig.popup();
-    await rig.quiet(800);
-    // Never "Conectado": the opening moved to the pairing layout with the token-rejected message.
-    expect(view.layout).toBe("pairing");
-    expect(view.alert).toBe(popup.words("errorTokenRejected"));
-    expect(view.alertPlace).toBe("slotTop");
-    expect(view.capture).toBe(false);
-    expect(view.disconnect).toBe(false);
-    expect(view.chip).toBeNull();
-    expect(rig.desktop.log.map((entry) => `${entry.method} ${entry.path} ${entry.status}`)).toEqual(
-      ["GET /health 200", "POST /v1/handshake 401"]
-    );
+    // The popup's re-probes and retries do not exist in this layout; nothing more arrives.
+    await rig.quiet(1_500);
+    expect(logSummary(rig)).toEqual(["GET /health 200"]);
+    const [health] = rig.desktop.log;
+    expect(health?.authorization === undefined).toBe(true);
+    expect(contains(health, pairing.token)).toBe(false);
     expectWire(rig);
+    expect(view.layout).toBe("connected");
+    // ONE thing is said, with the positive glyph: the desktop's own word for a paired app.
+    expect(view.chip).toEqual({
+      text: popup.words("statePairedPort", String(rig.desktop.port)),
+      tone: "ok",
+      glyph: "check"
+    });
+  });
+
+  test("a pairing the desktop refused is marked, kept, and shown as such on every later opening, until a new code replaces it", async () => {
+    const { pairing, popup } = await rig.pair();
+    await rig.desktop.revoke(pairing.clientId);
+    // The first capture after the revocation: a 401 for the session, a 401 for the pairing token.
+    const failed = await popup.capturePage();
+    expect(failed.layout).toBe("pairing");
+    expect(failed.alert).toBe(popup.words("errorTokenRejected"));
+    let stored = await rig.stored();
+    expect(stored.hasToken, "the pairing data is kept").toBe(true);
+    expect(stored.local.sort()).toEqual([
+      "clientId",
+      "gatewayBaseUrl",
+      "pairingRejected",
+      "pairingToken"
+    ]);
+
+    // A fresh opening: the pairing layout with the token-rejected message, and NOTHING is asked of anyone.
+    await rig.browser.closePopups();
+    rig.desktop.log.length = 0;
+    const { popup: reopened, view } = await rig.popup();
+    await rig.quiet(1_000);
+    expect(view.layout).toBe("pairing");
+    expect(view.alert).toBe(reopened.words("errorTokenRejected"));
+    expect(view.alertPlace).toBe("slotTop");
+    expect(view).toMatchObject({ capture: false, disconnect: false, chip: null, intro: true });
+    expect(logSummary(rig)).toEqual([]);
+
+    // The pairing with a new code clears the mark.
+    const fresh = await rig.desktop.pair();
+    const paired = await reopened.connectWithCode(fresh.code);
+    expect(paired.layout).toBe("connected");
+    stored = await rig.stored();
+    expect(stored.local.sort()).toEqual(["clientId", "gatewayBaseUrl", "pairingToken"]);
+  });
+
+  test("a refusal that is not the desktop's refusal never marks the pairing", async () => {
+    const { popup } = await rig.pair();
+    // The throttle answers 429 to a handshake: not a refusal of the pairing.
+    rig.desktop.overrides.push({
+      path: "/v1/handshake",
+      status: 429,
+      body: {
+        code: "rate_limited",
+        messageKey: "integrations.errors.rateLimited",
+        retryable: true
+      },
+      once: true
+    });
+    rig.desktop.overrides.push({
+      path: "/v1/capture/web-page",
+      status: 401,
+      body: {
+        code: "unauthorized",
+        messageKey: "integrations.errors.unauthorized",
+        retryable: false
+      },
+      once: true
+    });
+    const view = await popup.capturePage();
+    expect(view.alert).toBe(popup.words("errorRateLimited"));
+    expect((await rig.stored()).local).not.toContain("pairingRejected");
   });
 
   test("a code made for the Obsidian plugin is refused in its own words and sends nothing", async () => {
@@ -249,7 +295,7 @@ test.describe.serial("pairing", () => {
     await popup.click("#save");
     const view = await popup.waitFor((next) => next.layout === "connected" && !next.busy);
 
-    expect(view.chip?.text).toBe(popup.words("stateConnectedPort", String(rig.desktop.port)));
+    expect(view.chip?.text).toBe(popup.words("statePairedPort", String(rig.desktop.port)));
     await rig.quiet();
     expect(rig.desktop.log.filter((entry) => entry.path === "/v1/handshake").length).toBe(1);
     expect((await rig.stored()).hasToken).toBe(true);

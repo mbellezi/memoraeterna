@@ -140,6 +140,7 @@
             <button id="save" type="submit" data-i18n="saveConnection"></button>
           </form>
         </details>
+        <button id="back" type="button" class="quiet" data-i18n="back" hidden></button>
       </section>
 
       <section id="blocked" hidden>
@@ -185,7 +186,7 @@
         </div>
         <div id="successBox" class="box" data-variant="success" role="status" hidden>
           <svg class="glyph" aria-hidden="true" focusable="false">
-            <use href="#glyph-success" />
+            <use id="successGlyph" href="#glyph-success" />
           </svg>
           <div class="box-body">
             <p id="status"></p>
@@ -210,12 +211,26 @@
       </div>
 
       <footer id="footer" class="footer" hidden>
-        <button id="disconnect" type="button" class="quiet" data-i18n="disconnect"></button>
+        <div id="footerActions" class="footer-actions">
+          <button
+            id="useOtherCode"
+            type="button"
+            class="quiet"
+            data-i18n="useAnotherCode"
+            hidden
+          ></button>
+          <button id="disconnect" type="button" class="quiet" data-i18n="disconnect"></button>
+        </div>
         <div id="confirmBox" class="confirm" role="group" aria-labelledby="disconnectNote" hidden>
           <p id="disconnectNote" data-i18n="disconnectNote"></p>
           <div class="actions">
-            <button id="confirmDisconnect" type="button" data-i18n="disconnect"></button>
-            <button id="cancelDisconnect" type="button" data-i18n="cancel"></button>
+            <button id="cancelDisconnect" type="button" class="primary" data-i18n="cancel"></button>
+            <button
+              id="confirmDisconnect"
+              type="button"
+              class="danger"
+              data-i18n="disconnect"
+            ></button>
           </div>
         </div>
       </footer>

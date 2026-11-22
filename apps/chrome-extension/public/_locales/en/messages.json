@@ -53,18 +53,6 @@
   "youtubeNote": {
     "message": "On YouTube, Memora itself fetches the transcript, not the browser."
   },
-  "stateConnected": {
-    "message": "Connected"
-  },
-  "stateConnectedPort": {
-    "message": "Connected · port $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "stateMemoraClosed": {
     "message": "Memora is not open"
   },
@@ -170,20 +158,11 @@
       }
     }
   },
-  "stateResponding": {
-    "message": "Memora answers on port $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "sendNote": {
     "message": "The page's text and structure go only to Memora on this Mac; form fields and scripts are left out."
   },
   "disconnectNote": {
-    "message": "This only forgets the code in this browser. The pairing stays valid in Memora until you use Revoke in Settings › Integrations › Paired apps."
+    "message": "This only forgets the code in this browser. To revoke the pairing, use Settings › Integrations › Paired apps."
   },
   "showCode": {
     "message": "Show"
@@ -226,5 +205,23 @@
   },
   "stateIncompatible": {
     "message": "Incompatible versions"
+  },
+  "statePaired": {
+    "message": "Paired"
+  },
+  "statePairedPort": {
+    "message": "Paired · port $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "useAnotherCode": {
+    "message": "Use another code"
+  },
+  "back": {
+    "message": "Back"
   }
 }

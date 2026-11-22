@@ -254,7 +254,17 @@ describe("the popup page", () => {
   });
 
   it("holds the three layouts' parts: the form, the retry, the buttons, the one note with Saiba mais, the footer", () => {
-    for (const id of ["pairing", "blocked", "capture", "footer", "slotTop", "slotResult"])
+    for (const id of [
+      "pairing",
+      "blocked",
+      "capture",
+      "footer",
+      "slotTop",
+      "slotResult",
+      "useOtherCode",
+      "back",
+      "retry"
+    ])
       expect(html).toContain(`id="${id}"`);
     expect(html).toMatch(/<details id="learnMore"[\s\S]*?data-i18n="learnMore"/);
     expect(html).toMatch(/id="sendNote"[^>]*data-i18n="sendNoteShort"/);

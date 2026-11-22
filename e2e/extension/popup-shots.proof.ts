@@ -7,6 +7,7 @@ import { freeRangePorts, listenOn } from "./support/desktop.ts";
 import { selectContents } from "./support/fixtures.ts";
 import type { Popup } from "./support/popup.ts";
 import { Rig } from "./support/rig.ts";
+import { assertMachineFree } from "./support/run.ts";
 import { Shots, themes } from "./support/shots.ts";
 
 // The popup photographed in every state, in dark and light, in pt-BR and en, for the design review.
@@ -50,7 +51,6 @@ export const expectedStates = [
   "done-notice-no-transcript",
   "done-notice-metadata-unavailable",
   "done-notice-two",
-  "ready-responding",
   "error-no-selection",
   "error-selection-unreadable",
   "error-cannot-capture-page",
@@ -61,6 +61,7 @@ export const expectedStates = [
   "error-timeout",
   // The "cannot work now" layout
   "memora-not-open",
+  "use-another-code",
   "error-desktop-closed",
   "no-answer",
   "error-incompatible"
@@ -74,12 +75,12 @@ const played: Record<string, string> = {
   "error-too-large":
     "configured: this rig's gateway reads at most 64 KiB of request (the product's default is 10 MiB)",
   "error-not-paired": "the saved pairing is cleared in the service worker while the popup is open",
-  "ready-responding":
-    "the recording proxy answers the opening handshake 429 (the real gateway pauses failing tokens, never a valid one)",
   "no-answer": "the recording proxy answers /health 503",
   "error-incompatible":
     "the recording proxy answers the capture 409 incompatible_contract (this gateway is of the same major version)",
   "memora-not-open": "the recording proxy's listener is closed",
+  "use-another-code":
+    "the recording proxy's listener is closed, then the person's click on 'Usar outro código'",
   "error-desktop-closed": "the recording proxy's listener is closed under an open popup",
   "other-port":
     "the proxy's listener is closed and a stranger answers /health as a gateway on another free port of the range",
@@ -134,9 +135,11 @@ test("the popup in every state, dark and light, in pt-BR and en", async () => {
     ).toBeLessThanOrEqual(600);
     expect(shot.width, `${shot.state}: width`).toBe(340);
   }
+  // Only now, after the whole run passed, the staging folder replaces the target.
+  shots.commit();
   test.info().annotations.push({
     type: "shots",
-    description: `${wantedStates.length} states x ${themes.length} themes x ${requested.length} locales in ${shots.dir}${partial ? " (a narrowed run: written next to the main folder)" : ""}`
+    description: `${wantedStates.length} states x ${themes.length} themes x ${requested.length} locales in ${shots.target}${partial ? " (a narrowed run: written next to the main folder)" : ""}`
   });
 });
 
@@ -158,6 +161,8 @@ async function shootLocale(locale: Locale, shots: Shots): Promise<void> {
     const hungPopup = skipTimeout ? null : await startHungCapture(hungRig);
 
     const snap = async (popup: Popup, state: string) => {
+      // The lock may appear at any moment of a long run: it is looked at before every state.
+      assertMachineFree();
       if (process.env.MEMORA_EXTENSION_VERBOSE) console.log(`[${locale}] ${state}`);
       for (const theme of themes) {
         await popup.colorScheme(theme);
@@ -231,7 +236,7 @@ async function shootLocale(locale: Locale, shots: Shots): Promise<void> {
     live.desktop.slow.length = 0;
     await popup.waitFor((view) => !view.busy);
     expect((await popup.view()).chip).toEqual({
-      text: popup.words("stateConnectedPort", String(live.desktop.port)),
+      text: popup.words("statePairedPort", String(live.desktop.port)),
       tone: "ok",
       glyph: "check"
     });
@@ -279,27 +284,6 @@ async function shootLocale(locale: Locale, shots: Shots): Promise<void> {
     }
     live.desktop.script.notices = [];
 
-    // --- Memora answers, the session is not confirmed ----------------------------------------------
-    // The opening handshake is refused with a throttle answer (a valid token is never throttled by the
-    // real gateway): the popup makes no claim, "Memora responde na porta N", and the buttons stay usable.
-    live.desktop.overrides.push({
-      path: "/v1/handshake",
-      status: 429,
-      body: {
-        code: "rate_limited",
-        messageKey: "integrations.errors.rateLimited",
-        retryable: true
-      },
-      once: true
-    });
-    ({ popup } = await live.popup());
-    expect((await popup.view()).chip).toEqual({
-      text: popup.words("stateResponding", String(live.desktop.port)),
-      tone: "muted",
-      glyph: "dot"
-    });
-    await snap(popup, "ready-responding");
-
     // No answer: /health answers "not ready".
     live.desktop.overrides.push({
       path: "/health",
@@ -331,6 +315,10 @@ async function shootLocale(locale: Locale, shots: Shots): Promise<void> {
         glyph: "warning"
       });
       await snap(popup, "memora-not-open");
+      // The exit of that layout: another code (the pairing layout, with "Voltar").
+      await popup.useAnotherCode();
+      await snap(popup, "use-another-code");
+      await popup.back();
       await live.desktop.open();
 
       const free = await freeRangePorts();

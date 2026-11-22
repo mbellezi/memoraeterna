@@ -88,7 +88,8 @@ describe("the one address the extension accepts", () => {
         paired: false,
         endpoint: null,
         port: null,
-        clientId: null
+        clientId: null,
+        rejected: false
       });
   });
 });

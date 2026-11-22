@@ -23,6 +23,12 @@ export const gatewayTimeoutMs = {
  * often, for at most `reprobeMaxMs`, and returns to the everyday layout when Memora answers.
  */
 export const reprobeIntervalMs = 3_000;
+
+/**
+ * The popup waits this long for any answer of the worker; a worker that does not answer ends the
+ * check as "no answer" (the "cannot work now" layout), never in a status that stays "Verificando…".
+ */
+export const workerAnswerBoundMs = 10_000;
 export const reprobeMaxMs = 120_000;
 
 /** After this long a running capture is shown as "taking longer than usual" (never a silent spinner). */

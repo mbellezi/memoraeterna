@@ -231,6 +231,14 @@ button:disabled {
   color: var(--text-tertiary);
   cursor: not-allowed;
 }
+/* The destructive choice of a question: an outline in the danger colour, never the default-looking one. */
+button.danger {
+  border-color: var(--state-danger);
+  color: var(--state-danger);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--state-danger-soft);
+}
 button.quiet {
   min-height: 1.25rem;
   padding: 0;
@@ -360,11 +368,15 @@ summary {
 .box-body ul {
   margin: 0;
 }
+/* Notices are a list: each line has its marker, so two of them read as two. */
 .box-body ul {
   display: grid;
-  gap: var(--space-1);
-  padding: 0;
-  list-style: none;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-4);
+  list-style: disc;
+}
+.box-body li::marker {
+  color: var(--rule);
 }
 #status {
   font-weight: var(--weight-medium);
@@ -399,12 +411,18 @@ summary {
   gap: var(--space-2);
   margin-top: var(--space-1);
 }
-.footer > .quiet {
-  justify-self: start;
+.footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
 }
+/* The question sits 16 px below what is above the footer, set off by a hairline. */
 .confirm {
   display: grid;
   gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
 }
 .confirm p {
   margin: 0;

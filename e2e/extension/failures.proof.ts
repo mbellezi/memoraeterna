@@ -66,6 +66,10 @@ test.describe.serial("failures", () => {
   async function expectNothingSecretReached(all: Listener[]): Promise<void> {
     const { pairingToken, sessionToken } = await rig.secrets();
     expect(pairingToken, "the pairing exists in the browser").toBeTruthy();
+    // The scans below name the session token: it must exist (the pairing's own handshake opened one).
+    expect(typeof sessionToken === "string" && sessionToken.length > 0, "a session exists").toBe(
+      true
+    );
     for (const stranger of all)
       for (const request of stranger.requests) {
         expect(`${request.method} ${request.url}`).toBe("GET /health");
@@ -100,13 +104,15 @@ test.describe.serial("failures", () => {
       tone: "warn",
       glyph: "warning"
     });
-    // The buttons are shown and really disabled; "Tentar de novo" is offered; no form, no footer.
+    // The buttons are shown and really disabled; "Tentar de novo" is offered; the footer has the two
+    // exits ("Usar outro código", "Desconectar"); no form.
     expect(failed).toMatchObject({
       capture: true,
       actionsDisabled: true,
       retry: true,
       pairing: false,
-      disconnect: false
+      disconnect: true,
+      useOtherCode: true
     });
     // The popup reopened on a closed desktop is the same layout, and still sends no token anywhere.
     await rig.browser.closePopups();
@@ -223,8 +229,14 @@ test.describe.serial("failures", () => {
       tone: "warn",
       glyph: "warning"
     });
-    expect(view.chip?.text).not.toContain(popup.words("stateConnected"));
-    expect(view).toMatchObject({ capture: false, pairing: false, retry: true, disconnect: false });
+    expect(view.chip?.text).not.toContain(popup.words("statePaired"));
+    expect(view).toMatchObject({
+      capture: false,
+      pairing: false,
+      retry: true,
+      disconnect: true,
+      useOtherCode: true
+    });
   });
 
   test("a desktop that does not answer /health is 'no answer': the buttons are disabled and nothing is claimed (answer played by the proxy)", async () => {
@@ -251,16 +263,18 @@ test.describe.serial("failures", () => {
       capture: true,
       actionsDisabled: true,
       retry: true,
-      pairing: false
+      pairing: false,
+      useOtherCode: true,
+      disconnect: true
     });
     // No authenticated request was made to a desktop that said it was not ready.
     await rig.quiet();
     expect(rig.desktop.log.some((entry) => entry.path === "/v1/handshake")).toBe(false);
   });
 
-  test("while Memora is not open the popup asks /health again, with no token, and returns to the everyday layout when it answers", async () => {
+  test("while Memora is not open the popup asks /health again, with no token at all, and returns to the everyday layout when it answers", async () => {
     await rig.open("/article");
-    const { pairing } = await rig.pair();
+    await rig.pair();
     await rig.browser.closePopups();
     await rig.desktop.closeListener();
     // The pairing's own handshake is behind us: what follows is the reopened popup's doing.
@@ -269,20 +283,106 @@ test.describe.serial("failures", () => {
     const { popup, view } = await rig.popup();
     expect(view.layout).toBe("blocked");
     await rig.desktop.open();
-    // The popup's own re-probe (every 3 s) finds it, then confirms the pairing once.
+    // The popup's own re-probe (every 3 s) finds it; the status is the one word "Paired".
     const back = await popup.waitFor(
       (next) => next.layout === "connected" && next.chip?.glyph === "check",
       45_000
     );
     expect(back).toMatchObject({ capture: true, actionsDisabled: false, retry: false, alert: "" });
+    expect(back.chip?.text).toBe(popup.words("statePairedPort", String(rig.desktop.port)));
     await rig.quiet();
-    const handshakes = rig.desktop.log.filter((entry) => entry.path === "/v1/handshake");
-    expect(handshakes.length).toBe(1);
-    expect(handshakes[0]?.authorization === `Bearer ${pairing.token}`).toBe(true);
-    // Every request before the handshake was the token-less health check.
-    for (const entry of rig.desktop.log.slice(0, rig.desktop.log.indexOf(handshakes[0]!)))
+    // Nothing authenticated at all: every request the popup made was the token-less health check.
+    expect(rig.desktop.log.length).toBeGreaterThan(0);
+    for (const entry of rig.desktop.log) {
+      expect(`${entry.method} ${entry.path}`).toBe("GET /health");
       expect(entry.headers.authorization === undefined).toBe(true);
+    }
     expectWire(rig);
+  });
+
+  test("the 'cannot work now' layout has two exits: another code (and back), and disconnecting with its question", async () => {
+    await rig.open("/article");
+    await rig.pair();
+    await rig.browser.closePopups();
+    await rig.desktop.closeListener();
+    const { popup, view } = await rig.popup();
+    expect(view).toMatchObject({ layout: "blocked", useOtherCode: true, disconnect: true });
+
+    // "Usar outro código": the pairing layout with the first-run sentence and "Voltar".
+    const other = await popup.useAnotherCode();
+    expect(other).toMatchObject({
+      layout: "pairing",
+      intro: true,
+      pairing: true,
+      back: true,
+      capture: false,
+      retry: false,
+      disconnect: false
+    });
+    expect(await popup.evaluate<string>(`document.activeElement?.id ?? ""`)).toBe("code");
+    const back = await popup.back();
+    expect(back).toMatchObject({ layout: "blocked", retry: true, useOtherCode: true });
+
+    // A new code carries the new address: Memora "restarted" on another port (a second gateway front).
+    await popup.useAnotherCode();
+    await rig.desktop.open();
+    const fresh = await rig.desktop.pair();
+    const paired = await popup.connectWithCode(fresh.code);
+    expect(paired.layout).toBe("connected");
+    expect(paired.chip?.text).toBe(popup.words("statePairedPort", String(rig.desktop.port)));
+
+    // Disconnecting from there: the same inline question, and nothing is forgotten before it is answered.
+    await rig.desktop.closeListener();
+    await rig.browser.closePopups();
+    const { popup: again } = await rig.popup();
+    await again.askDisconnect();
+    expect((await rig.stored()).hasToken).toBe(true);
+    const gone = await again.disconnect();
+    expect(gone.layout).toBe("pairing");
+    expect((await rig.stored()).local).toEqual([]);
+  });
+
+  test("something that is not Memora answering on the stored port is looked at like a silent port: a Memora elsewhere in the range is named", async () => {
+    await rig.open("/article");
+    await rig.pair();
+    await rig.browser.closePopups();
+    await rig.desktop.closeListener();
+    const free = await freeRangePorts();
+    if (free.length === 0)
+      throw new Error("Ports 47831-47840 are all in use on this Mac: free one for this spec.");
+    // A process that answers 404 on the stored port, and a gateway-like answer elsewhere in the range.
+    const squatter = await listenOn(rig.desktop.port, false);
+    listeners.push(squatter);
+    const other = await listenOn(free[0] as number, true);
+    listeners.push(other);
+
+    const { popup, view } = await rig.popup();
+    expect(view.layout).toBe("pairing");
+    expect(view.chip?.text).toBe(popup.words("stateOtherPort", String(other.port)));
+    // Nobody got a token from this.
+    await rig.quiet();
+    await expectNothingSecretReached([squatter, other]);
+  });
+
+  test("a squatter that answers /health as ready on the STORED port gets no token from the popup, 'Tentar de novo' or the re-probes (a capture click WOULD send it the pairing token in its handshake: the known gap, left for a later contract change)", async () => {
+    await rig.open("/article");
+    await rig.pair();
+    await rig.browser.closePopups();
+    await rig.desktop.closeListener();
+    const { popup, view } = await rig.popup();
+    expect(view.layout).toBe("blocked");
+    // Now something else takes the stored port and says "ready".
+    const squatter = await listenOn(rig.desktop.port, true);
+    listeners.push(squatter);
+    const retried = await popup.retryCheck();
+    expect(retried.layout).toBe("connected");
+    // The popup cannot tell it from Memora, so it says what it can (the saved pairing). Wait through
+    // more than one re-probe interval: nothing else is sent.
+    await rig.quiet(7_000);
+    expect(squatter.requests.length).toBeGreaterThan(0);
+    await expectNothingSecretReached([squatter]);
+    // NOT done here, on purpose: pressing "Capturar página" would make the client's handshake carry the
+    // pairing token to whatever listens on that port. That gap is recorded for a later contract change.
   });
 
   test("'Tentar de novo' checks again at once", async () => {

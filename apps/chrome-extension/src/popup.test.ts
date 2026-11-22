@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
-import { reprobeIntervalMs, reprobeMaxMs } from "./config.js";
+import { reprobeIntervalMs, reprobeMaxMs, workerAnswerBoundMs } from "./config.js";
 import { extensionErrorCodes, type ExtensionErrorCode } from "./errors.js";
 import type { LinkState } from "./integration-client.js";
 import type { CaptureOutcome, ExtensionRequest } from "./messages.js";
@@ -34,8 +34,14 @@ const pt = translator("pt_BR");
 const en = translator("en");
 
 const answered = (link: LinkState = "answered"): PopupEvent => ({ type: "health", link });
-const paired = { paired: true, endpoint: "http://127.0.0.1:47831", clientId: "c", port: 47831 };
-const unpaired = { paired: false, endpoint: null, clientId: null, port: null };
+const paired = {
+  paired: true,
+  endpoint: "http://127.0.0.1:47831",
+  clientId: "c",
+  port: 47831,
+  rejected: false
+};
+const unpaired = { paired: false, endpoint: null, clientId: null, port: null, rejected: false };
 const outcome = (overrides: Partial<CaptureOutcome> = {}): CaptureOutcome => ({
   kind: "page",
   duplicate: false,
@@ -58,10 +64,10 @@ function run(events: PopupEvent[]): PopupState {
   return events.reduce(reduce, initialState);
 }
 
-/** A paired popup whose saved pairing was confirmed in this opening. */
-const connected = run([{ type: "loaded", pairing: paired }, answered(), { type: "confirmed" }]);
-/** A paired popup that heard `/health` but has not confirmed the pairing. */
-const responding = run([{ type: "loaded", pairing: paired }, answered()]);
+/** A paired popup whose saved address answered the token-less health check. */
+const ready = run([{ type: "loaded", pairing: paired }, answered()]);
+/** A paired popup whose saved address does not answer. */
+const closed = run([{ type: "loaded", pairing: paired }, answered("refused")]);
 
 describe("the state machine", () => {
   it("starts loading, then rests as unpaired or ready", () => {
@@ -71,20 +77,20 @@ describe("the state machine", () => {
   });
 
   it("works, then is done, or already in the Library, or failed", () => {
-    const ready: PopupEvent[] = [{ type: "loaded", pairing: paired }];
-    expect(run([...ready, { type: "started", task: "page" }])).toMatchObject({
+    const start: PopupEvent[] = [{ type: "loaded", pairing: paired }];
+    expect(run([...start, { type: "started", task: "page" }])).toMatchObject({
       phase: "working",
       task: "page",
       slow: false
     });
     const captured = (duplicate: boolean): PopupEvent[] => [
-      ...ready,
+      ...start,
       { type: "started", task: "page" },
       { type: "captured", outcome: outcome({ duplicate }) }
     ];
     expect(run(captured(false)).phase).toBe("done");
     expect(run(captured(true)).phase).toBe("duplicate");
-    expect(run([...ready, { type: "started", task: "page" }, error("no_text")]).phase).toBe(
+    expect(run([...start, { type: "started", task: "page" }, error("no_text")]).phase).toBe(
       "failed"
     );
   });
@@ -108,7 +114,7 @@ describe("the state machine", () => {
     expect(state).toMatchObject({ phase: "working", task: "page" });
   });
 
-  it("pairing makes it ready and connected; disconnecting makes it unpaired again", () => {
+  it("pairing makes it ready; disconnecting makes it unpaired again", () => {
     const state = run([
       { type: "loaded", pairing: unpaired },
       { type: "started", task: "pair" },
@@ -116,24 +122,12 @@ describe("the state machine", () => {
     ]);
     expect(state).toMatchObject({
       phase: "ready",
-      connection: { paired: true, port: 47831, link: "answered", connected: true }
+      connection: { paired: true, port: 47831, link: "answered" }
     });
     expect(run([{ type: "loaded", pairing: paired }, { type: "disconnected" }])).toMatchObject({
       phase: "unpaired",
       connection: { paired: false, endpoint: null, clientId: null }
     });
-  });
-
-  it("is connected only by a confirmation, a pairing or a capture, never by a health answer", () => {
-    expect(responding.connection).toMatchObject({ link: "answered", connected: false });
-    expect(connected.connection.connected).toBe(true);
-    const revived = run([
-      { type: "loaded", pairing: paired },
-      answered(),
-      { type: "started", task: "page" },
-      { type: "captured", outcome: outcome() }
-    ]);
-    expect(revived.connection).toMatchObject({ link: "answered", connected: true });
   });
 
   it("learns the link from what failed: refused or another port, never from other errors", () => {
@@ -147,18 +141,11 @@ describe("the state machine", () => {
       expect(run([...base, error(code)]).connection.link, code).toBe("answered");
   });
 
-  it("leaves Connected as soon as a 401 says the pairing no longer works", () => {
-    expect(connected.connection.connected).toBe(true);
-    for (const code of ["token_rejected", "not_paired", "incompatible"] as const)
-      expect(reduce(connected, error(code)).connection.connected, code).toBe(false);
-    expect(reduce(connected, error("no_text")).connection.connected).toBe(true);
-  });
-
   it("ends a 'closed' failure when Memora answers again, but not incompatible versions", () => {
-    const closed = reduce(connected, error("desktop_closed"));
-    expect(closed.phase).toBe("failed");
-    expect(reduce(closed, answered()).phase).toBe("ready");
-    const incompatible = reduce(connected, error("incompatible"));
+    const failed = reduce(ready, error("desktop_closed"));
+    expect(failed.phase).toBe("failed");
+    expect(reduce(failed, answered()).phase).toBe("ready");
+    const incompatible = reduce(ready, error("incompatible"));
     expect(reduce(incompatible, answered()).phase).toBe("failed");
   });
 
@@ -174,7 +161,7 @@ describe("the state machine", () => {
   });
 
   it("asks before it disconnects, and the question ends with anything else", () => {
-    const asked = reduce(connected, { type: "disconnectAsked" });
+    const asked = reduce(ready, { type: "disconnectAsked" });
     expect(asked.confirming).toBe(true);
     expect(reduce(asked, { type: "disconnectCanceled" }).confirming).toBe(false);
     expect(reduce(asked, { type: "started", task: "page" }).confirming).toBe(false);
@@ -185,52 +172,95 @@ describe("the state machine", () => {
       reduce(run([{ type: "loaded", pairing: unpaired }]), { type: "disconnectAsked" }).confirming
     ).toBe(false);
     expect(
-      reduce(reduce(connected, { type: "started", task: "page" }), { type: "disconnectAsked" })
+      reduce(reduce(ready, { type: "started", task: "page" }), { type: "disconnectAsked" })
         .confirming
+    ).toBe(false);
+    // The "cannot work now" layout asks the same question.
+    expect(reduce(closed, { type: "disconnectAsked" }).confirming).toBe(true);
+  });
+
+  it("a pairing the desktop refused opens as a failure to pair, with the pairing kept", () => {
+    const state = run([{ type: "loaded", pairing: { ...paired, rejected: true } }]);
+    expect(state).toMatchObject({
+      phase: "failed",
+      error: { code: "token_rejected" },
+      connection: { paired: true, endpoint: "http://127.0.0.1:47831" }
+    });
+    expect(layoutOf(state)).toBe("pairing");
+    // A pairing that was not refused opens in the everyday states.
+    expect(run([{ type: "loaded", pairing: paired }]).phase).toBe("ready");
+    // A new pairing replaces it.
+    expect(
+      run([
+        { type: "loaded", pairing: { ...paired, rejected: true } },
+        { type: "started", task: "pair" },
+        { type: "paired", pairing: paired }
+      ])
+    ).toMatchObject({ phase: "ready" });
+  });
+
+  it("'Usar outro código' opens the pairing layout and 'Voltar' returns; both are only for a paired popup", () => {
+    const other = reduce(closed, { type: "useAnotherCode" });
+    expect(other.switched).toBe(true);
+    expect(layoutOf(other)).toBe("pairing");
+    expect(reduce(other, { type: "backFromCode" }).switched).toBe(false);
+    expect(layoutOf(reduce(other, { type: "backFromCode" }))).toBe("blocked");
+    // The pairing task keeps the person in the pairing layout; pairing, disconnecting and a capture end the switch.
+    expect(reduce(other, { type: "started", task: "pair" }).switched).toBe(true);
+    expect(
+      reduce(reduce(other, { type: "started", task: "pair" }), {
+        type: "paired",
+        pairing: paired
+      }).switched
+    ).toBe(false);
+    expect(reduce(other, { type: "disconnected" }).switched).toBe(false);
+    // Nothing to switch when nothing is paired.
+    expect(
+      reduce(run([{ type: "loaded", pairing: unpaired }]), { type: "useAnotherCode" }).switched
     ).toBe(false);
   });
 });
 
-/** Every state the machine can be in, over every link, session and failure. */
+/** Every state the machine can be in, over every link, switch and failure. */
 function everyState(): PopupState[] {
   const states: PopupState[] = [initialState];
   const links: LinkState[] = ["answered", "refused", "unknown", "other_port"];
-  for (const pairing of [unpaired, paired])
-    for (const link of links)
-      for (const confirmed of [false, true]) {
-        const base = run([
-          { type: "loaded", pairing },
-          { type: "health", link, otherPort: link === "other_port" ? 47835 : undefined },
-          ...(confirmed ? [{ type: "confirmed" } as const] : [])
-        ]);
+  for (const pairing of [unpaired, paired, { ...paired, rejected: true }])
+    for (const link of links) {
+      const base = run([
+        { type: "loaded", pairing },
+        { type: "health", link, otherPort: link === "other_port" ? 47835 : undefined }
+      ]);
+      const switched = reduce(base, { type: "useAnotherCode" });
+      for (const start of [base, switched])
         states.push(
-          base,
-          reduce(base, { type: "started", task: "page" }),
-          reduce(base, { type: "started", task: "selection" }),
-          reduce(base, { type: "started", task: "pair" }),
-          reduce(base, { type: "started", task: "disconnect" }),
-          reduce(reduce(base, { type: "started", task: "page" }), { type: "slow" }),
-          reduce(reduce(base, { type: "started", task: "page" }), {
+          start,
+          reduce(start, { type: "started", task: "page" }),
+          reduce(start, { type: "started", task: "selection" }),
+          reduce(start, { type: "started", task: "pair" }),
+          reduce(start, { type: "started", task: "disconnect" }),
+          reduce(reduce(start, { type: "started", task: "page" }), { type: "slow" }),
+          reduce(reduce(start, { type: "started", task: "page" }), {
             type: "captured",
             outcome: outcome({ notices: ["stored_only"], textOnly: true })
           }),
-          reduce(reduce(base, { type: "started", task: "page" }), {
+          reduce(reduce(start, { type: "started", task: "page" }), {
             type: "captured",
             outcome: outcome({ duplicate: true })
           }),
-          reduce(base, { type: "disconnectAsked" }),
-          reduce(base, { type: "checkStarted" })
+          reduce(start, { type: "disconnectAsked" }),
+          reduce(start, { type: "checkStarted" })
         );
-        for (const code of extensionErrorCodes)
-          states.push(reduce(base, error(code, 47835)), reduce(base, error(code, 47835, true)));
-      }
+      for (const code of extensionErrorCodes)
+        states.push(reduce(base, error(code, 47835)), reduce(base, error(code, 47835, true)));
+    }
   return states;
 }
 
 describe("the three layouts", () => {
   it("maps every state to exactly one layout, and never mixes the form with the capture buttons", () => {
     const states = everyState();
-    expect(states.length).toBeGreaterThan(400);
+    expect(states.length).toBeGreaterThan(600);
     const seen = new Set<string>();
     for (const state of states) {
       const view = viewOf(state, pt);
@@ -241,19 +271,23 @@ describe("the three layouts", () => {
         expect(view.showActions).toBe(false);
         expect(view.showCapture).toBe(false);
         expect(view.showFooter).toBe(false);
+        expect(view.showUseOtherCode).toBe(false);
         expect(view.showNote).toBe(false);
         expect(view.showRetry).toBe(false);
         expect(view.layout).toBe("pairing");
-      }
-      // Blocked: a message, a retry, no form, no footer, buttons disabled or hidden.
+        // "Voltar" exists only for a form that was opened from the other layout.
+        expect(view.showBack).toBe(state.switched && state.connection.paired);
+      } else expect(view.showBack).toBe(false);
+      // Blocked: a message, a retry, the two exits, no form, buttons disabled or hidden, no note.
       if (view.layout === "blocked") {
         expect(view.errorBox?.where).toBe("top");
         expect(view.showRetry).toBe(true);
         expect(view.showPairing).toBe(false);
-        expect(view.showFooter).toBe(false);
+        expect(view.showFooter).toBe(true);
+        expect(view.showUseOtherCode).toBe(true);
         expect(view.showNote).toBe(false);
         if (view.showActions) expect(view.actionsDisabled).toBe(true);
-      }
+      } else expect(view.showUseOtherCode).toBe(false);
       // Connected: the buttons are enabled, or replaced by the progress line.
       if (view.layout === "connected") {
         expect(view.showPairing).toBe(false);
@@ -262,12 +296,13 @@ describe("the three layouts", () => {
         expect(view.showActions !== (view.progress !== null)).toBe(true);
         expect(view.showFooter).toBe(view.progress === null);
       }
-      // The status never says "Conectado" without a confirmed session or in another layout's error.
+      // "Pareado" (the check) only in the everyday layout, only after Memora answered.
       if (view.statusLine?.glyph === "check") {
-        expect(state.connection.connected).toBe(true);
+        expect(state.connection.link).toBe("answered");
         expect(view.layout).toBe("connected");
       }
-      // Only one place for a message.
+      // The status never says "Conectado" or "responde": those labels are gone.
+      if (view.statusLine) expect(view.statusLine.text).not.toMatch(/Conectado|responde/);
       expect([view.errorBox].filter(Boolean).length).toBeLessThanOrEqual(1);
     }
     expect([...seen].sort()).toEqual(["blocked", "connected", "loading", "pairing"]);
@@ -279,20 +314,15 @@ describe("the three layouts", () => {
       "not_paired",
       "other_port",
       "invalid_code",
-      "wrong_client",
-      "rate_limited"
+      "wrong_client"
     ] as const) {
-      const state = reduce(connected, error(code, 47835));
-      const view = viewOf(state, pt);
-      if (code === "rate_limited") {
-        // A throttle on a saved pairing is shown where the person is: the everyday layout.
-        expect(view.layout, code).toBe("connected");
-        continue;
-      }
+      const view = viewOf(reduce(ready, error(code, 47835)), pt);
       expect(view.layout, code).toBe("pairing");
       expect(view.errorBox?.where, code).toBe("top");
       expect(view.intro).toBe(true);
     }
+    // A throttle on a saved pairing is shown where the person is: the everyday layout.
+    expect(viewOf(reduce(ready, error("rate_limited")), pt).layout).toBe("connected");
     const first = viewOf(run([{ type: "loaded", pairing: unpaired }]), pt);
     expect(first).toMatchObject({
       layout: "pairing",
@@ -300,17 +330,21 @@ describe("the three layouts", () => {
       errorBox: null,
       statusLine: null
     });
-    expect(first.intro).toBe(true);
     // A rate limit while pairing stays in the form.
     expect(
       viewOf(run([{ type: "loaded", pairing: unpaired }, error("rate_limited")]), pt)
-    ).toMatchObject({
-      layout: "pairing",
-      errorBox: { where: "top" }
-    });
+    ).toMatchObject({ layout: "pairing", errorBox: { where: "top" } });
   });
 
-  it("pairing: another port keeps its warning line; the connection is not claimed", () => {
+  it("pairing: a pairing the desktop refused shows the token-rejected message at once, never 'Pareado'", () => {
+    const view = viewOf(run([{ type: "loaded", pairing: { ...paired, rejected: true } }]), pt);
+    expect(view).toMatchObject({ layout: "pairing", showPairing: true, statusLine: null });
+    expect(view.errorBox?.text).toBe(catalog("pt_BR").errorTokenRejected!.message);
+    expect(view.showActions).toBe(false);
+    expect(view.showFooter).toBe(false);
+  });
+
+  it("pairing: another port keeps its warning line, and its box says what to do", () => {
     const state = run([
       { type: "loaded", pairing: paired },
       { type: "health", link: "other_port", otherPort: 47835 }
@@ -320,7 +354,6 @@ describe("the three layouts", () => {
       tone: "warn",
       glyph: "warning"
     });
-    expect(viewOf(state, pt).layout).toBe("pairing");
     expect(viewOf(state, pt).errorBox).toEqual({
       text: expect.stringMatching(/outra porta \(47835\).*novo código de conexão/),
       where: "top"
@@ -336,27 +369,25 @@ describe("the three layouts", () => {
     expect(viewOf(reduce(base, error("missing_fields", undefined, true)), pt).errorBox?.where).toBe(
       "advanced-form"
     );
-    // The same code pasted in the main field is an error at the top, never about the advanced form.
     expect(viewOf(reduce(base, error("endpoint_refused")), pt).errorBox?.where).toBe("top");
     expect(viewOf(reduce(base, error("invalid_code")), pt).errorBox?.where).toBe("top");
     expect(viewOf(reduce(base, error("wrong_client")), pt).errorBox?.where).toBe("top");
   });
 
   it("blocked: not open and no answer say what to do, the buttons are disabled, never hidden", () => {
-    const closed = viewOf(run([{ type: "loaded", pairing: paired }, answered("refused")]), pt);
-    expect(closed).toMatchObject({
+    const view = viewOf(closed, pt);
+    expect(view).toMatchObject({
       layout: "blocked",
       showRetry: true,
       showActions: true,
       actionsDisabled: true,
-      showFooter: false,
       showPairing: false
     });
-    expect(closed.errorBox).toEqual({
+    expect(view.errorBox).toEqual({
       text: "O Memora não está aberto. Abra o Memora neste Mac e tente de novo.",
       where: "top"
     });
-    expect(closed.statusLine).toEqual({
+    expect(view.statusLine).toEqual({
       text: "O Memora não está aberto",
       tone: "warn",
       glyph: "warning"
@@ -366,16 +397,41 @@ describe("the three layouts", () => {
       "O Memora não respondeu. Veja se ele está aberto e tente de novo."
     );
     expect(silent.actionsDisabled).toBe(true);
-    // After a failed capture the same layout speaks with the failure's own words.
-    const failed = viewOf(reduce(connected, error("desktop_closed")), pt);
+    const failed = viewOf(reduce(ready, error("desktop_closed")), pt);
     expect(failed.layout).toBe("blocked");
     expect(failed.errorBox?.text).toBe(
       "Não foi possível falar com o Memora neste Mac. Ele está aberto?"
     );
   });
 
-  it("blocked: incompatible versions hide the buttons and never say Conectado", () => {
-    const view = viewOf(reduce(connected, error("incompatible")), pt);
+  it("blocked: two exits, 'Usar outro código' and 'Desconectar' with its inline question", () => {
+    expect(viewOf(closed, pt)).toMatchObject({
+      showFooter: true,
+      showUseOtherCode: true,
+      confirming: false
+    });
+    expect(viewOf(reduce(closed, { type: "disconnectAsked" }), pt)).toMatchObject({
+      layout: "blocked",
+      showFooter: true,
+      confirming: true
+    });
+    const other = viewOf(reduce(closed, { type: "useAnotherCode" }), pt);
+    expect(other).toMatchObject({ layout: "pairing", intro: true, showBack: true });
+    expect(other.showFooter).toBe(false);
+    expect(
+      viewOf(reduce(reduce(closed, { type: "useAnotherCode" }), { type: "backFromCode" }), pt)
+        .layout
+    ).toBe("blocked");
+    // Incompatible versions have the same two exits.
+    expect(viewOf(reduce(ready, error("incompatible")), pt)).toMatchObject({
+      layout: "blocked",
+      showUseOtherCode: true,
+      showFooter: true
+    });
+  });
+
+  it("blocked: incompatible versions hide the buttons and never say the pairing works", () => {
+    const view = viewOf(reduce(ready, error("incompatible")), pt);
     expect(view).toMatchObject({
       layout: "blocked",
       showActions: false,
@@ -387,12 +443,11 @@ describe("the three layouts", () => {
       tone: "warn",
       glyph: "warning"
     });
-    expect(view.statusLine?.text).not.toMatch(/Conectado/);
     expect(view.errorBox?.text).toMatch(/versões incompatíveis/);
   });
 
-  it("connected: the buttons, one note, the footer; a result below; never the form", () => {
-    const view = viewOf(connected, pt);
+  it("connected: the buttons, one note, the footer; ONE status, 'Pareado · porta N'; never the form", () => {
+    const view = viewOf(ready, pt);
     expect(view).toMatchObject({
       layout: "connected",
       showActions: true,
@@ -404,15 +459,16 @@ describe("the three layouts", () => {
       success: null,
       progress: null
     });
-    expect(view.statusLine).toEqual({
-      text: "Conectado · porta 47831",
-      tone: "ok",
-      glyph: "check"
-    });
+    expect(view.statusLine).toEqual({ text: "Pareado · porta 47831", tone: "ok", glyph: "check" });
+    expect(viewOf(ready, en).statusLine?.text).toBe("Paired · port 47831");
+    // Checking is bounded by the controller; until the answer the line says so.
+    expect(
+      viewOf(reduce(initialState, { type: "loaded", pairing: paired }), pt).statusLine
+    ).toEqual({ text: "Verificando…", tone: "muted", glyph: "dot" });
   });
 
   it("working: one progress line replaces the buttons and the footer; the slow box comes under it", () => {
-    const working = reduce(connected, { type: "started", task: "page" });
+    const working = reduce(ready, { type: "started", task: "page" });
     expect(viewOf(working, pt)).toMatchObject({
       layout: "connected",
       showActions: false,
@@ -424,7 +480,6 @@ describe("the three layouts", () => {
     const slow = viewOf(reduce(working, { type: "slow" }), pt);
     expect(slow.slow).toMatch(/demorando mais que o normal/);
     expect(slow.showActions).toBe(false);
-    // Pairing shows its own progress in the form, not in the capture area.
     const pairing = viewOf(
       run([
         { type: "loaded", pairing: unpaired },
@@ -438,14 +493,15 @@ describe("the three layouts", () => {
     });
   });
 
-  it("results: one success box with the link, one info box with every notice", () => {
-    const stored = reduce(reduce(connected, { type: "started", task: "page" }), {
+  it("results: a success box with the link, an info box for 'already there', one box of notices", () => {
+    const stored = reduce(reduce(ready, { type: "started", task: "page" }), {
       type: "captured",
       outcome: outcome({ notices: ["no_transcript", "metadata_unavailable"], textOnly: true })
     });
     const view = viewOf(stored, pt);
     expect(view.success).toEqual({
       text: "Guardado na Biblioteca",
+      variant: "success",
       link: { href: `memora://source/${sourceId}`, label: "Abrir no Memora" }
     });
     expect(view.notices).toEqual([
@@ -453,91 +509,89 @@ describe("the three layouts", () => {
       "Não foi possível ler os detalhes do vídeo; ele foi guardado com o que a página mostrava.",
       "A página era muito grande; só o texto foi guardado."
     ]);
-    expect(view.showActions && view.showFooter).toBe(true);
     const duplicate = viewOf(
-      reduce(reduce(connected, { type: "started", task: "page" }), {
+      reduce(reduce(ready, { type: "started", task: "page" }), {
         type: "captured",
         outcome: outcome({ duplicate: true })
       }),
       pt
     );
-    expect(duplicate.success?.text).toBe("Já estava na Biblioteca");
-    expect(duplicate.success?.link?.href).toBe(`memora://source/${sourceId}`);
+    expect(duplicate.success).toEqual({
+      text: "Já estava na Biblioteca",
+      variant: "info",
+      link: { href: `memora://source/${sourceId}`, label: "Abrir no Memora" }
+    });
     expect(duplicate.notices).toEqual([]);
   });
 
-  it("the question about disconnecting is part of the footer", () => {
-    const asked = viewOf(reduce(connected, { type: "disconnectAsked" }), pt);
-    expect(asked).toMatchObject({ layout: "connected", confirming: true, showFooter: true });
-    expect(viewOf(connected, pt).confirming).toBe(false);
-  });
-
   it("probes only the layouts Memora's answer can end", () => {
-    expect(isProbing(reduce(connected, error("desktop_closed")))).toBe(true);
-    expect(isProbing(run([{ type: "loaded", pairing: paired }, answered("refused")]))).toBe(true);
+    expect(isProbing(reduce(ready, error("desktop_closed")))).toBe(true);
+    expect(isProbing(closed)).toBe(true);
     expect(isProbing(run([{ type: "loaded", pairing: paired }, answered("unknown")]))).toBe(true);
-    expect(isProbing(reduce(connected, error("incompatible")))).toBe(false);
-    expect(isProbing(connected)).toBe(false);
+    expect(isProbing(reduce(ready, error("incompatible")))).toBe(false);
+    expect(isProbing(ready)).toBe(false);
     expect(isProbing(run([{ type: "loaded", pairing: paired }, answered("other_port")]))).toBe(
       false
     );
     expect(isProbing(run([{ type: "loaded", pairing: unpaired }]))).toBe(false);
+    // Looking at the other code form does not probe.
+    expect(isProbing(reduce(closed, { type: "useAnotherCode" }))).toBe(false);
   });
 });
 
 describe("what the popup says (pt-BR and en)", () => {
-  it("says Conectado only after a confirmed session, never from a health answer alone", () => {
-    expect(viewOf(connected, pt).statusLine).toEqual({
-      text: "Conectado · porta 47831",
-      tone: "ok",
-      glyph: "check"
-    });
-    expect(viewOf(responding, pt).statusLine).toEqual({
-      text: "Memora responde na porta 47831",
-      tone: "muted",
-      glyph: "dot"
-    });
-    expect(viewOf(responding, en).statusLine?.text).toBe("Memora answers on port 47831");
-    expect(viewOf(reduce(connected, error("token_rejected")), pt).statusLine).toBeNull();
-    expect(viewOf(reduce(initialState, { type: "loaded", pairing: paired }), pt).layout).toBe(
-      "connected"
-    );
-    expect(
-      viewOf(reduce(initialState, { type: "loaded", pairing: paired }), pt).statusLine
-    ).toEqual({
-      text: "Verificando…",
-      tone: "muted",
-      glyph: "dot"
-    });
+  it("says ONE thing about a saved pairing whose address answered, in the desktop's own word", () => {
+    const desktop = (locale: string) =>
+      JSON.parse(
+        readFileSync(
+          new URL(`../../../packages/i18n/src/locales/${locale}.json`, import.meta.url),
+          "utf8"
+        )
+      ) as { settingsIntegrations: { gateway: { pairedSince: string } } };
+    for (const [folder, locale] of [
+      ["pt_BR", "pt-BR"],
+      ["en", "en"],
+      ["es", "es"],
+      ["fr", "fr"],
+      ["it", "it"]
+    ] as const) {
+      const word = desktop(locale).settingsIntegrations.gateway.pairedSince.replace(
+        /\s*\{since\}/,
+        ""
+      );
+      expect(catalog(folder).statePaired!.message, folder).toBe(word);
+      expect(catalog(folder).statePairedPort!.message, folder).toMatch(new RegExp(`^${word} · `));
+      // The two labels this replaces are gone from every catalog.
+      for (const gone of ["stateConnected", "stateConnectedPort", "stateResponding"])
+        expect(catalog(folder), `${folder}: ${gone}`).not.toHaveProperty(gone);
+    }
   });
 
   it("gives every error its own message, and 'is it open' only to desktop_closed", () => {
     for (const locale of [pt, en]) {
       const messages = new Map<string, ExtensionErrorCode[]>();
       for (const code of extensionErrorCodes) {
-        const view = viewOf(reduce(connected, error(code, 47834)), locale);
+        const view = viewOf(reduce(ready, error(code, 47834)), locale);
         expect(view.errorBox?.text, code).toBeTruthy();
         const text = view.errorBox!.text;
         messages.set(text, [...(messages.get(text) ?? []), code]);
       }
-      // One true message per case: no two codes share a message.
       for (const [, codes] of messages) expect(codes).toHaveLength(1);
     }
     for (const code of extensionErrorCodes) {
-      const text = viewOf(reduce(connected, error(code, 47834)), pt).errorBox!.text;
+      const text = viewOf(reduce(ready, error(code, 47834)), pt).errorBox!.text;
       expect(/Ele está aberto\?/.test(text), code).toBe(code === "desktop_closed");
     }
-    expect(viewOf(reduce(connected, error("other_port", 47834)), pt).errorBox?.text).toMatch(
+    expect(viewOf(reduce(ready, error("other_port", 47834)), pt).errorBox?.text).toMatch(
       /outra porta \(47834\).*novo código de conexão.*Ajustes › Integrações › Apps pareados/
     );
-    expect(viewOf(reduce(connected, error("wrong_client")), pt).errorBox?.text).toMatch(
+    expect(viewOf(reduce(ready, error("wrong_client")), pt).errorBox?.text).toMatch(
       /plugin do Obsidian/
     );
   });
 
   it("keeps the messages true and without a first person (P9)", () => {
-    const say = (code: ExtensionErrorCode) =>
-      viewOf(reduce(connected, error(code)), pt).errorBox!.text;
+    const say = (code: ExtensionErrorCode) => viewOf(reduce(ready, error(code)), pt).errorBox!.text;
     expect(say("rate_limited")).toMatch(/meio minuto/);
     expect(say("connect_timeout")).not.toMatch(/guardad/);
     expect(say("timeout")).toMatch(/pode ter sido guardada/);
@@ -559,7 +613,7 @@ describe("what the popup says (pt-BR and en)", () => {
     );
   });
 
-  it("explains Desconectar with the desktop's own word for removing a paired app", () => {
+  it("explains Desconectar in plain words, with the desktop's own verb for revoking a paired app", () => {
     const desktop = (locale: string) =>
       JSON.parse(
         readFileSync(
@@ -567,20 +621,22 @@ describe("what the popup says (pt-BR and en)", () => {
           "utf8"
         )
       ) as { settingsIntegrations: { gateway: { revoke: string } } };
-    const pairs: Array<[string, string]> = [
+    for (const [folder, locale] of [
       ["pt_BR", "pt-BR"],
       ["en", "en"],
       ["es", "es"],
       ["fr", "fr"],
       ["it", "it"]
-    ];
-    for (const [folder, locale] of pairs)
-      expect(catalog(folder).disconnectNote!.message, folder).toContain(
-        desktop(locale).settingsIntegrations.gateway.revoke
+    ] as const)
+      expect(catalog(folder).disconnectNote!.message.toLowerCase(), folder).toContain(
+        desktop(locale).settingsIntegrations.gateway.revoke.toLowerCase()
       );
+    expect(catalog("pt_BR").disconnectNote!.message).toBe(
+      "Isso só esquece o código neste navegador. Para revogar o pareamento, use Ajustes › Integrações › Apps pareados."
+    );
   });
 
-  it("says the first-run sentence and the short note in each language", () => {
+  it("says the first-run sentence, the short note and the two exits in pt-BR", () => {
     expect(catalog("pt_BR").firstRun!.message).toBe(
       "O código liga esta extensão ao Memora neste Mac."
     );
@@ -588,6 +644,8 @@ describe("what the popup says (pt-BR and en)", () => {
       "Só o texto da página vai para o Memora, neste Mac."
     );
     expect(catalog("pt_BR").learnMore!.message).toBe("Saiba mais");
+    expect(catalog("pt_BR").useAnotherCode!.message).toBe("Usar outro código");
+    expect(catalog("pt_BR").back!.message).toBe("Voltar");
   });
 });
 
@@ -619,10 +677,10 @@ describe("the controller", () => {
         (handle as { cleared: boolean }).cleared = true;
       }
     });
-    /** Fires the next pending timer after `ms` of clock. */
+    /** Fires the next pending re-probe after `ms` of clock. */
     const tick = async (ms: number) => {
       clock += ms;
-      const next = timers.find((timer) => !timer.cleared && timer.ms !== 8_000);
+      const next = timers.find((timer) => !timer.cleared && timer.ms === reprobeIntervalMs);
       if (!next) throw new Error("no re-probe is scheduled");
       next.cleared = true;
       next.run();
@@ -631,98 +689,95 @@ describe("the controller", () => {
       await new Promise((resolve) => setImmediate(resolve));
     };
     const types = () => sent.map((request) => request.type);
-    return { controller, sent, states, timers, tick, types, clock: () => clock };
+    return { controller, sent, states, timers, tick, types };
   }
   const pairedAnswers = {
     "get-state": { ok: true, state: paired },
-    "check-health": { ok: true, link: "answered" },
-    "confirm-session": { ok: true }
+    "check-health": { ok: true, link: "answered" }
   };
 
-  it("opens: the saved pairing, the token-less health, then ONE confirmation; then Conectado", async () => {
+  it("opens with the saved pairing and the token-less health check: nothing else is ever asked", async () => {
     const { controller, types } = setup(pairedAnswers);
     await controller.init();
-    expect(types()).toEqual(["get-state", "check-health", "confirm-session"]);
-    expect(controller.state).toMatchObject({
-      phase: "ready",
-      connection: { link: "answered", connected: true }
-    });
+    expect(types()).toEqual(["get-state", "check-health"]);
+    expect(controller.state).toMatchObject({ phase: "ready", connection: { link: "answered" } });
+    expect(viewOf(controller.state, pt).statusLine?.text).toBe("Pareado · porta 47831");
   });
 
-  it("before the confirmation answers, the status is the neutral 'Memora responde na porta N'", async () => {
-    let finish: (value: unknown) => void = () => undefined;
-    const { controller, states } = setup({
-      ...pairedAnswers,
-      "confirm-session": () => new Promise((resolve) => (finish = resolve))
-    });
-    const opening = controller.init();
-    await vi.waitFor(() => expect(controller.state.connection.link).toBe("answered"));
-    expect(viewOf(controller.state, pt).statusLine?.text).toBe("Memora responde na porta 47831");
-    finish({ ok: true });
-    await opening;
-    expect(viewOf(controller.state, pt).statusLine?.text).toBe("Conectado · porta 47831");
-    expect(states.some((state) => state.connection.connected)).toBe(true);
+  it("no code path sends an authenticated request at opening, re-probing or retrying", async () => {
+    // Only these messages ever cross at opening: the rest of the worker's messages carry a token.
+    let answer: unknown = { ok: true, link: "refused" };
+    const { controller, tick, sent } = setup({ ...pairedAnswers, "check-health": () => answer });
+    await controller.init();
+    await tick(reprobeIntervalMs);
+    answer = { ok: true, link: "unknown" };
+    await tick(reprobeIntervalMs);
+    await controller.retry();
+    answer = { ok: true, link: "answered" };
+    await controller.retry();
+    const allowed = new Set(["get-state", "check-health"]);
+    for (const request of sent) expect(allowed.has(request.type), request.type).toBe(true);
   });
 
-  it("a revoked pairing: the confirmation is refused once, never retried, and the pairing layout opens", async () => {
-    const { controller, types, timers } = setup({
-      ...pairedAnswers,
-      "confirm-session": { ok: false, error: { code: "token_rejected", retryable: false } }
+  it("a pairing the desktop refused opens in the pairing layout and asks nothing (no health, no token)", async () => {
+    const { controller, types } = setup({
+      "get-state": { ok: true, state: { ...paired, rejected: true } }
     });
     await controller.init();
-    expect(types().filter((type) => type === "confirm-session")).toHaveLength(1);
-    expect(controller.state).toMatchObject({
-      phase: "failed",
-      error: { code: "token_rejected" },
-      connection: { connected: false }
-    });
+    expect(types()).toEqual(["get-state"]);
     expect(viewOf(controller.state, pt)).toMatchObject({
       layout: "pairing",
-      errorBox: { where: "top" }
+      errorBox: { where: "top" },
+      statusLine: null
     });
-    expect(timers).toHaveLength(0);
   });
 
-  it("an answer that is not a refusal (a timeout, the throttle) makes no claim and is not retried", async () => {
-    for (const code of ["connect_timeout", "rate_limited", "failed", "desktop_closed"] as const) {
-      const { controller, types } = setup({
-        ...pairedAnswers,
-        "confirm-session": { ok: false, error: { code, retryable: true } }
-      });
+  it("a health check that fails in any way ends as 'no answer', never as 'Verificando…'", async () => {
+    for (const answer of [
+      { ok: false, error: { code: "failed", retryable: true } },
+      { ok: false, error: { code: "endpoint_refused", retryable: false } },
+      { nonsense: true },
+      () => {
+        throw new Error("Could not establish connection");
+      }
+    ]) {
+      const { controller } = setup({ ...pairedAnswers, "check-health": answer });
       await controller.init();
-      expect(
-        types().filter((type) => type === "confirm-session"),
-        code
-      ).toHaveLength(1);
-      expect(controller.state).toMatchObject({
-        phase: "ready",
-        connection: { link: "answered", connected: false }
+      expect(controller.state.connection.link).toBe("unknown");
+      expect(viewOf(controller.state, pt)).toMatchObject({
+        layout: "blocked",
+        showRetry: true,
+        statusLine: { text: "Sem resposta do Memora" }
       });
-      expect(viewOf(controller.state, pt).statusLine?.text).toBe("Memora responde na porta 47831");
     }
   });
 
-  it("incompatible versions at the confirmation open the blocked layout without probing", async () => {
+  it("a worker that never answers is bounded: no answer after the bound, and the retry is offered", async () => {
     const { controller, timers } = setup({
       ...pairedAnswers,
-      "confirm-session": { ok: false, error: { code: "incompatible", retryable: false } }
+      "check-health": () => new Promise(() => undefined)
     });
-    await controller.init();
-    expect(viewOf(controller.state, pt)).toMatchObject({ layout: "blocked", showActions: false });
-    expect(timers).toHaveLength(0);
+    const opening = controller.init();
+    // The saved pairing was read; the health check is the one waiting (its bound timer is the live one).
+    await vi.waitFor(() => expect(controller.state.phase).toBe("ready"));
+    expect(controller.state.connection.link).toBeNull();
+    expect(viewOf(controller.state, pt).statusLine?.text).toBe("Verificando…");
+    const live = timers.filter((timer) => timer.ms === workerAnswerBoundMs && !timer.cleared);
+    expect(live).toHaveLength(1);
+    live[0]!.run();
+    await opening;
+    expect(controller.state.connection.link).toBe("unknown");
+    expect(layoutOf(controller.state)).toBe("blocked");
   });
 
-  it("nothing is confirmed when Memora does not answer, or when nothing is paired", async () => {
-    const closed = setup({ ...pairedAnswers, "check-health": { ok: true, link: "refused" } });
-    await closed.controller.init();
-    expect(closed.types()).toEqual(["get-state", "check-health"]);
+  it("nothing is checked when nothing is paired", async () => {
     const none = setup({ "get-state": { ok: true, state: unpaired } });
     await none.controller.init();
     expect(none.types()).toEqual(["get-state"]);
   });
 
   it("re-probes the token-less health every 3 s, at most 2 minutes, then stops", async () => {
-    const { controller, tick, types, sent, timers } = setup({
+    const { controller, tick, sent, timers } = setup({
       ...pairedAnswers,
       "check-health": { ok: true, link: "refused" }
     });
@@ -736,19 +791,13 @@ describe("the controller", () => {
       probes += 1;
     }
     expect(probes).toBe(reprobeMaxMs / reprobeIntervalMs);
-    // Bounded: after the budget nothing is scheduled any more.
     expect(timers.some((timer) => !timer.cleared)).toBe(false);
-    // Every probe was the token-less health: nothing authenticated was sent.
-    expect(types().filter((type) => type === "confirm-session")).toHaveLength(0);
     expect(sent.filter((request) => request.type === "check-health")).toHaveLength(1 + probes);
   });
 
-  it("moves to the everyday layout when Memora answers, and confirms the pairing once", async () => {
+  it("moves to the everyday layout when Memora answers", async () => {
     let answer: unknown = { ok: true, link: "refused" };
-    const { controller, tick, types } = setup({
-      ...pairedAnswers,
-      "check-health": () => answer
-    });
+    const { controller, tick, types } = setup({ ...pairedAnswers, "check-health": () => answer });
     await controller.init();
     expect(layoutOf(controller.state)).toBe("blocked");
     await tick(reprobeIntervalMs);
@@ -756,8 +805,7 @@ describe("the controller", () => {
     answer = { ok: true, link: "answered" };
     await tick(reprobeIntervalMs);
     expect(layoutOf(controller.state)).toBe("connected");
-    expect(controller.state.connection).toMatchObject({ link: "answered", connected: true });
-    expect(types().filter((type) => type === "confirm-session")).toHaveLength(1);
+    expect(types().every((type) => type === "get-state" || type === "check-health")).toBe(true);
   });
 
   it("a 'closed' failure after a capture is cleared by the re-probe too", async () => {
@@ -783,11 +831,15 @@ describe("the controller", () => {
     });
     await controller.init();
     expect(timers.filter((timer) => !timer.cleared)).toHaveLength(1);
+    controller.useAnotherCode();
+    expect(timers.filter((timer) => !timer.cleared)).toHaveLength(0);
+    controller.backFromCode();
+    expect(timers.filter((timer) => !timer.cleared)).toHaveLength(1);
     controller.dispose();
     expect(timers.filter((timer) => !timer.cleared)).toHaveLength(0);
   });
 
-  it("'Tentar de novo' checks again at once, confirms when Memora answers, and gets a new budget", async () => {
+  it("'Tentar de novo' checks again at once and gets a new budget", async () => {
     let answer: unknown = { ok: true, link: "refused" };
     const { controller, types, states } = setup({ ...pairedAnswers, "check-health": () => answer });
     await controller.init();
@@ -798,8 +850,52 @@ describe("the controller", () => {
     await retrying;
     expect(controller.state.checking).toBe(false);
     expect(layoutOf(controller.state)).toBe("connected");
-    expect(types().filter((type) => type === "confirm-session")).toHaveLength(1);
+    expect(types().filter((type) => type !== "get-state" && type !== "check-health")).toEqual([]);
     expect(states.some((state) => state.checking)).toBe(true);
+  });
+
+  it("the blocked layout's exits: another code (and back) and disconnecting with its question", async () => {
+    const { controller, sent } = setup({
+      ...pairedAnswers,
+      "check-health": { ok: true, link: "unknown" },
+      "pair-code": {
+        ok: true,
+        state: { ...paired, port: 47840, endpoint: "http://127.0.0.1:47840" }
+      },
+      disconnect: { ok: true }
+    });
+    await controller.init();
+    expect(layoutOf(controller.state)).toBe("blocked");
+    controller.useAnotherCode();
+    expect(viewOf(controller.state, pt)).toMatchObject({
+      layout: "pairing",
+      showBack: true,
+      intro: true
+    });
+    controller.backFromCode();
+    expect(layoutOf(controller.state)).toBe("blocked");
+    controller.useAnotherCode();
+    await controller.pairWithCode("memora-connect-1.abc");
+    expect(controller.state).toMatchObject({
+      phase: "ready",
+      switched: false,
+      connection: { port: 47840, link: "answered" }
+    });
+    expect(layoutOf(controller.state)).toBe("connected");
+    // Disconnecting from the blocked layout: nothing is sent until the person confirms.
+    const closed = setup({
+      ...pairedAnswers,
+      "check-health": { ok: true, link: "refused" },
+      disconnect: { ok: true }
+    });
+    await closed.controller.init();
+    closed.controller.askDisconnect();
+    expect(closed.controller.state.confirming).toBe(true);
+    expect(closed.sent.some((request) => request.type === "disconnect")).toBe(false);
+    await closed.controller.disconnect();
+    expect(layoutOf(closed.controller.state)).toBe("pairing");
+    expect(closed.controller.state.connection.paired).toBe(false);
+    expect(sent.some((request) => request.type === "pair-code")).toBe(true);
   });
 
   it("captures the active tab only in the everyday layout and passes the tab id", async () => {
@@ -812,7 +908,6 @@ describe("the controller", () => {
     expect(sent.at(-1)).toEqual({ type: "capture", mode: "selection", tabId: 7 });
     expect(controller.state.phase).toBe("done");
     expect(timers.find((timer) => timer.ms === 8_000)).toMatchObject({ cleared: true });
-    // Blocked: a capture is refused before anything is sent.
     const blocked = setup({ ...pairedAnswers, "check-health": { ok: true, link: "refused" } });
     await blocked.controller.init();
     await blocked.controller.capture("page");
@@ -886,7 +981,7 @@ describe("the controller", () => {
     expect(sent.some((request) => request.type === "capture")).toBe(false);
   });
 
-  it("pairs with a code (no second confirmation), collapses to Conectado, and disconnects", async () => {
+  it("pairs with a code, collapses to 'Pareado', and disconnects", async () => {
     const { controller, sent } = setup({
       "get-state": { ok: true, state: unpaired },
       "pair-code": { ok: true, state: paired },
@@ -898,9 +993,9 @@ describe("the controller", () => {
     expect(sent.at(-1)).toEqual({ type: "pair-code", code: "memora-connect-1.abc" });
     expect(controller.state).toMatchObject({
       phase: "ready",
-      connection: { paired: true, link: "answered", connected: true }
+      connection: { paired: true, link: "answered" }
     });
-    expect(sent.some((request) => request.type === "confirm-session")).toBe(false);
+    expect(viewOf(controller.state, pt).statusLine?.text).toBe("Pareado · porta 47831");
     await controller.disconnect();
     expect(controller.state).toMatchObject({ phase: "unpaired", connection: { paired: false } });
   });

@@ -12,7 +12,9 @@ import type { CaptureOutcome, PairingState } from "./messages.js";
  * - `connected`: the everyday layout: header, the capture buttons, one note, the result, a footer.
  * - `blocked`: Memora cannot work now (not open, no answer, desktop closed, incompatible versions):
  *   header, a message that says what to do, "Tentar de novo", the capture buttons disabled (hidden
- *   when the versions are incompatible); no form, because a new code fixes none of these.
+ *   when the versions are incompatible) and a footer with two exits: "Usar outro código" (the
+ *   pairing layout, with "Voltar") and "Desconectar". Memora may have restarted on another port, or
+ *   something else may answer on the saved one, and a new code carries the new address.
  *
  * (`loading` shows the title only.) `viewOf` turns a state into what the page shows, in the
  * person's words; `popup.ts` only paints that.
@@ -28,16 +30,17 @@ export interface Connection {
   link: LinkState | null;
   /** For `other_port`: where a Memora answered. */
   otherPort: number | null;
-  /**
-   * A handshake succeeded with the saved pairing IN THIS OPENING (at pairing, by the confirmation
-   * made when the popup opens, or by a command since): only this is "Conectado". A 401 ends it.
-   */
-  connected: boolean;
 }
 
 export type PopupTask = "page" | "selection" | "pair" | "disconnect";
 
-export type PopupState = { connection: Connection; confirming: boolean; checking: boolean } & (
+export type PopupState = {
+  connection: Connection;
+  confirming: boolean;
+  checking: boolean;
+  /** The person chose "Usar outro código" from the "cannot work now" layout. */
+  switched: boolean;
+} & (
   | { phase: "loading" }
   | { phase: "unpaired" }
   | { phase: "ready" }
@@ -50,13 +53,14 @@ export type PopupState = { connection: Connection; confirming: boolean; checking
 export type PopupEvent =
   | { type: "loaded"; pairing: PairingState }
   | { type: "health"; link: LinkState; otherPort?: number | undefined }
-  | { type: "confirmed" }
   | { type: "checkStarted" }
   | { type: "checkEnded" }
   | { type: "started"; task: PopupTask }
   | { type: "slow" }
   | { type: "captured"; outcome: CaptureOutcome }
   | { type: "paired"; pairing: PairingState }
+  | { type: "useAnotherCode" }
+  | { type: "backFromCode" }
   | { type: "disconnectAsked" }
   | { type: "disconnectCanceled" }
   | { type: "disconnected" }
@@ -67,14 +71,14 @@ export const initialState: PopupState = {
   phase: "loading",
   confirming: false,
   checking: false,
+  switched: false,
   connection: {
     paired: false,
     endpoint: null,
     clientId: null,
     port: null,
     link: null,
-    otherPort: null,
-    connected: false
+    otherPort: null
   }
 };
 
@@ -84,16 +88,17 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
     phase: next.paired ? "ready" : "unpaired",
     connection: next,
     confirming: false,
-    checking: false
+    checking: false,
+    switched: false
   });
   switch (event.type) {
-    case "loaded":
-      return resting({
-        ...connectionOf(event.pairing),
-        link: null,
-        otherPort: null,
-        connected: false
-      });
+    case "loaded": {
+      const loaded = resting({ ...connectionOf(event.pairing), link: null, otherPort: null });
+      // A pairing the desktop refused (a 401 or 403 to a handshake with its token) opens as such.
+      return event.pairing.paired && event.pairing.rejected
+        ? { ...loaded, phase: "failed", error: rejectedError, advanced: false }
+        : loaded;
+    }
     case "health": {
       const next: PopupState = {
         ...state,
@@ -107,12 +112,6 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
         ? resting(next.connection)
         : next;
     }
-    case "confirmed":
-      return {
-        ...state,
-        checking: false,
-        connection: { ...connection, link: "answered", connected: true }
-      };
     case "checkStarted":
       return { ...state, checking: true };
     case "checkEnded":
@@ -125,6 +124,7 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
             connection,
             confirming: false,
             checking: false,
+            switched: state.switched,
             phase: "working",
             task: event.task,
             slow: false
@@ -133,21 +133,23 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
       return state.phase === "working" ? { ...state, slow: true } : state;
     case "captured":
       return {
-        // A command that succeeded proves the saved pairing works.
-        connection: { ...connection, link: "answered", connected: true },
+        // A command that succeeded: Memora took it.
+        connection: { ...connection, link: "answered" },
         confirming: false,
         checking: false,
+        switched: false,
         phase: event.outcome.duplicate ? "duplicate" : "done",
         outcome: event.outcome
       };
     case "paired":
       // The handshake just succeeded with this pairing.
-      return resting({
-        ...connectionOf(event.pairing),
-        link: "answered",
-        otherPort: null,
-        connected: true
-      });
+      return resting({ ...connectionOf(event.pairing), link: "answered", otherPort: null });
+    case "useAnotherCode":
+      return connection.paired && state.phase !== "working"
+        ? { ...state, switched: true, confirming: false }
+        : state;
+    case "backFromCode":
+      return { ...state, switched: false };
     case "disconnectAsked":
       return state.phase === "working" || !connection.paired
         ? state
@@ -161,6 +163,7 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
         connection: failedConnection(connection, event.error),
         confirming: false,
         checking: false,
+        switched: state.switched,
         phase: "failed",
         error: event.error,
         advanced: event.advanced === true
@@ -170,7 +173,9 @@ export function reduce(state: PopupState, event: PopupEvent): PopupState {
   }
 }
 
-function connectionOf(pairing: PairingState): Omit<Connection, "link" | "otherPort" | "connected"> {
+const rejectedError: SerializedExtensionError = { code: "token_rejected", retryable: false };
+
+function connectionOf(pairing: PairingState): Omit<Connection, "link" | "otherPort"> {
   return {
     paired: pairing.paired,
     endpoint: pairing.endpoint,
@@ -187,12 +192,6 @@ function failedConnection(connection: Connection, error: SerializedExtensionErro
   if (error.code === "desktop_closed") return { ...connection, link: "refused" };
   if (error.code === "other_port")
     return { ...connection, link: "other_port", otherPort: error.port ?? null };
-  if (
-    error.code === "token_rejected" ||
-    error.code === "not_paired" ||
-    error.code === "incompatible"
-  )
-    return { ...connection, connected: false };
   return connection;
 }
 
@@ -220,6 +219,7 @@ export function layoutOf(state: PopupState): Layout {
   if (state.phase === "loading") return "loading";
   const { connection } = state;
   if (!connection.paired) return "pairing";
+  if (state.switched) return "pairing";
   if (state.phase === "working" && state.task === "pair") return "pairing";
   if (state.phase === "failed") {
     if (needsNewCode.has(state.error.code)) return "pairing";
@@ -249,6 +249,10 @@ export interface PopupView {
   /** The first-run sentence above the code field. */
   intro: boolean;
   showPairing: boolean;
+  /** "Voltar": the pairing layout was opened from the "cannot work now" one and returns to it. */
+  showBack: boolean;
+  /** "Usar outro código": one exit of the "cannot work now" layout (the other is Desconectar). */
+  showUseOtherCode: boolean;
   /** "Tentar de novo". */
   showRetry: boolean;
   /** The retry is running: its button is disabled and the status says "Verificando…". */
@@ -260,15 +264,22 @@ export interface PopupView {
   actionsDisabled: boolean;
   /** The one-line note and its "Saiba mais" (hidden while working and when blocked). */
   showNote: boolean;
-  /** The footer with Desconectar (and its inline confirmation). */
+  /** The footer: Desconectar and its inline confirmation (and "Usar outro código" when blocked). */
   showFooter: boolean;
   confirming: boolean;
   /** A task is running: its progress line replaces the buttons (or the Conectar button). */
   progress: { text: string; where: "capture" | "pairing" } | null;
   /** A message box: an error, or what to do when Memora cannot work now. */
   errorBox: { text: string; where: "top" | "result" | "advanced-address" | "advanced-form" } | null;
-  /** "Guardado na Biblioteca" / "Já estava na Biblioteca", with "Abrir no Memora" inside. */
-  success: { text: string; link: { href: string; label: string } | null } | null;
+  /**
+   * "Guardado na Biblioteca" (a success box) or "Já estava na Biblioteca" (an info box: nothing new
+   * was stored), with "Abrir no Memora" inside.
+   */
+  success: {
+    text: string;
+    variant: "success" | "info";
+    link: { href: string; label: string } | null;
+  } | null;
   /** One info box: its lines. */
   notices: string[];
   /** The "taking longer than usual" info box. */
@@ -283,6 +294,8 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
     statusLine: null,
     intro: false,
     showPairing: false,
+    showBack: false,
+    showUseOtherCode: false,
     showRetry: false,
     retrying: false,
     showCapture: false,
@@ -307,6 +320,7 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
   if (layout === "pairing") {
     view.showPairing = true;
     view.intro = true;
+    view.showBack = state.switched;
     if (connection.link === "other_port" || failure?.code === "other_port")
       view.statusLine = statusLine(connection, t);
     if (state.phase === "working")
@@ -339,6 +353,9 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
     view.showRetry = true;
     view.retrying = state.checking;
     view.showCapture = true;
+    view.showFooter = true;
+    view.showUseOtherCode = true;
+    view.confirming = state.confirming;
     const incompatible = failure?.code === "incompatible";
     view.showActions = !incompatible;
     view.actionsDisabled = true;
@@ -372,6 +389,7 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
   if (state.phase === "done" || state.phase === "duplicate") {
     view.success = {
       text: t(state.phase === "done" ? "resultStored" : "resultDuplicate"),
+      variant: state.phase === "done" ? "success" : "info",
       link: state.outcome.sourceItemId
         ? { href: `memora://source/${state.outcome.sourceItemId}`, label: t("openInMemora") }
         : null
@@ -383,8 +401,9 @@ export function viewOf(state: PopupState, t: Translate): PopupView {
 }
 
 /**
- * The line under the title. "Conectado" only for a session confirmed in this opening; a health
- * answer alone is "Memora responde na porta N"; refused, no answer and another port are warnings.
+ * The line under the title. A saved pairing whose address answered the token-less health check is
+ * ONE thing, "Pareado · porta N" (the desktop's own word for a paired app): nothing authenticated is
+ * sent to learn more, so nothing more is claimed. Refused, no answer and another port are warnings.
  */
 function statusLine(connection: Connection, t: Translate): PopupView["statusLine"] {
   const port = connection.port === null ? [] : [String(connection.port)];
@@ -405,16 +424,11 @@ function statusLine(connection: Connection, t: Translate): PopupView["statusLine
     case "unknown":
       return { text: t("stateNoAnswer"), tone: "warn", glyph: "warning" };
     case "answered":
-      if (connection.connected)
-        return {
-          text: port.length > 0 ? t("stateConnectedPort", port) : t("stateConnected"),
-          tone: "ok",
-          glyph: "check"
-        };
+      // Said once, for the saved pairing: no token was sent to learn it, and nothing here claims more.
       return {
-        text: port.length > 0 ? t("stateResponding", port) : t("stateChecking"),
-        tone: "muted",
-        glyph: "dot"
+        text: port.length > 0 ? t("statePairedPort", port) : t("statePaired"),
+        tone: "ok",
+        glyph: "check"
       };
   }
 }
@@ -443,9 +457,8 @@ export const popupMessageKeys = [
   "stateChecking",
   "stateNoAnswer",
   "stateOtherPort",
-  "stateResponding",
-  "stateConnected",
-  "stateConnectedPort",
+  "statePaired",
+  "statePairedPort",
   "stateIncompatible",
   "blockedClosed",
   "blockedNoAnswer",

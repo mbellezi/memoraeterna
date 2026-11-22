@@ -18,12 +18,18 @@ export interface PopupView {
   actionsDisabled: boolean;
   /** "Tentar de novo" is shown. */
   retry: boolean;
+  /** "Usar outro código" (the "cannot work now" layout's exit) is shown. */
+  useOtherCode: boolean;
+  /** "Voltar" (the pairing layout opened from the "cannot work now" one) is shown. */
+  back: boolean;
   /** The footer's "Desconectar" button is shown. */
   disconnect: boolean;
   /** The footer shows its question instead of the button. */
   confirming: boolean;
   /** What a running task, the slow notice or the success box says. */
   status: string;
+  /** The result box's variant when it is shown: success (saved) or info (already there). */
+  successVariant: string;
   /** What the error box says (empty when none is shown) and where it sits (its container's id). */
   alert: string;
   alertPlace: string;
@@ -58,6 +64,9 @@ const viewScript = `(() => {
     capture: shown("actions"),
     actionsDisabled: shown("actions") && $("capturePage").disabled && $("captureSelection").disabled,
     retry: shown("retry"),
+    useOtherCode: shown("useOtherCode"),
+    back: shown("back"),
+    successVariant: shown("successBox") ? $("successBox").dataset.variant : "",
     disconnect: shown("disconnect"),
     confirming: shown("confirmBox"),
     status,
@@ -202,6 +211,18 @@ export class Popup {
   /** Starts a capture without waiting for its end (for the "working" states). */
   public async startCapture(mode: "page" | "selection"): Promise<void> {
     await this.page.click(mode === "page" ? "#capturePage" : "#captureSelection");
+  }
+
+  /** "Usar outro código" (the "cannot work now" layout's exit): the pairing layout opens. */
+  public async useAnotherCode(): Promise<PopupView> {
+    await this.page.click("#useOtherCode");
+    return this.waitFor((view) => view.layout === "pairing");
+  }
+
+  /** "Voltar": back to the layout the person came from. */
+  public async back(): Promise<PopupView> {
+    await this.page.click("#back");
+    return this.waitFor((view) => view.layout !== "pairing");
   }
 
   /** "Desconectar", then its inline confirmation: returns when the disconnection is over. */

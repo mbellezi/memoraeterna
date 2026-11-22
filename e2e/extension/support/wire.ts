@@ -54,6 +54,8 @@ export function logSummary(rig: Rig): string[] {
 
 /** Whether a secret appears anywhere in a value (as JSON text): a boolean, so a failure never prints it. */
 export function contains(haystack: unknown, secret: string | undefined): boolean {
-  if (!secret) return false;
+  // A scan that names a secret that does not exist would pass for nothing: it is an error.
+  if (typeof secret !== "string" || secret.length === 0)
+    throw new Error("A scan for a secret was asked with a secret that is missing or empty.");
   return JSON.stringify(haystack).includes(secret);
 }

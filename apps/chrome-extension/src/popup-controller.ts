@@ -1,4 +1,4 @@
-import { reprobeIntervalMs, reprobeMaxMs, slowNoticeMs } from "./config.js";
+import { reprobeIntervalMs, reprobeMaxMs, slowNoticeMs, workerAnswerBoundMs } from "./config.js";
 import {
   ExtensionError,
   serializeExtensionError,
@@ -38,19 +38,20 @@ export interface ControllerEnv {
  * The popup's behaviour: it turns the person's actions into messages to the worker and the worker's
  * answers into events of the state machine. It reads no DOM, so it is tested with a fake worker.
  *
- * Opening: the saved pairing, then the token-less `/health`, then (only when Memora answers) ONE
- * authenticated handshake that confirms the saved pairing; that is what lets the status say
- * "Conectado". A refusal of that handshake is never retried: a 401 moves to the pairing layout.
- * While the "cannot work now" layout is open the popup asks `/health` again (no token) every
- * `reprobeIntervalMs`, for at most `reprobeMaxMs`, and returns to the everyday layout when Memora
- * answers.
+ * Opening: the saved pairing, then the token-less `/health`. NOTHING authenticated is sent when the
+ * popup opens or re-probes: the token leaves the extension only when the person pairs and when they
+ * start a capture. A pairing the desktop refused earlier (the stored `rejected` mark) opens in the
+ * pairing layout without asking anything. A health check that fails in any way, or that the worker
+ * does not answer within `workerAnswerBoundMs`, ends as "no answer" (the "cannot work now" layout),
+ * so "Verificando…" never stays. While that layout is open the popup asks `/health` again (no
+ * token) every `reprobeIntervalMs`, for at most `reprobeMaxMs`, and returns to the everyday layout
+ * when Memora answers.
  */
 export function createPopupController(env: ControllerEnv) {
   const setTimer = env.setTimer ?? ((run, ms) => setTimeout(run, ms));
   const clearTimer = env.clearTimer ?? ((handle) => clearTimeout(handle as number));
   const now = env.now ?? Date.now;
   let state = initialState;
-  let confirmAttempted = false;
   let probeTimer: unknown = null;
   let probeStartedAt: number | null = null;
   let checkInFlight = false;
@@ -84,23 +85,34 @@ export function createPopupController(env: ControllerEnv) {
     if (disposed || !isProbing(state)) return;
     checkInFlight = true;
     try {
-      const link = await checkLink();
-      if (link === "answered" && !confirmAttempted) await confirm();
+      await checkLink();
     } finally {
       checkInFlight = false;
     }
     syncProbe();
   }
 
-  /** One round trip, answer parsed with the worker's schema; a bad answer is `failed`. */
+  /** One round trip, answer parsed with the worker's schema; a bad answer, or none in time, is `failed`. */
   async function ask<T extends ExtensionRequestType>(
     request: Extract<ExtensionRequest, { type: T }>
   ): Promise<ExtensionResponse<T>> {
     let raw: unknown;
+    let timer: unknown = null;
     try {
-      raw = await env.send(request);
+      // A capture or a pairing may legitimately take long (the worker's own bounds govern them).
+      const bounded = request.type !== "capture" && !request.type.startsWith("pair");
+      const silence = new Promise<never>((_resolve, reject) => {
+        if (bounded)
+          timer = setTimer(
+            () => reject(new ExtensionError("failed", { gatewayCode: "worker_silent" })),
+            workerAnswerBoundMs
+          );
+      });
+      raw = await Promise.race([env.send(request), silence]);
     } catch (error) {
       return { ok: false, error: toSerialized(error) } as ExtensionResponse<T>;
+    } finally {
+      if (timer !== null) clearTimer(timer);
     }
     const parsed = responseSchemas[request.type].safeParse(raw);
     return (
@@ -110,28 +122,19 @@ export function createPopupController(env: ControllerEnv) {
     ) as ExtensionResponse<T>;
   }
 
-  /** The token-less `/health` of the saved address. */
-  async function checkLink(): Promise<LinkState | undefined> {
-    const health = await ask({ type: "check-health" });
-    if (!health.ok) {
-      apply({ type: "failed", error: health.error });
-      return undefined;
-    }
-    apply({ type: "health", link: health.link, otherPort: health.otherPort });
-    return health.link;
-  }
-
   /**
-   * The one authenticated handshake with the saved pairing. A 401 or 403 ends "Conectado" and shows
-   * the token-rejected message; incompatible versions show theirs; any other failure (a timeout, the
-   * throttle) makes no claim: the status stays "Memora responde na porta N".
+   * The token-less `/health` of the saved address. A check that fails in any way (the worker says so,
+   * is silent, or sends nonsense) is "no answer", never a state without a link.
    */
-  async function confirm(): Promise<void> {
-    confirmAttempted = true;
-    const answer = await ask({ type: "confirm-session" });
-    if (answer.ok) apply({ type: "confirmed" });
-    else if (answer.error.code === "token_rejected" || answer.error.code === "incompatible")
-      apply({ type: "failed", error: answer.error });
+  async function checkLink(): Promise<LinkState> {
+    const health = await ask({ type: "check-health" });
+    const link: LinkState = health.ok ? health.link : "unknown";
+    apply({
+      type: "health",
+      link,
+      otherPort: health.ok ? health.otherPort : undefined
+    });
+    return link;
   }
 
   /** Runs a task with the "taking longer than usual" timer; a second one cannot start meanwhile. */
@@ -151,7 +154,6 @@ export function createPopupController(env: ControllerEnv) {
   ): Promise<void> =>
     task("pair", async () => {
       const answer = await ask(request);
-      if (answer.ok) confirmAttempted = true; // the pairing's own handshake is the confirmation
       apply(
         answer.ok
           ? { type: "paired", pairing: answer.state }
@@ -171,11 +173,11 @@ export function createPopupController(env: ControllerEnv) {
         return;
       }
       apply({ type: "loaded", pairing: answer.state });
-      if (answer.state.paired) {
+      // A pairing the desktop refused needs a new code: nothing is asked of anyone.
+      if (answer.state.paired && !answer.state.rejected) {
         checkInFlight = true;
         try {
-          const link = await checkLink();
-          if (link === "answered") await confirm();
+          await checkLink();
         } finally {
           checkInFlight = false;
         }
@@ -188,7 +190,7 @@ export function createPopupController(env: ControllerEnv) {
     pairManually: (fields: { gatewayBaseUrl: string; clientId: string; pairingToken?: string }) =>
       pairWith({ type: "pair-manual", ...fields }),
 
-    /** "Tentar de novo": the health check again and, when Memora answers, the confirmation again. */
+    /** "Tentar de novo": the token-less health check again, at once. */
     async retry(): Promise<void> {
       if (checkInFlight || state.phase === "working") return;
       checkInFlight = true;
@@ -197,13 +199,16 @@ export function createPopupController(env: ControllerEnv) {
       probeTimer = null;
       apply({ type: "checkStarted" });
       try {
-        const link = await checkLink();
-        if (link === "answered") await confirm();
+        await checkLink();
       } finally {
         checkInFlight = false;
         apply({ type: "checkEnded" });
       }
     },
+
+    /** "Usar outro código" (from the "cannot work now" layout) and "Voltar". */
+    useAnotherCode: () => apply({ type: "useAnotherCode" }),
+    backFromCode: () => apply({ type: "backFromCode" }),
 
     askDisconnect: () => apply({ type: "disconnectAsked" }),
     cancelDisconnect: () => apply({ type: "disconnectCanceled" }),

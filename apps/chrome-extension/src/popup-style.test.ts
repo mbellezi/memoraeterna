@@ -147,6 +147,15 @@ describe("the popup's focus and motion", () => {
       expect(css).toContain(`.box[data-variant="${variant}"]`);
   });
 
+  it("draws the disconnect question with a default-looking Cancelar and a danger outline, and notices as a list", () => {
+    expect(css).toMatch(/button\.danger\s*\{[^}]*border-color:\s*var\(--state-danger\)/);
+    expect(css).toMatch(/\.confirm\s*\{[^}]*padding-top:\s*var\(--space-3\)/);
+    expect(css).toMatch(/\.box-body ul\s*\{[^}]*list-style:\s*disc/);
+    const html = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
+    expect(html).toMatch(/id="cancelDisconnect"[^>]*class="primary"/);
+    expect(html).toMatch(/id="confirmDisconnect"[^>]*class="danger"/);
+  });
+
   it("stops the spinner for people who asked for reduced motion", () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.spinner\s*\{\s*animation:\s*none/);
   });

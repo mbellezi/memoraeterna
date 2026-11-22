@@ -53,18 +53,6 @@
   "youtubeNote": {
     "message": "En YouTube, la transcripción la obtiene el propio Memora, no el navegador."
   },
-  "stateConnected": {
-    "message": "Conectado"
-  },
-  "stateConnectedPort": {
-    "message": "Conectado · puerto $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "stateMemoraClosed": {
     "message": "Memora no está abierto"
   },
@@ -170,20 +158,11 @@
       }
     }
   },
-  "stateResponding": {
-    "message": "Memora responde en el puerto $PORT$",
-    "placeholders": {
-      "port": {
-        "content": "$1",
-        "example": "47831"
-      }
-    }
-  },
   "sendNote": {
     "message": "El texto y la estructura de la página van solo a Memora en este Mac; los campos de formulario y los scripts se quedan fuera."
   },
   "disconnectNote": {
-    "message": "Esto solo olvida el código en este navegador. El emparejamiento sigue siendo válido en Memora hasta que uses Revocar en Ajustes › Integraciones › Apps emparejadas."
+    "message": "Esto solo olvida el código en este navegador. Para revocar el emparejamiento, usa Ajustes › Integraciones › Apps emparejadas."
   },
   "showCode": {
     "message": "Mostrar"
@@ -226,5 +205,23 @@
   },
   "stateIncompatible": {
     "message": "Versiones incompatibles"
+  },
+  "statePaired": {
+    "message": "Emparejada"
+  },
+  "statePairedPort": {
+    "message": "Emparejada · puerto $PORT$",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "47831"
+      }
+    }
+  },
+  "useAnotherCode": {
+    "message": "Usar otro código"
+  },
+  "back": {
+    "message": "Volver"
   }
 }

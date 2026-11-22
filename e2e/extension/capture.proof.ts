@@ -54,7 +54,7 @@ test.describe.serial("capture", () => {
 
     expect(view.status).toBe(popup.words("resultStored"));
     expect(view.alert).toBe("");
-    expect(view.chip?.text).toBe(popup.words("stateConnectedPort", String(rig.desktop.port)));
+    expect(view.chip?.text).toBe(popup.words("statePairedPort", String(rig.desktop.port)));
     expect(view.notices).toEqual([]);
     expect(rig.desktop.stored).toHaveLength(1);
     const [request] = captures();

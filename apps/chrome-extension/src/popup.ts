@@ -46,6 +46,9 @@ const nodes = {
   slowBox: element<HTMLElement>("slowBox"),
   slow: element<HTMLElement>("slow"),
   successBox: element<HTMLElement>("successBox"),
+  successGlyph: document.getElementById("successGlyph") as unknown as SVGUseElement,
+  useOtherCode: element<HTMLButtonElement>("useOtherCode"),
+  back: element<HTMLButtonElement>("back"),
   status: element<HTMLElement>("status"),
   open: element<HTMLAnchorElement>("open"),
   noticesBox: element<HTMLElement>("noticesBox"),
@@ -67,6 +70,7 @@ const nodes = {
   pairForm: element<HTMLFormElement>("pairForm"),
   manualForm: element<HTMLFormElement>("manualForm"),
   advanced: element<HTMLDetailsElement>("advanced"),
+  footerActions: element<HTMLElement>("footerActions"),
   capturePage: element<HTMLButtonElement>("capturePage"),
   captureSelection: element<HTMLButtonElement>("captureSelection")
 };
@@ -124,6 +128,15 @@ nodes.disconnect.addEventListener("click", () => {
   nodes.cancelDisconnect.focus();
 });
 nodes.cancelDisconnect.addEventListener("click", cancelDisconnect);
+// "Usar outro código": the pairing layout, with "Voltar"; the focus goes to where the person types.
+nodes.useOtherCode.addEventListener("click", () => {
+  controller.useAnotherCode();
+  nodes.code.focus();
+});
+nodes.back.addEventListener("click", () => {
+  controller.backFromCode();
+  nodes.useOtherCode.focus();
+});
 nodes.confirmBox.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     event.preventDefault();
@@ -192,13 +205,21 @@ function paint(state: PopupState): void {
   nodes.progressText.textContent = working ? (view.progress?.text ?? "") : "";
   nodes.note.hidden = !view.showNote;
   nodes.footer.hidden = !view.showFooter;
-  nodes.disconnect.hidden = view.confirming;
+  nodes.footerActions.hidden = view.confirming;
+  nodes.disconnect.hidden = false;
+  nodes.useOtherCode.hidden = !view.showUseOtherCode;
+  nodes.back.hidden = !view.showBack;
   nodes.confirmBox.hidden = !view.confirming;
 
   // The boxes: success first, then one box of notices; an error where its layout puts it.
   nodes.slowBox.hidden = view.slow === null;
   nodes.slow.textContent = view.slow ?? "";
   nodes.successBox.hidden = view.success === null;
+  if (view.success) {
+    // Saved is a success box; "already in the Library" is an info box (nothing new was stored).
+    nodes.successBox.dataset.variant = view.success.variant;
+    nodes.successGlyph.setAttribute("href", `#glyph-${view.success.variant}`);
+  }
   nodes.status.textContent = view.success?.text ?? "";
   nodes.open.hidden = !view.success?.link;
   if (view.success?.link) {
