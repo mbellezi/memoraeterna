@@ -131,7 +131,9 @@ export function focusComposerText(
 
 export function partEntryActions(
   state: WorkspaceState,
-  parentId: string
+  parentId: string,
+  /** A plan row to open on (the workbench's planned row); an open composer keeps what it holds. */
+  slot?: number
 ): { actions: WorkspaceAction[]; reused: boolean; target: string | null } {
   const open = openComposerPanel(state, parentId.toLowerCase());
   if (open) return { actions: focusActions(open), reused: true, target: panelIdOf(state, open) };
@@ -141,7 +143,7 @@ export function partEntryActions(
       { type: "go", destination: "explore" },
       {
         type: "open",
-        address: formatView({ view: "import", parentId }),
+        address: formatView({ view: "import", parentId, ...(slot === undefined ? {} : { slot }) }),
         from: state.stacks.explore.focus,
         mode: "push"
       }

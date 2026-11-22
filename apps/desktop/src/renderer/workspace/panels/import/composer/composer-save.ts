@@ -16,8 +16,12 @@ export interface PartPanel {
   context: PartContext;
   /** ⌘⇧↵ saved a part: the next part's context (the number advanced, the first page after it). */
   advance: (saved: SiblingPart & { lastPage: string | null }) => void;
-  /** ⌘↵ saved a part: back to its container, the new row focused and the save announced. */
-  onSaved: (partId: string, announcement: string) => void;
+  /**
+   * ⌘↵ saved a part: back to its container, the new row focused and the save announced. `panelId`
+   * is the composer's panel as it was when the save started (the focus was in it then; by the time
+   * the save comes back it may be anywhere).
+   */
+  onSaved: (partId: string, announcement: string, panelId?: string | null) => void;
   onOpenSibling?: (id: string) => void;
   /** "Usar" on the language offer: one `editSource` of the container; true when it went through. */
   onUseLanguage?: (language: string) => Promise<boolean>;

@@ -2426,6 +2426,284 @@
       "unplaced": "No place yet"
     },
     "overview": "Overview",
+    "parts": {
+      "continue": {
+        "articles": "Continue article draft",
+        "chapters": "Continue draft of chapter {number}",
+        "sections": "Continue draft of section {number}"
+      },
+      "continueNext": {
+        "chapters": "Continue draft of the next chapter",
+        "sections": "Continue draft of the next section"
+      },
+      "count": {
+        "draftOne": "1 draft",
+        "drafts": "{count} drafts",
+        "generating": "{count} generating",
+        "truncated": "{count} or more written",
+        "withPlan": "{written} of {total} written",
+        "written": "{count} written",
+        "writtenOne": "1 written"
+      },
+      "empty": {
+        "body": {
+          "articles": "Write one article now and the others whenever you like; each one takes its place by its first page.",
+          "chapters": "Write one chapter now and the others whenever you like; each one takes its place by its number.",
+          "sections": "Write one section now and the others whenever you like; each one takes its place by its number."
+        },
+        "title": {
+          "articles": "This issue has no articles yet",
+          "chapters": "This book has no chapters yet",
+          "sections": "This paper has no sections yet"
+        }
+      },
+      "error": {
+        "articles": "The articles could not be read.",
+        "chapters": "The chapters could not be read.",
+        "sections": "The sections could not be read."
+      },
+      "errorKept": "The source stays open and nothing was changed.",
+      "first": {
+        "articles": "This is the first article",
+        "chapters": "This is the first chapter",
+        "sections": "This is the first section"
+      },
+      "keyTip": "Key {key}",
+      "last": {
+        "articles": "This is the last article",
+        "chapters": "This is the last chapter",
+        "sections": "This is the last section"
+      },
+      "margin": {
+        "AcademicPaper": "Paper",
+        "Book": "Book",
+        "PeriodicalIssue": "Issue"
+      },
+      "neighbour": {
+        "articles": "{title}",
+        "chapters": "Chapter {number} · {title}",
+        "label": "{label} · {title}",
+        "sections": "Section {number} · {title}"
+      },
+      "nextPart": "Next",
+      "notWritten": {
+        "articles": "“{title}” is not written yet",
+        "chapters": "Chapter {number} is not written yet",
+        "sections": "Section {number} is not written yet"
+      },
+      "notes": "{count} notes",
+      "notesOne": "1 note",
+      "order": {
+        "cancel": "Cancel",
+        "changed": "changed",
+        "done": "Order saved.",
+        "duplicate": "Number {number} repeats at “{title}”.",
+        "empty": "A number cannot be empty.",
+        "fieldName": "Number of “{title}”",
+        "hint": {
+          "chapters": "Type each chapter’s new number. Planned ones stay out.",
+          "sections": "Type each section’s new number. Planned ones stay out."
+        },
+        "invalid": "“{value}” is not a valid number for “{title}”.",
+        "nothing": "Change a number to save.",
+        "open": {
+          "chapters": "Order chapters",
+          "sections": "Order sections"
+        },
+        "pending": "{count} numbers to save: {numbers}",
+        "pendingOne": "1 number to save: {number}",
+        "reload": "Reload row",
+        "reloadHelp": {
+          "changed": {
+            "chapters": "Reads this chapter again: it changed elsewhere.",
+            "sections": "Reads this section again: it changed elsewhere."
+          },
+          "other": {
+            "chapters": "Reads this chapter again and shows the number it has now.",
+            "sections": "Reads this section again and shows the number it has now."
+          }
+        },
+        "save": "Save order",
+        "saved": "saved",
+        "savedMany": "Already renumbered: {moves}.",
+        "savedOne": "Already renumbered: {moves}.",
+        "shared": {
+          "now": {
+            "many": {
+              "chapters": "{count} chapters are now number {number}: {titles}.",
+              "sections": "{count} sections are now number {number}: {titles}."
+            },
+            "two": {
+              "chapters": "Two chapters are now number {number}: {titles}.",
+              "sections": "Two sections are now number {number}: {titles}."
+            }
+          },
+          "open": {
+            "many": {
+              "chapters": "{count} chapters have number {number}: {titles}. Leave it to one of them.",
+              "sections": "{count} sections have number {number}: {titles}. Leave it to one of them."
+            },
+            "two": {
+              "chapters": "Two chapters have number {number}: {titles}. Change one of them.",
+              "sections": "Two sections have number {number}: {titles}. Change one of them."
+            }
+          }
+        },
+        "stopped": {
+          "changed": "The order stopped at “{title}”: this part changed.",
+          "failed": "The order stopped at “{title}”: it could not be saved.",
+          "processing": "The order stopped at “{title}”: this part is generating notes."
+        },
+        "was": "was {number}",
+        "held": "To save, reload the row or type the number of “{title}” again."
+      },
+      "pages": "p. {pages}",
+      "partLine": {
+        "articles": "Article in {book}",
+        "chapters": "Chapter {number} of {book}",
+        "sections": "Section {number} of {book}"
+      },
+      "partLineNoNumber": {
+        "chapters": "Chapter of {book}",
+        "sections": "Section of {book}"
+      },
+      "plan": {
+        "line": {
+          "articles": "Plan: {count} articles",
+          "chapters": "Plan: {count} chapters",
+          "sections": "Plan: {count} sections"
+        },
+        "none": "No plan yet"
+      },
+      "planHelp": {
+        "articles": "The articles you planned for this issue.",
+        "chapters": "The chapters you planned for this book.",
+        "sections": "The sections you planned for this paper."
+      },
+      "previous": "Previous",
+      "refresh": {
+        "AcademicPaper": "Update the paper’s summary",
+        "Book": "Update the book’s summary",
+        "PeriodicalIssue": "Update the issue’s summary",
+        "other": "Update the summary"
+      },
+      "refreshFailed": "The update could not start.",
+      "refreshing": "Updating the summary…",
+      "row": {
+        "continue": "Open draft",
+        "write": "Write",
+        "writeName": {
+          "articles": "Write “{title}”",
+          "chapters": "Write chapter {number}: {title}",
+          "sections": "Write section {number}: {title}"
+        }
+      },
+      "rowName": {
+        "articles": "Article, {title}, {state}",
+        "chapters": "Chapter {number}, {title}, {state}",
+        "label": "{label}, {title}, {state}",
+        "sections": "Section {number}, {title}, {state}",
+        "unnumbered": "{title}, {state}"
+      },
+      "skipped": {
+        "chapters": {
+          "many": "{numbers} are not written yet",
+          "one": "{number} is not written yet"
+        },
+        "sections": {
+          "many": "{numbers} are not written yet",
+          "one": "{number} is not written yet"
+        }
+      },
+      "stale": {
+        "AcademicPaper": "The paper’s summary is older than its latest sections.",
+        "Book": "The book’s summary is older than its latest chapters.",
+        "PeriodicalIssue": "The issue’s summary is older than its latest articles.",
+        "other": "This source’s summary is older than its latest parts."
+      },
+      "staleDraft": {
+        "articles": "There is an old draft of an article.",
+        "chapters": "There is an old draft of chapter {number}.",
+        "open": "Open",
+        "sections": "There is an old draft of section {number}."
+      },
+      "state": {
+        "draft": "draft",
+        "generating": "generating notes",
+        "needsYou": "needs you",
+        "next": "next",
+        "planned": "to write",
+        "queued": "queued",
+        "ready": "ready",
+        "stop": {
+          "canceled": "interrupted",
+          "failed": "stopped"
+        },
+        "stored": "stored · no notes"
+      },
+      "stateHelp": {
+        "draft": {
+          "articles": "You started writing and have not saved yet.",
+          "chapters": "You started writing and have not saved yet.",
+          "sections": "You started writing and have not saved yet."
+        },
+        "generating": {
+          "articles": "Memora is reading this article.",
+          "chapters": "Memora is reading this chapter.",
+          "sections": "Memora is reading this section."
+        },
+        "needsYou": {
+          "articles": "Generation stopped on this article. Open the article to see what is missing.",
+          "chapters": "Generation stopped on this chapter. Open the chapter to see what is missing.",
+          "sections": "Generation stopped on this section. Open the section to see what is missing."
+        },
+        "next": {
+          "articles": "It is in the issue’s plan and is the next to write.",
+          "chapters": "It is in the book’s plan and is the next to write.",
+          "sections": "It is in the paper’s plan and is the next to write."
+        },
+        "planned": {
+          "articles": "It is in the issue’s plan and not written yet.",
+          "chapters": "It is in the book’s plan and not written yet.",
+          "sections": "It is in the paper’s plan and not written yet."
+        },
+        "queued": {
+          "articles": "This article is waiting its turn to be read.",
+          "chapters": "This chapter is waiting its turn to be read.",
+          "sections": "This section is waiting its turn to be read."
+        },
+        "ready": {
+          "articles": "Article read: its notes are ready.",
+          "chapters": "Chapter read: its notes are ready.",
+          "sections": "Section read: its notes are ready."
+        },
+        "stored": {
+          "articles": "Text stored, no notes: it was saved with “Store only”.",
+          "chapters": "Text stored, no notes: it was saved with “Store only”.",
+          "sections": "Text stored, no notes: it was saved with “Store only”."
+        }
+      },
+      "tab": {
+        "articles": "Articles",
+        "chapters": "Chapters",
+        "sections": "Sections"
+      },
+      "whyNoAction": {
+        "articles": "Finish or discard the draft “{title}” first: the composer opens on it.",
+        "chapters": "Finish or discard the draft of chapter {number} first: the composer opens on it.",
+        "sections": "Finish or discard the draft of section {number} first: the composer opens on it."
+      },
+      "write": {
+        "articles": "Write article",
+        "chapters": "Write chapter {number}",
+        "sections": "Write section {number}"
+      },
+      "writeNext": {
+        "chapters": "Write the next chapter",
+        "sections": "Write the next section"
+      },
+      "next": "Next: {part}"
+    },
     "reader": {
       "empty": "This source has no text yet.",
       "noText": "This passage has no text to read.",

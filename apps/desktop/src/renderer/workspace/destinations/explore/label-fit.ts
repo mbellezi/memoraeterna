@@ -232,6 +232,29 @@ function fitLabelWords(
 }
 
 /**
+ * The label cut at its END, at a word boundary: as many whole head words as fit beside a trailing
+ * ellipsis ("Buracos negros não são…"), never ending on a function word nor on a "." before it
+ * ("As partículas elementares…", not "As partículas elementares e…"). For a list whose rows are told
+ * apart by something else (a chapter by its number), where the head…tail form of the navigator would
+ * only spend room on the end. A width not known yet (0 or less) leaves the label whole; a first word
+ * that does not fit alone is left to the caller's CSS ellipsis, the last resort.
+ */
+export function fitEnd(label: string, measure: Measure, width: number): FittedLabel {
+  const plain = plainMeasure(measure);
+  const whole = words(label).join(" ");
+  if (width <= 0 || whole === "" || plain(whole) <= width)
+    return { text: plainText(whole), cut: false };
+  const parts = words(whole);
+  for (let head = parts.length - 1; head >= 1; head -= 1) {
+    const last = parts[head - 1] ?? "";
+    if (isFunctionWord(plainText(last)) || endsOnDot(last)) continue;
+    const text = `${parts.slice(0, head).join(" ")}${ellipsis}`;
+    if (plain(text) <= width) return { text: plainText(text), cut: true };
+  }
+  return { text: plainText(whole), cut: true };
+}
+
+/**
  * A label beside a count (design record 5.3, "Fitting a name", steps 2 and 4): the label whole when
  * it fits beside its count; otherwise the count is dropped first (it moves to hover and focus, and
  * `countRoom` px come back to the label), and only then are words cut. So a long topic keeps its

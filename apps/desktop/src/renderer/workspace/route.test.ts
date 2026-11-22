@@ -86,7 +86,10 @@ describe("parseAddress", () => {
       ["memora://import?kind=WebArticle", { view: "import", kind: "WebArticle" }],
       // A new part of a container (T239, D47).
       [`memora://import?parent=${id}`, { view: "import", parentId: id }],
-      [`memora://import?parent=${id.toUpperCase()}`, { view: "import", parentId: id }]
+      [`memora://import?parent=${id.toUpperCase()}`, { view: "import", parentId: id }],
+      // A planned row's "Escrever": the composer on that plan row (T240).
+      [`memora://import?parent=${id}&slot=7`, { view: "import", parentId: id, slot: 7 }],
+      [`memora://import?slot=0&parent=${id}`, { view: "import", parentId: id, slot: 0 }]
     ];
     for (const [raw, view] of cases) expect(parseAddress(raw), raw).toEqual({ view });
   });
@@ -210,7 +213,8 @@ describe("formatView", () => {
     { view: "import", sourceId: id },
     { view: "import", kind: "PersonalNote" },
     { view: "import", kind: "Video" },
-    { view: "import", parentId: id }
+    { view: "import", parentId: id },
+    { view: "import", parentId: id, slot: 11 }
   ];
 
   it("round-trips every view", () => {
@@ -245,6 +249,17 @@ describe("formatView", () => {
       TypeError
     );
     expect(() => formatView({ view: "import", parentId: "nope" })).toThrow(TypeError);
+    expect(() => formatView({ view: "import", parentId: id, slot: -1 })).toThrow(TypeError);
+    expect(() => formatView({ view: "import", parentId: id, slot: 1.5 })).toThrow(TypeError);
+    expect(() => formatView({ view: "import", parentId: id, slot: 1000 })).toThrow(TypeError);
+    for (const raw of [
+      "memora://import?slot=3",
+      `memora://import?parent=${id}&slot=03`,
+      `memora://import?parent=${id}&slot=-1`,
+      `memora://import?parent=${id}&slot=x`,
+      `memora://import?source=${id}&slot=1`
+    ])
+      expect(parseAddress(raw), raw).toBeNull();
     expect(() => formatView({ view: "settings", section: "ai", setting: "has space" })).toThrow(
       TypeError
     );

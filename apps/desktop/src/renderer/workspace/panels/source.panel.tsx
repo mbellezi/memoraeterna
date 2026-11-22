@@ -140,6 +140,7 @@ export function Component({
       onOpen,
       onRetryStrip: () => controller.retryStrip(),
       onRun: (request: "notes" | "retry") => void controller.run(request),
+      onRefreshSummary: () => void controller.refreshSummary(),
       want,
       onDelete: () => {
         if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));
@@ -206,6 +207,7 @@ export function Component({
       deleting={deleteState.phase === "deleting"}
       menuRef={menuRef}
       origin={origin}
+      active={active}
     />
   );
 }
