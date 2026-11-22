@@ -66,7 +66,8 @@ function Rail({ block, hatch }: { block: LaidBlock; hatch: string }) {
         width={width - 1}
         height={Math.max(1, drawn - 1)}
         style={{
-          fill: `url(#${hatch})`,
+          // Under 6 px the hatch reads as noise: the dashed outline alone says "leaves" there.
+          fill: drawn < 6 ? ink("--surface-raised") : `url(#${hatch})`,
           stroke: ink("--border-strong"),
           strokeWidth: 1,
           strokeDasharray: "3 2"

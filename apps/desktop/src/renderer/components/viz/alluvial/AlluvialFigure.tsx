@@ -316,7 +316,7 @@ export function AlluvialFigure({
         tabIndex={-1}
         data-alluvial-card=""
         className={cn(
-          "relative min-w-0 rounded-lg border border-border bg-surface-raised outline-none",
+          "relative min-w-0 rounded-lg border border-border bg-surface outline-none",
           narrow ? "p-3" : "p-5",
           full.corner && "[&_header]:pr-10",
           className
