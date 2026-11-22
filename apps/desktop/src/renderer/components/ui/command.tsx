@@ -23,7 +23,7 @@ export function Command({
   );
 }
 
-/** The 56 px input row: lead size, no outline of its own (the palette frame carries the focus). */
+/** The 56 px input row: lead size; its keyboard focus is the inset ring, since no frame draws one. */
 export function CommandInput({
   className,
   ...props
@@ -31,7 +31,7 @@ export function CommandInput({
   return (
     <CommandPrimitive.Input
       className={cn(
-        "h-14 w-full min-w-0 border-0 bg-transparent px-5 text-lg text-foreground outline-none placeholder:text-muted-foreground",
+        "h-14 w-full min-w-0 border-0 bg-transparent px-5 text-lg text-foreground outline-none placeholder:text-muted-foreground focus-ring-inset",
         className
       )}
       {...props}

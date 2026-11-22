@@ -161,7 +161,7 @@ export function StructureTreeRow({
         onKeyDown={onKeyDown}
         className={cn(
           "relative grid min-h-9 scroll-mb-(--import-drawer) cursor-default grid-cols-[1.75rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-border pr-2 outline-none",
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+          "focus-ring-inset",
           tint
         )}
       >

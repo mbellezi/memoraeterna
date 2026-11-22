@@ -154,6 +154,38 @@
   }
 }
 
+/*
+ * The one focus ring (F6 FOCUS-EDGE, D21): 2 px of --accent, 2 px off the element, on keyboard focus
+ * only. --accent holds 4.5:1 on every surface in both themes. It is an outline, so it never moves
+ * content, and it names its own style: in this build `.outline-none` sets the outline style to none
+ * for good and `.outline-2` reads it back, so a `focus-visible:outline-2` beside `outline-none` never
+ * draws (a guard test, ui/focus-ring-callers.test.ts, holds that line). The rule has a pseudo-class,
+ * so it also wins over a plain `outline-none` on the same element.
+ *   focus-ring         outside the element, for a control with room around it
+ *   focus-ring-inset   inside the edge, for a row or a cell an `overflow-hidden` parent would clip
+ *   focus-ring-within  on a box that holds the field or button that took the keyboard focus
+ */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@utility focus-ring-inset {
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+@utility focus-ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
 @keyframes fade-in-up {
   from {
     opacity: 0;
