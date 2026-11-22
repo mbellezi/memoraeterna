@@ -138,12 +138,9 @@ export function useWorkbench(input: {
   onOpen: (address: string) => void;
   api?: () => WorkbenchApi & OrderApi;
 }): Workbench {
-  const api = input.api ?? (() => window.app);
-  const apiRef = useRef(api);
-  useEffect(() => {
-    apiRef.current = api;
-  });
-  const [controller] = useState(() => new WorkbenchController({ api: () => apiRef.current() }));
+  // The api is chosen once, when the page mounts (a test passes its own; the app reads `window.app`).
+  const [api] = useState(() => input.api ?? (() => window.app));
+  const [controller] = useState(() => new WorkbenchController({ api }));
   const subject = useMemo(() => subjectOf(input.detail), [input.detail]);
   useEffect(() => controller.show(subject, input.active), [controller, subject, input.active]);
   useEffect(() => () => controller.dispose(), [controller]);
@@ -202,11 +199,11 @@ export function useWorkbench(input: {
     async (changes: readonly OrderEdit[]) => {
       if (!unit || numberFieldOf(partKindOf(container?.type ?? "Book")!) === null)
         return { saved: [], stopped: null };
-      const result = await saveOrderEdits(apiRef.current(), unit, changes);
+      const result = await saveOrderEdits(api(), unit, changes);
       controller.retry();
       return result;
     },
-    [container?.type, controller, unit]
+    [api, container?.type, controller, unit]
   );
 
   return {

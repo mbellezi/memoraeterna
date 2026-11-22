@@ -1,0 +1,444 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ContentsPlanEntry } from "@app/domain";
+import { createTranslator } from "@app/i18n";
+
+import type { SourceDetail } from "../../../../../shared/ipc";
+import type { LibraryPart } from "../../../../../shared/ipc-library";
+import type { ContainerType } from "../../import/composer/part-rules";
+import { workbenchPlanStorageKey } from "../../import/composer/recents";
+import {
+  changedOrder,
+  orderParts,
+  orderStopOf,
+  partNeighbours,
+  partsTabLabel,
+  partStateOf,
+  partTarget,
+  pagesText,
+  rowName,
+  targetLabel,
+  workbenchCounts,
+  workbenchRows,
+  type ContainerDraft,
+  type OrderEdit,
+  type WorkbenchRow
+} from "./parts-model";
+import { readContainerPlan } from "./plan-source";
+import { summaryRefreshRequest } from "./summary-refresh";
+import { saveOrderEdits } from "./use-workbench";
+import { WorkbenchController, type WorkbenchApi } from "./workbench-controller";
+
+const pt = createTranslator("pt-BR");
+const en = createTranslator("en");
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 9, minute)).toISOString();
+
+function part(n: number, overrides: Partial<LibraryPart> = {}): LibraryPart {
+  return {
+    id: uuid(n),
+    title: `Part ${n}`,
+    type: "BookChapter",
+    structurePosition: null,
+    number: String(n),
+    firstPage: null,
+    noteCount: 3,
+    processingStatus: "succeeded",
+    createdAt: at(n),
+    updatedAt: at(n + 30),
+    ...overrides
+  };
+}
+
+const plan = (count: number): ContentsPlanEntry[] =>
+  Array.from({ length: count }, (_, index) => ({
+    number: String(index + 1),
+    title: `Planned ${index + 1}`,
+    pages: { start: String(index * 10 + 1), end: String(index * 10 + 9) }
+  }));
+
+function rowsOf(input: {
+  type?: ContainerType;
+  parts: LibraryPart[];
+  plan?: ContentsPlanEntry[] | null;
+  draft?: ContainerDraft | null;
+  truncated?: boolean;
+}) {
+  const type = input.type ?? "Book";
+  const target = partTarget({
+    type,
+    parts: input.parts,
+    plan: input.plan ?? null,
+    draft: input.draft ?? null,
+    truncated: input.truncated ?? false
+  });
+  return {
+    target,
+    rows: workbenchRows({ type, parts: input.parts, plan: input.plan ?? null, target })
+  };
+}
+
+const labels = (rows: readonly WorkbenchRow[]) =>
+  rows.map((row) =>
+    row.kind === "part" ? `w:${row.number ?? row.title}` : `p:${row.number ?? row.title}`
+  );
+
+describe("the parts model: order", () => {
+  it("orders by the number's value, roman numerals included, not by the text", () => {
+    const parts = [part(1, { number: "10" }), part(2, { number: "IX" }), part(3, { number: "2" })];
+    expect(orderParts(parts, "chapters").map((row) => row.number)).toEqual(["2", "IX", "10"]);
+  });
+
+  it("puts a label that is not a number after the numbered parts, then unnumbered by position", () => {
+    const parts = [
+      part(1, { number: "Prefácio", structurePosition: 0 }),
+      part(2, { number: "3" }),
+      part(3, { number: null, structurePosition: 5 }),
+      part(4, { number: "1" })
+    ];
+    expect(orderParts(parts, "chapters").map((row) => row.number)).toEqual([
+      "1",
+      "3",
+      "Prefácio",
+      null
+    ]);
+  });
+
+  it("breaks a tie on one number by position, then by creation", () => {
+    const parts = [
+      part(1, { number: "4", structurePosition: 9, createdAt: at(1) }),
+      part(2, { number: "4", structurePosition: 2, createdAt: at(2) }),
+      part(3, { number: "4", structurePosition: null, createdAt: at(0) }),
+      part(4, { number: "4", structurePosition: null, createdAt: at(5) })
+    ];
+    expect(orderParts(parts, "chapters").map((row) => row.id)).toEqual([
+      uuid(2),
+      uuid(1),
+      uuid(3),
+      uuid(4)
+    ]);
+  });
+
+  it("orders articles by their first page, then by creation, whatever their number", () => {
+    const parts = [
+      part(1, { type: "StandaloneArticle", number: "1", firstPage: "40" }),
+      part(2, { type: "StandaloneArticle", number: "2", firstPage: null, createdAt: at(0) }),
+      part(3, { type: "StandaloneArticle", number: "3", firstPage: "7" })
+    ];
+    expect(orderParts(parts, "articles").map((row) => row.id)).toEqual([uuid(3), uuid(1), uuid(2)]);
+  });
+});
+
+describe("the parts model: planned rows", () => {
+  it("derives the free plan rows beside the written parts, in the plan's order", () => {
+    const { rows, target } = rowsOf({
+      parts: [part(1, { title: "Planned 1" }), part(3, { title: "Planned 3" })],
+      plan: plan(4)
+    });
+    expect(labels(rows)).toEqual(["w:1", "p:2", "w:3", "p:4"]);
+    expect(target).toMatchObject({ number: "2", title: "Planned 2", draft: null });
+    const next = rows.find((row) => row.kind === "planned" && row.next);
+    expect(next).toMatchObject({ number: "2", firstPage: "11", lastPage: "19" });
+    expect(workbenchCounts(rows, true)).toEqual({
+      written: 2,
+      total: 4,
+      generating: 0,
+      hasPlan: true
+    });
+  });
+
+  it("frees a slot when its part is renumbered, and takes the new one", () => {
+    const before = rowsOf({ parts: [part(1), part(2, { title: "Moved" })], plan: plan(3) });
+    expect(labels(before.rows)).toEqual(["w:1", "w:2", "p:3"]);
+    const after = rowsOf({
+      parts: [part(1), part(2, { title: "Moved", number: "3" })],
+      plan: plan(3)
+    });
+    expect(labels(after.rows)).toEqual(["w:1", "p:2", "w:3"]);
+    expect(after.target.number).toBe("2");
+  });
+
+  it("numbers a plan row without its own number by its place in the plan", () => {
+    const entries: ContentsPlanEntry[] = [{ title: "Um" }, { title: "Dois" }, { title: "Três" }];
+    const { rows } = rowsOf({ parts: [part(1, { title: "Um" })], plan: entries });
+    expect(labels(rows)).toEqual(["w:1", "p:2", "p:3"]);
+  });
+
+  it("gives a draft with no plan row its own row, marked as the target", () => {
+    const draft: ContainerDraft = { number: "5", title: "O rascunho", savedAt: at(0) };
+    const { rows, target } = rowsOf({ parts: [part(1), part(2)], draft });
+    expect(target).toMatchObject({ number: "5", title: "O rascunho" });
+    expect(rows.at(-1)).toMatchObject({ kind: "planned", key: "draft", next: true, draft: true });
+    // The draft is not part of the plan: no plan, so the total is the written count.
+    expect(workbenchCounts(rows, false).total).toBe(2);
+  });
+
+  it("names no number when the read stopped before the end", () => {
+    const { target } = rowsOf({ parts: [part(1)], plan: plan(3), truncated: true });
+    expect(target).toEqual({ number: null, title: null, draft: null });
+    expect(targetLabel(target, "chapters", pt)).toBe(pt("sourcePage.parts.writeNext.chapters"));
+  });
+
+  it("matches an article's plan row by its title, without case or accents", () => {
+    const entries: ContentsPlanEntry[] = [{ title: "Machado em tradução" }, { title: "Outro" }];
+    const { rows } = rowsOf({
+      type: "PeriodicalIssue",
+      parts: [part(1, { type: "StandaloneArticle", title: "MACHADO EM TRADUCAO", number: null })],
+      plan: entries
+    });
+    expect(labels(rows)).toEqual(["w:MACHADO EM TRADUCAO", "p:Outro"]);
+  });
+});
+
+describe("the parts model: states, names and neighbours", () => {
+  it("maps a run's status to the row's state", () => {
+    expect(partStateOf({ processingStatus: "running", noteCount: 2 })).toBe("generating");
+    expect(partStateOf({ processingStatus: "pending", noteCount: 0 })).toBe("queued");
+    expect(partStateOf({ processingStatus: "failed", noteCount: 0 })).toBe("needsYou");
+    expect(partStateOf({ processingStatus: "canceled", noteCount: 0 })).toBe("needsYou");
+    expect(partStateOf({ processingStatus: "succeeded", noteCount: 4 })).toBe("ready");
+    expect(partStateOf({ processingStatus: "succeeded", noteCount: 0 })).toBe("stored");
+  });
+
+  it("counts the parts that are generating", () => {
+    const { rows } = rowsOf({ parts: [part(1, { processingStatus: "running" }), part(2)] });
+    expect(workbenchCounts(rows, false)).toMatchObject({ written: 2, total: 2, generating: 1 });
+  });
+
+  it("names every row in full: number, title and state", () => {
+    const { rows } = rowsOf({
+      parts: [
+        part(1, { title: "O terror", processingStatus: "running" }),
+        part(2, { title: "Antes de tudo", number: "Prefácio" }),
+        part(3, { title: "Sem número", number: null })
+      ],
+      plan: [...plan(1), { number: "2", title: "O boticário" }]
+    });
+    const names = rows.map((row) => rowName(row, "chapters", pt));
+    expect(names).toContain("Capítulo 1, O terror, gerando notas");
+    expect(names).toContain("Capítulo 2, O boticário, a seguir");
+    expect(names).toContain("Prefácio, Antes de tudo, pronta");
+    expect(names).toContain("Sem número, pronta");
+    const article = rowsOf({
+      type: "PeriodicalIssue",
+      parts: [part(9, { type: "StandaloneArticle", title: "Machado em tradução", number: null })]
+    }).rows[0]!;
+    expect(rowName(article, "articles", en)).toBe("Article, Machado em tradução, ready");
+  });
+
+  it("finds a part's neighbours among the written parts and the planned numbers skipped", () => {
+    const { rows } = rowsOf({ parts: [part(6), part(7), part(9)], plan: plan(10) });
+    const seven = partNeighbours(rows, uuid(7));
+    expect(seven?.previous?.id).toBe(uuid(6));
+    expect(seven?.next?.id).toBe(uuid(9));
+    expect(seven?.skippedBeforeNext).toEqual(["8"]);
+    const last = partNeighbours(rows, uuid(9));
+    expect(last?.next).toBeNull();
+    expect(last?.skippedBeforeNext).toEqual([]);
+    expect(partNeighbours(rows, uuid(6))?.previous).toBeNull();
+    expect(partNeighbours(rows, uuid(99))).toBeNull();
+  });
+
+  it("names the tab by the container's type", () => {
+    expect(partsTabLabel("Book", pt)).toBe("Capítulos");
+    expect(partsTabLabel("AcademicPaper", pt)).toBe("Seções");
+    expect(partsTabLabel("PeriodicalIssue", pt)).toBe("Artigos");
+    expect(partsTabLabel("Book", en)).toBe("Chapters");
+  });
+
+  it("labels the page's action: write, or continue a draft", () => {
+    expect(targetLabel({ number: "6", title: null, draft: null }, "chapters", pt)).toBe(
+      "Escrever capítulo 6"
+    );
+    const draft = { number: "6", title: "x", savedAt: at(0) };
+    expect(targetLabel({ number: "6", title: "x", draft }, "chapters", pt)).toBe(
+      "Continuar capítulo 6"
+    );
+  });
+
+  it("prints a planned row's page range and a written row's first page", () => {
+    const { rows } = rowsOf({ parts: [part(1, { firstPage: "11" })], plan: plan(2) });
+    expect(rows.map((row) => pagesText(row, pt))).toEqual(["p. 11", "p. 11–19"]);
+  });
+});
+
+describe("the plan's reader", () => {
+  const storage = (value: unknown) => ({
+    getItem: (key: string) => (key === workbenchPlanStorageKey ? JSON.stringify(value) : null)
+  });
+
+  it("reads the descriptor's plan first", () => {
+    const result = readContainerPlan(uuid(1), { tableOfContents: plan(2) }, storage({}));
+    expect(result).toMatchObject({ local: false });
+    expect(result?.entries).toHaveLength(2);
+  });
+
+  it("falls back to the local key when the descriptor holds none, and reads invalid as none", () => {
+    const local = { v: 1, plans: { [uuid(1)]: { entries: plan(3), savedAt: at(0) } } };
+    expect(readContainerPlan(uuid(1), {}, storage(local))).toMatchObject({ local: true });
+    expect(readContainerPlan(uuid(1), {}, storage(local))?.entries).toHaveLength(3);
+    expect(readContainerPlan(uuid(2), {}, storage(local))).toBeNull();
+    expect(readContainerPlan(uuid(1), {}, storage({ v: 2 }))).toBeNull();
+    expect(readContainerPlan(uuid(1), { tableOfContents: [] }, storage({}))).toBeNull();
+  });
+});
+
+describe("Ordenar capítulos", () => {
+  const rows = rowsOf({ parts: [part(1), part(2), part(3)] }).rows;
+
+  it("saves the rows whose number changed, each with its own updatedAt", () => {
+    const { changes, empty } = changedOrder(rows, {
+      [uuid(1)]: "1",
+      [uuid(2)]: " 3 ",
+      [uuid(3)]: ""
+    });
+    expect(changes).toEqual([
+      { id: uuid(2), title: "Part 2", before: "2", after: "3", updatedAt: at(32) }
+    ]);
+    expect(empty).toEqual([uuid(3)]);
+  });
+
+  function orderApi(refuse: Record<string, string> = {}) {
+    const editSource = vi.fn(async (input: { sourceItemId: string }) => {
+      const message = refuse[input.sourceItemId];
+      if (message) throw new Error(message);
+      return {};
+    });
+    const getSourceDetail = vi.fn(async (id: string) => ({
+      id,
+      metadata: {
+        descriptor: {
+          type: "BookChapter",
+          title: `Part ${id}`,
+          parentSourceItemId: uuid(500),
+          chapterNumber: "0",
+          pages: { start: "9" }
+        }
+      }
+    }));
+    return {
+      api: { knowledge: { getSourceDetail }, ingestion: { editSource } } as unknown as Parameters<
+        typeof saveOrderEdits
+      >[0],
+      editSource
+    };
+  }
+  const edits: OrderEdit[] = [1, 2, 3].map((n) => ({
+    id: uuid(n),
+    title: `Part ${n}`,
+    before: String(n),
+    after: String(n + 1),
+    updatedAt: at(n + 30)
+  }));
+
+  it("sends one editSource per changed row, with that row's updatedAt and its new number", async () => {
+    const { api, editSource } = orderApi();
+    const result = await saveOrderEdits(api, "chapters", edits);
+    expect(result).toEqual({ saved: edits, stopped: null });
+    expect(editSource.mock.calls.map(([input]) => input)).toEqual(
+      edits.map((edit) => ({
+        sourceItemId: edit.id,
+        expectedUpdatedAt: edit.updatedAt,
+        descriptor: expect.objectContaining({ chapterNumber: edit.after, pages: { start: "9" } })
+      }))
+    );
+  });
+
+  it("stops at the first refused row and says which rows were saved", async () => {
+    const { api, editSource } = orderApi({ [uuid(2)]: "sourceWorkspace.conflict: changed" });
+    const result = await saveOrderEdits(api, "chapters", edits);
+    expect(result.saved.map((edit) => edit.id)).toEqual([uuid(1)]);
+    expect(result.stopped).toEqual({ edit: edits[1], reason: "changed" });
+    expect(editSource).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a part that changed from one that is generating", () => {
+    expect(orderStopOf(new Error("x sourceWorkspace.conflict"))).toBe("changed");
+    expect(orderStopOf(new Error("sourceWorkspace.processing"))).toBe("processing");
+    expect(orderStopOf(new Error("disk"))).toBe("failed");
+  });
+});
+
+describe("the summary's roll-up (A2)", () => {
+  it("asks the summarization of the container alone, reusing what is valid", () => {
+    expect(summaryRefreshRequest(uuid(1))).toEqual({
+      plan: {
+        preset: "custom",
+        requestedStages: ["summarization"],
+        scope: "source_only",
+        targetSourceItemIds: [uuid(1)],
+        forceRegeneration: false,
+        previousArtifactPolicy: "reuse_valid"
+      },
+      runKind: "missing_stages",
+      trigger: "library_action"
+    });
+  });
+});
+
+describe("the workbench's reads", () => {
+  const container = {
+    id: uuid(500),
+    type: "Book",
+    title: "Livro",
+    language: "pt-BR",
+    updatedAt: at(0),
+    documents: [],
+    metadata: { descriptor: {} }
+  } as unknown as SourceDetail;
+
+  it("pages past 100 parts until the cursor ends", async () => {
+    const all = Array.from({ length: 230 }, (_, index) => part(index + 1));
+    const calls: Array<{ cursor?: string; limit?: number }> = [];
+    const api = {
+      knowledge: { getSourceDetail: vi.fn() },
+      library: {
+        parts: vi.fn(async (input: { parentId: string; cursor?: string; limit?: number }) => {
+          calls.push({
+            ...(input.cursor ? { cursor: input.cursor } : {}),
+            ...(input.limit === undefined ? {} : { limit: input.limit })
+          });
+          const start = input.cursor ? Number(input.cursor) : 0;
+          const end = start + (input.limit ?? 100);
+          return {
+            parts: all.slice(start, end),
+            ...(end < all.length ? { next: String(end) } : {})
+          };
+        })
+      }
+    } as unknown as WorkbenchApi;
+    const controller = new WorkbenchController({
+      api: () => api,
+      subscribe: () => () => undefined
+    });
+    controller.show({ kind: "container", detail: container }, true);
+    await vi.waitFor(() => expect(controller.getSnapshot().status).toBe("ready"));
+    const read = controller.getSnapshot();
+    expect(read.status === "ready" ? read.parts.length : 0).toBe(230);
+    expect(read.status === "ready" ? read.truncated : true).toBe(false);
+    expect(calls).toEqual([
+      { limit: 100 },
+      { cursor: "100", limit: 100 },
+      { cursor: "200", limit: 100 }
+    ]);
+    controller.dispose();
+  });
+
+  it("reads nothing while hidden, and says the first read failed", async () => {
+    const parts = vi.fn(async () => {
+      throw new Error("down");
+    });
+    const api = {
+      knowledge: { getSourceDetail: vi.fn() },
+      library: { parts }
+    } as unknown as WorkbenchApi;
+    const controller = new WorkbenchController({
+      api: () => api,
+      subscribe: () => () => undefined
+    });
+    controller.show({ kind: "container", detail: container }, false);
+    expect(parts).not.toHaveBeenCalled();
+    controller.show({ kind: "container", detail: container }, true);
+    await vi.waitFor(() => expect(controller.getSnapshot().status).toBe("error"));
+    controller.dispose();
+  });
+});

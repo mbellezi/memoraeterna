@@ -21,17 +21,16 @@ const locale = screenLocale();
 export const fixtures: ScreenModule["fixtures"] = {
   success: workbenchFixtures({ locale, draft: true, edits: ["ok", "sourceWorkspace.processing"] }),
   empty: workbenchFixtures({ locale, emptyBook: true }),
-  error: (() => {
-    const all = workbenchFixtures({ locale, parts: "error" });
-    const { ["library.parts"]: _parts, ...rest } = all;
-    return rest;
-  })(),
-  loading: (() => {
-    const all = workbenchFixtures({ locale, parts: "pending" });
-    const { ["library.parts"]: _parts, ...rest } = all;
-    return rest;
-  })()
+  // The harness rejects (error) or holds (loading) every call a set does not name.
+  error: withoutParts(workbenchFixtures({ locale, parts: "error" })),
+  loading: withoutParts(workbenchFixtures({ locale, parts: "pending" }))
 };
+
+function withoutParts<T extends Record<string, unknown>>(all: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(all).filter(([name]) => name !== "library.parts")
+  ) as Partial<T>;
+}
 
 export function render() {
   return (
