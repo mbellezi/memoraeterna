@@ -495,8 +495,13 @@ function unionContent(polygons: readonly Polygon[]): PolygonMap {
   };
 }
 
-/** The tree operations (growth is "note", "topic" and "area"; "rename" moves nothing). */
+/**
+ * The tree operations, whose touched topics form (a4)'s judged local pool. Growth is "note" and
+ * "topic"; a new level-1 Area ("area", the root's local re-layout) counts as an operation, as it does
+ * for the level-1 exemption (depth 1). "rename" moves nothing.
+ */
 const operationKinds: ReadonlySet<DeltaEvent["kind"]> = new Set([
+  "area",
   "split",
   "merge",
   "dissolve",

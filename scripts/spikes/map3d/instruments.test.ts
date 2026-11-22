@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -328,6 +330,9 @@ describe("growth trajectory", () => {
     expect(events.filter((e) => e.kind === "area")).toHaveLength(1);
     const report = applyDelta(layout, events, source);
     expect(report.operationDepths).toContain(1);
+    // A new Area is an operation: its root re-layout's touched topics join (a4)'s judged pool.
+    expect(report.log.operationTouched.has(area)).toBe(true);
+    expect(report.log.operationTouched.size).toBeGreaterThan(1);
     expect(nestedShare(layout).share).toBe(1);
   });
 
@@ -688,7 +693,11 @@ describe("verdict", () => {
     },
     ...extra
   });
-  const references = { counts: [{ dataset: "env-c", placedNotes: 18632 }], added: [] };
+  const references = {
+    envC: 18632,
+    counts: [{ dataset: "env-c", placedNotes: 18632, from: "export" }],
+    added: []
+  };
   const all = () => [passing("golden-small", "golden-small", false), envC(), seed30k()];
 
   it("passes M1 only on the full registered set; the relief's cost does not stop it", () => {
@@ -758,6 +767,81 @@ describe("verdict", () => {
     );
     expect(crashed.passed).toBe(false);
     expect(crashed.notMeasured).toContain("datasets.seed30k.completed");
+  });
+
+  it("reads a null, missing or NaN local pool as not measured; only (a1) reports a small pool", () => {
+    const a2Null = all();
+    (a2Null[1] as ReturnType<typeof envC>).a2[0]!.local = null as never;
+    const a2Verdict = m1Verdict(a2Null, cost(), references);
+    expect(a2Verdict.passed).toBe(false);
+    expect(a2Verdict.notMeasured).toContain("a2.env-c.local.displacement.median");
+    const a4Missing = all();
+    delete (a4Missing[1] as unknown as { a4: { seeds: { localPooled?: unknown }[] } }).a4.seeds[1]!
+      .localPooled;
+    const a4Verdict = m1Verdict(a4Missing, cost(), references);
+    expect(a4Verdict.passed).toBe(false);
+    expect(a4Verdict.notMeasured).toContain("a4.env-c.local.rho.p5");
+    const a1Nan = all();
+    (a1Nan[2] as ReturnType<typeof seed30k>).a1[0]!.local.topics = Number.NaN;
+    const a1Verdict = m1Verdict(a1Nan, cost(), references);
+    expect(a1Verdict.passed).toBe(false);
+    expect(a1Verdict.notMeasured).toContain("a1.seed30k.local.displacement.p95");
+    // (a1)'s clause: fewer than 10 topics is reported, and does not stop M1.
+    const a1Small = all();
+    for (const entry of (a1Small[2] as ReturnType<typeof seed30k>).a1) entry.local.topics = 4;
+    const small = m1Verdict(a1Small, cost(), references);
+    expect(small.passed).toBe(true);
+    expect(small.bars.some((b) => b.id.startsWith("a1.seed30k.local.topics("))).toBe(true);
+    // (a2) has no such clause: an empty pool is not measured, never reported.
+    const a2Empty = all();
+    (a2Empty[2] as ReturnType<typeof seed30k>).a2[1]!.local.topics = 0;
+    const empty = m1Verdict(a2Empty, cost(), references);
+    expect(empty.passed).toBe(false);
+    expect(empty.notMeasured).toContain("a2.seed30k.local.rho.median");
+  });
+
+  it("reads a failed, NaN or ENV-C-less reference count as not measured, never as not added", () => {
+    for (const bad of [
+      {
+        ...references,
+        counts: [
+          ...references.counts,
+          { dataset: "env-f", placedNotes: null, from: "count", failed: "no active tree" }
+        ]
+      },
+      { ...references, counts: [{ dataset: "env-c", placedNotes: Number.NaN, from: "export" }] },
+      { ...references, envC: null }
+    ]) {
+      const verdict = m1Verdict(all(), cost(), bad);
+      expect(verdict.passed).toBe(false);
+      expect(verdict.notMeasured).toContain("a.referenceCount");
+    }
+  });
+
+  it("refuses --timed-only without the metrics files, before writing cost.json", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "map3d-timed-"));
+    const repo = resolve(import.meta.dirname, "../../..");
+    const result = spawnSync(
+      join(repo, "node_modules", ".bin", "tsx"),
+      [
+        join(import.meta.dirname, "run.ts"),
+        "--stage",
+        "atlas",
+        "--run",
+        "geometry",
+        "--profile",
+        join(dir, "seed30k"),
+        "--out",
+        dir,
+        "--timed-only",
+        "--other-agents",
+        "0"
+      ],
+      { encoding: "utf8" }
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/metrics-seed30k\.json/u);
+    expect(existsSync(join(dir, "cost.json"))).toBe(false);
   });
 
   it("refuses timings taken with a shortened wait or without --other-agents", () => {

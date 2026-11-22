@@ -904,6 +904,8 @@ These values were fixed in code before any data. None was tuned on a result.
     now follows that text: the topics touched by the tree operations (split, merge, re-parent, dissolve, push-down),
     plus the rebalanced topics, with their subtrees.
   - The pool of every touched topic, growth included, is reported beside it (`localAllTouched`).
+  - A new level-1 Area counts as an operation (round 3): the topics its root re-layout touched join the judged pool,
+    the stricter reading, consistent with the Area's operation depth 1 for the level-1 exemption.
 - **Cuts 3 and 5.** A bar removed by cut 3 or cut 5 of §7.2 reads "cut" and leaves the judged set. For cut 5, the
   record's own words are "its bars are then not measured, and the record says (e) was judged at 1440 only".
 

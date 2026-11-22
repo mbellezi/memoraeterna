@@ -254,26 +254,86 @@ async function exportDataset(dataset: Dataset): Promise<void> {
       `${dataset.name}: WARNING ${input.header.counts.syntheticVectors} placed notes have no stored vector and carry a synthetic one; (c) is flagged in the verdict`
     );
 }
+// A dataset whose export failed (no active tree, a server failure, …): its metrics file records the
+// error, its geometry is skipped and the verdict reads it as not completed.
+const exportFailed = new Map<string, string>();
+async function exportOrRecord(dataset: Dataset): Promise<void> {
+  try {
+    await exportDataset(dataset);
+  } catch (error) {
+    log(`${dataset.name}: the export FAILED (not measured): ${message(error)}`);
+    exportFailed.set(dataset.name, `export failed: ${message(error)}`);
+    await writeFile(
+      join(outDir, `metrics-${dataset.name}.json`),
+      toJson({
+        dataset: dataset.name,
+        role: dataset.role,
+        judged: dataset.judged,
+        seeds,
+        error: `export failed: ${message(error)}`
+      })
+    );
+  }
+}
+if (values["timed-only"]) {
+  // The verdict after the timed parts reads every dataset's metrics file: check them before cost.json.
+  const previous = (await exists(join(outDir, "references.json")))
+    ? (JSON.parse(await readFile(join(outDir, "references.json"), "utf8")) as { added?: string[] })
+    : {};
+  const needed = [...selected.map((d) => d.name), ...(values.only ? [] : (previous.added ?? []))];
+  const missing: string[] = [];
+  for (const name of needed)
+    if (!(await exists(join(outDir, `metrics-${name}.json`)))) missing.push(name);
+  if (missing.length > 0) {
+    console.error(
+      `--timed-only needs the geometry block's metrics files in ${outDir}; missing: ${missing
+        .map((name) => `metrics-${name}.json`)
+        .join(", ")}. Nothing was written.`
+    );
+    process.exit(2);
+  }
+  for (const name of previous.added ?? [])
+    if (!values.only && !datasets.some((d) => d.name === name))
+      datasets.push({ name, role: "reference", judged: false, profile: null });
+}
 if (!values["timed-only"]) {
-  for (const dataset of selected) await exportDataset(dataset);
+  for (const dataset of selected) await exportOrRecord(dataset);
   // §3 (a): count rank-0 placements on each reference clone; one holding more than ENV-C joins the run
   // as a further reference dataset that must pass (a1) and (a2).
-  const counts: { dataset: string; profile: string | null; placedNotes: number; from: string }[] =
-    selected
-      .filter((d) => d.role !== "seed")
-      .map((d) => ({
-        dataset: d.name,
-        profile: d.profile,
-        placedNotes: placedCounts[d.name] ?? Number.NaN,
-        from: "export"
-      }));
+  const counts: {
+    dataset: string;
+    profile: string | null;
+    placedNotes: number;
+    from: string;
+    failed?: string;
+  }[] = selected
+    .filter((d) => d.role !== "seed")
+    .map((d) => ({
+      dataset: d.name,
+      profile: d.profile,
+      placedNotes: placedCounts[d.name] ?? Number.NaN,
+      from: "export",
+      ...(exportFailed.has(d.name) ? { failed: exportFailed.get(d.name)! } : {})
+    }));
   for (const profile of values["reference-profile"] ?? []) {
     const name = basename(resolve(profile));
     if (counts.some((c) => c.dataset === name)) continue;
     log(`${name}: counting rank-0 placements on the reference clone ${resolve(profile)}`);
-    const placedNotes = await countScratchClone(resolve(profile), repoRoot);
-    counts.push({ dataset: name, profile: resolve(profile), placedNotes, from: "count" });
-    log(`${name}: ${placedNotes} rank-0 placements`);
+    try {
+      const placedNotes = await countScratchClone(resolve(profile), repoRoot);
+      counts.push({ dataset: name, profile: resolve(profile), placedNotes, from: "count" });
+      log(`${name}: ${placedNotes} rank-0 placements`);
+    } catch (error) {
+      // A failed count is recorded as failed: the verdict reads it as not measured, never as "not added".
+      log(`${name}: the count FAILED (not measured): ${message(error)}`);
+      counts.push({
+        dataset: name,
+        profile: resolve(profile),
+        placedNotes: Number.NaN,
+        from: "count",
+        failed: message(error)
+      });
+    }
   }
   const envCCount = placedCounts["env-c"] ?? null;
   const added =
@@ -296,7 +356,7 @@ if (!values["timed-only"]) {
     datasets.push(dataset);
     if (!values.only) {
       selected.push(dataset);
-      await exportDataset(dataset);
+      await exportOrRecord(dataset);
     }
   }
   await writeFile(
@@ -306,6 +366,9 @@ if (!values["timed-only"]) {
       rule: "§3 (a): rank-0 note placements on live topics of the active tree, at the block's start",
       only: values.only ?? null,
       envC: envCCount,
+      complete:
+        envCCount !== null &&
+        counts.every((c) => c.failed === undefined && Number.isFinite(c.placedNotes)),
       counts,
       added
     })
@@ -588,6 +651,16 @@ async function geometry(dataset: Dataset): Promise<Record<string, unknown>> {
 const allMetrics: Record<string, unknown>[] = [];
 if (!values["timed-only"]) {
   for (const dataset of selected) {
+    if (exportFailed.has(dataset.name)) {
+      allMetrics.push({
+        dataset: dataset.name,
+        role: dataset.role,
+        judged: dataset.judged,
+        seeds,
+        error: exportFailed.get(dataset.name)
+      });
+      continue;
+    }
     try {
       allMetrics.push(await geometry(dataset));
     } catch (error) {

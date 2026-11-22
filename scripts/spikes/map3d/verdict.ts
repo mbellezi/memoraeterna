@@ -73,7 +73,10 @@ export const registeredDatasets: readonly { name: string; role: string; judged: 
 export interface M1Expectations {
   datasets: readonly { name: string; role: string; judged: boolean }[];
   seeds: readonly number[];
-  /** False when the start count of §3 (a) is absent: the verdict then cannot know the dataset set. */
+  /**
+   * False when the start count of §3 (a) is absent, incomplete or failed (a NaN, a failed count, no
+   * ENV-C count): the verdict then cannot know the dataset set, so the count is not measured.
+   */
   referenceCount: boolean;
 }
 
@@ -86,7 +89,13 @@ export function m1Expectations(references: Json | null): M1Expectations {
       ...added.map((name) => ({ name, role: "reference", judged: false }))
     ],
     seeds: map3dCriterion.seeds,
-    referenceCount: references !== null && Array.isArray(get(references, "counts"))
+    referenceCount:
+      references !== null &&
+      num(get(references, "envC")) !== null &&
+      Array.isArray(get(references, "counts")) &&
+      (get(references, "counts") as unknown[]).every(
+        (count) => get(count, "failed") === undefined && num(get(count, "placedNotes")) !== null
+      )
   };
 }
 
@@ -134,26 +143,40 @@ function localBars(
     rhoMedian: number;
     rhoP5: number;
   },
-  minTopics: number,
+  /** (a1) only (gate lines 309-310): a seed with fewer judged topics than this is reported. */
+  reportBelow: number | null,
   out: BarResult[]
 ): void {
-  const judged = seeds.filter((seed) => (num(get(seed, "local", "topics")) ?? 0) >= minTopics);
-  if (judged.length < seeds.length) {
-    for (const seed of seeds.filter((s) => !judged.includes(s)))
-      out.push(
-        reported(
-          `${prefix}.local.topics(seed ${String(get(seed, "seed"))})`,
-          num(get(seed, "local", "topics")),
-          `fewer than ${minTopics} judged topics: reported`
-        )
-      );
-  }
-  if (judged.length === 0) return;
+  // A null, missing or NaN pool is not measured everywhere; only (a1) demotes a small pool to
+  // "reported". For (a2) and (a4) a pool of fewer than one topic is not measured.
+  const topicsOf = (seed: Json) => num(get(seed, "local", "topics"));
+  const small =
+    reportBelow === null
+      ? []
+      : seeds.filter((seed) => {
+          const topics = topicsOf(seed);
+          return topics !== null && topics < reportBelow;
+        });
+  for (const seed of small)
+    out.push(
+      reported(
+        `${prefix}.local.topics(seed ${String(get(seed, "seed"))})`,
+        topicsOf(seed),
+        `fewer than ${reportBelow} judged topics: reported`
+      )
+    );
+  const judged = seeds.filter((seed) => !small.includes(seed));
+  if (seeds.length > 0 && judged.length === 0) return;
+  const list: (Json | null)[] = judged.length === 0 ? [null] : judged;
+  const value = (seed: Json | null, ...path: string[]) => {
+    const topics = seed === null ? null : topicsOf(seed);
+    return topics === null || topics < 1 ? null : num(get(seed, "local", ...path));
+  };
   out.push(
     atMost(
       `${prefix}.local.displacement.median`,
       "whole",
-      worstMax(judged.map((s) => num(get(s, "local", "localDisplacement", "median")))),
+      worstMax(list.map((s) => value(s, "localDisplacement", "median"))),
       bars.localDisplacementMedian
     )
   );
@@ -161,7 +184,7 @@ function localBars(
     atMost(
       `${prefix}.local.displacement.p95`,
       "whole",
-      worstMax(judged.map((s) => num(get(s, "local", "localDisplacement", "p95")))),
+      worstMax(list.map((s) => value(s, "localDisplacement", "p95"))),
       bars.localDisplacementP95
     )
   );
@@ -169,7 +192,7 @@ function localBars(
     atLeast(
       `${prefix}.local.rho.median`,
       "whole",
-      worstMin(judged.map((s) => num(get(s, "local", "rho", "median")))),
+      worstMin(list.map((s) => value(s, "rho", "median"))),
       bars.rhoMedian
     )
   );
@@ -177,7 +200,7 @@ function localBars(
     atLeast(
       `${prefix}.local.rho.p5`,
       "whole",
-      worstMin(judged.map((s) => num(get(s, "local", "rho", "p5")))),
+      worstMin(list.map((s) => value(s, "rho", "p5"))),
       bars.rhoP5
     )
   );
@@ -249,7 +272,11 @@ export function costRefusal(cost: Json | null): string | null {
 export function m1Bars(
   metrics: Json[],
   cost: Json | null,
-  expectations: M1Expectations = m1Expectations({ counts: [], added: [] })
+  expectations: M1Expectations = {
+    datasets: registeredDatasets,
+    seeds: map3dCriterion.seeds,
+    referenceCount: true
+  }
 ): BarResult[] {
   const out: BarResult[] = [];
   const a1 = map3dCriterion.a1;
@@ -264,7 +291,7 @@ export function m1Bars(
       1,
       expectations.referenceCount
         ? undefined
-        : "no start count of rank-0 placements on the reference clones (references.json)"
+        : "no complete start count of rank-0 placements on the reference clones (references.json absent, a count failed or NaN, or no ENV-C count)"
     )
   );
   for (const expected of expectations.datasets) {
@@ -447,7 +474,7 @@ export function m1Bars(
         a2.newTopicsNestedShare
       )
     );
-    localBars(q, a2Seeds, a2, 1, out);
+    localBars(q, a2Seeds, a2, null, out);
     out.push(
       reported(
         `${q}.polygonTouched.p95`,
@@ -533,7 +560,7 @@ export function m1Bars(
       r,
       a4Seeds.map((s) => ({ seed: get(s, "seed"), local: get(s, "localPooled") }) as Json),
       a4,
-      1,
+      null,
       out
     );
     out.push(
