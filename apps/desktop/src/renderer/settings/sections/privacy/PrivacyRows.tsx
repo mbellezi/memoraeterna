@@ -11,6 +11,7 @@ import { requestSettingsTarget } from "../../settings-target";
 import { objectKindChanged, useSectionRead } from "../general/use-section-read";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { questionCount } from "./privacy-model";
+import { removeDraft } from "../../../workspace/panels/import/composer/draft-store";
 import { isSingular } from "../../../lib/plural";
 
 /** "1 item", "3 items": the one or many key that a count asks for. */
@@ -295,6 +296,8 @@ export function ResetRow({
               try {
                 const result = await window.app.settings.resetLibrary();
                 writeLeftovers(result.failedFiles > 0);
+                // The composer's draft is the Library's text too: a reset leaves none (D46).
+                removeDraft();
                 reload();
                 return null;
               } catch {

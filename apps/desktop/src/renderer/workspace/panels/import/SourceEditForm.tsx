@@ -20,7 +20,9 @@ import {
 import { FieldGrid } from "./FieldGrid";
 import { detailFields, fieldLabelKey } from "./field-registry";
 import { changedFields } from "./import-model";
-import { ImportTextEditor } from "./ImportTextEditor";
+import { PasteStatus, pasteOtherForm } from "./composer/PasteStatus";
+import type { PasteReport } from "./composer/use-editor-keys";
+import { ImportTextEditor, type ImportTextEditorHandle } from "./ImportTextEditor";
 import { LockedKindChip } from "./KindChip";
 import {
   FooterPrimary,
@@ -116,6 +118,11 @@ export function SourceEditForm({
   const originalContent = source.documents[0]?.canonicalMarkdown ?? "";
   const [values, setValues] = useState<FormValues>(() => ({ ...initial, ...initialChanges }));
   const [content, setContent] = useState(originalContent);
+  /** The editor's paste conversion (D46 "Editing an existing source"): its line and its way back. */
+  const editor = useRef<ImportTextEditorHandle>(null);
+  const [pasted, setPasted] = useState<
+    { kind: "report"; report: PasteReport } | { kind: "said"; key: MessageKey } | null
+  >(null);
   const descriptorRecord = useMemo(
     () => (isRecord(source.metadata.descriptor) ? source.metadata.descriptor : {}),
     [source]
@@ -285,17 +292,30 @@ export function SourceEditForm({
     ...(contentChanged ? [t("import.edit.contentWord")] : [])
   ];
   const statusLine =
-    block === "conflict"
-      ? t("import.edit.conflictChoose")
-      : failure
-        ? t(failure)
-        : titleMissing
-          ? t("import.edit.titleRequired")
-          : textEmpty
-            ? t("import.edit.textEmpty")
-            : textOverNewer && contentChanged
-              ? t("import.edit.textOverNewer")
-              : null;
+    block === "conflict" ? (
+      t("import.composer.conflictLine")
+    ) : failure ? (
+      t(failure)
+    ) : titleMissing ? (
+      t("import.edit.titleRequired")
+    ) : textEmpty ? (
+      t("import.edit.textEmpty")
+    ) : textOverNewer && contentChanged ? (
+      t("import.edit.textOverNewer")
+    ) : pasted ? (
+      pasted.kind === "report" ? (
+        <PasteStatus
+          t={t}
+          report={pasted.report}
+          onOtherForm={() => {
+            const key = pasteOtherForm(editor.current, pasted.report);
+            setPasted(key ? { kind: "said", key } : null);
+          }}
+        />
+      ) : (
+        t(pasted.key)
+      )
+    ) : null;
 
   const page = (
     <ImportPageFrame
@@ -411,8 +431,10 @@ export function SourceEditForm({
                 aria-invalid={titleMissing || undefined}
                 onChange={(event) => set("title", event.target.value)}
                 className={cn(
-                  "-mt-1 w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug text-foreground",
-                  "outline-none focus-visible:border-accent read-only:border-border",
+                  // As the composer's title (D46): no rule at rest, the strong one on hover, the accent
+                  // on focus, which then reads against the page (3:1) instead of a grey rule.
+                  "-mt-1 w-full min-w-0 border-0 border-b border-transparent bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug text-foreground",
+                  "outline-none hover:border-border-strong focus-visible:border-accent read-only:border-transparent",
                   locked && "border-transparent read-only:border-transparent"
                 )}
               />
@@ -440,6 +462,9 @@ export function SourceEditForm({
                   readOnly={readOnly}
                   locked={locked}
                   onChange={setContent}
+                  convertPaste
+                  handle={editor}
+                  onPasted={(report) => setPasted({ kind: "report", report })}
                 />
               </div>
             </div>

@@ -28,6 +28,8 @@ export interface ConfirmDialogProps {
   children?: ReactNode;
   /** The action's name ("Apagar registros"), never "OK"; it stays on the button while the action runs. */
   confirmLabel: string;
+  /** The way out's name when "Cancelar" would be ambiguous ("Manter" a draft); default `shell.actions.cancel`. */
+  cancelLabel?: string;
   /**
    * The status line's words while the action runs, beside the running ring; default `ui.confirm.working`.
    * A short phrase: the line has the dialog's width above the buttons, and a longer one wraps there.
@@ -99,6 +101,7 @@ function ConfirmDialogBody({
   description,
   children,
   confirmLabel,
+  cancelLabel,
   busyLabel,
   onConfirm,
   danger = false,
@@ -234,7 +237,7 @@ function ConfirmDialogBody({
                 if (!working) onOpenChange(false);
               }}
             >
-              {t("shell.actions.cancel")}
+              {cancelLabel ?? t("shell.actions.cancel")}
             </Button>
             <Button
               variant={danger ? "danger" : "primary"}

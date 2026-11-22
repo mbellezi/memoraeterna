@@ -16,7 +16,7 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { ScrollArea } from "../../../components/ui/scroll-area";
 import { Skeleton } from "../../../components/ui/skeleton";
-import { isSubmitKey } from "./import-model";
+import { isSaveAnotherKey, isSubmitKey } from "./import-model";
 
 /**
  * The parts every rebuilt import page shares (design `final/notes.md`, "Direction"): the Source
@@ -53,6 +53,7 @@ export function ImportPageFrame({
   viewportRef,
   surface = "import",
   onSubmit,
+  onSubmitAnother,
   onKeyDown
 }: {
   children: ReactNode;
@@ -62,6 +63,8 @@ export function ImportPageFrame({
   viewportRef?: Ref<HTMLDivElement>;
   surface?: string;
   onSubmit?: () => void;
+  /** ⌘⇧↵ anywhere in the page, after the render the key caused, as ⌘↵ (the composer's "Salvar e escrever outra"). */
+  onSubmitAnother?: () => void;
   /**
    * The page's own keys, anywhere in it (the footer and a sheet included), before ⌘↵: the
    * structure editor's ⌘Z and ⌘⇧Z. A key it handles (`preventDefault`) does not submit.
@@ -73,12 +76,19 @@ export function ImportPageFrame({
   const [drawer, setDrawer] = useState(0);
   const open = Boolean(sheet);
   const submit = useRef(onSubmit);
-  const [submits, setSubmits] = useState(0);
+  const submitAnother = useRef(onSubmitAnother);
+  const [submits, setSubmits] = useState<{ count: number; another: boolean }>({
+    count: 0,
+    another: false
+  });
   useLayoutEffect(() => {
     submit.current = onSubmit;
+    submitAnother.current = onSubmitAnother;
   });
   useEffect(() => {
-    if (submits > 0) submit.current?.();
+    if (submits.count === 0) return;
+    if (submits.another) submitAnother.current?.();
+    else submit.current?.();
   }, [submits]);
   useLayoutEffect(() => {
     const element = sheetSlot.current?.lastElementChild;
@@ -107,9 +117,13 @@ export function ImportPageFrame({
         // here through React) or pressed while one is open never submits or undoes the page.
         if (dialogOpen(event.target)) return;
         onKeyDown?.(event);
-        if (onSubmit && isSubmitKey(event.nativeEvent) && !event.defaultPrevented) {
+        if (event.defaultPrevented) return;
+        if (onSubmit && isSubmitKey(event.nativeEvent)) {
           event.preventDefault();
-          setSubmits((count) => count + 1);
+          setSubmits((current) => ({ count: current.count + 1, another: false }));
+        } else if (onSubmitAnother && isSaveAnotherKey(event.nativeEvent)) {
+          event.preventDefault();
+          setSubmits((current) => ({ count: current.count + 1, another: true }));
         }
       }}
       className="@container/import relative -mx-(--top-pl) -mb-12 -mt-5 flex h-[calc(100%+4.25rem)] min-h-0 flex-col"
@@ -125,6 +139,15 @@ export function ImportPageFrame({
             {children}
           </div>
         </ScrollArea>
+        {room > 0 ? (
+          // The text under an open drawer fades into the page's colour over 14 px instead of being
+          // cut through a line (the drawer's top edge).
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 h-3.5 bg-linear-to-t from-background to-transparent"
+            style={{ bottom: room }}
+          />
+        ) : null}
         {sheet}
       </div>
       {footer}
@@ -213,8 +236,8 @@ export function QuietTag({
 }
 
 /**
- * The footer's primary. Enabled, the accent button with its on-solid keycap; disabled, a neutral
- * outline in the secondary ink (frame 3a), never a faded accent that reads as a weak live button.
+ * The footer's primary. Enabled, the accent button with its on-solid keycap; disabled, the kit's
+ * disabled look (T236 round 2), never a faded accent that reads as a weak live button.
  */
 export function FooterPrimary({
   children,
@@ -229,19 +252,14 @@ export function FooterPrimary({
   onClick: () => void;
   autoFocus?: boolean;
 }) {
+  // The kit's one disabled look (dashed strong edge, soft well, secondary ink, the muted keycap), as
+  // every other button that cannot be used: an outline would read as the enabled secondary beside it.
   if (disabled)
     return (
-      <button
-        type="button"
-        disabled
-        className={cn(
-          "inline-flex min-h-[34px] cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border",
-          "bg-transparent px-3 py-1.5 text-xs font-medium leading-5 text-secondary-foreground [&>svg]:size-3.5"
-        )}
-      >
+      <Button variant="primary" disabled>
         {children}
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
-      </button>
+      </Button>
     );
   return (
     <Button variant="primary" onClick={onClick} {...(autoFocus ? { autoFocus } : {})}>
@@ -476,6 +494,39 @@ export function ImportPageSkeleton() {
         <Skeleton className="h-20 rounded-lg" />
       </div>
     </div>
+  );
+}
+
+/**
+ * The composer while the import's first read is out (W3T L30: within the 600 text column): the
+ * place line, the title, the meta line's chips, the toolbar and the text's first lines.
+ */
+export function ComposerSkeleton() {
+  return (
+    <div className="grid max-w-[37.5rem] gap-3" aria-hidden="true">
+      <Skeleton className="h-4 w-2/5" />
+      <Skeleton className="h-8 w-3/5" />
+      <div className="flex gap-3">
+        <Skeleton className="h-8 w-32 rounded-full" />
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-28" />
+      </div>
+      <Skeleton className="mt-2 h-7 w-full" />
+      {["w-full", "w-11/12", "w-4/5", "w-2/3"].map((width) => (
+        <Skeleton key={width} className={cn("h-4", width)} />
+      ))}
+    </div>
+  );
+}
+
+/** The skeleton of the page an import address opens: the start page, the composer or the edit form. */
+export function ImportSkeleton({ variant }: { variant: "start" | "compose" | "edit" }) {
+  return variant === "edit" ? (
+    <EditFormSkeleton />
+  ) : variant === "compose" ? (
+    <ComposerSkeleton />
+  ) : (
+    <ImportPageSkeleton />
   );
 }
 

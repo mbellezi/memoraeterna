@@ -35,6 +35,7 @@ describe("keymap", () => {
       [press("Tab", "Tab", { ctrlKey: true, shiftKey: true }), { type: "focusNext", delta: -1 }],
       [cmd("KeyY", "y"), { type: "quickLook" }],
       [cmd("KeyF", "F", { shiftKey: true }), { type: "toggleFocusMode" }],
+      [cmd("KeyN", "N", { shiftKey: true }), { type: "newNote" }],
       [press("F6", "F6"), { type: "cycleRegion", delta: 1 }],
       [press("F6", "F6", { shiftKey: true }), { type: "cycleRegion", delta: -1 }],
       // Where a layout puts the brackets behind Shift (design record §12).

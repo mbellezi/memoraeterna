@@ -92,7 +92,8 @@ function Line({
 }: {
   t: Translator;
   variant: EstimateVariant;
-  glyph: Glyph;
+  /** No glyph: the composer's line says "no cost" in words, a lone dash before it says nothing. */
+  glyph: Glyph | null;
   tone?: Tone;
   text: string;
   /** The phrase of `text` set heavier (the amount). */
@@ -114,7 +115,7 @@ function Line({
         rowClass[variant]
       )}
     >
-      <GlyphMark glyph={glyph} variant={variant} />
+      {glyph ? <GlyphMark glyph={glyph} variant={variant} /> : null}
       <div className="min-w-0 flex-1">
         <span role="status" aria-live="polite">
           {emphasis && at >= 0 ? (
@@ -162,12 +163,15 @@ export function ImportEstimate({
   model,
   onPaid,
   onOpenAiSettings,
+  note = false,
   api = productApi
 }: {
   t: Translator;
   plan: ProcessingPlanRequest;
   basis: ChunkBasis;
   variant: EstimateVariant;
+  /** The composer's line: it speaks of "esta nota", not "esta importação", and drops the dash. */
+  note?: boolean;
   /**
    * "Revisar a estrutura antes de importar", for the options sheet: a priced route with no file read
    * yet says whether the person sees the amount before importing.
@@ -187,6 +191,7 @@ export function ImportEstimate({
       plan={plan}
       basis={basis}
       variant={variant}
+      note={note}
       api={api}
       {...(review === undefined ? {} : { review })}
       {...(model ? { model } : {})}
@@ -194,17 +199,23 @@ export function ImportEstimate({
       {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
     />
   ) : (
-    <StoreOnlyLine t={t} variant={variant} {...(onPaid ? { onPaid } : {})} />
+    <StoreOnlyLine t={t} variant={variant} note={note} {...(onPaid ? { onPaid } : {})} />
   );
 }
+
+/** The composer's no-cost lines carry no glyph (a dash there reads as a stray mark). */
+const shownGlyph = (glyph: Glyph, note: boolean): Glyph | null =>
+  note && glyph === "minus" ? null : glyph;
 
 function StoreOnlyLine({
   t,
   variant,
+  note,
   onPaid
 }: {
   t: Translator;
   variant: EstimateVariant;
+  note: boolean;
   onPaid?: (paid: boolean) => void;
 }) {
   useEffect(() => onPaid?.(false), [onPaid]);
@@ -212,12 +223,15 @@ function StoreOnlyLine({
     <Line
       t={t}
       variant={variant}
-      glyph={glyphOfKind.storeOnly}
+      glyph={shownGlyph(glyphOfKind.storeOnly, note)}
       text={t("import.cost.storeOnly")}
       state="storeOnly"
     />
   );
 }
+
+/** The subscription's line in the composer: the note is what uses it (B5). */
+const noteSubscription = "import.composer.costSubscription" as const;
 
 function EstimateLine({
   t,
@@ -228,12 +242,14 @@ function EstimateLine({
   model,
   onPaid,
   onOpenAiSettings,
+  note,
   api
 }: {
   t: Translator;
   plan: ProcessingPlanRequest;
   basis: ChunkBasis;
   variant: EstimateVariant;
+  note: boolean;
   review?: boolean;
   model?: string;
   onPaid?: (paid: boolean) => void;
@@ -286,9 +302,9 @@ function EstimateLine({
     <Line
       t={t}
       variant={variant}
-      glyph={line.attention ? "attention" : glyphOfKind[line.kind]}
+      glyph={line.attention ? "attention" : shownGlyph(glyphOfKind[line.kind], note)}
       tone={line.kind === "metered" ? "money" : "quiet"}
-      text={t(line.key, {
+      text={t(note && line.key === "import.cost.subscription" ? noteSubscription : line.key, {
         values: {
           ...line.values,
           ...(figure ? { figure } : {})

@@ -81,7 +81,9 @@ describe("parseAddress", () => {
       ],
       ["memora://ask?draft=Lactobacillus", { view: "ask", draft: "Lactobacillus" }],
       ["memora://import", { view: "import" }],
-      [`memora://import?source=${id}`, { view: "import", sourceId: id }]
+      [`memora://import?source=${id}`, { view: "import", sourceId: id }],
+      ["memora://import?kind=PersonalNote", { view: "import", kind: "PersonalNote" }],
+      ["memora://import?kind=WebArticle", { view: "import", kind: "WebArticle" }]
     ];
     for (const [raw, view] of cases) expect(parseAddress(raw), raw).toEqual({ view });
   });
@@ -137,7 +139,15 @@ describe("parseAddress", () => {
       `memora://ask?draft=${"a".repeat(routeLimits.maxTextLength + 1)}`,
       "memora://ask?scope=memora%3A%2F%2Fsource%2Fnope",
       "memora://import?source=nope",
-      `memora://import/${id}`
+      `memora://import/${id}`,
+      // An edit keeps its source's kind: `source` and `kind` never come together (spec 3.13).
+      `memora://import?source=${id}&kind=PersonalNote`,
+      `memora://import?kind=Book&source=${id}`,
+      // A kind that needs a parent is written from its book or paper, never from the address.
+      "memora://import?kind=BookChapter",
+      "memora://import?kind=DocumentSection",
+      "memora://import?kind=Note",
+      "memora://import?kind=PersonalNote&kind=Book"
     ];
     for (const raw of rejected) expect(parseAddress(raw), raw).toBeNull();
     expect(
@@ -186,7 +196,9 @@ describe("formatView", () => {
     { view: "ask", question: "Scoped", scope: { kind: "topic", id: topic } },
     { view: "ask", draft: "Lactobacillus", scope: { kind: "topic", id: topic } },
     { view: "import" },
-    { view: "import", sourceId: id }
+    { view: "import", sourceId: id },
+    { view: "import", kind: "PersonalNote" },
+    { view: "import", kind: "Video" }
   ];
 
   it("round-trips every view", () => {
@@ -212,6 +224,10 @@ describe("formatView", () => {
   it("refuses to write a view the parser would reject", () => {
     expect(() => formatView({ view: "search", query: "" })).toThrow(TypeError);
     expect(() => formatView({ view: "import", sourceId: "nope" })).toThrow(TypeError);
+    expect(() => formatView({ view: "import", sourceId: id, kind: "PersonalNote" })).toThrow(
+      TypeError
+    );
+    expect(() => formatView({ view: "import", kind: "BookChapter" })).toThrow(TypeError);
     expect(() => formatView({ view: "settings", section: "ai", setting: "has space" })).toThrow(
       TypeError
     );

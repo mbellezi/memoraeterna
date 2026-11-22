@@ -21,6 +21,8 @@ export interface PaletteActions {
   dispatch(action: WorkspaceAction): void;
   /** Adicionar's main action: the file picker. */
   addSource(): void;
+  /** "Escrever uma nota" (⌘⇧N): the composer, the open one if there is one (D46). */
+  writeNote(): void;
   toggleTheme(): void;
   toggleFocusMode(): void;
 }
@@ -83,6 +85,13 @@ export const paletteCommands: readonly PaletteCommand[] = [
     shortcut: "⌘N",
     suggested: true,
     run: (_state, actions) => actions.addSource()
+  },
+  {
+    id: "write-note",
+    labelKey: "palette.commands.writeNote",
+    keywords: ["write", "note", "new", "compose", "text", "manual"],
+    shortcut: "⌘⇧N",
+    run: (_state, actions) => actions.writeNote()
   },
   ...destinationIds.map(goCommand),
   {

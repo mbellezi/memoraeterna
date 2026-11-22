@@ -36,12 +36,13 @@ function newFlow() {
   });
 }
 
-/** The title bar's right end: the status slot, where a failed add is told, and Adicionar. */
+/**
+ * The title bar's right end: the status slot, where a failed add is told, and Adicionar, on one
+ * centre line as the bar draws them (W3T L28).
+ */
 function Strip({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-12 min-w-0 flex-1 items-start justify-end gap-3 pr-1 pt-2">
-      {children}
-    </div>
+    <div className="flex h-12 min-w-0 flex-1 items-center justify-end gap-3 pr-1">{children}</div>
   );
 }
 

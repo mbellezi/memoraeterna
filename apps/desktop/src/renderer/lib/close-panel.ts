@@ -77,7 +77,16 @@ export function openDialogs(root: ParentNode = document): HTMLElement[] {
     ...root.querySelectorAll<HTMLElement>(
       'dialog[open], [role="dialog"]:not([data-non-modal]), [role="alertdialog"]'
     )
-  ].filter((element) => element.closest("[hidden]") === null);
+  ].filter(onScreen);
+}
+
+/**
+ * Shown and not on its way out: a Radix layer that has closed keeps `data-state="closed"` in the
+ * page until its exit animation ends, which in a window in the background can take until the
+ * window is shown again. It owns no key in that time.
+ */
+function onScreen(element: Element): boolean {
+  return element.closest("[hidden]") === null && element.getAttribute("data-state") !== "closed";
 }
 
 /**
@@ -90,7 +99,5 @@ export function dialogOrMenuOnScreen(
 ): boolean {
   if (openDialogs(root).length > 0) return true;
   const selector = options.previews ? '[role="menu"], [data-non-modal]' : '[role="menu"]';
-  return [...root.querySelectorAll(selector)].some(
-    (element) => element.closest("[hidden]") === null
-  );
+  return [...root.querySelectorAll(selector)].some(onScreen);
 }

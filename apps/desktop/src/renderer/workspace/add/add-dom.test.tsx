@@ -48,16 +48,24 @@ describe("the Add menu, in the DOM", () => {
   });
 
   // The menu closes on a choice, so each item gets its own menu.
-  it.each(["Paste a link", "Write a note", "More import options"])(
-    "sends %s to the advanced import panel",
-    async (name) => {
-      const { flow, openImportPanel, pickFile } = flowOver();
-      await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
-      await click(itemNamed(name));
-      expect(openImportPanel).toHaveBeenCalledTimes(1);
-      expect(pickFile).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    ["Paste a link", "WebArticle"],
+    ["Write a note", "PersonalNote"],
+    ["More import options", undefined]
+  ])("sends %s to the import panel, the composer on its kind (D46)", async (name, kind) => {
+    const { flow, openImportPanel, pickFile } = flowOver();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    await click(itemNamed(name));
+    expect(openImportPanel).toHaveBeenCalledTimes(1);
+    expect(openImportPanel).toHaveBeenCalledWith(kind);
+    expect(pickFile).not.toHaveBeenCalled();
+  });
+
+  it("prints ⌘⇧N on “Write a note”", async () => {
+    const { flow } = flowOver();
+    await dom.render(<AddMenu t={en} flow={flow} portal={false} openMenu />);
+    expect(itemNamed("Write a note").textContent).toContain("⌘⇧N");
+  });
 });
 
 function Probe({
@@ -192,6 +200,9 @@ describe("what the Add menu says when something fails", () => {
     expect(alerts[0]?.textContent).toContain("could not be added");
     expect(alerts[0]?.textContent).toContain("Retry");
     expect(alerts[0]?.className ?? "").not.toContain("shadow");
+    // W3T L28: the notice is the bar's control height, centred on Adicionar's line.
+    expect(alerts[0]?.className ?? "").toMatch(/(^|\s)h-8(\s|$)/u);
+    expect(alerts[0]?.className ?? "").toContain("self-center");
     // One line in the bar: a shorter whole form stands in for the sentence in a narrow slot, a
     // screen reader hears the sentence and what is kept either way, and the close names itself.
     expect(alerts[0]?.textContent).toContain("File not added.");

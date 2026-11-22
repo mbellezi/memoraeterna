@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from "react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -17,7 +25,13 @@ import { watchImportProgress } from "../../../lib/bus-followers";
 import { useWriterRoute } from "../../../lib/writer-route";
 import { descriptorFromFile } from "../../add/add-descriptor";
 import { modeCopy } from "../../add/add-model";
+import { AddFlowContext } from "../../add/use-add-flow";
 import { Composer, type ComposerDraft } from "./Composer";
+import { entryFocusOf } from "./composer/composer-model";
+import type { ComposerNotice, SaveIntent, SaveOutcome } from "./composer/composer-save";
+import { composerSession } from "./composer/composer-session";
+import { readDraft, removeDraft, type ComposerDraftValue } from "./composer/draft-store";
+import { ModeChip } from "./composer/ModeChip";
 import { ConfirmStep } from "./ConfirmStep";
 import {
   buildDescriptor,
@@ -142,12 +156,13 @@ export function ImportPanelNext({
   autoChooseFile = false
 }: ImportPanelNextProps) {
   const { ready: writerRouteReady, modelId: writerModel } = useWriterRoute(active);
+  const addFlow = useContext(AddFlowContext);
   const {
     options,
     plan: modePlan,
     chooseMode,
     setReviewStructure
-  } = useImportOptions(writerRouteReady);
+  } = useImportOptions(writerRouteReady, addFlow);
   const [customPlan, setCustomPlan] =
     useState<Parameters<typeof MoreOptions>[0]["customPlan"]>(null);
   const plan = customPlan ?? modePlan;
@@ -179,6 +194,16 @@ export function ImportPanelNext({
         }
       : null
   );
+  /** A new key remounts the composer empty (⌘⇧↵, a discarded draft, an entry's kind). */
+  const [composerKey, setComposerKey] = useState(0);
+  /** What the next composer's status line says about the previous one. */
+  const [notice, setNotice] = useState<ComposerNotice | null>(null);
+  /** The stored draft the composer opens with, whatever the entry (D46 "Draft"). */
+  const [restore, setRestore] = useState<ComposerDraftValue | null>(() =>
+    initialKind ? readDraft() : null
+  );
+  /** The duplicate the composer was last shown, named by "Mantida a fonte existente". */
+  const lastCandidate = useRef<DuplicateCandidate | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
@@ -251,11 +276,11 @@ export function ImportPanelNext({
   // Reading is not dirty: the import already started on the choice and closing discards nothing
   // (it goes on, and the activity pill reports it). A stored structure is dirty only once edited:
   // its source exists. A file's details page is dirty once a field changed, as its own Cancel asks.
+  // The composer is never dirty: its draft is kept, so closing it loses nothing (D46).
   const dirty =
     (phase.name === "fileDetails" && fileDirty) ||
     (phase.name === "structure" && (phase.origin.kind === "file" || structureEdited)) ||
-    phase.name === "confirm" ||
-    (composeKind !== null && composerDirty);
+    phase.name === "confirm";
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -389,6 +414,8 @@ export function ImportPanelNext({
 
   function openComposer(origin: StartOrigin) {
     remember(null);
+    setRestore(readDraft());
+    setNotice(null);
     setComposeKind(
       origin === "note"
         ? { kind: "PersonalNote", focus: "text" }
@@ -398,6 +425,167 @@ export function ImportPanelNext({
     );
     setPhase({ name: "compose" });
   }
+
+  // D46 "One composer": an entry (Add, ⌘⇧N, Cmd-K) while this panel is open. The start page turns
+  // into the composer on the entry's kind; an empty composer takes the kind; one holding text keeps
+  // its kind and text and only takes the focus. A file under way keeps its page.
+  const entryState = useRef({ phase, composeKind, composerDirty });
+  /** Where this panel is, so an entry meant for another import panel never reaches it. */
+  const anchor = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    entryState.current = { phase, composeKind, composerDirty };
+  });
+  useEffect(() => {
+    if (!active) return undefined;
+    return composerSession.onEntry(
+      (entry) => {
+        const current = entryState.current;
+        const focus = entryFocusOf(entry.kind);
+        if (current.phase.name === "start") {
+          remember(null);
+          setRestore(readDraft());
+          setNotice(null);
+          setComposeKind({ kind: entry.kind, focus });
+          setPhase({ name: "compose" });
+        } else if (current.phase.name === "compose" && current.composeKind) {
+          if (!current.composerDirty && current.composeKind.kind !== entry.kind) {
+            setNotice(null);
+            setRestore(null);
+            setComposeKind({ kind: entry.kind, focus });
+            setComposerKey((key) => key + 1);
+          } else
+            document
+              .getElementById(
+                focus === "link" && !current.composerDirty ? "compose-url" : "compose-text"
+              )
+              ?.focus();
+        }
+      },
+      () => anchor.current
+    );
+  }, [active]);
+
+  /**
+   * D46's direct save: the duplicate is looked up first (nothing is saved while one is found and
+   * no choice was made), then the note is made. ⌘↵ lands on the source; ⌘⇧↵ stays with an empty
+   * composer of the same kind and mode, and the status line says what was saved. A container that
+   * holds a structure to review goes to its review.
+   */
+  async function saveDirect(
+    draft: ComposerDraft,
+    policy: DuplicatePolicy | null,
+    intent: SaveIntent
+  ): Promise<SaveOutcome> {
+    const descriptor = descriptorOf(draft);
+    if (!descriptor.success) return { status: "failed", message: "errors.common.validationFailed" };
+    try {
+      // A save that came back and then failed (its structure could not be read) is never made
+      // twice: the retry reads what it made.
+      const made = savedResult.current;
+      if (policy === null && !made) {
+        // A check that fails saves a new source, which never loses anything.
+        const found = await window.app.ingestion
+          .findDuplicate({ descriptor: descriptor.data, content: draft.content })
+          .catch(() => null);
+        if (found) {
+          lastCandidate.current = found;
+          return { status: "duplicate", candidate: found };
+        }
+      }
+      const duplicatePolicy: DuplicatePolicy = policy ?? "version";
+      const result =
+        made ??
+        (isContainerType(draft.kind) && !draft.content.trim()
+          ? await window.app.ingestion.createContainerSource({
+              descriptor: descriptor.data,
+              duplicatePolicy
+            })
+          : await window.app.ingestion.createManual({
+              descriptor: descriptor.data,
+              content: draft.content,
+              duplicatePolicy,
+              processingPlan: await settledPlan()
+            }));
+      if (!result) return { status: "failed", message: "errors.common.unknown" };
+      removeDraft();
+      const kept = duplicatePolicy === "ignore" && result.duplicate;
+      if (!kept && !made)
+        composerSession.saved({
+          id: result.sourceItemId,
+          title: descriptor.data.title,
+          values: draft.values
+        });
+      if (result.requiresStructureReview && result.structureId && !result.duplicate) {
+        remember(result);
+        await openStoredStructure(result, draft);
+        return { status: "left" };
+      }
+      remember(null);
+      if (intent === "open" || !mounted.current) {
+        saved(result.sourceItemId, savedStatus(result));
+        return { status: "left" };
+      }
+      setNotice(
+        kept
+          ? {
+              kind: "kept",
+              id: result.sourceItemId,
+              title: lastCandidate.current?.title ?? descriptor.data.title
+            }
+          : {
+              kind: "saved",
+              id: result.sourceItemId,
+              title: descriptor.data.title,
+              note: draft.kind === "PersonalNote" || draft.kind === "DailyNote"
+            }
+      );
+      setRestore(null);
+      setComposeKind({ kind: draft.kind, focus: "text" });
+      setComposerKey((key) => key + 1);
+      return { status: "saved" };
+    } catch (error) {
+      return { status: "failed", message: errorMessageKey(error) };
+    }
+  }
+
+  /** "Descartar" confirmed: the draft goes, and an empty composer of the entry's kind opens. */
+  function discardDraft() {
+    removeDraft();
+    setRestore(null);
+    setNotice({ kind: "discarded" });
+    setComposerKey((key) => key + 1);
+    // The question's opener (the status row's "Descartar") goes with the remount, so the dialog has
+    // nowhere to give the focus back: it goes to the new composer's text (or its link field), after
+    // the dialog's own return on close.
+    const field = composeKind?.focus === "link" ? "compose-url" : "compose-text";
+    window.requestAnimationFrame(() =>
+      document.getElementById(field)?.focus({ preventScroll: true })
+    );
+  }
+
+  const modeChip = (
+    <ModeChip
+      t={t}
+      mode={options.mode}
+      modeName={modeName}
+      readiness={readiness}
+      onMode={(mode) => {
+        setCustomPlan(null);
+        chooseMode(mode);
+      }}
+    />
+  );
+  const estimate = (content: string) => (
+    <ImportEstimate
+      t={t}
+      variant="caption"
+      note
+      plan={plan}
+      model={writerModel}
+      basis={importChunkBasis({ origin: "manual", content, file: null })}
+      {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
+    />
+  );
 
   const descriptorOf = (draft: ComposerDraft) =>
     buildDescriptor(draft.kind, draft.values, draft.coverAssetId, draft.provenance);
@@ -643,9 +831,20 @@ export function ImportPanelNext({
   const composer = composeKind ? (
     <div className={phase.name === "compose" ? "contents" : "hidden"}>
       <Composer
+        key={composerKey}
         t={t}
         initialKind={composeKind.kind}
         initialFocus={composeKind.focus}
+        direct={{
+          save: saveDirect,
+          modeChip,
+          estimate,
+          notice,
+          restore,
+          onDiscardDraft: discardDraft,
+          ...(onOpenSource ? { onOpenSource } : {}),
+          portal
+        }}
         enrichmentEnabled={metadataEnrichmentEnabled}
         modeName={modeName}
         busy={busy}
@@ -893,6 +1092,7 @@ export function ImportPanelNext({
 
   return (
     <>
+      <span ref={anchor} hidden />
       {page}
       {leaveDialog}
     </>

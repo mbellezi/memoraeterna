@@ -9,6 +9,7 @@ import { contextTabIds, type ContextTabId, type WorkspaceAction } from "./state"
  * click-only. Quick-look reads Cmd-Y here.
  *
  *   Cmd-1..5 destinations · Cmd-, Settings · Cmd-K palette · Cmd-N Add · Cmd-Y quick-look
+ *   Cmd-Shift-N new note (the composer, D46; read in the renderer as Cmd-Y is, `add/new-note-key.ts`)
  *   Cmd-[ / Cmd-] back and forward in the focused panel (Cmd-Shift-[ / ] too) · Cmd-W close
  *   Cmd-Shift-T reopen · Cmd-\ navigator · Cmd-Shift-\ context panel · Cmd-Shift-F focus mode
  *   Ctrl-Tab / Ctrl-Shift-Tab panel focus · F6 / Shift-F6 regions
@@ -22,6 +23,7 @@ import { contextTabIds, type ContextTabId, type WorkspaceAction } from "./state"
 export type WorkspaceCommand =
   | { type: "openPalette" }
   | { type: "newImport" }
+  | { type: "newNote" }
   | { type: "quickLook" }
   | { type: "toggleFocusMode" }
   | { type: "cycleRegion"; delta: 1 | -1 }
@@ -105,6 +107,8 @@ export function keymap(event: KeyInput, platform: "mac" | "other" = "mac"): Keym
         return { type: "toggleContext" };
       case "f":
         return { type: "toggleFocusMode" };
+      case "n":
+        return { type: "newNote" };
       // Where a layout puts the brackets behind Shift or Option (design record §12).
       case "[":
         return { type: "back" };
