@@ -31,7 +31,9 @@ export function wholeRowsHeight(
 export function useWholeRows(
   scroller: RefObject<HTMLElement | null>,
   rows: string,
-  deps: readonly unknown[]
+  deps: readonly unknown[],
+  /** Watch the scroller's parent and the window: off where something else already watches the size. */
+  watch = true
 ): void {
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -56,16 +58,18 @@ export function useWholeRows(
     // callback is the "ResizeObserver loop" the page reports as an error).
     let frame = 0;
     const observer =
-      typeof ResizeObserver === "undefined"
+      !watch || typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(() => {
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(fit);
           });
     if (element.parentElement) observer?.observe(element.parentElement);
+    if (watch) window.addEventListener("resize", fit);
     return () => {
       element.removeEventListener("scroll", mark);
       cancelAnimationFrame(frame);
+      window.removeEventListener("resize", fit);
       observer?.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `deps` name what changes the rows

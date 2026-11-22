@@ -612,7 +612,7 @@ export function Palette({
 
   const commands = resolveCommands(t, state);
   const view = buildPalette({ parsed, items, settled, recents: history, commands });
-  useWholeRows(listScroller, "[cmdk-item]", [view]);
+  useWholeRows(listScroller, "[cmdk-item]", [view], false);
   const active = reconcileSelection(selected, view.rows);
   const activeRow = view.rows.find((row) => row.id === active) ?? null;
 
