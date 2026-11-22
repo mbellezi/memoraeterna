@@ -5163,11 +5163,6 @@
       },
       "thisNote": "this note"
     },
-    "relations": {
-      "action": "See the Tree",
-      "body": "It will show how your topics connect. Until then, the Tree shows their size and health.",
-      "headline": "The graph of connections is on its way"
-    },
     "selected": {
       "wholeTree": "Whole tree"
     },

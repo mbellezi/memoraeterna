@@ -5163,11 +5163,6 @@
       },
       "thisNote": "cette note"
     },
-    "relations": {
-      "action": "Voir l’arbre",
-      "body": "Il montrera comment vos sujets sont reliés. D’ici là, l’Arbre montre leur taille et leur santé.",
-      "headline": "Le graphe des connexions arrive bientôt"
-    },
     "selected": {
       "wholeTree": "Arbre entier"
     },
