@@ -1,5 +1,6 @@
 // What J-idle's contrast scan (X12) leaves out by the design's tags, per place, exactly: the chart roots
-// (`data-contrast-drawing`) and key swatches (`data-contrast-key`, with a label of its own) it counts in each
+// (`data-contrast-drawing`), their marks (`data-contrast-mark`, judged by the screens' scan on what they are
+// painted on) and key swatches (`data-contrast-key`, with a label of its own beside it) it counts in each
 // theme (`ContrastResult.skipped`). The spec fails a place whose counts differ in either direction: the clone
 // is deterministic, so more may be a tag that hides a glyph and fewer a chart that stopped being judged. A new
 // chart or key on a place changes its entry here, deliberately, in the commit that adds it. Measured
@@ -8,13 +9,15 @@
 export interface SkippedCeiling {
   drawing: number;
   swatch: number;
+  /** `data-contrast-mark`s inside a drawing: the screens' scan judges them, this page counts them. */
+  mark: number;
 }
 
 export const skippedCeilings: Record<string, SkippedCeiling> = {
-  home: { drawing: 0, swatch: 0 },
-  explore: { drawing: 0, swatch: 0 },
-  library: { drawing: 0, swatch: 0 },
-  inbox: { drawing: 0, swatch: 0 },
-  map: { drawing: 1, swatch: 9 },
-  settings: { drawing: 0, swatch: 0 }
+  home: { drawing: 0, swatch: 0, mark: 0 },
+  explore: { drawing: 0, swatch: 0, mark: 0 },
+  library: { drawing: 0, swatch: 0, mark: 0 },
+  inbox: { drawing: 0, swatch: 0, mark: 0 },
+  map: { drawing: 1, swatch: 9, mark: 0 },
+  settings: { drawing: 0, swatch: 0, mark: 0 }
 };

@@ -201,7 +201,7 @@ test("J-idle: 60 s idle in each destination and Settings, no invocation without 
       // a count that moved either way is a change (a tag that hides a glyph, or a chart that went).
       const recorded = skippedCeilings[place.id];
       for (const theme of ["light", "dark"] as const)
-        for (const kind of ["drawing", "swatch"] as const)
+        for (const kind of ["drawing", "swatch", "mark"] as const)
           expect
             .soft(
               step.contrast[theme].skipped[kind].count,
