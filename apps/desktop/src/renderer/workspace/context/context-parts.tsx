@@ -110,10 +110,17 @@ export function ContextHeading({
   return (
     <header className="mb-3 grid gap-0">
       <h2 className="m-0 text-base font-semibold text-foreground [text-wrap:balance]">{title}</h2>
-      <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">
-        {description}
-        {detail ? <> {detail}</> : null}
-      </p>
+      {/* The counts are a caption of their own under the title, so they never run into the
+          sentence that says what the tab is (gate U2, the eighth reading). */}
+      {detail ? (
+        <p
+          data-heading-detail=""
+          className="m-0 text-xs font-medium tabular-nums text-secondary-foreground"
+        >
+          {detail}
+        </p>
+      ) : null}
+      <p className="m-0 text-xs text-muted-foreground [text-wrap:pretty]">{description}</p>
     </header>
   );
 }

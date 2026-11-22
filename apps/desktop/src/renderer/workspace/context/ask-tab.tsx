@@ -211,7 +211,7 @@ export function AskView(props: AskViewProps) {
               onSend={props.onSend}
               busy={sending}
               label={t("askPanel.launcher.draftLabel")}
-              placeholder={t("askPanel.launcher.placeholder")}
+              placeholder={t("contextPanel.ask.placeholder")}
               sendLabel={t("askPanel.launcher.submit")}
             />
             {sending ? (

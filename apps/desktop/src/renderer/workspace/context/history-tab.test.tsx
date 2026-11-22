@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import type { ChangeSetSummary } from "@app/domain";
 
-import { HistoryTab, HistoryView } from "./history-tab";
+import { HistoryLoading, HistoryTab, HistoryView } from "./history-tab";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noteId = uuid(22);
@@ -51,6 +51,29 @@ const view = (
       />
     )
   );
+
+describe("the History tab's loading skeleton (W3T L21)", () => {
+  it("keeps the thread's node column: rows indented as the rows will be, a node and a count line", () => {
+    // The bars show after 150 ms (the delay of every skeleton); the markup is read at 0.
+    const html = plain(renderToString(<HistoryLoading t={pt} delayMs={0} />));
+    expect(html).toContain('role="status"');
+    const rows = html.match(/<li class="[^"]*\bpl-5\b[^"]*"/gu) ?? [];
+    expect(rows).toHaveLength(3);
+    // Each row carries its node placeholder in the column the thread runs through, and a thread
+    // to the next node (the last has none).
+    expect(html.match(/absolute top-\[0\.4rem\] left-0 size-2 rounded-full/gu)).toHaveLength(3);
+    expect(html).toContain("not-last:after:");
+    // A count line stands above the rows, where "5 mudanças." will be.
+    expect(html.indexOf("h-3 w-24")).toBeGreaterThan(-1);
+    expect(html.indexOf("h-3 w-24")).toBeLessThan(html.indexOf("<ol"));
+  });
+
+  it("is what the tab draws while it reads", () => {
+    const html = view(pt, { status: "loading" });
+    expect(html).toContain('data-state="loading"');
+    expect(html).not.toContain("<ol");
+  });
+});
 
 describe("the History tab's four states", () => {
   it("loading keeps the layout: the heading stays and a busy region says it is loading", () => {
@@ -124,6 +147,35 @@ describe("the History tab's four states", () => {
     const html = view(pt, { status: "ready", value: { items: [change(1), change(2)] } });
     expect(html).not.toContain("before:bottom-2");
     expect(html).toContain("not-last:after:");
+  });
+
+  it("tells three kinds of node apart by shape and colour: done filled, waiting warning, undone dashed (W3T L20)", () => {
+    const html = view(pt, {
+      status: "ready",
+      value: {
+        items: [
+          change(1),
+          change(2, { status: "pending_review", undo: "unavailable" }),
+          change(3, { status: "undone", undo: "unavailable" }),
+          change(4, { status: "dismissed", undo: "unavailable" })
+        ]
+      }
+    });
+    const node = (kind: string) =>
+      [...html.matchAll(new RegExp(`data-node="${kind}" class="([^"]*)"`, "gu"))].map(
+        (match) => match[1] as string
+      );
+    expect(node("done")).toHaveLength(1);
+    expect(node("done")[0]).toContain("bg-muted-foreground");
+    expect(node("waiting")).toHaveLength(1);
+    expect(node("waiting")[0]).toContain("bg-warning");
+    // A change that no longer stands (undone, dismissed) is the same muted dashed ring.
+    expect(node("undone")).toHaveLength(2);
+    for (const classes of node("undone")) {
+      expect(classes).toContain("border-dashed");
+      expect(classes).toContain("border-muted-foreground");
+      expect(classes).not.toContain("bg-warning");
+    }
   });
 
   it("says it lists the most recent when it is full, and a change once reads singular", () => {

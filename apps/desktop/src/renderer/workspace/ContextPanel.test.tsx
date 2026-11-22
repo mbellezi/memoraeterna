@@ -23,7 +23,7 @@ import {
 } from "./context/evidence-tab";
 import { GraphTab, NoteGraphView } from "./context/graph-tab";
 import { MentionsView } from "./context/mentions-tab";
-import { MetaLine } from "./context/context-parts";
+import { ContextHeading, MetaLine } from "./context/context-parts";
 import { contextTabPress, contextToggle } from "./use-context-panel";
 import { contextTabIds } from "./state";
 
@@ -280,6 +280,35 @@ describe("the connections list", () => {
     expect(html).toContain("Notes that support this one");
     expect(html).toContain("also in the Inbox");
     expect(html).toContain("Supports this note?");
+  });
+});
+
+describe("a tab's heading puts its counts on a caption of their own (gate U2, eighth reading)", () => {
+  it("draws the title, then the counts with tabular numerals, then the description on its own muted line", () => {
+    const html = renderToString(
+      <ContextHeading
+        title="Conexões desta nota"
+        description="Como esta nota se liga a outras, e quem decidiu."
+        detail="5 conexões · 2 sugestões."
+      />
+    );
+    const title = html.indexOf("Conexões desta nota");
+    const counts = html.indexOf("5 conexões · 2 sugestões.");
+    const description = html.indexOf("Como esta nota se liga");
+    expect(title).toBeLessThan(counts);
+    expect(counts).toBeLessThan(description);
+    expect(html).toMatch(
+      /<p[^>]*data-heading-detail=""[^>]*tabular-nums[^>]*>5 conexões · 2 sugestões\.<\/p>/u
+    );
+    // The description is a paragraph of its own: the counts never run into it.
+    expect(html).toMatch(
+      /<p class="[^"]*text-muted-foreground[^"]*">Como esta nota se liga a outras, e quem decidiu\.<\/p>/u
+    );
+  });
+
+  it("draws no caption when a tab has no counts to say", () => {
+    const html = renderToString(<ContextHeading title="Histórico" description="Tudo que mudou." />);
+    expect(html).not.toContain("data-heading-detail");
   });
 });
 
