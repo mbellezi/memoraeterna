@@ -708,7 +708,7 @@ describe("theme preference", () => {
     });
   });
 
-  it("fills a missing timestamp and still replaces a file that holds an invalid value, as before", async () => {
+  it("fills a missing timestamp, and an invalid value falls back alone without rewriting the file", async () => {
     const path = await settingsDirectory("memora-theme-invalid-");
     const stored = without(storedApp({}), "updatedAt");
     await writeFile(join(path, "app-settings.json"), JSON.stringify(stored));
@@ -719,14 +719,16 @@ describe("theme preference", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect((await new SettingsService(path).getApp()).updatedAt).toBe(read.updatedAt);
 
-    await writeFile(
-      join(path, "app-settings.json"),
-      JSON.stringify(storedApp({ themeMode: "auto" }))
-    );
-    const replaced = await new SettingsService(path).getApp();
-    expect(replaced).toMatchObject({ themeMode: "dark", navigationCollapsed: false });
-    const rewritten = JSON.parse(await readFile(join(path, "app-settings.json"), "utf8"));
-    expect(rewritten).toMatchObject({ themeMode: "dark", navigationCollapsed: false });
+    const invalid = JSON.stringify(storedApp({ themeMode: "auto" }));
+    await writeFile(join(path, "app-settings.json"), invalid);
+    const repaired = await new SettingsService(path, { logger: { warn: vi.fn() } }).getApp();
+    // Only the invalid field falls back; the file still holds what the person stored.
+    expect(repaired).toMatchObject({
+      themeMode: "dark",
+      navigationCollapsed: true,
+      debugMode: true
+    });
+    expect(await readFile(join(path, "app-settings.json"), "utf8")).toBe(invalid);
   });
 
   it.each(["system", "dark", "light"] as const)(
@@ -862,6 +864,249 @@ describe("storage settings after the cut (F4 T98)", () => {
     expect(
       JSON.parse(await readFile(join(path, "storage-settings.json"), "utf8"))
     ).not.toHaveProperty("deletionPolicy");
+  });
+});
+
+describe("a stored field that is invalid falls back alone (T188 R6)", () => {
+  // Obviously fake values: a stored setting can hold a secret or a path, and none may reach a log.
+  const secret = "sk-fake-not-a-real-key-0000";
+  const folder = "/Users/nobody/fake-private-folder";
+  const valid = {
+    ...defaultAppSettings,
+    language: "pt-BR",
+    updatedAt: "2026-01-02T03:04:05.000Z",
+    navigationCollapsed: true,
+    debugMode: true,
+    summaryMinimumWordCount: 77,
+    sourceRelationSettings: {
+      ...defaultAppSettings.sourceRelationSettings,
+      evidenceChunksPerSource: 5,
+      minImportance: 0.9,
+      includeWeakTypes: true
+    }
+  };
+  const invalidLine =
+    "Stored app settings hold invalid fields that read as their defaults until the next save";
+  const unknownLine =
+    "Stored app settings hold unknown keys that are left out of what is read until the next save";
+
+  async function stored(document: unknown) {
+    vi.stubEnv("MEMORA_DATABASE_URL", "");
+    const path = await mkdtemp(join(tmpdir(), "memora-field-fallback-"));
+    paths.push(path);
+    const text = JSON.stringify(document, null, 2);
+    await writeFile(join(path, "app-settings.json"), text);
+    return { path, text };
+  }
+  const nothingLogged = (warn: ReturnType<typeof vi.fn>) => {
+    const everything = JSON.stringify(warn.mock.calls);
+    for (const value of [secret, folder]) expect(everything).not.toContain(value);
+  };
+
+  it("keeps every valid field when one is invalid, logs its key once and rewrites nothing", async () => {
+    const { path, text } = await stored({ ...valid, themeMode: secret });
+    const warn = vi.fn();
+    const service = new SettingsService(path, { logger: { warn } });
+    const read = await service.getApp();
+    expect(read).toMatchObject({
+      themeMode: "dark",
+      language: "pt-BR",
+      updatedAt: "2026-01-02T03:04:05.000Z",
+      navigationCollapsed: true,
+      debugMode: true,
+      summaryMinimumWordCount: 77,
+      sourceRelationSettings: valid.sourceRelationSettings
+    });
+    await service.getApp();
+    expect(warn.mock.calls).toEqual([[`${invalidLine}: themeMode`]]);
+    nothingLogged(warn);
+    expect(await readFile(join(path, "app-settings.json"), "utf8")).toBe(text);
+  });
+
+  it("repairs a wrong type and an out-of-range number, each by its own key", async () => {
+    const { path, text } = await stored({
+      ...valid,
+      navigationCollapsed: secret,
+      summaryMinimumWordCount: "77",
+      graphWheelZoomSensitivity: 9.5,
+      relationTypeSimilarityThreshold: -3,
+      language: folder
+    });
+    const warn = vi.fn();
+    const read = await new SettingsService(path, {
+      desktopLocale: "fr",
+      logger: { warn }
+    }).getApp();
+    expect(read).toMatchObject({
+      language: "fr",
+      navigationCollapsed: false,
+      summaryMinimumWordCount: 40,
+      graphWheelZoomSensitivity: 1,
+      relationTypeSimilarityThreshold: 0.92,
+      debugMode: true,
+      themeMode: "dark",
+      updatedAt: "2026-01-02T03:04:05.000Z"
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [line] = warn.mock.calls[0] as [string];
+    expect(line.startsWith(`${invalidLine}: `)).toBe(true);
+    expect(
+      line
+        .slice(invalidLine.length + 2)
+        .split(", ")
+        .sort()
+    ).toEqual([
+      "graphWheelZoomSensitivity",
+      "language",
+      "navigationCollapsed",
+      "relationTypeSimilarityThreshold",
+      "summaryMinimumWordCount"
+    ]);
+    nothingLogged(warn);
+    expect(await readFile(join(path, "app-settings.json"), "utf8")).toBe(text);
+  });
+
+  it("drops an unknown key without naming it, and says nothing of an unknown key the schema strips", async () => {
+    const { path } = await stored({
+      ...valid,
+      [`extra-${secret}`]: folder,
+      sourceRelationSettings: { ...valid.sourceRelationSettings, [`unknown-${secret}`]: folder }
+    });
+    const warn = vi.fn();
+    const read = await new SettingsService(path, { logger: { warn } }).getApp();
+    expect(read.sourceRelationSettings).toEqual(valid.sourceRelationSettings);
+    expect(read).not.toHaveProperty(`extra-${secret}`);
+    expect(read).toMatchObject({ language: "pt-BR", debugMode: true });
+    expect(warn.mock.calls).toEqual([[`${unknownLine}: sourceRelationSettings`]]);
+    nothingLogged(warn);
+
+    const plain = await stored({ ...valid, [`extra-${secret}`]: folder });
+    const quiet = vi.fn();
+    expect(
+      await new SettingsService(plain.path, { logger: { warn: quiet } }).getApp()
+    ).toMatchObject({ language: "pt-BR", debugMode: true });
+    expect(quiet).not.toHaveBeenCalled();
+  });
+
+  it("repairs one bad leaf of a nested object and keeps its sibling leaves", async () => {
+    const { path } = await stored({
+      ...valid,
+      sourceRelationSettings: { ...valid.sourceRelationSettings, minImportance: 5 },
+      canonicalMatchingSettings: {
+        ...valid.canonicalMatchingSettings,
+        entityCandidateLimit: 8,
+        confirmationBatchSize: secret
+      }
+    });
+    const warn = vi.fn();
+    const read = await new SettingsService(path, { logger: { warn } }).getApp();
+    expect(read.sourceRelationSettings).toEqual({
+      ...valid.sourceRelationSettings,
+      minImportance: defaultAppSettings.sourceRelationSettings.minImportance
+    });
+    expect(read.canonicalMatchingSettings).toEqual({
+      ...valid.canonicalMatchingSettings,
+      entityCandidateLimit: 8,
+      confirmationBatchSize: defaultAppSettings.canonicalMatchingSettings.confirmationBatchSize
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [line] = warn.mock.calls[0] as [string];
+    expect(
+      line
+        .slice(invalidLine.length + 2)
+        .split(", ")
+        .sort()
+    ).toEqual([
+      "canonicalMatchingSettings.confirmationBatchSize",
+      "sourceRelationSettings.minImportance"
+    ]);
+    nothingLogged(warn);
+  });
+
+  it("falls back to an empty list of presets when one of them is invalid, and keeps the other fields", async () => {
+    const preset = {
+      id: "afbec711-07cd-43b1-8088-153df3dc5f73",
+      name: "My matching",
+      settings: {
+        ...recommendedMatchingConfiguration,
+        sourceRelationSettings: {
+          ...recommendedMatchingConfiguration.sourceRelationSettings,
+          minConfidence: 7
+        }
+      }
+    };
+    const { path } = await stored({ ...valid, matchingPresets: [preset] });
+    const warn = vi.fn();
+    const read = await new SettingsService(path, { logger: { warn } }).getApp();
+    expect(read).toMatchObject({ navigationCollapsed: true, summaryMinimumWordCount: 77 });
+    expect(read.matchingPresets.find((item) => item.id === preset.id)).toBeUndefined();
+    expect(warn.mock.calls).toEqual([[`${invalidLine}: matchingPresets`]]);
+  });
+
+  it("writes nothing to the database on a read, and the next save keeps every other stored field", async () => {
+    const rows = new Map<string, unknown>([
+      ["app.preferences", { ...structuredClone(valid), themeMode: secret }]
+    ]);
+    const writes: string[] = [];
+    const pool = {
+      async query(text: string, values: readonly unknown[] = []) {
+        const key = String(values[0]);
+        if (/^\s*select/iu.test(text))
+          return {
+            rows: rows.has(key) ? [{ key, value: rows.get(key), updatedAt: new Date() }] : []
+          };
+        writes.push(key);
+        rows.set(key, structuredClone(values[1]));
+        return { rows: [{ key, value: values[1], updatedAt: new Date() }], rowCount: 1 };
+      }
+    } as never;
+    const before = structuredClone(rows.get("app.preferences"));
+    const warn = vi.fn();
+    const service = new SettingsService(tmpdir(), {
+      getDatabasePool: () => pool,
+      logger: { warn }
+    });
+    expect(await service.getApp()).toMatchObject({
+      themeMode: "dark",
+      summaryMinimumWordCount: 77
+    });
+    expect(writes).toEqual([]);
+    expect(rows.get("app.preferences")).toEqual(before);
+    expect(warn.mock.calls).toEqual([[`${invalidLine}: themeMode`]]);
+    nothingLogged(warn);
+
+    await service.updateApp({ debugMode: false });
+    expect(writes).toEqual(["app.preferences"]);
+    expect(rows.get("app.preferences")).toMatchObject({
+      themeMode: "dark",
+      debugMode: false,
+      summaryMinimumWordCount: 77,
+      navigationCollapsed: true
+    });
+    const after = vi.fn();
+    await new SettingsService(tmpdir(), {
+      getDatabasePool: () => pool,
+      logger: { warn: after }
+    }).getApp();
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("never puts a stored value in an error either, when the whole document is no object", async () => {
+    const rows = new Map<string, unknown>([["app.preferences", secret]]);
+    const pool = {
+      async query(_text: string, values: readonly unknown[] = []) {
+        const key = String(values[0]);
+        return { rows: [{ key, value: rows.get(key), updatedAt: new Date() }] };
+      }
+    } as never;
+    const failure = await new SettingsService(tmpdir(), { getDatabasePool: () => pool })
+      .getApp()
+      .then(
+        () => null,
+        (error: unknown) => error
+      );
+    expect(failure).toBeInstanceOf(Error);
+    expect(String((failure as Error).message)).not.toContain(secret);
   });
 });
 
