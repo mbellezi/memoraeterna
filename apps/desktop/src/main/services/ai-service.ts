@@ -2554,18 +2554,24 @@ export class AiService {
   /**
    * Whether rank calls of an operation have a ranker to run on (see {@link DecideRouteStatus}).
    * `purpose` is `documents` for the topic gate's calibrated scores (a failed parity check closes
-   * it, D13) and `pairs` for the relation decider.
+   * it, D13) and `pairs` for the relation decider. A ranker whose stored validation names another
+   * runtime build reads `not_validated`, as the call that would have found it refuses it; one whose
+   * build cannot be read reads `not_ready`.
    */
   public async decideRouteStatus(
     operation?: string,
     purpose: RankPurpose = "documents"
   ): Promise<DecideRouteStatus> {
     try {
-      await this.resolveDecideRoute(
+      const { model, entry } = await this.resolveDecideRoute(
         createAiConfigRepository(this.requirePool()),
         operation,
         purpose
       );
+      // The same rule `rank` applies: a validation made on another runtime build is not ready.
+      if (!(await this.rankerValidationHolds(model, entry))) {
+        throw new Error("errors.localModels.rankerNotValidated");
+      }
       return "ready";
     } catch (error) {
       const key = error instanceof Error ? error.message : "";
@@ -2573,6 +2579,8 @@ export class AiService {
       if (key === "errors.ai.unsupportedTask") return "incompatible";
       if (key === "errors.localModels.notReady") return "not_ready";
       if (key === "errors.localModels.rankerNotValidated") return "not_validated";
+      // The build could not be read (the helper is missing or the runtime did not load).
+      if (error instanceof RankerBuildUnreadable) return "not_ready";
       throw error;
     }
   }
@@ -2850,18 +2858,9 @@ export class AiService {
         async () => {
           const ranker = await this.residentRanker(model);
           // The validation holds only for the runtime build it ran on (T11): checked before any call.
-          const runtimeBuild = await this.rankerBuild(ranker);
-          if (
-            !isDecideValidationCurrent(model.metadata.decideValidation, {
-              runtime: entry.runtime,
-              revision: entry.revision,
-              artifactSha256: rankerCatalogArtifactSha256(entry),
-              runtimeBuild
-            })
-          ) {
-            // Decide stays closed on this validation until it changes: no call asks again.
+          const { runtimeBuild, current } = await this.checkRankerValidation(ranker, model, entry);
+          if (!current) {
             staleBuild = runtimeBuild;
-            this.staleRankerValidations.set(model.id, storedValidationIdentity(model, entry));
             throw new Error("errors.localModels.rankerNotValidated");
           }
           const descriptor = ranker.adapter.describe();
@@ -2941,6 +2940,50 @@ export class AiService {
         throw error;
       };
     }
+  }
+
+  /**
+   * The one rule for "the ranker can decide" on the runtime build: the stored validation holds only
+   * for the build the ranker runs on (T11). A validation made on another build keeps decide closed
+   * until it changes, so no call asks again (`refusedForStaleValidation`).
+   */
+  private async checkRankerValidation(
+    ranker: ResidentLocalAdapter,
+    model: LocalModelRecord,
+    entry: LocalModelCatalogEntry
+  ): Promise<{ runtimeBuild: string; current: boolean }> {
+    const runtimeBuild = await this.rankerBuild(ranker);
+    const current = isDecideValidationCurrent(model.metadata.decideValidation, {
+      runtime: entry.runtime,
+      revision: entry.revision,
+      artifactSha256: rankerCatalogArtifactSha256(entry),
+      runtimeBuild
+    });
+    if (!current) this.staleRankerValidations.set(model.id, storedValidationIdentity(model, entry));
+    return { runtimeBuild, current };
+  }
+
+  /**
+   * {@link checkRankerValidation} for a status read, outside the lane and with no AI call: it reads
+   * the build of the resident ranker (loading it as the next call would, without a usage claim), and
+   * a refusal asks the model service for one re-validation with the refusing build, as a refused
+   * call does after its lane is free.
+   */
+  private async rankerValidationHolds(
+    model: LocalModelRecord,
+    entry: LocalModelCatalogEntry
+  ): Promise<boolean> {
+    let checked: { runtimeBuild: string; current: boolean };
+    try {
+      const resident = this.resident.rank;
+      const ranker =
+        resident?.localModelId === model.id ? resident : await this.residentRanker(model);
+      checked = await this.checkRankerValidation(ranker, model, entry);
+    } catch (error) {
+      throw new RankerBuildUnreadable(error);
+    }
+    if (!checked.current) this.noteStaleRankerValidation(model.id, checked.runtimeBuild);
+    return checked.current;
   }
 
   /** Tells the model service of a stale validation; its failure never reaches the caller. */
@@ -4000,6 +4043,13 @@ function defaultBaseUrl(provider: AiProviderConfigInput["provider"]): string {
 }
 
 type RankerAdapter = AiModelAdapter & { runtimeBuild(): Promise<string> };
+
+/** A status read could not load the ranker or read its runtime build; the cause is kept. */
+class RankerBuildUnreadable extends Error {
+  constructor(cause: unknown) {
+    super("errors.localModels.notReady", { cause });
+  }
+}
 
 /**
  * The route keys of a call (D18): its operation override, the class route of a class it states,

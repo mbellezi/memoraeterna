@@ -543,9 +543,10 @@ describe("rank on a validated dedicated ranker", () => {
     const stale = fakeRanker("memora-mlx-helper@sha256:" + "c".repeat(64));
     build.mockImplementation((model) => stale.adapter(model.modelId));
 
-    // The cheap status reads only the stored record; the build is checked once the ranker loads.
-    await expect(ai.decideRouteStatus()).resolves.toBe("ready");
+    // A call that comes first finds the other build when the ranker loads and records the refusal;
+    // the status then reads the same (the one rule, T189).
     await expect(ai.rank(gateInput)).rejects.toThrow("errors.localModels.rankerNotValidated");
+    await expect(ai.decideRouteStatus()).resolves.toBe("not_validated");
 
     expect(stale.run).not.toHaveBeenCalled();
     expect(db.recordTaskRun.mock.calls[0]![0]).toMatchObject({
@@ -652,9 +653,57 @@ describe("a ranker refused for another runtime build (RNKV)", () => {
   const failedRuns = () =>
     db.recordTaskRun.mock.calls.filter(([run]) => run.status === "failed").length;
 
+  it("reads not_validated at once, with no call, when the stored validation names another build (T189)", async () => {
+    const { ai, stale, runtimeBuild, onStaleRankerValidation, model } = staleRanker();
+
+    // One rule for "the ranker can decide": the status compares the build as `rank` does, so it
+    // never reads ready for a ranker that the next call refuses.
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("not_validated");
+    await expect(ai.decideRouteStatus("relation_decide", "pairs")).resolves.toBe("not_validated");
+    await expect(ai.decideRouteStatus()).resolves.toBe("not_validated");
+
+    expect(runtimeBuild).toHaveBeenCalledOnce();
+    expect(stale.run).not.toHaveBeenCalled();
+    expect(db.recordTaskRun).not.toHaveBeenCalled();
+    // The refusal asks for one re-validation with the refusing build, as a refused call does.
+    expect(onStaleRankerValidation).toHaveBeenCalledOnce();
+    expect(onStaleRankerValidation).toHaveBeenCalledWith(model.id, rebuilt);
+    // A call is then refused by the route, before the lane: no second build read, no run row.
+    await expect(ai.rank(gateInput)).rejects.toThrow("errors.localModels.rankerNotValidated");
+    expect(runtimeBuild).toHaveBeenCalledOnce();
+    expect(db.recordTaskRun).not.toHaveBeenCalled();
+  });
+
+  it("reads ready while the stored validation holds on the build the ranker runs on", async () => {
+    addRanker("mlx", { route: true });
+    const { ai, build } = service();
+    const current = fakeRanker(mlxBuild);
+    const runtimeBuild = vi.fn(async () => mlxBuild);
+    build.mockImplementation((record) => ({ ...current.adapter(record.modelId), runtimeBuild }));
+
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+    await expect(ai.rank(gateInput)).resolves.toMatchObject({ runtimeBuild: mlxBuild });
+    // The build is read once while the ranker stays resident, whoever asks first.
+    expect(runtimeBuild).toHaveBeenCalledOnce();
+  });
+
+  it("reads not_ready, and asks again next time, when the build cannot be read", async () => {
+    addRanker("mlx", { route: true });
+    const { ai, build } = service();
+    const broken = fakeRanker(mlxBuild);
+    const runtimeBuild = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error("ENOENT: the helper is missing"))
+      .mockResolvedValue(mlxBuild);
+    build.mockImplementation((record) => ({ ...broken.adapter(record.modelId), runtimeBuild }));
+
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("not_ready");
+    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
+  });
+
   it("closes the route for both purposes after the first refusal, so no call asks again", async () => {
     const { ai, stale, runtimeBuild } = staleRanker();
-    await expect(ai.decideRouteStatus("topic_gate")).resolves.toBe("ready");
 
     await expect(ai.rank(gateInput)).rejects.toThrow("errors.localModels.rankerNotValidated");
     expect(failedRuns()).toBe(1);
