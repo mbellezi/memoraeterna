@@ -193,3 +193,25 @@ export function createTestDom(): TestDom {
     }
   };
 }
+
+/**
+ * The links of a chart's height chain that would not hand the full-window layer's height down. The
+ * layer's body is a column that fills the window; each element from `target` up to it must be able to
+ * shrink (`min-h-0`) and take the height left (`flex-1` or `h-full`, or be `contents`). The DOM here has
+ * no layout, so the chain is read from the classes, as the Map's page-bounding tests do. Empty: whole.
+ */
+export function heightChainBreaks(layer: Element, target: Element): string[] {
+  const tokens = (node: Element) =>
+    new Set((node.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));
+  const body = layer.lastElementChild;
+  const breaks: string[] = [];
+  for (let node: Element | null = target; node && node !== body; node = node.parentElement) {
+    const classes = tokens(node);
+    if (classes.has("contents")) continue;
+    const label = `${node.tagName.toLowerCase()}.${[...classes].slice(0, 3).join(".")}`;
+    if (!classes.has("min-h-0")) breaks.push(`${label} cannot shrink`);
+    if (!classes.has("flex-1") && !classes.has("h-full")) breaks.push(`${label} does not fill`);
+  }
+  if (body?.contains(target) !== true) breaks.push("the target is not in the layer");
+  return breaks;
+}

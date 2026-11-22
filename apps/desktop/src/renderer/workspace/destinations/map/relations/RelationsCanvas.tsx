@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Sigma from "sigma";
-import { ChevronLeft, Minus, Plus, Scan } from "lucide-react";
+import { ChevronLeft, LocateFixed, Minus, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -63,7 +63,7 @@ import {
   branchNodeDisplay,
   buildBranchSigmaGraph,
   carryBranchLayout,
-  drawMidpointGlyph,
+  drawGlyphAt,
   fitReserve,
   landscapeTurn,
   nodeEmphasis,
@@ -78,6 +78,7 @@ import {
 } from "./branch-sigma";
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { planNotesFit } from "./branch-fit";
+import { glyphSpot } from "./glyph-spot";
 import { drillChipLabel as drillChipName, rankedNotes } from "./branch-words";
 import {
   bandZones,
@@ -88,6 +89,7 @@ import {
   type BandDot,
   type BandSession
 } from "./branch-bands";
+import { useFrameRefit } from "./frame-refit";
 import { inkOn } from "./ink-on";
 import {
   grown,
@@ -173,14 +175,29 @@ export interface RelationsCanvasProps {
   onBandCounts?: (counts: { printed: number; total: number }) => void;
   /** A request to show one topic's notes (from the readout's button): each request has its own nonce. */
   showTopicRequest?: { topic: string; nonce: number } | null;
-  /** The first of the control stack at the top right: the full-window button (a shared primitive). */
-  controlsStart?: ReactNode;
+  /** Changes when the full window opens or closes: the camera fits the picture to the new frame, even after a move. */
+  refitOn?: boolean;
   /** The layout engine; the worker unless a screen module settles it another way. */
   createLayout?: BranchLayoutFactory;
   className?: string;
 }
 
 type Failure = "layout" | "context";
+
+/** Whether the focus came by keyboard (or cannot be told): the canvas's key hint is for the keyboard, not for a layer a click opened. */
+const keyboardFocus = (target: Element) => {
+  try {
+    return target.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+};
+
+/** A camera the person had, to give back when the full window closes. */
+interface CameraSave {
+  camera: { x: number; y: number; ratio: number; angle: number };
+  interacted: boolean;
+}
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
@@ -232,13 +249,19 @@ export function RelationsCanvas({
   onTwinsShown,
   onBandCounts,
   showTopicRequest = null,
-  controlsStart,
+  refitOn,
   createLayout = workerLayout,
   className
 }: RelationsCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const api = useRef<{
     fit: () => void;
+    /** The frame changed size under a camera the person had moved: fit again once it is laid out. */
+    refit: () => void;
+    /** The camera the person has now, to give back when the full window closes (V7). */
+    save: () => CameraSave;
+    /** Gives a saved camera back (a fit again when the person had not moved it). */
+    restore: (saved: CameraSave) => void;
     zoom: (factor: number) => void;
     emphasise: (target: BranchTarget | null) => void;
     setSensitivity: (value: number) => void;
@@ -248,6 +271,8 @@ export function RelationsCanvas({
     setCursorTopic: (topic: string | null) => void;
     showTopic: (topic: string) => void;
   } | null>(null);
+  // The full window opened or closed: the camera is fitted to the larger frame and given back (V7).
+  useFrameRefit(refitOn, model, api);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [retry, setRetry] = useState(0);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -277,7 +302,6 @@ export function RelationsCanvas({
     [model]
   );
   const hasTopics = model.groups.length >= 2;
-  const hasControlsStart = controlsStart !== undefined && controlsStart !== null;
   const sensitivity = useRef(wheelZoomSensitivity);
   // A model read again for the same branch rebuilds the canvas where the last one left off.
   const carry = useRef<BranchCarry | null>(null);
@@ -443,6 +467,11 @@ export function RelationsCanvas({
       const glyphsAtRest = model.edges.length <= branchConfig.glyphsAtRestMax;
       const reducedMotion =
         typeof window.matchMedia === "function" && window.matchMedia(reducedMotionQuery).matches;
+      // The boxes a kind glyph keeps off (FULLW I3): the notes' labels, the topics' names and the
+      // bands' counts as `drawLabels` last placed them. The glyphs are drawn by Sigma before the
+      // labels of the same frame, so they follow the last placement; a change in it draws them once more.
+      let glyphBlockers: readonly Box[] = [];
+      let glyphBlockersKey = "";
       const renderer: Sigma = buildRenderer(
         container,
         disposer,
@@ -474,10 +503,9 @@ export function RelationsCanvas({
               if (data.glyph === false) return;
               const attributes = graph.getEdgeAttributes(data.key);
               if (attributes.interactionTarget !== null) return;
-              drawMidpointGlyph(
+              drawGlyphAt(
                 context,
-                source,
-                target,
+                glyphSpot(source, target, glyphBlockers, data.glyphScale ?? 1),
                 attributes.stance,
                 data.glyphColor ?? palette.stance[attributes.stance ?? "related"],
                 palette,
@@ -629,7 +657,7 @@ export function RelationsCanvas({
       };
       const controlZones = () => {
         const { width } = renderer.getDimensions();
-        const stack = (hasTopics ? 4 : 3) + (hasControlsStart ? 1 : 0);
+        const stack = hasTopics ? 4 : 3;
         return [
           {
             x0: width - controlsRight.width,
@@ -1157,6 +1185,19 @@ export function RelationsCanvas({
           places = rememberPlaces(result.placed);
           placed = result.placed;
           session = { key, placed: result.placed, at };
+        }
+        // A kind glyph is not drawn on a label's box nor on a topic's name (FULLW I3): it moves along
+        // its line to a free point or goes. A different placement draws the glyphs once more.
+        glyphBlockers = [...placed.map((label) => label.box), ...countBoxes];
+        const blockersKey = glyphBlockers
+          .map(
+            (box) =>
+              `${Math.round(box.x0)},${Math.round(box.y0)},${Math.round(box.x1)},${Math.round(box.y1)}`
+          )
+          .join(";");
+        if (blockersKey !== glyphBlockersKey) {
+          glyphBlockersKey = blockersKey;
+          renderer.scheduleRefresh();
         }
         // Say whether a number in brackets is on screen (the key explains it then, R7).
         const twinsNow = placed.some(
@@ -1686,6 +1727,34 @@ export function RelationsCanvas({
           interacted = false;
           if (currentView === "notes") fit();
         },
+        refit: () => {
+          interacted = false;
+          fittedFor = "";
+          // After the frame's new size is read (the resize observer's), not before.
+          requestAnimationFrame(() => {
+            renderer.resize();
+            scheduleFit();
+          });
+        },
+        save: () => ({ camera: camera.getState(), interacted }),
+        restore: (saved) => {
+          if (!saved.interacted) {
+            interacted = false;
+            fittedFor = "";
+            requestAnimationFrame(() => {
+              renderer.resize();
+              scheduleFit();
+            });
+            return;
+          }
+          // Set at once, so the resize observer's fit for the frame's new size leaves it alone.
+          interacted = true;
+          requestAnimationFrame(() => {
+            renderer.resize();
+            camera.setState(saved.camera);
+            renderer.scheduleRefresh();
+          });
+        },
         zoom: (factor) => {
           if (currentView === "topics") {
             if (factor > 1) switchView("notes");
@@ -1825,11 +1894,12 @@ export function RelationsCanvas({
       <div
         ref={containerRef}
         className="focus-ring-inset absolute inset-0"
+        data-full-window-first=""
         role="application"
         aria-label={canvasLabel}
         aria-describedby={hintId}
         tabIndex={0}
-        onFocus={() => setFocused(true)}
+        onFocus={(event) => setFocused(keyboardFocus(event.currentTarget))}
         onBlur={() => {
           setFocused(false);
           if (cursor !== null) stand(null);
@@ -1887,10 +1957,9 @@ export function RelationsCanvas({
         </div>
       ) : null}
       <div className="absolute right-2 top-2 flex flex-col gap-1">
-        {controlsStart}
         {view === "notes" ? (
           <CanvasControl label={t("mapRelations.controls.fit")} onClick={() => api.current?.fit()}>
-            <Scan aria-hidden="true" />
+            <LocateFixed aria-hidden="true" />
           </CanvasControl>
         ) : null}
         <CanvasControl

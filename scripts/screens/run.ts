@@ -45,6 +45,9 @@
  *                                  with its reason and never counted as a pass
  *   --contact-sheet                `<surface>/contact-sheet.<locale>[.<page>].png` per surface (beside the record frame where it has one)
  *   --out <name>                   the folder name under `.cache/f6/screens/` (a card id such as T201)
+ * A surface that keeps `standing` interactions (`surfaces.ts`: the graph windows open their full-window layer)
+ * takes them, on its plain fixture, in every run that takes screenshots, so a bare `--check` over such a surface
+ * is a harness run too: the layer is opened once at each width and theme and judged like any `--interact` state.
  *   --list-variants                print the variant names and exit
  *   --plant <kind>                 test-only: plant a defect in every mount to prove a check fails on it
  * A harness capture fails, never passes in silence, when: the page rendered another locale, theme, width or
@@ -105,7 +108,7 @@ import {
   type HarnessOptions
 } from "./harness-plan";
 import type { MountResult, ScreenTheme } from "./harness";
-import { parseInteraction } from "./names";
+import { parseInteraction, type Interaction } from "./names";
 import { selfTestSurface } from "./selftest/index";
 import { writeHarnessOutputs } from "./harness-output";
 import {
@@ -509,7 +512,18 @@ export async function main(argv: readonly string[]): Promise<number> {
   if (selected.length === 0)
     throw new Error("No surface has an implementation and a screen module");
   const jobs = captureJobs(selected, args);
-  const harness = isHarnessRun(args);
+  // A surface's standing interactions (a full-window layer opened once) are taken on its plain
+  // fixture in any run that takes screenshots; such a run is a harness run (FULLW).
+  const standingOf = (surface: string): Interaction[] =>
+    args.shots
+      ? (selected.find((entry) => entry.id === surface)?.standing ?? []).map((state) =>
+          parseInteraction(`${state.name}=${state.steps}`)
+        )
+      : [];
+  const harness = isHarnessRun(
+    args,
+    selected.some((entry) => standingOf(entry.id).length > 0)
+  );
 
   const run = runId();
   const place = outputPlace(repositoryRoot, harness, args.out, run);
@@ -533,7 +547,13 @@ export async function main(argv: readonly string[]): Promise<number> {
     const planned = harness
       ? jobs.map((job) => ({
           ...job,
-          files: plannedFiles(job, args, args.locale, args.focus !== null)
+          files: plannedFiles(
+            job,
+            args,
+            args.locale,
+            args.focus !== null,
+            job.variant ? [] : standingOf(job.surface)
+          )
         }))
       : jobs;
     writeFileSync(

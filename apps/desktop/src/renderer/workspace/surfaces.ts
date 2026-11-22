@@ -30,7 +30,35 @@ export interface SurfaceEntry {
   readonly screen: string;
   /** An object panel: its success state shows the path ribbon (`[data-path-ribbon]`). */
   readonly ribbon?: true;
+  /**
+   * Interaction states the screens tool takes of this surface in every run that takes screenshots,
+   * without an `--interact` flag (F6 FULLW): a surface with a full-window layer opens it once, at
+   * each width and theme, so the layer check, the contrast sampler and the overflow checks see it.
+   */
+  readonly standing?: readonly StandingInteraction[];
 }
+
+/** One standing interaction: the state's name (the shot's `.<name>.png`) and its steps, in `--interact` syntax. */
+export interface StandingInteraction {
+  readonly name: string;
+  readonly steps: string;
+}
+
+/** Opens the surface's full-window layer (the button every graph window has) and waits for it to lay out. */
+const openLayer: StandingInteraction = {
+  name: "full",
+  steps: "click:[data-full-window-toggle];wait:900"
+};
+/** The Note page opens on its list: the Grafo tab first, by keyboard, then the layer. */
+const openNoteLayer: StandingInteraction = {
+  name: "full",
+  steps:
+    'focus:[role=tab][id$="-list"];key:ArrowRight;wait:600;click:[data-full-window-toggle];wait:900'
+};
+const withStanding = (surface: SurfaceEntry, standing: StandingInteraction): SurfaceEntry => ({
+  ...surface,
+  standing: [standing]
+});
 
 /** What a fake `window.app` answers: a value, or a function of the call's arguments, per call path. */
 export type ScreenFixtureSet = Readonly<Record<string, unknown>>;
@@ -131,7 +159,7 @@ export const surfaces: readonly SurfaceEntry[] = [
   destination("explore", "Explore"),
   destination("library", "Library"),
   destination("inbox", "Inbox"),
-  destination("map", "Map"),
+  withStanding(destination("map", "Map"), openLayer),
   // The Inbox and the Map as the previous panel of a stack: their list and table in the 240 px column.
   entry(
     "destination-inbox-compact",
@@ -153,18 +181,24 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/destinations/map/shape/shape-fixtures.ts",
     "workspace/destinations/map/map-one-level.screen.tsx"
   ),
-  entry(
-    "map-relations",
-    "destination",
-    "workspace/destinations/map/relations/RelationsLens.tsx",
-    "workspace/destinations/map/relations/relations.screen.tsx"
+  withStanding(
+    entry(
+      "map-relations",
+      "destination",
+      "workspace/destinations/map/relations/RelationsLens.tsx",
+      "workspace/destinations/map/relations/relations.screen.tsx"
+    ),
+    openLayer
   ),
   // The Grafo centred on one note ("Centro: uma nota", F6 T212): the dial, its key and its readout.
-  entry(
-    "map-dial",
-    "destination",
-    "components/viz/dial/Dial.tsx",
-    "components/viz/dial/dial.screen.tsx"
+  withStanding(
+    entry(
+      "map-dial",
+      "destination",
+      "components/viz/dial/Dial.tsx",
+      "components/viz/dial/dial.screen.tsx"
+    ),
+    openLayer
   ),
   // The Grafo's table alone ("Só tabela"): a large branch with the notice and the lists around it.
   entry(
@@ -174,11 +208,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/destinations/map/relations/relations-table.screen.tsx"
   ),
   // Map › Ramo (F6 T216): one branch as an outline, the selected note's connections in the gutter.
-  entry(
-    "map-ramo",
-    "destination",
-    "workspace/destinations/map/branch/RamoLens.tsx",
-    "workspace/destinations/map/branch/ramo.screen.tsx"
+  withStanding(
+    entry(
+      "map-ramo",
+      "destination",
+      "workspace/destinations/map/branch/RamoLens.tsx",
+      "workspace/destinations/map/branch/ramo.screen.tsx"
+    ),
+    openLayer
   ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
@@ -280,7 +317,7 @@ export const surfaces: readonly SurfaceEntry[] = [
   contextTab("connections"),
   contextTab("mentions"),
   contextTab("evidence"),
-  contextTab("graph"),
+  withStanding(contextTab("graph"), openLayer),
   contextTab("history"),
   contextTab("ask"),
   // The topic panel's shape block (F6 T213): its subtopics as a list-icicle.
@@ -382,11 +419,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "components/onboarding/use-first-run.tsx",
     "components/onboarding/onboarding.screen.tsx"
   ),
-  entry(
-    "note-page",
-    "hosted",
-    "components/note-page/NotePage.tsx",
-    "components/note-page/note-page.screen.tsx"
+  withStanding(
+    entry(
+      "note-page",
+      "hosted",
+      "components/note-page/NotePage.tsx",
+      "components/note-page/note-page.screen.tsx"
+    ),
+    openNoteLayer
   ),
   entry(
     "topic-page",

@@ -6,10 +6,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronRight, CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
+import { CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import type { PanelLoadState } from "../../../PanelFrame";
@@ -21,6 +22,10 @@ import {
   ChartFrame,
   countPhrase,
   formatCount,
+  FullWindow,
+  FullWindowButton,
+  fullWindowCorner,
+  chartPhase,
   HowToRead,
   kind as kindScale,
   pluralize,
@@ -28,10 +33,10 @@ import {
   ReadoutSection,
   SwatchOtherBranch,
   tableMeasure,
+  useFullWindow,
   useVizMeasure,
   wrapText,
   type ChartState,
-  type HowToReadItem,
   type VizAnnouncement
 } from "../../../../components/viz";
 import {
@@ -48,6 +53,7 @@ import { useChartTop } from "../shape/ShapeView";
 import { useHostBottom } from "../shape/use-host-bottom";
 import { MixedGlyph, RamoChart, type RamoChartHandle, type RamoCrumb } from "./RamoChart";
 import { layoutRamo, type RamoLayout, type RamoLayoutRow } from "./ramo-layout";
+import { snapToRows } from "./ramo-snap";
 import {
   buildRamoModel,
   columnHead,
@@ -71,6 +77,8 @@ import {
   type RamoTopic
 } from "./ramo-model";
 import { useRamoRefresh, useRamoTree, useTopicPages } from "./ramo-reads";
+import { KeyDisclosure, ramoKeyItems, ramoKeyLines } from "./ramo-key";
+export { KeyDisclosure, ramoKeyLines } from "./ramo-key";
 
 /**
  * Map › Ramo (F6 T216, D10; design §5.3, the accepted 40-topic frame): one branch of the topic
@@ -278,227 +286,6 @@ function TargetText({ t, target }: { t: Translator; target: RamoTarget }) {
   );
 }
 
-/** The key's marks, as the chart draws them. */
-/** Open and collapsed, one key item (round 4 item 3): the two chevrons 4 px apart. */
-function KeyChevrons() {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <KeyChevron open />
-      <KeyChevron open={false} />
-    </span>
-  );
-}
-function KeyChevron({ open }: { open: boolean }) {
-  return (
-    <svg width={16} height={16} viewBox="0 0 16 16" className="block">
-      <rect
-        x={0.5}
-        y={0.5}
-        width={15}
-        height={15}
-        rx={4}
-        style={{ fill: "var(--surface-canvas)", stroke: "var(--border-strong)", strokeWidth: 1 }}
-      />
-      <path
-        d={open ? "M4 6l4 4 4-4" : "M6 4l4 4-4 4"}
-        style={{
-          fill: "none",
-          stroke: "var(--text-primary)",
-          strokeWidth: 1.5,
-          strokeLinecap: "round",
-          strokeLinejoin: "round"
-        }}
-      />
-    </svg>
-  );
-}
-function KeyDirect() {
-  return (
-    <svg width={14} height={14} viewBox="0 0 14 14" className="block">
-      <rect
-        x={0.5}
-        y={0.5}
-        width={13}
-        height={13}
-        rx={3}
-        style={{
-          fill: "none",
-          stroke: "var(--border-strong)",
-          strokeWidth: 1,
-          strokeDasharray: "2 2"
-        }}
-      />
-    </svg>
-  );
-}
-function KeyPath() {
-  return (
-    <svg width={14} height={10} viewBox="0 0 14 10" className="block">
-      <path d="M0 5h14" style={{ stroke: "var(--accent)", strokeWidth: 2 }} />
-    </svg>
-  );
-}
-/** A connection: its line and the dot where it arrives; dashed and hollow for a suggestion. */
-function KeyLine({ dashed = false }: { dashed?: boolean }) {
-  return (
-    <svg width={18} height={10} viewBox="0 0 18 10" className="block">
-      <path
-        d="M1 5H12"
-        style={{
-          stroke: "var(--text-secondary)",
-          strokeWidth: 1.75,
-          strokeDasharray: dashed ? "4 3" : "none"
-        }}
-      />
-      {dashed ? (
-        <circle
-          cx={14.5}
-          cy={5}
-          r={2.25}
-          style={{
-            fill: "var(--surface-canvas)",
-            stroke: "var(--text-secondary)",
-            strokeWidth: 1.25
-          }}
-        />
-      ) : (
-        <circle cx={14.5} cy={5} r={2.5} style={{ fill: "var(--text-secondary)" }} />
-      )}
-    </svg>
-  );
-}
-/** A merged trunk's count: a neutral kind glyph (its colour is the kind's in the chart). */
-function KeyMerged() {
-  return (
-    <span className="inline-flex items-center text-secondary-foreground">
-      <StanceGlyph stance="related" size={12} />
-    </span>
-  );
-}
-/** A lane of mixed kinds: the neutral double hairline and the "mixed" glyph its count carries. */
-function KeyMixed() {
-  return (
-    <svg width={28} height={12} viewBox="0 0 28 12" className="block">
-      <path d="M1 6H13" style={{ stroke: "var(--text-secondary)", strokeWidth: 4 }} />
-      <path d="M1 6H13" style={{ stroke: "var(--surface-canvas)", strokeWidth: 2 }} />
-      <MixedGlyph x={16} y={0} />
-    </svg>
-  );
-}
-
-/**
- * "Como ler" for the drawn branch (round 3 item 1): the marks the picture uses, each said once, in
- * this order: open, collapsed, direct notes, the path, a connection and its suggested form, "×N"
- * (only with a merged lane of one kind), the mixed lane (only when one is drawn).
- */
-function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
-  const keyItems: HowToReadItem[] = [];
-  keyItems.push({ id: "chevrons", mark: <KeyChevrons />, text: t("map.ramo.key.openCollapsed") });
-  if (layout.rows.some((entry) => entry.box))
-    keyItems.push({ id: "direct", mark: <KeyDirect />, text: t("map.ramo.key.direct") });
-  if (layout.segments.some((segment) => segment.path))
-    keyItems.push({ id: "path", mark: <KeyPath />, text: t("map.ramo.key.path") });
-  if (layout.arcs.length > 0)
-    keyItems.push({ id: "connection", mark: <KeyLine />, text: t("map.ramo.key.connection") });
-  const suggested =
-    layout.arcs.some((arc) => arc.dashed || arc.endDashed || arc.ticksDashed.some(Boolean)) ||
-    layout.rows.some((entry) => entry.phrase?.dashed);
-  if (suggested)
-    keyItems.push({ id: "suggested", mark: <KeyLine dashed />, text: t("map.ramo.key.suggested") });
-  if (layout.arcs.some((arc) => arc.count && arc.kind !== "mixed"))
-    keyItems.push({ id: "merged", mark: <KeyMerged />, text: t("map.ramo.key.merged") });
-  if (layout.arcs.some((arc) => arc.kind === "mixed"))
-    keyItems.push({ id: "mixed", mark: <KeyMixed />, text: t("map.ramo.key.mixed") });
-  return keyItems;
-}
-
-/** The key's marks' widths (their SVGs), for the line rule. */
-const keyMarkWidth: Readonly<Record<string, number>> = {
-  chevrons: 36,
-  direct: 14,
-  path: 14,
-  connection: 18,
-  suggested: 18,
-  merged: 12,
-  mixed: 28
-};
-
-/**
- * The key's lines in a frame `width` wide, as the page wraps them (round 4 item 3): "Como ler",
- * then the items, each 16 px of separator room, its mark, 6 px and its words (the committed
- * metrics, 4 % margin). A key that wraps never ends in a lone item: the last line takes one more
- * from the line before. Returns the item ids per line.
- */
-export function ramoKeyLines(
-  t: Translator,
-  items: readonly { id: string; text: string }[],
-  width: number,
-  label = true
-): string[][] {
-  const font = { family: "ui", size: 12, weight: 400 } as const;
-  const room = Math.max(
-    1,
-    width - (label ? tableMeasure(t("viz.howToRead.label"), { ...font, weight: 650 }) + 12 : 0)
-  );
-  const lines: string[][] = [[]];
-  let x = -16;
-  for (const item of items) {
-    const w = 16 + (keyMarkWidth[item.id] ?? 16) + 6 + tableMeasure(item.text, font) * 1.04;
-    if (x + w > room && lines.at(-1)!.length > 0) {
-      lines.push([]);
-      x = -16;
-    }
-    lines.at(-1)!.push(item.id);
-    x += w;
-  }
-  if (lines.length > 1 && lines.at(-1)!.length === 1 && lines.at(-2)!.length > 2)
-    lines.at(-1)!.unshift(lines.at(-2)!.pop()!);
-  return lines;
-}
-
-/**
- * Under 1200 px of window the key is a one-line disclosure, "Como ler ▸": closed at first, it
- * opens in place, and its state is not kept (round 3 item 1).
- */
-export function KeyDisclosure({
-  label,
-  items,
-  open,
-  onOpenChange,
-  extra
-}: {
-  label: string;
-  items: readonly HowToReadItem[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** More that opens with the key and closes with it (the Grafo's topic key, F6 T214). */
-  extra?: ReactNode;
-}) {
-  return (
-    <div className="grid min-w-0 gap-1" data-ramo-key-disclosure={open ? "open" : "closed"}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => onOpenChange(!open)}
-        className="inline-flex min-h-6 w-fit items-center gap-1 rounded-sm text-xs font-semibold text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        {label}
-        {open ? (
-          <ChevronDown aria-hidden="true" className="size-3.5" />
-        ) : (
-          <ChevronRight aria-hidden="true" className="size-3.5" />
-        )}
-      </button>
-      {open ? (
-        <>
-          <HowToRead label={label} items={items} className="[&>span:first-child]:sr-only" />
-          {extra}
-        </>
-      ) : null}
-    </div>
-  );
-}
-
 /** A note's place as names, from the area down to its topic (the readout's path). */
 function placeNames(
   topics: ReadonlyMap<string, RamoTopic>,
@@ -514,11 +301,23 @@ function placeNames(
 
 export function RamoLens(props: RamoLensProps) {
   const { scope } = props;
-  // A new scope starts over: its selection, its open topics, its root.
-  return <RamoScoped key={scope ? `${scope.kind}:${scope.id}` : "none"} {...props} />;
+  // The lens's own root outlives a new scope (the part below starts over): where the focus goes when
+  // the full window was open over a chart that is gone (FULLW).
+  const root = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
+      data-ramo-root=""
+    >
+      {/* A new scope starts over: its selection, its open topics, its root. */}
+      <RamoScoped key={scope ? `${scope.kind}:${scope.id}` : "none"} {...props} fallback={root} />
+    </div>
+  );
 }
 
-function RamoScoped(props: RamoLensProps) {
+function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement | null> }) {
   const { t, active, scope, frame } = props;
   const [selectedId, setSelectedId] = useState<string | null>(
     scope?.kind === "note" ? scope.id : null
@@ -732,10 +531,7 @@ function RamoScoped(props: RamoLensProps) {
   const viewportHeight = layout
     ? Math.max(
         Math.min(viewportMin, layout.height),
-        Math.min(
-          layout.height,
-          bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines)
-        )
+        snapToRows(layout, bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines))
       )
     : viewportMin;
 
@@ -798,6 +594,15 @@ function RamoScoped(props: RamoLensProps) {
           ? { status: "loading" }
           : { status: "ready" };
   const panelState: PanelLoadState = state.status === "ready" ? "success" : state.status;
+  // The full window is the chart's: with a table alone, a loading, empty or failed branch or a scope
+  // that changed, it is over and the focus goes to the lens's own root (FULLW).
+  const full = useFullWindow(chartPhase(state.status, display === "chart"));
+  // Going anywhere else closes the full window first, so the page that opens keeps the focus.
+  const openNote = full.leave(props.onOpenNote);
+  const openTopic = full.leave(props.onOpenTopic);
+  const showTree = full.leave(props.onShowTree);
+  const centre = props.onCenter ? full.leave(props.onCenter) : undefined;
+  const changeScope = props.onScopeChange ? full.leave(props.onScopeChange) : undefined;
   const onState = props.onState;
   useEffect(() => {
     onState?.(panelState);
@@ -861,15 +666,15 @@ function RamoScoped(props: RamoLensProps) {
 
   const crumb: RamoCrumb[] = model
     ? [
-        { key: "whole", text: t("map.ramo.crumb.whole"), onClick: props.onShowTree },
+        { key: "whole", text: t("map.ramo.crumb.whole"), onClick: showTree },
         ...model.crumb.map((topic, index) => ({
           key: topic.id,
           text: topic.title && topic.title.trim() !== "" ? topic.title : untitled,
           ...(index === model.crumb.length - 1
             ? { count: countPhrase(t, "notes", topic.items) }
             : {}),
-          ...(index < model.crumb.length - 1 && props.onScopeChange
-            ? { onClick: () => props.onScopeChange!({ kind: "topic", id: topic.id }) }
+          ...(index < model.crumb.length - 1 && changeScope
+            ? { onClick: () => changeScope({ kind: "topic", id: topic.id }) }
             : {})
         }))
       ]
@@ -933,11 +738,12 @@ function RamoScoped(props: RamoLensProps) {
           }}
           onToggle={toggle}
           onPick={pick}
-          onOpenNote={props.onOpenNote}
-          onOpenTopic={props.onOpenTopic}
+          onOpenNote={openNote}
+          onOpenTopic={openTopic}
           onView={(view) => setWhere(view.where)}
-          // Esc at the first level goes back to the tree; the selected note stays the Map's.
-          onEscape={props.onShowTree}
+          // Esc at the first level goes back to the tree; the selected note stays the Map's. In the
+          // full window it is the layer's to close instead, never a navigation.
+          {...(full.open ? {} : { onEscape: showTree })}
           busy={busy}
           busyLabel={t("map.ramo.busy")}
           error={
@@ -964,6 +770,9 @@ function RamoScoped(props: RamoLensProps) {
   const table = model ? <RamoTable t={t} model={model} onPick={pick} /> : null;
 
   const [root, setRoot] = useState<HTMLElement | null>(null);
+  // The table scrolls inside the card; with the full-window button the header leaves room for it.
+  const cardScroll = display === "table" ? "@3xl:overflow-y-auto" : "";
+  const cardCorner = full.corner ? "[&_header]:pr-10" : "";
   // The readout beside the chart only when it has something to say: no lone divider (round 3 item 8).
   const hasAside = state.status === "ready" || state.status === "loading";
   const style = {
@@ -1002,76 +811,91 @@ function RamoScoped(props: RamoLensProps) {
       {/* One row as tall as the host: the card hugs its drawing (sized to fit), the readout fills
           the row and scrolls its lists under its heading. Stacked (a narrow host), the two scroll
           together inside the lens. */}
-      <div
-        ref={hostRef}
-        className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
-        data-ramo-host=""
+      <FullWindow
+        t={t}
+        {...full.layer}
+        fallbackFocus={props.fallback}
+        title={headline || t("map.lens.branch")}
+        className="@container"
       >
-        <div
-          // The Árvore's card, class for class (one sheet for both lenses, round 3b): its ground is the
-          // page's, so the drawing's halos, fades, plates and strips are drawn in the page's colour.
-          className={`min-w-0 rounded-lg border border-border bg-surface-raised p-5 relative @3xl:max-h-full @3xl:self-start ${display === "table" ? "@3xl:overflow-y-auto" : ""}`}
-        >
-          <div ref={widthRef} className="min-w-0 [&_h2]:[text-wrap:balance]">
-            <ChartFrame
-              t={t}
-              label={t("map.lens.branch")}
-              kicker={state.status === "loading" ? "" : kicker}
-              headline={state.status === "ready" ? headline : ""}
-              {...(state.status === "ready" && standfirst ? { standfirst } : {})}
-              state={state}
-              chart={chart}
-              table={table}
-              twin="table"
-              view={display}
-              onViewChange={setDisplay}
-              switchLink={false}
-              howToRead={
-                keyItems.length === 0 ? undefined : keyFolds ? (
-                  <KeyDisclosure
-                    label={t("viz.howToRead.label")}
-                    items={keyShown}
-                    open={keyOpen}
-                    onOpenChange={setKeyOpen}
+        <div className="@container flex min-h-0 min-w-0 flex-1 flex-col" style={style}>
+          <div
+            ref={hostRef}
+            className={`relative grid min-h-0 min-w-0 flex-1 gap-6 overflow-y-auto @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible ${hasAside ? "@3xl:grid-cols-[minmax(0,1fr)_var(--map-inspector-w)]" : ""}`}
+            data-ramo-host=""
+          >
+            <div
+              // The Árvore's card, class for class (one sheet for both lenses, round 3b): its ground is the
+              // page's, so the drawing's halos, fades, plates and strips are drawn in the page's colour.
+              className={`min-w-0 rounded-lg border border-border bg-surface-raised p-5 relative @3xl:max-h-full @3xl:self-start ${cardScroll} ${cardCorner}`}
+            >
+              {full.corner ? (
+                <div className={fullWindowCorner}>
+                  <FullWindowButton t={t} {...full.button} />
+                </div>
+              ) : null}
+              <div ref={widthRef} className="min-w-0 [&_h2]:[text-wrap:balance]">
+                <ChartFrame
+                  t={t}
+                  label={t("map.lens.branch")}
+                  kicker={state.status === "loading" ? "" : kicker}
+                  headline={state.status === "ready" ? headline : ""}
+                  {...(state.status === "ready" && standfirst ? { standfirst } : {})}
+                  state={state}
+                  chart={chart}
+                  table={table}
+                  twin="table"
+                  view={display}
+                  onViewChange={setDisplay}
+                  switchLink={false}
+                  howToRead={
+                    keyItems.length === 0 ? undefined : keyFolds ? (
+                      <KeyDisclosure
+                        label={t("viz.howToRead.label")}
+                        items={keyShown}
+                        open={keyOpen}
+                        onOpenChange={setKeyOpen}
+                      />
+                    ) : (
+                      <HowToRead label={t("viz.howToRead.label")} items={keyShown} />
+                    )
+                  }
+                  {...(truncation ? { truncation } : {})}
+                  skeleton={<RamoSkeleton />}
+                  className="gap-3"
+                  announcement={announcement}
+                />
+              </div>
+            </div>
+            {hasAside ? (
+              <aside
+                aria-label={t("map.ramo.readout.label")}
+                className="flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
+              >
+                {state.status === "ready" && model && topics ? (
+                  <RamoReadout
+                    t={t}
+                    model={model}
+                    topics={topics}
+                    where={where}
+                    untitled={untitled}
+                    onOpenNote={openNote}
+                    onCenter={centre}
+                    onShow={(key) => chartRef.current?.scrollTo(key)}
+                    showsChart={display === "chart"}
                   />
-                ) : (
-                  <HowToRead label={t("viz.howToRead.label")} items={keyShown} />
-                )
-              }
-              {...(truncation ? { truncation } : {})}
-              skeleton={<RamoSkeleton />}
-              className="gap-3"
-              announcement={announcement}
-            />
+                ) : state.status === "loading" ? (
+                  <div className="grid content-start gap-3" aria-hidden="true">
+                    <Skeleton className="h-6 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="mt-4 h-48 w-full rounded-lg" />
+                  </div>
+                ) : null}
+              </aside>
+            ) : null}
           </div>
         </div>
-        {hasAside ? (
-          <aside
-            aria-label={t("map.ramo.readout.label")}
-            className="flex min-h-0 min-w-0 flex-col gap-6 border-t border-border pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-5"
-          >
-            {state.status === "ready" && model && topics ? (
-              <RamoReadout
-                t={t}
-                model={model}
-                topics={topics}
-                where={where}
-                untitled={untitled}
-                onOpenNote={props.onOpenNote}
-                onCenter={props.onCenter}
-                onShow={(key) => chartRef.current?.scrollTo(key)}
-                showsChart={display === "chart"}
-              />
-            ) : state.status === "loading" ? (
-              <div className="grid content-start gap-3" aria-hidden="true">
-                <Skeleton className="h-6 w-2/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="mt-4 h-48 w-full rounded-lg" />
-              </div>
-            ) : null}
-          </aside>
-        ) : null}
-      </div>
+      </FullWindow>
     </section>
   );
 }

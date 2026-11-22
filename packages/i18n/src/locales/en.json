@@ -6359,7 +6359,7 @@
     },
     "fullWindow": {
       "enter": "Fill the window",
-      "exit": "Back to normal size"
+      "exit": "Exit full window"
     },
     "headline": {
       "andMoreOne": "and {count} more",

@@ -6359,7 +6359,7 @@
     },
     "fullWindow": {
       "enter": "Riempi la finestra",
-      "exit": "Torna alla dimensione normale"
+      "exit": "Esci dalla finestra intera"
     },
     "headline": {
       "andMoreOne": "e {count} in più",
