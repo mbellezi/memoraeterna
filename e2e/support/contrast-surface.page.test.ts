@@ -390,7 +390,7 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       for (const sample of plain) {
         expect(["text", "glyph", "skipped"]).toContain(sample.kind);
         // The only skips the journeys' read reports are the two the design's tags make, never silent.
-        if (sample.kind === "skipped") expect(["drawing", "swatch"]).toContain(sample.reason);
+        if (sample.kind === "skipped") expect(["drawing", "swatch", "mark"]).toContain(sample.reason);
         expect(sample).not.toHaveProperty("points");
         expect(sample).not.toHaveProperty("role");
       }

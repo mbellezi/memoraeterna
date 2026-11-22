@@ -47,6 +47,18 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
 <section id="next">
   <span class="key"><span aria-hidden="true" class="key"><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#213041"/></svg></span><span class="key"><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#223142"/></svg><span>The next item's words</span></span></span>
 </section>
+<section id="ongrounds">
+  <svg role="img" aria-label="On a cell" data-contrast-drawing="" width="100" height="40">
+    <rect width="100" height="40" fill="#5b6b80"/>
+    <rect data-contrast-mark="on-cell" x="10" y="10" width="20" height="20" fill="#8a97a9"/>
+  </svg>
+</section>
+<section id="dot">
+  <svg width="16" height="16" aria-label="Icon with one tagged dot"><path d="M2 2h12v12H2z" fill="#1b2b3b"/><circle data-contrast-mark="dot" cx="8" cy="8" r="2" fill="#7fcbdb"/></svg>
+</section>
+<section id="lead">
+  <span aria-hidden="true"><span>7 dias:</span><svg data-contrast-key="" width="14" height="10"><rect width="14" height="10" fill="#243344"/></svg></span>
+</section>
 <section id="icon">
   <svg aria-label="Plain icon" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3h10v10H3z" fill="#2a3544"/></svg>
 </section>
@@ -63,8 +75,13 @@ const glyphOnly = {
   sharedFirst: "rgb(31, 46, 63)",
   sharedSecond: "rgb(32, 47, 64)",
   nextItemsWords: "rgb(33, 48, 65)",
-  plainIcon: "rgb(42, 53, 68)"
+  plainIcon: "rgb(42, 53, 68)",
+  // An icon with one tagged dot is judged as a glyph, whatever its dot says.
+  iconWithTaggedDot: "rgb(27, 43, 59)",
+  // A lead caption inside the swatch's own aria-hidden wrapper is no label.
+  leadCaptionOnly: "rgb(36, 51, 68)"
 };
+const onCellMark = "rgb(138, 151, 169)";
 const weakMark = "rgb(34, 48, 63)";
 const strongMark = "rgb(137, 150, 168)";
 
@@ -95,7 +112,7 @@ describe.skipIf(!electronAvailable)(
         for (const fill of cells) expect(glyphFills(samples)).not.toContain(fill);
         // Three key chips, the table's row swatch and the one swatch of the next item that has its own label; the figure's root.
         expect(counted(samples, "swatch")?.count).toBe(5);
-        expect(counted(samples, "drawing")?.count).toBe(1);
+        expect(counted(samples, "drawing")?.count).toBe(2);
         expect(counted(samples, "swatch")?.text).toContain("menos de 15 %");
         expect(counted(samples, "swatch")?.text).toContain("Ciência");
         expect(counted(samples, "drawing")?.text).toContain("Árvore");
@@ -103,7 +120,7 @@ describe.skipIf(!electronAvailable)(
       // The journeys' scan carries the counts and the examples into its result.
       const result = evaluateSamples(live);
       expect(result.skipped.swatch.count).toBe(5);
-      expect(result.skipped.drawing.count).toBe(1);
+      expect(result.skipped.drawing.count).toBe(2);
       expect(result.skipped.drawing.examples[0]).toContain("Árvore");
       expect(result.failures.map((failure) => failure.foreground)).not.toEqual(
         expect.arrayContaining(cells)
@@ -135,17 +152,43 @@ describe.skipIf(!electronAvailable)(
       expect(glyphFills(live)).not.toContain("rgb(34, 49, 66)");
     });
 
-    it("judges the tagged marks of a tagged drawing: by the mark pass in the screens' scan, by the marks themselves in the journeys' scan", () => {
-      expect(layered.filter((sample) => sample.kind === "mark")).toHaveLength(2);
-      const liveMarks = live.filter(
-        (sample) => sample.kind === "glyph" && sample.text.endsWith("rail")
-      );
-      expect(liveMarks.map((sample) => sample.text).sort()).toEqual(["strong-rail", "weak-rail"]);
-      const fails = evaluateSamples(live).failures.map((failure) => failure.foreground);
-      expect(fails).toContain(weakMark);
-      expect(fails).not.toContain(strongMark);
-      // The drawing itself is not judged by its largest shape (the 1.96:1 cell).
+    it("reads a tagged mark inside a drawing against what it is painted on: the screens' scan judges it, the journeys' scan counts it as left out", () => {
+      // The screens' scan: the three marks of the drawings and the dot of the icon (which stays a glyph
+      // too), each against the layers and shapes under its own points.
+      expect(layered.filter((sample) => sample.kind === "mark")).toHaveLength(4);
+      const verdict = judgeSurface(layered);
+      const failing = verdict.failures.map((failure) => failure.foreground);
+      expect(failing).toContain(weakMark);
+      expect(failing).not.toContain(strongMark);
+      // The rail painted ON the cell is judged against the cell, not the page: 1.8:1, not 5.6:1.
+      expect(failing).toContain(onCellMark);
+      // The journeys' scan reads colours through the CSS chain, which never reaches the cell a shape is
+      // painted on, so it does not judge the marks: it counts them, by kind, in its result.
+      expect(
+        live.filter((sample) => sample.kind === "glyph" && sample.text.endsWith("rail"))
+      ).toEqual([]);
+      const result = evaluateSamples(live);
+      expect(result.skipped.mark.count).toBe(3);
+      expect(result.skipped.mark.examples.join(" ")).toContain("on-cell");
+      const fails = result.failures.map((failure) => failure.foreground);
+      expect(fails).not.toContain(onCellMark);
+      expect(fails).not.toContain(weakMark);
+      // The drawing itself is not judged by its largest shape either.
       expect(fails).not.toContain("rgb(1, 85, 93)");
+    });
+
+    it("lets a mark tag take a whole svg out of the glyph pass in neither scan", () => {
+      for (const samples of [live, layered])
+        expect(glyphFills(samples)).toContain(glyphOnly.iconWithTaggedDot);
+      const liveFails = evaluateSamples(live).failures.map((failure) => failure.foreground);
+      const layeredFails = judgeSurface(layered).failures.map((failure) => failure.foreground);
+      expect(liveFails).toContain(glyphOnly.iconWithTaggedDot);
+      expect(layeredFails).toContain(glyphOnly.iconWithTaggedDot);
+    });
+
+    it("takes a caption inside the swatch's own aria-hidden wrapper for no label", () => {
+      for (const samples of [live, layered])
+        expect(glyphFills(samples)).toContain(glyphOnly.leadCaptionOnly);
     });
   }
 );
