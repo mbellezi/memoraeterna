@@ -9,7 +9,9 @@
 // The screens tool's `--contrast` (F6 T221, D21) runs the same page function with options: the ground
 // is then also read through the elements painted beneath and over the sample (`layers`), and boundary,
 // mark, canvas and focus samples join the text and glyph ones (`controls`, `focus`). Its verdicts
-// are in `contrast-surface.ts`; the journeys call it with no options and get what they always got.
+// are in `contrast-surface.ts`; the journeys call it with no options and get the text and icon samples only.
+// Both read an icon alike: a drawing larger than an icon and a legend swatch (hidden, plain shapes, words
+// beside it) are keys, not icons, so neither scan judges them as a glyph unless the design tags them.
 import type { Page } from "@playwright/test";
 
 import {
@@ -1338,9 +1340,15 @@ export async function collectInPage(
           if (layered) exempted.set(icon, "");
           continue;
         }
-        // An svg larger than an icon is a drawing (a chart): its marks are judged where the design tags them.
-        if (layered && (rect.width > 32 || rect.height > 32)) {
-          skip("drawing", icon, `${pathOf(icon)}: ${nameOf(icon) || "svg"}`);
+        // A mark the design tags (`data-contrast-mark`) is judged on its own bar by the layered scan's mark
+        // pass; the journeys' scan has none, so a tagged drawing or swatch stays a glyph sample there.
+        const tagged =
+          icon.hasAttribute("data-contrast-mark") ||
+          icon.querySelector("[data-contrast-mark]") !== null;
+        // An svg larger than an icon is a drawing (a chart): its marks are judged where the design tags
+        // them. The journeys' scan and the layered one share this rule (X12 and the screens' `--contrast`).
+        if ((rect.width > 32 || rect.height > 32) && (layered || !tagged)) {
+          if (layered) skip("drawing", icon, `${pathOf(icon)}: ${nameOf(icon) || "svg"}`);
           continue;
         }
         const style = getComputedStyle(icon);
@@ -1376,9 +1384,10 @@ export async function collectInPage(
         if (!drawn(color) && !shapes.some((shape) => drawn(shape.fill) || drawn(shape.stroke)))
           continue;
         // A legend swatch (a hidden svg of plain rectangles or discs beside its own text) is a key, not an
-        // icon: it is judged as a mark where it carries `data-contrast-mark`, and listed as a drawing otherwise.
+        // icon: the words beside it carry its value (design §3: "the value always in text"), so it is judged
+        // as a mark where it carries `data-contrast-mark`, and listed as a drawing otherwise. One rule for
+        // the journeys' scan and the layered one; a swatch with no text beside it stays a glyph in both.
         if (
-          layered &&
           shapes.length > 0 &&
           shapes.every((shape) => /^(rect|circle|ellipse)$/u.test(shape.tag))
         ) {
@@ -1399,13 +1408,9 @@ export async function collectInPage(
                 'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]'
               ) === null &&
                 (parent.parentElement?.textContent ?? "").trim() !== ""));
-          if (unnamed && beside) {
+          if (unnamed && beside && (layered || !tagged)) {
             doneIcon.add(icon);
-            if (
-              !icon.hasAttribute("data-contrast-mark") &&
-              !icon.querySelector("[data-contrast-mark]")
-            )
-              skip("drawing", icon, `${pathOf(icon)}: a legend swatch`);
+            if (layered && !tagged) skip("drawing", icon, `${pathOf(icon)}: a legend swatch`);
             continue;
           }
         }
