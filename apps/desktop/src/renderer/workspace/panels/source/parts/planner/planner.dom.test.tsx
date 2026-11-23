@@ -60,7 +60,7 @@ let containerSerial = 0;
 
 async function plan(
   seed: PlannerSeed | null,
-  onSave: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>,
+  onSave: (entries: ContentsPlanEntry[], accepted?: string) => Promise<PlanSaveOutcome>,
   options: {
     plan?: ContentsPlanEntry[];
     onReload?: () => Promise<{ ok: boolean; planChanged: boolean }>;
