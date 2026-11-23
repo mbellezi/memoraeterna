@@ -350,6 +350,27 @@ describe("many parts at once", () => {
     expect(onClose).toHaveBeenCalledWith(2);
   });
 
+  it("names the lead's text as not kept when its row is answered “Não criar” (minor)", async () => {
+    await paste(
+      book(),
+      {
+        "ingestion.findDuplicate": (args: { content: string }) =>
+          args.content.includes("capítulo dois")
+            ? { id: "00000000-0000-4000-8000-0000000009c2", title: "Trabalho", type: "BookChapter" }
+            : null,
+        "knowledge.getSourceDetail": () => null,
+        "ingestion.createManual": () => made(1)
+      },
+      { text: `Uma nota antes de tudo.\n\n${pasted}`, joinLead: true }
+    );
+    await settle(6);
+    expect(q("[data-bulk-lead]").textContent).toContain("added to chapter 2");
+    await click(q('[data-bulk-row="0"]').querySelectorAll('[role="radio"]')[1]!);
+    expect(q("[data-bulk-lead]").textContent).toContain(
+      "won’t be kept: chapter 2 won’t be created"
+    );
+  });
+
   it("a row main answers duplicate under version is a created part, counted, never stored again (K1a)", async () => {
     let n = 0;
     const { onClose } = await paste(book(), {

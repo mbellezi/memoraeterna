@@ -203,6 +203,35 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     expect(performance.now() - started).toBeLessThan(4000);
   });
 
+  it("roman front matter beside written digit chapters is no clash: two sequences (K5)", () => {
+    // Chapters 1-5 are written; "I." and "II." are the front matter's own numbers.
+    const rows = rowsOf("# I. Prefácio\num\n\n# II. Advertência\ndois\n\n# 3. Outro\ntrês");
+    expect(rows.map((row) => [row.number, row.clash?.kind ?? null])).toEqual([
+      ["I", null],
+      ["II", null],
+      ["3", "written"]
+    ]);
+  });
+
+  it("says the title saved and, beside it, the plan's when the heading reads otherwise (H4)", () => {
+    const rows = rowsOf("# a unificação da física\nJuntar.\n\n# Conclusão\nFim.");
+    expect(rows.map((row) => [row.title, row.fromPlan, row.planTitle])).toEqual([
+      ["a unificação da física", true, "A unificação da física"],
+      ["Conclusão", true, null]
+    ]);
+  });
+
+  it("says where each number comes from: an unnumbered heading takes the next free one, said (minor)", () => {
+    const rows = rowsOf(
+      "# Um título novo\ntexto\n\n# Capítulo 20 — Outro\nmais\n\n# Conclusão\nfim"
+    );
+    expect(rows.map((row) => [row.number, row.numberFrom])).toEqual([
+      ["6", "free"],
+      ["20", "heading"],
+      ["12", "plan"]
+    ]);
+  });
+
   it("an issue's articles take no number", () => {
     const rows = bulkRows({
       split: splitByHeadings("# Um ensaio\na\n# Outro ensaio\nb"),
