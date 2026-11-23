@@ -449,10 +449,11 @@ describe("Tailwind bridge", () => {
     expect(theme).toContain("--default-transition-duration: var(--motion-fast);");
   });
 
-  it("defines no colour of its own beyond the legacy slate ramp", () => {
-    const withoutRamp = stylesCss.replace(/@theme \{[\s\S]*?\n\}/u, "");
-    expect(withoutRamp).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
-    expect(withoutRamp).not.toMatch(/\b(?:rgba?|hsla?|oklch)\(/u);
+  it("defines no colour of its own and drops Tailwind's default palette (T230)", () => {
+    expect(stylesCss).toContain("--color-*: initial;");
+    expect(stylesCss).not.toMatch(/--color-slate-/u);
+    expect(stylesCss).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
+    expect(stylesCss).not.toMatch(/\b(?:rgba?|hsla?|oklch)\(/u);
   });
 });
 
