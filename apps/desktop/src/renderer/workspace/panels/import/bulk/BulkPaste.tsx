@@ -160,7 +160,7 @@ export function BulkPaste({
       ? ({ status: "loading" } as const)
       : ({ status: "ready", writer: writerReady } as const);
   // The generating choice: the person's own mode, or the second brain when they store only now.
-  const [generating, setGenerating] = useState<Exclude<ImportMode, "storeOnly">>(() =>
+  const [generating] = useState<Exclude<ImportMode, "storeOnly">>(() =>
     options.mode === "storeOnly" ? "secondBrain" : options.mode
   );
   const shownGenerating =
