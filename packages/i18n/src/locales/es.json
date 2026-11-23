@@ -3095,9 +3095,9 @@
         "sections": "Plan guardado: 1 sección."
       },
       "storedIn": {
-        "AcademicPaper": "el plan se guarda en el artículo",
-        "Book": "el plan se guarda en el libro",
-        "PeriodicalIssue": "el plan se guarda en el número"
+        "AcademicPaper": "El plan se guarda en el artículo.",
+        "Book": "El plan se guarda en el libro.",
+        "PeriodicalIssue": "El plan se guarda en el número."
       },
       "toCheck": "{count} líneas por revisar",
       "toCheckOne": "1 línea por revisar",

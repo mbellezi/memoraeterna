@@ -1,3 +1,4 @@
+import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { screenLocale } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
 import { FramedSource } from "../../source-screen-frame";
@@ -22,7 +23,7 @@ const locale = screenLocale();
 const seed = { text: bulkScreenText(locale), open: true };
 
 export const fixtures: ScreenModule["fixtures"] = {
-  success: workbenchFixtures({ locale }),
+  success: { ...writerFixtures(true), ...workbenchFixtures({ locale }) },
   empty: workbenchFixtures({ locale, gone: true })
 };
 

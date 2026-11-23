@@ -3095,9 +3095,9 @@
         "sections": "Plan saved: 1 section."
       },
       "storedIn": {
-        "AcademicPaper": "the plan is kept in the paper",
-        "Book": "the plan is kept in the book",
-        "PeriodicalIssue": "the plan is kept in the issue"
+        "AcademicPaper": "The plan is kept in the paper.",
+        "Book": "The plan is kept in the book.",
+        "PeriodicalIssue": "The plan is kept in the issue."
       },
       "toCheck": "{count} lines to check",
       "toCheckOne": "1 line to check",

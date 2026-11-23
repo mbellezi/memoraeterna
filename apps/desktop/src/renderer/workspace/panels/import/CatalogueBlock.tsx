@@ -320,8 +320,10 @@ export function CatalogueBlock({
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onEntryKey}
           className={cn(
-            "w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug",
-            "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus-visible:border-accent"
+            // The rule under the entry is a hairline its label names; focused, it turns to the accent
+            // (3:1 against the hairline, as the composer's title does), T242.
+            "w-full min-w-0 border-0 border-b border-border bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug",
+            "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-accent"
           )}
         />
       ) : !enabled ? null : (

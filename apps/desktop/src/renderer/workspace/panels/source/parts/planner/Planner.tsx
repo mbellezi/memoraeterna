@@ -339,19 +339,17 @@ export function Planner({
           ) : (
             <span />
           )}
-          <span className="text-secondary-foreground">
-            {t(byType("sourcePage.plan.storedIn", containerType))}
-          </span>
         </p>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="m-0 flex min-w-0 items-center gap-1.5 text-sm text-secondary-foreground">
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+          <p className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-sm text-secondary-foreground">
+            <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span className="[text-wrap:pretty]">
-              {t(
-                view === "text" && !text.trim()
-                  ? "sourcePage.plan.next.paste"
-                  : byUnit("sourcePage.plan.next.save", unit)
-              )}
+              {view === "text" && !text.trim()
+                ? t("sourcePage.plan.next.paste")
+                : // Where the plan goes, after what saving does: "… O plano fica guardado no livro."
+                  `${t(byUnit("sourcePage.plan.next.save", unit))} ${t(
+                    byType("sourcePage.plan.storedIn", containerType)
+                  )}`}
             </span>
           </p>
           <span className="flex gap-2">

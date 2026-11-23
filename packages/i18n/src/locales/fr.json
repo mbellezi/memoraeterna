@@ -3095,9 +3095,9 @@
         "sections": "Plan enregistré : 1 section."
       },
       "storedIn": {
-        "AcademicPaper": "le plan est gardé dans l’article",
-        "Book": "le plan est gardé dans le livre",
-        "PeriodicalIssue": "le plan est gardé dans le numéro"
+        "AcademicPaper": "Le plan est gardé dans l’article.",
+        "Book": "Le plan est gardé dans le livre.",
+        "PeriodicalIssue": "Le plan est gardé dans le numéro."
       },
       "toCheck": "{count} lignes à vérifier",
       "toCheckOne": "1 ligne à vérifier",

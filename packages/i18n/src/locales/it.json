@@ -3095,9 +3095,9 @@
         "sections": "Piano salvato: 1 sezione."
       },
       "storedIn": {
-        "AcademicPaper": "il piano resta nell’articolo",
-        "Book": "il piano resta nel libro",
-        "PeriodicalIssue": "il piano resta nel numero"
+        "AcademicPaper": "Il piano resta nell’articolo.",
+        "Book": "Il piano resta nel libro.",
+        "PeriodicalIssue": "Il piano resta nel numero."
       },
       "toCheck": "{count} righe da controllare",
       "toCheckOne": "1 riga da controllare",
