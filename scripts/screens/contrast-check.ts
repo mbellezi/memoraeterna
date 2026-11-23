@@ -8,7 +8,9 @@
  * (gzipped, one file per capture, so a full run never holds every page's samples at once) and how the
  * verdicts become failures, sidecar fields and the run's summary.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 import {
@@ -73,6 +75,167 @@ export function contrastFailures(
   if (verdict.failures.length > limit)
     lines.push(`contrast: ${verdict.failures.length - limit} more in this capture's verdict`);
   return lines;
+}
+
+/**
+ * What one capture leaves unread, recorded exactly and by reason: how many readings of each kind of
+ * `UnverifiableCode` it shows (`covered`, `clipped`, `drawing`, `swatch`, ...), the two the design's tags
+ * leave out (`drawing` and `swatch`) among them. `contrast-ceilings.json` holds one entry per surface,
+ * mode, state, interaction, locale, theme and width. The fixtures and the screens are deterministic, so a
+ * count that moves either way, or one reason traded for another at an equal total, is a change someone
+ * should see: a coverage that quietly shrinks, a tag added to an svg that is not a chart or a key, or a
+ * surface that was never recorded all fail the run. A deliberate change is recorded with
+ * `--record-ceilings` (with `--contrast`), in the commit that makes it; a full run also drops the entries
+ * of its own locale, themes and widths that it no longer shows.
+ */
+export type ContrastCeiling = Readonly<Record<string, number>>;
+
+export const contrastCeilingsFile = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "contrast-ceilings.json"
+);
+
+const ceilingsNote =
+  "Exact readings one capture leaves unverifiable, by reason (the tags' own are drawing and swatch), by surface/mode[/state][/interaction]|locale|theme|width[|variant]; see scripts/screens/contrast-check.ts. A run that differs fails; record a deliberate change with npm run screens -- --record-ceilings --contrast (a full run prunes what it no longer shows).";
+
+export function readContrastCeilings(
+  file: string = contrastCeilingsFile
+): Record<string, ContrastCeiling> {
+  const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  const ceilings: Record<string, ContrastCeiling> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (key.startsWith("_")) continue;
+    const entry = value as Record<string, unknown> | null;
+    if (
+      entry === null ||
+      typeof entry !== "object" ||
+      Object.values(entry).some((count) => !Number.isInteger(count) || (count as number) <= 0)
+    )
+      throw new Error(`${file}: "${key}" needs a positive count for each reason it shows`);
+    ceilings[key] = entry as ContrastCeiling;
+  }
+  return ceilings;
+}
+
+/** Where a run measured: the locale, and the themes and widths it covered (the full run's scope). */
+export interface CeilingScope {
+  locale: string;
+  themes: readonly string[];
+  widths: readonly number[];
+}
+
+/**
+ * Merges `entries` into the recorded file, one entry to a line, keys in order. With a `scope` (a run of
+ * every surface), the entries of that locale, themes and widths that `entries` does not hold are
+ * dropped: a surface or state that is gone leaves no orphan. Returns what was recorded and dropped.
+ */
+export function writeContrastCeilings(
+  entries: Readonly<Record<string, ContrastCeiling>>,
+  file: string = contrastCeilingsFile,
+  scope?: CeilingScope
+): { recorded: number; dropped: number } {
+  const current = readContrastCeilings(file);
+  const kept: Record<string, ContrastCeiling> = {};
+  let dropped = 0;
+  for (const [key, entry] of Object.entries(current)) {
+    const [, locale, theme, width] = key.split("|");
+    const inScope =
+      scope !== undefined &&
+      locale === scope.locale &&
+      scope.themes.includes(theme ?? "") &&
+      scope.widths.includes(Number(width));
+    if (inScope && !(key in entries)) dropped += 1;
+    else kept[key] = entry;
+  }
+  const merged = { ...kept, ...entries };
+  const lines = Object.keys(merged)
+    .sort()
+    .map((key) => {
+      const entry = merged[key] as ContrastCeiling;
+      const reasons = Object.keys(entry)
+        .sort()
+        .map((reason) => `${JSON.stringify(reason)}: ${entry[reason]}`);
+      // The form Prettier keeps (print width 100): an entry is one line when it fits, so a diff of the file
+      // reads one capture a line, and one line a reason when it does not.
+      const inline = `  ${JSON.stringify(key)}: ${reasons.length === 0 ? "{}" : `{ ${reasons.join(", ")} }`}`;
+      return inline.length + 1 <= 100
+        ? inline
+        : `  ${JSON.stringify(key)}: {\n${reasons.map((reason) => `    ${reason}`).join(",\n")}\n  }`;
+    });
+  writeFileSync(file, `{\n  "_note": ${JSON.stringify(ceilingsNote)},\n${lines.join(",\n")}\n}\n`);
+  return { recorded: Object.keys(entries).length, dropped };
+}
+
+/**
+ * The ceiling's key of a capture: surface, mode and, when it has them, state and interaction, then
+ * the locale, theme and width it was taken at, and the variant when one was asked for.
+ */
+export function contrastCeilingKey(capture: {
+  surface: string;
+  mode: string;
+  state?: string | null;
+  interaction?: { name: string } | null;
+  locale: string;
+  theme: string;
+  width: number;
+  variant?: { requested: string | null } | null;
+}): string {
+  const base = [capture.surface, capture.mode, capture.state ?? "", capture.interaction?.name ?? ""]
+    .filter((part) => part !== "")
+    .join("/");
+  const variant = capture.variant?.requested ? `|${capture.variant.requested}` : "";
+  return `${base}|${capture.locale}|${capture.theme}|${capture.width}${variant}`;
+}
+
+/** What a capture's verdict counts against its ceiling: its unverifiable readings, by reason. */
+export function contrastReadings(verdict: ContrastVerdict): ContrastCeiling {
+  const readings: Record<string, number> = {};
+  for (const [reason, count] of Object.entries(verdict.unverifiable.byReason))
+    if (count > 0) readings[reason] = count;
+  return readings;
+}
+
+/** The sums a recorded file stands for: its captures, every reading, and the ones the tags leave out. */
+export function ceilingTotals(ceilings: Readonly<Record<string, ContrastCeiling>>): {
+  keys: number;
+  unread: number;
+  tagged: number;
+} {
+  let unread = 0;
+  let tagged = 0;
+  for (const entry of Object.values(ceilings))
+    for (const [reason, count] of Object.entries(entry)) {
+      unread += count;
+      if (reason === "drawing" || reason === "swatch") tagged += count;
+    }
+  return { keys: Object.keys(ceilings).length, unread, tagged };
+}
+
+const recordHint =
+  "record a deliberate change with `npm run screens -- --record-ceilings --contrast` for these surfaces";
+
+/** The failures of one capture that does not match its recorded readings, or has none recorded. */
+export function ceilingFailures(
+  key: string,
+  verdict: ContrastVerdict,
+  ceilings: Readonly<Record<string, ContrastCeiling>>
+): string[] {
+  const ceiling = ceilings[key];
+  if (!ceiling)
+    return [
+      `contrast: no readings recorded for ${key} in scripts/screens/contrast-ceilings.json; ${recordHint}`
+    ];
+  const read = contrastReadings(verdict);
+  const failures: string[] = [];
+  for (const reason of [...new Set([...Object.keys(read), ...Object.keys(ceiling)])].sort()) {
+    const now = read[reason] ?? 0;
+    const recorded = ceiling[reason] ?? 0;
+    if (now !== recorded)
+      failures.push(
+        `contrast: ${now} "${reason}" reading(s), ${now > recorded ? "more" : "fewer"} than the ${recorded} recorded for ${key} in scripts/screens/contrast-ceilings.json; ${recordHint}`
+      );
+  }
+  return failures;
 }
 
 /** The whole run's contrast, summed over its captures. */

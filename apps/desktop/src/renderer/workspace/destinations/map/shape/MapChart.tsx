@@ -313,6 +313,7 @@ function Part({
           width={round1(Math.max(0, part.w - 1))}
           height={round1(Math.max(0, part.h - 1))}
           rx={2.5}
+          data-contrast-mark="direct-outline"
           style={{
             fill: "none",
             stroke: "var(--text-secondary)",
@@ -328,6 +329,7 @@ function Part({
           width={3}
           height={part.h}
           style={{ fill: "var(--accent)" }}
+          data-contrast-mark="path-bar"
           data-mark="path"
         />
       ) : null}
@@ -348,6 +350,7 @@ function Part({
             width={round1(Math.max(0, part.w - 2))}
             height={round1(Math.max(0, part.h - 2))}
             rx={2}
+            data-contrast-mark="selected-inset"
             style={{ fill: "none", stroke: "var(--accent)", strokeWidth: 2 }}
           />
         </g>
@@ -537,6 +540,7 @@ export function MapChart({
       viewBox={`0 0 ${layout.x1} ${height}`}
       className="block max-w-full select-none"
       data-arvore=""
+      data-contrast-drawing=""
       data-full-window-first=""
       data-area-size={layout.areaSize}
       onKeyDown={onKeyDown}

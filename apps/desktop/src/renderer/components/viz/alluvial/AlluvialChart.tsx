@@ -245,6 +245,7 @@ export function AlluvialChart({
       role="group"
       aria-label={label}
       data-alluvial={layout.form}
+      data-contrast-drawing=""
       data-full-window-first=""
       className="block overflow-visible"
       onPointerLeave={() => onActive(null, "pointer")}

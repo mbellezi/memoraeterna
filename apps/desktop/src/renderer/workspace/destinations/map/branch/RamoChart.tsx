@@ -658,6 +658,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           height={30}
           viewBox={`0 0 ${layout.width} 30`}
           className="mt-1.5 block"
+          data-contrast-drawing=""
           data-ramo-heads=""
         >
           {layout.heads.map((head) => (
@@ -699,6 +700,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               height={layout.height}
               viewBox={`0 0 ${layout.width} ${layout.height}`}
               className="block select-none"
+              data-contrast-drawing=""
               data-ramo=""
               data-ramo-mode={layout.mode}
               onKeyDown={onKeyDown}
@@ -938,6 +940,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               width={layout.width}
               height={height}
               className="pointer-events-none absolute top-0 left-0 block"
+              data-contrast-drawing=""
               data-ramo-stuck=""
             >
               {view.covers.map((cover, index) => (
@@ -996,6 +999,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               width={layout.width}
               height={height}
               className="pointer-events-none absolute top-0 left-0 block"
+              data-contrast-drawing=""
               data-ramo-counts=""
             >
               {layout.arcs.map((arc) => {

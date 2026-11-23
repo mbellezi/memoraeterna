@@ -161,6 +161,7 @@ export function SmallDial({
             height={size}
             viewBox={`0 0 ${size} ${size}`}
             className="mx-auto block max-w-full"
+            data-contrast-drawing=""
           >
             <circle
               cx={cx}

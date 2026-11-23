@@ -440,6 +440,9 @@ export function sourcePanelFixtures(
     "knowledge.getSourceDetail": () => (empty ? null : detail()),
     "library.sourceProgress": () => (empty ? null : progress()),
     "library.rows": () => ({ rows: [], total: 48 }),
+    // The paper is a container (D47: a paper and its sections), so its page reads its parts: an
+    // imported paper has no section written by hand.
+    "library.parts": () => ({ parts: [] }),
     "budget.estimateImport": () => ({ billing: "local" }),
     "viewHistory.record": () => undefined,
     "knowledge.listSourceRelations": () => ({ relations: [], hasMore: false, total: 0 }),

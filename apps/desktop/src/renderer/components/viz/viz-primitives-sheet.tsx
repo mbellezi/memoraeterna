@@ -362,6 +362,7 @@ export function DialSample({
       height={height}
       viewBox={`${view.x0} ${view.y0} ${width} ${height}`}
       className="mx-auto block h-auto max-w-full"
+      data-contrast-drawing=""
     >
       <circle
         cx={cx}
@@ -788,17 +789,31 @@ function ScalesBlock({ translator }: { translator: Translator }) {
           </ul>
           <div className="flex flex-wrap items-start gap-6 text-xs text-secondary-foreground">
             <figure className="m-0 grid gap-1">
-              <span className="inline-flex items-center gap-1" aria-hidden="true">
-                {[1, 2, 3, 4, 5].map((step) => (
-                  <SwatchBox
+              {/* One drawing of the five steps, with one caption: a sample of the ramp, not a key. */}
+              <svg
+                aria-hidden="true"
+                width={126}
+                height={14}
+                viewBox="0 0 126 14"
+                className="block"
+                data-contrast-drawing=""
+              >
+                {[1, 2, 3, 4, 5].map((step, index) => (
+                  <rect
                     key={step}
-                    token={seq(step)}
-                    outlined={step < 3}
-                    width={22}
-                    height={14}
+                    x={index * 26 + 0.5}
+                    y={0.5}
+                    width={21}
+                    height={13}
+                    rx={2}
+                    style={{
+                      fill: `var(${seq(step)})`,
+                      stroke: step < 3 ? "var(--thread)" : "none",
+                      strokeWidth: 1
+                    }}
                   />
                 ))}
-              </span>
+              </svg>
               <figcaption>{translator("viz.sample.ramp")}</figcaption>
             </figure>
             <figure className="m-0 grid gap-1">
@@ -1439,7 +1454,10 @@ export function VizPrimitivesSheet({
                 },
                 {
                   id: "lines",
-                  mark: <SwatchLine token={leaderToken} strokeWidth={1} />,
+                  // The dial's dense-regime leaders are registered at 2:1 (D21, `vizLeaderOnBands`).
+                  mark: (
+                    <SwatchLine token={leaderToken} strokeWidth={1} exception="vizLeaderOnBands" />
+                  ),
                   text: translator("viz.sample.debugLines")
                 }
               ]}

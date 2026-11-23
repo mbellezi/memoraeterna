@@ -26,6 +26,7 @@ export function DialBackdrop({
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       className="block max-h-full max-w-full"
+      data-contrast-drawing=""
       data-viz-dial-backdrop=""
     >
       <circle cx={c} cy={c} r={bands[1]} style={{ fill: "var(--surface-soft)" }} />

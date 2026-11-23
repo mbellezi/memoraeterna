@@ -267,7 +267,13 @@ export function ReadoutBars({
           >
             <span className="min-w-0 text-foreground [overflow-wrap:break-word]">{bar.label}</span>
             <span className="flex items-center gap-2">
-              <svg aria-hidden="true" width={width} height={8} className="block">
+              <svg
+                aria-hidden="true"
+                width={width}
+                height={8}
+                className="block"
+                data-contrast-drawing=""
+              >
                 <rect
                   x={0}
                   y={1}
@@ -275,6 +281,7 @@ export function ReadoutBars({
                   height={6}
                   rx={1}
                   style={{ fill: `var(${token})` }}
+                  {...(length > 0 ? { "data-contrast-mark": "readout-bar" } : {})}
                 />
               </svg>
               <span className="min-w-8 text-right text-xs tabular-nums text-secondary-foreground">

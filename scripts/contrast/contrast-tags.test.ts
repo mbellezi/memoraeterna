@@ -1,0 +1,98 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+/**
+ * Who may carry the two tags that exempt an svg from the glyph bar in both contrast scans (`rules/frontend.md`,
+ * `e2e/support/contrast.ts`). An svg is a glyph unless a tag says otherwise, so every place that says so is
+ * listed here, with the count of tags in it, and adding one anywhere else fails until this list is edited in
+ * the same commit, by someone who has read the rule that allows it:
+ *   - `data-contrast-drawing`: only the root svg of a chart (a figure drawn from data, whose marks are judged
+ *     where they carry `data-contrast-mark`); a Ramo's overlay svgs count as parts of the Ramo.
+ *   - `data-contrast-key`: only a key swatch of plain shapes (rect, circle, ellipse) that has a label of its
+ *     own beside it, in a "Como ler" key or a readout table (design 3.1: the value is also written in text).
+ * Never an icon, a glyph that carries meaning alone (a risk meter, a stance glyph, a pause icon) or a mark.
+ * The counts of what the tags leave out are bounded as well: `e2e/j-idle.ceilings.ts` and
+ * `scripts/screens/contrast-ceilings.json`.
+ */
+const drawingRoots: Record<string, number> = {
+  "components/viz/alluvial/AlluvialChart.tsx": 1,
+  "components/viz/backdrop.tsx": 1,
+  "components/viz/how-to-read.tsx": 1,
+  "components/viz/dial/Dial.tsx": 1,
+  "components/viz/dial/SmallDial.tsx": 1,
+  "components/viz/readout.tsx": 1,
+  "components/viz/sparkline.tsx": 1,
+  "components/viz/viz-primitives-sheet.tsx": 2,
+  "workspace/destinations/map/branch/RamoChart.tsx": 4,
+  "workspace/destinations/map/shape/MapChart.tsx": 1
+};
+/**
+ * `data-contrast-mark` means something only inside a `data-contrast-drawing` root (a mark of that chart, judged
+ * by the screens' scan against what it is painted on and counted by the journeys'), or on one element that is
+ * itself the mark (the Grafo's topic swatch is a span; a line swatch under a registered exception). Never on
+ * an icon's part: an svg that is not a tagged drawing is a glyph whatever it holds.
+ */
+const marks: Record<string, number> = {
+  "components/viz/alluvial/AlluvialChart.tsx": 2,
+  "components/viz/how-to-read.tsx": 1,
+  "components/viz/readout.tsx": 1,
+  "components/viz/sparkline.tsx": 1,
+  "workspace/destinations/map/relations/branch-key.tsx": 1,
+  "workspace/destinations/map/shape/MapChart.tsx": 3
+};
+/**
+ * `SwatchBox` carries `data-contrast-key` into every caller, so the callers are pinned too: each is a key (or a
+ * readout table's row) with a label of its own beside the swatch.
+ */
+const swatchBoxCallers: Record<string, number> = {
+  "components/viz/alluvial/alluvial-parts.tsx": 2,
+  "components/viz/viz-primitives-sheet.tsx": 1,
+  "workspace/destinations/map/shape/ShapeView.tsx": 4
+};
+const keySwatches: Record<string, number> = {
+  "components/viz/how-to-read.tsx": 1,
+  "workspace/destinations/map/shape/ShapeView.tsx": 3
+};
+
+const renderer = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../apps/desktop/src/renderer"
+);
+
+function* sources(directory: string): Generator<string> {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) yield* sources(path);
+    else if (/\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)) yield path;
+  }
+}
+
+function carriers(tag: string): Record<string, number> {
+  const found: Record<string, number> = {};
+  for (const path of sources(renderer)) {
+    const count = readFileSync(path, "utf8").split(tag).length - 1;
+    if (count > 0) found[relative(renderer, path)] = count;
+  }
+  return found;
+}
+
+describe("who carries the contrast exemption tags", () => {
+  it("lists every chart root that carries data-contrast-drawing, and no other file", () => {
+    expect(carriers("data-contrast-drawing")).toEqual(drawingRoots);
+  });
+
+  it("lists every key swatch that carries data-contrast-key, and no other file", () => {
+    expect(carriers("data-contrast-key")).toEqual(keySwatches);
+  });
+
+  it("lists every file that carries data-contrast-mark, and no other", () => {
+    expect(carriers("data-contrast-mark")).toEqual(marks);
+  });
+
+  it("lists every file that renders a SwatchBox, which carries data-contrast-key, and no other", () => {
+    expect(carriers("<SwatchBox")).toEqual(swatchBoxCallers);
+  });
+});

@@ -36,6 +36,8 @@ export interface HarnessOptions {
   determinism: boolean;
   /** `--contrast`: judge every capture's colours in place (text, edges, marks, focus; D21). */
   contrast: boolean;
+  /** `--record-ceilings`: record what `--contrast` reads as the repository's expected counts. */
+  recordCeilings: boolean;
   /** A folder name under the main checkout's `.cache/f6/screens/`, or null. */
   out: string | null;
   /** Test-only defects planted in every mount (`--plant <kind>`), to prove each check fails on one. */
@@ -66,6 +68,7 @@ export const noHarness = (): HarnessOptions => ({
   contactSheet: false,
   determinism: false,
   contrast: false,
+  recordCeilings: false,
   out: null,
   plants: []
 });

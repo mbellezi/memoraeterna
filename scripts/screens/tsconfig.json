@@ -11,6 +11,7 @@
   "include": [
     "./*.ts",
     "./*.tsx",
+    "../../apps/desktop/src/renderer/app-api.d.ts",
     "./fixtures/**/*.ts",
     "./selftest/**/*.ts",
     "./selftest/**/*.tsx"
