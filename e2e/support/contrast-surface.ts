@@ -192,6 +192,8 @@ const skippedReasons: Partial<Record<UnverifiableCode, string>> = {
     "a chart's own svg (data-contrast-drawing): its marks are judged only where the design tags them (data-contrast-mark)",
   swatch:
     "a key swatch (data-contrast-key) with its own label: the words beside it carry its value",
+  unsettled:
+    "a finite transition or animation was still running when the 3 s wait for a rested page ended: the colours read are not those at rest, and the count depends on the machine's load",
   cap: "left unread because the capture holds more of these than the page reads (a cap of the sampler)",
   "generated-text": "text a ::before or ::after generates: its colours are not read",
   frame: "an iframe: the page does not read inside it",
@@ -475,11 +477,12 @@ function judgeText(sample: ContrastSample): Outcome & { ratio?: number } {
  * is painted in the rule's own foreground token (as the capture's theme draws it) and every place it is read
  * sits on one of the rule's ground tokens; otherwise the claim is a failure and the standard bar applies.
  *
- * A shape that is filled and stroked is its fill, unless the fill is the ground itself at some place it is
- * read (a hollow disc: the sheet colour inside a ring of its hue): that fill is the sheet showing through, not
- * a paint, so the mark is its stroke. Some place, not every one: the dial's marks sit on their ring, so a place
- * of the outline can lie on the ring's hairline, which the sheet colour is not. A fill that differs from the
- * ground at every place stays the mark.
+ * A shape that is filled and stroked is its fill, unless the fill is the ground itself at every place it is
+ * read (a hollow disc: the sheet colour inside a ring of its hue, a knock-out): that fill is the sheet showing
+ * through, not a paint, so the mark is its stroke. The reader cannot know the drawing's sheet colour, so the
+ * test is the ground itself, at every readable place; a hairline the mark crosses is not a ground (see
+ * `MarkCrossing`), so a mark on its ring still reads as hollow. A fill that differs from the ground at any
+ * place stays the mark: a tint, however strong its outline, is judged by its tint.
  */
 function judgeMark(
   sample: ContrastSample,
@@ -523,7 +526,7 @@ function judgeMark(
   };
   const first = read();
   let reading = first.reading;
-  if (stroke && first.ratios.some((ratio) => ratio < hollowFillRatio)) {
+  if (stroke && first.ratios.length > 0 && first.ratios.every((ratio) => ratio < hollowFillRatio)) {
     paint = stroke;
     alpha = stroke.a * Number(sample.mark?.stroke?.alpha ?? 1) * (sample.opacities[0] ?? 1);
     ({ reading } = read());
@@ -556,7 +559,7 @@ function judgeMark(
   return claimProblem ? { ...outcome, claimProblem } : outcome;
 }
 
-/** A fill closer to the ground than this at some place is the ground showing through: the mark is its stroke. */
+/** A fill closer to the ground than this at every place is the ground showing through: the mark is its stroke. */
 const hollowFillRatio = 1.02;
 
 /** One way a control, or a box that hugs a field, draws its edge. */

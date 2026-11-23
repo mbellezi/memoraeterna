@@ -578,7 +578,8 @@ export type UnverifiableCode =
   | "swatch"
   | "mark"
   | "native-focus-ring"
-  | "focus-lost";
+  | "focus-lost"
+  | "unsettled";
 
 export interface Unverifiable {
   code: UnverifiableCode;
@@ -592,6 +593,16 @@ export interface GroundOptions {
   point?: GroundPoint;
   /** Painted over the first counted element (the text, mark or border colour). */
   paint?: Rgba | null;
+}
+
+/**
+ * What a mark says of itself when the ground under it is read: how wide it is (its stroke when it is drawn by
+ * its stroke, its thinnest side when filled) and, for a straight line, its direction on the screen. A stroke no
+ * wider than that, and not lying along the mark, is a line it crosses, not the ground it stands on.
+ */
+export interface MarkCrossing {
+  width: number;
+  direction: { x: number; y: number } | null;
 }
 
 export const isUnverifiable = (value: object): value is Unverifiable => "code" in value;
@@ -896,9 +907,11 @@ export async function collectInPage(
    * much of it is left at the first read depends on the machine's load: a reading taken mid-transition is
    * listed as "transition", a count that moves from run to run. Waiting changes no reading that was already
    * still. What never ends (a spinner) is not finite, and an animation longer than 2 s (a slow pulse, not a
-   * transition settling) is not waited for: it stays listed as moving, as before.
+   * transition settling) is not waited for: it stays listed as moving, as before. Returns false when the 3 s
+   * bound was reached with something still running: the capture then lists "unsettled", so the exact record
+   * fails with a clear reason instead of holding a reading that depends on the machine's load.
    */
-  const settleFinite = async () => {
+  const settleFinite = async (): Promise<boolean> => {
     const running = () =>
       document.getAnimations().filter((animation) => {
         const end = animation.effect?.getComputedTiming().endTime;
@@ -910,7 +923,8 @@ export async function collectInPage(
         );
       });
     const stop = performance.now() + 3_000;
-    for (let quiet = 0; quiet < 2 && performance.now() < stop;) {
+    let quiet = 0;
+    for (; quiet < 2 && performance.now() < stop;) {
       await frames(1);
       const pending = running();
       if (pending.length === 0) {
@@ -923,18 +937,48 @@ export async function collectInPage(
         new Promise((done) => setTimeout(done, 50))
       ]);
     }
+    return quiet >= 2;
   };
-  await settleFinite();
+  const settled = await settleFinite();
   /**
    * The paint an SVG shape has at a client point: its fill, else its stroke, with the paint's opacity. With
-   * `crossings` (the ground of a mark), a stroke under 3 px is a line the mark crosses or ends on (a ring, a
-   * spoke), not a surface it stands on: it paints nothing there.
+   * `crossing` (the ground of a mark), a stroke no wider than the mark itself is a line the mark crosses or ends
+   * on (a ring, a spoke), not a surface it stands on: it paints nothing there. A line the mark runs along (the
+   * same direction, within 15 degrees) is read as ground whatever its width, and so is any stroke wider than the
+   * mark. `width` is the mark's own: its stroke when it is drawn by its stroke, its thinnest side when filled.
    */
+  /** Whether a stroke is crossed by the mark, not lain along or wider than it (see `graphicPaintAt`). */
+  const crossesOnly = (
+    shape: SVGGeometryElement,
+    style: CSSStyleDeclaration,
+    matrix: DOMMatrix,
+    crossing: MarkCrossing
+  ): boolean => {
+    const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+    if (Number.parseFloat(style.strokeWidth) * scale > crossing.width + 0.01) return false;
+    if (crossing.direction && shape instanceof SVGLineElement) {
+      const from = new DOMPoint(shape.x1.baseVal.value, shape.y1.baseVal.value).matrixTransform(
+        matrix
+      );
+      const to = new DOMPoint(shape.x2.baseVal.value, shape.y2.baseVal.value).matrixTransform(
+        matrix
+      );
+      const length = Math.hypot(to.x - from.x, to.y - from.y);
+      const sine =
+        length > 0
+          ? Math.abs(
+              (to.x - from.x) * crossing.direction.y - (to.y - from.y) * crossing.direction.x
+            ) / length
+          : 1;
+      if (sine < 0.26) return false;
+    }
+    return true;
+  };
   const graphicPaintAt = (
     shape: SVGGeometryElement,
     x: number,
     y: number,
-    crossings = false
+    crossing: MarkCrossing | null = null
   ): { colour: string; alpha: number; gradient: boolean } | null => {
     const style = getComputedStyle(shape);
     const matrix = shape.getScreenCTM();
@@ -950,7 +994,7 @@ export async function collectInPage(
       if (
         style.stroke !== "none" &&
         shape.isPointInStroke(local) &&
-        !(crossings && Number.parseFloat(style.strokeWidth) < 3)
+        !(crossing && crossesOnly(shape, style, matrix, crossing))
       )
         return {
           colour: style.stroke,
@@ -982,6 +1026,9 @@ export async function collectInPage(
   const doneControl = new WeakSet<Element>();
   const doneMark = new WeakSet<Element>();
   const doneCanvas = new WeakSet<Element>();
+  // The page was still moving at the bound of `settleFinite`: the reading depends on the machine's load.
+  if (!settled)
+    skip("unsettled", document.documentElement, "a transition or animation still ran after 3 s");
 
   /** `::before` and `::after` of an element that paint a layer over or under what it holds (cached). */
   const pseudoCache = new Map<Element, { under: Underlay[]; over: Underlay[] }>();
@@ -1040,7 +1087,7 @@ export async function collectInPage(
     element: Element,
     chain: readonly Element[],
     places: readonly { x: number; y: number }[],
-    crossings = false
+    crossing: MarkCrossing | null = null
   ): GroundPoint[] | undefined => {
     const index = new Map<Element, number>();
     chain.forEach((node, at) => index.set(node, at));
@@ -1066,7 +1113,7 @@ export async function collectInPage(
         any = true;
         return point;
       }
-      const describeLayer = (other: Element): Underlay | null => {
+      const describeLayer = (other: Element, below = false): Underlay | null => {
         let at = -1;
         for (let up: Element | null = other; up; up = up.parentElement)
           if (index.has(up)) {
@@ -1083,7 +1130,8 @@ export async function collectInPage(
         const tag = other.tagName.toLowerCase();
         if (["canvas", "video", "img", "picture"].includes(tag)) layer.media = tag;
         if (isGraphic(other)) {
-          const paint = graphicPaintAt(other, place.x, place.y, crossings);
+          // Only what lies beneath is a ground a mark may cross; what covers it is read as it is.
+          const paint = graphicPaintAt(other, place.x, place.y, below ? crossing : null);
           if (paint) {
             layer.background = paint.colour;
             layer.opacity *= paint.alpha;
@@ -1105,7 +1153,7 @@ export async function collectInPage(
       const beneath: Underlay[] = [...pseudoUnder];
       for (const other of stack.slice(own + 1).reverse()) {
         if (index.has(other)) continue;
-        const layer = describeLayer(other);
+        const layer = describeLayer(other, true);
         if (layer) beneath.push(layer);
       }
       const above: Underlay[] = [];
@@ -1266,7 +1314,8 @@ export async function collectInPage(
       color: string,
       rects?: readonly DOMRect[],
       owner: Element = element,
-      everyPlace = false
+      everyPlace = false,
+      crossing: MarkCrossing | null = null
     ) => {
       const backgrounds: string[] = [];
       const images: boolean[] = [];
@@ -1327,7 +1376,7 @@ export async function collectInPage(
         // Places are read where a person can see the element (not under a scroller's clip or past the window).
         const seenParts = visibleParts(element, wanted);
         const places = placesOf(seenParts.length > 0 ? seenParts : wanted, everyPlace);
-        const points = groundPoints(element, chain, places, kind === "mark");
+        const points = groundPoints(element, chain, places, crossing);
         if (points) sample.points = points;
         // An exception is read from the element that carries it, never from an ancestor, and only means
         // something on a mark that also carries `data-contrast-mark`.
@@ -1705,12 +1754,14 @@ export async function collectInPage(
           doneMark.add(mark);
           let paint = style.backgroundColor;
           let paintAlpha = 1;
+          let drawnByStroke = false;
           if (isGraphic(painter) || painter.closest("svg")) {
             // A line has no interior: its computed fill is the default black and nothing is drawn with it.
             const drawn =
               style.fill !== "none" && style.fill !== "" && painter.tagName.toLowerCase() !== "line"
                 ? "fill"
                 : "stroke";
+            drawnByStroke = drawn === "stroke";
             paint = drawn === "fill" ? style.fill : style.stroke;
             paintAlpha = Number(drawn === "fill" ? style.fillOpacity : style.strokeOpacity);
           }
@@ -1732,6 +1783,32 @@ export async function collectInPage(
           // A shape that is filled and stroked reports its stroke too: when the fill is the sheet itself (a
           // hollow disc), the stroke is the mark. It is read at all of its places, not only the first and the
           // last: a mark that sits on a ring can have two of its places on the ring's hairline.
+          const matrix = isGraphic(painter) ? painter.getScreenCTM() : null;
+          const scale = matrix ? Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)) : 1;
+          const ownWidth =
+            drawnByStroke && Number.parseFloat(style.strokeWidth) > 0
+              ? Number.parseFloat(style.strokeWidth) * scale
+              : Math.min(box.width, box.height);
+          const crossing: MarkCrossing = {
+            width: ownWidth,
+            direction:
+              matrix && painter instanceof SVGLineElement
+                ? (() => {
+                    const from = new DOMPoint(
+                      painter.x1.baseVal.value,
+                      painter.y1.baseVal.value
+                    ).matrixTransform(matrix);
+                    const to = new DOMPoint(
+                      painter.x2.baseVal.value,
+                      painter.y2.baseVal.value
+                    ).matrixTransform(matrix);
+                    const length = Math.hypot(to.x - from.x, to.y - from.y);
+                    return length > 0
+                      ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+                      : null;
+                  })()
+                : null
+          };
           const stroked =
             paint === style.fill &&
             style.stroke !== "none" &&
@@ -1746,7 +1823,8 @@ export async function collectInPage(
               ? rects
               : [new DOMRect(box.left + 0.25 * box.width, box.top, 0.5 * box.width, box.height)],
             mark,
-            stroked
+            stroked,
+            crossing
           );
           if (painter !== mark) sample.name = nameOf(mark) || sample.name || "";
           sample.mark = { name: mark.getAttribute("data-contrast-mark") ?? "", paintAlpha };

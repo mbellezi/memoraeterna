@@ -301,13 +301,14 @@ function RowMarks({
               aria-hidden="true"
               data-mark="leader"
               data-contrast-mark="phrase leader"
-              data-contrast-exception="vizLeaderOnBands"
               x1={phrase.leader.x1}
               y1={phrase.leader.y}
               x2={phrase.leader.x2}
               y2={phrase.leader.y}
               style={{
-                stroke: "var(--viz-leader)",
+                // The chart's own line token: a mark judged at 3:1 on the sheet and the selected band (D21's
+                // 2:1 exception is the dial's 13-40 leaders alone).
+                stroke: "var(--border-strong)",
                 strokeWidth: 1,
                 strokeDasharray: "1 4",
                 strokeLinecap: "round"

@@ -4,8 +4,12 @@ import type { ObjectKind } from "@app/domain";
 import { cn } from "../../lib/cn";
 import type { Stance } from "../../lib/relation-stance";
 
-/** A `data-*` attribute a caller puts on the glyph's svg (a chart tags the glyph it draws, for its scans). */
-type DataAttributes = Readonly<Record<`data-${string}`, string | undefined>>;
+/**
+ * The one tag a chart may put on a glyph it draws inside its own drawing (the contrast scan reads it as a mark of
+ * that chart, `rules/frontend.md`); no other attribute is forwarded. The callers are pinned in
+ * `scripts/contrast/contrast-tags.test.ts`.
+ */
+type ContrastTag = { "data-contrast-mark"?: string | undefined };
 
 /**
  * First-party glyphs for object kinds and relation stances (16 px grid, drawn for these meanings;
@@ -16,16 +20,16 @@ function Glyph({
   size,
   className,
   children,
-  data
+  tag
 }: {
   size: number;
   className: string | undefined;
   children: ReactNode;
-  data?: DataAttributes;
+  tag?: ContrastTag;
 }) {
   return (
     <svg
-      {...data}
+      data-contrast-mark={tag?.["data-contrast-mark"]}
       viewBox="0 0 16 16"
       width={size}
       height={size}
@@ -138,14 +142,14 @@ export function StanceGlyph({
   stance,
   size = 14,
   className,
-  ...data
+  "data-contrast-mark": contrastMark
 }: {
   stance: Stance;
   size?: number;
   className?: string;
-} & DataAttributes) {
+} & ContrastTag) {
   return (
-    <Glyph size={size} className={className} data={data}>
+    <Glyph size={size} className={className} tag={{ "data-contrast-mark": contrastMark }}>
       {stancePaths[stance]}
     </Glyph>
   );

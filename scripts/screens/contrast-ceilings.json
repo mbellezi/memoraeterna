@@ -905,6 +905,56 @@
   "library-questions/success|pt-BR|dark|960": { "focus-lost": 1 },
   "library-questions/success|pt-BR|light|1440": { "focus-lost": 1 },
   "library-questions/success|pt-BR|light|960": { "focus-lost": 1 },
+  "map-dial-dense/empty|en|dark|960": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/empty|pt-BR|dark|1440": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/empty|pt-BR|dark|960": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/empty|pt-BR|light|1440": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/empty|pt-BR|light|960": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/error|en|dark|960": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/error|pt-BR|dark|1440": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/error|pt-BR|dark|960": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/error|pt-BR|light|1440": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/error|pt-BR|light|960": { "drawing": 1, "focus-lost": 1 },
+  "map-dial-dense/loading|en|dark|960": {},
+  "map-dial-dense/loading|pt-BR|dark|1440": {},
+  "map-dial-dense/loading|pt-BR|dark|960": {},
+  "map-dial-dense/loading|pt-BR|light|1440": {},
+  "map-dial-dense/loading|pt-BR|light|960": {},
+  "map-dial-dense/success/full/full|en|dark|960": { "clipped": 2, "covered": 11, "drawing": 1 },
+  "map-dial-dense/success/full/full|pt-BR|dark|1440": { "clipped": 4, "covered": 7, "drawing": 1 },
+  "map-dial-dense/success/full/full|pt-BR|dark|960": { "clipped": 2, "covered": 11, "drawing": 1 },
+  "map-dial-dense/success/full/full|pt-BR|light|1440": { "clipped": 4, "covered": 7, "drawing": 1 },
+  "map-dial-dense/success/full/full|pt-BR|light|960": { "clipped": 2, "covered": 11, "drawing": 1 },
+  "map-dial-dense/success|en|dark|960": {
+    "clipped": 2,
+    "covered": 7,
+    "drawing": 1,
+    "focus-lost": 1
+  },
+  "map-dial-dense/success|pt-BR|dark|1440": {
+    "clipped": 2,
+    "covered": 9,
+    "drawing": 1,
+    "focus-lost": 1
+  },
+  "map-dial-dense/success|pt-BR|dark|960": {
+    "clipped": 2,
+    "covered": 15,
+    "drawing": 1,
+    "focus-lost": 1
+  },
+  "map-dial-dense/success|pt-BR|light|1440": {
+    "clipped": 2,
+    "covered": 9,
+    "drawing": 1,
+    "focus-lost": 1
+  },
+  "map-dial-dense/success|pt-BR|light|960": {
+    "clipped": 2,
+    "covered": 15,
+    "drawing": 1,
+    "focus-lost": 1
+  },
   "map-dial/empty|en|dark|960": { "drawing": 1, "focus-lost": 1 },
   "map-dial/empty|pt-BR|dark|1440": { "drawing": 1, "focus-lost": 1 },
   "map-dial/empty|pt-BR|dark|960": { "drawing": 1, "focus-lost": 1 },

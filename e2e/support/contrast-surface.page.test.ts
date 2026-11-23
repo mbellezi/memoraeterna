@@ -80,7 +80,7 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <line aria-label="Leader wrong colour" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="50" x2="190" y2="50" stroke="#596678" stroke-width="3"/>
   <line x1="55" y1="53" x2="55" y2="62" stroke="#34425a" stroke-width="1"/>
   <line aria-label="Leader over a hairline" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="57.5" x2="190" y2="57.5" stroke="#56647a" stroke-width="1"/>
-  <line aria-label="Mark without exception"data-contrast-mark="leader" x1="10" y1="65" x2="190" y2="65" stroke="#56647a" stroke-width="3"/>
+  <line aria-label="Mark without exception" data-contrast-mark="leader" x1="10" y1="65" x2="190" y2="65" stroke="#56647a" stroke-width="3"/>
   <line aria-label="Mark with invented exception" data-contrast-mark="leader" data-contrast-exception="madeUp" x1="10" y1="80" x2="190" y2="80" stroke="#8996a8" stroke-width="3"/>
   <line aria-label="Leader on a wrong ground" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="110" x2="190" y2="110" stroke="#56647a" stroke-width="3"/>
   <circle aria-label="Hollow disc pass" data-contrast-mark="disc" cx="20" cy="132" r="8" fill="#1f2833" stroke="#8996a8" stroke-width="2"/>
@@ -89,6 +89,12 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <circle aria-label="Filled disc pass" data-contrast-mark="disc" cx="110" cy="132" r="8" fill="#8996a8"/>
   <line x1="140" y1="118" x2="140" y2="146" stroke="#34425a" stroke-width="2"/>
   <circle aria-label="Hollow disc on a ring line" data-contrast-mark="disc" cx="140" cy="132" r="8" fill="#1f2833" stroke="#8996a8" stroke-width="2"/>
+  <circle aria-label="Tinted disc ringed" data-contrast-mark="disc" cx="170" cy="132" r="8" fill="#202b39" stroke="#e4eaf2" stroke-width="2"/>
+  <circle aria-label="Hollow disc across two bands" data-contrast-mark="disc" cx="20" cy="90" r="8" fill="#1f2833" stroke="#8996a8" stroke-width="2"/>
+  <line x1="10" y1="22" x2="190" y2="22" stroke="#5a6a80" stroke-width="2.5"/>
+  <line aria-label="Leader along a wide line" data-contrast-mark="leader" x1="10" y1="22" x2="190" y2="22" stroke="#56647a" stroke-width="1"/>
+  <line x1="10" y1="40" x2="190" y2="40" stroke="#5a6a80" stroke-width="1"/>
+  <line aria-label="Leader along a line of its own width" data-contrast-mark="leader" x1="10" y1="40" x2="190" y2="40" stroke="#56647a" stroke-width="1"/>
 </svg></section>
 <section id="focus">
   <button class="f1">Ring ok</button>
@@ -348,6 +354,24 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       expect(verdict.checked.mark).toBe(1);
     });
 
+    it("judges a tint by its tint, however strong its outline: a fill 1.03 off the ground is not the ground", () => {
+      const [tinted] = only("Tinted disc ringed", "mark").failures;
+      expect(tinted).toMatchObject({ foreground: "rgb(32, 43, 57)" });
+      expect(tinted?.ratio).toBeLessThan(1.1);
+    });
+
+    it("reads a disc as hollow only when its fill is the ground at every place, not across two bands", () => {
+      const [across] = only("Hollow disc across two bands", "mark").failures;
+      expect(across).toMatchObject({ foreground: "rgb(31, 40, 51)" });
+    });
+
+    it("reads a leader that runs along a line as lying on it, whether the line is wider or as wide", () => {
+      expect(only("Leader along a wide line", "mark").failures[0]?.ratio).toBeLessThan(1.5);
+      expect(only("Leader along a line of its own width", "mark").failures[0]?.ratio).toBeLessThan(
+        1.5
+      );
+    });
+
     it("keeps a filled mark that also has a stroke judged by its fill, which differs from the ground", () => {
       const [ringed] = only("Filled disc ringed", "mark").failures;
       expect(ringed).toMatchObject({ foreground: "rgb(58, 74, 99)" });
@@ -468,4 +492,32 @@ describe.skipIf(!electronAvailable)("a control whose colour is moving when the s
       expect(verdict.checked.text, `run ${run}`).toBe(1);
     }
   }, 180_000);
+});
+
+describe.skipIf(!electronAvailable)("a page that never rests within the wait", () => {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; background: #171e28; font: 14px sans-serif; }
+    #go { color: #3a4658; transition: color 1500ms linear; }
+    #go.on { color: #e4eaf2; }
+  </style></head><body><span id="go">Restless text</span></body></html>`;
+
+  it("lists 'unsettled' as a reading of its own, so the record fails with a clear reason", async () => {
+    const [, found] = (await runInPage(
+      html,
+      [
+        // A colour that starts a new transition every 400 ms, so no check ever finds the page quiet.
+        {
+          source:
+            "(() => { const el = document.getElementById('go'); setInterval(() => el.classList.toggle('on'), 400); el.classList.toggle('on'); return true; })()"
+        },
+        call(collectInPage, 4000, { layers: true, controls: true, focus: true })
+      ],
+      { timeoutMs: 60_000 }
+    )) as [boolean, ContrastSample[]];
+    const verdict = judgeSurface(found.filter((sample) => sample.kind === "skipped"));
+    expect(verdict.unverifiable.byReason).toMatchObject({ unsettled: 1 });
+    expect(
+      verdict.unverifiable.listed.find((entry) => entry.code === "unsettled")?.reason
+    ).toContain("3 s wait");
+  }, 90_000);
 });

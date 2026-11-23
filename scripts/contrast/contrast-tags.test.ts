@@ -40,6 +40,7 @@ const drawingRoots: Record<string, number> = {
 const marks: Record<string, number> = {
   "components/viz/alluvial/AlluvialChart.tsx": 2,
   "components/viz/dial/Dial.tsx": 4,
+  "components/ui/glyphs.tsx": 5,
   "components/viz/dial/SmallDial.tsx": 1,
   "components/viz/how-to-read.tsx": 1,
   "components/viz/readout.tsx": 1,
@@ -50,19 +51,31 @@ const marks: Record<string, number> = {
 };
 /**
  * `data-contrast-exception` names a rule of `scripts/contrast` that registers a bar below 3:1 for one mark (D21's
- * leaders, 2:1 on the bands): only on a `data-contrast-mark`. The dial's own 13-40 leaders, the Ramo's phrase
- * leader and the key swatch that shows the dial's leader carry it; the scan lists each as a registered exception,
- * holds it to the rule's own colour and grounds, and fails a claim that is not true.
+ * leaders, 2:1 on the bands): only on a `data-contrast-mark`. The dial's own 13-40 leaders and the key swatch that
+ * shows them carry it, nothing else (the Ramo's phrase leader is a plain 3:1 mark); the scan lists each as a
+ * registered exception, holds it to the rule's own colour and grounds, and fails a claim that is not true.
  */
 const exceptions: Record<string, number> = {
   "components/viz/dial/Dial.tsx": 1,
-  "components/viz/how-to-read.tsx": 1,
-  "workspace/destinations/map/branch/RamoChart.tsx": 1
+  "components/viz/how-to-read.tsx": 1
 };
 /**
  * `SwatchBox` carries `data-contrast-key` into every caller, so the callers are pinned too: each is a key (or a
  * readout table's row) with a label of its own beside the swatch.
  */
+/**
+ * The dial writes its tags once as objects (`markTag`, `glyphTag`, `leaderTag`) and spreads them: the uses are
+ * pinned by count, so a tag cannot reach another element unseen. `StanceGlyph` forwards only
+ * `data-contrast-mark`, and only the dial's drawing passes it (`{...glyphTag}`, twice).
+ */
+const tagUses: Record<string, Record<string, number>> = {
+  "{...markTag}": {
+    "components/viz/dial/Dial.tsx": 5,
+    "components/viz/dial/SmallDial.tsx": 2
+  },
+  "{...glyphTag}": { "components/viz/dial/Dial.tsx": 2 },
+  "...(dense ? leaderTag : {})": { "components/viz/dial/Dial.tsx": 1 }
+};
 const swatchBoxCallers: Record<string, number> = {
   "components/viz/alluvial/alluvial-parts.tsx": 2,
   "components/viz/viz-primitives-sheet.tsx": 1,
@@ -110,6 +123,15 @@ describe("who carries the contrast exemption tags", () => {
 
   it("lists every file that carries data-contrast-exception, and no other", () => {
     expect(carriers("data-contrast-exception")).toEqual(exceptions);
+  });
+
+  it("pins every spread of the dial's tag objects, and no StanceGlyph takes a contrast tag any other way", () => {
+    for (const [use, expected] of Object.entries(tagUses))
+      expect(carriers(use), use).toEqual(expected);
+    for (const path of sources(renderer))
+      expect(readFileSync(path, "utf8"), relative(renderer, path)).not.toMatch(
+        /<StanceGlyph[^>]*data-contrast/u
+      );
   });
 
   it("lists every file that renders a SwatchBox, which carries data-contrast-key, and no other", () => {
