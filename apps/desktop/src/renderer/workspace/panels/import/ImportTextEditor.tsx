@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -51,6 +50,13 @@ const tools: Tool[] = [
   { key: "markdown.toolbar.codeBlock", icon: SquareCode, action: "codeBlock" },
   { key: "markdown.toolbar.rule", icon: Minus, divider: true, action: "rule" }
 ];
+
+/** The tools by group: a divider opens each group after the first. */
+const toolGroups: Tool[][] = tools.reduce<Tool[][]>((groups, tool) => {
+  if (tool.divider || groups.length === 0) groups.push([]);
+  groups[groups.length - 1]?.push(tool);
+  return groups;
+}, []);
 
 /** The keys a toolbar button carries, printed in its tooltip (D46: ⌘ first). */
 const toolKeys: Partial<Record<EditorAction, string>> = { bold: "⌘B", italic: "⌘I", link: "⌘⇧K" };
@@ -142,41 +148,48 @@ export function ImportTextEditor({
         {label}
         {required && showLabel ? " *" : ""}
       </label>
-      <div
-        hidden={locked}
-        className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-border pb-2"
-      >
-        {tools.map(({ key, icon: Icon, divider, action }) => (
-          <Fragment key={key}>
-            {divider ? <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" /> : null}
-            <button
-              type="button"
-              title={toolKeys[action] ? `${t(key)} ${toolKeys[action]}` : t(key)}
-              aria-label={t(key)}
-              {...(toolKeys[action]
-                ? {
-                    "aria-keyshortcuts": toolKeys[action]
-                      .replace("⌘⇧", "Meta+Shift+")
-                      .replace("⌘", "Meta+")
-                  }
-                : {})}
-              disabled={readOnly || mode === "preview"}
-              onClick={() => keys.run(action)}
-              className={cn(
-                "grid size-7 place-items-center rounded-md text-secondary-foreground hover:bg-soft hover:text-foreground",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent [&>svg]:size-3.5"
-              )}
-            >
-              <Icon aria-hidden="true" />
-            </button>
-          </Fragment>
-        ))}
-        <span className="flex-1" />
+      {/* One row at every width (T241 round 2, D7): the tools wrap inside their own box before the
+          "Escrever | Visualizar" segment moves, and the rule under the row spans the column. A group
+          wraps whole; each opens with its divider, and the box clips the one that starts a row (the
+          row is shifted left by the divider's width, inside a padding that keeps focus rings). */}
+      <div hidden={locked} className="flex min-w-0 items-start gap-x-2 border-b border-border pb-2">
+        <div className="-mx-1 -my-1 min-w-0 flex-1 overflow-hidden p-1">
+          <div className="-ml-[11px] flex flex-wrap items-center gap-x-0.5 gap-y-1">
+            {toolGroups.map((group) => (
+              <div key={group[0]?.key} className="flex items-center gap-x-0.5">
+                <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+                {group.map(({ key, icon: Icon, action }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    title={toolKeys[action] ? `${t(key)} ${toolKeys[action]}` : t(key)}
+                    aria-label={t(key)}
+                    {...(toolKeys[action]
+                      ? {
+                          "aria-keyshortcuts": toolKeys[action]
+                            .replace("⌘⇧", "Meta+Shift+")
+                            .replace("⌘", "Meta+")
+                        }
+                      : {})}
+                    disabled={readOnly || mode === "preview"}
+                    onClick={() => keys.run(action)}
+                    className={cn(
+                      "grid size-7 place-items-center rounded-md text-secondary-foreground hover:bg-soft hover:text-foreground",
+                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                      "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent [&>svg]:size-3.5"
+                    )}
+                  >
+                    <Icon aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
         <div
           role="tablist"
           aria-label={t("markdown.modeLabel")}
-          className="flex rounded-md border border-border bg-soft p-0.5"
+          className="flex shrink-0 rounded-md border border-border bg-soft p-0.5"
         >
           {(["write", "preview"] as const).map((item) => (
             <button

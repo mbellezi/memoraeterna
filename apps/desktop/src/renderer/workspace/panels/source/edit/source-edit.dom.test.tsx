@@ -1,6 +1,7 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SourceDescriptorSchema } from "@app/domain";
 import { createTranslator, type MessageKey } from "@app/i18n";
 
 import type { AppEvent } from "../../../../../shared/app-events";
@@ -17,7 +18,8 @@ import {
   sourcePanelFixtures,
   uuid
 } from "../source-panel-fixtures";
-import { clearEdit, requestEdit } from "./edit-intent";
+import { claimEdit, clearEdit, intentLifetimeMs, requestEdit } from "./edit-intent";
+import { queuedRun, writerRouteFixtures } from "./source-edit-fixtures";
 
 /**
  * Editing a source where it is shown (D47, T241), on the real Source panel over a fake
@@ -85,7 +87,29 @@ interface Store {
   clipboard: string[];
   /** The next save fails with this message (a run started, say). */
   refuse: string | null;
+  /** A writing route is ready (the update makes notes) or not (it makes the text searchable). */
+  writer: boolean;
+  /** Descriptors the strict schema refused: the page must never send one (B1). */
+  invalid: unknown[];
+  /** While set, reads and saves wait for `release()` (what the person does meanwhile, m4, m10). */
+  hold: boolean;
+  held: Array<() => void>;
 }
+
+/** Lets every held read and save answer. */
+async function release() {
+  const waiting = store.held.splice(0);
+  store.hold = false;
+  for (const go of waiting) go();
+  await settle();
+}
+
+const gate = () =>
+  store.hold
+    ? new Promise<void>((resolve) => {
+        store.held.push(resolve);
+      })
+    : Promise.resolve();
 
 let store: Store;
 let events: FakeAppEvents;
@@ -130,21 +154,35 @@ function installApp() {
       () => store.progress,
       () => store.detail
     ),
-    "knowledge.getSourceDetail": () => {
+    // Read when asked, so a test can turn the writing route off before the page reads it.
+    ...Object.fromEntries(
+      Object.keys(writerRouteFixtures(true)).map((key) => [
+        key,
+        () => (writerRouteFixtures(store.writer) as Record<string, () => unknown>)[key]!()
+      ])
+    ),
+    "knowledge.getSourceDetail": async () => {
       store.reads += 1;
+      await gate();
       return store.detail;
     },
     "settings.getApp": () => ({ metadataEnrichmentEnabled: store.enrichment }),
     "ingestion.process": (request: never) => {
       store.processes.push(request);
-      return { jobIds: [] };
+      return queuedRun(uuid(1));
     },
     "ingestion.enrichMetadata": (query: never) => {
       store.lookups.push(query);
       return store.candidates;
     },
-    "ingestion.editSource": (input: SourceEditInput) => {
+    "ingestion.editSource": async (input: SourceEditInput) => {
       store.edits.push(input);
+      await gate();
+      // The main process parses what it receives with the strict schema: so does the fake.
+      if (!SourceDescriptorSchema.safeParse(input.descriptor).success) {
+        store.invalid.push(input.descriptor);
+        throw new Error("errors.common.validationFailed");
+      }
       if (store.refuse) {
         const message = store.refuse;
         store.refuse = null;
@@ -222,12 +260,17 @@ beforeEach(() => {
     candidates: [],
     enrichment: true,
     clipboard: [],
-    refuse: null
+    refuse: null,
+    writer: true,
+    invalid: [],
+    hold: false,
+    held: []
   };
   installApp();
   dom = createTestDom();
 });
 afterEach(async () => {
+  expect(store.invalid, "no descriptor the schema refuses was ever sent").toEqual([]);
   await dom.dispose();
   clearEdit(uuid(1));
   Reflect.deleteProperty(globalThis.window, "app");
@@ -513,9 +556,45 @@ describe("a refused save", () => {
     await openForm();
     await type(field("venue"), "Urban Review");
     store.refuse = "sourceWorkspace.processing";
+    store.progress = runningProgress(Date.now());
     await click(save());
     expect(valueOf(field("venue"))).toBe("Urban Review");
     expect(footerText()).toContain(t("sourcePage.inPlaceEdit.processingRefused"));
+    expect(save()?.getAttribute("aria-disabled")).toBe("true");
+    // The run ends: the next read of the runs shows none, and Save works again.
+    store.progress = doneProgress(Date.now());
+    await emitJob();
+    expect(footerText()).not.toContain(t("sourcePage.inPlaceEdit.processingRefused"));
+    await click(save());
+    expect(store.edits).toHaveLength(2);
+  });
+
+  it("lets the person save again when the run had already ended before the refusal came back (M2)", async () => {
+    await mount();
+    await openForm();
+    await type(field("venue"), "Urban Review");
+    // The run was there when the main process looked, and gone by the read that follows.
+    store.refuse = "sourceWorkspace.processing";
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+    expect(save()?.getAttribute("aria-disabled"), "the read after the refusal shows no run").toBe(
+      null
+    );
+    await click(save());
+    expect(store.edits).toHaveLength(2);
+    expect(descriptorOf(store.detail)).toMatchObject({ venue: "Urban Review" });
+  });
+
+  it("offers to copy a text a run refused (M2)", async () => {
+    await mount();
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# Mine");
+    store.refuse = "sourceWorkspace.processing";
+    store.progress = runningProgress(Date.now());
+    await click(save());
+    await click($("[data-processing-copy]"));
+    expect(store.clipboard).toEqual(["# Mine"]);
   });
 });
 
@@ -751,5 +830,288 @@ describe("where each edit is offered", () => {
     dom = createTestDom();
     await mount();
     expect($("[data-edit-form]")).toBeNull();
+  });
+
+  it("gives the address's intent to one page, forgets it after a while, and never past the run guard (m5)", async () => {
+    requestEdit(uuid(1), "form");
+    expect(claimEdit(uuid(1), "first")).toBe("form");
+    expect(claimEdit(uuid(1), "first"), "the same page rendering again").toBe("form");
+    expect(claimEdit(uuid(1), "second"), "another panel of the source").toBeNull();
+    clearEdit(uuid(1));
+    const now = Date.now();
+    requestEdit(uuid(1), "form");
+    const later = vi.spyOn(Date, "now").mockReturnValue(now + intentLifetimeMs + 1);
+    expect(claimEdit(uuid(1), "late"), "an intent no page took is forgotten").toBeNull();
+    later.mockRestore();
+    // A run is making the notes: the address opens the page on Details, the form stays closed.
+    store.progress = runningProgress(Date.now());
+    requestEdit(uuid(1), "form");
+    await mount();
+    expect($("[data-edit-form]")).toBeNull();
+    expect($('[role="tab"][data-tab="details"]')?.getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+/** The paper as an older version of the app stored it: valid values beside ones the schema refuses. */
+function legacyPaper(): SourceDetail {
+  const detail = paper();
+  return {
+    ...detail,
+    metadata: {
+      ...detail.metadata,
+      descriptor: {
+        ...descriptorOf(detail),
+        legacyField: "kept by an older import",
+        tags: ["Rio, RJ", "Mobility"],
+        creators: [
+          { name: "R. Andrade", role: "author", sortName: "Andrade, R." },
+          { name: "L. Quispe", role: "autora" }
+        ],
+        cover: { sourceUrl: "https://example.org/cover.jpg" },
+        provenance: { venue: { source: "enriched", provider: "crossref" } }
+      }
+    }
+  };
+}
+
+describe("a stored descriptor the schema refuses (B1)", () => {
+  /** What every save must send back as it was: the valid values the person did not touch. */
+  const untouched = {
+    tags: ["Rio, RJ", "Mobility"],
+    cover: { sourceUrl: "https://example.org/cover.jpg" },
+    tableOfContents: [{ number: "1", title: "Introduction" }],
+    venue: "Journal of Urban Studies",
+    year: 2023,
+    language: "en"
+  };
+  const creators = [
+    { name: "R. Andrade", role: "author", sortName: "Andrade, R." },
+    // A role outside the list keeps its name, with the role it names.
+    { name: "L. Quispe", role: "author" }
+  ];
+
+  it("keeps every valid untouched value through a rename, a text save and a one-field form save", async () => {
+    store.detail = legacyPaper();
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "Complete streets");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    const renamed = store.edits[0]!.descriptor as unknown as Record<string, unknown>;
+    expect(renamed).toMatchObject({ ...untouched, title: "Complete streets", creators });
+    expect(renamed.provenance, "the provenance is the stored one").toEqual({
+      venue: { source: "enriched", provider: "crossref" }
+    });
+    expect(renamed).not.toHaveProperty("legacyField");
+
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# New text");
+    await click(save());
+    const texted = store.edits[1]!.descriptor as unknown as Record<string, unknown>;
+    expect(texted).toMatchObject({ ...untouched, title: "Complete streets", creators });
+    expect(texted.provenance).toEqual({ venue: { source: "enriched", provider: "crossref" } });
+
+    await openForm();
+    await type(field("doi"), "10.5555/streets.2023.12");
+    await click(save());
+    expect(store.edits).toHaveLength(3);
+    const formed = store.edits[2]!.descriptor as unknown as Record<string, unknown>;
+    expect(formed).toMatchObject({
+      ...untouched,
+      creators,
+      doi: "10.5555/streets.2023.12",
+      title: "Complete streets"
+    });
+    expect(formed).not.toHaveProperty("legacyField");
+  });
+
+  it("keeps the source's own language when the descriptor names none", async () => {
+    const detail = paper();
+    const descriptor = { ...descriptorOf(detail) };
+    delete descriptor.language;
+    store.detail = { ...detail, language: "pt-BR", metadata: { ...detail.metadata, descriptor } };
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "Ruas completas");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits[0]?.descriptor.language).toBe("pt-BR");
+  });
+});
+
+describe("a save that cannot be sent says why (M4)", () => {
+  it("refuses a rename and a text save by the stored field's name, and sends nothing", async () => {
+    store.detail = {
+      ...store.detail,
+      type: "DailyNote",
+      parentSourceItemId: null,
+      metadata: { descriptor: { type: "DailyNote", title: store.detail.title } }
+    };
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "Monday");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits).toEqual([]);
+    expect($('[data-edit-title="rename"]')?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.storedProblem", { field: en("import.metadataFields.noteDate") })
+    );
+    dom.key(titleField()!, "Escape");
+    await settle();
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# Monday");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    expect(footerText()).toContain(
+      t("sourcePage.inPlaceEdit.storedProblem", { field: en("import.metadataFields.noteDate") })
+    );
+  });
+
+  it("names the form's field whose value is refused while Save waits", async () => {
+    await mount();
+    await openForm();
+    await type(field("year"), "around 1990");
+    expect(save()?.getAttribute("aria-disabled")).toBe("true");
+    expect(footerText()).toContain(
+      t("sourcePage.inPlaceEdit.fieldInvalid", { field: en("import.metadataFields.year") })
+    );
+    await type(field("year"), "1990");
+    expect(save()?.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("forgets an author line typed back to the stored one (m2)", async () => {
+    await mount();
+    await openForm();
+    await type(field("creators"), "R. Andrade; L. Quispe; M. Silva");
+    expect(footerText()).toContain(en("import.metadataFields.creators").toLowerCase());
+    await type(field("creators"), "R. Andrade; L. Quispe");
+    expect(footerText()).toContain(t("import.edit.noChanges"));
+    expect(save()?.getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("one edit at a time (M1)", () => {
+  it("keeps a dirty form: Edit text waits, with the reason, and the typed field stays", async () => {
+    await mount();
+    await openForm();
+    await type(field("venue"), "Typed venue");
+    await tab("content");
+    const editText = buttonNamed(t("sourcePage.inPlaceEdit.editText"));
+    expect(editText?.getAttribute("aria-disabled")).toBe("true");
+    expect($('[data-edit-bar="text"]')?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.otherOpen")
+    );
+    await click(editText);
+    expect($("[data-source-edit]")?.getAttribute("data-source-edit")).toBe("form");
+    await tab("details");
+    expect(valueOf(field("venue"))).toBe("Typed venue");
+  });
+
+  it("keeps a rewritten text: Edit source and Rename wait, with the reason", async () => {
+    await mount();
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# Rewritten");
+    expect($("[data-rename]")?.getAttribute("aria-disabled")).toBe("true");
+    await click($("[data-rename]"));
+    await tab("details");
+    const editSource = buttonNamed(t("sourcePage.edit"));
+    expect(editSource?.getAttribute("aria-disabled")).toBe("true");
+    expect($('[data-edit-bar="details"]')?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.otherOpen")
+    );
+    await click(editSource);
+    expect($("[data-source-edit]")?.getAttribute("data-source-edit")).toBe("text");
+    await tab("content");
+    expect(valueOf($('[data-field="edit-text"]'))).toBe("# Rewritten");
+  });
+});
+
+describe("what the person does while a read or a save is out", () => {
+  it("keeps keystrokes typed while the reload reads the newer version (m4)", async () => {
+    await mount();
+    await openForm();
+    await type(field("venue"), "Mine");
+    savedElsewhere({ values: { venue: "Theirs" } });
+    await click(save());
+    store.hold = true;
+    await click($("[data-conflict-reload]"));
+    await type(field("pageStart"), "9");
+    await release();
+    expect(valueOf(field("venue"))).toBe("Mine");
+    expect(valueOf(field("pageStart"))).toBe("9");
+  });
+
+  it("finishes a save already sent when the leave guard discards, and says it was saved (m10)", async () => {
+    await mount();
+    await openForm();
+    await type(field("venue"), "Urban Review");
+    store.hold = true;
+    await click(save());
+    const leave = vi.fn();
+    await dom.act(() => guard?.(leave));
+    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
+    expect(leave).toHaveBeenCalledTimes(1);
+    await release();
+    expect(descriptorOf(store.detail)).toMatchObject({ venue: "Urban Review" });
+    expect($("[data-edit-announce]")?.textContent).toBe(t("sourcePage.inPlaceEdit.savedAnnounce"));
+  });
+
+  it("leaves Esc in a picker's list to the list (m8)", async () => {
+    await mount();
+    await openForm();
+    await type(field("venue"), "Urban Review");
+    const list = dom.document.createElement("div");
+    list.setAttribute("role", "listbox");
+    $("[data-edit-form]")!.appendChild(list);
+    dom.key(list, "Escape");
+    await settle();
+    expect(footerText()).not.toContain(t("sourcePage.inPlaceEdit.unsavedEsc"));
+    expect($("[data-edit-form]")).not.toBeNull();
+  });
+});
+
+describe("updating the notes after a text save (M3, D9)", () => {
+  async function saveText() {
+    await mount();
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# New text");
+    await click(save());
+  }
+
+  it("says what it does, what it keeps and the route before the click, and stays pending until the run shows", async () => {
+    await saveText();
+    const strip = $("[data-after-save]")?.textContent ?? "";
+    expect(strip).toContain(t("sourcePage.inPlaceEdit.textSavedBody"));
+    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateDescription"));
+    expect(strip).toContain(t("sourcePage.strip.cost.local"));
+    await click($("[data-after-save] [data-update-notes]"));
+    expect(store.processes).toHaveLength(1);
+    const pending = $("[data-text-stale] [data-update-notes]");
+    expect(pending?.getAttribute("data-busy"), "pending until the strip shows the run").toBe(
+      "true"
+    );
+    expect($("[data-text-stale]")?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.updateDescription")
+    );
+    await click(pending);
+    expect(store.processes, "a second click queues nothing").toHaveLength(1);
+  });
+
+  it("without a writing route, makes the new text searchable and archives nothing", async () => {
+    store.writer = false;
+    await saveText();
+    const button = $("[data-after-save] [data-update-notes]");
+    expect(button?.textContent).toContain(t("sourcePage.inPlaceEdit.indexText"));
+    expect($("[data-after-save]")?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.indexDescription")
+    );
+    await click(button);
+    expect(store.processes[0]).toMatchObject({
+      plan: { preset: "search_ready", previousArtifactPolicy: "reuse_valid" }
+    });
   });
 });

@@ -6,7 +6,8 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { cn } from "../../../../lib/cn";
 import { fieldLabelKey } from "../../import/field-registry";
-import type { SourceEdit } from "./use-source-edit";
+import type { SaveProblem } from "./edit-model";
+import { isProblem, type SourceEdit } from "./use-source-edit";
 
 /**
  * The editing footer on the panel's bottom edge (frames 8b, 8g, 9a, 9d-9g): the conflict's band
@@ -17,28 +18,42 @@ import type { SourceEdit } from "./use-source-edit";
 
 type Status = { tone: "info" | "warning" | "neutral"; text: ReactNode } | null;
 
+/**
+ * A save the schema refuses, by the field's name (M4): on the form, what to fill in or correct; on
+ * the text, that the stored details hold it (the text editor cannot fix a field).
+ */
+export function problemText(t: Translator, problem: SaveProblem, where: "form" | "stored"): string {
+  if (where === "form" && problem.field === "title" && problem.reason === "required")
+    return t("import.edit.titleRequired");
+  const field = t(fieldLabelKey(problem.field));
+  if (where === "stored") return t("sourcePage.inPlaceEdit.storedProblem", { values: { field } });
+  return t(
+    problem.reason === "required"
+      ? "sourcePage.inPlaceEdit.fieldRequired"
+      : "sourcePage.inPlaceEdit.fieldInvalid",
+    { values: { field } }
+  );
+}
+
 function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
   const session = edit.session;
   if (session.kind === "form" || session.kind === "text") {
     const refusal = session.refusal;
-    if (refusal === "conflict")
-      return {
-        tone: "neutral",
-        text: t(
-          session.kind === "form"
-            ? "sourcePage.inPlaceEdit.conflictFormLine"
-            : "sourcePage.inPlaceEdit.conflictTextLine"
-        )
-      };
+    // The conflict's band says what each of its buttons does: no second line here.
+    if (refusal === "conflict") return null;
     if (refusal === "processing")
       return { tone: "warning", text: t("sourcePage.inPlaceEdit.processingRefused") };
+    if (isProblem(refusal))
+      return {
+        tone: "warning",
+        text: problemText(t, refusal.problem, session.kind === "form" ? "form" : "stored")
+      };
     if (refusal) return { tone: "warning", text: t(refusal) };
   }
   // The run guard (9e) is said once, on the actions row ("Disponível para salvar quando…").
   if (running) return null;
   if (session.kind === "form") {
-    if (!(edit.values.title ?? "").trim())
-      return { tone: "warning", text: t("import.edit.titleRequired") };
+    if (edit.problem) return { tone: "warning", text: problemText(t, edit.problem, "form") };
     if (session.escaped)
       return {
         tone: "warning",
@@ -80,7 +95,15 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
     if (session.overNewer && edit.textChanged)
       return { tone: "warning", text: t("sourcePage.inPlaceEdit.textOverNewer") };
   }
-  return { tone: "info", text: t("sourcePage.inPlaceEdit.before") };
+  // What a save does: the details generate nothing; the text asks afterwards (D8).
+  return {
+    tone: "info",
+    text: t(
+      session.kind === "form"
+        ? "sourcePage.inPlaceEdit.beforeForm"
+        : "sourcePage.inPlaceEdit.before"
+    )
+  };
 }
 
 export function EditFooter({
@@ -141,7 +164,24 @@ export function EditFooter({
           )}
         >
           {icon}
-          <span className="min-w-0 [text-wrap:pretty]">{status.text}</span>
+          <span className="min-w-0 flex-1 [text-wrap:pretty]">{status.text}</span>
+          {/* A text refused because a run started can be kept outside the app meanwhile (M2). */}
+          {session.kind === "text" && session.refusal === "processing" ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              data-processing-copy=""
+              className="-my-1 shrink-0"
+              onClick={() => void edit.copyText()}
+            >
+              <Copy aria-hidden="true" />
+              {t(
+                session.copied === true
+                  ? "sourcePage.inPlaceEdit.copied"
+                  : "sourcePage.inPlaceEdit.copy"
+              )}
+            </Button>
+          ) : null}
         </p>
       ) : null}
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--top-pl) py-2.5">
@@ -189,6 +229,12 @@ const conflictBody: Record<"form" | "text", MessageKey> = {
   text: "sourcePage.inPlaceEdit.conflictTextBody"
 };
 
+/** What each of the band's buttons does, said before the click (D5). */
+const conflictLine: Record<"form" | "text", MessageKey> = {
+  form: "sourcePage.inPlaceEdit.conflictFormLine",
+  text: "sourcePage.inPlaceEdit.conflictTextLine"
+};
+
 /**
  * The conflict (9d, 9f): the version moved after the edit started. Nothing was saved and nothing
  * typed is lost; the person chooses: reload and keep their changes, copy their text (the text
@@ -223,7 +269,10 @@ function ConflictBand({
           {t(conflictBody[kind])}
         </span>
       </p>
-      <div className="flex flex-wrap gap-2">
+      <p className="m-0 pl-6 text-sm text-foreground [text-wrap:pretty]" data-conflict-line="">
+        {t(conflictLine[kind])}
+      </p>
+      <div className="flex flex-wrap gap-2 pl-6">
         <Button variant="secondary" data-conflict-reload="" onClick={onReload}>
           <RefreshCw aria-hidden="true" />
           {t("sourcePage.inPlaceEdit.reload")}

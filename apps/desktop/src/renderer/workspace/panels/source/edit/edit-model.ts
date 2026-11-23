@@ -1,5 +1,14 @@
-import { SourceDescriptorSchema, type SourceDescriptor } from "@app/domain";
+import {
+  CoverReferenceSchema,
+  CreatorRoles,
+  CreatorSchema,
+  SourceDescriptorProvenanceSchema,
+  SourceDescriptorSchema,
+  type Creator,
+  type SourceDescriptor
+} from "@app/domain";
 import type { MessageKey } from "@app/i18n";
+import type { z } from "zod";
 
 import type { EnrichmentCandidate, SourceDetail, SourceEditInput } from "../../../../../shared/ipc";
 import {
@@ -7,6 +16,7 @@ import {
   draftToValues,
   expandProvenance,
   isRecord,
+  parseCreators,
   preserveDescriptorDetails,
   supportsEnrichment,
   type FieldProvenance,
@@ -37,6 +47,122 @@ export function storedDescriptor(detail: SourceDetail): Record<string, unknown> 
   return isRecord(detail.metadata.descriptor) ? detail.metadata.descriptor : {};
 }
 
+type KindSchema = (typeof SourceDescriptorSchema.options)[number];
+
+const kindSchemas = new Map<string, KindSchema>(
+  SourceDescriptorSchema.options.map((schema) => [schema.shape.type.value, schema])
+);
+
+/** A role written outside the schema's list, read as the role it names (else "contributor"). */
+const roleAliases: Readonly<Record<string, Creator["role"]>> = {
+  autor: "author",
+  autora: "author",
+  auteur: "author",
+  autore: "author",
+  writer: "author",
+  editora: "editor",
+  éditeur: "editor",
+  tradutor: "translator",
+  tradutora: "translator",
+  traductor: "translator",
+  traducteur: "translator",
+  organizador: "organizer",
+  organizadora: "organizer",
+  org: "organizer",
+  apresentador: "host",
+  canal: "channel"
+};
+
+function roleOf(value: unknown): Creator["role"] {
+  if (typeof value !== "string") return "author";
+  const role = value.trim().toLowerCase();
+  if ((CreatorRoles as readonly string[]).includes(role)) return role as Creator["role"];
+  return roleAliases[role] ?? "contributor";
+}
+
+/** A stored creator the schema accepts: its name kept, its role read, an invalid detail left out. */
+function cleanCreator(value: unknown): Record<string, unknown> | null {
+  if (!isRecord(value)) return null;
+  const shape = CreatorSchema.shape;
+  if (!shape.name.safeParse(value.name).success) return null;
+  const creator: Record<string, unknown> = { name: value.name, role: roleOf(value.role) };
+  for (const key of ["sortName", "affiliation", "externalIds"] as const)
+    if (value[key] !== undefined && shape[key].safeParse(value[key]).success)
+      creator[key] = value[key];
+  return creator;
+}
+
+/** A stored value for one key of the kind's shape, or undefined when the schema refuses it whole. */
+function cleanValue(key: string, value: unknown, schema: z.ZodType): unknown {
+  if (value === undefined || value === null) return undefined;
+  if (key === "creators") {
+    if (!Array.isArray(value)) return undefined;
+    return value.map(cleanCreator).filter((creator) => creator !== null);
+  }
+  if (schema.safeParse(value).success) return value;
+  if (key === "provenance" && isRecord(value))
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([name, entry]) => SourceDescriptorProvenanceSchema.safeParse({ [name]: entry }).success
+      )
+    );
+  if (key === "cover" && isRecord(value)) {
+    const shape = CoverReferenceSchema.shape;
+    const cover = Object.fromEntries(
+      (["assetId", "sourceUrl", "mimeType"] as const).flatMap((name) =>
+        value[name] !== undefined && shape[name].safeParse(value[name]).success
+          ? [[name, value[name]]]
+          : []
+      )
+    );
+    return CoverReferenceSchema.safeParse(cover).success ? cover : undefined;
+  }
+  // A list keeps the entries the schema accepts (a tag too long, an empty plan row, go alone).
+  if (Array.isArray(value)) {
+    const kept = value.filter((entry) => schema.safeParse([entry]).success);
+    return kept.length > 0 && schema.safeParse(kept).success ? kept : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * The stored descriptor as its kind's schema accepts it (B1, T241 round 2), for a save that must
+ * not rebuild it (a rename, a text save) and as the ground under a form save: a key outside the
+ * kind's shape goes, a creator whose role is not in the list keeps its name with the role it names
+ * (else "contributor"), an optional value the schema refuses goes, a list keeps the entries it
+ * accepts. Every value the schema accepts stays as it was written. The source's own columns fill
+ * what the descriptor lacks: its title, its language, and a part's parent (the column wins, as the
+ * part's place is the column's). Nothing here parses the whole: a required value that is missing
+ * or refused stays missing, and the save that needs it is refused by name (`descriptorFor`).
+ */
+export function cleanDescriptor(detail: SourceDetail): {
+  descriptor: Record<string, unknown>;
+  dropped: string[];
+} {
+  const stored = storedDescriptor(detail);
+  const schema = kindSchemas.get(detail.type);
+  if (!schema) return { descriptor: { ...stored, type: detail.type }, dropped: [] };
+  const shape = schema.shape as unknown as Record<string, z.ZodType>;
+  const descriptor: Record<string, unknown> = { type: detail.type };
+  const dropped: string[] = [];
+  for (const [key, value] of Object.entries(stored)) {
+    if (key === "type") continue;
+    const field = shape[key];
+    const cleaned = field ? cleanValue(key, value, field) : undefined;
+    if (cleaned === undefined) {
+      if (value !== undefined && value !== null) dropped.push(key);
+      continue;
+    }
+    descriptor[key] = cleaned;
+  }
+  if (typeof descriptor.title !== "string" || !descriptor.title.trim())
+    descriptor.title = detail.title;
+  if (descriptor.language === undefined && detail.language) descriptor.language = detail.language;
+  if ("parentSourceItemId" in shape && detail.parentSourceItemId)
+    descriptor.parentSourceItemId = detail.parentSourceItemId;
+  return { descriptor, dropped };
+}
+
 /** The form's fields for this source: the registry's "Detalhes" of its kind (T202), title aside. */
 export function formFields(detail: SourceDetail): KindField[] {
   return detailFields(detail.type);
@@ -45,8 +171,9 @@ export function formFields(detail: SourceDetail): KindField[] {
 /** The values a version of the source shows in the form, as the registry names them. */
 export function baseValues(detail: SourceDetail): FormValues {
   return {
-    language: "und",
-    ...draftToValues(storedDescriptor(detail)),
+    // A source with no language in its descriptor shows its own (the column), never "und" over it.
+    language: detail.language || "und",
+    ...draftToValues(cleanDescriptor(detail).descriptor),
     title: detail.title,
     ...(detail.parentSourceItemId ? { parentSourceItemId: detail.parentSourceItemId } : {})
   };
@@ -62,6 +189,27 @@ export function shownValues(base: FormValues, typed: FormValues): FormValues {
   return { ...base, ...typed };
 }
 
+/**
+ * A value as the save reads it: the authors' line as the creators it makes, a list as its entries.
+ * "R. Andrade; L. Quispe" typed back over "author: R. Andrade" is the same value, not a change.
+ */
+function normalised(name: string, value: string): string {
+  if (name === "creators")
+    return JSON.stringify(
+      parseCreators(value).map((creator) => [creator.name, creator.role, creator.affiliation ?? ""])
+    );
+  if (name === "tags" || name === "subjects" || name === "keywords")
+    return value
+      .split(/\n|,/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .join("\n");
+  return value.trim();
+}
+
+const sameValue = (name: string, a: string, b: string) =>
+  a === b || normalised(name, a) === normalised(name, b);
+
 /** One keystroke's effect: a value typed back to the read one is no longer a change. */
 export function typeValue(
   base: FormValues,
@@ -70,7 +218,7 @@ export function typeValue(
   value: string
 ): FormValues {
   const next = { ...typed };
-  if (value === (base[name] ?? "")) delete next[name];
+  if (sameValue(name, value, base[name] ?? "")) delete next[name];
   else next[name] = value;
   return next;
 }
@@ -81,38 +229,64 @@ export function changedNames(
   typed: FormValues,
   order: readonly string[]
 ): string[] {
-  return order.filter((name) => name in typed && typed[name] !== (base[name] ?? ""));
+  return order.filter(
+    (name) => name in typed && !sameValue(name, typed[name] ?? "", base[name] ?? "")
+  );
+}
+
+/** Why a save cannot be sent: the field by its form name, and whether it is missing or refused. */
+export interface SaveProblem {
+  field: string;
+  reason: "required" | "invalid";
+}
+
+/** The form's name of the field a schema issue is about (a page range is its first page). */
+function problemOf(error: z.ZodError, values: Record<string, unknown>): SaveProblem {
+  const issue = error.issues[0];
+  const key =
+    issue?.code === "unrecognized_keys"
+      ? (issue.keys[0] ?? "title")
+      : typeof issue?.path[0] === "string"
+        ? issue.path[0]
+        : "title";
+  const field = key === "pages" ? "pageStart" : key;
+  const value = values[field] ?? values[key];
+  const missing = value === undefined || (typeof value === "string" && value.trim() === "");
+  return { field, reason: missing ? "required" : "invalid" };
 }
 
 /**
- * The descriptor a save writes. A save that changes only the title or only the text sends the
- * stored descriptor as it is, with the title set (nothing the form does not show is touched); a
- * form save writes the form's fields over the stored descriptor (`preserveDescriptorDetails`), with
- * the provenance of each typed field set to "manual".
+ * The descriptor a save writes (B1, T241 round 2). A rename or a text save never rebuilds it: it
+ * sends the stored descriptor as its kind's schema accepts it (`cleanDescriptor`), with the title
+ * set, so every untouched value goes back as it was written (a contents plan, a URL-only cover, a
+ * creator's sort name, a tag holding a comma, the provenance). A form save writes the form's fields
+ * over that same descriptor (`preserveDescriptorDetails`), with the provenance of each typed field
+ * set to "manual". A descriptor the schema still refuses is never sent: the save is refused, by the
+ * field's name.
  */
 export function descriptorFor(
   detail: SourceDetail,
   values: FormValues,
   typedNames: readonly string[]
-): { ok: true; descriptor: SourceDescriptor } | { ok: false } {
-  const stored = storedDescriptor(detail);
+): { ok: true; descriptor: SourceDescriptor } | { ok: false; problem: SaveProblem } {
+  const clean = cleanDescriptor(detail).descriptor;
   const formChanged = typedNames.some((name) => name !== "title");
   const title = (values.title ?? detail.title).trim();
   if (!formChanged) {
-    const kept = SourceDescriptorSchema.safeParse({ ...stored, title });
-    if (kept.success && kept.data.type === detail.type) return { ok: true, descriptor: kept.data };
+    const kept = SourceDescriptorSchema.safeParse({ ...clean, title });
+    return kept.success
+      ? { ok: true, descriptor: kept.data }
+      : { ok: false, problem: problemOf(kept.error, { ...clean, title }) };
   }
   const provenance: FieldProvenance = {
-    ...expandProvenance((isRecord(stored.provenance) ? stored.provenance : {}) as FieldProvenance),
+    ...expandProvenance((isRecord(clean.provenance) ? clean.provenance : {}) as FieldProvenance),
     ...Object.fromEntries(typedNames.map((name) => [name, { source: "manual" as const }]))
   };
   const cover =
-    isRecord(stored.cover) && typeof stored.cover.assetId === "string"
-      ? stored.cover.assetId
-      : null;
+    isRecord(clean.cover) && typeof clean.cover.assetId === "string" ? clean.cover.assetId : null;
   const built = buildDescriptor(detail.type, values, cover, provenance);
-  if (!built.success) return { ok: false };
-  return { ok: true, descriptor: preserveDescriptorDetails(built.data, stored, values) };
+  if (!built.success) return { ok: false, problem: problemOf(built.error, values) };
+  return { ok: true, descriptor: preserveDescriptorDetails(built.data, clean, values) };
 }
 
 /** One save's request: the descriptor, and the text only when it is what changed. */
@@ -136,8 +310,11 @@ export function ownText(detail: SourceDetail): string | null {
   return detail.documents[0]?.canonicalMarkdown ?? null;
 }
 
-/** How a refused save reads: the version moved, a run started, or something else said by key. */
-export type Refusal = "conflict" | "processing" | MessageKey;
+/**
+ * How a refused save reads: the version moved, a run started, a field the schema refuses (never
+ * sent, M4), or something else said by key.
+ */
+export type Refusal = "conflict" | "processing" | MessageKey | { problem: SaveProblem };
 
 /**
  * "Recarregar e manter minhas mudanças" on the form (D47, the living book's recovery): the newer

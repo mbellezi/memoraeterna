@@ -1,5 +1,5 @@
 import { useRef, type Ref } from "react";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
@@ -13,15 +13,18 @@ import type { DeleteAvailability } from "./source-panel-model";
 
 /**
  * The page's overflow, beside the title: the actions that are not the page's main business. It holds
- * "Excluir fonte…" today; editing already lives in Details and "Abrir no mapa" beside the notes. The
- * item only opens the confirmation (`onDelete`); the dialog is hosted by the panel, so it outlives
- * this menu. While the item is not available it says why, in words.
+ * "Excluir fonte…"; editing already lives in Details and "Abrir no mapa" beside the notes. A
+ * container that shows no workbench (an article imported whole, D1) also finds its first part here
+ * ("Adicionar seção", the unit's word), which opens the part composer on it. The delete item only
+ * opens the confirmation (`onDelete`); the dialog is hosted by the panel, so it outlives this menu.
+ * While the item is not available it says why, in words.
  */
 export function SourceMenu({
   t,
   triggerRef,
   availability,
   onDelete,
+  addPart,
   portal = true
 }: {
   t: Translator;
@@ -29,6 +32,8 @@ export function SourceMenu({
   triggerRef?: Ref<HTMLButtonElement> | undefined;
   availability: DeleteAvailability;
   onDelete: () => void;
+  /** "Adicionar seção" (D1): the first part of a container that shows no workbench. */
+  addPart?: { label: string; onSelect: () => void };
   /** Tests render the menu in place. */
   portal?: boolean;
 }) {
@@ -60,6 +65,18 @@ export function SourceMenu({
           event.preventDefault();
         }}
       >
+        {addPart ? (
+          <DropdownMenuItem
+            icon={<Plus />}
+            data-add-part=""
+            onSelect={() => {
+              chosen.current = true;
+              addPart.onSelect();
+            }}
+          >
+            {addPart.label}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem
           icon={<Trash2 />}
           disabled={!availability.enabled}

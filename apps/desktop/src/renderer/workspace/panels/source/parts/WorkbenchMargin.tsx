@@ -182,11 +182,14 @@ export function PlanLine({
 export function ContainerMargin({
   t,
   container,
-  unit
+  unit,
+  showPlan = true
 }: {
   t: Translator;
   container: WorkbenchContainer;
   unit: PartUnit;
+  /** The plan line only where the workbench means something (`showsPartsWorkbench`, D1). */
+  showPlan?: boolean;
 }) {
   const entries = recordEntries(container);
   return (
@@ -205,7 +208,7 @@ export function ContainerMargin({
         </dl>
       ) : null}
       {/* The line names itself ("Plano: 12 capítulos"): no kicker above it to say "Plano" twice. */}
-      <PlanLine t={t} container={container} unit={unit} />
+      {showPlan ? <PlanLine t={t} container={container} unit={unit} /> : null}
     </div>
   );
 }

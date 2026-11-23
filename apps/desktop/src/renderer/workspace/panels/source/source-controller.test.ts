@@ -53,7 +53,10 @@ interface Harness {
   snapshot(): SourceSnapshot;
 }
 
-function harness(progress: () => LibrarySourceProgress = () => runningProgress(now)): Harness {
+function harness(
+  progress: () => LibrarySourceProgress = () => runningProgress(now),
+  extra: Partial<SourceControllerDeps> = {}
+): Harness {
   const events = createFakeAppEvents();
   const api = {
     getSourceDetail: vi.fn(() => Promise.resolve(detail as typeof detail | null)),
@@ -84,7 +87,8 @@ function harness(progress: () => LibrarySourceProgress = () => runningProgress(n
     subscribe: (type, handler) => events.api.onAppEvent(type, handler),
     record,
     now: () => now,
-    refreshDelayMs: 300
+    refreshDelayMs: 300,
+    ...extra
   };
   const controller = new SourceController(deps);
   return {
@@ -676,15 +680,66 @@ describe("editing where the source is shown (T241)", () => {
     expect(h.api.sourceProgress).toHaveBeenCalledTimes(2);
   });
 
-  it("asks the notes again on this source alone, keeping edited notes, once while pending", async () => {
-    const h = harness(() => doneProgress(now));
+  const queued = () =>
+    Promise.resolve({
+      batchId: uuid(500),
+      queued: [
+        { sourceItemId: sourceId, documentId: uuid(501), ingestionRunId: uuid(502), jobId: null }
+      ]
+    });
+  const writer = (ready: boolean, modelId: string | null = null) => ({
+    writerRoute: () => Promise.resolve({ ready, modelId })
+  });
+
+  it("reads the route the update would use once, before the click (M3)", async () => {
+    const h = harness(() => doneProgress(now), writer(true, "gpt-test"));
+    h.api.estimateImport.mockImplementation(() =>
+      Promise.resolve({ billing: "per_token", usd: 0, known: true, priceTableVersion: "t" })
+    );
     h.controller.show(sourceId, true);
     await settle();
+    expect(
+      h.snapshot().notesRoute,
+      "nothing is read before the button is on screen"
+    ).toBeUndefined();
+    void h.controller.readNotesRoute();
+    expect(h.snapshot().notesRoute).toEqual({ status: "loading" });
+    void h.controller.readNotesRoute();
+    await settle();
+    expect(h.snapshot().notesRoute).toEqual({
+      status: "ready",
+      writer: true,
+      billing: "per_token",
+      model: "gpt-test"
+    });
+    // One estimate read for the billing only (no chunk count is known for a text not divided yet).
+    const estimates = h.api.estimateImport.mock.calls.filter(
+      (call) => (call[0] as { chunkCount: number }).chunkCount === 0
+    );
+    expect(estimates).toHaveLength(1);
+  });
+
+  it("does nothing before the route is known", async () => {
+    const h = harness(() => doneProgress(now), writer(true));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.updateNotes();
+    expect(h.api.process).not.toHaveBeenCalled();
+  });
+
+  it("with a writing route, makes the notes again on this source alone, pending until the strip shows the run", async () => {
+    let progress = doneProgress(now);
+    const h = harness(() => progress, writer(true));
+    h.api.process.mockImplementation(queued);
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
     const asked = h.controller.updateNotes();
     expect(h.snapshot().notesUpdate).toEqual({ status: "pending" });
     void h.controller.updateNotes();
     await asked;
-    expect(h.api.process).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(h.api.process, "a second click while pending queues nothing").toHaveBeenCalledTimes(1);
     expect(h.api.process.mock.calls[0]?.[0]).toMatchObject({
       runKind: "reingestion",
       trigger: "library_action",
@@ -695,14 +750,48 @@ describe("editing where the source is shown (T241)", () => {
         previousArtifactPolicy: "preserve_reviewed_archive_pending"
       }
     });
+    expect(
+      h.snapshot().notesUpdate,
+      "the strip read after the queue still shows the earlier run: the button waits"
+    ).toEqual({ status: "pending" });
+    void h.controller.updateNotes();
+    expect(h.api.process).toHaveBeenCalledTimes(1);
+    progress = runningProgress(now);
+    h.emit({ type: "object.changed", refs: [{ kind: "source", id: sourceId, change: "updated" }] });
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
     expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
   });
 
-  it("says when the notes could not be asked", async () => {
-    const h = harness(() => doneProgress(now));
+  it("without a writing route, only makes the new text searchable and archives nothing", async () => {
+    const h = harness(() => runningProgress(now), writer(false));
+    h.api.process.mockImplementation(queued);
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: false });
+    await h.controller.updateNotes();
+    await settle();
+    expect(h.api.process.mock.calls[0]?.[0]).toMatchObject({
+      runKind: "reingestion",
+      plan: {
+        preset: "search_ready",
+        targetSourceItemIds: [sourceId],
+        previousArtifactPolicy: "reuse_valid"
+      }
+    });
+    expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+  });
+
+  it("says when the notes could not be asked, or nothing was queued for the source", async () => {
+    const h = harness(() => doneProgress(now), writer(true));
     h.api.process.mockImplementation(() => Promise.reject(new Error("busy")));
     h.controller.show(sourceId, true);
     await settle();
+    await h.controller.readNotesRoute();
+    await h.controller.updateNotes();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "failed" });
+    h.api.process.mockImplementation(() => Promise.resolve({ batchId: uuid(500), queued: [] }));
     await h.controller.updateNotes();
     expect(h.snapshot().notesUpdate).toEqual({ status: "failed" });
   });

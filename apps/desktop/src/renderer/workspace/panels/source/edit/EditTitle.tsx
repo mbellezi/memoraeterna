@@ -6,7 +6,8 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
-import type { SourceEdit } from "./use-source-edit";
+import { problemText } from "./EditFooter";
+import { isProblem, type SourceEdit } from "./use-source-edit";
 
 /**
  * The page's title (D47, frames 8a and 8b): the `h1` with "Renomear" beside it, outside the
@@ -32,6 +33,7 @@ export function EditTitle({
   edit,
   running,
   reason,
+  otherReason,
   reasonId,
   ids,
   menu,
@@ -44,6 +46,8 @@ export function EditTitle({
   edit: SourceEdit;
   running: boolean;
   reason: string;
+  /** Why "Renomear" waits while another edit is open (M1). */
+  otherReason: string;
   reasonId: string;
   ids: { title: string; rename: string; renameLine: string; newer: string };
   /** The overflow menu at the row's end ("Excluir fonte…"). */
@@ -90,15 +94,20 @@ export function EditTitle({
   }
   if (rename) {
     const empty = !rename.draft.trim();
-    const line: MessageKey | null = empty
-      ? "sourcePage.rename.empty"
-      : rename.refusal === "conflict"
-        ? "sourcePage.rename.conflict"
-        : rename.refusal === "processing"
-          ? "sourcePage.inPlaceEdit.processingRefused"
-          : rename.refusal
-            ? rename.refusal
-            : null;
+    const refusal = rename.refusal;
+    const line: string | null = empty
+      ? t("sourcePage.rename.empty")
+      : refusal === "conflict"
+        ? t("sourcePage.rename.conflict")
+        : refusal === "processing"
+          ? t("sourcePage.inPlaceEdit.processingRefused")
+          : isProblem(refusal)
+            ? problemText(t, refusal.problem, "stored")
+            : refusal
+              ? t(refusal as MessageKey)
+              : null;
+    // After a refused rename, ↵ saves the person's title over the newer one: the hint says so (D5).
+    const over = refusal === "conflict";
     return (
       <div className="mb-1 grid gap-1" data-edit-title="rename">
         <h1 {...headingProps} className={cn(titleClass, "w-full")}>
@@ -126,42 +135,38 @@ export function EditTitle({
             className={fieldClass}
           />
         </h1>
-        <p
-          id={ids.renameLine}
-          role="status"
-          className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground"
-        >
+        <div id={ids.renameLine} role="status" className="grid gap-1">
           {line ? (
-            <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-warning">
+            <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
               <AlertTriangle aria-hidden="true" />
-              {t(line)}
-            </span>
-          ) : (
-            <>
+              <span className="min-w-0 [text-wrap:pretty]">{line}</span>
+            </p>
+          ) : null}
+          {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
+          {!line || over ? (
+            <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground">
               <Kbd>↵</Kbd>
-              {t("sourcePage.rename.saveHint")}
+              {t(over ? "sourcePage.rename.saveOverHint" : "sourcePage.rename.saveHint")}
               <span aria-hidden="true">·</span>
               <Kbd>Esc</Kbd>
               {t("sourcePage.rename.cancelHint")}
-            </>
-          )}
-          {rename.newer ? (
-            <span className="basis-full">
-              {t("sourcePage.inPlaceEdit.newer", { values: { value: rename.newer } })}
-            </span>
+            </p>
           ) : null}
-        </p>
+        </div>
       </div>
     );
   }
+  // "Renomear" is always beside the title, so the title keeps one width (D10): unavailable, with
+  // its reason, while the notes are made or while the text is being edited (M1).
+  const blocked = running ? reason : edit.text ? otherReason : null;
   return (
     <div className="mb-1 flex items-start justify-between gap-2" data-edit-title="read">
       <h1 {...headingProps} className={titleClass}>
         {title}
       </h1>
       <div className="flex shrink-0 items-center gap-1">
-        {edit.text ? null : running ? (
-          <Tooltip label={reason} tone="raised" side="bottom" align="end">
+        {blocked ? (
+          <Tooltip label={blocked} tone="raised" side="bottom" align="end">
             <Button
               ref={renameRef}
               variant="link"
@@ -172,6 +177,9 @@ export function EditTitle({
             >
               <Pencil aria-hidden="true" />
               {t("sourcePage.rename.action")}
+              <span id={reasonId} className="sr-only">
+                {blocked}
+              </span>
             </Button>
           </Tooltip>
         ) : (
@@ -195,9 +203,10 @@ export function EditTitle({
 /** "Na versão mais nova: {value}" under a field the other side changed too (9g). */
 export function NewerLine({ t, id, value }: { t: Translator; id: string; value: string }) {
   return (
+    // Full ink at the body size, with the warning glyph (D5): the value the person must compare.
     <p
       id={id}
-      className="m-0 flex items-start gap-1.5 text-xs text-secondary-foreground [&>svg]:mt-px [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-warning"
+      className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning"
     >
       <AlertTriangle aria-hidden="true" />
       <span className="min-w-0 [overflow-wrap:anywhere]">

@@ -1,9 +1,12 @@
 /**
  * The one-shot intent that opens a Source page with its form open (D47 A5): the old address of the
  * edit panel, `memora://import?source=<id>`, now opens the source's page, and the page it lands on
- * opens "Editar fonte" once. The intent lives in memory only and is taken by the first page of that
- * source that mounts, so a reload, a second panel of the same source or a later visit shows the page
- * as it is, with the form closed.
+ * opens "Editar fonte" once. The intent lives in memory only and is claimed by the first page of
+ * that source that renders (m5): a second panel of the same source mounting meanwhile finds
+ * nothing, and so does a reload or a later visit. An intent no page claims within a short while
+ * (the page never mounted, the source is gone) is forgotten; the panel also forgets it when it
+ * finds the source gone. The page opens the form only as its button would: after the runs were
+ * read and while none is making the source's notes (the run guard).
  *
  * The screens of the edit (`source-edit*.screen.tsx`) hand the real panel a whole session the same
  * way (fields typed, a refused save), since a capture cannot type.
@@ -12,22 +15,47 @@ import type { EditSession } from "./use-source-edit";
 
 export type EditIntent = "form" | "text" | Exclude<EditSession, { kind: "none" }>;
 
-const intents = new Map<string, EditIntent>();
+interface Waiting {
+  intent: EditIntent;
+  at: number;
+  /** The page that claimed it while rendering (a render may run twice: the same page reads it again). */
+  claimedBy: string | null;
+}
+
+/** How long an intent waits for its page: an address opens its page at once, never later. */
+export const intentLifetimeMs = 30_000;
+
+const intents = new Map<string, Waiting>();
 
 /** Asks the next Source page of `sourceId` to open with `intent` (the form by default). */
 export function requestEdit(sourceId: string, intent: EditIntent = "form"): void {
-  intents.set(sourceId, intent);
+  intents.set(sourceId, { intent, at: Date.now(), claimedBy: null });
 }
 
 /**
- * The intent waiting for `sourceId`, left in place: a page reads it while it renders (a render may
- * run twice) and clears it with `clearEdit` once it has mounted.
+ * The intent waiting for `sourceId`, claimed by `claimant` (the page's own id): the first page to
+ * ask takes it, the same page asking again gets it again, any other page gets nothing. An intent
+ * older than `intentLifetimeMs` is forgotten.
  */
-export function peekEdit(sourceId: string): EditIntent | null {
-  return intents.get(sourceId) ?? null;
+export function claimEdit(sourceId: string, claimant: string): EditIntent | null {
+  const waiting = intents.get(sourceId);
+  if (!waiting) return null;
+  if (Date.now() - waiting.at > intentLifetimeMs) {
+    intents.delete(sourceId);
+    return null;
+  }
+  if (waiting.claimedBy !== null && waiting.claimedBy !== claimant) return null;
+  waiting.claimedBy = claimant;
+  return waiting.intent;
 }
 
-/** The page that opened on the intent has mounted: the intent is spent. */
+/** The intent waiting for `sourceId`, unclaimed and left in place (tests read it). */
+export function peekEdit(sourceId: string): EditIntent | null {
+  const waiting = intents.get(sourceId);
+  return waiting && Date.now() - waiting.at <= intentLifetimeMs ? waiting.intent : null;
+}
+
+/** The page that opened on the intent has mounted, or the source is gone: the intent is spent. */
 export function clearEdit(sourceId: string): void {
   intents.delete(sourceId);
 }

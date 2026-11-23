@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { EnrichmentCandidate, SourceDetail } from "../../../../../shared/ipc";
 import { sourceFixture } from "../source-panel-fixtures";
+import { preserveDescriptorDetails } from "../../import/descriptor-values";
 import {
   baseValues,
   catalogueChanges,
   changedNames,
+  cleanDescriptor,
   descriptorFor,
   expectedStamp,
   fieldOrder,
@@ -136,10 +138,120 @@ describe("the descriptor one save writes", () => {
     expect(result.descriptor.provenance?.venue).toMatchObject({ source: "manual" });
   });
 
-  it("refuses a form a descriptor cannot be built from", () => {
+  it("refuses a form a descriptor cannot be built from, by the field's name", () => {
     const detail = paper();
     const result = descriptorFor(detail, { ...baseValues(detail), year: "not a year" }, ["year"]);
-    expect(result.ok).toBe(false);
+    expect(result).toEqual({ ok: false, problem: { field: "year", reason: "invalid" } });
+  });
+});
+
+describe("a stored descriptor the schema refuses (B1)", () => {
+  const legacy = (descriptor: Record<string, unknown>, extra: Partial<SourceDetail> = {}) => {
+    const detail = paper();
+    return {
+      ...detail,
+      ...extra,
+      metadata: {
+        ...detail.metadata,
+        descriptor: { ...(detail.metadata.descriptor as Record<string, unknown>), ...descriptor }
+      }
+    } as SourceDetail;
+  };
+
+  it("drops only what its kind refuses, and keeps every value it accepts as written", () => {
+    const detail = legacy({
+      legacyField: "x",
+      year: "c. 1990",
+      tags: ["Rio, RJ", "Mobility", ""],
+      creators: [
+        { name: "R. Andrade", role: "author", sortName: "Andrade, R.", nickname: "Rafa" },
+        { name: "L. Quispe", role: "autor" },
+        { name: "Someone", role: "reviewer" },
+        { role: "author" }
+      ],
+      cover: { sourceUrl: "https://example.org/c.jpg", width: 300 },
+      provenance: { venue: { source: "enriched" }, year: { source: "guessed" } },
+      tableOfContents: [{ number: "1", title: "Introduction" }, { title: "" }]
+    });
+    const { descriptor, dropped } = cleanDescriptor(detail);
+    expect(dropped.sort()).toEqual(["legacyField", "year"]);
+    expect(descriptor).toMatchObject({
+      tags: ["Rio, RJ", "Mobility"],
+      creators: [
+        { name: "R. Andrade", role: "author", sortName: "Andrade, R." },
+        { name: "L. Quispe", role: "author" },
+        { name: "Someone", role: "contributor" }
+      ],
+      cover: { sourceUrl: "https://example.org/c.jpg" },
+      provenance: { venue: { source: "enriched" } },
+      tableOfContents: [{ number: "1", title: "Introduction" }],
+      venue: "Journal of Urban Studies"
+    });
+    expect(descriptor.creators).toHaveLength(3);
+    expect(descriptor).not.toHaveProperty("legacyField");
+  });
+
+  it("takes the source's language and a part's parent from its columns", () => {
+    const detail = legacy({ language: undefined }, { language: "pt-BR" });
+    expect(baseValues(detail).language).toBe("pt-BR");
+    const chapter = {
+      ...paper(),
+      type: "BookChapter",
+      parentSourceItemId: "00000000-0000-4000-8000-0000000000bb",
+      metadata: {
+        descriptor: {
+          type: "BookChapter",
+          title: "Chapter",
+          parentSourceItemId: "00000000-0000-4000-8000-0000000000aa"
+        }
+      }
+    } as SourceDetail;
+    const result = descriptorFor(chapter, baseValues(chapter), []);
+    expect(result.ok && result.descriptor).toMatchObject({
+      parentSourceItemId: "00000000-0000-4000-8000-0000000000bb"
+    });
+  });
+
+  it("refuses a save whose required value is missing, by name, and never rebuilds it", () => {
+    const note = {
+      ...paper(),
+      type: "DailyNote",
+      metadata: { descriptor: { type: "DailyNote", title: "Monday" } }
+    } as SourceDetail;
+    expect(descriptorFor(note, { ...baseValues(note), title: "Tuesday" }, ["title"])).toEqual({
+      ok: false,
+      problem: { field: "noteDate", reason: "required" }
+    });
+  });
+
+  it("drops only the carried keys the schema refuses when a form save merges them", () => {
+    const built = descriptorFor(paper(), { ...baseValues(paper()), venue: "Urban Review" }, [
+      "venue"
+    ]);
+    if (!built.ok) throw new Error("the paper builds");
+    const merged = preserveDescriptorDetails(
+      built.descriptor,
+      {
+        ...(paper().metadata.descriptor as Record<string, unknown>),
+        tableOfContents: [{ number: "1", title: "Introduction" }],
+        legacyField: "x"
+      },
+      { ...baseValues(paper()), venue: "Urban Review" }
+    ) as Record<string, unknown>;
+    expect(merged.tableOfContents).toEqual([{ number: "1", title: "Introduction" }]);
+    expect(merged).not.toHaveProperty("legacyField");
+    expect(merged.venue).toBe("Urban Review");
+  });
+
+  it("reads an author line typed back to the stored one as no change (m2)", () => {
+    const detail = paper();
+    const base = baseValues(detail);
+    const typed = typeValue(base, {}, "creators", "R. Andrade\nL. Quispe");
+    expect(typed).toEqual({});
+    expect(changedNames(base, { creators: "R. Andrade\nL. Quispe" }, fieldOrder(detail))).toEqual(
+      []
+    );
+    expect(typeValue(base, {}, "tags", "streets,  mobility")).toEqual({});
   });
 });
 

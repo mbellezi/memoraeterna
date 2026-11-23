@@ -48,7 +48,7 @@ import { stripModel, type StripModel } from "./source-strip-model";
 import { isContainerKind, partUnitOf } from "../import/composer/part-rules";
 import { usePageKey, usePartKey } from "./parts/part-key";
 import { NoteLeaveDialog } from "../../../components/note-page/NoteLeaveDialog";
-import { clearEdit, peekEdit } from "./edit/edit-intent";
+import { claimEdit, clearEdit } from "./edit/edit-intent";
 import { descriptorFor, staleText } from "./edit/edit-model";
 import { EditBar, EditForm } from "./edit/EditForm";
 import { EditFooter } from "./edit/EditFooter";
@@ -57,7 +57,7 @@ import { EditText } from "./edit/EditText";
 import { EditTitle } from "./edit/EditTitle";
 import { sourceLeaveCopy } from "./edit/leave-copy";
 import { useSourceEdit, type EditApi, type EditSession } from "./edit/use-source-edit";
-import { partsTabLabel } from "./parts/parts-model";
+import { partsTabLabel, showsPartsWorkbench } from "./parts/parts-model";
 import { PartsTab } from "./parts/PartsTab";
 import { useWorkbench, type Workbench } from "./parts/use-workbench";
 import { BookCard, BookLine, ContainerMargin, PartLine, PlanLine } from "./parts/WorkbenchMargin";
@@ -88,6 +88,8 @@ export interface SourcePanelHandlers {
   onProbeRuns?: () => void;
   /** An edit is open: the page follows the jobs for the run guard. */
   onWatchRuns?: (on: boolean) => void;
+  /** "Atualizar notas" is on screen: the route it would use is read once (M3). */
+  onReadNotesRoute?: () => void;
 }
 
 /**
@@ -339,8 +341,14 @@ export function SourcePanelView({
   const anchor = parsed?.anchor;
   const container = isContainerKind(detail.type) ? detail.type : null;
   // `import?source=<id>` opened this page (D47 A5): it opens once on "Detalhes" with the form open.
-  const [intent] = useState(() => editInitial ?? peekEdit(detail.id));
+  // One page claims it (m5): a second panel of the same source mounting meanwhile finds nothing.
+  const claimant = useId();
+  const [intent] = useState(() => editInitial ?? claimEdit(detail.id, claimant));
   useEffect(() => clearEdit(detail.id), [detail.id]);
+  // A whole session (a screen's) is restored as it was; the address's "form" waits for the strip
+  // and respects the run guard like the button (m5): it opens only once the runs were read and
+  // none is making this source's notes.
+  const waitsForRuns = intent === "form" || intent === "text";
   // A container made by hand opens on its parts (D47); one imported with its own text (a whole
   // book or paper from a file) opens on the Overview, where its notes arrive, as every import does.
   const opensOnParts = container !== null && detail.documents.length === 0;
@@ -403,13 +411,23 @@ export function SourcePanelView({
   const edit = useSourceEdit({
     detail,
     running: generating,
+    runsRead: strip.status === "error" ? null : (snapshot.runsReads ?? 0),
     onFresh: (fresh) => handlers.onFresh?.(fresh),
     onRunsChanged: () => handlers.onProbeRuns?.(),
     onTextSaved: () => setAfterSave(detail.id),
     announce: (key) => setAnnouncement((now) => ({ key, at: (now?.at ?? 0) + 1 })),
     ...(editApi ? { api: editApi } : {}),
-    ...(intent ? { initial: intent } : {})
+    ...(intent && !waitsForRuns ? { initial: intent } : {})
   });
+  const intentDone = useRef(!waitsForRuns);
+  const { openForm: openFormNow, openText: openTextNow } = edit;
+  useEffect(() => {
+    if (intentDone.current || strip.status === "loading") return;
+    intentDone.current = true;
+    if (generating) return;
+    if (intent === "form") openFormNow();
+    else if (intent === "text") openTextNow();
+  }, [strip.status, generating, intent, openFormNow, openTextNow]);
   const editButton = useRef<HTMLButtonElement>(null);
   const textButton = useRef<HTMLButtonElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -494,7 +512,10 @@ export function SourcePanelView({
     if (!edit.form && !edit.text) return;
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const target = event.target as Element | null;
-    if (target?.closest?.('[role="dialog"], [role="alertdialog"]')) return;
+    // A dialog, a picker's list or a menu answers its own keys (m8: Esc in the language list closes
+    // the list, never the form).
+    if (target?.closest?.('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]'))
+      return;
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey) {
       event.preventDefault();
       setSubmits((count) => count + 1);
@@ -504,6 +525,10 @@ export function SourcePanelView({
     }
   };
   const runReason = t("sourcePage.inPlaceEdit.runReason");
+  const otherReason = t("sourcePage.inPlaceEdit.otherOpen");
+  // One edit at a time (M1): while one is open, the others' buttons wait and say why.
+  const textBlocked = edit.session.kind !== "none" && edit.session.kind !== "text";
+  const formBlocked = edit.session.kind !== "none" && edit.session.kind !== "form";
   const ownText = detail.documents.length > 0;
   const staleInfo = staleText(detail, hasOwnParts(detail, snapshot, workbench));
   const notesUpdate = snapshot.notesUpdate ?? { status: "idle" as const };
@@ -511,6 +536,25 @@ export function SourcePanelView({
     setAfterSave(null);
     handlers.onUpdateNotes?.();
   };
+  const updateShown = !generating && (afterSave === detail.id || staleInfo !== null);
+  const { onReadNotesRoute } = handlers;
+  useEffect(() => {
+    if (updateShown) onReadNotesRoute?.();
+  }, [updateShown, onReadNotesRoute]);
+  // A container shows its workbench only where it means something (D1): with a part, a plan, or
+  // no text of its own. An imported article with its own text reaches its first section through
+  // the page's "…" menu instead.
+  const partCount =
+    workbench.read.status === "ready"
+      ? workbench.read.parts.length + (workbench.read.truncated ? 1 : 0)
+      : null;
+  const workbenchShown =
+    container !== null &&
+    showsPartsWorkbench({
+      partCount,
+      hasPlan: (workbench.container?.plan?.entries.length ?? 0) > 0,
+      hasOwnText: detail.documents.length > 0
+    });
   // N works only where its button is on screen (its keycap names the key): a part's page, whose
   // book card or line is on every tab, and the container's own parts tab; never while the order
   // editor is open (its fields and buttons hold the page) or while an edit is.
@@ -653,6 +697,7 @@ export function SourcePanelView({
         edit={edit}
         running={generating}
         reason={runReason}
+        otherReason={otherReason}
         reasonId={ids.renameReason}
         ids={{
           title: ids.title,
@@ -673,15 +718,18 @@ export function SourcePanelView({
                 starting: action.status === "pending"
               })}
               onDelete={handlers.onDelete}
+              {...(container && !workbenchShown && mode === "full"
+                ? {
+                    addPart: {
+                      label: t(addPartKeys[partUnitOf(container)]),
+                      onSelect: () => workbench.write()
+                    }
+                  }
+                : {})}
             />
           ) : null
         }
       />
-      {generating ? (
-        <span id={ids.renameReason} className="sr-only">
-          {runReason}
-        </span>
-      ) : null}
       {detail.subtitle ? (
         <p className="m-0 mb-1 text-sm text-secondary-foreground [text-wrap:pretty]">
           {detail.subtitle}
@@ -718,6 +766,7 @@ export function SourcePanelView({
         <AfterSaveStrip
           t={t}
           action={notesUpdate}
+          route={snapshot.notesRoute}
           onUpdate={updateNotes}
           onLater={() => setAfterSave(null)}
         />
@@ -726,6 +775,7 @@ export function SourcePanelView({
           t={t}
           changedAt={staleInfo.changedAt}
           action={notesUpdate}
+          route={snapshot.notesRoute}
           now={readAt}
           onUpdate={updateNotes}
         />
@@ -738,7 +788,7 @@ export function SourcePanelView({
         value={tab}
         onChange={setTab}
         items={[
-          ...(container
+          ...(container && workbenchShown
             ? [
                 {
                   id: "parts" as const,
@@ -796,7 +846,7 @@ export function SourcePanelView({
             />
           </>
         ) : null}
-        {tab === "parts" && container ? (
+        {tab === "parts" && container && workbenchShown ? (
           <PartsTab
             t={t}
             workbench={workbench}
@@ -847,8 +897,8 @@ export function SourcePanelView({
                 t={t}
                 data="text"
                 label={t("sourcePage.inPlaceEdit.editText")}
-                running={generating}
-                reason={runReason}
+                running={generating || textBlocked}
+                reason={generating ? runReason : otherReason}
                 reasonId={ids.textReason}
                 onEdit={edit.openText}
                 buttonRef={textButton}
@@ -887,8 +937,8 @@ export function SourcePanelView({
                   label={t("sourcePage.edit")}
                   // The keycap names E only while E opens the form (not during a rename).
                   {...(editing ? {} : { keyName: "e" })}
-                  running={generating}
-                  reason={runReason}
+                  running={generating || formBlocked}
+                  reason={generating ? runReason : otherReason}
                   reasonId={ids.runReason}
                   onEdit={openForm}
                   buttonRef={editButton}
@@ -935,6 +985,7 @@ export function SourcePanelView({
                   t={t}
                   container={workbench.container}
                   unit={partUnitOf(workbench.container.type)}
+                  showPlan={workbenchShown}
                 />
               ) : null
             ) : (
@@ -954,6 +1005,12 @@ export function SourcePanelView({
     </div>
   );
 }
+
+const addPartKeys = {
+  chapters: "sourcePage.actions.addPart.chapters",
+  sections: "sourcePage.actions.addPart.sections",
+  articles: "sourcePage.actions.addPart.articles"
+} as const;
 
 /** A part's own number as its descriptor holds it ("7", "IX"), for the line over its title. */
 function partNumberOf(detail: SourceDetail): string | null {

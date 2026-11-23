@@ -21,6 +21,7 @@ import {
   saveSequence,
   sharedNumbers,
   sharedText,
+  showsPartsWorkbench,
   stateHelp,
   targetLabel,
   workbenchCounts,
@@ -87,6 +88,21 @@ const labels = (rows: readonly WorkbenchRow[]) =>
   rows.map((row) =>
     row.kind === "part" ? `w:${row.number ?? row.title}` : `p:${row.number ?? row.title}`
   );
+
+describe("where a container shows its workbench (T241 round 2, D1)", () => {
+  it("shows it with a part, with a plan, or without text of its own; never for an article imported whole", () => {
+    expect(showsPartsWorkbench({ partCount: 1, hasPlan: false, hasOwnText: true })).toBe(true);
+    expect(showsPartsWorkbench({ partCount: 0, hasPlan: true, hasOwnText: true })).toBe(true);
+    expect(showsPartsWorkbench({ partCount: 0, hasPlan: false, hasOwnText: false })).toBe(true);
+    expect(showsPartsWorkbench({ partCount: 0, hasPlan: false, hasOwnText: true })).toBe(false);
+  });
+
+  it("waits for the parts' read before showing it to a container with its own text and no plan", () => {
+    expect(showsPartsWorkbench({ partCount: null, hasPlan: false, hasOwnText: true })).toBe(false);
+    expect(showsPartsWorkbench({ partCount: null, hasPlan: true, hasOwnText: true })).toBe(true);
+    expect(showsPartsWorkbench({ partCount: null, hasPlan: false, hasOwnText: false })).toBe(true);
+  });
+});
 
 describe("the parts model: order", () => {
   it("orders by the number's value, roman numerals included, not by the text", () => {

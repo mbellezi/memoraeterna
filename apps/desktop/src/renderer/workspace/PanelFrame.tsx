@@ -397,7 +397,11 @@ export function PanelFrame({
             className={cn(
               "sticky top-0 z-[1] -mx-1 bg-surface px-1",
               compact ? "pt-4" : "pt-5",
-              scrolled && "[box-shadow:0_1px_0_0_var(--border-subtle)]"
+              // While the page slides beneath it, the ribbon's ground reaches 8 px below its line
+              // of text, and its edge is drawn there (T241 round 2, D3): what scrolls under it is
+              // cut on that ground, never right under the crumbs. At rest it takes no room.
+              scrolled &&
+                "after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-2 after:bg-surface after:[box-shadow:0_1px_0_0_var(--border-subtle)] after:content-['']"
             )}
           >
             <PathRibbon

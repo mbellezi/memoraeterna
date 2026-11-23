@@ -17,6 +17,7 @@ import { ErrorState } from "../../components/ui/error-state";
 import { Button } from "../../components/ui/button";
 import { LoadingState, Skeleton, SkeletonLines } from "../../components/ui/skeleton";
 import { recordView } from "../../lib/view-history";
+import { loadWriterRoute } from "../../lib/writer-route";
 import type { PanelLoadState } from "../PanelFrame";
 import type { PanelProps } from "../PanelStack";
 import { useCitationOrigin } from "./source/citation-origin";
@@ -24,6 +25,7 @@ import { SourceController, type SourceSnapshot } from "./source/source-controlle
 import { SourceDeletion } from "./source/source-delete";
 import { SourceDeleteDialog } from "./source/source-delete-dialog";
 import { deletePlan } from "./source/source-panel-model";
+import { clearEdit } from "./source/edit/edit-intent";
 import { sourceLeaveCopy } from "./source/edit/leave-copy";
 import { SourceGrid, SourcePanelView } from "./source/SourcePanelView";
 import { SourceStripSkeleton } from "./source/SourceStrip";
@@ -99,7 +101,16 @@ export function Component({
     () =>
       new SourceController({
         api: () => window.app,
-        record: recordView
+        record: recordView,
+        // The route "Atualizar notas" would use, read as the import reads it (M3).
+        writerRoute: () =>
+          loadWriterRoute({
+            listProfiles: () => window.app.ai.listProfiles(),
+            listProfileTasks: () => window.app.ai.listProfileTasks(),
+            listTaskRoutes: () => window.app.ai.listTaskRoutes(),
+            listProviders: () => window.app.ai.listProviders(),
+            listLocalModelStatuses: () => window.app.localModels.statuses()
+          })
       })
   );
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -121,6 +132,11 @@ export function Component({
 
   const reported: PanelLoadState = sourceId ? loadStateOf(snapshot) : "error";
   useEffect(() => onState(reported), [onState, reported]);
+  // A source that is gone spends an edit intent waiting for it (m5): no later page opens on it.
+  const gone = snapshot.load.status === "missing";
+  useEffect(() => {
+    if (gone && sourceId) clearEdit(sourceId);
+  }, [gone, sourceId]);
 
   // While the source is being made its place is a guess the ribbon says so; afterwards it is placed.
   const strip = snapshot.strip.status === "ready" ? snapshot.strip.progress : null;
@@ -149,6 +165,7 @@ export function Component({
       onUpdateNotes: () => void controller.updateNotes(),
       onProbeRuns: () => controller.probeRuns(),
       onWatchRuns: (on: boolean) => controller.watchRuns(on),
+      onReadNotesRoute: () => void controller.readNotesRoute(),
       want,
       onDelete: () => {
         if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));

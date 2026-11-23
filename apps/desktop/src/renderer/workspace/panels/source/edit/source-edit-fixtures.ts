@@ -4,7 +4,8 @@ import {
   doneProgress,
   runningProgress,
   sourceFixture,
-  sourcePanelFixtures
+  sourcePanelFixtures,
+  uuid
 } from "../source-panel-fixtures";
 import type { EditSession } from "./use-source-edit";
 
@@ -19,7 +20,7 @@ type OpenSession = Exclude<EditSession, { kind: "none" }>;
  */
 
 const minute = 60_000;
-const day = 24 * 60 * minute;
+const hour = 60 * minute;
 
 /** The paper as the store holds it: a descriptor valid for its kind, read `now`. */
 export function editedPaper(
@@ -30,6 +31,8 @@ export function editedPaper(
     text?: string;
     stale?: boolean;
     updatedAt?: number;
+    /** The text was saved once in place: the earlier version is listed in "Versões anteriores". */
+    edited?: boolean;
   } = {}
 ): SourceDetail {
   const detail = sourceFixture(now);
@@ -53,13 +56,31 @@ export function editedPaper(
         ],
         doi: "10.5555/streets.2023.12",
         venue: change.venue ?? "Journal of Urban Studies",
-        pageStart: "41",
-        pageEnd: "64"
+        pages: { start: "41", end: "64" }
       },
+      // The text changed today, a few hours before the page was read (the strip's "today").
       ...(change.stale
-        ? { summaryStale: true, contentChangedAt: new Date(now - 2 * day).toISOString() }
+        ? { summaryStale: true, contentChangedAt: new Date(now - 3 * hour).toISOString() }
         : {})
     },
+    ...(change.edited || change.stale
+      ? {
+          history: [
+            {
+              id: uuid(3),
+              title,
+              createdAt: new Date(now - 3 * hour).toISOString(),
+              isCurrent: true
+            },
+            // The earlier text predates the one saved in place: listed below it, a day older.
+            ...detail.history.map((entry) => ({
+              ...entry,
+              createdAt: new Date(now - 27 * hour).toISOString(),
+              isCurrent: false
+            }))
+          ]
+        }
+      : {}),
     documents:
       change.text === undefined
         ? detail.documents
@@ -91,7 +112,8 @@ const catalogueRecord = (detail: SourceDetail): EnrichmentCandidate => ({
     venue: "Journal of Urban Studies",
     year: 2023,
     pageStart: "41",
-    pageEnd: "66",
+    // The record's last page is the stored one: the typed 66 is a change it lists, never "iguais".
+    pageEnd: "64",
     publicationDate: "2023-05-14"
   },
   provenance: {}
@@ -106,22 +128,61 @@ export interface EditFixtureOptions {
   refuse?: boolean;
 }
 
+/**
+ * The writing route as the AI settings answer it (`lib/writer-route.ts`): one default profile on a
+ * ready local model that serves the three writing tasks, or none.
+ */
+export function writerRouteFixtures(ready: boolean) {
+  const profile = uuid(81);
+  const model = uuid(82);
+  const tasks = ["summarization", "atomic-note-generation", "knowledge-graph-generation"];
+  return {
+    "ai.listProfiles": () =>
+      ready
+        ? [
+            {
+              id: profile,
+              isDefault: true,
+              status: "active",
+              providerConfigId: null,
+              localModelId: model,
+              modelId: "qwen3-8b",
+              capabilities: ["summarization", "atomic-note-generation", "structured-output"]
+            }
+          ]
+        : [],
+    "ai.listProfileTasks": () => (ready ? tasks.map((task) => ({ profileId: profile, task })) : []),
+    "ai.listTaskRoutes": () => [],
+    "ai.listProviders": () => [],
+    "localModels.statuses": () => [{ id: model, status: "ready" }]
+  };
+}
+
+/** What `ingestion.process` answers: the run queued for the source. */
+export const queuedRun = (sourceItemId: string) => ({
+  batchId: uuid(90),
+  queued: [{ sourceItemId, documentId: uuid(2), ingestionRunId: uuid(91), jobId: uuid(92) }]
+});
+
 /** The fixture set of an edit screen: the panel's own answers and the edit's calls. */
 export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fixtures"] {
   const read = options.detail ?? ((now: number) => editedPaper(now));
   // A text save marks the source as the main process does: its notes follow the earlier text.
   let textSaved = false;
+  // The page is read at one moment: a reload a second later shows the same times ("adicionada").
+  let pinned: number | null = null;
   const current = () => {
-    const now = Date.now();
-    const detail = read(now);
-    return textSaved ? editedPaper(now, { stale: true, text: rewrittenText(detail) }) : detail;
+    pinned ??= Date.now();
+    const detail = read(pinned);
+    return textSaved ? editedPaper(pinned, { stale: true, text: rewrittenText(detail) }) : detail;
   };
   return {
     success: {
       ...sourcePanelFixtures(false, options.running ? runningProgress : doneProgress, current),
+      ...writerRouteFixtures(true),
       "settings.getApp": () => ({ metadataEnrichmentEnabled: true, processingPresets: [] }),
       "ingestion.enrichMetadata": () => [catalogueRecord(current())],
-      "ingestion.process": () => ({ jobIds: [] }),
+      "ingestion.process": () => queuedRun(uuid(1)),
       "ingestion.editSource": (input: SourceEditInput) => {
         if (options.refuse) throw new Error("sourceWorkspace.conflict");
         if (input.content) textSaved = true;

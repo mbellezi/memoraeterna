@@ -360,22 +360,41 @@ export function preserveDescriptorDetails(
       )
       .map((key) => [key, original[key]])
   );
-  const merged = SourceDescriptorSchema.safeParse({
+  // What the schema refuses goes alone: a carried key it refuses is left out, a kept list, the
+  // stored creators, the merged cover or the merged provenance it refuses give way to the form's
+  // own; every other carried key stays (B1, T241 round 2). Each pass drops at least one key, so
+  // the loop ends, at the latest on the built descriptor, which the schema accepted.
+  const candidate: Record<string, unknown> = {
     ...descriptor,
     ...carried,
     ...lists,
     ...(cover ? { cover } : {}),
     provenance,
     creators
-  });
-  if (merged.success) return merged.data;
-  const withoutCreators = SourceDescriptorSchema.safeParse({
-    ...descriptor,
-    ...carried,
-    ...(cover ? { cover } : {}),
-    provenance
-  });
-  return withoutCreators.success ? withoutCreators.data : descriptor;
+  };
+  for (;;) {
+    const merged = SourceDescriptorSchema.safeParse(candidate);
+    if (merged.success) return merged.data;
+    // A key the strict schema does not know is named by the issue's `keys`, at the top level.
+    const keys = new Set(
+      merged.error.issues.flatMap((issue) =>
+        issue.code === "unrecognized_keys" && issue.path.length === 0
+          ? issue.keys
+          : typeof issue.path[0] === "string"
+            ? [issue.path[0]]
+            : []
+      )
+    );
+    let moved = false;
+    for (const key of keys) {
+      const own = (descriptor as Record<string, unknown>)[key];
+      if (candidate[key] === own) continue;
+      if (own === undefined) delete candidate[key];
+      else candidate[key] = own;
+      moved = true;
+    }
+    if (!moved) return descriptor;
+  }
 }
 
 /** The message key an IPC error carries, or the plain unknown one. */

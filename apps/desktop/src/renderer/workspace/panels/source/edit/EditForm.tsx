@@ -126,6 +126,18 @@ export function EditForm({
           </Button>
         ) : null}
       </div>
+      {running ? (
+        // Why nothing here can be changed, where the form starts, not only in its footer (D6).
+        <p
+          className="m-0 mb-4 flex items-start gap-2 rounded-lg bg-soft px-3 py-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
+          data-edit-locked=""
+        >
+          <Clock aria-hidden="true" />
+          <span className="min-w-0 [text-wrap:pretty]">
+            {t("sourcePage.inPlaceEdit.lockedTop")}
+          </span>
+        </p>
+      ) : null}
       {form.lookup.status !== "closed" ? (
         <CatalogueChanges t={t} edit={edit} lookup={form.lookup} />
       ) : null}
@@ -154,7 +166,10 @@ export function EditForm({
                   className={cn(
                     "min-w-0 rounded-md",
                     fieldWidth(field),
-                    ringed && "ring-2 ring-warning ring-offset-1 ring-offset-background"
+                    // The field the other side changed too has a warning edge of its own (D5): the
+                    // control's boundary in the warning tone, apart from the accent focus ring.
+                    ringed &&
+                      "[&_.border-border-strong:not(.rounded-full)]:border-warning [&_.border-border-strong:not(.rounded-full)]:shadow-[inset_0_0_0_1px_var(--color-warning)]"
                   )}
                   data-ringed={ringed ? "" : undefined}
                 >
@@ -345,12 +360,16 @@ function ChangeList({
           ? t("sourcePage.inPlaceEdit.typedUnticked")
           : null}
       </p>
-      <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Button variant="primary" unavailable={count === 0} onClick={edit.applyChanges}>
           {t(count === 1 ? "sourcePage.inPlaceEdit.applyOne" : "sourcePage.inPlaceEdit.apply", {
             values: { count }
           })}
         </Button>
+        {/* Applying is not saving (D10). */}
+        <span className="text-xs text-secondary-foreground [text-wrap:pretty]">
+          {t("sourcePage.inPlaceEdit.applyNote")}
+        </span>
       </div>
     </>
   );

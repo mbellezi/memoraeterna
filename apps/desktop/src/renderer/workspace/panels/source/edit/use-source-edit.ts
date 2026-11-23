@@ -23,7 +23,8 @@ import {
   shownValues,
   typeValue,
   type CatalogueChange,
-  type Refusal
+  type Refusal,
+  type SaveProblem
 } from "./edit-model";
 
 /**
@@ -62,6 +63,8 @@ interface FormSession {
   typed: FormValues;
   saving: boolean;
   refusal: Refusal | null;
+  /** The runs read the page had when a save was refused as "processing" (M2). */
+  refusedAt?: number | null;
   /** Fields changed on both sides after "Recarregar e manter", with the newer value. */
   ringed: string[];
   reloaded: boolean;
@@ -79,6 +82,7 @@ interface TextSession {
   text: string | null;
   saving: boolean;
   refusal: Refusal | null;
+  refusedAt?: number | null;
   overNewer: boolean;
   copied: boolean | "failed";
   escaped: boolean;
@@ -90,6 +94,7 @@ interface RenameSession {
   draft: string;
   saving: boolean;
   refusal: Refusal | null;
+  refusedAt?: number | null;
   /** The newer version's title after a refused rename, when the other side renamed too. */
   newer: string | null;
 }
@@ -113,6 +118,11 @@ export interface SourceEditOptions {
   detail: SourceDetail;
   /** The source's notes are being made: editing waits (the run guard). */
   running: boolean;
+  /**
+   * Which read of the source's runs (its strip) the page shows, or null when it cannot read them (the
+   * strip failed): a read after a "processing" refusal that shows no run lets the person save again.
+   */
+  runsRead?: number | null;
   /** A fresh read after a save or a reload: the page shows it (the controller takes it). */
   onFresh: (detail: SourceDetail) => void;
   /** A save was refused because a run started: the page reads the strip again. */
@@ -168,18 +178,18 @@ export function useSourceEdit(options: SourceEditOptions) {
     setSaved(false);
   }
 
-  // A run that ended clears a refusal it caused: the person can save again.
-  const [wasRunning, setWasRunning] = useState(running);
-  if (wasRunning !== running) {
-    setWasRunning(running);
-    if (!running)
-      setSession((current) =>
-        (current.kind === "form" || current.kind === "text" || current.kind === "rename") &&
-        current.refusal === "processing"
-          ? { ...current, refusal: null }
-          : current
-      );
-  }
+  // A "processing" refusal lasts until a read of the runs made after it shows none (M2): a run that
+  // ended, or one that had already ended when the refusal came back. The main process checks again
+  // under its lock, so a save sent then is refused again if a run is still there. A strip that
+  // cannot be read keeps nobody waiting: the refusal clears as soon as it is said.
+  const runsRead = options.runsRead === undefined ? 0 : options.runsRead;
+  if (
+    session.kind !== "none" &&
+    session.refusal === "processing" &&
+    !running &&
+    (runsRead === null || session.refusedAt !== runsRead)
+  )
+    setSession({ ...session, refusal: null, refusedAt: null });
 
   useEffect(() => {
     if (!saved) return undefined;
@@ -199,6 +209,17 @@ export function useSourceEdit(options: SourceEditOptions) {
   const shownText = text ? (text.text ?? baseText) : "";
   const textChanged = text !== null && text.text !== null && text.text !== baseText;
   const renameChanged = rename !== null && rename.draft !== rename.base.title;
+  /** Why the form's Save waits, by the field's name (M4): a required value missing or refused. */
+  const problem = useMemo((): SaveProblem | null => {
+    if (!form) return null;
+    const fieldBase = baseValues(form.base);
+    const shown = shownValues(fieldBase, form.typed);
+    const names = changedNames(fieldBase, form.typed, fieldOrder(form.base));
+    if (names.length === 0) return null;
+    if (!(shown.title ?? "").trim()) return { field: "title", reason: "required" };
+    const result = descriptorFor(form.base, shown, names);
+    return result.ok ? null : result.problem;
+  }, [form]);
   const dirty = changed.length > 0 || textChanged || renameChanged;
 
   const close = useCallback(
@@ -211,20 +232,25 @@ export function useSourceEdit(options: SourceEditOptions) {
   );
 
   const openForm = useCallback(() => {
-    if (latest.current.running) return;
+    if (latest.current.running || otherOpen(sessionRef.current, "form")) return;
     epoch.current += 1;
     setSaved(false);
     commit(formSession(latest.current.detail));
     setFocus("title");
   }, [commit]);
   const openText = useCallback(() => {
-    if (latest.current.running || ownText(latest.current.detail) === null) return;
+    if (
+      latest.current.running ||
+      otherOpen(sessionRef.current, "text") ||
+      ownText(latest.current.detail) === null
+    )
+      return;
     epoch.current += 1;
     commit(textSession(latest.current.detail));
     setFocus("editor");
   }, [commit]);
   const openRename = useCallback(() => {
-    if (latest.current.running) return;
+    if (latest.current.running || otherOpen(sessionRef.current, "rename")) return;
     epoch.current += 1;
     const current = latest.current.detail;
     commit({
@@ -262,6 +288,8 @@ export function useSourceEdit(options: SourceEditOptions) {
         return {
           ...current,
           typed: typeValue(fieldBase, current.typed, name, value),
+          // A refusal that named a field goes with the next keystroke: the form says it live.
+          refusal: isProblem(current.refusal) ? null : current.refusal,
           escaped: false,
           applied: 0
         };
@@ -282,7 +310,13 @@ export function useSourceEdit(options: SourceEditOptions) {
   const typeTitle = useCallback(
     (value: string) => {
       commit((current) =>
-        current.kind === "rename" && !current.saving ? { ...current, draft: value } : current
+        current.kind === "rename" && !current.saving
+          ? {
+              ...current,
+              draft: value,
+              refusal: isProblem(current.refusal) ? null : current.refusal
+            }
+          : current
       );
     },
     [commit]
@@ -306,9 +340,10 @@ export function useSourceEdit(options: SourceEditOptions) {
     (error: unknown, mine: number) => {
       if (mine !== epoch.current) return;
       const refusal = refusalOf(error);
+      const refusedAt = latest.current.runsRead ?? null;
       if (refusal === "processing") latest.current.onRunsChanged?.();
       commit((current) =>
-        current.kind === "none" ? current : { ...current, saving: false, refusal }
+        current.kind === "none" ? current : { ...current, saving: false, refusal, refusedAt }
       );
     },
     [commit]
@@ -323,7 +358,10 @@ export function useSourceEdit(options: SourceEditOptions) {
     const shown = shownValues(fieldBase, current.typed);
     if (names.length === 0 || !(shown.title ?? "").trim()) return;
     const descriptor = descriptorFor(current.base, shown, names);
-    if (!descriptor.ok) return;
+    if (!descriptor.ok) {
+      commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
+      return;
+    }
     const mine = ++epoch.current;
     commit({ ...current, saving: true, escaped: false });
     try {
@@ -345,7 +383,10 @@ export function useSourceEdit(options: SourceEditOptions) {
     const own = ownText(current.base) ?? "";
     if (current.text === null || current.text === own || !current.text.trim()) return;
     const descriptor = descriptorFor(current.base, baseValues(current.base), []);
-    if (!descriptor.ok) return;
+    if (!descriptor.ok) {
+      commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
+      return;
+    }
     const mine = ++epoch.current;
     commit({ ...current, saving: true, escaped: false });
     try {
@@ -375,7 +416,10 @@ export function useSourceEdit(options: SourceEditOptions) {
     const descriptor = descriptorFor(current.base, { ...baseValues(current.base), title }, [
       "title"
     ]);
-    if (!descriptor.ok) return;
+    if (!descriptor.ok) {
+      commit({ ...current, refusal: { problem: descriptor.problem } });
+      return;
+    }
     const mine = ++epoch.current;
     commit({ ...current, saving: true });
     try {
@@ -428,14 +472,16 @@ export function useSourceEdit(options: SourceEditOptions) {
       return;
     }
     latest.current.onFresh(fresh);
-    if (current.kind === "form") {
+    // What was typed while the read was out is kept (m4): the session as it is now, not at the click.
+    const now = sessionRef.current;
+    if (now.kind === "form") {
       const kept = reloadKeeping({
-        before: baseValues(current.base),
+        before: baseValues(now.base),
         fresh: baseValues(fresh),
-        typed: current.typed
+        typed: now.typed
       });
       commit({
-        ...current,
+        ...now,
         base: fresh,
         typed: kept.typed,
         ringed: kept.ringed,
@@ -447,14 +493,14 @@ export function useSourceEdit(options: SourceEditOptions) {
       setFocus(
         firstRinged ? (firstRinged === "title" ? "title" : `field:${firstRinged}`) : "title"
       );
-    } else {
+    } else if (now.kind === "text") {
       const next = reloadText({
-        before: ownText(current.base) ?? "",
+        before: ownText(now.base) ?? "",
         fresh: ownText(fresh) ?? "",
-        mine: current.text ?? ownText(current.base) ?? ""
+        mine: now.text ?? ownText(now.base) ?? ""
       });
       commit({
-        ...current,
+        ...now,
         base: fresh,
         text: next.text,
         overNewer: next.overNewer,
@@ -585,8 +631,13 @@ export function useSourceEdit(options: SourceEditOptions) {
     commit((now) => (now.kind === "form" ? { ...now, lookup: { status: "closed" } } : now));
   }, [commit]);
 
-  /** The leave guard said "Descartar e sair": what was typed goes, nothing is saved. */
+  /**
+   * The leave guard said "Descartar e sair": what was typed goes, nothing is saved. A save already
+   * sent cannot be called back (m10): it runs to its end and says it was saved.
+   */
   const drop = useCallback(() => {
+    const current = sessionRef.current;
+    if (current.kind !== "none" && current.saving) return;
     epoch.current += 1;
     commit({ kind: "none" });
   }, [commit]);
@@ -598,6 +649,7 @@ export function useSourceEdit(options: SourceEditOptions) {
     rename,
     values,
     changed,
+    problem,
     shownText,
     textChanged,
     dirty,
@@ -654,6 +706,18 @@ function textSession(detail: SourceDetail): TextSession {
     copied: false,
     escaped: false
   };
+}
+
+/** A refusal that names a field (M4). */
+export function isProblem(
+  refusal: Refusal | null | undefined
+): refusal is { problem: SaveProblem } {
+  return typeof refusal === "object" && refusal !== null;
+}
+
+/** Another edit than `kind` is open (M1): its buttons are unavailable, a key does nothing. */
+function otherOpen(session: EditSession, kind: EditSession["kind"]): boolean {
+  return session.kind !== "none" && session.kind !== kind;
 }
 
 function dirtyOf(session: EditSession): boolean {
