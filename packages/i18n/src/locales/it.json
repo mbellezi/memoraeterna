@@ -2515,8 +2515,8 @@
       "updateNotesShort": "Aggiorna note",
       "updateUnfinished": "L’aggiornamento non è terminato; il testo precedente e le sue note restano in uso.",
       "updating": "Messa in coda dell’aggiornamento delle note…",
-      "waitFooter": "Disponibile da salvare quando le note sono finite.",
-      "waitFooterPaused": "Disponibile per il salvataggio quando la generazione delle note finisce o viene annullata.",
+      "waitFooter": "Modifica sospesa mentre si generano le note. Ciò che hai già cambiato resta qui e potrà essere salvato quando avranno finito.",
+      "waitFooterPaused": "Modifica sospesa mentre la generazione è in pausa. Ciò che hai già cambiato resta qui e potrà essere salvato quando finirà o sarà annullata.",
       "youTyped": "scritto da te",
       "carriedIntro": "Controlla prima di salvare:",
       "carriedMore": "Controlla anche:",
@@ -2528,8 +2528,10 @@
       "discardDescription": "Ciò che hai scritto qui viene scartato; la fonte resta alla versione più recente.",
       "discardConfirm": "Scarta",
       "discardKeep": "Continua a modificare",
-      "fixInDetailsNote": "“Correggi in Dettagli” apre la scheda con il tuo titolo già scritto; ancora non si salva nulla.",
-      "lossItemCreatorNameLong": "Voce di {field} “{value}”: il nome supera i 300 caratteri; viene rimossa."
+      "fixInDetailsNote": "“Correggi in Dettagli” apre la scheda con il tuo titolo già scritto; ancora non si salva nulla. “Annulla” rinuncia al nuovo titolo.",
+      "lossItemCreatorNameLong": "Voce di {field} “{value}”: il nome supera i 300 caratteri; viene rimossa.",
+      "waitFooterClean": "Modifica sospesa mentre si generano le note; torna quando avranno finito.",
+      "waitFooterPausedClean": "Modifica sospesa mentre la generazione è in pausa; torna quando finirà o sarà annullata."
     },
     "meta": {
       "addedOn": "aggiunta il {date}",

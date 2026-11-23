@@ -729,6 +729,15 @@ describe("the run guard", () => {
     expect($("[data-edit-form]")).toBeNull();
   });
 
+  it("says editing waits and comes back when a run starts on a form with nothing changed (W1)", async () => {
+    await mount();
+    await openForm();
+    store.progress = runningProgress(Date.now());
+    await emitJob();
+    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.waitFooterClean"));
+    expect(footerText()).not.toContain(t("sourcePage.inPlaceEdit.waitFooter"));
+  });
+
   it("follows a run that starts while the form is open, from job.progress, and saves nothing", async () => {
     await mount();
     await openForm();

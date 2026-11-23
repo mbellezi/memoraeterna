@@ -2515,8 +2515,8 @@
       "updateNotesShort": "Mettre à jour les notes",
       "updateUnfinished": "La mise à jour n’a pas abouti ; le texte précédent et ses notes restent utilisés.",
       "updating": "Mise en file de la mise à jour des notes…",
-      "waitFooter": "Disponible à l’enregistrement quand les notes seront terminées.",
-      "waitFooterPaused": "Disponible à l’enregistrement quand la génération des notes se termine ou est annulée.",
+      "waitFooter": "Modification suspendue pendant la génération des notes. Ce que vous avez déjà changé reste ici et pourra être enregistré quand elle sera terminée.",
+      "waitFooterPaused": "Modification suspendue tant que la génération est en pause. Ce que vous avez déjà changé reste ici et pourra être enregistré quand elle se terminera ou sera annulée.",
       "youTyped": "saisi par vous",
       "carriedIntro": "Vérifiez avant d’enregistrer :",
       "carriedMore": "Vérifiez aussi :",
@@ -2528,8 +2528,10 @@
       "discardDescription": "Ce que vous avez saisi ici est abandonné ; la source reste à la version la plus récente.",
       "discardConfirm": "Abandonner",
       "discardKeep": "Continuer la modification",
-      "fixInDetailsNote": "« Corriger dans Détails » ouvre la fiche avec votre titre déjà saisi ; rien n’est encore enregistré.",
-      "lossItemCreatorNameLong": "Entrée de {field} « {value} » : le nom dépasse 300 caractères ; elle est retirée."
+      "fixInDetailsNote": "« Corriger dans Détails » ouvre la fiche avec votre titre déjà saisi ; rien n’est encore enregistré. « Annuler » abandonne le nouveau titre.",
+      "lossItemCreatorNameLong": "Entrée de {field} « {value} » : le nom dépasse 300 caractères ; elle est retirée.",
+      "waitFooterClean": "Modification suspendue pendant la génération des notes ; elle revient quand celle-ci est terminée.",
+      "waitFooterPausedClean": "Modification suspendue tant que la génération est en pause ; elle revient quand celle-ci se termine ou est annulée."
     },
     "meta": {
       "addedOn": "ajoutée le {date}",
