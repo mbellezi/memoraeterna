@@ -1,0 +1,46 @@
+import type { SourceDetail } from "../../../../../shared/ipc";
+import type { ScreenModule } from "../../../surfaces";
+import { uuid } from "../source-panel-fixtures";
+import { requestEdit } from "./edit-intent";
+import { editFixtures, editedPaper, typedForm } from "./source-edit-fixtures";
+
+/**
+ * A book an older import stored (T241 round 3, N1): its tags over the cap, an ISBN whose check
+ * digit is wrong, a date of three digits, a creator's role the list does not hold, and a key a
+ * book does not keep. A save names them before it drops them; the form shows them in their
+ * fields, flagged. Every value is synthetic.
+ */
+export function oldBook(now: number = Date.now()): SourceDetail {
+  const detail = editedPaper(now);
+  return {
+    ...detail,
+    type: "Book",
+    title: "Cidades a pé: notas de campo",
+    metadata: {
+      ...detail.metadata,
+      descriptor: {
+        type: "Book",
+        title: "Cidades a pé: notas de campo",
+        language: "pt-BR",
+        creators: [
+          { name: "Ana Prado", role: "ilustrador" },
+          { name: "Rui Matos", role: "autor" }
+        ],
+        tags: ["Rio, RJ", ...Array.from({ length: 200 }, (_, index) => `rua ${index + 1}`)],
+        isbn13: "9780306406158",
+        publicationDate: "199",
+        url: "not a url",
+        edition: "2",
+        publisher: "Editora Fictícia"
+      }
+    }
+  };
+}
+
+export const fixtures: ScreenModule["fixtures"] = editFixtures({ detail: oldBook });
+
+/** The form with one field typed (the edition): its save names what it would drop. */
+export function openForm(): void {
+  const session = typedForm(oldBook());
+  requestEdit(uuid(1), session.kind === "form" ? { ...session, typed: { edition: "3" } } : session);
+}

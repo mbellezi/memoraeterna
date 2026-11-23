@@ -63,10 +63,9 @@ export function lossText(t: Translator, losses: readonly StoredLoss[]): string {
     return t("sourcePage.inPlaceEdit.lossValue", { values: { field, value: loss.value } });
   });
   const more = losses.length - shownItems;
-  const list =
-    more > 0
-      ? `${items.join(t("import.edit.listJoin"))}${t("sourcePage.inPlaceEdit.lossMore", { values: { count: more } })}`
-      : items.join(t("import.edit.listJoin"));
+  if (more > 0) items.push(t("sourcePage.inPlaceEdit.lossMore", { values: { count: more } }));
+  // "a, b e c" in the page's language.
+  const list = new Intl.ListFormat(t.locale, { type: "conjunction" }).format(items);
   return t("sourcePage.inPlaceEdit.lossLine", { values: { items: list } });
 }
 

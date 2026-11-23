@@ -25,6 +25,7 @@ import { formatView } from "../../route";
 import { openInMapAddress } from "./open-in-map";
 import type { CitationOrigin } from "./citation-origin";
 import { SourceNoteRows } from "./source-note-rows";
+import { PreviousNotes } from "./previous-notes";
 import type { SourceSnapshot } from "./source-controller";
 import { SourceMenu } from "./source-menu";
 import {
@@ -35,6 +36,7 @@ import {
   notesPageSize,
   overviewNotes,
   passageOf,
+  previousNoteRows,
   splitSentence,
   tabForAnchor,
   workTitleOf,
@@ -673,9 +675,17 @@ export function SourcePanelView({
   );
   const expectsMore = strip.status === "loading" ? false : model.expectsNotes && generating;
   const visibleOnTab = tab === "overview" ? overviewNotes : tab === "notes" ? notesShown : 0;
+  // The notes an update left with the previous text (MNOTES), listed apart on "Notas".
+  const previous = useMemo(() => previousNoteRows(detail), [detail]);
   const wantedIds = useMemo(
-    () => (mode === "compact" ? [] : rows.slice(0, visibleOnTab).map((row) => row.id)),
-    [rows, visibleOnTab, mode]
+    () =>
+      mode === "compact"
+        ? []
+        : [
+            ...rows.slice(0, visibleOnTab).map((row) => row.id),
+            ...(tab === "notes" ? previous.rows.map((row) => row.id) : [])
+          ],
+    [rows, visibleOnTab, mode, tab, previous]
   );
   const wantedKey = wantedIds.join(",");
   const { want } = handlers;
@@ -977,6 +987,15 @@ export function SourcePanelView({
                 })}
               </Button>
             ) : null}
+            <PreviousNotes
+              t={t}
+              rows={previous.rows}
+              versionAt={previous.versionAt}
+              now={readAt}
+              open={notesCount === 0}
+              paths={paths}
+              onOpen={handlers.onOpen}
+            />
           </section>
         ) : null}
         {tab === "connections" ? (

@@ -1,4 +1,5 @@
 import type { EnrichmentCandidate, SourceDetail, SourceEditInput } from "../../../../../shared/ipc";
+import type { LibrarySourceProgress } from "../../../../../shared/ipc-library";
 import type { ScreenModule } from "../../../surfaces";
 import {
   doneProgress,
@@ -127,6 +128,8 @@ const catalogueRecord = (detail: SourceDetail): EnrichmentCandidate => ({
 export interface EditFixtureOptions {
   /** The run guard's screens: the source's notes are being made. */
   running?: boolean;
+  /** The strip's run, when it is neither done nor plainly running (a paused run, N2). */
+  progress?: (now?: number) => NonNullable<LibrarySourceProgress>;
   /** The version the store holds (the page reads it; a reload reads it again). */
   detail?: (now: number) => SourceDetail;
   /** Every save is refused because the version moved (the rename's conflict). */
@@ -185,7 +188,11 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
   };
   return {
     success: {
-      ...sourcePanelFixtures(false, options.running ? runningProgress : doneProgress, current),
+      ...sourcePanelFixtures(
+        false,
+        options.progress ?? (options.running ? runningProgress : doneProgress),
+        current
+      ),
       ...writerRouteFixtures(true),
       "settings.getApp": () => ({ metadataEnrichmentEnabled: true, processingPresets: [] }),
       "ingestion.enrichMetadata": () => [catalogueRecord(current())],

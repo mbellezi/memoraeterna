@@ -235,6 +235,51 @@ export function noteRows(
   return rows;
 }
 
+/**
+ * The notes the person edited or approved that an update left with the previous text (T241,
+ * MNOTES): kept, out of Ask and search, listed apart. The source detail carries them as an
+ * additive optional `previousVersionNotes` (each row a note as `atomicNotes` holds it, plus
+ * `versionCreatedAt`, the date of the text version it cites), which the shared type does not name
+ * yet: the read is tolerant, and a row it cannot read is left out.
+ */
+export function previousNoteRows(detail: SourceDetail): {
+  rows: NoteRow[];
+  /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
+  versionAt: string | null;
+} {
+  const raw = (detail as { previousVersionNotes?: unknown }).previousVersionNotes;
+  const rows: NoteRow[] = [];
+  let versionAt: string | null = null;
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const note = entry as Record<string, unknown>;
+    if (typeof note.id !== "string" || typeof note.title !== "string") continue;
+    const createdAt = typeof note.createdAt === "string" ? note.createdAt : "";
+    rows.push({
+      id: note.id,
+      address: `memora://note/${note.id}`,
+      title: note.title,
+      createdAt,
+      // The section is the previous text's: the current headings would name the wrong one.
+      section: null,
+      fresh: false
+    });
+    const cited = typeof note.versionCreatedAt === "string" ? note.versionCreatedAt : null;
+    if (
+      cited &&
+      Number.isFinite(Date.parse(cited)) &&
+      (!versionAt || Date.parse(cited) > Date.parse(versionAt))
+    )
+      versionAt = cited;
+  }
+  rows.sort(
+    (left, right) =>
+      (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0) ||
+      left.id.localeCompare(right.id)
+  );
+  return { rows, versionAt };
+}
+
 // ---------------------------------------------------------------------------
 // The meta line
 

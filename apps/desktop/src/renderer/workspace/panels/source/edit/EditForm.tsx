@@ -99,7 +99,7 @@ function flagText(t: Translator, loss: StoredLoss): string {
     });
   if (loss.reason === "overflow")
     return t("sourcePage.inPlaceEdit.flagOverflow", {
-      values: { count: loss.count ?? 0, cap: loss.cap ?? 0, value: loss.value }
+      values: { cap: loss.cap ?? 0, value: loss.value }
     });
   return t("sourcePage.inPlaceEdit.flagInvalid", { values: { value: loss.value } });
 }

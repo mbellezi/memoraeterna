@@ -223,6 +223,7 @@ export function ImportTextEditor({
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
+                      data-toolbar-more=""
                       title={t("markdown.toolbar.more")}
                       aria-label={t("markdown.toolbar.more")}
                       disabled={readOnly || mode === "preview"}

@@ -83,7 +83,7 @@ export function SourceMenu({
         <DropdownMenuItem
           icon={<Trash2 />}
           data-delete-source=""
-          className={availability.enabled ? "text-danger" : undefined}
+          className={availability.enabled ? "[&>span]:text-danger" : undefined}
           disabled={!availability.enabled}
           {...(availability.enabled ? {} : { description: t("sourcePage.delete.busy") })}
           onSelect={() => {

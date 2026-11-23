@@ -181,10 +181,12 @@ export function AfterSaveStrip({
         <Info aria-hidden="true" />
         <span className="[text-wrap:pretty]">
           <strong className="font-semibold">{t("sourcePage.inPlaceEdit.textSavedTitle")}</strong>{" "}
-          {t("sourcePage.inPlaceEdit.textSavedBody")}
+          {t("sourcePage.inPlaceEdit.textSavedBody")}{" "}
+          {/* The honest advice for the common case (MNOTES). */}
+          <span data-small-correction="">{t("sourcePage.inPlaceEdit.smallCorrection")}</span>
         </span>
       </p>
-      <div className="flex flex-wrap items-center gap-2 pl-6">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           data-update-notes=""
@@ -201,7 +203,7 @@ export function AfterSaveStrip({
           {t("sourcePage.inPlaceEdit.notNow")}
         </Button>
       </div>
-      <div className="grid gap-1.5 pl-6">
+      <div className="grid gap-1.5">
         <RouteProblem
           t={t}
           id={reasonId}

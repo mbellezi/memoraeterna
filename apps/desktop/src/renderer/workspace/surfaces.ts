@@ -337,6 +337,34 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/source/edit/locked-fixtures.ts",
     "workspace/panels/source-edit-locked.screen.tsx"
   ),
+  // The run guard on a paused run (N2): any unfinished run holds editing, said by its state.
+  entry(
+    "source-edit-paused",
+    "panel",
+    "workspace/panels/source/edit/paused-fixtures.ts",
+    "workspace/panels/source-edit-paused.screen.tsx"
+  ),
+  // Stored values a save would drop (N1): an older import's book, its form with the values flagged.
+  entry(
+    "source-edit-legacy",
+    "panel",
+    "workspace/panels/source/edit/legacy-fixtures.ts",
+    "workspace/panels/source-edit-legacy.screen.tsx"
+  ),
+  // After an update: the notes the person edited or approved, kept with the previous text.
+  entry(
+    "source-previous-notes",
+    "panel",
+    "workspace/panels/source/edit/previous-notes-fixtures.ts",
+    "workspace/panels/source-previous-notes.screen.tsx"
+  ),
+  // The same book's rename: ↵ names what the save would drop, under the field.
+  entry(
+    "source-edit-legacy-rename",
+    "panel",
+    "workspace/panels/source/edit/legacy-rename-fixtures.ts",
+    "workspace/panels/source-edit-legacy-rename.screen.tsx"
+  ),
   // "Renomear": the title a field in the `h1`; then its refused save recovered in that field.
   entry(
     "source-edit-rename",

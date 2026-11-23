@@ -71,29 +71,41 @@ function TagField({
         "relative flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border bg-surface py-1 pl-1.5 pr-7",
         invalid ? "border-danger" : "border-border-strong",
         "focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent",
-        disabled && "bg-soft"
+        // Read only as the other fields are (their dashed edge), with nothing to add or remove.
+        disabled && "border-dashed bg-soft"
       )}
     >
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-border-strong py-px pl-2 pr-1 text-xs text-foreground"
-        >
-          <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
-          <button
-            type="button"
-            disabled={disabled}
-            aria-label={t("tagInput.remove", { values: { tag } })}
-            onClick={() => {
-              onChange(tags.filter((item) => item !== tag).join(", "));
-              input.current?.focus();
-            }}
-            className="grid size-4 shrink-0 place-items-center rounded-full text-secondary-foreground hover:bg-soft hover:text-foreground disabled:cursor-not-allowed [&>svg]:size-3"
-          >
-            <X aria-hidden="true" />
-          </button>
+      {/* A long list scrolls in its own area; the field to type in stays outside it, so focusing it
+          never scrolls the chips and its ring stays on the whole field. */}
+      {tags.length > 0 ? (
+        <span className="flex max-h-32 min-w-0 max-w-full flex-wrap gap-1 overflow-y-auto">
+          {tags.map((tag) => (
+            <span
+              key={tag}
+              className={cn(
+                "inline-flex max-w-full items-center gap-0.5 rounded-full border border-border-strong py-px pl-2 text-xs text-foreground",
+                disabled ? "pr-2" : "pr-1"
+              )}
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
+              {disabled ? null : (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-label={t("tagInput.remove", { values: { tag } })}
+                  onClick={() => {
+                    onChange(tags.filter((item) => item !== tag).join(", "));
+                    input.current?.focus();
+                  }}
+                  className="grid size-4 shrink-0 place-items-center rounded-full text-secondary-foreground hover:bg-soft hover:text-foreground disabled:cursor-not-allowed [&>svg]:size-3"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          ))}
         </span>
-      ))}
+      ) : null}
       <input
         ref={input}
         id={id}
@@ -104,7 +116,13 @@ function TagField({
         onBlur={commit}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        placeholder={tags.length === 0 ? t("import.form.optional") : t("tagInput.placeholder")}
+        placeholder={
+          disabled
+            ? undefined
+            : tags.length === 0
+              ? t("import.form.optional")
+              : t("tagInput.placeholder")
+        }
         className="h-6 min-w-16 flex-1 border-0 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
       />
       {marked}

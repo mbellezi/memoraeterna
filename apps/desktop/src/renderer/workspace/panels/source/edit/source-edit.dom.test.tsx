@@ -696,6 +696,9 @@ describe("after a text save", () => {
     });
     const strip = $("[data-after-save]");
     expect(strip?.textContent).toContain(t("sourcePage.inPlaceEdit.updateEditedClause"));
+    expect($("[data-small-correction]")?.textContent).toBe(
+      t("sourcePage.inPlaceEdit.smallCorrection")
+    );
     expect(store.processes).toEqual([]);
     await click(buttonNamed(t("sourcePage.inPlaceEdit.notNow")));
     expect($("[data-after-save]")).toBeNull();
@@ -1090,6 +1093,53 @@ describe("an intent for a page already open", () => {
     await settle();
     expect($("[data-edit-form]")).toBeNull();
     expect(claimEdit(uuid(1), "later")).toBeNull();
+  });
+});
+
+describe("the notes an update left with the previous text (MNOTES)", () => {
+  const kept = (index: number, title: string) => ({
+    ...store.detail.atomicNotes[0]!,
+    id: uuid(150 + index),
+    title,
+    versionCreatedAt: "2026-11-17T10:00:00.000Z"
+  });
+
+  it("lists them apart on Notas, folded beside current notes, each opening its note", async () => {
+    store.detail = {
+      ...store.detail,
+      previousVersionNotes: [kept(0, "Kept note one"), kept(1, "Kept note two")]
+    } as SourceDetail;
+    await mount();
+    await tab("notes");
+    const group = $("[data-previous-notes]");
+    expect(group).not.toBeNull();
+    expect(group?.hasAttribute("open"), "folded while the source has current notes").toBe(false);
+    expect(group?.querySelector("summary")?.textContent).toBe(
+      t("sourcePage.notes.previousHeading", { count: 2 })
+    );
+    // The version's date in the app's short form ("Nov 17").
+    expect(group?.textContent).toMatch(
+      /They cite the Nov\s17 version of the text\. They stay kept/
+    );
+    await click(group?.querySelector(`[data-address="memora://note/${uuid(151)}"]`));
+    expect(store.opened).toContain(`memora://note/${uuid(151)}`);
+  });
+
+  it("is open when the source has no current notes, and absent when there are none to list", async () => {
+    store.detail = {
+      ...store.detail,
+      atomicNotes: [],
+      previousVersionNotes: [kept(0, "Kept note one")]
+    } as SourceDetail;
+    await mount();
+    await tab("notes");
+    expect($("[data-previous-notes]")?.hasAttribute("open")).toBe(true);
+    await dom.dispose();
+    dom = createTestDom();
+    store.detail = { ...paper(), previousVersionNotes: [] } as SourceDetail;
+    await mount();
+    await tab("notes");
+    expect($("[data-previous-notes]")).toBeNull();
   });
 });
 
