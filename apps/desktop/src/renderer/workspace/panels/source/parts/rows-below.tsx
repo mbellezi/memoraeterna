@@ -193,24 +193,52 @@ export function useRowsBelow(
 const noNotes: Readonly<Record<string, number>> = {};
 
 /**
- * The footer's cue: "+3 linhas abaixo", a link that scrolls to them, then what the hidden rows hold
- * that the person decided or should see (G2, H1: "· 1 mantida sem número", "· 1 já na Biblioteca");
- * nothing when no row is hidden.
+ * The footer's cue: "+3 linhas abaixo", a link that scrolls to them, then, when any hidden row holds
+ * something the person decided or should see, every kind it hides counted (S4: "+3 linhas abaixo: 2
+ * capítulos e 1 mantida sem número"); nothing when no row is hidden.
  */
 export function RowsBelowCue({
   t,
   below,
-  noteText
+  noteText,
+  plainText,
+  order = []
 }: {
   t: Translator;
   below: RowsBelow;
   /** The words of one note for its count ("1 mantida sem número"). */
   noteText?: (note: string, count: number) => string | null;
+  /** The words for the hidden rows with no note ("2 capítulos"). */
+  plainText?: (count: number) => string;
+  /** The notes' order in the sentence (a note not listed comes after, by name). */
+  order?: readonly string[];
 }) {
   if (below.count === 0) return null;
-  const extra = Object.entries(below.notes)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .flatMap(([note, count]) => noteText?.(note, count) ?? []);
+  const rank = (note: string) => (order.includes(note) ? order.indexOf(note) : order.length);
+  const noted = Object.entries(below.notes)
+    .sort(([left], [right]) => rank(left) - rank(right) || left.localeCompare(right))
+    .flatMap(([note, count]) => {
+      const text = noteText?.(note, count);
+      return text ? [{ count, text }] : [];
+    });
+  const plain = below.count - noted.reduce((sum, note) => sum + note.count, 0);
+  const kinds =
+    noted.length === 0
+      ? []
+      : [...(plain > 0 && plainText ? [plainText(plain)] : []), ...noted.map((note) => note.text)];
+  const extra =
+    kinds.length > 0
+      ? new Intl.ListFormat(t.locale, { style: "long", type: "conjunction" }).format(kinds)
+      : null;
+  // One sentence per locale ("+3 linhas abaixo: {kinds}"), the kinds drawn in the quiet ink: the
+  // sentence is read around a marker that stands where the kinds go.
+  const marker = "\u0000";
+  const sentence = t(
+    below.count === 1 ? "sourcePage.plan.belowWithOne" : "sourcePage.plan.belowWith",
+    {
+      values: { count: below.count, kinds: marker }
+    }
+  ).split(marker);
   return (
     <Button
       type="button"
@@ -221,14 +249,22 @@ export function RowsBelowCue({
       onClick={below.reveal}
     >
       <ChevronDown aria-hidden="true" />
-      {t(below.count === 1 ? "sourcePage.plan.belowOne" : "sourcePage.plan.below", {
-        values: { count: below.count }
-      })}
-      {extra.map((text) => (
-        <span key={text} className="text-secondary-foreground" data-rows-below-note="">
-          {` · ${text}`}
-        </span>
-      ))}
+      {/* One run of text: the button's gap would otherwise open a space before the colon. */}
+      <span>
+        {extra === null ? (
+          t(below.count === 1 ? "sourcePage.plan.belowOne" : "sourcePage.plan.below", {
+            values: { count: below.count }
+          })
+        ) : (
+          <>
+            {sentence[0]}
+            <span className="text-secondary-foreground" data-rows-below-note="">
+              {extra}
+            </span>
+            {sentence[1]}
+          </>
+        )}
+      </span>
     </Button>
   );
 }

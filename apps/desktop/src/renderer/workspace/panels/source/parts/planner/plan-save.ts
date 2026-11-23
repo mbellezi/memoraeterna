@@ -1,6 +1,7 @@
 import { SourceDescriptorSchema, type ContentsPlanEntry, type SourceDescriptor } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
+import { isMessageKey } from "../../../../../components/onboarding/onboarding-model";
 import { errorMessageKey } from "../../../import/descriptor-values";
 import { orderStopOf } from "../parts-model";
 
@@ -70,8 +71,11 @@ export async function savePlan(
   } catch (error) {
     const stop = orderStopOf(error);
     if (stop !== "failed") return { status: stop };
+    // Q6: a reason is shown only when the catalogue has it; any other text gets the generic line.
     const reason = errorMessageKey(error);
-    return reason.startsWith("errors.") && reason !== "errors.common.unknown"
+    return reason.startsWith("errors.") &&
+      reason !== "errors.common.unknown" &&
+      isMessageKey(reason)
       ? { status: "failed", reason }
       : { status: "failed" };
   }

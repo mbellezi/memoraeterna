@@ -136,6 +136,7 @@ import {
   gateKeys,
   identifierHeld,
   isContainerEntryKind,
+  nextAfterKeys,
   nextKeys,
   recordCreateKeys,
   wholeTextKeys
@@ -1479,15 +1480,19 @@ export function Composer({
   // reason sits beside it from the start (its field is on screen, beside the chip).
   const publicationMissing =
     !entryEmpty && !entryGate.ready && entryGate.reason === "publicationTitle";
+  // I1: an issue's missing publication is said beside the button it holds back (as the bulk's
+  // reason is), not in a strip above the footer; a save failure keeps its own line above (Q5: both
+  // show, and the button names both).
+  const entryWhy = publicationMissing ? t(gateKeys.publicationTitle) : null;
   const entryStatus =
     saveFailure && !saving
       ? t(saveFailure)
-      : entryBlocked && !entryGate.ready && entryGate.reason === entryBlocked
+      : entryBlocked &&
+          !entryGate.ready &&
+          entryGate.reason === entryBlocked &&
+          !(publicationMissing && entryBlocked === "publicationTitle")
         ? t(gateKeys[entryBlocked])
         : null;
-  // I1: an issue's missing publication is said beside the button it holds back (as the bulk's
-  // reason is), not in a strip above the footer.
-  const entryWhy = !entryStatus && publicationMissing ? t(gateKeys.publicationTitle) : null;
   const entryStatusWarns = Boolean((saveFailure && !saving) || entryBlocked);
   const entryResults = lookup.state === "results";
   const id = useId();
@@ -1497,13 +1502,13 @@ export function Composer({
       <ImportFooter
         {...(entryStatus
           ? {
-              status: <span id={`${id}-entry-why`}>{entryStatus}</span>,
+              status: <span id={`${id}-entry-status`}>{entryStatus}</span>,
               statusTone: entryStatusWarns ? ("warning" as const) : ("neutral" as const)
             }
           : {})}
         note={t(
           entryResults
-            ? "import.container.next.results"
+            ? nextAfterKeys[entryKind]
             : entryEmpty
               ? "import.container.next.empty"
               : nextKeys[entryKind]
@@ -1531,8 +1536,15 @@ export function Composer({
               unavailable={entryEmpty || publicationMissing}
               busy={saving}
               data-entry-create=""
-              {...(publicationMissing && (entryStatus || entryWhy)
-                ? { "aria-describedby": `${id}-entry-why` }
+              {...(publicationMissing
+                ? {
+                    "aria-describedby": [
+                      entryStatus ? `${id}-entry-status` : null,
+                      `${id}-entry-why`
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
                 : {})}
               aria-keyshortcuts="Meta+Enter"
               onClick={createFromEntry}

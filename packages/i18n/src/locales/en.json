@@ -2044,7 +2044,12 @@
       "after": {
         "generate": "Generate notes · {mode}",
         "label": "After creating:",
-        "storeOnly": "Just keep it"
+        "storeOnly": "Just keep · notes later",
+        "later": {
+          "chapters": "No notes for now: generate them later, on each chapter’s page.",
+          "sections": "No notes for now: generate them later, on each section’s page.",
+          "articles": "No notes for now: generate them later, on each article’s page."
+        }
       },
       "allSaved": {
         "articles": "{count} articles saved",
@@ -2102,7 +2107,6 @@
         "chapters": "already in the book",
         "sections": "already in the paper"
       },
-      "fromPlan": "title comes from the plan",
       "inLibrary": "already in the Library",
       "keptExisting": "kept the existing one",
       "lead": "Text before the first heading",
@@ -2278,7 +2282,8 @@
         "beyondOne": "1 line was not checked against the Library (the check stops at {limit}); it will be created without it.",
         "checkingShort": "Checking…",
         "seeRow": "See the row",
-        "seeFirst": "See the first"
+        "seeFirst": "See the first",
+        "ready": "Check done: the preview is ready."
       },
       "freeSlot": "next free number",
       "reason": {
@@ -2290,21 +2295,9 @@
         "articles": "“{part}” was not saved. {reason} Its text stays here."
       },
       "waits": {
-        "written": {
-          "chapters": "Chapter “{title}” needs another number ({number} already exists).",
-          "sections": "Section “{title}” needs another number ({number} already exists).",
-          "articles": "Article “{title}” needs another number ({number} already exists)."
-        },
-        "row": {
-          "chapters": "Chapter “{title}” needs another number ({number} is also on “{holder}”).",
-          "sections": "Section “{title}” needs another number ({number} is also on “{holder}”).",
-          "articles": "Article “{title}” needs another number ({number} is also on “{holder}”)."
-        },
-        "many": {
-          "chapters": "{count} chapters need another number.",
-          "sections": "{count} sections need another number.",
-          "articles": "{count} articles need another number."
-        }
+        "written": {},
+        "row": {},
+        "many": {}
       },
       "sameTitleTwo": {
         "chapters": "Two chapters share the title “{title}”: both will be created.",
@@ -2322,9 +2315,16 @@
       },
       "below": {
         "library": "{count} already in the Library",
-        "libraryOne": "1 already in the Library"
+        "libraryOne": "1 already in the Library",
+        "saved": "{count} saved",
+        "savedOne": "1 saved",
+        "failed": "{count} not saved",
+        "failedOne": "1 not saved"
       },
-      "pastedTitle": "in the pasted text: “{title}”"
+      "waitingOne": "“{title}”, which needs another number",
+      "waitingMany": "{count} that need another number",
+      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”.",
+      "planNumber": "number from the plan"
     },
     "container": {
       "addMenu": "New book, journal or article…",
@@ -2362,7 +2362,11 @@
         "Book": "Next: create the book with its record only; the chapters come later, one at a time or from the contents.",
         "empty": "Next: type the title, or paste an ISBN, DOI or link.",
         "PeriodicalIssue": "Next: create the issue; the articles come later, one at a time or from the contents.",
-        "results": "Next: choose a record with ↵, or create it with what was typed."
+        "after": {
+          "Book": "Next: the chapters come later, one at a time or from the contents.",
+          "PeriodicalIssue": "Next: the articles come later, one at a time or from the contents.",
+          "AcademicPaper": "Next: the sections come later, one at a time or from the contents."
+        }
       },
       "openLink": "Open as a web article ↵",
       "optional": "optional",
@@ -3325,7 +3329,19 @@
         "change": "Change",
         "changeName": "Change what to do with “{line}”",
         "was": "already in the plan"
-      }
+      },
+      "belowParts": {
+        "chapters": "{count} chapters",
+        "sections": "{count} sections",
+        "articles": "{count} articles"
+      },
+      "belowPartsOne": {
+        "chapters": "1 chapter",
+        "sections": "1 section",
+        "articles": "1 article"
+      },
+      "belowWith": "+{count} rows below: {kinds}",
+      "belowWithOne": "+1 row below: {kinds}"
     }
   },
   "sourceRelations": {

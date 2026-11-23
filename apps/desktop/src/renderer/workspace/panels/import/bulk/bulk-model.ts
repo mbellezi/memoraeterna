@@ -42,10 +42,13 @@ function hashOf(text: string): string {
 
 /** Why a row's number cannot be created as it stands (C12, D68: a taken slot is never offered). */
 export type NumberClash =
-  /** A written part already holds it. */
-  | { kind: "written"; title: string }
+  /**
+   * A written part already holds it; `number` is the holder's own, as written ("I" beside a pasted
+   * "1": the same value in another style, said so, T242 Q4).
+   */
+  | { kind: "written"; title: string; number: string | null }
   /** Another row of this paste holds it. */
-  | { kind: "row"; title: string };
+  | { kind: "row"; title: string; number: string | null };
 
 export interface BulkRow {
   /** Stable for the same text at the same place: a resume finds its row again. */
@@ -57,13 +60,12 @@ export interface BulkRow {
   /** The number the part is saved with; null for an article. */
   number: string | null;
   pages: ContentsPlanEntry["pages"] | null;
-  /** The plan names the row: its title, number and pages come from the plan ("título vem do plano"). */
-  fromPlan: boolean;
   /**
-   * The heading's own title when the plan's reads otherwise (H4, H2: case, accents, spacing): a row
-   * the plan names is saved with the plan's title, and the row says what the paste had.
+   * A plan row answers this row (T242 Q2): the same title once folded, and the heading's number, if
+   * it has one, of the same value. The row is saved with the plan's spelling and pages; with no
+   * number of its own it takes the plan's ("número do plano").
    */
-  pastedTitle: string | null;
+  fromPlan: boolean;
   /** Exactly the text saved. */
   text: string;
   words: number;
@@ -112,7 +114,25 @@ export function bulkRows(input: {
   const { split, kind } = input;
   const numbered = numberFieldOf(kind) !== null;
   const plan = input.plan ?? [];
-  const byTitle = new Map(plan.map((row) => [fold(row.title), row]));
+  // A number is a value in its sequence (T242 K5, L4c): roman "I" and digit "1" are two sequences
+  // only when the plan holds both, or, with no numbered plan, the written parts do (T242 P1): the
+  // pasted rows never decide, so an arabic paste beside a roman book clashes as it would anywhere.
+  const mixed = twoSequences(
+    plan.map((row) => row.number),
+    input.parts.map((part) => part.number)
+  );
+  const valueOf = (number: string | null | undefined) => slotOf(number ?? null, mixed) ?? undefined;
+  const byTitle = new Map<string, ContentsPlanEntry[]>();
+  for (const row of plan)
+    byTitle.set(fold(row.title), [...(byTitle.get(fold(row.title)) ?? []), row]);
+  /**
+   * T242 Q2: a plan row answers a pasted one only when the folded titles are equal and the heading
+   * has no number or one of the same value; a title alone never lends another row's number or pages.
+   */
+  const planRowOf = (title: string, heading: string, ownNumber: string | null) =>
+    [...(byTitle.get(fold(title)) ?? []), ...(byTitle.get(fold(heading)) ?? [])].find(
+      (row) => !ownNumber || valueOf(ownNumber) === valueOf(row.number)
+    ) ?? null;
   // Each written part answers one row: its title's first row in the paste.
   const unclaimed = new Map<string, SiblingPart[]>();
   for (const part of input.parts) {
@@ -145,7 +165,7 @@ export function bulkRows(input: {
   // K1d: the first row of each text; a later row with exactly that text is its repeat.
   const firstOfText = new Map<string, { index: number; title: string }>();
   const rows = heads.map(({ part, ownNumber, title, ownTitle, existing }): BulkRow => {
-    const planned = byTitle.get(fold(title)) ?? byTitle.get(fold(part.heading)) ?? null;
+    const planned = planRowOf(title, part.heading, ownNumber);
     const leadJoined = leadTarget === part.index;
     const text = leadJoined ? joinLead(split.lead!.text, part.text) : part.text;
     const key = `${part.index}:${hashOf(text)}`;
@@ -182,14 +202,13 @@ export function bulkRows(input: {
     return {
       key,
       index: part.index,
-      // H2: a row the plan names takes the plan's title, as its number and pages; the pasted one
-      // is said beside it when it reads otherwise.
+      // Q2, Q3: a row the plan answers is saved with the plan's spelling (the titles differ at most
+      // in case, accents or spaces) and the plan's pages.
       title: planned ? planned.title : title,
       ownTitle,
       number,
       pages: planned?.pages ?? null,
       fromPlan: planned !== null,
-      pastedTitle: planned && planned.title !== title ? title : null,
       text,
       words: part.words + (leadJoined ? (split.lead?.words ?? 0) : 0),
       opening: part.opening,
@@ -203,14 +222,6 @@ export function bulkRows(input: {
   });
   // C12: a number held by a written part (other than the row's own) or by another row to create.
   // Each number is read once (a 5 MB paste has thousands of rows).
-  // A number is a value in its sequence (T242 K5, L4c): roman "I" and digit "1" are two sequences
-  // only when the plan holds both, or, with no numbered plan, the written parts do (T242 P1): the
-  // pasted rows never decide, so an arabic paste beside a roman book clashes as it would anywhere.
-  const mixed = twoSequences(
-    plan.map((row) => row.number),
-    input.parts.map((part) => part.number)
-  );
-  const valueOf = (number: string | null) => slotOf(number, mixed) ?? undefined;
   const writtenBy = new Map<string, SiblingPart>();
   for (const part of input.parts) {
     const value = valueOf(part.number);
@@ -229,9 +240,15 @@ export function bulkRows(input: {
     const value = rowValues[index];
     if (value === undefined) return row;
     const writtenHolder = writtenBy.get(value);
-    if (writtenHolder) return { ...row, clash: { kind: "written", title: writtenHolder.title } };
+    if (writtenHolder)
+      return {
+        ...row,
+        clash: { kind: "written", title: writtenHolder.title, number: writtenHolder.number }
+      };
     const rowHolder = rowsBy.get(value)?.find((other) => other !== row);
-    return rowHolder ? { ...row, clash: { kind: "row", title: rowHolder.title } } : row;
+    return rowHolder
+      ? { ...row, clash: { kind: "row", title: rowHolder.title, number: rowHolder.number } }
+      : row;
   });
 }
 

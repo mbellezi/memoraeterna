@@ -86,6 +86,8 @@ describe("savePlan", () => {
       reason: "errors.common.timeout"
     });
     expect(await refuse("errors.common.unknown")).toEqual({ status: "failed" });
+    // Q6: an `errors.*` text the catalogue does not have is never shown as a key.
+    expect(await refuse("errors.plan.notInTheCatalogue")).toEqual({ status: "failed" });
   });
 
   it("sends the descriptor as stored, never the schema's defaults; an older form is refused (C5)", async () => {

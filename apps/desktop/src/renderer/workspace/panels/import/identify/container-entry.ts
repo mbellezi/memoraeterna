@@ -151,6 +151,16 @@ export const nextKeys: Readonly<Record<ContainerEntryKind, MessageKey>> = {
   AcademicPaper: "import.container.next.AcademicPaper"
 };
 
+/**
+ * The footer's next step while records are on screen (S7): the hint row by the records says how to
+ * choose one or create; the footer says only what follows.
+ */
+export const nextAfterKeys: Readonly<Record<ContainerEntryKind, MessageKey>> = {
+  Book: "import.container.next.after.Book",
+  PeriodicalIssue: "import.container.next.after.PeriodicalIssue",
+  AcademicPaper: "import.container.next.after.AcademicPaper"
+};
+
 /** The status line of a blocked primary, by what blocks it. */
 export const gateKeys: Readonly<Record<"title" | "publicationTitle" | "link", MessageKey>> = {
   title: "import.container.missing.title",

@@ -6,6 +6,7 @@ import {
   Check,
   CircleHelp,
   ClipboardList,
+  Info,
   Pencil,
   RotateCw
 } from "lucide-react";
@@ -368,10 +369,10 @@ export function Planner({
         ? countLine(t, unit, outcome)
         : null
       : (refusedText ?? (outcome.problem ? problemText(outcome.problem) : untouchedText));
-  const warn =
-    view === "preview" &&
-    ((refused !== null && refused !== "reloaded" && refused !== "reloadedChanged") ||
-      outcome.problem !== null);
+  // S6: a plan with no line in it yet is a state, not a fault: the neutral glyph, the body's ink.
+  const refusedWarns = refused !== null && refused !== "reloaded" && refused !== "reloadedChanged";
+  const emptyState = view === "preview" && !refusedWarns && outcome.problem?.kind === "empty";
+  const warn = view === "preview" && (refusedWarns || (outcome.problem !== null && !emptyState));
 
   return (
     <section
@@ -561,17 +562,19 @@ export function Planner({
           <RowsBelowCue
             t={t}
             below={below}
-            noteText={(note, count) =>
-              note === "kept"
-                ? t(count === 1 ? "sourcePage.plan.count.keptOne" : "sourcePage.plan.count.kept", {
-                    values: { count }
-                  })
-                : note === "waiting"
-                  ? t(count === 1 ? "sourcePage.plan.toCheckOne" : "sourcePage.plan.toCheck", {
-                      values: { count }
-                    })
-                  : null
+            order={["kept", "waiting", "out", "invalid"]}
+            plainText={(count) =>
+              t(
+                count === 1
+                  ? byUnit("sourcePage.plan.belowPartsOne", unit)
+                  : byUnit("sourcePage.plan.belowParts", unit),
+                { values: { count } }
+              )
             }
+            noteText={(note, count) => {
+              const pair = planNoteKeys[note];
+              return pair ? t(count === 1 ? pair[0] : pair[1], { values: { count } }) : null;
+            }}
           />
         ) : null}
         <p
@@ -584,6 +587,12 @@ export function Planner({
             <>
               {warn ? (
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+              ) : emptyState ? (
+                <Info
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
+                  data-plan-empty-state=""
+                />
               ) : view === "preview" ? (
                 <CircleHelp
                   aria-hidden="true"
@@ -702,17 +711,25 @@ export function countLine(t: Translator, unit: PartUnit, outcome: PlanOutcome): 
 }
 
 /**
- * What a row hidden by the fold holds that the cue names (G2): a line kept without a number, or one
- * still waiting for the person.
+ * What a row hidden by the fold holds, for the cue's count (G2, S4): a line still waiting for the
+ * person, one left out, one with an error, one kept without a number; a numbered part has no note
+ * (it is one of the "capítulos").
  */
 function belowNoteOf(row: PlanRow, choices: PlanChoices): string | undefined {
-  if (!row.doubtful) return undefined;
-  const choice = choiceOf(row, choices);
-  if (choice === null) return "waiting";
-  if (choice.kind !== "keep") return undefined;
+  if (row.doubtful && choiceOf(row, choices) === null) return "waiting";
   const state = rowState(row, choices);
-  return state.kind === "in" && !state.entry.number ? "kept" : undefined;
+  if (state.kind === "out") return "out";
+  if (state.kind === "invalid") return "invalid";
+  return state.entry.number ? undefined : "kept";
 }
+
+/** The cue's words per note, singular then plural (S4). */
+const planNoteKeys: Readonly<Record<string, readonly [MessageKey, MessageKey]>> = {
+  kept: ["sourcePage.plan.count.keptOne", "sourcePage.plan.count.kept"],
+  waiting: ["sourcePage.plan.toCheckOne", "sourcePage.plan.toCheck"],
+  out: ["sourcePage.plan.count.outOne", "sourcePage.plan.count.out"],
+  invalid: ["sourcePage.plan.count.invalidOne", "sourcePage.plan.count.invalid"]
+};
 
 const rowBase = "col-span-full grid grid-cols-subgrid items-center border-b border-border px-2";
 

@@ -2044,7 +2044,12 @@
       "after": {
         "generate": "Gerar notas · {mode}",
         "label": "Depois de criar:",
-        "storeOnly": "Só guardar"
+        "storeOnly": "Só guardar · notas depois",
+        "later": {
+          "chapters": "Sem notas por enquanto: gere depois, na página de cada capítulo.",
+          "sections": "Sem notas por enquanto: gere depois, na página de cada seção.",
+          "articles": "Sem notas por enquanto: gere depois, na página de cada artigo."
+        }
       },
       "allSaved": {
         "articles": "{count} artigos salvos",
@@ -2102,7 +2107,6 @@
         "chapters": "já está no livro",
         "sections": "já está no artigo"
       },
-      "fromPlan": "título vem do plano",
       "inLibrary": "já na Biblioteca",
       "keptExisting": "mantida a existente",
       "lead": "Texto antes do primeiro título",
@@ -2278,7 +2282,8 @@
         "beyondOne": "1 linha não foi conferida com a Biblioteca (a conferência vai até {limit}); será criada sem ela.",
         "checkingShort": "Conferindo…",
         "seeRow": "Ver a linha",
-        "seeFirst": "Ver a primeira"
+        "seeFirst": "Ver a primeira",
+        "ready": "Conferência feita: a prévia está pronta."
       },
       "freeSlot": "próximo número livre",
       "reason": {
@@ -2290,21 +2295,9 @@
         "articles": "“{part}” não foi salvo. {reason} O texto dele continua aqui."
       },
       "waits": {
-        "written": {
-          "chapters": "O capítulo “{title}” espera outro número (o {number} já existe).",
-          "sections": "A seção “{title}” espera outro número (a {number} já existe).",
-          "articles": "O artigo “{title}” espera outro número (o {number} já existe)."
-        },
-        "row": {
-          "chapters": "O capítulo “{title}” espera outro número (o {number} também está em “{holder}”).",
-          "sections": "A seção “{title}” espera outro número (a {number} também está em “{holder}”).",
-          "articles": "O artigo “{title}” espera outro número (o {number} também está em “{holder}”)."
-        },
-        "many": {
-          "chapters": "{count} capítulos esperam outro número.",
-          "sections": "{count} seções esperam outro número.",
-          "articles": "{count} artigos esperam outro número."
-        }
+        "written": {},
+        "row": {},
+        "many": {}
       },
       "sameTitleTwo": {
         "chapters": "Dois capítulos com o mesmo título, “{title}”: os dois serão criados.",
@@ -2322,9 +2315,16 @@
       },
       "below": {
         "library": "{count} já na Biblioteca",
-        "libraryOne": "1 já na Biblioteca"
+        "libraryOne": "1 já na Biblioteca",
+        "saved": "{count} salvas",
+        "savedOne": "1 salva",
+        "failed": "{count} não salvas",
+        "failedOne": "1 não salva"
       },
-      "pastedTitle": "no texto colado: “{title}”"
+      "waitingOne": "“{title}”, que espera outro número",
+      "waitingMany": "{count} que esperam outro número",
+      "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”.",
+      "planNumber": "número do plano"
     },
     "container": {
       "addMenu": "Novo livro, revista ou artigo…",
@@ -2362,7 +2362,11 @@
         "Book": "Próximo: crie o livro só com a ficha; os capítulos vêm depois, um por vez ou pelo sumário.",
         "empty": "Próximo: digite o título, ou cole um ISBN, DOI ou link.",
         "PeriodicalIssue": "Próximo: crie a edição; os artigos vêm depois, um por vez ou pelo sumário.",
-        "results": "Próximo: escolha um registro com ↵, ou crie só com o que foi digitado."
+        "after": {
+          "Book": "Próximo: os capítulos vêm depois, um por vez ou pelo sumário.",
+          "PeriodicalIssue": "Próximo: os artigos vêm depois, um por vez ou pelo sumário.",
+          "AcademicPaper": "Próximo: as seções vêm depois, uma por vez ou pelo sumário."
+        }
       },
       "openLink": "Abrir como artigo web ↵",
       "optional": "opcional",
@@ -3325,7 +3329,19 @@
         "change": "Mudar",
         "changeName": "Mudar o que fazer com “{line}”",
         "was": "já estava no plano"
-      }
+      },
+      "belowParts": {
+        "chapters": "{count} capítulos",
+        "sections": "{count} seções",
+        "articles": "{count} artigos"
+      },
+      "belowPartsOne": {
+        "chapters": "1 capítulo",
+        "sections": "1 seção",
+        "articles": "1 artigo"
+      },
+      "belowWith": "+{count} linhas abaixo: {kinds}",
+      "belowWithOne": "+1 linha abaixo: {kinds}"
     }
   },
   "sourceRelations": {

@@ -110,7 +110,7 @@ const called = (path: string) => calls.filter((call) => call.path === path);
 function book(): WorkbenchContainer {
   containerSerial += 1;
   return {
-    id: bookId.replace(/1$/u, String(containerSerial % 10)),
+    id: `${bookId.slice(0, -2)}${String(containerSerial % 100).padStart(2, "0")}`,
     title: "Raízes do Brasil",
     type: "Book",
     language: "pt-BR",
@@ -203,7 +203,9 @@ describe("many parts at once", () => {
       "ingestion.process": { queued: [] }
     });
     expect(q("[data-bulk]").getAttribute("data-bulk")).toBe("preview");
-    expect(dom.document.activeElement?.hasAttribute("data-bulk-save")).toBe(true);
+    // F1, Q1: opened while the duplicate check runs, on "Paste again"; the end of the check moves
+    // nothing.
+    expect(dom.document.activeElement?.hasAttribute("data-bulk-again")).toBe(true);
     expect(dom.document.querySelectorAll("[data-bulk-row]")).toHaveLength(3);
     expect(q("[data-bulk-kicker]").textContent).toContain("2, 3");
     dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
@@ -437,7 +439,7 @@ describe("many parts at once", () => {
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
   });
 
-  it("opens on “Paste again” while the check runs, then hands the focus to “Criar” (P5, F1)", async () => {
+  it("never moves the focus when the duplicate check ends: it says the preview is ready (Q1)", async () => {
     let finish: (value: null) => void = () => undefined;
     let first = true;
     await paste(book(), {
@@ -446,10 +448,34 @@ describe("many parts at once", () => {
       "ingestion.createManual": () => made(1)
     });
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
-    expect(dom.document.activeElement?.hasAttribute("data-bulk-again")).toBe(true);
+    const opening = dom.document.activeElement;
+    expect(opening?.hasAttribute("data-bulk-again")).toBe(true);
+    expect(q("[data-bulk-ready]").textContent).toBe("");
     await dom.act(async () => finish(null));
     await settle(6);
-    expect(dom.document.activeElement?.hasAttribute("data-bulk-save")).toBe(true);
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
+    expect(dom.document.activeElement, "still on “Paste again”").toBe(opening);
+    expect(q("[data-bulk-ready]").textContent).toBe("Check done: the preview is ready.");
+  });
+
+  it("keeps the focus in a clash's number field when the duplicate check ends (Q1)", async () => {
+    let finish: (value: null) => void = () => undefined;
+    let first = true;
+    await paste(
+      book(),
+      {
+        "ingestion.findDuplicate": () =>
+          first ? ((first = false), new Promise<null>((resolve) => (finish = resolve))) : null,
+        "ingestion.createManual": () => made(1)
+      },
+      { text: "# Capítulo 1 — De novo\n\nTexto.\n\n# Capítulo 5 — Outro\n\nMais." }
+    );
+    const field = dom.document.activeElement;
+    expect(field?.getAttribute("data-bulk-number")).toBe("0");
+    await dom.act(async () => finish(null));
+    await settle(6);
+    expect(dom.document.activeElement).toBe(field);
+    expect(called("ingestion.createManual")).toHaveLength(0);
   });
 
   it("“Criar” waits for the running duplicate check, saying so, and creates nothing meanwhile (L4b)", async () => {
@@ -480,7 +506,8 @@ describe("many parts at once", () => {
     await settle();
     expect(called("ingestion.createManual")).toHaveLength(0);
     expect(q("[data-bulk]").getAttribute("data-bulk")).toBe("preview");
-    expect(dom.document.activeElement?.hasAttribute("data-bulk-save")).toBe(true);
+    // The check runs as the preview opens: "Paste again" holds the focus (F1).
+    expect(dom.document.activeElement?.hasAttribute("data-bulk-again")).toBe(true);
   });
 
   it("Esc leaves a pristine paste at once; with a paste it asks first (C11)", async () => {
@@ -541,19 +568,21 @@ describe("many parts at once", () => {
       { text: "# Capítulo 1 — De novo\n\nTexto.\n\n# Capítulo 5 — Outro\n\nMais." }
     );
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
-    // M2: the header counts what will be created and names the row that waits; the reason sits
-    // beside the button, which is described by it; the focus lands on the row that needs the person.
-    // H5: one fact per line.
-    expect([...q("[data-bulk-kicker]").children].map((line) => line.textContent)).toEqual([
-      "1 chapter will be created: 5.",
-      "Chapter “De novo” needs another number (1 already exists).",
-      "The chapter already written does not change."
-    ]);
+    // S1: the header counts what will be created once nothing blocks, the waiting row named after
+    // the numbers; the reason sits beside the button, which is described by it; the focus lands on
+    // the row that needs the person.
+    expect(q("[data-bulk-kicker]").textContent).toBe(
+      "2 chapters will be created: 5 and “De novo”, which needs another number. The chapter already written does not change."
+    );
     expect(q("[data-bulk-blocked]").textContent).toBe("To create, give “De novo” another number.");
     expect(q("[data-bulk-save]").getAttribute("aria-describedby")).toBe(
       q("[data-bulk-blocked]").id
     );
-    expect(q("[data-bulk-save]").textContent).toContain("Create 1 chapter");
+    expect(q("[data-bulk-save]").textContent).toContain("Create 2 chapters");
+    // Q4: "1" here is the written chapter 1 itself: the plain wording.
+    expect(q('[data-bulk-row="0"]').textContent).toContain(
+      "1 already belongs to “Fronteiras da Europa”: choose another number."
+    );
     expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
     expect(q("[data-bulk-status]").textContent).toBe("");
     const number = q('[data-bulk-number="0"]');

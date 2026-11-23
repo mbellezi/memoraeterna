@@ -172,9 +172,9 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     const text = "# Capítulo 7 — Repetido\na\n# Capítulo 10 — X\nb\n# Capítulo 10 — Y\nc";
     const rows = rowsOf(text);
     expect(rows.map((row) => row.clash)).toEqual([
-      { kind: "written", title: seven.title },
-      { kind: "row", title: "Y" },
-      { kind: "row", title: "X" }
+      { kind: "written", title: seven.title, number: "7" },
+      { kind: "row", title: "Y", number: "10" },
+      { kind: "row", title: "X", number: "10" }
     ]);
     expect(bulkTally(rows, {}).clashes).toHaveLength(3);
     const fixed = bulkRows({
@@ -305,12 +305,53 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     ]);
   });
 
-  it("saves the plan's title for a row the plan names and says what the paste had (H4, H2)", () => {
+  it("saves the plan's spelling for a row the plan answers (H4, Q3)", () => {
     const rows = rowsOf("# a unificação da física\nJuntar.\n\n# Conclusão\nFim.");
-    expect(rows.map((row) => [row.title, row.fromPlan, row.pastedTitle])).toEqual([
-      ["A unificação da física", true, "a unificação da física"],
-      ["Conclusão", true, null]
+    expect(rows.map((row) => [row.title, row.fromPlan])).toEqual([
+      ["A unificação da física", true],
+      ["Conclusão", true]
     ]);
+  });
+
+  describe("a plan row answers a pasted one by title and number together (Q2)", () => {
+    const plan = [
+      { number: "3", title: "Outro" },
+      { number: "10", title: "Buracos de minhoca", pages: { start: "200", end: "220" } }
+    ];
+    const of = (text: string, written: typeof parts = []) =>
+      bulkRows({
+        split: splitByHeadings(text),
+        joinLead: false,
+        kind: "BookChapter",
+        plan,
+        parts: written
+      });
+    const show = (row: BulkRow) => [row.number, row.numberFrom, row.title, row.fromPlan, row.pages];
+
+    it("the same title under another number is no match: the title as pasted, its number, no pages", () => {
+      expect(of("# 3. Buracos De Minhoca\nx").map(show)).toEqual([
+        ["3", "heading", "Buracos De Minhoca", false, null]
+      ]);
+      // It then clashes, or not, by the ordinary number rule: a written chapter 3 holds it.
+      const written = [{ id: "w3", title: "Outro", number: "3", firstPage: null }];
+      expect(of("# 3. Buracos de minhoca\nx", written).map((row) => row.clash)).toEqual([
+        { kind: "written", title: "Outro", number: "3" }
+      ]);
+    });
+
+    it("the same title and the same number take the plan's spelling and pages", () => {
+      expect(of("# 10. buracos de MINHOCA\nx").map(show)).toEqual([
+        ["10", "heading", "Buracos de minhoca", true, { start: "200", end: "220" }]
+      ]);
+      // The same value in the plan's other style still matches in a plan of one style.
+      expect(of("# X. Buracos de minhoca\nx").map((row) => row.fromPlan)).toEqual([true]);
+    });
+
+    it("the same title with no number takes the plan's number and pages", () => {
+      expect(of("# Buracos de minhóca\nx").map(show)).toEqual([
+        ["10", "plan", "Buracos de minhoca", true, { start: "200", end: "220" }]
+      ]);
+    });
   });
 
   it("says where each number comes from: an unnumbered heading takes the next free one, said (minor)", () => {

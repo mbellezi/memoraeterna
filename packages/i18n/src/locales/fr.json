@@ -2044,7 +2044,12 @@
       "after": {
         "generate": "Générer des notes · {mode}",
         "label": "Après la création :",
-        "storeOnly": "Simplement conserver"
+        "storeOnly": "Simplement conserver · notes plus tard",
+        "later": {
+          "chapters": "Pas de notes pour l’instant : générez-les plus tard, sur la page de chaque chapitre.",
+          "sections": "Pas de notes pour l’instant : générez-les plus tard, sur la page de chaque section.",
+          "articles": "Pas de notes pour l’instant : générez-les plus tard, sur la page de chaque article."
+        }
       },
       "allSaved": {
         "articles": "{count} articles enregistrés",
@@ -2102,7 +2107,6 @@
         "chapters": "déjà dans le livre",
         "sections": "déjà dans l’article"
       },
-      "fromPlan": "titre repris du plan",
       "inLibrary": "déjà dans la Bibliothèque",
       "keptExisting": "l’existante est gardée",
       "lead": "Texte avant le premier titre",
@@ -2278,7 +2282,8 @@
         "beyondOne": "1 ligne n’a pas été vérifiée dans la Bibliothèque (la vérification s’arrête à {limit}) ; elle sera créée sans elle.",
         "checkingShort": "Vérification…",
         "seeRow": "Voir la ligne",
-        "seeFirst": "Voir la première"
+        "seeFirst": "Voir la première",
+        "ready": "Vérification faite : l’aperçu est prêt."
       },
       "freeSlot": "prochain numéro libre",
       "reason": {
@@ -2290,21 +2295,9 @@
         "articles": "« {part} » n’a pas été enregistré. {reason} Son texte reste ici."
       },
       "waits": {
-        "written": {
-          "chapters": "Le chapitre « {title} » attend un autre numéro (le {number} existe déjà).",
-          "sections": "La section « {title} » attend un autre numéro (la {number} existe déjà).",
-          "articles": "L’article « {title} » attend un autre numéro (le {number} existe déjà)."
-        },
-        "row": {
-          "chapters": "Le chapitre « {title} » attend un autre numéro (le {number} est aussi sur « {holder} »).",
-          "sections": "La section « {title} » attend un autre numéro (la {number} est aussi sur « {holder} »).",
-          "articles": "L’article « {title} » attend un autre numéro (le {number} est aussi sur « {holder} »)."
-        },
-        "many": {
-          "chapters": "{count} chapitres attendent un autre numéro.",
-          "sections": "{count} sections attendent un autre numéro.",
-          "articles": "{count} articles attendent un autre numéro."
-        }
+        "written": {},
+        "row": {},
+        "many": {}
       },
       "sameTitleTwo": {
         "chapters": "Deux chapitres ont le même titre, « {title} » : les deux seront créés.",
@@ -2322,9 +2315,16 @@
       },
       "below": {
         "library": "{count} déjà dans la Bibliothèque",
-        "libraryOne": "1 déjà dans la Bibliothèque"
+        "libraryOne": "1 déjà dans la Bibliothèque",
+        "saved": "{count} enregistrées",
+        "savedOne": "1 enregistrée",
+        "failed": "{count} non enregistrées",
+        "failedOne": "1 non enregistrée"
       },
-      "pastedTitle": "dans le texte collé : « {title} »"
+      "waitingOne": "« {title} », qui attend un autre numéro",
+      "waitingMany": "{count} qui attendent un autre numéro",
+      "clashStyle": "Le {number} est le même numéro que le {holderNumber} de « {holder} ».",
+      "planNumber": "numéro du plan"
     },
     "container": {
       "addMenu": "Nouveau livre, revue ou article…",
@@ -2362,7 +2362,11 @@
         "Book": "Ensuite : créez le livre avec sa seule fiche ; les chapitres viennent après, un à un ou depuis la table des matières.",
         "empty": "Ensuite : tapez le titre, ou collez un ISBN, un DOI ou un lien.",
         "PeriodicalIssue": "Ensuite : créez le numéro ; les articles viennent après, un à un ou depuis la table des matières.",
-        "results": "Ensuite : choisissez une notice avec ↵, ou créez-le avec ce qui a été tapé."
+        "after": {
+          "Book": "Ensuite : les chapitres viennent après, un à un ou depuis la table des matières.",
+          "PeriodicalIssue": "Ensuite : les articles viennent après, un à un ou depuis la table des matières.",
+          "AcademicPaper": "Ensuite : les sections viennent après, une à une ou depuis la table des matières."
+        }
       },
       "openLink": "Ouvrir comme article web ↵",
       "optional": "facultatif",
@@ -3325,7 +3329,19 @@
         "change": "Modifier",
         "changeName": "Modifier ce qu’il faut faire de « {line} »",
         "was": "déjà dans le plan"
-      }
+      },
+      "belowParts": {
+        "chapters": "{count} chapitres",
+        "sections": "{count} parties",
+        "articles": "{count} contributions"
+      },
+      "belowPartsOne": {
+        "chapters": "1 chapitre",
+        "sections": "1 partie",
+        "articles": "1 contribution"
+      },
+      "belowWith": "+{count} lignes plus bas : {kinds}",
+      "belowWithOne": "+1 ligne plus bas : {kinds}"
     }
   },
   "sourceRelations": {

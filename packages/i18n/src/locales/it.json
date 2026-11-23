@@ -2044,7 +2044,12 @@
       "after": {
         "generate": "Genera note · {mode}",
         "label": "Dopo la creazione:",
-        "storeOnly": "Solo archiviare"
+        "storeOnly": "Solo archiviare · note dopo",
+        "later": {
+          "chapters": "Nessuna nota per ora: generale dopo, nella pagina di ogni capitolo.",
+          "sections": "Nessuna nota per ora: generale dopo, nella pagina di ogni sezione.",
+          "articles": "Nessuna nota per ora: generale dopo, nella pagina di ogni articolo."
+        }
       },
       "allSaved": {
         "articles": "{count} articoli salvati",
@@ -2102,7 +2107,6 @@
         "chapters": "già nel libro",
         "sections": "già nell’articolo"
       },
-      "fromPlan": "titolo preso dal piano",
       "inLibrary": "già nella Biblioteca",
       "keptExisting": "tenuta l’esistente",
       "lead": "Testo prima del primo titolo",
@@ -2278,7 +2282,8 @@
         "beyondOne": "1 riga non è stata controllata nella Biblioteca (il controllo si ferma a {limit}); sarà creata senza.",
         "checkingShort": "Controllo…",
         "seeRow": "Vedi la riga",
-        "seeFirst": "Vedi la prima"
+        "seeFirst": "Vedi la prima",
+        "ready": "Controllo fatto: l’anteprima è pronta."
       },
       "freeSlot": "prossimo numero libero",
       "reason": {
@@ -2290,21 +2295,9 @@
         "articles": "“{part}” non è stato salvato. {reason} Il suo testo resta qui."
       },
       "waits": {
-        "written": {
-          "chapters": "Il capitolo “{title}” aspetta un altro numero (il {number} esiste già).",
-          "sections": "La sezione “{title}” aspetta un altro numero (la {number} esiste già).",
-          "articles": "L’articolo “{title}” aspetta un altro numero (il {number} esiste già)."
-        },
-        "row": {
-          "chapters": "Il capitolo “{title}” aspetta un altro numero (il {number} è anche su “{holder}”).",
-          "sections": "La sezione “{title}” aspetta un altro numero (la {number} è anche su “{holder}”).",
-          "articles": "L’articolo “{title}” aspetta un altro numero (il {number} è anche su “{holder}”)."
-        },
-        "many": {
-          "chapters": "{count} capitoli aspettano un altro numero.",
-          "sections": "{count} sezioni aspettano un altro numero.",
-          "articles": "{count} articoli aspettano un altro numero."
-        }
+        "written": {},
+        "row": {},
+        "many": {}
       },
       "sameTitleTwo": {
         "chapters": "Due capitoli con lo stesso titolo, “{title}”: saranno creati entrambi.",
@@ -2322,9 +2315,16 @@
       },
       "below": {
         "library": "{count} già nella Biblioteca",
-        "libraryOne": "1 già nella Biblioteca"
+        "libraryOne": "1 già nella Biblioteca",
+        "saved": "{count} salvate",
+        "savedOne": "1 salvata",
+        "failed": "{count} non salvate",
+        "failedOne": "1 non salvata"
       },
-      "pastedTitle": "nel testo incollato: “{title}”"
+      "waitingOne": "“{title}”, che aspetta un altro numero",
+      "waitingMany": "{count} che aspettano un altro numero",
+      "clashStyle": "Il {number} è lo stesso numero del {holderNumber} di “{holder}”.",
+      "planNumber": "numero del piano"
     },
     "container": {
       "addMenu": "Nuovo libro, rivista o articolo…",
@@ -2362,7 +2362,11 @@
         "Book": "Prossimo: crea il libro con la sola scheda; i capitoli vengono dopo, uno alla volta o dall’indice.",
         "empty": "Prossimo: digita il titolo, o incolla un ISBN, DOI o link.",
         "PeriodicalIssue": "Prossimo: crea il numero; gli articoli vengono dopo, uno alla volta o dall’indice.",
-        "results": "Prossimo: scegli un record con ↵, o crealo con ciò che è stato digitato."
+        "after": {
+          "Book": "Prossimo: i capitoli vengono dopo, uno alla volta o dall’indice.",
+          "PeriodicalIssue": "Prossimo: gli articoli vengono dopo, uno alla volta o dall’indice.",
+          "AcademicPaper": "Prossimo: le sezioni vengono dopo, una alla volta o dall’indice."
+        }
       },
       "openLink": "Apri come articolo web ↵",
       "optional": "facoltativo",
@@ -3325,7 +3329,19 @@
         "change": "Cambia",
         "changeName": "Cambia cosa fare con “{line}”",
         "was": "era già nel piano"
-      }
+      },
+      "belowParts": {
+        "chapters": "{count} capitoli",
+        "sections": "{count} sezioni",
+        "articles": "{count} articoli"
+      },
+      "belowPartsOne": {
+        "chapters": "1 capitolo",
+        "sections": "1 sezione",
+        "articles": "1 articolo"
+      },
+      "belowWith": "+{count} righe più sotto: {kinds}",
+      "belowWithOne": "+1 riga più sotto: {kinds}"
     }
   },
   "sourceRelations": {

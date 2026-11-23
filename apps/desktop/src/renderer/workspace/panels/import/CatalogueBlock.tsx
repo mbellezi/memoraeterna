@@ -23,7 +23,10 @@ import {
   type CatalogueEntry
 } from "./import-model";
 
-/** A status line under the entry: a glyph and a sentence that never leaves its last word alone. */
+/**
+ * A status line under the entry: a glyph and a sentence that never leaves its last word alone; the
+ * sentences that quote a title wrap balanced (S7: no “Brás Cubas” alone on a line).
+ */
 const statusLine =
   "m-0 flex items-start gap-2 text-sm text-secondary-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
 
@@ -413,7 +416,7 @@ export function CatalogueBlock({
         <div role="status" className="grid gap-1.5">
           <p className={statusLine}>
             <Globe2 aria-hidden="true" />
-            <span>{sentLabel(entry, "sending")}</span>
+            <span className="[text-wrap:balance]">{sentLabel(entry, "sending")}</span>
           </p>
           <p className="m-0 text-sm text-secondary-foreground">{t("import.catalogue.looking")}</p>
         </div>
@@ -436,7 +439,7 @@ export function CatalogueBlock({
         <div role="status" className="grid gap-3">
           <p className={statusLine}>
             <Globe2 aria-hidden="true" />
-            <span>{sentLabel(sent.current, "sent")}</span>
+            <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
           <div className="grid gap-1.5 rounded-lg border border-border px-4 py-3 text-sm">
             <p className="m-0 font-semibold text-foreground">{t("import.catalogue.none")}</p>
@@ -449,7 +452,7 @@ export function CatalogueBlock({
         <div className="grid gap-3">
           <p className={statusLine}>
             <Globe2 aria-hidden="true" />
-            <span>{sentLabel(sent.current, "sent")}</span>
+            <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
           <RecordGroup
             t={t}
