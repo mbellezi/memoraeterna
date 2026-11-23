@@ -37,7 +37,8 @@ export const sliderFill = (value: number, min: number, max: number): number =>
  * technology work as the platform's own, drawn on the tokens: a 6 px `--surface-soft` track with a
  * solid `--accent` fill up to the thumb, a 16 px thumb ringed with the raised surface, and the value
  * always in text beside it (an `<output>`, also the spoken value text), never the position alone.
- * Focus is the 2 px accent ring around the thumb (+2). Disabled has no opacity: the fill and the thumb
+ * Focus is the app's 2 px accent ring around the bar (`focus-ring`, drawn on the input, so a scan reads it) with the
+ * thumb ringed too. Disabled has no opacity: the fill and the thumb
  * turn to the neutral `--border-strong`, the not-allowed cursor shows and the words step down to
  * secondary ink; say why in a description the caller links. Name it with a `Field`'s label or
  * `aria-label`; `ref`, `id`, `name` and `aria-*` reach the input.
@@ -103,7 +104,7 @@ export function Slider({
           onBlur?.(event);
         }}
         className={cn(
-          "m-0 h-5 min-w-0 flex-1 appearance-none bg-transparent p-0 outline-none",
+          "focus-ring m-0 h-5 min-w-0 flex-1 appearance-none rounded-full bg-transparent p-0 outline-none",
           disabled ? "cursor-not-allowed" : "cursor-pointer",
           "[--slider-on:var(--accent)] disabled:[--slider-on:var(--border-strong)]",
           // The classes are written out whole: Tailwind finds them by reading this file's text.
