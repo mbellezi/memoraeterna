@@ -2249,6 +2249,11 @@
         "articles": "O artigo já escrito não muda.",
         "chapters": "O capítulo já escrito não muda.",
         "sections": "A seção já escrita não muda."
+      },
+      "createNone": {
+        "articles": "Criar artigos",
+        "chapters": "Criar capítulos",
+        "sections": "Criar seções"
       }
     },
     "container": {

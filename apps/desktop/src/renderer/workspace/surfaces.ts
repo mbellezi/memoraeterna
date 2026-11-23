@@ -635,14 +635,22 @@ export const surfaces: readonly SurfaceEntry[] = [
   ),
 
   // T242 (D47): the contents plan, many parts at once and the container entry, each in the real
-  // panel. The planner on a new book (5b; `--interact saved=click:[data-plan-save]` for 5c).
+  // panel. The planner on a new book (5b; `--interact saved=click:[data-plan-save]` for 5c), empty
+  // as it opens; its refused save, and a paste with no line read.
   entry(
     "source-plan",
     "panel",
     "workspace/panels/source/parts/planner/Planner.tsx",
     "workspace/panels/source/parts/planner/source-plan.screen.tsx"
   ),
-  // "Colar vários capítulos" on the book in progress (6a), and after a partial failure (6b).
+  entry(
+    "source-plan-problems",
+    "panel",
+    "workspace/panels/source/parts/planner/contents-fixtures.ts",
+    "workspace/panels/source/parts/planner/source-plan-problems.screen.tsx"
+  ),
+  // "Colar vários capítulos" on the book in progress (6a), empty as it opens; after a partial
+  // failure (6b), and a paste with no heading.
   entry(
     "source-bulk",
     "panel",

@@ -1,7 +1,7 @@
 import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { screenLocale } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
-import { FramedSource } from "../../source-screen-frame";
+import { FramedSource, useModeSeed } from "../../source-screen-frame";
 import {
   bookDetail,
   chapterId,
@@ -16,11 +16,14 @@ export const surface = "source-bulk-resume";
 const locale = screenLocale();
 
 /**
- * The same paste after a partial failure (T242, D47 frame 6b): chapters 10 and 11 saved, 12 not;
- * the kicker says "2 de 3 capítulos salvos · falta o 12", the status line says why, every row stays
- * where it was, and "Tentar de novo" (⌘↵) sends only chapter 12. Empty: the book is gone.
+ * The moments after "Criar" or before it can start (T242, D47 frame 6b; G5). Success: the same paste
+ * after a partial failure: chapters 10 and 11 saved, 12 not; the kicker says "2 de 3 capítulos
+ * salvos · falta o 12", the status line says why, every row stays where it was with its number,
+ * the line under it says what "Tentar de novo" creates and what "Fechar" keeps, and "Descartar esta
+ * colagem" replaces "Colar de novo". Empty: a paste with no heading to cut at: no part is read, and
+ * the status says so.
  */
-const seed: BulkSeed = {
+const partial: BulkSeed = {
   text: bulkScreenText(locale),
   open: true,
   statuses: {
@@ -29,20 +32,32 @@ const seed: BulkSeed = {
     2: { kind: "failed", reason: "errors.common.timeout" }
   }
 };
-
-export const fixtures: ScreenModule["fixtures"] = {
-  success: { ...writerFixtures(true), ...workbenchFixtures({ locale }) },
-  empty: workbenchFixtures({ locale, gone: true })
+const unread: BulkSeed = {
+  text: locale.startsWith("pt")
+    ? "Notas soltas da leitura, sem títulos: o capítulo sobre buracos de minhoca e o da unificação."
+    : "Loose reading notes, with no headings: the chapter on wormholes and the one on unification.",
+  open: true
 };
 
-export function render() {
+export const fixtures: ScreenModule["fixtures"] = {
+  success: { ...writerFixtures(true), ...workbenchFixtures({ locale }), "screens.seed": partial },
+  empty: { ...writerFixtures(true), ...workbenchFixtures({ locale }), "screens.seed": unread }
+};
+
+function SeededPaste() {
+  const seed = useModeSeed<BulkSeed>();
   return (
     <BulkSeedContext.Provider value={seed}>
       <FramedSource
         surface={surface}
         address={workbenchBookAddress}
         title={bookDetail(locale).title}
+        workbenchState
       />
     </BulkSeedContext.Provider>
   );
+}
+
+export function render() {
+  return <SeededPaste />;
 }

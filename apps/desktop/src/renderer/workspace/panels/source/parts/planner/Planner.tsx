@@ -330,6 +330,14 @@ export function Planner({
       <h3 id={`${id}-title`} className="sr-only">
         {t(editing ? "sourcePage.plan.open.edit" : "sourcePage.plan.open.none")}
       </h3>
+      {/* The planner's own state for the page's frame (T240's hook): empty while it has nothing to
+          save (nothing pasted, or no line read as a part), success otherwise. */}
+      <span
+        hidden
+        data-workbench-state={
+          outcome.entries.length === 0 && outcome.problem?.kind !== "invalid" ? "empty" : "success"
+        }
+      />
       {view === "text" ? (
         <div className="grid gap-2">
           <label
@@ -455,12 +463,14 @@ export function Planner({
         </div>
       )}
       {/* G3: the status, one short line of what the button does, then the buttons on their own row. */}
-      <div className="sticky bottom-0 mt-4 grid gap-2 border-t border-border bg-background pt-3 pb-1">
+      {/* Sticky over the panel's bottom padding (PanelFrame's pb-12): the strip under it is painted
+          too, so no row shows through below the buttons. */}
+      <div className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface">
         <p
           role="status"
           aria-live="polite"
           data-plan-status=""
-          className="m-0 flex min-h-5 flex-wrap items-start gap-x-2 gap-y-1 text-sm text-foreground"
+          className="m-0 flex min-h-5 empty:min-h-0 flex-wrap items-start gap-x-2 gap-y-1 text-sm text-foreground"
         >
           {status ? (
             <>
@@ -618,7 +628,8 @@ function EntryRow({
           </span>
         ) : null}
       </span>
-      <span className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+      {/* Pages then the pencil, held to the column's right edge so every pencil lines up. */}
+      <span className="flex items-center justify-end gap-1 justify-self-end text-xs whitespace-nowrap text-muted-foreground tabular-nums">
         {entry?.pages
           ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(entry.pages) } })
           : ""}

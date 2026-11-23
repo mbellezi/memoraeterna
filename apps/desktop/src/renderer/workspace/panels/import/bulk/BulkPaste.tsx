@@ -134,7 +134,8 @@ export function BulkPaste({
 }) {
   const id = useId();
   const seed = useContext(BulkSeedContext);
-  const kept = sessions.get(container.id);
+  // A seeded paste (screens, DOM tests) starts from its seed, never from a session kept before.
+  const kept = seed ? undefined : sessions.get(container.id);
   const [text, setText] = useState(() => seed?.text ?? kept?.text ?? "");
   const [view, setView] = useState<"text" | "preview">(() =>
     seed?.text || kept?.text ? "preview" : "text"
@@ -440,6 +441,8 @@ export function BulkPaste({
       <h3 id={`${id}-title`} className="sr-only">
         {t(byUnit("import.bulk.open", unit))}
       </h3>
+      {/* The paste's own state for the page's frame (T240's hook): empty while nothing pasted is a part. */}
+      <span hidden data-workbench-state={rows.length === 0 ? "empty" : "success"} />
       {head}
       {view === "text" ? (
         <div className="grid gap-2">
@@ -537,10 +540,17 @@ export function BulkPaste({
               </ToggleGroup>
             </div>
           ) : null}
-          <p className="m-0 text-sm text-foreground [text-wrap:pretty]" data-bulk-kicker="">
-            <span className="font-semibold">{kicker}</span>
-            {!attempted && writtenLine ? <span>{`. ${writtenLine}`}</span> : attempted ? null : "."}
-          </p>
+          {/* Nothing read as a part: no count of zero, the status says why. */}
+          {rows.length > 0 ? (
+            <p className="m-0 text-sm text-foreground [text-wrap:pretty]" data-bulk-kicker="">
+              <span className="font-semibold">{kicker}</span>
+              {!attempted && writtenLine ? (
+                <span>{`. ${writtenLine}`}</span>
+              ) : attempted ? null : (
+                "."
+              )}
+            </p>
+          ) : null}
           <ul
             aria-label={t(byUnit("import.bulk.listName", unit))}
             className="m-0 grid list-none grid-cols-[1rem_3rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0"
@@ -623,12 +633,14 @@ export function BulkPaste({
         </div>
       )}
       {/* G3: the status, what the button does (with its cost, C4), then the choice and the buttons. */}
-      <div className="sticky bottom-0 mt-4 grid gap-2 border-t border-border bg-background pt-3 pb-1">
+      {/* Sticky over the panel's bottom padding (PanelFrame's pb-12): the strip under it is painted
+          too, so no row shows through below the buttons. */}
+      <div className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface">
         <p
           role="status"
           aria-live="polite"
           data-bulk-status=""
-          className="m-0 flex min-h-5 items-start gap-2 text-sm text-foreground"
+          className="m-0 flex min-h-5 empty:min-h-0 items-start gap-2 text-sm text-foreground"
         >
           {status ? (
             <>
@@ -643,36 +655,39 @@ export function BulkPaste({
         >
           {consequence}
         </p>
-        {view === "preview" && tally.missing.length > 0 ? (
-          <div data-bulk-estimate="">
-            <ImportEstimate
-              t={t}
-              variant="caption"
-              note
-              subject="text"
-              plan={planOfMode(mode)}
-              model={writerModel}
-              basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
-            />
+        {/* C4: the choice of what comes after, its cost under it, beside the buttons. */}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid min-w-0 gap-1">
+            <span className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
+              <span id={`${id}-after`}>{t("import.bulk.after.label")}</span>
+              <ToggleGroup<"generate" | "storeOnly">
+                label={t("import.bulk.after.label")}
+                value={mode === "storeOnly" ? "storeOnly" : "generate"}
+                disabled={saving}
+                onValueChange={chooseAfter}
+              >
+                <ToggleGroupItem value="generate" data-bulk-after="generate">
+                  {t("import.bulk.after.generate", { values: { mode: generatingName } })}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="storeOnly" data-bulk-after="storeOnly">
+                  {t("import.bulk.after.storeOnly")}
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </span>
+            {view === "preview" && tally.missing.length > 0 ? (
+              <div data-bulk-estimate="">
+                <ImportEstimate
+                  t={t}
+                  variant="caption"
+                  note
+                  subject="text"
+                  plan={planOfMode(mode)}
+                  model={writerModel}
+                  basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
+                />
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
-            <span id={`${id}-after`}>{t("import.bulk.after.label")}</span>
-            <ToggleGroup<"generate" | "storeOnly">
-              label={t("import.bulk.after.label")}
-              value={mode === "storeOnly" ? "storeOnly" : "generate"}
-              disabled={saving}
-              onValueChange={chooseAfter}
-            >
-              <ToggleGroupItem value="generate" data-bulk-after="generate">
-                {t("import.bulk.after.generate", { values: { mode: generatingName } })}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="storeOnly" data-bulk-after="storeOnly">
-                {t("import.bulk.after.storeOnly")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </span>
           <span className="ml-auto flex gap-2">
             <Button
               type="button"
@@ -712,12 +727,14 @@ export function BulkPaste({
               >
                 {attempted
                   ? t("import.bulk.retry")
-                  : t(
-                      tally.missing.length === 1
-                        ? byUnit("import.bulk.createOne", unit)
-                        : byUnit("import.bulk.create", unit),
-                      { values: { count: tally.missing.length } }
-                    )}
+                  : tally.missing.length === 0
+                    ? t(byUnit("import.bulk.createNone", unit))
+                    : t(
+                        tally.missing.length === 1
+                          ? byUnit("import.bulk.createOne", unit)
+                          : byUnit("import.bulk.create", unit),
+                        { values: { count: tally.missing.length } }
+                      )}
                 <Kbd aria-hidden="true" tone={canSave || saving ? "on-solid" : "default"}>
                   ⌘↵
                 </Kbd>

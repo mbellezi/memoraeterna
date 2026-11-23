@@ -2249,6 +2249,11 @@
         "articles": "The article already written does not change.",
         "chapters": "The chapter already written does not change.",
         "sections": "The section already written does not change."
+      },
+      "createNone": {
+        "articles": "Create articles",
+        "chapters": "Create chapters",
+        "sections": "Create sections"
       }
     },
     "container": {

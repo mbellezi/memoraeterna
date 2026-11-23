@@ -13,6 +13,28 @@ const t = screenTranslator();
 const noop = () => undefined;
 
 /**
+ * Screens only: what the mode's fixtures hand a seeded page (`"screens.seed"`), so one module draws
+ * its success and its empty as two moments of the feature (T242 G5: the planner with a paste, and
+ * the planner opened on nothing). Only the fake `window.app` answers this path; null while it waits
+ * (loading) or when it fails (error).
+ */
+export function useModeSeed<T>(): T | null {
+  const [seed, setSeed] = useState<T | null>(null);
+  useEffect(() => {
+    let live = true;
+    const app = window.app as unknown as { screens: { seed: () => Promise<T> } };
+    app.screens.seed().then(
+      (value) => live && setSeed(value),
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return seed;
+}
+
+/**
  * The real Source panel in its real frame, on the desk beside one spine, for the Source screens:
  * the frame writes the state the panel reports and draws the ribbon from `objects.locate`; the
  * panel reads the source and its strip through the fake `window.app`. The frame's surface id is

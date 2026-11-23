@@ -1,57 +1,52 @@
 import { screenLocale } from "../../../../screen-locale";
 import type { ScreenModule } from "../../../../surfaces";
-import { FramedSource } from "../../../source-screen-frame";
+import { FramedSource, useModeSeed } from "../../../source-screen-frame";
 import {
   emptyBookDetail,
   workbenchBookAddress,
   workbenchFixtures
 } from "../../source-workbench-fixtures";
-import { pdfContents, pdfContentsEn } from "./contents-fixtures";
-import { PlannerSeedContext } from "./Planner";
+import { pdfContents, pdfContentsEn, stableReads as stable } from "./contents-fixtures";
+import { PlannerSeedContext, type PlannerSeed } from "./Planner";
 
 export const surface = "source-plan";
 
 const locale = screenLocale();
 
 /**
- * "Planejar pelo sumário" on a new book (T242, D47 frame 5b): a PDF's contents pasted, seven
- * chapters read with their pages and the preface and the notes waiting in their place, "Notas"
+ * "Planejar pelo sumário" on a new book (T242, D47 frame 5b). Success: a PDF's contents pasted,
+ * seven chapters read with their pages and the preface and the notes waiting in their place, "Notas"
  * kept as a part without a number. "Guardar plano" (`--interact saved=click:[data-plan-save]`) shows
- * the planned rows (5c): "Plano guardado: 8 capítulos", "Escrever capítulo 1" focused. Empty: the
- * book is gone.
+ * the planned rows (5c): "Plano guardado: 7 capítulos e 1 parte sem número…", "Escrever capítulo 1"
+ * focused. Empty: the planner as it opens, nothing pasted yet, with its example line (G5). The
+ * other moments (a paste with no line read, a refused save) are `source-plan-problems`.
  */
-const seed = {
+const pasted: PlannerSeed = {
   text: locale.startsWith("pt") ? pdfContents : pdfContentsEn,
-  decisions: { 8: { kind: "keep" as const } },
+  choices: { 8: { kind: "keep", number: "" } },
   open: true
 };
-
-/** The book as one read: the save's guard compares the instant the planner opened on. */
-function stable<T extends Record<string, unknown>>(all: T): T {
-  const read = all["knowledge.getSourceDetail"] as (id: string) => unknown;
-  const seen = new Map<string, unknown>();
-  return {
-    ...all,
-    "knowledge.getSourceDetail": (id: string) => {
-      if (!seen.has(id)) seen.set(id, read(id));
-      return seen.get(id);
-    }
-  };
-}
+const start: PlannerSeed = { text: "", open: true };
 
 export const fixtures: ScreenModule["fixtures"] = {
-  success: stable(workbenchFixtures({ locale, emptyBook: true })),
-  empty: workbenchFixtures({ locale, gone: true })
+  success: { ...stable(workbenchFixtures({ locale, emptyBook: true })), "screens.seed": pasted },
+  empty: { ...stable(workbenchFixtures({ locale, emptyBook: true })), "screens.seed": start }
 };
 
-export function render() {
+function SeededPlanner() {
+  const seed = useModeSeed<PlannerSeed>();
   return (
     <PlannerSeedContext.Provider value={seed}>
       <FramedSource
         surface={surface}
         address={workbenchBookAddress}
         title={emptyBookDetail(locale).title}
+        workbenchState
       />
     </PlannerSeedContext.Provider>
   );
+}
+
+export function render() {
+  return <SeededPlanner />;
 }

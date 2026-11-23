@@ -70,3 +70,16 @@ export const pdfContentsEn = [
   "7. Our Revolution .......... 167",
   "Notes .......... 187"
 ].join("\n");
+
+/** The planner's screens: the book as one read, since the save's guard compares the instant the planner opened on. */
+export function stableReads<T extends Record<string, unknown>>(all: T): T {
+  const read = all["knowledge.getSourceDetail"] as (id: string) => unknown;
+  const seen = new Map<string, unknown>();
+  return {
+    ...all,
+    "knowledge.getSourceDetail": (id: string) => {
+      if (!seen.has(id)) seen.set(id, read(id));
+      return seen.get(id);
+    }
+  };
+}
