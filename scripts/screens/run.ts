@@ -63,6 +63,12 @@
  * Every harness capture also logs its timing (`<surface>/timing.jsonl`, appended by every run: time to the state and to the
  * first paint after it, and the `data-label-drift-px` a surface sets, which fails above 2 px).
  *
+ * Every capture renders at one pinned instant, 2026-11-23T12:00:00-03:00, in the zone America/Sao_Paulo
+ * and with the run's locale as the page's default (`clock.cjs`, SCLOCK): the page's clock is the real one
+ * moved by a constant offset, re-anchored at every mount, so no label depends on the calendar, the time
+ * of day, the machine's zone or language, or how many captures ran before it. Each sidecar states the pin
+ * (`clock`) and the page's own reading of it (`rendered.clock`); a capture whose reading disagrees fails.
+ *
  * One capture runs at a time on the machine: the lock file lives in the repository's shared git
  * directory, so the worktrees of parallel cards take the same one. Run it at background QoS
  * (`taskpolicy -b`) while an F4 run holds the slots. It starts no Memora process and loads no model.
@@ -671,6 +677,7 @@ export async function main(argv: readonly string[]): Promise<number> {
           JSON.stringify({
             sheets: written.sheets,
             resultsFile: sheetResults,
+            locale: args.locale,
             height: viewportHeight
           })
         );

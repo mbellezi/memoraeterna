@@ -51,7 +51,13 @@ const okResult = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
     devicePixelRatio: 1,
     reducedMotion: false,
     expectsBlank: false,
-    scrollbarGutterPx: 0
+    scrollbarGutterPx: 0,
+    clock: {
+      startedAt: "2026-11-23T15:00:00.002Z",
+      zone: "America/Sao_Paulo",
+      localPinned: "2026-11-23 12:00",
+      locale: "pt-BR"
+    }
   },
   variant: { requested: "neighbours-40", consumed: "neighbours-40" },
   timing: { frameMs: 20, layoutMs: 30, paintMs: 90, source: "frame" },
