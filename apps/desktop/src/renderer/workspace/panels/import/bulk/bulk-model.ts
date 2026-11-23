@@ -103,10 +103,12 @@ export interface BulkRow {
 export interface ChosenNumber {
   number: string | null;
   /**
-   * The plan row itself, as chosen (its number, title and pages), never its place (X1): a plan read
-   * again is looked up for an equal row (`samePlanRow`), so no row moves onto another row.
+   * The plan row's identity (X1, Y1): its place in the plan the choice was made from AND its content
+   * as chosen (number, title, pages). A plan read again gives it back only while `plan[at]` still
+   * equals that content, or when exactly one row of the plan does (`samePlanRow`): never "the
+   * first row of that title", so no row moves onto another row.
    */
-  plan: ContentsPlanEntry | null;
+  plan: { at: number; row: ContentsPlanEntry } | null;
   /** The number is the plan row's (its own, or its place in a plan that numbers none): "do plano". */
   fromPlan: boolean;
 }
@@ -255,11 +257,25 @@ function layoutOf(input: BulkInput) {
     const value = valueOf(a);
     return value !== undefined && value === valueOf(b);
   };
-  /** The current plan's row equal to a chosen one (X1 c): the same title folded, the same number. */
-  const samePlanRow = (chosen: ContentsPlanEntry) =>
-    plan.find(
-      (row) => fold(row.title) === fold(chosen.title) && sameNumber(row.number, chosen.number)
-    ) ?? null;
+  /** A plan row's content, every field as written: two rows are equal only when all of them are. */
+  const contentOf = (row: ContentsPlanEntry) =>
+    JSON.stringify([
+      row.number ?? null,
+      row.title,
+      row.pages?.start ?? null,
+      row.pages?.end ?? null
+    ]);
+  /**
+   * The current plan's row for a chosen one (X1 c, Y1): the row at the chosen place while it equals
+   * the chosen content; else the one row that does, when there is exactly one; else none.
+   */
+  const samePlanRow = (chosen: { at: number; row: ContentsPlanEntry }) => {
+    const content = contentOf(chosen.row);
+    const there = plan[chosen.at];
+    if (there && contentOf(there) === content) return there;
+    const equal = plan.filter((row) => contentOf(row) === content);
+    return equal.length === 1 ? equal[0]! : null;
+  };
   return {
     numbered,
     plan,
@@ -309,7 +325,11 @@ export function chooseNumbers(input: BulkInput): ChosenNumbers {
     if (planned) used.add(planned.at);
     const value = layout.valueOf(number);
     if (value !== undefined) held.add(value);
-    chosen[head.part.index] = { number, plan: planned?.row ?? null, fromPlan };
+    chosen[head.part.index] = {
+      number,
+      plan: planned ? { at: planned.at, row: planned.row } : null,
+      fromPlan
+    };
   }
   return chosen;
 }
@@ -336,30 +356,40 @@ export function bulkRows(input: BulkInput): BulkRow[] {
   const titles = new Map<string, number>();
   for (const head of layout.heads)
     titles.set(fold(head.title), (titles.get(fold(head.title)) ?? 0) + 1);
+  // Y1: a kind with no number takes, row by row in document order, the next plan row of its title
+  // that no row before it took: two rows of one title never both take the first.
+  const takenInOrder = new Set<number>();
+  const nextInOrder = (rows: ReadonlyArray<{ row: ContentsPlanEntry; at: number }>) => {
+    const next = rows.find(({ at }) => !takenInOrder.has(at));
+    if (next) takenInOrder.add(next.at);
+    return next?.row ?? null;
+  };
   // K1d: the first row of each text; a later row with exactly that text is its repeat.
   const firstOfText = new Map<string, { index: number; title: string }>();
   const rows = layout.heads.map((head): BulkRow => {
     const { part, ownNumber, title, ownTitle, existing, leadJoined, text, key, frozen } = head;
     const typed = input.typed?.[part.index]?.trim();
     // V1, N1: a row with a number (written, typed, frozen or the heading's) answers the plan row of
-    // its title and that value, else none; a row with none keeps the app's choice, number and plan
+    // its title and that value when exactly one has it (Y1), else none; a row with none keeps the app's choice, number and plan
     // row, whatever happens to the other rows. X2: a typed or frozen number equal to the app's own
     // ("mudar" alone, a retry) keeps the choice: its plan row, spelling, pages and hint.
     const given = existing ? existing.number : typed || frozen || ownNumber || null;
     const choice = numbered && !existing && !ownNumber ? choiceOf(part.index) : undefined;
     const asChosen =
       choice !== undefined && (given === null || layout.sameNumber(given, choice.number));
-    // X1 c: the chosen plan row only while the plan still holds an equal row.
+    // X1 c, Y1: the chosen plan row by its place and content (`samePlanRow`), never by title.
     const chosenRow = asChosen && choice.plan ? layout.samePlanRow(choice.plan) : null;
     const found = !numbered
-      ? (planRowsOf(title, part.heading)[0]?.row ?? null)
+      ? nextInOrder(planRowsOf(title, part.heading))
       : asChosen
         ? chosenRow
         : given
-          ? (planRowsOf(title, part.heading).find(
-              ({ row }) =>
-                valueOf(row.number) !== undefined && valueOf(row.number) === valueOf(given)
-            )?.row ?? null)
+          ? onlyOne(
+              planRowsOf(title, part.heading).filter(
+                ({ row }) =>
+                  valueOf(row.number) !== undefined && valueOf(row.number) === valueOf(given)
+              )
+            )
           : null;
     // X1 d, the last line of defence: never a plan row of another title than the row's own.
     const ownTitles = new Set([fold(title), fold(part.heading)]);
@@ -383,8 +413,8 @@ export function bulkRows(input: BulkInput): BulkRow[] {
     // A chosen plan row the plan no longer holds: the row keeps the spelling it showed, no pages.
     const spelling =
       planned?.title ??
-      (asChosen && choice.plan && ownTitles.has(fold(choice.plan.title))
-        ? choice.plan.title
+      (asChosen && choice.plan && ownTitles.has(fold(choice.plan.row.title))
+        ? choice.plan.row.title
         : title);
     // A row already written (saved by this paste, read back) still names its text: a later row
     // with the same text stays its repeat across every re-read (T242 L1).
@@ -459,6 +489,11 @@ export function bulkRows(input: BulkInput): BulkRow[] {
     const rowHolder = rowsBy.get(value)?.find((other) => other !== row);
     return rowHolder ? { ...row, clash: clashOf(row, "row", rowHolder) } : row;
   });
+}
+
+/** The one plan row a number names (Y1): several of one title with that value name none. */
+function onlyOne(rows: ReadonlyArray<{ row: ContentsPlanEntry }>): ContentsPlanEntry | null {
+  return rows.length === 1 ? rows[0]!.row : null;
 }
 
 /** A number's style for the clash's wording (V5): digits, or roman of either case. */
