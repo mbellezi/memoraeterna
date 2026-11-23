@@ -45,7 +45,8 @@ const detail: RelationDetail = {
 };
 
 beforeEach(async () => {
-  vi.useFakeTimers();
+  // A fixed "now", the day after the fixture's explanation was written: "yesterday" must not depend on the calendar.
+  vi.useFakeTimers({ now: new Date(2026, 10, 22, 10, 0) });
   opened = [];
   detailReads = [];
   dom = createTestDom();
