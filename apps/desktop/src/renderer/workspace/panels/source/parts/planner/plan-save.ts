@@ -3,7 +3,7 @@ import type { MessageKey } from "@app/i18n";
 
 import { isMessageKey } from "../../../../../components/onboarding/onboarding-model";
 import { errorMessageKey } from "../../../import/descriptor-values";
-import { cleanDescriptor, lossKey, type StoredLoss } from "../../edit/edit-model";
+import { cleanDescriptor, lossesFor, lossKey, type StoredLoss } from "../../edit/edit-model";
 import { orderStopOf } from "../parts-model";
 
 /**
@@ -73,16 +73,21 @@ export async function savePlan(
     if (!stored) return { status: "failed" };
     // Sent as stored: the schema's parse would add its defaults (a missing language becomes "und",
     // which main writes to the source, its documents and its work). The parse only says whether
-    // main will take it.
-    let descriptor: Record<string, unknown> = { ...stored, tableOfContents: input.entries };
+    // main will take it. X4: with the source's own title (its column), as T241's saves send it:
+    // main writes the column from the descriptor, so a stored title that differs would rename it.
+    const tableOfContents = input.entries;
+    let descriptor: Record<string, unknown> = { ...stored, title: detail.title, tableOfContents };
+    // The stored values this save drops or changes, named as T241's saves name them ("Título
+    // guardado … passa a …" first): as stored, only the title; an older form, all the cleaning's.
+    let losses = lossesFor(detail, []).filter((loss) => loss.reason === "title");
     if (!SourceDescriptorSchema.safeParse(descriptor).success) {
       // An older form: the same cleaning and the same ask as the container's own saves (T241).
-      const cleaned = cleanDescriptor(detail);
-      descriptor = { ...cleaned.descriptor, tableOfContents: input.entries };
+      descriptor = { ...cleanDescriptor(detail).descriptor, title: detail.title, tableOfContents };
       if (!SourceDescriptorSchema.safeParse(descriptor).success) return { status: "legacy" };
-      if (cleaned.losses.length > 0 && input.accepted !== lossKey(cleaned.losses))
-        return { status: "losses", losses: cleaned.losses };
+      losses = lossesFor(detail, []);
     }
+    if (losses.length > 0 && input.accepted !== lossKey(losses))
+      return { status: "losses", losses };
     await api.ingestion.editSource({
       sourceItemId: input.containerId,
       expectedUpdatedAt: new Date(input.seenUpdatedAt).toISOString(),

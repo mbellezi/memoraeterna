@@ -19,6 +19,7 @@ import {
   Info,
   LoaderCircle
 } from "lucide-react";
+import type { ContentsPlanEntry } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { importChunkBasis } from "../../../../components/onboarding/import-estimate";
@@ -119,8 +120,14 @@ interface Session {
 interface Chosen {
   text: string;
   level: number | null;
+  /** The plan the choice was made from (X1 b): another plan, before any attempt, chooses again. */
+  plan: string;
   numbers: ChosenNumbers;
 }
+
+/** A plan as the choice reads it: its rows' numbers, titles and pages, in order. */
+const planSignature = (entries: readonly ContentsPlanEntry[] | null) =>
+  JSON.stringify((entries ?? []).map((row) => [row.number ?? null, row.title, row.pages ?? null]));
 
 /** The paste per container while the window lives (its rows' states included). */
 const sessions = new Map<string, Session>();
@@ -263,12 +270,20 @@ export function BulkPaste({
   );
   // N1: the numbers are chosen once for this text, then kept with the session; the rows below read
   // them, so typing on one row or answering on it never moves another row.
+  // X1 b: a plan read again (a session restored, the container re-read) chooses again while nothing
+  // was attempted; after an attempt the numbers are frozen and each row keeps its plan row only
+  // while the plan still holds an equal one (`bulkRows`). Typed numbers and answers stay.
+  const plan = planSignature(container.plan?.entries ?? null);
   const choice: Chosen =
-    chosen !== null && chosen.text === text && chosen.level === level
+    chosen !== null &&
+    chosen.text === text &&
+    chosen.level === level &&
+    (chosen.plan === plan || Object.keys(frozen).length > 0)
       ? chosen
       : {
           text,
           level,
+          plan,
           numbers: chooseNumbers({
             split,
             joinLead,

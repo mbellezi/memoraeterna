@@ -124,14 +124,29 @@ describe("savePlan", () => {
       creators: [],
       tableOfContents: [{ number: "1", title: "Um" }]
     });
-    // Untrimmed and hyphenated as stored: sent as stored.
+    // Hyphenated as stored: sent as stored; the title is the source's own (its column, X4), which
+    // differs from the stored one only by spaces here: nothing to ask.
     const kept = await run({
       type: "Book",
       title: "  Livro  ",
       language: "pt-BR",
       tags: ["Rio, RJ"]
     });
-    expect(kept.sent).toMatchObject({ title: "  Livro  ", tags: ["Rio, RJ"] });
+    expect(kept.outcome).toMatchObject({ status: "saved" });
+    expect(kept.sent).toMatchObject({ title: "Livro", tags: ["Rio, RJ"] });
+    // X4: a stored title that differs from the column is never written back (main would rename the
+    // source): the save asks as T241's saves do ("Título guardado … passa a …"), then sends the column's.
+    const renamed = { type: "Book", title: "Livro antigo", creators: [] };
+    const titleAsked = await run(renamed);
+    expect(titleAsked.sent).toBeNull();
+    expect(titleAsked.outcome).toMatchObject({
+      status: "losses",
+      losses: [{ field: "title", reason: "title", value: "Livro antigo", to: "Livro" }]
+    });
+    const titleLosses = (titleAsked.outcome as { losses: StoredLoss[] }).losses;
+    const titleSaved = await run(renamed, lossKey(titleLosses));
+    expect(titleSaved.outcome).toMatchObject({ status: "saved" });
+    expect(titleSaved.sent).toMatchObject({ title: "Livro" });
     // A key the schema no longer knows: T241's cleaning names what it drops, and nothing is written
     // until the person accepts exactly those losses.
     const older = { type: "Book", title: "Livro", creators: [], legacyField: "x" };

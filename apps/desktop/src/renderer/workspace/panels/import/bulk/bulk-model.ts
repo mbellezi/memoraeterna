@@ -96,13 +96,19 @@ export interface BulkRow {
 }
 
 /**
- * A number the app chose for a row with none of its own (T242 N1), and the plan row that row answers
- * (its place in the plan). Chosen once, when the preview is built from the text, then kept: only the
- * person's typing on a row changes that row.
+ * A number the app chose for a row with none of its own (T242 N1), and the plan row that row answers.
+ * Chosen once, when the preview is built from the text, then kept: only the person's typing on a row
+ * changes that row.
  */
 export interface ChosenNumber {
   number: string | null;
-  plan: number | null;
+  /**
+   * The plan row itself, as chosen (its number, title and pages), never its place (X1): a plan read
+   * again is looked up for an equal row (`samePlanRow`), so no row moves onto another row.
+   */
+  plan: ContentsPlanEntry | null;
+  /** The number is the plan row's (its own, or its place in a plan that numbers none): "do plano". */
+  fromPlan: boolean;
 }
 
 /** The app's choices, by the row's place in the split (as the typed numbers are). */
@@ -241,11 +247,26 @@ function layoutOf(input: BulkInput) {
     const key = `${head.part.index}:${hashOf(text)}`;
     return { ...head, leadJoined, text, key, frozen: input.frozen?.[key] };
   });
+  /** Two numbers are one (X2): the same writing, or the same value in its sequence. */
+  const sameNumber = (left: string | null | undefined, right: string | null | undefined) => {
+    const a = (left ?? "").trim();
+    const b = (right ?? "").trim();
+    if (a === b) return true;
+    const value = valueOf(a);
+    return value !== undefined && value === valueOf(b);
+  };
+  /** The current plan's row equal to a chosen one (X1 c): the same title folded, the same number. */
+  const samePlanRow = (chosen: ContentsPlanEntry) =>
+    plan.find(
+      (row) => fold(row.title) === fold(chosen.title) && sameNumber(row.number, chosen.number)
+    ) ?? null;
   return {
     numbered,
     plan,
     mixed,
     valueOf,
+    sameNumber,
+    samePlanRow,
     planRowsOf,
     slotNumberOf,
     writtenValues,
@@ -259,15 +280,15 @@ function layoutOf(input: BulkInput) {
  * in document order, before the person touches a row: the first plan row of the row's title whose
  * number no written part and no other row holds, with the plan's number (or, in a plan that numbers
  * no row, its place); else a free number (`freeAfter`). Rows with a number of their own (the
- * heading's, a frozen one, a written part's) hold theirs from the start. The person's typing and
- * answers are never read here: they change only their own row.
+ * heading's, a written part's) hold theirs from the start. The person's typing, answers and the
+ * numbers frozen at an attempt are never read here: the choice is the one the preview was built with.
  */
 export function chooseNumbers(input: BulkInput): ChosenNumbers {
   const layout = layoutOf(input);
   if (!layout.numbered) return {};
   const held = new Set(layout.writtenValues);
   for (const head of layout.heads) {
-    const own = head.existing ? null : head.frozen || head.ownNumber;
+    const own = head.existing ? null : head.ownNumber;
     const value = layout.valueOf(own);
     if (value !== undefined) held.add(value);
   }
@@ -275,7 +296,7 @@ export function chooseNumbers(input: BulkInput): ChosenNumbers {
   const chosen: Record<number, ChosenNumber> = {};
   let nextFree: (() => string) | null = null;
   for (const head of layout.heads) {
-    if (head.existing || head.frozen || head.ownNumber) continue;
+    if (head.existing || head.ownNumber) continue;
     const planned = layout.planRowsOf(head.title, head.part.heading).find(({ row, at }) => {
       if (used.has(at)) return false;
       const value = layout.valueOf(row.number);
@@ -283,14 +304,12 @@ export function chooseNumbers(input: BulkInput): ChosenNumbers {
     });
     const slot = planned ? layout.slotNumberOf(planned.at) : null;
     const slotValue = layout.valueOf(slot);
-    const number =
-      slot !== null && (slotValue === undefined || !held.has(slotValue))
-        ? slot
-        : (nextFree ??= layout.freeAfter(held))();
+    const fromPlan = slot !== null && (slotValue === undefined || !held.has(slotValue));
+    const number = fromPlan ? slot : (nextFree ??= layout.freeAfter(held))();
     if (planned) used.add(planned.at);
     const value = layout.valueOf(number);
     if (value !== undefined) held.add(value);
-    chosen[head.part.index] = { number, plan: planned?.at ?? null };
+    chosen[head.part.index] = { number, plan: planned?.row ?? null, fromPlan };
   }
   return chosen;
 }
@@ -309,7 +328,7 @@ export function chooseNumbers(input: BulkInput): ChosenNumbers {
  */
 export function bulkRows(input: BulkInput): BulkRow[] {
   const layout = layoutOf(input);
-  const { numbered, plan, valueOf, planRowsOf } = layout;
+  const { numbered, valueOf, planRowsOf } = layout;
   // The choice given (the panel's, kept since the preview was built), else made here from the text.
   let own: ChosenNumbers | null = null;
   const choiceOf = (index: number): ChosenNumber | undefined =>
@@ -324,32 +343,49 @@ export function bulkRows(input: BulkInput): BulkRow[] {
     const typed = input.typed?.[part.index]?.trim();
     // V1, N1: a row with a number (written, typed, frozen or the heading's) answers the plan row of
     // its title and that value, else none; a row with none keeps the app's choice, number and plan
-    // row, whatever happens to the other rows.
+    // row, whatever happens to the other rows. X2: a typed or frozen number equal to the app's own
+    // ("mudar" alone, a retry) keeps the choice: its plan row, spelling, pages and hint.
     const given = existing ? existing.number : typed || frozen || ownNumber || null;
-    const choice = numbered && !given ? choiceOf(part.index) : undefined;
-    const planned = !numbered
+    const choice = numbered && !existing && !ownNumber ? choiceOf(part.index) : undefined;
+    const asChosen =
+      choice !== undefined && (given === null || layout.sameNumber(given, choice.number));
+    // X1 c: the chosen plan row only while the plan still holds an equal row.
+    const chosenRow = asChosen && choice.plan ? layout.samePlanRow(choice.plan) : null;
+    const found = !numbered
       ? (planRowsOf(title, part.heading)[0]?.row ?? null)
-      : given
-        ? (planRowsOf(title, part.heading).find(
-            ({ row }) => valueOf(row.number) !== undefined && valueOf(row.number) === valueOf(given)
-          )?.row ?? null)
-        : choice && choice.plan !== null
-          ? (plan[choice.plan] ?? null)
+      : asChosen
+        ? chosenRow
+        : given
+          ? (planRowsOf(title, part.heading).find(
+              ({ row }) =>
+                valueOf(row.number) !== undefined && valueOf(row.number) === valueOf(given)
+            )?.row ?? null)
           : null;
+    // X1 d, the last line of defence: never a plan row of another title than the row's own.
+    const ownTitles = new Set([fold(title), fold(part.heading)]);
+    const planned = found && ownTitles.has(fold(found.title)) ? found : null;
     const numberFrom: BulkRow["numberFrom"] = !numbered
       ? null
       : existing
         ? "written"
-        : typed
-          ? "typed"
-          : frozen
-            ? "frozen"
-            : ownNumber
-              ? "heading"
-              : choice && choice.plan !== null && choice.number === layout.slotNumberOf(choice.plan)
-                ? "plan"
+        : asChosen && (planned !== null || choice.plan === null)
+          ? choice.fromPlan
+            ? "plan"
+            : "free"
+          : typed
+            ? "typed"
+            : frozen
+              ? "frozen"
+              : ownNumber
+                ? "heading"
                 : "free";
     const number = !numbered ? null : (given ?? choice?.number ?? null);
+    // A chosen plan row the plan no longer holds: the row keeps the spelling it showed, no pages.
+    const spelling =
+      planned?.title ??
+      (asChosen && choice.plan && ownTitles.has(fold(choice.plan.title))
+        ? choice.plan.title
+        : title);
     // A row already written (saved by this paste, read back) still names its text: a later row
     // with the same text stays its repeat across every re-read (T242 L1).
     const repeatOf = existing ? null : (firstOfText.get(text) ?? null);
@@ -359,7 +395,7 @@ export function bulkRows(input: BulkInput): BulkRow[] {
       index: part.index,
       // Q2, Q3: a row the plan answers is saved with the plan's spelling (the titles differ at most
       // in case, accents or spaces) and the plan's pages.
-      title: planned ? planned.title : title,
+      title: spelling,
       ownTitle,
       number,
       pages: planned?.pages ?? null,

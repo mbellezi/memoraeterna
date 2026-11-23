@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ContentsPlanSchema, SourceDescriptorSchema } from "@app/domain";
+import { ContentsPlanSchema, SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
 
 import type { IngestionResult } from "../../../../../shared/ipc";
 import { bookDetail, bookParts, workbenchBookId } from "../../source/source-workbench-fixtures";
@@ -15,6 +15,7 @@ import {
   findDuplicates,
   rowDescriptor,
   saveBulk,
+  titleKey,
   type BulkRow,
   type RowStatus
 } from "./bulk-model";
@@ -97,7 +98,9 @@ describe("bulkRows: a plan row is chosen by the row's final number (V1)", () => 
   });
 
   it("(a') a typed number re-chooses the plan row and its pages at once", () => {
-    expect(of(two, [], { 1: "12" })[1]).toEqual(["12", "typed", "120", null]);
+    expect(of(two, [], { 0: "12" })[0]).toEqual(["12", "typed", "120", "row"]);
+    // X2: the app's own number typed back ("mudar" alone) changes nothing, hint included.
+    expect(of(two, [], { 1: "12" })[1]).toEqual(["12", "plan", "120", null]);
     // No plan row of that title at 9: no plan pages.
     expect(of(two, [], { 1: "9" })[1]).toEqual(["9", "typed", null, null]);
   });
@@ -247,84 +250,337 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
     ]);
   });
 
-  it("invariant: after any act, every row the act did not touch is as it was, and saves as shown", () => {
-    // Seeded (mulberry32): the same sequences on every run.
-    const seed = 242;
-    let state = seed;
-    const random = () => {
-      state = (state + 0x6d2b79f5) | 0;
-      let value = Math.imul(state ^ (state >>> 15), 1 | state);
-      value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-    };
-    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
-    const headings = [
-      "Interlúdio",
-      "8. Interlúdio",
-      "12. Interlúdio",
-      "Outro",
-      "Sete",
-      "Novo A",
-      "Novo B",
-      "3. Três",
-      "Capítulo 13 — Fim"
+  // X3: three plans (numbered; numbering none; one row kept "sem número" among numbered ones).
+  const plans: Array<[string, ContentsPlanEntry[]]> = [
+    ["a numbered plan", plan],
+    [
+      "a plan that numbers no row",
+      plan.map((row) => ({ title: row.title, ...(row.pages ? { pages: row.pages } : {}) }))
+    ],
+    [
+      "a plan with one row kept with no number",
+      plan.map((row, at) => (at === 1 ? { title: row.title, pages: row.pages! } : row))
+    ]
+  ];
+  // The plan read again before an attempt: a front-matter row first, the others one place later,
+  // the last one gone.
+  const changedPlan = (rows: readonly ContentsPlanEntry[]): ContentsPlanEntry[] => {
+    const numbered = rows.some((row) => row.number);
+    return [
+      { ...(numbered ? { number: "6" } : {}), title: "Prefácio", pages: { start: "1" } },
+      ...rows
+        .slice(0, -1)
+        .map((row) => (row.number ? { ...row, number: String(Number(row.number) + 1) } : row))
     ];
-    const writtenPool = [
-      outro8,
-      { id: "w7", title: "Sete", number: "7", firstPage: null },
-      { id: "w1", title: "Um", number: "1", firstPage: null }
-    ];
-    const typedPool = ["", "7", "8", "9", "12", "13", "14", "2", "VIII"];
-    const sequences = 300;
-    const acts = 8;
-    const look = (row: BulkRow) => [row.number, row.title, row.fromPlan, row.pages];
-    let checked = 0;
-    let built = 0;
-    for (let sequence = 0; sequence < sequences; sequence += 1) {
-      const count = 4 + Math.floor(random() * 3);
-      const text = Array.from(
-        { length: count },
-        (_, index) => `# ${pick(headings)}\ntexto ${sequence}-${index}`
-      ).join("\n\n");
-      const written = writtenPool.filter(() => random() < 0.5);
-      const typed: Record<number, string> = {};
-      const skip = new Set<number>();
-      let before = read({ text, written, typed, skip: [...skip] });
-      for (let act = 0; act < acts; act += 1) {
-        const at = Math.floor(random() * count);
-        const kind = random();
-        // Round 9's acts too: "mudar" on a number the app chose (the field opens on it), and an
-        // emptied field left (the row goes back to the app's choice).
-        const chosenByApp = before[at]!.numberFrom === "free" || before[at]!.numberFrom === "plan";
-        const changing = kind < 0.2 && chosenByApp;
-        if (changing) typed[at] = before[at]!.number ?? "";
-        else if (kind < 0.3) delete typed[at];
-        else if (kind < 0.7) typed[at] = pick(typedPool);
-        else if (skip.has(at)) skip.delete(at);
-        else skip.add(at);
-        const after = read({ text, written, typed, skip: [...skip] });
-        after.forEach((row, index) => {
-          // "mudar" changes nothing yet, not even on its own row: the number, title, plan row and
-          // pages stay as the app chose them.
-          if (index !== at || changing)
-            expect(look(row), `sequence ${sequence}, act ${act}`).toEqual(look(before[index]!));
-          // What the row shows is what is saved.
-          const descriptor = rowDescriptor(container, written, row);
-          if (descriptor.success)
-            expect(descriptor.data).toMatchObject({
-              title: row.title,
-              chapterNumber: row.number ?? undefined,
-              ...(row.pages ? { pages: row.pages } : {})
-            });
-          checked += 1;
-          if (descriptor.success) built += 1;
+  };
+  const ownTitleOf: Record<string, string> = {
+    "8. Interlúdio": "Interlúdio",
+    "12. Interlúdio": "Interlúdio",
+    "3. Três": "Três",
+    "Capítulo 13 — Fim": "Fim"
+  };
+  const numberedHeadings = new Set(Object.keys(ownTitleOf));
+  for (const [name, startPlan] of plans)
+    it(`invariant on ${name}: only the person's act on a row changes that row, and it saves as shown`, () => {
+      // Seeded (mulberry32): the same sequences on every run.
+      const seed = 242;
+      let state = seed;
+      const random = () => {
+        state = (state + 0x6d2b79f5) | 0;
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+      };
+      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+      const headings = [
+        "Interlúdio",
+        "8. Interlúdio",
+        "12. Interlúdio",
+        "Outro",
+        "Sete",
+        "Novo A",
+        "Novo B",
+        "3. Três",
+        "Capítulo 13 — Fim"
+      ];
+      const writtenPool = [
+        outro8,
+        { id: "w7", title: "Sete", number: "7", firstPage: null },
+        { id: "w1", title: "Um", number: "1", firstPage: null }
+      ];
+      const typedPool = ["", "7", "8", "9", "12", "13", "14", "2", "VIII"];
+      const sequences = 300;
+      const acts = 10;
+      const look = (row: BulkRow) => [row.number, row.title, row.fromPlan, row.pages];
+      const tally = { rows: 0, attempts: 0, planChanges: 0, mudar: 0 };
+      for (let sequence = 0; sequence < sequences; sequence += 1) {
+        const count = 4 + Math.floor(random() * 3);
+        const heads = Array.from({ length: count }, () => pick(headings));
+        const text = heads
+          .map((heading, index) => `# ${heading}\ntexto ${sequence}-${index}`)
+          .join("\n\n");
+        const split = splitByHeadings(text);
+        let parts = writtenPool.filter(() => random() < 0.5);
+        let current: ContentsPlanEntry[] = startPlan;
+        const base = () => ({
+          split,
+          joinLead: false,
+          kind: "BookChapter" as const,
+          plan: current,
+          parts
         });
-        before = after;
+        // As the panel does: chosen once, again only for another plan before any attempt.
+        let chosen = chooseNumbers(base());
+        let frozen: Record<string, string> = {};
+        const typed: Record<number, string> = {};
+        const skip = new Set<number>();
+        const saved = new Set<number>();
+        const keys = bulkRows({ ...base(), chosen }).map((row) => row.key);
+        const read = () =>
+          bulkRows({
+            ...base(),
+            chosen,
+            frozen,
+            typed: { ...typed },
+            skipped: new Set([...skip].map((index) => keys[index]!))
+          });
+        const saves = (rows: readonly BulkRow[]) =>
+          rows.forEach((row) => {
+            const descriptor = rowDescriptor(container, parts, row);
+            expect(descriptor.success).toBe(true);
+            if (descriptor.success)
+              expect(descriptor.data).toMatchObject({
+                title: row.title,
+                chapterNumber: row.number ?? undefined,
+                ...(row.pages ? { pages: row.pages } : {})
+              });
+            tally.rows += 1;
+          });
+        let before = read();
+        for (let act = 0; act < acts; act += 1) {
+          const where = `${name}, sequence ${sequence}, act ${act}`;
+          const at = Math.floor(random() * count);
+          const kind = random();
+          const attempted = Object.keys(frozen).length > 0;
+          const chosenByApp =
+            before[at]!.numberFrom === "free" || before[at]!.numberFrom === "plan";
+          // The rows to compare after the act: all, but the one it touched.
+          let untouched = (index: number) => index !== at;
+          if (kind < 0.15 && chosenByApp) {
+            // "mudar" with no change: nothing moves, not even its own row (X2).
+            typed[at] = before[at]!.number ?? "";
+            untouched = () => true;
+            tally.mudar += 1;
+          } else if (kind < 0.25) delete typed[at];
+          else if (kind < 0.5) typed[at] = pick(typedPool);
+          else if (kind < 0.7) {
+            if (skip.has(at)) skip.delete(at);
+            else skip.add(at);
+          } else if (kind < 0.85) {
+            // A first attempt that stops on one row, then the retry's read (C6): every number frozen,
+            // the rows before the stop saved and read back as written parts.
+            const open = before.flatMap((row, index) =>
+              row.existing || skip.has(index) || saved.has(index) ? [] : [index]
+            );
+            if (attempted || open.some((index) => before[index]!.clash)) continue;
+            frozen = Object.fromEntries(
+              before.flatMap((row) => (row.number ? [[row.key, row.number]] : []))
+            );
+            const stop = Math.floor(random() * (open.length + 1));
+            for (const index of open.slice(0, stop)) {
+              saved.add(index);
+              const row = before[index]!;
+              parts = [
+                ...parts,
+                {
+                  id: `s${sequence}-${index}`,
+                  title: row.title,
+                  number: row.number ?? "",
+                  firstPage: null
+                }
+              ];
+            }
+            untouched = (index) =>
+              !saved.has(index) && !skip.has(index) && !before[index]!.existing;
+            tally.attempts += 1;
+          } else {
+            // The plan read again before any attempt: the choice is made again (X1 b).
+            if (attempted) continue;
+            current = changedPlan(current);
+            chosen = chooseNumbers(base());
+            untouched = () => false;
+            tally.planChanges += 1;
+          }
+          const after = read();
+          after.forEach((row, index) => {
+            if (untouched(index)) expect(look(row), where).toEqual(look(before[index]!));
+            const heading = heads[index]!;
+            const own = titleKey(ownTitleOf[heading] ?? heading);
+            // X1 d: never a plan row of another title.
+            if (row.fromPlan) {
+              expect(titleKey(row.title), where).toBe(own);
+              const holder = current.find(
+                (entry) =>
+                  titleKey(entry.title) === own &&
+                  JSON.stringify(entry.pages ?? null) === JSON.stringify(row.pages ?? null)
+              );
+              expect(holder, where).toBeDefined();
+            }
+          });
+          // X3: after the plan changed, a row whose title the plan holds once carries THAT row when
+          // nothing of its own decides otherwise (its own number, a typed one, a written part).
+          if (kind >= 0.85 && !attempted)
+            after.forEach((row, index) => {
+              const heading = heads[index]!;
+              if (numberedHeadings.has(heading) || typed[index] !== undefined || row.existing)
+                return;
+              if (heads.filter((other) => titleKey(other) === titleKey(heading)).length !== 1)
+                return;
+              const rows = current.filter((entry) => titleKey(entry.title) === titleKey(heading));
+              if (rows.length !== 1) return;
+              const entry = rows[0]!;
+              const value = entry.number ? Number(entry.number) : null;
+              const held =
+                value !== null &&
+                (parts.some((part) => Number(part.number) === value) ||
+                  heads.some((other) => /^(\d+)\./u.exec(other)?.[1] === String(value)) ||
+                  (value === 13 && heads.includes("Capítulo 13 — Fim")));
+              if (held) return;
+              expect(row.fromPlan, where).toBe(true);
+              expect(row.pages ?? null, where).toEqual(entry.pages ?? null);
+            });
+          saves(after);
+          before = after;
+        }
       }
+      expect(tally.rows).toBeGreaterThan(sequences * 4);
+      expect(tally.attempts).toBeGreaterThan(50);
+      expect(tally.planChanges).toBeGreaterThan(50);
+      expect(tally.mudar).toBeGreaterThan(50);
+    });
+});
+
+describe("bulkRows: the choice holds plan rows, never their places (X1, X2)", () => {
+  const paste = "# Intro\na\n\n# Corpo\nb\n\n# Fim\nc";
+  const base = {
+    split: splitByHeadings(paste),
+    joinLead: false,
+    kind: "BookChapter" as const,
+    parts: [] as { id: string; title: string; number: string; firstPage: null }[]
+  };
+  const show = (row: BulkRow) => [
+    row.number,
+    row.numberFrom,
+    row.title,
+    row.pages?.start ?? null,
+    row.fromPlan
+  ];
+  const planA = [
+    { number: "1", title: "Intro", pages: { start: "1" } },
+    { number: "2", title: "Corpo", pages: { start: "10" } },
+    { number: "3", title: "Fim", pages: { start: "20" } }
+  ];
+  const planB = [
+    { number: "1", title: "Prefácio", pages: { start: "1" } },
+    { number: "2", title: "Intro", pages: { start: "5" } },
+    { number: "3", title: "Corpo", pages: { start: "10" } },
+    { number: "4", title: "Fim", pages: { start: "20" } }
+  ];
+
+  it("a plan read again never moves a row onto another plan row (X1)", () => {
+    const chosen = chooseNumbers({ ...base, plan: planA });
+    expect(bulkRows({ ...base, plan: planA, chosen }).map(show)).toEqual([
+      ["1", "plan", "Intro", "1", true],
+      ["2", "plan", "Corpo", "10", true],
+      ["3", "plan", "Fim", "20", true]
+    ]);
+    // Before any attempt the panel chooses again (X1 b): each title takes its own row of the new plan.
+    expect(
+      bulkRows({ ...base, plan: planB, chosen: chooseNumbers({ ...base, plan: planB }) }).map(show)
+    ).toEqual([
+      ["2", "plan", "Intro", "5", true],
+      ["3", "plan", "Corpo", "10", true],
+      ["4", "plan", "Fim", "20", true]
+    ]);
+    // After an attempt (frozen) the choice stays: a row keeps its plan row only while the plan holds
+    // an equal one (X1 c); else its number and title, with no plan pages. Never "Prefácio".
+    const frozen = Object.fromEntries(
+      bulkRows({ ...base, plan: planA, chosen }).map((row) => [row.key, row.number!])
+    );
+    expect(bulkRows({ ...base, plan: planB, chosen, frozen }).map(show)).toEqual([
+      ["1", "frozen", "Intro", null, false],
+      ["2", "frozen", "Corpo", null, false],
+      ["3", "frozen", "Fim", null, false]
+    ]);
+    // A plan that still holds the rows as chosen gives them back.
+    expect(bulkRows({ ...base, plan: [...planA].reverse(), chosen, frozen }).map(show)).toEqual([
+      ["1", "plan", "Intro", "1", true],
+      ["2", "plan", "Corpo", "10", true],
+      ["3", "plan", "Fim", "20", true]
+    ]);
+  });
+
+  it("never shows a plan row of another title, whatever the choice says (X1 d)", () => {
+    const wrong = { 0: { number: "1", plan: { number: "1", title: "Prefácio" }, fromPlan: true } };
+    const [row] = bulkRows({ ...base, plan: planB, chosen: wrong });
+    expect(row!.title).toBe("Intro");
+    expect(row!.fromPlan).toBe(false);
+    expect(row!.pages).toBeNull();
+  });
+
+  it("“mudar” with no change keeps the plan row, in every kind of plan (X2)", () => {
+    const unnumbered = planA.map((row) => ({ title: row.title, pages: row.pages }));
+    const oneKept = [
+      { number: "1", title: "Intro" },
+      { title: "Corpo", pages: { start: "10" } },
+      { number: "3", title: "Fim" }
+    ];
+    const held = [{ id: "w", title: "Outro", number: "2", firstPage: null as null }];
+    for (const [plan, parts, expected] of [
+      [unnumbered, [], ["2", "plan", "Corpo", "10", true]],
+      [oneKept, [], ["4", "free", "Corpo", "10", true]],
+      [planA, held, ["4", "free", "Corpo", null, false]]
+    ] as const) {
+      const input = { ...base, plan: [...plan], parts: [...parts] };
+      const chosen = chooseNumbers(input);
+      const rows = bulkRows({ ...input, chosen });
+      expect(show(rows[1]!)).toEqual(expected);
+      const changed = bulkRows({ ...input, chosen, typed: { 1: rows[1]!.number! } });
+      expect(changed.map(show)).toEqual(rows.map(show));
     }
-    expect(checked).toBeGreaterThan(sequences * acts * 4 - 1);
-    // Every row's descriptor builds: the comparison above ran on each one.
-    expect(built).toBe(checked);
+  });
+
+  it("a retry keeps the plan's spelling and pages on every row not yet saved (X2)", () => {
+    const pasted = { ...base, split: splitByHeadings("# intro\na\n\n# corpo\nb") };
+    for (const [plan, expected] of [
+      [
+        [
+          { title: "Intro", pages: { start: "1" } },
+          { title: "Corpo", pages: { start: "10" } }
+        ],
+        [
+          ["1", "plan", "Intro", "1", true],
+          ["2", "plan", "Corpo", "10", true]
+        ]
+      ],
+      [
+        [
+          { number: "1", title: "Intro" },
+          { title: "Corpo", pages: { start: "10" } }
+        ],
+        [
+          ["1", "plan", "Intro", null, true],
+          ["2", "free", "Corpo", "10", true]
+        ]
+      ]
+    ] as const) {
+      const input = { ...pasted, plan: [...plan] };
+      const chosen = chooseNumbers(input);
+      const first = bulkRows({ ...input, chosen });
+      expect(first.map(show)).toEqual(expected);
+      const frozen = Object.fromEntries(first.map((row) => [row.key, row.number!]));
+      expect(bulkRows({ ...input, chosen, frozen }).map(show)).toEqual(expected);
+    }
   });
 });
 

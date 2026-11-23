@@ -279,6 +279,9 @@ describe("the planner", () => {
     expect(save).toHaveBeenCalledTimes(1);
     const accept = q("[data-plan-save-anyway]");
     expect(accept.textContent).toBe("Salvar mesmo assim");
+    // X5: the accept stands in the save's place; no live "Guardar plano" that does nothing.
+    expect(dom.document.querySelector("[data-plan-save]")).toBeNull();
+    expect(accept.closest("[data-loss-line]")).toBeNull();
     await click(accept);
     await settle();
     expect(save).toHaveBeenCalledTimes(1);

@@ -629,19 +629,9 @@ export function Planner({
           ) : null}
         </p>
         {losses ? (
-          // The container's own ask (T241): the stored values the save drops or changes, and the
-          // accept with its guard; the list takes the focus, so a second ⌘↵ lands on nothing.
-          <LossList t={t} losses={losses} focusOnShow>
-            <AcceptButton
-              variant="secondary"
-              size="compact"
-              data-plan-save-anyway=""
-              busy={saving}
-              onAccept={() => void save(lossKey(losses))}
-            >
-              {t("sourcePage.inPlaceEdit.saveAnyway")}
-            </AcceptButton>
-          </LossList>
+          // The container's own ask (T241): the stored values the save drops or changes; the list
+          // takes the focus, so a second ⌘↵ lands on nothing. Its accept stands in the save's place.
+          <LossList t={t} losses={losses} focusOnShow />
         ) : null}
         <p
           className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
@@ -679,6 +669,18 @@ export function Planner({
                 ⌘↵
               </Kbd>
             </Button>
+          ) : losses ? (
+            // X5, as T241's footer: the accept, with its guard, takes the save's place while the
+            // list is shown; neither key is bound to it.
+            <AcceptButton
+              type="button"
+              variant="secondary"
+              data-plan-save-anyway=""
+              busy={saving}
+              onAccept={() => void save(lossKey(losses))}
+            >
+              {t("sourcePage.inPlaceEdit.saveAnyway")}
+            </AcceptButton>
           ) : (
             <Button
               type="button"

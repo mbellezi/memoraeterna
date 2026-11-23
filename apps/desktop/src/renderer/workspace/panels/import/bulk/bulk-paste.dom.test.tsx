@@ -275,6 +275,40 @@ describe("the app chooses the numbers once (T242 N1)", () => {
     expect(dom.document.querySelector('[data-bulk-change="0"]')).not.toBeNull();
   });
 
+  it("chooses again when the plan is read again before any attempt, never onto another row (X1)", async () => {
+    const withPlan = (entries: { number: string; title: string; start: string }[]) => ({
+      entries: entries.map(({ number, title, start }) => ({ number, title, pages: { start } })),
+      local: false
+    });
+    const container: WorkbenchContainer = {
+      ...book(),
+      plan: withPlan([
+        { number: "1", title: "Intro", start: "1" },
+        { number: "2", title: "Corpo", start: "10" }
+      ])
+    };
+    const text = "# Intro\n\nUm.\n\n# Corpo\n\nDois.";
+    await paste(container, { "ingestion.createManual": () => made(1) }, { text }, []);
+    await settle(6);
+    expect(q('[data-bulk-row="0"]').textContent).toContain("p. 1");
+    // Back on the tab, the container read again: a preface first, the rows one place later.
+    const later: WorkbenchContainer = {
+      ...container,
+      plan: withPlan([
+        { number: "1", title: "Prefácio", start: "1" },
+        { number: "2", title: "Intro", start: "5" },
+        { number: "3", title: "Corpo", start: "10" }
+      ])
+    };
+    await paste(later, { "ingestion.createManual": () => made(1) }, null, []);
+    await settle(6);
+    const first = q('[data-bulk-row="0"]').textContent ?? "";
+    expect(first).toContain("Intro");
+    expect(first).toContain("p. 5");
+    expect(first).not.toContain("Prefácio");
+    expect(q('[data-bulk-row="1"]').textContent).toContain("p. 10");
+  });
+
   it("keeps its choice with the session when the written parts change meanwhile", async () => {
     const container = book();
     await paste(container, { "ingestion.createManual": () => made(1) }, { text });
