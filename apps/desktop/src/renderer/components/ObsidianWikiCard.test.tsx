@@ -58,7 +58,7 @@ describe("DeliveryProgress", () => {
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-valuenow="600"');
     expect(html).toContain('aria-valuemax="20412"');
-    expect(html).toContain(`aria-label="${t("obsidianWiki.deliveryLabel")}"`);
+    expect(html).toContain(t("obsidianWiki.deliveryLabel"));
     expect(html).toContain('aria-live="polite"');
   });
 

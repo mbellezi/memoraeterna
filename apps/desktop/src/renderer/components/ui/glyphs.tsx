@@ -5,6 +5,13 @@ import { cn } from "../../lib/cn";
 import type { Stance } from "../../lib/relation-stance";
 
 /**
+ * The one tag a chart may put on a glyph it draws inside its own drawing (the contrast scan reads it as a mark of
+ * that chart, `rules/frontend.md`); no other attribute is forwarded. The callers are pinned in
+ * `scripts/contrast/contrast-tags.test.ts`.
+ */
+type ContrastTag = { "data-contrast-mark"?: string | undefined };
+
+/**
  * First-party glyphs for object kinds and relation stances (16 px grid, drawn for these meanings;
  * Lucide has no equivalent). They are decorative: the word beside them carries the meaning, and the
  * colour comes from the caller (`text-object-<kind>`, `stanceTextClass`). Interface icons stay Lucide.
@@ -12,14 +19,17 @@ import type { Stance } from "../../lib/relation-stance";
 function Glyph({
   size,
   className,
-  children
+  children,
+  tag
 }: {
   size: number;
   className: string | undefined;
   children: ReactNode;
+  tag?: ContrastTag;
 }) {
   return (
     <svg
+      data-contrast-mark={tag?.["data-contrast-mark"]}
       viewBox="0 0 16 16"
       width={size}
       height={size}
@@ -131,14 +141,15 @@ export function ObjectKindGlyph({
 export function StanceGlyph({
   stance,
   size = 14,
-  className
+  className,
+  "data-contrast-mark": contrastMark
 }: {
   stance: Stance;
   size?: number;
   className?: string;
-}) {
+} & ContrastTag) {
   return (
-    <Glyph size={size} className={className}>
+    <Glyph size={size} className={className} tag={{ "data-contrast-mark": contrastMark }}>
       {stancePaths[stance]}
     </Glyph>
   );

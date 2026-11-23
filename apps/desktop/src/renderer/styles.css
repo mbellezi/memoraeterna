@@ -5,23 +5,12 @@
 @import "./tokens.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Legacy neutral ramp for raw slate classes; new code uses the semantic tokens below.
-   --color-slate-500 follows --text-tertiary, so existing mid-grey text meets AA in both themes. */
-@theme {
-  --color-slate-50: #f5f7f9;
-  --color-slate-100: #e4eaf2;
-  --color-slate-200: #d3dce6;
-  --color-slate-300: #b6c3d3;
-  --color-slate-400: #9daabd;
-  --color-slate-600: #586679;
-  --color-slate-700: #354254;
-  --color-slate-800: #2a3544;
-  --color-slate-900: #202b39;
-  --color-slate-950: #171e28;
-}
-
-/* Everything else is a view of tokens.css, so a theme change is a change of token values only. */
+/* Everything here is a view of tokens.css, so a theme change is a change of token values only.
+   Tailwind's default palette is gone (`--color-*: initial`): only the colours below resolve, and
+   transparent, current and inherit stay as keywords. */
 @theme inline {
+  --color-*: initial;
+
   --font-sans: var(--font-family-ui);
   --font-reading: var(--font-family-reading);
   --font-weight-medium: var(--weight-medium);
@@ -59,7 +48,6 @@
   --color-foreground: var(--text-primary);
   --color-secondary-foreground: var(--text-secondary);
   --color-muted-foreground: var(--text-tertiary);
-  --color-slate-500: var(--text-tertiary);
   --color-border: var(--border-subtle);
   --color-border-strong: var(--border-strong);
   --color-accent: var(--accent);

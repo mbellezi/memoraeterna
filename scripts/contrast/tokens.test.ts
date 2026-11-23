@@ -449,10 +449,11 @@ describe("Tailwind bridge", () => {
     expect(theme).toContain("--default-transition-duration: var(--motion-fast);");
   });
 
-  it("defines no colour of its own beyond the legacy slate ramp", () => {
-    const withoutRamp = stylesCss.replace(/@theme \{[\s\S]*?\n\}/u, "");
-    expect(withoutRamp).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
-    expect(withoutRamp).not.toMatch(/\b(?:rgba?|hsla?|oklch)\(/u);
+  it("defines no colour of its own and drops Tailwind's default palette (T230)", () => {
+    expect(stylesCss).toContain("--color-*: initial;");
+    expect(stylesCss).not.toMatch(/--color-slate-/u);
+    expect(stylesCss).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
+    expect(stylesCss).not.toMatch(/\b(?:rgba?|hsla?|oklch)\(/u);
   });
 });
 
@@ -611,6 +612,9 @@ describe("the F6 colour foundation (T197, D6, design record F6 3.2-3.3)", () => 
     for (const theme of ["light", "dark"] as const) {
       expect(pairsOf("stanceWordOnGrounds", theme)).toEqual(
         kinds.flatMap((kind) => grounds.map((ground) => `${kind} on ${ground}`)).sort()
+      );
+      expect(pairsOf("stanceKnockoutInk", theme)).toEqual(
+        kinds.map((kind) => `--text-on-solid on ${kind}`).sort()
       );
       expect(pairsOf("accentOnStateSoft", theme)).toEqual(
         states.map((state) => `--accent on --state-${state}-soft`).sort()

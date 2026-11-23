@@ -262,20 +262,24 @@ export function CatalogueBlock({
         {t("import.catalogue.entryLabel")}
       </label>
       {asPage ? (
-        <input
-          ref={entryRef}
-          id={entryId}
-          data-field="catalogue-entry"
-          value={text}
-          autoComplete="off"
-          placeholder={t("import.catalogue.entryPlaceholder")}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={onEntryKey}
-          className={cn(
-            "w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug",
-            "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus-visible:border-accent"
-          )}
-        />
+        // The ring sits on a rounded box around the underline field, as the kit's fields draw it, with 4 px of
+        // inline room so the text never touches it; the underline itself stays straight.
+        <div className="-mx-1 rounded-md px-1 focus-ring-within">
+          <input
+            ref={entryRef}
+            id={entryId}
+            data-field="catalogue-entry"
+            value={text}
+            autoComplete="off"
+            placeholder={t("import.catalogue.entryPlaceholder")}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={onEntryKey}
+            className={cn(
+              "w-full min-w-0 border-0 border-b border-border-strong bg-transparent pb-1.5 font-reading text-2xl font-semibold leading-snug",
+              "text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus-visible:border-accent"
+            )}
+          />
+        </div>
       ) : !enabled ? null : (
         <div className="relative">
           <Search

@@ -78,9 +78,23 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <line aria-label="Mark pass" data-contrast-mark="ribbon" x1="10" y1="10" x2="190" y2="10" stroke="#8996a8" stroke-width="3"/>
   <line aria-label="Leader pass" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="30" x2="190" y2="30" stroke="#56647a" stroke-width="3"/>
   <line aria-label="Leader wrong colour" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="50" x2="190" y2="50" stroke="#596678" stroke-width="3"/>
+  <line x1="55" y1="53" x2="55" y2="62" stroke="#34425a" stroke-width="1"/>
+  <line aria-label="Leader over a hairline" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="57.5" x2="190" y2="57.5" stroke="#56647a" stroke-width="1"/>
   <line aria-label="Mark without exception" data-contrast-mark="leader" x1="10" y1="65" x2="190" y2="65" stroke="#56647a" stroke-width="3"/>
   <line aria-label="Mark with invented exception" data-contrast-mark="leader" data-contrast-exception="madeUp" x1="10" y1="80" x2="190" y2="80" stroke="#8996a8" stroke-width="3"/>
   <line aria-label="Leader on a wrong ground" data-contrast-mark="leader" data-contrast-exception="vizLeaderOnBands" x1="10" y1="110" x2="190" y2="110" stroke="#56647a" stroke-width="3"/>
+  <circle aria-label="Hollow disc pass" data-contrast-mark="disc" cx="20" cy="132" r="8" fill="#1f2833" stroke="#8996a8" stroke-width="2"/>
+  <circle aria-label="Hollow disc weak" data-contrast-mark="disc" cx="50" cy="132" r="8" fill="#1f2833" stroke="#3a4a63" stroke-width="2"/>
+  <circle aria-label="Filled disc ringed" data-contrast-mark="disc" cx="80" cy="132" r="8" fill="#3a4a63" stroke="#e4eaf2" stroke-width="2"/>
+  <circle aria-label="Filled disc pass" data-contrast-mark="disc" cx="110" cy="132" r="8" fill="#8996a8"/>
+  <line x1="140" y1="118" x2="140" y2="146" stroke="#34425a" stroke-width="2"/>
+  <circle aria-label="Hollow disc on a ring line" data-contrast-mark="disc" cx="140" cy="132" r="8" fill="#1f2833" stroke="#8996a8" stroke-width="2"/>
+  <circle aria-label="Tinted disc ringed" data-contrast-mark="disc" cx="170" cy="132" r="8" fill="#202b39" stroke="#e4eaf2" stroke-width="2"/>
+  <circle aria-label="Hollow disc across two bands" data-contrast-mark="disc" cx="20" cy="90" r="8" fill="#1f2833" stroke="#8996a8" stroke-width="2"/>
+  <line x1="10" y1="22" x2="190" y2="22" stroke="#5a6a80" stroke-width="2.5"/>
+  <line aria-label="Leader along a wide line" data-contrast-mark="leader" x1="10" y1="22" x2="190" y2="22" stroke="#56647a" stroke-width="1"/>
+  <line x1="10" y1="40" x2="190" y2="40" stroke="#5a6a80" stroke-width="1"/>
+  <line aria-label="Leader along a line of its own width" data-contrast-mark="leader" x1="10" y1="40" x2="190" y2="40" stroke="#56647a" stroke-width="1"/>
 </svg></section>
 <section id="focus">
   <button class="f1">Ring ok</button>
@@ -310,11 +324,58 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       ]);
     });
 
+    it("does not take a hairline the mark crosses (a ring, a spoke) for the ground it stands on", () => {
+      const crossing = only("Leader over a hairline", "mark");
+      expect(crossing.failures).toEqual([]);
+      expect(crossing.exceptions).toEqual([
+        expect.objectContaining({ name: "vizLeaderOnBands", samples: 1 })
+      ]);
+    });
+
     it("holds the same colour to 3:1 when the mark names no exception", () => {
       expect(only("Mark without exception", "mark").failures[0]).toMatchObject({
         bar: 3,
         ratio: 2.07
       });
+    });
+
+    it("reads the stroke of a hollow disc, whose fill is the sheet itself, instead of judging its fill 1:1", () => {
+      const pass = only("Hollow disc pass", "mark");
+      expect(pass.failures).toEqual([]);
+      expect(pass.checked.mark).toBe(1);
+      const [weak] = only("Hollow disc weak", "mark").failures;
+      expect(weak).toMatchObject({ kind: "mark", foreground: "rgb(58, 74, 99)", bar: 3 });
+      expect(weak?.ratio).toBeGreaterThan(1.2);
+    });
+
+    it("still reads the stroke when a hairline under the disc crosses some of the places the outline is read at", () => {
+      const verdict = only("Hollow disc on a ring line", "mark");
+      expect(verdict.failures).toEqual([]);
+      expect(verdict.checked.mark).toBe(1);
+    });
+
+    it("judges a tint by its tint, however strong its outline: a fill 1.03 off the ground is not the ground", () => {
+      const [tinted] = only("Tinted disc ringed", "mark").failures;
+      expect(tinted).toMatchObject({ foreground: "rgb(32, 43, 57)" });
+      expect(tinted?.ratio).toBeLessThan(1.1);
+    });
+
+    it("reads a disc as hollow only when its fill is the ground at every place, not across two bands", () => {
+      const [across] = only("Hollow disc across two bands", "mark").failures;
+      expect(across).toMatchObject({ foreground: "rgb(31, 40, 51)" });
+    });
+
+    it("reads a leader that runs along a line as lying on it, whether the line is wider or as wide", () => {
+      expect(only("Leader along a wide line", "mark").failures[0]?.ratio).toBeLessThan(1.5);
+      expect(only("Leader along a line of its own width", "mark").failures[0]?.ratio).toBeLessThan(
+        1.5
+      );
+    });
+
+    it("keeps a filled mark that also has a stroke judged by its fill, which differs from the ground", () => {
+      const [ringed] = only("Filled disc ringed", "mark").failures;
+      expect(ringed).toMatchObject({ foreground: "rgb(58, 74, 99)" });
+      expect(only("Filled disc pass", "mark").failures).toEqual([]);
     });
 
     it("fails an exception that scripts/contrast does not register", () => {
@@ -397,4 +458,66 @@ describe.skipIf(!electronAvailable)("the screens contrast sampler on a real page
       }
     });
   });
+});
+
+// A control focused on mount starts a colour transition when the scan's own input arrives; the scan used to
+// read it halfway and list it as "transition", a count that moved with the machine's load. The page is now
+// read once it rests.
+describe.skipIf(!electronAvailable)("a control whose colour is moving when the scan starts", () => {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; background: #171e28; font: 14px sans-serif; }
+    button { font: inherit; border: 0; background: transparent; color: #3a4658; transition: color 400ms linear; }
+    button.on { color: #e4eaf2; }
+  </style></head><body><button id="go">Settled button</button></body></html>`;
+
+  it("reads as itself, in its final colour, and never as a transition, ten runs in a row", async () => {
+    for (let run = 0; run < 10; run += 1) {
+      const [, found] = (await runInPage(
+        html,
+        [
+          // The class moves, the transition starts, and the scan begins in the same turn.
+          { source: "(() => { document.getElementById('go').className = 'on'; return true; })()" },
+          call(collectInPage, 4000, { layers: true, controls: true, focus: true })
+        ],
+        { timeoutMs: 60_000 }
+      )) as [boolean, ContrastSample[]];
+      const verdict = judgeSurface(
+        found.filter((sample) => sample.name === "Settled button" && sample.kind === "text")
+      );
+      expect(verdict.unverifiable.byReason, `run ${run}`).toEqual({});
+      expect(
+        verdict.failures.filter((failure) => failure.kind !== "capture"),
+        `run ${run}`
+      ).toEqual([]);
+      expect(verdict.checked.text, `run ${run}`).toBe(1);
+    }
+  }, 180_000);
+});
+
+describe.skipIf(!electronAvailable)("a page that never rests within the wait", () => {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; background: #171e28; font: 14px sans-serif; }
+    #go { color: #3a4658; transition: color 1500ms linear; }
+    #go.on { color: #e4eaf2; }
+  </style></head><body><span id="go">Restless text</span></body></html>`;
+
+  it("lists 'unsettled' as a reading of its own, so the record fails with a clear reason", async () => {
+    const [, found] = (await runInPage(
+      html,
+      [
+        // A colour that starts a new transition every 400 ms, so no check ever finds the page quiet.
+        {
+          source:
+            "(() => { const el = document.getElementById('go'); setInterval(() => el.classList.toggle('on'), 400); el.classList.toggle('on'); return true; })()"
+        },
+        call(collectInPage, 4000, { layers: true, controls: true, focus: true })
+      ],
+      { timeoutMs: 60_000 }
+    )) as [boolean, ContrastSample[]];
+    const verdict = judgeSurface(found.filter((sample) => sample.kind === "skipped"));
+    expect(verdict.unverifiable.byReason).toMatchObject({ unsettled: 1 });
+    expect(
+      verdict.unverifiable.listed.find((entry) => entry.code === "unsettled")?.reason
+    ).toContain("3 s wait");
+  }, 90_000);
 });

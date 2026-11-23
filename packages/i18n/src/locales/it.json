@@ -678,6 +678,7 @@
       },
       "openFull": "Vedi prima e dopo",
       "pending": {
+        "failed": "Impossibile leggere l'impatto in questo momento.",
         "label": "Modifica di struttura in attesa",
         "lead": "Una riorganizzazione ti aspetta",
         "open": "Vedi nella Posta in arrivo"

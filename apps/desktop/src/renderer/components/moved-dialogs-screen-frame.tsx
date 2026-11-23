@@ -2,6 +2,10 @@ import { useState } from "react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "./ui/button";
+import { EmptyState } from "./ui/empty-state";
+import { ErrorState } from "./ui/error-state";
+import { LoadingState, SkeletonRows } from "./ui/skeleton";
+import { galleryFrame, useGalleryLoad } from "./ui/use-gallery-load";
 import { NoteLeaveDialog } from "./note-page/NoteLeaveDialog";
 import { FakeTopics, id, noteLeaf } from "./topics/topic-fixtures";
 import { TopicMoveDialog } from "./topics/ops/TopicMoveDialog";
@@ -50,9 +54,17 @@ type Open = "leave" | "name" | "move" | null;
  * The three dialogs that stopped being native `<dialog>` elements (T219, D17), each behind a button so
  * the screens tool opens them with `--interact` (`click:[data-open=leave]`, `name`, `move`): the leave
  * question of an unsaved edit, "New subtopic" and "Move to…". The Obsidian comparison, the fourth, opens
- * from Settings › Integrations.
+ * from Settings › Integrations. The buttons stand for the topics the move dialog lists: `load` reads their
+ * count, and the frame follows that read (loading, failed, none, or the buttons), as the other galleries do.
  */
-export function MovedDialogsGallery({ t }: { t: Translator }) {
+export function MovedDialogsGallery({
+  t,
+  load
+}: {
+  t: Translator;
+  load: () => Promise<readonly number[]>;
+}) {
+  const { state, retry } = useGalleryLoad(load);
   const [open, setOpen] = useState<Open>(null);
   const [picker, setPicker] = useState<TopicPickerController | null>(null);
   const close = () => setOpen(null);
@@ -63,21 +75,38 @@ export function MovedDialogsGallery({ t }: { t: Translator }) {
   return (
     <div
       data-surface="moved-dialogs"
-      data-state="success"
+      data-state={galleryFrame(state)}
       className="grid h-screen content-start gap-4 bg-background p-8 text-foreground"
     >
       <h1 className="m-0 font-reading text-xl font-semibold">Diálogos</h1>
-      <div className="flex flex-wrap gap-2">
-        <Button data-open="leave" onClick={() => show("leave")}>
-          Sair da edição
-        </Button>
-        <Button data-open="name" onClick={() => show("name")}>
-          Novo subtópico
-        </Button>
-        <Button data-open="move" onClick={() => show("move")}>
-          Mover para…
-        </Button>
-      </div>
+      {state.status === "loading" ? (
+        <LoadingState t={t} className="max-w-sm">
+          <SkeletonRows rows={1} className="h-12" />
+        </LoadingState>
+      ) : state.status === "error" ? (
+        <ErrorState
+          t={t}
+          message="Não foi possível carregar os tópicos."
+          kept="Os diálogos leem esta lista de tópicos."
+          onRetry={retry}
+        />
+      ) : state.items.length === 0 ? (
+        <EmptyState headline="Nenhum tópico ainda" className="max-w-sm">
+          Sem tópicos, a pergunta de mover não tem para onde levar uma nota.
+        </EmptyState>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button data-open="leave" onClick={() => show("leave")}>
+            Sair da edição
+          </Button>
+          <Button data-open="name" onClick={() => show("name")}>
+            Novo subtópico
+          </Button>
+          <Button data-open="move" onClick={() => show("move")}>
+            Mover para…
+          </Button>
+        </div>
+      )}
       {open === "leave" ? <NoteLeaveDialog t={t} onKeepEditing={close} onDiscard={close} /> : null}
       {open === "name" ? (
         <TopicNameDialog
