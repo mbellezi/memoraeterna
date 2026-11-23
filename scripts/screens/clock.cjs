@@ -11,17 +11,23 @@
 //   2. the DevTools protocol is attached;
 //   3. `Emulation.setTimezoneOverride` pins the page's zone (ICU's default: `Date`'s local methods and
 //      every `Intl` formatter without a `timeZone`), whatever the machine's zone or the `TZ` it inherited;
-//   4. `Emulation.setLocaleOverride` gives the page the run's locale as its default (`navigator.language`,
-//      `Intl` without a locale, `localeCompare` with one argument), whatever the machine's language;
+//   4. `Emulation.setLocaleOverride` gives the page the run's locale as its default (`Intl` without a
+//      locale, `localeCompare` and `toLocale*` with no locale), whatever the machine's language
+//      (`navigator.language` stays the machine's: nothing the bundle holds reads it, a guard holds that);
 //   5. `Page.enable`, then `Page.addScriptToEvaluateOnNewDocument` installs `installPinnedClock` in the
 //      page's main world, which the protocol runs in every new document before any of its own scripts
 //      (without `Page.enable` the script is accepted and never runs).
 // The overrides and the script hold for the session, across the navigation to the bundle that follows.
-// The clock is moved by a constant offset, never frozen: at install "now" is the pinned instant to the
-// millisecond and then runs at real speed; `performance.now()`, `requestAnimationFrame` and the timers
-// stay real, so transitions, debounces and the tool's own waits behave as in the app. The harness
-// re-anchors the offset at the start of every mount (`window.__screensClock.anchor()`): one page serves
-// a whole run, and a capture must not depend on how many captures ran before it in that page.
+// The clock HOLDS at the pinned instant from install until the first `anchor()`: while the bundle is
+// evaluated, every fixture stamped at load reads exactly the pin (had it run, a stamp would read the pin
+// plus the bundle's evaluation time, which depends on the screens in the run, and sit that far in the
+// future of the mount: "há 11 dias" for a fixture's 12). The bundle is one eagerly evaluated chunk
+// (`buildBundle` refuses any other), so no fixture module is evaluated after the first anchor. Each
+// `anchor()` (the harness calls it at the start of every mount: one page serves a whole run, and a
+// capture must not depend on how many ran before it) moves the clock back to the pin and lets it run at
+// real speed by a constant offset; `performance.now()`, `requestAnimationFrame` and the timers stay
+// real, so transitions, debounces and the tool's own waits behave as in the app. A page that never
+// anchors (a contact sheet: images only) keeps the pin.
 // Kept free of Electron so the capture process (CommonJS) and the tests share the same code.
 
 /** The instant every capture renders at. */
@@ -37,7 +43,8 @@ const protocolVersion = "1.3";
 
 /**
  * The page side, shipped as source text (`pinScript`): it must not close over anything. It replaces
- * the global `Date` with one whose `Date.now()`, `new Date()` and `Date()` read `realNow() + offset`,
+ * the global `Date` with one whose `Date.now()`, `new Date()` and `Date()` read the pin until the first
+ * `anchor()` and `realNow() + offset` after it,
  * and makes `Intl.DateTimeFormat`'s `format()` and `formatToParts()` with no date read the same clock
  * (V8 reads its own clock there, not `Date.now`). Everything else is the real `Date`: `new Date(x)`,
  * `Date.parse`, `Date.UTC`, the prototype and its methods. `window.__screensClock` (not enumerable)
@@ -46,8 +53,9 @@ const protocolVersion = "1.3";
 function installPinnedClock(scope, pinnedMs, zone) {
   const RealDate = scope.Date;
   const realNow = RealDate.now.bind(RealDate);
-  let offset = pinnedMs - realNow();
-  const now = () => realNow() + offset;
+  // null: held at the pin (from install until the first anchor).
+  let offset = null;
+  const now = () => (offset === null ? pinnedMs : realNow() + offset);
   function PinnedDate(...args) {
     if (new.target === undefined) return new RealDate(now()).toString();
     return Reflect.construct(RealDate, args.length === 0 ? [now()] : args, new.target);
@@ -89,7 +97,7 @@ function installPinnedClock(scope, pinnedMs, zone) {
     value: Object.freeze({
       pinnedMs,
       zone,
-      /** Moves the clock back to the pinned instant; returns `Date.now()` right after. */
+      /** Moves the clock back to the pinned instant and lets it run; returns `Date.now()` right after. */
       anchor() {
         offset = pinnedMs - realNow();
         return now();

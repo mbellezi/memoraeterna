@@ -38,7 +38,16 @@ const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
 const { applyMatrix, comparePixels, inspectCapture } = require("./pixels.cjs");
 const { layerProblems, readLayersExpression } = require("./layer-check.cjs");
-const { openPinnedWindow } = require("./clock.cjs");
+const { clockProblems, openPinnedWindow } = require("./clock.cjs");
+
+/**
+ * The pinned clock as a re-mount read it (the determinism check's second render, an interaction's
+ * mount): its problems, as the base mount's are judged in `verify.ts`. A refused mount has no reading.
+ */
+const clockReasons = (mounted, when) =>
+  mounted.rendered
+    ? clockProblems(mounted.rendered.clock, plan.locale).map((problem) => `${problem} ${when}`)
+    : [];
 
 const plan = JSON.parse(readFileSync(process.argv[process.argv.length - 1], "utf8"));
 const temporary = mkdtempSync(join(tmpdir(), "memora-screens-"));
@@ -404,7 +413,11 @@ async function run() {
       // render, and is reported as such; anything beyond fails.
       const compared = comparePixels(firstBitmap, bitmap, width, "bgra");
       const difference = compared.difference;
-      const secondReasons = [...second.reasons, ...secondProblems];
+      const secondReasons = [
+        ...second.reasons,
+        ...secondProblems,
+        ...clockReasons(second, "in the second render")
+      ];
       return {
         ...line,
         dom: { same: dom.same, message: dom.message, lines: dom.lines },
@@ -539,6 +552,7 @@ async function run() {
           try {
             await parkPointer();
             const mounted = await mountJob(job, false);
+            problems.push(...clockReasons(mounted, `in the mount for ${state.name}`));
             if (!mounted.ok)
               problems.push(
                 `the surface did not mount for ${state.name}: ${mounted.reasons.join("; ")}`

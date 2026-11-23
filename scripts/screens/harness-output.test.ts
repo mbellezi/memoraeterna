@@ -491,9 +491,29 @@ describe("--contrast in a harness run's outputs", () => {
         contrast: { verdicts: verdicts(failing), record: true, ceilingsFile: file }
       })
     );
-    expect(out.failures).toHaveLength(1);
-    expect(out.failures[0]).toContain('text p "dim"');
+    expect(out.failures).toEqual([
+      expect.stringContaining('text p "dim"'),
+      `${base.file}: not recorded in the contrast record: the capture failed verification`
+    ]);
     expect(out.contrast).toMatchObject({ failures: 1, failedCaptures: 1 });
+    expect(readFileSync(file, "utf8")).not.toContain(key);
+  });
+
+  it("never records a capture whose page was not at the pinned clock (SCLOCK)", () => {
+    const file = recorded({});
+    const clock = { ...okResult().rendered!.clock, zone: "Asia/Tokyo" };
+    const out = writeHarnessOutputs(
+      input({
+        captures: lines,
+        results: new Map([[0, okResult({ rendered: { ...okResult().rendered!, clock } })]]),
+        contrast: { verdicts: verdicts(passing), record: true, ceilingsFile: file }
+      })
+    );
+    expect(out.failures).toContain(
+      `${base.file}: not recorded in the contrast record: the capture failed verification`
+    );
+    expect(out.failures.some((line) => line.includes("time zone is Asia/Tokyo"))).toBe(true);
+    expect(readFileSync(file, "utf8")).not.toContain(key);
   });
 
   it("adds nothing to a run that did not ask for it", () => {

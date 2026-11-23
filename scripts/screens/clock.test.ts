@@ -4,8 +4,10 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
+import { parseAst } from "vite";
 import { describe, expect, it } from "vitest";
 
+import { importExpressions, oneEagerChunk, unpinnedReads } from "./build-bundle";
 import type { ClockReading } from "./harness";
 
 interface PinnedWindow {
@@ -66,18 +68,24 @@ describe("the pinned instant (SCLOCK)", () => {
   });
 });
 
-describe("the page's clock: a constant offset on the real one", () => {
-  it("reads the pinned instant at install, then moves by exactly the real time that passed", () => {
+describe("the page's clock: held at the pin while the page loads, then a constant offset on the real one", () => {
+  it("holds at the pinned instant until the first anchor, then moves by exactly the real time that passed", () => {
     const real = { value: 1_000 };
     const page = pinnedRealm(real);
     const P = clock.pinnedEpochMs;
     expect(run(page, "Date.now()")).toBe(P);
     expect(run(page, "new Date().getTime()")).toBe(P);
+    // The bundle evaluates: real time passes, the clock holds.
+    real.value += 750;
+    expect(run(page, "Date.now()")).toBe(P);
+    expect(run(page, "Date()")).toBe(run(page, `new Date(${P}).toString()`));
+    // The first mount anchors: the clock runs from the pin.
+    expect(run(page, "__screensClock.anchor()")).toBe(P);
     real.value += 750;
     expect(run(page, "Date.now()")).toBe(P + 750);
     expect(run(page, "new Date().getTime()")).toBe(P + 750);
     expect(run(page, "Date()")).toBe(run(page, `new Date(${P + 750}).toString()`));
-    // A mount re-anchors: the clock is back at the pin whatever ran before, then moves again.
+    // Every later mount re-anchors: back at the pin whatever ran before, then running again.
     real.value += 90_000;
     expect(run(page, "__screensClock.anchor()")).toBe(P);
     expect(run(page, "Date.now()")).toBe(P);
@@ -85,12 +93,33 @@ describe("the page's clock: a constant offset on the real one", () => {
     expect(run(page, "Date.now()")).toBe(P + 40);
   });
 
-  it("advances at real speed on the real clock (it is never frozen)", () => {
+  it("puts no fixture stamped at load in the future of a mount (R1: 'há 12 dias', not 11)", () => {
+    const real = { value: 0 };
+    const page = pinnedRealm(real);
+    // As `integrations.screen.tsx` does at module level: paired 12 and 3 days before "now".
+    run(
+      page,
+      "var paired = [12, 3].map((days) => new Date(Date.now() - days * 86400000)); var stamped = Date.now();"
+    );
+    real.value += 161; // the evaluation time of the 112-surface bundle the review measured
+    run(page, "__screensClock.anchor()");
+    real.value += 5;
+    expect(run<number>(page, "Date.now() - stamped")).toBeGreaterThanOrEqual(0);
+    // `GatewayRow.tsx`'s own arithmetic: whole days since pairing, floored.
+    expect(
+      run<number[]>(
+        page,
+        "paired.map((at) => Math.max(0, Math.floor((new Date().getTime() - at.getTime()) / 86400000)))"
+      )
+    ).toEqual([12, 3]);
+  });
+
+  it("advances at real speed on the real clock once anchored (it is never frozen in a mount)", () => {
     const page = pinnedRealm();
     const P = clock.pinnedEpochMs;
-    const first = run<number>(page, "Date.now()") - P;
+    const first = run<number>(page, "__screensClock.anchor()") - P;
     expect(first).toBeGreaterThanOrEqual(0);
-    expect(first).toBeLessThan(50);
+    expect(first).toBeLessThan(clock.anchorSlackMs);
     const start = Date.now();
     while (Date.now() - start < 40) {
       // Real time passes.
@@ -98,7 +127,6 @@ describe("the page's clock: a constant offset on the real one", () => {
     const later = run<number>(page, "Date.now()") - P;
     expect(later - first).toBeGreaterThanOrEqual(40);
     expect(later - first).toBeLessThan(40 + 50);
-    expect(run<number>(page, "__screensClock.anchor()") - P).toBeLessThan(clock.anchorSlackMs);
   });
 
   it("keeps every other use of Date real", () => {
@@ -127,8 +155,11 @@ describe("the page's clock: a constant offset on the real one", () => {
   it("makes Intl.DateTimeFormat with no date read the pinned clock too", () => {
     const real = { value: 0 };
     const page = pinnedRealm(real);
-    real.value += 60_000;
+    real.value += 30_000;
     const formatter = `new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short", hourCycle: "h23" })`;
+    expect(run(page, `${formatter}.format()`)).toBe("2026-11-23, 12:00");
+    run(page, "__screensClock.anchor()");
+    real.value += 60_000;
     expect(run(page, `${formatter}.format()`)).toBe("2026-11-23, 12:01");
     expect(run(page, `${formatter}.format(${clock.pinnedEpochMs - 3_600_000})`)).toBe(
       "2026-11-23, 11:00"
@@ -246,14 +277,15 @@ describe("guard: no capture reaches the renderer without the pin", () => {
 
   it("makes windows only through openPinnedWindow, which pins before it returns", () => {
     const tool = sources(here, /\.(c|m)?[jt]sx?$/u).filter((path) => !/\.test\.tsx?$/u.test(path));
-    const makers = tool.filter((path) =>
-      /new\s+BrowserWindow\b|\bBrowserView\b|\bWebContentsView\b|webContents\.create\b/u.test(
-        readFileSync(path, "utf8")
-      )
-    );
+    // `new BrowserWindow(`, `new electron.BrowserWindow(`, a view, or a bare web contents.
+    const maker =
+      /new\s+(?:[\w$]+\s*\.\s*)*BrowserWindow\b|\bBrowserView\b|\bWebContentsView\b|webContents\s*\.\s*create\b/u;
+    expect(maker.test("new electron.BrowserWindow({})")).toBe(true);
+    const makers = tool.filter((path) => maker.test(readFileSync(path, "utf8")));
     expect(makers.map((path) => relative(here, path))).toEqual(["clock.cjs"]);
     const source = readFileSync(join(here, "clock.cjs"), "utf8");
-    expect(count(source, /new\s+BrowserWindow\b/gu)).toBe(1);
+    expect(count(source, new RegExp(maker.source, "gu"))).toBe(1);
+    expect(count(source, /new\s+BrowserWindow\(/gu)).toBe(1);
     // The opener loads nothing but the blank document the protocol needs before it can pin.
     expect(
       [...source.matchAll(/\.load(?:File|URL)\(([^)]*)\)/gu)].map((match) => match[1])
@@ -280,11 +312,15 @@ describe("guard: no capture reaches the renderer without the pin", () => {
     const loads = [...capture.matchAll(/(\w+)\.load(?:File|URL)\(/gu)].map((match) => match[1]);
     expect(loads.length).toBeGreaterThan(0);
     expect(new Set(loads)).toEqual(new Set(["window"]));
-    expect(capture).not.toMatch(/debugger\.attach\(/u);
+    // Attached once by the opener, never attached again or detached (a detach drops the overrides).
+    expect(capture).not.toMatch(/debugger\s*\.\s*(?:attach|detach)\b/u);
     expect(capture).not.toMatch(/\bwindow\.open\(|\bnew\s+Worker\b/u);
   });
 
-  it("the harness re-anchors the clock and refuses a page without it, before any fixture or render", () => {
+  // Text order inside `mount` only: it proves the anchor precedes the variant, the fake API and the
+  // render of a mount, not anything about fixtures evaluated at module level (those run while the bundle
+  // loads, while the clock holds at the pin, and the bundle is one eager chunk: `oneEagerChunk`).
+  it("the harness re-anchors the clock and refuses a page without it, before a mount's variant, fake API and render", () => {
     const harness = readFileSync(join(here, "harness.tsx"), "utf8");
     const mount = harness.slice(harness.indexOf("async function mount("));
     const anchored = mount.indexOf("const clock = anchorClock();");
@@ -306,5 +342,39 @@ describe("guard: no capture reaches the renderer without the pin", () => {
       /\bTemporal\.Now\b|performance\.timeOrigin/u.test(readFileSync(path, "utf8"))
     );
     expect(readers.map((path) => relative(root, path))).toEqual([]);
+  });
+
+  it("the bundle is refused unless it is one chunk evaluated at load that reads nothing unpinned", () => {
+    const chunk = {
+      type: "chunk" as const,
+      fileName: "a.js",
+      code: "x()",
+      imports: [],
+      dynamicImports: []
+    };
+    const css = { type: "asset" as const, fileName: "a.css" };
+    expect(oneEagerChunk([chunk, css], [])).toEqual({ code: "x()" });
+    expect(() => oneEagerChunk([chunk, { ...chunk, fileName: "b.js" }], [])).toThrow(
+      "must be one chunk, evaluated at load; it has 2: a.js, b.js"
+    );
+    expect(() => oneEagerChunk([{ ...chunk, dynamicImports: ["lazy.js"] }], [])).toThrow(
+      "imports what it does not hold: lazy.js"
+    );
+    expect(() => oneEagerChunk([chunk], ["12: import(name)"])).toThrow(
+      "loads a module later: 12: import(name)"
+    );
+    for (const read of [
+      "navigator.language",
+      "navigator.languages",
+      "Temporal.Now",
+      "performance.timeOrigin"
+    ])
+      expect(() => oneEagerChunk([{ ...chunk, code: `f(${read})` }], [])).toThrow(
+        `reads what the capture does not pin (clock.cjs): ${read}`
+      );
+    // Text that merely names them is fine; a method called `import` is not an import expression.
+    expect(unpinnedReads('t("Temporal, para calibrar")')).toEqual([]);
+    const code = "class G { import(data) { return data; } } g.import(1); const m = import(name);";
+    expect(importExpressions(parseAst(code) as never, code)).toEqual([`65: import(name);`]);
   });
 });

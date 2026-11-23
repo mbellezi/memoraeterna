@@ -64,9 +64,10 @@
  * first paint after it, and the `data-label-drift-px` a surface sets, which fails above 2 px).
  *
  * Every capture renders at one pinned instant, 2026-11-23T12:00:00-03:00, in the zone America/Sao_Paulo
- * and with the run's locale as the page's default (`clock.cjs`, SCLOCK): the page's clock is the real one
- * moved by a constant offset, re-anchored at every mount, so no label depends on the calendar, the time
- * of day, the machine's zone or language, or how many captures ran before it. Each sidecar states the pin
+ * and with the run's locale as the page's default (`clock.cjs`, SCLOCK): the page's clock holds at the pin
+ * while the bundle loads and, from the start of every mount, runs from the pin at real speed, so no label
+ * depends on the calendar, the time of day, the machine's zone or language, how long the bundle took to
+ * load, or how many captures ran before it. Each sidecar states the pin
  * (`clock`) and the page's own reading of it (`rendered.clock`); a capture whose reading disagrees fails.
  *
  * One capture runs at a time on the machine: the lock file lives in the repository's shared git
