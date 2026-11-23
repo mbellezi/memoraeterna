@@ -826,7 +826,11 @@ export function Composer({
     if (!applied.coverBefore) setCover(null);
     setApplied(null);
     if (untouched.includes("title")) setTitleEdited(false);
-    if (!valuesRef.current.title?.trim() || untouched.includes("title")) setOnCatalogue(true);
+    if (!valuesRef.current.title?.trim() || untouched.includes("title")) {
+      // V4: back on the entry, a failure from the composer's last save no longer applies.
+      setSaveFailure(null);
+      setOnCatalogue(true);
+    }
   }
 
   /**

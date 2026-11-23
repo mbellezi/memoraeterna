@@ -42,7 +42,9 @@ const unread: BulkSeed = {
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
     ...writerFixtures(true),
-    ...workbenchFixtures({ locale }),
+    // W1: chapters 10 and 11 were saved: the book's parts read (refreshed after the save, PartsTab's
+    // `onSaved`) answers them, so the page says 9 of 12 written.
+    ...workbenchFixtures({ locale, alsoWritten: [10, 11] }),
     "ingestion.findDuplicate": null,
     "screens.seed": partial
   },

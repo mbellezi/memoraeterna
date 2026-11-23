@@ -62,7 +62,7 @@ describe("the fold's cue", () => {
     expect(await cue(1, { failed: 1 })).toBe("+1 linha abaixo: 1 não salva");
   });
 
-  it("says only the count when nothing hidden carries a note", async () => {
-    expect(await cue(3, {})).toBe("+3 linhas abaixo");
+  it("names the plain kind too when nothing hidden carries a note (W6)", async () => {
+    expect(await cue(3, {})).toBe("+3 linhas abaixo: 3 capítulos");
   });
 });

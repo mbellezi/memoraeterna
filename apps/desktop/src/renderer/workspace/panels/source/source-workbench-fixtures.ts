@@ -562,6 +562,28 @@ export interface WorkbenchFixtureOptions {
    * read (the composer keeps it there), so each screen state starts from its own drafts.
    */
   draft?: boolean;
+  /**
+   * Chapters a paste just saved (T242 W1): the book's parts read answers them too, as main does after
+   * the save (just made, notes still to come), so the count, the tab and the bar include them.
+   */
+  alsoWritten?: readonly number[];
+}
+
+/** Chapters just made by a paste: their plan titles, no notes yet, waiting to run. */
+function justMade(locale: string, numbers: readonly number[], now: number): LibraryPart[] {
+  const copy = bookCopy[pick(locale)];
+  return numbers.map((number) => ({
+    id: chapterId(number),
+    title: copy.chapters[number - 1]!,
+    type: "BookChapter",
+    structurePosition: null,
+    number: String(number),
+    firstPage: String(chapterPages[number - 1]![0]),
+    noteCount: 0,
+    processingStatus: "pending",
+    createdAt: iso(now - minute),
+    updatedAt: microIso(now - minute)
+  }));
 }
 
 /**
@@ -615,7 +637,10 @@ export function workbenchFixtures(options: WorkbenchFixtureOptions) {
           parentId === workbenchBookId
             ? options.emptyBook
               ? []
-              : bookParts(locale, Date.now(), options.sharedNumber === true)
+              : [
+                  ...bookParts(locale, Date.now(), options.sharedNumber === true),
+                  ...justMade(locale, options.alsoWritten ?? [], Date.now())
+                ]
             : parentId === workbenchIssueId
               ? issueParts(locale)
               : []

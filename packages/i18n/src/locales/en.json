@@ -2057,8 +2057,8 @@
         "sections": "{count} sections saved"
       },
       "cancel": "Cancel",
-      "clashRowRow": "{number} is also on “{holder}”: choose another number.",
-      "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number.",
+      "clashRowRow": "{number} is also on “{holder}”: choose another number; the next free one is {free}.",
+      "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number; the next free one is {free}.",
       "close": "Close",
       "create": {
         "articles": "Create {count} articles",
@@ -2073,8 +2073,17 @@
       "discard": {
         "action": "Discard this paste",
         "confirm": "Discard",
-        "description": "The parts already saved stay as they are; the text of the missing ones is lost.",
-        "title": "Discard this paste?"
+        "title": "Discard this paste?",
+        "lostOne": {
+          "chapters": "The text of chapter {parts} has not been saved yet and will be lost.",
+          "sections": "The text of section {parts} has not been saved yet and will be lost.",
+          "articles": "The text of {parts} has not been saved yet and will be lost."
+        },
+        "lost": {
+          "chapters": "The text of chapters {parts} has not been saved yet and will be lost.",
+          "sections": "The text of sections {parts} has not been saved yet and will be lost.",
+          "articles": "The texts of {parts} have not been saved yet and will be lost."
+        }
       },
       "done": {
         "articles": "{count} articles created.",
@@ -2267,8 +2276,6 @@
         "willSkip": "won’t be created",
         "kept": "Not created: it already exists in “{title}”.",
         "keptRepeat": "Not created: it repeats “{title}”.",
-        "status": "{count} texts are already in the Library or repeat in this paste. By default they are created here anyway.",
-        "statusOne": "1 text is already in the Library or repeats in this paste. By default it is created here anyway.",
         "allSkipped": "Nothing to create: the rows marked “Don’t create” stay as they are.",
         "checking": "Checking whether any of these texts is already in the Library…",
         "leadSkipped": {
@@ -2283,7 +2290,11 @@
         "checkingShort": "Checking…",
         "seeRow": "See the row",
         "seeFirst": "See the first",
-        "ready": "Check done: the preview is ready."
+        "ready": "Check done: the preview is ready.",
+        "statusLibraryOne": "1 text is already in the Library. By default it is created here too, as a second copy.",
+        "statusLibrary": "{count} texts are already in the Library. By default they are created here too, as second copies.",
+        "statusRepeatOne": "1 text repeats in this paste. By default both are created.",
+        "statusRepeat": "{count} texts repeat in this paste. By default all of them are created."
       },
       "freeSlot": "next free number",
       "reason": {
@@ -2311,7 +2322,8 @@
       },
       "blocked": {
         "one": "To create, give “{title}” another number.",
-        "many": "To create, give the {count} marked lines other numbers."
+        "many": "To create, give the {count} marked lines other numbers.",
+        "nothing": "Nothing to create."
       },
       "below": {
         "library": "{count} already in the Library",
@@ -2323,7 +2335,7 @@
       },
       "waitingOne": "“{title}”, which needs another number",
       "waitingMany": "{count} that need another number",
-      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”.",
+      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”; the next free one is {free}.",
       "planNumber": "number from the plan"
     },
     "container": {

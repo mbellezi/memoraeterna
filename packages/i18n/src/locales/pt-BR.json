@@ -2057,8 +2057,8 @@
         "sections": "{count} seções salvas"
       },
       "cancel": "Cancelar",
-      "clashRowRow": "O {number} também está em “{holder}”: escolha outro número.",
-      "clashWrittenRow": "O {number} já é de “{holder}”: escolha outro número.",
+      "clashRowRow": "O {number} também está em “{holder}”: escolha outro número; o próximo livre é o {free}.",
+      "clashWrittenRow": "O {number} já é de “{holder}”: escolha outro número; o próximo livre é o {free}.",
       "close": "Fechar",
       "create": {
         "articles": "Criar {count} artigos",
@@ -2073,8 +2073,17 @@
       "discard": {
         "action": "Descartar esta colagem",
         "confirm": "Descartar",
-        "description": "As partes já salvas ficam como estão; o texto das que faltam se perde.",
-        "title": "Descartar esta colagem?"
+        "title": "Descartar esta colagem?",
+        "lostOne": {
+          "chapters": "O texto do capítulo {parts} ainda não foi salvo e será perdido.",
+          "sections": "O texto da seção {parts} ainda não foi salvo e será perdido.",
+          "articles": "O texto de {parts} ainda não foi salvo e será perdido."
+        },
+        "lost": {
+          "chapters": "O texto dos capítulos {parts} ainda não foi salvo e será perdido.",
+          "sections": "O texto das seções {parts} ainda não foi salvo e será perdido.",
+          "articles": "O texto de {parts} ainda não foi salvo e será perdido."
+        }
       },
       "done": {
         "articles": "{count} artigos criados.",
@@ -2267,8 +2276,6 @@
         "willSkip": "não será criado",
         "kept": "Não criado: já existe em “{title}”.",
         "keptRepeat": "Não criado: repete “{title}”.",
-        "status": "{count} textos já estão na Biblioteca ou se repetem nesta colagem. Por padrão, são criados aqui mesmo assim.",
-        "statusOne": "1 texto já está na Biblioteca ou se repete nesta colagem. Por padrão, é criado aqui mesmo assim.",
         "allSkipped": "Nada a criar: as linhas marcadas “Não criar” ficam como estão.",
         "checking": "Conferindo se algum destes textos já está na Biblioteca…",
         "leadSkipped": {
@@ -2283,7 +2290,11 @@
         "checkingShort": "Conferindo…",
         "seeRow": "Ver a linha",
         "seeFirst": "Ver a primeira",
-        "ready": "Conferência feita: a prévia está pronta."
+        "ready": "Conferência feita: a prévia está pronta.",
+        "statusLibraryOne": "1 texto já está na Biblioteca. Por padrão, é criado aqui também, como uma segunda cópia.",
+        "statusLibrary": "{count} textos já estão na Biblioteca. Por padrão, são criados aqui também, como segundas cópias.",
+        "statusRepeatOne": "1 texto se repete nesta colagem. Por padrão, os dois são criados.",
+        "statusRepeat": "{count} textos se repetem nesta colagem. Por padrão, todos são criados."
       },
       "freeSlot": "próximo número livre",
       "reason": {
@@ -2311,7 +2322,8 @@
       },
       "blocked": {
         "one": "Para criar, dê outro número a “{title}”.",
-        "many": "Para criar, dê outro número às {count} linhas marcadas."
+        "many": "Para criar, dê outro número às {count} linhas marcadas.",
+        "nothing": "Nada a criar."
       },
       "below": {
         "library": "{count} já na Biblioteca",
@@ -2323,7 +2335,7 @@
       },
       "waitingOne": "“{title}”, que espera outro número",
       "waitingMany": "{count} que esperam outro número",
-      "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”.",
+      "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”; o próximo livre é o {free}.",
       "planNumber": "número do plano"
     },
     "container": {

@@ -2057,8 +2057,8 @@
         "sections": "{count} sections enregistrées"
       },
       "cancel": "Annuler",
-      "clashRowRow": "Le {number} est aussi sur « {holder} » : choisissez un autre numéro.",
-      "clashWrittenRow": "Le {number} appartient déjà à « {holder} » : choisissez un autre numéro.",
+      "clashRowRow": "Le {number} est aussi sur « {holder} » : choisissez un autre numéro ; le prochain libre est le {free}.",
+      "clashWrittenRow": "Le {number} appartient déjà à « {holder} » : choisissez un autre numéro ; le prochain libre est le {free}.",
       "close": "Fermer",
       "create": {
         "articles": "Créer {count} articles",
@@ -2073,8 +2073,17 @@
       "discard": {
         "action": "Abandonner ce collage",
         "confirm": "Abandonner",
-        "description": "Les parties déjà enregistrées restent telles quelles ; le texte des autres est perdu.",
-        "title": "Abandonner ce collage ?"
+        "title": "Abandonner ce collage ?",
+        "lostOne": {
+          "chapters": "Le texte du chapitre {parts} n’a pas encore été enregistré et sera perdu.",
+          "sections": "Le texte de la section {parts} n’a pas encore été enregistré et sera perdu.",
+          "articles": "Le texte de {parts} n’a pas encore été enregistré et sera perdu."
+        },
+        "lost": {
+          "chapters": "Le texte des chapitres {parts} n’a pas encore été enregistré et sera perdu.",
+          "sections": "Le texte des sections {parts} n’a pas encore été enregistré et sera perdu.",
+          "articles": "Les textes de {parts} n’ont pas encore été enregistrés et seront perdus."
+        }
       },
       "done": {
         "articles": "{count} articles créés.",
@@ -2267,8 +2276,6 @@
         "willSkip": "ne sera pas créé",
         "kept": "Non créé : il existe déjà dans « {title} ».",
         "keptRepeat": "Non créé : il répète « {title} ».",
-        "status": "{count} textes sont déjà dans la Bibliothèque ou se répètent dans ce collage. Par défaut, ils sont créés ici quand même.",
-        "statusOne": "1 texte est déjà dans la Bibliothèque ou se répète dans ce collage. Par défaut, il est créé ici quand même.",
         "allSkipped": "Rien à créer : les lignes marquées « Ne pas créer » restent telles quelles.",
         "checking": "Vérification : l’un de ces textes est-il déjà dans la Bibliothèque…",
         "leadSkipped": {
@@ -2283,7 +2290,11 @@
         "checkingShort": "Vérification…",
         "seeRow": "Voir la ligne",
         "seeFirst": "Voir la première",
-        "ready": "Vérification faite : l’aperçu est prêt."
+        "ready": "Vérification faite : l’aperçu est prêt.",
+        "statusLibraryOne": "1 texte est déjà dans la Bibliothèque. Par défaut, il est créé ici aussi, comme une seconde copie.",
+        "statusLibrary": "{count} textes sont déjà dans la Bibliothèque. Par défaut, ils sont créés ici aussi, comme des secondes copies.",
+        "statusRepeatOne": "1 texte se répète dans ce collage. Par défaut, les deux sont créés.",
+        "statusRepeat": "{count} textes se répètent dans ce collage. Par défaut, tous sont créés."
       },
       "freeSlot": "prochain numéro libre",
       "reason": {
@@ -2311,7 +2322,8 @@
       },
       "blocked": {
         "one": "Pour créer, donnez un autre numéro à « {title} ».",
-        "many": "Pour créer, donnez un autre numéro aux {count} lignes signalées."
+        "many": "Pour créer, donnez un autre numéro aux {count} lignes signalées.",
+        "nothing": "Rien à créer."
       },
       "below": {
         "library": "{count} déjà dans la Bibliothèque",
@@ -2323,7 +2335,7 @@
       },
       "waitingOne": "« {title} », qui attend un autre numéro",
       "waitingMany": "{count} qui attendent un autre numéro",
-      "clashStyle": "Le {number} est le même numéro que le {holderNumber} de « {holder} ».",
+      "clashStyle": "Le {number} est le même numéro que le {holderNumber} de « {holder} » ; le prochain libre est le {free}.",
       "planNumber": "numéro du plan"
     },
     "container": {

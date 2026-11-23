@@ -193,9 +193,9 @@ export function useRowsBelow(
 const noNotes: Readonly<Record<string, number>> = {};
 
 /**
- * The footer's cue: "+3 linhas abaixo", a link that scrolls to them, then, when any hidden row holds
- * something the person decided or should see, every kind it hides counted (S4: "+3 linhas abaixo: 2
- * capítulos e 1 mantida sem número"); nothing when no row is hidden.
+ * The footer's cue: "+3 linhas abaixo", a link that scrolls to them, then every kind it hides
+ * counted (S4, W6: "+3 linhas abaixo: 2 capítulos e 1 mantida sem número", "+2 linhas abaixo: 2
+ * capítulos"); nothing when no row is hidden.
  */
 export function RowsBelowCue({
   t,
@@ -222,10 +222,11 @@ export function RowsBelowCue({
       return text ? [{ count, text }] : [];
     });
   const plain = below.count - noted.reduce((sum, note) => sum + note.count, 0);
-  const kinds =
-    noted.length === 0
-      ? []
-      : [...(plain > 0 && plainText ? [plainText(plain)] : []), ...noted.map((note) => note.text)];
+  // W6: the plain rows are named too ("+2 linhas abaixo: 2 capítulos"), with or without a note.
+  const kinds = [
+    ...(plain > 0 && plainText ? [plainText(plain)] : []),
+    ...noted.map((note) => note.text)
+  ];
   const extra =
     kinds.length > 0
       ? new Intl.ListFormat(t.locale, { style: "long", type: "conjunction" }).format(kinds)

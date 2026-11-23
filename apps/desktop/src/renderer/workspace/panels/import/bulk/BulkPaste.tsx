@@ -16,6 +16,7 @@ import {
   ClipboardPaste,
   Copy,
   FileText,
+  Info,
   LoaderCircle
 } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
@@ -119,7 +120,8 @@ const leaveCopy: LeaveCopy = {
 };
 const discardCopy: LeaveCopy = {
   title: "import.bulk.discard.title",
-  description: "import.bulk.discard.description",
+  // W5: replaced by the unit's sentence naming what would be lost.
+  description: "import.bulk.discard.lostOne.chapters",
   keep: "import.bulk.leave.keep",
   discard: "import.bulk.discard.confirm"
 };
@@ -235,6 +237,14 @@ export function BulkPaste({
   );
   const split = useMemo(() => splitByHeadings(text, level ?? undefined), [text, level]);
   const pastedWords = useMemo(() => countWords(text), [text]);
+  const skipped = useMemo(
+    () =>
+      new Set([
+        ...Object.entries(answers).flatMap(([key, each]) => (each.answer === "skip" ? [key] : [])),
+        ...Object.entries(statuses).flatMap(([key, each]) => (each.kind === "kept" ? [key] : []))
+      ]),
+    [answers, statuses]
+  );
   const rows = useMemo(
     () =>
       bulkRows({
@@ -245,9 +255,10 @@ export function BulkPaste({
         parts,
         frozen,
         typed,
+        skipped,
         ...(leadAt === undefined ? {} : { leadAt })
       }),
-    [split, joinLead, kind, container.plan, parts, frozen, typed, leadAt]
+    [split, joinLead, kind, container.plan, parts, frozen, typed, skipped, leadAt]
   );
   // A screen's seeded states land on its rows by index.
   const [seeded] = useState(() => seed?.statuses);
@@ -477,13 +488,18 @@ export function BulkPaste({
           values: { count: scope.beyond, limit: duplicateCheckLimit }
         })
       : null;
-  // M2: why the button cannot be pressed, said beside it.
+  // M2, W4: why the button cannot be pressed, said beside it: a number to change, or nothing to create
+  // (a state, not a fault: the neutral glyph).
   const blockedLine =
-    view !== "preview" || saving || waitingClashes.length === 0
+    view !== "preview" || saving
       ? null
-      : waitingClashes.length === 1
-        ? t("import.bulk.blocked.one", { values: { title: waitingClashes[0]!.title } })
-        : t("import.bulk.blocked.many", { values: { count: waitingClashes.length } });
+      : nothingLine
+        ? t("import.bulk.blocked.nothing")
+        : waitingClashes.length === 0
+          ? null
+          : waitingClashes.length === 1
+            ? t("import.bulk.blocked.one", { values: { title: waitingClashes[0]!.title } })
+            : t("import.bulk.blocked.many", { values: { count: waitingClashes.length } });
   // Q1: the duplicate check ran and has ended (said once, politely).
   const checkEnded =
     view === "preview" && !attempted && !saving && !checking && scope.checkable.length > 0;
@@ -491,11 +507,22 @@ export function BulkPaste({
   const stoppedStatus = stopped ? shown[stopped.key] : undefined;
   // H1: "Ver a linha" brings the first duplicate row into view and focuses its choice.
   const firstDuplicate = tally.duplicates[0] ?? null;
+  // W3: one sentence per kind: a text already in the Library, a text repeated in this paste.
+  const duplicateKinds = tally.duplicates.map((row) => duplicateOf(row, found, answers)?.kind);
+  const kindCount = (kind: "library" | "repeat") =>
+    duplicateKinds.filter((each) => each === kind).length;
+  const duplicateSentence = (kind: "library" | "repeat") => {
+    const count = kindCount(kind);
+    if (count === 0) return null;
+    const [one, many]: [MessageKey, MessageKey] =
+      kind === "library"
+        ? ["import.bulk.dup.statusLibraryOne", "import.bulk.dup.statusLibrary"]
+        : ["import.bulk.dup.statusRepeatOne", "import.bulk.dup.statusRepeat"];
+    return t(count === 1 ? one : many, { values: { count } });
+  };
   const duplicateStatus =
     !attempted && tally.duplicates.length > 0
-      ? t(tally.duplicates.length === 1 ? "import.bulk.dup.statusOne" : "import.bulk.dup.status", {
-          values: { count: tally.duplicates.length }
-        })
+      ? [duplicateSentence("library"), duplicateSentence("repeat")].filter(Boolean).join(" ")
       : null;
   const status =
     view !== "preview"
@@ -658,7 +685,14 @@ export function BulkPaste({
                 size="sm"
                 disabled={saving}
                 data-bulk-discard=""
-                onClick={() => setAsking("discard")}
+                onClick={() => {
+                  // W5: nothing unsaved goes at once; otherwise the dialog names what is lost.
+                  if (tally.missing.length > 0) setAsking("discard");
+                  else {
+                    sessions.delete(container.id);
+                    onClose(0);
+                  }
+                }}
               >
                 {t("import.bulk.discard.action")}
               </Button>
@@ -710,7 +744,7 @@ export function BulkPaste({
                 <span className="block font-semibold">{nothingLine}</span>
               ) : sameLine ? (
                 <>
-                  <span className="block font-semibold">{`${kicker}.`}</span>
+                  <span className="block font-semibold [text-wrap:balance]">{`${kicker}.`}</span>
                   <span className="block">{sameLine}</span>
                   {writtenLine ? (
                     <span className="block text-secondary-foreground">{writtenLine}</span>
@@ -980,7 +1014,17 @@ export function BulkPaste({
                 data-bulk-blocked=""
                 className="flex max-w-[12.5rem] items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]"
               >
-                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+                {nothingLine ? (
+                  <Info
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
+                  />
+                ) : (
+                  <AlertTriangle
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-warning"
+                  />
+                )}
                 {blockedLine}
               </span>
             ) : null}
@@ -1057,7 +1101,16 @@ export function BulkPaste({
       ) : asking === "discard" ? (
         <NoteLeaveDialog
           t={t}
-          copy={discardCopy}
+          copy={{
+            ...discardCopy,
+            description: byUnit(
+              tally.missing.length === 1
+                ? "import.bulk.discard.lostOne"
+                : "import.bulk.discard.lost",
+              unit
+            )
+          }}
+          descriptionValues={{ parts: listText(tally.missing.map(nameOf), t.locale) }}
           onKeepEditing={() => setAsking(null)}
           onDiscard={() => {
             setAsking(null);
@@ -1222,10 +1275,8 @@ function RowView({
         {clash ? (
           <span id={`${idBase}-clash`} className="text-sm text-foreground">
             {t(
-              // Q4: the same value written in another style ("1" beside "I") says so.
-              row.clash!.number !== null &&
-                row.clash!.number.trim().toLocaleUpperCase() !==
-                  (row.number ?? "").trim().toLocaleUpperCase()
+              // Q4, V5: the same value written in another style ("1" beside "I") says so.
+              row.clash!.otherStyle
                 ? "import.bulk.clashStyle"
                 : row.clash!.kind === "written"
                   ? "import.bulk.clashWrittenRow"
@@ -1234,7 +1285,8 @@ function RowView({
                 values: {
                   number: row.number ?? "",
                   holder: row.clash!.title,
-                  holderNumber: row.clash!.number ?? ""
+                  holderNumber: row.clash!.number ?? "",
+                  free: row.clash!.free ?? ""
                 }
               }
             )}

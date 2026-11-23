@@ -61,6 +61,77 @@ function rowsOf(text: string, joinLead = false) {
   });
 }
 
+describe("bulkRows: a plan row is chosen by the row's final number (V1)", () => {
+  const plan = [
+    { number: "7", title: "Sete" },
+    { number: "8", title: "Interlúdio", pages: { start: "80", end: "85" } },
+    { number: "12", title: "Interlúdio", pages: { start: "120", end: "125" } }
+  ];
+  const of = (
+    text: string,
+    written: { id: string; title: string; number: string; firstPage: null }[] = [],
+    typed?: Record<number, string>
+  ) =>
+    bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan,
+      parts: written,
+      ...(typed ? { typed } : {})
+    }).map((row) => [
+      row.number,
+      row.numberFrom,
+      row.pages?.start ?? null,
+      row.clash?.kind ?? null
+    ]);
+  const two = "# Interlúdio\na\n\n# Interlúdio\nb";
+
+  it("(a) two unnumbered rows of one title take its plan rows in order, never clashing", () => {
+    expect(of(two)).toEqual([
+      ["8", "plan", "80", null],
+      ["12", "plan", "120", null]
+    ]);
+  });
+
+  it("(a') a typed number re-chooses the plan row and its pages at once", () => {
+    expect(of(two, [], { 1: "12" })[1]).toEqual(["12", "typed", "120", null]);
+    // No plan row of that title at 9: no plan pages.
+    expect(of(two, [], { 1: "9" })[1]).toEqual(["9", "typed", null, null]);
+  });
+
+  it("(b) with 8 written, the next row of that title takes 12", () => {
+    const written = [{ id: "w8", title: "Interlúdio", number: "8", firstPage: null }];
+    // The first pasted “Interlúdio” is the written chapter itself (a written part answers one row).
+    expect(of(two, written)).toEqual([
+      ["8", "written", "80", null],
+      ["12", "plan", "120", null]
+    ]);
+  });
+
+  it("(c) a heading's own number picks the plan row of that value", () => {
+    expect(of("# 12. Interlúdio\nb")).toEqual([["12", "heading", "120", null]]);
+  });
+});
+
+describe("bulkRows: a row answered “Não criar” holds no number (V2)", () => {
+  it("never makes a row that will be created clash, and takes no slot", () => {
+    const text = "# Capítulo 10 — X\na\n\n# Capítulo 10 — Y\nb";
+    const first = rowsOf(text);
+    expect(first.map((row) => row.clash?.kind ?? null)).toEqual(["row", "row"]);
+    const skipped = new Set([first[0]!.key]);
+    const rows = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: container.plan,
+      parts,
+      skipped
+    });
+    expect(rows.map((row) => row.clash)).toEqual([null, null]);
+  });
+});
+
 describe("bulkRows: what the preview shows is what is saved", () => {
   it("planned titles take the plan's numbers and pages, marked as from the plan (frame 6a)", () => {
     const rows = rowsOf(pasted);
@@ -171,10 +242,12 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     const seven = parts.find((part) => part.number === "7")!;
     const text = "# Capítulo 7 — Repetido\na\n# Capítulo 10 — X\nb\n# Capítulo 10 — Y\nc";
     const rows = rowsOf(text);
+    // W2: each clash says the next free number ("Criar" would give 6: the plan's lowest slot without
+    // a part, past every row of this paste).
     expect(rows.map((row) => row.clash)).toEqual([
-      { kind: "written", title: seven.title, number: "7" },
-      { kind: "row", title: "Y", number: "10" },
-      { kind: "row", title: "X", number: "10" }
+      { kind: "written", title: seven.title, number: "7", otherStyle: false, free: "6" },
+      { kind: "row", title: "Y", number: "10", otherStyle: false, free: "6" },
+      { kind: "row", title: "X", number: "10", otherStyle: false, free: "6" }
     ]);
     expect(bulkTally(rows, {}).clashes).toHaveLength(3);
     const fixed = bulkRows({
@@ -334,8 +407,8 @@ describe("bulkRows: what the preview shows is what is saved", () => {
       ]);
       // It then clashes, or not, by the ordinary number rule: a written chapter 3 holds it.
       const written = [{ id: "w3", title: "Outro", number: "3", firstPage: null }];
-      expect(of("# 3. Buracos de minhoca\nx", written).map((row) => row.clash)).toEqual([
-        { kind: "written", title: "Outro", number: "3" }
+      expect(of("# 3. Buracos de minhoca\nx", written).map((row) => row.clash)).toMatchObject([
+        { kind: "written", title: "Outro", number: "3", otherStyle: false }
       ]);
     });
 
@@ -345,6 +418,13 @@ describe("bulkRows: what the preview shows is what is saved", () => {
       ]);
       // The same value in the plan's other style still matches in a plan of one style.
       expect(of("# X. Buracos de minhoca\nx").map((row) => row.fromPlan)).toEqual([true]);
+    });
+
+    it("“08” against “8” is the same style; “1” against “I” is not (V5)", () => {
+      const written = [{ id: "w8", title: "Outro", number: "8", firstPage: null }];
+      expect(of("# 08. Novo\nx", written)[0]!.clash).toMatchObject({ otherStyle: false });
+      const roman = [{ id: "w1", title: "Um", number: "I", firstPage: null }];
+      expect(of("# 1. Novo\nx", roman)[0]!.clash).toMatchObject({ otherStyle: true });
     });
 
     it("the same title with no number takes the plan's number and pages", () => {

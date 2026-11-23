@@ -2057,8 +2057,8 @@
         "sections": "{count} secciones guardadas"
       },
       "cancel": "Cancelar",
-      "clashRowRow": "El {number} también está en “{holder}”: elige otro número.",
-      "clashWrittenRow": "El {number} ya es de “{holder}”: elige otro número.",
+      "clashRowRow": "El {number} también está en “{holder}”: elige otro número; el siguiente libre es el {free}.",
+      "clashWrittenRow": "El {number} ya es de “{holder}”: elige otro número; el siguiente libre es el {free}.",
       "close": "Cerrar",
       "create": {
         "articles": "Crear {count} artículos",
@@ -2073,8 +2073,17 @@
       "discard": {
         "action": "Descartar este pegado",
         "confirm": "Descartar",
-        "description": "Las partes ya guardadas quedan como están; el texto de las que faltan se pierde.",
-        "title": "¿Descartar este pegado?"
+        "title": "¿Descartar este pegado?",
+        "lostOne": {
+          "chapters": "El texto del capítulo {parts} aún no se guardó y se perderá.",
+          "sections": "El texto de la sección {parts} aún no se guardó y se perderá.",
+          "articles": "El texto de {parts} aún no se guardó y se perderá."
+        },
+        "lost": {
+          "chapters": "El texto de los capítulos {parts} aún no se guardó y se perderá.",
+          "sections": "El texto de las secciones {parts} aún no se guardó y se perderá.",
+          "articles": "Los textos de {parts} aún no se guardaron y se perderán."
+        }
       },
       "done": {
         "articles": "{count} artículos creados.",
@@ -2267,8 +2276,6 @@
         "willSkip": "no se creará",
         "kept": "No creado: ya existe en “{title}”.",
         "keptRepeat": "No creado: repite “{title}”.",
-        "status": "{count} textos ya están en la Biblioteca o se repiten en este pegado. Por defecto se crean aquí de todos modos.",
-        "statusOne": "1 texto ya está en la Biblioteca o se repite en este pegado. Por defecto se crea aquí de todos modos.",
         "allSkipped": "Nada que crear: las líneas marcadas “No crear” quedan como están.",
         "checking": "Comprobando si alguno de estos textos ya está en la Biblioteca…",
         "leadSkipped": {
@@ -2283,7 +2290,11 @@
         "checkingShort": "Comprobando…",
         "seeRow": "Ver la línea",
         "seeFirst": "Ver la primera",
-        "ready": "Comprobación hecha: la vista previa está lista."
+        "ready": "Comprobación hecha: la vista previa está lista.",
+        "statusLibraryOne": "1 texto ya está en la Biblioteca. Por defecto, se crea aquí también, como una segunda copia.",
+        "statusLibrary": "{count} textos ya están en la Biblioteca. Por defecto, se crean aquí también, como segundas copias.",
+        "statusRepeatOne": "1 texto se repite en este pegado. Por defecto, se crean los dos.",
+        "statusRepeat": "{count} textos se repiten en este pegado. Por defecto, se crean todos."
       },
       "freeSlot": "siguiente número libre",
       "reason": {
@@ -2311,7 +2322,8 @@
       },
       "blocked": {
         "one": "Para crear, da otro número a “{title}”.",
-        "many": "Para crear, da otro número a las {count} líneas marcadas."
+        "many": "Para crear, da otro número a las {count} líneas marcadas.",
+        "nothing": "Nada que crear."
       },
       "below": {
         "library": "{count} ya en la Biblioteca",
@@ -2323,7 +2335,7 @@
       },
       "waitingOne": "“{title}”, que espera otro número",
       "waitingMany": "{count} que esperan otro número",
-      "clashStyle": "El {number} es el mismo número que el {holderNumber} de “{holder}”.",
+      "clashStyle": "El {number} es el mismo número que el {holderNumber} de “{holder}”; el siguiente libre es el {free}.",
       "planNumber": "número del plan"
     },
     "container": {

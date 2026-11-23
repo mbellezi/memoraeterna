@@ -2057,8 +2057,8 @@
         "sections": "{count} sezioni salvate"
       },
       "cancel": "Annulla",
-      "clashRowRow": "Il {number} è anche su “{holder}”: scegli un altro numero.",
-      "clashWrittenRow": "Il {number} è già di “{holder}”: scegli un altro numero.",
+      "clashRowRow": "Il {number} è anche su “{holder}”: scegli un altro numero; il prossimo libero è il {free}.",
+      "clashWrittenRow": "Il {number} è già di “{holder}”: scegli un altro numero; il prossimo libero è il {free}.",
       "close": "Chiudi",
       "create": {
         "articles": "Crea {count} articoli",
@@ -2073,8 +2073,17 @@
       "discard": {
         "action": "Scarta questo incolla",
         "confirm": "Scarta",
-        "description": "Le parti già salvate restano come sono; il testo di quelle mancanti si perde.",
-        "title": "Scartare questo incolla?"
+        "title": "Scartare questo incolla?",
+        "lostOne": {
+          "chapters": "Il testo del capitolo {parts} non è ancora stato salvato e andrà perso.",
+          "sections": "Il testo della sezione {parts} non è ancora stato salvato e andrà perso.",
+          "articles": "Il testo di {parts} non è ancora stato salvato e andrà perso."
+        },
+        "lost": {
+          "chapters": "Il testo dei capitoli {parts} non è ancora stato salvato e andrà perso.",
+          "sections": "Il testo delle sezioni {parts} non è ancora stato salvato e andrà perso.",
+          "articles": "I testi di {parts} non sono ancora stati salvati e andranno persi."
+        }
       },
       "done": {
         "articles": "{count} articoli creati.",
@@ -2267,8 +2276,6 @@
         "willSkip": "non sarà creato",
         "kept": "Non creato: esiste già in “{title}”.",
         "keptRepeat": "Non creato: ripete “{title}”.",
-        "status": "{count} testi sono già nella Biblioteca o si ripetono in questo incollato. Per impostazione predefinita vengono creati qui comunque.",
-        "statusOne": "1 testo è già nella Biblioteca o si ripete in questo incollato. Per impostazione predefinita viene creato qui comunque.",
         "allSkipped": "Niente da creare: le righe segnate “Non creare” restano come sono.",
         "checking": "Controllo se qualcuno di questi testi è già nella Biblioteca…",
         "leadSkipped": {
@@ -2283,7 +2290,11 @@
         "checkingShort": "Controllo…",
         "seeRow": "Vedi la riga",
         "seeFirst": "Vedi la prima",
-        "ready": "Controllo fatto: l’anteprima è pronta."
+        "ready": "Controllo fatto: l’anteprima è pronta.",
+        "statusLibraryOne": "1 testo è già nella Biblioteca. Per impostazione predefinita, viene creato anche qui, come seconda copia.",
+        "statusLibrary": "{count} testi sono già nella Biblioteca. Per impostazione predefinita, vengono creati anche qui, come seconde copie.",
+        "statusRepeatOne": "1 testo si ripete in questo incollato. Per impostazione predefinita, vengono creati entrambi.",
+        "statusRepeat": "{count} testi si ripetono in questo incollato. Per impostazione predefinita, vengono creati tutti."
       },
       "freeSlot": "prossimo numero libero",
       "reason": {
@@ -2311,7 +2322,8 @@
       },
       "blocked": {
         "one": "Per creare, dai un altro numero a “{title}”.",
-        "many": "Per creare, dai un altro numero alle {count} righe segnalate."
+        "many": "Per creare, dai un altro numero alle {count} righe segnalate.",
+        "nothing": "Niente da creare."
       },
       "below": {
         "library": "{count} già nella Biblioteca",
@@ -2323,7 +2335,7 @@
       },
       "waitingOne": "“{title}”, che aspetta un altro numero",
       "waitingMany": "{count} che aspettano un altro numero",
-      "clashStyle": "Il {number} è lo stesso numero del {holderNumber} di “{holder}”.",
+      "clashStyle": "Il {number} è lo stesso numero del {holderNumber} di “{holder}”; il prossimo libero è il {free}.",
       "planNumber": "numero del piano"
     },
     "container": {

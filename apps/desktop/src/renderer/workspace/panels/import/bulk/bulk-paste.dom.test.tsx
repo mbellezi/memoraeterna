@@ -195,6 +195,85 @@ async function paste(
   return { onClose, onSaved };
 }
 
+describe("what the paste says and asks (T242 round 7)", () => {
+  it("says nothing to create beside the unavailable button, the header keeping its sentence (W4)", async () => {
+    await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      { text: "# Fronteiras da Europa\n\nDe novo." }
+    );
+    await settle(6);
+    expect(q("[data-bulk-kicker]").textContent).toBe(
+      "All these chapters are already in the book: nothing to create."
+    );
+    expect(q("[data-bulk-blocked]").textContent).toBe("Nothing to create.");
+    expect(q("[data-bulk-save]").getAttribute("aria-describedby")).toBe(
+      q("[data-bulk-blocked]").id
+    );
+    expect(q("[data-bulk-status]").textContent).toBe("");
+  });
+
+  it("says each kind of duplicate in its own sentence (W3)", async () => {
+    await paste(
+      book(),
+      {
+        "ingestion.findDuplicate": (args: { content: string }) =>
+          args.content.includes("capítulo três")
+            ? {
+                id: "00000000-0000-4000-8000-0000000009c1",
+                title: "Herança rural",
+                type: "BookChapter"
+              }
+            : null,
+        "knowledge.getSourceDetail": () => null,
+        "ingestion.createManual": () => made(1)
+      },
+      { text: `${pasted}\n\n# Trabalho & aventura\n\nO texto do capítulo dois.` }
+    );
+    await settle(6);
+    expect(q("[data-bulk-status]").textContent).toBe(
+      "1 text is already in the Library. By default it is created here too, as a second copy. " +
+        "1 text repeats in this paste. By default both are created. See the first"
+    );
+  });
+
+  it("asks before discarding a paste that still holds an unsaved chapter, naming it (W5)", async () => {
+    const { onClose } = await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      {
+        text: pasted,
+        open: true,
+        statuses: { 0: { kind: "saved", id: "00000000-0000-4000-8000-000000000701" } }
+      }
+    );
+    await click(q("[data-bulk-discard]"));
+    await settle();
+    const dialog = q('[role="alertdialog"]');
+    expect(dialog.textContent).toContain(
+      "The text of chapters 3 and 4 has not been saved yet and will be lost."
+    );
+    expect(dom.document.activeElement?.textContent).toBe("Keep editing");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("discards at once a paste with nothing unsaved (W5)", async () => {
+    const { onClose } = await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      {
+        text: "# Trabalho & aventura\n\nO texto do capítulo dois.",
+        open: true,
+        statuses: { 0: { kind: "kept", id: null } }
+      }
+    );
+    await click(q("[data-bulk-discard]"));
+    await settle();
+    expect(dom.document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onClose).toHaveBeenCalledWith(0);
+  });
+});
+
 describe("many parts at once", () => {
   it("makes the rows the preview shows with ⌘↵, numbered after the written ones, once each", async () => {
     let n = 0;
@@ -579,9 +658,9 @@ describe("many parts at once", () => {
       q("[data-bulk-blocked]").id
     );
     expect(q("[data-bulk-save]").textContent).toContain("Create 2 chapters");
-    // Q4: "1" here is the written chapter 1 itself: the plain wording.
+    // Q4: "1" here is the written chapter 1 itself: the plain wording; W2: the free number said.
     expect(q('[data-bulk-row="0"]').textContent).toContain(
-      "1 already belongs to “Fronteiras da Europa”: choose another number."
+      "1 already belongs to “Fronteiras da Europa”: choose another number; the next free one is 6."
     );
     expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
     expect(q("[data-bulk-status]").textContent).toBe("");

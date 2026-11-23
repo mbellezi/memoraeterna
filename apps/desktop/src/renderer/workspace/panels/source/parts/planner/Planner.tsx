@@ -720,7 +720,9 @@ function belowNoteOf(row: PlanRow, choices: PlanChoices): string | undefined {
   const state = rowState(row, choices);
   if (state.kind === "out") return "out";
   if (state.kind === "invalid") return "invalid";
-  return state.entry.number ? undefined : "kept";
+  // V3: "mantida sem número" is a doubtful line the person kept; an unnumbered row the plan reads
+  // as a part (an issue's articles) is one of the plain rows.
+  return row.doubtful && !state.entry.number ? "kept" : undefined;
 }
 
 /** The cue's words per note, singular then plural (S4). */

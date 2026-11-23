@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { MessageKey, Translator } from "@app/i18n";
+import type { InterpolationValues, MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../ui/button";
 import { Dialog, DialogContent } from "../ui/dialog";
@@ -28,6 +28,7 @@ export function NoteLeaveDialog({
   onKeepEditing,
   onDiscard,
   copy = defaultCopy,
+  descriptionValues,
   portal = true
 }: {
   t: Translator;
@@ -35,6 +36,8 @@ export function NoteLeaveDialog({
   onDiscard: () => void;
   /** Another form that holds unsaved work (the import panel) says its own words in the same dialog. */
   copy?: LeaveCopy;
+  /** The description's values, when it names what would be lost ("o capítulo 12"). */
+  descriptionValues?: InterpolationValues;
   /** Tests and the screens tool render the content in place. */
   portal?: boolean;
 }) {
@@ -52,7 +55,7 @@ export function NoteLeaveDialog({
         portal={portal}
         role="alertdialog"
         title={t(copy.title)}
-        description={t(copy.description)}
+        description={t(copy.description, descriptionValues ? { values: descriptionValues } : {})}
         onOpenAutoFocus={(event) => {
           // Keeping the edit is the safe default.
           event.preventDefault();
