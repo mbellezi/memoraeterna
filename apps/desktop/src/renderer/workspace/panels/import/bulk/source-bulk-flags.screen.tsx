@@ -9,6 +9,7 @@ import {
   workbenchFixtures
 } from "../../source/source-workbench-fixtures";
 import { bulkFlagsText, flagsLibraryMark, flagsWrittenText } from "./bulk-screen-fixtures";
+import type { DuplicateCheckApi } from "./bulk-model";
 import { BulkSeedContext, type BulkSeed } from "./BulkPaste";
 
 export const surface = "source-bulk-flags";
@@ -28,8 +29,11 @@ const flagged: BulkSeed = { text: bulkFlagsText(locale), open: true };
 const clean: BulkSeed = { text: flagsWrittenText(locale), open: true };
 
 const arrowTitle = locale.startsWith("pt") ? "A seta do tempo" : "The Arrow of Time";
-const libraryCheck = ({ content }: { content: string }) =>
-  content.includes(flagsLibraryMark)
+// Main's content check, as the preview asks it (K1c): only the second row's text is in the Library.
+const libraryCheck: (
+  input: Parameters<DuplicateCheckApi["ingestion"]["findDuplicate"]>[0]
+) => { id: string; title: string; type: "BookChapter" } | null = ({ content }) =>
+  content?.includes(flagsLibraryMark)
     ? { id: chapterId(9), title: arrowTitle, type: "BookChapter" }
     : null;
 
