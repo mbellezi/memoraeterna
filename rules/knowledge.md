@@ -24,6 +24,11 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   searchable processing. Import-only stays an explicit choice. A finished import opens its source.
 - Saving source content or metadata creates revisions and never starts generative AI work.
   Reviewed or human-edited artifacts are never silently overwritten or deleted by reprocessing.
+  A reingestion under `preserve_reviewed_archive_pending` archives the notes it replaces only in
+  the transaction that makes the new ones current; a failed, cancelled or interrupted run takes
+  nothing away. A `library_action` request for a source with a live run is refused. A text
+  update never moves, archives or deletes approved or edited notes: they stay on the previous
+  text, and the Source page lists them as its notes ("Notas do texto anterior").
 
 ## Conversion
 

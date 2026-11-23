@@ -373,10 +373,13 @@ describe.skipIf(!sidecarInstalled)("captures on a real PostgreSQL database", () 
       sourceItemId: stub.sourceItemId,
       notices: ["stored_only", "metadata_unavailable", "no_transcript"]
     });
+    // The person's text is the source's text; the stub's stays readable by Ask and search, as an
+    // edited text's previous document does until a run processes the new one (MNOTES).
     const after = await pool!.query<{ title: string; markdown: string }>(
       `select s.title, d.canonical_markdown as markdown
        from source_items s join documents d on d.source_item_id = s.id
-       where s.id = $1 and d.metadata->>'supersededByDocumentId' is null`,
+       where s.id = $1 and d.metadata->>'supersededByDocumentId' is null
+         and not (d.metadata ? 'supersessionPendingFor')`,
       [stub.sourceItemId]
     );
     expect(after.rows).toEqual([{ title: "My own title", markdown: "My own text." }]);

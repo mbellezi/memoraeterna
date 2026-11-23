@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 
-import { RetiredProcessingStages, sanitizeStoredValue } from "@app/domain";
+import {
+  CreatorRoles,
+  CreatorSchema,
+  RetiredProcessingStages,
+  SourceDescriptorSchema,
+  sanitizeStoredValue
+} from "@app/domain";
 import type { PoolClient, QueryResultRow } from "pg";
 
 import type { PgClient, PgPool } from "../client.js";
@@ -380,7 +386,7 @@ export function createHierarchicalIngestionRepository(pool: PgPool) {
               [
                 sourceItemId,
                 childType,
-                division.title,
+                materializedChildTitle(division.title),
                 parentSourceItemId,
                 contentHash,
                 childMetadata
@@ -393,7 +399,7 @@ export function createHierarchicalIngestionRepository(pool: PgPool) {
                values ($1::source_item_type, $2, $3, $4, $5, $6, $7::jsonb) returning id`,
               [
                 childType,
-                division.title,
+                materializedChildTitle(division.title),
                 structure.sourceOrigin,
                 parentSourceItemId,
                 contentHash,
@@ -444,7 +450,7 @@ export function createHierarchicalIngestionRepository(pool: PgPool) {
                values ($1, $2, $3, $4, $5, $6::jsonb) returning id`,
               [
                 sourceItemId,
-                division.title,
+                materializedChildTitle(division.title),
                 markdown,
                 contentHash,
                 structure.language,
@@ -899,6 +905,61 @@ function childTypeForRoot(rootType: SourceItemType): SourceItemType {
   return "DocumentSection";
 }
 
+/** The caps of the descriptor schema (`@app/domain` source-descriptor), applied before it is checked. */
+const childTitleMaxLength = 1_000;
+const creatorTextMaxLength = 300;
+
+/**
+ * At most `max` UTF-16 code units, the unit the schema's `.max()` counts, never splitting a
+ * surrogate pair (an astral character at the cut is left out whole).
+ */
+export function capText(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const lead = value.charCodeAt(max - 1);
+  const end = lead >= 0xd800 && lead <= 0xdbff ? max - 1 : max;
+  return value.slice(0, end).trimEnd();
+}
+
+/**
+ * The title a materialized part is stored under (its source row, document and descriptor): the
+ * division's title within the descriptor's 1,000-unit cap; a blank one becomes "Untitled", as
+ * the typed import path names a draft without a title. A valid title is written unchanged.
+ */
+export function materializedChildTitle(title: string): string {
+  if (!title.trim()) return "Untitled";
+  return title.trim().length <= childTitleMaxLength
+    ? title
+    : capText(title.trim(), childTitleMaxLength);
+}
+
+/** Root fields a part inherits; one the schema refuses is dropped rather than stored. */
+const inheritedDescriptorKeys = new Set(["publicationDate", "periodicalTitle", "volume", "issue"]);
+
+/**
+ * The part's descriptor, checked by the descriptor schema before it is written (MNOTES D): a
+ * valid descriptor is stored exactly as built; an inherited field the schema refuses is dropped;
+ * anything else refused fails the materialization (its transaction rolls back and the structure
+ * stays in review), so no invalid descriptor reaches the store.
+ */
+function validChildDescriptor(descriptor: Record<string, unknown>): JsonObject {
+  let candidate = descriptor;
+  let parsed = SourceDescriptorSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const refused = new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "")));
+    candidate = Object.fromEntries(
+      Object.entries(candidate).filter(
+        ([key]) => !(refused.has(key) && inheritedDescriptorKeys.has(key))
+      )
+    );
+    parsed = SourceDescriptorSchema.safeParse(candidate);
+  }
+  // Reachable only through a field the part takes from its root rather than from the division:
+  // the root's language outside the schema's 2-16 characters (a row stored before the caps). The
+  // structure review shows the message on its error line.
+  if (!parsed.success) throw new Error("errors.ingestion.partDescriptorInvalid");
+  return candidate as JsonObject;
+}
+
 function materializedChildMetadata(input: {
   structureId: string;
   division: DocumentDivisionRecord;
@@ -908,20 +969,26 @@ function materializedChildMetadata(input: {
   rootMetadata: JsonObject;
 }): JsonObject {
   const rootDescriptor = asJsonObject(input.rootMetadata.descriptor);
+  // Coerced as the typed import path would accept them (MNOTES D): a role outside the enum is a
+  // contributor (no role at all stays the author it always was), and names and affiliations keep
+  // their schema caps; a creator the schema still refuses is left out.
   const divisionCreators = Array.isArray(input.division.metadata.creators)
     ? input.division.metadata.creators.flatMap((creator) => {
         const value = asJsonObject(creator);
-        return typeof value.name === "string" && value.name.trim()
-          ? [
-              {
-                name: value.name.trim(),
-                role: typeof value.role === "string" ? value.role : "author",
-                ...(typeof value.affiliation === "string" && value.affiliation.trim()
-                  ? { affiliation: value.affiliation.trim() }
-                  : {})
-              }
-            ]
-          : [];
+        if (typeof value.name !== "string" || !value.name.trim()) return [];
+        const coerced = {
+          name: capText(value.name.trim(), creatorTextMaxLength),
+          role:
+            typeof value.role !== "string"
+              ? "author"
+              : (CreatorRoles as readonly string[]).includes(value.role)
+                ? value.role
+                : "contributor",
+          ...(typeof value.affiliation === "string" && value.affiliation.trim()
+            ? { affiliation: capText(value.affiliation.trim(), creatorTextMaxLength) }
+            : {})
+        };
+        return CreatorSchema.safeParse(coerced).success ? [coerced] : [];
       })
     : [];
   const pageRange = input.division.startPage
@@ -932,7 +999,7 @@ function materializedChildMetadata(input: {
     : undefined;
   const common = {
     type: input.childType,
-    title: input.division.title,
+    title: materializedChildTitle(input.division.title),
     language: input.language,
     creators: divisionCreators,
     tags: [],
@@ -967,7 +1034,7 @@ function materializedChildMetadata(input: {
     structureId: input.structureId,
     startPage: input.division.startPage ?? null,
     endPage: input.division.endPage ?? null,
-    descriptor,
+    descriptor: validChildDescriptor(descriptor),
     inheritedBibliographic: {
       ...(typeof rootDescriptor.edition === "string" ? { edition: rootDescriptor.edition } : {}),
       ...(typeof rootDescriptor.publisher === "string"

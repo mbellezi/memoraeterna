@@ -9,6 +9,7 @@ import {
   mapTimestamp,
   updateRow
 } from "./sql.js";
+import type { PgPool } from "../client.js";
 import type { IngestionRunRecord, IngestionRunStatus, JsonObject, Queryable } from "./types.js";
 
 interface IngestionRunRow extends QueryResultRow {
@@ -839,7 +840,113 @@ export function createIngestionRunRepository(db: Queryable) {
          where run.id = recovered.id
            and recovered.job_status is distinct from 'running'`
       );
-      return result.rowCount ?? 0;
+      // A pending run is waiting for its job: one with no job (its request failed before the job
+      // was written) or whose job ended without running it will never start, and would refuse its
+      // source's next request and text save for good (MNOTES). It ends with its reason: canceled
+      // when its job was canceled, failed otherwise.
+      const orphaned = await db.query(
+        `update ingestion_runs as run
+         set status = case when job.status = 'canceled'
+                        then 'canceled'::ingestion_run_status else 'failed'::ingestion_run_status end,
+             error = case when job.status = 'canceled' then null
+                       when job.id is null then coalesce(run.error, 'job_missing')
+                       else coalesce(run.error, job.error, 'job_ended_before_run') end,
+             completed_at = now(), updated_at = now()
+         from ingestion_runs as orphan
+         left join jobs as job on job.id = orphan.job_id
+         where run.id = orphan.id and orphan.status = 'pending'
+           and (job.id is null or job.status in ('succeeded', 'failed', 'canceled'))
+           and not ${parkedForLinking("orphan")}`
+      );
+      return (result.rowCount ?? 0) + (orphaned.rowCount ?? 0);
+    },
+
+    /**
+     * Cancels the run of an ingestion job that was cancelled before it started (a queued job goes
+     * straight to `canceled`, so no worker ever ends its run): a pending run of that job becomes
+     * canceled. Null when there is none.
+     */
+    async cancelPendingForJob(jobId: string): Promise<IngestionRunRecord | null> {
+      const result = await db.query<IngestionRunRow>(
+        `update ingestion_runs set status = 'canceled', error = null, completed_at = now(),
+           updated_at = now()
+         where job_id = $1 and status = 'pending'
+         returning ${returning}`,
+        [jobId]
+      );
+      const row = result.rows[0];
+      return row ? mapIngestionRun(row) : null;
     }
   };
+}
+
+/** The typed refusal of a request for a source that has a queued or running run. */
+export const sourceProcessingRefusal = "sourceWorkspace.processing";
+
+/**
+ * Admits a processing request for these sources only while none of them has a live (pending or
+ * running) run, one request at a time (MNOTES): their `source_items` rows are locked
+ * `for no key update` for the whole of `work`, in id order, and the check reads the committed runs
+ * after the lock is granted. A second request waits for the first to commit its runs and then
+ * finds them: it is refused with `sourceWorkspace.processing`, the refusal an editorial save
+ * gives for the same state (its `for update` conflicts with this lock, so a save and a request are
+ * serialized too). The lock lets `work` insert runs on other connections (a foreign key takes
+ * `for key share`, which it does not block); `work` must not update these rows. When `work`
+ * throws, the runs it created that never got a job are failed, so no orphan run keeps the source
+ * refused.
+ */
+export async function withSourceProcessingAdmission<T>(
+  pool: Pick<PgPool, "connect">,
+  sourceItemIds: readonly string[],
+  work: (admission: { createdRunIds: string[] }) => Promise<T>
+): Promise<T> {
+  const ids = [...new Set(sourceItemIds)].sort();
+  const admission = { createdRunIds: [] as string[] };
+  if (ids.length === 0) return work(admission);
+  const client = await pool.connect();
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
+  try {
+    await client.query("begin");
+    await client.query(
+      "select id from source_items where id = any($1::uuid[]) order by id for no key update",
+      [ids]
+    );
+    const active = await client.query(
+      "select 1 from ingestion_runs where source_item_id = any($1::uuid[]) and status::text in ('pending', 'running') limit 1",
+      [ids]
+    );
+    if (active.rows.length > 0) throw new Error(sourceProcessingRefusal);
+    try {
+      outcome = { ok: true, value: await work(admission) };
+    } catch (error) {
+      outcome = { ok: false, error };
+      if (admission.createdRunIds.length > 0)
+        await client.query(
+          `update ingestion_runs set status = 'failed', error = 'queue_failed', completed_at = now(), updated_at = now()
+           where id = any($1::uuid[]) and status = 'pending' and job_id is null`,
+          [admission.createdRunIds]
+        );
+    }
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw sourceLockRefusal(error);
+  } finally {
+    client.release();
+  }
+  if (!outcome.ok) throw sourceLockRefusal(outcome.error);
+  return outcome.value;
+}
+
+/**
+ * A deadlock (40P01) met while a source's row is locked by a request or an editorial save
+ * (MNOTES): the other side is working on the same source, so the caller is refused as busy, with
+ * the same typed refusal, rather than shown a database error. Any other error passes through.
+ */
+export function sourceLockRefusal(error: unknown): unknown {
+  return typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "40P01"
+    ? new Error(sourceProcessingRefusal)
+    : error;
 }

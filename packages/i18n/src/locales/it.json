@@ -1105,7 +1105,8 @@
       "urlUnsupportedContent": "Questo indirizzo non ha restituito una pagina HTML.",
       "urlTooLarge": "La pagina è troppo grande per essere importata automaticamente.",
       "urlTimeout": "Il sito ha impiegato troppo tempo a rispondere.",
-      "urlFetchFailed": "Impossibile caricare la pagina. Controlla l’indirizzo o incolla manualmente il contenuto."
+      "urlFetchFailed": "Impossibile caricare la pagina. Controlla l’indirizzo o incolla manualmente il contenuto.",
+      "partDescriptorInvalid": "Impossibile salvare i dati di una parte. Controlla titolo e autori nella struttura, poi conferma di nuovo."
     },
     "ai": {
       "noCompatibleModel": "Nessun modello compatibile è configurato.",
@@ -2817,7 +2818,8 @@
       "empty": "Questa fonte non ha ancora testo.",
       "noText": "Questo frammento non ha testo da leggere.",
       "passages": "Frammenti ({count})",
-      "passagesPending": "Ancora nessun frammento: aggiorna le note."
+      "passagesPending": "Ancora nessun frammento: aggiorna le note.",
+      "previousVersion": "Versione precedente del testo, ancora in uso finché l’aggiornamento non termina."
     },
     "rename": {
       "action": "Rinomina",

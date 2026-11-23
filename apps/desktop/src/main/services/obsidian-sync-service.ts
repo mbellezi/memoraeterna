@@ -1019,7 +1019,9 @@ export class ObsidianSyncService {
     const document = await documents.findById(documentId);
     if (!source || !document || document.sourceItemId !== sourceItemId)
       throw new Error("obsidian_source_not_found");
-    if (document.metadata.supersededByDocumentId) throw new Error("sourceWorkspace.conflict");
+    // A replaced text (superseded, or awaiting its run: MNOTES) is never written over the newer one.
+    if (document.metadata.supersededByDocumentId || document.metadata.supersessionPendingFor)
+      throw new Error("sourceWorkspace.conflict");
     const result = await new SourceEditorialService(pool).saveProjected(
       sourceItemId,
       source.updatedAt.toISOString(),
