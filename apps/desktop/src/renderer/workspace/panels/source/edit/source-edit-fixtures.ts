@@ -87,13 +87,27 @@ export function editedPaper(
           ]
         }
       : {}),
-    documents:
-      change.text === undefined
-        ? detail.documents
-        : detail.documents.map((document, index) =>
-            index === 0 ? { ...document, canonicalMarkdown: change.text as string } : document
-          )
+    documents: documentsOf(detail, change)
   };
+}
+
+/**
+ * The paper's texts. A text saved in place is a new document (the current history row, with no
+ * passages until the update runs) beside the replaced one, which the detail still carries while it
+ * is in use (MNOTES, `currentDocuments`): the page reads the new one alone.
+ */
+function documentsOf(
+  detail: SourceDetail,
+  change: { text?: string; stale?: boolean; edited?: boolean }
+): SourceDetail["documents"] {
+  const [first, ...rest] = detail.documents;
+  if (!first) return detail.documents;
+  const text = change.text ?? first.canonicalMarkdown;
+  if (!change.edited && !change.stale)
+    return change.text === undefined
+      ? detail.documents
+      : [{ ...first, canonicalMarkdown: text }, ...rest];
+  return [{ ...first, id: uuid(3), canonicalMarkdown: text, chunks: [] }, first, ...rest];
 }
 
 /** The paper's text with its second section rewritten (what the text screens type). */
