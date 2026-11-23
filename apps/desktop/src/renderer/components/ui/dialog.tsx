@@ -16,7 +16,12 @@ export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
-const widths = { sm: "w-96", md: "w-128", lg: "w-160" } as const;
+const widths = {
+  sm: "w-96",
+  md: "w-128",
+  lg: "w-160",
+  xl: "w-[min(72rem,calc(100%-var(--space-8)))]"
+} as const;
 
 /** Names the dialog for assistive technology without drawing a heading. */
 const hiddenTitle = "sr-only";
