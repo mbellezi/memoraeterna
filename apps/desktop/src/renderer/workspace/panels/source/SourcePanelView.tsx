@@ -532,6 +532,8 @@ export function SourcePanelView({
   const ownText = detail.documents.length > 0;
   const staleInfo = staleText(detail, hasOwnParts(detail, snapshot, workbench));
   const notesUpdate = snapshot.notesUpdate ?? { status: "idle" as const };
+  // Where a writing route is chosen (the strip's "Escolher modelo", the update's no-writer line).
+  const chooseModel = () => handlers.onOpen(formatView({ view: "settings", section: "ai" }));
   const updateNotes = () => {
     setAfterSave(null);
     handlers.onUpdateNotes?.();
@@ -757,7 +759,7 @@ export function SourcePanelView({
                 formatView({ view: "ask", scope: { kind: "source", id: detail.id } })
               ),
             onRun: handlers.onRun,
-            onChooseModel: () => handlers.onOpen(formatView({ view: "settings", section: "ai" })),
+            onChooseModel: chooseModel,
             onHistory: showTab ? () => showTab("history") : undefined
           }}
         />
@@ -769,6 +771,7 @@ export function SourcePanelView({
           route={snapshot.notesRoute}
           onUpdate={updateNotes}
           onLater={() => setAfterSave(null)}
+          onChooseModel={chooseModel}
         />
       ) : staleInfo ? (
         <StaleLine
@@ -778,6 +781,7 @@ export function SourcePanelView({
           route={snapshot.notesRoute}
           now={readAt}
           onUpdate={updateNotes}
+          onChooseModel={chooseModel}
         />
       ) : null}
       <p role="status" aria-live="polite" className="sr-only" data-edit-announce="">

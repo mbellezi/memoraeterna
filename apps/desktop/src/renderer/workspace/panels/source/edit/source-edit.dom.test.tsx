@@ -87,8 +87,12 @@ interface Store {
   clipboard: string[];
   /** The next save fails with this message (a run started, say). */
   refuse: string | null;
-  /** A writing route is ready (the update makes notes) or not (it makes the text searchable). */
+  /** A writing route is ready (the update makes notes) or not (the update is unavailable). */
   writer: boolean;
+  /** Main refuses the update because a run of the source is already active (MNOTES). */
+  busy: boolean;
+  /** The addresses the page asked to open. */
+  opened: string[];
   /** Descriptors the strict schema refused: the page must never send one (B1). */
   invalid: unknown[];
   /** While set, reads and saves wait for `release()` (what the person does meanwhile, m4, m10). */
@@ -169,6 +173,7 @@ function installApp() {
     "settings.getApp": () => ({ metadataEnrichmentEnabled: store.enrichment }),
     "ingestion.process": (request: never) => {
       store.processes.push(request);
+      if (store.busy) throw new Error("sourceWorkspace.processing");
       return queuedRun(uuid(1));
     },
     "ingestion.enrichMetadata": (query: never) => {
@@ -262,6 +267,8 @@ beforeEach(() => {
     clipboard: [],
     refuse: null,
     writer: true,
+    busy: false,
+    opened: [],
     invalid: [],
     hold: false,
     held: []
@@ -290,7 +297,9 @@ async function mount(address: string = sourceFixtureAddress) {
       active
       onState={vi.fn()}
       onPlace={vi.fn()}
-      onOpen={vi.fn()}
+      onOpen={(next: string) => {
+        store.opened.push(next);
+      }}
       onClose={vi.fn()}
       onLeaveGuard={(next) => {
         guard = next;
@@ -1101,17 +1110,31 @@ describe("updating the notes after a text save (M3, D9)", () => {
     expect(store.processes, "a second click queues nothing").toHaveLength(1);
   });
 
-  it("without a writing route, makes the new text searchable and archives nothing", async () => {
+  it("without a writing route, the button is unavailable, says why and leads to Ajustes › IA (MNOTES)", async () => {
     store.writer = false;
     await saveText();
     const button = $("[data-after-save] [data-update-notes]");
-    expect(button?.textContent).toContain(t("sourcePage.inPlaceEdit.indexText"));
-    expect($("[data-after-save]")?.textContent).toContain(
-      t("sourcePage.inPlaceEdit.indexDescription")
-    );
+    expect(button?.getAttribute("aria-disabled")).toBe("true");
+    const reason = $("[data-after-save] [data-no-writer]");
+    expect(reason?.textContent).toContain(t("sourcePage.inPlaceEdit.noWriter"));
+    expect(button?.getAttribute("aria-describedby")).toContain(reason?.id ?? "missing");
     await click(button);
-    expect(store.processes[0]).toMatchObject({
-      plan: { preset: "search_ready", previousArtifactPolicy: "reuse_valid" }
-    });
+    expect(store.processes, "a click asks nothing").toEqual([]);
+    await click($("[data-after-save] [data-choose-model]"));
+    expect(store.opened).toEqual(["memora://settings/ai"]);
+  });
+
+  it("a run already active is said, and the button stays pending until the strip shows it (MNOTES)", async () => {
+    store.busy = true;
+    await saveText();
+    await click($("[data-after-save] [data-update-notes]"));
+    expect(store.processes).toHaveLength(1);
+    expect($('[data-update-status="already"]')?.textContent).toBe(
+      t("sourcePage.inPlaceEdit.updateAlready")
+    );
+    const pending = $("[data-text-stale] [data-update-notes]");
+    expect(pending?.getAttribute("data-busy")).toBe("true");
+    await click(pending);
+    expect(store.processes, "a click meanwhile asks nothing").toHaveLength(1);
   });
 });

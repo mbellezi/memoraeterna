@@ -763,8 +763,8 @@ describe("editing where the source is shown (T241)", () => {
     expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
   });
 
-  it("without a writing route, only makes the new text searchable and archives nothing", async () => {
-    const h = harness(() => runningProgress(now), writer(false));
+  it("without a writing route, asks nothing: the update would write nothing (MNOTES)", async () => {
+    const h = harness(() => doneProgress(now), writer(false));
     h.api.process.mockImplementation(queued);
     h.controller.show(sourceId, true);
     await settle();
@@ -772,14 +772,26 @@ describe("editing where the source is shown (T241)", () => {
     expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: false });
     await h.controller.updateNotes();
     await settle();
-    expect(h.api.process.mock.calls[0]?.[0]).toMatchObject({
-      runKind: "reingestion",
-      plan: {
-        preset: "search_ready",
-        targetSourceItemIds: [sourceId],
-        previousArtifactPolicy: "reuse_valid"
-      }
-    });
+    expect(h.api.process).not.toHaveBeenCalled();
+    expect(h.snapshot().notesUpdate ?? { status: "idle" }).toEqual({ status: "idle" });
+  });
+
+  it("a run already active (main's sourceWorkspace.processing) keeps the update pending, with its own line, until the strip shows the run", async () => {
+    let progress = doneProgress(now);
+    const h = harness(() => progress, writer(true));
+    h.api.process.mockImplementation(() => Promise.reject(new Error("sourceWorkspace.processing")));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    await h.controller.updateNotes();
+    await settle();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "already" });
+    await h.controller.updateNotes();
+    expect(h.api.process, "a click meanwhile asks nothing").toHaveBeenCalledTimes(1);
+    progress = runningProgress(now);
+    h.emit({ type: "object.changed", refs: [{ kind: "source", id: sourceId, change: "updated" }] });
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
     expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
   });
 

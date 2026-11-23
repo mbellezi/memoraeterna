@@ -17,6 +17,7 @@ import { noteParts, sourceListName } from "./source-panel-model";
 import { stripModel } from "./source-strip-model";
 import { summaryRefreshRequest } from "./parts/summary-refresh";
 import { updateNotesRequest } from "./edit/update-notes";
+import { errorMessageKey } from "../import/descriptor-values";
 
 /**
  * The state of one Source panel, outside React so every rule is tested without a renderer.
@@ -55,6 +56,13 @@ export type CostRead =
 export type RunActionState = { status: "idle" } | { status: "pending" } | { status: "failed" };
 
 /**
+ * "Atualizar notas" adds one state (MNOTES): the main process refused the request because a run of
+ * this source is already active (`sourceWorkspace.processing`, a second click or a second panel).
+ * It reads as pending, with its own line, until the strip shows that run.
+ */
+export type NotesUpdateState = RunActionState | { status: "already" };
+
+/**
  * What "Atualizar notas com o texto novo" would use, read before the click (M3): whether a writing
  * route is ready (it chooses the plan, as an import does), its billing as the import estimate names
  * it, and the model's name. A number needs the new text's passages, which exist only once a run
@@ -89,7 +97,7 @@ export interface SourceSnapshot {
   /** "Atualizar resumo do livro" (D47 A2): the container's summary asked again from its parts. */
   summaryRefresh?: RunActionState;
   /** "Atualizar notas com o texto novo" (D47, T241): the notes made again from an edited text. */
-  notesUpdate?: RunActionState;
+  notesUpdate?: NotesUpdateState;
   /** The route and plan that update would use, read when its button is first on screen (M3). */
   notesRoute?: NotesRoute;
   /** How many times the strip was read: a "processing" refusal waits for the next read (M2). */
@@ -319,16 +327,21 @@ export class SourceController {
 
   /**
    * "Atualizar notas com o texto novo" (D47): the "Gerar notas" plan again on this source alone,
-   * over its new text (`reingestion`, edited notes kept, the other generated notes archived).
+   * over its new text (`reingestion`, edited notes kept, the other generated notes archived only
+   * when the new ones are current). Without a ready writing route nothing is asked: the button is
+   * unavailable and says where the route is chosen.
    */
   async updateNotes(): Promise<void> {
     const sourceId = this.sourceId;
     const route = this.snapshot.notesRoute;
+    const update = this.snapshot.notesUpdate?.status;
     if (
       sourceId === null ||
       this.snapshot.load.status !== "ready" ||
-      this.snapshot.notesUpdate?.status === "pending" ||
-      route?.status !== "ready"
+      update === "pending" ||
+      update === "already" ||
+      route?.status !== "ready" ||
+      !route.writer
     )
       return;
     // Pending from the click until the strip shows the run (M3): a second click meanwhile queues
@@ -336,9 +349,7 @@ export class SourceController {
     this.notesRequestedAt = this.now();
     this.update({ notesUpdate: { status: "pending" } });
     try {
-      const result = await this.deps
-        .api()
-        .ingestion.process(updateNotesRequest(sourceId, route.writer));
+      const result = await this.deps.api().ingestion.process(updateNotesRequest(sourceId));
       if (this.sourceId !== sourceId) return;
       if (!result.queued.some((entry) => entry.sourceItemId === sourceId)) {
         // Nothing was queued for this source: there is no run to wait for.
@@ -347,8 +358,15 @@ export class SourceController {
         return;
       }
       void this.readProgress();
-    } catch {
+    } catch (error) {
       if (this.sourceId !== sourceId) return;
+      if (errorMessageKey(error) === "sourceWorkspace.processing") {
+        // A run of this source is already active: still pending, now with its own line, until the
+        // strip shows that run (any queued or running one counts).
+        this.update({ notesUpdate: { status: "already" } });
+        void this.readProgress();
+        return;
+      }
       this.notesRequestedAt = null;
       this.update({ notesUpdate: { status: "failed" } });
     }

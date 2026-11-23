@@ -4,23 +4,24 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { shortDate } from "../../../../lib/date-format";
-import type { NotesRoute, RunActionState } from "../source-controller";
+import type { NotesRoute, NotesUpdateState } from "../source-controller";
+import { inlineLink } from "../SourceStrip";
 
 /**
  * What a text save says after it (D47, frames 9b and 9c; T241 round 2, D9 and M3). The strip in
- * the page's strip slot: the notes still come from the earlier text, and until they are made again
- * the source's text and notes are out of Ask and search (the main process leaves the superseded
- * document's passages and the notes resting on them out of both). The update's button says what it
- * does and what it does not delete, with the route it would use, before the click; the plan follows
- * the writing route's readiness as an import's does. Then, until a run makes the notes again, a
- * quiet line in the same slot, on every tab and after a reload, read from the source's own marks
- * (`summaryStale`, `contentChangedAt`), with the same button and the same caption.
+ * the page's strip slot: Ask and search keep using the earlier text and its notes until the notes
+ * are updated (MNOTES: the superseded text stays the one they read until a run makes the new notes
+ * current). The update's button says what it does and what it does not delete, with the route it
+ * would use, before the click. Without a ready writing route (the readiness an import's processing
+ * choice reads) the button is unavailable and the line under it says where the route is chosen.
+ * Then, until a run makes the notes again, a quiet line in the same slot, on every tab and after a
+ * reload, read from the source's own marks (`summaryStale`, `contentChangedAt`), with the same
+ * button and the same caption.
  */
 
-/** The button's words and its caption for the route it would use (M3). */
+/** The button's state and its caption for the route it would use (M3). */
 function updateWords(t: Translator, route: NotesRoute | undefined) {
   const ready = route?.status === "ready" ? route : null;
-  const writer = ready?.writer ?? true;
   const routeLine = !ready
     ? t("sourcePage.inPlaceEdit.routeChecking")
     : !ready.writer
@@ -35,15 +36,35 @@ function updateWords(t: Translator, route: NotesRoute | undefined) {
               : t("sourcePage.inPlaceEdit.routeMeteredUnnamed")
             : null;
   return {
-    ready: ready !== null,
-    label: t(writer ? "sourcePage.inPlaceEdit.updateNotes" : "sourcePage.inPlaceEdit.indexText"),
-    description: t(
-      writer
-        ? "sourcePage.inPlaceEdit.updateDescription"
-        : "sourcePage.inPlaceEdit.indexDescription"
-    ),
+    /** The click can be made: the route is known and has a writer. */
+    ready: ready?.writer === true,
+    /** The route is known and has no writer: the reason and the way to Ajustes › IA are shown. */
+    noWriter: ready?.writer === false,
+    label: t("sourcePage.inPlaceEdit.updateNotes"),
+    description: t("sourcePage.inPlaceEdit.updateDescription"),
     routeLine
   };
+}
+
+/** No writing route: why the button waits, and the way to choose one (MNOTES). */
+function NoWriterLine({
+  t,
+  id,
+  onChooseModel
+}: {
+  t: Translator;
+  id: string;
+  onChooseModel: () => void;
+}) {
+  return (
+    <p id={id} data-no-writer="" className="m-0 text-sm text-foreground [text-wrap:pretty]">
+      {t("sourcePage.inPlaceEdit.noWriter")}{" "}
+      {/* The strip's own inline link ("Ver no Histórico"), so the way to Ajustes reads in the line. */}
+      <button type="button" data-choose-model="" onClick={onChooseModel} className={inlineLink}>
+        {t("sourcePage.inPlaceEdit.chooseModel")}
+      </button>
+    </p>
+  );
 }
 
 /** The caption under the button: what it does and does not delete, then the route (M3, D9). */
@@ -69,33 +90,50 @@ function Caption({
   );
 }
 
-function ActionStatus({ t, action }: { t: Translator; action: RunActionState }) {
+const actionLine = {
+  pending: "sourcePage.inPlaceEdit.updating",
+  already: "sourcePage.inPlaceEdit.updateAlready",
+  failed: "sourcePage.inPlaceEdit.updateFailed"
+} as const;
+
+function ActionStatus({ t, action }: { t: Translator; action: NotesUpdateState }) {
   return action.status !== "idle" ? (
-    <p role="status" className="m-0 text-xs text-secondary-foreground">
-      {t(
+    <p
+      role="status"
+      data-update-status={action.status}
+      className={
         action.status === "pending"
-          ? "sourcePage.inPlaceEdit.updating"
-          : "sourcePage.inPlaceEdit.updateFailed"
-      )}
+          ? "m-0 text-xs text-secondary-foreground"
+          : "m-0 text-sm text-foreground"
+      }
+    >
+      {t(actionLine[action.status])}
     </p>
   ) : null;
 }
+
+/** Pending from the click until the strip shows the run, or while main says one is active. */
+const isBusy = (action: NotesUpdateState) =>
+  action.status === "pending" || action.status === "already";
 
 export function AfterSaveStrip({
   t,
   action,
   route,
   onUpdate,
-  onLater
+  onLater,
+  onChooseModel
 }: {
   t: Translator;
-  action: RunActionState;
+  action: NotesUpdateState;
   route: NotesRoute | undefined;
   onUpdate: () => void;
   onLater: () => void;
+  onChooseModel: () => void;
 }) {
   const id = useId();
   const descriptionId = `${id}-description`;
+  const reasonId = `${id}-reason`;
   const words = updateWords(t, route);
   return (
     <section
@@ -118,9 +156,9 @@ export function AfterSaveStrip({
         <Button
           variant="primary"
           data-update-notes=""
-          busy={action.status === "pending"}
+          busy={isBusy(action)}
           unavailable={!words.ready}
-          aria-describedby={descriptionId}
+          aria-describedby={words.noWriter ? `${reasonId} ${descriptionId}` : descriptionId}
           onClick={onUpdate}
         >
           <RefreshCw aria-hidden="true" />
@@ -130,6 +168,7 @@ export function AfterSaveStrip({
           {t("sourcePage.inPlaceEdit.notNow")}
         </Button>
       </div>
+      {words.noWriter ? <NoWriterLine t={t} id={reasonId} onChooseModel={onChooseModel} /> : null}
       <Caption id={descriptionId} description={words.description} routeLine={words.routeLine} />
       <ActionStatus t={t} action={action} />
     </section>
@@ -142,18 +181,21 @@ export function StaleLine({
   action,
   route,
   now,
-  onUpdate
+  onUpdate,
+  onChooseModel
 }: {
   t: Translator;
   changedAt: string | null;
-  action: RunActionState;
+  action: NotesUpdateState;
   route: NotesRoute | undefined;
   /** When the page was read: the date is said against it. */
   now: number;
   onUpdate: () => void;
+  onChooseModel: () => void;
 }) {
   const id = useId();
   const descriptionId = `${id}-description`;
+  const reasonId = `${id}-reason`;
   const words = updateWords(t, route);
   return (
     <div className="mb-5 grid max-w-(--measure) gap-1.5" data-text-stale="">
@@ -177,15 +219,20 @@ export function StaleLine({
               variant="secondary"
               size="compact"
               data-update-notes=""
-              busy={action.status === "pending"}
+              busy={isBusy(action)}
               unavailable={!words.ready}
-              aria-describedby={`${id} ${descriptionId}`}
+              aria-describedby={
+                words.noWriter ? `${id} ${reasonId} ${descriptionId}` : `${id} ${descriptionId}`
+              }
               onClick={onUpdate}
             >
               <RefreshCw aria-hidden="true" />
               {words.label}
             </Button>
           </div>
+          {words.noWriter ? (
+            <NoWriterLine t={t} id={reasonId} onChooseModel={onChooseModel} />
+          ) : null}
           <Caption id={descriptionId} description={words.description} routeLine={words.routeLine} />
         </div>
       </div>

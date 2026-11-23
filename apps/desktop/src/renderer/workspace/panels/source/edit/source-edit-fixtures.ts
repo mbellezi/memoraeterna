@@ -33,6 +33,12 @@ export function editedPaper(
     updatedAt?: number;
     /** The text was saved once in place: the earlier version is listed in "Versões anteriores". */
     edited?: boolean;
+    /**
+     * When the text was saved on this screen: the new version and the change are dated then, and
+     * the earlier version keeps its own date. Without it the page opens on a text changed hours
+     * ago, over a version imported the day before.
+     */
+    savedAt?: number;
   } = {}
 ): SourceDetail {
   const detail = sourceFixture(now);
@@ -41,6 +47,7 @@ export function editedPaper(
   delete descriptor.volume;
   delete descriptor.pageCount;
   const title = change.title ?? detail.title;
+  const changedAt = change.savedAt ?? now - 3 * hour;
   return {
     ...detail,
     title,
@@ -60,22 +67,20 @@ export function editedPaper(
       },
       // The text changed today, a few hours before the page was read (the strip's "today").
       ...(change.stale
-        ? { summaryStale: true, contentChangedAt: new Date(now - 3 * hour).toISOString() }
+        ? { summaryStale: true, contentChangedAt: new Date(changedAt).toISOString() }
         : {})
     },
     ...(change.edited || change.stale
       ? {
+          // Right after the save only the new text is current (MNOTES).
           history: [
-            {
-              id: uuid(3),
-              title,
-              createdAt: new Date(now - 3 * hour).toISOString(),
-              isCurrent: true
-            },
-            // The earlier text predates the one saved in place: listed below it, a day older.
+            { id: uuid(3), title, createdAt: new Date(changedAt).toISOString(), isCurrent: true },
             ...detail.history.map((entry) => ({
               ...entry,
-              createdAt: new Date(now - 27 * hour).toISOString(),
+              // The earlier text was imported the day before, unless it was saved on this screen.
+              ...(change.savedAt === undefined
+                ? { createdAt: new Date(now - 27 * hour).toISOString() }
+                : {}),
               isCurrent: false
             }))
           ]
@@ -168,13 +173,15 @@ export const queuedRun = (sourceItemId: string) => ({
 export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fixtures"] {
   const read = options.detail ?? ((now: number) => editedPaper(now));
   // A text save marks the source as the main process does: its notes follow the earlier text.
-  let textSaved = false;
+  let textSaved: number | null = null;
   // The page is read at one moment: a reload a second later shows the same times ("adicionada").
   let pinned: number | null = null;
   const current = () => {
     pinned ??= Date.now();
     const detail = read(pinned);
-    return textSaved ? editedPaper(pinned, { stale: true, text: rewrittenText(detail) }) : detail;
+    return textSaved === null
+      ? detail
+      : editedPaper(pinned, { stale: true, savedAt: textSaved, text: rewrittenText(detail) });
   };
   return {
     success: {
@@ -185,7 +192,7 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
       "ingestion.process": () => queuedRun(uuid(1)),
       "ingestion.editSource": (input: SourceEditInput) => {
         if (options.refuse) throw new Error("sourceWorkspace.conflict");
-        if (input.content) textSaved = true;
+        if (input.content) textSaved = Date.now();
         return {
           sourceItemId: input.sourceItemId,
           documentId: input.content?.documentId ?? null,
