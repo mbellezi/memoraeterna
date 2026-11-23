@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator, type LanguageCode, type MessageKey } from "@app/i18n";
 
 import {
   buildDescriptor,
@@ -125,12 +126,127 @@ describe("the creators field in the interface's language (Q1, T241 round 4)", ()
     );
   });
 
-  it("never reads a role word as part of a name; an unknown word is a contributor", () => {
-    expect(parseCreators("ilustrador: Ana Prado")).toEqual([
+  it("reads a known role word as a role, and a stored creator's own word as that creator's role", () => {
+    expect(parseCreators("tradutora: Ana")).toEqual([{ name: "Ana", role: "translator" }]);
+    const stored = [{ name: "Ana Prado", role: "ilustrador" }];
+    expect(parseCreators("ilustrador: Ana Prado", stored)).toEqual([
       { name: "Ana Prado", role: "contributor" }
     ]);
-    expect(parseCreators("tradutora: Ana")).toEqual([{ name: "Ana", role: "translator" }]);
     expect(creatorRoleKnown("colaborador")).toBe(true);
     expect(creatorRoleKnown("ilustrador")).toBe(false);
+  });
+
+  it("reads any other leading word as part of the name (R1)", () => {
+    // Without a stored creator of that role, "ilustrador:" is the name's own start, as "Platão:" is.
+    expect(parseCreators("Platão: Diálogos")).toEqual([
+      { name: "Platão: Diálogos", role: "author" }
+    ]);
+    expect(parseCreators("ilustrador: Ana Prado")).toEqual([
+      { name: "ilustrador: Ana Prado", role: "author" }
+    ]);
+    // A word stored for another creator is not this one's role.
+    expect(parseCreators("ilustrador: Bia", [{ name: "Ana", role: "ilustrador" }])).toEqual([
+      { name: "ilustrador: Bia", role: "author" }
+    ]);
+  });
+
+  const en: CreatorRoleLabels = {
+    author: "author",
+    editor: "editor",
+    translator: "translator",
+    organizer: "organizer",
+    channel: "channel",
+    host: "host",
+    contributor: "contributor"
+  };
+
+  for (const [locale, labels, author] of [
+    ["pt-BR", pt, "autor"],
+    ["en", en, "author"]
+  ] as const) {
+    it(`round-trips a name that starts with "word:" in ${locale}, and keeps a typed one whole (R1)`, () => {
+      const stored = [
+        { name: "Who: The Doctor", role: "author" },
+        { name: "Silva, Ana", role: "editor", sortName: "Silva", externalIds: { orcid: "1" } },
+        { name: "Ana Prado", role: "contributor", affiliation: "USP" }
+      ];
+      const lines = draftToValues({ creators: stored }).creators!;
+      const field = creatorsToField(lines, labels);
+      // The author's role is written out when the name itself reads as a role.
+      expect(field.startsWith(`${author}: Who: The Doctor; `)).toBe(true);
+      const back = creatorsFromField(field, labels);
+      expect(parseCreators(back, stored).map(({ name, role }) => ({ name, role }))).toEqual([
+        { name: "Who: The Doctor", role: "author" },
+        { name: "Silva, Ana", role: "editor" },
+        { name: "Ana Prado", role: "contributor" }
+      ]);
+      // Typed in the field: "Platão: Diálogos" is one author, never a contributor "Diálogos".
+      expect(parseCreators(creatorsFromField("Platão: Diálogos", labels))).toEqual([
+        { name: "Platão: Diálogos", role: "author" }
+      ]);
+      // And the field shows it as typed.
+      expect(creatorsToField(creatorsFromField("Platão: Diálogos", labels), labels)).toBe(
+        "Platão: Diálogos"
+      );
+    });
+  }
+
+  it("keeps a bare role word as typed: the field does not empty (R3)", () => {
+    expect(creatorsFromField("autor:", pt)).toBe("autor:");
+    expect(creatorsFromField("author:")).toBe("author:");
+    expect(creatorsToField(creatorsFromField("autor:", pt), pt)).toBe("autor:");
+  });
+
+  it("knows every locale's role labels as roles", () => {
+    const roles = ["author", "editor", "translator", "organizer", "channel", "host", "contributor"];
+    for (const locale of ["pt-BR", "en", "es", "fr", "it"] as LanguageCode[]) {
+      const t = createTranslator(locale);
+      for (const role of roles)
+        expect(
+          creatorRoleKnown(t(`import.creatorRoles.${role}` as MessageKey)),
+          `${locale} ${role}`
+        ).toBe(true);
+    }
+  });
+});
+
+describe("a creator's details through a typed field (R2)", () => {
+  const stored = {
+    ...storedBook,
+    creators: [
+      {
+        name: "Ana Prado",
+        role: "author",
+        sortName: "Prado, Ana",
+        externalIds: { orcid: "0000-1" }
+      },
+      { name: "Bia Lima", role: "editor", externalIds: { orcid: "0000-2" } }
+    ]
+  };
+  const saveWith = (creators: string) => {
+    const values = { ...draftToValues(stored), creators };
+    const built = buildDescriptor("Book", values, null, {}, stored.creators);
+    if (!built.success) throw new Error(built.error.message);
+    return preserveDescriptorDetails(built.data, stored, values).creators;
+  };
+
+  it("keeps them by place when the count is unchanged: a one-letter fix keeps the ORCID", () => {
+    expect(saveWith("Anna Prado\neditor: Bia Lima")[0]).toEqual({
+      name: "Anna Prado",
+      role: "author",
+      sortName: "Prado, Ana",
+      externalIds: { orcid: "0000-1" }
+    });
+  });
+
+  it("follows the name on a reorder, and on a changed count", () => {
+    const reordered = saveWith("editor: Bia Lima\nAna Prado");
+    expect(reordered.map((creator) => creator.externalIds?.orcid)).toEqual(["0000-2", "0000-1"]);
+    const added = saveWith("Ana Prado\neditor: Bia Lima\neditor: Caio");
+    expect(added.map((creator) => creator.externalIds?.orcid)).toEqual([
+      "0000-1",
+      "0000-2",
+      undefined
+    ]);
   });
 });

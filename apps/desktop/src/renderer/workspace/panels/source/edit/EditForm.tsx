@@ -92,31 +92,21 @@ export function EditBar({
   );
 }
 
-/** Why a flagged field's stored value cannot be kept as it is, and what a save does with it (N1 c). */
-function flagText(t: Translator, loss: StoredLoss): string {
-  if (loss.reason === "role")
-    return t("sourcePage.inPlaceEdit.flagRole", {
-      values: { value: loss.value, role: t("import.creatorRoles.contributor") }
-    });
-  if (loss.reason === "overflow")
-    return t("sourcePage.inPlaceEdit.flagOverflow", {
-      values: { cap: loss.cap ?? 0, value: loss.value }
-    });
-  return t("sourcePage.inPlaceEdit.flagInvalid", { values: { value: loss.value } });
-}
-
 /**
- * A field's flag: its stored value's reason. The creators field names each of its creators' losses
- * (Q1): a role outside the list, a detail the app does not keep; they stay while the person keeps
- * that creator, typed or not.
+ * A field's flag (N1 c, S3): the same words as the save's list, one item per line, each ending in
+ * what happens to it for good. The creators field names each of its creators' losses (Q1); they
+ * stay while the person keeps that creator, typed or not.
  */
-function flagLine(t: Translator, losses: readonly StoredLoss[]): string {
-  const [first] = losses;
-  if (!first) return "";
-  if (first.field !== "creators") return flagText(t, first);
-  return losses
-    .map((loss) => (loss.reason === "role" ? flagText(t, loss) : lossItem(t, loss)))
-    .join(" · ");
+function FlagLines({ t, losses }: { t: Translator; losses: readonly StoredLoss[] }) {
+  return (
+    <span className="grid gap-0.5" data-flag-lines="">
+      {losses.map((loss, index) => (
+        <span key={index} className="[overflow-wrap:anywhere]">
+          {lossItem(t, loss)}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function EditForm({
@@ -226,7 +216,9 @@ export function EditForm({
                   />
                 </div>
                 {flag ? (
-                  <FieldError id={ids.flag(field.name)}>{flagLine(t, flags)}</FieldError>
+                  <FieldError id={ids.flag(field.name)}>
+                    <FlagLines t={t} losses={flags} />
+                  </FieldError>
                 ) : null}
                 {ringed ? (
                   <NewerLine

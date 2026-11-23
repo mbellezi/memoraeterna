@@ -21,6 +21,7 @@ import {
 import { claimEdit, clearEdit, intentLifetimeMs, requestEdit } from "./edit-intent";
 import { queuedRun, writerRouteFixtures } from "./source-edit-fixtures";
 import { staleWords } from "./EditStrips";
+import { fieldLabelKey } from "../../import/field-registry";
 import { noteRows, sectionWords } from "../source-panel-model";
 
 /**
@@ -297,10 +298,10 @@ const settle = async () => {
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 };
 
-async function mount(address: string = sourceFixtureAddress) {
+async function mount(address: string = sourceFixtureAddress, translator = en) {
   await dom.render(
     <Component
-      t={en}
+      t={translator}
       address={address}
       mode="full"
       active
@@ -445,7 +446,7 @@ describe("the title and the form, saved in place", () => {
     expect(store.edits).toHaveLength(1);
   });
 
-  it("closes a pristine form on Esc, and says what is unsaved on a dirty one", async () => {
+  it("closes a pristine form on Esc, and asks on a dirty one as Cancelar does (S1)", async () => {
     await mount();
     await openForm();
     dom.key(titleField()!, "Escape");
@@ -457,8 +458,46 @@ describe("the title and the form, saved in place", () => {
     dom.key(field("venue")!, "Escape");
     await settle();
     expect($("[data-edit-form]"), "a dirty form stays").not.toBeNull();
-    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.unsavedEsc"));
-    expect(footerText()).toContain(en("sourcePage.fields.venue").toLowerCase());
+    expect($('[role="alertdialog"]')?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.leaveDescription")
+    );
+    // The footer names the fields by their labels (S3).
+    expect(footerText()).toContain(
+      t("sourcePage.inPlaceEdit.unsavedFieldOne", { count: 1, field: t(fieldLabelKey("venue")) })
+    );
+    await click(buttonNamed(t("addFlow.importPanel.leave.keep")));
+    expect(valueOf(field("venue"))).toBe("Urban Review");
+    await type(field("doi"), "10.1000/182");
+    expect(footerText()).toContain(
+      t("sourcePage.inPlaceEdit.unsavedFields", {
+        count: 2,
+        fields: new Intl.ListFormat("en", { type: "conjunction" }).format(
+          // In the form's order.
+          ["doi", "venue"].map((name) => t(fieldLabelKey(name)))
+        )
+      })
+    );
+    dom.key(field("venue")!, "Escape");
+    await settle();
+    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
+    expect($("[data-edit-form]"), "discard closes the form").toBeNull();
+    expect(store.edits).toEqual([]);
+  });
+
+  it("asks before Esc drops a changed title, and closes a pristine rename at once (S1)", async () => {
+    await mount();
+    await click($("[data-rename]"));
+    dom.key(titleField()!, "Escape");
+    await settle();
+    expect($('[data-edit-title="rename"]'), "a pristine rename closes").toBeNull();
+    await click($("[data-rename]"));
+    await type(titleField(), "Complete streets, revised");
+    dom.key(titleField()!, "Escape");
+    await settle();
+    expect($('[data-edit-title="rename"]'), "a changed rename stays").not.toBeNull();
+    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
+    expect($('[data-edit-title="rename"]')).toBeNull();
+    expect(store.edits).toEqual([]);
   });
 
   it("opens with E on Details only, never from a field", async () => {
@@ -535,9 +574,17 @@ describe("a refused save", () => {
     await click($("[data-rename]"));
     await type(titleField(), "Mine");
     savedElsewhere({ title: "Theirs" });
+    const input = titleField()! as HTMLInputElement & Record<string, unknown>;
+    const caret = vi.fn();
+    const selectAll = vi.fn();
+    Object.assign(input, { setSelectionRange: caret, select: selectAll });
     dom.key(titleField()!, "Enter");
     await settle();
     expect(valueOf(titleField())).toBe("Mine");
+    // The caret at the end, the title not selected: one key never wipes it (S6).
+    expect(dom.document.activeElement).toBe(input);
+    expect(caret).toHaveBeenCalledWith(input.value.length, input.value.length);
+    expect(selectAll).not.toHaveBeenCalled();
     expect($('[data-edit-title="rename"]')?.textContent).toContain(t("sourcePage.rename.conflict"));
     expect($('[data-edit-title="rename"]')?.textContent).toContain(
       t("sourcePage.inPlaceEdit.newer", { value: "Theirs" })
@@ -696,7 +743,7 @@ describe("after a text save", () => {
       tableOfContents: [{ number: "1", title: "Introduction" }]
     });
     const strip = $("[data-after-save]");
-    expect(strip?.textContent).toContain(t("sourcePage.inPlaceEdit.updateEditedClause"));
+    expect(strip?.textContent).toContain(t("sourcePage.inPlaceEdit.updateConsequence"));
     expect($("[data-small-correction]")?.textContent).toBe(
       t("sourcePage.inPlaceEdit.smallCorrection")
     );
@@ -761,15 +808,15 @@ describe("the persistent line", () => {
     const now = Date.parse("2026-11-22T15:00:00");
     const say = (at: string | null) => staleWords(translator, at, now);
     expect(say(new Date(Date.parse("2026-11-22T08:00:00")).toISOString())).toBe(
-      "Texto alterado hoje; as notas ainda são do texto anterior."
+      "Texto alterado hoje; o Perguntar e a busca seguem com o texto anterior."
     );
     expect(say(new Date(Date.parse("2026-11-21T23:30:00")).toISOString())).toBe(
-      "Texto alterado ontem; as notas ainda são do texto anterior."
+      "Texto alterado ontem; o Perguntar e a busca seguem com o texto anterior."
     );
     expect(say(new Date(Date.parse("2026-11-15T10:00:00")).toISOString())).toMatch(
-      /^Texto alterado em .+; as notas ainda são do texto anterior\.$/
+      /^Texto alterado em .+; o Perguntar e a busca seguem com o texto anterior\.$/
     );
-    expect(say(null)).toBe("O texto mudou; as notas ainda são do texto anterior.");
+    expect(say(null)).toBe("O texto mudou; o Perguntar e a busca seguem com o texto anterior.");
   });
 
   it("is absent on a source with parts, which says its own line", async () => {
@@ -1103,7 +1150,8 @@ describe("stored values a save would drop (N1)", () => {
     } as SourceDetail;
     await mount();
     await openForm();
-    await type(field("creators"), "Zé");
+    // Two lines for one stored creator: Ana is removed, not renamed (R2), so nothing of hers is named.
+    await type(field("creators"), "Zé; Bia");
     await click(save());
     expect($("[data-loss-line]")).toBeNull();
     expect(store.edits).toHaveLength(1);
@@ -1377,11 +1425,15 @@ describe("a stored descriptor the schema refuses (B1)", () => {
     await type(titleField(), "Complete streets");
     dom.key(titleField()!, "Enter");
     await settle();
-    // The key an older import left is named before anything is sent (N1); Enter again saves.
+    // The key an older import left is named before anything is sent (N1); Enter again does not save
+    // (S3): only "Salvar mesmo assim" does.
     expect(store.edits).toHaveLength(0);
     expect($("[data-loss-line]")?.textContent).toContain("legacyField");
     dom.key(titleField()!, "Enter");
     await settle();
+    expect(store.edits, "Enter keeps the list where it is").toHaveLength(0);
+    expect(dom.document.activeElement, "the focus stays in the field").toBe(titleField());
+    await click($("[data-save-anyway]"));
     const renamed = store.edits[0]!.descriptor as unknown as Record<string, unknown>;
     expect(renamed).toMatchObject({ ...untouched, title: "Complete streets", creators });
     expect(renamed.provenance, "the provenance is the stored one").toEqual({
@@ -1444,6 +1496,8 @@ describe("a save that cannot be sent says why (M4)", () => {
     );
     dom.key(titleField()!, "Escape");
     await settle();
+    // The changed title asks first (S1).
+    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
     await tab("content");
     await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
     await type($('[data-field="edit-text"]'), "# Monday");
@@ -1470,7 +1524,7 @@ describe("a save that cannot be sent says why (M4)", () => {
     await mount();
     await openForm();
     await type(field("creators"), "R. Andrade; L. Quispe; M. Silva");
-    expect(footerText()).toContain(en("import.metadataFields.creators").toLowerCase());
+    expect(footerText()).toContain(en("import.metadataFields.creators"));
     await type(field("creators"), "R. Andrade; L. Quispe");
     expect(footerText()).toContain(t("import.edit.noChanges"));
     expect(save()?.getAttribute("aria-disabled")).toBe("true");
@@ -1553,7 +1607,7 @@ describe("what the person does while a read or a save is out", () => {
     $("[data-edit-form]")!.appendChild(list);
     dom.key(list, "Escape");
     await settle();
-    expect(footerText()).not.toContain(t("sourcePage.inPlaceEdit.unsavedEsc"));
+    expect($('[role="alertdialog"]'), "the list's Esc asks nothing").toBeNull();
     expect($("[data-edit-form]")).not.toBeNull();
   });
 });
@@ -1571,12 +1625,15 @@ describe("updating the notes after a text save (M3, D9)", () => {
     await saveText();
     const strip = $("[data-after-save]")?.textContent ?? "";
     expect(strip).toContain(t("sourcePage.inPlaceEdit.textSavedBody"));
-    // The caption, with the edited-notes clause as its own key (E3).
-    expect(strip).toContain(
-      t("sourcePage.inPlaceEdit.updateCaption", {
-        edited: t("sourcePage.inPlaceEdit.updateEditedClause")
-      })
-    );
+    // One sentence, the consequence line in the body's ink, the rest folded under "Saiba mais" (S2).
+    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateConsequence"));
+    const more = $("[data-after-save] [data-learn-more]") as HTMLDetailsElement | null;
+    expect(more?.hasAttribute("open"), "folded").toBe(false);
+    expect(more?.textContent).toContain(t("sourcePage.inPlaceEdit.updateArchived"));
+    expect(more?.textContent).toContain(t("sourcePage.inPlaceEdit.smallCorrection"));
+    expect(more?.querySelector("[data-show-earlier]")).not.toBeNull();
+    // "Agora não" is outlined, never a bare word beside the primary (S2).
+    expect($("[data-after-save] [data-update-later]")?.className).toContain("border-border-strong");
     expect(strip).toContain(t("sourcePage.strip.cost.local"));
     await click($("[data-after-save] [data-update-notes]"));
     expect(store.processes).toHaveLength(1);
@@ -1584,8 +1641,8 @@ describe("updating the notes after a text save (M3, D9)", () => {
     expect(pending?.getAttribute("data-busy"), "pending until the strip shows the run").toBe(
       "true"
     );
-    expect($("[data-text-stale]")?.textContent).toContain(
-      t("sourcePage.inPlaceEdit.updateEditedClause")
+    expect($("[data-text-stale] [data-learn-more]")?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.updateConsequence")
     );
     await click(pending);
     expect(store.processes, "a second click queues nothing").toHaveLength(1);
@@ -1628,5 +1685,147 @@ describe("updating the notes after a text save (M3, D9)", () => {
     await settle();
     expect($('[data-update-status="already"]')).toBeNull();
     expect($("[data-text-stale] [data-update-notes]")?.getAttribute("data-busy")).not.toBe("true");
+  });
+});
+
+describe("round 5: names that read as roles, a creator's details, the losses in words (R1, R2, S3)", () => {
+  const pt = createTranslator("pt-BR");
+  const withCreators = (creators: unknown[]) => {
+    const detail = paper();
+    return {
+      ...detail,
+      metadata: { ...detail.metadata, descriptor: { ...descriptorOf(detail), creators } }
+    } as SourceDetail;
+  };
+  const sentCreators = (index = 0) =>
+    (store.edits[index]!.descriptor as unknown as Record<string, unknown>).creators;
+
+  for (const [locale, translator, author] of [
+    ["pt-BR", pt, "autor"],
+    ["en", en, "author"]
+  ] as const) {
+    it(`keeps a stored "Who: The Doctor" an author and saves a typed "Platão: Diálogos" whole, in ${locale} (R1)`, async () => {
+      store.detail = withCreators([
+        { name: "Who: The Doctor", role: "author" },
+        {
+          name: "Ana Prado",
+          role: "author",
+          sortName: "Prado, Ana",
+          externalIds: { orcid: "0000-1" }
+        }
+      ]);
+      await mount(sourceFixtureAddress, translator);
+      await tab("details");
+      await click(buttonNamed(translator("sourcePage.edit")));
+      expect(valueOf(field("creators"))).toBe(`${author}: Who: The Doctor; Ana Prado`);
+      await type(field("creators"), `${author}: Who: The Doctor; Ana Prado; Platão: Diálogos`);
+      await click(save());
+      expect(store.edits).toHaveLength(1);
+      expect(sentCreators()).toEqual([
+        { name: "Who: The Doctor", role: "author" },
+        {
+          name: "Ana Prado",
+          role: "author",
+          sortName: "Prado, Ana",
+          externalIds: { orcid: "0000-1" }
+        },
+        { name: "Platão: Diálogos", role: "author" }
+      ]);
+    });
+  }
+
+  it("keeps a creator's ORCID by place on a one-letter fix, and names it before a changed count drops it (R2)", async () => {
+    store.detail = withCreators([
+      { name: "Ana Prado", role: "author", externalIds: { orcid: "0000-1" } },
+      { name: "Bia Lima", role: "editor" }
+    ]);
+    await mount();
+    await openForm();
+    await type(field("creators"), "Anna Prado; editor: Bia Lima");
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+    expect(sentCreators()).toEqual([
+      { name: "Anna Prado", role: "author", externalIds: { orcid: "0000-1" } },
+      { name: "Bia Lima", role: "editor" }
+    ]);
+    await click(buttonNamed(t("sourcePage.edit")));
+    await type(field("creators"), "Ana Lima Prado; editor: Bia Lima; Caio");
+    await click(save());
+    expect(store.edits, "the dropped ORCID is named first").toHaveLength(1);
+    expect(footerText()).toContain(
+      t("sourcePage.inPlaceEdit.lossItemDetails", { value: "0000-1", name: "Anna Prado" })
+    );
+    await click(save());
+    expect(store.edits).toHaveLength(2);
+    expect(sentCreators(1)).toEqual([
+      { name: "Ana Lima Prado", role: "author" },
+      { name: "Bia Lima", role: "editor" },
+      { name: "Caio", role: "author" }
+    ]);
+  });
+
+  it("says each loss in a person's words, what is removed does not come back, and why on a rename (S3)", async () => {
+    store.detail = oldBook();
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    const items = Array.from(dom.document.querySelectorAll("[data-loss-list] li")).map(
+      (item) => item.textContent
+    );
+    expect(items).toContain(
+      t("sourcePage.inPlaceEdit.lossItemRole", {
+        value: "ilustrador",
+        name: "Ana",
+        role: t("import.creatorRoles.contributor")
+      })
+    );
+    expect(items).toContain(
+      t("sourcePage.inPlaceEdit.lossItemInvalid", {
+        field: t(fieldLabelKey("isbn13")),
+        value: "9780306406158"
+      })
+    );
+    expect(dom.document.body.textContent).toContain(
+      t("sourcePage.inPlaceEdit.lossItemTagOverflowOne", { value: "t199", cap: 200 })
+    );
+    expect($("[data-loss-gone]")?.textContent).toBe(
+      `${t("sourcePage.inPlaceEdit.lossGone")} ${t("sourcePage.inPlaceEdit.lossWhyRename")}`
+    );
+    // "Salvar mesmo assim" carries no keycap: it takes a click.
+    expect($("[data-save-anyway] kbd")).toBeNull();
+    // The field's flag says the same words, one item per line.
+    await click($("[data-fix-details]"));
+    const lines = Array.from(
+      dom.document.querySelectorAll('[data-field="edit-creators"] [data-flag-lines] > span')
+    ).map((line) => line.textContent);
+    expect(lines).toContain(
+      t("sourcePage.inPlaceEdit.lossItemRole", {
+        value: "ilustrador",
+        name: "Ana",
+        role: t("import.creatorRoles.contributor")
+      })
+    );
+    expect($('[data-field="edit-creators"]')?.textContent).not.toContain(" · ");
+  });
+
+  it("⌘↵ does not accept the named losses: only a click on “Save anyway” saves (S3)", async () => {
+    store.detail = oldBook();
+    await mount();
+    await openForm();
+    await type(field("edition"), "3");
+    dom.key(field("edition")!, "Enter", { metaKey: true });
+    await settle();
+    expect(store.edits).toEqual([]);
+    expect($("[data-loss-line]")).not.toBeNull();
+    dom.key(field("edition")!, "Enter", { metaKey: true });
+    await settle();
+    expect(store.edits, "a second ⌘↵ keeps the list").toEqual([]);
+    const anyway = $('[data-edit-save="anyway"]');
+    expect(anyway?.querySelector("kbd")).toBeNull();
+    expect(anyway?.getAttribute("aria-keyshortcuts")).toBeNull();
+    await click(anyway);
+    expect(store.edits).toHaveLength(1);
   });
 });

@@ -240,7 +240,6 @@ export function typedForm(detail: SourceDetail): OpenSession {
     refusal: null,
     ringed: [],
     reloaded: false,
-    escaped: false,
     lookup: { status: "closed" },
     applied: 0
   };
@@ -264,8 +263,7 @@ export function typedText(detail: SourceDetail, refused = false): OpenSession {
     saving: false,
     refusal: refused ? "conflict" : null,
     overNewer: false,
-    copied: false,
-    escaped: false
+    copied: false
   };
 }
 

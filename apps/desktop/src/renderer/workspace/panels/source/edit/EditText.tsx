@@ -23,7 +23,8 @@ export function EditText({
   const text = edit.text;
   if (!text) return null;
   return (
-    <div className="mb-2 min-w-0 max-w-(--measure)" data-edit-text="">
+    // The editor spans the page's main column (S5): one right edge with the status line and tabs.
+    <div className="mb-2 min-w-0" data-edit-text="">
       <ImportTextEditor
         id={id}
         field="edit-text"

@@ -339,8 +339,10 @@ describe("stored values a save would drop (N1)", () => {
     ]);
     // A role the person rewrote is theirs; the old detail stays named while Ana is kept.
     expect(lost("editor: Ana\nZé")).toEqual(["unknown:Aninha:Ana"]);
-    // Ana removed: nothing of hers is named.
-    expect(lost("author: Zé")).toEqual([]);
+    // One line for one stored creator is that creator renamed (R2: by place), so her old detail is
+    // still named; Ana removed while the count changes: nothing of hers is named.
+    expect(lost("author: Zé")).toEqual(["unknown:Aninha:Ana"]);
+    expect(lost("author: Zé\nBia")).toEqual([]);
     // A blank stored detail is no loss.
     expect(lost("ilustrador: Ana").some((line) => line.includes("sortName"))).toBe(false);
     // A new set of losses has a new name: a save asked over one set asks again over another (Q3).

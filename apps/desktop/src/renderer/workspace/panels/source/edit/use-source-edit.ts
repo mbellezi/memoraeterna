@@ -71,8 +71,6 @@ interface FormSession {
   /** Fields changed on both sides after "Recarregar e manter", with the newer value. */
   ringed: string[];
   reloaded: boolean;
-  /** Esc on a dirty form: the line that says what is unsaved. */
-  escaped: boolean;
   lookup: Lookup;
   /** How many fields the last "Aplicar" filled (its status line). */
   applied: number;
@@ -108,7 +106,6 @@ interface TextSession {
   refusedAt?: number | null;
   overNewer: boolean;
   copied: boolean | "failed";
-  escaped: boolean;
   lossAsked?: string;
 }
 
@@ -128,7 +125,7 @@ export type EditSession = { kind: "none" } | FormSession | TextSession | RenameS
 
 /** Where the focus goes after the next render. */
 export type FocusTarget =
-  "edit" | "text" | "rename" | "title" | "editor" | "renameField" | `field:${string}`;
+  "edit" | "text" | "rename" | "title" | "editor" | "renameField" | "renameEnd" | `field:${string}`;
 
 const refusalOf = (error: unknown): Refusal => {
   const key = errorMessageKey(error);
@@ -305,22 +302,24 @@ export function useSourceEdit(options: SourceEditOptions) {
     setFocus("renameField");
   }, [commit]);
 
-  /** Esc: a pristine edit closes; a dirty one stays, and says what is unsaved. */
-  const escape = useCallback(() => {
+  /**
+   * Esc (S1): what "Cancelar" does. A pristine edit closes; a changed one answers "dirty", and the
+   * page asks before it drops anything (the leave dialog, "Continuar aqui" first).
+   */
+  const escape = useCallback((): "closed" | "dirty" | "ignored" => {
     const current = sessionRef.current;
-    if (current.kind === "rename") {
-      // A rename already sent lands whatever Esc says (N6): the field stays until it answers.
-      if (!current.saving) close("rename");
-      return;
-    }
-    if (current.kind === "none" || (current.kind === "form" && current.lookup.status !== "closed"))
-      return;
-    if (dirtyOf(current)) {
-      commit({ ...current, escaped: true } as EditSession);
-      return;
-    }
-    close(current.kind === "form" ? "edit" : "text");
-  }, [close, commit]);
+    if (current.kind === "none" || current.saving) return "ignored";
+    // A rename already sent lands whatever Esc says (N6); the catalogue's list answers its own Esc.
+    if (current.kind === "form" && current.lookup.status !== "closed") return "ignored";
+    // A text put aside by "Corrigir em Detalhes" is not lost by closing the form: it comes back.
+    const changed =
+      current.kind === "form"
+        ? changedNames(baseValues(current.base), current.typed, fieldOrder(current.base)).length > 0
+        : dirtyOf(current);
+    if (changed) return "dirty";
+    close(current.kind === "form" ? "edit" : current.kind);
+    return "closed";
+  }, [close]);
 
   const typeField = useCallback(
     (name: string, value: string) => {
@@ -332,7 +331,6 @@ export function useSourceEdit(options: SourceEditOptions) {
           typed: typeValue(fieldBase, current.typed, name, value),
           // A refusal that named a field goes with the next keystroke: the form says it live.
           refusal: isProblem(current.refusal) ? null : current.refusal,
-          escaped: false,
           applied: 0
         };
       });
@@ -344,7 +342,7 @@ export function useSourceEdit(options: SourceEditOptions) {
       commit((current) => {
         if (current.kind !== "text" || current.saving) return current;
         const own = ownText(current.base) ?? "";
-        return { ...current, text: value === own ? null : value, escaped: false, copied: false };
+        return { ...current, text: value === own ? null : value, copied: false };
       });
     },
     [commit]
@@ -406,16 +404,17 @@ export function useSourceEdit(options: SourceEditOptions) {
       if (names.length === 0 || !(shown.title ?? "").trim()) return;
       const descriptor = descriptorFor(current.base, shown, names);
       if (!descriptor.ok) {
-        commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
+        commit({ ...current, refusal: { problem: descriptor.problem } });
         return;
       }
       const lost = sessionLosses(current);
-      if (lost.length > 0 && !accept && current.lossAsked !== lossKey(lost)) {
-        commit({ ...current, lossAsked: lossKey(lost), escaped: false });
+      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is.
+      if (lost.length > 0 && !accept) {
+        if (current.lossAsked !== lossKey(lost)) commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
       const mine = ++epoch.current;
-      commit({ ...current, saving: true, escaped: false });
+      commit({ ...current, saving: true });
       try {
         const { stale, fresh } = await persist(
           saveInput(current.base, descriptor.descriptor),
@@ -447,16 +446,17 @@ export function useSourceEdit(options: SourceEditOptions) {
       if (current.text === null || current.text === own || !current.text.trim()) return;
       const descriptor = descriptorFor(current.base, baseValues(current.base), []);
       if (!descriptor.ok) {
-        commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
+        commit({ ...current, refusal: { problem: descriptor.problem } });
         return;
       }
       const lost = sessionLosses(current);
-      if (lost.length > 0 && !accept && current.lossAsked !== lossKey(lost)) {
-        commit({ ...current, lossAsked: lossKey(lost), escaped: false });
+      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is.
+      if (lost.length > 0 && !accept) {
+        if (current.lossAsked !== lossKey(lost)) commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
       const mine = ++epoch.current;
-      commit({ ...current, saving: true, escaped: false });
+      commit({ ...current, saving: true });
       try {
         const { result, stale } = await persist(
           saveInput(current.base, descriptor.descriptor, current.text),
@@ -491,10 +491,10 @@ export function useSourceEdit(options: SourceEditOptions) {
         commit({ ...current, refusal: { problem: descriptor.problem } });
         return;
       }
-      // ↵ after the page named what the save drops is the second act (N1), as the button is.
       const lost = sessionLosses(current);
-      if (lost.length > 0 && !accept && current.lossAsked !== lossKey(lost)) {
-        commit({ ...current, lossAsked: lossKey(lost) });
+      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is.
+      if (lost.length > 0 && !accept) {
+        if (current.lossAsked !== lossKey(lost)) commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
       const mine = ++epoch.current;
@@ -527,7 +527,8 @@ export function useSourceEdit(options: SourceEditOptions) {
           refusal: fresh ? "conflict" : "errors.common.unknown",
           newer: fresh && fresh.title !== current.base.title ? fresh.title : null
         });
-        setFocus("renameField");
+        // The caret goes to the title's end, so the person's own title is not one key from gone (S6).
+        setFocus("renameEnd");
       }
     },
     // `apiOf` is the caller's, read once per call.
@@ -591,8 +592,7 @@ export function useSourceEdit(options: SourceEditOptions) {
         typed: kept.typed,
         ringed: kept.ringed,
         refusal: null,
-        reloaded: true,
-        escaped: false
+        reloaded: true
       });
       const firstRinged = fieldOrder(fresh).find((name) => kept.ringed.includes(name));
       setFocus(
@@ -609,8 +609,7 @@ export function useSourceEdit(options: SourceEditOptions) {
         base: fresh,
         text: next.text,
         overNewer: next.overNewer,
-        refusal: null,
-        escaped: false
+        refusal: null
       });
       setFocus("editor");
     }
@@ -797,7 +796,6 @@ function formSession(detail: SourceDetail): FormSession {
     refusal: null,
     ringed: [],
     reloaded: false,
-    escaped: false,
     lookup: { status: "closed" },
     applied: 0
   };
@@ -847,8 +845,7 @@ function textSession(detail: SourceDetail): TextSession {
     saving: false,
     refusal: null,
     overNewer: false,
-    copied: false,
-    escaped: false
+    copied: false
   };
 }
 

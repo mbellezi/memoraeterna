@@ -133,13 +133,44 @@ export function creatorLineParts(line: string): { word: string | null; body: str
   return match ? { word: match[1]!, body: match[2]! } : { word: null, body: line.trim() };
 }
 
-export function parseCreators(value: string): Creator[] {
+/** A name that itself reads as "word: …" ("Who: The Doctor"): its role is always written out. */
+const readsAsRole = (body: string) => /^[\p{L}][\p{L}-]*\s*:/u.test(body.trim());
+
+/** The role word stored for the creator of that name, when the stored list holds one. */
+function storedRoleWord(stored: unknown, name: string): string | null {
+  if (!Array.isArray(stored)) return null;
+  for (const item of stored)
+    if (isRecord(item) && item.name === name && typeof item.role === "string") return item.role;
+  return null;
+}
+
+/**
+ * A creator line's role word and the rest, when the leading word IS a role (T241 round 5, R1): a
+ * word that names a role of the list (the schema's own or a word of an interface language), or the
+ * word stored for that very creator ("ilustrador: Ana", read back to name its loss). Any other
+ * leading word is part of the name: "Who: The Doctor", "Platão: Diálogos".
+ */
+export function splitCreatorLine(
+  line: string,
+  stored?: unknown
+): { word: string | null; body: string } {
+  const parts = creatorLineParts(line);
+  if (!parts.word || creatorRoleKnown(parts.word)) return parts;
+  const word = storedRoleWord(stored, (parts.body.split("|", 1)[0] ?? "").trim());
+  if (word !== null && word.trim().toLowerCase() === parts.word.toLowerCase()) return parts;
+  return { word: null, body: line.trim() };
+}
+
+/**
+ * Creator lines as creators. `stored`: the creators a source holds, whose own role words (an older
+ * import's "ilustrador") still read as roles on their lines.
+ */
+export function parseCreators(value: string, stored?: unknown): Creator[] {
   return value.split(/\n/).flatMap((line) => {
     const trimmed = line.trim();
     if (!trimmed) return [];
-    // A line's leading word is its role: a word the list does not hold is read as "contributor"
-    // (the name never takes the word in).
-    const { word, body } = creatorLineParts(trimmed);
+    // A role word the list does not hold is read as "contributor" (the name never takes it in).
+    const { word, body } = splitCreatorLine(trimmed, stored);
     const role = word ? creatorRoleOf(word) : "author";
     const [name, affiliation] = body.split("|", 2).map((part) => part.trim());
     return name ? [{ name, role, ...(affiliation ? { affiliation } : {}) }] : [];
@@ -152,7 +183,9 @@ export type CreatorRoleLabels = Readonly<Record<Creator["role"], string>>;
 /**
  * Creator lines as one field reads them: "Helena Duarte; editor: Ana Souza" (authors bare). With
  * the interface's labels, a role the list holds is written in its language ("colaborador: Ana");
- * a stored word the list does not hold is shown as stored ("ilustrador: Ana").
+ * a stored word the list does not hold is shown as stored ("ilustrador: Ana"). An author whose
+ * name itself reads as "word: …" keeps its label ("autor: Who: The Doctor"), so the field reads
+ * back the same creator (R1); a role with no name yet ("autor:") stays as written (R3).
  */
 export function creatorsToField(value: string, labels?: CreatorRoleLabels): string {
   return value
@@ -164,9 +197,11 @@ export function creatorsToField(value: string, labels?: CreatorRoleLabels): stri
       const known = creatorRoles.has(word.toLowerCase() as Creator["role"])
         ? (word.toLowerCase() as Creator["role"])
         : null;
-      if (known === "author") return body;
-      if (known && labels) return `${labels[known]}: ${body}`;
-      return trimmed;
+      if (!known) return trimmed;
+      const label = labels?.[known] ?? known;
+      if (!body.trim()) return `${label}:`;
+      if (known === "author" && !readsAsRole(body)) return body;
+      return `${label}: ${body}`;
     })
     .filter(Boolean)
     .join("; ");
@@ -174,7 +209,8 @@ export function creatorsToField(value: string, labels?: CreatorRoleLabels): stri
 
 /**
  * The field's text back to creator lines. A role word in the interface's language is read back as
- * its role; any other word is kept as typed, for the save to read (and name) it.
+ * its role; any other word is kept as typed, for the save to read it (a stored role word, to name
+ * it; any other, as part of the name). A label with no name yet stays as typed (R3).
  */
 export function creatorsFromField(value: string, labels?: CreatorRoleLabels): string {
   const byLabel = new Map(
@@ -186,8 +222,8 @@ export function creatorsFromField(value: string, labels?: CreatorRoleLabels): st
       const trimmed = part.trim();
       const { word, body } = creatorLineParts(trimmed);
       const role = word ? byLabel.get(word.toLowerCase()) : undefined;
-      if (!role) return trimmed;
-      return role === "author" ? body : `${role}: ${body}`;
+      if (!role || !body.trim()) return trimmed;
+      return role === "author" && !readsAsRole(body) ? body : `${role}: ${body}`;
     })
     .filter(Boolean)
     .join("\n");
@@ -201,7 +237,9 @@ export function buildDescriptor(
   type: SourceItemType,
   values: FormValues,
   coverAssetId: string | null,
-  fieldProvenance: FieldProvenance = {}
+  fieldProvenance: FieldProvenance = {},
+  /** The creators the source holds: their own role words read as roles (`parseCreators`). */
+  storedCreators?: unknown
 ) {
   const optional = (key: string) => values[key]?.trim() || undefined;
   const number = (key: string) => (optional(key) ? Number(optional(key)) : undefined);
@@ -228,7 +266,7 @@ export function buildDescriptor(
     type,
     title: values.title?.trim() ?? "",
     language: optional("language") ?? "und",
-    creators: parseCreators(values.creators ?? ""),
+    creators: parseCreators(values.creators ?? "", storedCreators),
     tags: normalizeTags(list("tags")),
     provenance,
     ...(optional("subtitle") ? { subtitle: optional("subtitle") } : {}),
@@ -384,17 +422,53 @@ export function expandProvenance(provenance: FieldProvenance): FieldProvenance {
   };
 }
 
-/** The stored creators' details the line does not show (sort name, identifiers), matched by name and role. */
+/** The stored creators that have a name: the field's lines, in their order. */
+export function namedCreators(stored: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(stored)
+    ? stored.filter(
+        (item): item is Record<string, unknown> => isRecord(item) && typeof item.name === "string"
+      )
+    : [];
+}
+
+/**
+ * Which stored creator each written creator is (T241 round 5, R2), by its place among the stored
+ * ones that have a name (`namedCreators`), or null for a new one. The exact name first, each stored
+ * creator once; then, with as many creators as stored, the rest pair in order: a name corrected by
+ * a letter is the same person. A stored creator no written one is loses its details (sort name,
+ * identifiers: what the line does not show), and the edit page names that before the save.
+ */
+export function matchStoredCreators(
+  names: readonly string[],
+  stored: unknown
+): Array<number | null> {
+  const named = namedCreators(stored);
+  const used = new Set<number>();
+  const matched = names.map((name) => {
+    const at = named.findIndex((item, index) => !used.has(index) && item.name === name);
+    if (at < 0) return null;
+    used.add(at);
+    return at;
+  });
+  if (names.length !== named.length) return matched;
+  const free = named.map((_, index) => index).filter((index) => !used.has(index));
+  return matched.map((at) => at ?? free.shift() ?? null);
+}
+
+/** The stored creators' details the line does not show (sort name, identifiers): `storedCreatorFor`. */
 function keepCreatorDetails(
   creators: SourceDescriptor["creators"],
   stored: unknown
 ): SourceDescriptor["creators"] {
   if (!Array.isArray(stored)) return creators;
-  return creators.map((creator) => {
-    const match = stored.find(
-      (item): item is Record<string, unknown> =>
-        isRecord(item) && item.name === creator.name && (item.role ?? "author") === creator.role
-    );
+  const named = namedCreators(stored);
+  const places = matchStoredCreators(
+    creators.map((creator) => creator.name),
+    stored
+  );
+  return creators.map((creator, index) => {
+    const place = places[index];
+    const match = place === null || place === undefined ? null : named[place];
     if (!match) return creator;
     return {
       ...creator,

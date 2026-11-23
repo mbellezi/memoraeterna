@@ -26,6 +26,7 @@ export function SourceMenu({
   availability,
   onDelete,
   addPart,
+  running = false,
   portal = true
 }: {
   t: Translator;
@@ -35,6 +36,11 @@ export function SourceMenu({
   onDelete: () => void;
   /** "Adicionar seção" (D1): the first part of a container that shows no workbench. */
   addPart?: { label: string; onSelect: () => void };
+  /**
+   * A run of the source is unfinished (S6): every item here can still be done, and the part says
+   * why (it is a source of its own); "Renomear" and the edits, beside the title, wait.
+   */
+  running?: boolean;
   /** Tests render the menu in place. */
   portal?: boolean;
 }) {
@@ -70,6 +76,7 @@ export function SourceMenu({
           <DropdownMenuItem
             icon={<Plus />}
             data-add-part=""
+            {...(running ? { description: t("sourcePage.actions.addPartRunning") } : {})}
             onSelect={() => {
               chosen.current = true;
               addPart.onSelect();

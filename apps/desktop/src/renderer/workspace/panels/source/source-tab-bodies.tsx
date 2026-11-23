@@ -569,7 +569,9 @@ export function DetailsTab({
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
   return (
     <>
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+      {/* The row keeps the bar's gap under it whether "Abrir original" sits beside the bar or wraps
+          under it (S6): the row owns the margin, not the bar. */}
+      <div className="mb-5 flex flex-wrap items-start gap-x-4 gap-y-2 [&>[data-edit-bar]]:mb-0">
         {bar}
         {detail.sourceUri ? (
           <a

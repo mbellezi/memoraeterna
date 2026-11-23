@@ -41,7 +41,8 @@ export function EditTitle({
   menu,
   headingProps,
   renameRef,
-  fieldRef
+  fieldRef,
+  onEscape
 }: {
   t: Translator;
   title: string;
@@ -57,6 +58,8 @@ export function EditTitle({
   headingProps: Record<string, string | undefined>;
   renameRef: Ref<HTMLButtonElement>;
   fieldRef: Ref<HTMLInputElement>;
+  /** Esc in the rename field: what "Cancelar" does (S1), so a changed title asks first. */
+  onEscape: () => void;
 }) {
   const { form, rename } = edit;
   if (form) {
@@ -133,7 +136,7 @@ export function EditTitle({
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();
-                edit.escape();
+                onEscape();
               }
             }}
             // The conflict's field has the warning edge the form's has (E6).
@@ -150,7 +153,7 @@ export function EditTitle({
           {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
           {asked ? (
             // Both ways out outlined, the fix first (P1): neither is the page's default act.
-            <LossList t={t} losses={edit.losses}>
+            <LossList t={t} losses={edit.losses} why="rename">
               <Button
                 variant="secondary"
                 size="compact"
@@ -168,7 +171,6 @@ export function EditTitle({
                 onClick={() => void edit.saveRename(true)}
               >
                 {t("sourcePage.inPlaceEdit.saveAnyway")}
-                <Kbd>↵</Kbd>
               </Button>
             </LossList>
           ) : null}

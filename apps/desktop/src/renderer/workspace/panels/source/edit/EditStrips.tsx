@@ -1,5 +1,6 @@
 import { useId } from "react";
 import {
+  ChevronRight,
   Clock,
   Cloud,
   Coins,
@@ -13,22 +14,25 @@ import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { Tooltip } from "../../../../components/ui/tooltip";
+import { cn } from "../../../../lib/cn";
 import { shortDate } from "../../../../lib/date-format";
 import type { NotesRoute, NotesUpdateState } from "../source-controller";
 import { inlineLink } from "../SourceStrip";
 
 /**
- * What a text save says after it (D47, frames 9b and 9c; T241 rounds 2 and 3: D9, M3, E2, E3). The
- * strip in the page's strip slot right after the save: Ask and search keep the previous text and its
- * notes until the notes are updated (MNOTES: the superseded text stays the one they read until a run
- * makes the new notes current); the update's button, then the route it would use as a muted label
- * with its glyph after the buttons (P3); one caption line, what the update archives and keeps, with the way to the previous
- * text ("Ver o texto anterior"). Then, until a run makes the notes again, one slim line in the same
+ * What a text save says after it (D47, frames 9b and 9c; T241 rounds 2 to 5: D9, M3, E2, E3, S2).
+ * The strip in the page's strip slot right after the save: a headline and one sentence (Ask and
+ * search keep the previous text until the notes are updated: MNOTES, the superseded text stays the
+ * one they read until a run makes the new notes current); the buttons, "Agora não" outlined, then
+ * the route the update would use as a muted label with its glyph (P3); one line in the body's ink,
+ * what the update does to the notes the person edited or approved; then "Saiba mais", which holds
+ * the rest (what is archived, that nothing is deleted, that a small correction needs no update, the
+ * way to the previous text). Then, until a run makes the notes again, one slim line in the same
  * slot, on every tab and after a reload, read from the source's own marks (`summaryStale`,
- * `contentChangedAt`): when the text changed, "Atualizar notas" and the label; the caption is the
- * button's hint. Without a ready writing route (the readiness an import's processing choice reads)
- * the button is unavailable and a line says why and where the route is chosen; a route that could
- * not be read says so, with a retry, never "no writer" (N3).
+ * `contentChangedAt`): when the text changed, "Atualizar notas", the label and the same "Saiba
+ * mais". Without a ready writing route (the readiness an import's processing choice reads) the
+ * button is unavailable and a line says why and where the route is chosen; a route that could not
+ * be read says so, with a retry, never "no writer" (N3).
  */
 
 const day = 24 * 3_600_000;
@@ -72,11 +76,51 @@ interface RouteLabelText {
   text: string;
 }
 
-/** What the update archives and keeps, in one line (E3). The edited-notes clause is its own key. */
-function captionText(t: Translator): string {
-  return t("sourcePage.inPlaceEdit.updateCaption", {
-    values: { edited: t("sourcePage.inPlaceEdit.updateEditedClause") }
-  });
+/**
+ * "Saiba mais" (S2): what the strip leaves out of its first read, folded: what the update archives,
+ * that nothing is deleted, that a small correction needs no update, and the way to the previous text.
+ * The slim line, which has no room for the consequence line, folds that line in first.
+ */
+function LearnMore({
+  t,
+  consequence,
+  onShowEarlier
+}: {
+  t: Translator;
+  consequence?: boolean;
+  onShowEarlier: () => void;
+}) {
+  return (
+    <details data-learn-more="" className="group text-sm text-foreground">
+      <summary
+        className={cn(
+          "inline-flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden",
+          inlineLink
+        )}
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+        />
+        {t("sourcePage.inPlaceEdit.learnMore")}
+      </summary>
+      <div className="mt-1.5 grid gap-1 pl-4.5 [text-wrap:pretty]">
+        {consequence ? (
+          <p className="m-0">{t("sourcePage.inPlaceEdit.updateConsequence")}</p>
+        ) : null}
+        <p className="m-0">{t("sourcePage.inPlaceEdit.updateArchived")}</p>
+        {/* The honest advice for the common case (MNOTES). */}
+        <p className="m-0" data-small-correction="">
+          {t("sourcePage.inPlaceEdit.smallCorrection")}
+        </p>
+        <p className="m-0">
+          <button type="button" data-show-earlier="" onClick={onShowEarlier} className={inlineLink}>
+            {t("sourcePage.inPlaceEdit.showEarlier")}
+          </button>
+        </p>
+      </div>
+    </details>
+  );
 }
 
 /**
@@ -197,7 +241,8 @@ export function AfterSaveStrip({
       role="region"
       aria-labelledby={id}
       data-after-save=""
-      className="mb-5 grid max-w-(--measure) gap-2.5 rounded-lg border-l-2 border-info bg-info-soft px-4 py-3"
+      // The page's main column has one right edge (S5): the strip spans it, as the status line does.
+      className="mb-5 grid gap-2.5 rounded-lg border-l-2 border-info bg-info-soft px-4 py-3"
     >
       <p
         id={id}
@@ -206,9 +251,7 @@ export function AfterSaveStrip({
         <Info aria-hidden="true" />
         <span className="[text-wrap:pretty]">
           <strong className="font-semibold">{t("sourcePage.inPlaceEdit.textSavedTitle")}</strong>{" "}
-          {t("sourcePage.inPlaceEdit.textSavedBody")}{" "}
-          {/* The honest advice for the common case (MNOTES). */}
-          <span data-small-correction="">{t("sourcePage.inPlaceEdit.smallCorrection")}</span>
+          {t("sourcePage.inPlaceEdit.textSavedBody")}
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -223,9 +266,15 @@ export function AfterSaveStrip({
           <RefreshCw aria-hidden="true" />
           {t("sourcePage.inPlaceEdit.updateNotes")}
         </Button>
-        {/* What "Agora não" does is its hint (P7): the strip folds into the stale line. */}
+        {/* What "Agora não" does is its hint (P7): the strip folds into the stale line. Outlined
+            (S2): the other way out, never a bare word beside the primary. */}
         <Tooltip label={t("sourcePage.inPlaceEdit.notNowHint")} tone="raised" side="bottom">
-          <Button variant="ghost" data-update-later="" aria-describedby={laterId} onClick={onLater}>
+          <Button
+            variant="secondary"
+            data-update-later=""
+            aria-describedby={laterId}
+            onClick={onLater}
+          >
             {t("sourcePage.inPlaceEdit.notNow")}
             <span id={laterId} className="sr-only">
               {t("sourcePage.inPlaceEdit.notNowHint")}
@@ -242,12 +291,11 @@ export function AfterSaveStrip({
           onChooseModel={onChooseModel}
           onRetryRoute={onRetryRoute}
         />
-        <p id={captionId} className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
-          {captionText(t)}{" "}
-          <button type="button" data-show-earlier="" onClick={onShowEarlier} className={inlineLink}>
-            {t("sourcePage.inPlaceEdit.showEarlier")}
-          </button>
+        {/* What the update does to the person's own notes, in the body's ink (S2). */}
+        <p id={captionId} className="m-0 text-sm text-foreground [text-wrap:pretty]">
+          {t("sourcePage.inPlaceEdit.updateConsequence")}
         </p>
+        <LearnMore t={t} onShowEarlier={onShowEarlier} />
         <ActionStatus t={t} action={action} />
       </div>
     </section>
@@ -273,7 +321,8 @@ export function StaleLine({
   now,
   onUpdate,
   onChooseModel,
-  onRetryRoute
+  onRetryRoute,
+  onShowEarlier
 }: {
   t: Translator;
   changedAt: string | null;
@@ -284,17 +333,17 @@ export function StaleLine({
   onUpdate: () => void;
   onChooseModel: () => void;
   onRetryRoute: () => void;
+  /** "Ver o texto anterior", inside "Saiba mais" (S2). */
+  onShowEarlier: () => void;
 }) {
   const id = useId();
   const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
   const state = routeState(t, route);
-  const caption = captionText(t);
+  const caption = t("sourcePage.inPlaceEdit.updateConsequence");
   return (
-    <div
-      data-text-stale=""
-      className="mb-5 grid max-w-(--measure) gap-1.5 rounded-lg bg-soft px-3 py-2"
-    >
+    // The page's main column has one right edge (S5).
+    <div data-text-stale="" className="mb-5 grid gap-1.5 rounded-lg bg-soft px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <p
           id={id}
@@ -336,6 +385,9 @@ export function StaleLine({
         onChooseModel={onChooseModel}
         onRetryRoute={onRetryRoute}
       />
+      <div className="pl-6">
+        <LearnMore t={t} consequence onShowEarlier={onShowEarlier} />
+      </div>
       <ActionStatus t={t} action={action} />
     </div>
   );

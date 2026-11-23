@@ -45,14 +45,19 @@ export function fieldName(t: Translator, field: string): string {
 
 const shownItems = 5;
 
+/** A creator's old detail the app names in a person's words ("Apelido"), by its stored key. */
+const nicknameKeys = new Set(["nickname", "alias", "nick"]);
+
 /**
- * One stored value a save would drop or change (N1, P1): the field, the value as stored and what
- * happens to it ("ISBN “9780306406158”: inválido, sai"; "Papel “ilustrador” de Ana Prado: vira
- * “colaborador”"; "Tags: 1 além do limite de 200 sai: “rua 200”").
+ * One stored value a save would drop or change (N1, P1, S3), in a person's words, ending in what
+ * happens to it for good: "ISBN “9780306406158”: inválido; é removido."; "Papel “ilustrador” (Ana
+ * Prado): não está na lista do app; passa a “colaborador”."; "Tag “rua 200”: passa do limite de 200
+ * tags; é removida.".
  */
 export function lossItem(t: Translator, loss: StoredLoss): string {
   const field = fieldName(t, loss.field);
   const values = { field, value: loss.value, name: loss.subject ?? "" };
+  const tags = loss.field === "tags";
   switch (loss.reason) {
     case "title":
       return t("sourcePage.inPlaceEdit.lossItemTitle", {
@@ -62,19 +67,29 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
       return t("sourcePage.inPlaceEdit.lossItemRole", {
         values: { ...values, role: t("import.creatorRoles.contributor") }
       });
+    case "details":
+      return t("sourcePage.inPlaceEdit.lossItemDetails", { values });
     case "overflow":
       return loss.count === 1
-        ? t("sourcePage.inPlaceEdit.lossItemOverflowOne", {
-            values: { ...values, cap: loss.cap ?? 0 }
-          })
-        : t("sourcePage.inPlaceEdit.lossItemOverflow", {
-            values: { ...values, count: loss.count ?? 0, cap: loss.cap ?? 0 }
-          });
+        ? t(
+            tags
+              ? "sourcePage.inPlaceEdit.lossItemTagOverflowOne"
+              : "sourcePage.inPlaceEdit.lossItemOverflowOne",
+            { values: { ...values, cap: loss.cap ?? 0 } }
+          )
+        : t(
+            tags
+              ? "sourcePage.inPlaceEdit.lossItemTagOverflow"
+              : "sourcePage.inPlaceEdit.lossItemOverflow",
+            { values: { ...values, count: loss.count ?? 0, cap: loss.cap ?? 0 } }
+          );
     case "unknown":
       return t(
         loss.subject === undefined
           ? "sourcePage.inPlaceEdit.lossItemUnknown"
-          : "sourcePage.inPlaceEdit.lossItemCreatorDetail",
+          : nicknameKeys.has(loss.detailKey ?? "")
+            ? "sourcePage.inPlaceEdit.lossItemNickname"
+            : "sourcePage.inPlaceEdit.lossItemCreatorDetail",
         { values }
       );
     case "invalid":
@@ -89,18 +104,28 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
   }
 }
 
+/** Why the list shows on a save that did not touch the details (S3): it writes the whole record. */
+const lossWhy = {
+  rename: "sourcePage.inPlaceEdit.lossWhyRename",
+  text: "sourcePage.inPlaceEdit.lossWhyText"
+} as const;
+
 /**
- * The stored values a save would drop or change (N1, P1), as a short list under one sentence: at
- * most five items, then "mais N itens", which shows the rest. The ways out (`children`) sit under
- * it, both outlined: neither is the page's default act.
+ * The stored values a save would drop or change (N1, P1, S3), one per line under one sentence: at
+ * most five items, then "mais N itens", which shows the rest; then that what is removed does not
+ * come back, and, on a rename or a text save, why the list shows now. The ways out (`children`) sit
+ * under it, both outlined and neither bound to a key: neither is the page's default act.
  */
 export function LossList({
   t,
   losses,
+  why,
   children
 }: {
   t: Translator;
   losses: readonly StoredLoss[];
+  /** The save that is not a form's: the list says why it shows now. */
+  why?: keyof typeof lossWhy | undefined;
   children?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
@@ -138,6 +163,10 @@ export function LossList({
           </button>
         </p>
       ) : null}
+      <p data-loss-gone="" className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">
+        {t("sourcePage.inPlaceEdit.lossGone")}
+        {why ? <> {t(lossWhy[why])}</> : null}
+      </p>
       {children ? <div className="flex flex-wrap gap-2 pl-5.5 pt-1">{children}</div> : null}
     </div>
   );
@@ -162,12 +191,6 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
   if (running) return null;
   if (session.kind === "form") {
     if (edit.problem) return { tone: "warning", text: problemText(t, edit.problem, "form") };
-    if (session.escaped)
-      return {
-        tone: "warning",
-        // The actions row under it names the fields.
-        text: t("sourcePage.inPlaceEdit.unsavedEsc")
-      };
     if (session.reloaded && session.ringed.length > 0)
       return {
         tone: "warning",
@@ -193,11 +216,6 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
   if (session.kind === "text") {
     if (edit.textChanged && !edit.shownText.trim())
       return { tone: "warning", text: t("import.edit.textEmpty") };
-    if (session.escaped)
-      return {
-        tone: "warning",
-        text: t("sourcePage.inPlaceEdit.unsavedEsc")
-      };
     if (session.copied === "failed")
       return { tone: "warning", text: t("sourcePage.inPlaceEdit.copyFailed") };
     if (session.overNewer && edit.textChanged)
@@ -223,6 +241,7 @@ export function EditFooter({
   waitLine,
   canSave,
   onSave,
+  onSaveAnyway,
   onCancel
 }: {
   t: Translator;
@@ -232,17 +251,29 @@ export function EditFooter({
   waitLine: string;
   canSave: boolean;
   onSave: () => void;
+  /** "Salvar mesmo assim" (S3): a click (or Tab and Space), never ⌘↵. */
+  onSaveAnyway: () => void;
   onCancel: () => void;
 }) {
   const session = edit.session;
   if (session.kind !== "form" && session.kind !== "text") return null;
   const status = statusOf(t, edit, running);
-  const names =
-    session.kind === "form"
-      ? edit.changed.map((name) => t(fieldLabelKey(name)).toLocaleLowerCase(t.locale))
-      : edit.textChanged
-        ? [t("sourcePage.inPlaceEdit.textWord")]
-        : [];
+  // The unsaved line names the fields by their labels (S3): "campos Veículo e Página final".
+  const labels = session.kind === "form" ? edit.changed.map((name) => t(fieldLabelKey(name))) : [];
+  const unsaved =
+    labels.length === 1
+      ? t("sourcePage.inPlaceEdit.unsavedFieldOne", {
+          values: { count: 1, field: labels[0] ?? "" }
+        })
+      : labels.length > 1
+        ? t("sourcePage.inPlaceEdit.unsavedFields", {
+            values: { count: labels.length, fields: listOf(t, labels) }
+          })
+        : session.kind === "text" && edit.textChanged
+          ? t("import.edit.unsavedOne", {
+              values: { count: 1, fields: t("sourcePage.inPlaceEdit.textWord") }
+            })
+          : null;
   const conflict = session.refusal === "conflict";
   // After the page named the stored values a save would drop, the save is a second act (N1); the
   // list shows beside any other status, a reload's "check the marked fields" included (Q3).
@@ -273,7 +304,7 @@ export function EditFooter({
       ) : null}
       {asked ? (
         <div role="status" className="border-b border-border px-(--top-pl) py-2.5">
-          <LossList t={t} losses={edit.losses} />
+          <LossList t={t} losses={edit.losses} why={session.kind === "text" ? "text" : undefined} />
         </div>
       ) : null}
       {status ? (
@@ -312,12 +343,10 @@ export function EditFooter({
               <Clock aria-hidden="true" className="size-4 shrink-0" />
               {waitLine}
             </>
-          ) : names.length > 0 ? (
+          ) : unsaved ? (
             <>
               <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
-              {t(names.length === 1 ? "import.edit.unsavedOne" : "import.edit.unsaved", {
-                values: { count: names.length, fields: names.join(t("import.edit.listJoin")) }
-              })}
+              {unsaved}
             </>
           ) : (
             t("import.edit.noChanges")
@@ -339,13 +368,14 @@ export function EditFooter({
             </Button>
           ) : null}
           <Button
-            // Outlined while it is "Salvar mesmo assim" (P1): not the page's default act.
+            // Outlined while it is "Salvar mesmo assim" (P1), and bound to no key (S3): not the
+            // page's default act, so it takes a click.
             variant={asked ? "secondary" : "primary"}
             data-edit-save={asked ? "anyway" : ""}
             unavailable={!canSave}
             busy={session.saving}
-            aria-keyshortcuts="Meta+Enter"
-            onClick={onSave}
+            aria-keyshortcuts={asked ? undefined : "Meta+Enter"}
+            onClick={asked ? onSaveAnyway : onSave}
           >
             {t(
               session.saving
@@ -354,12 +384,21 @@ export function EditFooter({
                   ? "sourcePage.inPlaceEdit.saveAnyway"
                   : "import.edit.save"
             )}
-            <Kbd tone={!asked && (canSave || session.saving) ? "on-solid" : "default"}>⌘↵</Kbd>
+            {asked ? null : <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>}
           </Button>
         </div>
       </div>
     </footer>
   );
+}
+
+/** Labels as a list in the interface's language: "Veículo e Página final". */
+function listOf(t: Translator, labels: readonly string[]): string {
+  try {
+    return new Intl.ListFormat(t.locale, { type: "conjunction" }).format(labels);
+  } catch {
+    return labels.join(t("import.edit.listJoin"));
+  }
 }
 
 const conflictBody: Record<"form" | "text", MessageKey> = {

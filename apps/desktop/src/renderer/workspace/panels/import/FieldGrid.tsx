@@ -224,7 +224,15 @@ export function FieldControl({
     case "language": {
       const options = languages.includes(value || "und") ? languages : [value, ...languages];
       return (
-        <span className="relative block w-full">
+        // A form that is unavailable as a whole shows the select as its neighbours (S4): the dashed
+        // edge, no lock (the kit's lock means "set elsewhere", which is not this case). The kit's
+        // select keeps its own look on every other screen.
+        <span
+          className={cn(
+            "relative block w-full",
+            disabled && "[&_select]:border-dashed [&>span>svg]:hidden"
+          )}
+        >
           <Select
             id={id}
             disabled={disabled}

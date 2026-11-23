@@ -12,10 +12,12 @@ import type { z } from "zod";
 import type { EnrichmentCandidate, SourceDetail, SourceEditInput } from "../../../../../shared/ipc";
 import {
   buildDescriptor,
-  creatorLineParts,
   creatorRoleKnown,
   creatorRoleOf,
   draftToValues,
+  matchStoredCreators,
+  namedCreators,
+  splitCreatorLine,
   expandProvenance,
   isRecord,
   parseCreators,
@@ -72,11 +74,18 @@ export interface StoredLoss {
   /**
    * `invalid`: a value the schema refuses; `overflow`: the entries past a list's cap; `role`: a
    * creator's role the schema does not list, read as "contributor"; `unknown`: a key the kind does
-   * not hold; `title`: the stored title, which the save replaces with the source's own.
+   * not hold; `title`: the stored title, which the save replaces with the source's own; `details`:
+   * a creator's sort name and identifiers, when no written creator is that one any more (R2).
    */
-  reason: "invalid" | "overflow" | "role" | "unknown" | "title";
+  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details";
   /** A creator's loss: the creator's name, when the entry has one. */
   subject?: string;
+  /** A creator's loss: the creator's place among the stored creators that have a name. */
+  at?: number;
+  /** `unknown` on a creator: the stored key ("nickname"). */
+  detailKey?: string;
+  /** `details`: what leaves, as stored key and value ("sortName", "orcid"). */
+  details?: Array<[string, string]>;
   /** `title`: the title the save writes instead. */
   to?: string;
   /** The stored value as the page says it (shortened). */
@@ -111,13 +120,18 @@ function blank(value: unknown): boolean {
 const creatorKeys = new Set(["name", "role", "sortName", "affiliation", "externalIds"]);
 
 /** A stored creator the schema accepts: its name kept, its role read, an invalid detail left out. */
-function cleanCreator(value: unknown, losses: StoredLoss[]): Record<string, unknown> | null {
+function cleanCreator(
+  value: unknown,
+  losses: StoredLoss[],
+  at: number | undefined
+): Record<string, unknown> | null {
   const shape = CreatorSchema.shape;
   if (!isRecord(value) || !shape.name.safeParse(value.name).success) {
     losses.push({ field: "creators", key: "creators", reason: "invalid", value: say(value) });
     return null;
   }
   const subject = String(value.name);
+  const place = at === undefined ? {} : { at };
   const role = roleOf(value.role);
   // A role the schema lists under another spelling ("autor") names the same role: no loss.
   if (typeof value.role === "string" && !creatorRoleKnown(value.role))
@@ -126,7 +140,8 @@ function cleanCreator(value: unknown, losses: StoredLoss[]): Record<string, unkn
       key: "creators",
       reason: "role",
       value: say(value.role),
-      subject
+      subject,
+      ...place
     });
   const creator: Record<string, unknown> = { name: value.name, role };
   // A detail the kind does not hold for a creator (an old "nickname") is named too.
@@ -137,7 +152,9 @@ function cleanCreator(value: unknown, losses: StoredLoss[]): Record<string, unkn
         key: "creators",
         reason: "unknown",
         value: say(detail),
-        subject
+        subject,
+        detailKey: key,
+        ...place
       });
   for (const key of ["sortName", "affiliation", "externalIds"] as const) {
     if (value[key] === undefined) continue;
@@ -148,7 +165,8 @@ function cleanCreator(value: unknown, losses: StoredLoss[]): Record<string, unkn
         key: "creators",
         reason: "invalid",
         value: say(value[key]),
-        subject
+        subject,
+        ...place
       });
   }
   return creator;
@@ -177,8 +195,16 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType, losses: Stor
       losses.push({ field: "creators", key, reason: "invalid", value: say(value) });
       return undefined;
     }
+    // A creator's place counts the stored entries that have a name: the field's lines (R2).
+    let named = 0;
     return value
-      .map((creator) => cleanCreator(creator, losses))
+      .map((creator) =>
+        cleanCreator(
+          creator,
+          losses,
+          isRecord(creator) && typeof creator.name === "string" ? named++ : undefined
+        )
+      )
       .filter((creator) => creator !== null);
   }
   if (schema.safeParse(value).success) return value;
@@ -289,25 +315,63 @@ export function lossesFor(
   if (typed.has("pageEnd")) typed.add("pageStart");
   // A typed creators field still drops what it never showed (Q1): a creator's losses stay named
   // while the person keeps that creator (a role stays named while it is still written as stored);
-  // an entry with no valid name was never shown, and stays named.
+  // an entry with no valid name was never shown, and stays named. Which line is that creator
+  // follows the save (R2, `matchStoredCreators`).
+  const storedCreators = storedDescriptor(detail).creators;
   const lines = typed.has("creators")
     ? (values.creators ?? "")
         .split("\n")
-        .map((line) => creatorLineParts(line))
+        .filter((line) => line.trim())
+        .map((line) => splitCreatorLine(line, storedCreators))
         .map(({ word, body }) => ({
           word: word?.toLowerCase() ?? null,
           name: (body.split("|", 1)[0] ?? "").trim()
         }))
+        .filter((line) => line.name)
     : [];
+  const places = matchStoredCreators(
+    lines.map((line) => line.name),
+    storedCreators
+  );
+  const lineOf = (loss: StoredLoss) =>
+    loss.at === undefined
+      ? lines.filter((line) => line.name === loss.subject)
+      : lines.filter((_, index) => places[index] === loss.at);
   const kept = (loss: StoredLoss): boolean => {
     if (loss.field !== "creators" || !typed.has("creators")) return !typed.has(loss.field);
     if (loss.subject === undefined) return true;
-    const same = lines.filter((line) => line.name === loss.subject);
+    const same = lineOf(loss);
     if (loss.reason === "role")
       return same.some((line) => line.word === loss.value.trim().toLowerCase());
     return same.length > 0;
   };
-  const losses = cleanDescriptor(detail).losses.filter(kept);
+  const cleaned = cleanDescriptor(detail);
+  const losses = cleaned.losses.filter(kept);
+  // A stored creator no written line is any more loses its sort name and identifiers (R2).
+  const named = namedCreators(storedCreators);
+  if (typed.has("creators"))
+    named.forEach((creator, at) => {
+      if (places.includes(at)) return;
+      const details: Array<[string, string]> = [
+        ...(typeof creator.sortName === "string" && creator.sortName.trim()
+          ? [["sortName", creator.sortName] as [string, string]]
+          : []),
+        ...Object.entries(isRecord(creator.externalIds) ? creator.externalIds : {}).flatMap(
+          ([key, id]) =>
+            typeof id === "string" && id.trim() ? [[key, id] as [string, string]] : []
+        )
+      ];
+      if (details.length === 0) return;
+      losses.push({
+        field: "creators",
+        key: "creators",
+        reason: "details",
+        value: details.map(([, id]) => id).join(", "),
+        subject: String(creator.name),
+        at,
+        details
+      });
+    });
   // The stored title gives way to the source's own on any save that does not type it (minor 4).
   const stored = storedDescriptor(detail).title;
   if (
@@ -504,7 +568,13 @@ export function descriptorFor(
       forBuild[key] = (clean[key] as unknown[])
         .map((entry) => String(entry).replaceAll(",", " "))
         .join(", ");
-  const built = buildDescriptor(detail.type, forBuild, cover, provenance);
+  const built = buildDescriptor(
+    detail.type,
+    forBuild,
+    cover,
+    provenance,
+    storedDescriptor(detail).creators
+  );
   if (!built.success) return { ok: false, problem: problemOf(built.error, written) };
   return { ok: true, descriptor: preserveDescriptorDetails(built.data, clean, written) };
 }

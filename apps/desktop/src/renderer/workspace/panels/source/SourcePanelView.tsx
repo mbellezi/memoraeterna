@@ -494,15 +494,20 @@ export function SourcePanelView({
           ? textButton.current
           : focus === "rename"
             ? renameButton.current
-            : focus === "title" || focus === "renameField"
+            : focus === "title" || focus === "renameField" || focus === "renameEnd"
               ? titleField.current
               : focus === "editor"
                 ? byId(ids.editor)
                 : byId(ids.field(focus.slice("field:".length)));
     if (target) {
       target.focus();
-      if (focus === "renameField" && target.tagName === "INPUT")
-        (target as HTMLInputElement).select?.();
+      if (target.tagName === "INPUT") {
+        // A rename opens with the title selected; after a conflict the caret sits at the end (S6).
+        const input = target as HTMLInputElement;
+        if (focus === "renameField") input.select?.();
+        else if (focus === "renameEnd")
+          input.setSelectionRange?.(input.value.length, input.value.length);
+      }
     }
     clearFocus();
   }, [focus, clearFocus, ids]);
@@ -516,8 +521,8 @@ export function SourcePanelView({
   useEffect(() => {
     if (submits === 0) return;
     const session = edit.session;
-    // After the page named the stored values a save drops, ⌘↵ is "Salvar mesmo assim" (N1): the
-    // save itself knows whether it named this very set (Q3), so a new set is named again.
+    // After the page named the stored values a save drops, ⌘↵ does nothing more (S3): only a click
+    // on "Salvar mesmo assim" saves; a new set of losses is named again (Q3).
     if (session.kind === "form") void saveForm();
     else if (session.kind === "text") void saveText();
     // Only a new ⌘↵ saves.
@@ -561,8 +566,12 @@ export function SourcePanelView({
       setSubmits((count) => count + 1);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      edit.escape();
+      escapeEdit();
     }
+  };
+  // Esc does what "Cancelar" does (S1): a changed edit asks first, a pristine one closes.
+  const escapeEdit = () => {
+    if (edit.escape() === "dirty") setCancelling(true);
   };
   // What the run guard says, by the run's state (N2, E4).
   const runReason = t(
@@ -813,6 +822,7 @@ export function SourcePanelView({
         headingProps={{ [headerContextAttribute]: workTitleOf(detail) ?? undefined }}
         renameRef={renameButton}
         fieldRef={titleField}
+        onEscape={escapeEdit}
         menu={
           handlers.onDelete ? (
             <SourceMenu
@@ -823,6 +833,7 @@ export function SourcePanelView({
                 starting: action.status === "pending"
               })}
               onDelete={handlers.onDelete}
+              running={held}
               {...(container && !workbenchShown && mode === "full"
                 ? {
                     addPart: {
@@ -888,6 +899,7 @@ export function SourcePanelView({
           onUpdate={updateNotes}
           onChooseModel={chooseModel}
           onRetryRoute={() => handlers.onRetryNotesRoute?.()}
+          onShowEarlier={showEarlier}
         />
       ) : null}
       <p role="status" aria-live="polite" className="sr-only" data-edit-announce="">
@@ -1091,6 +1103,7 @@ export function SourcePanelView({
       waitLine={waitLine}
       canSave={canSave}
       onSave={() => setSubmits((count) => count + 1)}
+      onSaveAnyway={() => void (edit.form ? saveForm(true) : saveText(true))}
       onCancel={cancel}
     />
   );
@@ -1101,7 +1114,7 @@ export function SourcePanelView({
       onKeepEditing={() => setCancelling(false)}
       onDiscard={() => {
         setCancelling(false);
-        edit.close(edit.form ? "edit" : "text");
+        edit.close(edit.form ? "edit" : edit.text ? "text" : "rename");
       }}
     />
   ) : null;
