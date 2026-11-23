@@ -42,6 +42,8 @@ import {
   type RowChoice,
   type RowFix
 } from "./plan-rows";
+import { lossKey, type StoredLoss } from "../../edit/edit-model";
+import { AcceptButton, LossList } from "../../edit/EditFooter";
 import type { PlanSaveOutcome } from "./plan-save";
 
 /**
@@ -65,6 +67,8 @@ export interface PlannerSeed {
   refused?: Outcome;
   /** Screens only: main's reason for a failed save (G3). */
   refusedReason?: MessageKey;
+  /** Screens only: an older form's losses, named (T241's ask). */
+  losses?: StoredLoss[];
 }
 
 /** Screens and DOM tests only: what the planner opens with, given around the screen's page. */
@@ -80,7 +84,7 @@ export interface PlannerProps {
   plan: readonly ContentsPlanEntry[] | null;
   /** How many parts are written: the preview says they stay as they are. */
   written: number;
-  onSave: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>;
+  onSave: (entries: ContentsPlanEntry[], accepted?: string) => Promise<PlanSaveOutcome>;
   /** "Recarregar" after a refusal: the container read again; the planner guards on the new read. */
   onReload: () => Promise<{ ok: boolean; planChanged: boolean }>;
   /** Closed: with the saved notice ("Plano guardado: …"), or null when nothing was saved. */
@@ -106,7 +110,8 @@ const invalidKeys: Record<"number" | "title" | "pages", MessageKey> = {
 const byUnit = (base: string, unit: PartUnit) => `${base}.${unit}` as MessageKey;
 const byType = (base: string, type: ContainerType) => `${base}.${type}` as MessageKey;
 
-type Outcome = Exclude<PlanSaveOutcome["status"], "saved"> | "reloaded" | "reloadedChanged";
+type Outcome =
+  Exclude<PlanSaveOutcome["status"], "saved" | "losses"> | "reloaded" | "reloadedChanged";
 
 const leaveCopy: LeaveCopy = {
   title: "sourcePage.plan.leave.title",
@@ -227,6 +232,13 @@ export function Planner({
   const outcome = useMemo(() => planOutcome(rows, choices), [rows, choices]);
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<Outcome | null>(() => seed?.refused ?? null);
+  // An older form's losses, named before the plan is saved (T241's ask): only "Salvar mesmo assim"
+  // saves then; a change to the plan takes the list away (the next save asks again).
+  const [losses, setLosses] = useState<StoredLoss[] | null>(() => seed?.losses ?? null);
+  const clearRefusal = () => {
+    setRefused(null);
+    setLosses(null);
+  };
   // G3: main's own reason for a failed save, when it gave one.
   const [refusedReason, setRefusedReason] = useState<MessageKey | null>(
     () => seed?.refusedReason ?? null
@@ -282,7 +294,7 @@ export function Planner({
   };
 
   const choose = (key: string, choice: RowChoice | null) => {
-    setRefused(null);
+    clearRefusal();
     setChoices((current) => {
       const next = { ...current.choices };
       if (choice === null) delete next[key];
@@ -291,7 +303,7 @@ export function Planner({
     });
   };
   const fix = (key: string, value: RowFix | null) => {
-    setRefused(null);
+    clearRefusal();
     setChoices((current) => {
       const next = { ...current.fixes };
       if (value === null) delete next[key];
@@ -300,16 +312,23 @@ export function Planner({
     });
   };
 
-  async function save() {
+  async function save(accepted?: string) {
     if (!canSave) return;
+    // Once named, only "Salvar mesmo assim" saves (T241 S3): ⌘↵ leaves the list where it is.
+    if (losses && accepted === undefined) return;
     setSaving(true);
     setRefused(null);
-    const result = await onSave(outcome.entries);
+    const result = await onSave(outcome.entries, accepted);
     setSaving(false);
     if (result.status === "saved") {
       close(savedNotice(t, unit, outcome));
       return;
     }
+    if (result.status === "losses") {
+      setLosses(result.losses);
+      return;
+    }
+    setLosses(null);
     setRefused(result.status);
     setRefusedReason(result.status === "failed" ? (result.reason ?? null) : null);
   }
@@ -430,7 +449,7 @@ export function Planner({
             placeholder={t(byUnit("sourcePage.plan.placeholder", unit))}
             aria-describedby={`${id}-hint`}
             onChange={(event) => {
-              setRefused(null);
+              clearRefusal();
               setText(event.target.value);
             }}
             onPaste={() => {
@@ -609,6 +628,21 @@ export function Planner({
             </>
           ) : null}
         </p>
+        {losses ? (
+          // The container's own ask (T241): the stored values the save drops or changes, and the
+          // accept with its guard; the list takes the focus, so a second ⌘↵ lands on nothing.
+          <LossList t={t} losses={losses} focusOnShow>
+            <AcceptButton
+              variant="secondary"
+              size="compact"
+              data-plan-save-anyway=""
+              busy={saving}
+              onAccept={() => void save(lossKey(losses))}
+            >
+              {t("sourcePage.inPlaceEdit.saveAnyway")}
+            </AcceptButton>
+          </LossList>
+        ) : null}
         <p
           className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
           data-plan-consequence=""

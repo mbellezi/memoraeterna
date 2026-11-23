@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { lossKey, type StoredLoss } from "../../edit/edit-model";
 import { bookDetail, workbenchBookId } from "../../source-workbench-fixtures";
 import { savePlan } from "./plan-save";
 
@@ -90,19 +91,25 @@ describe("savePlan", () => {
     expect(await refuse("errors.plan.notInTheCatalogue")).toEqual({ status: "failed" });
   });
 
-  it("sends the descriptor as stored, never the schema's defaults; an older form is refused (C5)", async () => {
+  it("sends the descriptor as stored, never the schema's defaults; an older form asks as its saves do (C5, T241)", async () => {
     const updatedAt = "2026-11-22T20:00:00.123Z";
-    const run = async (descriptor: Record<string, unknown>) => {
+    const run = async (descriptor: Record<string, unknown>, accepted?: string, type = "Book") => {
       const fake = {
         knowledge: {
-          getSourceDetail: vi.fn(async () => ({ updatedAt, metadata: { descriptor } }))
+          getSourceDetail: vi.fn(async () => ({
+            type,
+            title: "Livro",
+            updatedAt,
+            metadata: { descriptor }
+          }))
         },
         ingestion: { editSource: vi.fn(async () => ({})) }
       };
       const outcome = await savePlan(fake as never, {
         containerId: workbenchBookId,
         seenUpdatedAt: updatedAt,
-        entries: [{ number: "1", title: "Um" }]
+        entries: [{ number: "1", title: "Um" }],
+        ...(accepted === undefined ? {} : { accepted })
       });
       const call = fake.ingestion.editSource.mock.calls[0] as unknown as
         [{ descriptor: Record<string, unknown> }] | undefined;
@@ -125,8 +132,31 @@ describe("savePlan", () => {
       tags: ["Rio, RJ"]
     });
     expect(kept.sent).toMatchObject({ title: "  Livro  ", tags: ["Rio, RJ"] });
-    // A key the schema no longer knows: nothing is written, and the planner says why.
-    const legacy = await run({ type: "Book", title: "Livro", legacyField: "x" });
+    // A key the schema no longer knows: T241's cleaning names what it drops, and nothing is written
+    // until the person accepts exactly those losses.
+    const older = { type: "Book", title: "Livro", creators: [], legacyField: "x" };
+    const asked = await run(older);
+    expect(asked.sent).toBeNull();
+    expect(asked.outcome).toMatchObject({
+      status: "losses",
+      losses: [{ field: "legacyField", reason: "unknown" }]
+    });
+    const losses = (asked.outcome as { losses: StoredLoss[] }).losses;
+    expect((await run(older, "another list")).sent).toBeNull();
+    const accepted = await run(older, lossKey(losses));
+    expect(accepted.outcome).toMatchObject({ status: "saved" });
+    expect(accepted.sent).toEqual({
+      type: "Book",
+      title: "Livro",
+      creators: [],
+      tableOfContents: [{ number: "1", title: "Um" }]
+    });
+    // A kind the cleaning cannot read: nothing is written, and the planner says why.
+    const legacy = await run(
+      { type: "Weird", title: "Livro", legacyField: "x" },
+      undefined,
+      "Weird"
+    );
     expect(legacy.outcome).toEqual({ status: "legacy" });
     expect(legacy.sent).toBeNull();
   });

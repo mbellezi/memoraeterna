@@ -817,6 +817,78 @@ describe("the plan line's door while the planner is open (T242 K2)", () => {
   });
 });
 
+describe("the planner of a container that shows no workbench (T242 round 9)", () => {
+  it("is in the page's “…” menu, and opens in the parts tab", async () => {
+    enableFocus();
+    // The planner focuses its text field: React watches it the legacy way here (no `oninput`).
+    for (const tag of ["textarea", "input"]) {
+      const proto = Object.getPrototypeOf(dom.document.createElement(tag)) as Record<
+        string,
+        unknown
+      >;
+      proto.attachEvent ??= () => undefined;
+      proto.detachEvent ??= () => undefined;
+    }
+    // A book with its own text, no plan and no part: no workbench (T241's predicate).
+    const book = bookDetail("pt-BR", now);
+    const descriptor = { ...(book.metadata.descriptor as Record<string, unknown>) };
+    delete descriptor.tableOfContents;
+    const detail = {
+      ...book,
+      metadata: { ...book.metadata, descriptor },
+      documents: [
+        {
+          id: "00000000-0000-4000-8000-000000000f02",
+          title: book.title,
+          canonicalMarkdown: `# ${book.title}\n\nO texto do próprio livro.\n`,
+          language: "pt-BR",
+          chunks: [],
+          assets: []
+        }
+      ]
+    } as SourceDetail;
+    const app = {
+      knowledge: { getSourceDetail: vi.fn(async () => detail) },
+      library: { parts: vi.fn(async () => ({ parts: [] })) },
+      onAppEvent: () => () => undefined
+    };
+    Object.defineProperty(dom.window, "app", { configurable: true, value: app });
+    await dom.render(
+      <section data-surface="source">
+        <SourcePanelView
+          t={pt}
+          address={workbenchBookAddress}
+          mode="full"
+          detail={detail}
+          snapshot={snapshotOf(detail)}
+          handlers={{
+            onOpen: vi.fn(),
+            onRetryStrip: vi.fn(),
+            onRun: vi.fn(),
+            want: vi.fn(),
+            onDelete: vi.fn()
+          }}
+        />
+      </section>
+    );
+    const tabOf = (id: string) =>
+      dom.host.querySelector<HTMLElement>(`[role="tab"][data-tab="${id}"]`);
+    await dom.act(() => vi.waitFor(() => expect(app.library.parts).toHaveBeenCalled()));
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(tabOf("parts")).toBeNull();
+    dom.key(dom.document.querySelector("[data-source-menu]") as HTMLElement, "Enter");
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const item = dom.document.querySelector<HTMLElement>("[data-plan-parts]");
+    expect(item?.textContent).toBe("Planejar pelo sumário");
+    dom.key(item!, "Enter");
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await dom.act(() =>
+      vi.waitFor(() => expect(dom.document.querySelector("[data-planner]")).not.toBeNull())
+    );
+    expect(tabOf("parts")?.getAttribute("aria-selected")).toBe("true");
+  });
+});
+
 describe("the parts tab gone while shown (T241 N4)", () => {
   it("falls back to the overview and moves the focus with it", async () => {
     enableFocus();

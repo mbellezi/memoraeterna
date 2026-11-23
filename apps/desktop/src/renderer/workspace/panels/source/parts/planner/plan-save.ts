@@ -3,6 +3,7 @@ import type { MessageKey } from "@app/i18n";
 
 import { isMessageKey } from "../../../../../components/onboarding/onboarding-model";
 import { errorMessageKey } from "../../../import/descriptor-values";
+import { cleanDescriptor, lossKey, type StoredLoss } from "../../edit/edit-model";
 import { orderStopOf } from "../parts-model";
 
 /**
@@ -11,6 +12,9 @@ import { orderStopOf } from "../parts-model";
  * `updatedAt` the planner opened on (captured when it opened, never a later read of the page: C1).
  * A container that changed since (a plan saved from another panel, a rename) is never written over:
  * the save stops and says so, and the pasted text stays. The parts are never touched.
+ * A container stored in an older form (a key or a value its kind's schema no longer takes) is saved
+ * as its other saves are (T241): cleaned (`cleanDescriptor`), after the person accepted the losses the
+ * page named (`lossKey`), never with the schema's defaults.
  */
 
 export type PlanSaveOutcome =
@@ -26,8 +30,13 @@ export type PlanSaveOutcome =
   | { status: "processing" }
   | { status: "gone" }
   /**
-   * The container's stored data is in an older form the schema refuses (a key it no longer knows):
-   * nothing is written, and the line says why, rather than repairing it with the schema's defaults.
+   * The container's stored data is in an older form, and the cleaning would drop or change these
+   * stored values: nothing is written until the person accepts them ("Salvar mesmo assim").
+   */
+  | { status: "losses"; losses: StoredLoss[] }
+  /**
+   * The container's stored data is in an older form even the cleaning cannot save: nothing is
+   * written, and the line says why, rather than repairing it with the schema's defaults.
    */
   | { status: "legacy" }
   /** Not saved: `reason` is main's own words when it gave a known one (G3). */
@@ -46,7 +55,13 @@ const instant = (value: string) => new Date(value).getTime();
 
 export async function savePlan(
   api: PlanSaveApi,
-  input: { containerId: string; seenUpdatedAt: string; entries: readonly ContentsPlanEntry[] }
+  input: {
+    containerId: string;
+    seenUpdatedAt: string;
+    entries: readonly ContentsPlanEntry[];
+    /** The losses the person accepted, as `lossKey` names them. */
+    accepted?: string;
+  }
 ): Promise<PlanSaveOutcome> {
   try {
     const detail = await api.knowledge.getSourceDetail(input.containerId);
@@ -59,8 +74,15 @@ export async function savePlan(
     // Sent as stored: the schema's parse would add its defaults (a missing language becomes "und",
     // which main writes to the source, its documents and its work). The parse only says whether
     // main will take it.
-    const descriptor = { ...stored, tableOfContents: input.entries };
-    if (!SourceDescriptorSchema.safeParse(descriptor).success) return { status: "legacy" };
+    let descriptor: Record<string, unknown> = { ...stored, tableOfContents: input.entries };
+    if (!SourceDescriptorSchema.safeParse(descriptor).success) {
+      // An older form: the same cleaning and the same ask as the container's own saves (T241).
+      const cleaned = cleanDescriptor(detail);
+      descriptor = { ...cleaned.descriptor, tableOfContents: input.entries };
+      if (!SourceDescriptorSchema.safeParse(descriptor).success) return { status: "legacy" };
+      if (cleaned.losses.length > 0 && input.accepted !== lossKey(cleaned.losses))
+        return { status: "losses", losses: cleaned.losses };
+    }
     await api.ingestion.editSource({
       sourceItemId: input.containerId,
       expectedUpdatedAt: new Date(input.seenUpdatedAt).toISOString(),

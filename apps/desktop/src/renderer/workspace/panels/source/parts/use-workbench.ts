@@ -79,7 +79,8 @@ export interface Workbench {
   /** What the planner opened on: the container's stamp and its stored plan (C1); null when closed. */
   planBase: PlanBase | null;
   /** "Guardar plano": the plan into the container's descriptor, guarded by the read the planner opened on. */
-  savePlan: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>;
+  /** `accepted`: the losses of an older form the person accepted (`lossKey`). */
+  savePlan: (entries: ContentsPlanEntry[], accepted?: string) => Promise<PlanSaveOutcome>;
   /** "Recarregar" after a refused plan: the container read again, the planner's base replaced. */
   reloadContainer: () => Promise<PlanReload>;
   retry: () => void;
@@ -302,12 +303,13 @@ export function useWorkbench(input: {
     [panel, savedPlan, shownContainer]
   );
   const savePlanEntries = useCallback(
-    async (entries: ContentsPlanEntry[]): Promise<PlanSaveOutcome> => {
+    async (entries: ContentsPlanEntry[], accepted?: string): Promise<PlanSaveOutcome> => {
       if (!containerId || !planBase) return { status: "failed" };
       const outcome = await savePlan(api(), {
         containerId,
         seenUpdatedAt: planBase.updatedAt,
-        entries
+        entries,
+        ...(accepted === undefined ? {} : { accepted })
       });
       if (outcome.status === "saved")
         setSavedPlan({ over: planBase.updatedAt, after: outcome.updatedAt ?? null, entries });

@@ -5,6 +5,7 @@ import { createTranslator } from "@app/i18n";
 import type { ContentsPlanEntry } from "@app/domain";
 
 import { pdfContents } from "./contents-fixtures";
+import { lossKey, type StoredLoss } from "../../edit/edit-model";
 import { dropPastes, unsavedPaste } from "../paste-sessions";
 import type { PlanSaveOutcome } from "./plan-save";
 import { Planner, PlannerSeedContext, type PlannerSeed } from "./Planner";
@@ -254,6 +255,39 @@ describe("the planner", () => {
     await settle();
     expect(q("[data-plan-status]").textContent).toContain("formato antigo");
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
+  });
+
+  it("asks for an older form's losses as the container's saves do; only the accept saves (T241)", async () => {
+    const losses = [
+      { field: "legacyField", key: "legacyField", reason: "unknown", value: "x" }
+    ] as StoredLoss[];
+    const { save, onClose } = await plan(
+      { text: pdfContents },
+      async (_entries: ContentsPlanEntry[], accepted?: string): Promise<PlanSaveOutcome> =>
+        accepted === lossKey(losses) ? { status: "saved" } : { status: "losses", losses }
+    );
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(q("[data-loss-line]").textContent).toContain(
+      "Esta fonte guarda valores num formato que o app não aceita mais."
+    );
+    // The list holds the focus: a second ⌘↵ saves nothing, and the accept waits for its guard.
+    expect(dom.document.activeElement).toBe(q("[data-loss-line]"));
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(save).toHaveBeenCalledTimes(1);
+    const accept = q("[data-plan-save-anyway]");
+    expect(accept.textContent).toBe("Salvar mesmo assim");
+    await click(accept);
+    await settle();
+    expect(save).toHaveBeenCalledTimes(1);
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 650)));
+    await click(q("[data-plan-save-anyway]"));
+    await settle();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[1]).toBe(lossKey(losses));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("refuses a number shared by two lines, saying which, with no call", async () => {

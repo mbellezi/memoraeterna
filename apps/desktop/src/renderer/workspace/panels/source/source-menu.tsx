@@ -1,5 +1,5 @@
 import { useRef, type Ref } from "react";
-import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ListOrdered, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../components/ui/button";
@@ -16,7 +16,8 @@ import type { DeleteAvailability } from "./source-panel-model";
  * The page's overflow, beside the title: the actions that are not the page's main business. It holds
  * "Excluir fonte…"; editing already lives in Details and "Abrir no mapa" beside the notes. A
  * container that shows no workbench (an article imported whole, D1) also finds its first part here
- * ("Adicionar seção", the unit's word), which opens the part composer on it. The delete item only
+ * ("Adicionar seção", the unit's word), which opens the part composer on it, and its planner
+ * ("Planejar pelo sumário", T242), which plans its parts from a contents page. The delete item only
  * opens the confirmation (`onDelete`); the dialog is hosted by the panel, so it outlives this menu.
  * While the item is not available it says why, in words.
  */
@@ -26,6 +27,7 @@ export function SourceMenu({
   availability,
   onDelete,
   addPart,
+  plan,
   running = false,
   portal = true
 }: {
@@ -36,6 +38,8 @@ export function SourceMenu({
   onDelete: () => void;
   /** "Adicionar seção" (D1): the first part of a container that shows no workbench. */
   addPart?: { label: string; onSelect: () => void };
+  /** "Planejar pelo sumário" (T242): the planner of a container that shows no workbench. */
+  plan?: { label: string; onSelect: () => void };
   /**
    * A run of the source is unfinished (S6): every item here can still be done, and the part says
    * why (it is a source of its own); "Renomear" and the edits, beside the title, wait.
@@ -85,9 +89,21 @@ export function SourceMenu({
             {addPart.label}
           </DropdownMenuItem>
         ) : null}
+        {plan ? (
+          <DropdownMenuItem
+            icon={<ListOrdered />}
+            data-plan-parts=""
+            onSelect={() => {
+              chosen.current = true;
+              plan.onSelect();
+            }}
+          >
+            {plan.label}
+          </DropdownMenuItem>
+        ) : null}
         {/* The irreversible action sits apart, in the danger tone (E6), whether it is available or
             waits with its reason: the menu has one look in every state (P6). */}
-        {addPart ? <DropdownMenuSeparator /> : null}
+        {addPart || plan ? <DropdownMenuSeparator /> : null}
         <DropdownMenuItem
           icon={<Trash2 />}
           data-delete-source=""
