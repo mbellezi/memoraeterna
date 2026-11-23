@@ -60,6 +60,7 @@
     "sourcePage.fields.isbn10",
     "sourcePage.fields.isbn13",
     "sourcePage.fields.issn",
+    "sourcePage.fields.tags",
     "sourcePage.fields.volume",
     "sourcePage.meta.etAl",
     "sourcePage.notes.page",

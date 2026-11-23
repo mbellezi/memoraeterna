@@ -1,7 +1,6 @@
 // The DOM globals must exist before Radix loads: keep this import first.
 import { createTestDom, type TestDom } from "../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DOMParser as LinkedomParser } from "linkedom";
 import { useState } from "react";
 import { resolveProcessingPlan } from "@app/domain";
 import { createTranslator } from "@app/i18n";
@@ -12,8 +11,7 @@ import { descriptorFromFile } from "../../add/add-descriptor";
 import { planOfMode } from "../../add/add-model";
 import { writerFixtures } from "../../add/add-screen-fixtures";
 import { optionalStages } from "../../add/plan-options";
-import { sourceFixture } from "../source/source-panel-fixtures";
-import { pasteInto, typingField } from "./composer/__fixtures__/textarea-dom";
+import { typingField } from "./composer/__fixtures__/textarea-dom";
 import { composerSession } from "./composer/composer-session";
 import { Composer } from "./Composer";
 import { PartsEditor, type ManualPart } from "./ComposerParts";
@@ -21,7 +19,6 @@ import { ImportHost } from "./ImportHost";
 import { ImportPanelNext } from "./ImportPanelNext";
 import { reviewStructureStorageKey } from "./import-options";
 import { MoreOptions } from "./MoreOptions";
-import { SourceEditForm } from "./SourceEditForm";
 import { StructureEditor } from "./StructureEditor";
 import {
   alienistaFile,
@@ -35,7 +32,8 @@ import { fieldIn } from "./composer/composer-ids";
 /**
  * The rebuilt import in a real DOM over a fake `window.app`: the default path imports what the
  * old one did (byte for byte), a file that cannot be read shows the panel's own state, the
- * structure editor answers its keys, and the source edit form counts, saves and blocks.
+ * structure editor answers its keys. The source edit form moved to the Source page (D47, T241:
+ * `panels/source/edit/*` and its tests).
  */
 
 const en = createTranslator("en");
@@ -325,113 +323,6 @@ describe("the structure editor's keys", () => {
   });
 });
 
-describe("the source edit form", () => {
-  const source = sourceFixture(Date.parse("2026-11-20T12:00:00Z"));
-
-  async function renderForm(
-    answers: Record<string, unknown>,
-    props: Partial<Parameters<typeof SourceEditForm>[0]> = {}
-  ) {
-    installApp(answers);
-    const onSaved = vi.fn();
-    const onDirtyChange = vi.fn();
-    await dom.render(
-      <SourceEditForm
-        t={en}
-        source={source}
-        onSaved={onSaved}
-        onDirtyChange={onDirtyChange}
-        {...props}
-      />
-    );
-    await settle();
-    return { onSaved, onDirtyChange };
-  }
-  const titleInput = () => dom.document.getElementById("edit-title")!;
-
-  it("counts the changed fields, saves them against the version opened, and is clean after", async () => {
-    const editSource = vi.fn(() => ({ sourceItemId: source.id }));
-    const { onSaved, onDirtyChange } = await renderForm({ "ingestion.editSource": editSource });
-    expect(text()).toContain("No changes");
-    expect(button("Save changes")!.disabled).toBe(true);
-    await type(titleInput(), `${source.title} (revised)`);
-    expect(text()).toContain("1 unsaved change: title");
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
-    await click(button("Save changes")!);
-    await settle();
-    expect(editSource).toHaveBeenCalledTimes(1);
-    const request = (editSource.mock.calls[0] as unknown as [Record<string, unknown>])[0];
-    expect(request.expectedUpdatedAt).toBe(source.updatedAt);
-    expect(request.sourceItemId).toBe(source.id);
-    expect((request.descriptor as { title: string }).title).toBe(`${source.title} (revised)`);
-    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
-    expect(onSaved).toHaveBeenCalledWith(source.id);
-  });
-
-  it("keeps the changes and offers three ways out when the source changed meanwhile", async () => {
-    await renderForm({
-      "ingestion.editSource": () => {
-        throw new Error("sourceWorkspace.conflict");
-      }
-    });
-    await type(titleInput(), "Another title");
-    await click(button("Save changes")!);
-    await settle();
-    expect(text()).toContain("This source changed since you opened it.");
-    // D47's status line, in the composer's words (T236).
-    expect(text()).toContain("Choose how to continue: reload, copy or discard.");
-    expect(button("Reload and keep my changes")).toBeTruthy();
-    expect(button("Copy my text")).toBeTruthy();
-    expect(button("Discard my changes")).toBeTruthy();
-    expect(button("Save changes")!.disabled).toBe(true);
-    expect((titleInput() as HTMLInputElement).value).toBe("Another title");
-  });
-
-  it("is the composer's edit case: no ⌘⇧↵, no live title, no draft, a converted paste (D46)", async () => {
-    installStorage();
-    // The converter reads the clipboard's HTML with the page's DOMParser, which this DOM lacks.
-    const globals = globalThis as unknown as Record<string, unknown>;
-    globals.DOMParser ??= LinkedomParser;
-    const editSource = vi.fn(() => ({ ...source, title: "Edited" }));
-    await renderForm({ "ingestion.editSource": editSource });
-    const area = typingField(
-      dom,
-      dom.document.getElementById("edit-content") as HTMLTextAreaElement,
-      0
-    );
-    // ⌘⇧↵ is the composer's "save and write another": the edit has no such thing.
-    dom.key(area.field, "Enter", { metaKey: true, shiftKey: true });
-    await settle();
-    expect(editSource).not.toHaveBeenCalled();
-    await type(area.field, "# Uma primeira linha nova\n\ncorpo");
-    expect((titleInput() as HTMLInputElement).value, "the title does not follow the text").toBe(
-      source.title
-    );
-    await pasteInto(dom, area.field, {
-      html: "<p><strong>negrito</strong> e texto</p>",
-      text: "negrito e texto"
-    });
-    await settle();
-    expect(text()).toContain("Pasted with formatting.");
-    expect(button("Paste as plain text")).toBeTruthy();
-    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 650))));
-    expect(storage.has("memora.import.draft"), "an edit keeps no draft").toBe(false);
-    dom.key(area.field, "Enter", { metaKey: true });
-    await settle(4);
-    expect(editSource).toHaveBeenCalledTimes(1);
-    expect(
-      (editSource.mock.calls[0] as unknown as [{ expectedUpdatedAt: string }])[0].expectedUpdatedAt
-    ).toBe(source.updatedAt);
-  });
-
-  it("is read-only while the source generates notes, the reason first", async () => {
-    await renderForm({}, { initialBlock: "processing" });
-    expect(text()).toContain("This source is generating notes.");
-    expect(propsOf(titleInput()).readOnly).toBe(true);
-    expect(button("Save changes")?.disabled ?? true).toBe(true);
-  });
-});
-
 describe("the import options", () => {
   it("asks in the confirm dialog before removing a saved plan (no window.confirm)", async () => {
     const plans = [{ id: "p-1", name: "Books: search only", requestedStages: ["chunking"] }];
@@ -568,68 +459,6 @@ describe("the riskiest paths (review F15)", () => {
       (confirmStructure.mock.calls[0] as unknown as [{ structureId: string }])[0].structureId
     ).toBe("structure-1");
     expect(onSaved).toHaveBeenCalledWith("s-1", "import.status.queuedChildren");
-  });
-
-  it("reloads over a newer version keeping only the person's change, the contents plan and the cover", async () => {
-    const base = sourceFixture(Date.parse("2026-11-20T12:00:00Z"));
-    // A stored book with what the form never shows: a contents plan and a cover known by URL only.
-    const details = {
-      tableOfContents: [
-        { number: "I", title: "A terra", pages: { start: "11", end: "96" } },
-        { number: "II", title: "O homem", pages: { start: "97" } }
-      ],
-      cover: { sourceUrl: "https://covers.example.org/sertoes.jpg", mimeType: "image/jpeg" }
-    };
-    const withDetails = (source: typeof base, tags: string[], updatedAt: string) => ({
-      ...source,
-      type: "Book" as const,
-      updatedAt,
-      metadata: {
-        descriptor: {
-          type: "Book",
-          title: source.title,
-          creators: [{ name: "R. Andrade", role: "author" }],
-          language: "en",
-          ...details,
-          tags
-        }
-      }
-    });
-    const opened = withDetails(base, ["streets", "mobility"], base.updatedAt);
-    const fresh = withDetails(base, ["streets", "mobility", "transit"], "2026-11-20T12:30:00.000Z");
-    let first = true;
-    const editSource = vi.fn(() => {
-      if (first) {
-        first = false;
-        throw new Error("sourceWorkspace.conflict");
-      }
-      return { sourceItemId: base.id };
-    });
-    installApp({
-      "ingestion.editSource": editSource,
-      "knowledge.getSourceDetail": fresh,
-      "objects.locate": null
-    });
-    await dom.render(<SourceEditForm t={en} source={opened} onSaved={vi.fn()} />);
-    await settle();
-    await type(dom.document.getElementById("edit-title")!, "Complete streets, revised");
-    await click(button("Save changes")!);
-    await settle();
-    await click(button("Reload and keep my changes")!);
-    await settle();
-    await click(button("Save changes")!);
-    await settle();
-    expect(editSource).toHaveBeenCalledTimes(2);
-    const request = (editSource.mock.calls[1] as unknown as [Record<string, unknown>])[0];
-    const descriptor = request.descriptor as Record<string, unknown>;
-    expect(descriptor.title).toBe("Complete streets, revised");
-    expect(descriptor.tags).toEqual(["streets", "mobility", "transit"]);
-    expect(JSON.stringify(descriptor.tableOfContents)).toBe(
-      JSON.stringify(details.tableOfContents)
-    );
-    expect(JSON.stringify(descriptor.cover)).toBe(JSON.stringify(details.cover));
-    expect("content" in request, "the text did not change, so none is sent").toBe(false);
-    expect(request.expectedUpdatedAt).toBe("2026-11-20T12:30:00.000Z");
   });
 
   it("never creates twice when the stored structure fails to load, and keeps it for later once", async () => {
@@ -1108,162 +937,8 @@ describe("review round 3", () => {
   });
 });
 
-describe("the source edit form, round 3", () => {
-  const source = sourceFixture(Date.parse("2026-11-20T12:00:00Z"));
-  const content = () => dom.document.getElementById("edit-content")!;
-
-  it("says the person's text replaces the newer one when both changed it, and saves theirs", async () => {
-    const fresh = {
-      ...source,
-      updatedAt: "2026-11-20T12:30:00.000Z",
-      documents: [{ ...source.documents[0]!, canonicalMarkdown: "Their newer text." }]
-    };
-    let first = true;
-    const editSource = vi.fn(() => {
-      if (first) {
-        first = false;
-        throw new Error("sourceWorkspace.conflict");
-      }
-      return { sourceItemId: source.id };
-    });
-    installApp({
-      "ingestion.editSource": editSource,
-      "knowledge.getSourceDetail": fresh,
-      "objects.locate": null
-    });
-    await dom.render(<SourceEditForm t={en} source={source} onSaved={vi.fn()} portal={false} />);
-    await settle();
-    await type(content(), "My own text.");
-    await click(button("Save changes")!);
-    await settle();
-    await click(button("Reload and keep my changes")!);
-    await settle();
-    expect(text()).toContain("When you save, your text replaces the newer version’s text.");
-    expect((content() as HTMLTextAreaElement).value).toBe("My own text.");
-    await click(button("Save changes")!);
-    await settle();
-    const request = (editSource.mock.calls[1] as unknown as [Record<string, unknown>])[0];
-    expect((request.content as { markdown: string }).markdown).toBe("My own text.");
-    expect(request.expectedUpdatedAt).toBe("2026-11-20T12:30:00.000Z");
-  });
-
-  it("asks before Esc leaves unsaved changes (B5), and refuses an empty text with its reason (B6)", async () => {
-    installApp({ "objects.locate": null });
-    const onCancel = vi.fn();
-    await dom.render(
-      <SourceEditForm t={en} source={source} onSaved={vi.fn()} onCancel={onCancel} portal={false} />
-    );
-    await settle();
-    await type(content(), "");
-    expect(text()).toContain("The text cannot be empty");
-    expect(button("Save changes")!.disabled).toBe(true);
-    dom.key(dom.document.getElementById("edit-title")!, "Escape");
-    await settle();
-    expect(onCancel).not.toHaveBeenCalled();
-    expect(text()).toContain("Leave without saving?");
-    await click(button("Discard and leave")!);
-    await settle();
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-
-  it("is locked whole while the source generates notes: one read-only look, no toolbar (C2)", async () => {
-    installApp({ "objects.locate": null });
-    await dom.render(
-      <SourceEditForm
-        t={en}
-        source={source}
-        onSaved={vi.fn()}
-        onCancel={vi.fn()}
-        initialBlock="processing"
-        portal={false}
-      />
-    );
-    await settle();
-    expect(text()).toContain("Available to edit when the notes are done.");
-    expect(button("Save changes")!.disabled).toBe(true);
-    expect(button("Close")).toBeTruthy();
-    expect(dom.document.querySelector('[aria-label^="Remove"]'), "no remove x").toBeNull();
-    expect(dom.document.querySelectorAll('[aria-readonly="true"]').length).toBeGreaterThan(3);
-    expect(
-      dom.document.querySelector('button[aria-label="Bold"]')?.closest("[hidden]")
-    ).toBeTruthy();
-  });
-});
-
 describe("review round 4", () => {
   beforeEach(installStorage);
-  const source = sourceFixture(Date.parse("2026-11-20T12:00:00Z"));
-  const title = () => dom.document.getElementById("edit-title")!;
-
-  async function renderForm(answers: Record<string, unknown>) {
-    installApp({ "objects.locate": null, ...answers });
-    const onDirtyChange = vi.fn();
-    const dirtyAtLeave: unknown[] = [];
-    const onCancel = vi.fn(() => dirtyAtLeave.push(onDirtyChange.mock.calls.at(-1)?.[0]));
-    await dom.render(
-      <SourceEditForm
-        t={en}
-        source={source}
-        onSaved={vi.fn()}
-        onCancel={onCancel}
-        onDirtyChange={onDirtyChange}
-        portal={false}
-      />
-    );
-    await settle();
-    return { onCancel, dirtyAtLeave };
-  }
-
-  it("never saves from inside “Leave without saving?” and reports clean before leaving (A1, A3)", async () => {
-    const editSource = vi.fn(() => ({ sourceItemId: source.id }));
-    const { onCancel, dirtyAtLeave } = await renderForm({ "ingestion.editSource": editSource });
-    await type(title(), "Another title");
-    dom.key(title(), "Escape");
-    await settle();
-    expect(text()).toContain("Leave without saving?");
-    dom.key(button("Discard and leave")!, "Enter", { metaKey: true });
-    await settle();
-    expect(editSource, "⌘↵ in the dialog saves nothing").not.toHaveBeenCalled();
-    await click(button("Discard and leave")!);
-    await settle();
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(dirtyAtLeave, "the host's guard is told first: no second question").toEqual([false]);
-    expect(editSource).not.toHaveBeenCalled();
-  });
-
-  it("asks before a form locked by its save drops the edits (A2)", async () => {
-    const { onCancel } = await renderForm({
-      "ingestion.editSource": () => {
-        throw new Error("sourceWorkspace.processing");
-      }
-    });
-    await type(title(), "Another title");
-    await click(button("Save changes")!);
-    await settle();
-    expect(text()).toContain("Available to edit when the notes are done.");
-    await click(button("Close")!);
-    await settle();
-    expect(onCancel).not.toHaveBeenCalled();
-    expect(text()).toContain("Leave without saving?");
-    expect(text()).toContain("cannot be saved now");
-    await click(button("Discard and leave")!);
-    await settle();
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-
-  it("saves once when two saves are asked for before the first starts (A6)", async () => {
-    const editSource = vi.fn(() => ({ sourceItemId: source.id }));
-    await renderForm({ "ingestion.editSource": editSource });
-    await type(title(), "Another title");
-    const save = button("Save changes")!;
-    await dom.act(() => {
-      propsOf(save).onClick?.({});
-      propsOf(save).onClick?.({});
-    });
-    await settle();
-    expect(editSource).toHaveBeenCalledTimes(1);
-  });
-
   it("keeps the rename a split opened, and its notice (A4)", async () => {
     const pair = sertoesStructure.divisions.find((item) => item.title === "Capítulos IV e V")!;
     await dom.render(

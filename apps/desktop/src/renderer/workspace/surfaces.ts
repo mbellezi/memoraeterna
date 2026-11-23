@@ -292,6 +292,55 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/source/source-workbench-pair-fixtures.ts",
     "workspace/panels/source-workbench-pair.screen.tsx"
   ),
+  // Editing a source where it is shown (D47, T241): the form in "Detalhes" with fields changed.
+  entry(
+    "source-edit",
+    "panel",
+    "workspace/panels/source/edit/source-edit-fixtures.ts",
+    "workspace/panels/source-edit.screen.tsx"
+  ),
+  // The form's save refused (the version moved): the band, every typed value kept; then the reload.
+  entry(
+    "source-edit-conflict",
+    "panel",
+    "workspace/panels/source/edit/conflict-fixtures.ts",
+    "workspace/panels/source-edit-conflict.screen.tsx"
+  ),
+  // The text in "Conteúdo", a section rewritten; then the strip after the save and its line.
+  entry(
+    "source-edit-text",
+    "panel",
+    "workspace/panels/source/edit/text-fixtures.ts",
+    "workspace/panels/source-edit-text.screen.tsx"
+  ),
+  // The text's save refused: "Copiar meu texto" beside the reload and the discard.
+  entry(
+    "source-edit-text-conflict",
+    "panel",
+    "workspace/panels/source/edit/text-conflict-fixtures.ts",
+    "workspace/panels/source-edit-text-conflict.screen.tsx"
+  ),
+  // The run guard: the notes started while the form was open; the save waits for them.
+  entry(
+    "source-edit-locked",
+    "panel",
+    "workspace/panels/source/edit/locked-fixtures.ts",
+    "workspace/panels/source-edit-locked.screen.tsx"
+  ),
+  // "Renomear": the title a field in the `h1`; then its refused save recovered in that field.
+  entry(
+    "source-edit-rename",
+    "panel",
+    "workspace/panels/source/edit/rename-fixtures.ts",
+    "workspace/panels/source-edit-rename.screen.tsx"
+  ),
+  // The persistent line after a text edit, on every tab; "Detalhes" at rest with "Editar fonte E".
+  entry(
+    "source-edit-stale",
+    "panel",
+    "workspace/panels/source/edit/stale-fixtures.ts",
+    "workspace/panels/source-edit-stale.screen.tsx"
+  ),
   panel("note", true),
   panel("topic", true),
   panel("entity", true),
@@ -312,20 +361,14 @@ export const surfaces: readonly SurfaceEntry[] = [
   ),
   panel("ask"),
   panel("search"),
-  // The import (D20, T208): a new import at `memora://import` and "Editar fonte" at
-  // `memora://import?source=<id>`, then the parts of the import in their panel frame and the first
-  // run's import step.
+  // The import (D20, T208): a new import at `memora://import`, then the parts of the import in their
+  // panel frame and the first run's import step. A source is edited on its own page (D47, T241: the
+  // `source-edit*` screens; `import-edit` is gone with its panel host).
   entry(
     "import",
     "panel",
     "workspace/panels/import.panel.tsx",
     "workspace/panels/import/import.screen.tsx"
-  ),
-  entry(
-    "import-edit",
-    "panel",
-    "workspace/panels/import/SourceEditForm.tsx",
-    "workspace/panels/import/import-edit.screen.tsx"
   ),
   entry(
     "import-options-next",

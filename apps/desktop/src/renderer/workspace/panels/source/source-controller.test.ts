@@ -617,3 +617,93 @@ describe("the summary's roll-up from the parts (A2)", () => {
     expect(h.snapshot().summaryRefresh).toEqual({ status: "failed" });
   });
 });
+
+describe("editing where the source is shown (T241)", () => {
+  const job = (): AppEvent =>
+    ({
+      type: "job.progress",
+      lanes: { heavy: zero(), light: zero() },
+      changedIds: [],
+      changedIdsTruncated: false
+    }) as AppEvent;
+
+  it("shows the read a save made at once, and drops an older read still in flight", async () => {
+    const h = harness(() => doneProgress(now));
+    h.controller.show(sourceId, true);
+    await settle();
+    let answer: (value: typeof detail) => void = () => undefined;
+    h.api.getSourceDetail.mockImplementationOnce(
+      () => new Promise<typeof detail>((resolve) => (answer = resolve))
+    );
+    h.controller.retry();
+    const saved = { ...detail, title: "Saved title" };
+    h.controller.accept(saved);
+    expect(h.snapshot().load).toMatchObject({ status: "ready", detail: { title: "Saved title" } });
+    answer(detail);
+    await settle();
+    expect(h.snapshot().load).toMatchObject({ detail: { title: "Saved title" } });
+    h.controller.accept({ ...detail, id: uuid(999), title: "Another source" });
+    expect(h.snapshot().load).toMatchObject({ detail: { title: "Saved title" } });
+  });
+
+  it("follows the jobs while an edit is open, though the strip is finished, one read at a time", async () => {
+    const h = harness(() => doneProgress(now));
+    h.controller.show(sourceId, true);
+    await settle();
+    h.emit(job());
+    await settle();
+    expect(h.api.sourceProgress, "a finished strip follows nothing").toHaveBeenCalledTimes(1);
+    h.controller.watchRuns(true);
+    h.emit(job());
+    h.emit(job());
+    h.emit(job());
+    await settle();
+    expect(h.api.sourceProgress, "one read, and at most one more after it").toHaveBeenCalledTimes(
+      3
+    );
+    h.controller.watchRuns(false);
+    h.emit(job());
+    await settle();
+    expect(h.api.sourceProgress).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads the strip once when a save was refused because a run started", async () => {
+    const h = harness(() => doneProgress(now));
+    h.controller.show(sourceId, true);
+    await settle();
+    h.controller.probeRuns();
+    await settle();
+    expect(h.api.sourceProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks the notes again on this source alone, keeping edited notes, once while pending", async () => {
+    const h = harness(() => doneProgress(now));
+    h.controller.show(sourceId, true);
+    await settle();
+    const asked = h.controller.updateNotes();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "pending" });
+    void h.controller.updateNotes();
+    await asked;
+    expect(h.api.process).toHaveBeenCalledTimes(1);
+    expect(h.api.process.mock.calls[0]?.[0]).toMatchObject({
+      runKind: "reingestion",
+      trigger: "library_action",
+      plan: {
+        preset: "full_knowledge",
+        scope: "source_only",
+        targetSourceItemIds: [sourceId],
+        previousArtifactPolicy: "preserve_reviewed_archive_pending"
+      }
+    });
+    expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+  });
+
+  it("says when the notes could not be asked", async () => {
+    const h = harness(() => doneProgress(now));
+    h.api.process.mockImplementation(() => Promise.reject(new Error("busy")));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.updateNotes();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "failed" });
+  });
+});

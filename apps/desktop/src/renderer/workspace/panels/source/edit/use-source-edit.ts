@@ -1,0 +1,668 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { MessageKey } from "@app/i18n";
+
+import type {
+  DesktopApi,
+  EnrichmentCandidate,
+  SourceDetail,
+  SourceEditInput
+} from "../../../../../shared/ipc";
+import { errorMessageKey, type FormValues } from "../../import/descriptor-values";
+import {
+  baseValues,
+  catalogueChanges,
+  changedNames,
+  descriptorFor,
+  fieldOrder,
+  formFields,
+  lookupQuery,
+  ownText,
+  reloadKeeping,
+  reloadText,
+  saveInput,
+  shownValues,
+  typeValue,
+  type CatalogueChange,
+  type Refusal
+} from "./edit-model";
+
+/**
+ * The state of one Source page's editing (D47, T241): the rename in the `h1`, the form in
+ * "Detalhes" and the text in "Conteúdo", one at a time. Each save is one `editSource` guarded by
+ * the version the edit started from, followed by a read of the source (handed to the page through
+ * `onFresh`), so the next save starts from the new version and never conflicts with the last one.
+ * A refused save keeps everything typed and stays refused until the person reloads or discards.
+ * The state is the page's own: two panels of the same source edit apart.
+ */
+
+export type EditApi = {
+  ingestion: Pick<DesktopApi["ingestion"], "editSource" | "enrichMetadata">;
+  knowledge: Pick<DesktopApi["knowledge"], "getSourceDetail">;
+  settings: Pick<DesktopApi["settings"], "getApp">;
+};
+
+export type Lookup =
+  | { status: "closed" }
+  | { status: "off" }
+  | { status: "loading"; query: string }
+  | { status: "error" | "none"; query: string }
+  | {
+      status: "ready";
+      query: string;
+      provider: string;
+      changes: CatalogueChange[];
+      same: string[];
+      ticked: string[];
+    };
+
+interface FormSession {
+  kind: "form";
+  /** The version the edit started from (or was reloaded onto): its stamp guards the save. */
+  base: SourceDetail;
+  typed: FormValues;
+  saving: boolean;
+  refusal: Refusal | null;
+  /** Fields changed on both sides after "Recarregar e manter", with the newer value. */
+  ringed: string[];
+  reloaded: boolean;
+  /** Esc on a dirty form: the line that says what is unsaved. */
+  escaped: boolean;
+  lookup: Lookup;
+  /** How many fields the last "Aplicar" filled (its status line). */
+  applied: number;
+}
+
+interface TextSession {
+  kind: "text";
+  base: SourceDetail;
+  /** The text as typed; null while it is the version's own. */
+  text: string | null;
+  saving: boolean;
+  refusal: Refusal | null;
+  overNewer: boolean;
+  copied: boolean | "failed";
+  escaped: boolean;
+}
+
+interface RenameSession {
+  kind: "rename";
+  base: SourceDetail;
+  draft: string;
+  saving: boolean;
+  refusal: Refusal | null;
+  /** The newer version's title after a refused rename, when the other side renamed too. */
+  newer: string | null;
+}
+
+export type EditSession = { kind: "none" } | FormSession | TextSession | RenameSession;
+
+/** Where the focus goes after the next render. */
+export type FocusTarget =
+  "edit" | "text" | "rename" | "title" | "editor" | "renameField" | `field:${string}`;
+
+const refusalOf = (error: unknown): Refusal => {
+  const key = errorMessageKey(error);
+  return key === "sourceWorkspace.conflict"
+    ? "conflict"
+    : key === "sourceWorkspace.processing"
+      ? "processing"
+      : key;
+};
+
+export interface SourceEditOptions {
+  detail: SourceDetail;
+  /** The source's notes are being made: editing waits (the run guard). */
+  running: boolean;
+  /** A fresh read after a save or a reload: the page shows it (the controller takes it). */
+  onFresh: (detail: SourceDetail) => void;
+  /** A save was refused because a run started: the page reads the strip again. */
+  onRunsChanged?: () => void;
+  /** The text was saved and changed: the after-save strip asks whether to update the notes. */
+  onTextSaved?: () => void;
+  /** Says a result to assistive tech (the page's live region). */
+  announce: (key: MessageKey) => void;
+  api?: () => EditApi;
+  clipboard?: (text: string) => Promise<void>;
+  /** Screens and tests: the session the page opens with. */
+  initial?: EditSession | "form" | "text";
+}
+
+export function useSourceEdit(options: SourceEditOptions) {
+  const { detail, running } = options;
+  const apiOf = options.api ?? (() => window.app as unknown as EditApi);
+  const latest = useRef(options);
+  useEffect(() => {
+    latest.current = options;
+  });
+  const [session, setSession] = useState<EditSession>(() => {
+    const initial = options.initial;
+    if (!initial) return { kind: "none" };
+    if (initial === "form") return formSession(detail);
+    if (initial === "text") return textSession(detail);
+    return initial;
+  });
+  const [focus, setFocus] = useState<FocusTarget | null>(
+    options.initial === "form" ? "title" : options.initial === "text" ? "editor" : null
+  );
+  /** "Salvo" beside "Editar fonte" after a save of the details (cleared by the next edit or 3 s). */
+  const [saved, setSaved] = useState(false);
+  /** The session a save belongs to: a save that returns after the session moved on is dropped. */
+  const epoch = useRef(0);
+  // The session as the actions see it: written with each change (so a second ⌘↵ before the
+  // next render already sees the first save running), and from every render's state.
+  const sessionRef = useRef(session);
+  useLayoutEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+  const commit = useCallback((next: EditSession | ((current: EditSession) => EditSession)) => {
+    const value = typeof next === "function" ? next(sessionRef.current) : next;
+    sessionRef.current = value;
+    setSession(value);
+  }, []);
+
+  // Another source in this page (an address change) starts clean.
+  const [sourceId, setSourceId] = useState(detail.id);
+  if (sourceId !== detail.id) {
+    setSourceId(detail.id);
+    setSession({ kind: "none" });
+    setSaved(false);
+  }
+
+  // A run that ended clears a refusal it caused: the person can save again.
+  const [wasRunning, setWasRunning] = useState(running);
+  if (wasRunning !== running) {
+    setWasRunning(running);
+    if (!running)
+      setSession((current) =>
+        (current.kind === "form" || current.kind === "text" || current.kind === "rename") &&
+        current.refusal === "processing"
+          ? { ...current, refusal: null }
+          : current
+      );
+  }
+
+  useEffect(() => {
+    if (!saved) return undefined;
+    const timer = window.setTimeout(() => setSaved(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
+  const form = session.kind === "form" ? session : null;
+  const text = session.kind === "text" ? session : null;
+  const rename = session.kind === "rename" ? session : null;
+
+  const base = useMemo(() => (form ? baseValues(form.base) : null), [form]);
+  const order = useMemo(() => (form ? fieldOrder(form.base) : []), [form]);
+  const changed = form && base ? changedNames(base, form.typed, order) : [];
+  const values = form && base ? shownValues(base, form.typed) : {};
+  const baseText = text ? (ownText(text.base) ?? "") : "";
+  const shownText = text ? (text.text ?? baseText) : "";
+  const textChanged = text !== null && text.text !== null && text.text !== baseText;
+  const renameChanged = rename !== null && rename.draft !== rename.base.title;
+  const dirty = changed.length > 0 || textChanged || renameChanged;
+
+  const close = useCallback(
+    (to: FocusTarget | null) => {
+      epoch.current += 1;
+      commit({ kind: "none" });
+      if (to) setFocus(to);
+    },
+    [commit]
+  );
+
+  const openForm = useCallback(() => {
+    if (latest.current.running) return;
+    epoch.current += 1;
+    setSaved(false);
+    commit(formSession(latest.current.detail));
+    setFocus("title");
+  }, [commit]);
+  const openText = useCallback(() => {
+    if (latest.current.running || ownText(latest.current.detail) === null) return;
+    epoch.current += 1;
+    commit(textSession(latest.current.detail));
+    setFocus("editor");
+  }, [commit]);
+  const openRename = useCallback(() => {
+    if (latest.current.running) return;
+    epoch.current += 1;
+    const current = latest.current.detail;
+    commit({
+      kind: "rename",
+      base: current,
+      draft: current.title,
+      saving: false,
+      refusal: null,
+      newer: null
+    });
+    setFocus("renameField");
+  }, [commit]);
+
+  /** Esc: a pristine edit closes; a dirty one stays, and says what is unsaved. */
+  const escape = useCallback(() => {
+    const current = sessionRef.current;
+    if (current.kind === "rename") {
+      close("rename");
+      return;
+    }
+    if (current.kind === "none" || (current.kind === "form" && current.lookup.status !== "closed"))
+      return;
+    if (dirtyOf(current)) {
+      commit({ ...current, escaped: true } as EditSession);
+      return;
+    }
+    close(current.kind === "form" ? "edit" : "text");
+  }, [close, commit]);
+
+  const typeField = useCallback(
+    (name: string, value: string) => {
+      commit((current) => {
+        if (current.kind !== "form" || current.saving) return current;
+        const fieldBase = baseValues(current.base);
+        return {
+          ...current,
+          typed: typeValue(fieldBase, current.typed, name, value),
+          escaped: false,
+          applied: 0
+        };
+      });
+    },
+    [commit]
+  );
+  const typeText = useCallback(
+    (value: string) => {
+      commit((current) => {
+        if (current.kind !== "text" || current.saving) return current;
+        const own = ownText(current.base) ?? "";
+        return { ...current, text: value === own ? null : value, escaped: false, copied: false };
+      });
+    },
+    [commit]
+  );
+  const typeTitle = useCallback(
+    (value: string) => {
+      commit((current) =>
+        current.kind === "rename" && !current.saving ? { ...current, draft: value } : current
+      );
+    },
+    [commit]
+  );
+
+  /** One save: `editSource`, then a read of the source handed to the page. */
+  const persist = useCallback(
+    async (input: SourceEditInput, mine: number) => {
+      const api = apiOf();
+      const result = await api.ingestion.editSource(input);
+      const fresh = await api.knowledge.getSourceDetail(input.sourceItemId).catch(() => null);
+      if (fresh && fresh.id === latest.current.detail.id) latest.current.onFresh(fresh);
+      return { result, stale: mine !== epoch.current };
+    },
+    // `apiOf` is the caller's, read once per call.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const refuse = useCallback(
+    (error: unknown, mine: number) => {
+      if (mine !== epoch.current) return;
+      const refusal = refusalOf(error);
+      if (refusal === "processing") latest.current.onRunsChanged?.();
+      commit((current) =>
+        current.kind === "none" ? current : { ...current, saving: false, refusal }
+      );
+    },
+    [commit]
+  );
+
+  const saveForm = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind !== "form" || current.saving || current.refusal || latest.current.running)
+      return;
+    const fieldBase = baseValues(current.base);
+    const names = changedNames(fieldBase, current.typed, fieldOrder(current.base));
+    const shown = shownValues(fieldBase, current.typed);
+    if (names.length === 0 || !(shown.title ?? "").trim()) return;
+    const descriptor = descriptorFor(current.base, shown, names);
+    if (!descriptor.ok) return;
+    const mine = ++epoch.current;
+    commit({ ...current, saving: true, escaped: false });
+    try {
+      const { stale } = await persist(saveInput(current.base, descriptor.descriptor), mine);
+      if (stale) return;
+      commit({ kind: "none" });
+      setSaved(true);
+      setFocus("edit");
+      latest.current.announce("sourcePage.inPlaceEdit.savedAnnounce");
+    } catch (error) {
+      refuse(error, mine);
+    }
+  }, [commit, persist, refuse]);
+
+  const saveText = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind !== "text" || current.saving || current.refusal || latest.current.running)
+      return;
+    const own = ownText(current.base) ?? "";
+    if (current.text === null || current.text === own || !current.text.trim()) return;
+    const descriptor = descriptorFor(current.base, baseValues(current.base), []);
+    if (!descriptor.ok) return;
+    const mine = ++epoch.current;
+    commit({ ...current, saving: true, escaped: false });
+    try {
+      const { result, stale } = await persist(
+        saveInput(current.base, descriptor.descriptor, current.text),
+        mine
+      );
+      if (stale) return;
+      commit({ kind: "none" });
+      setFocus("text");
+      if (result.contentChanged) latest.current.onTextSaved?.();
+      latest.current.announce("sourcePage.inPlaceEdit.textSavedAnnounce");
+    } catch (error) {
+      refuse(error, mine);
+    }
+  }, [commit, persist, refuse]);
+
+  const saveRename = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind !== "rename" || current.saving || latest.current.running) return;
+    const title = current.draft.trim();
+    if (!title) return;
+    if (title === current.base.title && !current.refusal) {
+      close("rename");
+      return;
+    }
+    const descriptor = descriptorFor(current.base, { ...baseValues(current.base), title }, [
+      "title"
+    ]);
+    if (!descriptor.ok) return;
+    const mine = ++epoch.current;
+    commit({ ...current, saving: true });
+    try {
+      const { stale } = await persist(saveInput(current.base, descriptor.descriptor), mine);
+      if (stale) return;
+      commit({ kind: "none" });
+      setFocus("rename");
+      latest.current.announce("sourcePage.rename.saved");
+    } catch (error) {
+      if (mine !== epoch.current) return;
+      const refusal = refusalOf(error);
+      if (refusal !== "conflict") {
+        refuse(error, mine);
+        return;
+      }
+      // A rename's recovery is its one field: the newer version becomes the base, the typed title
+      // stays, and the other side's title is said when it changed too. Enter saves again.
+      const fresh = await apiOf()
+        .knowledge.getSourceDetail(current.base.id)
+        .catch(() => null);
+      if (mine !== epoch.current) return;
+      if (fresh) latest.current.onFresh(fresh);
+      commit({
+        kind: "rename",
+        base: fresh ?? current.base,
+        draft: current.draft,
+        saving: false,
+        refusal: fresh ? "conflict" : "errors.common.unknown",
+        newer: fresh && fresh.title !== current.base.title ? fresh.title : null
+      });
+      setFocus("renameField");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [close, commit, persist, refuse]);
+
+  /** "Recarregar e manter minhas mudanças": the newer version under what was typed. */
+  const reload = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind !== "form" && current.kind !== "text") return;
+    const mine = ++epoch.current;
+    let fresh: SourceDetail | null;
+    try {
+      fresh = await apiOf().knowledge.getSourceDetail(current.base.id);
+    } catch {
+      fresh = null;
+    }
+    if (mine !== epoch.current) return;
+    if (!fresh) {
+      commit({ ...current, refusal: "errors.common.unknown" } as EditSession);
+      return;
+    }
+    latest.current.onFresh(fresh);
+    if (current.kind === "form") {
+      const kept = reloadKeeping({
+        before: baseValues(current.base),
+        fresh: baseValues(fresh),
+        typed: current.typed
+      });
+      commit({
+        ...current,
+        base: fresh,
+        typed: kept.typed,
+        ringed: kept.ringed,
+        refusal: null,
+        reloaded: true,
+        escaped: false
+      });
+      const firstRinged = fieldOrder(fresh).find((name) => kept.ringed.includes(name));
+      setFocus(
+        firstRinged ? (firstRinged === "title" ? "title" : `field:${firstRinged}`) : "title"
+      );
+    } else {
+      const next = reloadText({
+        before: ownText(current.base) ?? "",
+        fresh: ownText(fresh) ?? "",
+        mine: current.text ?? ownText(current.base) ?? ""
+      });
+      commit({
+        ...current,
+        base: fresh,
+        text: next.text,
+        overNewer: next.overNewer,
+        refusal: null,
+        escaped: false
+      });
+      setFocus("editor");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commit]);
+
+  /** "Descartar minhas mudanças": the edit closes and the page reads the newer version. */
+  const discard = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind === "none") return;
+    close(current.kind === "form" ? "edit" : current.kind === "text" ? "text" : "rename");
+    const fresh = await apiOf()
+      .knowledge.getSourceDetail(current.base.id)
+      .catch(() => null);
+    if (fresh && fresh.id === latest.current.detail.id) latest.current.onFresh(fresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [close]);
+
+  /** "Copiar meu texto": the typed text to the clipboard, nothing else changes. */
+  const copyText = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind !== "text") return;
+    const write =
+      latest.current.clipboard ?? ((value: string) => navigator.clipboard.writeText(value));
+    try {
+      await write(current.text ?? ownText(current.base) ?? "");
+      commit((now) => (now.kind === "text" ? { ...now, copied: true } : now));
+      latest.current.announce("sourcePage.inPlaceEdit.copied");
+    } catch {
+      commit((now) => (now.kind === "text" ? { ...now, copied: "failed" } : now));
+    }
+  }, [commit]);
+
+  /** "Buscar no catálogo": asked only by this button; never while typing. */
+  const lookup = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current.kind !== "form") return;
+    const fieldBase = baseValues(current.base);
+    const shown = shownValues(fieldBase, current.typed);
+    const query = lookupQuery(current.base, shown);
+    if (!query) return;
+    const mine = epoch.current;
+    const api = apiOf();
+    const settings = await api.settings.getApp().catch(() => null);
+    if (mine !== epoch.current) return;
+    if (!settings?.metadataEnrichmentEnabled) {
+      commit((now) => (now.kind === "form" ? { ...now, lookup: { status: "off" } } : now));
+      return;
+    }
+    const label =
+      query.kind === "title" ? query.value : `${query.kind.toUpperCase()} ${query.value}`;
+    commit((now) =>
+      now.kind === "form" ? { ...now, lookup: { status: "loading", query: label } } : now
+    );
+    let found: EnrichmentCandidate[];
+    try {
+      found = await api.ingestion.enrichMetadata({
+        sourceType: current.base.type,
+        ...(query.kind === "isbn" ? { isbn: query.value } : {}),
+        ...(query.kind === "doi" ? { doi: query.value } : {}),
+        ...(query.kind === "title" ? { title: query.value } : {})
+      });
+    } catch {
+      commit((now) =>
+        now.kind === "form" ? { ...now, lookup: { status: "error", query: label } } : now
+      );
+      return;
+    }
+    commit((now) => {
+      if (now.kind !== "form") return now;
+      const candidate = found[0];
+      if (!candidate) return { ...now, lookup: { status: "none", query: label } };
+      const nowShown = shownValues(baseValues(now.base), now.typed);
+      const { changes, same } = catalogueChanges({
+        candidate,
+        fields: formFields(now.base),
+        shown: nowShown,
+        typed: now.typed
+      });
+      return {
+        ...now,
+        lookup: {
+          status: "ready",
+          query: label,
+          provider: candidate.provider,
+          changes,
+          same,
+          ticked: changes.filter((change) => !change.typed).map((change) => change.name)
+        }
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commit]);
+
+  const toggleChange = useCallback(
+    (name: string) => {
+      commit((now) => {
+        if (now.kind !== "form" || now.lookup.status !== "ready") return now;
+        const ticked = now.lookup.ticked.includes(name)
+          ? now.lookup.ticked.filter((item) => item !== name)
+          : [...now.lookup.ticked, name];
+        return { ...now, lookup: { ...now.lookup, ticked } };
+      });
+    },
+    [commit]
+  );
+
+  /** "Aplicar {count} campos": only fills the form; nothing is saved until "Salvar alterações". */
+  const applyChanges = useCallback(() => {
+    commit((now) => {
+      if (now.kind !== "form" || now.lookup.status !== "ready") return now;
+      const fieldBase = baseValues(now.base);
+      let typed = now.typed;
+      for (const change of now.lookup.changes)
+        if (now.lookup.ticked.includes(change.name))
+          typed = typeValue(fieldBase, typed, change.name, change.to);
+      return { ...now, typed, lookup: { status: "closed" }, applied: now.lookup.ticked.length };
+    });
+    setFocus("title");
+  }, [commit]);
+
+  const closeLookup = useCallback(() => {
+    commit((now) => (now.kind === "form" ? { ...now, lookup: { status: "closed" } } : now));
+  }, [commit]);
+
+  /** The leave guard said "Descartar e sair": what was typed goes, nothing is saved. */
+  const drop = useCallback(() => {
+    epoch.current += 1;
+    commit({ kind: "none" });
+  }, [commit]);
+
+  return {
+    session,
+    form,
+    text,
+    rename,
+    values,
+    changed,
+    shownText,
+    textChanged,
+    dirty,
+    saved,
+    focus,
+    clearFocus: useCallback(() => setFocus(null), []),
+    openForm,
+    openText,
+    openRename,
+    escape,
+    close,
+    drop,
+    typeField,
+    typeText,
+    typeTitle,
+    saveForm,
+    saveText,
+    saveRename,
+    reload,
+    discard,
+    copyText,
+    lookup,
+    toggleChange,
+    applyChanges,
+    closeLookup
+  };
+}
+
+export type SourceEdit = ReturnType<typeof useSourceEdit>;
+
+function formSession(detail: SourceDetail): FormSession {
+  return {
+    kind: "form",
+    base: detail,
+    typed: {},
+    saving: false,
+    refusal: null,
+    ringed: [],
+    reloaded: false,
+    escaped: false,
+    lookup: { status: "closed" },
+    applied: 0
+  };
+}
+
+function textSession(detail: SourceDetail): TextSession {
+  return {
+    kind: "text",
+    base: detail,
+    text: null,
+    saving: false,
+    refusal: null,
+    overNewer: false,
+    copied: false,
+    escaped: false
+  };
+}
+
+function dirtyOf(session: EditSession): boolean {
+  if (session.kind === "form")
+    return (
+      changedNames(baseValues(session.base), session.typed, fieldOrder(session.base)).length > 0
+    );
+  if (session.kind === "text")
+    return session.text !== null && session.text !== (ownText(session.base) ?? "");
+  if (session.kind === "rename") return session.draft !== session.base.title;
+  return false;
+}

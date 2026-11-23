@@ -16,6 +16,7 @@ import { isUnsorted, ribbonSegments } from "../../PathRibbon";
 import { noteParts, sourceListName } from "./source-panel-model";
 import { stripModel } from "./source-strip-model";
 import { summaryRefreshRequest } from "./parts/summary-refresh";
+import { updateNotesRequest } from "./edit/update-notes";
 
 /**
  * The state of one Source panel, outside React so every rule is tested without a renderer.
@@ -72,6 +73,8 @@ export interface SourceSnapshot {
   relationsEpoch: number;
   /** "Atualizar resumo do livro" (D47 A2): the container's summary asked again from its parts. */
   summaryRefresh?: RunActionState;
+  /** "Atualizar notas com o texto novo" (D47, T241): the notes made again from an edited text. */
+  notesUpdate?: RunActionState;
 }
 
 export type SourceApi = {
@@ -127,6 +130,11 @@ export class SourceController {
   private wasHidden = false;
   private recorded = false;
   private firstSourceAsked = false;
+  /** An edit is open: `job.progress` reads the strip even when it is not live (the run guard). */
+  private watching = false;
+  /** A strip read on `job.progress` is in flight; one more is asked after it, never a pile. */
+  private progressReading = false;
+  private progressQueued = false;
   private unsubscribers: Array<() => void> = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private relationsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -258,6 +266,54 @@ export class SourceController {
     }
   }
 
+  /**
+   * A read the page made itself after a save (T241): the panel shows it at once, and any read still
+   * in flight, older than the save, is dropped when it lands.
+   */
+  accept(detail: SourceDetail): void {
+    if (detail.id !== this.sourceId) return;
+    this.token += 1;
+    this.update({ load: { status: "ready", detail }, readAt: this.now() });
+    void this.readParts(detail);
+  }
+
+  /**
+   * While an edit is open the page follows the jobs even when its strip is not live (the run guard,
+   * D47): a run that starts on this source shows on the next `job.progress`, with no timer.
+   */
+  watchRuns(on: boolean): void {
+    this.watching = on;
+  }
+
+  /** A save was refused because a run started: the strip is read once, now. */
+  probeRuns(): void {
+    if (!this.active || this.sourceId === null) return;
+    void this.readProgress();
+  }
+
+  /**
+   * "Atualizar notas com o texto novo" (D47): the "Gerar notas" plan again on this source alone,
+   * over its new text (`reingestion`, edited notes kept, the other generated notes archived).
+   */
+  async updateNotes(): Promise<void> {
+    const sourceId = this.sourceId;
+    if (
+      sourceId === null ||
+      this.snapshot.load.status !== "ready" ||
+      this.snapshot.notesUpdate?.status === "pending"
+    )
+      return;
+    this.update({ notesUpdate: { status: "pending" } });
+    try {
+      await this.deps.api().ingestion.process(updateNotesRequest(sourceId));
+      if (this.sourceId !== sourceId) return;
+      this.update({ notesUpdate: { status: "idle" } });
+      this.schedule();
+    } catch {
+      if (this.sourceId === sourceId) this.update({ notesUpdate: { status: "failed" } });
+    }
+  }
+
   // -------------------------------------------------------------------------
 
   private now(): number {
@@ -369,6 +425,27 @@ export class SourceController {
     this.afterRead();
   }
 
+  /**
+   * The strip on `job.progress` while an edit is open and the strip is not live: one read at a
+   * time, and at most one more after it however many events arrive meanwhile.
+   */
+  private async followRuns(): Promise<void> {
+    if (this.progressReading) {
+      this.progressQueued = true;
+      return;
+    }
+    this.progressReading = true;
+    try {
+      await this.readProgress();
+    } finally {
+      this.progressReading = false;
+    }
+    if (this.progressQueued) {
+      this.progressQueued = false;
+      if (this.watching && this.active) void this.followRuns();
+    }
+  }
+
   /** What a fresh read makes worth asking: the money line and the first-source hint, once each. */
   private afterRead(): void {
     const strip = this.snapshot.strip;
@@ -450,6 +527,7 @@ export class SourceController {
           return;
         }
         if (this.isLive()) void this.readProgress();
+        else if (this.watching) void this.followRuns();
       })
     ];
   }

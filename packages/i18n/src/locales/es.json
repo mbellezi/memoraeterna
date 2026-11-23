@@ -1639,33 +1639,17 @@
     },
     "edit": {
       "changedField": "Modificado",
-      "conflictTitle": "Esta fuente cambió desde que la abriste.",
-      "conflictBody": "Tu versión es del {time}. Tus cambios siguen aquí; no se guardó nada.",
-      "conflictCopied": "Copiado",
-      "conflictCopy": "Copiar mi texto",
-      "conflictDiscard": "Descartar mis cambios",
-      "conflictReload": "Recargar y mantener mis cambios",
-      "content": "Contenido",
-      "contentWord": "contenido",
       "kindLocked": "El tipo no cambia al editar",
       "listJoin": " y ",
-      "lockedTitle": "Esta fuente está generando notas.",
-      "lockedBody": "Editas cuando termine; mientras tanto, puedes leerlo todo.",
       "noChanges": "Sin cambios",
       "save": "Guardar cambios",
       "saving": "Guardando…",
-      "saveNote": "Guardar no genera notas nuevas. Después eliges si actualizas las notas.",
       "titleRequired": "Para guardar, el título no puede quedar vacío.",
       "unsaved": "{count} cambios sin guardar: {fields}",
       "unsavedOne": "{count} cambio sin guardar: {fields}",
-      "updated": "actualizada el {date}",
       "words": "{count} palabras",
       "wordsOne": "{count} palabra",
-      "textOverNewer": "Al guardar, tu texto sustituye al de la versión más nueva.",
-      "openFailedTitle": "Fuente no abierta",
-      "textEmpty": "El texto no puede quedar vacío: sin texto, la fuente no tiene de dónde generar notas.",
-      "lockedFooter": "Disponible para editar cuando terminen las notas.",
-      "showChanged": "Mostrar"
+      "textEmpty": "El texto no puede quedar vacío: sin texto, la fuente no tiene de dónde generar notas."
     },
     "firstStep": {
       "title": "Listo para la primera fuente",
@@ -1900,9 +1884,7 @@
     },
     "leave": {
       "title": "¿Salir sin guardar?",
-      "editBody": "Cambiaste esta fuente y no guardaste. Cancela para seguir aquí, o descarta los cambios y sal.",
       "draftBody": "Aún no se guardó nada: lo que escribiste y elegiste aquí se pierde.",
-      "lockedBody": "Se están generando las notas de esta fuente: los cambios no se pueden guardar ahora. Salir los descarta.",
       "confirm": "Descartar y salir"
     },
     "part": {
@@ -2400,6 +2382,62 @@
       "notes": "Las notas aparecen aquí en cuanto están listas, ya con su ruta en el árbol. Haz clic en una para abrirla al lado; {key} la muestra sin abrirla."
     },
     "historyHint": "El contenido anterior es de solo lectura. Se muestran hasta 100 documentos recientes; se conservan las evidencias originales.",
+    "inPlaceEdit": {
+      "applied": "{count} campos rellenados desde el catálogo. Revísalos antes de guardar.",
+      "appliedOne": "1 campo rellenado desde el catálogo. Revísalo antes de guardar.",
+      "apply": "Aplicar {count} campos",
+      "applyOne": "Aplicar 1 campo",
+      "before": "Al guardar, no se genera nada. Después eliges si actualizas las notas.",
+      "conflictFormBody": "Tus cambios siguen aquí; no se guardó nada.",
+      "conflictFormLine": "Elige cómo seguir: recargar o descartar.",
+      "conflictTextBody": "Tu texto sigue aquí; no se guardó nada.",
+      "conflictTextLine": "Elige cómo seguir: recargar, copiar o descartar.",
+      "conflictTitle": "Esta fuente cambió después de que empezaste a editar.",
+      "copied": "Texto copiado",
+      "copy": "Copiar mi texto",
+      "copyFailed": "No se pudo copiar el texto. Sigue en el editor.",
+      "differ": "{count} campos diferentes",
+      "differOne": "1 campo diferente",
+      "discard": "Descartar mis cambios",
+      "editText": "Editar texto",
+      "emptyValue": "vacío",
+      "leaveDescription": "Cambiaste esta fuente y no la guardaste. Sigue para terminar, o descarta los cambios y continúa.",
+      "lookup": "Buscar en el catálogo",
+      "lookupError": "No se pudo consultar el catálogo ahora. Nada cambió en el formulario.",
+      "lookupLoading": "Consultando el catálogo: {query}",
+      "lookupNone": "Enviado: {query} · ningún registro",
+      "lookupOff": "La búsqueda en el catálogo está desactivada; no se envió nada. Se activa en Ajustes › Integraciones.",
+      "lookupSame": "El registro del catálogo trae los mismos valores que el formulario.",
+      "lookupSameFields": "Iguales: {fields}.",
+      "lookupSent": "Enviado: {query}",
+      "newer": "En la versión más nueva: {value}",
+      "newerEmpty": "En la versión más nueva: vacío",
+      "notNow": "Ahora no",
+      "processingRefused": "Esta fuente está generando notas: guarda cuando termine. Tus cambios siguen aquí.",
+      "reload": "Recargar y mantener mis cambios",
+      "reloaded": "Recargado. Revisa los {count} campos marcados antes de guardar.",
+      "reloadedNone": "Recargado. Tus cambios siguen aquí, sobre la versión más nueva.",
+      "reloadedOne": "Recargado. Revisa el campo marcado antes de guardar.",
+      "runReason": "Espera a que termine el procesamiento para editar.",
+      "saved": "Guardado",
+      "savedAnnounce": "Cambios guardados.",
+      "staleLine": "Texto cambiado el {date}; las notas aún vienen del texto anterior.",
+      "staleLineUndated": "El texto cambió; las notas aún vienen del texto anterior.",
+      "textLabel": "Texto",
+      "textOverNewer": "Al guardar, tu texto reemplaza la versión más nueva.",
+      "textSavedAnnounce": "Texto guardado.",
+      "textSavedBody": "Las notas y las citas siguen ligadas al texto anterior, que queda en Detalles › Versiones anteriores.",
+      "textSavedTitle": "Texto guardado.",
+      "textWord": "texto",
+      "typedUnticked": "Lo que escribiste empieza sin marcar.",
+      "unsavedEsc": "Hay cambios sin guardar. Guárdalos, o cancela para salir.",
+      "updateDescription": "Genera notas del texto nuevo. Las notas que editaste quedan como están; las otras notas generadas de esta fuente van al archivo (no se borran).",
+      "updateFailed": "No se pudo iniciar la actualización de las notas. Inténtalo de nuevo.",
+      "updateNotes": "Actualizar notas con el texto nuevo",
+      "updating": "Poniendo en cola la actualización de las notas…",
+      "waitFooter": "Disponible para guardar cuando terminen las notas.",
+      "youTyped": "lo escribiste"
+    },
     "meta": {
       "addedOn": "añadida el {date}",
       "addedToday": "añadida hoy, {time}",
@@ -2709,7 +2747,15 @@
       "noText": "Este fragmento no tiene texto para leer.",
       "passages": "Fragmentos ({count})"
     },
-    "stale": "El contenido cambió. Procesa esta fuente para actualizar el resumen.",
+    "rename": {
+      "action": "Renombrar",
+      "cancelHint": "cancela",
+      "conflict": "Esta fuente cambió mientras la renombrabas. Tu título sigue aquí: ↵ lo guarda de nuevo.",
+      "empty": "El título no puede quedar vacío.",
+      "field": "Título de la fuente",
+      "saveHint": "guarda",
+      "saved": "Título guardado."
+    },
     "strip": {
       "actionFailed": "No se pudo empezar ahora. No se cambió nada.",
       "cost": {
@@ -4438,10 +4484,8 @@
       "unsupportedNoName": "Memora aún no lee ese tipo de archivo."
     },
     "importPanel": {
-      "editTitle": "Editar fuente",
       "errors": {
-        "kept": "No se cambió nada.",
-        "open": "No se pudo abrir esta fuente para editarla."
+        "kept": "No se cambió nada."
       },
       "gone": {
         "action": "Abrir la Biblioteca",

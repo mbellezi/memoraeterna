@@ -1,0 +1,210 @@
+import type { ReactNode, Ref } from "react";
+import { AlertTriangle, Pencil } from "lucide-react";
+import type { MessageKey, Translator } from "@app/i18n";
+
+import { Button } from "../../../../components/ui/button";
+import { Kbd } from "../../../../components/ui/kbd";
+import { Tooltip } from "../../../../components/ui/tooltip";
+import { cn } from "../../../../lib/cn";
+import type { SourceEdit } from "./use-source-edit";
+
+/**
+ * The page's title (D47, frames 8a and 8b): the `h1` with "Renomear" beside it, outside the
+ * heading, so the heading's text is the title alone. "Renomear" turns the title into a field inside
+ * the `h1` (↵ saves, Esc cancels, the focus comes back to "Renomear"); "Editar fonte" turns it into
+ * the form's "Título" field. While the source's notes are made, "Renomear" is the kit's unavailable
+ * link, bound to the same reason as "Editar fonte".
+ */
+
+const titleClass =
+  "m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]";
+// The field keeps the heading's face and size on the strong rule of a field; the keyboard focus is
+// the kit's one ring (9f). While the notes are made it is unavailable as the form's fields are.
+const fieldClass = cn(
+  "block w-full min-w-0 rounded-sm border-0 border-b border-border-strong bg-transparent px-0 pb-1 pt-0",
+  "font-reading text-xl font-semibold leading-snug text-foreground outline-none focus-ring",
+  "aria-invalid:border-danger disabled:cursor-not-allowed disabled:border-dashed disabled:text-secondary-foreground"
+);
+
+export function EditTitle({
+  t,
+  title,
+  edit,
+  running,
+  reason,
+  reasonId,
+  ids,
+  menu,
+  headingProps,
+  renameRef,
+  fieldRef
+}: {
+  t: Translator;
+  title: string;
+  edit: SourceEdit;
+  running: boolean;
+  reason: string;
+  reasonId: string;
+  ids: { title: string; rename: string; renameLine: string; newer: string };
+  /** The overflow menu at the row's end ("Excluir fonte…"). */
+  menu: ReactNode;
+  headingProps: Record<string, string | undefined>;
+  renameRef: Ref<HTMLButtonElement>;
+  fieldRef: Ref<HTMLInputElement>;
+}) {
+  const { form, rename } = edit;
+  if (form) {
+    const value = edit.values.title ?? "";
+    const ringed = form.ringed.includes("title");
+    const empty = !value.trim();
+    return (
+      <div className="mb-1 grid gap-1" data-edit-title="">
+        <label
+          htmlFor={ids.title}
+          className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-secondary-foreground uppercase"
+        >
+          {t("import.metadataFields.title")}
+          {edit.changed.includes("title") ? (
+            <span
+              aria-label={t("import.edit.changedField")}
+              className="size-1.5 rounded-full bg-accent"
+            />
+          ) : null}
+        </label>
+        <h1 {...headingProps} className={cn(titleClass, "w-full")}>
+          <input
+            ref={fieldRef}
+            id={ids.title}
+            value={value}
+            readOnly={form.saving}
+            disabled={running}
+            aria-invalid={empty || undefined}
+            aria-describedby={ringed ? ids.newer : undefined}
+            onChange={(event) => edit.typeField("title", event.target.value)}
+            className={cn(fieldClass, ringed && "border-b-2 border-warning")}
+          />
+        </h1>
+        {ringed ? <NewerLine t={t} id={ids.newer} value={form.base.title} /> : null}
+      </div>
+    );
+  }
+  if (rename) {
+    const empty = !rename.draft.trim();
+    const line: MessageKey | null = empty
+      ? "sourcePage.rename.empty"
+      : rename.refusal === "conflict"
+        ? "sourcePage.rename.conflict"
+        : rename.refusal === "processing"
+          ? "sourcePage.inPlaceEdit.processingRefused"
+          : rename.refusal
+            ? rename.refusal
+            : null;
+    return (
+      <div className="mb-1 grid gap-1" data-edit-title="rename">
+        <h1 {...headingProps} className={cn(titleClass, "w-full")}>
+          <input
+            ref={fieldRef}
+            id={ids.rename}
+            value={rename.draft}
+            readOnly={rename.saving}
+            aria-label={t("sourcePage.rename.field")}
+            aria-invalid={empty || undefined}
+            aria-describedby={ids.renameLine}
+            aria-keyshortcuts="Enter Escape"
+            onChange={(event) => edit.typeTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void edit.saveRename();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                edit.escape();
+              }
+            }}
+            className={fieldClass}
+          />
+        </h1>
+        <p
+          id={ids.renameLine}
+          role="status"
+          className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground"
+        >
+          {line ? (
+            <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-warning">
+              <AlertTriangle aria-hidden="true" />
+              {t(line)}
+            </span>
+          ) : (
+            <>
+              <Kbd>↵</Kbd>
+              {t("sourcePage.rename.saveHint")}
+              <span aria-hidden="true">·</span>
+              <Kbd>Esc</Kbd>
+              {t("sourcePage.rename.cancelHint")}
+            </>
+          )}
+          {rename.newer ? (
+            <span className="basis-full">
+              {t("sourcePage.inPlaceEdit.newer", { values: { value: rename.newer } })}
+            </span>
+          ) : null}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-1 flex items-start justify-between gap-2" data-edit-title="read">
+      <h1 {...headingProps} className={titleClass}>
+        {title}
+      </h1>
+      <div className="flex shrink-0 items-center gap-1">
+        {edit.text ? null : running ? (
+          <Tooltip label={reason} tone="raised" side="bottom" align="end">
+            <Button
+              ref={renameRef}
+              variant="link"
+              size="compact"
+              unavailable
+              data-rename=""
+              aria-describedby={reasonId}
+            >
+              <Pencil aria-hidden="true" />
+              {t("sourcePage.rename.action")}
+            </Button>
+          </Tooltip>
+        ) : (
+          <Button
+            ref={renameRef}
+            variant="ghost"
+            size="compact"
+            data-rename=""
+            onClick={edit.openRename}
+          >
+            <Pencil aria-hidden="true" />
+            {t("sourcePage.rename.action")}
+          </Button>
+        )}
+        {menu}
+      </div>
+    </div>
+  );
+}
+
+/** "Na versão mais nova: {value}" under a field the other side changed too (9g). */
+export function NewerLine({ t, id, value }: { t: Translator; id: string; value: string }) {
+  return (
+    <p
+      id={id}
+      className="m-0 flex items-start gap-1.5 text-xs text-secondary-foreground [&>svg]:mt-px [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-warning"
+    >
+      <AlertTriangle aria-hidden="true" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {value.trim()
+          ? t("sourcePage.inPlaceEdit.newer", { values: { value } })
+          : t("sourcePage.inPlaceEdit.newerEmpty")}
+      </span>
+    </p>
+  );
+}

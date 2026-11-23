@@ -1639,33 +1639,17 @@
     },
     "edit": {
       "changedField": "Changed",
-      "conflictTitle": "This source changed since you opened it.",
-      "conflictBody": "Your version is from {time}. Your changes are still here; nothing was saved.",
-      "conflictCopied": "Copied",
-      "conflictCopy": "Copy my text",
-      "conflictDiscard": "Discard my changes",
-      "conflictReload": "Reload and keep my changes",
-      "content": "Content",
-      "contentWord": "content",
       "kindLocked": "The kind does not change when editing",
       "listJoin": " and ",
-      "lockedTitle": "This source is generating notes.",
-      "lockedBody": "You edit when it finishes; meanwhile you can read everything.",
       "noChanges": "No changes",
       "save": "Save changes",
       "saving": "Saving…",
-      "saveNote": "Saving makes no new notes. Afterwards you choose whether to update the notes.",
       "titleRequired": "To save, the title cannot be empty.",
       "unsaved": "{count} unsaved changes: {fields}",
       "unsavedOne": "{count} unsaved change: {fields}",
-      "updated": "updated {date}",
       "words": "{count} words",
       "wordsOne": "{count} word",
-      "textOverNewer": "When you save, your text replaces the newer version’s text.",
-      "openFailedTitle": "Source not opened",
-      "textEmpty": "The text cannot be empty: without text, the source has nothing to make notes from.",
-      "lockedFooter": "Available to edit when the notes are done.",
-      "showChanged": "Show"
+      "textEmpty": "The text cannot be empty: without text, the source has nothing to make notes from."
     },
     "firstStep": {
       "title": "Ready for the first source",
@@ -1900,9 +1884,7 @@
     },
     "leave": {
       "title": "Leave without saving?",
-      "editBody": "You changed this source and did not save. Cancel to keep working here, or discard the changes and leave.",
       "draftBody": "Nothing is saved yet: what you wrote and chose here is lost.",
-      "lockedBody": "This source's notes are being generated: the changes cannot be saved now. Leaving discards them.",
       "confirm": "Discard and leave"
     },
     "part": {
@@ -2400,6 +2382,62 @@
       "notes": "Notes appear here as soon as they are ready, already with their path in the tree. Click one to open it beside; {key} peeks without opening."
     },
     "historyHint": "Earlier content is read-only. Up to 100 recent documents are listed; original evidence remains preserved.",
+    "inPlaceEdit": {
+      "applied": "{count} fields filled in from the catalogue. Check them before saving.",
+      "appliedOne": "1 field filled in from the catalogue. Check it before saving.",
+      "apply": "Apply {count} fields",
+      "applyOne": "Apply 1 field",
+      "before": "Saving generates nothing. Afterwards you choose whether to update the notes.",
+      "conflictFormBody": "Your changes are still here; nothing was saved.",
+      "conflictFormLine": "Choose how to continue: reload or discard.",
+      "conflictTextBody": "Your text is still here; nothing was saved.",
+      "conflictTextLine": "Choose how to continue: reload, copy or discard.",
+      "conflictTitle": "This source changed after you started editing.",
+      "copied": "Text copied",
+      "copy": "Copy my text",
+      "copyFailed": "The text could not be copied. It is still in the editor.",
+      "differ": "{count} fields differ",
+      "differOne": "1 field differs",
+      "discard": "Discard my changes",
+      "editText": "Edit text",
+      "emptyValue": "empty",
+      "leaveDescription": "You changed this source and did not save it. Keep working to finish it, or discard the changes and go on.",
+      "lookup": "Look up in the catalogue",
+      "lookupError": "The catalogue could not be reached now. Nothing changed in the form.",
+      "lookupLoading": "Asking the catalogue: {query}",
+      "lookupNone": "Sent: {query} · no record",
+      "lookupOff": "Catalogue lookup is off; nothing was sent. It is turned on in Settings › Integrations.",
+      "lookupSame": "The catalogue record holds the same values as the form.",
+      "lookupSameFields": "Unchanged: {fields}.",
+      "lookupSent": "Sent: {query}",
+      "newer": "In the newer version: {value}",
+      "newerEmpty": "In the newer version: empty",
+      "notNow": "Not now",
+      "processingRefused": "This source is generating notes: save when it is done. Your changes are still here.",
+      "reload": "Reload and keep my changes",
+      "reloaded": "Reloaded. Check the {count} marked fields before saving.",
+      "reloadedNone": "Reloaded. Your changes are still here, over the newer version.",
+      "reloadedOne": "Reloaded. Check the marked field before saving.",
+      "runReason": "Wait for the processing to finish to edit.",
+      "saved": "Saved",
+      "savedAnnounce": "Changes saved.",
+      "staleLine": "Text changed on {date}; the notes still come from the earlier text.",
+      "staleLineUndated": "The text changed; the notes still come from the earlier text.",
+      "textLabel": "Text",
+      "textOverNewer": "Saving replaces the newer version with your text.",
+      "textSavedAnnounce": "Text saved.",
+      "textSavedBody": "Notes and citations still point to the previous text, kept under Details › Earlier versions.",
+      "textSavedTitle": "Text saved.",
+      "textWord": "text",
+      "typedUnticked": "What you typed starts unticked.",
+      "unsavedEsc": "There are unsaved changes. Save them, or cancel to leave.",
+      "updateDescription": "Writes notes from the new text. Notes you edited stay as they are; the other notes generated from this source are archived (not deleted).",
+      "updateFailed": "The notes update could not start. Try again.",
+      "updateNotes": "Update notes with the new text",
+      "updating": "Queuing the notes update…",
+      "waitFooter": "Available to save when the notes are done.",
+      "youTyped": "you typed"
+    },
     "meta": {
       "addedOn": "added {date}",
       "addedToday": "added today, {time}",
@@ -2709,7 +2747,15 @@
       "noText": "This passage has no text to read.",
       "passages": "Passages ({count})"
     },
-    "stale": "The content has changed. Process this source to update the summary.",
+    "rename": {
+      "action": "Rename",
+      "cancelHint": "cancels",
+      "conflict": "This source changed while you renamed it. Your title is still here: ↵ saves it again.",
+      "empty": "The title cannot be empty.",
+      "field": "Source title",
+      "saveHint": "saves",
+      "saved": "Title saved."
+    },
     "strip": {
       "actionFailed": "It could not start just now. Nothing was changed.",
       "cost": {
@@ -4438,10 +4484,8 @@
       "unsupportedNoName": "Memora does not read that kind of file yet."
     },
     "importPanel": {
-      "editTitle": "Edit source",
       "errors": {
-        "kept": "Nothing was changed.",
-        "open": "This source could not be opened for editing."
+        "kept": "Nothing was changed."
       },
       "gone": {
         "action": "Open the Library",

@@ -10,6 +10,8 @@ import {
 import { parseObjectAddress, type ObjectSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import type { SourceDetail } from "../../../shared/ipc";
+import { NoteLeaveDialog } from "../../components/note-page/NoteLeaveDialog";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Button } from "../../components/ui/button";
@@ -22,6 +24,7 @@ import { SourceController, type SourceSnapshot } from "./source/source-controlle
 import { SourceDeletion } from "./source/source-delete";
 import { SourceDeleteDialog } from "./source/source-delete-dialog";
 import { deletePlan } from "./source/source-panel-model";
+import { sourceLeaveCopy } from "./source/edit/leave-copy";
 import { SourceGrid, SourcePanelView } from "./source/SourcePanelView";
 import { SourceStripSkeleton } from "./source/SourceStrip";
 import { stripModel } from "./source/source-strip-model";
@@ -88,7 +91,8 @@ export function Component({
   onClose,
   onBack,
   opener,
-  current
+  current,
+  onLeaveGuard
 }: PanelProps) {
   const sourceId = sourceIdOf(address);
   const [controller] = useState(
@@ -141,6 +145,10 @@ export function Component({
       onRetryStrip: () => controller.retryStrip(),
       onRun: (request: "notes" | "retry") => void controller.run(request),
       onRefreshSummary: () => void controller.refreshSummary(),
+      onFresh: (fresh: SourceDetail) => controller.accept(fresh),
+      onUpdateNotes: () => void controller.updateNotes(),
+      onProbeRuns: () => controller.probeRuns(),
+      onWatchRuns: (on: boolean) => controller.watchRuns(on),
       want,
       onDelete: () => {
         if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));
@@ -150,9 +158,21 @@ export function Component({
     [controller, deletion, detail, generating, onOpen, onBack, sourceId, want]
   );
 
+  // The leave guard (D47, frame 8e): a close, a Back, a fold or another address in this panel asks
+  // before it drops an edit that was not saved; "Descartar e sair" closes the edit and goes on.
+  const guard = useLeaveGuard(onLeaveGuard);
+
   const withDialog = (page: ReactNode) => (
     <>
       {page}
+      {guard.leaving ? (
+        <NoteLeaveDialog
+          t={t}
+          copy={sourceLeaveCopy}
+          onKeepEditing={guard.keep}
+          onDiscard={guard.discard}
+        />
+      ) : null}
       <SourceDeleteDialog
         t={t}
         snapshot={deleteState}
@@ -208,6 +228,42 @@ export function Component({
       menuRef={menuRef}
       origin={origin}
       active={active}
+      onDirtyChange={guard.setDirty}
+      dropToken={guard.dropped}
     />
   );
+}
+
+/**
+ * The panel's leave guard: registered for the panel's life, it asks only while the page says an
+ * edit holds something unsaved, and never after a save (the page says it is clean first).
+ */
+function useLeaveGuard(onLeaveGuard: PanelProps["onLeaveGuard"]) {
+  const dirty = useRef(false);
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const [dropped, setDropped] = useState(0);
+  useEffect(() => {
+    if (!onLeaveGuard) return undefined;
+    onLeaveGuard((go) => {
+      if (dirty.current) setLeaving({ go });
+      else go();
+    });
+    return () => onLeaveGuard(null);
+  }, [onLeaveGuard]);
+  const setDirty = useCallback((next: boolean) => {
+    dirty.current = next;
+  }, []);
+  return {
+    leaving,
+    dropped,
+    setDirty,
+    keep: () => setLeaving(null),
+    discard: () => {
+      const go = leaving?.go;
+      dirty.current = false;
+      setLeaving(null);
+      setDropped((count) => count + 1);
+      go?.();
+    }
+  };
 }

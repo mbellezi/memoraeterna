@@ -3,17 +3,17 @@ import { formatObjectAddress, type SourceItemType } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
-import { Button } from "../../../components/ui/button";
-import { EmptyState } from "../../../components/ui/empty-state";
 import { LoadingState } from "../../../components/ui/skeleton";
 import type { PanelLoadState } from "../../PanelFrame";
 import { parseViewAddress } from "../../route";
 import { ImportPanelNext } from "./ImportPanelNext";
 import { ImportErrorPage, ImportSkeleton } from "./page-parts";
 import { PartComposerHost } from "./PartComposerHost";
-import { SourceEditForm, type EditBlock } from "./SourceEditForm";
 
-/** The source an import address edits (`memora://import?source=<id>`), or null for a new import. */
+/**
+ * The source the old edit address names (`memora://import?source=<id>`), or null. The import panel
+ * opens that source's page in its place (D47 A5); nothing here edits a source.
+ */
 export function editedSourceId(address: string): string | null {
   const view = parseViewAddress(address);
   return view?.view === "import" && view.sourceId ? view.sourceId : null;
@@ -94,9 +94,9 @@ export function partPlanSlot(address: string): number | null {
 type ImportHostProps = Parameters<typeof NewImportHost>[0];
 
 /**
- * The rebuilt import in a panel (D20): the new import at `memora://import`, "Editar fonte" at
- * `memora://import?source=<id>`, a new part of a container at `memora://import?parent=<id>` (D47),
- * with the panel's loading, error and gone states. T208 mounts it in `import.panel.tsx` inside the
+ * The rebuilt import in a panel (D20): the new import at `memora://import` and a new part of a
+ * container at `memora://import?parent=<id>` (D47), with the panel's loading and error states. A
+ * source is edited on its own page (D47, T241). T208 mounts it in `import.panel.tsx` inside the
  * leave guard it keeps; this host reports dirtiness through `onDirtyChange` and, after a save,
  * replaces itself with the saved Source (a part's, with its container).
  */
@@ -128,8 +128,6 @@ function NewImportHost({
   onCancel,
   initialKind,
   portal = true,
-  editBlock,
-  editChanges,
   autoChooseFile
 }: {
   t: Translator;
@@ -141,15 +139,11 @@ function NewImportHost({
   onCancel?: () => void;
   initialKind?: SourceItemType;
   portal?: boolean;
-  /** Screens only: the edit form as a save left it (the conflict, the processing lock). */
-  editBlock?: EditBlock;
-  editChanges?: Record<string, string>;
   /** Screens only: the new import starts by choosing a file. */
   autoChooseFile?: boolean;
 }) {
-  const sourceId = editedSourceId(address);
   const kind = initialKind ?? composerKindOf(address);
-  const { data, retry } = useImportStart(sourceId, active);
+  const { data, retry } = useImportStart(null, active);
   const [readState, setReadState] = useState<"ready" | "empty" | "error">("ready");
   const loaded = loadStateOf(data);
   const reported = loaded === "success" && readState !== "ready" ? readState : loaded;
@@ -172,46 +166,19 @@ function NewImportHost({
   if (data.status === "loading")
     return (
       <LoadingState t={t}>
-        <ImportSkeleton variant={sourceId ? "edit" : kind ? "compose" : "start"} />
+        <ImportSkeleton variant={kind ? "compose" : "start"} />
       </LoadingState>
     );
-  if (data.status === "error")
+  if (data.status === "error" || data.status === "gone")
     return (
       <ImportErrorPage
         t={t}
-        surface={sourceId ? "import-edit" : "import"}
-        place={t(sourceId ? "addFlow.importPanel.editTitle" : "import.flow.panelTitle")}
-        title={t(sourceId ? "import.edit.openFailedTitle" : "import.flow.openFailedTitle")}
-        reason={t(sourceId ? "addFlow.importPanel.errors.open" : "import.flow.openFailed")}
+        surface="import"
+        place={t("import.flow.panelTitle")}
+        title={t("import.flow.openFailedTitle")}
+        reason={t("import.flow.openFailed")}
         onRetry={retry}
         {...(onCancel ? { onClose: onCancel } : {})}
-      />
-    );
-  if (data.status === "gone")
-    return (
-      <EmptyState
-        className="max-w-(--measure)"
-        headline={t("addFlow.importPanel.gone.title")}
-        action={
-          <Button variant="secondary" onClick={() => onOpen("memora://library")}>
-            {t("addFlow.importPanel.gone.action")}
-          </Button>
-        }
-      >
-        {t("addFlow.importPanel.gone.body")}
-      </EmptyState>
-    );
-  if (data.source)
-    return (
-      <SourceEditForm
-        t={t}
-        source={data.source}
-        onSaved={land}
-        portal={portal}
-        {...(onCancel ? { onCancel } : {})}
-        {...(onDirtyChange ? { onDirtyChange } : {})}
-        {...(editBlock ? { initialBlock: editBlock } : {})}
-        {...(editChanges ? { initialChanges: editChanges } : {})}
       />
     );
   return (

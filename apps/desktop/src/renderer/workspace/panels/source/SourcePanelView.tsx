@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type Ref
+} from "react";
 import { Eye, Network, RefreshCw } from "lucide-react";
 import { parseObjectAddress } from "@app/domain";
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
@@ -37,7 +46,17 @@ import { SourceTabRow } from "./source-tab-row";
 import { MetaLine, SourceStrip, SourceStripError, SourceStripSkeleton } from "./SourceStrip";
 import { stripModel, type StripModel } from "./source-strip-model";
 import { isContainerKind, partUnitOf } from "../import/composer/part-rules";
-import { usePartKey } from "./parts/part-key";
+import { usePageKey, usePartKey } from "./parts/part-key";
+import { NoteLeaveDialog } from "../../../components/note-page/NoteLeaveDialog";
+import { clearEdit, peekEdit } from "./edit/edit-intent";
+import { descriptorFor, staleText } from "./edit/edit-model";
+import { EditBar, EditForm } from "./edit/EditForm";
+import { EditFooter } from "./edit/EditFooter";
+import { AfterSaveStrip, StaleLine } from "./edit/EditStrips";
+import { EditText } from "./edit/EditText";
+import { EditTitle } from "./edit/EditTitle";
+import { sourceLeaveCopy } from "./edit/leave-copy";
+import { useSourceEdit, type EditApi, type EditSession } from "./edit/use-source-edit";
 import { partsTabLabel } from "./parts/parts-model";
 import { PartsTab } from "./parts/PartsTab";
 import { useWorkbench, type Workbench } from "./parts/use-workbench";
@@ -61,6 +80,14 @@ export interface SourcePanelHandlers {
   onBack?: () => void;
   /** "Atualizar resumo do livro" (D47 A2): a container's summary written again from its parts. */
   onRefreshSummary?: () => void;
+  /** A read the page made after a save or a reload (T241): the controller shows it. */
+  onFresh?: (detail: SourceDetail) => void;
+  /** "Atualizar notas com o texto novo" (T241): the notes made again from the edited text. */
+  onUpdateNotes?: () => void;
+  /** A save was refused because a run started: the strip is read again. */
+  onProbeRuns?: () => void;
+  /** An edit is open: the page follows the jobs for the run guard. */
+  onWatchRuns?: (on: boolean) => void;
 }
 
 /**
@@ -111,8 +138,8 @@ const refreshKeys = {
  * The stale line of a source with parts (D47, split by cause; A2's outcome): its summary is older
  * than its newest parts. Where the source has its own text, "Atualizar resumo do livro" asks the
  * summary again from the parts' summaries; a source with no text of its own has no action (its
- * summary is never rolled up, `parts/summary-refresh.ts`). A source without parts keeps
- * `sourcePage.stale`, T241's line.
+ * summary is never rolled up, `parts/summary-refresh.ts`). A source without parts says its changed
+ * text in the strip slot instead (T241's persistent line, `edit/EditStrips.tsx`).
  */
 function PartsStaleLine({
   t,
@@ -159,8 +186,19 @@ function PartsStaleLine({
 
 /**
  * Whether the source has parts, and so which stale line its summary takes: a container with parts
- * read, or another source whose notes rest on parts of its own.
+ * read, or another source whose notes rest on parts of its own. A source without parts says its
+ * edited text in the strip slot instead (T241's persistent line).
  */
+export function hasOwnParts(
+  detail: SourceDetail,
+  snapshot: SourceSnapshot,
+  workbench: Workbench
+): boolean {
+  return isContainerKind(detail.type)
+    ? workbench.read.status === "ready" && workbench.read.parts.length > 0
+    : snapshot.parts.size > 0 || detail.atomicNotes.some((note) => note.sourceItemId !== detail.id);
+}
+
 export function staleWithParts(
   detail: SourceDetail,
   snapshot: SourceSnapshot,
@@ -170,10 +208,7 @@ export function staleWithParts(
 ): ReactNode {
   if (detail.metadata.summaryStale !== true) return null;
   const container = isContainerKind(detail.type) ? detail.type : null;
-  const hasParts = container
-    ? workbench.read.status === "ready" && workbench.read.parts.length > 0
-    : snapshot.parts.size > 0 || detail.atomicNotes.some((note) => note.sourceItemId !== detail.id);
-  if (!hasParts) return null;
+  if (!hasOwnParts(detail, snapshot, workbench)) return null;
   return (
     <PartsStaleLine
       t={t}
@@ -224,7 +259,10 @@ function Summary({
   t: Translator;
   detail: SourceDetail;
   model: StripModel;
-  /** The line a stale summary of a source with parts says instead of `sourcePage.stale`. */
+  /**
+   * The line a stale summary of a source with parts says under it. A source without parts says its
+   * changed text once, in the strip slot (T241), not here.
+   */
   stale?: ReactNode;
 }) {
   const writing = model.steps.find((step) => step.id === "summary")?.state === "running";
@@ -240,13 +278,7 @@ function Summary({
               </p>
             ))}
           </div>
-          {detail.metadata.summaryStale === true
-            ? (stale ?? (
-                <p className="m-0 mt-1 text-xs text-secondary-foreground">
-                  {t("sourcePage.stale")}
-                </p>
-              ))
-            : null}
+          {detail.metadata.summaryStale === true ? stale : null}
         </>
       ) : writing ? (
         <div role="status">
@@ -273,7 +305,11 @@ export function SourcePanelView({
   deleting,
   menuRef,
   origin = null,
-  active = true
+  active = true,
+  onDirtyChange,
+  dropToken = 0,
+  editApi,
+  editInitial
 }: {
   t: Translator;
   address: string;
@@ -290,14 +326,31 @@ export function SourcePanelView({
   origin?: CitationOrigin | null;
   /** The panel is shown: the workbench reads only then. */
   active?: boolean;
+  /** Whether leaving now would drop an edit (the panel's leave guard reads it, T241). */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Moves when the leave guard discarded the edit ("Descartar e sair"): the edit closes. */
+  dropToken?: number;
+  /** Tests: the editing calls (the app's by default). */
+  editApi?: () => EditApi;
+  /** Screens and tests: the edit the page opens with (as the A5 intent would). */
+  editInitial?: EditSession | "form" | "text";
 }) {
   const parsed = parseObjectAddress(address);
   const anchor = parsed?.anchor;
   const container = isContainerKind(detail.type) ? detail.type : null;
+  // `import?source=<id>` opened this page (D47 A5): it opens once on "Detalhes" with the form open.
+  const [intent] = useState(() => editInitial ?? peekEdit(detail.id));
+  useEffect(() => clearEdit(detail.id), [detail.id]);
   // A container made by hand opens on its parts (D47); one imported with its own text (a whole
   // book or paper from a file) opens on the Overview, where its notes arrive, as every import does.
   const opensOnParts = container !== null && detail.documents.length === 0;
-  const [tab, setTab] = useState<SourceTab>(() => tabForAnchor(anchor, opensOnParts));
+  const [tab, setTab] = useState<SourceTab>(() =>
+    intent === "form" || (typeof intent === "object" && intent?.kind === "form")
+      ? "details"
+      : intent === "text" || (typeof intent === "object" && intent?.kind === "text")
+        ? "content"
+        : tabForAnchor(anchor, opensOnParts)
+  );
   const [notesShown, setNotesShown] = useState(notesPageSize);
   // A new address (another passage, another relation) opens its tab, while rendering, so the page
   // never paints the previous tab first.
@@ -315,17 +368,6 @@ export function SourcePanelView({
   });
   const pageRef = useRef<HTMLElement>(null);
   const subject = workbench.subject;
-  // N works only where its button is on screen (its keycap names the key): a part's page, whose
-  // book card or line is on every tab, and the container's own parts tab; never while the order
-  // editor is open (its fields and buttons hold the page).
-  usePartKey(
-    pageRef,
-    mode === "full" &&
-      workbench.target !== null &&
-      !workbench.ordering &&
-      (subject.kind === "part" || (subject.kind === "container" && tab === "parts")),
-    workbench.write
-  );
 
   const { strip, paths, parts, cost, action, readAt } = snapshot;
   // "Ver no Histórico" on the done line (design record 6.2): the context panel's Histórico.
@@ -336,6 +378,158 @@ export function SourcePanelView({
     [strip, readAt]
   );
   const generating = model.kind === "running";
+
+  // Editing where the source is shown (D47, T241): the rename, the form and the text, one at a time.
+  const uid = useId();
+  const ids = useMemo(
+    () => ({
+      title: `${uid}-title`,
+      rename: `${uid}-rename`,
+      renameLine: `${uid}-rename-line`,
+      newerTitle: `${uid}-newer-title`,
+      runReason: `${uid}-run-reason`,
+      renameReason: `${uid}-rename-reason`,
+      textReason: `${uid}-text-reason`,
+      formHeading: `${uid}-form-heading`,
+      editor: `${uid}-text`,
+      field: (name: string) => `${uid}-field-${name}`,
+      newer: (name: string) => `${uid}-newer-${name}`
+    }),
+    [uid]
+  );
+  const [announcement, setAnnouncement] = useState<{ key: MessageKey; at: number } | null>(null);
+  const [afterSave, setAfterSave] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const edit = useSourceEdit({
+    detail,
+    running: generating,
+    onFresh: (fresh) => handlers.onFresh?.(fresh),
+    onRunsChanged: () => handlers.onProbeRuns?.(),
+    onTextSaved: () => setAfterSave(detail.id),
+    announce: (key) => setAnnouncement((now) => ({ key, at: (now?.at ?? 0) + 1 })),
+    ...(editApi ? { api: editApi } : {}),
+    ...(intent ? { initial: intent } : {})
+  });
+  const editButton = useRef<HTMLButtonElement>(null);
+  const textButton = useRef<HTMLButtonElement>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const titleField = useRef<HTMLInputElement>(null);
+  const editing = edit.session.kind !== "none";
+  const { onWatchRuns } = handlers;
+  useEffect(() => {
+    onWatchRuns?.(editing);
+    return () => onWatchRuns?.(false);
+  }, [editing, onWatchRuns]);
+  useEffect(() => onDirtyChange?.(edit.dirty), [edit.dirty, onDirtyChange]);
+  // The leave guard discarded the edit: nothing is saved, the page reads as it is.
+  const [dropped, setDropped] = useState(dropToken);
+  if (dropped !== dropToken) {
+    setDropped(dropToken);
+    edit.drop();
+  }
+  // The focus goes where the last move says (D47: to "Título" on open, back to the control that
+  // opened an edit when it closes, to the first ringed field after a reload).
+  const { focus, clearFocus } = edit;
+  useEffect(() => {
+    if (!focus) return;
+    const byId = (id: string) => document.getElementById(id);
+    const target =
+      focus === "edit"
+        ? editButton.current
+        : focus === "text"
+          ? textButton.current
+          : focus === "rename"
+            ? renameButton.current
+            : focus === "title" || focus === "renameField"
+              ? titleField.current
+              : focus === "editor"
+                ? byId(ids.editor)
+                : byId(ids.field(focus.slice("field:".length)));
+    if (target) {
+      target.focus();
+      if (focus === "renameField" && target.tagName === "INPUT")
+        (target as HTMLInputElement).select?.();
+    }
+    clearFocus();
+  }, [focus, clearFocus, ids]);
+  const openForm = () => {
+    setTab("details");
+    edit.openForm();
+  };
+  // ⌘↵ saves the open edit, after the render the key caused (a tag typed with it goes in first).
+  const [submits, setSubmits] = useState(0);
+  const { saveForm, saveText } = edit;
+  useEffect(() => {
+    if (submits === 0) return;
+    const kind = edit.session.kind;
+    if (kind === "form") void saveForm();
+    else if (kind === "text") void saveText();
+    // Only a new ⌘↵ saves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submits]);
+  const formValid = useMemo(
+    () => (edit.form ? descriptorFor(edit.form.base, edit.values, edit.changed).ok : true),
+    [edit.form, edit.values, edit.changed]
+  );
+  const canSave =
+    edit.form !== null
+      ? edit.changed.length > 0 &&
+        Boolean((edit.values.title ?? "").trim()) &&
+        formValid &&
+        !edit.form.refusal &&
+        !edit.form.saving &&
+        !generating
+      : edit.text !== null
+        ? edit.textChanged &&
+          Boolean(edit.shownText.trim()) &&
+          !edit.text.refusal &&
+          !edit.text.saving &&
+          !generating
+        : false;
+  const cancel = () => {
+    if (edit.dirty) setCancelling(true);
+    else edit.close(edit.form ? "edit" : "text");
+  };
+  const onEditKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!edit.form && !edit.text) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const target = event.target as Element | null;
+    if (target?.closest?.('[role="dialog"], [role="alertdialog"]')) return;
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey) {
+      event.preventDefault();
+      setSubmits((count) => count + 1);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      edit.escape();
+    }
+  };
+  const runReason = t("sourcePage.inPlaceEdit.runReason");
+  const ownText = detail.documents.length > 0;
+  const staleInfo = staleText(detail, hasOwnParts(detail, snapshot, workbench));
+  const notesUpdate = snapshot.notesUpdate ?? { status: "idle" as const };
+  const updateNotes = () => {
+    setAfterSave(null);
+    handlers.onUpdateNotes?.();
+  };
+  // N works only where its button is on screen (its keycap names the key): a part's page, whose
+  // book card or line is on every tab, and the container's own parts tab; never while the order
+  // editor is open (its fields and buttons hold the page) or while an edit is.
+  usePartKey(
+    pageRef,
+    mode === "full" &&
+      !editing &&
+      workbench.target !== null &&
+      !workbench.ordering &&
+      (subject.kind === "part" || (subject.kind === "container" && tab === "parts")),
+    workbench.write
+  );
+  // E¹ (D47 "Keys"): "Editar fonte", where its button and keycap are on screen.
+  usePageKey(
+    pageRef,
+    mode === "full" && !editing && !generating && tab === "details",
+    "e",
+    openForm
+  );
   const rows = useMemo(
     () => noteRows(detail, readAt, generating, parts),
     [detail, readAt, generating, parts]
@@ -453,25 +647,41 @@ export function SourcePanelView({
           onOpen={handlers.onOpen}
         />
       ) : null}
-      <div className="mb-1 flex items-start justify-between gap-2">
-        <h1
-          {...{ [headerContextAttribute]: workTitleOf(detail) ?? undefined }}
-          className="m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]"
-        >
-          {detail.title}
-        </h1>
-        {handlers.onDelete ? (
-          <SourceMenu
-            t={t}
-            triggerRef={menuRef}
-            availability={deleteAvailability({
-              deleting: deleting === true,
-              starting: action.status === "pending"
-            })}
-            onDelete={handlers.onDelete}
-          />
-        ) : null}
-      </div>
+      <EditTitle
+        t={t}
+        title={detail.title}
+        edit={edit}
+        running={generating}
+        reason={runReason}
+        reasonId={ids.renameReason}
+        ids={{
+          title: ids.title,
+          rename: ids.rename,
+          renameLine: ids.renameLine,
+          newer: ids.newerTitle
+        }}
+        headingProps={{ [headerContextAttribute]: workTitleOf(detail) ?? undefined }}
+        renameRef={renameButton}
+        fieldRef={titleField}
+        menu={
+          handlers.onDelete ? (
+            <SourceMenu
+              t={t}
+              triggerRef={menuRef}
+              availability={deleteAvailability({
+                deleting: deleting === true,
+                starting: action.status === "pending"
+              })}
+              onDelete={handlers.onDelete}
+            />
+          ) : null
+        }
+      />
+      {generating ? (
+        <span id={ids.renameReason} className="sr-only">
+          {runReason}
+        </span>
+      ) : null}
       {detail.subtitle ? (
         <p className="m-0 mb-1 text-sm text-secondary-foreground [text-wrap:pretty]">
           {detail.subtitle}
@@ -504,6 +714,25 @@ export function SourcePanelView({
           }}
         />
       )}
+      {generating ? null : afterSave === detail.id ? (
+        <AfterSaveStrip
+          t={t}
+          action={notesUpdate}
+          onUpdate={updateNotes}
+          onLater={() => setAfterSave(null)}
+        />
+      ) : staleInfo ? (
+        <StaleLine
+          t={t}
+          changedAt={staleInfo.changedAt}
+          action={notesUpdate}
+          now={readAt}
+          onUpdate={updateNotes}
+        />
+      ) : null}
+      <p role="status" aria-live="polite" className="sr-only" data-edit-announce="">
+        {announcement ? t(announcement.key) : ""}
+      </p>
       <SourceTabRow
         label={t("sourcePage.tabs.label")}
         value={tab}
@@ -612,46 +841,117 @@ export function SourcePanelView({
           />
         ) : null}
         {tab === "content" ? (
-          <ContentTab
-            t={t}
-            detail={detail}
-            cited={cited}
-            asked={passage ? address : null}
-            origin={origin}
-            onBack={handlers.onBack}
-          />
+          <>
+            {ownText && !edit.text ? (
+              <EditBar
+                t={t}
+                data="text"
+                label={t("sourcePage.inPlaceEdit.editText")}
+                running={generating}
+                reason={runReason}
+                reasonId={ids.textReason}
+                onEdit={edit.openText}
+                buttonRef={textButton}
+              />
+            ) : null}
+            {edit.text ? (
+              <EditText t={t} edit={edit} running={generating} id={ids.editor} />
+            ) : (
+              <ContentTab
+                t={t}
+                detail={detail}
+                cited={cited}
+                asked={passage ? address : null}
+                origin={origin}
+                onBack={handlers.onBack}
+              />
+            )}
+          </>
         ) : null}
         {tab === "details" ? (
-          <DetailsTab
-            t={t}
-            detail={detail}
-            onEdit={() => handlers.onOpen(formatView({ view: "import", sourceId: detail.id }))}
-          />
+          edit.form ? (
+            <EditForm
+              t={t}
+              edit={edit}
+              running={generating}
+              ids={{ field: ids.field, newer: ids.newer, heading: ids.formHeading }}
+            />
+          ) : (
+            <DetailsTab
+              t={t}
+              detail={detail}
+              bar={
+                <EditBar
+                  t={t}
+                  data="details"
+                  label={t("sourcePage.edit")}
+                  // The keycap names E only while E opens the form (not during a rename).
+                  {...(editing ? {} : { keyName: "e" })}
+                  running={generating}
+                  reason={runReason}
+                  reasonId={ids.runReason}
+                  onEdit={openForm}
+                  buttonRef={editButton}
+                  saved={edit.saved}
+                />
+              }
+            />
+          )
         ) : null}
       </SourceTabRow>
     </article>
   );
-  if (subject.kind === "none") return <SourceGrid>{page}</SourceGrid>;
+  const footer = (
+    <EditFooter
+      t={t}
+      edit={edit}
+      running={generating}
+      canSave={canSave}
+      onSave={() => setSubmits((count) => count + 1)}
+      onCancel={cancel}
+    />
+  );
+  const cancelDialog = cancelling ? (
+    <NoteLeaveDialog
+      t={t}
+      copy={sourceLeaveCopy}
+      onKeepEditing={() => setCancelling(false)}
+      onDiscard={() => {
+        setCancelling(false);
+        edit.close(edit.form ? "edit" : "text");
+      }}
+    />
+  ) : null;
+  const framed =
+    subject.kind === "none" ? (
+      <SourceGrid>{page}</SourceGrid>
+    ) : (
+      <SourceGrid>
+        <WorkbenchGrid
+          margin={
+            subject.kind === "container" ? (
+              workbench.container ? (
+                <ContainerMargin
+                  t={t}
+                  container={workbench.container}
+                  unit={partUnitOf(workbench.container.type)}
+                />
+              ) : null
+            ) : (
+              <BookCard t={t} workbench={workbench} onOpen={handlers.onOpen} />
+            )
+          }
+        >
+          {page}
+        </WorkbenchGrid>
+      </SourceGrid>
+    );
   return (
-    <SourceGrid>
-      <WorkbenchGrid
-        margin={
-          subject.kind === "container" ? (
-            workbench.container ? (
-              <ContainerMargin
-                t={t}
-                container={workbench.container}
-                unit={partUnitOf(workbench.container.type)}
-              />
-            ) : null
-          ) : (
-            <BookCard t={t} workbench={workbench} onOpen={handlers.onOpen} />
-          )
-        }
-      >
-        {page}
-      </WorkbenchGrid>
-    </SourceGrid>
+    <div onKeyDown={onEditKeys} data-source-edit={edit.session.kind}>
+      {framed}
+      {footer}
+      {cancelDialog}
+    </div>
   );
 }
 

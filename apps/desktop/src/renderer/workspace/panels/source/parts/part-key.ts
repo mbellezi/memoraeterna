@@ -28,7 +28,15 @@ const layerSelector =
 
 /** Whether this press is N¹ for the panel whose frame is `panel`. */
 export function isPartKey(event: PartKeyEvent, panel: Element | null): boolean {
-  if (event.key !== "n" && event.key !== "N") return false;
+  return isPageKey(event, panel, "n");
+}
+
+/**
+ * Whether this press is the page's single key `letter` (N¹, E¹; F5 §12) for the panel whose frame
+ * is `panel`: never in a field, a dialog or a layer, never with a modifier, a repeat or an IME.
+ */
+export function isPageKey(event: PartKeyEvent, panel: Element | null, letter: string): boolean {
+  if (event.key.length !== 1 || event.key.toLowerCase() !== letter) return false;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
   if (event.isComposing || event.repeat || event.defaultPrevented) return false;
   const target = event.target as (Element & { isContentEditable?: boolean }) | null;
@@ -47,6 +55,16 @@ export function usePartKey(
   enabled: boolean,
   onPress: () => void
 ): void {
+  usePageKey(root, enabled, "n", onPress);
+}
+
+/** A page's single key (N¹, E¹): `onPress` runs when `letter` belongs to the panel that holds `root`. */
+export function usePageKey(
+  root: RefObject<HTMLElement | null>,
+  enabled: boolean,
+  letter: string,
+  onPress: () => void
+): void {
   const latest = useRef(onPress);
   useEffect(() => {
     latest.current = onPress;
@@ -55,11 +73,11 @@ export function usePartKey(
     if (!enabled) return undefined;
     const handle = (event: KeyboardEvent) => {
       const panel = root.current?.closest("section[data-surface]") ?? root.current ?? null;
-      if (!isPartKey(event, panel)) return;
+      if (!isPageKey(event, panel, letter)) return;
       event.preventDefault();
       latest.current();
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [enabled, root]);
+  }, [enabled, root, letter]);
 }
