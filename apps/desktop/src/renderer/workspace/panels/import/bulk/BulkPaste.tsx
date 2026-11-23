@@ -927,16 +927,11 @@ function RowView({
   const duplicate = duplicateOf(row, found);
   const skipping = open && duplicate !== null && answer === "skip";
   // Where the same text already is: "“Título”, em “Livro”", or the earlier row of this paste.
-  const where =
+  const dupValues =
     duplicate?.kind === "library"
-      ? duplicate.found.parentTitle
-        ? t("import.bulk.dup.whereIn", {
-            values: { title: duplicate.found.title, container: duplicate.found.parentTitle }
-          })
-        : t("import.bulk.dup.where", { values: { title: duplicate.found.title } })
-      : duplicate?.kind === "repeat"
-        ? t("import.bulk.dup.where", { values: { title: duplicate.of } })
-        : "";
+      ? { title: duplicate.found.title, container: duplicate.found.parentTitle ?? "" }
+      : { title: duplicate?.kind === "repeat" ? duplicate.of : "", container: "" };
+  const dupIn = duplicate?.kind === "library" && duplicate.found.parentTitle !== null;
   const state =
     row.existing && !status ? (
       <span className="text-secondary-foreground">{t(byUnit("import.bulk.existing", unit))}</span>
@@ -1057,9 +1052,13 @@ function RowView({
         {status?.kind === "kept" && duplicate ? (
           <span className="text-sm text-secondary-foreground" data-bulk-kept="">
             {t(
-              duplicate.kind === "repeat" ? "import.bulk.dup.keptRepeat" : "import.bulk.dup.kept",
+              duplicate.kind === "repeat"
+                ? "import.bulk.dup.keptRepeat"
+                : dupIn
+                  ? "import.bulk.dup.keptIn"
+                  : "import.bulk.dup.kept",
               {
-                values: { where }
+                values: dupValues
               }
             )}
           </span>
@@ -1067,9 +1066,13 @@ function RowView({
           <span className="grid gap-1.5" data-bulk-found="">
             <span className="text-sm text-foreground [overflow-wrap:anywhere]">
               {t(
-                duplicate.kind === "repeat" ? "import.bulk.dup.repeat" : "import.bulk.dup.library",
+                duplicate.kind === "repeat"
+                  ? "import.bulk.dup.repeat"
+                  : dupIn
+                    ? "import.bulk.dup.libraryIn"
+                    : "import.bulk.dup.library",
                 {
-                  values: { where }
+                  values: dupValues
                 }
               )}
             </span>
