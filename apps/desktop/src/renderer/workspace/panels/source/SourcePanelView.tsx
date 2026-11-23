@@ -530,7 +530,10 @@ export function SourcePanelView({
   const textBlocked = edit.session.kind !== "none" && edit.session.kind !== "text";
   const formBlocked = edit.session.kind !== "none" && edit.session.kind !== "form";
   const ownText = detail.documents.length > 0;
-  const staleInfo = staleText(detail, hasOwnParts(detail, snapshot, workbench));
+  // A container's mark may be its summary's, stale because a part changed: the text's line waits
+  // until its parts are read, so it never flashes (nor reads the update's route) over a book.
+  const partsKnown = !isContainerKind(detail.type) || workbench.read.status !== "loading";
+  const staleInfo = partsKnown ? staleText(detail, hasOwnParts(detail, snapshot, workbench)) : null;
   const notesUpdate = snapshot.notesUpdate ?? { status: "idle" as const };
   // Where a writing route is chosen (the strip's "Escolher modelo", the update's no-writer line).
   const chooseModel = () => handlers.onOpen(formatView({ view: "settings", section: "ai" }));
