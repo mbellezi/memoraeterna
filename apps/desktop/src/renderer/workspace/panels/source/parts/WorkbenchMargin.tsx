@@ -132,29 +132,59 @@ const planKeys: Record<PartUnit, MessageKey> = {
   articles: "sourcePage.parts.plan.line.articles"
 };
 
-/** "Plano: 12 capítulos" with the count in the primary ink, or "Sem plano ainda". */
+/**
+ * "Plano: 12 capítulos" with the count in the primary ink, or "Sem plano ainda", each with the
+ * planner's door when the page gives one (D68: "Editar plano", "Planejar pelo sumário"; the empty
+ * book's card holds its own, so its margin line has none, frame 1b).
+ */
 export function PlanLine({
   t,
   container,
   unit,
-  className
+  className,
+  onPlan
 }: {
   t: Translator;
   container: WorkbenchContainer;
   unit: PartUnit;
   className?: string;
+  onPlan?: () => void;
 }) {
   const count = container.plan?.entries.length ?? 0;
+  const door = onPlan ? (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className="-my-1"
+      data-plan-open=""
+      onClick={onPlan}
+    >
+      {t(count === 0 ? "sourcePage.plan.open.none" : "sourcePage.plan.open.edit")}
+    </Button>
+  ) : null;
   if (count === 0)
     return (
-      <p className={cn("m-0 text-sm text-secondary-foreground", className)}>
-        {t("sourcePage.parts.plan.none")}
+      <p
+        className={cn(
+          "m-0 flex flex-wrap items-center gap-x-1 text-sm text-secondary-foreground",
+          className
+        )}
+      >
+        <span className="mr-1">{t("sourcePage.parts.plan.none")}</span>
+        {door}
       </p>
     );
   const sentence = t(planKeys[unit], { values: { count: "{count}" } });
   const parts = splitSentence(sentence, "{count}");
   return (
-    <p className={cn("m-0 text-sm text-secondary-foreground", className)} data-plan-line="">
+    <p
+      className={cn(
+        "m-0 flex flex-wrap items-center gap-x-1 text-sm text-secondary-foreground",
+        className
+      )}
+      data-plan-line=""
+    >
       {/* What a plan is, on hover and focus of the line's own words. */}
       <Tooltip label={t(planHelpKeys[unit])} tone="raised" side="top" align="start">
         <span
@@ -174,6 +204,8 @@ export function PlanLine({
           )}
         </span>
       </Tooltip>
+      {door ? <span aria-hidden="true">·</span> : null}
+      {door}
     </p>
   );
 }
@@ -182,11 +214,14 @@ export function PlanLine({
 export function ContainerMargin({
   t,
   container,
-  unit
+  unit,
+  onPlan
 }: {
   t: Translator;
   container: WorkbenchContainer;
   unit: PartUnit;
+  /** The planner's door on the plan line (none on an empty book's page: its card has one). */
+  onPlan?: () => void;
 }) {
   const entries = recordEntries(container);
   return (
@@ -205,7 +240,7 @@ export function ContainerMargin({
         </dl>
       ) : null}
       {/* The line names itself ("Plano: 12 capítulos"): no kicker above it to say "Plano" twice. */}
-      <PlanLine t={t} container={container} unit={unit} />
+      <PlanLine t={t} container={container} unit={unit} {...(onPlan ? { onPlan } : {})} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
-import { SourceDescriptorSchema } from "@app/domain";
+import { SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../../shared/ipc";
@@ -46,6 +46,7 @@ import {
   type WorkbenchRead,
   type WorkbenchSubject
 } from "./workbench-controller";
+import { savePlan, type PlanSaveApi, type PlanSaveOutcome } from "./planner/plan-save";
 
 /**
  * The workbench of one Source panel (T240): its reads, the list the model derives from them, the
@@ -66,8 +67,19 @@ export interface Workbench {
    * index: a planned row's "Escrever").
    */
   write: (slot?: number) => void;
-  /** The order editor is on screen: N¹ is off meanwhile (its fields and buttons are the page's). */
+  /**
+   * The order editor, the planner or the paste of many parts is on screen: N¹ is off meanwhile (its
+   * fields and buttons are the page's).
+   */
   ordering: boolean;
+  /** What holds the parts tab instead of the list: the planner (D47 A1) or the paste of many parts (A3). */
+  panel: WorkbenchPanel;
+  openPanel: (panel: Exclude<WorkbenchPanel, null>) => void;
+  closePanel: () => void;
+  /** "Guardar plano": the plan into the container's descriptor, guarded by the read the planner opened on. */
+  savePlan: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>;
+  /** "Recarregar" after a refused plan: the container read again; true when it read. */
+  reloadContainer: () => Promise<boolean>;
   retry: () => void;
   saveOrder: (changes: readonly OrderEdit[]) => Promise<OrderResult>;
   /**
@@ -77,6 +89,8 @@ export interface Workbench {
    */
   attachOrderEditor: () => () => void;
 }
+
+export type WorkbenchPanel = "plan" | "bulk" | null;
 
 export interface OrderResult {
   saved: OrderEdit[];
@@ -154,7 +168,7 @@ export function useWorkbench(input: {
   detail: SourceDetail;
   active: boolean;
   onOpen: (address: string) => void;
-  api?: () => WorkbenchApi & OrderApi;
+  api?: () => WorkbenchApi & OrderApi & PlanSaveApi;
 }): Workbench {
   // The api is chosen once, when the page mounts (a test passes its own; the app reads `window.app`).
   const [api] = useState(() => input.api ?? (() => window.app));
@@ -175,7 +189,22 @@ export function useWorkbench(input: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [containerId, drafts, read]
   );
-  const derived = useMemo(() => deriveWorkbench(read, draft), [read, draft]);
+  // A plan just saved shows at once, over the read it was saved on; the container read again (a new
+  // `updatedAt`) replaces it.
+  const [savedPlan, setSavedPlan] = useState<{
+    over: string;
+    entries: ContentsPlanEntry[];
+  } | null>(null);
+  const shownRead = useMemo((): WorkbenchRead => {
+    if (!savedPlan || read.status !== "ready") return read;
+    if (new Date(read.container.updatedAt).getTime() !== new Date(savedPlan.over).getTime())
+      return read;
+    return {
+      ...read,
+      container: { ...read.container, plan: { entries: savedPlan.entries, local: false } }
+    };
+  }, [read, savedPlan]);
+  const derived = useMemo(() => deriveWorkbench(shownRead, draft), [shownRead, draft]);
   // A container's page knows its container from its own read: the margin draws while the parts load.
   const own = useMemo(
     () => (subject.kind === "container" ? containerOf(subject.detail) : null),
@@ -228,6 +257,37 @@ export function useWorkbench(input: {
   const rows = derived.rows;
   const editors = useRef(0);
   const [ordering, setOrdering] = useState(false);
+  const [panel, setPanel] = useState<WorkbenchPanel>(null);
+  // The read the planner guards on: the container as the page last read it, or as "Recarregar" read
+  // it. After a save, the page's next read of the container brings the new one; a second save
+  // before it is refused as a change and "Recarregar" answers it.
+  const [reread, setReread] = useState<{ detail: SourceDetail; updatedAt: string } | null>(null);
+  const seenUpdatedAt =
+    (reread && reread.detail === input.detail ? reread.updatedAt : null) ??
+    derived.container?.updatedAt ??
+    null;
+  const savePlanEntries = useCallback(
+    async (entries: ContentsPlanEntry[]): Promise<PlanSaveOutcome> => {
+      if (!containerId || !seenUpdatedAt) return { status: "failed" };
+      const outcome = await savePlan(api(), { containerId, seenUpdatedAt, entries });
+      if (outcome.status === "saved")
+        setSavedPlan({ over: derived.container?.updatedAt ?? seenUpdatedAt, entries });
+      return outcome;
+    },
+    [api, containerId, seenUpdatedAt, derived.container?.updatedAt]
+  );
+  const reloadContainer = useCallback(async () => {
+    if (!containerId) return false;
+    try {
+      const fresh = await api().knowledge.getSourceDetail(containerId);
+      if (!fresh) return false;
+      setReread({ detail: input.detail, updatedAt: fresh.updatedAt });
+      controller.retry();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [api, containerId, controller, input.detail]);
   const tRef = useRef(input.t);
   useEffect(() => {
     tRef.current = input.t;
@@ -259,7 +319,12 @@ export function useWorkbench(input: {
     ...derived,
     container: derived.container ?? own,
     write,
-    ordering,
+    ordering: ordering || panel !== null,
+    panel,
+    openPanel: setPanel,
+    closePanel: () => setPanel(null),
+    savePlan: savePlanEntries,
+    reloadContainer,
     retry: () => controller.retry(),
     saveOrder,
     attachOrderEditor

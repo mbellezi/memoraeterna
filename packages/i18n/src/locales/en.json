@@ -2037,6 +2037,150 @@
         "chapters": "New chapter of {title}",
         "sections": "New section of {title}"
       }
+    },
+    "bulk": {
+      "allSaved": {
+        "articles": "{count} articles saved",
+        "chapters": "{count} chapters saved",
+        "sections": "{count} sections saved"
+      },
+      "cancel": "Cancel",
+      "close": "Close",
+      "create": {
+        "articles": "Create {count} articles",
+        "chapters": "Create {count} chapters",
+        "sections": "Create {count} sections"
+      },
+      "createOne": {
+        "articles": "Create 1 article",
+        "chapters": "Create 1 chapter",
+        "sections": "Create 1 section"
+      },
+      "done": {
+        "articles": "{count} articles created.",
+        "chapters": "{count} chapters created.",
+        "sections": "{count} sections created."
+      },
+      "doneOne": {
+        "articles": "1 article created.",
+        "chapters": "1 chapter created.",
+        "sections": "1 section created."
+      },
+      "each": {
+        "articles": "Each article becomes a source inside the issue, with its notes generated afterwards.",
+        "chapters": "Each chapter becomes a source inside the book, with its notes generated afterwards.",
+        "sections": "Each section becomes a source inside the paper, with its notes generated afterwards."
+      },
+      "eachStoreOnly": {
+        "articles": "Each article becomes a source inside the issue; in “Just keep it”, no note is generated.",
+        "chapters": "Each chapter becomes a source inside the book; in “Just keep it”, no note is generated.",
+        "sections": "Each section becomes a source inside the paper; in “Just keep it”, no note is generated."
+      },
+      "existing": {
+        "articles": "already in the issue",
+        "chapters": "already in the book",
+        "sections": "already in the paper"
+      },
+      "fromPlan": "from the plan",
+      "lead": "Text before the first heading",
+      "leadHint": {
+        "articles": "The text before the first heading is left out, unless you add it to “{number}”.",
+        "chapters": "The text before the first heading is left out, unless you add it to chapter {number}.",
+        "sections": "The text before the first heading is left out, unless you add it to section {number}."
+      },
+      "leadIn": "goes into the first",
+      "leadJoin": {
+        "articles": "Add to “{number}”",
+        "chapters": "Add to chapter {number}",
+        "sections": "Add to section {number}"
+      },
+      "leadJoined": {
+        "articles": "added to “{number}”",
+        "chapters": "added to chapter {number}",
+        "sections": "added to section {number}"
+      },
+      "leadOut": "left out",
+      "leadSeparate": "Keep apart",
+      "levelLabel": "Split at headings",
+      "listName": {
+        "articles": "Articles to create",
+        "chapters": "Chapters to create",
+        "sections": "Sections to create"
+      },
+      "next": {
+        "articles": "Next: paste the text; each heading becomes an article in the preview.",
+        "chapters": "Next: paste the text; each heading becomes a chapter in the preview.",
+        "sections": "Next: paste the text; each heading becomes a section in the preview."
+      },
+      "noHeadings": "The pasted text has no headings (#) to split at: put a heading at the start of each part.",
+      "nothingNew": {
+        "articles": "All these articles are already in the issue: nothing to create.",
+        "chapters": "All these chapters are already in the book: nothing to create.",
+        "sections": "All these sections are already in the paper: nothing to create."
+      },
+      "notSaved": "not saved",
+      "open": {
+        "articles": "Paste several articles",
+        "chapters": "Paste several chapters",
+        "sections": "Paste several sections"
+      },
+      "partial": {
+        "articles": "{saved} of {total} articles saved · “{part}” was not saved: {reason} Its text stays here.",
+        "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved: {reason} Its text stays here.",
+        "sections": "{saved} of {total} sections saved · section {part} was not saved: {reason} Its text stays here."
+      },
+      "pasteAgain": "Paste again",
+      "pasted": "pasted: {words} words, {count} headings {mark}",
+      "pastedOne": "pasted: {words} words, 1 heading {mark}",
+      "pasteHint": {
+        "articles": "Each heading (#) becomes an article; the text before the first heading is left out unless you add it.",
+        "chapters": "Each heading (#) becomes a chapter; the text before the first heading is left out unless you add it.",
+        "sections": "Each heading (#) becomes a section; the text before the first heading is left out unless you add it."
+      },
+      "pasteLabel": {
+        "articles": "Paste the articles’ text",
+        "chapters": "Paste the chapters’ text",
+        "sections": "Paste the sections’ text"
+      },
+      "preview": "See the preview",
+      "processFailed": "Saved, but note generation did not start; use “Generate notes” on each part’s page.",
+      "retry": "Try again",
+      "saved": "saved",
+      "savedBefore": "already saved",
+      "saving": "saving…",
+      "someSaved": {
+        "articles": "{saved} of {total} articles saved · {count} are missing",
+        "chapters": "{saved} of {total} chapters saved · chapters {missing} are missing",
+        "sections": "{saved} of {total} sections saved · sections {missing} are missing"
+      },
+      "someSavedOne": {
+        "articles": "{saved} of {total} articles saved · “{missing}” is missing",
+        "chapters": "{saved} of {total} chapters saved · chapter {missing} is missing",
+        "sections": "{saved} of {total} sections saved · section {missing} is missing"
+      },
+      "waiting": "to save",
+      "willCreate": {
+        "articles": "{count} articles will be created: {numbers}",
+        "chapters": "{count} chapters will be created: {numbers}",
+        "sections": "{count} sections will be created: {numbers}"
+      },
+      "willCreateBare": {
+        "articles": "{count} articles will be created",
+        "chapters": "{count} chapters will be created",
+        "sections": "{count} sections will be created"
+      },
+      "willCreateOne": {
+        "articles": "1 article will be created: {numbers}",
+        "chapters": "1 chapter will be created: {numbers}",
+        "sections": "1 section will be created: {numbers}"
+      },
+      "willCreateOneBare": {
+        "articles": "1 article will be created",
+        "chapters": "1 chapter will be created",
+        "sections": "1 section will be created"
+      },
+      "words": "{count} words",
+      "wordsOne": "1 word"
     }
   },
   "processing": {
@@ -2818,6 +2962,111 @@
       "StandaloneArticle": "Standalone article",
       "Video": "Video",
       "WebArticle": "Web article"
+    },
+    "plan": {
+      "cancel": "Cancel",
+      "editText": "Edit as text",
+      "keep": "Keep as a part without a number",
+      "leaveOut": "Leave out",
+      "leftOut": "{count} lines were left out.",
+      "leftOutOne": "1 line was left out.",
+      "next": {
+        "paste": "Next: paste the contents; the preview shows here.",
+        "save": {
+          "articles": "Next: save; the articles become rows to write.",
+          "chapters": "Next: save; the chapters become rows to write.",
+          "sections": "Next: save; the sections become rows to write."
+        }
+      },
+      "numberName": "Number for the line “{line}”",
+      "numberPlaceholder": "no.",
+      "open": {
+        "edit": "Edit plan",
+        "none": "Plan from the contents"
+      },
+      "pasteAgain": "Paste again",
+      "pasted": "pasted: {count} lines",
+      "pastedOne": "pasted: 1 line",
+      "pasteHint": {
+        "articles": "Lines that do not look like an article (editorial, masthead, index) show up for you to decide.",
+        "chapters": "Lines that do not look like a chapter (preface, notes, index) show up for you to decide.",
+        "sections": "Lines that do not look like a section (abstract, references, appendices) show up for you to decide."
+      },
+      "pasteLabel": "Paste the contents",
+      "placeholder": {
+        "articles": "One line per article, with its page.\nFor example:\nCriticism and the Algorithm .......... 6\nMachado in Translation .......... 20",
+        "chapters": "One line per chapter, with or without a number and a page.\nFor example:\n1. Frontiers of Europe .......... 29\n2. Work and Adventure .......... 43",
+        "sections": "One line per section, with or without a number and a page.\nFor example:\n1. Introduction .......... 1\n2. Method .......... 4"
+      },
+      "preview": "See the preview",
+      "previewName": "Plan preview",
+      "problem": {
+        "badNumber": "A typed number is over 100 characters: shorten it.",
+        "empty": "No line is in the plan yet: keep or number one.",
+        "sharedNumber": "Two lines have the number {number}: fix one of them in the pasted text.",
+        "tooMany": "A plan holds up to 500 lines; this one has {count}."
+      },
+      "reason": {
+        "heading": "Contents heading",
+        "level": "Subdivision",
+        "matter": "Outside the main text",
+        "noTitle": "Unrecognised line",
+        "part": "Part heading",
+        "unnumbered": "No number"
+      },
+      "recognised": {
+        "articles": "{count} articles recognised",
+        "chapters": "{count} chapters recognised",
+        "sections": "{count} sections recognised"
+      },
+      "recognisedOne": {
+        "articles": "1 article recognised",
+        "chapters": "1 chapter recognised",
+        "sections": "1 section recognised"
+      },
+      "refused": {
+        "changed": {
+          "AcademicPaper": "The paper changed elsewhere after you opened the plan; nothing was saved.",
+          "Book": "The book changed elsewhere after you opened the plan; nothing was saved.",
+          "PeriodicalIssue": "The issue changed elsewhere after you opened the plan; nothing was saved."
+        },
+        "failed": "The plan could not be saved. The text stays here.",
+        "gone": "This source no longer exists; nothing was saved.",
+        "processing": "Notes are being generated now; save the plan when they finish. The text stays here."
+      },
+      "reload": "Reload",
+      "reloaded": "Reloaded: saving now replaces whatever plan is stored.",
+      "save": "Save plan",
+      "saved": {
+        "articles": "Plan saved: {count} articles.",
+        "chapters": "Plan saved: {count} chapters.",
+        "sections": "Plan saved: {count} sections."
+      },
+      "savedLabel": "Current plan",
+      "savedOne": {
+        "articles": "Plan saved: 1 article.",
+        "chapters": "Plan saved: 1 chapter.",
+        "sections": "Plan saved: 1 section."
+      },
+      "storedIn": {
+        "AcademicPaper": "the plan is kept in the paper",
+        "Book": "the plan is kept in the book",
+        "PeriodicalIssue": "the plan is kept in the issue"
+      },
+      "toCheck": "{count} lines to check",
+      "toCheckOne": "1 line to check",
+      "undecided": "{count} lines to check: with no choice, they stay out of the plan.",
+      "undecidedOne": "1 line to check: with no choice, it stays out of the plan.",
+      "writtenStay": {
+        "articles": "The {count} articles already written stay as they are: the plan changes only the rows to write.",
+        "chapters": "The {count} chapters already written stay as they are: the plan changes only the rows to write.",
+        "sections": "The {count} sections already written stay as they are: the plan changes only the rows to write."
+      },
+      "writtenStayOne": {
+        "articles": "The article already written stays as it is: the plan changes only the rows to write.",
+        "chapters": "The chapter already written stays as it is: the plan changes only the rows to write.",
+        "sections": "The section already written stays as it is: the plan changes only the rows to write."
+      }
     }
   },
   "sourceRelations": {

@@ -2037,6 +2037,150 @@
         "chapters": "Nuevo capítulo de {title}",
         "sections": "Nueva sección de {title}"
       }
+    },
+    "bulk": {
+      "allSaved": {
+        "articles": "{count} artículos guardados",
+        "chapters": "{count} capítulos guardados",
+        "sections": "{count} secciones guardadas"
+      },
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "create": {
+        "articles": "Crear {count} artículos",
+        "chapters": "Crear {count} capítulos",
+        "sections": "Crear {count} secciones"
+      },
+      "createOne": {
+        "articles": "Crear 1 artículo",
+        "chapters": "Crear 1 capítulo",
+        "sections": "Crear 1 sección"
+      },
+      "done": {
+        "articles": "{count} artículos creados.",
+        "chapters": "{count} capítulos creados.",
+        "sections": "{count} secciones creadas."
+      },
+      "doneOne": {
+        "articles": "1 artículo creado.",
+        "chapters": "1 capítulo creado.",
+        "sections": "1 sección creada."
+      },
+      "each": {
+        "articles": "Cada artículo pasa a ser una fuente dentro del número, con las notas generadas después.",
+        "chapters": "Cada capítulo pasa a ser una fuente dentro del libro, con las notas generadas después.",
+        "sections": "Cada sección pasa a ser una fuente dentro del artículo, con las notas generadas después."
+      },
+      "eachStoreOnly": {
+        "articles": "Cada artículo pasa a ser una fuente dentro del número; en “Solo guardar” no se genera ninguna nota.",
+        "chapters": "Cada capítulo pasa a ser una fuente dentro del libro; en “Solo guardar” no se genera ninguna nota.",
+        "sections": "Cada sección pasa a ser una fuente dentro del artículo; en “Solo guardar” no se genera ninguna nota."
+      },
+      "existing": {
+        "articles": "ya está en el número",
+        "chapters": "ya está en el libro",
+        "sections": "ya está en el artículo"
+      },
+      "fromPlan": "del plan",
+      "lead": "Texto antes del primer título",
+      "leadHint": {
+        "articles": "El texto antes del primer título no entra, salvo que lo unas a “{number}”.",
+        "chapters": "El texto antes del primer título no entra, salvo que lo unas al capítulo {number}.",
+        "sections": "El texto antes del primer título no entra, salvo que lo unas a la sección {number}."
+      },
+      "leadIn": "entra en el primero",
+      "leadJoin": {
+        "articles": "Unir a “{number}”",
+        "chapters": "Unir al capítulo {number}",
+        "sections": "Unir a la sección {number}"
+      },
+      "leadJoined": {
+        "articles": "unido a “{number}”",
+        "chapters": "unido al capítulo {number}",
+        "sections": "unido a la sección {number}"
+      },
+      "leadOut": "queda fuera",
+      "leadSeparate": "Separar",
+      "levelLabel": "Dividir en los títulos",
+      "listName": {
+        "articles": "Artículos por crear",
+        "chapters": "Capítulos por crear",
+        "sections": "Secciones por crear"
+      },
+      "next": {
+        "articles": "Siguiente: pega el texto; cada título pasa a ser un artículo en la vista previa.",
+        "chapters": "Siguiente: pega el texto; cada título pasa a ser un capítulo en la vista previa.",
+        "sections": "Siguiente: pega el texto; cada título pasa a ser una sección en la vista previa."
+      },
+      "noHeadings": "El texto pegado no tiene títulos (#) para dividir: pon un título al inicio de cada parte.",
+      "nothingNew": {
+        "articles": "Todos estos artículos ya están en el número: nada que crear.",
+        "chapters": "Todos estos capítulos ya están en el libro: nada que crear.",
+        "sections": "Todas estas secciones ya están en el artículo: nada que crear."
+      },
+      "notSaved": "no guardado",
+      "open": {
+        "articles": "Pegar varios artículos",
+        "chapters": "Pegar varios capítulos",
+        "sections": "Pegar varias secciones"
+      },
+      "partial": {
+        "articles": "{saved} de {total} artículos guardados · “{part}” no se guardó: {reason} Su texto sigue aquí.",
+        "chapters": "{saved} de {total} capítulos guardados · el capítulo {part} no se guardó: {reason} Su texto sigue aquí.",
+        "sections": "{saved} de {total} secciones guardadas · la sección {part} no se guardó: {reason} Su texto sigue aquí."
+      },
+      "pasteAgain": "Pegar de nuevo",
+      "pasted": "pegado: {words} palabras, {count} títulos {mark}",
+      "pastedOne": "pegado: {words} palabras, 1 título {mark}",
+      "pasteHint": {
+        "articles": "Cada título (#) pasa a ser un artículo; el texto antes del primer título queda fuera salvo que lo unas.",
+        "chapters": "Cada título (#) pasa a ser un capítulo; el texto antes del primer título queda fuera salvo que lo unas.",
+        "sections": "Cada título (#) pasa a ser una sección; el texto antes del primer título queda fuera salvo que lo unas."
+      },
+      "pasteLabel": {
+        "articles": "Pega el texto de los artículos",
+        "chapters": "Pega el texto de los capítulos",
+        "sections": "Pega el texto de las secciones"
+      },
+      "preview": "Ver vista previa",
+      "processFailed": "Guardado, pero la generación de notas no empezó; usa “Generar notas” en la página de cada parte.",
+      "retry": "Intentar de nuevo",
+      "saved": "guardado",
+      "savedBefore": "ya estaba guardado",
+      "saving": "guardando…",
+      "someSaved": {
+        "articles": "{saved} de {total} artículos guardados · faltan {count}",
+        "chapters": "{saved} de {total} capítulos guardados · faltan los {missing}",
+        "sections": "{saved} de {total} secciones guardadas · faltan las {missing}"
+      },
+      "someSavedOne": {
+        "articles": "{saved} de {total} artículos guardados · falta “{missing}”",
+        "chapters": "{saved} de {total} capítulos guardados · falta el {missing}",
+        "sections": "{saved} de {total} secciones guardadas · falta la {missing}"
+      },
+      "waiting": "por guardar",
+      "willCreate": {
+        "articles": "Se crearán {count} artículos: {numbers}",
+        "chapters": "Se crearán {count} capítulos: {numbers}",
+        "sections": "Se crearán {count} secciones: {numbers}"
+      },
+      "willCreateBare": {
+        "articles": "Se crearán {count} artículos",
+        "chapters": "Se crearán {count} capítulos",
+        "sections": "Se crearán {count} secciones"
+      },
+      "willCreateOne": {
+        "articles": "Se creará 1 artículo: {numbers}",
+        "chapters": "Se creará 1 capítulo: {numbers}",
+        "sections": "Se creará 1 sección: {numbers}"
+      },
+      "willCreateOneBare": {
+        "articles": "Se creará 1 artículo",
+        "chapters": "Se creará 1 capítulo",
+        "sections": "Se creará 1 sección"
+      },
+      "words": "{count} palabras",
+      "wordsOne": "1 palabra"
     }
   },
   "processing": {
@@ -2818,6 +2962,111 @@
       "StandaloneArticle": "Artículo independiente",
       "Video": "Vídeo",
       "WebArticle": "Artículo web"
+    },
+    "plan": {
+      "cancel": "Cancelar",
+      "editText": "Editar como texto",
+      "keep": "Mantener como parte sin número",
+      "leaveOut": "Dejar fuera",
+      "leftOut": "{count} líneas quedaron fuera.",
+      "leftOutOne": "1 línea quedó fuera.",
+      "next": {
+        "paste": "Siguiente: pega el índice; la vista previa aparece aquí.",
+        "save": {
+          "articles": "Siguiente: guardar; los artículos pasan a filas por escribir.",
+          "chapters": "Siguiente: guardar; los capítulos pasan a filas por escribir.",
+          "sections": "Siguiente: guardar; las secciones pasan a filas por escribir."
+        }
+      },
+      "numberName": "Número de la línea “{line}”",
+      "numberPlaceholder": "n.º",
+      "open": {
+        "edit": "Editar plan",
+        "none": "Planificar desde el índice"
+      },
+      "pasteAgain": "Pegar de nuevo",
+      "pasted": "pegado: {count} líneas",
+      "pastedOne": "pegado: 1 línea",
+      "pasteHint": {
+        "articles": "Las líneas que no parecen artículo (editorial, créditos, índice) aparecen para que decidas.",
+        "chapters": "Las líneas que no parecen capítulo (prefacio, notas, índice) aparecen para que decidas.",
+        "sections": "Las líneas que no parecen sección (resumen, referencias, anexos) aparecen para que decidas."
+      },
+      "pasteLabel": "Pega el índice",
+      "placeholder": {
+        "articles": "Una línea por artículo, con su página.\nEjemplo:\nLa crítica y el algoritmo .......... 6\nMachado traducido .......... 20",
+        "chapters": "Una línea por capítulo, con o sin número y página.\nEjemplo:\n1. Fronteras de Europa .......... 29\n2. Trabajo y aventura .......... 43",
+        "sections": "Una línea por sección, con o sin número y página.\nEjemplo:\n1. Introducción .......... 1\n2. Método .......... 4"
+      },
+      "preview": "Ver vista previa",
+      "previewName": "Vista previa del plan",
+      "problem": {
+        "badNumber": "Un número escrito pasa de 100 caracteres: acórtalo.",
+        "empty": "Ninguna línea entra aún en el plan: mantén o numera una.",
+        "sharedNumber": "Dos líneas tienen el número {number}: corrige una de ellas en el texto pegado.",
+        "tooMany": "El plan guarda hasta 500 líneas; este tiene {count}."
+      },
+      "reason": {
+        "heading": "Título del índice",
+        "level": "Subdivisión",
+        "matter": "Fuera del texto principal",
+        "noTitle": "Línea no reconocida",
+        "part": "Título de parte",
+        "unnumbered": "Sin número"
+      },
+      "recognised": {
+        "articles": "{count} artículos reconocidos",
+        "chapters": "{count} capítulos reconocidos",
+        "sections": "{count} secciones reconocidas"
+      },
+      "recognisedOne": {
+        "articles": "1 artículo reconocido",
+        "chapters": "1 capítulo reconocido",
+        "sections": "1 sección reconocida"
+      },
+      "refused": {
+        "changed": {
+          "AcademicPaper": "El artículo cambió en otro lugar después de abrir el plan; no se guardó nada.",
+          "Book": "El libro cambió en otro lugar después de abrir el plan; no se guardó nada.",
+          "PeriodicalIssue": "El número cambió en otro lugar después de abrir el plan; no se guardó nada."
+        },
+        "failed": "No se pudo guardar el plan. El texto sigue aquí.",
+        "gone": "Esta fuente ya no existe; no se guardó nada.",
+        "processing": "Las notas se están generando ahora; guarda el plan cuando terminen. El texto sigue aquí."
+      },
+      "reload": "Recargar",
+      "reloaded": "Recargado: guardar ahora reemplaza el plan que esté guardado.",
+      "save": "Guardar plan",
+      "saved": {
+        "articles": "Plan guardado: {count} artículos.",
+        "chapters": "Plan guardado: {count} capítulos.",
+        "sections": "Plan guardado: {count} secciones."
+      },
+      "savedLabel": "Plan actual",
+      "savedOne": {
+        "articles": "Plan guardado: 1 artículo.",
+        "chapters": "Plan guardado: 1 capítulo.",
+        "sections": "Plan guardado: 1 sección."
+      },
+      "storedIn": {
+        "AcademicPaper": "el plan se guarda en el artículo",
+        "Book": "el plan se guarda en el libro",
+        "PeriodicalIssue": "el plan se guarda en el número"
+      },
+      "toCheck": "{count} líneas por revisar",
+      "toCheckOne": "1 línea por revisar",
+      "undecided": "{count} líneas por revisar: sin elegir, quedan fuera del plan.",
+      "undecidedOne": "1 línea por revisar: sin elegir, queda fuera del plan.",
+      "writtenStay": {
+        "articles": "Los {count} artículos ya escritos quedan como están: el plan cambia solo las filas por escribir.",
+        "chapters": "Los {count} capítulos ya escritos quedan como están: el plan cambia solo las filas por escribir.",
+        "sections": "Las {count} secciones ya escritas quedan como están: el plan cambia solo las filas por escribir."
+      },
+      "writtenStayOne": {
+        "articles": "El artículo ya escrito queda como está: el plan cambia solo las filas por escribir.",
+        "chapters": "El capítulo ya escrito queda como está: el plan cambia solo las filas por escribir.",
+        "sections": "La sección ya escrita queda como está: el plan cambia solo las filas por escribir."
+      }
     }
   },
   "sourceRelations": {

@@ -57,7 +57,12 @@ function workbenchOf(
     ordering: false,
     retry: vi.fn(),
     saveOrder: vi.fn(async () => ({ saved: [], stopped: null })),
-    attachOrderEditor: () => () => undefined
+    attachOrderEditor: () => () => undefined,
+    panel: null,
+    openPanel: vi.fn(),
+    closePanel: vi.fn(),
+    savePlan: vi.fn(async () => ({ status: "saved" as const })),
+    reloadContainer: vi.fn(async () => true)
   };
 }
 
