@@ -27,6 +27,8 @@ import { execFileSync } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
+import { recordCapPlan, type RecordCapPlan } from "./record-cap.js";
+
 export const defaultCassette = "journeys-f6";
 export const cassetteKnob = "MEMORA_JOURNEYS_CASSETTE";
 export const recordKnob = "MEMORA_JOURNEYS_RECORD";
@@ -97,11 +99,20 @@ export interface RecordPlan {
   cassette: string;
   /** The absolute path of the credential file (checked by `readCodexCredentialFile`). */
   credentialFile: string;
+  /**
+   * The live-token cap (MEMORA_JOURNEYS_MAX_TOKENS, MEMORA_JOURNEYS_MAX_TOKENS_FILE; `record-cap.ts`), checked before
+   * every launch; absent when neither knob is set.
+   */
+  cap?: RecordCapPlan;
 }
 
 /** The record plan from the environment: null in a replay; throws on a knob a record cannot take. */
 export function recordPlan(env: Readonly<Record<string, string | undefined>> = process.env) {
-  if (!recordMode(env)) return null;
+  if (!recordMode(env)) {
+    // A replay spends nothing: the cap knobs are refused there, before anything starts.
+    recordCapPlan(env, false);
+    return null;
+  }
   if (env[baseFromKnob]?.trim())
     throw new Error(
       `${recordKnob} refuses ${baseFromKnob}: the take must hold BASE-J's calls, so a record run builds its base`
@@ -109,7 +120,12 @@ export function recordPlan(env: Readonly<Record<string, string | undefined>> = p
   const file = env[credentialFileKnob]?.trim();
   if (!file) throw new Error(`${recordKnob} needs ${credentialFileKnob}=<absolute path>`);
   if (!isAbsolute(file)) throw new Error(`${credentialFileKnob} must be an absolute path`);
-  return { cassette: journeysCassette(env), credentialFile: file } satisfies RecordPlan;
+  const cap = recordCapPlan(env, true);
+  return {
+    cassette: journeysCassette(env),
+    credentialFile: file,
+    ...(cap ? { cap } : {})
+  } satisfies RecordPlan;
 }
 
 /** The credential a record run signs the writer in with (the refresh token is never kept). */

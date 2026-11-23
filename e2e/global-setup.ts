@@ -54,6 +54,13 @@
 // one (a base built in a replay differs from a recorded one, which changes later requests):
 // `MEMORA_JOURNEYS_BASE_FROM=<run>/stub/profiles/base MEMORA_JOURNEYS_CASSETTE=journeys-f6 npm run journeys -- --grep "J1|J2|J3|J-idle"`
 // and `... --grep "J4|J5|J6|J7|J8"`.
+//
+// A record run may be capped (F6 D54, TCAP2; `support/record-cap.ts`): MEMORA_JOURNEYS_MAX_TOKENS=<n> is the start cap
+// on the record's live remote tokens, and MEMORA_JOURNEYS_MAX_TOKENS_FILE=<absolute path> a file holding one whole
+// number, re-read before every launch, that can only raise it (each raise logged on stderr and listed in
+// `record.json`). The cap is checked between launches, never inside one: a launch past it is not made, nor any later
+// one, `record.json` says so (`tokenCap.stop` and a reason to void), and the take is the next pass's seed. Neither knob
+// set: no cap, as before; a replay refuses both.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -392,6 +399,21 @@ async function finishRecord(
         `${summary.totals.liveTokens}, ${summary.void.length} reasons to void the take`
     );
     for (const reason of summary.void) log(`  void: ${reason}`);
+    if (summary.tokenCap) {
+      const cap = summary.tokenCap;
+      log(
+        `live-token cap: start ${cap.start}, in force ${cap.final}, ${cap.capRaises.length} raises, ` +
+          `${cap.liveTokens} live tokens at the last check` +
+          (cap.stop
+            ? `; STOPPED before the ${cap.stop.beforeLaunch} launch at ${cap.stop.liveTokens} of ${cap.stop.cap}`
+            : "")
+      );
+      if (cap.stop)
+        console.error(
+          `journeys record cap: the record stopped at ${cap.stop.liveTokens} live tokens of a cap of ${cap.stop.cap} ` +
+            `before the ${cap.stop.beforeLaunch} launch (record.json tokenCap.stop)`
+        );
+    }
   } catch (error) {
     log(
       `the record summary could not be written (${error instanceof Error ? error.message : "unknown"})`

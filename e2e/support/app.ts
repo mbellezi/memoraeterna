@@ -42,6 +42,7 @@ import {
   recordLaunchRefusal,
   recordMode
 } from "./record.js";
+import { capStopMessage, checkRecordCap } from "./record-cap.js";
 import { cassetteResponseCounts, recordedSince, startLaunchRecord } from "./record-summary.js";
 import {
   describePlacement,
@@ -529,6 +530,20 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
   }
   // A record run's credential was checked by global setup; its values are hidden from the app log.
   const recordRun = recording ? await loadRecordRun(run.repoRoot) : null;
+  // A record run's live-token cap (TCAP2, `record-cap.ts`) is checked between launches, from the launches recorded so
+  // far: a launch past the cap in force is not made, and neither is any later one of the run.
+  if (recordRun?.plan.cap) {
+    const { stop } = await checkRecordCap({
+      scratchDir: run.scratchDir,
+      plan: recordRun.plan.cap,
+      profile
+    });
+    if (stop) {
+      const message = capStopMessage(stop, runCassetteDir(run, recordRun.plan.cassette));
+      console.error(`journeys record cap: ${message}`);
+      throw new Error(message);
+    }
+  }
   const cassetteDir = cassette === false ? null : await prepareCassette(run, cassette);
   const windowMode = journeysWindowMode(process.env);
   const journey = launchKnobs({
