@@ -136,18 +136,21 @@ export function creatorLineParts(line: string): { word: string | null; body: str
 /** A name that itself reads as "word: …" ("Who: The Doctor"): its role is always written out. */
 const readsAsRole = (body: string) => /^[\p{L}][\p{L}-]*\s*:/u.test(body.trim());
 
-/** The role word stored for the creator of that name, when the stored list holds one. */
-function storedRoleWord(stored: unknown, name: string): string | null {
-  if (!Array.isArray(stored)) return null;
-  for (const item of stored)
-    if (isRecord(item) && item.name === name && typeof item.role === "string") return item.role;
-  return null;
+/** The word is a role word stored for any creator of the record (an older import's "ilustrador"). */
+function storedRoleWord(stored: unknown, word: string): boolean {
+  if (!Array.isArray(stored)) return false;
+  const wanted = word.trim().toLowerCase();
+  return stored.some(
+    (item) =>
+      isRecord(item) && typeof item.role === "string" && item.role.trim().toLowerCase() === wanted
+  );
 }
 
 /**
- * A creator line's role word and the rest, when the leading word IS a role (T241 round 5, R1): a
- * word that names a role of the list (the schema's own or a word of an interface language), or the
- * word stored for that very creator ("ilustrador: Ana", read back to name its loss). Any other
+ * A creator line's role word and the rest, when the leading word IS a role (T241 rounds 5 and 6,
+ * R1, A2): a word that names a role of the list (the schema's own or a word of an interface
+ * language), or a role word stored for any creator of this record: the app wrote that word into
+ * the field, so the person may keep it while changing the name ("ilustrador: Ana Maria"). Any other
  * leading word is part of the name: "Who: The Doctor", "Platão: Diálogos".
  */
 export function splitCreatorLine(
@@ -156,8 +159,7 @@ export function splitCreatorLine(
 ): { word: string | null; body: string } {
   const parts = creatorLineParts(line);
   if (!parts.word || creatorRoleKnown(parts.word)) return parts;
-  const word = storedRoleWord(stored, (parts.body.split("|", 1)[0] ?? "").trim());
-  if (word !== null && word.trim().toLowerCase() === parts.word.toLowerCase()) return parts;
+  if (storedRoleWord(stored, parts.word)) return parts;
   return { word: null, body: line.trim() };
 }
 
@@ -431,28 +433,122 @@ export function namedCreators(stored: unknown): Array<Record<string, unknown>> {
     : [];
 }
 
+/** A name as the matching compares it: no accents, one case, single spaces. */
+export function normalCreatorName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("und")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Levenshtein distance between two short strings. */
+function editDistance(left: string, right: string): number {
+  let row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= right.length; j += 1)
+      next[j] = Math.min(
+        row[j]! + 1,
+        next[j - 1]! + 1,
+        row[j - 1]! + (left[i - 1] === right[j - 1] ? 0 : 1)
+      );
+    row = next;
+  }
+  return row[right.length]!;
+}
+
 /**
- * Which stored creator each written creator is (T241 round 5, R2), by its place among the stored
- * ones that have a name (`namedCreators`), or null for a new one. The exact name first, each stored
- * creator once; then, with as many creators as stored, the rest pair in order: a name corrected by
- * a letter is the same person. A stored creator no written one is loses its details (sort name,
- * identifiers: what the line does not show), and the edit page names that before the save.
+ * How alike two normalized names are when they are near enough to be the same person (A1), else
+ * null: an edit distance within max(2, a quarter of the longer name) and under half of it (so "Ana"
+ * is never "Bia"), or one name's words a subset of the other's ("Ana" and "Ana Maria").
+ */
+function nameLikeness(left: string, right: string): number | null {
+  const longer = Math.max(left.length, right.length);
+  if (longer === 0) return null;
+  const distance = editDistance(left, right);
+  if (distance <= Math.max(2, Math.floor(longer / 4)) && distance * 2 < longer)
+    return 1 - distance / longer;
+  const leftWords = new Set(left.split(" "));
+  const rightWords = new Set(right.split(" "));
+  const [few, many] =
+    leftWords.size <= rightWords.size ? [leftWords, rightWords] : [rightWords, leftWords];
+  if ([...few].every((word) => many.has(word))) return (few.size / many.size) * 0.9;
+  return null;
+}
+
+const storedRoleOf = (item: Record<string, unknown>): Creator["role"] =>
+  creatorRoleOf(typeof item.role === "string" ? item.role : "author");
+
+/**
+ * Which stored creator each written creator is (T241 round 6, A1), by its place among the stored
+ * ones that have a name (`namedCreators`), or null for a new one; one to one, best first. An
+ * identifier never moves to a different person, so place alone never pairs:
+ * 1. the same name (case, accents and spaces aside) and the same role; then the same name with
+ *    another role, only where one stored and one written creator have that name (two stored
+ *    creators of one name are told apart by role; when neither role nor anything else tells them
+ *    apart, none of them pairs);
+ * 2. among the rest, names near enough (`nameLikeness`), the most alike first, ties by place;
+ * 3. anything else is a new creator and carries nothing. A stored creator left unpaired loses its
+ *    details (sort name, identifiers, an old nickname), which the edit page names before the save.
  */
 export function matchStoredCreators(
-  names: readonly string[],
+  written: ReadonlyArray<{ name: string; role: Creator["role"] }>,
   stored: unknown
 ): Array<number | null> {
   const named = namedCreators(stored);
+  const storedNames = named.map((item) => normalCreatorName(String(item.name)));
+  const writtenNames = written.map((item) => normalCreatorName(item.name));
+  const matched: Array<number | null> = written.map(() => null);
   const used = new Set<number>();
-  const matched = names.map((name) => {
-    const at = named.findIndex((item, index) => !used.has(index) && item.name === name);
-    if (at < 0) return null;
-    used.add(at);
-    return at;
+  const pairWhere = (same: (i: number, j: number) => boolean, key: (i: number) => string) => {
+    const groups = new Map<string, { mine: number[]; theirs: number[] }>();
+    written.forEach((_, i) => {
+      if (matched[i] !== null) return;
+      const group = groups.get(key(i)) ?? { mine: [], theirs: [] };
+      group.mine.push(i);
+      groups.set(key(i), group);
+    });
+    for (const group of groups.values()) {
+      const [i] = group.mine;
+      const theirs = named
+        .map((_, j) => j)
+        .filter((j) => !used.has(j) && i !== undefined && same(i, j));
+      // One on each side, or nothing: two of one kind on either side cannot be told apart.
+      if (group.mine.length === 1 && theirs.length === 1 && i !== undefined) {
+        matched[i] = theirs[0]!;
+        used.add(theirs[0]!);
+      }
+    }
+  };
+  pairWhere(
+    (i, j) => storedNames[j] === writtenNames[i] && storedRoleOf(named[j]!) === written[i]!.role,
+    (i) => `${writtenNames[i]}\u0000${written[i]!.role}`
+  );
+  pairWhere(
+    (i, j) => storedNames[j] === writtenNames[i],
+    (i) => writtenNames[i]!
+  );
+  const near: Array<{ i: number; j: number; likeness: number }> = [];
+  written.forEach((_, i) => {
+    if (matched[i] !== null) return;
+    named.forEach((_, j) => {
+      // The same name that step 1 left unpaired stays so: it could not be told apart.
+      if (used.has(j) || storedNames[j] === writtenNames[i]) return;
+      const likeness = nameLikeness(writtenNames[i]!, storedNames[j]!);
+      if (likeness !== null) near.push({ i, j, likeness });
+    });
   });
-  if (names.length !== named.length) return matched;
-  const free = named.map((_, index) => index).filter((index) => !used.has(index));
-  return matched.map((at) => at ?? free.shift() ?? null);
+  near.sort(
+    (a, b) => b.likeness - a.likeness || Math.abs(a.i - a.j) - Math.abs(b.i - b.j) || a.i - b.i
+  );
+  for (const { i, j } of near) {
+    if (matched[i] !== null || used.has(j)) continue;
+    matched[i] = j;
+    used.add(j);
+  }
+  return matched;
 }
 
 /** The stored creators' details the line does not show (sort name, identifiers): `storedCreatorFor`. */
@@ -462,10 +558,7 @@ function keepCreatorDetails(
 ): SourceDescriptor["creators"] {
   if (!Array.isArray(stored)) return creators;
   const named = namedCreators(stored);
-  const places = matchStoredCreators(
-    creators.map((creator) => creator.name),
-    stored
-  );
+  const places = matchStoredCreators(creators, stored);
   return creators.map((creator, index) => {
     const place = places[index];
     const match = place === null || place === undefined ? null : named[place];

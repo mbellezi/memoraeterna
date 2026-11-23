@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { EnrichmentCandidate, SourceDetail } from "../../../../../shared/ipc";
 import { sourceFixture } from "../source-panel-fixtures";
+import { metadataEntries } from "../source-parts";
+import { detailFields } from "../../import/field-registry";
 import { preserveDescriptorDetails } from "../../import/descriptor-values";
 import {
   baseValues,
@@ -339,16 +341,81 @@ describe("stored values a save would drop (N1)", () => {
     ]);
     // A role the person rewrote is theirs; the old detail stays named while Ana is kept.
     expect(lost("editor: Ana\nZé")).toEqual(["unknown:Aninha:Ana"]);
-    // One line for one stored creator is that creator renamed (R2: by place), so her old detail is
-    // still named; Ana removed while the count changes: nothing of hers is named.
-    expect(lost("author: Zé")).toEqual(["unknown:Aninha:Ana"]);
-    expect(lost("author: Zé\nBia")).toEqual([]);
     // A blank stored detail is no loss.
     expect(lost("ilustrador: Ana").some((line) => line.includes("sortName"))).toBe(false);
     // A new set of losses has a new name: a save asked over one set asks again over another (Q3).
     expect(lossKey(lossesFor(detail, []))).not.toBe(
       lossKey(lossesFor(detail, ["creators"], { ...base, creators: "editor: Ana" }))
     );
+  });
+
+  it("names every detail of a stored creator no line is any more: Zé in Ana's place is new (A1)", () => {
+    const detail = {
+      ...paper(),
+      type: "Book",
+      title: "O livro",
+      metadata: {
+        descriptor: {
+          type: "Book",
+          title: "O livro",
+          language: "pt-BR",
+          creators: [
+            {
+              name: "Ana",
+              role: "ilustrador",
+              nickname: "Aninha",
+              sortName: "Prado, Ana",
+              externalIds: { orcid: "A-1" }
+            }
+          ]
+        }
+      }
+    } as SourceDetail;
+    const base = baseValues(detail);
+    const lost = (creators: string) =>
+      lossesFor(detail, ["creators"], { ...base, creators }).map(
+        ({ reason, value, subject }) => `${reason}:${value}:${subject ?? ""}`
+      );
+    // Her nickname, sort name and ORCID, each with her name; her role goes with her.
+    expect(lost("author: Zé")).toEqual(["unknown:Aninha:Ana", "details:Prado, Ana, A-1:Ana"]);
+    const saved = descriptorFor(detail, { ...base, creators: "author: Zé" }, ["creators"]);
+    expect(saved.ok && saved.descriptor.creators).toEqual([{ name: "Zé", role: "author" }]);
+  });
+
+  it("keeps a stored legacy role word on a renamed creator: the role is named, the ORCID kept (A2)", () => {
+    const detail = {
+      ...paper(),
+      type: "Book",
+      title: "O livro",
+      metadata: {
+        descriptor: {
+          type: "Book",
+          title: "O livro",
+          language: "pt-BR",
+          creators: [{ name: "Ana", role: "ilustrador", externalIds: { orcid: "A-1" } }]
+        }
+      }
+    } as SourceDetail;
+    const base = baseValues(detail);
+    const values = { ...base, creators: "ilustrador: Ana Maria" };
+    expect(
+      lossesFor(detail, ["creators"], values).map(({ reason, value }) => `${reason}:${value}`)
+    ).toEqual(["role:ilustrador"]);
+    const saved = descriptorFor(detail, values, ["creators"]);
+    expect(saved.ok && saved.descriptor.creators).toEqual([
+      { name: "Ana Maria", role: "contributor", externalIds: { orcid: "A-1" } }
+    ]);
+    // The field after the save reads what was saved.
+    const after = {
+      ...detail,
+      metadata: {
+        descriptor: {
+          ...(detail.metadata.descriptor as Record<string, unknown>),
+          creators: saved.ok ? saved.descriptor.creators : []
+        }
+      }
+    } as SourceDetail;
+    expect(baseValues(after).creators).toBe("contributor: Ana Maria");
   });
 
   it("names a stored title the save would replace with the source's own (minor 4)", () => {
@@ -516,5 +583,39 @@ describe("the persistent line", () => {
   it("is absent once the notes follow the text, and on a source with parts", () => {
     expect(staleText(marked({ contentChangedAt: "2026-11-15T10:00:00Z" }), false)).toBeNull();
     expect(staleText(marked({ summaryStale: true }), true)).toBeNull();
+  });
+});
+
+describe("the Details read list after a save (B1)", () => {
+  it("shows every field an edit form can hold when it has a value, the pages as one row", () => {
+    const kinds = [
+      "PersonalNote",
+      "DailyNote",
+      "WebArticle",
+      "Book",
+      "BookChapter",
+      "PeriodicalIssue",
+      "AcademicPaper",
+      "DocumentSection",
+      "StandaloneArticle",
+      "Video",
+      "GenericDocument"
+    ] as const;
+    for (const kind of kinds) {
+      const names = detailFields(kind).map((field) => field.name);
+      const descriptor = Object.fromEntries(
+        names.map((name) => [name, name === "creators" ? [{ name: "Ana", role: "author" }] : "x"])
+      ) as Record<string, unknown>;
+      if (names.includes("pageStart")) {
+        delete descriptor.pageStart;
+        delete descriptor.pageEnd;
+        descriptor.pages = { start: "41", end: "66" };
+      }
+      const shown = new Map(metadataEntries({ descriptor }));
+      for (const name of names)
+        if (name === "pageStart" || name === "pageEnd")
+          expect(shown.get("pages"), kind).toBe("41–66");
+        else expect(shown.has(name), `${kind} ${name}`).toBe(true);
+    }
   });
 });

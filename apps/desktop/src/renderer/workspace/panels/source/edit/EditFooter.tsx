@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { AlertTriangle, Clock, Copy, Info, RefreshCw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -6,7 +6,6 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { cn } from "../../../../lib/cn";
 import { fieldLabelKey, fieldSpecs } from "../../import/field-registry";
-import { inlineLink } from "../SourceStrip";
 import type { SaveProblem, StoredLoss } from "./edit-model";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
@@ -42,8 +41,6 @@ export function fieldName(t: Translator, field: string): string {
   if (field === "cover") return t("sourcePage.inPlaceEdit.coverField");
   return field;
 }
-
-const shownItems = 5;
 
 /** A creator's old detail the app names in a person's words ("Apelido"), by its stored key. */
 const nicknameKeys = new Set(["nickname", "alias", "nick"]);
@@ -110,59 +107,92 @@ const lossWhy = {
   text: "sourcePage.inPlaceEdit.lossWhyText"
 } as const;
 
+/** How long the accept ignores activations after the list appears (A3): the ask is read first. */
+export const acceptGuardMs = 600;
+
 /**
- * The stored values a save would drop or change (N1, P1, S3), one per line under one sentence: at
- * most five items, then "mais N itens", which shows the rest; then that what is removed does not
- * come back, and, on a rename or a text save, why the list shows now. The ways out (`children`) sit
- * under it, both outlined and neither bound to a key: neither is the page's default act.
+ * "Salvar mesmo assim" (A3): its own element, never the save button it replaces, so a double click
+ * or a second key press on "Salvar alterações" lands on nothing; and for 600 ms after it appears
+ * it ignores every activation, so the list is seen before it is accepted.
+ */
+export function AcceptButton({
+  onAccept,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "onClick"> & { onAccept: () => void }) {
+  const shownAt = useRef(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, []);
+  return (
+    <Button
+      {...props}
+      onClick={() => {
+        if (!(Date.now() - shownAt.current >= acceptGuardMs)) return;
+        onAccept();
+      }}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** Above this many items the whole list scrolls in its own box (C3). */
+const scrollAbove = 10;
+
+/**
+ * The stored values a save would drop or change (N1, P1, S3, C3), one per line under one sentence,
+ * the whole list (its own scroll above ten items): the person is asked to accept what it says. Then
+ * that what is removed does not come back, and, on a rename or a text save, why the list shows now.
+ * The ways out (`children`) sit under it, both outlined and neither bound to a key: neither is the
+ * page's default act. `focusOnShow`: the list takes the focus when it appears (the form's and the
+ * text's footer), so a second key press on the save button that asked lands on nothing (A3).
  */
 export function LossList({
   t,
   losses,
   why,
+  focusOnShow = false,
   children
 }: {
   t: Translator;
   losses: readonly StoredLoss[];
   /** The save that is not a form's: the list says why it shows now. */
   why?: keyof typeof lossWhy | undefined;
+  focusOnShow?: boolean;
   children?: ReactNode;
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? losses : losses.slice(0, shownItems);
-  const more = losses.length - shown.length;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusOnShow) box.current?.focus({ preventScroll: true });
+  }, [focusOnShow]);
   return (
-    <div data-loss-line="" className="grid min-w-0 gap-1.5">
+    <div
+      ref={box}
+      data-loss-line=""
+      tabIndex={focusOnShow ? -1 : undefined}
+      aria-label={focusOnShow ? t("sourcePage.inPlaceEdit.lossIntro") : undefined}
+      className="grid min-w-0 gap-1.5 outline-none"
+    >
       <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
         <AlertTriangle aria-hidden="true" />
         <span className="min-w-0 [text-wrap:pretty]">{t("sourcePage.inPlaceEdit.lossIntro")}</span>
       </p>
       <ul
         data-loss-list=""
-        className="m-0 grid list-disc gap-0.5 pl-10 text-sm text-foreground marker:text-secondary-foreground"
+        // A box that scrolls is reached by keyboard.
+        tabIndex={losses.length > scrollAbove ? 0 : undefined}
+        className={cn(
+          "m-0 grid list-disc gap-0.5 pl-10 text-sm text-foreground marker:text-secondary-foreground",
+          losses.length > scrollAbove && "max-h-56 overflow-y-auto rounded-sm focus-ring"
+        )}
       >
-        {shown.map((loss, index) => (
+        {losses.map((loss, index) => (
           <li key={index} className="[overflow-wrap:anywhere] [text-wrap:pretty]">
             {lossItem(t, loss)}
           </li>
         ))}
       </ul>
-      {more > 0 ? (
-        <p className="m-0 pl-10 text-sm">
-          <button
-            type="button"
-            data-loss-more=""
-            aria-expanded={false}
-            onClick={() => setAll(true)}
-            className={inlineLink}
-          >
-            {t(
-              more === 1 ? "sourcePage.inPlaceEdit.lossMoreOne" : "sourcePage.inPlaceEdit.lossMore",
-              { values: { count: more } }
-            )}
-          </button>
-        </p>
-      ) : null}
       <p data-loss-gone="" className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">
         {t("sourcePage.inPlaceEdit.lossGone")}
         {why ? <> {t(lossWhy[why])}</> : null}
@@ -242,6 +272,7 @@ export function EditFooter({
   canSave,
   onSave,
   onSaveAnyway,
+  onDiscard,
   onCancel
 }: {
   t: Translator;
@@ -253,6 +284,8 @@ export function EditFooter({
   onSave: () => void;
   /** "Salvar mesmo assim" (S3): a click (or Tab and Space), never ⌘↵. */
   onSaveAnyway: () => void;
+  /** The conflict's "Descartar minhas mudanças": through the leave dialog when work is unsaved (A5). */
+  onDiscard: () => void;
   onCancel: () => void;
 }) {
   const session = edit.session;
@@ -299,12 +332,17 @@ export function EditFooter({
           copied={session.kind === "text" && session.copied === true}
           onReload={() => void edit.reload()}
           onCopy={() => void edit.copyText()}
-          onDiscard={() => void edit.discard()}
+          onDiscard={onDiscard}
         />
       ) : null}
       {asked ? (
         <div role="status" className="border-b border-border px-(--top-pl) py-2.5">
-          <LossList t={t} losses={edit.losses} why={session.kind === "text" ? "text" : undefined} />
+          <LossList
+            t={t}
+            losses={edit.losses}
+            why={session.kind === "text" ? "text" : undefined}
+            focusOnShow
+          />
         </div>
       ) : null}
       {status ? (
@@ -367,25 +405,32 @@ export function EditFooter({
               {t("sourcePage.inPlaceEdit.fixInDetails")}
             </Button>
           ) : null}
-          <Button
-            // Outlined while it is "Salvar mesmo assim" (P1), and bound to no key (S3): not the
-            // page's default act, so it takes a click.
-            variant={asked ? "secondary" : "primary"}
-            data-edit-save={asked ? "anyway" : ""}
-            unavailable={!canSave}
-            busy={session.saving}
-            aria-keyshortcuts={asked ? undefined : "Meta+Enter"}
-            onClick={asked ? onSaveAnyway : onSave}
-          >
-            {t(
-              session.saving
-                ? "import.edit.saving"
-                : asked
-                  ? "sourcePage.inPlaceEdit.saveAnyway"
-                  : "import.edit.save"
-            )}
-            {asked ? null : <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>}
-          </Button>
+          {asked ? (
+            // Outlined (P1), bound to no key (S3), its own element (A3): not the page's default act.
+            <AcceptButton
+              key="anyway"
+              variant="secondary"
+              data-edit-save="anyway"
+              unavailable={!canSave}
+              busy={session.saving}
+              onAccept={onSaveAnyway}
+            >
+              {t(session.saving ? "import.edit.saving" : "sourcePage.inPlaceEdit.saveAnyway")}
+            </AcceptButton>
+          ) : (
+            <Button
+              key="save"
+              variant="primary"
+              data-edit-save=""
+              unavailable={!canSave}
+              busy={session.saving}
+              aria-keyshortcuts="Meta+Enter"
+              onClick={onSave}
+            >
+              {t(session.saving ? "import.edit.saving" : "import.edit.save")}
+              <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>
+            </Button>
+          )}
         </div>
       </div>
     </footer>

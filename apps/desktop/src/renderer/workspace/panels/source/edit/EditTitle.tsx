@@ -6,7 +6,7 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
-import { LossList, problemText } from "./EditFooter";
+import { AcceptButton, LossList, problemText } from "./EditFooter";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
 /**
@@ -163,15 +163,15 @@ export function EditTitle({
               >
                 {t("sourcePage.inPlaceEdit.fixInDetails")}
               </Button>
-              <Button
+              <AcceptButton
                 variant="secondary"
                 size="compact"
                 data-save-anyway=""
                 busy={rename.saving}
-                onClick={() => void edit.saveRename(true)}
+                onAccept={() => void edit.saveRename(true)}
               >
                 {t("sourcePage.inPlaceEdit.saveAnyway")}
-              </Button>
+              </AcceptButton>
             </LossList>
           ) : null}
           {(!line || over) && !asked ? (

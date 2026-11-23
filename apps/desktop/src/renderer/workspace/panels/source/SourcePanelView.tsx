@@ -428,7 +428,8 @@ export function SourcePanelView({
   );
   const [announcement, setAnnouncement] = useState<{ key: MessageKey; at: number } | null>(null);
   const [afterSave, setAfterSave] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  // The leave dialog (S1, A5): "close" closes the edit, "discard" is the conflict's "Descartar".
+  const [cancelling, setCancelling] = useState<false | "close" | "discard">(false);
   const edit = useSourceEdit({
     detail,
     running: held,
@@ -550,7 +551,7 @@ export function SourcePanelView({
   const cancel = () => {
     // A text put aside by "Corrigir em Detalhes" is not lost by cancelling the form: it comes back.
     const unsaved = edit.form ? edit.changed.length > 0 : edit.dirty;
-    if (unsaved) setCancelling(true);
+    if (unsaved) setCancelling("close");
     else edit.close(edit.form ? "edit" : "text");
   };
   const onEditKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -571,7 +572,7 @@ export function SourcePanelView({
   };
   // Esc does what "Cancelar" does (S1): a changed edit asks first, a pristine one closes.
   const escapeEdit = () => {
-    if (edit.escape() === "dirty") setCancelling(true);
+    if (edit.escape() === "dirty") setCancelling("close");
   };
   // What the run guard says, by the run's state (N2, E4).
   const runReason = t(
@@ -1104,6 +1105,12 @@ export function SourcePanelView({
       canSave={canSave}
       onSave={() => setSubmits((count) => count + 1)}
       onSaveAnyway={() => void (edit.form ? saveForm(true) : saveText(true))}
+      // The conflict's "Descartar minhas mudanças" asks first, as Cancelar does (A5).
+      onDiscard={() =>
+        (edit.form ? edit.changed.length > 0 : edit.dirty)
+          ? setCancelling("discard")
+          : void edit.discard()
+      }
       onCancel={cancel}
     />
   );
@@ -1114,7 +1121,8 @@ export function SourcePanelView({
       onKeepEditing={() => setCancelling(false)}
       onDiscard={() => {
         setCancelling(false);
-        edit.close(edit.form ? "edit" : edit.text ? "text" : "rename");
+        if (cancelling === "discard") void edit.discard();
+        else edit.close(edit.form ? "edit" : edit.text ? "text" : "rename");
       }}
     />
   ) : null;

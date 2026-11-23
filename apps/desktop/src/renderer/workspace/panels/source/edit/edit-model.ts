@@ -316,7 +316,8 @@ export function lossesFor(
   // A typed creators field still drops what it never showed (Q1): a creator's losses stay named
   // while the person keeps that creator (a role stays named while it is still written as stored);
   // an entry with no valid name was never shown, and stays named. Which line is that creator
-  // follows the save (R2, `matchStoredCreators`).
+  // follows the save (A1, `matchStoredCreators`); a stored creator no line is any more loses all
+  // its details, which are named with its name (its role aside: the creator goes).
   const storedCreators = storedDescriptor(detail).creators;
   const lines = typed.has("creators")
     ? (values.creators ?? "")
@@ -325,14 +326,12 @@ export function lossesFor(
         .map((line) => splitCreatorLine(line, storedCreators))
         .map(({ word, body }) => ({
           word: word?.toLowerCase() ?? null,
+          role: word ? creatorRoleOf(word) : ("author" as const),
           name: (body.split("|", 1)[0] ?? "").trim()
         }))
         .filter((line) => line.name)
     : [];
-  const places = matchStoredCreators(
-    lines.map((line) => line.name),
-    storedCreators
-  );
+  const places = matchStoredCreators(lines, storedCreators);
   const lineOf = (loss: StoredLoss) =>
     loss.at === undefined
       ? lines.filter((line) => line.name === loss.subject)
@@ -340,6 +339,7 @@ export function lossesFor(
   const kept = (loss: StoredLoss): boolean => {
     if (loss.field !== "creators" || !typed.has("creators")) return !typed.has(loss.field);
     if (loss.subject === undefined) return true;
+    if (loss.at !== undefined && !places.includes(loss.at)) return loss.reason !== "role";
     const same = lineOf(loss);
     if (loss.reason === "role")
       return same.some((line) => line.word === loss.value.trim().toLowerCase());

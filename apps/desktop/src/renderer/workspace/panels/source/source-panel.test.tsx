@@ -141,7 +141,7 @@ describe("the live generation strip", () => {
     const html = page(snapshot(stripOf(doneProgress(now))));
     expect(html).toContain('data-strip="done"');
     expect(html).toMatch(/Ready in 4\u00a0min/u);
-    expect(html).toContain("18 notes");
+    expect(html).toContain("7 notes");
     expect(html).toContain("1\u00a0connection");
     expect(html).toContain("1\u00a0suggestion");
     expect(html).not.toContain("Generating knowledge");

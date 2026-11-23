@@ -193,12 +193,25 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
   let textSaved: number | null = null;
   // The page is read at one moment: a reload a second later shows the same times ("adicionada").
   let pinned: number | null = null;
+  // A save writes its descriptor as main does (`SourceEditorialService.save`,
+  // apps/desktop/src/main/services/source-editorial-service.ts:30-45: the title, subtitle and
+  // language columns and `metadata.descriptor`, a new stamp): the next read shows what was saved.
+  let savedDescriptor: SourceEditInput["descriptor"] | null = null;
   const current = () => {
     pinned ??= Date.now();
     const detail = read(pinned);
-    return textSaved === null
-      ? detail
-      : editedPaper(pinned, { stale: true, savedAt: textSaved, text: rewrittenText(detail) });
+    const stored =
+      textSaved === null
+        ? detail
+        : editedPaper(pinned, { stale: true, savedAt: textSaved, text: rewrittenText(detail) });
+    if (!savedDescriptor) return stored;
+    return {
+      ...stored,
+      title: savedDescriptor.title,
+      subtitle: savedDescriptor.subtitle ?? null,
+      language: savedDescriptor.language,
+      metadata: { ...stored.metadata, descriptor: savedDescriptor }
+    } as SourceDetail;
   };
   return {
     success: {
@@ -219,6 +232,7 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
       "ingestion.editSource": (input: SourceEditInput) => {
         if (options.refuse) throw new Error("sourceWorkspace.conflict");
         if (input.content) textSaved = Date.now();
+        savedDescriptor = input.descriptor;
         return {
           sourceItemId: input.sourceItemId,
           documentId: input.content?.documentId ?? null,

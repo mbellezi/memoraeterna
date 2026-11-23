@@ -77,6 +77,13 @@ interface RouteLabelText {
 }
 
 /**
+ * Where a strip's body starts (C1): at the x of its sentence's text, past the 16-px glyph and its
+ * 8-px gap. The after-save strip and the slim line share it, so their buttons, their lines and
+ * "Saiba mais" (summary and opened lines alike) start where their sentence's text does.
+ */
+const textColumn = "pl-6";
+
+/**
  * "Saiba mais" (S2): what the strip leaves out of its first read, folded: what the update archives,
  * that nothing is deleted, that a small correction needs no update, and the way to the previous text.
  * The slim line, which has no room for the consequence line, folds that line in first.
@@ -104,7 +111,7 @@ function LearnMore({
         />
         {t("sourcePage.inPlaceEdit.learnMore")}
       </summary>
-      <div className="mt-1.5 grid gap-1 pl-4.5 [text-wrap:pretty]">
+      <div className="mt-1.5 grid gap-1 [text-wrap:pretty]">
         {consequence ? (
           <p className="m-0">{t("sourcePage.inPlaceEdit.updateConsequence")}</p>
         ) : null}
@@ -254,7 +261,7 @@ export function AfterSaveStrip({
           {t("sourcePage.inPlaceEdit.textSavedBody")}
         </span>
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn("flex flex-wrap items-center gap-2", textColumn)}>
         <Button
           variant="primary"
           data-update-notes=""
@@ -283,7 +290,7 @@ export function AfterSaveStrip({
         </Tooltip>
         <RouteLabel label={state.label} />
       </div>
-      <div className="grid gap-1.5">
+      <div className={cn("grid gap-1.5", textColumn)}>
         <RouteProblem
           t={t}
           id={reasonId}
@@ -343,16 +350,17 @@ export function StaleLine({
   const caption = t("sourcePage.inPlaceEdit.updateConsequence");
   return (
     // The page's main column has one right edge (S5).
+    // One structure at every width (C4): the sentence on its own line, the buttons under it.
     <div data-text-stale="" className="mb-5 grid gap-1.5 rounded-lg bg-soft px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p
-          id={id}
-          className="m-0 flex min-w-0 flex-1 basis-64 items-start gap-2 text-sm text-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
-        >
-          <Clock aria-hidden="true" />
-          <span>{staleWords(t, changedAt, now)}</span>
-        </p>
-        <div className="flex shrink-0 items-center gap-2">
+      <p
+        id={id}
+        className="m-0 flex min-w-0 items-start gap-2 text-sm text-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
+      >
+        <Clock aria-hidden="true" />
+        <span>{staleWords(t, changedAt, now)}</span>
+      </p>
+      <div className={cn("grid gap-1.5", textColumn)}>
+        <div className="flex flex-wrap items-center gap-2">
           {/* What the update does is the button's hint (E2), and its description for a reader. */}
           <Tooltip label={caption} tone="raised" side="bottom" align="start">
             <Button
@@ -374,21 +382,19 @@ export function StaleLine({
           </Tooltip>
           <RouteLabel label={state.label} />
         </div>
-      </div>
-      <span id={captionId} className="sr-only">
-        {caption}
-      </span>
-      <RouteProblem
-        t={t}
-        id={reasonId}
-        state={state}
-        onChooseModel={onChooseModel}
-        onRetryRoute={onRetryRoute}
-      />
-      <div className="pl-6">
+        <span id={captionId} className="sr-only">
+          {caption}
+        </span>
+        <RouteProblem
+          t={t}
+          id={reasonId}
+          state={state}
+          onChooseModel={onChooseModel}
+          onRetryRoute={onRetryRoute}
+        />
         <LearnMore t={t} consequence onShowEarlier={onShowEarlier} />
+        <ActionStatus t={t} action={action} />
       </div>
-      <ActionStatus t={t} action={action} />
     </div>
   );
 }

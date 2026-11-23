@@ -63,7 +63,14 @@ export function NoteLeaveDialog({
           <Button type="button" onClick={onDiscard}>
             {t(copy.discard)}
           </Button>
-          <Button ref={keepRef} type="button" variant="primary" onClick={onKeepEditing}>
+          <Button
+            ref={keepRef}
+            type="button"
+            variant="primary"
+            // The opening focus shows its ring on every path, a mouse's "Cancelar" too (T241 A5).
+            className="focus:outline-2 focus:outline-offset-2 focus:outline-accent"
+            onClick={onKeepEditing}
+          >
             {t(copy.keep)}
           </Button>
         </div>

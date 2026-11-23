@@ -309,8 +309,12 @@ export function useSourceEdit(options: SourceEditOptions) {
   const escape = useCallback((): "closed" | "dirty" | "ignored" => {
     const current = sessionRef.current;
     if (current.kind === "none" || current.saving) return "ignored";
-    // A rename already sent lands whatever Esc says (N6); the catalogue's list answers its own Esc.
-    if (current.kind === "form" && current.lookup.status !== "closed") return "ignored";
+    // A rename already sent lands whatever Esc says (N6). An open catalogue lookup is the inner
+    // thing (A4): Esc closes it first, wherever the focus is; the next Esc is Cancelar.
+    if (current.kind === "form" && current.lookup.status !== "closed") {
+      commit({ ...current, lookup: { status: "closed" } });
+      return "closed";
+    }
     // A text put aside by "Corrigir em Detalhes" is not lost by closing the form: it comes back.
     const changed =
       current.kind === "form"
@@ -319,7 +323,7 @@ export function useSourceEdit(options: SourceEditOptions) {
     if (changed) return "dirty";
     close(current.kind === "form" ? "edit" : current.kind);
     return "closed";
-  }, [close]);
+  }, [close, commit]);
 
   const typeField = useCallback(
     (name: string, value: string) => {

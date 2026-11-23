@@ -301,6 +301,7 @@
     "sourcePage.fields.isbn10",
     "sourcePage.fields.isbn13",
     "sourcePage.fields.issn",
+    "sourcePage.fields.pages",
     "sourcePage.fields.volume",
     "sourcePage.meta.etAl",
     "sourcePage.meta.pages",

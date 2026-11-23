@@ -7,6 +7,7 @@ import {
   creatorsFromField,
   creatorsToField,
   draftToValues,
+  matchStoredCreators,
   parseCreators,
   preserveDescriptorDetails,
   type CreatorRoleLabels
@@ -144,9 +145,13 @@ describe("the creators field in the interface's language (Q1, T241 round 4)", ()
     expect(parseCreators("ilustrador: Ana Prado")).toEqual([
       { name: "ilustrador: Ana Prado", role: "author" }
     ]);
-    // A word stored for another creator is not this one's role.
+    // A role word stored for any creator of the record reads as a role (A2): the app wrote it.
     expect(parseCreators("ilustrador: Bia", [{ name: "Ana", role: "ilustrador" }])).toEqual([
-      { name: "ilustrador: Bia", role: "author" }
+      { name: "Bia", role: "contributor" }
+    ]);
+    // A word no creator of the record has as its role stays part of the name.
+    expect(parseCreators("Platão: Bia", [{ name: "Ana", role: "ilustrador" }])).toEqual([
+      { name: "Platão: Bia", role: "author" }
     ]);
   });
 
@@ -210,43 +215,88 @@ describe("the creators field in the interface's language (Q1, T241 round 4)", ()
   });
 });
 
-describe("a creator's details through a typed field (R2)", () => {
-  const stored = {
-    ...storedBook,
-    creators: [
-      {
-        name: "Ana Prado",
-        role: "author",
-        sortName: "Prado, Ana",
-        externalIds: { orcid: "0000-1" }
-      },
-      { name: "Bia Lima", role: "editor", externalIds: { orcid: "0000-2" } }
-    ]
-  };
-  const saveWith = (creators: string) => {
+describe("which stored creator a typed line is: an identifier never moves to another person (A1)", () => {
+  const three = [
+    { name: "Ana Souza", role: "author", sortName: "Souza, Ana", externalIds: { orcid: "A-1" } },
+    { name: "Bruno Lima", role: "author", externalIds: { orcid: "B-2" } },
+    { name: "Caio Reis", role: "author", externalIds: { orcid: "C-3" } }
+  ];
+  const saveWith = (creators: string, storedCreators: unknown[] = three) => {
+    const stored = { ...storedBook, creators: storedCreators };
     const values = { ...draftToValues(stored), creators };
-    const built = buildDescriptor("Book", values, null, {}, stored.creators);
+    const built = buildDescriptor("Book", values, null, {}, storedCreators);
     if (!built.success) throw new Error(built.error.message);
     return preserveDescriptorDetails(built.data, stored, values).creators;
   };
+  const orcids = (creators: ReturnType<typeof saveWith>) =>
+    creators.map((creator) => creator.externalIds?.orcid ?? null);
 
-  it("keeps them by place when the count is unchanged: a one-letter fix keeps the ORCID", () => {
-    expect(saveWith("Anna Prado\neditor: Bia Lima")[0]).toEqual({
-      name: "Anna Prado",
-      role: "author",
-      sortName: "Prado, Ana",
-      externalIds: { orcid: "0000-1" }
-    });
+  it("deleting the first and adding one last: the new one carries nothing", () => {
+    const saved = saveWith("Bruno Lima\nCaio Reis\nDavi Nunes");
+    expect(orcids(saved)).toEqual(["B-2", "C-3", null]);
+    expect(saved[2]).toEqual({ name: "Davi Nunes", role: "author" });
   });
 
-  it("follows the name on a reorder, and on a changed count", () => {
-    const reordered = saveWith("editor: Bia Lima\nAna Prado");
-    expect(reordered.map((creator) => creator.externalIds?.orcid)).toEqual(["0000-2", "0000-1"]);
-    const added = saveWith("Ana Prado\neditor: Bia Lima\neditor: Caio");
-    expect(added.map((creator) => creator.externalIds?.orcid)).toEqual([
-      "0000-1",
-      "0000-2",
-      undefined
+  it("deleting the middle and adding one last", () => {
+    expect(orcids(saveWith("Ana Souza\nCaio Reis\nDavi Nunes"))).toEqual(["A-1", "C-3", null]);
+  });
+
+  it("a pure swap, and a swap with a typo in each name, keep each person's own", () => {
+    expect(orcids(saveWith("Caio Reis\nBruno Lima\nAna Souza"))).toEqual(["C-3", "B-2", "A-1"]);
+    const typos = saveWith("Bruno Lyma\nAna Sousa\nCaio Reis");
+    expect(orcids(typos)).toEqual(["B-2", "A-1", "C-3"]);
+    // A near pairing keeps the sort name as stored.
+    expect(typos[1]?.sortName).toBe("Souza, Ana");
+  });
+
+  it("a case-only rename, and a name grown by a word, are the same person", () => {
+    expect(orcids(saveWith("ana souza\nBruno Lima\nCaio Reis"))).toEqual(["A-1", "B-2", "C-3"]);
+    expect(
+      orcids(
+        saveWith("Ana Maria", [{ name: "Ana", role: "author", externalIds: { orcid: "A-1" } }])
+      )
+    ).toEqual(["A-1"]);
+  });
+
+  it("two stored creators of one name are told apart by role, and a third of it pairs with none", () => {
+    const twins = [
+      { name: "Ana", role: "author", externalIds: { orcid: "A-1" } },
+      { name: "Ana", role: "editor", externalIds: { orcid: "A-2" } }
+    ];
+    expect(orcids(saveWith("editor: Ana\nAna", twins))).toEqual(["A-2", "A-1"]);
+    expect(orcids(saveWith("Ana", twins))).toEqual(["A-1"]);
+    // Two typed authors named Ana for one stored: nothing tells which is she.
+    expect(orcids(saveWith("Ana\nAna", [twins[0]!]))).toEqual([null, null]);
+  });
+
+  it("place alone never pairs: a different name in a stored creator's place is new", () => {
+    expect(
+      orcids(saveWith("Zé", [{ name: "Ana", role: "author", externalIds: { orcid: "A-1" } }]))
+    ).toEqual([null]);
+    expect(
+      orcids(
+        saveWith("Bia\nCarla", [
+          { name: "Ana", role: "author", externalIds: { orcid: "A-1" } },
+          { name: "Bia", role: "author", externalIds: { orcid: "B-1" } }
+        ])
+      )
+    ).toEqual(["B-1", null]);
+    // Short names two letters apart are two people.
+    expect(matchStoredCreators([{ name: "Bia", role: "author" }], [{ name: "Ana" }])).toEqual([
+      null
+    ]);
+  });
+});
+
+describe("a stored legacy role word on a renamed creator (A2)", () => {
+  it("reads as the role, so the creator stays a contributor and pairs by name", () => {
+    const stored = [{ name: "Ana", role: "ilustrador", externalIds: { orcid: "A-1" } }];
+    expect(parseCreators("ilustrador: Ana Maria", stored)).toEqual([
+      { name: "Ana Maria", role: "contributor" }
+    ]);
+    // Without the record that stored it, the word is part of the name (R1).
+    expect(parseCreators("ilustrador: Ana Maria")).toEqual([
+      { name: "ilustrador: Ana Maria", role: "author" }
     ]);
   });
 });

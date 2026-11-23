@@ -19,6 +19,8 @@ import {
   uuid
 } from "../source-panel-fixtures";
 import { claimEdit, clearEdit, intentLifetimeMs, requestEdit } from "./edit-intent";
+import { lossesFor } from "./edit-model";
+import { acceptGuardMs } from "./EditFooter";
 import { queuedRun, writerRouteFixtures } from "./source-edit-fixtures";
 import { staleWords } from "./EditStrips";
 import { fieldLabelKey } from "../../import/field-registry";
@@ -291,6 +293,7 @@ afterEach(async () => {
   await dom.dispose();
   clearEdit(uuid(1));
   Reflect.deleteProperty(globalThis.window, "app");
+  vi.useRealTimers();
 });
 
 const settle = async () => {
@@ -324,8 +327,13 @@ const buttonNamed = (text: string) =>
   Array.from(dom.document.querySelectorAll("button")).find((button) =>
     button.textContent?.trim().startsWith(text)
   ) as HTMLButtonElement | undefined;
+/** The accept of a named loss list, which ignores activations while the list is new (A3). */
+const isAccept = (element: Element) =>
+  element.hasAttribute("data-save-anyway") || element.getAttribute("data-edit-save") === "anyway";
+/** A click as a person makes it: on an accept, after reading the list (past the guard). */
 const click = async (element: Element | null | undefined) => {
   expect(element, "the control is on the page").toBeTruthy();
+  if (isAccept(element!)) vi.setSystemTime(new Date(Date.now() + acceptGuardMs + 100));
   await dom.act(
     () => void element!.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
   );
@@ -557,13 +565,17 @@ describe("a refused save", () => {
     });
   });
 
-  it("discards: the form closes and the page shows the newer version", async () => {
+  it("discards after the leave dialog: the form closes and the page shows the newer version (A5)", async () => {
     await mount();
     await openForm();
     await type(titleField(), "Mine");
     savedElsewhere({ title: "Theirs" });
     await click(save());
     await click($("[data-conflict-discard]"));
+    // The changes are unsaved: the same "Leave without saving?" as Cancel, "Keep editing" focused.
+    expect($("[data-edit-form]"), "nothing is dropped before the dialog").not.toBeNull();
+    expect(dom.document.activeElement?.textContent).toBe(t("addFlow.importPanel.leave.keep"));
+    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
     expect($("[data-edit-form]")).toBeNull();
     expect(heading()?.textContent).toBe("Theirs");
     expect(store.edits).toHaveLength(1);
@@ -869,6 +881,24 @@ describe("the catalogue", () => {
       t("sourcePage.inPlaceEdit.lookupOff")
     );
   });
+
+  it("Esc closes an open lookup first, wherever the focus is; the next Esc is Cancel (A4)", async () => {
+    store.enrichment = false;
+    await mount();
+    await openForm();
+    await type(field("venue"), "Urban Review");
+    await click($("[data-catalogue-lookup]"));
+    expect($("[data-catalogue-changes]")).not.toBeNull();
+    dom.key(field("venue")!, "Escape");
+    await settle();
+    expect($("[data-catalogue-changes]"), "the inner thing closes").toBeNull();
+    expect($('[role="alertdialog"]'), "and nothing else").toBeNull();
+    dom.key(field("venue")!, "Escape");
+    await settle();
+    expect($('[role="alertdialog"]')?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.leaveDescription")
+    );
+  });
 });
 
 describe("where each edit is offered", () => {
@@ -1015,7 +1045,12 @@ describe("stored values a save would drop (N1)", () => {
     expect(valueOf(field("publicationDate"))).toBe("199");
     const flag = $('[data-field="edit-isbn13"]')?.textContent ?? "";
     expect(flag).toContain("9780306406158");
-    expect(field("isbn13")?.getAttribute("aria-invalid")).toBe("true");
+    // A stored value flagged is a warning, not an error typed now (C2): the flag is the field's
+    // description, in the warning tone, and the field is not marked invalid.
+    const flagLine = $('[data-field="edit-isbn13"] [data-flag-lines]');
+    expect(field("isbn13")?.getAttribute("aria-describedby")).toBe(flagLine?.id);
+    expect(flagLine?.querySelector("svg")?.getAttribute("class")).toContain("text-warning");
+    expect(field("isbn13")?.getAttribute("aria-invalid")).toBeNull();
     expect(store.edits).toEqual([]);
   });
 
@@ -1066,7 +1101,7 @@ describe("stored values a save would drop (N1)", () => {
     expect(store.edits).toHaveLength(1);
   });
 
-  it("lists them one per line, five at most, then “N more items”, with both ways out outlined (P1)", async () => {
+  it("lists them whole, one per line, with both ways out outlined (P1, C3)", async () => {
     const book = oldBook();
     const descriptor = descriptorOf(book);
     store.detail = {
@@ -1080,12 +1115,10 @@ describe("stored values a save would drop (N1)", () => {
     await settle();
     const items = () => dom.document.querySelectorAll("[data-loss-list] li");
     expect($("[data-loss-line]")?.textContent).toContain(t("sourcePage.inPlaceEdit.lossIntro"));
-    expect(items()).toHaveLength(5);
-    const more = $("[data-loss-more]");
-    expect(more?.textContent).toMatch(/^\d+ more items?$/u);
-    await click(more);
+    // Asked to accept, the person sees every item: no fold.
     expect(items().length).toBeGreaterThan(5);
-    expect($("[data-loss-more]")).toBeNull();
+    expect(items().length).toBe(lossesFor(store.detail, ["title"]).length);
+    expect($("[data-loss-list]")?.className).not.toContain("overflow-y-auto");
     // The fix first, then "Save anyway": neither is filled.
     const actions = Array.from(dom.document.querySelectorAll("[data-loss-line] button")).filter(
       (button) => button.hasAttribute("data-fix-details") || button.hasAttribute("data-save-anyway")
@@ -1132,25 +1165,37 @@ describe("stored values a save would drop (N1)", () => {
     ]);
   });
 
-  it("asks nothing for a creator the person removed (Q1)", async () => {
+  it("names a removed creator's details, never her role, and asks nothing for one with none (Q1, A1)", async () => {
     const book = oldBook();
-    store.detail = {
-      ...book,
-      metadata: {
-        ...book.metadata,
-        descriptor: {
-          ...descriptorOf(book),
-          creators: [{ name: "Ana", role: "ilustrador", nickname: "Aninha" }],
-          tags: ["rua"],
-          isbn13: undefined,
-          publicationDate: undefined,
-          url: undefined
+    const withAna = (ana: Record<string, unknown>) =>
+      ({
+        ...book,
+        metadata: {
+          ...book.metadata,
+          descriptor: {
+            ...descriptorOf(book),
+            creators: [{ name: "Ana", role: "ilustrador", ...ana }],
+            tags: ["rua"],
+            isbn13: undefined,
+            publicationDate: undefined,
+            url: undefined
+          }
         }
-      }
-    } as SourceDetail;
+      }) as SourceDetail;
+    store.detail = withAna({ nickname: "Aninha" });
     await mount();
     await openForm();
-    // Two lines for one stored creator: Ana is removed, not renamed (R2), so nothing of hers is named.
+    // Zé is not Ana (A1): her nickname goes, and is named with her name.
+    await type(field("creators"), "Zé; Bia");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    expect($("[data-loss-list]")?.textContent).toContain("Aninha");
+    expect($("[data-loss-list]")?.textContent).not.toContain("ilustrador");
+    await dom.dispose();
+    dom = createTestDom();
+    store.detail = withAna({});
+    await mount();
+    await openForm();
     await type(field("creators"), "Zé; Bia");
     await click(save());
     expect($("[data-loss-line]")).toBeNull();
@@ -1826,6 +1871,52 @@ describe("round 5: names that read as roles, a creator's details, the losses in 
     expect(anyway?.querySelector("kbd")).toBeNull();
     expect(anyway?.getAttribute("aria-keyshortcuts")).toBeNull();
     await click(anyway);
+    expect(store.edits).toHaveLength(1);
+  });
+});
+
+describe("the accept is its own act (A3)", () => {
+  /** A click with no time to read: what a double click's second press is. */
+  const rawClick = (element: Element | null) =>
+    dom.act(() => void element!.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
+
+  it("a double click on “Save changes” with losses saves nothing; the list takes the focus", async () => {
+    store.detail = oldBook();
+    await mount();
+    await openForm();
+    await type(field("edition"), "3");
+    const first = save();
+    await rawClick(first);
+    await settle();
+    const anyway = $('[data-edit-save="anyway"]');
+    expect(anyway, "a different element").not.toBe(first);
+    await rawClick(anyway);
+    await settle();
+    expect(store.edits, "the second press lands on nothing").toEqual([]);
+    // The list holds the focus, so a second Enter on the save button presses nothing.
+    expect(dom.document.activeElement).toBe($("[data-loss-line]"));
+    dom.key(dom.document.activeElement!, "Enter");
+    await settle();
+    expect(store.edits, "Enter twice saves nothing").toEqual([]);
+    vi.setSystemTime(new Date(Date.now() + 700));
+    await rawClick($('[data-edit-save="anyway"]'));
+    await settle();
+    expect(store.edits, "a click 700 ms later saves").toHaveLength(1);
+  });
+
+  it("the rename's “Save anyway” waits 600 ms too", async () => {
+    store.detail = oldBook();
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    await rawClick($("[data-save-anyway]"));
+    await settle();
+    expect(store.edits).toEqual([]);
+    vi.setSystemTime(new Date(Date.now() + 700));
+    await rawClick($("[data-save-anyway]"));
+    await settle();
     expect(store.edits).toHaveLength(1);
   });
 });

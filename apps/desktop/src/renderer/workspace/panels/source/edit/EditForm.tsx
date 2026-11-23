@@ -1,11 +1,10 @@
 import type { Ref } from "react";
-import { Check, Clock, Globe2, Pencil, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Globe2, Pencil, X } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { Checkbox } from "../../../../components/ui/checkbox";
 import { Kbd } from "../../../../components/ui/kbd";
-import { FieldError } from "../../../../components/ui/text-field";
 import { cn } from "../../../../lib/cn";
 import { creatorsToField, supportsEnrichment } from "../../import/descriptor-values";
 import { creatorRoleLabels, FieldControl, languageLabel } from "../../import/FieldGrid";
@@ -97,15 +96,32 @@ export function EditBar({
  * what happens to it for good. The creators field names each of its creators' losses (Q1); they
  * stay while the person keeps that creator, typed or not.
  */
-function FlagLines({ t, losses }: { t: Translator; losses: readonly StoredLoss[] }) {
+function FlagLines({
+  t,
+  id,
+  losses
+}: {
+  t: Translator;
+  id: string;
+  losses: readonly StoredLoss[];
+}) {
+  // A warning about a stored value, never an error the person typed (C2): the footer list's amber
+  // and its glyph; red stays for a value typed now that is invalid.
   return (
-    <span className="grid gap-0.5" data-flag-lines="">
-      {losses.map((loss, index) => (
-        <span key={index} className="[overflow-wrap:anywhere]">
-          {lossItem(t, loss)}
-        </span>
-      ))}
-    </span>
+    <p
+      id={id}
+      data-flag-lines=""
+      className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-xs text-foreground [text-wrap:pretty]"
+    >
+      <AlertTriangle aria-hidden="true" className="mt-px size-3.5 text-warning" />
+      <span className="grid gap-0.5">
+        {losses.map((loss, index) => (
+          <span key={index} className="[overflow-wrap:anywhere]">
+            {lossItem(t, loss)}
+          </span>
+        ))}
+      </span>
+    </p>
   );
 }
 
@@ -200,7 +216,9 @@ export function EditForm({
                     // The field the other side changed too has a warning edge of its own (D5): the
                     // control's boundary in the warning tone, apart from the accent focus ring.
                     ringed &&
-                      "[&_.border-border-strong:not(.rounded-full)]:border-warning [&_.border-border-strong:not(.rounded-full)]:shadow-[inset_0_0_0_1px_var(--color-warning)]"
+                      "[&_.border-border-strong:not(.rounded-full)]:border-warning [&_.border-border-strong:not(.rounded-full)]:shadow-[inset_0_0_0_1px_var(--color-warning)]",
+                    // A flagged stored value has the warning edge, thin (C2).
+                    flag && "[&_.border-border-strong:not(.rounded-full)]:border-warning"
                   )}
                   data-ringed={ringed ? "" : undefined}
                 >
@@ -211,15 +229,10 @@ export function EditForm({
                     value={edit.values[field.name] ?? ""}
                     onChange={(value) => edit.typeField(field.name, value)}
                     disabled={readOnly}
-                    invalid={Boolean(flag)}
                     describedBy={flag ? ids.flag(field.name) : undefined}
                   />
                 </div>
-                {flag ? (
-                  <FieldError id={ids.flag(field.name)}>
-                    <FlagLines t={t} losses={flags} />
-                  </FieldError>
-                ) : null}
+                {flag ? <FlagLines t={t} id={ids.flag(field.name)} losses={flags} /> : null}
                 {ringed ? (
                   <NewerLine
                     t={t}
