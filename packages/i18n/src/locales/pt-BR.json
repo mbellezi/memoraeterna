@@ -2336,7 +2336,9 @@
       "waitingOne": "“{title}”, que espera outro número",
       "waitingMany": "{count} que esperam outro número",
       "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”; o próximo livre é o {free}.",
-      "planNumber": "número do plano"
+      "planNumber": "número do plano",
+      "change": "mudar",
+      "changeName": "Mudar o número de “{title}”"
     },
     "container": {
       "addMenu": "Novo livro, revista ou artigo…",

@@ -226,6 +226,55 @@ describe("the app chooses the numbers once (T242 N1)", () => {
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("“change” opens a number the app chose; an emptied field gives it back (round 9)", async () => {
+    // The 12-chapter plan; chapter 1 is written: an unplanned title goes past the plan, to 13.
+    const container: WorkbenchContainer = {
+      ...book(),
+      plan: {
+        entries: Array.from({ length: 12 }, (_, index) => ({
+          number: String(index + 1),
+          title: index === 0 ? "Fronteiras da Europa" : `Capítulo previsto ${index + 1}`,
+          pages: { start: String(index * 10 + 1) }
+        })),
+        local: false
+      }
+    };
+    await paste(
+      container,
+      { "ingestion.createManual": () => made(1) },
+      { text: "# Apêndice novo\n\nTexto." }
+    );
+    await settle(6);
+    expect(q('[data-bulk-row="0"]').textContent).toContain("13");
+    expect(q('[data-bulk-row="0"]').textContent).toContain("next free number");
+    const change = q('[data-bulk-change="0"]');
+    expect(change.textContent).toBe("change");
+    expect(change.getAttribute("aria-label")).toBe("Change the number of “Apêndice novo”");
+    await click(change);
+    await settle();
+    const field = q('[data-bulk-number="0"]') as HTMLInputElement;
+    expect(field.value).toBe("13");
+    expect(dom.document.activeElement).toBe(field);
+    // 6 is another title's plan slot: allowed, with no plan pages; the hint goes.
+    await typeNumber(0, "6");
+    expect(q('[data-bulk-row="0"]').textContent).not.toContain("next free number");
+    expect(q('[data-bulk-row="0"]').textContent).not.toContain("p. 51");
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).not.toBe("true");
+    expect(q("[data-bulk-kicker]").textContent).toContain("6");
+    // Emptied and left: back to the app's 13, with its hint and its link.
+    await typeNumber(0, "");
+    expect((q('[data-bulk-number="0"]') as HTMLInputElement).value).toBe("");
+    const props = Object.keys(field).find((name) => name.startsWith("__reactProps$"))!;
+    await dom.act(() =>
+      (field as unknown as Record<string, { onBlur: () => void }>)[props]!.onBlur()
+    );
+    await settle();
+    expect(dom.document.querySelector('[data-bulk-number="0"]')).toBeNull();
+    expect(q('[data-bulk-row="0"]').textContent).toContain("13");
+    expect(q('[data-bulk-row="0"]').textContent).toContain("next free number");
+    expect(dom.document.querySelector('[data-bulk-change="0"]')).not.toBeNull();
+  });
+
   it("keeps its choice with the session when the written parts change meanwhile", async () => {
     const container = book();
     await paste(container, { "ingestion.createManual": () => made(1) }, { text });

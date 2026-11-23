@@ -909,8 +909,27 @@ export function BulkPaste({
                   status={shown[row.key]}
                   attempted={attempted}
                   disabled={saving}
-                  numberTyped={typed[row.index] !== undefined}
+                  typedValue={typed[row.index]}
                   onNumber={(value) => setTyped((current) => ({ ...current, [row.index]: value }))}
+                  onChangeNumber={() => {
+                    // "mudar" (T242 round 9): the app's number becomes the person's, in its field,
+                    // focused: the person asked for it.
+                    flushSync(() =>
+                      setTyped((current) => ({ ...current, [row.index]: row.number ?? "" }))
+                    );
+                    root.current
+                      ?.querySelector<HTMLInputElement>(`[data-bulk-number="${row.index}"]`)
+                      ?.focus();
+                  }}
+                  onNumberLeft={() =>
+                    // An emptied field, left: the row goes back to the app's stored choice.
+                    setTyped((current) => {
+                      if (current[row.index]?.trim()) return current;
+                      const rest = { ...current };
+                      delete rest[row.index];
+                      return rest;
+                    })
+                  }
                   duplicate={duplicateOf(row, found, answers)}
                   answer={answers[row.key]?.answer ?? "create"}
                   onAnswer={(answer, of) =>
@@ -1187,8 +1206,10 @@ function RowView({
   status,
   attempted,
   disabled,
-  numberTyped,
+  typedValue,
   onNumber,
+  onChangeNumber,
+  onNumberLeft,
   duplicate,
   answer,
   onAnswer
@@ -1200,9 +1221,13 @@ function RowView({
   status: RowStatus | undefined;
   attempted: boolean;
   disabled: boolean;
-  /** The person is typing this row's number: the field stays while they do. */
-  numberTyped: boolean;
+  /** The number the person is typing on this row: the field stays while they do, showing it. */
+  typedValue: string | undefined;
   onNumber: (value: string) => void;
+  /** "mudar": opens the field on the number the app chose. */
+  onChangeNumber: () => void;
+  /** The field was left (an empty one gives the row back to the app's choice). */
+  onNumberLeft: () => void;
   duplicate: RowDuplicate | null;
   answer: DuplicateAnswer;
   onAnswer: (answer: DuplicateAnswer, of: RowDuplicate) => void;
@@ -1254,7 +1279,10 @@ function RowView({
       </span>
     );
   const clash = open && !skipping && row.clash;
-  const editable = open && !skipping && (Boolean(row.clash) || numberTyped);
+  const editable = open && !skipping && (Boolean(row.clash) || typedValue !== undefined);
+  // The app chose this number (a free one, or the plan's): the person can change it ("mudar").
+  const chosenByApp =
+    open && !skipping && !attempted && (row.numberFrom === "free" || row.numberFrom === "plan");
   // Only where the app chose the number, in the quiet tone (M4, Q3): the next free one, or the plan's
   // for a heading with no number of its own.
   const tags = [
@@ -1266,6 +1294,21 @@ function RowView({
       <span key="plan" className="text-xs text-muted-foreground" data-bulk-plan-number="">
         {t("import.bulk.planNumber")}
       </span>
+    ) : null,
+    chosenByApp && !editable && row.number ? (
+      <Button
+        key="change"
+        type="button"
+        variant="link"
+        size="sm"
+        data-bulk-change={row.index}
+        className="-my-1 align-baseline"
+        disabled={disabled}
+        aria-label={t("import.bulk.changeName", { values: { title: row.title } })}
+        onClick={onChangeNumber}
+      >
+        {t("import.bulk.change")}
+      </Button>
     ) : null
   ].filter(Boolean);
   return (
@@ -1283,13 +1326,14 @@ function RowView({
         <Input
           id={`${idBase}-number`}
           data-bulk-number={row.index}
-          value={row.number ?? ""}
+          value={typedValue ?? row.number ?? ""}
           invalid={Boolean(clash)}
           maxLength={100}
           disabled={disabled}
           aria-label={t("import.bulk.numberName", { values: { title: row.title } })}
           {...(clash ? { "aria-describedby": `${idBase}-clash` } : {})}
           onChange={(event) => onNumber(event.target.value)}
+          onBlur={onNumberLeft}
           className="h-8 self-start px-1 text-center tabular-nums"
         />
       ) : (

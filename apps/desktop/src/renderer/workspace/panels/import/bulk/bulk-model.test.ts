@@ -292,12 +292,21 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
       let before = read({ text, written, typed, skip: [...skip] });
       for (let act = 0; act < acts; act += 1) {
         const at = Math.floor(random() * count);
-        if (random() < 0.6) typed[at] = pick(typedPool);
+        const kind = random();
+        // Round 9's acts too: "mudar" on a number the app chose (the field opens on it), and an
+        // emptied field left (the row goes back to the app's choice).
+        const chosenByApp = before[at]!.numberFrom === "free" || before[at]!.numberFrom === "plan";
+        const changing = kind < 0.2 && chosenByApp;
+        if (changing) typed[at] = before[at]!.number ?? "";
+        else if (kind < 0.3) delete typed[at];
+        else if (kind < 0.7) typed[at] = pick(typedPool);
         else if (skip.has(at)) skip.delete(at);
         else skip.add(at);
         const after = read({ text, written, typed, skip: [...skip] });
         after.forEach((row, index) => {
-          if (index !== at)
+          // "mudar" changes nothing yet, not even on its own row: the number, title, plan row and
+          // pages stay as the app chose them.
+          if (index !== at || changing)
             expect(look(row), `sequence ${sequence}, act ${act}`).toEqual(look(before[index]!));
           // What the row shows is what is saved.
           const descriptor = rowDescriptor(container, written, row);
