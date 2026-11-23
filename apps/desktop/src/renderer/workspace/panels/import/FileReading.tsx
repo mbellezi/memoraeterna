@@ -6,6 +6,7 @@ import type { FileImportProgress, FileMetadataExtractionResult } from "../../../
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
+import { Meter } from "../../../components/ui/meter";
 import { creatorsToField, draftToValues } from "./descriptor-values";
 import { readErrorKeys, type ReadError } from "./import-model";
 import {
@@ -151,33 +152,16 @@ export function FileReading({
           </MetaLine>
         ) : null}
         <div className="mt-3 grid gap-2">
-          <p
-            role="status"
-            aria-live="polite"
-            className="m-0 flex flex-wrap items-baseline justify-between gap-2 text-sm"
-          >
-            <span className="text-foreground">
-              <strong className="font-semibold">{stage}</strong>
-              {pages ? <span className="text-secondary-foreground"> {pages}</span> : null}
-            </span>
-            <span className="tabular-nums text-secondary-foreground">
-              {t("import.progress.percent", { values: { percent } })}
-            </span>
+          <p role="status" aria-live="polite" className="sr-only">
+            {stage}
+            {pages ? ` ${pages}` : ""}
           </p>
-          <div
-            role="progressbar"
-            aria-label={t("import.flow.readingTitle")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            aria-valuetext={pages ?? t("import.progress.percent", { values: { percent } })}
-            className="h-1.5 overflow-hidden rounded-full bg-soft"
-          >
-            <div
-              className="h-full rounded-full bg-accent transition-[width] duration-(--motion-slow)"
-              style={{ width: `${Math.max(2, percent)}%` }}
-            />
-          </div>
+          <Meter
+            label={stage}
+            value={percent}
+            valueText={t("import.progress.percent", { values: { percent } })}
+            {...(pages ? { stateWord: pages } : {})}
+          />
         </div>
       </div>
     </ImportPageFrame>

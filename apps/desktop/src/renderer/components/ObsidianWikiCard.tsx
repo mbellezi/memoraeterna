@@ -1,13 +1,13 @@
-import { useEffect, useRef } from "react";
-import { FileWarning, X } from "lucide-react";
-import type { MessageKey, TranslateOptions } from "@app/i18n";
+import { FileWarning } from "lucide-react";
+import type { MessageKey, Translator } from "@app/i18n";
 import { Button } from "./ui/button";
+import { Dialog, DialogContent } from "./ui/dialog";
+import { Meter } from "./ui/meter";
 /**
  * The parts of the Obsidian projection review that Settings > Integrations draws (`ObsidianReview`):
  * the files that failed, the delivery progress and the three-way diff. The old card that held them
  * left with the old Settings (T166).
  */
-type Translator = (key: MessageKey, options?: TranslateOptions) => string;
 type Status = Awaited<ReturnType<typeof window.app.obsidian.wikiStatus>>;
 type Diff = Awaited<ReturnType<typeof window.app.obsidian.wikiDiff>>;
 type Conflict = Status["conflicts"][number];
@@ -76,22 +76,20 @@ export function DeliveryProgress({
           <span className="ml-2 text-danger">{t("obsidianWiki.deliveryFailed", { values })}</span>
         )}
       </p>
-      {delivery.state === "running" && (
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-soft"
-          role="progressbar"
-          aria-label={t("obsidianWiki.deliveryLabel")}
-          aria-valuemin={0}
-          aria-valuemax={delivery.total}
-          aria-valuenow={Math.min(delivery.delivered, delivery.total)}
-        >
-          <div
-            className="h-full rounded-full bg-accent"
-            style={{
-              width: `${(100 * Math.min(delivery.delivered, delivery.total)) / delivery.total}%`
-            }}
-          />
-        </div>
+      {delivery.state === "running" && delivery.total > 0 && (
+        <Meter
+          label={t("obsidianWiki.deliveryLabel")}
+          hideLabel
+          value={Math.min(delivery.delivered, delivery.total)}
+          max={delivery.total}
+          valueText={t("import.progress.percent", {
+            values: {
+              percent: Math.floor(
+                (100 * Math.min(delivery.delivered, delivery.total)) / delivery.total
+              )
+            }
+          })}
+        />
       )}
     </div>
   );
@@ -113,55 +111,29 @@ export function ProjectionDiff({
   onClose: () => void;
   onRecover: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const focus = document.activeElement;
-    dialog.current?.showModal();
-    return () => {
-      dialog.current?.close();
-      if (focus instanceof HTMLElement) focus.focus();
-    };
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="projection-diff-title"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") e.stopPropagation();
-      }}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl overflow-auto rounded-2xl bg-soft p-5 text-foreground backdrop:bg-background/70"
-    >
-      <header className="flex items-center gap-3">
-        <h2 id="projection-diff-title" className="min-w-0 flex-1 break-words font-semibold">
-          {diff.relativePath}
-        </h2>
-        <Button autoFocus aria-label={t("organization.close")} onClick={onClose}>
-          <X size={18} aria-hidden="true" />
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent t={t} title={diff.relativePath} size="xl" portal>
+        <p className="m-0 text-sm text-muted-foreground">{t("obsidianWiki.recoveryHint")}</p>
+        {error && (
+          <p role="alert" className="m-0 text-sm text-danger">
+            {t(error)}
+          </p>
+        )}
+        <div className="grid gap-3 lg:grid-cols-3">
+          {(["base", "local", "proposed"] as const).map((kind) => (
+            <section key={kind} className="min-w-0">
+              <h3 className="mb-2 text-sm font-semibold">{t(`obsidianWiki.${kind}`)}</h3>
+              <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-surface p-3 text-xs">
+                {diff[kind]}
+              </pre>
+            </section>
+          ))}
+        </div>
+        <Button disabled={busy || !active} onClick={onRecover}>
+          {t("obsidianWiki.recover")}
         </Button>
-      </header>
-      <p className="my-4 text-sm text-muted-foreground">{t("obsidianWiki.recoveryHint")}</p>
-      {error && (
-        <p role="alert" className="mb-4 text-sm text-danger">
-          {t(error)}
-        </p>
-      )}
-      <div className="grid gap-3 lg:grid-cols-3">
-        {(["base", "local", "proposed"] as const).map((kind) => (
-          <section key={kind} className="min-w-0">
-            <h3 className="mb-2 text-sm font-semibold">{t(`obsidianWiki.${kind}`)}</h3>
-            <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-surface p-3 text-xs">
-              {diff[kind]}
-            </pre>
-          </section>
-        ))}
-      </div>
-      <Button className="mt-4" disabled={busy || !active} onClick={onRecover}>
-        {t("obsidianWiki.recover")}
-      </Button>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }

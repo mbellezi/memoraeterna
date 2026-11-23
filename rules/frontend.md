@@ -16,7 +16,8 @@ accessibility, visualizations or user-visible backend messages.
 ## Visual language
 
 - Use semantic design tokens only: `tokens.css` is the one source of colour, type,
-  spacing, radius and motion values. New code adds no raw palette classes, hex
+  spacing, radius and motion values; controls, dialogs, meters and confirmations come from `components/ui`
+  (no `window.confirm`; `scripts/contrast/ui-primitives-sources.test.ts`). New code adds no raw palette classes, hex
   colours or arbitrary font sizes (the quality ratchet only lets them decrease).
 - Colour carries meaning (object type, relation kind, state; ordered quantities through `--viz-seq-*`, `--viz-cell-*`
   and `--viz-loss-*`; on the branch graph's note dots, topic) and is never the only signal: pair it with a glyph, icon
