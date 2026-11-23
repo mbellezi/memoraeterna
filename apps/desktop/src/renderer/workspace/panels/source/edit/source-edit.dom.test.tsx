@@ -21,6 +21,7 @@ import {
 import { claimEdit, clearEdit, intentLifetimeMs, requestEdit } from "./edit-intent";
 import { queuedRun, writerRouteFixtures } from "./source-edit-fixtures";
 import { staleWords } from "./EditStrips";
+import { noteRows, sectionWords } from "../source-panel-model";
 
 /**
  * Editing a source where it is shown (D47, T241), on the real Source panel over a fake
@@ -942,7 +943,7 @@ describe("stored values a save would drop (N1)", () => {
     expect(store.edits, "nothing is sent before the person knows").toEqual([]);
     const line = $("[data-loss-line]")?.textContent ?? "";
     named(line);
-    expect(line).toContain(t("sourcePage.inPlaceEdit.roleContributor"));
+    expect(line).toContain(t("import.creatorRoles.contributor"));
     expect(titleField()?.className).toContain("border-warning");
     await click($("[data-save-anyway]"));
     expect(store.edits).toHaveLength(1);
@@ -1016,6 +1017,155 @@ describe("stored values a save would drop (N1)", () => {
     await settle();
     expect($("[data-loss-line]")).toBeNull();
     expect(store.edits).toHaveLength(1);
+  });
+
+  it("lists them one per line, five at most, then “N more items”, with both ways out outlined (P1)", async () => {
+    const book = oldBook();
+    const descriptor = descriptorOf(book);
+    store.detail = {
+      ...book,
+      metadata: { ...book.metadata, descriptor: { ...descriptor, isbn10: "123", issn: "x" } }
+    } as SourceDetail;
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    const items = () => dom.document.querySelectorAll("[data-loss-list] li");
+    expect($("[data-loss-line]")?.textContent).toContain(t("sourcePage.inPlaceEdit.lossIntro"));
+    expect(items()).toHaveLength(5);
+    const more = $("[data-loss-more]");
+    expect(more?.textContent).toMatch(/^\d+ more items?$/u);
+    await click(more);
+    expect(items().length).toBeGreaterThan(5);
+    expect($("[data-loss-more]")).toBeNull();
+    // The fix first, then "Save anyway": neither is filled.
+    const actions = Array.from(dom.document.querySelectorAll("[data-loss-line] button")).filter(
+      (button) => button.hasAttribute("data-fix-details") || button.hasAttribute("data-save-anyway")
+    );
+    expect(actions.map((button) => button.hasAttribute("data-fix-details"))).toEqual([true, false]);
+    for (const button of actions) expect(button.className).not.toMatch(/(^|\s)bg-accent(\s|$)/u);
+  });
+
+  it("keeps a kept creator's losses named after the creators field is typed (Q1)", async () => {
+    const book = oldBook();
+    store.detail = {
+      ...book,
+      metadata: {
+        ...book.metadata,
+        descriptor: {
+          ...descriptorOf(book),
+          creators: [{ name: "Ana", role: "ilustrador", nickname: "Aninha", sortName: "" }],
+          tags: ["rua"],
+          isbn13: undefined,
+          publicationDate: undefined,
+          url: undefined
+        }
+      }
+    } as SourceDetail;
+    await mount();
+    await openForm();
+    // The field shows the role as stored, flagged with its reason.
+    expect(valueOf(field("creators"))).toBe("ilustrador: Ana");
+    const flag = $('[data-field="edit-creators"]')?.textContent ?? "";
+    expect(flag).toContain("ilustrador");
+    expect(flag).toContain(t("import.creatorRoles.contributor"));
+    expect(flag).toContain("Aninha");
+    await type(field("creators"), "ilustrador: Ana; author: Zé");
+    await click(save());
+    expect(store.edits, "the kept creator's losses are named first").toEqual([]);
+    const text = footerText();
+    expect(text).toContain("ilustrador");
+    expect(text).toContain("Aninha");
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+    expect((store.edits[0]!.descriptor as unknown as Record<string, unknown>).creators).toEqual([
+      { name: "Ana", role: "contributor" },
+      { name: "Zé", role: "author" }
+    ]);
+  });
+
+  it("asks nothing for a creator the person removed (Q1)", async () => {
+    const book = oldBook();
+    store.detail = {
+      ...book,
+      metadata: {
+        ...book.metadata,
+        descriptor: {
+          ...descriptorOf(book),
+          creators: [{ name: "Ana", role: "ilustrador", nickname: "Aninha" }],
+          tags: ["rua"],
+          isbn13: undefined,
+          publicationDate: undefined,
+          url: undefined
+        }
+      }
+    } as SourceDetail;
+    await mount();
+    await openForm();
+    await type(field("creators"), "Zé");
+    await click(save());
+    expect($("[data-loss-line]")).toBeNull();
+    expect(store.edits).toHaveLength(1);
+  });
+
+  it("asks again over a new set of losses: a field typed after the ask (Q3)", async () => {
+    store.detail = oldBook();
+    await mount();
+    await openForm();
+    await type(field("edition"), "3");
+    await click(save());
+    expect(save()?.getAttribute("data-edit-save")).toBe("anyway");
+    // The date typed valid: the set named is no longer the set a save drops.
+    await type(field("publicationDate"), "1999");
+    expect(save()?.getAttribute("data-edit-save"), "a new set needs a fresh first act").toBe("");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    expect(footerText()).not.toContain("“199”");
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+  });
+
+  it("after a reload, the list and the both-sides status show together (Q3)", async () => {
+    store.detail = oldBook();
+    await mount();
+    await openForm();
+    await type(field("edition"), "3");
+    await click(save());
+    savedElsewhere({ values: { edition: "4" } });
+    await click(save());
+    expect($("[data-edit-conflict]")).not.toBeNull();
+    await click($("[data-conflict-reload]"));
+    const text = footerText();
+    expect(text).toContain(t("sourcePage.inPlaceEdit.reloadedOne"));
+    expect($("[data-edit-footer] [data-loss-line]"), "the list stays beside it").not.toBeNull();
+  });
+
+  it("a text parked by “Fix in Details” comes back over a newer text as such (Q2)", async () => {
+    store.detail = oldBook();
+    await mount();
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# New text");
+    await click(save());
+    await click($("[data-fix-details]"));
+    expect($("[data-edit-form]")).not.toBeNull();
+    // Another window saves a newer text while the form is open.
+    savedElsewhere({ text: "# Their text" });
+    // The person fixes one value there, and saves the rest as it goes.
+    await type(field("isbn13"), "9780306406157");
+    await click(save());
+    await click(save());
+    expect($("[data-edit-conflict]")).not.toBeNull();
+    await click($("[data-conflict-reload]"));
+    await click(save());
+    if (save()?.getAttribute("data-edit-save") === "anyway") await click(save());
+    expect(store.edits).toHaveLength(2);
+    // The text comes back, and says it would replace the newer one.
+    expect(valueOf($('[data-field="edit-text"] textarea, [data-field="edit-text"]'))).toBe(
+      "# New text"
+    );
+    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.textOverNewer"));
   });
 });
 
@@ -1101,7 +1251,9 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     ...store.detail.atomicNotes[0]!,
     id: uuid(150 + index),
     title,
-    versionCreatedAt: "2026-11-17T10:00:00.000Z"
+    // The fields main adds to each row (Q4): the cited version's date and its document.
+    citedVersionAt: "2026-11-17T10:00:00.000Z",
+    citedDocumentId: store.detail.documents[0]!.id
   });
 
   it("lists them apart on Notas, folded beside current notes, each opening its note", async () => {
@@ -1123,6 +1275,30 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     );
     await click(group?.querySelector(`[data-address="memora://note/${uuid(151)}"]`));
     expect(store.opened).toContain(`memora://note/${uuid(151)}`);
+  });
+
+  it("is pointed at from the tab's first line, which opens it; its rows carry a current row's meta (P4)", async () => {
+    store.detail = {
+      ...store.detail,
+      previousVersionNotes: [kept(0, "Kept note one"), kept(1, "Kept note two")]
+    } as SourceDetail;
+    await mount();
+    await tab("notes");
+    const pointer = $("[data-previous-pointer]");
+    expect(pointer?.textContent).toBe(t("sourcePage.notes.previousPointer", { count: 2 }));
+    const group = $("[data-previous-notes]");
+    expect(group?.hasAttribute("open")).toBe(false);
+    await click(pointer?.querySelector("button"));
+    expect(group?.hasAttribute("open"), "the pointer opens the group").toBe(true);
+    // A kept note on the cited version's chunk names its place as the current note on it does.
+    const current = noteRows(store.detail, Date.now(), false).find(
+      (row) => row.id === store.detail.atomicNotes[0]!.id
+    );
+    expect(current?.section, "the current row has a section").toBeTruthy();
+    const keptRow = group
+      ?.querySelector(`[data-address="memora://note/${uuid(150)}"]`)
+      ?.closest("li");
+    expect(keptRow?.textContent).toContain(sectionWords(current!.section!, en));
   });
 
   it("is open when the source has no current notes, and absent when there are none to list", async () => {

@@ -17,6 +17,7 @@ import {
   formFields,
   lookupQuery,
   lossesFor,
+  lossKey,
   ownText,
   reloadKeeping,
   reloadText,
@@ -75,13 +76,26 @@ interface FormSession {
   lookup: Lookup;
   /** How many fields the last "Aplicar" filled (its status line). */
   applied: number;
-  /** A save was asked while stored values would be dropped (N1): the page names them first. */
-  lossAsked?: boolean;
+  /**
+   * A save was asked while stored values would be dropped (N1): the page named them first. The
+   * set it named, by `lossKey`: another set (a field typed, "Aplicar", a reload) asks again (Q3).
+   */
+  lossAsked?: string;
   /**
    * The text the person was editing when "Corrigir em Detalhes" opened this form (N1): it comes
-   * back in "Conteúdo" when the form closes.
+   * back in "Conteúdo" when the form closes, over the version the page then holds, as a reload
+   * brings it (Q2): a text another window saved meanwhile is said, never overwritten unseen.
    */
-  parked?: string | null;
+  parked?: ParkedText | null;
+}
+
+/** A text put aside by "Corrigir em Detalhes": what was typed, over which version's text. */
+interface ParkedText {
+  text: string;
+  /** The text of the version the edit started from. */
+  before: string;
+  /** The edit already knew the version had moved under it. */
+  overNewer: boolean;
 }
 
 interface TextSession {
@@ -95,7 +109,7 @@ interface TextSession {
   overNewer: boolean;
   copied: boolean | "failed";
   escaped: boolean;
-  lossAsked?: boolean;
+  lossAsked?: string;
 }
 
 interface RenameSession {
@@ -107,7 +121,7 @@ interface RenameSession {
   refusedAt?: number | null;
   /** The newer version's title after a refused rename, when the other side renamed too. */
   newer: string | null;
-  lossAsked?: boolean;
+  lossAsked?: string;
 }
 
 export type EditSession = { kind: "none" } | FormSession | TextSession | RenameSession;
@@ -237,22 +251,17 @@ export function useSourceEdit(options: SourceEditOptions) {
    * The stored values this edit's save would drop or change (N1), in the form's terms: none of a
    * field the person typed. Said before the save, which then needs "Salvar mesmo assim".
    */
-  const losses = useMemo((): StoredLoss[] => {
-    if (session.kind === "none") return [];
-    if (session.kind === "form")
-      return lossesFor(
-        session.base,
-        changedNames(baseValues(session.base), session.typed, fieldOrder(session.base))
-      );
-    return lossesFor(session.base, session.kind === "rename" ? ["title"] : []);
-  }, [session]);
+  const losses = useMemo(() => sessionLosses(session), [session]);
+  /** The page named this very set of losses: the next save is the second act (N1, Q3). */
+  const lossAsked =
+    session.kind !== "none" && losses.length > 0 && session.lossAsked === lossKey(losses);
 
   const close = useCallback(
     (to: FocusTarget | null) => {
       epoch.current += 1;
       const current = sessionRef.current;
       // A text put aside by "Corrigir em Detalhes" comes back as it was typed (N1).
-      if (current.kind === "form" && typeof current.parked === "string") {
+      if (current.kind === "form" && current.parked) {
         commit(parkedText(latest.current.detail, current.parked));
         setFocus("editor");
         return;
@@ -400,8 +409,9 @@ export function useSourceEdit(options: SourceEditOptions) {
         commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
         return;
       }
-      if (!accept && lossesFor(current.base, names).length > 0) {
-        commit({ ...current, lossAsked: true, escaped: false });
+      const lost = sessionLosses(current);
+      if (lost.length > 0 && !accept && current.lossAsked !== lossKey(lost)) {
+        commit({ ...current, lossAsked: lossKey(lost), escaped: false });
         return;
       }
       const mine = ++epoch.current;
@@ -412,7 +422,7 @@ export function useSourceEdit(options: SourceEditOptions) {
           mine
         );
         if (stale) return;
-        if (typeof current.parked === "string") {
+        if (current.parked) {
           commit(parkedText(fresh ?? latest.current.detail, current.parked));
           setFocus("editor");
         } else {
@@ -440,8 +450,9 @@ export function useSourceEdit(options: SourceEditOptions) {
         commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
         return;
       }
-      if (!accept && lossesFor(current.base, []).length > 0) {
-        commit({ ...current, lossAsked: true, escaped: false });
+      const lost = sessionLosses(current);
+      if (lost.length > 0 && !accept && current.lossAsked !== lossKey(lost)) {
+        commit({ ...current, lossAsked: lossKey(lost), escaped: false });
         return;
       }
       const mine = ++epoch.current;
@@ -481,8 +492,9 @@ export function useSourceEdit(options: SourceEditOptions) {
         return;
       }
       // ↵ after the page named what the save drops is the second act (N1), as the button is.
-      if (!accept && !current.lossAsked && lossesFor(current.base, ["title"]).length > 0) {
-        commit({ ...current, lossAsked: true });
+      const lost = sessionLosses(current);
+      if (lost.length > 0 && !accept && current.lossAsked !== lossKey(lost)) {
+        commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
       const mine = ++epoch.current;
@@ -538,7 +550,8 @@ export function useSourceEdit(options: SourceEditOptions) {
       opened.typed = typeValue(baseValues(detailNow), {}, "title", current.draft);
     if (current.kind === "text") {
       const own = ownText(current.base) ?? "";
-      if (current.text !== null && current.text !== own) opened.parked = current.text;
+      if (current.text !== null && current.text !== own)
+        opened.parked = { text: current.text, before: own, overNewer: current.overNewer };
     }
     commit(opened);
     const first = fieldOrder(detailNow).find((name) =>
@@ -743,6 +756,7 @@ export function useSourceEdit(options: SourceEditOptions) {
     changed,
     problem,
     losses,
+    lossAsked,
     fixInDetails,
     shownText,
     textChanged,
@@ -789,10 +803,40 @@ function formSession(detail: SourceDetail): FormSession {
   };
 }
 
-/** The text put aside by "Corrigir em Detalhes", back over the version the form left (N1). */
-function parkedText(detail: SourceDetail, text: string): TextSession {
-  const own = ownText(detail) ?? "";
-  return { ...textSession(detail), text: text === own ? null : text };
+/**
+ * The text put aside by "Corrigir em Detalhes", back over the version the form left (N1, Q2): as
+ * "Recarregar e manter" brings it, so a text another window saved meanwhile is said ("Ao salvar,
+ * o seu texto substitui a versão mais nova") and never replaced unseen.
+ */
+function parkedText(detail: SourceDetail, parked: ParkedText): TextSession {
+  const next = reloadText({
+    before: parked.before,
+    fresh: ownText(detail) ?? "",
+    mine: parked.text
+  });
+  return {
+    ...textSession(detail),
+    text: next.text,
+    overNewer: next.text !== null && (parked.overNewer || next.overNewer)
+  };
+}
+
+/**
+ * The stored values this edit's save would drop or change (N1), in the form's terms: none of a
+ * field the person typed, but a creator's loss while that creator is kept (Q1). Said before the
+ * save, which then needs "Salvar mesmo assim".
+ */
+function sessionLosses(session: EditSession): StoredLoss[] {
+  if (session.kind === "none") return [];
+  if (session.kind === "form") {
+    const fieldBase = baseValues(session.base);
+    return lossesFor(
+      session.base,
+      changedNames(fieldBase, session.typed, fieldOrder(session.base)),
+      shownValues(fieldBase, session.typed)
+    );
+  }
+  return lossesFor(session.base, session.kind === "rename" ? ["title"] : []);
 }
 
 function textSession(detail: SourceDetail): TextSession {
@@ -823,7 +867,7 @@ function otherOpen(session: EditSession, kind: EditSession["kind"]): boolean {
 function dirtyOf(session: EditSession): boolean {
   if (session.kind === "form")
     return (
-      typeof session.parked === "string" ||
+      Boolean(session.parked) ||
       changedNames(baseValues(session.base), session.typed, fieldOrder(session.base)).length > 0
     );
   if (session.kind === "text")

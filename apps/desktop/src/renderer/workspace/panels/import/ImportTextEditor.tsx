@@ -232,7 +232,12 @@ export function ImportTextEditor({
                       <MoreHorizontal aria-hidden="true" />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent
+                    align="end"
+                    // The chosen tool acts on the editor, which keeps the focus: the menu must not
+                    // give it back to its trigger.
+                    onCloseAutoFocus={(event) => event.preventDefault()}
+                  >
                     {toolGroups.slice(from).flatMap((group) =>
                       group.map(({ key, icon: Icon, action }) => (
                         <DropdownMenuItem

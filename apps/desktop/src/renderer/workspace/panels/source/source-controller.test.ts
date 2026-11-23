@@ -901,6 +901,58 @@ describe("editing where the source is shown (T241)", () => {
     expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
   });
 
+  it("a run main named on 'already' that then fails is not said as this page's (minor 2)", async () => {
+    let progress: LibrarySourceProgress = runningProgress(now);
+    const h = harness(() => progress, writer(true));
+    h.api.process.mockImplementation(() => Promise.reject(new Error("sourceWorkspace.processing")));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    await h.controller.updateNotes();
+    await settle();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+    const done = doneProgress(now + 60_000);
+    progress = {
+      ...done,
+      run: { ...(done.run as NonNullable<typeof done.run>), status: "failed" }
+    };
+    h.emit({ type: "object.changed", refs: [{ kind: "source", id: sourceId, change: "updated" }] });
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+  });
+
+  it("'unfinished' clears when a later run of the source succeeds (minor 1)", async () => {
+    let progress: LibrarySourceProgress = doneProgress(now);
+    const h = harness(() => progress, writer(true));
+    h.api.process.mockImplementation(queued);
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    progress = runningProgress(now + 2_000);
+    await h.controller.updateNotes();
+    await settle();
+    const ended = (status: "failed" | "succeeded", at: number) => {
+      const done = doneProgress(at);
+      return { ...done, run: { ...(done.run as NonNullable<typeof done.run>), status } };
+    };
+    const changed = async () => {
+      h.emit({
+        type: "object.changed",
+        refs: [{ kind: "source", id: sourceId, change: "updated" }]
+      });
+      await vi.advanceTimersByTimeAsync(300);
+      await settle();
+    };
+    progress = ended("failed", now + 60_000);
+    await changed();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "unfinished" });
+    // Another window's run of this source made the notes.
+    progress = ended("succeeded", now + 120_000);
+    await changed();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+  });
+
   it("the 'already' state clears on a strip read with no unfinished run: the run main named ended (N5)", async () => {
     const h = harness(() => doneProgress(now), writer(true));
     h.api.process.mockImplementation(() => Promise.reject(new Error("sourceWorkspace.processing")));

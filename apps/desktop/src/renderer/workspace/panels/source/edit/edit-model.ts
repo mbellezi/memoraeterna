@@ -1,6 +1,5 @@
 import {
   CoverReferenceSchema,
-  CreatorRoles,
   CreatorSchema,
   SourceDescriptorProvenanceSchema,
   SourceDescriptorSchema,
@@ -13,6 +12,9 @@ import type { z } from "zod";
 import type { EnrichmentCandidate, SourceDetail, SourceEditInput } from "../../../../../shared/ipc";
 import {
   buildDescriptor,
+  creatorLineParts,
+  creatorRoleKnown,
+  creatorRoleOf,
   draftToValues,
   expandProvenance,
   isRecord,
@@ -53,31 +55,9 @@ const kindSchemas = new Map<string, KindSchema>(
   SourceDescriptorSchema.options.map((schema) => [schema.shape.type.value, schema])
 );
 
-/** A role written outside the schema's list, read as the role it names (else "contributor"). */
-const roleAliases: Readonly<Record<string, Creator["role"]>> = {
-  autor: "author",
-  autora: "author",
-  auteur: "author",
-  autore: "author",
-  writer: "author",
-  editora: "editor",
-  éditeur: "editor",
-  tradutor: "translator",
-  tradutora: "translator",
-  traductor: "translator",
-  traducteur: "translator",
-  organizador: "organizer",
-  organizadora: "organizer",
-  org: "organizer",
-  apresentador: "host",
-  canal: "channel"
-};
-
+/** A stored role read as the schema's role it names (`creatorRoleOf`; else "contributor"). */
 function roleOf(value: unknown): Creator["role"] {
-  if (typeof value !== "string") return "author";
-  const role = value.trim().toLowerCase();
-  if ((CreatorRoles as readonly string[]).includes(role)) return role as Creator["role"];
-  return roleAliases[role] ?? "contributor";
+  return typeof value === "string" ? creatorRoleOf(value) : "author";
 }
 
 /**
@@ -92,9 +72,13 @@ export interface StoredLoss {
   /**
    * `invalid`: a value the schema refuses; `overflow`: the entries past a list's cap; `role`: a
    * creator's role the schema does not list, read as "contributor"; `unknown`: a key the kind does
-   * not hold.
+   * not hold; `title`: the stored title, which the save replaces with the source's own.
    */
-  reason: "invalid" | "overflow" | "role" | "unknown";
+  reason: "invalid" | "overflow" | "role" | "unknown" | "title";
+  /** A creator's loss: the creator's name, when the entry has one. */
+  subject?: string;
+  /** `title`: the title the save writes instead. */
+  to?: string;
   /** The stored value as the page says it (shortened). */
   value: string;
   /** `overflow`: how many entries leave, and the cap the list keeps. */
@@ -133,24 +117,38 @@ function cleanCreator(value: unknown, losses: StoredLoss[]): Record<string, unkn
     losses.push({ field: "creators", key: "creators", reason: "invalid", value: say(value) });
     return null;
   }
+  const subject = String(value.name);
   const role = roleOf(value.role);
   // A role the schema lists under another spelling ("autor") names the same role: no loss.
-  if (typeof value.role === "string" && role === "contributor" && value.role.trim() !== role)
-    losses.push({ field: "creators", key: "creators", reason: "role", value: say(value.role) });
+  if (typeof value.role === "string" && !creatorRoleKnown(value.role))
+    losses.push({
+      field: "creators",
+      key: "creators",
+      reason: "role",
+      value: say(value.role),
+      subject
+    });
   const creator: Record<string, unknown> = { name: value.name, role };
   // A detail the kind does not hold for a creator (an old "nickname") is named too.
   for (const [key, detail] of Object.entries(value))
     if (!creatorKeys.has(key) && !blank(detail))
-      losses.push({ field: "creators", key: "creators", reason: "unknown", value: say(detail) });
+      losses.push({
+        field: "creators",
+        key: "creators",
+        reason: "unknown",
+        value: say(detail),
+        subject
+      });
   for (const key of ["sortName", "affiliation", "externalIds"] as const) {
     if (value[key] === undefined) continue;
     if (shape[key].safeParse(value[key]).success) creator[key] = value[key];
-    else
+    else if (!blank(value[key]))
       losses.push({
         field: "creators",
         key: "creators",
         reason: "invalid",
-        value: say(value[key])
+        value: say(value[key]),
+        subject
       });
   }
   return creator;
@@ -281,10 +279,58 @@ export function cleanDescriptor(detail: SourceDetail): {
  * The stored values a save would drop or change (N1): every loss of the cleaning but those of a
  * field the person typed (what they typed replaces the stored value by their own act).
  */
-export function lossesFor(detail: SourceDetail, typedNames: readonly string[]): StoredLoss[] {
+export function lossesFor(
+  detail: SourceDetail,
+  typedNames: readonly string[],
+  /** The values the save writes: the creators the person kept (Q1). */
+  values: FormValues = {}
+): StoredLoss[] {
   const typed = new Set(typedNames);
   if (typed.has("pageEnd")) typed.add("pageStart");
-  return cleanDescriptor(detail).losses.filter((loss) => !typed.has(loss.field));
+  // A typed creators field still drops what it never showed (Q1): a creator's losses stay named
+  // while the person keeps that creator (a role stays named while it is still written as stored);
+  // an entry with no valid name was never shown, and stays named.
+  const lines = typed.has("creators")
+    ? (values.creators ?? "")
+        .split("\n")
+        .map((line) => creatorLineParts(line))
+        .map(({ word, body }) => ({
+          word: word?.toLowerCase() ?? null,
+          name: (body.split("|", 1)[0] ?? "").trim()
+        }))
+    : [];
+  const kept = (loss: StoredLoss): boolean => {
+    if (loss.field !== "creators" || !typed.has("creators")) return !typed.has(loss.field);
+    if (loss.subject === undefined) return true;
+    const same = lines.filter((line) => line.name === loss.subject);
+    if (loss.reason === "role")
+      return same.some((line) => line.word === loss.value.trim().toLowerCase());
+    return same.length > 0;
+  };
+  const losses = cleanDescriptor(detail).losses.filter(kept);
+  // The stored title gives way to the source's own on any save that does not type it (minor 4).
+  const stored = storedDescriptor(detail).title;
+  if (
+    !typed.has("title") &&
+    typeof stored === "string" &&
+    stored.trim() &&
+    stored.trim() !== detail.title.trim()
+  )
+    losses.unshift({
+      field: "title",
+      key: "title",
+      reason: "title",
+      value: say(stored),
+      to: say(detail.title)
+    });
+  return losses;
+}
+
+/** A stable name for a set of losses: a save asked over one set is asked again over another (Q3). */
+export function lossKey(losses: readonly StoredLoss[]): string {
+  return losses
+    .map((loss) => `${loss.field}|${loss.reason}|${loss.value}|${loss.subject ?? ""}`)
+    .join("\n");
 }
 
 /** The form fields a stored value is flagged in (N1 c): what the field shows is not kept as it is. */
@@ -325,8 +371,9 @@ export function baseValues(detail: SourceDetail): FormValues {
   const stored = storedDescriptor(detail);
   const shown: FormValues = {};
   for (const loss of flaggedFields(detail).values())
-    if (loss.key !== "creators")
-      Object.assign(shown, draftToValues({ [loss.key]: stored[loss.key] }));
+    Object.assign(shown, draftToValues({ [loss.key]: stored[loss.key] }));
+  // The creators as stored (Q1): a role the list does not hold is shown as written ("ilustrador:
+  // Ana"), flagged, never as the role the save would make of it.
   return { ...kept, ...shown };
 }
 

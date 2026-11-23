@@ -72,34 +72,123 @@ const creatorRoles = new Set<Creator["role"]>([
   "contributor"
 ]);
 
+/**
+ * The words a creator's role is written with in the five interface languages and in older
+ * imports ("autor", "tradutora", "curatore"): each names one of the schema's roles.
+ */
+const roleWords: Readonly<Record<string, Creator["role"]>> = {
+  autor: "author",
+  autora: "author",
+  auteur: "author",
+  autore: "author",
+  writer: "author",
+  editora: "editor",
+  éditeur: "editor",
+  éditrice: "editor",
+  curatore: "editor",
+  tradutor: "translator",
+  tradutora: "translator",
+  traductor: "translator",
+  traductora: "translator",
+  traducteur: "translator",
+  traductrice: "translator",
+  traduttore: "translator",
+  organizador: "organizer",
+  organizadora: "organizer",
+  organisateur: "organizer",
+  organizzatore: "organizer",
+  org: "organizer",
+  apresentador: "host",
+  presentador: "host",
+  animateur: "host",
+  conduttore: "host",
+  canal: "channel",
+  chaîne: "channel",
+  canale: "channel",
+  colaborador: "contributor",
+  colaboradora: "contributor",
+  contributeur: "contributor",
+  collaboratore: "contributor"
+};
+
+/**
+ * The schema's role a written role word names: its own name, a word of an interface language, or
+ * "contributor" for a word the list does not hold (an older import's "ilustrador").
+ */
+export function creatorRoleOf(word: string): Creator["role"] {
+  const role = word.trim().toLowerCase();
+  if (creatorRoles.has(role as Creator["role"])) return role as Creator["role"];
+  return roleWords[role] ?? "contributor";
+}
+
+/** The word names a role of the list: its own name, or a word of a language for one. */
+export function creatorRoleKnown(word: string): boolean {
+  const role = word.trim().toLowerCase();
+  return creatorRoles.has(role as Creator["role"]) || role in roleWords;
+}
+
+/** A creator line's role word and the rest: "ilustrador: Ana Prado" → ["ilustrador", "Ana Prado"]. */
+export function creatorLineParts(line: string): { word: string | null; body: string } {
+  const match = line.trim().match(/^([\p{L}][\p{L}-]*)\s*:\s*(.*)$/u);
+  return match ? { word: match[1]!, body: match[2]! } : { word: null, body: line.trim() };
+}
+
 export function parseCreators(value: string): Creator[] {
   return value.split(/\n/).flatMap((line) => {
     const trimmed = line.trim();
     if (!trimmed) return [];
-    const roleMatch = trimmed.match(/^([a-z]+):\s*(.*)$/i);
-    const possibleRole = roleMatch?.[1]?.toLowerCase() as Creator["role"] | undefined;
-    const role = possibleRole && creatorRoles.has(possibleRole) ? possibleRole : "author";
-    const body =
-      roleMatch && possibleRole && creatorRoles.has(possibleRole) ? roleMatch[2]! : trimmed;
+    // A line's leading word is its role: a word the list does not hold is read as "contributor"
+    // (the name never takes the word in).
+    const { word, body } = creatorLineParts(trimmed);
+    const role = word ? creatorRoleOf(word) : "author";
     const [name, affiliation] = body.split("|", 2).map((part) => part.trim());
     return name ? [{ name, role, ...(affiliation ? { affiliation } : {}) }] : [];
   });
 }
 
-/** Creator lines as one field reads them: "Helena Duarte; editor: Ana Souza" (authors bare). */
-export function creatorsToField(value: string): string {
+/** The words a creators field shows for each role, in the interface's language (authors bare). */
+export type CreatorRoleLabels = Readonly<Record<Creator["role"], string>>;
+
+/**
+ * Creator lines as one field reads them: "Helena Duarte; editor: Ana Souza" (authors bare). With
+ * the interface's labels, a role the list holds is written in its language ("colaborador: Ana");
+ * a stored word the list does not hold is shown as stored ("ilustrador: Ana").
+ */
+export function creatorsToField(value: string, labels?: CreatorRoleLabels): string {
   return value
     .split("\n")
-    .map((line) => line.trim().replace(/^author:\s*/i, ""))
+    .map((line) => {
+      const trimmed = line.trim();
+      const { word, body } = creatorLineParts(trimmed);
+      if (!word) return trimmed;
+      const known = creatorRoles.has(word.toLowerCase() as Creator["role"])
+        ? (word.toLowerCase() as Creator["role"])
+        : null;
+      if (known === "author") return body;
+      if (known && labels) return `${labels[known]}: ${body}`;
+      return trimmed;
+    })
     .filter(Boolean)
     .join("; ");
 }
 
-/** The field's text back to creator lines. */
-export function creatorsFromField(value: string): string {
+/**
+ * The field's text back to creator lines. A role word in the interface's language is read back as
+ * its role; any other word is kept as typed, for the save to read (and name) it.
+ */
+export function creatorsFromField(value: string, labels?: CreatorRoleLabels): string {
+  const byLabel = new Map(
+    Object.entries(labels ?? {}).map(([role, label]) => [label.toLowerCase(), role])
+  );
   return value
     .split(";")
-    .map((part) => part.trim())
+    .map((part) => {
+      const trimmed = part.trim();
+      const { word, body } = creatorLineParts(trimmed);
+      const role = word ? byLabel.get(word.toLowerCase()) : undefined;
+      if (!role) return trimmed;
+      return role === "author" ? body : `${role}: ${body}`;
+    })
     .filter(Boolean)
     .join("\n");
 }

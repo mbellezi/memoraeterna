@@ -78,12 +78,13 @@ export function SourceMenu({
             {addPart.label}
           </DropdownMenuItem>
         ) : null}
-        {/* The irreversible action sits apart, in the danger tone (E6). */}
+        {/* The irreversible action sits apart, in the danger tone (E6), whether it is available or
+            waits with its reason: the menu has one look in every state (P6). */}
         {addPart ? <DropdownMenuSeparator /> : null}
         <DropdownMenuItem
           icon={<Trash2 />}
           data-delete-source=""
-          className={availability.enabled ? "[&>span]:text-danger" : undefined}
+          className="[&>span]:text-danger"
           disabled={!availability.enabled}
           {...(availability.enabled ? {} : { description: t("sourcePage.delete.busy") })}
           onSelect={() => {

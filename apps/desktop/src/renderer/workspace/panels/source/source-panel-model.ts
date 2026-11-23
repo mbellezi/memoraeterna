@@ -239,10 +239,15 @@ export function noteRows(
  * The notes the person edited or approved that an update left with the previous text (T241,
  * MNOTES): kept, out of Ask and search, listed apart. The source detail carries them as an
  * additive optional `previousVersionNotes` (each row a note as `atomicNotes` holds it, plus
- * `versionCreatedAt`, the date of the text version it cites), which the shared type does not name
- * yet: the read is tolerant, and a row it cannot read is left out.
+ * `citedVersionAt`, the date of the text version it cites, and `citedDocumentId`, that version's
+ * document), which the shared type does not name yet: the read is tolerant, and a row it cannot
+ * read is left out. A row carries the meta a current note's does when it can be read (P4): its
+ * part, or its section in the cited version when the detail carries that version's chunks.
  */
-export function previousNoteRows(detail: SourceDetail): {
+export function previousNoteRows(
+  detail: SourceDetail,
+  parts: ReadonlyMap<string, string> = new Map()
+): {
   rows: NoteRow[];
   /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
   versionAt: string | null;
@@ -261,10 +266,10 @@ export function previousNoteRows(detail: SourceDetail): {
       title: note.title,
       createdAt,
       // The section is the previous text's: the current headings would name the wrong one.
-      section: null,
+      section: previousSection(detail, note, parts),
       fresh: false
     });
-    const cited = typeof note.versionCreatedAt === "string" ? note.versionCreatedAt : null;
+    const cited = typeof note.citedVersionAt === "string" ? note.citedVersionAt : null;
     if (
       cited &&
       Number.isFinite(Date.parse(cited)) &&
@@ -278,6 +283,25 @@ export function previousNoteRows(detail: SourceDetail): {
       left.id.localeCompare(right.id)
   );
   return { rows, versionAt };
+}
+
+/** A previous note's section: its part, or its place in the cited version's own text, else none. */
+function previousSection(
+  detail: SourceDetail,
+  note: Record<string, unknown>,
+  parts: ReadonlyMap<string, string>
+): NoteSection | null {
+  const sourceItemId = typeof note.sourceItemId === "string" ? note.sourceItemId : detail.id;
+  const part = sourceItemId === detail.id ? undefined : parts.get(sourceItemId);
+  if (part) return { kind: "heading", title: part };
+  const cited = detail.documents.find((document) => document.id === note.citedDocumentId);
+  if (!cited || typeof note.evidenceChunkId !== "string") return null;
+  return sectionOf(
+    { ...detail, documents: [cited] },
+    new Map([[cited.id, sectionHeadings(cited.canonicalMarkdown)]]),
+    { ...(note as unknown as SourceDetail["atomicNotes"][number]), sourceItemId: detail.id },
+    parts
+  );
 }
 
 // ---------------------------------------------------------------------------

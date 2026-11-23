@@ -25,7 +25,7 @@ import { formatView } from "../../route";
 import { openInMapAddress } from "./open-in-map";
 import type { CitationOrigin } from "./citation-origin";
 import { SourceNoteRows } from "./source-note-rows";
-import { PreviousNotes } from "./previous-notes";
+import { PreviousNotes, PreviousNotesPointer } from "./previous-notes";
 import type { SourceSnapshot } from "./source-controller";
 import { SourceMenu } from "./source-menu";
 import {
@@ -516,10 +516,10 @@ export function SourcePanelView({
   useEffect(() => {
     if (submits === 0) return;
     const session = edit.session;
-    // After the page named the stored values a save drops, ⌘↵ is "Salvar mesmo assim" (N1).
-    const accept = session.kind !== "none" && Boolean(session.lossAsked);
-    if (session.kind === "form") void saveForm(accept);
-    else if (session.kind === "text") void saveText(accept);
+    // After the page named the stored values a save drops, ⌘↵ is "Salvar mesmo assim" (N1): the
+    // save itself knows whether it named this very set (Q3), so a new set is named again.
+    if (session.kind === "form") void saveForm();
+    else if (session.kind === "text") void saveText();
     // Only a new ⌘↵ saves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submits]);
@@ -676,7 +676,9 @@ export function SourcePanelView({
   const expectsMore = strip.status === "loading" ? false : model.expectsNotes && generating;
   const visibleOnTab = tab === "overview" ? overviewNotes : tab === "notes" ? notesShown : 0;
   // The notes an update left with the previous text (MNOTES), listed apart on "Notas".
-  const previous = useMemo(() => previousNoteRows(detail), [detail]);
+  const previous = useMemo(() => previousNoteRows(detail, parts), [detail, parts]);
+  // Each click on the tab's pointer line opens the group and scrolls to it (P4).
+  const [revealPrevious, setRevealPrevious] = useState(0);
   const wantedIds = useMemo(
     () =>
       mode === "compact"
@@ -975,6 +977,11 @@ export function SourcePanelView({
         {tab === "notes" ? (
           <section className="mb-8">
             <div className="mb-1">{notesHeading}</div>
+            <PreviousNotesPointer
+              t={t}
+              count={previous.rows.length}
+              onReveal={() => setRevealPrevious((count) => count + 1)}
+            />
             {empty ?? rowsView}
             {notesCount > notesShown ? (
               <Button
@@ -993,6 +1000,7 @@ export function SourcePanelView({
               versionAt={previous.versionAt}
               now={readAt}
               open={notesCount === 0}
+              reveal={revealPrevious}
               paths={paths}
               onOpen={handlers.onOpen}
             />

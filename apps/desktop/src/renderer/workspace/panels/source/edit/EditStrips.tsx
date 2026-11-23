@@ -1,5 +1,14 @@
 import { useId } from "react";
-import { Clock, Info, RefreshCw } from "lucide-react";
+import {
+  Clock,
+  Cloud,
+  Coins,
+  Info,
+  Laptop,
+  Loader,
+  RefreshCw,
+  type LucideIcon
+} from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
@@ -12,11 +21,11 @@ import { inlineLink } from "../SourceStrip";
  * What a text save says after it (D47, frames 9b and 9c; T241 rounds 2 and 3: D9, M3, E2, E3). The
  * strip in the page's strip slot right after the save: Ask and search keep the previous text and its
  * notes until the notes are updated (MNOTES: the superseded text stays the one they read until a run
- * makes the new notes current); the update's button with the route it would use as a muted chip
- * beside it; one caption line, what the update archives and keeps, with the way to the previous
+ * makes the new notes current); the update's button, then the route it would use as a muted label
+ * with its glyph after the buttons (P3); one caption line, what the update archives and keeps, with the way to the previous
  * text ("Ver o texto anterior"). Then, until a run makes the notes again, one slim line in the same
  * slot, on every tab and after a reload, read from the source's own marks (`summaryStale`,
- * `contentChangedAt`): when the text changed, "Atualizar notas" and the chip; the caption is the
+ * `contentChangedAt`): when the text changed, "Atualizar notas" and the label; the caption is the
  * button's hint. Without a ready writing route (the readiness an import's processing choice reads)
  * the button is unavailable and a line says why and where the route is chosen; a route that could
  * not be read says so, with a retry, never "no writer" (N3).
@@ -29,19 +38,23 @@ const sameLocalDay = (left: number, right: number) =>
 /** The update's state for the route it would use (M3, N3). */
 function routeState(t: Translator, route: NotesRoute | undefined) {
   const ready = route?.status === "ready" ? route : null;
-  const chip =
+  const label: RouteLabelText | null =
     !route || route.status === "loading"
-      ? t("sourcePage.inPlaceEdit.routeChecking")
+      ? { icon: Loader, text: t("sourcePage.inPlaceEdit.routeChecking") }
       : !ready?.writer
         ? null
         : ready.billing === "local"
-          ? t("sourcePage.strip.cost.local")
+          ? { icon: Laptop, text: t("sourcePage.strip.cost.local") }
           : ready.billing === "subscription"
-            ? t("sourcePage.strip.cost.subscription")
+            ? { icon: Cloud, text: t("sourcePage.strip.cost.subscription") }
             : ready.billing === "per_token"
-              ? ready.model
-                ? t("sourcePage.inPlaceEdit.routeMetered", { values: { model: ready.model } })
-                : t("sourcePage.inPlaceEdit.routeMeteredUnnamed")
+              ? {
+                  // A metered route names its model and that it has a cost (P3).
+                  icon: Coins,
+                  text: ready.model
+                    ? t("sourcePage.inPlaceEdit.routeMetered", { values: { model: ready.model } })
+                    : t("sourcePage.inPlaceEdit.routeMeteredUnnamed")
+                }
               : null;
   return {
     /** The click can be made: the route is known and has a writer. */
@@ -50,8 +63,13 @@ function routeState(t: Translator, route: NotesRoute | undefined) {
     noWriter: ready?.writer === false,
     /** The route could not be read: "could not check", with a retry. */
     error: route?.status === "error",
-    chip
+    label
   };
+}
+
+interface RouteLabelText {
+  icon: LucideIcon;
+  text: string;
 }
 
 /** What the update archives and keeps, in one line (E3). The edited-notes clause is its own key. */
@@ -61,16 +79,22 @@ function captionText(t: Translator): string {
   });
 }
 
-/** The route the update would use, as a muted chip beside its button (E3). */
-function RouteChip({ text }: { text: string | null }) {
-  return text ? (
+/**
+ * The route the update would use (E3, P3): a label, not a control, so no pill: a small glyph and
+ * muted text after the buttons, the same on the strip and on the stale line.
+ */
+function RouteLabel({ label }: { label: RouteLabelText | null }) {
+  if (!label) return null;
+  const Icon = label.icon;
+  return (
     <span
       data-route-line=""
-      className="inline-flex items-center rounded-full bg-soft px-2 py-0.5 text-xs text-secondary-foreground"
+      className="inline-flex min-w-0 items-center gap-1.5 text-xs text-secondary-foreground [&>svg]:size-3.5 [&>svg]:shrink-0"
     >
-      {text}
+      <Icon aria-hidden="true" />
+      <span className="min-w-0 [text-wrap:pretty]">{label.text}</span>
     </span>
-  ) : null;
+  );
 }
 
 /** Why the update waits on its route: no writer (and where to choose one), or a failed read. */
@@ -166,6 +190,7 @@ export function AfterSaveStrip({
   const id = useId();
   const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
+  const laterId = `${id}-later`;
   const state = routeState(t, route);
   return (
     <section
@@ -198,10 +223,16 @@ export function AfterSaveStrip({
           <RefreshCw aria-hidden="true" />
           {t("sourcePage.inPlaceEdit.updateNotes")}
         </Button>
-        <RouteChip text={state.chip} />
-        <Button variant="ghost" data-update-later="" onClick={onLater}>
-          {t("sourcePage.inPlaceEdit.notNow")}
-        </Button>
+        {/* What "Agora não" does is its hint (P7): the strip folds into the stale line. */}
+        <Tooltip label={t("sourcePage.inPlaceEdit.notNowHint")} tone="raised" side="bottom">
+          <Button variant="ghost" data-update-later="" aria-describedby={laterId} onClick={onLater}>
+            {t("sourcePage.inPlaceEdit.notNow")}
+            <span id={laterId} className="sr-only">
+              {t("sourcePage.inPlaceEdit.notNowHint")}
+            </span>
+          </Button>
+        </Tooltip>
+        <RouteLabel label={state.label} />
       </div>
       <div className="grid gap-1.5">
         <RouteProblem
@@ -292,7 +323,7 @@ export function StaleLine({
               {t("sourcePage.inPlaceEdit.updateNotesShort")}
             </Button>
           </Tooltip>
-          <RouteChip text={state.chip} />
+          <RouteLabel label={state.label} />
         </div>
       </div>
       <span id={captionId} className="sr-only">

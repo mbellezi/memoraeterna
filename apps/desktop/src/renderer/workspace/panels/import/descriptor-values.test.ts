@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDescriptor, draftToValues, preserveDescriptorDetails } from "./descriptor-values";
+import {
+  buildDescriptor,
+  creatorRoleKnown,
+  creatorsFromField,
+  creatorsToField,
+  draftToValues,
+  parseCreators,
+  preserveDescriptorDetails,
+  type CreatorRoleLabels
+} from "./descriptor-values";
 
 /** A stored Book with what the edit form never shows: a contents plan, a URL-only cover, ids. */
 const storedBook = {
@@ -85,5 +94,43 @@ describe("an edit keeps what the form does not show (code F2)", () => {
     expect(saved.creators).toHaveLength(2);
     expect(saved.creators[0]).toEqual(storedBook.creators[0]);
     expect(saved.creators[1]).toEqual({ name: "Walnice Nogueira Galvão", role: "editor" });
+  });
+});
+
+describe("the creators field in the interface's language (Q1, T241 round 4)", () => {
+  const pt: CreatorRoleLabels = {
+    author: "autor",
+    editor: "editor",
+    translator: "tradutor",
+    organizer: "organizador",
+    channel: "canal",
+    host: "apresentador",
+    contributor: "colaborador"
+  };
+
+  it("writes a known role in the interface's words, an unknown one as stored, the author bare", () => {
+    const value = "ilustrador: Ana Prado\nauthor: Rui\ncontributor: Lia\ntranslator: Ivo";
+    expect(creatorsToField(value, pt)).toBe(
+      "ilustrador: Ana Prado; Rui; colaborador: Lia; tradutor: Ivo"
+    );
+    // Without labels the schema's own words show.
+    expect(creatorsToField(value)).toBe(
+      "ilustrador: Ana Prado; Rui; contributor: Lia; translator: Ivo"
+    );
+  });
+
+  it("reads the interface's words back to the schema's roles, and keeps any other word", () => {
+    expect(creatorsFromField("colaborador: Lia; autor: Rui; ilustrador: Ana", pt)).toBe(
+      "contributor: Lia\nRui\nilustrador: Ana"
+    );
+  });
+
+  it("never reads a role word as part of a name; an unknown word is a contributor", () => {
+    expect(parseCreators("ilustrador: Ana Prado")).toEqual([
+      { name: "Ana Prado", role: "contributor" }
+    ]);
+    expect(parseCreators("tradutora: Ana")).toEqual([{ name: "Ana", role: "translator" }]);
+    expect(creatorRoleKnown("colaborador")).toBe(true);
+    expect(creatorRoleKnown("ilustrador")).toBe(false);
   });
 });

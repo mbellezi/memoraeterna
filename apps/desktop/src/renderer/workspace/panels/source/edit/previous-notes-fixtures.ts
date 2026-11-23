@@ -9,18 +9,21 @@ const day = 24 * 3_600_000;
  * The paper after an update over a new text (T241, MNOTES): two notes the person edited or
  * approved stayed with the previous text. The detail carries them as the additive optional
  * `previousVersionNotes` the main process adds (each a note as `atomicNotes` holds it, plus
- * `versionCreatedAt`, the date of the text version it cites). Every value is synthetic.
+ * `citedVersionAt`, the date of the text version it cites, and `citedDocumentId`, that version's
+ * document). Every value is synthetic.
  */
 export function paperWithPreviousNotes(now: number = Date.now()): SourceDetail {
   const detail = editedPaper(now);
   const [first] = detail.atomicNotes;
-  const versionCreatedAt = new Date(now - 3 * day).toISOString();
+  const citedVersionAt = new Date(now - 3 * day).toISOString();
+  const citedDocumentId = uuid(149);
   const kept = (index: number, title: string, hours: number) => ({
     ...(first ?? {}),
     id: uuid(150 + index),
     title,
     createdAt: new Date(now - 4 * day - hours * 3_600_000).toISOString(),
-    versionCreatedAt
+    citedVersionAt,
+    citedDocumentId
   });
   return {
     ...detail,

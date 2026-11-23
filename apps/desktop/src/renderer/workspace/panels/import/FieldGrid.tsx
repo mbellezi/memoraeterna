@@ -6,7 +6,12 @@ import { cn } from "../../../lib/cn";
 import { Input } from "../../../components/ui/input";
 import { normalizeTags } from "../../../components/ui/tag-input";
 import { Tooltip } from "../../../components/ui/tooltip";
-import { creatorsFromField, creatorsToField, type FormValues } from "./descriptor-values";
+import {
+  creatorsFromField,
+  creatorsToField,
+  type CreatorRoleLabels,
+  type FormValues
+} from "./descriptor-values";
 import { isSubmitKey } from "./import-model";
 import { fieldLabelKey, type KindField } from "./field-registry";
 import { Select } from "../../../components/ui/select";
@@ -21,6 +26,22 @@ const languages = ["und", "pt-BR", "en", "es", "fr", "it", "de", "ja", "zh", "ar
 export function languageLabel(t: Translator, code: string): string {
   const name = getLanguageDisplayName(t.locale, code);
   return name.charAt(0).toLocaleUpperCase(t.locale) + name.slice(1);
+}
+
+/**
+ * The role words a creators field writes, in the interface's language (Q1, T241 round 4): no
+ * English token in a pt-BR form; the same words are read back.
+ */
+export function creatorRoleLabels(t: Translator): CreatorRoleLabels {
+  return {
+    author: t("import.creatorRoles.author"),
+    editor: t("import.creatorRoles.editor"),
+    translator: t("import.creatorRoles.translator"),
+    organizer: t("import.creatorRoles.organizer"),
+    channel: t("import.creatorRoles.channel"),
+    host: t("import.creatorRoles.host"),
+    contributor: t("import.creatorRoles.contributor")
+  };
 }
 
 /**
@@ -248,12 +269,14 @@ export function FieldControl({
           <Input
             id={id}
             disabled={disabled}
-            value={creatorsToField(value)}
+            value={creatorsToField(value, creatorRoleLabels(t))}
             placeholder={placeholder}
             invalid={invalid}
             aria-describedby={describedBy}
             className={cn("h-9 text-sm", room)}
-            onChange={(event) => onChange(creatorsFromField(event.target.value))}
+            onChange={(event) =>
+              onChange(creatorsFromField(event.target.value, creatorRoleLabels(t)))
+            }
           />
           {mark}
         </span>
@@ -300,7 +323,7 @@ function LockedValue({
     field.control === "language"
       ? languageLabel(t, value || "und")
       : field.control === "creators"
-        ? creatorsToField(value)
+        ? creatorsToField(value, creatorRoleLabels(t))
         : value;
   return (
     <div

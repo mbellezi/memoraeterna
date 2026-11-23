@@ -179,6 +179,11 @@ export class SourceController {
   private notesRequestedAt: number | null = null;
   /** The update's run is on the strip and not finished: its end says how it went. */
   private notesWatching = false;
+  /**
+   * The run watched is the one this page's click asked for: only its failure reads "unfinished". A
+   * run main named on "already" (a second panel's, say) is waited for, and its end says nothing.
+   */
+  private notesOwnRun = false;
   /** The update's button was on screen: its route is read again when it may have moved (N3). */
   private routeWanted = false;
   /** The newest route read; an older answer arriving later is dropped. */
@@ -382,7 +387,9 @@ export class SourceController {
       if (this.sourceId !== sourceId) return;
       if (errorMessageKey(error) === "sourceWorkspace.processing") {
         // A run of this source is already active: still pending, now with its own line, until the
-        // strip shows that run (any queued or running one counts).
+        // strip shows that run (any queued or running one counts). It is not this click's run: its
+        // failure is not said as this update's (minor 2).
+        this.notesRequestedAt = null;
         this.update({ notesUpdate: { status: "already" } });
         void this.readProgress();
         return;
@@ -441,6 +448,7 @@ export class SourceController {
     this.firstSourceAsked = false;
     this.notesRequestedAt = null;
     this.notesWatching = false;
+    this.notesOwnRun = false;
     this.routeWanted = false;
     this.routeToken += 1;
     this.wanted.clear();
@@ -531,13 +539,27 @@ export class SourceController {
       if (this.notesRequestedAt !== null && runShown(progress, this.notesRequestedAt)) {
         this.notesRequestedAt = null;
         this.notesWatching = runUnfinished(progress);
+        this.notesOwnRun = true;
         this.update({ notesUpdate: this.notesWatching ? { status: "idle" } : outcome(progress) });
       } else if (this.notesWatching && !runUnfinished(progress)) {
         this.notesWatching = false;
-        this.update({ notesUpdate: outcome(progress) });
+        this.update({ notesUpdate: this.notesOwnRun ? outcome(progress) : { status: "idle" } });
+        this.notesOwnRun = false;
+      } else if (
+        this.snapshot.notesUpdate?.status === "unfinished" &&
+        progress.run?.status === "succeeded"
+      ) {
+        // A later run of this source made the notes (minor 1): the previous text is no longer the
+        // one in use, so "unfinished" is no longer true.
+        this.update({ notesUpdate: { status: "idle" } });
       } else if (this.snapshot.notesUpdate?.status === "already") {
-        if (runUnfinished(progress)) this.notesWatching = true;
-        else {
+        if (runUnfinished(progress)) {
+          // The strip shows the run main named: the button is no longer pending; its end is
+          // waited for, and says nothing of this page's click.
+          this.notesWatching = true;
+          this.notesOwnRun = false;
+          this.update({ notesUpdate: { status: "idle" } });
+        } else {
           // The run main named has ended meanwhile (N5): nothing is left to wait for.
           this.notesRequestedAt = null;
           this.update({ notesUpdate: { status: "idle" } });

@@ -395,8 +395,11 @@ export function PanelFrame({
             ref={ribbonBox}
             data-ribbon-stuck={scrolled ? "" : undefined}
             className={cn(
-              "sticky top-0 z-[1] -mx-1 bg-surface px-1",
-              compact ? "pt-4" : "pt-5",
+              // Full bleed (P5): the ribbon's ground takes back the body's side padding, so the band
+              // a scrolled page slides under spans the panel's whole width, over the main column
+              // and any margin column alike, at every width.
+              "sticky top-0 z-[1] bg-surface",
+              compact ? "-mx-4 px-4 pt-4" : "-mx-(--top-pl) px-(--top-pl) pt-5",
               // While the page slides beneath it, the ribbon's ground reaches 8 px below its line
               // of text, and its edge is drawn there (T241 round 2, D3): what scrolls under it is
               // cut on that ground, never right under the crumbs. At rest it takes no room.

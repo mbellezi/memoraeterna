@@ -15,6 +15,7 @@ import {
   keptValues,
   lookupQuery,
   lossesFor,
+  lossKey,
   reloadKeeping,
   reloadText,
   saveInput,
@@ -308,6 +309,64 @@ describe("stored values a save would drop (N1)", () => {
       // A key a book does not hold: named by its stored name.
       "url:unknown:not a url"
     ]);
+  });
+
+  it("keeps a creator's losses named while the person keeps that creator in a typed field (Q1)", () => {
+    // The round-4 probe: a role outside the list and an old detail, then the person adds a line.
+    const detail = {
+      ...paper(),
+      type: "Book",
+      title: "O livro",
+      metadata: {
+        descriptor: {
+          type: "Book",
+          title: "O livro",
+          language: "pt-BR",
+          creators: [{ name: "Ana", role: "ilustrador", nickname: "Aninha", sortName: "" }]
+        }
+      }
+    } as SourceDetail;
+    const base = baseValues(detail);
+    // The field shows what is stored: the role word as stored, never the role a save makes of it.
+    expect(base.creators).toBe("ilustrador: Ana");
+    const lost = (creators: string) =>
+      lossesFor(detail, ["creators"], { ...base, creators }).map(
+        ({ reason, value, subject }) => `${reason}:${value}:${subject ?? ""}`
+      );
+    expect(lost("ilustrador: Ana\nauthor: Zé")).toEqual([
+      "role:ilustrador:Ana",
+      "unknown:Aninha:Ana"
+    ]);
+    // A role the person rewrote is theirs; the old detail stays named while Ana is kept.
+    expect(lost("editor: Ana\nZé")).toEqual(["unknown:Aninha:Ana"]);
+    // Ana removed: nothing of hers is named.
+    expect(lost("author: Zé")).toEqual([]);
+    // A blank stored detail is no loss.
+    expect(lost("ilustrador: Ana").some((line) => line.includes("sortName"))).toBe(false);
+    // A new set of losses has a new name: a save asked over one set asks again over another (Q3).
+    expect(lossKey(lossesFor(detail, []))).not.toBe(
+      lossKey(lossesFor(detail, ["creators"], { ...base, creators: "editor: Ana" }))
+    );
+  });
+
+  it("names a stored title the save would replace with the source's own (minor 4)", () => {
+    const detail = paper();
+    const descriptor = detail.metadata.descriptor as Record<string, unknown>;
+    const renamed = {
+      ...detail,
+      title: "The column title",
+      metadata: { ...detail.metadata, descriptor: { ...descriptor, title: "The stored title" } }
+    } as SourceDetail;
+    expect(lossesFor(renamed, [])[0]).toMatchObject({
+      field: "title",
+      reason: "title",
+      value: "The stored title",
+      to: "The column title"
+    });
+    // A rename types the title: its own act, nothing named.
+    expect(lossesFor(renamed, ["title"])).toEqual([]);
+    // The same title in both places is no loss.
+    expect(lossesFor({ ...renamed, title: "The stored title" }, [])).toEqual([]);
   });
 
   it("a list over its cap keeps its first entries up to the cap: only the overflow leaves", () => {

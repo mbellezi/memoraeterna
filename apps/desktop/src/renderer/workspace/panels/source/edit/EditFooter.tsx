@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, Clock, Copy, Info, RefreshCw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -6,6 +6,7 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { cn } from "../../../../lib/cn";
 import { fieldLabelKey, fieldSpecs } from "../../import/field-registry";
+import { inlineLink } from "../SourceStrip";
 import type { SaveProblem, StoredLoss } from "./edit-model";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
@@ -45,28 +46,101 @@ export function fieldName(t: Translator, field: string): string {
 const shownItems = 5;
 
 /**
- * The stored values a save would drop or change (N1), in one line: "Esta fonte guarda valores em
- * formato antigo que não podem ser mantidos: ISBN “978…”, data “199”, papel “ilustrador” (vira
- * “colaborador”). Salvar remove ou ajusta esses valores."
+ * One stored value a save would drop or change (N1, P1): the field, the value as stored and what
+ * happens to it ("ISBN “9780306406158”: inválido, sai"; "Papel “ilustrador” de Ana Prado: vira
+ * “colaborador”"; "Tags: 1 além do limite de 200 sai: “rua 200”").
  */
-export function lossText(t: Translator, losses: readonly StoredLoss[]): string {
-  const items = losses.slice(0, shownItems).map((loss) => {
-    const field = fieldName(t, loss.field);
-    if (loss.reason === "role")
-      return t("sourcePage.inPlaceEdit.lossRole", {
-        values: { value: loss.value, role: t("sourcePage.inPlaceEdit.roleContributor") }
+export function lossItem(t: Translator, loss: StoredLoss): string {
+  const field = fieldName(t, loss.field);
+  const values = { field, value: loss.value, name: loss.subject ?? "" };
+  switch (loss.reason) {
+    case "title":
+      return t("sourcePage.inPlaceEdit.lossItemTitle", {
+        values: { value: loss.value, to: loss.to ?? "" }
       });
-    if (loss.reason === "overflow")
-      return t("sourcePage.inPlaceEdit.lossOverflow", {
-        values: { field, count: loss.count ?? 0, cap: loss.cap ?? 0, value: loss.value }
+    case "role":
+      return t("sourcePage.inPlaceEdit.lossItemRole", {
+        values: { ...values, role: t("import.creatorRoles.contributor") }
       });
-    return t("sourcePage.inPlaceEdit.lossValue", { values: { field, value: loss.value } });
-  });
-  const more = losses.length - shownItems;
-  if (more > 0) items.push(t("sourcePage.inPlaceEdit.lossMore", { values: { count: more } }));
-  // "a, b e c" in the page's language.
-  const list = new Intl.ListFormat(t.locale, { type: "conjunction" }).format(items);
-  return t("sourcePage.inPlaceEdit.lossLine", { values: { items: list } });
+    case "overflow":
+      return loss.count === 1
+        ? t("sourcePage.inPlaceEdit.lossItemOverflowOne", {
+            values: { ...values, cap: loss.cap ?? 0 }
+          })
+        : t("sourcePage.inPlaceEdit.lossItemOverflow", {
+            values: { ...values, count: loss.count ?? 0, cap: loss.cap ?? 0 }
+          });
+    case "unknown":
+      return t(
+        loss.subject === undefined
+          ? "sourcePage.inPlaceEdit.lossItemUnknown"
+          : "sourcePage.inPlaceEdit.lossItemCreatorDetail",
+        { values }
+      );
+    case "invalid":
+      return t(
+        loss.field !== "creators"
+          ? "sourcePage.inPlaceEdit.lossItemInvalid"
+          : loss.subject === undefined
+            ? "sourcePage.inPlaceEdit.lossItemCreatorNoName"
+            : "sourcePage.inPlaceEdit.lossItemCreatorInvalid",
+        { values }
+      );
+  }
+}
+
+/**
+ * The stored values a save would drop or change (N1, P1), as a short list under one sentence: at
+ * most five items, then "mais N itens", which shows the rest. The ways out (`children`) sit under
+ * it, both outlined: neither is the page's default act.
+ */
+export function LossList({
+  t,
+  losses,
+  children
+}: {
+  t: Translator;
+  losses: readonly StoredLoss[];
+  children?: ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? losses : losses.slice(0, shownItems);
+  const more = losses.length - shown.length;
+  return (
+    <div data-loss-line="" className="grid min-w-0 gap-1.5">
+      <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
+        <AlertTriangle aria-hidden="true" />
+        <span className="min-w-0 [text-wrap:pretty]">{t("sourcePage.inPlaceEdit.lossIntro")}</span>
+      </p>
+      <ul
+        data-loss-list=""
+        className="m-0 grid list-disc gap-0.5 pl-10 text-sm text-foreground marker:text-secondary-foreground"
+      >
+        {shown.map((loss, index) => (
+          <li key={index} className="[overflow-wrap:anywhere] [text-wrap:pretty]">
+            {lossItem(t, loss)}
+          </li>
+        ))}
+      </ul>
+      {more > 0 ? (
+        <p className="m-0 pl-10 text-sm">
+          <button
+            type="button"
+            data-loss-more=""
+            aria-expanded={false}
+            onClick={() => setAll(true)}
+            className={inlineLink}
+          >
+            {t(
+              more === 1 ? "sourcePage.inPlaceEdit.lossMoreOne" : "sourcePage.inPlaceEdit.lossMore",
+              { values: { count: more } }
+            )}
+          </button>
+        </p>
+      ) : null}
+      {children ? <div className="flex flex-wrap gap-2 pl-5.5 pt-1">{children}</div> : null}
+    </div>
+  );
 }
 
 function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
@@ -83,9 +157,6 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
         text: problemText(t, refusal.problem, session.kind === "form" ? "form" : "stored")
       };
     if (refusal) return { tone: "warning", text: t(refusal) };
-    // A save asked while stored values would go (N1): named here, above "Salvar mesmo assim".
-    if (session.lossAsked && edit.losses.length > 0)
-      return { tone: "warning", text: lossText(t, edit.losses) };
   }
   // The run guard (9e) is said once, on the actions row ("Disponível para salvar quando…").
   if (running) return null;
@@ -132,6 +203,8 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
     if (session.overNewer && edit.textChanged)
       return { tone: "warning", text: t("sourcePage.inPlaceEdit.textOverNewer") };
   }
+  // The list of stored values a save drops stands in for what a save does (P1).
+  if (edit.lossAsked) return null;
   // What a save does: the details generate nothing; the text asks afterwards (D8).
   return {
     tone: "info",
@@ -171,8 +244,9 @@ export function EditFooter({
         ? [t("sourcePage.inPlaceEdit.textWord")]
         : [];
   const conflict = session.refusal === "conflict";
-  // After the page named the stored values a save would drop, the save is a second act (N1).
-  const asked = Boolean(session.lossAsked) && edit.losses.length > 0;
+  // After the page named the stored values a save would drop, the save is a second act (N1); the
+  // list shows beside any other status, a reload's "check the marked fields" included (Q3).
+  const asked = edit.lossAsked && !session.refusal;
   const icon =
     status?.tone === "warning" ? (
       <AlertTriangle aria-hidden="true" className="text-warning" />
@@ -196,6 +270,11 @@ export function EditFooter({
           onCopy={() => void edit.copyText()}
           onDiscard={() => void edit.discard()}
         />
+      ) : null}
+      {asked ? (
+        <div role="status" className="border-b border-border px-(--top-pl) py-2.5">
+          <LossList t={t} losses={edit.losses} />
+        </div>
       ) : null}
       {status ? (
         <p
@@ -260,7 +339,8 @@ export function EditFooter({
             </Button>
           ) : null}
           <Button
-            variant="primary"
+            // Outlined while it is "Salvar mesmo assim" (P1): not the page's default act.
+            variant={asked ? "secondary" : "primary"}
             data-edit-save={asked ? "anyway" : ""}
             unavailable={!canSave}
             busy={session.saving}
@@ -274,7 +354,7 @@ export function EditFooter({
                   ? "sourcePage.inPlaceEdit.saveAnyway"
                   : "import.edit.save"
             )}
-            <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>
+            <Kbd tone={!asked && (canSave || session.saving) ? "on-solid" : "default"}>⌘↵</Kbd>
           </Button>
         </div>
       </div>

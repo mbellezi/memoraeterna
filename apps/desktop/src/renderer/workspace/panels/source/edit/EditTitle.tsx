@@ -6,7 +6,7 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
-import { lossText, problemText } from "./EditFooter";
+import { LossList, problemText } from "./EditFooter";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
 /**
@@ -111,7 +111,7 @@ export function EditTitle({
     // After a refused rename, ↵ saves the person's title over the newer one: the hint says so (D5).
     const over = refusal === "conflict";
     // The stored values the rename would drop, named before it is sent (N1).
-    const asked = Boolean(rename.lossAsked) && edit.losses.length > 0 && !line;
+    const asked = edit.lossAsked && !line;
     return (
       <div className="mb-1 grid gap-1" data-edit-title="rename">
         <h1 {...headingProps} className={cn(titleClass, "w-full")}>
@@ -149,33 +149,28 @@ export function EditTitle({
           ) : null}
           {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
           {asked ? (
-            <div className="grid gap-2" data-loss-line="">
-              <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
-                <AlertTriangle aria-hidden="true" />
-                <span className="min-w-0 [text-wrap:pretty]">{lossText(t, edit.losses)}</span>
-              </p>
-              <div className="flex flex-wrap gap-2 pl-5.5">
-                <Button
-                  variant="primary"
-                  size="compact"
-                  data-save-anyway=""
-                  busy={rename.saving}
-                  onClick={() => void edit.saveRename(true)}
-                >
-                  {t("sourcePage.inPlaceEdit.saveAnyway")}
-                  <Kbd tone="on-solid">↵</Kbd>
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  data-fix-details=""
-                  disabled={rename.saving}
-                  onClick={edit.fixInDetails}
-                >
-                  {t("sourcePage.inPlaceEdit.fixInDetails")}
-                </Button>
-              </div>
-            </div>
+            // Both ways out outlined, the fix first (P1): neither is the page's default act.
+            <LossList t={t} losses={edit.losses}>
+              <Button
+                variant="secondary"
+                size="compact"
+                data-fix-details=""
+                disabled={rename.saving}
+                onClick={edit.fixInDetails}
+              >
+                {t("sourcePage.inPlaceEdit.fixInDetails")}
+              </Button>
+              <Button
+                variant="secondary"
+                size="compact"
+                data-save-anyway=""
+                busy={rename.saving}
+                onClick={() => void edit.saveRename(true)}
+              >
+                {t("sourcePage.inPlaceEdit.saveAnyway")}
+                <Kbd>↵</Kbd>
+              </Button>
+            </LossList>
           ) : null}
           {(!line || over) && !asked ? (
             <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground">

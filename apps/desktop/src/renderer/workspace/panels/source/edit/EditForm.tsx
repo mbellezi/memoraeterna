@@ -8,9 +8,10 @@ import { Kbd } from "../../../../components/ui/kbd";
 import { FieldError } from "../../../../components/ui/text-field";
 import { cn } from "../../../../lib/cn";
 import { creatorsToField, supportsEnrichment } from "../../import/descriptor-values";
-import { FieldControl, languageLabel } from "../../import/FieldGrid";
+import { creatorRoleLabels, FieldControl, languageLabel } from "../../import/FieldGrid";
 import { fieldLabelKey, type KindField } from "../../import/field-registry";
-import { baseValues, flaggedFields, formFields, type StoredLoss } from "./edit-model";
+import { baseValues, formFields, type StoredLoss } from "./edit-model";
+import { lossItem } from "./EditFooter";
 import { NewerLine } from "./EditTitle";
 import type { Lookup, SourceEdit } from "./use-source-edit";
 
@@ -95,13 +96,27 @@ export function EditBar({
 function flagText(t: Translator, loss: StoredLoss): string {
   if (loss.reason === "role")
     return t("sourcePage.inPlaceEdit.flagRole", {
-      values: { value: loss.value, role: t("sourcePage.inPlaceEdit.roleContributor") }
+      values: { value: loss.value, role: t("import.creatorRoles.contributor") }
     });
   if (loss.reason === "overflow")
     return t("sourcePage.inPlaceEdit.flagOverflow", {
       values: { cap: loss.cap ?? 0, value: loss.value }
     });
   return t("sourcePage.inPlaceEdit.flagInvalid", { values: { value: loss.value } });
+}
+
+/**
+ * A field's flag: its stored value's reason. The creators field names each of its creators' losses
+ * (Q1): a role outside the list, a detail the app does not keep; they stay while the person keeps
+ * that creator, typed or not.
+ */
+function flagLine(t: Translator, losses: readonly StoredLoss[]): string {
+  const [first] = losses;
+  if (!first) return "";
+  if (first.field !== "creators") return flagText(t, first);
+  return losses
+    .map((loss) => (loss.reason === "role" ? flagText(t, loss) : lossItem(t, loss)))
+    .join(" · ");
 }
 
 export function EditForm({
@@ -127,8 +142,9 @@ export function EditForm({
   const form = edit.form;
   if (!form) return null;
   const fields = formFields(form.base);
-  // A stored value a save would drop shows in its field, flagged, until the person types there.
-  const flagged = flaggedFields(form.base);
+  // A stored value a save would drop shows in its field, flagged, until the person types there (a
+  // creator's, while that creator is kept): the very losses a save names (N1, Q1).
+  const flagsOf = (name: string) => edit.losses.filter((loss) => loss.field === name);
   const readOnly = form.saving || running;
   const canLookup = supportsEnrichment(form.base.type);
   return (
@@ -168,7 +184,8 @@ export function EditForm({
           const id = ids.field(field.name);
           const ringed = form.ringed.includes(field.name);
           const changed = edit.changed.includes(field.name);
-          const flag = changed ? undefined : flagged.get(field.name);
+          const flags = flagsOf(field.name);
+          const flag = flags[0];
           return (
             <div key={field.name} className="contents">
               <label
@@ -209,7 +226,7 @@ export function EditForm({
                   />
                 </div>
                 {flag ? (
-                  <FieldError id={ids.flag(field.name)}>{flagText(t, flag)}</FieldError>
+                  <FieldError id={ids.flag(field.name)}>{flagLine(t, flags)}</FieldError>
                 ) : null}
                 {ringed ? (
                   <NewerLine
@@ -236,7 +253,7 @@ function shownValue(
 ): string {
   const raw = baseValues(base)[name] ?? "";
   if (field.control === "language") return raw && raw !== "und" ? languageLabel(t, raw) : "";
-  if (field.control === "creators") return creatorsToField(raw);
+  if (field.control === "creators") return creatorsToField(raw, creatorRoleLabels(t));
   return raw;
 }
 
@@ -363,11 +380,14 @@ function ChangeList({
               description={
                 <span className="[overflow-wrap:anywhere]">
                   {change.from.trim() ? (
-                    <span className="line-through">{displayValue(change.name, change.from)}</span>
+                    <span className="line-through">
+                      {displayValue(t, change.name, change.from)}
+                    </span>
                   ) : (
                     <span className="italic">{t("sourcePage.inPlaceEdit.emptyValue")}</span>
                   )}{" "}
-                  → <span className="text-foreground">{displayValue(change.name, change.to)}</span>
+                  →{" "}
+                  <span className="text-foreground">{displayValue(t, change.name, change.to)}</span>
                 </span>
               }
             />
@@ -411,5 +431,5 @@ const providerNames: Readonly<Record<string, string>> = {
 
 const providerName = (id: string) => providerNames[id] ?? id;
 
-const displayValue = (name: string, value: string) =>
-  name === "creators" ? creatorsToField(value) : value;
+const displayValue = (t: Translator, name: string, value: string) =>
+  name === "creators" ? creatorsToField(value, creatorRoleLabels(t)) : value;
