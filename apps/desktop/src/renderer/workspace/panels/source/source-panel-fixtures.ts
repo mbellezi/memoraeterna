@@ -226,8 +226,9 @@ export function doneProgress(now: number = Date.now()): NonNullable<LibrarySourc
     steps: {
       read: { state: "done", pages: 24 },
       chunks: { state: "done", indexed: 142 },
-      notes: { state: "done", soFar: 18, estimate: 18 },
-      placed: { state: "done", count: 18 },
+      // The notes the fixture lists (its "Notas" tab counts 7): the strip and the tab agree (T241 B2).
+      notes: { state: "done", soFar: 7, estimate: 7 },
+      placed: { state: "done", count: 7 },
       summary: { state: "done" },
       // The fixture's two relations, one applied and one suggested, as the Conexões tab lists them.
       relations: { state: "done", count: 1, suggested: 1 }

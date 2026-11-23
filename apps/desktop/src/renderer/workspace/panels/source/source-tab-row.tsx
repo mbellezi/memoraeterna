@@ -4,8 +4,11 @@ import { cn } from "../../../lib/cn";
 
 /**
  * The tab row of the Source panel: a tablist whose current tab is marked by the accent colour and a
- * 2 px bar, with arrow keys, Home and End. Labels never shrink or cut: when the row is narrow the
- * tabs wrap to a second line whole. The panel owns the choice (`value`); the row owns no state.
+ * 2 px bar, with arrow keys, Home and End. Labels never shrink or cut, and the row never wraps
+ * (T241 round 2, D2): it is one line at every width, and when the tabs do not fit it scrolls
+ * sideways inside its own row, the chosen tab brought into view. The rule under the row is drawn
+ * inside it, so the scroll never clips it. The panel owns the choice (`value`); the row owns no
+ * state.
  */
 export interface TabItem<T extends string> {
   id: T;
@@ -34,14 +37,16 @@ export function SourceTabRow<T extends string>({
     const next = items[index];
     if (!next) return;
     onChange(next.id);
-    document.getElementById(`${id}-${next.id}`)?.focus();
+    const tab = document.getElementById(`${id}-${next.id}`);
+    tab?.focus();
+    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   };
   return (
     <div className="min-w-0">
       <div
         role="tablist"
         aria-label={label}
-        className="mb-5 flex flex-wrap gap-x-3 border-b border-border"
+        className="mb-5 flex flex-nowrap gap-x-3 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [box-shadow:inset_0_-1px_0_var(--color-border)] -mx-1"
       >
         {items.map((item, index) => {
           const current = item.id === value;
@@ -73,8 +78,9 @@ export function SourceTabRow<T extends string>({
                 focusTab(target);
               }}
               className={cn(
-                "-mb-px inline-flex items-baseline first:-ml-1 gap-1.5 rounded-sm border-b-2 px-1 py-2 text-sm whitespace-nowrap",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                "inline-flex shrink-0 items-baseline first:-ml-1 gap-1.5 rounded-sm border-b-2 px-1 py-2 text-sm whitespace-nowrap",
+                // Inside the edge: the row scrolls, so an outline outside it would be clipped.
+                "focus-ring-inset",
                 current
                   ? // A focused current tab keeps the outline and loses its underline: no two lines.
                     "border-accent font-semibold text-accent focus-visible:border-transparent"

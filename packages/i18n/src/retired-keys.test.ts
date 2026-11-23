@@ -20,7 +20,30 @@ const retiredKeys: readonly string[] = [
   "inbox.structure.impact.newPathOne",
   "inbox.structure.impact.newPathOther",
   "inbox.structure.impact.movedOne",
-  "inbox.structure.impact.movedOther"
+  "inbox.structure.impact.movedOther",
+  // The edit panel's own words: a source is edited where it is shown now, with the Source page's
+  // keys (D47, T241); its stale line reads the source's text change.
+  "sourcePage.stale",
+  "import.edit.conflictTitle",
+  "import.edit.conflictBody",
+  "import.edit.conflictCopied",
+  "import.edit.conflictCopy",
+  "import.edit.conflictDiscard",
+  "import.edit.conflictReload",
+  "import.edit.content",
+  "import.edit.contentWord",
+  "import.edit.lockedTitle",
+  "import.edit.lockedBody",
+  "import.edit.saveNote",
+  "import.edit.updated",
+  "import.edit.textOverNewer",
+  "import.edit.openFailedTitle",
+  "import.edit.lockedFooter",
+  "import.edit.showChanged",
+  "import.leave.editBody",
+  "import.leave.lockedBody",
+  "addFlow.importPanel.editTitle",
+  "addFlow.importPanel.errors.open"
 ];
 
 const has = (node: unknown, key: string): boolean => {

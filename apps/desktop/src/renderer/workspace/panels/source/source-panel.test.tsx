@@ -141,7 +141,7 @@ describe("the live generation strip", () => {
     const html = page(snapshot(stripOf(doneProgress(now))));
     expect(html).toContain('data-strip="done"');
     expect(html).toMatch(/Ready in 4\u00a0min/u);
-    expect(html).toContain("18 notes");
+    expect(html).toContain("7 notes");
     expect(html).toContain("1\u00a0connection");
     expect(html).toContain("1\u00a0suggestion");
     expect(html).not.toContain("Generating knowledge");
@@ -348,9 +348,9 @@ describe("the tabs", () => {
 
   it("are Overview, Notes, Connections, Content and Details, with counts on the lists", () => {
     const html = page(snapshot());
-    // A paper is a container (D47): its sections come first; with its own text it opens on the
-    // Overview and keeps "Conteúdo".
-    expect(tabs(html)).toEqual(["parts", "overview", "notes", "connections", "content", "details"]);
+    // A paper is a container (D47), but one imported with its own text, no plan and no section
+    // shows no sections tab (T241 round 2, D1): it opens on the Overview and keeps "Conteúdo".
+    expect(tabs(html)).toEqual(["overview", "notes", "connections", "content", "details"]);
     expect(html).toContain('role="tablist"');
     expect(html).toMatch(
       /aria-selected="true"[^>]*data-tab="overview"|data-tab="overview"[^>]*aria-selected="true"/u

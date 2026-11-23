@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ExternalLink, FileText, Pencil } from "lucide-react";
+import { ExternalLink, FileText } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../shared/ipc";
@@ -20,11 +20,12 @@ import { connectionCountWords } from "../../../lib/connection-words";
 import { dateTime } from "../../../lib/date-format";
 import { connectionsPageSize, currentDocuments, relationCounts } from "./source-panel-model";
 import { metadataEntries, relationStateLabel, relationTypeKey } from "./source-parts";
+import { languageName } from "./parts/WorkbenchMargin";
 
 /**
  * The bodies of the Source panel's Connections, Content and Details tabs. They are the parts the
  * old Source page had, redrawn on the tokens: no graph (the Map owns it, D19), the cited passage
- * marked in the text, and "Editar" going to the import panel (D32).
+ * marked in the text, and the source edited where it is shown (D47: the page hosts the form).
  */
 
 export const sectionHeading = "m-0 mb-2 text-sm font-semibold text-foreground";
@@ -32,15 +33,20 @@ export const sectionHeading = "m-0 mb-2 text-sm font-semibold text-foreground";
 export function Section({
   title,
   hint,
+  headingId,
   children
 }: {
   title: string;
   hint?: string;
+  /** The heading's id, for a link that leads here ("Ver o texto anterior", T241 E3). */
+  headingId?: string | undefined;
   children: ReactNode;
 }) {
   return (
     <section className="mb-8 min-w-0">
-      <h3 className={sectionHeading}>{title}</h3>
+      <h3 id={headingId} tabIndex={headingId ? -1 : undefined} className={sectionHeading}>
+        {title}
+      </h3>
       {hint ? (
         <p className="m-0 mb-3 text-xs leading-5 text-secondary-foreground [text-wrap:pretty]">
           {hint}
@@ -478,6 +484,15 @@ export function ContentTab({
                   ))}
                 </ol>
               </details>
+            ) : detail.metadata.summaryStale === true ? (
+              // A text saved without an update has no passages of its own yet: the count is never a
+              // bare 0 (T241, MNOTES).
+              <p
+                data-passages-pending=""
+                className="m-0 mt-6 text-sm text-secondary-foreground [text-wrap:pretty]"
+              >
+                {t("sourcePage.reader.passagesPending")}
+              </p>
             ) : null}
             {document.assets.length > 0 ? (
               <ul className="m-0 mt-4 grid list-none gap-1 p-0">
@@ -531,31 +546,39 @@ function FileButton({ name, openLabel, id }: { name: string; openLabel: string; 
 // ---------------------------------------------------------------------------
 // Details
 
+/**
+ * "Detalhes" (D47, frames 8d and 8f): the bar with "Editar fonte" (the page draws it, with its key
+ * and its run guard), the source's record on the same label-left grid the form in place uses, its
+ * files, its earlier versions and the raw metadata.
+ */
 export function DetailsTab({
   t,
   detail,
-  onEdit
+  bar,
+  earlierId
 }: {
   t: Translator;
   detail: SourceDetail;
-  onEdit: () => void;
+  /** "Editar fonte" and what it says beside it. */
+  bar: ReactNode;
+  /** The id of "Versões anteriores", where "Ver o texto anterior" leads (T241 E3). */
+  earlierId?: string;
 }) {
   const history = useSourceHistory(detail.id);
   const entries = metadataEntries(detail.metadata);
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button variant="secondary" onClick={onEdit}>
-          <Pencil aria-hidden="true" />
-          {t("sourcePage.edit")}
-        </Button>
+      {/* The row keeps the bar's gap under it whether "Abrir original" sits beside the bar or wraps
+          under it (S6): the row owns the margin, not the bar. */}
+      <div className="mb-5 flex flex-wrap items-start gap-x-4 gap-y-2 [&>[data-edit-bar]]:mb-0">
+        {bar}
         {detail.sourceUri ? (
           <a
             href={detail.sourceUri}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-sm text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-sm text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <ExternalLink aria-hidden="true" className="size-3.5" />
             {t("library.openOriginal")}
@@ -563,17 +586,19 @@ export function DetailsTab({
         ) : null}
       </div>
       <div className="mb-8 min-w-0">
-        <dl className="m-0 grid max-w-(--measure) gap-x-6 gap-y-3 sm:grid-cols-2">
+        <dl className="m-0 grid max-w-(--measure) grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)] gap-x-6 gap-y-2.5">
           {entries.map(([key, value]) => (
-            <div key={key} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">
+            <div key={key} className="contents">
+              <dt className="text-sm text-secondary-foreground">
                 {t(`sourcePage.fields.${key}` as MessageKey)}
               </dt>
-              <dd className="m-0 mt-0.5 text-sm text-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
+              <dd className="m-0 min-w-0 text-sm text-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
                 {key === "tags" ? (
                   <span className="flex flex-wrap gap-1.5">
                     <TagBadges tags={value.split(/[,\n]/)} t={t} />
                   </span>
+                ) : key === "language" ? (
+                  languageName(value, t.locale)
                 ) : (
                   value
                 )}
@@ -581,9 +606,13 @@ export function DetailsTab({
             </div>
           ))}
           {entries.some(([key]) => key === "language") ? null : (
-            <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{t("sourcePage.fields.language")}</dt>
-              <dd className="m-0 mt-0.5 text-sm text-foreground">{detail.language}</dd>
+            <div className="contents">
+              <dt className="text-sm text-secondary-foreground">
+                {t("sourcePage.fields.language")}
+              </dt>
+              <dd className="m-0 min-w-0 text-sm text-foreground">
+                {languageName(detail.language, t.locale)}
+              </dd>
             </div>
           )}
         </dl>
@@ -604,10 +633,15 @@ export function DetailsTab({
         </Section>
       ) : null}
       {detail.history.length > 1 ? (
-        <Section title={t("sourcePage.details.earlier")} hint={t("sourcePage.historyHint")}>
+        <Section
+          title={t("sourcePage.details.earlier")}
+          hint={t("sourcePage.historyHint")}
+          headingId={earlierId}
+        >
+          {/* The rows' words start at the section's edge (E6): the button's own inset is taken back. */}
           <ol className="m-0 grid list-none justify-items-start gap-1 p-0">
             {detail.history.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} className="-ml-3">
                 <Button
                   variant="ghost"
                   disabled={history.loading}

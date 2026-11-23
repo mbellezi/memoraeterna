@@ -16,6 +16,8 @@ import { isUnsorted, ribbonSegments } from "../../PathRibbon";
 import { noteParts, sourceListName } from "./source-panel-model";
 import { stripModel } from "./source-strip-model";
 import { summaryRefreshRequest } from "./parts/summary-refresh";
+import { updateNotesRequest } from "./edit/update-notes";
+import { errorMessageKey } from "../import/descriptor-values";
 
 /**
  * The state of one Source panel, outside React so every rule is tested without a renderer.
@@ -53,6 +55,33 @@ export type CostRead =
 
 export type RunActionState = { status: "idle" } | { status: "pending" } | { status: "failed" };
 
+/**
+ * "Atualizar notas" adds one state (MNOTES): the main process refused the request because a run of
+ * this source is already active (`sourceWorkspace.processing`, a second click or a second panel).
+ * It reads as pending, with its own line, until the strip shows that run. And one outcome: the run
+ * the update asked for (or the one main named) ended failed or cancelled: "unfinished", the previous
+ * text and its notes still in use, the button back. A run that succeeds needs no line: the source's
+ * marks change and the strip goes away.
+ */
+export type NotesUpdateState = RunActionState | { status: "already" } | { status: "unfinished" };
+
+/**
+ * What "Atualizar notas com o texto novo" would use, read before the click (M3): whether a writing
+ * route is ready (it chooses the plan, as an import does), its billing as the import estimate names
+ * it, and the model's name. A number needs the new text's passages, which exist only once a run
+ * has divided it, so none is promised here: the strip says the amount once the run has started.
+ */
+export type NotesRoute =
+  | { status: "loading" }
+  /** The route could not be read (N3): "could not check", with a retry; never "no writer". */
+  | { status: "error" }
+  | {
+      status: "ready";
+      writer: boolean;
+      billing: ImportEstimate["billing"] | null;
+      model: string | null;
+    };
+
 export interface SourceSnapshot {
   load: SourceLoad;
   strip: StripRead;
@@ -72,6 +101,12 @@ export interface SourceSnapshot {
   relationsEpoch: number;
   /** "Atualizar resumo do livro" (D47 A2): the container's summary asked again from its parts. */
   summaryRefresh?: RunActionState;
+  /** "Atualizar notas com o texto novo" (D47, T241): the notes made again from an edited text. */
+  notesUpdate?: NotesUpdateState;
+  /** The route and plan that update would use, read when its button is first on screen (M3). */
+  notesRoute?: NotesRoute;
+  /** How many times the strip was read: a "processing" refusal waits for the next read (M2). */
+  runsReads?: number;
 }
 
 export type SourceApi = {
@@ -81,6 +116,12 @@ export type SourceApi = {
   budget: Pick<DesktopApi["budget"], "estimateImport">;
   ingestion: Pick<DesktopApi["ingestion"], "process">;
 };
+
+/**
+ * The writing route as the import reads it (`lib/writer-route.ts`, `readWriterRoute`); it rejects
+ * when the settings cannot be read.
+ */
+export type WriterRouteRead = () => Promise<{ ready: boolean; modelId: string | null }>;
 
 export type Subscribe = <T extends AppEventType>(
   type: T,
@@ -95,6 +136,8 @@ export interface SourceControllerDeps {
   now?: () => number;
   /** Quiet time after a pushed change before the panel is read again. */
   refreshDelayMs?: number;
+  /** The writing route; without it no route is ready (the update only makes the text searchable). */
+  writerRoute?: WriterRouteRead;
 }
 
 const initialSnapshot = (): SourceSnapshot => ({
@@ -127,6 +170,24 @@ export class SourceController {
   private wasHidden = false;
   private recorded = false;
   private firstSourceAsked = false;
+  /** An edit is open: `job.progress` reads the strip even when it is not live (the run guard). */
+  private watching = false;
+  /** A strip read on `job.progress` is in flight; one more is asked after it, never a pile. */
+  private progressReading = false;
+  private progressQueued = false;
+  /** When "Atualizar notas" was asked: it stays pending until the strip shows that run (M3). */
+  private notesRequestedAt: number | null = null;
+  /** The update's run is on the strip and not finished: its end says how it went. */
+  private notesWatching = false;
+  /**
+   * The run watched is the one this page's click asked for: only its failure reads "unfinished". A
+   * run main named on "already" (a second panel's, say) is waited for, and its end says nothing.
+   */
+  private notesOwnRun = false;
+  /** The update's button was on screen: its route is read again when it may have moved (N3). */
+  private routeWanted = false;
+  /** The newest route read; an older answer arriving later is dropped. */
+  private routeToken = 0;
   private unsubscribers: Array<() => void> = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private relationsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -169,6 +230,8 @@ export class SourceController {
       this.wasHidden = false;
       void this.readAll(true);
     }
+    // Back from Ajustes › IA (or any other page): the route may have a writer now (N3).
+    if (!wasActive && this.routeWanted) void this.readNotesRoute(true);
   }
 
   /** "Tentar de novo" on a failed read. */
@@ -258,6 +321,117 @@ export class SourceController {
     }
   }
 
+  /**
+   * A read the page made itself after a save (T241): the panel shows it at once, and any read still
+   * in flight, older than the save, is dropped when it lands.
+   */
+  accept(detail: SourceDetail): void {
+    if (detail.id !== this.sourceId) return;
+    this.token += 1;
+    this.update({ load: { status: "ready", detail }, readAt: this.now() });
+    void this.readParts(detail);
+  }
+
+  /**
+   * While an edit is open the page follows the jobs even when its strip is not live (the run guard,
+   * D47): a run that starts on this source shows on the next `job.progress`, with no timer.
+   */
+  watchRuns(on: boolean): void {
+    this.watching = on;
+  }
+
+  /** A save was refused because a run started: the strip is read once, now. */
+  probeRuns(): void {
+    if (!this.active || this.sourceId === null) return;
+    void this.readProgress();
+  }
+
+  /**
+   * "Atualizar notas com o texto novo" (D47): the "Gerar notas" plan again on this source alone,
+   * over its new text (`reingestion`, edited notes kept, the other generated notes archived only
+   * when the new ones are current). Without a ready writing route nothing is asked: the button is
+   * unavailable and says where the route is chosen.
+   */
+  async updateNotes(): Promise<void> {
+    const sourceId = this.sourceId;
+    // A click on the unavailable button checks the route again first (N3): the main process says
+    // nothing when an AI profile or route changes, so a writer chosen meanwhile is seen here.
+    if (this.snapshot.notesRoute?.status === "ready" && !this.snapshot.notesRoute.writer)
+      await this.readNotesRoute(true);
+    const route = this.snapshot.notesRoute;
+    const update = this.snapshot.notesUpdate?.status;
+    if (
+      sourceId === null ||
+      this.snapshot.load.status !== "ready" ||
+      update === "pending" ||
+      update === "already" ||
+      route?.status !== "ready" ||
+      !route.writer
+    )
+      return;
+    // Pending from the click until the strip shows the run (M3): a second click meanwhile queues
+    // nothing, and the button never reads as idle while the run is not on screen yet.
+    this.notesRequestedAt = this.now();
+    this.update({ notesUpdate: { status: "pending" } });
+    try {
+      const result = await this.deps.api().ingestion.process(updateNotesRequest(sourceId));
+      if (this.sourceId !== sourceId) return;
+      if (!result.queued.some((entry) => entry.sourceItemId === sourceId)) {
+        // Nothing was queued for this source: there is no run to wait for.
+        this.notesRequestedAt = null;
+        this.update({ notesUpdate: { status: "failed" } });
+        return;
+      }
+      void this.readProgress();
+    } catch (error) {
+      if (this.sourceId !== sourceId) return;
+      if (errorMessageKey(error) === "sourceWorkspace.processing") {
+        // A run of this source is already active: still pending, now with its own line, until the
+        // strip shows that run (any queued or running one counts). It is not this click's run: its
+        // failure is not said as this update's (minor 2).
+        this.notesRequestedAt = null;
+        this.update({ notesUpdate: { status: "already" } });
+        void this.readProgress();
+        return;
+      }
+      this.notesRequestedAt = null;
+      this.update({ notesUpdate: { status: "failed" } });
+    }
+  }
+
+  /**
+   * The route "Atualizar notas" would use (M3): the writing route's readiness and model, and the
+   * billing the import estimate names. Read when its button is first on screen, and again (`again`)
+   * when the route may have moved (N3): the panel shown again, an AI setting or a local model
+   * changed, "Tentar de novo". A route already known stays on screen while it is read again. A read
+   * that fails says so ("error"), never "no writer".
+   */
+  async readNotesRoute(again = false): Promise<void> {
+    const sourceId = this.sourceId;
+    if (sourceId === null) return;
+    this.routeWanted = true;
+    const known = this.snapshot.notesRoute;
+    if (!again && known !== undefined) return;
+    const token = ++this.routeToken;
+    if (known === undefined || known.status !== "ready")
+      this.update({ notesRoute: { status: "loading" } });
+    const writer = this.deps.writerRoute
+      ? this.deps.writerRoute().catch(() => null)
+      : Promise.resolve({ ready: false, modelId: null });
+    const billing = this.deps
+      .api()
+      .budget.estimateImport({ chunkCount: 0 })
+      .then((estimate) => estimate.billing)
+      .catch(() => null);
+    const [route, kind] = await Promise.all([writer, billing]);
+    if (this.sourceId !== sourceId || token !== this.routeToken) return;
+    this.update({
+      notesRoute: route
+        ? { status: "ready", writer: route.ready, billing: kind, model: route.modelId }
+        : { status: "error" }
+    });
+  }
+
   // -------------------------------------------------------------------------
 
   private now(): number {
@@ -272,6 +446,11 @@ export class SourceController {
     this.progressAgain = false;
     this.recorded = false;
     this.firstSourceAsked = false;
+    this.notesRequestedAt = null;
+    this.notesWatching = false;
+    this.notesOwnRun = false;
+    this.routeWanted = false;
+    this.routeToken += 1;
     this.wanted.clear();
     this.queue.length = 0;
     this.stale = new Set();
@@ -352,7 +531,40 @@ export class SourceController {
       // `null`: the source is not there; the detail read says so, the strip has nothing to show.
       if (progress === null) return;
       const wasLive = this.isLive();
-      this.update({ strip: { status: "ready", progress }, readAt: this.now() });
+      this.update({
+        strip: { status: "ready", progress },
+        readAt: this.now(),
+        runsReads: (this.snapshot.runsReads ?? 0) + 1
+      });
+      if (this.notesRequestedAt !== null && runShown(progress, this.notesRequestedAt)) {
+        this.notesRequestedAt = null;
+        this.notesWatching = runUnfinished(progress);
+        this.notesOwnRun = true;
+        this.update({ notesUpdate: this.notesWatching ? { status: "idle" } : outcome(progress) });
+      } else if (this.notesWatching && !runUnfinished(progress)) {
+        this.notesWatching = false;
+        this.update({ notesUpdate: this.notesOwnRun ? outcome(progress) : { status: "idle" } });
+        this.notesOwnRun = false;
+      } else if (
+        this.snapshot.notesUpdate?.status === "unfinished" &&
+        progress.run?.status === "succeeded"
+      ) {
+        // A later run of this source made the notes (minor 1): the previous text is no longer the
+        // one in use, so "unfinished" is no longer true.
+        this.update({ notesUpdate: { status: "idle" } });
+      } else if (this.snapshot.notesUpdate?.status === "already") {
+        if (runUnfinished(progress)) {
+          // The strip shows the run main named: the button is no longer pending; its end is
+          // waited for, and says nothing of this page's click.
+          this.notesWatching = true;
+          this.notesOwnRun = false;
+          this.update({ notesUpdate: { status: "idle" } });
+        } else {
+          // The run main named has ended meanwhile (N5): nothing is left to wait for.
+          this.notesRequestedAt = null;
+          this.update({ notesUpdate: { status: "idle" } });
+        }
+      }
       // A run that ended may have promoted source relations, which publish no event of their own.
       if (wasLive && !this.isLive()) this.bumpRelations();
     } catch {
@@ -367,6 +579,27 @@ export class SourceController {
     if (sourceId === null) return;
     await this.readStrip(sourceId);
     this.afterRead();
+  }
+
+  /**
+   * The strip on `job.progress` while an edit is open and the strip is not live: one read at a
+   * time, and at most one more after it however many events arrive meanwhile.
+   */
+  private async followRuns(): Promise<void> {
+    if (this.progressReading) {
+      this.progressQueued = true;
+      return;
+    }
+    this.progressReading = true;
+    try {
+      await this.readProgress();
+    } finally {
+      this.progressReading = false;
+    }
+    if (this.progressQueued) {
+      this.progressQueued = false;
+      if (this.watching && this.active) void this.followRuns();
+    }
   }
 
   /** What a fresh read makes worth asking: the money line and the first-source hint, once each. */
@@ -436,6 +669,19 @@ export class SourceController {
         if (!this.active) return;
         if (this.isLive() || this.ownsAny(event.noteIds)) this.scheduleRelations();
       }),
+      // An AI setting or a local model changed: the update's route is read again (N3).
+      on("settings.changed", (event) => {
+        if (this.active && this.routeWanted && event.stores.includes("ai"))
+          void this.readNotesRoute(true);
+      }),
+      on("model.download", (event) => {
+        if (
+          this.active &&
+          this.routeWanted &&
+          (event.status === "ready" || event.status === "failed")
+        )
+          void this.readNotesRoute(true);
+      }),
       on("tree.changed", () => {
         if (!this.active) return;
         for (const noteId of this.snapshot.paths.keys()) this.stale.add(noteId);
@@ -450,6 +696,7 @@ export class SourceController {
           return;
         }
         if (this.isLive()) void this.readProgress();
+        else if (this.watching) void this.followRuns();
       })
     ];
   }
@@ -589,4 +836,30 @@ export class SourceController {
   private emit(): void {
     for (const listener of this.listeners) listener();
   }
+}
+
+/** How the update's run ended: failed or cancelled leaves the previous text in use (MNOTES). */
+function outcome(progress: NonNullable<LibrarySourceProgress>): NotesUpdateState {
+  const status = progress.run?.status;
+  return status === "failed" || status === "canceled"
+    ? { status: "unfinished" }
+    : { status: "idle" };
+}
+
+/** A run of the source is queued or running (paused or waiting for the person included). */
+function runUnfinished(progress: NonNullable<LibrarySourceProgress>): boolean {
+  const run = progress.run;
+  return run !== null && (run.status === "pending" || run.status === "running");
+}
+
+/**
+ * The strip shows the run asked at `since` (M3): one queued or running, or one that started or
+ * ended after it (a run short enough to end between two reads).
+ */
+function runShown(progress: NonNullable<LibrarySourceProgress>, since: number): boolean {
+  const run = progress.run;
+  if (!run) return false;
+  if (run.status === "pending" || run.status === "running") return true;
+  const at = Date.parse(run.startedAt ?? run.completedAt ?? "");
+  return Number.isFinite(at) && at >= since - 1000;
 }

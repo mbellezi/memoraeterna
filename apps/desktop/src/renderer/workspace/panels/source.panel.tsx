@@ -10,11 +10,14 @@ import {
 import { parseObjectAddress, type ObjectSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import type { SourceDetail } from "../../../shared/ipc";
+import { NoteLeaveDialog } from "../../components/note-page/NoteLeaveDialog";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Button } from "../../components/ui/button";
 import { LoadingState, Skeleton, SkeletonLines } from "../../components/ui/skeleton";
 import { recordView } from "../../lib/view-history";
+import { readWriterRoute } from "../../lib/writer-route";
 import type { PanelLoadState } from "../PanelFrame";
 import type { PanelProps } from "../PanelStack";
 import { useCitationOrigin } from "./source/citation-origin";
@@ -22,6 +25,8 @@ import { SourceController, type SourceSnapshot } from "./source/source-controlle
 import { SourceDeletion } from "./source/source-delete";
 import { SourceDeleteDialog } from "./source/source-delete-dialog";
 import { deletePlan } from "./source/source-panel-model";
+import { clearEdit } from "./source/edit/edit-intent";
+import { sourceLeaveCopy } from "./source/edit/leave-copy";
 import { SourceGrid, SourcePanelView } from "./source/SourcePanelView";
 import { SourceStripSkeleton } from "./source/SourceStrip";
 import { stripModel } from "./source/source-strip-model";
@@ -88,14 +93,24 @@ export function Component({
   onClose,
   onBack,
   opener,
-  current
+  current,
+  onLeaveGuard
 }: PanelProps) {
   const sourceId = sourceIdOf(address);
   const [controller] = useState(
     () =>
       new SourceController({
         api: () => window.app,
-        record: recordView
+        record: recordView,
+        // The route "Atualizar notas" would use, read as the import reads it (M3).
+        writerRoute: () =>
+          readWriterRoute({
+            listProfiles: () => window.app.ai.listProfiles(),
+            listProfileTasks: () => window.app.ai.listProfileTasks(),
+            listTaskRoutes: () => window.app.ai.listTaskRoutes(),
+            listProviders: () => window.app.ai.listProviders(),
+            listLocalModelStatuses: () => window.app.localModels.statuses()
+          })
       })
   );
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -117,6 +132,11 @@ export function Component({
 
   const reported: PanelLoadState = sourceId ? loadStateOf(snapshot) : "error";
   useEffect(() => onState(reported), [onState, reported]);
+  // A source that is gone spends an edit intent waiting for it (m5): no later page opens on it.
+  const gone = snapshot.load.status === "missing";
+  useEffect(() => {
+    if (gone && sourceId) clearEdit(sourceId);
+  }, [gone, sourceId]);
 
   // While the source is being made its place is a guess the ribbon says so; afterwards it is placed.
   const strip = snapshot.strip.status === "ready" ? snapshot.strip.progress : null;
@@ -141,6 +161,12 @@ export function Component({
       onRetryStrip: () => controller.retryStrip(),
       onRun: (request: "notes" | "retry") => void controller.run(request),
       onRefreshSummary: () => void controller.refreshSummary(),
+      onFresh: (fresh: SourceDetail) => controller.accept(fresh),
+      onUpdateNotes: () => void controller.updateNotes(),
+      onProbeRuns: () => controller.probeRuns(),
+      onWatchRuns: (on: boolean) => controller.watchRuns(on),
+      onReadNotesRoute: () => void controller.readNotesRoute(),
+      onRetryNotesRoute: () => void controller.readNotesRoute(true),
       want,
       onDelete: () => {
         if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));
@@ -150,9 +176,21 @@ export function Component({
     [controller, deletion, detail, generating, onOpen, onBack, sourceId, want]
   );
 
+  // The leave guard (D47, frame 8e): a close, a Back, a fold or another address in this panel asks
+  // before it drops an edit that was not saved; "Descartar e sair" closes the edit and goes on.
+  const guard = useLeaveGuard(onLeaveGuard);
+
   const withDialog = (page: ReactNode) => (
     <>
       {page}
+      {guard.leaving ? (
+        <NoteLeaveDialog
+          t={t}
+          copy={sourceLeaveCopy}
+          onKeepEditing={guard.keep}
+          onDiscard={guard.discard}
+        />
+      ) : null}
       <SourceDeleteDialog
         t={t}
         snapshot={deleteState}
@@ -208,6 +246,42 @@ export function Component({
       menuRef={menuRef}
       origin={origin}
       active={active}
+      onDirtyChange={guard.setDirty}
+      dropToken={guard.dropped}
     />
   );
+}
+
+/**
+ * The panel's leave guard: registered for the panel's life, it asks only while the page says an
+ * edit holds something unsaved, and never after a save (the page says it is clean first).
+ */
+function useLeaveGuard(onLeaveGuard: PanelProps["onLeaveGuard"]) {
+  const dirty = useRef(false);
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const [dropped, setDropped] = useState(0);
+  useEffect(() => {
+    if (!onLeaveGuard) return undefined;
+    onLeaveGuard((go) => {
+      if (dirty.current) setLeaving({ go });
+      else go();
+    });
+    return () => onLeaveGuard(null);
+  }, [onLeaveGuard]);
+  const setDirty = useCallback((next: boolean) => {
+    dirty.current = next;
+  }, []);
+  return {
+    leaving,
+    dropped,
+    setDirty,
+    keep: () => setLeaving(null),
+    discard: () => {
+      const go = leaving?.go;
+      dirty.current = false;
+      setLeaving(null);
+      setDropped((count) => count + 1);
+      go?.();
+    }
+  };
 }

@@ -8,6 +8,7 @@ import type { SourceSnapshot } from "./source-controller";
 import { SourceDeletion, type DeleteApi, type DeleteSnapshot } from "./source-delete";
 import { SourceDeleteDialog, deleteDialogState } from "./source-delete-dialog";
 import { deletePlan } from "./source-panel-model";
+import { SourceMenu } from "./source-menu";
 import { SourcePanelView } from "./SourcePanelView";
 import { runningProgress, sourceFixture, sourceFixtureAddress } from "./source-panel-fixtures";
 
@@ -227,6 +228,37 @@ describe("the Source panel's delete action, in the DOM", () => {
     expect(named("Deleting…").disabled).toBe(true);
     expect(named("Cancel").disabled).toBe(true);
     await dom.act(async () => finish(done));
+  });
+});
+
+describe("the overflow during a run (S6)", () => {
+  it("keeps every item it can still do available, and Rename beside the title waits with its reason", async () => {
+    const { deletion } = over();
+    await dom.render(<Host deletion={deletion} />);
+    // The fixture's run is unfinished: the title's Rename is the kit's unavailable link.
+    expect(dom.document.querySelector("[data-rename]")?.getAttribute("aria-disabled")).toBe("true");
+    dom.key(dom.document.querySelector("[data-source-menu]") as HTMLElement, "Enter");
+    const item = dom.document.querySelector("[data-delete-source]");
+    // Deleting stops the run, and the confirmation says so: it stays available.
+    expect(item?.getAttribute("aria-disabled")).toBeNull();
+    expect(item?.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  it("says why adding a part stays available while the notes are made", async () => {
+    await dom.render(
+      <SourceMenu
+        t={en}
+        portal={false}
+        running
+        availability={{ enabled: true }}
+        onDelete={vi.fn()}
+        addPart={{ label: en("sourcePage.actions.addPart.sections"), onSelect: vi.fn() }}
+      />
+    );
+    dom.key(dom.document.querySelector("[data-source-menu]") as HTMLElement, "Enter");
+    const part = dom.document.querySelector("[data-add-part]");
+    expect(part?.hasAttribute("data-disabled")).toBe(false);
+    expect(part?.textContent).toContain(en("sourcePage.actions.addPartRunning"));
   });
 });
 
