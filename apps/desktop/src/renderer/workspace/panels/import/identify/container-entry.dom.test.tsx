@@ -291,13 +291,24 @@ describe("the container entry's chip and primary", () => {
     await settle();
     // G6: an issue has no catalogue by title, and the entry says no lookup ran.
     expect(text()).toContain(
-      "Nenhuma busca no catálogo: Edição de periódico não tem registro por título."
+      "Nada foi buscado: o catálogo não tem registro de edição de periódico por título, então preencha a ficha à mão"
     );
+    // H3: with the publication blank, "Criar edição" is unavailable and says why from the start.
+    const create = dom.document.querySelector("[data-entry-create]")!;
+    expect(create.getAttribute("aria-disabled")).toBe("true");
+    expect(text()).toContain("Escreva o nome da publicação para criar a edição.");
+    expect(
+      dom.document.getElementById(create.getAttribute("aria-describedby") ?? "")?.textContent
+    ).toBe("Escreva o nome da publicação para criar a edição.");
     createKey();
     await settle();
     expect(called("ingestion.createContainerSource")).toHaveLength(0);
     expect(text()).toContain("Escreva o nome da publicação para criar a edição.");
     await type(fieldIn(dom.document, "compose-publicationTitle")!, "Quatro Cinco Um");
+    await settle();
+    expect(
+      dom.document.querySelector("[data-entry-create]")!.getAttribute("aria-disabled")
+    ).toBeNull();
     createKey();
     await settle(4);
     expect(called("ingestion.createContainerSource")).toHaveLength(1);

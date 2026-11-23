@@ -2343,7 +2343,8 @@
         },
         "fill": "fills the form with this record"
       },
-      "noLookup": "No catalogue lookup: {kind} has no record by title. Fill in the form by hand; a pasted ISBN or DOI is still looked up."
+      "noLookup": "No catalogue lookup: {kind} has no record by title. Fill in the form by hand; a pasted ISBN or DOI is still looked up.",
+      "noLookupSentence": "Nothing was looked up: the catalogue has no {kind} records by title, so fill in the form by hand (a pasted ISBN or DOI is still looked up)."
     }
   },
   "processing": {

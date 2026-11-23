@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -1454,17 +1455,31 @@ export function Composer({
       </Button>
     </div>
   );
+  // H3: an issue with its publication blank cannot be created: the button is unavailable and the
+  // reason sits beside it from the start (its field is on screen, beside the chip).
+  const publicationMissing =
+    !entryEmpty && !entryGate.ready && entryGate.reason === "publicationTitle";
   const entryStatus =
     saveFailure && !saving
       ? t(saveFailure)
       : entryBlocked && !entryGate.ready && entryGate.reason === entryBlocked
         ? t(gateKeys[entryBlocked])
-        : null;
+        : publicationMissing
+          ? t(gateKeys.publicationTitle)
+          : null;
+  const entryStatusWarns = Boolean((saveFailure && !saving) || entryBlocked);
   const entryResults = lookup.state === "results";
+  const id = useId();
+  const escapeCancels = Boolean(onCatalogue && onCancel && !locked && !detailsOpen && !busy);
   const entryFooter =
     isDirect && direct && onCatalogue ? (
       <ImportFooter
-        {...(entryStatus ? { status: entryStatus, statusTone: "warning" as const } : {})}
+        {...(entryStatus
+          ? {
+              status: <span id={`${id}-entry-why`}>{entryStatus}</span>,
+              statusTone: entryStatusWarns ? ("warning" as const) : ("neutral" as const)
+            }
+          : {})}
         note={t(
           entryResults
             ? "import.container.next.results"
@@ -1475,20 +1490,28 @@ export function Composer({
         actions={
           <>
             {onCancel ? (
-              <Button variant="ghost" disabled={locked} onClick={onCancel}>
+              <Button variant="secondary" disabled={locked} data-entry-cancel="" onClick={onCancel}>
                 {t("shell.actions.cancel")}
+                <Kbd aria-hidden="true">Esc</Kbd>
               </Button>
             ) : null}
             <Button
               variant={entryResults ? "secondary" : "primary"}
-              unavailable={entryEmpty}
+              unavailable={entryEmpty || publicationMissing}
               busy={saving}
               data-entry-create=""
+              {...(publicationMissing && entryStatus
+                ? { "aria-describedby": `${id}-entry-why` }
+                : {})}
               aria-keyshortcuts="Meta+Enter"
               onClick={createFromEntry}
             >
               {t(saving ? "import.container.creating" : createKeys[entryKind])}
-              <Kbd {...(entryResults || entryEmpty || saving ? {} : { tone: "on-solid" as const })}>
+              <Kbd
+                {...(entryResults || entryEmpty || publicationMissing || saving
+                  ? {}
+                  : { tone: "on-solid" as const })}
+              >
                 ⌘↵
               </Kbd>
             </Button>
@@ -1506,8 +1529,9 @@ export function Composer({
         actions={
           <>
             {onCancel ? (
-              <Button variant="ghost" disabled={busy} onClick={onCancel}>
+              <Button variant="secondary" disabled={busy} onClick={onCancel}>
                 {t("shell.actions.cancel")}
+                <Kbd aria-hidden="true">Esc</Kbd>
               </Button>
             ) : null}
             {lookup.state === "results" ? (
@@ -1896,6 +1920,13 @@ export function Composer({
       footer={footer}
       onSubmit={proceed}
       {...(isDirect && !container ? { onSubmitAnother: () => void saveDirect("another") } : {})}
+      onKeyDown={(event) => {
+        // H4: the catalogue's and the entry's "Cancelar" print "Esc", so Esc cancels there (a sheet
+        // or a menu above takes it first).
+        if (event.key !== "Escape" || event.defaultPrevented || !escapeCancels) return;
+        event.preventDefault();
+        onCancel?.();
+      }}
     >
       <div ref={root}>
         <PageGrid

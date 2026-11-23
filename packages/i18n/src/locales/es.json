@@ -2343,7 +2343,8 @@
         },
         "fill": "rellena la ficha con este registro"
       },
-      "noLookup": "Sin búsqueda en el catálogo: {kind} no tiene registro por título. Rellena la ficha a mano; un ISBN o DOI pegado sí se busca."
+      "noLookup": "Sin búsqueda en el catálogo: {kind} no tiene registro por título. Rellena la ficha a mano; un ISBN o DOI pegado sí se busca.",
+      "noLookupSentence": "No se buscó nada: el catálogo no tiene registros de {kind} por título, así que rellena la ficha a mano (un ISBN o DOI pegado sí se busca)."
     }
   },
   "processing": {

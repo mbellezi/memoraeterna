@@ -504,7 +504,9 @@ export function CatalogueBlock({
         <p role="status" className={statusLine} data-lookup="none">
           <Globe2 aria-hidden="true" />
           <span>
-            {t("import.container.noLookup", { values: { kind: t(kindNameKeys[sourceType]) } })}
+            {t("import.container.noLookupSentence", {
+              values: { kind: t(kindNameKeys[sourceType]).toLocaleLowerCase(t.locale) }
+            })}
           </span>
         </p>
       ) : (
@@ -598,9 +600,12 @@ function RecordGroup({
               onClick={() => onChoose(index)}
               onDoubleClick={() => onUse(candidate)}
               className={cn(
-                // One height for every record (G6): a long title or many authors end in an ellipsis, whole on hover.
-                "flex h-[4.75rem] cursor-default items-center gap-3 rounded-lg border px-3",
-                selected ? "border-accent bg-accent-soft" : "border-transparent hover:bg-soft"
+                // One height for every record (G6): a long title or many authors end in an ellipsis, whole on
+                // hover. The chosen one grows instead: its data whole, "Usar" under it (H4).
+                "flex cursor-default gap-3 rounded-lg border px-3",
+                selected
+                  ? "min-h-[4.75rem] items-start border-accent bg-accent-soft py-2.5"
+                  : "h-[4.75rem] items-center border-transparent hover:bg-soft"
               )}
             >
               {candidate.coverPreviewDataUrl ? (
@@ -617,12 +622,15 @@ function RecordGroup({
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span
                   title={candidate.title}
-                  className="truncate font-reading text-base font-semibold text-foreground"
+                  className={cn(
+                    "font-reading text-base font-semibold text-foreground",
+                    selected ? "[overflow-wrap:anywhere]" : "truncate"
+                  )}
                 >
                   {candidate.title}
                 </span>
                 <MetaSegments
-                  className="truncate text-sm"
+                  className={cn("text-sm", selected ? "[overflow-wrap:anywhere]" : "truncate")}
                   parts={[
                     candidate.creators.map((creator) => creator.name).join(", "),
                     // This edition's year (its publication date), not the work's first year.
@@ -637,27 +645,32 @@ function RecordGroup({
                     pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
                   ]}
                 />
-                <span className="truncate text-xs text-secondary-foreground">
+                <span
+                  className={cn(
+                    "text-xs text-secondary-foreground",
+                    selected ? "[overflow-wrap:anywhere]" : "truncate"
+                  )}
+                >
                   {[
                     isbn ? `ISBN ${isbn}` : t("import.catalogue.noIsbn"),
                     providerNames[candidate.provider] ?? candidate.provider
                   ].join(" · ")}
                 </span>
+                {selected ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="mt-1.5 justify-self-start"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onUse(candidate);
+                    }}
+                  >
+                    {t("import.catalogue.use")}
+                    <Kbd>↵</Kbd>
+                  </Button>
+                ) : null}
               </span>
-              {selected ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onUse(candidate);
-                  }}
-                >
-                  {t("import.catalogue.use")}
-                  <Kbd>↵</Kbd>
-                </Button>
-              ) : null}
             </li>
           );
         })}

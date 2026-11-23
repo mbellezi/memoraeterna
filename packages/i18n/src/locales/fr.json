@@ -2343,7 +2343,8 @@
         },
         "fill": "remplit la fiche avec cette notice"
       },
-      "noLookup": "Aucune recherche au catalogue : {kind} n’a pas de notice par titre. Remplissez la fiche à la main ; un ISBN ou un DOI collé est toujours recherché."
+      "noLookup": "Aucune recherche au catalogue : {kind} n’a pas de notice par titre. Remplissez la fiche à la main ; un ISBN ou un DOI collé est toujours recherché.",
+      "noLookupSentence": "Rien n’a été recherché : le catalogue n’a pas de notice de {kind} par titre, remplissez donc la fiche à la main (un ISBN ou un DOI collé est toujours recherché)."
     }
   },
   "processing": {

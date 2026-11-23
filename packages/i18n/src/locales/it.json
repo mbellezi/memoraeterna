@@ -2343,7 +2343,8 @@
         },
         "fill": "compila la scheda con questo record"
       },
-      "noLookup": "Nessuna ricerca nel catalogo: {kind} non ha record per titolo. Compila la scheda a mano; un ISBN o DOI incollato viene comunque cercato."
+      "noLookup": "Nessuna ricerca nel catalogo: {kind} non ha record per titolo. Compila la scheda a mano; un ISBN o DOI incollato viene comunque cercato.",
+      "noLookupSentence": "Non è stato cercato nulla: il catalogo non ha record di {kind} per titolo, quindi compila la scheda a mano (un ISBN o DOI incollato viene comunque cercato)."
     }
   },
   "processing": {
