@@ -2254,6 +2254,38 @@
         "articles": "Crea articoli",
         "chapters": "Crea capitoli",
         "sections": "Crea sezioni"
+      },
+      "dup": {
+        "create": "Crea qui comunque",
+        "skip": "Non creare (tieni l’esistente)",
+        "label": "Cosa fare con “{title}”",
+        "library": "Questo testo è già nella Biblioteca: {where}.",
+        "repeat": "Questo testo ripete quello di {where}, più su in questo incollato.",
+        "where": "“{title}”",
+        "whereIn": "“{title}”, in “{container}”",
+        "notCreated": "non creato",
+        "willSkip": "non sarà creato",
+        "kept": "Non creato: esiste già in {where}.",
+        "keptRepeat": "Non creato: ripete {where}.",
+        "status": "{count} testi sono già nella Biblioteca o si ripetono in questo incollato. Per impostazione predefinita vengono creati qui comunque; scegli su ogni riga.",
+        "statusOne": "1 testo è già nella Biblioteca o si ripete in questo incollato. Per impostazione predefinita viene creato qui comunque; scegli sulla sua riga.",
+        "allSkipped": "Niente da creare: le righe segnate “Non creare” restano come sono.",
+        "checking": "Controllo se qualcuno di questi testi è già nella Biblioteca…",
+        "leadSkipped": {
+          "chapters": "non sarà conservato: il capitolo {number} non sarà creato",
+          "sections": "non sarà conservato: la sezione {number} non sarà creata",
+          "articles": "non sarà conservato: “{number}” non sarà creato"
+        }
+      },
+      "freeSlot": "prossimo numero libero",
+      "planTitle": "nel piano: {title}",
+      "reason": {
+        "timeout": "Il salvataggio ha richiesto troppo tempo ed è stato interrotto."
+      },
+      "stopped": {
+        "chapters": "Il capitolo {part} non è stato salvato: {reason} Il suo testo resta qui.",
+        "sections": "La sezione {part} non è stata salvata: {reason} Il suo testo resta qui.",
+        "articles": "“{part}” non è stato salvato: {reason} Il suo testo resta qui."
       }
     },
     "container": {

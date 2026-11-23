@@ -2254,6 +2254,38 @@
         "articles": "Criar artigos",
         "chapters": "Criar capítulos",
         "sections": "Criar seções"
+      },
+      "dup": {
+        "create": "Criar aqui mesmo assim",
+        "skip": "Não criar (manter o existente)",
+        "label": "O que fazer com “{title}”",
+        "library": "Este texto já está na Biblioteca: {where}.",
+        "repeat": "Este texto repete o de {where}, acima nesta colagem.",
+        "where": "“{title}”",
+        "whereIn": "“{title}”, em “{container}”",
+        "notCreated": "não criado",
+        "willSkip": "não será criado",
+        "kept": "Não criado: já existe em {where}.",
+        "keptRepeat": "Não criado: repete {where}.",
+        "status": "{count} textos já estão na Biblioteca ou se repetem nesta colagem. Por padrão, são criados aqui mesmo assim; escolha em cada linha.",
+        "statusOne": "1 texto já está na Biblioteca ou se repete nesta colagem. Por padrão, é criado aqui mesmo assim; escolha na linha dele.",
+        "allSkipped": "Nada a criar: as linhas marcadas “Não criar” ficam como estão.",
+        "checking": "Conferindo se algum destes textos já está na Biblioteca…",
+        "leadSkipped": {
+          "chapters": "não será guardado: o capítulo {number} não será criado",
+          "sections": "não será guardado: a seção {number} não será criada",
+          "articles": "não será guardado: “{number}” não será criado"
+        }
+      },
+      "freeSlot": "próximo número livre",
+      "planTitle": "no plano: {title}",
+      "reason": {
+        "timeout": "A gravação demorou demais e foi interrompida."
+      },
+      "stopped": {
+        "chapters": "O capítulo {part} não foi salvo: {reason} O texto dele continua aqui.",
+        "sections": "A seção {part} não foi salva: {reason} O texto dela continua aqui.",
+        "articles": "“{part}” não foi salvo: {reason} O texto dele continua aqui."
       }
     },
     "container": {

@@ -2254,6 +2254,38 @@
         "articles": "Create articles",
         "chapters": "Create chapters",
         "sections": "Create sections"
+      },
+      "dup": {
+        "create": "Create here anyway",
+        "skip": "Don’t create (keep the existing one)",
+        "label": "What to do with “{title}”",
+        "library": "This text is already in the Library: {where}.",
+        "repeat": "This text repeats {where}, above in this paste.",
+        "where": "“{title}”",
+        "whereIn": "“{title}”, in “{container}”",
+        "notCreated": "not created",
+        "willSkip": "won’t be created",
+        "kept": "Not created: it already exists in {where}.",
+        "keptRepeat": "Not created: it repeats {where}.",
+        "status": "{count} texts are already in the Library or repeat in this paste. By default they are created here anyway; choose on each row.",
+        "statusOne": "1 text is already in the Library or repeats in this paste. By default it is created here anyway; choose on its row.",
+        "allSkipped": "Nothing to create: the rows marked “Don’t create” stay as they are.",
+        "checking": "Checking whether any of these texts is already in the Library…",
+        "leadSkipped": {
+          "chapters": "won’t be kept: chapter {number} won’t be created",
+          "sections": "won’t be kept: section {number} won’t be created",
+          "articles": "won’t be kept: “{number}” won’t be created"
+        }
+      },
+      "freeSlot": "next free number",
+      "planTitle": "in the plan: {title}",
+      "reason": {
+        "timeout": "Saving took too long and was interrupted."
+      },
+      "stopped": {
+        "chapters": "Chapter {part} was not saved: {reason} Its text stays here.",
+        "sections": "Section {part} was not saved: {reason} Its text stays here.",
+        "articles": "“{part}” was not saved: {reason} Its text stays here."
       }
     },
     "container": {

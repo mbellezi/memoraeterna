@@ -5,7 +5,15 @@ import type { IngestionResult } from "../../../../../shared/ipc";
 import { bookDetail, bookParts, workbenchBookId } from "../../source/source-workbench-fixtures";
 import type { PartContainer } from "../composer/part-context";
 import { draftStorageKey, readDraft, writeDraft } from "../composer/draft-store";
-import { bulkRows, bulkTally, saveBulk, type BulkRow, type RowStatus } from "./bulk-model";
+import {
+  bulkRows,
+  bulkTally,
+  duplicateOf,
+  findDuplicates,
+  saveBulk,
+  type BulkRow,
+  type RowStatus
+} from "./bulk-model";
 import { splitByHeadings } from "./heading-split";
 
 const now = Date.parse("2026-11-22T20:00:00.000Z");
@@ -243,6 +251,70 @@ function fakeApi(
   };
 }
 
+/**
+ * A fake main that behaves as `ingestion-service` does (the probe's, K1): `findDuplicate` matches by
+ * content, or by type, title and parent; `createManual` under `version` stores a new source and
+ * answers `duplicate: true` whenever a match existed; under `ignore` it returns the match.
+ */
+function persistLikeMain() {
+  const store: Array<{ id: string; title: string; text: string; parent: string }> = [];
+  const match = (descriptor: { title: string; parentSourceItemId?: string }, content: string) =>
+    store.find((entry) => entry.text === content.trim()) ??
+    store.find(
+      (entry) =>
+        entry.title.toLowerCase() === descriptor.title.toLowerCase() &&
+        entry.parent === descriptor.parentSourceItemId
+    ) ??
+    null;
+  const findDuplicate = vi.fn(
+    async ({ descriptor, content }: { descriptor: never; content: string }) => {
+      const found = match(descriptor, content);
+      return found ? { id: found.id, title: found.title, type: "BookChapter" } : null;
+    }
+  );
+  const createManual = vi.fn(
+    async (input: {
+      descriptor: { title: string; parentSourceItemId?: string };
+      content: string;
+      duplicatePolicy: string;
+    }) => {
+      const found = match(input.descriptor, input.content);
+      if (found && input.duplicatePolicy === "ignore")
+        return { sourceItemId: found.id, duplicate: true } as unknown as IngestionResult;
+      const id = `00000000-0000-4000-8000-0000000008${String(store.length + 1).padStart(2, "0")}`;
+      store.push({
+        id,
+        title: input.descriptor.title,
+        text: input.content.trim(),
+        parent: input.descriptor.parentSourceItemId ?? ""
+      });
+      return { sourceItemId: id, duplicate: Boolean(found) } as unknown as IngestionResult;
+    }
+  );
+  const process = vi.fn(async (input: unknown) => (input ? { batchId: "b", queued: [] } : null));
+  const getSourceDetail = vi.fn(async (id: string) => {
+    const entry = store.find((each) => each.id === id);
+    if (!entry) return null;
+    return {
+      id,
+      title: entry.title,
+      parentSourceItemId: entry.parent || null,
+      breadcrumbs: entry.parent ? [{ id: entry.parent, title: "Cadernos de física" }] : []
+    };
+  });
+  return {
+    store,
+    createManual,
+    process,
+    findDuplicate,
+    api: { ingestion: { createManual, process, findDuplicate }, knowledge: { getSourceDetail } },
+    policies: () =>
+      (createManual.mock.calls as unknown as Array<[{ duplicatePolicy: string }]>).map(
+        ([call]) => call.duplicatePolicy
+      )
+  };
+}
+
 type ManualCall = {
   descriptor: Record<string, unknown>;
   content: string;
@@ -378,61 +450,141 @@ describe("saveBulk: the scheme A4 kept", () => {
     ).toBe("Conclusão");
   });
 
-  it("a duplicate in the Library stops on its row, stores nothing, and is sent with the choice made (C2)", async () => {
-    const rows = rowsOf(pasted);
-    const first = fakeApi({}, { 2: { id: "lib-1", title: "A unificação (outra cópia)" } });
-    const stopped = await saveBulk(first.api as never, {
-      container,
-      parts,
-      rows,
-      mode: "secondBrain",
-      statuses: {}
+  it("a result main marks duplicate under version was stored: saved, counted, never stored again on retry (K1a, the probe)", async () => {
+    const main = persistLikeMain();
+    const rows = rowsOf("# Interlúdio\num texto\n\n# Interlúdio\noutro texto");
+    expect(rows.map((row) => [row.sameTitle, row.repeatOf])).toEqual([
+      [true, null],
+      [true, null]
+    ]);
+    let statuses: Record<string, RowStatus> = {};
+    const created: string[] = [];
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const result = await saveBulk(main.api as never, {
+        container,
+        parts,
+        rows,
+        mode: "searchable",
+        statuses
+      });
+      statuses = result.statuses;
+      created.push(...result.created);
+    }
+    // Two rows, two parts: the second "Interlúdio" (main said duplicate: its title) is a part too.
+    expect(main.store).toHaveLength(2);
+    expect(created).toEqual(main.store.map((entry) => entry.id));
+    expect(rows.map((row) => statuses[row.key]?.kind)).toEqual(["saved", "saved"]);
+    expect(bulkTally(rows, statuses).saved).toHaveLength(2);
+    expect(bulkTally(rows, statuses).missing).toHaveLength(0);
+    // Processed with the row main marked duplicate.
+    expect(main.process.mock.calls[0]?.[0]).toMatchObject({
+      plan: { targetSourceItemIds: created }
     });
-    expect(first.createManual).toHaveBeenCalledTimes(1);
-    expect(stopped.statuses[rows[1]!.key]).toEqual({
-      kind: "duplicate",
-      candidate: { id: "lib-1", title: "A unificação (outra cópia)" },
-      policy: "version"
-    });
-    expect(stopped.statuses[rows[2]!.key], "the rows after it wait").toBeUndefined();
-    expect(bulkTally(rows, stopped.statuses).missing).toEqual([rows[1], rows[2]]);
+    expect(main.policies(), "never update, never ignore").toEqual(["version", "version"]);
+  });
 
-    // The person keeps the source already there: nothing is created for that row, never counted.
-    const answered = {
-      ...stopped.statuses,
-      [rows[1]!.key]: {
-        ...(stopped.statuses[rows[1]!.key] as RowStatus & { kind: "duplicate" }),
-        policy: "ignore" as const
-      }
-    };
-    const again = fakeApi();
-    again.createManual.mockImplementationOnce(
-      async () =>
-        ({
-          sourceItemId: "lib-1",
-          documentId: null,
-          ingestionRunId: null,
-          jobId: null,
-          batchId: null,
-          structureId: null,
-          requiresStructureReview: false,
-          duplicate: true
-        }) as unknown as IngestionResult
+  it("the preview finds the duplicate before anything is created and names where it lives (K1c)", async () => {
+    const main = persistLikeMain();
+    main.store.push({
+      id: "lib-1",
+      title: "Notas sobre o tempo",
+      text: "# A unificação da física\nJuntar a relatividade geral e a mecânica quântica.",
+      parent: "00000000-0000-4000-8000-000000000777"
+    });
+    const rows = rowsOf(pasted);
+    const found: Record<string, unknown> = {};
+    await findDuplicates(
+      main.api as never,
+      { container, parts, rows, checked: {} },
+      (key, duplicate) => void (found[key] = duplicate),
+      () => false
     );
-    const resumed = await saveBulk(again.api as never, {
+    expect(found[rows[0]!.key]).toBeNull();
+    expect(found[rows[1]!.key]).toEqual({
+      id: "lib-1",
+      title: "Notas sobre o tempo",
+      parentTitle: "Cadernos de física"
+    });
+    expect(main.createManual, "nothing created while checking").not.toHaveBeenCalled();
+    // A row checked already is not asked again; a cancelled check stops at once.
+    const again = vi.fn();
+    await findDuplicates(
+      main.api as never,
+      { container, parts, rows, checked: found as never },
+      again,
+      () => false
+    );
+    expect(again).not.toHaveBeenCalled();
+    const stopped = vi.fn();
+    await findDuplicates(
+      main.api as never,
+      { container, parts, rows, checked: {} },
+      stopped,
+      () => true
+    );
+    expect(stopped).not.toHaveBeenCalled();
+  });
+
+  it("answered “Não criar”, a row is never sent, reads not created, and is not counted (K1b, K1e)", async () => {
+    const main = persistLikeMain();
+    const rows = rowsOf(pasted);
+    const found = {
+      [rows[0]!.key]: null,
+      [rows[1]!.key]: { id: "lib-1", title: "Notas sobre o tempo", parentTitle: null },
+      [rows[2]!.key]: null
+    };
+    // The default creates here anyway.
+    expect(bulkTally(rows, {}, found, {}).toCreate).toHaveLength(3);
+    expect(bulkTally(rows, {}, found, {}).duplicates).toEqual([rows[1]]);
+    const answers = { [rows[1]!.key]: "skip" as const };
+    expect(bulkTally(rows, {}, found, answers).missing).toEqual([rows[0], rows[2]]);
+    const result = await saveBulk(main.api as never, {
       container,
       parts,
       rows,
-      mode: "secondBrain",
-      statuses: answered
+      mode: "searchable",
+      statuses: {},
+      found,
+      answers
     });
-    const calls = again.createManual.mock.calls as unknown as Array<[ManualCall]>;
-    expect(calls[0]![0].duplicatePolicy).toBe("ignore");
-    expect(again.findDuplicate, "an answered row is not checked again").toHaveBeenCalledTimes(1);
-    expect(resumed.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: "lib-1" });
-    expect(resumed.created).not.toContain("lib-1");
-    expect(resumed.created).toHaveLength(1);
-    expect(bulkTally(rows, resumed.statuses).saved).toEqual([rows[0], rows[2]]);
+    expect(main.createManual).toHaveBeenCalledTimes(2);
+    expect(result.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: "lib-1" });
+    const tally = bulkTally(rows, result.statuses, found, answers);
+    // The notice's count is the parts really created.
+    expect(tally.saved).toHaveLength(2);
+    expect(tally.kept).toEqual([rows[1]]);
+    expect(tally.missing).toHaveLength(0);
+    expect(result.created).toHaveLength(2);
+    expect(main.policies()).toEqual(["version", "version"]);
+  });
+
+  it("identical texts in one paste: the second is a repeat of the first, with the two choices (K1d)", async () => {
+    const main = persistLikeMain();
+    // The text saved holds its heading: identical texts are one heading and one body pasted twice.
+    const rows = rowsOf("# Um\nmesmo texto\n\n# Um\nmesmo texto\n\n# Três\noutro");
+    expect(rows.map((row) => row.repeatOf?.index ?? null)).toEqual([null, 0, null]);
+    expect(duplicateOf(rows[1]!, {})).toEqual({ kind: "repeat", of: "Um" });
+    // Repeats are never asked of main (the first row's check covers the text).
+    const seen: string[] = [];
+    await findDuplicates(
+      main.api as never,
+      { container, parts, rows, checked: {} },
+      (key) => void seen.push(key),
+      () => false
+    );
+    expect(seen).toEqual([rows[0]!.key, rows[2]!.key]);
+    const answers = { [rows[1]!.key]: "skip" as const };
+    const result = await saveBulk(main.api as never, {
+      container,
+      parts,
+      rows,
+      mode: "storeOnly",
+      statuses: {},
+      answers
+    });
+    expect(main.store.map((entry) => entry.title)).toEqual(["Um", "Três"]);
+    expect(main.store[0]!.text).toBe("# Um\nmesmo texto");
+    expect(result.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: null });
   });
 
   it("two rows with one title are two rows: the second's text is stored too, and flagged", async () => {

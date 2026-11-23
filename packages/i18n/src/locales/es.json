@@ -2254,6 +2254,38 @@
         "articles": "Crear artículos",
         "chapters": "Crear capítulos",
         "sections": "Crear secciones"
+      },
+      "dup": {
+        "create": "Crear aquí de todos modos",
+        "skip": "No crear (mantener el existente)",
+        "label": "Qué hacer con “{title}”",
+        "library": "Este texto ya está en la Biblioteca: {where}.",
+        "repeat": "Este texto repite el de {where}, más arriba en este pegado.",
+        "where": "“{title}”",
+        "whereIn": "“{title}”, en “{container}”",
+        "notCreated": "no creado",
+        "willSkip": "no se creará",
+        "kept": "No creado: ya existe en {where}.",
+        "keptRepeat": "No creado: repite {where}.",
+        "status": "{count} textos ya están en la Biblioteca o se repiten en este pegado. Por defecto se crean aquí de todos modos; elige en cada línea.",
+        "statusOne": "1 texto ya está en la Biblioteca o se repite en este pegado. Por defecto se crea aquí de todos modos; elige en su línea.",
+        "allSkipped": "Nada que crear: las líneas marcadas “No crear” quedan como están.",
+        "checking": "Comprobando si alguno de estos textos ya está en la Biblioteca…",
+        "leadSkipped": {
+          "chapters": "no se guardará: el capítulo {number} no se creará",
+          "sections": "no se guardará: la sección {number} no se creará",
+          "articles": "no se guardará: “{number}” no se creará"
+        }
+      },
+      "freeSlot": "siguiente número libre",
+      "planTitle": "en el plan: {title}",
+      "reason": {
+        "timeout": "El guardado tardó demasiado y se interrumpió."
+      },
+      "stopped": {
+        "chapters": "El capítulo {part} no se guardó: {reason} Su texto sigue aquí.",
+        "sections": "La sección {part} no se guardó: {reason} Su texto sigue aquí.",
+        "articles": "“{part}” no se guardó: {reason} Su texto sigue aquí."
       }
     },
     "container": {

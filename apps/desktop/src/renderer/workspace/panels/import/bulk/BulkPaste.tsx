@@ -30,7 +30,6 @@ import { Textarea } from "../../../../components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import { cn } from "../../../../lib/cn";
 import { useWriterRoute } from "../../../../lib/writer-route";
-import type { DuplicatePolicy } from "../../../../../shared/ipc";
 import { modeCopy, planOfMode, type ImportMode } from "../../../add/add-model";
 import { AddFlowContext } from "../../../add/use-add-flow";
 import type { WorkbenchRow } from "../../source/parts/parts-model";
@@ -39,7 +38,21 @@ import type { PartContainer } from "../composer/part-context";
 import { partKindOf, type PartUnit, type SiblingPart } from "../composer/part-rules";
 import { ImportEstimate } from "../ImportEstimate";
 import { useImportOptions } from "../import-options";
-import { bulkRows, bulkTally, isOpen, saveBulk, type BulkRow, type RowStatus } from "./bulk-model";
+import { belowFade, RowsBelowCue, useRowsBelow } from "../../source/parts/rows-below";
+import {
+  bulkRows,
+  bulkTally,
+  duplicateOf,
+  findDuplicates,
+  isOpen,
+  isSkipped,
+  saveBulk,
+  type BulkRow,
+  type DuplicateAnswer,
+  type DuplicateFindings,
+  type LibraryDuplicate,
+  type RowStatus
+} from "./bulk-model";
 import { countWords, splitByHeadings } from "./heading-split";
 
 /**
@@ -48,7 +61,9 @@ import { countWords, splitByHeadings } from "./heading-split";
  * the text before the first heading to the first part to create or leave it out, see what creating
  * costs (C4), and "Criar N capítulos" saves them under the container. ⌘↵ in the text opens the
  * preview; only the preview creates (C10). A number already held stops "Criar" until changed (C12).
- * A duplicate in the Library stops on its row with the composer's choices (C2). A partial save keeps
+ * A text already in the Library (or repeated in the paste) is found when the preview opens and said
+ * on its row with two choices, "Criar aqui mesmo assim" (the default) or "Não criar" (K1); nothing
+ * stops mid-run for it. A partial save keeps
  * every row where it is, with its number frozen (C6), and "Tentar de novo" sends only the rest. The
  * session is kept per container while the window lives; "Descartar esta colagem" ends it.
  */
@@ -75,6 +90,9 @@ interface Session {
   frozen: Record<string, string>;
   leadAt: number | null | undefined;
   typed: Record<number, string>;
+  /** What the preview found in the Library per row key, and the person's answers (K1). */
+  found: Record<string, LibraryDuplicate | null>;
+  answers: Record<string, DuplicateAnswer>;
 }
 
 /** The paste per container while the window lives (its rows' states included). */
@@ -95,12 +113,18 @@ const discardCopy: LeaveCopy = {
   discard: "import.bulk.discard.confirm"
 };
 
-/** The duplicate choices, the new source first and chosen (D46: `ignore` only when chosen). */
-const duplicateChoices: ReadonlyArray<{ value: DuplicatePolicy; label: MessageKey }> = [
-  { value: "version", label: "import.composer.duplicateNew" },
-  { value: "update", label: "import.composer.duplicateUpdate" },
-  { value: "ignore", label: "import.composer.duplicateKeep" }
+/**
+ * The two answers on a duplicate (K1b): creating here destroys nothing, so it is the default; the bulk
+ * never offers "Atualizar existente" (it would rewrite another object).
+ */
+const duplicateChoices: ReadonlyArray<{ value: DuplicateAnswer; label: MessageKey }> = [
+  { value: "create", label: "import.bulk.dup.create" },
+  { value: "skip", label: "import.bulk.dup.skip" }
 ];
+
+/** A stop's reason in the paste's words: a timeout says what was interrupted (H4). */
+const reasonOf = (reason: MessageKey): MessageKey =>
+  reason === "errors.common.timeout" ? "import.bulk.reason.timeout" : reason;
 
 function listText(items: readonly string[], locale: string): string {
   try {
@@ -146,11 +170,19 @@ export function BulkPaste({
   const [frozen, setFrozen] = useState<Record<string, string>>(() => kept?.frozen ?? {});
   const [leadAt, setLeadAt] = useState<number | null | undefined>(() => kept?.leadAt);
   const [typed, setTyped] = useState<Record<number, string>>(() => kept?.typed ?? {});
+  const [found, setFound] = useState<Record<string, LibraryDuplicate | null>>(
+    () => kept?.found ?? {}
+  );
+  const [answers, setAnswers] = useState<Record<string, DuplicateAnswer>>(
+    () => kept?.answers ?? {}
+  );
   const [saving, setSaving] = useState(false);
   const [processFailed, setProcessFailed] = useState(false);
   const [asking, setAsking] = useState<"leave" | "discard" | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
 
   const { ready: writerReady, modelId: writerModel } = useWriterRoute(true);
   const addFlow = useContext(AddFlowContext);
@@ -206,15 +238,29 @@ export function BulkPaste({
     });
     return out;
   }, [statuses, seeded, rows]);
-  const tally = bulkTally(rows, shown);
-  const attempted = tally.toCreate.some(
-    (row) => shown[row.key] && shown[row.key]!.kind !== "pending"
-  );
+  const tally = bulkTally(rows, shown, found, answers);
+  const attempted = rows.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
+  const below = useRowsBelow(list, footer, `${view}:${rows.length}:${attempted}`);
+  // K1c: the rows still to check against the Library (none once a save started).
+  const unchecked = rows.filter(
+    (row) => !row.existing && !row.repeatOf && !(row.key in found)
+  ).length;
+  const checking = view === "preview" && !attempted && !saving && unchecked > 0;
   const canSave = !saving && tally.missing.length > 0 && tally.clashes.length === 0;
 
   useEffect(() => {
-    sessions.set(container.id, { text, joinLead, level, statuses, frozen, leadAt, typed });
-  }, [container.id, text, joinLead, level, statuses, frozen, leadAt, typed]);
+    sessions.set(container.id, {
+      text,
+      joinLead,
+      level,
+      statuses,
+      frozen,
+      leadAt,
+      typed,
+      found,
+      answers
+    });
+  }, [container.id, text, joinLead, level, statuses, frozen, leadAt, typed, found, answers]);
 
   useEffect(() => {
     if (view === "text") field.current?.focus();
@@ -243,6 +289,28 @@ export function BulkPaste({
   const chooseAfter = (next: "generate" | "storeOnly") =>
     chooseMode(next === "storeOnly" ? "storeOnly" : generating);
 
+  // K1c: the preview checks each new row against the Library before anything is created, one call
+  // at a time, stopped by a new paste, a save or the paste closing; what it finds shows on the row.
+  const checkInput = useRef({ container: partContainer, parts, found });
+  useEffect(() => {
+    checkInput.current = { container: partContainer, parts, found };
+  });
+  useEffect(() => {
+    if (!checking) return;
+    let stop = false;
+    const { container: base, parts: siblings, found: checked } = checkInput.current;
+    void findDuplicates(
+      window.app,
+      { container: base, parts: siblings, rows, checked },
+      (key, duplicate) => setFound((current) => ({ ...current, [key]: duplicate })),
+      () => stop
+    );
+    return () => {
+      stop = true;
+    };
+    // A new check starts only when the rows change or the check may run again.
+  }, [checking, rows]);
+
   async function save() {
     if (!canSave) return;
     setSaving(true);
@@ -256,13 +324,13 @@ export function BulkPaste({
     }
     const result = await saveBulk(
       window.app,
-      { container: partContainer, parts, rows, mode, statuses: shown },
+      { container: partContainer, parts, rows, mode, statuses: shown, found, answers },
       (key, status) => setStatuses((current) => ({ ...current, [key]: status }))
     );
     setSaving(false);
     if (result.created.length > 0) onSaved();
     setProcessFailed(result.processed === "failed");
-    const after = bulkTally(rows, result.statuses);
+    const after = bulkTally(rows, result.statuses, found, answers);
     if (after.missing.length === 0 && result.processed !== "failed") {
       sessions.delete(container.id);
       onClose(after.saved.length);
@@ -327,47 +395,44 @@ export function BulkPaste({
   const stopped = tally.stopped;
   const stoppedStatus = stopped ? shown[stopped.key] : undefined;
   const firstClash = tally.clashes[0] ?? null;
+  const duplicateStatus =
+    !attempted && tally.duplicates.length > 0
+      ? t(tally.duplicates.length === 1 ? "import.bulk.dup.statusOne" : "import.bulk.dup.status", {
+          values: { count: tally.duplicates.length }
+        })
+      : null;
   const status =
     view !== "preview"
       ? null
       : stopped && stoppedStatus?.kind === "failed"
-        ? t(byUnit("import.bulk.partial", unit), {
-            values: {
-              saved: tally.saved.length,
-              total: tally.toCreate.length,
-              part: nameOf(stopped),
-              reason: t(stoppedStatus.reason)
-            }
+        ? // H4: the count is the kicker's ("2 de 3 capítulos salvos"), said once.
+          t(byUnit("import.bulk.stopped", unit), {
+            values: { part: nameOf(stopped), reason: t(reasonOf(stoppedStatus.reason)) }
           })
-        : stopped && stoppedStatus?.kind === "duplicate"
-          ? t(byUnit("import.bulk.duplicate", unit), {
-              values: {
-                saved: tally.saved.length,
-                total: tally.toCreate.length,
-                part: nameOf(stopped),
-                title: stoppedStatus.candidate.title
-              }
-            })
-          : firstClash?.clash
-            ? t(
-                firstClash.clash.kind === "written"
-                  ? "import.bulk.clashWritten"
-                  : "import.bulk.clashRow",
-                {
-                  values: {
-                    number: firstClash.number ?? "",
-                    title: firstClash.title,
-                    holder: firstClash.clash.title
-                  }
+        : firstClash?.clash
+          ? t(
+              firstClash.clash.kind === "written"
+                ? "import.bulk.clashWritten"
+                : "import.bulk.clashRow",
+              {
+                values: {
+                  number: firstClash.number ?? "",
+                  title: firstClash.title,
+                  holder: firstClash.clash.title
                 }
-              )
-            : processFailed
-              ? t("import.bulk.processFailed")
+              }
+            )
+          : processFailed
+            ? t("import.bulk.processFailed")
+            : tally.toCreate.length === 0 && tally.kept.length > 0
+              ? t("import.bulk.dup.allSkipped")
               : tally.toCreate.length === 0 && rows.length > 0
                 ? t(byUnit("import.bulk.nothingNew", unit))
                 : rows.length === 0 && text.trim()
                   ? t("import.bulk.noHeadings")
-                  : null;
+                  : duplicateStatus;
+  // A duplicate said before creating is a choice to make, not a stop: no warning sign.
+  const statusWarns = status !== null && status !== duplicateStatus;
   // G4: what the button does, where it is pressed.
   const savedNames = tally.saved.map(nameOf);
   const consequence =
@@ -549,9 +614,15 @@ export function BulkPaste({
               ) : attempted ? null : (
                 "."
               )}
+              {checking ? (
+                <span className="block text-secondary-foreground" data-bulk-checking="">
+                  {t("import.bulk.dup.checking")}
+                </span>
+              ) : null}
             </p>
           ) : null}
           <ul
+            ref={list}
             aria-label={t(byUnit("import.bulk.listName", unit))}
             className="m-0 grid list-none grid-cols-[1rem_3rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0"
           >
@@ -571,7 +642,15 @@ export function BulkPaste({
                         values: { count: new Intl.NumberFormat(t.locale).format(split.lead.words) }
                       })}
                       {joinLead && leadRow
-                        ? ` · ${t(byUnit("import.bulk.leadJoined", unit), { values: { number: nameOf(leadRow) } })}`
+                        ? ` · ${t(
+                            byUnit(
+                              isSkipped(leadRow, found, answers)
+                                ? "import.bulk.dup.leadSkipped"
+                                : "import.bulk.leadJoined",
+                              unit
+                            ),
+                            { values: { number: nameOf(leadRow) } }
+                          )}`
                         : ""}
                     </span>
                   </span>
@@ -613,13 +692,10 @@ export function BulkPaste({
                   disabled={saving}
                   numberTyped={typed[row.index] !== undefined}
                   onNumber={(value) => setTyped((current) => ({ ...current, [row.index]: value }))}
-                  onPolicy={(policy) =>
-                    setStatuses((current) => {
-                      const now = current[row.key];
-                      return now?.kind === "duplicate"
-                        ? { ...current, [row.key]: { ...now, policy } }
-                        : current;
-                    })
+                  found={found}
+                  answer={answers[row.key] ?? "create"}
+                  onAnswer={(answer) =>
+                    setAnswers((current) => ({ ...current, [row.key]: answer }))
                   }
                 />
               </li>
@@ -635,7 +711,14 @@ export function BulkPaste({
       {/* G3: the status, what the button does (with its cost, C4), then the choice and the buttons. */}
       {/* Sticky over the panel's bottom padding (PanelFrame's pb-12): the strip under it is painted
           too, so no row shows through below the buttons. */}
-      <div className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface">
+      <div
+        ref={footer}
+        className={cn(
+          "sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface",
+          below.count > 0 && belowFade
+        )}
+      >
+        {view === "preview" ? <RowsBelowCue t={t} below={below} /> : null}
         <p
           role="status"
           aria-live="polite"
@@ -644,7 +727,14 @@ export function BulkPaste({
         >
           {status ? (
             <>
-              <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+              {statusWarns ? (
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+              ) : (
+                <Copy
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
+                />
+              )}
               <span className="min-w-0 [text-wrap:pretty]">{status}</span>
             </>
           ) : null}
@@ -770,6 +860,15 @@ export function BulkPaste({
   );
 }
 
+/** A small tag on a row's meta line, always in the same place (H4). */
+function RowTag({ children }: { children: ReactNode }) {
+  return (
+    <span className="rounded-full border border-border px-2 text-xs leading-5 text-secondary-foreground">
+      {children}
+    </span>
+  );
+}
+
 function RowView({
   t,
   unit,
@@ -780,7 +879,9 @@ function RowView({
   disabled,
   numberTyped,
   onNumber,
-  onPolicy
+  found,
+  answer,
+  onAnswer
 }: {
   t: Translator;
   unit: PartUnit;
@@ -792,7 +893,9 @@ function RowView({
   /** The person is typing this row's number: the field stays while they do. */
   numberTyped: boolean;
   onNumber: (value: string) => void;
-  onPolicy: (policy: DuplicatePolicy) => void;
+  found: DuplicateFindings;
+  answer: DuplicateAnswer;
+  onAnswer: (answer: DuplicateAnswer) => void;
 }) {
   const words = t(row.words === 1 ? "import.bulk.wordsOne" : "import.bulk.words", {
     values: { count: new Intl.NumberFormat(t.locale).format(row.words) }
@@ -801,6 +904,19 @@ function RowView({
     ? t("sourcePage.parts.pages", { values: { pages: row.pages.start } })
     : null;
   const open = isOpen(row, status);
+  const duplicate = duplicateOf(row, found);
+  const skipping = open && duplicate !== null && answer === "skip";
+  // Where the same text already is: "“Título”, em “Livro”", or the earlier row of this paste.
+  const where =
+    duplicate?.kind === "library"
+      ? duplicate.found.parentTitle
+        ? t("import.bulk.dup.whereIn", {
+            values: { title: duplicate.found.title, container: duplicate.found.parentTitle }
+          })
+        : t("import.bulk.dup.where", { values: { title: duplicate.found.title } })
+      : duplicate?.kind === "repeat"
+        ? t("import.bulk.dup.where", { values: { title: duplicate.of } })
+        : "";
   const state =
     row.existing && !status ? (
       <span className="text-secondary-foreground">{t(byUnit("import.bulk.existing", unit))}</span>
@@ -812,18 +928,20 @@ function RowView({
     ) : status?.kind === "kept" ? (
       <span className="inline-flex items-center gap-1 text-secondary-foreground">
         <Copy aria-hidden="true" className="size-3.5" />
-        {t("import.bulk.keptExisting")}
+        {t("import.bulk.dup.notCreated")}
       </span>
     ) : status?.kind === "saving" ? (
       <span className="inline-flex items-center gap-1 text-secondary-foreground">
         <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
         {t("import.bulk.saving")}
       </span>
-    ) : status?.kind === "failed" || status?.kind === "duplicate" ? (
+    ) : status?.kind === "failed" ? (
       <span className="inline-flex items-center gap-1 text-foreground">
         <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
-        {t(status.kind === "duplicate" ? "import.bulk.inLibrary" : "import.bulk.notSaved")}
+        {t("import.bulk.notSaved")}
       </span>
+    ) : skipping ? (
+      <span className="text-secondary-foreground">{t("import.bulk.dup.willSkip")}</span>
     ) : attempted ? (
       <span className="text-secondary-foreground">{t("import.bulk.waiting")}</span>
     ) : (
@@ -831,18 +949,28 @@ function RowView({
         {[words, pages].filter(Boolean).join(" · ")}
       </span>
     );
-  const clash = open && row.clash;
-  const editable = open && (Boolean(row.clash) || numberTyped);
+  const clash = open && !skipping && row.clash;
+  const editable = open && !skipping && (Boolean(row.clash) || numberTyped);
+  const tags = [
+    row.fromPlan ? <RowTag key="plan">{t("import.bulk.fromPlan")}</RowTag> : null,
+    open && row.numberFrom === "free" && row.number ? (
+      <RowTag key="free">{t("import.bulk.freeSlot")}</RowTag>
+    ) : null,
+    row.sameTitle && !row.repeatOf && open ? (
+      <RowTag key="same">{t("import.bulk.sameTitle")}</RowTag>
+    ) : null
+  ].filter(Boolean);
   return (
     <div
       className={cn(
         "col-span-full grid min-h-12 grid-cols-subgrid items-center border-b border-border px-2 py-2",
-        clash || status?.kind === "duplicate" ? "bg-soft" : null
+        clash || (open && duplicate) ? "bg-soft" : null
       )}
       data-bulk-row={row.index}
       data-state={row.existing && !status ? "existing" : (status?.kind ?? "new")}
+      {...(duplicate ? { "data-bulk-duplicate": duplicate.kind } : {})}
     >
-      <FileText aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      <FileText aria-hidden="true" className="size-3.5 self-start mt-1.5 text-muted-foreground" />
       {editable ? (
         <Input
           id={`${idBase}-number`}
@@ -854,38 +982,42 @@ function RowView({
           aria-label={t("import.bulk.numberName", { values: { title: row.title } })}
           {...(clash ? { "aria-describedby": `${idBase}-clash` } : {})}
           onChange={(event) => onNumber(event.target.value)}
-          className="h-8 px-1 text-center tabular-nums"
+          className="h-8 self-start px-1 text-center tabular-nums"
         />
       ) : (
-        <span className="text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+        <span className="self-start pt-0.5 text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">
           {row.number ?? ""}
         </span>
       )}
-      <span className="grid min-w-0 gap-0.5">
+      <span className="grid min-w-0 gap-1">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
             className={cn(
               "min-w-0 font-reading text-reading leading-snug [overflow-wrap:anywhere]",
-              row.existing && !status ? "text-secondary-foreground" : "text-foreground",
+              (row.existing && !status) || skipping || status?.kind === "kept"
+                ? "text-secondary-foreground"
+                : "text-foreground",
               !row.ownTitle && "text-secondary-foreground"
             )}
           >
             {row.title}
           </span>
-          {row.fromPlan ? (
-            <span className="rounded-full border border-border px-2 text-xs leading-5 text-secondary-foreground">
-              {t("import.bulk.fromPlan")}
-            </span>
-          ) : null}
           {!row.ownTitle ? (
             <span className="text-xs text-secondary-foreground">
               {t("sourcePage.plan.noOwnTitle")}
             </span>
           ) : null}
-          {row.sameTitle && open ? (
-            <span className="text-xs text-secondary-foreground">{t("import.bulk.sameTitle")}</span>
-          ) : null}
         </span>
+        {row.planTitle ? (
+          <span className="text-xs text-secondary-foreground [overflow-wrap:anywhere]">
+            {t("import.bulk.planTitle", { values: { title: row.planTitle } })}
+          </span>
+        ) : null}
+        {tags.length > 0 ? (
+          <span className="flex flex-wrap items-center gap-1.5" data-bulk-tags="">
+            {tags}
+          </span>
+        ) : null}
         {clash ? (
           <span id={`${idBase}-clash`} className="text-sm text-foreground">
             {t(
@@ -897,23 +1029,43 @@ function RowView({
               }
             )}
           </span>
-        ) : row.opening ? (
-          <span className="min-w-0 text-sm text-secondary-foreground [overflow-wrap:anywhere]">
+        ) : row.opening && !(open && duplicate) && status?.kind !== "kept" ? (
+          <span className="line-clamp-2 min-w-0 text-sm text-secondary-foreground [overflow-wrap:anywhere]">
             {row.opening}
           </span>
         ) : null}
-        {status?.kind === "duplicate" ? (
-          <RadioGroup<DuplicatePolicy>
-            label={t("import.bulk.duplicateChoice", { values: { title: status.candidate.title } })}
-            orientation="horizontal"
-            value={status.policy}
-            onValueChange={onPolicy}
-            options={duplicateChoices.map((choice) => ({
-              value: choice.value,
-              label: t(choice.label)
-            }))}
-            className="mt-1"
-          />
+        {status?.kind === "kept" && duplicate ? (
+          <span className="text-sm text-secondary-foreground" data-bulk-kept="">
+            {t(
+              duplicate.kind === "repeat" ? "import.bulk.dup.keptRepeat" : "import.bulk.dup.kept",
+              {
+                values: { where }
+              }
+            )}
+          </span>
+        ) : open && duplicate ? (
+          <span className="grid gap-1.5" data-bulk-found="">
+            <span className="text-sm text-foreground [overflow-wrap:anywhere]">
+              {t(
+                duplicate.kind === "repeat" ? "import.bulk.dup.repeat" : "import.bulk.dup.library",
+                {
+                  values: { where }
+                }
+              )}
+            </span>
+            <RadioGroup<DuplicateAnswer>
+              label={t("import.bulk.dup.label", { values: { title: row.title } })}
+              hideLabel
+              orientation="horizontal"
+              value={answer}
+              disabled={disabled}
+              onValueChange={onAnswer}
+              options={duplicateChoices.map((choice) => ({
+                value: choice.value,
+                label: t(choice.label)
+              }))}
+            />
+          </span>
         ) : null}
       </span>
       <span className="self-start pt-1 text-xs whitespace-nowrap">{state}</span>

@@ -100,6 +100,8 @@ const settle = async (rounds = 3) => {
   for (let round = 0; round < rounds; round += 1)
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 };
+const click = (element: Element) =>
+  dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const text = () => dom.document.body.textContent ?? "";
 const q = (selector: string) => dom.document.querySelector(selector)!;
 const called = (path: string) => calls.filter((call) => call.path === path);
@@ -242,7 +244,9 @@ describe("many parts at once", () => {
     expect(called("ingestion.createManual")).toHaveLength(2);
     expect(first.onClose).not.toHaveBeenCalled();
     expect(q("[data-bulk-kicker]").textContent).toContain("1 of 3 chapters saved");
-    expect(q("[data-bulk-status]").textContent).toContain("chapter 3 was not saved");
+    expect(q("[data-bulk-status]").textContent).toContain("Chapter 3 was not saved");
+    // H4: the count is said once, in the kicker.
+    expect(q("[data-bulk-status]").textContent).not.toContain("1 of 3");
     // G4: what "Tentar de novo" does and what "Fechar" keeps.
     expect(q("[data-bulk-consequence]").textContent).toContain("Chapter 2 is already saved");
     expect(q("[data-bulk-consequence]").textContent).toContain("creates only chapters 3 and 4");
@@ -295,37 +299,84 @@ describe("many parts at once", () => {
     expect(second.onClose).toHaveBeenCalledWith(3);
   });
 
-  it("a duplicate stops on its row with the composer's choices; it is never counted as created (C2)", async () => {
+  it("shows a text already in the Library on its row before creating, with two choices; “Não criar” sends nothing for it (K1)", async () => {
     let n = 0;
-    let checks = 0;
     const { onClose } = await paste(book(), {
-      "ingestion.findDuplicate": () => {
-        checks += 1;
-        return checks === 2 ? { id: "lib-7", title: "Herança rural (outra cópia)" } : null;
-      },
+      // Main's check: the second chapter's text is a chapter of another book.
+      "ingestion.findDuplicate": (args: { content: string }) =>
+        args.content.includes("capítulo três")
+          ? {
+              id: "00000000-0000-4000-8000-0000000009c1",
+              title: "Herança rural",
+              type: "BookChapter"
+            }
+          : null,
+      "knowledge.getSourceDetail": () => ({
+        parentSourceItemId: "00000000-0000-4000-8000-0000000009c0",
+        breadcrumbs: [{ id: "00000000-0000-4000-8000-0000000009c0", title: "Visão do paraíso" }]
+      }),
       "ingestion.createManual": () => made(++n),
       "ingestion.process": { queued: [] }
     });
-    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
     await settle(6);
-    expect(called("ingestion.createManual")).toHaveLength(1);
-    expect(q('[data-bulk-row="1"]').getAttribute("data-state")).toBe("duplicate");
-    expect(q("[data-bulk-status]").textContent).toContain("already in the Library");
-    expect(q('[data-bulk-row="1"]').textContent).toContain("Herança rural (outra cópia)");
-    // The row keeps its text and its three choices, the new source chosen.
-    const radios = q('[data-bulk-row="1"]').querySelectorAll('[role="radio"]');
-    expect(radios).toHaveLength(3);
-    expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
-    expect(q("[data-bulk-kicker]").textContent).toContain("1 of 3 chapters saved");
-    expect(onClose).not.toHaveBeenCalled();
-    // Sending again with the default makes a new source: the policy is sent, never "ignore".
+    // Found and shown in the preview: nothing was created for it, nothing stops mid-run.
+    expect(called("ingestion.createManual")).toHaveLength(0);
+    const row = q('[data-bulk-row="1"]');
+    expect(row.getAttribute("data-bulk-duplicate")).toBe("library");
+    expect(row.textContent).toContain(
+      "This text is already in the Library: “Herança rural”, in “Visão do paraíso”."
+    );
+    const radios = row.querySelectorAll('[role="radio"]');
+    expect(radios).toHaveLength(2);
+    expect(row.textContent).toContain("Create here anyway");
+    expect(row.textContent).toContain("Don’t create (keep the existing one)");
+    expect(row.textContent).not.toContain("Update");
+    expect(radios[0]!.getAttribute("aria-checked"), "creating here is the default").toBe("true");
+    expect(q("[data-bulk-status]").textContent).toContain("1 text is already in the Library");
+    await click(radios[1]!);
+    expect(q('[data-bulk-row="1"]').textContent).toContain("won’t be created");
+    expect(q("[data-bulk-save]").textContent).toContain("Create 2 chapters");
     dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
     await settle(6);
     const creates = called("ingestion.createManual");
     expect(
-      creates.map((call) => (call.args as { duplicatePolicy: string }).duplicatePolicy)
-    ).toEqual(["version", "version", "version"]);
+      creates.map((call) => (call.args as { descriptor: { title: string } }).descriptor.title)
+    ).toEqual(["Trabalho & aventura", "O semeador e o ladrilhador"]);
+    expect(
+      creates.map((call) => (call.args as { duplicatePolicy: string }).duplicatePolicy),
+      "never update, never ignore"
+    ).toEqual(["version", "version"]);
+    // The notice counts the parts really created.
+    expect(onClose).toHaveBeenCalledWith(2);
+  });
+
+  it("a row main answers duplicate under version is a created part, counted, never stored again (K1a)", async () => {
+    let n = 0;
+    const { onClose } = await paste(book(), {
+      "ingestion.createManual": () => ({ ...made(++n), duplicate: n === 2 }),
+      "ingestion.process": { queued: [] }
+    });
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    expect(called("ingestion.createManual")).toHaveLength(3);
+    const run = called("ingestion.process")[0]!.args as {
+      plan: { targetSourceItemIds: string[] };
+    };
+    expect(run.plan.targetSourceItemIds).toEqual([1, 2, 3].map((each) => made(each).sourceItemId));
     expect(onClose).toHaveBeenCalledWith(3);
+  });
+
+  it("two rows with one title are two chapters, flagged, never blocked or called duplicates (K1d)", async () => {
+    await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      { text: "# Interlúdio\n\num texto\n\n# Interlúdio\n\noutro texto" }
+    );
+    const rows = [...dom.document.querySelectorAll("[data-bulk-row]")];
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.textContent?.includes("same title as another line"))).toBe(true);
+    expect(rows.some((row) => row.hasAttribute("data-bulk-duplicate"))).toBe(false);
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
   });
 
   it("⌘↵ in the text opens the preview and creates nothing (C10)", async () => {

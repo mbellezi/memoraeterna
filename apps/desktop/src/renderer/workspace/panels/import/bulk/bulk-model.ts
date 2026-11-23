@@ -1,18 +1,13 @@
 import type { ContentsPlanEntry, ProcessingPlanRequest } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
-import type {
-  DuplicateCandidate,
-  DuplicatePolicy,
-  IngestionResult
-} from "../../../../../shared/ipc";
+import type { IngestionResult } from "../../../../../shared/ipc";
 import { planOfMode, type ImportMode } from "../../../add/add-model";
 import { parseContents } from "../../source/parts/planner/contents-parser";
 import { buildPartContext, type PartContainer } from "../composer/part-context";
 import {
   nextPartSlot,
   numberFieldOf,
-  parsePartNumber,
   partKindOf,
   slotOf,
   type PartKind,
@@ -63,6 +58,8 @@ export interface BulkRow {
   pages: ContentsPlanEntry["pages"] | null;
   /** The row's title is a plan row's: its number and pages come from the plan ("título do plano"). */
   fromPlan: boolean;
+  /** The plan row's title when the pasted heading reads otherwise (H4): the row shows the title saved, and this. */
+  planTitle: string | null;
   /** Exactly the text saved. */
   text: string;
   words: number;
@@ -75,6 +72,13 @@ export interface BulkRow {
   sameTitle: boolean;
   /** The text before the first heading is joined to this row (the first one to be created, C9). */
   leadJoined: boolean;
+  /**
+   * An earlier row of this paste has exactly this text (K1d): flagged as its repeat, with the two
+   * choices. Rows with one title and two texts are two parts (`sameTitle`), never repeats.
+   */
+  repeatOf: { index: number; title: string } | null;
+  /** Where the number comes from; "free" is the next free slot, said on the row (no silent number). */
+  numberFrom: "written" | "typed" | "frozen" | "heading" | "plan" | "free" | null;
 }
 
 /**
@@ -134,21 +138,39 @@ export function bulkRows(input: {
   const titles = new Map<string, number>();
   for (const head of heads) titles.set(fold(head.title), (titles.get(fold(head.title)) ?? 0) + 1);
   const assigned: SiblingPart[] = [];
+  // K1d: the first row of each text; a later row with exactly that text is its repeat.
+  const firstOfText = new Map<string, { index: number; title: string }>();
   const rows = heads.map(({ part, ownNumber, title, ownTitle, existing }): BulkRow => {
     const planned = byTitle.get(fold(title)) ?? byTitle.get(fold(part.heading)) ?? null;
     const leadJoined = leadTarget === part.index;
     const text = leadJoined ? joinLead(split.lead!.text, part.text) : part.text;
     const key = `${part.index}:${hashOf(text)}`;
     const typed = input.typed?.[part.index]?.trim();
+    const frozen = input.frozen?.[key];
+    const numberFrom: BulkRow["numberFrom"] = !numbered
+      ? null
+      : existing
+        ? "written"
+        : typed
+          ? "typed"
+          : frozen
+            ? "frozen"
+            : ownNumber
+              ? "heading"
+              : planned?.number
+                ? "plan"
+                : "free";
     const number = !numbered
       ? null
       : existing
         ? existing.number
         : typed ||
-          input.frozen?.[key] ||
+          frozen ||
           ownNumber ||
           planned?.number ||
           nextPartSlot({ kind, siblings: [...input.parts, ...assigned], plan }).number;
+    const repeatOf = existing ? null : (firstOfText.get(text) ?? null);
+    if (!existing && !repeatOf) firstOfText.set(text, { index: part.index, title });
     if (number !== null && !existing)
       assigned.push({ id: `bulk-${part.index}`, title, number, firstPage: null });
     return {
@@ -159,13 +181,16 @@ export function bulkRows(input: {
       number,
       pages: planned?.pages ?? null,
       fromPlan: planned !== null,
+      planTitle: planned && planned.title !== title ? planned.title : null,
       text,
       words: part.words + (leadJoined ? (split.lead?.words ?? 0) : 0),
       opening: part.opening,
       existing: existing ? { id: existing.id } : null,
       clash: null,
       sameTitle: (titles.get(fold(title)) ?? 0) > 1,
-      leadJoined
+      leadJoined,
+      repeatOf,
+      numberFrom
     };
   });
   // C12: a number held by a written part (other than the row's own) or by another row to create.
@@ -202,20 +227,112 @@ export type RowStatus =
   | { kind: "saving" }
   | { kind: "saved"; id: string }
   /**
-   * The same text is already in the Library (main's content check): nothing was stored, the row
-   * stops with the composer's three choices; "Tentar de novo" sends the one chosen (D46).
+   * Answered "Não criar (manter o existente)" on a duplicate the preview showed (K1e): nothing
+   * created, never counted; `id` is the source the same text already is, null for a repeat of an
+   * earlier row of this paste.
    */
-  | {
-      kind: "duplicate";
-      candidate: Pick<DuplicateCandidate, "id" | "title">;
-      policy: DuplicatePolicy;
-    }
-  /** The person chose to keep the source already there: nothing created, never counted as created. */
-  | { kind: "kept"; id: string }
+  | { kind: "kept"; id: string | null }
   | { kind: "failed"; reason: MessageKey };
 
+/**
+ * Where a row's text already lives in the Library (K1c), found when the preview opens: the source's
+ * title and, for a part, its container's title.
+ */
+export interface LibraryDuplicate {
+  id: string;
+  title: string;
+  parentTitle: string | null;
+}
+
+/** A row's answer on a duplicate (K1b): created here anyway (the default) or not created. */
+export type DuplicateAnswer = "create" | "skip";
+
+/** What the preview found per row key: a duplicate, or null when the row's text is new. */
+export type DuplicateFindings = Readonly<Record<string, LibraryDuplicate | null>>;
+
+/** The rows checked against the Library at most (a 5 MB paste has thousands; one call each). */
+export const duplicateCheckLimit = 500;
+
+export type DuplicateCheckApi = {
+  ingestion: Pick<Window["app"]["ingestion"], "findDuplicate">;
+  knowledge: Pick<Window["app"]["knowledge"], "getSourceDetail">;
+};
+
+/**
+ * K1c: each row's text checked against the Library when the preview opens, before anything is
+ * created: one `findDuplicate` per row (the composer's own check), one after the other, at most
+ * `duplicateCheckLimit` rows, and stopped as soon as `cancelled()` says so (a new paste, a save).
+ * A row answered by a written part, a repeat of an earlier row and a row checked already are skipped.
+ * A part found is named with its container ("em “Livro”"): the part's own read gives its parent.
+ */
+export async function findDuplicates(
+  api: DuplicateCheckApi,
+  input: {
+    container: PartContainer;
+    parts: readonly SiblingPart[];
+    rows: readonly BulkRow[];
+    checked: DuplicateFindings;
+  },
+  onFound: (key: string, found: LibraryDuplicate | null) => void,
+  cancelled: () => boolean
+): Promise<void> {
+  let asked = 0;
+  for (const row of input.rows) {
+    if (cancelled() || asked >= duplicateCheckLimit) return;
+    if (row.existing || row.repeatOf || row.key in input.checked) continue;
+    const descriptor = rowDescriptor(input.container, input.parts, row);
+    if (!descriptor.success) continue;
+    asked += 1;
+    let found: LibraryDuplicate | null = null;
+    try {
+      const candidate = await api.ingestion.findDuplicate({
+        descriptor: descriptor.data,
+        content: row.text
+      });
+      if (candidate) {
+        const detail = await api.knowledge.getSourceDetail(candidate.id).catch(() => null);
+        const parentId = detail?.parentSourceItemId ?? null;
+        let parentTitle =
+          parentId === null
+            ? null
+            : (detail?.breadcrumbs.find((crumb) => crumb.id === parentId)?.title ?? null);
+        if (parentId !== null && parentTitle === null)
+          parentTitle =
+            parentId === input.container.id
+              ? input.container.title
+              : ((await api.knowledge.getSourceDetail(parentId).catch(() => null))?.title ?? null);
+        found = { id: candidate.id, title: candidate.title, parentTitle };
+      }
+    } catch {
+      // A check that fails says nothing: the row is created as the default would.
+      found = null;
+    }
+    if (cancelled()) return;
+    onFound(row.key, found);
+  }
+}
+
+/** The duplicate a row stands on: found in the Library, or an earlier row of this paste. */
+export function duplicateOf(
+  row: BulkRow,
+  found: DuplicateFindings
+): { kind: "library"; found: LibraryDuplicate } | { kind: "repeat"; of: string } | null {
+  if (row.existing) return null;
+  const library = found[row.key];
+  if (library) return { kind: "library", found: library };
+  if (row.repeatOf) return { kind: "repeat", of: row.repeatOf.title };
+  return null;
+}
+
+/** A row answered "Não criar" on its duplicate: it is never sent. */
+export const isSkipped = (
+  row: BulkRow,
+  found: DuplicateFindings,
+  answers: Readonly<Record<string, DuplicateAnswer>>
+) => answers[row.key] === "skip" && duplicateOf(row, found) !== null;
+
 export type BulkApi = {
-  ingestion: Pick<Window["app"]["ingestion"], "createManual" | "process" | "findDuplicate">;
+  ingestion: Pick<Window["app"]["ingestion"], "createManual" | "process">;
 };
 
 export interface BulkSaveResult {
@@ -274,11 +391,15 @@ export const isOpen = (row: BulkRow, status: RowStatus | undefined) =>
  * The save scheme A4 kept (scheme 1; the count is in the card's report): each row saved as its own
  * part with the import-only plan (no AI stage), one after the other, the first stop ending the run;
  * then, unless the mode stores only, one `ingestion.process` on the rows created now, with the
- * mode's plan, `missing_stages`, scope `source_only`. As the single composer does (D46): each row is
- * first checked against the Library (`findDuplicate`); a duplicate stops the run on that row with
- * the composer's choices and stores nothing; otherwise the row is sent as a new source ("version",
- * the composer's default), never with `ignore` unasked. A row the person answered on its duplicate
- * is sent with the policy they chose. Nothing here reads or writes a composer draft.
+ * mode's plan, `missing_stages`, scope `source_only`.
+ *
+ * Duplicates (K1): the preview found them before this runs (`findDuplicates`) and the person
+ * answered there, so nothing stops mid-run for one. A row answered "Não criar" is never sent (it
+ * reads "não criado"); every other row is sent as a new source (`version`, the composer's default).
+ * As the single composer does, a result main marks `duplicate` under `version` was STORED (a new
+ * source beside the one with the same text): it is saved, created, processed and counted. The bulk
+ * never sends `update` (it would rewrite another object's descriptor) nor `ignore` (main would keep
+ * the other one silently). Nothing here reads or writes a composer draft.
  */
 export async function saveBulk(
   api: BulkApi,
@@ -288,6 +409,8 @@ export async function saveBulk(
     rows: readonly BulkRow[];
     mode: ImportMode;
     statuses: Readonly<Record<string, RowStatus>>;
+    found?: DuplicateFindings;
+    answers?: Readonly<Record<string, DuplicateAnswer>>;
   },
   onStatus: (key: string, status: RowStatus) => void = () => undefined
 ): Promise<BulkSaveResult> {
@@ -296,57 +419,36 @@ export async function saveBulk(
     statuses[key] = status;
     onStatus(key, status);
   };
+  const found = input.found ?? {};
+  const answers = input.answers ?? {};
   const storeOnly: ProcessingPlanRequest = planOfMode("storeOnly");
   const created: string[] = [];
   for (const row of input.rows) {
     const before = statuses[row.key];
     if (!isOpen(row, before)) continue;
+    if (isSkipped(row, found, answers)) {
+      set(row.key, { kind: "kept", id: found[row.key]?.id ?? null });
+      continue;
+    }
     const descriptor = rowDescriptor(input.container, input.parts, row);
     if (!descriptor.success) {
       set(row.key, { kind: "failed", reason: "errors.common.validationFailed" });
       break;
     }
-    const answered = before?.kind === "duplicate" ? before : null;
     set(row.key, { kind: "saving" });
     let result: IngestionResult;
     try {
-      if (!answered) {
-        const found = await api.ingestion.findDuplicate({
-          descriptor: descriptor.data,
-          content: row.text
-        });
-        if (found) {
-          set(row.key, {
-            kind: "duplicate",
-            candidate: { id: found.id, title: found.title },
-            policy: "version"
-          });
-          break;
-        }
-      }
       result = await api.ingestion.createManual({
         descriptor: descriptor.data,
         content: row.text,
-        duplicatePolicy: answered?.policy ?? "version",
+        duplicatePolicy: "version",
         processingPlan: storeOnly
       });
     } catch (error) {
       set(row.key, { kind: "failed", reason: errorMessageKey(error) });
       break;
     }
-    if (result.duplicate) {
-      // Main kept the source already there (the person chose so, or one appeared meanwhile).
-      if (answered?.policy === "ignore") set(row.key, { kind: "kept", id: result.sourceItemId });
-      else {
-        set(row.key, {
-          kind: "duplicate",
-          candidate: { id: result.sourceItemId, title: row.title },
-          policy: "version"
-        });
-        break;
-      }
-      continue;
-    }
+    // Under `version` main stores a new source even when `duplicate` says the text existed (D46).
     set(row.key, { kind: "saved", id: result.sourceItemId });
     created.push(result.sourceItemId);
   }
@@ -367,18 +469,28 @@ export async function saveBulk(
   return { statuses, created, processed };
 }
 
-/** What the rows come to: to create, created, still open, the first stopped one. */
-export function bulkTally(rows: readonly BulkRow[], statuses: Readonly<Record<string, RowStatus>>) {
+/**
+ * What the rows come to: to create (rows answered "Não criar" left out), created, not created,
+ * still open, the first stopped one, the clashes.
+ */
+export function bulkTally(
+  rows: readonly BulkRow[],
+  statuses: Readonly<Record<string, RowStatus>>,
+  found: DuplicateFindings = {},
+  answers: Readonly<Record<string, DuplicateAnswer>> = {}
+) {
   // A row this paste saved stays counted after the list reads it back as a written part.
-  const toCreate = rows.filter((row) => !row.existing || statuses[row.key] !== undefined);
+  const answered = rows.filter((row) => !row.existing || statuses[row.key] !== undefined);
+  const skipped = answered.filter(
+    (row) => statuses[row.key]?.kind === "kept" || isSkipped(row, found, answers)
+  );
+  const toCreate = answered.filter((row) => !skipped.includes(row));
   const saved = toCreate.filter((row) => statuses[row.key]?.kind === "saved");
-  const kept = toCreate.filter((row) => statuses[row.key]?.kind === "kept");
-  const stopped =
-    toCreate.find((row) => {
-      const kind = statuses[row.key]?.kind;
-      return kind === "failed" || kind === "duplicate";
-    }) ?? null;
+  const stopped = toCreate.find((row) => statuses[row.key]?.kind === "failed") ?? null;
   const missing = toCreate.filter((row) => isOpen(row, statuses[row.key]));
   const clashes = toCreate.filter((row) => row.clash !== null && isOpen(row, statuses[row.key]));
-  return { toCreate, saved, kept, stopped, missing, clashes };
+  const duplicates = answered.filter(
+    (row) => isOpen(row, statuses[row.key]) && duplicateOf(row, found) !== null
+  );
+  return { toCreate, saved, kept: skipped, stopped, missing, clashes, duplicates };
 }
