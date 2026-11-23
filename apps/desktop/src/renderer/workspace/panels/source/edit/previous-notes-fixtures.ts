@@ -7,18 +7,19 @@ const day = 24 * 3_600_000;
 
 /**
  * The paper after an update over a new text (T241, MNOTES): two notes the person edited or
- * approved stayed with the previous text. The detail carries them as the additive optional
- * `previousVersionNotes` the main process adds (each a note as `atomicNotes` holds it, plus
- * `citedVersionAt`, the date of the text version it cites, and `citedDocumentId`, that version's
- * document). Every value is synthetic.
+ * approved stayed with the previous text, as `sourceDetailSchema`'s `previousVersionNotes` carries
+ * them (each a note as `atomicNotes` holds it, plus `citedVersionAt` and `citedDocumentId`). They
+ * cite the paper's text, so their rows show the place a current note's would. Every value is
+ * synthetic.
  */
 export function paperWithPreviousNotes(now: number = Date.now()): SourceDetail {
   const detail = editedPaper(now);
   const [first] = detail.atomicNotes;
+  if (!first) throw new Error("the edited paper has notes");
   const citedVersionAt = new Date(now - 3 * day).toISOString();
-  const citedDocumentId = uuid(149);
+  const citedDocumentId = detail.documents[0]?.id ?? uuid(149);
   const kept = (index: number, title: string, hours: number) => ({
-    ...(first ?? {}),
+    ...first,
     id: uuid(150 + index),
     title,
     createdAt: new Date(now - 4 * day - hours * 3_600_000).toISOString(),
@@ -31,7 +32,7 @@ export function paperWithPreviousNotes(now: number = Date.now()): SourceDetail {
       kept(0, "Bogotá's lanes came before Medellín's crossings", 2),
       kept(1, "The 2016 count found fewer cars on the redesigned avenue", 5)
     ]
-  } as SourceDetail;
+  };
 }
 
 export const fixtures: ScreenModule["fixtures"] = editFixtures({ detail: paperWithPreviousNotes });

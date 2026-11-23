@@ -197,6 +197,11 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
       "settings.getApp": () => ({ metadataEnrichmentEnabled: true, processingPresets: [] }),
       "ingestion.enrichMetadata": () => [catalogueRecord(current())],
       "ingestion.process": () => queuedRun(uuid(1)),
+      // "Versões anteriores" opens the earlier text: the one the store held before the edit.
+      "knowledge.getSourceDocument": () => {
+        const earlier = editedPaper(pinned ?? Date.now());
+        return { title: earlier.title, markdown: earlier.documents[0]?.canonicalMarkdown ?? "" };
+      },
       "ingestion.editSource": (input: SourceEditInput) => {
         if (options.refuse) throw new Error("sourceWorkspace.conflict");
         if (input.content) textSaved = Date.now();

@@ -11,6 +11,9 @@
 //     untouched form closes it and the focus is back on the button. (The old edit address, D47
 //     A5, has no live entry: `open-url` takes object addresses only, and no control builds it;
 //     its unit tests are `import.panel.test.tsx` and `source/edit/source-edit.dom.test.tsx`.)
+//   - a source of the clone with text of its own and no parts: "Editar texto", a line added, the
+//     save; the strip says the text is saved, "Agora não" folds it into the slim line. Saving a
+//     text asks for nothing (D8); the update itself needs a writer and is left to the unit tests.
 import { createTranslator } from "@app/i18n";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -109,6 +112,37 @@ test("a title typo fixed where the source is shown, in two gestures", async () =
     await page.keyboard.press("Escape");
     await expect(panel.locator("[data-edit-form]")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: t("sourcePage.edit") })).toBeFocused();
+
+    // A text edit on a source of the clone that has text of its own and no parts (T241 round 4):
+    // a source with parts says its own line, on its overview, instead of the slim line. The
+    // clone's papers all have sections, so a section (a part, its own text) may be the one.
+    const [withText] = await db.query<{ id: string }>(
+      `select si.id::text as id from source_items si
+        where not exists (select 1 from source_items c where c.parent_source_item_id = si.id)
+          and exists (select 1 from documents d
+                       where d.source_item_id = si.id and length(d.canonical_markdown) > 200)
+        order by (si.parent_source_item_id is null) desc, si.created_at limit 1`
+    );
+    expect(withText, "the clone holds a source with text of its own and no parts").toBeTruthy();
+    await openObject(session, `memora://source/${withText!.id}`);
+    await panel.locator('[role="tab"][data-tab="content"]').click();
+    await panel.getByRole("button", { name: t("sourcePage.inPlaceEdit.editText") }).click();
+    const text = panel.locator('textarea[data-field="edit-text"]');
+    await expect(text).toBeVisible({ timeout: 60_000 });
+    await text.focus();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText("\n\nUma linha a mais (E2E T241).");
+    await panel.locator("[data-edit-save]").click();
+    // A source stored in an older format names what a save drops first: the save is then asked
+    // again ("Salvar mesmo assim").
+    const anyway = panel.locator('[data-edit-save="anyway"]');
+    if (await anyway.isVisible().catch(() => false)) await anyway.click();
+    const strip = panel.locator("[data-after-save]");
+    await expect(strip).toBeVisible({ timeout: 60_000 });
+    await expect(strip).toContainText(t("sourcePage.inPlaceEdit.textSavedTitle"));
+    await strip.locator("[data-update-later]").click();
+    await expect(strip).toHaveCount(0);
+    await expect(panel.locator("[data-text-stale]")).toBeVisible();
 
     expect(
       (await cassetteMisses(cassetteDir)).total - missesBefore.total,

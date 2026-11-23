@@ -237,12 +237,11 @@ export function noteRows(
 
 /**
  * The notes the person edited or approved that an update left with the previous text (T241,
- * MNOTES): kept, out of Ask and search, listed apart. The source detail carries them as an
- * additive optional `previousVersionNotes` (each row a note as `atomicNotes` holds it, plus
- * `citedVersionAt`, the date of the text version it cites, and `citedDocumentId`, that version's
- * document), which the shared type does not name yet: the read is tolerant, and a row it cannot
- * read is left out. A row carries the meta a current note's does when it can be read (P4): its
- * part, or its section in the cited version when the detail carries that version's chunks.
+ * MNOTES): kept, out of Ask and search, listed apart. The source detail carries them as its
+ * optional `previousVersionNotes` (`sourceDetailSchema`: each row a note as `atomicNotes` holds it,
+ * plus `citedVersionAt`, when the text version it cites was saved, and `citedDocumentId`, that
+ * version's document). A row carries the meta a current note's does when it can be read (P4): its
+ * part, or its section in the cited version, whose chunks the detail keeps while it is in use.
  */
 export function previousNoteRows(
   detail: SourceDetail,
@@ -252,30 +251,20 @@ export function previousNoteRows(
   /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
   versionAt: string | null;
 } {
-  const raw = (detail as { previousVersionNotes?: unknown }).previousVersionNotes;
   const rows: NoteRow[] = [];
   let versionAt: string | null = null;
-  for (const entry of Array.isArray(raw) ? raw : []) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const note = entry as Record<string, unknown>;
-    if (typeof note.id !== "string" || typeof note.title !== "string") continue;
-    const createdAt = typeof note.createdAt === "string" ? note.createdAt : "";
+  for (const note of detail.previousVersionNotes ?? []) {
     rows.push({
       id: note.id,
       address: `memora://note/${note.id}`,
       title: note.title,
-      createdAt,
+      createdAt: note.createdAt,
       // The section is the previous text's: the current headings would name the wrong one.
       section: previousSection(detail, note, parts),
       fresh: false
     });
-    const cited = typeof note.citedVersionAt === "string" ? note.citedVersionAt : null;
-    if (
-      cited &&
-      Number.isFinite(Date.parse(cited)) &&
-      (!versionAt || Date.parse(cited) > Date.parse(versionAt))
-    )
-      versionAt = cited;
+    const cited = note.citedVersionAt;
+    if (!versionAt || Date.parse(cited) > Date.parse(versionAt)) versionAt = cited;
   }
   rows.sort(
     (left, right) =>
@@ -288,18 +277,15 @@ export function previousNoteRows(
 /** A previous note's section: its part, or its place in the cited version's own text, else none. */
 function previousSection(
   detail: SourceDetail,
-  note: Record<string, unknown>,
+  note: NonNullable<SourceDetail["previousVersionNotes"]>[number],
   parts: ReadonlyMap<string, string>
 ): NoteSection | null {
-  const sourceItemId = typeof note.sourceItemId === "string" ? note.sourceItemId : detail.id;
-  const part = sourceItemId === detail.id ? undefined : parts.get(sourceItemId);
-  if (part) return { kind: "heading", title: part };
   const cited = detail.documents.find((document) => document.id === note.citedDocumentId);
-  if (!cited || typeof note.evidenceChunkId !== "string") return null;
+  // A note of a part rests in the part's own text: `sectionOf` names the part.
   return sectionOf(
-    { ...detail, documents: [cited] },
-    new Map([[cited.id, sectionHeadings(cited.canonicalMarkdown)]]),
-    { ...(note as unknown as SourceDetail["atomicNotes"][number]), sourceItemId: detail.id },
+    { ...detail, documents: cited ? [cited] : [] },
+    new Map(cited ? [[cited.id, sectionHeadings(cited.canonicalMarkdown)]] : []),
+    note,
     parts
   );
 }

@@ -6,9 +6,10 @@ import { editFixtures, editedPaper, typedForm } from "./source-edit-fixtures";
 
 /**
  * A book an older import stored (T241 round 3, N1): its tags over the cap, an ISBN whose check
- * digit is wrong, a date of three digits, a creator's role the list does not hold, and a key a
- * book does not keep. A save names them before it drops them; the form shows them in their
- * fields, flagged. Every value is synthetic.
+ * digit is wrong, a date of three digits, a creator's role the list does not hold and an old
+ * detail of hers, and a key a book does not keep. A save names them before it drops them (six:
+ * five listed, then "mais 1 item"); the form shows them in their fields, flagged. Every value is
+ * synthetic.
  */
 export function oldBook(now: number = Date.now()): SourceDetail {
   const detail = editedPaper(now);
@@ -23,7 +24,7 @@ export function oldBook(now: number = Date.now()): SourceDetail {
         title: "Cidades a pé: notas de campo",
         language: "pt-BR",
         creators: [
-          { name: "Ana Prado", role: "ilustrador" },
+          { name: "Ana Prado", role: "ilustrador", nickname: "Aninha" },
           { name: "Rui Matos", role: "autor" }
         ],
         tags: ["Rio, RJ", ...Array.from({ length: 200 }, (_, index) => `rua ${index + 1}`)],
