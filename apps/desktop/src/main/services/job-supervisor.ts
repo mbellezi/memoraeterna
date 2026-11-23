@@ -71,6 +71,7 @@ import {
   listUnswitchedEditorialTexts,
   rewindUnswitchedEditorialText,
   type UpdateJobInput,
+  type ChunkRecord,
   documentHasChunks,
   pendingPredecessorKeepsNotes,
   withTransaction
@@ -1380,7 +1381,7 @@ export class JobSupervisor {
       this.notify();
     }
     const checkpoint = run.stagesCheckpoint.chunking as JsonObject | undefined;
-    let persistedChunks;
+    let persistedChunks: ChunkRecord[];
     if (awaitingNotesUpdate) {
       persistedChunks = [];
     } else if (shouldRun("chunking") && checkpoint?.status !== "completed") {
