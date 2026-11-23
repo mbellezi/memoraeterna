@@ -1105,7 +1105,8 @@
       "urlUnsupportedContent": "Esta dirección no devolvió una página HTML.",
       "urlTooLarge": "La página es demasiado grande para importarla automáticamente.",
       "urlTimeout": "El sitio tardó demasiado en responder.",
-      "urlFetchFailed": "No se pudo cargar la página. Comprueba la dirección o pega el contenido manualmente."
+      "urlFetchFailed": "No se pudo cargar la página. Comprueba la dirección o pega el contenido manualmente.",
+      "partDescriptorInvalid": "No se pudieron guardar los datos de una parte. Revisa su título y sus autores en la estructura y vuelve a confirmar."
     },
     "ai": {
       "noCompatibleModel": "No hay un modelo compatible configurado.",
@@ -3015,7 +3016,8 @@
     "reader": {
       "empty": "Esta fuente aún no tiene texto.",
       "noText": "Este fragmento no tiene texto para leer.",
-      "passages": "Fragmentos ({count})"
+      "passages": "Fragmentos ({count})",
+      "previousVersion": "Versión anterior del texto, todavía en uso hasta que termine la actualización."
     },
     "stale": "El contenido cambió. Procesa esta fuente para actualizar el resumen.",
     "strip": {

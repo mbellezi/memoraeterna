@@ -19,6 +19,7 @@ import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import { createAtomicNoteRelationRepository } from "./atomicNoteRelationRepository.js";
 import { createAtomicNoteRepository, listedOnSourcePage } from "./atomicNoteRepository.js";
+import { completePendingDocumentSupersession } from "./documentRepository.js";
 import { createLibraryRowsRepository } from "./libraryRowsRepository.js";
 import { shownNoteRelationSql } from "./note-relation-sql.js";
 import { createObjectLocateRepository } from "./objectLocateRepository.js";
@@ -1060,7 +1061,8 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
       await note(tree.staleB, "A miss resets", "Body.", tree.edited, tree.oldB);
       await note(tree.keptNote, "Testing beats rereading", "Body.", tree.kept, tree.keptChunk);
 
-      // The person edits the part's text: the old document is superseded by the new one.
+      // The person edits the part's text and a run processes it: the old document is superseded
+      // by the new one once the run has made the new text's notes (MNOTES).
       const { rows } = await pool.query<{ updatedAt: Date }>(
         `select updated_at as "updatedAt" from source_items where id = $1`,
         [tree.edited]
@@ -1092,6 +1094,7 @@ describe.skipIf(!sidecarInstalled)("objects read layer on a real PostgreSQL data
         "Intervals grow after each successful recall."
       );
       await note(tree.fresh, "Intervals grow on success", "Body.", tree.edited, tree.newChunk);
+      await completePendingDocumentSupersession(pool, tree.edited, edited.rows[0]!.id);
 
       // A note of another source that cites a part (a link and retained evidence).
       await source(tree.other, "Memory in the classroom");

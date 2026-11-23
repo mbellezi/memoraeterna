@@ -70,6 +70,7 @@ import {
   createSourceSummaryRepository,
   listedOnSourcePage,
   type AtomicNoteRecord,
+  type CreateGeneratedAtomicNoteInput,
   type PgPool,
   type RetrievalFence,
   type SourceItemType
@@ -206,6 +207,12 @@ export interface AtomicNoteGenerationLogContext {
   /** Who the calls spend for (F4 D14): an imported source's own notes are `user` (the default). */
   budgetClass?: BudgetClass;
   onProgress?: (progress: number) => void;
+  /**
+   * The run replaces the source's earlier generated notes (reingestion policy
+   * `preserve_reviewed_archive_pending`): the new notes and the archive of the replaced ones are
+   * one transaction (`replaceGeneratedForSource`). Never part of a request or its log context.
+   */
+  replacePrevious?: boolean;
 }
 
 export interface KnowledgeGraphGenerationContext {
@@ -405,6 +412,11 @@ export class KnowledgeService {
     const notes = (
       await createAtomicNoteRepository(pool).listBySourceItem(sourceItemId, { parts: true })
     ).filter(listedOnSourcePage);
+    // The person's kept notes that rest on a text an edit superseded: listed apart (MNOTES).
+    const previousVersionNotes = await createAtomicNoteRepository(pool).listPreviousVersionNotes(
+      sourceItemId,
+      { parts: true }
+    );
     const relations = await createAtomicNoteRelationRepository(pool).listBySourceItem(
       sourceItemId,
       { parts: true }
@@ -445,6 +457,11 @@ export class KnowledgeService {
         generatedAt: summary.generatedAt.toISOString()
       })),
       atomicNotes: notes.map(serializeNote),
+      previousVersionNotes: previousVersionNotes.map((note) => ({
+        ...serializeNote(note),
+        citedDocumentId: note.citedDocumentId,
+        citedVersionAt: note.citedVersionAt.toISOString()
+      })),
       // The relations the Note pages show (D9): withdrawn and removed ones stay out.
       relations: relations
         .filter((relation) => relation.shown)
@@ -621,6 +638,8 @@ export class KnowledgeService {
       document.sourceItemId !== source.id
     )
       throw new Error("source_document_not_found");
+    // A text an edit replaced, still in use until its update finishes, is not summarized again.
+    if (document.metadata.supersessionPendingFor) throw new Error("errors.common.validationFailed");
     const chunks = await createChunkRepository(pool).listByDocument(documentId);
     const grouping = await this.summaryGrouping();
     const summary = await generateSummaryFromChunks(
@@ -966,7 +985,7 @@ export class KnowledgeService {
     logContext: AtomicNoteGenerationLogContext = {},
     signal?: AbortSignal
   ) {
-    const { onProgress, ...structuredLogContext } = logContext;
+    const { onProgress, replacePrevious, ...structuredLogContext } = logContext;
     const pool = this.requirePool();
     let stage = "source_loading";
     let execution: KnowledgeAiExecution | null = null;
@@ -975,7 +994,13 @@ export class KnowledgeService {
       const document = await createDocumentRepository(pool).findById(documentId);
       if (!source || !document || document.sourceItemId !== source.id)
         throw new Error("source_document_not_found");
+      // A replaced text (superseded, or awaiting the update of the text that replaced it) gets no
+      // notes, before any model call (MNOTES).
+      if (document.metadata.supersededByDocumentId || document.metadata.supersessionPendingFor)
+        throw new Error("errors.common.validationFailed");
       const chunks = await createChunkRepository(pool).listByDocument(documentId);
+      // Nothing to write notes from: no switch either (the supervisor switches only a chunked
+      // text), so an edited text that lost its passages never replaces a consultable one.
       if (chunks.length === 0)
         return { configured: true, generatedCount: 0, noteIds: [] as string[] };
       stage = "ai_execution";
@@ -1037,6 +1062,7 @@ export class KnowledgeService {
       const repository = createAtomicNoteRepository(pool);
       const noteIds: string[] = [];
       const persistedNotes: AtomicNoteRecord[] = [];
+      const inputs: CreateGeneratedAtomicNoteInput[] = [];
       for (const generated of parsed.notes) {
         const evidence = generated.evidenceChunkIds.flatMap((chunkId) => {
           const chunk = chunks.find((candidate) => candidate.id === chunkId);
@@ -1052,7 +1078,7 @@ export class KnowledgeService {
             evidenceChunkIds: generated.evidenceChunkIds.toSorted()
           })
         );
-        const { note, outcome } = await repository.upsertGeneratedWithOutcome({
+        inputs.push({
           generationId,
           title: generated.title,
           bodyMarkdown: generated.bodyMarkdown,
@@ -1075,12 +1101,32 @@ export class KnowledgeService {
             concepts: readStringArray(source.metadata.concepts)
           }
         });
-        noteIds.push(note.id);
-        persistedNotes.push(note);
-        // Each note is committed on its own, so each is announced as it is stored (the bus folds
-        // them): a regeneration rewrites the notes it made before; a note it had to leave alone (the
-        // owner's, approved) changed nothing and says nothing.
-        if (outcome !== "unchanged") publishObjectKindChanged("note", [note.id], outcome);
+      }
+      let archivedNoteIds: string[] | null = null;
+      if (replacePrevious) {
+        // MNOTES: the earlier generated notes stay current until this commit makes the new ones
+        // current; the same transaction archives them (approved and human-protected notes stay).
+        const replaced = await repository.replaceGeneratedForSource(sourceItemId, inputs, {
+          documentId
+        });
+        for (const { note, outcome } of replaced.written) {
+          noteIds.push(note.id);
+          persistedNotes.push(note);
+          if (outcome !== "unchanged") publishObjectKindChanged("note", [note.id], outcome);
+        }
+        archivedNoteIds = replaced.archivedNoteIds;
+        if (archivedNoteIds.length > 0)
+          publishObjectKindChanged("note", archivedNoteIds, "updated");
+      } else {
+        for (const input of inputs) {
+          const { note, outcome } = await repository.upsertGeneratedWithOutcome(input);
+          noteIds.push(note.id);
+          persistedNotes.push(note);
+          // Each note is committed on its own, so each is announced as it is stored (the bus folds
+          // them): a regeneration rewrites the notes it made before; a note it had to leave alone
+          // (the owner's, approved) changed nothing and says nothing.
+          if (outcome !== "unchanged") publishObjectKindChanged("note", [note.id], outcome);
+        }
       }
       await hierarchy.completeKnowledgeGeneration(generationId);
       // A note is embedded when it is created, so matching never meets a note without a vector.
@@ -1111,7 +1157,13 @@ export class KnowledgeService {
           "atomic_note_embedding_failed"
         );
       }
-      return { configured: true, generatedCount: noteIds.length, embeddedCount, noteIds };
+      return {
+        configured: true,
+        generatedCount: noteIds.length,
+        embeddedCount,
+        noteIds,
+        ...(archivedNoteIds ? { archivedNoteIds } : {})
+      };
     } catch (error) {
       logStructuredError(
         this.options.logger,

@@ -18,7 +18,7 @@ import { fitOriginSentence } from "./origin-fit";
 import { useSourceHistory } from "./source-details";
 import { connectionCountWords } from "../../../lib/connection-words";
 import { dateTime } from "../../../lib/date-format";
-import { connectionsPageSize, relationCounts } from "./source-panel-model";
+import { connectionsPageSize, currentDocuments, relationCounts } from "./source-panel-model";
 import { metadataEntries, relationStateLabel, relationTypeKey } from "./source-parts";
 
 /**
@@ -361,6 +361,13 @@ export function ContentTab({
   const chunkId = cited?.status === "found" ? cited.chunkId : null;
   useScrollToCitation(chunkId, asked ?? "");
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
+  // The page reads the current text only; a citation into the text an edit replaced (still in use
+  // until the update finishes) shows that text too, under a line that says which version it is.
+  const current = currentDocuments(detail);
+  const readable = detail.documents.filter(
+    (document) =>
+      current.includes(document) || (cited?.status === "found" && cited.documentId === document.id)
+  );
   return (
     <>
       {cited?.status === "found" && !origin ? (
@@ -383,12 +390,20 @@ export function ContentTab({
           {t("objects.citation.unavailable")}
         </p>
       ) : null}
-      {detail.documents.length === 0 ? <Quiet>{t("sourcePage.reader.empty")}</Quiet> : null}
-      {detail.documents.map((document) => {
+      {readable.length === 0 ? <Quiet>{t("sourcePage.reader.empty")}</Quiet> : null}
+      {readable.map((document) => {
         const range =
           cited?.status === "found" && cited.documentId === document.id ? cited.range : null;
         return (
           <div key={document.id} className="mb-8 min-w-0 max-w-(--measure)">
+            {current.includes(document) ? null : (
+              <p
+                data-version="previous"
+                className="m-0 mb-3 text-sm text-secondary-foreground [text-wrap:pretty]"
+              >
+                {t("sourcePage.reader.previousVersion")}
+              </p>
+            )}
             <div className="font-reading text-reading text-foreground [text-wrap:pretty]">
               <MarkdownPreview
                 markdown={document.canonicalMarkdown}

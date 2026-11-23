@@ -37,7 +37,15 @@ vi.mock("@app/db", async (original) => ({
   createJobRepository: () => mocks.jobs,
   createDocumentRepository: () => mocks.documents,
   createSourceItemRepository: () => mocks.sources,
-  createEmbeddingRepository: () => mocks.embeddings
+  createEmbeddingRepository: () => mocks.embeddings,
+  // The one-run-per-source admission (MNOTES) locks rows on a real database: its own sidecar test.
+  withSourceProcessingAdmission: async (
+    _pool: unknown,
+    _ids: string[],
+    work: (admission: { createdRunIds: string[] }) => Promise<unknown>
+  ) => work({ createdRunIds: [] }),
+  // The job and its run's link share one transaction (MNOTES): the mocked repositories stand in.
+  withTransaction: async (_pool: unknown, work: (client: unknown) => Promise<unknown>) => work({})
 }));
 vi.mock("./prompt-strategies.js", () => ({ promptStageProviders: async () => ({}) }));
 
