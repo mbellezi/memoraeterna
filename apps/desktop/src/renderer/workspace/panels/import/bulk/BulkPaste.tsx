@@ -48,6 +48,7 @@ import {
 } from "../../source/parts/rows-below";
 import {
   bulkRows,
+  chooseNumbers,
   bulkTally,
   duplicateCheckLimit,
   duplicateOf,
@@ -58,6 +59,7 @@ import {
   saveBulk,
   titleKey,
   type BulkRow,
+  type ChosenNumbers,
   type DuplicateAnswer,
   type FrozenAnswer,
   type RowDuplicate,
@@ -102,9 +104,22 @@ interface Session {
   frozen: Record<string, string>;
   leadAt: number | null | undefined;
   typed: Record<number, string>;
+  /** The numbers the app chose when the preview was built from this text (N1). */
+  chosen: Chosen | null;
   /** What the preview found in the Library per row key, and the person's answers (K1). */
   found: Record<string, LibraryDuplicate | null>;
   answers: Record<string, FrozenAnswer>;
+}
+
+/**
+ * The app's numbers for one text (T242 N1): chosen once from the text, the plan and the written
+ * parts, then kept, so only the person's typing on a row changes that row. A new text, or another
+ * heading level (another split), chooses again.
+ */
+interface Chosen {
+  text: string;
+  level: number | null;
+  numbers: ChosenNumbers;
 }
 
 /** The paste per container while the window lives (its rows' states included). */
@@ -196,6 +211,7 @@ export function BulkPaste({
   const [frozen, setFrozen] = useState<Record<string, string>>(() => kept?.frozen ?? {});
   const [leadAt, setLeadAt] = useState<number | null | undefined>(() => kept?.leadAt);
   const [typed, setTyped] = useState<Record<number, string>>(() => kept?.typed ?? {});
+  const [chosen, setChosen] = useState<Chosen | null>(() => kept?.chosen ?? null);
   const [found, setFound] = useState<Record<string, LibraryDuplicate | null>>(
     () => kept?.found ?? {}
   );
@@ -245,6 +261,25 @@ export function BulkPaste({
       ]),
     [answers, statuses]
   );
+  // N1: the numbers are chosen once for this text, then kept with the session; the rows below read
+  // them, so typing on one row or answering on it never moves another row.
+  const choice: Chosen =
+    chosen !== null && chosen.text === text && chosen.level === level
+      ? chosen
+      : {
+          text,
+          level,
+          numbers: chooseNumbers({
+            split,
+            joinLead,
+            kind,
+            plan: container.plan?.entries ?? null,
+            parts,
+            frozen,
+            ...(leadAt === undefined ? {} : { leadAt })
+          })
+        };
+  if (choice !== chosen) setChosen(choice);
   const rows = useMemo(
     () =>
       bulkRows({
@@ -256,9 +291,10 @@ export function BulkPaste({
         frozen,
         typed,
         skipped,
+        chosen: choice.numbers,
         ...(leadAt === undefined ? {} : { leadAt })
       }),
-    [split, joinLead, kind, container.plan, parts, frozen, typed, skipped, leadAt]
+    [split, joinLead, kind, container.plan, parts, frozen, typed, skipped, choice.numbers, leadAt]
   );
   // A screen's seeded states land on its rows by index.
   const [seeded] = useState(() => seed?.statuses);
@@ -293,10 +329,23 @@ export function BulkPaste({
       frozen,
       leadAt,
       typed,
+      chosen,
       found,
       answers
     });
-  }, [container.id, text, joinLead, level, statuses, frozen, leadAt, typed, found, answers]);
+  }, [
+    container.id,
+    text,
+    joinLead,
+    level,
+    statuses,
+    frozen,
+    leadAt,
+    typed,
+    chosen,
+    found,
+    answers
+  ]);
 
   /**
    * The preview's opening focus (F1, one rule on every surface): the first row that needs the person

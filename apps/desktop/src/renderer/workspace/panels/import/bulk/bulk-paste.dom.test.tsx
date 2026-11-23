@@ -195,6 +195,57 @@ async function paste(
   return { onClose, onSaved };
 }
 
+describe("the app chooses the numbers once (T242 N1)", () => {
+  const typeNumber = async (index: number, value: string) => {
+    const number = q(`[data-bulk-number="${index}"]`);
+    const props = Object.keys(number).find((name) => name.startsWith("__reactProps$"))!;
+    await dom.act(() =>
+      (number as unknown as Record<string, { onChange: (event: unknown) => void }>)[
+        props
+      ]!.onChange({ target: { value } })
+    );
+    await settle();
+  };
+  const text = "# Capítulo 1 — De novo\n\nTexto.\n\n# Outro\n\nMais.";
+
+  it("typing on one row never moves another: both clash, the other's field opens", async () => {
+    await paste(book(), { "ingestion.createManual": () => made(1) }, { text });
+    await settle(6);
+    // "Outro" took 2, the lowest number nothing holds; "De novo" clashes with the written 1.
+    expect(dom.document.querySelector('[data-bulk-number="1"]')).toBeNull();
+    expect(q('[data-bulk-row="1"]').textContent).toContain("2");
+    await typeNumber(0, "2");
+    // The other row's field opens on its own number, untouched.
+    expect((q('[data-bulk-number="1"]') as HTMLInputElement).value).toBe("2");
+    expect(q('[data-bulk-row="0"]').textContent).toContain(
+      "2 is also on “Outro”: choose another number; the next free one is 3."
+    );
+    expect(q('[data-bulk-row="1"]').textContent).toContain(
+      "2 is also on “De novo”: choose another number; the next free one is 4."
+    );
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("keeps its choice with the session when the written parts change meanwhile", async () => {
+    const container = book();
+    await paste(container, { "ingestion.createManual": () => made(1) }, { text });
+    await settle(6);
+    // Another panel wrote a chapter 2: back on the tab, "Outro" keeps 2 and says it is taken.
+    const two: WorkbenchRow = {
+      ...written[0]!,
+      id: "00000000-0000-4000-8000-0000000006a2",
+      title: "Escrito em outro painel",
+      number: "2",
+      value: 2
+    } as WorkbenchRow;
+    await paste(container, { "ingestion.createManual": () => made(1) }, null, [...written, two]);
+    await settle(6);
+    expect(q('[data-bulk-row="1"]').textContent).toContain(
+      "2 already belongs to “Escrito em outro painel”"
+    );
+  });
+});
+
 describe("what the paste says and asks (T242 round 7)", () => {
   it("says nothing to create beside the unavailable button, the header keeping its sentence (W4)", async () => {
     await paste(
@@ -658,9 +709,10 @@ describe("many parts at once", () => {
       q("[data-bulk-blocked]").id
     );
     expect(q("[data-bulk-save]").textContent).toContain("Create 2 chapters");
-    // Q4: "1" here is the written chapter 1 itself: the plain wording; W2: the free number said.
+    // Q4: "1" here is the written chapter 1 itself: the plain wording; W2, N2: the lowest number no
+    // written part and no row holds (no plan here).
     expect(q('[data-bulk-row="0"]').textContent).toContain(
-      "1 already belongs to “Fronteiras da Europa”: choose another number; the next free one is 6."
+      "1 already belongs to “Fronteiras da Europa”: choose another number; the next free one is 2."
     );
     expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
     expect(q("[data-bulk-status]").textContent).toBe("");

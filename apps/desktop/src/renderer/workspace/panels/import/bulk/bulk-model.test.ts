@@ -8,10 +8,12 @@ import { draftStorageKey, readDraft, writeDraft } from "../composer/draft-store"
 import {
   bulkRows,
   bulkTally,
+  chooseNumbers,
   duplicateCheckLimit,
   duplicateOf,
   duplicateScope,
   findDuplicates,
+  rowDescriptor,
   saveBulk,
   type BulkRow,
   type RowStatus
@@ -132,6 +134,191 @@ describe("bulkRows: a row answered “Não criar” holds no number (V2)", () =>
   });
 });
 
+describe("bulkRows: only the person's act on a row changes that row (N1, N2)", () => {
+  const plan = [
+    { number: "7", title: "Sete" },
+    { number: "8", title: "Interlúdio", pages: { start: "80", end: "85" } },
+    { number: "9", title: "Outro", pages: { start: "90", end: "95" } },
+    { number: "12", title: "Interlúdio", pages: { start: "120", end: "125" } }
+  ];
+  const outro8 = { id: "w8", title: "Outro", number: "8", firstPage: null };
+  type State = {
+    text: string;
+    written: (typeof outro8)[];
+    typed?: Record<number, string>;
+    skip?: number[];
+  };
+  // As the panel does: the app's numbers chosen once from the text, then passed on every read.
+  const read = ({ text, written, typed = {}, skip = [] }: State) => {
+    const base = {
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter" as const,
+      plan,
+      parts: written
+    };
+    const chosen = chooseNumbers(base);
+    const keys = bulkRows({ ...base, chosen }).map((row) => row.key);
+    return bulkRows({
+      ...base,
+      chosen,
+      typed,
+      skipped: new Set(skip.map((index) => keys[index]!))
+    });
+  };
+  const show = (row: BulkRow) => [
+    row.number,
+    row.numberFrom,
+    row.title,
+    row.pages?.start ?? null,
+    row.clash ? `${row.clash.kind}:${row.clash.free}` : null
+  ];
+  const two = "# Interlúdio\na\n\n# Interlúdio\nb";
+
+  it("(a) typing on one row never moves the other: both clash, visibly", () => {
+    expect(read({ text: two, written: [] }).map(show)).toEqual([
+      ["8", "plan", "Interlúdio", "80", null],
+      ["12", "plan", "Interlúdio", "120", null]
+    ]);
+    // The second sequence: 8 typed on the second row, the first keeps 8; the k-th clash the k-th free.
+    expect(read({ text: two, written: [], typed: { 1: "8" } }).map(show)).toEqual([
+      ["8", "plan", "Interlúdio", "80", "row:13"],
+      ["8", "typed", "Interlúdio", "80", "row:14"]
+    ]);
+    // 12 typed on the first row: the second keeps 12 and its pages; both clash.
+    const typed = read({ text: two, written: [], typed: { 0: "12" } });
+    expect(typed.map(show)).toEqual([
+      ["12", "typed", "Interlúdio", "120", "row:13"],
+      ["12", "plan", "Interlúdio", "120", "row:14"]
+    ]);
+    expect(bulkTally(typed, {}).clashes).toHaveLength(2);
+  });
+
+  it("the verifier's case: typing 12 on A never turns B into 7", () => {
+    const text = "# 8. Interlúdio\na\n\n# Interlúdio\nb";
+    expect(read({ text, written: [outro8] }).map(show)).toEqual([
+      ["8", "heading", "Interlúdio", "80", "written:13"],
+      ["12", "plan", "Interlúdio", "120", null]
+    ]);
+    expect(read({ text, written: [outro8], typed: { 0: "12" } }).map(show)).toEqual([
+      ["12", "typed", "Interlúdio", "120", "row:13"],
+      ["12", "plan", "Interlúdio", "120", "row:14"]
+    ]);
+  });
+
+  it("a skipped row keeps its number, gets it back on the flip, and clashes if it was taken meanwhile", () => {
+    const text = "# A\na\n\n# B\nb\n\n# C\nc";
+    expect(read({ text, written: [] }).map((row) => row.number)).toEqual(["13", "14", "15"]);
+    // "Não criar" on A: B and C never shift down.
+    const skipped = read({ text, written: [], skip: [0] });
+    expect(skipped.map((row) => [row.number, row.clash])).toEqual([
+      ["13", null],
+      ["14", null],
+      ["15", null]
+    ]);
+    // B takes 13 while A is skipped; A answered "Criar" again: both hold 13 and clash.
+    expect(read({ text, written: [], skip: [0], typed: { 1: "13" } })[1]!.clash).toBeNull();
+    expect(
+      read({ text, written: [], typed: { 1: "13" } }).map((row) => [row.number, row.clash?.kind])
+    ).toEqual([
+      ["13", "row"],
+      ["13", "row"],
+      ["15", undefined]
+    ]);
+  });
+
+  it("a third “Interlúdio” takes the first number past every plan slot, never 7 (N2)", () => {
+    const text = "# Interlúdio\na\n\n# Interlúdio\nb\n\n# Interlúdio\nc\n\n# Outro\nd";
+    expect(read({ text, written: [] }).map(show)).toEqual([
+      ["8", "plan", "Interlúdio", "80", null],
+      ["12", "plan", "Interlúdio", "120", null],
+      ["13", "free", "Interlúdio", null, null],
+      ["9", "plan", "Outro", "90", null]
+    ]);
+  });
+
+  it("(d) with a written 8 “Outro”, “Interlúdio” takes plan row 12; a second one a free number past the plan", () => {
+    expect(read({ text: "# Interlúdio\na", written: [outro8] }).map(show)).toEqual([
+      ["12", "plan", "Interlúdio", "120", null]
+    ]);
+    expect(read({ text: two, written: [outro8] }).map(show)).toEqual([
+      ["12", "plan", "Interlúdio", "120", null],
+      ["13", "free", "Interlúdio", null, null]
+    ]);
+  });
+
+  it("invariant: after any act, every row the act did not touch is as it was, and saves as shown", () => {
+    // Seeded (mulberry32): the same sequences on every run.
+    const seed = 242;
+    let state = seed;
+    const random = () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let value = Math.imul(state ^ (state >>> 15), 1 | state);
+      value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+    const headings = [
+      "Interlúdio",
+      "8. Interlúdio",
+      "12. Interlúdio",
+      "Outro",
+      "Sete",
+      "Novo A",
+      "Novo B",
+      "3. Três",
+      "Capítulo 13 — Fim"
+    ];
+    const writtenPool = [
+      outro8,
+      { id: "w7", title: "Sete", number: "7", firstPage: null },
+      { id: "w1", title: "Um", number: "1", firstPage: null }
+    ];
+    const typedPool = ["", "7", "8", "9", "12", "13", "14", "2", "VIII"];
+    const sequences = 300;
+    const acts = 8;
+    const look = (row: BulkRow) => [row.number, row.title, row.fromPlan, row.pages];
+    let checked = 0;
+    let built = 0;
+    for (let sequence = 0; sequence < sequences; sequence += 1) {
+      const count = 4 + Math.floor(random() * 3);
+      const text = Array.from(
+        { length: count },
+        (_, index) => `# ${pick(headings)}\ntexto ${sequence}-${index}`
+      ).join("\n\n");
+      const written = writtenPool.filter(() => random() < 0.5);
+      const typed: Record<number, string> = {};
+      const skip = new Set<number>();
+      let before = read({ text, written, typed, skip: [...skip] });
+      for (let act = 0; act < acts; act += 1) {
+        const at = Math.floor(random() * count);
+        if (random() < 0.6) typed[at] = pick(typedPool);
+        else if (skip.has(at)) skip.delete(at);
+        else skip.add(at);
+        const after = read({ text, written, typed, skip: [...skip] });
+        after.forEach((row, index) => {
+          if (index !== at)
+            expect(look(row), `sequence ${sequence}, act ${act}`).toEqual(look(before[index]!));
+          // What the row shows is what is saved.
+          const descriptor = rowDescriptor(container, written, row);
+          if (descriptor.success)
+            expect(descriptor.data).toMatchObject({
+              title: row.title,
+              chapterNumber: row.number ?? undefined,
+              ...(row.pages ? { pages: row.pages } : {})
+            });
+          checked += 1;
+          if (descriptor.success) built += 1;
+        });
+        before = after;
+      }
+    }
+    expect(checked).toBeGreaterThan(sequences * acts * 4 - 1);
+    // Every row's descriptor builds: the comparison above ran on each one.
+    expect(built).toBe(checked);
+  });
+});
+
 describe("bulkRows: what the preview shows is what is saved", () => {
   it("planned titles take the plan's numbers and pages, marked as from the plan (frame 6a)", () => {
     const rows = rowsOf(pasted);
@@ -153,18 +340,18 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     expect(joined.text).toContain("# Buracos de minhoca");
   });
 
-  it("a heading's own number wins; an unplanned title takes the next free number", () => {
+  it("a heading's own number wins; an unplanned title takes a free number past the plan (N2)", () => {
     const rows = rowsOf("# Capítulo 13 — Epílogo\nfim\n\n# Apêndice sobre buracos\ntexto");
     expect(rows.map((row) => [row.number, row.title, row.fromPlan])).toEqual([
       ["13", "Epílogo", false],
-      // The lowest plan slot without a part, as the part composer proposes it (T239's rule).
-      ["6", "Apêndice sobre buracos", false]
+      // N2: never a slot the plan keeps for another title (6 is planned): past the plan and past 13.
+      ["14", "Apêndice sobre buracos", false]
     ]);
   });
 
   it("numbers given in the paste count: two unplanned rows never take the same free number", () => {
     const rows = rowsOf("# Primeiro extra\na\n# Segundo extra\nb\n# Terceiro extra\nc");
-    expect(rows.map((row) => row.number)).toEqual(["6", "8", "10"]);
+    expect(rows.map((row) => row.number)).toEqual(["13", "14", "15"]);
   });
 
   it("a title a written part already has is marked and never created again", () => {
@@ -176,9 +363,9 @@ describe("bulkRows: what the preview shows is what is saved", () => {
   it("numbers are frozen at the first attempt: a saved row keeps its number, the others never move (C6)", () => {
     const text = "# Alfa\na\n# Beta\nb\n# Gama\nc";
     const first = rowsOf(text);
-    expect(first.map((row) => row.number)).toEqual(["6", "8", "10"]);
+    expect(first.map((row) => row.number)).toEqual(["13", "14", "15"]);
     const frozen = Object.fromEntries(first.map((row) => [row.key, row.number!]));
-    const alfa = { id: "alfa", title: "Alfa", number: "6", firstPage: null };
+    const alfa = { id: "alfa", title: "Alfa", number: "13", firstPage: null };
     const reread = (written: typeof parts) =>
       bulkRows({
         split: splitByHeadings(text),
@@ -192,14 +379,14 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     expect(
       reread([...parts, alfa]).map((row) => [row.number, row.existing?.id ?? null, row.clash])
     ).toEqual([
-      ["6", "alfa", null],
-      ["8", null, null],
-      ["10", null, null]
+      ["13", "alfa", null],
+      ["14", null, null],
+      ["15", null, null]
     ]);
-    // Another panel wrote chapter 8 meanwhile: Beta keeps 8 and says it is taken, never renumbered.
-    const other = { id: "x", title: "Outro", number: "8", firstPage: null };
+    // Another panel wrote chapter 14 meanwhile: Beta keeps 14 and says it is taken, never renumbered.
+    const other = { id: "x", title: "Outro", number: "14", firstPage: null };
     expect(reread([...parts, alfa, other])[1]).toMatchObject({
-      number: "8",
+      number: "14",
       clash: { kind: "written", title: "Outro" }
     });
   });
@@ -215,8 +402,8 @@ describe("bulkRows: what the preview shows is what is saved", () => {
   it("a number at the end of a title is the title's, never a page or a chapter (C8)", () => {
     const rows = rowsOf("# Apollo 13\na\n# Fahrenheit 451\nb");
     expect(rows.map((row) => [row.number, row.title, row.pages])).toEqual([
-      ["6", "Apollo 13", null],
-      ["8", "Fahrenheit 451", null]
+      ["13", "Apollo 13", null],
+      ["14", "Fahrenheit 451", null]
     ]);
   });
 
@@ -242,12 +429,12 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     const seven = parts.find((part) => part.number === "7")!;
     const text = "# Capítulo 7 — Repetido\na\n# Capítulo 10 — X\nb\n# Capítulo 10 — Y\nc";
     const rows = rowsOf(text);
-    // W2: each clash says the next free number ("Criar" would give 6: the plan's lowest slot without
-    // a part, past every row of this paste).
+    // W2, N2: each clash offers a free number no written part, row or plan slot holds (the plan's
+    // slots are 1 to 12), the k-th clashing row the k-th one.
     expect(rows.map((row) => row.clash)).toEqual([
-      { kind: "written", title: seven.title, number: "7", otherStyle: false, free: "6" },
-      { kind: "row", title: "Y", number: "10", otherStyle: false, free: "6" },
-      { kind: "row", title: "X", number: "10", otherStyle: false, free: "6" }
+      { kind: "written", title: seven.title, number: "7", otherStyle: false, free: "13" },
+      { kind: "row", title: "Y", number: "10", otherStyle: false, free: "14" },
+      { kind: "row", title: "X", number: "10", otherStyle: false, free: "15" }
     ]);
     expect(bulkTally(rows, {}).clashes).toHaveLength(3);
     const fixed = bulkRows({
@@ -434,12 +621,12 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     });
   });
 
-  it("says where each number comes from: an unnumbered heading takes the next free one, said (minor)", () => {
+  it("says where each number comes from: an unnumbered heading takes a free one, said (minor)", () => {
     const rows = rowsOf(
       "# Um título novo\ntexto\n\n# Capítulo 20 — Outro\nmais\n\n# Conclusão\nfim"
     );
     expect(rows.map((row) => [row.number, row.numberFrom])).toEqual([
-      ["6", "free"],
+      ["13", "free"],
       ["20", "heading"],
       ["12", "plan"]
     ]);

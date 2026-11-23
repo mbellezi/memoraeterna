@@ -6,13 +6,16 @@ import { planOfMode, type ImportMode } from "../../../add/add-model";
 import { parseContents } from "../../source/parts/planner/contents-parser";
 import { buildPartContext, type PartContainer } from "../composer/part-context";
 import {
-  nextPartSlot,
+  formatPartNumber,
   numberFieldOf,
   parsePartNumber,
   partKindOf,
+  slotKey,
   slotOf,
   twoSequences,
+  type NumberStyle,
   type PartKind,
+  type PartNumber,
   type SiblingPart
 } from "../composer/part-rules";
 import { buildDescriptor, errorMessageKey, type FormValues } from "../descriptor-values";
@@ -50,7 +53,7 @@ export type NumberClash = {
   number: string | null;
   /** The two are written in different styles ("1" beside "I"), said so (T242 Q4, V5). */
   otherStyle: boolean;
-  /** The next free number, as "Criar" would take it for a new part (T242 W2). */
+  /** A free number this row can take (T242 W2, N2): no written part, row or plan slot holds it. */
   free: string | null;
 };
 
@@ -65,11 +68,10 @@ export interface BulkRow {
   number: string | null;
   pages: ContentsPlanEntry["pages"] | null;
   /**
-   * A plan row answers this row (T242 Q2, V1): the same title once folded, chosen by the row's final
-   * number (typed, frozen or the heading's): the plan row of that title and that value. With no
-   * number, the first plan row of that title whose number no written part and no earlier row holds,
-   * and the row takes that number ("número do plano"). The row is saved with the plan's spelling and
-   * pages.
+   * A plan row answers this row (T242 Q2, V1, N1): the same title once folded, chosen by the row's
+   * final number (typed, frozen or the heading's): the plan row of that title and that value. With no
+   * number, the app's choice, made once (`chooseNumbers`), and the row takes that number ("número do
+   * plano"). The row is saved with the plan's spelling and pages.
    */
   fromPlan: boolean;
   /** Exactly the text saved. */
@@ -89,22 +91,24 @@ export interface BulkRow {
    * choices. Rows with one title and two texts are two parts (`sameTitle`), never repeats.
    */
   repeatOf: { index: number; title: string } | null;
-  /** Where the number comes from; "free" is the next free slot, said on the row (no silent number). */
+  /** Where the number comes from; "free" is a free number past the plan, said on the row (no silent number). */
   numberFrom: "written" | "typed" | "frozen" | "heading" | "plan" | "free" | null;
 }
 
 /**
- * The rows the split makes under a container.
- * - A written part with a row's title answers that row (one part, one row: two "Interlúdio" in a paste
- *   are two rows); the row keeps the part's written number and takes no slot (C6).
- * - A number the person typed wins; then the number frozen at the first attempt (C6), so "Tentar de
- *   novo" and a re-paste never renumber; then the heading's own ("Capítulo 10 — …", "10. …"; a heading
- *   that is only "Capítulo 6" is chapter 6, C7); then the plan row with that title; then the next free
- *   slot, counting the written parts and the rows before it.
- * - A number another written part or row holds is a clash (C12), shown and blocking.
- * - "Juntar": the lead goes into the first row that will be created, never into a written one (C9).
+ * A number the app chose for a row with none of its own (T242 N1), and the plan row that row answers
+ * (its place in the plan). Chosen once, when the preview is built from the text, then kept: only the
+ * person's typing on a row changes that row.
  */
-export function bulkRows(input: {
+export interface ChosenNumber {
+  number: string | null;
+  plan: number | null;
+}
+
+/** The app's choices, by the row's place in the split (as the typed numbers are). */
+export type ChosenNumbers = Readonly<Record<number, ChosenNumber>>;
+
+export interface BulkInput {
   split: HeadingSplit;
   joinLead: boolean;
   kind: PartKind;
@@ -118,10 +122,18 @@ export function bulkRows(input: {
   leadAt?: number | null;
   /**
    * Rows answered "Não criar", by key (T242 V2): created by nobody, they hold no number, so they
-   * take no slot and make no other row clash.
+   * take no slot and make no other row clash. They keep their number, shown, for when the answer flips.
    */
   skipped?: ReadonlySet<string>;
-}): BulkRow[] {
+  /**
+   * The numbers the app chose when the preview was built (N1, `chooseNumbers`). Without them they
+   * are chosen here from the same text, plan and written parts, which gives the same choice.
+   */
+  chosen?: ChosenNumbers;
+}
+
+/** What the rows are read against: the plan, the written parts, each heading. */
+function layoutOf(input: BulkInput) {
   const { split, kind } = input;
   const numbered = numberFieldOf(kind) !== null;
   const plan = input.plan ?? [];
@@ -133,26 +145,77 @@ export function bulkRows(input: {
     input.parts.map((part) => part.number)
   );
   const valueOf = (number: string | null | undefined) => slotOf(number ?? null, mixed) ?? undefined;
-  const byTitle = new Map<string, ContentsPlanEntry[]>();
-  for (const row of plan)
-    byTitle.set(fold(row.title), [...(byTitle.get(fold(row.title)) ?? []), row]);
+  const byTitle = new Map<string, { row: ContentsPlanEntry; at: number }[]>();
+  plan.forEach((row, at) =>
+    byTitle.set(fold(row.title), [...(byTitle.get(fold(row.title)) ?? []), { row, at }])
+  );
   const planRowsOf = (title: string, heading: string) => {
     const rows = byTitle.get(fold(title)) ?? [];
     return fold(heading) === fold(title) ? rows : [...rows, ...(byTitle.get(fold(heading)) ?? [])];
   };
+  // A plan row's slot: its own number; in a plan that numbers no row, its place (a row the plan left
+  // unnumbered beside numbered ones was kept "sem número": it has no slot, T242 G2).
+  const numberedPlan = plan.some((row) => parsePartNumber(row.number) !== null);
+  const slotNumberOf = (at: number): string | null => {
+    const row = plan[at];
+    if (!row) return null;
+    if (parsePartNumber(row.number) !== null) return row.number ?? null;
+    return numberedPlan ? null : String(at + 1);
+  };
+  const planSlots = new Set(
+    plan.flatMap((_, at) => {
+      const value = valueOf(slotNumberOf(at));
+      return value === undefined ? [] : [value];
+    })
+  );
   const writtenValues = new Set(
     input.parts.flatMap((part) => {
       const value = valueOf(part.number);
       return value === undefined ? [] : [value];
     })
   );
+  // N2: a free number continues the book's style (digits beside roman front matter).
+  const known = [...plan.map((row) => row.number), ...input.parts.map((part) => part.number)]
+    .map((label) => parsePartNumber(label))
+    .filter((number): number is PartNumber => number !== null);
+  const freeStyle: NumberStyle = mixed
+    ? "arabic"
+    : (known.reduce<PartNumber | null>(
+        (best, number) => (best === null || number.value >= best.value ? number : best),
+        null
+      )?.style ?? "arabic");
+  // N2: the plan's own range is the plan's: a free number goes past its last slot.
+  const beyond = plan.reduce((top, _, at) => {
+    const number = parsePartNumber(slotNumberOf(at));
+    if (!number || (mixed && (number.style === "arabic") !== (freeStyle === "arabic"))) return top;
+    return Math.max(top, number.value);
+  }, 0);
+  /**
+   * The free numbers past `held` (T242 N2, bulk only): the lowest numbers no written part, no row to
+   * be created and no plan slot holds, past the plan's last slot. The single composer keeps
+   * `nextPartSlot`, which writes the planned chapter it offers.
+   */
+  const freeAfter = (held: ReadonlySet<string>) => {
+    const taken = new Set(held);
+    let value = beyond;
+    return (): string => {
+      for (;;) {
+        value += 1;
+        const number: PartNumber = { value, style: freeStyle };
+        const slot = slotKey(number, mixed);
+        if (taken.has(slot) || planSlots.has(slot)) continue;
+        taken.add(slot);
+        return formatPartNumber(number);
+      }
+    };
+  };
   // Each written part answers one row: its title's first row in the paste.
   const unclaimed = new Map<string, SiblingPart[]>();
   for (const part of input.parts) {
     const key = fold(part.title);
     unclaimed.set(key, [...(unclaimed.get(key) ?? []), part]);
   }
-  const heads = split.parts.map((part) => {
+  const firstHeads = split.parts.map((part) => {
     const head = parseContents(part.heading).lines[0];
     const ownNumber = numbered && head?.kind === "entry" ? head.number : null;
     const title =
@@ -171,36 +234,108 @@ export function bulkRows(input: {
       ? null
       : input.leadAt !== undefined
         ? input.leadAt
-        : (heads.find((head) => !head.existing)?.part.index ?? null);
+        : (firstHeads.find((head) => !head.existing)?.part.index ?? null);
+  const heads = firstHeads.map((head) => {
+    const leadJoined = leadTarget === head.part.index;
+    const text = leadJoined ? joinLead(split.lead!.text, head.part.text) : head.part.text;
+    const key = `${head.part.index}:${hashOf(text)}`;
+    return { ...head, leadJoined, text, key, frozen: input.frozen?.[key] };
+  });
+  return {
+    numbered,
+    plan,
+    mixed,
+    valueOf,
+    planRowsOf,
+    slotNumberOf,
+    writtenValues,
+    freeAfter,
+    heads
+  };
+}
+
+/**
+ * The app's choice for every row with no number of its own (T242 N1, N2), made once from the text,
+ * in document order, before the person touches a row: the first plan row of the row's title whose
+ * number no written part and no other row holds, with the plan's number (or, in a plan that numbers
+ * no row, its place); else a free number (`freeAfter`). Rows with a number of their own (the
+ * heading's, a frozen one, a written part's) hold theirs from the start. The person's typing and
+ * answers are never read here: they change only their own row.
+ */
+export function chooseNumbers(input: BulkInput): ChosenNumbers {
+  const layout = layoutOf(input);
+  if (!layout.numbered) return {};
+  const held = new Set(layout.writtenValues);
+  for (const head of layout.heads) {
+    const own = head.existing ? null : head.frozen || head.ownNumber;
+    const value = layout.valueOf(own);
+    if (value !== undefined) held.add(value);
+  }
+  const used = new Set<number>();
+  const chosen: Record<number, ChosenNumber> = {};
+  let nextFree: (() => string) | null = null;
+  for (const head of layout.heads) {
+    if (head.existing || head.frozen || head.ownNumber) continue;
+    const planned = layout.planRowsOf(head.title, head.part.heading).find(({ row, at }) => {
+      if (used.has(at)) return false;
+      const value = layout.valueOf(row.number);
+      return value === undefined || !held.has(value);
+    });
+    const slot = planned ? layout.slotNumberOf(planned.at) : null;
+    const slotValue = layout.valueOf(slot);
+    const number =
+      slot !== null && (slotValue === undefined || !held.has(slotValue))
+        ? slot
+        : (nextFree ??= layout.freeAfter(held))();
+    if (planned) used.add(planned.at);
+    const value = layout.valueOf(number);
+    if (value !== undefined) held.add(value);
+    chosen[head.part.index] = { number, plan: planned?.at ?? null };
+  }
+  return chosen;
+}
+
+/**
+ * The rows the split makes under a container.
+ * - A written part with a row's title answers that row (one part, one row: two "Interlúdio" in a paste
+ *   are two rows); the row keeps the part's written number and takes no slot (C6).
+ * - A number the person typed wins; then the number frozen at the first attempt (C6), so "Tentar de
+ *   novo" and a re-paste never renumber; then the heading's own ("Capítulo 10 — …", "10. …"; a heading
+ *   that is only "Capítulo 6" is chapter 6, C7); then the app's choice (`chooseNumbers`, N1): a plan
+ *   row of that title, else a free number past the plan.
+ * - A number another written part or row holds is a clash (C12), shown and blocking: a row the
+ *   person's typing reached clashes, it is never moved.
+ * - "Juntar": the lead goes into the first row that will be created, never into a written one (C9).
+ */
+export function bulkRows(input: BulkInput): BulkRow[] {
+  const layout = layoutOf(input);
+  const { numbered, plan, valueOf, planRowsOf } = layout;
+  // The choice given (the panel's, kept since the preview was built), else made here from the text.
+  let own: ChosenNumbers | null = null;
+  const choiceOf = (index: number): ChosenNumber | undefined =>
+    input.chosen?.[index] ?? (own ??= chooseNumbers(input))[index];
   const titles = new Map<string, number>();
-  for (const head of heads) titles.set(fold(head.title), (titles.get(fold(head.title)) ?? 0) + 1);
-  const assigned: SiblingPart[] = [];
-  const assignedValues = new Set<string>();
+  for (const head of layout.heads)
+    titles.set(fold(head.title), (titles.get(fold(head.title)) ?? 0) + 1);
   // K1d: the first row of each text; a later row with exactly that text is its repeat.
   const firstOfText = new Map<string, { index: number; title: string }>();
-  const rows = heads.map(({ part, ownNumber, title, ownTitle, existing }): BulkRow => {
-    const leadJoined = leadTarget === part.index;
-    const text = leadJoined ? joinLead(split.lead!.text, part.text) : part.text;
-    const key = `${part.index}:${hashOf(text)}`;
-    const skipped = input.skipped?.has(key) ?? false;
+  const rows = layout.heads.map((head): BulkRow => {
+    const { part, ownNumber, title, ownTitle, existing, leadJoined, text, key, frozen } = head;
     const typed = input.typed?.[part.index]?.trim();
-    const frozen = input.frozen?.[key];
-    // V1: the plan row is chosen from the row's final number. With one (written, typed, frozen or
-    // the heading's): the plan row of that title and that value, else none. With none: the first plan
-    // row of that title whose number no written part and no earlier row holds (an unnumbered plan
-    // row of that title is never held), and the row takes its number.
+    // V1, N1: a row with a number (written, typed, frozen or the heading's) answers the plan row of
+    // its title and that value, else none; a row with none keeps the app's choice, number and plan
+    // row, whatever happens to the other rows.
     const given = existing ? existing.number : typed || frozen || ownNumber || null;
-    const candidates = planRowsOf(title, part.heading);
+    const choice = numbered && !given ? choiceOf(part.index) : undefined;
     const planned = !numbered
-      ? (candidates[0] ?? null)
+      ? (planRowsOf(title, part.heading)[0]?.row ?? null)
       : given
-        ? (candidates.find(
-            (row) => valueOf(row.number) !== undefined && valueOf(row.number) === valueOf(given)
-          ) ?? null)
-        : (candidates.find((row) => {
-            const value = valueOf(row.number);
-            return value === undefined || (!writtenValues.has(value) && !assignedValues.has(value));
-          }) ?? null);
+        ? (planRowsOf(title, part.heading).find(
+            ({ row }) => valueOf(row.number) !== undefined && valueOf(row.number) === valueOf(given)
+          )?.row ?? null)
+        : choice && choice.plan !== null
+          ? (plan[choice.plan] ?? null)
+          : null;
     const numberFrom: BulkRow["numberFrom"] = !numbered
       ? null
       : existing
@@ -211,23 +346,14 @@ export function bulkRows(input: {
             ? "frozen"
             : ownNumber
               ? "heading"
-              : planned?.number
+              : choice && choice.plan !== null && choice.number === layout.slotNumberOf(choice.plan)
                 ? "plan"
                 : "free";
-    const number = !numbered
-      ? null
-      : (given ??
-        planned?.number ??
-        nextPartSlot({ kind, siblings: [...input.parts, ...assigned], plan }).number);
+    const number = !numbered ? null : (given ?? choice?.number ?? null);
     // A row already written (saved by this paste, read back) still names its text: a later row
     // with the same text stays its repeat across every re-read (T242 L1).
     const repeatOf = existing ? null : (firstOfText.get(text) ?? null);
     if (!firstOfText.has(text)) firstOfText.set(text, { index: part.index, title });
-    if (number !== null && !existing && !skipped) {
-      assigned.push({ id: `bulk-${part.index}`, title, number, firstPage: null });
-      const value = valueOf(number);
-      if (value !== undefined) assignedValues.add(value);
-    }
     return {
       key,
       index: part.index,
@@ -239,7 +365,7 @@ export function bulkRows(input: {
       pages: planned?.pages ?? null,
       fromPlan: planned !== null,
       text,
-      words: part.words + (leadJoined ? (split.lead?.words ?? 0) : 0),
+      words: part.words + (leadJoined ? (input.split.lead?.words ?? 0) : 0),
       opening: part.opening,
       existing: existing ? { id: existing.id } : null,
       clash: null,
@@ -268,22 +394,16 @@ export function bulkRows(input: {
     if (holders) holders.push(row);
     else rowsBy.set(value, [row]);
   });
-  // W2: the number a clash can take, as "Criar" would give a new part: past the written parts and
-  // every row of this paste that will be created (read once, only when a row clashes).
-  let free: string | null | undefined;
+  // W2, N2: the number a clash can take: held by no written part, no row to be created and no plan
+  // slot, past the plan; the k-th clashing row is offered the k-th such number (read only on a clash).
+  let nextFree: (() => string) | null = null;
   const freeSlot = () =>
-    (free ??= nextPartSlot({
-      kind,
-      siblings: [
-        ...input.parts,
-        ...rows.flatMap((row, index) =>
-          rowValues[index] === undefined
-            ? []
-            : [{ id: `bulk-${row.index}`, title: row.title, number: row.number, firstPage: null }]
-        )
-      ],
-      plan
-    }).number);
+    (nextFree ??= layout.freeAfter(
+      new Set([
+        ...layout.writtenValues,
+        ...rowValues.filter((value): value is string => value !== undefined)
+      ])
+    ))();
   const clashOf = (
     row: BulkRow,
     kind: NumberClash["kind"],
