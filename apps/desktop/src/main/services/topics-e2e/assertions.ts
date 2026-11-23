@@ -4,6 +4,8 @@
 import type { AiCassetteStats } from "@app/ai";
 import type { TopicsStatus } from "@app/domain";
 
+import type { LiveTokenCapRecord } from "../golden-token-cap.js";
+
 import type { IpcSummary } from "./ipc-counters.js";
 import type { StoreFacts } from "./facts.js";
 
@@ -18,6 +20,8 @@ export interface RunFacts {
     byTask: AiCassetteStats["byTask"];
     missDetails: AiCassetteStats["missDetails"];
     maxLiveTokens: number | null;
+    /** A recording with `--max-tokens-file` (D54): the start cap, the cap in force and every raise. */
+    tokenCap?: LiveTokenCapRecord;
   };
   /** The setup seeded these routes (task or class route key to the profile it points at). */
   routes: Record<string, string>;
@@ -345,6 +349,7 @@ export function renderE6Markdown(report: E6Report, store: StoreFacts): string {
       `${formatDuration(r.importToHeavyDoneMs)}; to a drained light lane ${formatDuration(r.importToDrainedMs)} (m:ss).`,
     `- AI cassette ${r.cassette.mode}: ${r.cassette.served} served, ${r.cassette.recorded} recorded, ` +
       `${r.cassette.misses} misses, ${r.cassette.liveTokens} live tokens.`,
+    ...tokenCapLines(r.cassette.tokenCap),
     `- Engine status: ${
       r.engine
         ? `${r.engine.phase}${r.engine.blocked ? ` (${r.engine.blocked})` : ""}, ${r.engine.counts.placed} of ${r.engine.counts.items} items placed, ${r.engine.counts.needsGate} waiting for the gate`
@@ -379,4 +384,21 @@ export function renderE6Markdown(report: E6Report, store: StoreFacts): string {
   if (report.errors.length > 0)
     lines.push("", "## Errors", "", ...report.errors.map((e) => `- ${e}`));
   return `${lines.join("\n")}\n`;
+}
+
+/** The report's line for a recording's cap file (start, cap in force, each raise); none without one (D54). */
+export function tokenCapLines(record: LiveTokenCapRecord | null | undefined): string[] {
+  if (!record) return [];
+  const raises =
+    record.capRaises.length === 0
+      ? "no raise"
+      : record.capRaises
+          .map(
+            (raise) =>
+              `${raise.from} to ${raise.to} at ${raise.liveTokens} live tokens (${raise.at})`
+          )
+          .join("; ");
+  return [
+    `- Live-token cap file ${record.file}: start ${record.start ?? "none"}, in force ${record.final ?? "none"}; ${raises}.`
+  ];
 }

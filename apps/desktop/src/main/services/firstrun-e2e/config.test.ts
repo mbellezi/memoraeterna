@@ -215,6 +215,38 @@ describe("the first-run end-to-end options", () => {
     expect(refused(["--nonsense"])).toMatch(/Unknown option/iu);
   });
 
+  it("takes a raisable cap file only on a recording, beside the required --max-tokens (D54, TCAP2)", () => {
+    const record = ["--mode", "record", "--max-tokens", "9", "--codex-credential-file", "/c.json"];
+    expect(parse(record).maxTokensFile).toBeNull();
+    expect(parse([]).maxTokensFile).toBeNull();
+    // Resolved against the workspace root, or kept when absolute.
+    expect(parse([...record, "--max-tokens-file", ".cache/f6/orec/fr-cap"]).maxTokensFile).toBe(
+      join(root, ".cache", "f6", "orec", "fr-cap")
+    );
+    expect(parse([...record, "--max-tokens-file", "/tmp/fr-cap"])).toMatchObject({
+      maxTokens: 9,
+      maxTokensFile: "/tmp/fr-cap"
+    });
+    // A replay refuses it as it refuses --max-tokens; the self-test as it refuses any writer flag.
+    expect(refused(["--max-tokens-file", "/tmp/fr-cap"])).toBe(
+      "--max-tokens-file only applies to a recording"
+    );
+    expect(refused(["--synthetic", "--max-tokens-file", "/tmp/fr-cap"])).toMatch(/its own writer/u);
+    // The file never stands for the cap: --max-tokens stays required.
+    expect(
+      refused([
+        "--mode",
+        "record",
+        "--codex-credential-file",
+        "/c.json",
+        "--max-tokens-file",
+        "/tmp/fr-cap"
+      ])
+    ).toMatch(/set --max-tokens/u);
+    expect(refused([...record, "--max-tokens-file", " "])).toMatch(/needs a path/u);
+    expect(usage).toContain("--max-tokens-file <file>");
+  });
+
   it("resumes a take only on a recording, and copies the downloaded models only from a live one into the cache", () => {
     const record = ["--mode", "record", "--max-tokens", "9", "--codex-credential-file", "/c.json"];
     expect(parse(record).resume).toBe(false);
