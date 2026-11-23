@@ -16,6 +16,10 @@
  * width and reduced-motion setting the page really had, the time to the state and to the first paint
  * after it, the largest `data-label-drift-px` a surface wrote, and, in a reduced-motion run, every
  * element that still has a transition or an animation.
+ *
+ * Every mount first moves the page's pinned clock (`clock.cjs`, SCLOCK) back to the pinned instant and
+ * reads it back (`rendered.clock`); a page without the pinned clock, or in another time zone, refuses
+ * to mount, so no capture renders the machine's own date and time.
  */
 import { createRoot, type Root } from "react-dom/client";
 
@@ -61,6 +65,49 @@ export interface RenderedFacts {
   expectsBlank: boolean;
   /** The width a scrollbar takes from a scrolling box on this page: 0 in every capture (`harnessScrollbarCss`). */
   scrollbarGutterPx: number;
+  /** The pinned clock as the page read it at the start of the mount (SCLOCK). */
+  clock: ClockReading;
+}
+
+/** The page's reading of its pinned clock (`clock.cjs`), taken right after the mount re-anchored it. */
+export interface ClockReading {
+  /** `Date.now()` right after the clock was moved back to the pinned instant, as ISO (UTC). */
+  startedAt: string;
+  /** The zone `Date` and `Intl` use when none is given. */
+  zone: string;
+  /** The pinned instant on the page's local wall clock (`YYYY-MM-DD HH:MM`): the zone reached `Date` too. */
+  localPinned: string;
+  /** The locale `Intl` uses when none is given. */
+  locale: string;
+}
+
+/** What `clock.cjs`'s page script leaves on `window` (not enumerable). */
+interface PinnedClock {
+  readonly pinnedMs: number;
+  readonly zone: string;
+  anchor(): number;
+}
+
+const pinnedClock = (): PinnedClock | undefined =>
+  (window as unknown as { __screensClock?: PinnedClock }).__screensClock;
+
+/**
+ * Moves the page's clock back to the pinned instant, so every mount starts at the same "now" whatever
+ * ran in this page before it, and reads the clock back; null when the page has no pinned clock.
+ */
+function anchorClock(): ClockReading | null {
+  const clock = pinnedClock();
+  if (!clock) return null;
+  const startedAt = clock.anchor();
+  const pinned = new Date(clock.pinnedMs);
+  const two = (value: number) => String(value).padStart(2, "0");
+  const resolved = Intl.DateTimeFormat().resolvedOptions();
+  return {
+    startedAt: new Date(startedAt).toISOString(),
+    zone: resolved.timeZone,
+    localPinned: `${pinned.getFullYear()}-${two(pinned.getMonth() + 1)}-${two(pinned.getDate())} ${two(pinned.getHours())}:${two(pinned.getMinutes())}`,
+    locale: resolved.locale
+  };
 }
 
 /** One read of the variant through `screenVariant(family)`: the family asked for and the name handed over. */
@@ -277,7 +324,7 @@ function readMotion(scope: Element): MotionReading {
   return { transitions, animations, samples };
 }
 
-function readRendered(): RenderedFacts {
+function readRendered(): Omit<RenderedFacts, "clock"> {
   const classes = document.documentElement.classList;
   const dark = classes.contains("dark");
   const light = classes.contains("light");
@@ -461,21 +508,29 @@ async function mount(
 ): Promise<MountResult> {
   const module = registry.modules[id];
   const base = { surface: id, mode, theme, locale: document.documentElement.lang };
-  if (!module)
-    return {
-      ...base,
-      frame: "none",
-      state: null,
-      signature: "",
-      ok: false,
-      reasons: ["no screen module"],
-      fits: [],
-      missing: [],
-      pageErrors: []
-    };
+  const refused = (reason: string): MountResult => ({
+    ...base,
+    frame: "none",
+    state: null,
+    signature: "",
+    ok: false,
+    reasons: [reason],
+    fits: [],
+    missing: [],
+    pageErrors: []
+  });
+  if (!module) return refused("no screen module");
   root?.unmount();
   root = null;
   host?.remove();
+  // Before the variant and the fixtures are built and the surface renders: "now" is the pinned instant.
+  const clock = anchorClock();
+  if (!clock)
+    return refused(
+      "the page's clock is not pinned (scripts/screens/clock.cjs): it would render the machine's date and time"
+    );
+  if (clock.zone !== pinnedClock()?.zone)
+    return refused(`the page's time zone is ${clock.zone}, not the pinned ${pinnedClock()?.zone}`);
   pageErrors.length = 0;
   document.documentElement.classList.remove("light", "dark");
   document.documentElement.classList.add(theme);
@@ -583,7 +638,7 @@ async function mount(
     ),
     missing: fake.missing(),
     pageErrors: [...pageErrors],
-    rendered: readRendered(),
+    rendered: { ...readRendered(), clock },
     variant: { requested, consumed, reads },
     timing,
     driftPx: readDrift(),

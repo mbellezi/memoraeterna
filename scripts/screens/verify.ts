@@ -4,19 +4,35 @@
  * motion setting fails the capture), the sidecar that states it, the timing log (A8, with the label
  * drift T200's primitives screen writes) and the determinism verdicts (A7).
  */
+import { createRequire } from "node:module";
+
 import type { LanguageCode } from "../../packages/i18n/src/index";
 import { describePixelDifference } from "./determinism";
 import type { VisionFilter } from "./filters";
 import type { ContrastVerdict } from "../../e2e/support/contrast-surface";
 import { contrastFailures } from "./contrast-check";
 import { fixtureLanguage } from "./fixtures/lang";
-import type { MountResult, TimingReading } from "./harness";
+import type { ClockReading, MountResult, TimingReading } from "./harness";
 import {
   judgePageOverflow,
   overflowFailures,
   type PageOverflowReading,
   type PageOverflowVerdict
 } from "./page-overflow";
+
+/** The pinned clock (`clock.cjs`, SCLOCK): the capture process's own module, shared as CommonJS. */
+interface PinnedClockModule {
+  pinnedInstant: string;
+  pinnedTimeZone: string;
+  clockProblems(clock: ClockReading | undefined, locale: string): string[];
+}
+const pinnedClock = createRequire(import.meta.url)("./clock.cjs") as PinnedClockModule;
+
+/** The instant and zone every capture renders at (each sidecar states them). */
+export const capturePin = {
+  instant: pinnedClock.pinnedInstant,
+  zone: pinnedClock.pinnedTimeZone
+} as const;
 
 /** The largest canvas-versus-table label drift a surface may report (design "must be seen" item 2). */
 export const labelDriftLimitPx = 2;
@@ -43,6 +59,8 @@ export function verifyRendered(result: CheckedResult, expected: Expected): strin
     reasons.push(`theme class is ${rendered.themeClass}, expected ${result.theme}`);
   if (rendered.innerWidth !== result.width)
     reasons.push(`viewport is ${rendered.innerWidth} px wide, expected ${result.width}`);
+  // The page rendered at the pinned instant, in the pinned zone, with the run's locale as its default.
+  reasons.push(...pinnedClock.clockProblems(rendered.clock, expected.locale));
   if (rendered.scrollbarGutterPx !== 0)
     reasons.push(
       `a scrollbar takes ${rendered.scrollbarGutterPx} px of layout: the capture did not get the one scrollbar mode (none), so its widths depend on the system`
@@ -110,6 +128,8 @@ export interface Sidecar {
   /** For a vision copy, the base shot whose pixels it filters. */
   derivedFrom: string | null;
   reducedMotion: boolean;
+  /** The instant and zone the capture was pinned to (SCLOCK); `rendered.clock` is the page's own reading. */
+  clock: { instant: string; zone: string };
   /** The page-overflow check's reading and verdict for this capture; null when the page read none. */
   pageOverflow: PageOverflowVerdict | null;
   /** `--contrast`: the capture's contrast verdict (D21), or null when the run did not ask for one or it was not read. */
@@ -177,6 +197,7 @@ export function buildSidecar(
     vision: capture.vision,
     derivedFrom: capture.source ? capture.source.slice(capture.source.lastIndexOf("/") + 1) : null,
     reducedMotion: context.reducedMotion,
+    clock: { ...capturePin },
     pageOverflow,
     contrast: context.contrast ?? null,
     rendered: result.rendered ?? null,

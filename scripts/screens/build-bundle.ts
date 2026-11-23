@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
-import { build } from "vite";
+import { build, type Plugin } from "vite";
 
 import type { LanguageCode } from "../../packages/i18n/src/index";
 import type { SurfaceEntry } from "../../apps/desktop/src/renderer/workspace/surfaces";
@@ -75,6 +75,99 @@ export function pageHtml(code: string, css: string, locale: LanguageCode = "en")
   );
 }
 
+/** What `oneEagerChunk` reads of Rollup's output items. */
+interface OutputItem {
+  type: "chunk" | "asset";
+  fileName: string;
+  code?: string;
+  imports?: readonly string[];
+  dynamicImports?: readonly string[];
+}
+
+/**
+ * The bundle's one script, refusing any other shape (SCLOCK, `clock.cjs`): every module of the page
+ * must be evaluated when the page loads, while the pinned clock still holds at the pin. One IIFE chunk
+ * that imports nothing, statically or dynamically (Rollup inlines a dynamic `import()` as a promise of
+ * a namespace whose module body ran with the rest), and that holds no `import(` expression left for the
+ * page to resolve later (`lazyImports`: found in the output's syntax tree by `eagerChunkGuard`).
+ */
+export function oneEagerChunk(
+  items: readonly OutputItem[],
+  lazyImports: readonly string[]
+): { code: string } {
+  const chunks = items.filter((item) => item.type === "chunk");
+  if (chunks.length !== 1)
+    throw new Error(
+      `The screens bundle must be one chunk, evaluated at load; it has ${chunks.length}: ${chunks.map((chunk) => chunk.fileName).join(", ")}`
+    );
+  const chunk = chunks[0]!;
+  const imports = [...(chunk.imports ?? []), ...(chunk.dynamicImports ?? [])];
+  if (imports.length > 0)
+    throw new Error(`The screens bundle imports what it does not hold: ${imports.join(", ")}`);
+  if (!chunk.code) throw new Error("The screens bundle has no script");
+  if (lazyImports.length > 0)
+    throw new Error(`The screens bundle loads a module later: ${lazyImports.join("; ")}`);
+  const unpinned = unpinnedReads(chunk.code);
+  if (unpinned.length > 0)
+    throw new Error(
+      `The screens bundle reads what the capture does not pin (clock.cjs): ${unpinned.join(", ")}`
+    );
+  return { code: chunk.code };
+}
+
+/**
+ * What the bundle's code reads that the pin does not move: the machine's language (`navigator.language`
+ * stays the machine's under the locale override), and the clocks `installPinnedClock` leaves real.
+ */
+export function unpinnedReads(code: string): string[] {
+  return [
+    ...new Set(code.match(/navigator\.languages?\b|Temporal\.Now\b|performance\.timeOrigin\b/gu))
+  ];
+}
+
+interface SyntaxNode {
+  type: string;
+  start?: number;
+  [key: string]: unknown;
+}
+
+/** Every `import(…)` expression in a syntax tree, as `offset: source text`. */
+export function importExpressions(tree: SyntaxNode, code: string): string[] {
+  const found: string[] = [];
+  const stack: unknown[] = [tree];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (Array.isArray(node)) {
+      stack.push(...(node as unknown[]));
+      continue;
+    }
+    if (!node || typeof node !== "object" || typeof (node as SyntaxNode).type !== "string")
+      continue;
+    const syntax = node as SyntaxNode;
+    if (syntax.type === "ImportExpression")
+      found.push(
+        `${syntax.start ?? 0}: ${code.slice(syntax.start ?? 0, (syntax.start ?? 0) + 80)}`
+      );
+    for (const [key, value] of Object.entries(syntax))
+      if (key !== "type" && value && typeof value === "object") stack.push(value);
+  }
+  return found;
+}
+
+/** A Rollup plugin that parses the finished chunks and keeps every `import(…)` left in them. */
+function eagerChunkGuard(lazyImports: string[]): Plugin {
+  return {
+    name: "screens-one-eager-chunk",
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle))
+        if (item.type === "chunk")
+          lazyImports.push(
+            ...importExpressions(this.parse(item.code) as unknown as SyntaxNode, item.code)
+          );
+    }
+  };
+}
+
 export interface BundleResult {
   /** The HTML file, ready for `loadFile`. */
   file: string;
@@ -88,6 +181,7 @@ export async function buildBundle(
   locale: LanguageCode = "en"
 ): Promise<BundleResult> {
   const entry = entrySource(surfaces, root);
+  const lazyImports: string[] = [];
   const result = await build({
     configFile: false,
     logLevel: "warn",
@@ -121,6 +215,7 @@ export async function buildBundle(
     },
     plugins: [
       tailwindcss(),
+      eagerChunkGuard(lazyImports),
       {
         name: "screens-inline-layout-worker",
         enforce: "pre",
@@ -143,8 +238,7 @@ export async function buildBundle(
   });
   const output = Array.isArray(result) ? result[0] : result;
   if (!output || !("output" in output)) throw new Error("The screens bundle produced no output");
-  const code = output.output.find((item) => item.type === "chunk")?.code;
-  if (!code) throw new Error("The screens bundle has no script");
+  const code = oneEagerChunk(output.output, lazyImports).code;
   const css = output.output
     .filter((item) => item.type === "asset" && item.fileName.endsWith(".css"))
     .map((item) => String((item as { source: string | Uint8Array }).source))

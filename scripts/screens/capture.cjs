@@ -9,6 +9,10 @@
 // per finished job, which `run.ts` reads as progress. `run.ts` starts it:
 // `electron capture.cjs <plan.json>`.
 //
+// Every window it makes is pinned before it loads anything (`clock.cjs`, SCLOCK): the page renders at
+// one instant, in one time zone and with the plan's locale as its default, whatever the machine's
+// calendar, clock, zone or language; the harness re-anchors that clock at every mount.
+//
 // A harness run (`plan.harness`, F6 T201) also writes, per job, the files `run.ts` named in
 // `job.files`: the base shot, its vision-filtered copies, and one shot per interaction state, each
 // reported as a `{"capture": …}` line; with `plan.determinism` it renders every job twice and reports
@@ -34,6 +38,16 @@ const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
 const { applyMatrix, comparePixels, inspectCapture } = require("./pixels.cjs");
 const { layerProblems, readLayersExpression } = require("./layer-check.cjs");
+const { clockProblems, openPinnedWindow } = require("./clock.cjs");
+
+/**
+ * The pinned clock as a re-mount read it (the determinism check's second render, an interaction's
+ * mount): its problems, as the base mount's are judged in `verify.ts`. A refused mount has no reading.
+ */
+const clockReasons = (mounted, when) =>
+  mounted.rendered
+    ? clockProblems(mounted.rendered.clock, plan.locale).map((problem) => `${problem} ${when}`)
+    : [];
 
 const plan = JSON.parse(readFileSync(process.argv[process.argv.length - 1], "utf8"));
 const temporary = mkdtempSync(join(tmpdir(), "memora-screens-"));
@@ -57,20 +71,13 @@ function withTimeout(promise, ms, what) {
 
 const emit = (line) => appendFileSync(plan.resultsFile, `${JSON.stringify(line)}\n`);
 
+/**
+ * Every window of this process, pinned (`clock.cjs`, SCLOCK): the instant, the time zone and the run's
+ * locale reach the page before it loads anything, and the DevTools protocol is attached (the focus and
+ * motion emulation below use the same session).
+ */
 function createWindow(width) {
-  return new BrowserWindow({
-    show: false,
-    width,
-    height: plan.height,
-    useContentSize: true,
-    webPreferences: {
-      offscreen: true,
-      backgroundThrottling: false,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false
-    }
-  });
+  return openPinnedWindow(BrowserWindow, { width, height: plan.height, locale: plan.locale });
 }
 
 async function blockNetwork() {
@@ -84,7 +91,7 @@ async function blockNetwork() {
 
 /** Renders the contact sheets `run.ts` wrote (HTML next to the captures) to PNG. */
 async function renderSheets() {
-  const window = createWindow(plan.sheets[0]?.width ?? 2200);
+  const window = await createWindow(plan.sheets[0]?.width ?? 2200);
   for (const sheet of plan.sheets) {
     try {
       window.setContentSize(sheet.width, 900);
@@ -123,11 +130,10 @@ async function run() {
     await renderSheets();
     return;
   }
-  const window = createWindow(plan.jobs[0]?.width ?? 1440);
+  const window = await createWindow(plan.jobs[0]?.width ?? 1440);
   await window.loadFile(plan.bundle);
   const hasInteractions = plan.jobs.some((job) => (job.files?.interactions ?? []).length > 0);
   if (plan.focus || hasInteractions || plan.reducedMotion || plan.contrast) {
-    window.webContents.debugger.attach("1.3");
     if (plan.focus || hasInteractions) {
       // A window that is not shown has no focus of its own: let the page believe it has it, so a
       // focused element matches :focus and :focus-visible. (`--contrast` turns it on only while it
@@ -407,7 +413,11 @@ async function run() {
       // render, and is reported as such; anything beyond fails.
       const compared = comparePixels(firstBitmap, bitmap, width, "bgra");
       const difference = compared.difference;
-      const secondReasons = [...second.reasons, ...secondProblems];
+      const secondReasons = [
+        ...second.reasons,
+        ...secondProblems,
+        ...clockReasons(second, "in the second render")
+      ];
       return {
         ...line,
         dom: { same: dom.same, message: dom.message, lines: dom.lines },
@@ -542,6 +552,7 @@ async function run() {
           try {
             await parkPointer();
             const mounted = await mountJob(job, false);
+            problems.push(...clockReasons(mounted, `in the mount for ${state.name}`));
             if (!mounted.ok)
               problems.push(
                 `the surface did not mount for ${state.name}: ${mounted.reasons.join("; ")}`

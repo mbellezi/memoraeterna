@@ -37,7 +37,13 @@ const entry = (
       devicePixelRatio: 1,
       reducedMotion: false,
       expectsBlank: false,
-      scrollbarGutterPx: 0
+      scrollbarGutterPx: 0,
+      clock: {
+        startedAt: "2026-11-23T15:00:00.002Z",
+        zone: "America/Sao_Paulo",
+        localPinned: "2026-11-23 12:00",
+        locale: "pt-BR"
+      }
     },
     variant: { requested: variant, consumed: variant },
     timing: { frameMs: 5, layoutMs: 12, paintMs: 50, source: "frame" },

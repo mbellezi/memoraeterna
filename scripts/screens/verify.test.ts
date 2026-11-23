@@ -37,7 +37,13 @@ const result = (patch: Partial<CheckedResult> = {}): CheckedResult => ({
     devicePixelRatio: 1,
     reducedMotion: false,
     expectsBlank: false,
-    scrollbarGutterPx: 0
+    scrollbarGutterPx: 0,
+    clock: {
+      startedAt: "2026-11-23T15:00:00.002Z",
+      zone: "America/Sao_Paulo",
+      localPinned: "2026-11-23 12:00",
+      locale: "pt-BR"
+    }
   },
   variant: { requested: "neighbours-40", consumed: "neighbours-40" },
   timing: { frameMs: 31.04, layoutMs: 40.26, paintMs: 210, source: "frame" },
@@ -59,6 +65,39 @@ describe("what the page must say it rendered", () => {
       verifyRendered(result({ rendered: { ...rendered, scrollbarGutterPx: 11 } }), expected)
     ).toEqual([
       "dial success dark 1440 neighbours-40: a scrollbar takes 11 px of layout: the capture did not get the one scrollbar mode (none), so its widths depend on the system"
+    ]);
+  });
+
+  it("fails a capture whose page did not render at the pinned instant, zone and locale (SCLOCK)", () => {
+    const rendered = result().rendered!;
+    const at = (clock: Partial<typeof rendered.clock>) =>
+      verifyRendered(
+        result({ rendered: { ...rendered, clock: { ...rendered.clock, ...clock } } }),
+        expected
+      );
+    expect(at({ startedAt: "2026-11-23T15:00:00.099Z" })).toEqual([]);
+    expect(at({ startedAt: "2026-11-23T15:00:00.100Z" })).toEqual([
+      "dial success dark 1440 neighbours-40: the clock read 2026-11-23T15:00:00.100Z at the mount, not the pinned 2026-11-23T12:00:00-03:00"
+    ]);
+    expect(at({ startedAt: "2026-11-23T14:59:59.999Z" })).toHaveLength(1);
+    // The machine's own clock, in another zone, a calendar day later.
+    expect(
+      at({
+        startedAt: "2026-11-24T08:25:00.000Z",
+        zone: "Asia/Tokyo",
+        localPinned: "2026-11-24 00:00",
+        locale: "en-US"
+      })
+    ).toEqual([
+      "dial success dark 1440 neighbours-40: the clock read 2026-11-24T08:25:00.000Z at the mount, not the pinned 2026-11-23T12:00:00-03:00",
+      "dial success dark 1440 neighbours-40: the page's time zone is Asia/Tokyo, not the pinned America/Sao_Paulo",
+      "dial success dark 1440 neighbours-40: the pinned instant reads 2026-11-24 00:00 in the page, not 2026-11-23 12:00",
+      "dial success dark 1440 neighbours-40: the page's default locale is en-US, not the run's pt-BR"
+    ]);
+    const unpinned: Partial<typeof rendered> = { ...rendered };
+    delete unpinned.clock;
+    expect(verifyRendered(result({ rendered: unpinned as typeof rendered }), expected)).toEqual([
+      "dial success dark 1440 neighbours-40: the page reported no clock: it was not pinned"
     ]);
   });
 
@@ -163,8 +202,10 @@ describe("the sidecar", () => {
       verified: true,
       problems: [],
       commit: "abc",
-      dirty: false
+      dirty: false,
+      clock: { instant: "2026-11-23T12:00:00-03:00", zone: "America/Sao_Paulo" }
     });
+    expect(sidecar.rendered?.clock.localPinned).toBe("2026-11-23 12:00");
     expect(sidecar.rendered?.innerWidth).toBe(1440);
   });
 

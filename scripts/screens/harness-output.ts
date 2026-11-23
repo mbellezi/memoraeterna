@@ -176,8 +176,15 @@ export function writeHarnessOutputs(input: HarnessOutputInput): HarnessOutputs {
         for (const line of contrastFailures(contrastVerdict))
           failures.push(`${capture.file}: ${line}`);
         const key = contrastCeilingKey(sidecar);
-        if (input.contrast.record) measured[key] = contrastReadings(contrastVerdict);
-        else
+        // Only a capture that is what the plan asked for enters the record (the pinned clock, the
+        // locale, the theme, the page's own checks): a failed one is reported, never recorded.
+        if (input.contrast.record) {
+          if (sidecar.verified) measured[key] = contrastReadings(contrastVerdict);
+          else
+            failures.push(
+              `${capture.file}: not recorded in the contrast record: the capture failed verification`
+            );
+        } else
           for (const line of ceilingFailures(key, contrastVerdict, ceilings))
             failures.push(`${capture.file}: ${line}`);
       } else
