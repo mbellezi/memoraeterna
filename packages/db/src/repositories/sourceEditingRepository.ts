@@ -53,7 +53,8 @@ export function createSourceEditingRepository(pool: PgPool) {
             input.content.documentId &&
             (!previous ||
               previous.sourceItemId !== source.id ||
-              previous.metadata.supersededByDocumentId)
+              previous.metadata.supersededByDocumentId ||
+              previous.metadata.supersessionPendingFor)
           ) {
             throw new Error("sourceWorkspace.conflict");
           }
@@ -74,8 +75,11 @@ export function createSourceEditingRepository(pool: PgPool) {
             });
             documentId = next.id;
             if (previous) {
+              // The previous text stays current for Ask, search and its notes until a run makes
+              // the new text consultable (`completePendingDocumentSupersession`, MNOTES); for the
+              // person it is history already (`listHistory`), and it can no longer be edited.
               await documents.update(previous.id, {
-                metadata: { ...previous.metadata, supersededByDocumentId: next.id }
+                metadata: { ...previous.metadata, supersessionPendingFor: next.id }
               });
               await client.query(
                 "update document_revisions set is_current = false where document_id = $1",

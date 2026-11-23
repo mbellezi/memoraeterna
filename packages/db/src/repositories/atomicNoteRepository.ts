@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 
 import type { QueryResultRow } from "pg";
 
+import { completePendingDocumentSupersession } from "./documentRepository.js";
 import { createJobRepository } from "./jobRepository.js";
 import {
   noteCandidateColumns,
@@ -134,90 +135,99 @@ function mapNote(row: AtomicNoteRow): AtomicNoteRecord {
 export type GeneratedNoteOutcome = "created" | "updated" | "unchanged";
 
 export function createAtomicNoteRepository(db: Queryable) {
+  /** One generated note's upsert and its evidence links, on a connection inside a transaction. */
+  const upsertGeneratedOn = async (
+    connection: Queryable,
+    input: CreateGeneratedAtomicNoteInput
+  ): Promise<{ note: AtomicNoteRecord; outcome: GeneratedNoteOutcome }> => {
+    const generationId = input.generationId ?? (await ensureLegacyGeneration(connection, input));
+    const result = await connection.query<AtomicNoteRow & { inserted?: boolean }>(
+      // The status is the column default: a generated note is active at birth. Leaving it out
+      // keeps this insert valid on a database that has not reached migration 0045 yet.
+      `insert into atomic_notes (
+           title, body_markdown, idea_statement, language,
+           created_from_source_item_id, source_span_id, evidence_chunk_id,
+           generation_profile_id, ai_task_run_id, generation_provider,
+           generation_model, generation_runtime, generation_prompt_version,
+           generation_key, metadata, generation_id
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+                   $10, $11, $12, $13, $14, $15, $16)
+         on conflict (created_from_source_item_id, generation_id, generation_key) do update set
+           title = excluded.title,
+           body_markdown = excluded.body_markdown,
+           idea_statement = excluded.idea_statement,
+           language = excluded.language,
+           source_span_id = excluded.source_span_id,
+           evidence_chunk_id = excluded.evidence_chunk_id,
+           generation_profile_id = excluded.generation_profile_id,
+           ai_task_run_id = excluded.ai_task_run_id,
+           generation_provider = excluded.generation_provider,
+           generation_model = excluded.generation_model,
+           generation_runtime = excluded.generation_runtime,
+           metadata = excluded.metadata,
+           updated_at = now()
+         where atomic_notes.ownership = 'source'
+           and atomic_notes.status::text in ('active', 'pending_review')
+           and atomic_notes.metadata->>'humanProtected' is distinct from 'true'
+         returning ${returning}, (xmax = 0) as inserted`,
+      [
+        input.title,
+        input.bodyMarkdown,
+        input.ideaStatement,
+        input.language ?? "und",
+        input.sourceItemId,
+        input.sourceSpanId ?? null,
+        input.evidenceChunkId,
+        input.generationProfileId ?? null,
+        input.aiTaskRunId ?? null,
+        input.generationProvider,
+        input.generationModel,
+        input.generationRuntime,
+        input.generationPromptVersion,
+        input.generationKey,
+        input.metadata ?? {},
+        generationId
+      ]
+    );
+    const written = result.rows[0];
+    let row: AtomicNoteRow | undefined = written;
+    if (!row) {
+      const existing = await connection.query<AtomicNoteRow>(
+        `select ${returning} from atomic_notes
+           where created_from_source_item_id = $1 and generation_id = $2 and generation_key = $3`,
+        [input.sourceItemId, generationId, input.generationKey]
+      );
+      row = existing.rows[0];
+    }
+    if (!row) throw new Error("Atomic note upsert returned no row.");
+    for (const link of result.rows.length ? input.evidenceLinks : []) {
+      await connection.query(
+        `insert into atomic_note_source_links (
+             atomic_note_id, source_item_id, chunk_id, source_span_id, relation_type, confidence
+           ) values ($1, $2, $3, $4, 'derived_from', 1)
+           on conflict (atomic_note_id, chunk_id) do update set
+             source_span_id = excluded.source_span_id,
+             confidence = excluded.confidence`,
+        [row.id, input.sourceItemId, link.chunkId, link.sourceSpanId ?? null]
+      );
+    }
+    const { inserted, ...columns } = row as AtomicNoteRow & { inserted?: boolean };
+    void inserted;
+    return {
+      note: mapNote(columns),
+      outcome: !written ? "unchanged" : written.inserted === false ? "updated" : "created"
+    };
+  };
+
   const upsertGeneratedWithOutcome = async (
     input: CreateGeneratedAtomicNoteInput
   ): Promise<{ note: AtomicNoteRecord; outcome: GeneratedNoteOutcome }> => {
     const connection = await acquireConnection(db);
     try {
       await connection.query("begin");
-      const generationId = input.generationId ?? (await ensureLegacyGeneration(connection, input));
-      const result = await connection.query<AtomicNoteRow & { inserted?: boolean }>(
-        // The status is the column default: a generated note is active at birth. Leaving it out
-        // keeps this insert valid on a database that has not reached migration 0045 yet.
-        `insert into atomic_notes (
-             title, body_markdown, idea_statement, language,
-             created_from_source_item_id, source_span_id, evidence_chunk_id,
-             generation_profile_id, ai_task_run_id, generation_provider,
-             generation_model, generation_runtime, generation_prompt_version,
-             generation_key, metadata, generation_id
-           ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-                     $10, $11, $12, $13, $14, $15, $16)
-           on conflict (created_from_source_item_id, generation_id, generation_key) do update set
-             title = excluded.title,
-             body_markdown = excluded.body_markdown,
-             idea_statement = excluded.idea_statement,
-             language = excluded.language,
-             source_span_id = excluded.source_span_id,
-             evidence_chunk_id = excluded.evidence_chunk_id,
-             generation_profile_id = excluded.generation_profile_id,
-             ai_task_run_id = excluded.ai_task_run_id,
-             generation_provider = excluded.generation_provider,
-             generation_model = excluded.generation_model,
-             generation_runtime = excluded.generation_runtime,
-             metadata = excluded.metadata,
-             updated_at = now()
-           where atomic_notes.ownership = 'source'
-             and atomic_notes.status::text in ('active', 'pending_review')
-             and atomic_notes.metadata->>'humanProtected' is distinct from 'true'
-           returning ${returning}, (xmax = 0) as inserted`,
-        [
-          input.title,
-          input.bodyMarkdown,
-          input.ideaStatement,
-          input.language ?? "und",
-          input.sourceItemId,
-          input.sourceSpanId ?? null,
-          input.evidenceChunkId,
-          input.generationProfileId ?? null,
-          input.aiTaskRunId ?? null,
-          input.generationProvider,
-          input.generationModel,
-          input.generationRuntime,
-          input.generationPromptVersion,
-          input.generationKey,
-          input.metadata ?? {},
-          generationId
-        ]
-      );
-      const written = result.rows[0];
-      let row: AtomicNoteRow | undefined = written;
-      if (!row) {
-        const existing = await connection.query<AtomicNoteRow>(
-          `select ${returning} from atomic_notes
-             where created_from_source_item_id = $1 and generation_id = $2 and generation_key = $3`,
-          [input.sourceItemId, generationId, input.generationKey]
-        );
-        row = existing.rows[0];
-      }
-      if (!row) throw new Error("Atomic note upsert returned no row.");
-      for (const link of result.rows.length ? input.evidenceLinks : []) {
-        await connection.query(
-          `insert into atomic_note_source_links (
-               atomic_note_id, source_item_id, chunk_id, source_span_id, relation_type, confidence
-             ) values ($1, $2, $3, $4, 'derived_from', 1)
-             on conflict (atomic_note_id, chunk_id) do update set
-               source_span_id = excluded.source_span_id,
-               confidence = excluded.confidence`,
-          [row.id, input.sourceItemId, link.chunkId, link.sourceSpanId ?? null]
-        );
-      }
+      const outcome = await upsertGeneratedOn(connection, input);
       await connection.query("commit");
-      const { inserted, ...columns } = row as AtomicNoteRow & { inserted?: boolean };
-      void inserted;
-      return {
-        note: mapNote(columns),
-        outcome: !written ? "unchanged" : written.inserted === false ? "updated" : "created"
-      };
+      return outcome;
     } catch (error) {
       await connection.query("rollback").catch(() => undefined);
       throw error;
@@ -233,6 +243,60 @@ export function createAtomicNoteRepository(db: Queryable) {
 
     /** `upsertGenerated`, saying whether the row was inserted, rewritten or left alone (human-protected, approved). */
     upsertGeneratedWithOutcome,
+
+    /**
+     * A regeneration that replaces the source's earlier generated notes (the reingestion policy
+     * `preserve_reviewed_archive_pending`, MNOTES): the new notes are written, and every other
+     * generated note of the source that automation may still change (`ownership = 'source'`,
+     * active or pending review, not human-protected) is archived and superseded, in ONE
+     * transaction. Approved and human-protected notes are never archived; nothing is deleted.
+     * Before the commit the earlier notes are current and the new ones do not exist; after it the
+     * new ones are current and the earlier ones archived, so no reader sees the source without its
+     * notes and a failure at any point leaves the earlier notes exactly as they were. With no input
+     * it writes and archives nothing: an empty regeneration takes nothing away. Run again for the
+     * same generation (a resumed stage) it is idempotent: the notes it writes again are upserted in
+     * place, and the earlier attempt's notes it does not write again are archived like any other
+     * replaced note, so no note is ever both archived and current. With `documentId` (the text
+     * the notes were made from), the same transaction completes that text's pending supersession
+     * (`completePendingDocumentSupersession`): Ask and search switch from the previous text and its
+     * notes to the new text and its notes at once.
+     */
+    async replaceGeneratedForSource(
+      sourceItemId: string,
+      inputs: readonly CreateGeneratedAtomicNoteInput[],
+      options: { documentId?: string } = {}
+    ): Promise<{
+      written: Array<{ note: AtomicNoteRecord; outcome: GeneratedNoteOutcome }>;
+      archivedNoteIds: string[];
+    }> {
+      if (inputs.length === 0) return { written: [], archivedNoteIds: [] };
+      if (inputs.some((input) => input.sourceItemId !== sourceItemId))
+        throw new Error("atomic_note_source_mismatch");
+      const connection = await acquireConnection(db);
+      try {
+        await connection.query("begin");
+        const written: Array<{ note: AtomicNoteRecord; outcome: GeneratedNoteOutcome }> = [];
+        for (const input of inputs) written.push(await upsertGeneratedOn(connection, input));
+        const archived = await connection.query<{ id: string }>(
+          `update atomic_notes set status = 'archived', supersession_status = 'superseded', updated_at = now()
+           where created_from_source_item_id = $1 and ownership = 'source'
+             and status in ('active', 'pending_review')
+             and metadata->>'humanProtected' is distinct from 'true'
+             and id <> all($2::uuid[])
+           returning id`,
+          [sourceItemId, written.map((item) => item.note.id)]
+        );
+        if (options.documentId)
+          await completePendingDocumentSupersession(connection, sourceItemId, options.documentId);
+        await connection.query("commit");
+        return { written, archivedNoteIds: archived.rows.map((row) => row.id) };
+      } catch (error) {
+        await connection.query("rollback").catch(() => undefined);
+        throw error;
+      } finally {
+        connection.release?.();
+      }
+    },
 
     async findById(id: string): Promise<AtomicNoteRecord | null> {
       const result = await db.query<AtomicNoteRow>(

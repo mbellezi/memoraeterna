@@ -9,6 +9,7 @@ import {
   mapTimestamp,
   updateRow
 } from "./sql.js";
+import type { PgPool } from "../client.js";
 import type { IngestionRunRecord, IngestionRunStatus, JsonObject, Queryable } from "./types.js";
 
 interface IngestionRunRow extends QueryResultRow {
@@ -842,4 +843,62 @@ export function createIngestionRunRepository(db: Queryable) {
       return result.rowCount ?? 0;
     }
   };
+}
+
+/** The typed refusal of a request for a source that has a queued or running run. */
+export const sourceProcessingRefusal = "sourceWorkspace.processing";
+
+/**
+ * Admits a processing request for these sources only while none of them has a live (pending or
+ * running) run, one request at a time (MNOTES): their `source_items` rows are locked
+ * `for no key update` for the whole of `work`, in id order, and the check reads the committed runs
+ * after the lock is granted. A second request waits for the first to commit its runs and then
+ * finds them: it is refused with `sourceWorkspace.processing`, the refusal an editorial save
+ * gives for the same state (its `for update` conflicts with this lock, so a save and a request are
+ * serialized too). The lock lets `work` insert runs on other connections (a foreign key takes
+ * `for key share`, which it does not block); `work` must not update these rows. When `work`
+ * throws, the runs it created that never got a job are failed, so no orphan run keeps the source
+ * refused.
+ */
+export async function withSourceProcessingAdmission<T>(
+  pool: Pick<PgPool, "connect">,
+  sourceItemIds: readonly string[],
+  work: (admission: { createdRunIds: string[] }) => Promise<T>
+): Promise<T> {
+  const ids = [...new Set(sourceItemIds)].sort();
+  const admission = { createdRunIds: [] as string[] };
+  if (ids.length === 0) return work(admission);
+  const client = await pool.connect();
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
+  try {
+    await client.query("begin");
+    await client.query(
+      "select id from source_items where id = any($1::uuid[]) order by id for no key update",
+      [ids]
+    );
+    const active = await client.query(
+      "select 1 from ingestion_runs where source_item_id = any($1::uuid[]) and status::text in ('pending', 'running') limit 1",
+      [ids]
+    );
+    if (active.rows.length > 0) throw new Error(sourceProcessingRefusal);
+    try {
+      outcome = { ok: true, value: await work(admission) };
+    } catch (error) {
+      outcome = { ok: false, error };
+      if (admission.createdRunIds.length > 0)
+        await client.query(
+          `update ingestion_runs set status = 'failed', error = 'queue_failed', completed_at = now(), updated_at = now()
+           where id = any($1::uuid[]) and status = 'pending' and job_id is null`,
+          [admission.createdRunIds]
+        );
+    }
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+  if (!outcome.ok) throw outcome.error;
+  return outcome.value;
 }

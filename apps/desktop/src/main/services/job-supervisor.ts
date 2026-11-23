@@ -51,6 +51,7 @@ import {
   type RelationsChangedEvent
 } from "./relations/relations-changed.js";
 import {
+  completePendingDocumentSupersession,
   createChunkRepository,
   createDocumentRepository,
   createAtomicNoteRepository,
@@ -1269,6 +1270,12 @@ export class JobSupervisor {
     );
     const legacyRun = effectiveStages.size === 0;
     const shouldRun = (stage: string) => legacyRun || effectiveStages.has(stage);
+    // MNOTES: an edited text (an editorial revision) leaves its previous document current, so Ask
+    // and search keep reading it, until this run makes the new text consultable: in the
+    // transaction that makes its notes current (or at the end of the notes stage when none are
+    // written), or, for a plan without notes, in the one that writes its chunks.
+    const editorialText =
+      !catalogMetadataOnly && inputDocument?.metadata.editorialRevision === true;
     const checkpoint = run.stagesCheckpoint.chunking as JsonObject | undefined;
     let persistedChunks;
     if (shouldRun("chunking") && checkpoint?.status !== "completed") {
@@ -1277,7 +1284,16 @@ export class JobSupervisor {
       const chunkRepository = createChunkRepository(pool);
       // Replacing the chunks deletes the old notes by cascade, and their placements with them
       // (D32): the repair jobs are enqueued in the replacing transaction.
-      const replacement = this.chunkReplacementOptions();
+      const topicRepair = this.chunkReplacementOptions();
+      const replacement: ReplaceDocumentChunksOptions | undefined =
+        editorialText && !shouldRun("atomicNotes")
+          ? {
+              afterReplace: async (client) => {
+                await completePendingDocumentSupersession(client, sourceItemId, documentId);
+                await topicRepair?.afterReplace?.(client);
+              }
+            }
+          : topicRepair;
       persistedChunks = catalogMetadataOnly
         ? await persistCatalogMetadataChunk(
             chunkRepository,
@@ -1532,6 +1548,13 @@ export class JobSupervisor {
     if (shouldRun("atomicNotes") && atomicCheckpoint?.status !== "completed") {
       await runs.beginStage(ingestionRunId, "atomicNotes");
       this.notify();
+      // MNOTES: a reingestion under `preserve_reviewed_archive_pending` archives the source's
+      // earlier generated notes only in the transaction that makes its new notes current (never
+      // at queue time), so a failed, cancelled or interrupted run takes nothing away.
+      const replacePrevious =
+        run.runKind === "reingestion" &&
+        run.previousArtifactPolicy === "preserve_reviewed_archive_pending" &&
+        !catalogMetadataOnly;
       const generated = this.options.knowledgeService
         ? await this.runInlineStageJob(
             "atomic-note-generation",
@@ -1543,7 +1566,8 @@ export class JobSupervisor {
                 {
                   jobId,
                   ingestionRunId,
-                  onProgress: (progress) => this.reportInlineProgress(jobId, progress)
+                  onProgress: (progress) => this.reportInlineProgress(jobId, progress),
+                  ...(replacePrevious ? { replacePrevious: true } : {})
                 },
                 signal
               ),
@@ -1551,8 +1575,26 @@ export class JobSupervisor {
           )
         : { configured: false, generatedCount: 0, noteIds: [] };
       noteIds = readStringArray(generated.noteIds);
+      // Archived and superseded notes are no longer current: PLACE takes them out of the tree.
+      const archivedNoteIds = readStringArray(
+        (generated as { archivedNoteIds?: unknown }).archivedNoteIds
+      );
+      if (archivedNoteIds.length > 0) await this.options.topicHooks?.notesChanged(archivedNoteIds);
       await runs.completeStage(ingestionRunId, "atomicNotes", generated);
       this.notify();
+    }
+    // The notes stage is over (the replacing transaction already switched the texts when it wrote
+    // notes; otherwise, or on a resume past this stage, the switch is made here, idempotently).
+    // A stage that could not run (no writer route) switches nothing: the previous text and its
+    // notes stay as they were until a run can make the new text's notes.
+    if (editorialText && shouldRun("atomicNotes")) {
+      const notes = (await runs.findById(ingestionRunId))?.stagesCheckpoint.atomicNotes as
+        | JsonObject
+        | undefined;
+      const notesRan =
+        notes?.status === "completed" &&
+        (notes.metadata as JsonObject | undefined)?.configured !== false;
+      if (notesRan) await completePendingDocumentSupersession(pool, sourceItemId, documentId);
     }
     throwIfAborted(signal);
     await createJobRepository(pool).reportProgress(job.id, 0.84);

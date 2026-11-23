@@ -58,6 +58,33 @@ function mapDocument(row: DocumentRow): DocumentRecord {
   };
 }
 
+/**
+ * An editorial text save (MNOTES) leaves the previous document current, marked
+ * `supersessionPendingFor: <new document id>`, so Ask, search and every currentness predicate
+ * (`supersededByDocumentId`, unchanged) keep reading its chunks and the notes that rest on them
+ * while the new text has none. This completes the supersession: each pending document of the
+ * source other than `documentId` (the one a run has just made consultable) becomes superseded by
+ * the document it was replaced with. Called inside the transaction that makes the new text's notes
+ * current (or its chunks, for a run without a notes stage), so no reader sees the source with both
+ * texts' knowledge or with neither; idempotent (a second call finds nothing pending).
+ */
+export async function completePendingDocumentSupersession(
+  db: Queryable,
+  sourceItemId: string,
+  documentId: string
+): Promise<string[]> {
+  const result = await db.query<{ id: string }>(
+    `update documents
+        set metadata = (metadata - 'supersessionPendingFor')
+              || jsonb_build_object('supersededByDocumentId', metadata->>'supersessionPendingFor'),
+            updated_at = now()
+      where source_item_id = $1 and id <> $2 and metadata ? 'supersessionPendingFor'
+      returning id`,
+    [sourceItemId, documentId]
+  );
+  return result.rows.map((row) => row.id);
+}
+
 export function createDocumentRepository(db: Queryable) {
   return {
     async create(input: CreateDocumentInput): Promise<DocumentRecord> {
@@ -97,7 +124,10 @@ export function createDocumentRepository(db: Queryable) {
         createdAt: Date;
         isCurrent: boolean;
       }>(
-        `select id, title, created_at as "createdAt", not (metadata ? 'supersededByDocumentId') as "isCurrent"
+        // A text whose replacement awaits its run (`supersessionPendingFor`) is history already
+        // for the person, though Ask and search still read it (MNOTES).
+        `select id, title, created_at as "createdAt",
+                not (metadata ? 'supersededByDocumentId') and not (metadata ? 'supersessionPendingFor') as "isCurrent"
          from documents where source_item_id = $1 order by created_at desc limit 100`,
         [sourceItemId]
       );

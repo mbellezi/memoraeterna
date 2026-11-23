@@ -24,6 +24,9 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   searchable processing. Import-only stays an explicit choice. A finished import opens its source.
 - Saving source content or metadata creates revisions and never starts generative AI work.
   Reviewed or human-edited artifacts are never silently overwritten or deleted by reprocessing.
+  A regeneration archives the notes it replaces only in the transaction that makes the new ones
+  current, so a failed, cancelled or interrupted run takes nothing away; a person's processing
+  request for a source with a live run is refused.
 
 ## Conversion
 
