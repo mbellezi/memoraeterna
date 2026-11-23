@@ -2042,7 +2042,7 @@
     },
     "bulk": {
       "after": {
-        "generate": "Générer des notes ({mode})",
+        "generate": "Générer des notes · {mode}",
         "label": "Après la création :",
         "storeOnly": "Simplement conserver"
       },
@@ -2263,8 +2263,8 @@
         "willSkip": "ne sera pas créé",
         "kept": "Non créé : il existe déjà dans « {title} ».",
         "keptRepeat": "Non créé : il répète « {title} ».",
-        "status": "{count} textes sont déjà dans la Bibliothèque ou se répètent dans ce collage. Par défaut, ils sont créés ici quand même ; choisissez sur chaque ligne.",
-        "statusOne": "1 texte est déjà dans la Bibliothèque ou se répète dans ce collage. Par défaut, il est créé ici quand même ; choisissez sur sa ligne.",
+        "status": "{count} textes sont déjà dans la Bibliothèque ou se répètent dans ce collage. Par défaut, ils sont créés ici quand même.",
+        "statusOne": "1 texte est déjà dans la Bibliothèque ou se répète dans ce collage. Par défaut, il est créé ici quand même.",
         "allSkipped": "Rien à créer : les lignes marquées « Ne pas créer » restent telles quelles.",
         "checking": "Vérification : l’un de ces textes est-il déjà dans la Bibliothèque…",
         "leadSkipped": {
@@ -2276,10 +2276,11 @@
         "keptIn": "Non créé : il existe déjà dans « {title} », dans « {container} ».",
         "beyond": "{count} lignes n’ont pas été vérifiées dans la Bibliothèque (la vérification s’arrête à {limit}) ; elles seront créées sans elle.",
         "beyondOne": "1 ligne n’a pas été vérifiée dans la Bibliothèque (la vérification s’arrête à {limit}) ; elle sera créée sans elle.",
-        "checkingShort": "Vérification…"
+        "checkingShort": "Vérification…",
+        "seeRow": "Voir la ligne",
+        "seeFirst": "Voir la première"
       },
       "freeSlot": "prochain numéro libre",
-      "planTitle": "dans le plan : {title}",
       "reason": {
         "timeout": "L’enregistrement a pris trop de temps et a été interrompu."
       },
@@ -2288,7 +2289,6 @@
         "sections": "La section {part} n’a pas été enregistrée. {reason} Son texte reste ici.",
         "articles": "« {part} » n’a pas été enregistré. {reason} Son texte reste ici."
       },
-      "processBusy": "Enregistré, mais les notes n’ont pas démarré : un traitement est déjà en cours pour cette source. Quand il sera terminé, utilisez « Générer les notes » sur la page de chaque partie.",
       "waits": {
         "written": {
           "chapters": "Le chapitre « {title} » attend un autre numéro (le {number} existe déjà).",
@@ -2319,7 +2319,12 @@
       "blocked": {
         "one": "Pour créer, donnez un autre numéro à « {title} ».",
         "many": "Pour créer, donnez un autre numéro aux {count} lignes signalées."
-      }
+      },
+      "below": {
+        "library": "{count} déjà dans la Bibliothèque",
+        "libraryOne": "1 déjà dans la Bibliothèque"
+      },
+      "pastedTitle": "dans le texte collé : « {title} »"
     },
     "container": {
       "addMenu": "Nouveau livre, revue ou article…",
@@ -2377,7 +2382,8 @@
         "fill": "remplit la fiche avec cette notice"
       },
       "noLookup": "Aucune recherche au catalogue : {kind} n’a pas de notice par titre. Remplissez la fiche à la main ; un ISBN ou un DOI collé est toujours recherché.",
-      "noLookupSentence": "Rien n’a été recherché : le catalogue n’a pas de notice de {kind} par titre, remplissez donc la fiche à la main (un ISBN ou un DOI collé est toujours recherché)."
+      "noLookupSentence": "Rien n’a été recherché : le catalogue n’a pas de notice de {kind} par titre, remplissez donc la fiche à la main (un ISBN ou un DOI collé est toujours recherché).",
+      "requiredLabel": "{field} (obligatoire)"
     }
   },
   "processing": {
@@ -3275,10 +3281,11 @@
           "Book": "Le livre a changé ailleurs après l’ouverture du plan ; rien n’a été enregistré.",
           "PeriodicalIssue": "Le numéro a changé ailleurs après l’ouverture du plan ; rien n’a été enregistré."
         },
-        "failed": "Le plan n’a pas pu être enregistré. Le texte reste ici.",
+        "failed": "Le plan n’a pas pu être enregistré. Rien n’a été modifié et le texte reste ici. Réessayez.",
         "gone": "Cette source n’existe plus ; rien n’a été enregistré.",
         "legacy": "Cette source a des données dans un ancien format que le plan ne peut pas réécrire ; rien n’a été enregistré. Le texte reste ici.",
-        "processing": "Les notes sont en cours de génération ; enregistrez le plan quand elles seront terminées. Le texte reste ici."
+        "processing": "Les notes sont en cours de génération ; enregistrez le plan quand elles seront terminées. Le texte reste ici.",
+        "failedWith": "Le plan n’a pas pu être enregistré. {reason} Rien n’a été modifié et le texte reste ici. Réessayez."
       },
       "reload": "Recharger",
       "reloaded": "Rechargé : enregistrer maintenant remplace le plan enregistré.",
@@ -3287,8 +3294,8 @@
       "savedLabel": "Plan actuel",
       "toCheck": "{count} lignes à vérifier",
       "toCheckOne": "1 ligne à vérifier",
-      "undecided": "{count} lignes à vérifier : sans choix, elles restent hors du plan.",
-      "undecidedOne": "1 ligne à vérifier : sans choix, elle reste hors du plan.",
+      "undecided": "{count} lignes à vérifier : elles restent hors du plan, à moins que vous ne les gardiez ou ne leur donniez un numéro.",
+      "undecidedOne": "1 ligne à vérifier : elle reste hors du plan, à moins que vous ne la gardiez ou ne lui donniez un numéro.",
       "writtenStay": {
         "articles": "Les {count} articles déjà écrits restent tels quels : le plan ne change que les lignes à écrire.",
         "chapters": "Les {count} chapitres déjà écrits restent tels quels : le plan ne change que les lignes à écrire.",

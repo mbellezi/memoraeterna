@@ -80,6 +80,12 @@ describe("savePlan", () => {
     expect(await refuse("sourceWorkspace.conflict")).toEqual({ status: "changed" });
     expect(await refuse("sourceWorkspace.processing")).toEqual({ status: "processing" });
     expect(await refuse("disk full")).toEqual({ status: "failed" });
+    // G3: a known reason travels with the failure; an unknown one is left out.
+    expect(await refuse("errors.common.timeout")).toEqual({
+      status: "failed",
+      reason: "errors.common.timeout"
+    });
+    expect(await refuse("errors.common.unknown")).toEqual({ status: "failed" });
   });
 
   it("sends the descriptor as stored, never the schema's defaults; an older form is refused (C5)", async () => {

@@ -1,5 +1,5 @@
 // The DOM globals must exist before Radix loads: keep this import first.
-import { createTestDom, type TestDom } from "../../../test-dom";
+import { createTestDom, enableFocus, type TestDom } from "../../../test-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
@@ -9,6 +9,7 @@ import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { fieldIn } from "../composer/composer-ids";
 import { composerSession } from "../composer/composer-session";
 import { ImportPanelNext } from "../ImportPanelNext";
+import { EntryComposer } from "./container-screen-parts";
 import { brasCubasGoogle, brasCubasRecord } from "../screen-fixtures";
 
 /**
@@ -300,6 +301,11 @@ describe("the container entry's chip and primary", () => {
     expect(
       dom.document.getElementById(create.getAttribute("aria-describedby") ?? "")?.textContent
     ).toBe("Escreva o nome da publicação para criar a edição.");
+    // I1: the reason sits on the buttons' line, and the label says the field is required in words.
+    expect(dom.document.querySelector("[data-entry-blocked]")?.textContent).toBe(
+      "Escreva o nome da publicação para criar a edição."
+    );
+    expect(text()).toContain("Nome da publicação (obrigatório)");
     createKey();
     await settle();
     expect(called("ingestion.createContainerSource")).toHaveLength(0);
@@ -376,5 +382,22 @@ describe("the container entry's chip and primary", () => {
     await settle();
     expect(valueOf(fieldIn(dom.document, "compose-title"))).toBe("Os sertões");
     expect(fieldIn(dom.document, "compose-text")).toBeTruthy();
+  });
+});
+
+describe("the container entry's opening focus", () => {
+  it("opens an issue whose entry is typed on its blank publication, the one thing it waits for (F1)", async () => {
+    // Last in the file: the real focus stays on for the rest of the run.
+    enableFocus();
+    installApp({
+      ...writerFixtures(true),
+      "settings.getApp": { metadataEnrichmentEnabled: false, processingPresets: [] },
+      "ingestion.findDuplicate": null
+    });
+    await dom.render(
+      <EntryComposer kind="PeriodicalIssue" entry="Quatro Cinco Um, nº 88" enrichment={false} />
+    );
+    await settle();
+    expect(dom.document.activeElement).toBe(fieldIn(dom.document, "compose-publicationTitle"));
   });
 });

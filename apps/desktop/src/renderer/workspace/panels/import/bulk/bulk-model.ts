@@ -57,10 +57,13 @@ export interface BulkRow {
   /** The number the part is saved with; null for an article. */
   number: string | null;
   pages: ContentsPlanEntry["pages"] | null;
-  /** The row's title is a plan row's: its number and pages come from the plan ("título do plano"). */
+  /** The plan names the row: its title, number and pages come from the plan ("título vem do plano"). */
   fromPlan: boolean;
-  /** The plan row's title when the pasted heading reads otherwise (H4): the row shows the title saved, and this. */
-  planTitle: string | null;
+  /**
+   * The heading's own title when the plan's reads otherwise (H4, H2: case, accents, spacing): a row
+   * the plan names is saved with the plan's title, and the row says what the paste had.
+   */
+  pastedTitle: string | null;
   /** Exactly the text saved. */
   text: string;
   words: number;
@@ -179,12 +182,14 @@ export function bulkRows(input: {
     return {
       key,
       index: part.index,
-      title,
+      // H2: a row the plan names takes the plan's title, as its number and pages; the pasted one
+      // is said beside it when it reads otherwise.
+      title: planned ? planned.title : title,
       ownTitle,
       number,
       pages: planned?.pages ?? null,
       fromPlan: planned !== null,
-      planTitle: planned && planned.title !== title ? planned.title : null,
+      pastedTitle: planned && planned.title !== title ? title : null,
       text,
       words: part.words + (leadJoined ? (split.lead?.words ?? 0) : 0),
       opening: part.opening,
@@ -199,10 +204,11 @@ export function bulkRows(input: {
   // C12: a number held by a written part (other than the row's own) or by another row to create.
   // Each number is read once (a 5 MB paste has thousands of rows).
   // A number is a value in its sequence (T242 K5, L4c): roman "I" and digit "1" are two sequences
-  // only when the plan (or, with no plan, the written parts and the rows) holds both.
+  // only when the plan holds both, or, with no numbered plan, the written parts do (T242 P1): the
+  // pasted rows never decide, so an arabic paste beside a roman book clashes as it would anywhere.
   const mixed = twoSequences(
     plan.map((row) => row.number),
-    [...input.parts.map((part) => part.number), ...rows.map((row) => row.number)]
+    input.parts.map((part) => part.number)
   );
   const valueOf = (number: string | null) => slotOf(number, mixed) ?? undefined;
   const writtenBy = new Map<string, SiblingPart>();
@@ -384,7 +390,7 @@ export interface BulkSaveResult {
   /** The rows created now: the one `process` call names these. */
   created: string[];
   /** The notes were asked for (`process`), and whether that call failed. */
-  processed: "none" | "queued" | "failed" | "busy";
+  processed: "none" | "queued" | "failed";
 }
 
 /** The descriptor of one row: the part composer's prefill (parent, inherited fields), its number, title and pages. */
@@ -507,13 +513,8 @@ export async function saveBulk(
         trigger: "interactive_import"
       });
       processed = "queued";
-    } catch (error) {
-      // Main refuses a person's run on a source whose run is still live (`sourceWorkspace.processing`):
-      // the parts are saved, their notes wait, and the paste says so in its own words.
-      processed =
-        error instanceof Error && error.message.includes("sourceWorkspace.processing")
-          ? "busy"
-          : "failed";
+    } catch {
+      processed = "failed";
     }
   }
   return { statuses, created, processed };

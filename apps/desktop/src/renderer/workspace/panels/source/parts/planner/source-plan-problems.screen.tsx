@@ -24,7 +24,9 @@ const refused: PlannerSeed = {
   text: pt ? pdfContents : pdfContentsEn,
   choices: { 8: { kind: "keep", number: "" } },
   open: true,
-  refused: "failed"
+  refused: "failed",
+  // G3: main's own reason, said in the line.
+  refusedReason: "errors.common.timeout"
 };
 const unread: PlannerSeed = {
   text: (pt

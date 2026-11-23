@@ -28,6 +28,7 @@ import { Kbd } from "../../../../components/ui/kbd";
 import { RadioGroup } from "../../../../components/ui/radio-group";
 import { Textarea } from "../../../../components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
+import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { useWriterRoute } from "../../../../lib/writer-route";
 import { modeCopy, planOfMode, type ImportMode } from "../../../add/add-model";
@@ -39,6 +40,7 @@ import { partKindOf, type PartUnit, type SiblingPart } from "../composer/part-ru
 import { ImportEstimate } from "../ImportEstimate";
 import { useImportOptions } from "../import-options";
 import {
+  listSpaceProps,
   restProps,
   RowsBelowCue,
   showAboveFooter,
@@ -198,7 +200,7 @@ export function BulkPaste({
   );
   const [answers, setAnswers] = useState<Record<string, FrozenAnswer>>(() => kept?.answers ?? {});
   const [saving, setSaving] = useState(false);
-  const [processStop, setProcessStop] = useState<"failed" | "busy" | null>(null);
+  const [processStop, setProcessStop] = useState(false);
   const [asking, setAsking] = useState<"leave" | "discard" | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -287,16 +289,34 @@ export function BulkPaste({
   }, [container.id, text, joinLead, level, statuses, frozen, leadAt, typed, found, answers]);
 
   /**
-   * The preview's focus (M2): the first row that needs the person (a number that clashes) when the
-   * create button cannot be pressed for it, else the button. An unavailable button is never focused
-   * first.
+   * The preview's focus (F1, one rule on every surface): the first row that needs the person (a
+   * number that clashes); if none does, the primary; never an unavailable button. While the
+   * duplicate check runs (P5) the focus waits on "Colar de novo" and moves to the primary when the
+   * check ends, unless the person moved it meanwhile. Read from the page as it now stands.
    */
+  const focusWhenChecked = useRef<HTMLElement | null>(null);
   function focusPreview() {
-    const needed = root.current?.querySelector<HTMLElement>(
-      "[data-bulk-number][aria-invalid=true]"
-    );
-    (needed ?? root.current?.querySelector<HTMLElement>("[data-bulk-save]"))?.focus();
+    const at = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
+    const save = at("[data-bulk-save]");
+    const available = save !== null && save.getAttribute("aria-disabled") !== "true";
+    const fallback =
+      at("[data-bulk-again]") ?? at("[data-bulk-discard]") ?? at("[data-bulk-cancel]");
+    const target = at("[data-bulk-number][aria-invalid=true]") ?? (available ? save : fallback);
+    target?.focus();
+    focusWhenChecked.current =
+      !available && save?.hasAttribute("data-bulk-checking-save") ? target : null;
   }
+  useEffect(() => {
+    const waiting = focusWhenChecked.current;
+    if (checking || !waiting) return;
+    focusWhenChecked.current = null;
+    const save = root.current?.querySelector<HTMLElement>("[data-bulk-save]");
+    if (
+      globalThis.document?.activeElement === waiting &&
+      save?.getAttribute("aria-disabled") !== "true"
+    )
+      save?.focus();
+  }, [checking]);
 
   useEffect(() => {
     if (view === "text") field.current?.focus();
@@ -359,7 +379,7 @@ export function BulkPaste({
   async function save() {
     if (!canSave) return;
     setSaving(true);
-    setProcessStop(null);
+    setProcessStop(false);
     // C6: the first attempt freezes every number and the lead's row; a retry or a re-paste keeps them.
     if (!attempted) {
       setFrozen(
@@ -374,15 +394,9 @@ export function BulkPaste({
     );
     setSaving(false);
     if (result.created.length > 0) onSaved();
-    setProcessStop(
-      result.processed === "failed" || result.processed === "busy" ? result.processed : null
-    );
+    setProcessStop(result.processed === "failed");
     const after = bulkTally(rows, result.statuses, found, answers);
-    if (
-      after.missing.length === 0 &&
-      result.processed !== "failed" &&
-      result.processed !== "busy"
-    ) {
+    if (after.missing.length === 0 && result.processed !== "failed") {
       sessions.delete(container.id);
       onClose(after.saved.length);
     }
@@ -488,6 +502,8 @@ export function BulkPaste({
         : t("import.bulk.blocked.many", { values: { count: waitingClashes.length } });
   const stopped = tally.stopped;
   const stoppedStatus = stopped ? shown[stopped.key] : undefined;
+  // H1: "Ver a linha" brings the first duplicate row into view and focuses its choice.
+  const firstDuplicate = tally.duplicates[0] ?? null;
   const duplicateStatus =
     !attempted && tally.duplicates.length > 0
       ? t(tally.duplicates.length === 1 ? "import.bulk.dup.statusOne" : "import.bulk.dup.status", {
@@ -503,7 +519,7 @@ export function BulkPaste({
             values: { part: nameOf(stopped), reason: t(reasonOf(stoppedStatus.reason)) }
           })
         : processStop
-          ? t(processStop === "busy" ? "import.bulk.processBusy" : "import.bulk.processFailed")
+          ? t("import.bulk.processFailed")
           : tally.toCreate.length === 0 && tally.kept.length > 0
             ? t("import.bulk.dup.allSkipped")
             : tally.toCreate.length === 0 && rows.length > 0
@@ -616,6 +632,8 @@ export function BulkPaste({
               setFrozen({});
               setLeadAt(undefined);
               setTyped({});
+              // P3: the answers on duplicates go with the text they answered.
+              setAnswers({});
               setText(event.target.value);
             }}
             onPaste={() => window.requestAnimationFrame(showPreview)}
@@ -693,14 +711,33 @@ export function BulkPaste({
           ) : null}
           {/* Nothing read as a part: no count of zero, the status says why. */}
           {rows.length > 0 ? (
-            <p className="m-0 text-sm text-foreground [text-wrap:pretty]" data-bulk-kicker="">
-              <span className="font-semibold">{kicker}</span>
-              {attempted ? null : "."}
-              {[waitsLine, sameLine, attempted ? null : writtenLine]
-                .filter(Boolean)
-                .map((line, index) => (
-                  <span key={index}>{` ${line}`}</span>
-                ))}
+            // H5: one fact per line when there is more than the count (what will be created; what
+            // waits and why; the same-title note), the written parts last and quiet.
+            <div
+              className="m-0 grid gap-0.5 text-sm text-foreground [text-wrap:pretty]"
+              data-bulk-kicker=""
+            >
+              {waitsLine || sameLine ? (
+                <>
+                  <span className="block font-semibold">{`${kicker}.`}</span>
+                  {[waitsLine, sameLine].filter(Boolean).map((line, index) => (
+                    <span key={index} className="block">
+                      {line}
+                    </span>
+                  ))}
+                  {writtenLine ? (
+                    <span className="block text-secondary-foreground">{writtenLine}</span>
+                  ) : null}
+                </>
+              ) : (
+                <span className="block">
+                  <span className="font-semibold">{kicker}</span>
+                  {attempted ? null : "."}
+                  {!attempted && writtenLine ? (
+                    <span className="text-secondary-foreground">{` ${writtenLine}`}</span>
+                  ) : null}
+                </span>
+              )}
               {checking ? (
                 <span className="block text-secondary-foreground" data-bulk-checking="">
                   {t("import.bulk.dup.checking")}
@@ -710,12 +747,16 @@ export function BulkPaste({
                   {beyondLine}
                 </span>
               ) : null}
-            </p>
+            </div>
           ) : null}
           <ul
             ref={list}
             aria-label={t(byUnit("import.bulk.listName", unit))}
-            className="m-0 grid list-none grid-cols-[1rem_3rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0"
+            style={listSpaceProps(below).style}
+            className={cn(
+              "m-0 grid list-none grid-cols-[1rem_3rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0",
+              listSpaceProps(below).className
+            )}
           >
             {split.lead ? (
               <li className="col-span-full grid grid-cols-subgrid">
@@ -772,7 +813,17 @@ export function BulkPaste({
               </li>
             ) : null}
             {rows.map((row) => (
-              <li key={row.key} className="col-span-full grid grid-cols-subgrid">
+              <li
+                key={row.key}
+                className="col-span-full grid grid-cols-subgrid"
+                // H1: a Library duplicate still open is named by the cue when the fold hides it.
+                data-below-note={
+                  isOpen(row, shown[row.key]) &&
+                  duplicateOf(row, found, answers)?.kind === "library"
+                    ? "library"
+                    : undefined
+                }
+              >
                 <RowView
                   t={t}
                   unit={unit}
@@ -808,7 +859,19 @@ export function BulkPaste({
         {...restProps(below)}
         className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface"
       >
-        {view === "preview" ? <RowsBelowCue t={t} below={below} /> : null}
+        {view === "preview" ? (
+          <RowsBelowCue
+            t={t}
+            below={below}
+            noteText={(note, count) =>
+              note === "library"
+                ? t(count === 1 ? "import.bulk.below.libraryOne" : "import.bulk.below.library", {
+                    values: { count }
+                  })
+                : null
+            }
+          />
+        ) : null}
         <p
           role="status"
           aria-live="polite"
@@ -825,7 +888,34 @@ export function BulkPaste({
                   className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
                 />
               )}
-              <span className="min-w-0 [text-wrap:pretty]">{status}</span>
+              <span className="min-w-0 [text-wrap:pretty]">
+                {status}
+                {status === duplicateStatus && firstDuplicate ? (
+                  <>
+                    {" "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      data-bulk-see-duplicate=""
+                      className="-my-1 align-baseline"
+                      onClick={() =>
+                        below.show(
+                          root.current?.querySelector(
+                            `[data-bulk-row="${firstDuplicate.index}"]`
+                          ) ?? null
+                        )
+                      }
+                    >
+                      {t(
+                        tally.duplicates.length === 1
+                          ? "import.bulk.dup.seeRow"
+                          : "import.bulk.dup.seeFirst"
+                      )}
+                    </Button>
+                  </>
+                ) : null}
+              </span>
             </>
           ) : null}
         </p>
@@ -848,27 +938,28 @@ export function BulkPaste({
                 onValueChange={chooseAfter}
               >
                 <ToggleGroupItem value="generate" data-bulk-after="generate">
-                  {t("import.bulk.after.generate", { values: { mode: generatingName } })}
+                  {t("import.bulk.after.generate", {
+                    // H3: the mode's name in the label's own casing ("Gerar notas · pesquisável e organizado").
+                    values: { mode: generatingName.toLocaleLowerCase(t.locale) }
+                  })}
                 </ToggleGroupItem>
                 <ToggleGroupItem value="storeOnly" data-bulk-after="storeOnly">
                   {t("import.bulk.after.storeOnly")}
                 </ToggleGroupItem>
               </ToggleGroup>
             </span>
-            {(view === "text" && text.trim()) ||
-            (view === "preview" && tally.missing.length > 0) ? (
-              <div data-bulk-estimate="">
-                <ImportEstimate
-                  t={t}
-                  variant="caption"
-                  note
-                  subject="text"
-                  plan={planOfMode(mode)}
-                  model={writerModel}
-                  basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
-                />
-              </div>
-            ) : null}
+            {/* H3: the cost line under the choice from the first moment, the empty paste included. */}
+            <div data-bulk-estimate="">
+              <ImportEstimate
+                t={t}
+                variant="caption"
+                note
+                subject="text"
+                plan={planOfMode(mode)}
+                model={writerModel}
+                basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
+              />
+            </div>
           </div>
           <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
             {blockedLine ? (
@@ -917,6 +1008,7 @@ export function BulkPaste({
                   unavailable={!canSave && !saving}
                   busy={saving}
                   {...(blockedLine ? { "aria-describedby": `${id}-blocked` } : {})}
+                  {...(checking ? { "data-bulk-checking-save": "" } : {})}
                   onClick={() => void save()}
                 >
                   {checking
@@ -964,6 +1056,22 @@ export function BulkPaste({
         />
       ) : null}
     </section>
+  );
+}
+
+/** "no texto colado: “…”" (H2): the pasted title the plan's replaced, cut at its end, whole on hover and focus. */
+function PastedTitle({ t, title }: { t: Translator; title: string }) {
+  const text = t("import.bulk.pastedTitle", { values: { title } });
+  return (
+    <Tooltip label={text} tone="raised" side="top" align="start">
+      <span
+        tabIndex={0}
+        data-bulk-pasted-title=""
+        className="max-w-[22rem] min-w-0 truncate rounded-sm text-xs text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {text}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -1054,6 +1162,10 @@ function RowView({
   const editable = open && !skipping && (Boolean(row.clash) || numberTyped);
   const tags = [
     row.fromPlan ? <RowTag key="plan">{t("import.bulk.fromPlan")}</RowTag> : null,
+    // H2: what the paste had, quietly beside the chip, cut at its end and whole on hover or focus.
+    row.fromPlan && row.pastedTitle ? (
+      <PastedTitle key="pasted" t={t} title={row.pastedTitle} />
+    ) : null,
     // Only where the app chose the number, in the quiet tone (M4).
     open && row.numberFrom === "free" && row.number ? (
       <span key="free" className="text-xs text-muted-foreground" data-bulk-free="">
@@ -1109,11 +1221,6 @@ function RowView({
             </span>
           ) : null}
         </span>
-        {row.planTitle ? (
-          <span className="text-xs text-secondary-foreground [overflow-wrap:anywhere]">
-            {t("import.bulk.planTitle", { values: { title: row.planTitle } })}
-          </span>
-        ) : null}
         {tags.length > 0 ? (
           <span className="flex flex-wrap items-center gap-1.5" data-bulk-tags="">
             {tags}

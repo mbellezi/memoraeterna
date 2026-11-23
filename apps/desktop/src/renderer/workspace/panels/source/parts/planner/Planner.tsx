@@ -25,7 +25,7 @@ import { Tooltip } from "../../../../../components/ui/tooltip";
 import { cn } from "../../../../../lib/cn";
 import type { ContainerType, PartUnit } from "../../../import/composer/part-rules";
 import { registerPasteStore } from "../paste-sessions";
-import { restProps, RowsBelowCue, useRowsBelow } from "../rows-below";
+import { listSpaceProps, restProps, RowsBelowCue, useRowsBelow } from "../rows-below";
 import { pagesLabel, planText, type UnknownReason } from "./contents-parser";
 import {
   choiceOf,
@@ -62,6 +62,8 @@ export interface PlannerSeed {
   open?: boolean;
   /** Screens only: the planner shows this refusal, as a failed save leaves it. */
   refused?: Outcome;
+  /** Screens only: main's reason for a failed save (G3). */
+  refusedReason?: MessageKey;
 }
 
 /** Screens and DOM tests only: what the planner opens with, given around the screen's page. */
@@ -224,6 +226,10 @@ export function Planner({
   const outcome = useMemo(() => planOutcome(rows, choices), [rows, choices]);
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<Outcome | null>(() => seed?.refused ?? null);
+  // G3: main's own reason for a failed save, when it gave one.
+  const [refusedReason, setRefusedReason] = useState<MessageKey | null>(
+    () => seed?.refusedReason ?? null
+  );
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -250,16 +256,15 @@ export function Planner({
   };
 
   /**
-   * The preview's focus (M2): "Guardar plano" when it can be pressed; else the first line that needs
-   * the person (an open doubtful line), else "Colar de novo". An unavailable button is never focused
-   * first.
+   * The preview's focus (F1, one rule on every surface): the first thing that needs the person (a
+   * line still waiting: its number field); if nothing does, the primary, "Guardar plano"; never an
+   * unavailable button (then "Colar de novo"). Read from the page as it now stands.
    */
   function focusPreview() {
     const at = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
-    const target = canSave
-      ? at("[data-plan-save]")
-      : (at("[data-plan-number]") ?? at("[data-plan-again]") ?? at("[data-plan-save]"));
-    target?.focus();
+    const save = at("[data-plan-save]");
+    const available = save !== null && save.getAttribute("aria-disabled") !== "true";
+    (at("[data-plan-number]") ?? (available ? save : at("[data-plan-again]")))?.focus();
   }
 
   useEffect(() => {
@@ -305,6 +310,7 @@ export function Planner({
       return;
     }
     setRefused(result.status);
+    setRefusedReason(result.status === "failed" ? (result.reason ?? null) : null);
   }
 
   async function reload() {
@@ -341,7 +347,9 @@ export function Planner({
           : refused === "legacy"
             ? t("sourcePage.plan.refused.legacy")
             : refused === "failed"
-              ? t("sourcePage.plan.refused.failed")
+              ? refusedReason
+                ? t("sourcePage.plan.refused.failedWith", { values: { reason: t(refusedReason) } })
+                : t("sourcePage.plan.refused.failed")
               : refused === "reloaded"
                 ? t("sourcePage.plan.reloaded")
                 : refused === "reloadedChanged"
@@ -485,10 +493,18 @@ export function Planner({
           <ul
             ref={list}
             aria-label={t("sourcePage.plan.previewName")}
-            className="m-0 grid list-none grid-cols-[1rem_2.75rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0"
+            style={listSpaceProps(below).style}
+            className={cn(
+              "m-0 grid list-none grid-cols-[1rem_2.75rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0",
+              listSpaceProps(below).className
+            )}
           >
             {rows.map((row) => (
-              <li key={row.key} className="col-span-full grid grid-cols-subgrid">
+              <li
+                key={row.key}
+                className="col-span-full grid grid-cols-subgrid"
+                data-below-note={belowNoteOf(row, choices)}
+              >
                 {row.doubtful ? (
                   <DoubtfulRow
                     t={t}
@@ -541,7 +557,23 @@ export function Planner({
         {...restProps(below)}
         className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface"
       >
-        {view === "preview" ? <RowsBelowCue t={t} below={below} /> : null}
+        {view === "preview" ? (
+          <RowsBelowCue
+            t={t}
+            below={below}
+            noteText={(note, count) =>
+              note === "kept"
+                ? t(count === 1 ? "sourcePage.plan.count.keptOne" : "sourcePage.plan.count.kept", {
+                    values: { count }
+                  })
+                : note === "waiting"
+                  ? t(count === 1 ? "sourcePage.plan.toCheckOne" : "sourcePage.plan.toCheck", {
+                      values: { count }
+                    })
+                  : null
+            }
+          />
+        ) : null}
         <p
           role="status"
           aria-live="polite"
@@ -667,6 +699,19 @@ export function countLine(t: Translator, unit: PartUnit, outcome: PlanOutcome): 
   return parts.length > 0
     ? parts.join(" · ")
     : t(byUnit("sourcePage.plan.done.count", unit), { values: { count: 0 } });
+}
+
+/**
+ * What a row hidden by the fold holds that the cue names (G2): a line kept without a number, or one
+ * still waiting for the person.
+ */
+function belowNoteOf(row: PlanRow, choices: PlanChoices): string | undefined {
+  if (!row.doubtful) return undefined;
+  const choice = choiceOf(row, choices);
+  if (choice === null) return "waiting";
+  if (choice.kind !== "keep") return undefined;
+  const state = rowState(row, choices);
+  return state.kind === "in" && !state.entry.number ? "kept" : undefined;
 }
 
 const rowBase = "col-span-full grid grid-cols-subgrid items-center border-b border-border px-2";

@@ -2042,7 +2042,7 @@
     },
     "bulk": {
       "after": {
-        "generate": "Gerar notas ({mode})",
+        "generate": "Gerar notas · {mode}",
         "label": "Depois de criar:",
         "storeOnly": "Só guardar"
       },
@@ -2263,8 +2263,8 @@
         "willSkip": "não será criado",
         "kept": "Não criado: já existe em “{title}”.",
         "keptRepeat": "Não criado: repete “{title}”.",
-        "status": "{count} textos já estão na Biblioteca ou se repetem nesta colagem. Por padrão, são criados aqui mesmo assim; escolha em cada linha.",
-        "statusOne": "1 texto já está na Biblioteca ou se repete nesta colagem. Por padrão, é criado aqui mesmo assim; escolha na linha dele.",
+        "status": "{count} textos já estão na Biblioteca ou se repetem nesta colagem. Por padrão, são criados aqui mesmo assim.",
+        "statusOne": "1 texto já está na Biblioteca ou se repete nesta colagem. Por padrão, é criado aqui mesmo assim.",
         "allSkipped": "Nada a criar: as linhas marcadas “Não criar” ficam como estão.",
         "checking": "Conferindo se algum destes textos já está na Biblioteca…",
         "leadSkipped": {
@@ -2276,10 +2276,11 @@
         "keptIn": "Não criado: já existe em “{title}”, em “{container}”.",
         "beyond": "{count} linhas não foram conferidas com a Biblioteca (a conferência vai até {limit}); serão criadas sem ela.",
         "beyondOne": "1 linha não foi conferida com a Biblioteca (a conferência vai até {limit}); será criada sem ela.",
-        "checkingShort": "Conferindo…"
+        "checkingShort": "Conferindo…",
+        "seeRow": "Ver a linha",
+        "seeFirst": "Ver a primeira"
       },
       "freeSlot": "próximo número livre",
-      "planTitle": "no plano: {title}",
       "reason": {
         "timeout": "A gravação demorou demais e foi interrompida."
       },
@@ -2288,7 +2289,6 @@
         "sections": "A seção {part} não foi salva. {reason} O texto dela continua aqui.",
         "articles": "“{part}” não foi salvo. {reason} O texto dele continua aqui."
       },
-      "processBusy": "Salvo, mas as notas não começaram: já há um processamento em andamento nesta fonte. Quando ele terminar, use “Gerar notas” na página de cada parte.",
       "waits": {
         "written": {
           "chapters": "O capítulo “{title}” espera outro número (o {number} já existe).",
@@ -2319,7 +2319,12 @@
       "blocked": {
         "one": "Para criar, dê outro número a “{title}”.",
         "many": "Para criar, dê outro número às {count} linhas marcadas."
-      }
+      },
+      "below": {
+        "library": "{count} já na Biblioteca",
+        "libraryOne": "1 já na Biblioteca"
+      },
+      "pastedTitle": "no texto colado: “{title}”"
     },
     "container": {
       "addMenu": "Novo livro, revista ou artigo…",
@@ -2377,7 +2382,8 @@
         "fill": "preenche a ficha com este registro"
       },
       "noLookup": "Nenhuma busca no catálogo: {kind} não tem registro por título. Preencha a ficha à mão; um ISBN ou DOI colado ainda é procurado.",
-      "noLookupSentence": "Nada foi buscado: o catálogo não tem registro de {kind} por título, então preencha a ficha à mão (um ISBN ou DOI colado ainda é procurado)."
+      "noLookupSentence": "Nada foi buscado: o catálogo não tem registro de {kind} por título, então preencha a ficha à mão (um ISBN ou DOI colado ainda é procurado).",
+      "requiredLabel": "{field} (obrigatório)"
     }
   },
   "processing": {
@@ -3275,10 +3281,11 @@
           "Book": "O livro mudou em outro lugar depois que você abriu o plano; nada foi guardado.",
           "PeriodicalIssue": "A edição mudou em outro lugar depois que você abriu o plano; nada foi guardado."
         },
-        "failed": "Não deu para guardar o plano. O texto continua aqui.",
+        "failed": "Não deu para guardar o plano. Nada foi alterado e o texto continua aqui. Tente de novo.",
         "gone": "Esta fonte não existe mais; nada foi guardado.",
         "legacy": "Esta fonte tem dados em formato antigo, que o plano não pode regravar; nada foi guardado. O texto continua aqui.",
-        "processing": "As notas estão sendo geradas agora; guarde o plano quando terminar. O texto continua aqui."
+        "processing": "As notas estão sendo geradas agora; guarde o plano quando terminar. O texto continua aqui.",
+        "failedWith": "Não deu para guardar o plano. {reason} Nada foi alterado e o texto continua aqui. Tente de novo."
       },
       "reload": "Recarregar",
       "reloaded": "Recarregado: guardar agora substitui o plano que estiver salvo.",
@@ -3287,8 +3294,8 @@
       "savedLabel": "Plano atual",
       "toCheck": "{count} linhas para conferir",
       "toCheckOne": "1 linha para conferir",
-      "undecided": "{count} linhas para conferir: sem escolha, ficam de fora do plano.",
-      "undecidedOne": "1 linha para conferir: sem escolha, fica de fora do plano.",
+      "undecided": "{count} linhas para conferir: ficam de fora do plano, a menos que você as mantenha ou lhes dê um número.",
+      "undecidedOne": "1 linha para conferir: fica de fora do plano, a menos que você a mantenha ou lhe dê um número.",
       "writtenStay": {
         "articles": "Os {count} artigos já escritos ficam como estão: o plano muda só as linhas a escrever.",
         "chapters": "Os {count} capítulos já escritos ficam como estão: o plano muda só as linhas a escrever.",

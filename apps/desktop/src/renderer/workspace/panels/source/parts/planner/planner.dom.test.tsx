@@ -98,7 +98,8 @@ describe("the planner", () => {
   it("opens pasted contents on the preview, Save focused, and saves what it shows with ⌘↵", async () => {
     const { save, onClose } = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
-    expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
+    // F1: the first line still waiting takes the focus (its number field), not "Guardar plano".
+    expect(dom.document.activeElement?.hasAttribute("data-plan-number")).toBe(true);
     // H1: every pasted line is accounted for once (9 pasted: 7 + 2).
     expect(q("[data-plan-count]").textContent).toBe("7 capítulos · 2 linhas para conferir");
     expect(text(), "the written parts are said to stay").toContain("2 capítulos");
@@ -160,7 +161,8 @@ describe("the planner", () => {
     await settle(4);
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 40))));
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
-    expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
+    // F1: the first line still waiting takes the focus (its number field), not "Guardar plano".
+    expect(dom.document.activeElement?.hasAttribute("data-plan-number")).toBe(true);
   });
 
   it("⌘↵ in the text opens the preview and saves nothing (C10)", async () => {
@@ -171,7 +173,8 @@ describe("the planner", () => {
     await settle();
     expect(save).not.toHaveBeenCalled();
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
-    expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
+    // F1: the first line still waiting takes the focus (its number field), not "Guardar plano".
+    expect(dom.document.activeElement?.hasAttribute("data-plan-number")).toBe(true);
   });
 
   it("leaves a pristine planner with Esc; with a choice made, asks first (C11)", async () => {

@@ -1,5 +1,7 @@
 import { SourceDescriptorSchema, type ContentsPlanEntry, type SourceDescriptor } from "@app/domain";
+import type { MessageKey } from "@app/i18n";
 
+import { errorMessageKey } from "../../../import/descriptor-values";
 import { orderStopOf } from "../parts-model";
 
 /**
@@ -27,7 +29,8 @@ export type PlanSaveOutcome =
    * nothing is written, and the line says why, rather than repairing it with the schema's defaults.
    */
   | { status: "legacy" }
-  | { status: "failed" };
+  /** Not saved: `reason` is main's own words when it gave a known one (G3). */
+  | { status: "failed"; reason?: MessageKey };
 
 export type PlanSaveApi = {
   knowledge: Pick<Window["app"]["knowledge"], "getSourceDetail">;
@@ -66,8 +69,10 @@ export async function savePlan(
     return { status: "saved", updatedAt: after?.updatedAt ?? null };
   } catch (error) {
     const stop = orderStopOf(error);
-    return {
-      status: stop === "changed" ? "changed" : stop === "processing" ? "processing" : "failed"
-    };
+    if (stop !== "failed") return { status: stop };
+    const reason = errorMessageKey(error);
+    return reason.startsWith("errors.") && reason !== "errors.common.unknown"
+      ? { status: "failed", reason }
+      : { status: "failed" };
   }
 }

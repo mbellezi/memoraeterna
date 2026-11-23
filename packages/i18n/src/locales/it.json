@@ -2042,7 +2042,7 @@
     },
     "bulk": {
       "after": {
-        "generate": "Genera note ({mode})",
+        "generate": "Genera note · {mode}",
         "label": "Dopo la creazione:",
         "storeOnly": "Solo archiviare"
       },
@@ -2263,8 +2263,8 @@
         "willSkip": "non sarà creato",
         "kept": "Non creato: esiste già in “{title}”.",
         "keptRepeat": "Non creato: ripete “{title}”.",
-        "status": "{count} testi sono già nella Biblioteca o si ripetono in questo incollato. Per impostazione predefinita vengono creati qui comunque; scegli su ogni riga.",
-        "statusOne": "1 testo è già nella Biblioteca o si ripete in questo incollato. Per impostazione predefinita viene creato qui comunque; scegli sulla sua riga.",
+        "status": "{count} testi sono già nella Biblioteca o si ripetono in questo incollato. Per impostazione predefinita vengono creati qui comunque.",
+        "statusOne": "1 testo è già nella Biblioteca o si ripete in questo incollato. Per impostazione predefinita viene creato qui comunque.",
         "allSkipped": "Niente da creare: le righe segnate “Non creare” restano come sono.",
         "checking": "Controllo se qualcuno di questi testi è già nella Biblioteca…",
         "leadSkipped": {
@@ -2276,10 +2276,11 @@
         "keptIn": "Non creato: esiste già in “{title}”, in “{container}”.",
         "beyond": "{count} righe non sono state controllate nella Biblioteca (il controllo si ferma a {limit}); saranno create senza.",
         "beyondOne": "1 riga non è stata controllata nella Biblioteca (il controllo si ferma a {limit}); sarà creata senza.",
-        "checkingShort": "Controllo…"
+        "checkingShort": "Controllo…",
+        "seeRow": "Vedi la riga",
+        "seeFirst": "Vedi la prima"
       },
       "freeSlot": "prossimo numero libero",
-      "planTitle": "nel piano: {title}",
       "reason": {
         "timeout": "Il salvataggio ha richiesto troppo tempo ed è stato interrotto."
       },
@@ -2288,7 +2289,6 @@
         "sections": "La sezione {part} non è stata salvata. {reason} Il suo testo resta qui.",
         "articles": "“{part}” non è stato salvato. {reason} Il suo testo resta qui."
       },
-      "processBusy": "Salvato, ma le note non sono partite: un’elaborazione è già in corso su questa fonte. Quando finisce, usa “Genera note” nella pagina di ogni parte.",
       "waits": {
         "written": {
           "chapters": "Il capitolo “{title}” aspetta un altro numero (il {number} esiste già).",
@@ -2319,7 +2319,12 @@
       "blocked": {
         "one": "Per creare, dai un altro numero a “{title}”.",
         "many": "Per creare, dai un altro numero alle {count} righe segnalate."
-      }
+      },
+      "below": {
+        "library": "{count} già nella Biblioteca",
+        "libraryOne": "1 già nella Biblioteca"
+      },
+      "pastedTitle": "nel testo incollato: “{title}”"
     },
     "container": {
       "addMenu": "Nuovo libro, rivista o articolo…",
@@ -2377,7 +2382,8 @@
         "fill": "compila la scheda con questo record"
       },
       "noLookup": "Nessuna ricerca nel catalogo: {kind} non ha record per titolo. Compila la scheda a mano; un ISBN o DOI incollato viene comunque cercato.",
-      "noLookupSentence": "Non è stato cercato nulla: il catalogo non ha record di {kind} per titolo, quindi compila la scheda a mano (un ISBN o DOI incollato viene comunque cercato)."
+      "noLookupSentence": "Non è stato cercato nulla: il catalogo non ha record di {kind} per titolo, quindi compila la scheda a mano (un ISBN o DOI incollato viene comunque cercato).",
+      "requiredLabel": "{field} (obbligatorio)"
     }
   },
   "processing": {
@@ -3275,10 +3281,11 @@
           "Book": "Il libro è cambiato altrove dopo che hai aperto il piano; non è stato salvato nulla.",
           "PeriodicalIssue": "Il numero è cambiato altrove dopo che hai aperto il piano; non è stato salvato nulla."
         },
-        "failed": "Non è stato possibile salvare il piano. Il testo resta qui.",
+        "failed": "Non è stato possibile salvare il piano. Non è cambiato nulla e il testo resta qui. Riprova.",
         "gone": "Questa fonte non esiste più; non è stato salvato nulla.",
         "legacy": "Questa fonte ha dati in un formato vecchio che il piano non può riscrivere; non è stato salvato nulla. Il testo resta qui.",
-        "processing": "Le note si stanno generando ora; salva il piano quando finiscono. Il testo resta qui."
+        "processing": "Le note si stanno generando ora; salva il piano quando finiscono. Il testo resta qui.",
+        "failedWith": "Non è stato possibile salvare il piano. {reason} Non è cambiato nulla e il testo resta qui. Riprova."
       },
       "reload": "Ricarica",
       "reloaded": "Ricaricato: salvare ora sostituisce il piano salvato.",
@@ -3287,8 +3294,8 @@
       "savedLabel": "Piano attuale",
       "toCheck": "{count} righe da controllare",
       "toCheckOne": "1 riga da controllare",
-      "undecided": "{count} righe da controllare: senza scelta, restano fuori dal piano.",
-      "undecidedOne": "1 riga da controllare: senza scelta, resta fuori dal piano.",
+      "undecided": "{count} righe da controllare: restano fuori dal piano, a meno che tu non le tenga o non dia loro un numero.",
+      "undecidedOne": "1 riga da controllare: resta fuori dal piano, a meno che tu non la tenga o non le dia un numero.",
       "writtenStay": {
         "articles": "Gli {count} articoli già scritti restano come sono: il piano cambia solo le righe da scrivere.",
         "chapters": "I {count} capitoli già scritti restano come sono: il piano cambia solo le righe da scrivere.",

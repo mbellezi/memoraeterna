@@ -333,6 +333,9 @@ describe("many parts at once", () => {
     expect(row.textContent).not.toContain("Update");
     expect(radios[0]!.getAttribute("aria-checked"), "creating here is the default").toBe("true");
     expect(q("[data-bulk-status]").textContent).toContain("1 text is already in the Library");
+    // H1: "See the row" brings the row into view and focuses its choice.
+    await click(q("[data-bulk-see-duplicate]"));
+    expect(dom.document.activeElement).toBe(radios[0]);
     await click(radios[1]!);
     expect(q('[data-bulk-row="1"]').textContent).toContain("won’t be created");
     expect(q("[data-bulk-save]").textContent).toContain("Create 2 chapters");
@@ -348,6 +351,36 @@ describe("many parts at once", () => {
     ).toEqual(["version", "version"]);
     // The notice counts the parts really created.
     expect(onClose).toHaveBeenCalledWith(2);
+  });
+
+  it("forgets a row's answer when the pasted text changes before the first attempt (P3)", async () => {
+    await paste(book(), {
+      "ingestion.findDuplicate": (args: { content: string }) =>
+        args.content.includes("capítulo três")
+          ? {
+              id: "00000000-0000-4000-8000-0000000009c1",
+              title: "Herança rural",
+              type: "BookChapter"
+            }
+          : null,
+      "knowledge.getSourceDetail": () => null,
+      "ingestion.createManual": () => made(1)
+    });
+    await settle(6);
+    const choices = () => q('[data-bulk-row="1"]').querySelectorAll('[role="radio"]');
+    await click(choices()[1]!);
+    expect(choices()[1]!.getAttribute("aria-checked")).toBe("true");
+    await click(q("[data-bulk-again]"));
+    const field = q("[data-bulk-text]");
+    const props = Object.keys(field).find((name) => name.startsWith("__reactProps$"))!;
+    await dom.act(() =>
+      (field as unknown as Record<string, { onChange: (event: unknown) => void }>)[props]!.onChange(
+        { target: { value: `${pasted}\n` } }
+      )
+    );
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    expect(choices()[0]!.getAttribute("aria-checked"), "back to the default").toBe("true");
   });
 
   it("names the lead's text as not kept when its row is answered “Não criar” (minor)", async () => {
@@ -402,6 +435,21 @@ describe("many parts at once", () => {
     expect(rows.some((row) => row.textContent?.includes("title"))).toBe(false);
     expect(rows.some((row) => row.hasAttribute("data-bulk-duplicate"))).toBe(false);
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("opens on “Paste again” while the check runs, then hands the focus to “Criar” (P5, F1)", async () => {
+    let finish: (value: null) => void = () => undefined;
+    let first = true;
+    await paste(book(), {
+      "ingestion.findDuplicate": () =>
+        first ? ((first = false), new Promise<null>((resolve) => (finish = resolve))) : null,
+      "ingestion.createManual": () => made(1)
+    });
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
+    expect(dom.document.activeElement?.hasAttribute("data-bulk-again")).toBe(true);
+    await dom.act(async () => finish(null));
+    await settle(6);
+    expect(dom.document.activeElement?.hasAttribute("data-bulk-save")).toBe(true);
   });
 
   it("“Criar” waits for the running duplicate check, saying so, and creates nothing meanwhile (L4b)", async () => {
@@ -495,9 +543,12 @@ describe("many parts at once", () => {
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
     // M2: the header counts what will be created and names the row that waits; the reason sits
     // beside the button, which is described by it; the focus lands on the row that needs the person.
-    expect(q("[data-bulk-kicker]").textContent).toMatch(
-      /^1 chapter will be created: 5\. Chapter “De novo” needs another number \(1 already exists\)\./
-    );
+    // H5: one fact per line.
+    expect([...q("[data-bulk-kicker]").children].map((line) => line.textContent)).toEqual([
+      "1 chapter will be created: 5.",
+      "Chapter “De novo” needs another number (1 already exists).",
+      "The chapter already written does not change."
+    ]);
     expect(q("[data-bulk-blocked]").textContent).toBe("To create, give “De novo” another number.");
     expect(q("[data-bulk-save]").getAttribute("aria-describedby")).toBe(
       q("[data-bulk-blocked]").id

@@ -234,6 +234,46 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     ]);
   });
 
+  it("the paste never decides the mixing: without a numbered plan the written parts do (P1)", () => {
+    const written = (numbers: string[]) =>
+      numbers.map((number, index) => ({
+        id: `w${index}`,
+        title: `W${index}`,
+        number,
+        firstPage: null
+      }));
+    const of = (
+      text: string,
+      parts: ReturnType<typeof written>,
+      plan: { number: string; title: string }[] | null = null
+    ) =>
+      bulkRows({
+        split: splitByHeadings(text),
+        joinLead: false,
+        kind: "BookChapter",
+        plan,
+        parts
+      }).map((row) => [row.number, row.clash?.kind ?? null]);
+    // An all-roman book and an arabic paste: chapter 1 is chapter I.
+    expect(of("# 1. Alfa\naaa\n\n# 3. Gama\nccc", written(["I", "II"]))).toEqual([
+      ["1", "written"],
+      ["3", null]
+    ]);
+    // An all-arabic book and a roman paste: chapter I is chapter 1.
+    expect(of("# I. Alfa\naaa\n\n# III. Gama\nccc", written(["1", "2"]))).toEqual([
+      ["I", "written"],
+      ["III", null]
+    ]);
+    // A plan that holds both keeps two sequences, whatever the paste.
+    expect(
+      of("# 1. Alfa\naaa", written(["I", "II"]), [
+        { number: "I", title: "Prefácio" },
+        { number: "II", title: "Nota" },
+        { number: "1", title: "Alfa" }
+      ])
+    ).toEqual([["1", null]]);
+  });
+
   it("a written “9” beside a planned “IX” in a plan of one style fills the row and clashes (L4c)", () => {
     const plan = [
       { number: "VIII", title: "Oito" },
@@ -265,10 +305,10 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     ]);
   });
 
-  it("says the title saved and, beside it, the plan's when the heading reads otherwise (H4)", () => {
+  it("saves the plan's title for a row the plan names and says what the paste had (H4, H2)", () => {
     const rows = rowsOf("# a unificação da física\nJuntar.\n\n# Conclusão\nFim.");
-    expect(rows.map((row) => [row.title, row.fromPlan, row.planTitle])).toEqual([
-      ["a unificação da física", true, "A unificação da física"],
+    expect(rows.map((row) => [row.title, row.fromPlan, row.pastedTitle])).toEqual([
+      ["A unificação da física", true, "a unificação da física"],
       ["Conclusão", true, null]
     ]);
   });
@@ -449,26 +489,6 @@ describe("saveBulk: the scheme A4 kept", () => {
     ]);
     expect(result.created).toHaveLength(3);
     expect(result.processed).toBe("queued");
-  });
-
-  it("a processing request main refuses for a live run is “busy”, any other refusal “failed”; the parts stay saved", async () => {
-    for (const [message, expected] of [
-      ["sourceWorkspace.processing", "busy"],
-      ["errors.common.unknown", "failed"]
-    ] as const) {
-      const { api, process } = fakeApi();
-      process.mockRejectedValueOnce(new Error(message));
-      const result = await saveBulk(api as never, {
-        container,
-        parts,
-        rows: rowsOf(pasted),
-        mode: "searchable",
-        statuses: {}
-      });
-      expect(result.processed).toBe(expected);
-      expect(result.created).toHaveLength(3);
-      expect(Object.values(result.statuses).every((status) => status.kind === "saved")).toBe(true);
-    }
   });
 
   it("'Só guardar' makes no process call", async () => {

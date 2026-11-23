@@ -13,7 +13,8 @@ const pt = [
     "até aqui, do espaço-tempo curvo às partículas, e perguntam o que ainda falta para uma só teoria."
   ),
   "",
-  "# Buracos de minhoca e viagem no tempo",
+  // H2: as a PDF gives it, in title case: the plan's title is saved, the pasted one said beside it.
+  "# Buracos de Minhoca e Viagem no Tempo",
   "",
   paragraph(
     "Gödel, 1949: uma solução das equações de Einstein em que se volta no tempo.",
@@ -45,7 +46,7 @@ const en = [
     "from curved space-time to the particles, and ask what is still missing for a single theory."
   ),
   "",
-  "# Wormholes and Time Travel",
+  "# Wormholes And Time Travel",
   "",
   paragraph(
     "Gödel, 1949: a solution of Einstein's equations in which one goes back in time.",

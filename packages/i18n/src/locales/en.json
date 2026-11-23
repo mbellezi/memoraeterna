@@ -2042,7 +2042,7 @@
     },
     "bulk": {
       "after": {
-        "generate": "Generate notes ({mode})",
+        "generate": "Generate notes · {mode}",
         "label": "After creating:",
         "storeOnly": "Just keep it"
       },
@@ -2263,8 +2263,8 @@
         "willSkip": "won’t be created",
         "kept": "Not created: it already exists in “{title}”.",
         "keptRepeat": "Not created: it repeats “{title}”.",
-        "status": "{count} texts are already in the Library or repeat in this paste. By default they are created here anyway; choose on each row.",
-        "statusOne": "1 text is already in the Library or repeats in this paste. By default it is created here anyway; choose on its row.",
+        "status": "{count} texts are already in the Library or repeat in this paste. By default they are created here anyway.",
+        "statusOne": "1 text is already in the Library or repeats in this paste. By default it is created here anyway.",
         "allSkipped": "Nothing to create: the rows marked “Don’t create” stay as they are.",
         "checking": "Checking whether any of these texts is already in the Library…",
         "leadSkipped": {
@@ -2276,10 +2276,11 @@
         "keptIn": "Not created: it already exists in “{title}”, in “{container}”.",
         "beyond": "{count} lines were not checked against the Library (the check stops at {limit}); they will be created without it.",
         "beyondOne": "1 line was not checked against the Library (the check stops at {limit}); it will be created without it.",
-        "checkingShort": "Checking…"
+        "checkingShort": "Checking…",
+        "seeRow": "See the row",
+        "seeFirst": "See the first"
       },
       "freeSlot": "next free number",
-      "planTitle": "in the plan: {title}",
       "reason": {
         "timeout": "Saving took too long and was interrupted."
       },
@@ -2288,7 +2289,6 @@
         "sections": "Section {part} was not saved. {reason} Its text stays here.",
         "articles": "“{part}” was not saved. {reason} Its text stays here."
       },
-      "processBusy": "Saved, but notes did not start: a processing run is already going on for this source. When it ends, use “Generate notes” on each part’s page.",
       "waits": {
         "written": {
           "chapters": "Chapter “{title}” needs another number ({number} already exists).",
@@ -2319,7 +2319,12 @@
       "blocked": {
         "one": "To create, give “{title}” another number.",
         "many": "To create, give the {count} marked lines other numbers."
-      }
+      },
+      "below": {
+        "library": "{count} already in the Library",
+        "libraryOne": "1 already in the Library"
+      },
+      "pastedTitle": "in the pasted text: “{title}”"
     },
     "container": {
       "addMenu": "New book, journal or article…",
@@ -2377,7 +2382,8 @@
         "fill": "fills the form with this record"
       },
       "noLookup": "No catalogue lookup: {kind} has no record by title. Fill in the form by hand; a pasted ISBN or DOI is still looked up.",
-      "noLookupSentence": "Nothing was looked up: the catalogue has no {kind} records by title, so fill in the form by hand (a pasted ISBN or DOI is still looked up)."
+      "noLookupSentence": "Nothing was looked up: the catalogue has no {kind} records by title, so fill in the form by hand (a pasted ISBN or DOI is still looked up).",
+      "requiredLabel": "{field} (required)"
     }
   },
   "processing": {
@@ -3275,10 +3281,11 @@
           "Book": "The book changed elsewhere after you opened the plan; nothing was saved.",
           "PeriodicalIssue": "The issue changed elsewhere after you opened the plan; nothing was saved."
         },
-        "failed": "The plan could not be saved. The text stays here.",
+        "failed": "The plan could not be saved. Nothing was changed and the text stays here. Try again.",
         "gone": "This source no longer exists; nothing was saved.",
         "legacy": "This source holds data in an older form the plan cannot write back; nothing was saved. The text stays here.",
-        "processing": "Notes are being generated now; save the plan when they finish. The text stays here."
+        "processing": "Notes are being generated now; save the plan when they finish. The text stays here.",
+        "failedWith": "The plan could not be saved. {reason} Nothing was changed and the text stays here. Try again."
       },
       "reload": "Reload",
       "reloaded": "Reloaded: saving now replaces whatever plan is stored.",
@@ -3287,8 +3294,8 @@
       "savedLabel": "Current plan",
       "toCheck": "{count} lines to check",
       "toCheckOne": "1 line to check",
-      "undecided": "{count} lines to check: with no choice, they stay out of the plan.",
-      "undecidedOne": "1 line to check: with no choice, it stays out of the plan.",
+      "undecided": "{count} lines to check: they stay out of the plan unless you keep them or give them a number.",
+      "undecidedOne": "1 line to check: it stays out of the plan unless you keep it or give it a number.",
       "writtenStay": {
         "articles": "The {count} articles already written stay as they are: the plan changes only the rows to write.",
         "chapters": "The {count} chapters already written stay as they are: the plan changes only the rows to write.",

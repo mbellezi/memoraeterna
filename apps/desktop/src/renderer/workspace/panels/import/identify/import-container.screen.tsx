@@ -4,7 +4,7 @@ import { ImportErrorPage } from "../page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "../screen-frame";
 import {
   brasCubasAntofagica,
-  brasCubasGoogle,
+  brasCubasOther,
   brasCubasRecord,
   coverDataUrl
 } from "../screen-fixtures";
@@ -26,7 +26,13 @@ const noop = () => undefined;
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "settings.getApp": { metadataEnrichmentEnabled: true, processingPresets: [] },
-    "ingestion.enrichMetadata": [brasCubasRecord, brasCubasGoogle, brasCubasAntofagica],
+    // I2: one provider's answer, as main gives it (Google Books only when Open Library has none),
+    // so no ISBN comes twice: three editions of the work.
+    "ingestion.enrichMetadata": [
+      brasCubasRecord,
+      { ...brasCubasOther, provider: "open-library" },
+      brasCubasAntofagica
+    ],
     "ingestion.applyEnrichmentCover": {
       assetId: "00000000-0000-4000-8000-000000000501",
       mimeType: "image/jpeg"

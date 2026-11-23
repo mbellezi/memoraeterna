@@ -9,6 +9,7 @@ import {
   type ReactNode
 } from "react";
 import {
+  AlertTriangle,
   BookOpen,
   CheckCircle2,
   FileCheck,
@@ -153,6 +154,13 @@ import {
   SectionLabel,
   SideSheet
 } from "./page-parts";
+
+/** Whether a field on the page is (`empty`) or is not (`!empty`) blank; false when it is not there. */
+const emptyField = (field: HTMLElement | null, empty: boolean) => {
+  // Read by its value, not its class: the test DOM has no global input classes.
+  const value = (field as { value?: unknown } | null)?.value;
+  return typeof value === "string" ? (value.trim() === "") === empty : false;
+};
 
 export { compileParts, newPart, partsReady, type ManualPart } from "./ComposerParts";
 
@@ -572,7 +580,12 @@ export function Composer({
       initialFocus === "link"
         ? fieldEl("compose-url")
         : initialFocus === "catalogue"
-          ? fieldEl("catalogue-entry")
+          ? // F1: an issue whose entry is typed and whose publication is blank opens on that field,
+            // the one thing it waits for; otherwise the entry.
+            emptyField(fieldEl("catalogue-entry"), false) &&
+            emptyField(fieldEl("compose-publicationTitle"), true)
+            ? fieldEl("compose-publicationTitle")
+            : fieldEl("catalogue-entry")
           : initialFocus === "text"
             ? fieldEl("compose-text")
             : null;
@@ -1396,7 +1409,12 @@ export function Composer({
       />
     ) : null;
 
-  /** A kind's required fields beside its chip ("Nome da publicação *" for an issue). */
+  /**
+   * A kind's required fields beside its chip ("Nome da publicação" for an issue); at the container
+   * entry (the catalogue page, its only other place) the label says it is required in words (I1:
+   * "Nome da publicação (obrigatório)").
+   */
+  const requiredMarked = onCatalogue && isDirect;
   const requiredView = required.map((name) => {
     const field = detailFields(kind).find((item) => item.name === name)!;
     return (
@@ -1405,7 +1423,9 @@ export function Composer({
           htmlFor={idOf(`compose-${name}`)}
           className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
         >
-          {t(fieldLabelKey(name))}
+          {requiredMarked
+            ? t("import.container.requiredLabel", { values: { field: t(fieldLabelKey(name)) } })
+            : t(fieldLabelKey(name))}
         </label>
         <FieldControl
           t={t}
@@ -1464,9 +1484,10 @@ export function Composer({
       ? t(saveFailure)
       : entryBlocked && !entryGate.ready && entryGate.reason === entryBlocked
         ? t(gateKeys[entryBlocked])
-        : publicationMissing
-          ? t(gateKeys.publicationTitle)
-          : null;
+        : null;
+  // I1: an issue's missing publication is said beside the button it holds back (as the bulk's
+  // reason is), not in a strip above the footer.
+  const entryWhy = !entryStatus && publicationMissing ? t(gateKeys.publicationTitle) : null;
   const entryStatusWarns = Boolean((saveFailure && !saving) || entryBlocked);
   const entryResults = lookup.state === "results";
   const id = useId();
@@ -1489,6 +1510,16 @@ export function Composer({
         )}
         actions={
           <>
+            {entryWhy ? (
+              <span
+                id={`${id}-entry-why`}
+                data-entry-blocked=""
+                className="flex max-w-[15rem] items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]"
+              >
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+                {entryWhy}
+              </span>
+            ) : null}
             {onCancel ? (
               <Button variant="secondary" disabled={locked} data-entry-cancel="" onClick={onCancel}>
                 {t("shell.actions.cancel")}
@@ -1500,7 +1531,7 @@ export function Composer({
               unavailable={entryEmpty || publicationMissing}
               busy={saving}
               data-entry-create=""
-              {...(publicationMissing && entryStatus
+              {...(publicationMissing && (entryStatus || entryWhy)
                 ? { "aria-describedby": `${id}-entry-why` }
                 : {})}
               aria-keyshortcuts="Meta+Enter"
