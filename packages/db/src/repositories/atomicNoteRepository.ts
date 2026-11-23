@@ -71,6 +71,22 @@ interface SourceNoteRow extends AtomicNoteRow {
 export const listedOnSourcePage = (note: SourceNoteRecord): boolean =>
   note.current && note.madeFromSource;
 
+/**
+ * A note of the previous text (MNOTES, `listPreviousVersionNotes`): a person's kept note whose
+ * evidence rests on a text of its source that an edit superseded.
+ */
+export interface PreviousVersionNoteRecord extends AtomicNoteRecord {
+  /** The superseded document the note's evidence passage belongs to. */
+  citedDocumentId: string;
+  /** When that version of the text was saved (the document's creation). */
+  citedVersionAt: Date;
+}
+
+interface PreviousVersionNoteRow extends AtomicNoteRow {
+  citedDocumentId: string;
+  citedVersionAt: unknown;
+}
+
 export interface AtomicNoteCandidateRecord {
   note: AtomicNoteRecord;
   textScore: number;
@@ -302,8 +318,7 @@ export function createAtomicNoteRepository(db: Queryable) {
            returning id`,
           [sourceItemId, written.map((item) => item.note.id)]
         );
-        // After the archive, so only the notes that stay (approved, edited) move to the new text's
-        // matching passages (`completePendingDocumentSupersession`).
+        // The kept notes (approved, edited) are not moved: they stay on the replaced text.
         if (switching)
           await completePendingDocumentSupersession(connection, sourceItemId, options.documentId!);
         await connection.query("commit");
@@ -363,6 +378,51 @@ export function createAtomicNoteRepository(db: Queryable) {
         ...mapNote(row),
         current: row.current === true,
         madeFromSource: row.madeFromSource === true
+      }));
+    },
+
+    /**
+     * "Notas do texto anterior" (MNOTES): the notes made from the source (and its parts, with
+     * `parts`) that a person approved or edited, neither archived nor discarded, whose evidence
+     * passage is in a text of that source an edit superseded. A text update never moves, archives
+     * or deletes them; they are no longer current, so the current lists leave them out and the
+     * Source page lists them here. Newest cited version first. Read per source of the tree on the
+     * notes' source index, then the one cited chunk and its text by key: the `offset 0` and the
+     * `limit 1` keep the planner from starting at a scan of the notes or of every text's metadata
+     * (both plans seen on the 30k clone, .cache/f6/mnotes/explain-r3).
+     */
+    async listPreviousVersionNotes(
+      sourceItemId: string,
+      options: { parts?: boolean } = {}
+    ): Promise<PreviousVersionNoteRecord[]> {
+      const result = await db.query<PreviousVersionNoteRow>(
+        `with recursive ${sourceTreeCte("$1", "$2")}
+         select ${returning}, "citedDocumentId", "citedVersionAt"
+           from (
+             select kept.*, cited.cited_document_id as "citedDocumentId",
+                    cited.cited_at as "citedVersionAt"
+               from tree
+              cross join lateral (
+                select * from atomic_notes
+                 where created_from_source_item_id = tree.id
+                   and status not in ('rejected', 'archived')
+                   and (status = 'approved' or metadata->>'humanProtected' = 'true')
+                offset 0) kept
+              cross join lateral (
+                select c.document_id as cited_document_id, d.created_at as cited_at,
+                       d.metadata as cited_metadata
+                  from chunks c join documents d on d.id = c.document_id
+                 where c.id = kept.evidence_chunk_id
+                   and c.source_item_id = kept.created_from_source_item_id
+                 limit 1) cited
+              where cited.cited_metadata ? 'supersededByDocumentId') atomic_notes
+          order by "citedVersionAt" desc, created_at, id`,
+        [sourceItemId, options.parts ? sourcePartDepthLimit : 0]
+      );
+      return result.rows.map((row) => ({
+        ...mapNote(row),
+        citedDocumentId: row.citedDocumentId,
+        citedVersionAt: mapTimestamp(row.citedVersionAt)
       }));
     },
 

@@ -406,10 +406,8 @@ export function deletePlan(detail: SourceDetail, generating: boolean): DeletePla
     keptNotes: detail.atomicNotes.filter(
       (note) => note.ownership === "knowledge" && note.supersessionStatus === "current"
     ).length,
-    passages: currentDocuments(detail).reduce(
-      (total, document) => total + document.chunks.length,
-      0
-    ),
+    // What the deletion really removes: every text's passages, a replaced one's included.
+    passages: detail.documents.reduce((total, document) => total + document.chunks.length, 0),
     connections: applied,
     suggestions: suggested,
     generating

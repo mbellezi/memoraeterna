@@ -1073,6 +1073,20 @@ export const sourceDetailSchema = z
         .strict()
     ),
     atomicNotes: z.array(atomicNoteViewSchema),
+    // "Notas do texto anterior" (MNOTES): the person's kept notes (approved or edited, never
+    // archived) whose evidence rests on a text of this source an edit superseded. They are not
+    // current, so `atomicNotes` leaves them out; nothing moved or deleted them.
+    previousVersionNotes: z
+      .array(
+        atomicNoteViewSchema
+          .extend({
+            // The superseded text the note cites, and when that version was saved.
+            citedDocumentId: z.string().uuid(),
+            citedVersionAt: z.string().datetime()
+          })
+          .strict()
+      )
+      .optional(),
     relations: z.array(
       z
         .object({

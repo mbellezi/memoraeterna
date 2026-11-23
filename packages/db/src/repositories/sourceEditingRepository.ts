@@ -76,16 +76,22 @@ export function createSourceEditingRepository(pool: PgPool) {
             });
             documentId = next.id;
             if (previous) {
-              // A processed previous text (it has passages) stays current for Ask, search and its
-              // notes until a run makes the new text consultable
-              // (`completePendingDocumentSupersession`, MNOTES); for the person it is history
-              // already (`listHistory`, the Source page), and it can no longer be edited. A
-              // previous text never processed has nothing consultable to keep: it is superseded
-              // at the save. An import-only re-import goes through here too, so a processed source
-              // saved again without processing keeps its old text consultable until an update.
+              // A processed previous text stays current for Ask, search and its notes until a run
+              // supersedes it (`completePendingDocumentSupersession`, MNOTES); for the person it
+              // is history already (`listHistory`, the Source page), and it can no longer be
+              // edited. It counts as processed only when it has passages AND no older text is
+              // still waiting for it: an edit whose update never switched (no writer route, a
+              // crash) is not the consultable text, the older one is. Otherwise the previous text
+              // is superseded at the save and the older one now waits for this text. An import-only
+              // re-import goes through here too, so a processed source saved again without
+              // processing keeps its old text consultable until an update.
               const consultable = await client.query(
-                "select 1 from chunks where document_id = $1 limit 1",
-                [previous.id]
+                `select 1 from chunks where document_id = $1
+                  and not exists (select 1 from documents waiting
+                                   where waiting.source_item_id = $2
+                                     and waiting.metadata->>'supersessionPendingFor' = $1::text)
+                  limit 1`,
+                [previous.id, source.id]
               );
               await documents.update(previous.id, {
                 metadata: {
@@ -95,8 +101,8 @@ export function createSourceEditingRepository(pool: PgPool) {
                     : { supersededByDocumentId: next.id })
                 }
               });
-              // An older text still waiting for the unprocessed one replaced here now waits for
-              // this one: its update is the one that will make a text consultable in its place.
+              // An older text still waiting for the one replaced here now waits for this one: its
+              // update is the one that will make a text consultable in its place.
               if (!consultable.rows.length)
                 await client.query(
                   `update documents

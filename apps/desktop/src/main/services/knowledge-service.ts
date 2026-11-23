@@ -412,6 +412,11 @@ export class KnowledgeService {
     const notes = (
       await createAtomicNoteRepository(pool).listBySourceItem(sourceItemId, { parts: true })
     ).filter(listedOnSourcePage);
+    // The person's kept notes that rest on a text an edit superseded: listed apart (MNOTES).
+    const previousVersionNotes = await createAtomicNoteRepository(pool).listPreviousVersionNotes(
+      sourceItemId,
+      { parts: true }
+    );
     const relations = await createAtomicNoteRelationRepository(pool).listBySourceItem(
       sourceItemId,
       { parts: true }
@@ -452,6 +457,11 @@ export class KnowledgeService {
         generatedAt: summary.generatedAt.toISOString()
       })),
       atomicNotes: notes.map(serializeNote),
+      previousVersionNotes: previousVersionNotes.map((note) => ({
+        ...serializeNote(note),
+        citedDocumentId: note.citedDocumentId,
+        citedVersionAt: note.citedVersionAt.toISOString()
+      })),
       // The relations the Note pages show (D9): withdrawn and removed ones stay out.
       relations: relations
         .filter((relation) => relation.shown)
@@ -989,23 +999,10 @@ export class KnowledgeService {
       if (document.metadata.supersededByDocumentId || document.metadata.supersessionPendingFor)
         throw new Error("errors.common.validationFailed");
       const chunks = await createChunkRepository(pool).listByDocument(documentId);
-      if (chunks.length === 0) {
-        // Nothing to write notes from: an update still switches to its text, as with no notes.
-        const archivedNoteIds = replacePrevious
-          ? (
-              await createAtomicNoteRepository(pool).replaceGeneratedForSource(sourceItemId, [], {
-                documentId
-              })
-            ).archivedNoteIds
-          : null;
-        if (archivedNoteIds?.length) publishObjectKindChanged("note", archivedNoteIds, "updated");
-        return {
-          configured: true,
-          generatedCount: 0,
-          noteIds: [] as string[],
-          ...(archivedNoteIds ? { archivedNoteIds } : {})
-        };
-      }
+      // Nothing to write notes from: no switch either (the supervisor switches only a chunked
+      // text), so an edited text that lost its passages never replaces a consultable one.
+      if (chunks.length === 0)
+        return { configured: true, generatedCount: 0, noteIds: [] as string[] };
       stage = "ai_execution";
       const generatedResult = await generateAtomicNoteCandidates(
         source,

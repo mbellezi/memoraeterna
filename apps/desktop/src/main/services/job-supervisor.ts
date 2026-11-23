@@ -68,6 +68,7 @@ import {
   type JsonObject,
   type PgPool,
   type ReplaceDocumentChunksOptions,
+  listUnswitchedEditorialTexts,
   rewindUnswitchedEditorialText,
   type UpdateJobInput,
   withTransaction
@@ -549,6 +550,7 @@ export class JobSupervisor {
     if (!this.options.backgroundPolicy) await jobs.releaseBlocks();
     const runs = createIngestionRunRepository(pool);
     await runs.recoverInterrupted();
+    await this.recoverUnswitchedEditorialTexts();
     // A run parked for its link job survives a restart: its root's link job is queued again (a
     // queued one absorbs the request), so no run is left waiting for a job that is gone.
     if (this.linker)
@@ -576,6 +578,20 @@ export class JobSupervisor {
     }
     this.running = true;
     for (const loop of this.loops()) loop.start();
+  }
+
+  /**
+   * Startup recovery of edited texts (MNOTES): one whose update ended without switching, by a
+   * crash, a quit after a cancel or a rewind that failed, still has its passages: they are taken
+   * back, so Ask reads one text again. A failure is logged; the next start tries again.
+   */
+  public async recoverUnswitchedEditorialTexts(): Promise<void> {
+    try {
+      for (const text of await listUnswitchedEditorialTexts(this.requirePool()))
+        await this.rewindEditorialTextOf({ ingestionRunId: null, ...text });
+    } catch (error) {
+      this.options.logger?.warn(normalizeWorkerError(error));
+    }
   }
 
   /** The jobs executing now (their ids): what the quit path reports when stopping them overruns. */
@@ -649,6 +665,9 @@ export class JobSupervisor {
         },
         run
       ) ?? run());
+      // A run that ended without switching an edited text (no writer route, a plan without notes
+      // over a text with notes) takes the new passages back too (MNOTES); a switched one: nothing.
+      if (job.type === "ingestion") await this.rewindEditorialText(job);
       const updated = await repository.update(job.id, finishedJob(job, result, controller.signal));
       const batchId = optionalString(job.payload.batchId);
       if (batchId)
@@ -1039,20 +1058,33 @@ export class JobSupervisor {
     const documentId = optionalString(job.payload.documentId);
     if (!ingestionRunId || !sourceItemId || !documentId) return;
     if (job.payload.processingMode === "catalog_metadata") return;
+    await this.rewindEditorialTextOf({ ingestionRunId, sourceItemId, documentId }, job.id);
+  }
+
+  private async rewindEditorialTextOf(
+    input: { ingestionRunId: string | null; sourceItemId: string; documentId: string },
+    jobId?: string
+  ): Promise<void> {
     const afterRemove = this.chunkReplacementOptions()?.afterReplace;
     try {
       const rewound = await rewindUnswitchedEditorialText(
         this.requirePool(),
-        { ingestionRunId, sourceItemId, documentId },
+        input,
         afterRemove ? { afterRemove } : {}
       );
       if (rewound.status === "kept_for_notes")
         this.options.logger?.warn("editorial_rewind_kept_for_notes");
+      if (rewound.status === "rewound")
+        publishObjectKindChanged("source", [input.sourceItemId], "updated");
     } catch (error) {
       logStructuredError(
         this.options.logger,
         "editorial_rewind_failed",
-        { jobId: job.id, ingestionRunId, sourceItemId },
+        {
+          jobId,
+          ingestionRunId: input.ingestionRunId ?? undefined,
+          sourceItemId: input.sourceItemId
+        },
         error,
         "editorial_rewind_failed"
       );
@@ -1325,8 +1357,8 @@ export class JobSupervisor {
     // MNOTES: an edited text (an editorial revision) leaves its processed previous document
     // current for Ask and search until this run supersedes it: in the transaction that makes the
     // new notes current (the archive and the switch, even when the model made none), or, for a plan
-    // without notes, in the one that writes the chunks. A run that ends for good before that takes
-    // its new passages back (`rewindEditorialText`).
+    // without notes, in the one that writes the chunks when no note rests on the previous text. A
+    // run that ends in any state without that takes its new passages back (`rewindEditorialText`).
     const editorialText =
       !catalogMetadataOnly && inputDocument?.metadata.editorialRevision === true;
     const checkpoint = run.stagesCheckpoint.chunking as JsonObject | undefined;
@@ -1342,7 +1374,11 @@ export class JobSupervisor {
         editorialText && !shouldRun("atomicNotes")
           ? {
               afterReplace: async (client) => {
-                await completePendingDocumentSupersession(client, sourceItemId, documentId);
+                // Only a previous text with no notes to protect switches here (M3); one with
+                // notes stays pending until a run with the notes stage.
+                await completePendingDocumentSupersession(client, sourceItemId, documentId, {
+                  onlyWithoutNotes: true
+                });
                 await topicRepair?.afterReplace?.(client);
               }
             }
@@ -1661,7 +1697,10 @@ export class JobSupervisor {
       const notesRan =
         notes?.status === "completed" &&
         (notes.metadata as JsonObject | undefined)?.configured !== false;
-      if (notesRan)
+      // Only a chunked text replaces the previous one: a text without passages never does.
+      const chunked =
+        notesRan && (await createChunkRepository(pool).listByDocument(documentId)).length > 0;
+      if (chunked)
         await withTransaction(pool, (transaction) =>
           completePendingDocumentSupersession(transaction, sourceItemId, documentId)
         );

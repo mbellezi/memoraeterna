@@ -14,7 +14,10 @@ import {
   createHierarchicalIngestionRepository,
   createKnowledgeConsultationRepository,
   createIngestionRunRepository,
+  createJobRepository,
   createLibraryRowsRepository,
+  createNotePageRepository,
+  createQuestionRepository,
   createObjectLocateRepository,
   createObjectReadRepository,
   createOmniSearchRepository,
@@ -27,6 +30,7 @@ import {
 import { ProcessingPlanRequestSchema, SourceDescriptorSchema } from "@app/domain";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { sourceDetailSchema } from "../../shared/ipc.js";
 import { HierarchicalIngestionService } from "./hierarchical-ingestion-service.js";
 import { JobSupervisor } from "./job-supervisor.js";
 import { KnowledgeService } from "./knowledge-service.js";
@@ -109,8 +113,11 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
   let hierarchy: HierarchicalIngestionService;
   const quiet = { error: () => undefined, warn: () => undefined, info: () => undefined };
 
-  /** What the stub model does next: answer, answer no notes, fail, or wait for the cancel. */
-  let aiMode: "notes" | "empty" | "fail" | "hang" | "unrouted" = "notes";
+  /**
+   * What the stub model does next: a note per passage, no notes, one note citing every passage,
+   * fail, or wait for the cancel.
+   */
+  let aiMode: "notes" | "empty" | "spanning" | "fail" | "hang" | "unrouted" = "notes";
   /** The next notes stage dies after its commit, before its checkpoint (a crash). */
   let crashAfterNotesCommit = false;
   let extraNote: string | null = null;
@@ -159,12 +166,21 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     const notes =
       aiMode === "empty"
         ? []
-        : chunks.map((chunk) => ({
-            title: `On ${chunk.content.split(" ").slice(0, 3).join(" ")}`,
-            bodyMarkdown: chunk.content,
-            ideaStatement: chunk.content,
-            evidenceChunkIds: [chunk.id]
-          }));
+        : aiMode === "spanning"
+          ? [
+              {
+                title: "Leaves in the day",
+                bodyMarkdown: "Both passages.",
+                ideaStatement: "Both passages, one idea.",
+                evidenceChunkIds: chunks.map((chunk) => chunk.id)
+              }
+            ]
+          : chunks.map((chunk) => ({
+              title: `On ${chunk.content.split(" ").slice(0, 3).join(" ")}`,
+              bodyMarkdown: chunk.content,
+              ideaStatement: chunk.content,
+              evidenceChunkIds: [chunk.id]
+            }));
     if (extraNote)
       notes.push({
         title: extraNote,
@@ -496,20 +512,42 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     // No note is both archived and current; the archive was handed to the topic tree once.
     expect(notes.filter((note) => note.status === "archived" && note.current)).toEqual([]);
     expect(archivedHandedToTree).toEqual([[source.plain]]);
-    // The kept notes at the switch: the edited one rests on a passage the new text holds verbatim
-    // ("Stomata open...") and moved to it, so it stays current; the approved one rests on the
-    // corrected passage and keeps citing the previous version, which is no longer current.
-    expect(byId.get(source.edited)).toMatchObject({ documentId: newDocumentId, current: true });
-    expect(byId.get(source.approved)).toMatchObject({
-      documentId: source.oldDocumentId,
-      current: false
-    });
-    const links = await pool.query<{ documentId: string }>(
-      `select c.document_id as "documentId" from atomic_note_source_links l
-         join chunks c on c.id = l.chunk_id where l.atomic_note_id = $1`,
-      [source.edited]
+    // The kept notes are never moved: both stay on the previous text, no longer current, and the
+    // Source page lists them as notes of the previous text, not among its current notes.
+    for (const kept of [source.approved, source.edited])
+      expect(byId.get(kept)).toMatchObject({ documentId: source.oldDocumentId, current: false });
+    const detail = (await knowledge.getSourceDetail(source.sourceId))!;
+    expect(detail.atomicNotes.map((note) => note.id).toSorted()).toEqual(
+      fresh.map((note) => note.id).toSorted()
     );
-    expect(links.rows.map((row) => row.documentId)).toEqual([newDocumentId]);
+    expect(detail.previousVersionNotes.map((note) => note.id).toSorted()).toEqual(
+      [source.approved, source.edited].toSorted()
+    );
+  });
+
+  it("lists the person's kept notes as notes of the previous text: not archived, their page opens (Ruling 2)", async () => {
+    const source = await importedSource();
+    const oldVersion = await createDocumentRepository(pool).findById(source.oldDocumentId);
+    await editText(source.sourceId);
+    await requestUpdate(source.sourceId);
+    await drain();
+    const detail = (await knowledge.getSourceDetail(source.sourceId))!;
+    const approved = detail.previousVersionNotes.find((note) => note.id === source.approved)!;
+    expect(approved).toMatchObject({
+      status: "approved",
+      citedDocumentId: source.oldDocumentId,
+      citedVersionAt: oldVersion!.createdAt.toISOString()
+    });
+    expect(detail.atomicNotes.some((note) => note.id === source.approved)).toBe(false);
+    // The archived plain note is not a note of the previous text: only kept notes are.
+    expect(detail.previousVersionNotes.some((note) => note.id === source.plain)).toBe(false);
+    // The detail passes the IPC schema with the new field.
+    expect(sourceDetailSchema.parse(detail).previousVersionNotes).toHaveLength(2);
+    const page = await createNotePageRepository(pool).readPage(source.approved, {
+      relationLimit: 5,
+      contentLanguage: "en"
+    });
+    expect(page).not.toBeNull();
   });
 
   it("leaves the previous notes as they were when the notes stage fails, and takes the new text's passages back", async () => {
@@ -711,10 +749,7 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     const afterCrash = await notesOf(source.sourceId);
     expect(afterCrash.filter((note) => note.status === "archived" && note.current)).toEqual([]);
     expect(afterCrash.find((note) => note.id === source.plain)?.status).toBe("archived");
-    // The new notes (the edited note moved to the unchanged passage is the person's, not new).
-    const firstAttempt = afterCrash.filter(
-      (note) => note.documentId === newDocumentId && note.id !== source.edited
-    );
+    const firstAttempt = afterCrash.filter((note) => note.documentId === newDocumentId);
     expect(firstAttempt).toHaveLength(3);
     expect(firstAttempt.every((note) => note.current)).toBe(true);
 
@@ -729,9 +764,7 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     // The person's notes are kept; the passages' notes were upserted in place (same ids).
     expect(notes.find((note) => note.id === source.approved)?.status).toBe("approved");
     expect(notes.find((note) => note.id === source.edited)?.protected).toBe(true);
-    const current = notes.filter(
-      (note) => note.current && note.documentId === newDocumentId && note.id !== source.edited
-    );
+    const current = notes.filter((note) => note.current && note.documentId === newDocumentId);
     expect(current.map((note) => note.id).toSorted()).toEqual(
       firstAttempt
         .filter((note) => note.idea !== "An idea only the first attempt had")
@@ -800,7 +833,8 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     const notes = new Map((await notesOf(source.sourceId)).map((note) => [note.id, note]));
     expect(notes.get(source.plain)).toMatchObject({ status: "archived", current: false });
     expect(notes.get(source.approved)).toMatchObject({ status: "approved", current: false });
-    expect(notes.get(source.edited)).toMatchObject({ current: true, documentId: newDocumentId });
+    expect(notes.get(source.edited)).toMatchObject({ current: false, protected: true });
+    expect(notes.get(source.edited)!.documentId).not.toBe(newDocumentId);
     expect(
       (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
         .supersededByDocumentId
@@ -1063,26 +1097,282 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     expect(archivedHandedToTree.flat()).not.toContain(source.plain);
   });
 
-  it("switches the texts at the chunks for a plan without notes", async () => {
-    const source = await importedSource();
-    const newDocumentId = await editText(source.sourceId);
+  const searchablePlan = (sourceId: string) =>
+    ProcessingPlanRequestSchema.parse({
+      preset: "search_ready",
+      requestedStages: [],
+      scope: "source_only",
+      targetSourceItemIds: [sourceId]
+    });
+
+  /** A source with the old text, no run yet. */
+  const bareSource = async () => {
+    const sourceId = randomUUID();
+    await pool.query(
+      `insert into source_items (id, type, title, language, metadata)
+       values ($1, 'PersonalNote', 'Leaf notes', 'en', $2::jsonb)`,
+      [sourceId, { descriptor: { type: "PersonalNote", title: "Leaf notes", language: "en" } }]
+    );
+    const document = await createDocumentRepository(pool).create({
+      sourceItemId: sourceId,
+      title: "Leaf notes",
+      canonicalMarkdown: oldText,
+      contentHash: sha(oldText),
+      language: "en"
+    });
+    return { sourceId, oldDocumentId: document.id };
+  };
+
+  it("switches the texts at the chunks for a plan without notes when no note rests on the previous text", async () => {
+    const { sourceId, oldDocumentId } = await bareSource();
     await hierarchy.process({
-      plan: ProcessingPlanRequestSchema.parse({
-        preset: "search_ready",
-        requestedStages: [],
-        scope: "source_only",
-        targetSourceItemIds: [source.sourceId]
-      }),
+      plan: searchablePlan(sourceId),
+      runKind: "initial",
+      trigger: "interactive_import"
+    });
+    await drain();
+    const newDocumentId = await editText(sourceId);
+    await hierarchy.process({
+      plan: searchablePlan(sourceId),
       runKind: "reingestion",
       trigger: "library_action"
     });
     await drain();
     expect(
+      (await createDocumentRepository(pool).findById(oldDocumentId))?.metadata
+        .supersededByDocumentId
+    ).toBe(newDocumentId);
+    expect(await passagesShown(sourceId)).toMatchObject({ objectRead: 2, page: 2 });
+  });
+
+  it("never switches a text with notes at the chunks: a plan without notes leaves it pending (M3)", async () => {
+    const source = await importedSource();
+    const newDocumentId = await editText(source.sourceId);
+    await hierarchy.process({
+      plan: searchablePlan(source.sourceId),
+      runKind: "reingestion",
+      trigger: "library_action"
+    });
+    await drain();
+    // The previous text keeps its notes current and stays the one Ask reads; the run, which
+    // ended without the switch, took the new passages back.
+    expect(
+      (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
+    ).toMatchObject({ supersessionPendingFor: newDocumentId });
+    await expectPreviousNotesIntact(source);
+    expect(await count("select count(*) from chunks where document_id = $1", [newDocumentId])).toBe(
+      0
+    );
+    // A notes run then switches.
+    await requestUpdate(source.sourceId);
+    await drain();
+    expect(
       (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
         .supersededByDocumentId
     ).toBe(newDocumentId);
-    // Nothing was archived: the searchable plan writes no notes.
-    expect((await notesOf(source.sourceId)).some((note) => note.status === "archived")).toBe(false);
+  });
+
+  it("gives one current note per passage when a plan outside the replace policy runs after an edit (P1, P1b)", async () => {
+    for (const request of [
+      { runKind: "missing_stages" as const, trigger: "library_action" as const },
+      { runKind: "reingestion" as const, trigger: "interactive_import" as const }
+    ]) {
+      const source = await importedSource();
+      const newDocumentId = await editText(source.sourceId);
+      await hierarchy.process({
+        plan: ProcessingPlanRequestSchema.parse({
+          preset: "full_knowledge",
+          requestedStages: [],
+          scope: "source_only",
+          targetSourceItemIds: [source.sourceId],
+          forceRegeneration: false,
+          previousArtifactPolicy: "reuse_valid"
+        }),
+        ...request
+      });
+      await drain();
+      const current = (await notesOf(source.sourceId)).filter((note) => note.current);
+      // One per passage of the new text, nothing kept twice.
+      expect(current.map((note) => note.idea).toSorted()).toEqual(newText.split("\n\n").toSorted());
+      expect(current.every((note) => note.documentId === newDocumentId)).toBe(true);
+    }
+  });
+
+  it("takes back an update that ends without the switch, so a later edit and update leave one text (P3)", async () => {
+    const source = await importedSource();
+    const consultation = createConsultationRepository(pool);
+    const askDocuments = async () =>
+      (
+        (await consultation.candidates(
+          [source.sourceId],
+          "stomata open dawn carbon dioxide",
+          false
+        )) as Array<{ documentId: string }>
+      ).map((row) => row.documentId);
+    const b = await editText(source.sourceId);
+    aiMode = "unrouted";
+    try {
+      await requestUpdate(source.sourceId);
+      await drain();
+    } finally {
+      aiMode = "notes";
+    }
+    // The run "succeeded" with no writer route: no switch, so its passages were taken back.
+    expect(await count("select count(*) from chunks where document_id = $1", [b])).toBe(0);
+    expect(new Set(await askDocuments())).toEqual(new Set([source.oldDocumentId]));
+    const c = await editText(source.sourceId, `${newText}\n\nGuard cells close at noon.`);
+    expect(
+      (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
+    ).toMatchObject({ supersessionPendingFor: c });
+    expect((await createDocumentRepository(pool).findById(b))?.metadata).toMatchObject({
+      supersededByDocumentId: c
+    });
+    expect(new Set(await askDocuments())).toEqual(new Set([source.oldDocumentId]));
+    await requestUpdate(source.sourceId);
+    await drain();
+    const asked = await askDocuments();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(new Set(asked)).toEqual(new Set([c]));
+    expect(await passagesShown(source.sourceId)).toMatchObject({ page: 3, documents: [c] });
+  });
+
+  it("treats a chunked edit that never switched as unprocessed at the next save (M1a)", async () => {
+    const source = await importedSource();
+    const b = await editText(source.sourceId);
+    // A stranded state as an old build could leave it: the new text chunked, no switch, no run.
+    await pool.query(
+      `insert into source_spans (id, document_id, source_item_id, start_offset, end_offset)
+       values ($1, $2, $3, 0, 10)`,
+      [randomUUID(), b, source.sourceId]
+    );
+    await pool.query(
+      `insert into chunks (id, document_id, source_item_id, chunk_index, content, content_hash)
+       values ($1, $2, $3, 0, 'Stranded passage.', 'stranded')`,
+      [randomUUID(), b, source.sourceId]
+    );
+    const c = await editText(source.sourceId, `${newText}\n\nGuard cells close at noon.`);
+    expect((await createDocumentRepository(pool).findById(b))?.metadata).toMatchObject({
+      supersededByDocumentId: c
+    });
+    expect(
+      (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
+    ).toMatchObject({ supersessionPendingFor: c });
+  });
+
+  it("rewinds at startup an update that a cancel and a quit ended without the switch (P6)", async () => {
+    const source = await importedSource();
+    const b = await editText(source.sourceId);
+    const batch = await requestUpdate(source.sourceId);
+    const jobId = batch.queued[0]!.jobId!;
+    let die: (error: Error) => void = () => undefined;
+    let enter: () => void = () => undefined;
+    const inCall = new Promise<void>((done) => (enter = done));
+    const original = knowledge.generateAtomicNotes;
+    knowledge.generateAtomicNotes = async () => {
+      enter();
+      return new Promise<never>((_, reject) => (die = reject));
+    };
+    const running = supervisor.runOnce();
+    try {
+      await inCall;
+      // The person cancels, the app quits before the worker sees it; the next start recovers.
+      await pool.query("update jobs set cancel_requested_at = now() where id = $1", [jobId]);
+      await createJobRepository(pool).recoverInterrupted();
+      await createIngestionRunRepository(pool).recoverInterrupted();
+      expect(await count("select count(*) from chunks where document_id = $1", [b])).toBe(2);
+      await supervisor.recoverUnswitchedEditorialTexts();
+      expect(await count("select count(*) from chunks where document_id = $1", [b])).toBe(0);
+      expect(
+        (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
+      ).toMatchObject({ supersessionPendingFor: b });
+      await expectPreviousNotesIntact(source);
+    } finally {
+      knowledge.generateAtomicNotes = original;
+      die(new Error("simulated_quit"));
+      await running.catch(() => undefined);
+    }
+  });
+
+  it("keeps a multi-passage kept note consistently non-current after the update (P5)", async () => {
+    const { sourceId, oldDocumentId } = await bareSource();
+    aiMode = "spanning";
+    try {
+      await hierarchy.process({
+        plan: ProcessingPlanRequestSchema.parse({
+          preset: "full_knowledge",
+          requestedStages: [],
+          scope: "source_only",
+          targetSourceItemIds: [sourceId]
+        }),
+        runKind: "initial",
+        trigger: "interactive_import"
+      });
+      await drain();
+    } finally {
+      aiMode = "notes";
+    }
+    const spanning = (await notesOf(sourceId))[0]!;
+    await createAtomicNoteRepository(pool).review({ id: spanning.id, action: "approve" });
+    const oldChunks = (
+      await pool.query<{ id: string }>("select id from chunks where document_id = $1", [
+        oldDocumentId
+      ])
+    ).rows.map((row) => row.id);
+    expect(oldChunks).toHaveLength(2);
+    await editText(sourceId);
+    await requestUpdate(sourceId);
+    await drain();
+    // All its passages are in the one text it was made from, now superseded: it is not current
+    // on the Source page, in the Library count nor in Ask's note contexts, and it is listed as a
+    // note of the previous text.
+    const detail = (await knowledge.getSourceDetail(sourceId))!;
+    expect(detail.atomicNotes.some((note) => note.id === spanning.id)).toBe(false);
+    expect(detail.previousVersionNotes.map((note) => note.id)).toEqual([spanning.id]);
+    const progress = await createLibraryRowsRepository(pool).sourceProgress(sourceId);
+    expect(progress!.steps.notes.soFar).toBe(detail.atomicNotes.length);
+    const contexts = await createKnowledgeConsultationRepository(pool).contexts(
+      [sourceId],
+      oldChunks,
+      false
+    );
+    expect(contexts.some((context) => context.kind === "atomic_note")).toBe(false);
+  });
+
+  it("leaves a saved answer citing a passage taken back readable, the citation unavailable", async () => {
+    const source = await importedSource();
+    const b = await editText(source.sourceId);
+    const questions = createQuestionRepository(pool);
+    let questionId = "";
+    const original = knowledge.generateAtomicNotes;
+    // While the update runs, an answer cites one of the new passages; the update then fails.
+    knowledge.generateAtomicNotes = async () => {
+      const chunk = (
+        await pool.query<{ id: string }>(
+          "select id from chunks where document_id = $1 order by chunk_index limit 1",
+          [b]
+        )
+      ).rows[0]!;
+      const question = await questions.create({ text: "Leaves?", privacy: "offline_only" });
+      questionId = question.id;
+      await questions.appendAnswer(question.id, {
+        paragraphs: [{ markdown: "An answer.", citations: [1] }],
+        citations: [{ ordinal: 1, kind: "chunk", targetId: chunk.id }],
+        provenance: { route: "class:answer" },
+        status: "complete",
+        startedAt: new Date(),
+        completedAt: new Date()
+      });
+      throw new Error("stub_notes_failed");
+    };
+    try {
+      await requestUpdate(source.sourceId);
+      await drain();
+    } finally {
+      knowledge.generateAtomicNotes = original;
+    }
+    expect(await count("select count(*) from chunks where document_id = $1", [b])).toBe(0);
+    const read = await questions.get(questionId);
+    expect(read!.answers[0]!.citations[0]).toMatchObject({ unavailable: true, address: null });
   });
 
   it("never stores a part whose descriptor the schema refuses", async () => {

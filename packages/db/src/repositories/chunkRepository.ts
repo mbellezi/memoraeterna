@@ -209,31 +209,39 @@ async function acquireConnection(db: Queryable): Promise<RepositoryConnection> {
 export type EditorialRewind =
   | { status: "rewound"; chunkIds: string[] }
   | { status: "not_pending" }
+  | { status: "live_run" }
   | { status: "kept_for_notes" };
 
 /**
- * An update of an edited text that ends (terminal failure or cancel) before it switched the texts
- * (MNOTES): the new text's passages, written at its chunk commit, are taken back so that only the
- * previous text, still current, answers Ask and search again. In ONE transaction: the new
- * document's chunk embeddings, chunks and source spans are deleted (`afterRemove`, the topic
- * tree's repair, runs before the commit), and the run's `chunking` and `embedding` checkpoints
- * and stage rows go back to pending, so the source reads "saved, not updated" again and a retry
- * chunks the text anew. The summary the run may have written stays: it was made from the new
+ * An update of an edited text that ends (in any terminal state, success included, or at startup
+ * recovery) without having switched the texts (MNOTES): the new text's passages, written at its
+ * chunk commit, are taken back so that only the previous text, still current, answers Ask and
+ * search again. In ONE transaction, under the source's row lock (`for no key update`, the lock a
+ * processing request takes, so a request is admitted either before, and the rewind then does
+ * nothing, or after, and finds the text unchunked): the new document's chunk embeddings, chunks
+ * and source spans are deleted (`afterRemove`, the topic tree's repair, runs before the commit),
+ * and the `chunking` and `embedding` checkpoints and stage rows of `ingestionRunId` and of every
+ * ended run on that text go back to pending, so the source reads "saved, not updated" again and a
+ * retry chunks the text anew. The summary a run may have written stays: it was made from the new
  * text, which is the text the Source page reads. The previous text, its chunks and its notes are
- * not touched. Nothing happens when the text has no pending predecessor (the switch was reached,
- * or the text is not an edit), nor when a note already rests on the new passages (a run outside
- * the replace policy wrote notes one by one): those passages are kept rather than deleting notes.
- * The caller runs it while the run is still live, so no request or save for the source is
- * admitted meanwhile.
+ * not touched. A citation made to the new passages while the update ran (a saved answer's, a
+ * source relation's evidence, a topic overview's) becomes unavailable: the first reads as such,
+ * the two others are nulled by their foreign keys. Nothing happens when the text has no pending
+ * predecessor (the switch was reached, or the text is not an edit), when another run of the source
+ * is live, or when a note already rests on the new passages (a run outside the replace policy
+ * wrote notes one by one): those passages are kept rather than deleting notes.
  */
 export async function rewindUnswitchedEditorialText(
   db: Queryable,
-  input: { ingestionRunId: string; sourceItemId: string; documentId: string },
+  input: { ingestionRunId: string | null; sourceItemId: string; documentId: string },
   options: { afterRemove?: (connection: Queryable) => Promise<void> } = {}
 ): Promise<EditorialRewind> {
   const connection = await acquireConnection(db);
   try {
     await connection.query("begin");
+    await connection.query("select 1 from source_items where id = $1 for no key update", [
+      input.sourceItemId
+    ]);
     const pending = await connection.query(
       `select 1 from documents
         where source_item_id = $1 and id <> $2 and metadata->>'supersessionPendingFor' = $2::text
@@ -245,6 +253,17 @@ export async function rewindUnswitchedEditorialText(
     if (!pending.rows.length) {
       await connection.query("commit");
       return { status: "not_pending" };
+    }
+    const live = await connection.query(
+      `select 1 from ingestion_runs
+        where source_item_id = $1 and status::text in ('pending', 'running')
+          and id is distinct from $2::uuid
+        limit 1`,
+      [input.sourceItemId, input.ingestionRunId]
+    );
+    if (live.rows.length) {
+      await connection.query("commit");
+      return { status: "live_run" };
     }
     const noted = await connection.query(
       `select 1 from atomic_notes n join chunks c on c.id = n.evidence_chunk_id
@@ -270,19 +289,24 @@ export async function rewindUnswitchedEditorialText(
         [chunkIds]
       );
     await connection.query("delete from source_spans where document_id = $1", [input.documentId]);
+    const runs = `select run.id from ingestion_runs run
+       where run.id = $2::uuid
+          or (run.source_item_id = $3 and run.status::text not in ('pending', 'running')
+              and run.input_document_revision_id in
+                  (select revision.id from document_revisions revision where revision.document_id = $1))`;
     await connection.query(
       `update ingestion_run_stages
           set status = 'pending', metadata = '{}'::jsonb, skip_reason = null, error = null,
               progress = 0, completed_at = null, ended_at = null, updated_at = now()
-        where ingestion_run_id = $1 and stage in ('chunking', 'embedding')`,
-      [input.ingestionRunId]
+        where stage in ('chunking', 'embedding') and ingestion_run_id in (${runs})`,
+      [input.documentId, input.ingestionRunId, input.sourceItemId]
     );
     await connection.query(
       `update ingestion_runs
           set stages_checkpoint = stages_checkpoint - array['chunking', 'embedding'],
               updated_at = now()
-        where id = $1`,
-      [input.ingestionRunId]
+        where id in (${runs})`,
+      [input.documentId, input.ingestionRunId, input.sourceItemId]
     );
     await options.afterRemove?.(connection);
     await connection.query("commit");
@@ -293,4 +317,25 @@ export async function rewindUnswitchedEditorialText(
   } finally {
     connection.release?.();
   }
+}
+
+/**
+ * The edited texts whose update ended without switching and whose passages are still there: a
+ * pending previous text, the new text chunked, and no live run on the source. What a crash, a
+ * quit after a cancel, a stale lock or a failed rewind can leave; startup recovery rewinds each.
+ */
+export async function listUnswitchedEditorialTexts(
+  db: Queryable
+): Promise<Array<{ sourceItemId: string; documentId: string }>> {
+  const result = await db.query<{ sourceItemId: string; documentId: string }>(
+    `select previous.source_item_id as "sourceItemId", edited.id as "documentId"
+       from documents previous
+       join documents edited on edited.id = (previous.metadata->>'supersessionPendingFor')::uuid
+      where previous.metadata ? 'supersessionPendingFor'
+        and exists (select 1 from chunks c where c.document_id = edited.id)
+        and not exists (select 1 from ingestion_runs run
+                         where run.source_item_id = previous.source_item_id
+                           and run.status::text in ('pending', 'running'))`
+  );
+  return result.rows;
 }

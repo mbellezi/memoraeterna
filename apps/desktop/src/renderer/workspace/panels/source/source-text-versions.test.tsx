@@ -36,10 +36,10 @@ const afterSave: SourceDetail = {
 const cited = previous.chunks[1]!;
 
 describe("a source whose edited text awaits its update", () => {
-  it("reads only the current text, and counts only its passages", () => {
+  it("reads only the current text; the delete dialog counts every text's passages", () => {
     expect(currentDocuments(afterSave).map((document) => document.id)).toEqual([edited.id]);
-    expect(deletePlan(afterSave, false).passages).toBe(0);
-    expect(deletePlan(base, false).passages).toBe(previous.chunks.length);
+    // The delete dialog counts what the deletion removes: the replaced text's passages too.
+    expect(deletePlan(afterSave, false).passages).toBe(previous.chunks.length);
     const html = renderToString(<ContentTab t={en} detail={afterSave} cited={null} asked={null} />);
     expect(html).toContain("The edited text");
     expect(html).not.toContain(cited.content);

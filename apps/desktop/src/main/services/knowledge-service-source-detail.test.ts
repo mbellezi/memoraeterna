@@ -8,7 +8,7 @@ import { KnowledgeService } from "./knowledge-service.js";
 // its notes and its connections live in the divisions, so the page asks the repositories for the
 // parts too. Without it the page said "Notas 0 · Ainda sem notas desta fonte" under "85 notas".
 const mocks = vi.hoisted(() => ({
-  notes: { listBySourceItem: vi.fn() },
+  notes: { listBySourceItem: vi.fn(), listPreviousVersionNotes: vi.fn() },
   relations: { listBySourceItem: vi.fn() }
 }));
 vi.mock("@app/db", async (original) => ({
@@ -51,6 +51,7 @@ const service = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.notes.listBySourceItem.mockResolvedValue([]);
+  mocks.notes.listPreviousVersionNotes.mockResolvedValue([]);
   mocks.relations.listBySourceItem.mockResolvedValue([]);
 });
 
@@ -59,6 +60,7 @@ describe("getSourceDetail", () => {
     const root = "00000000-0000-4000-8000-000000000001";
     await service().getSourceDetail(root);
     expect(mocks.notes.listBySourceItem).toHaveBeenCalledWith(root, { parts: true });
+    expect(mocks.notes.listPreviousVersionNotes).toHaveBeenCalledWith(root, { parts: true });
     expect(mocks.relations.listBySourceItem).toHaveBeenCalledWith(root, { parts: true });
   });
 
