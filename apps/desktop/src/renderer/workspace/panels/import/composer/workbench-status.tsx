@@ -65,7 +65,7 @@ const typingField = 'input, textarea, select, [contenteditable=""], [contentedit
  * trigger holding one open, or in a field they type in (the composer's text while it is still on
  * the page, or a composer opened since).
  */
-function focusIsTheirs(active: Element | null): boolean {
+export function focusIsTheirs(active: Element | null): boolean {
   if (!active || typeof active.closest !== "function") return false;
   if (active.closest(openLayer) || active.matches(typingField)) return true;
   return active.getAttribute("aria-expanded") === "true" && active.hasAttribute("aria-haspopup");

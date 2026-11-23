@@ -30,6 +30,7 @@ import { cn } from "../../../../lib/cn";
 import { takeContainerLanding } from "../../../add/container-landing";
 import { BulkPaste, BulkSeedContext } from "../../import/bulk/BulkPaste";
 import type { PartUnit } from "../../import/composer/part-rules";
+import { focusIsTheirs } from "../../import/composer/workbench-status";
 import { Planner, PlannerSeedContext } from "./planner/Planner";
 import {
   changedOrder,
@@ -48,7 +49,14 @@ import {
   type WorkbenchRow
 } from "./parts-model";
 import type { OrderResult, Workbench } from "./use-workbench";
-import { CountLine, FittedTitle, ProgressLine, RowState, WriteButton } from "./WorkbenchBits";
+import {
+  CountLine,
+  FittedTitle,
+  focusQuietly,
+  ProgressLine,
+  RowState,
+  WriteButton
+} from "./WorkbenchBits";
 
 /**
  * The "Capítulos" tab of a container's Source page (D47 "The workbench", frames 1a-1g): the count
@@ -142,11 +150,15 @@ export function PartsTab({
   useEffect(() => {
     if (workbench.panel !== null) return;
     const write = listRef.current?.querySelector<HTMLElement>("[data-part-write]");
-    if (!write) return;
+    // One visible panel claims the mark: a hidden one (another tab, a panel behind) leaves it.
+    if (!write || write.closest("[hidden]")) return;
     const landed = workbench.container ? takeContainerLanding(workbench.container.id) : false;
     if (!focusWrite.current && !landed) return;
     focusWrite.current = false;
-    write.focus();
+    // The person's focus (a field, a menu, a dialog, the command palette) is never taken (the
+    // focusPartRow rule); the page's own focus opens no tip and shows the kit's one ring (G7).
+    if (focusIsTheirs(globalThis.document?.activeElement ?? null)) return;
+    focusQuietly(write);
   });
   // Screens only (no provider in the app): a page seeded with contents or a paste opens on it.
   const planSeed = useContext(PlannerSeedContext);

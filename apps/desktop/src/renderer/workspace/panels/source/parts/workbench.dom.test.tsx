@@ -7,6 +7,7 @@ import { createTranslator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../../shared/ipc";
 import type { LibraryPart } from "../../../../../shared/ipc-library";
+import { markContainerLanding } from "../../../add/container-landing";
 import { formatView } from "../../../route";
 import { focusPartRow, workbenchStatus } from "../../import/composer/workbench-status";
 import type { SourceSnapshot } from "../source-controller";
@@ -174,6 +175,54 @@ describe("the parts tab", () => {
     expect(write.getAttribute("aria-keyshortcuts")).toBe("N");
     expect(write.textContent).toContain("Escrever capítulo 6");
     expect(dom.host.querySelector('[data-workbench-state="success"]')).not.toBeNull();
+  });
+
+  it("lands the entry's mark on one visible panel's write button, quietly, never over the person's focus", async () => {
+    enableFocus();
+    const detail = bookDetail("pt-BR", now);
+    // A hidden panel (behind another tab) never claims it.
+    markContainerLanding(detail.id);
+    await dom.render(
+      <div hidden>
+        <PartsTab
+          t={pt}
+          workbench={workbenchOf(detail, bookParts("pt-BR", now))}
+          unit="chapters"
+          onOpen={vi.fn()}
+        />
+      </div>
+    );
+    expect(dom.document.activeElement?.hasAttribute("data-part-write")).toBe(false);
+    // The visible one takes it: the focus with no tip (G7).
+    await dom.render(
+      <PartsTab
+        t={pt}
+        workbench={workbenchOf(detail, bookParts("pt-BR", now))}
+        unit="chapters"
+        onOpen={vi.fn()}
+      />
+    );
+    const write = dom.host.querySelector<HTMLElement>("[data-part-write]")!;
+    expect(dom.document.activeElement).toBe(write);
+    expect(write.hasAttribute("data-quiet-focus")).toBe(true);
+    expect(dom.document.querySelector('[role="tooltip"]')).toBeNull();
+    // Taken once: a later render leaves the focus where the person put it.
+    await dom.dispose();
+    dom = createTestDom();
+    enableFocus();
+    markContainerLanding(detail.id);
+    const field = dom.document.createElement("input");
+    dom.document.body.append(field);
+    field.focus();
+    await dom.render(
+      <PartsTab
+        t={pt}
+        workbench={workbenchOf(detail, bookParts("pt-BR", now))}
+        unit="chapters"
+        onOpen={vi.fn()}
+      />
+    );
+    expect(dom.document.activeElement, "a field the person types in keeps the focus").toBe(field);
   });
 
   it("names an issue's tab and rows as articles, with no Ordenar", async () => {
