@@ -339,7 +339,11 @@ export function parseContents(text: string): ParsedContents {
   const raws = text.replace(/\r\n?/gu, "\n").split("\n");
   const kept: { index: number; raw: string; line: string }[] = [];
   raws.forEach((raw, index) => {
-    const line = raw.normalize("NFC").replace(marker, "").replace(/\u00a0/gu, " ").trim();
+    const line = raw
+      .normalize("NFC")
+      .replace(marker, "")
+      .replace(/\u00a0/gu, " ")
+      .trim();
     if (line) kept.push({ index, raw: raw.trim(), line });
   });
   const heads = settleWeak(kept.map(({ line }) => readHead(line))).map((head, at) =>
