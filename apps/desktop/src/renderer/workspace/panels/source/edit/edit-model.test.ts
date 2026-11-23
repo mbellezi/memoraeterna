@@ -491,6 +491,27 @@ describe("stored values a save would drop (N1)", () => {
       ).toEqual([]);
     });
 
+    it("pairs with the creators the save reads: a refused name carries nothing, and is named once (M2)", () => {
+      const long = "x".repeat(301);
+      const detail = withCreators([
+        { name: "   ", role: "author", externalIds: { orcid: "Z" } },
+        person(long, "LONG"),
+        person("R. Andrade", "O-1")
+      ]);
+      const values = { ...baseValues(detail), creators: `${"x".repeat(299)}\nR. Andreda` };
+      const losses = lossesFor(detail, ["creators"], values).map(
+        ({ reason, subject, detailKey }) => `${reason}:${subject ?? ""}:${detailKey ?? ""}`
+      );
+      // The blank entry once, as having no name; the long one once, as too long; only Andrade's
+      // ORCID is carried, and the save carries exactly that.
+      expect(losses).toEqual(["invalid::", "invalid::name", "carried:R. Andreda:"]);
+      const saved = descriptorFor(detail, values, ["creators"]);
+      expect(saved.ok && saved.descriptor.creators).toEqual([
+        { name: "x".repeat(299), role: "author" },
+        { name: "R. Andreda", role: "author", externalIds: { orcid: "O-1" } }
+      ]);
+    });
+
     it("is another set when the typed name changes again, so the save asks again", () => {
       const detail = withCreators([person("Ana Lima", "A-1")]);
       const key = (creators: string) =>

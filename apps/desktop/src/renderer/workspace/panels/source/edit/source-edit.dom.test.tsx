@@ -628,6 +628,12 @@ describe("a refused save", () => {
     expect(saveButton?.textContent).toBe(`${t("shell.actions.save")}↵`);
     expect(cancelButton?.textContent).toBe(`${t("shell.actions.cancel")}Esc`);
     expect(saveButton?.getAttribute("aria-keyshortcuts")).toBe("Enter");
+    // Outside the field's description, their keycaps not read (M3).
+    const described = dom.document.getElementById(titleField()!.getAttribute("aria-describedby")!);
+    expect(described?.contains(saveButton)).toBe(false);
+    expect(described?.contains(cancelButton)).toBe(false);
+    for (const button of [saveButton, cancelButton])
+      expect(button?.querySelector("kbd")?.getAttribute("aria-hidden")).toBe("true");
     // Cancel on a pristine rename closes it, as Esc does.
     await click(cancelButton);
     expect(titleField()).toBeNull();
@@ -1067,9 +1073,22 @@ describe("stored values a save would drop (N1)", () => {
     await type(titleField(), "O livro novo");
     dom.key(titleField()!, "Enter");
     await settle();
+    // Three ways, in order, and a line on what the first keeps (M1).
+    const ways = Array.from($("[data-loss-line]")?.querySelectorAll("button") ?? []).map(
+      (button) => button.textContent
+    );
+    expect(ways).toEqual([
+      t("sourcePage.inPlaceEdit.fixInDetails"),
+      t("sourcePage.inPlaceEdit.saveAnyway"),
+      `${t("shell.actions.cancel")}Esc`
+    ]);
+    expect($("[data-loss-note]")?.textContent).toBe(t("sourcePage.inPlaceEdit.fixInDetailsNote"));
     await click($("[data-fix-details]"));
     expect($("[data-edit-form]")).not.toBeNull();
+    // The typed title is in the form, an unsaved change of it: nothing was saved.
     expect(valueOf(titleField())).toBe("O livro novo");
+    expect(footerText()).toContain(t("import.metadataFields.title"));
+    expect(save()?.hasAttribute("disabled")).toBe(false);
     for (const name of ["isbn13", "publicationDate", "tags", "creators"])
       expect($(`[data-field="edit-${name}"] [data-flagged]`), name).not.toBeNull();
     expect(valueOf(field("isbn13"))).toBe("9780306406158");
@@ -1082,6 +1101,20 @@ describe("stored values a save would drop (N1)", () => {
     expect(field("isbn13")?.getAttribute("aria-describedby")).toBe(flagLine?.id);
     expect(flagLine?.querySelector("svg")?.getAttribute("class")).toContain("text-warning");
     expect(field("isbn13")?.getAttribute("aria-invalid")).toBeNull();
+    expect(store.edits).toEqual([]);
+  });
+
+  it("the ask's Cancel does what Esc does: a changed title asks before it is dropped (M1)", async () => {
+    store.detail = oldBook();
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    await click($("[data-loss-line] [data-rename-cancel]"));
+    expect($('[role="alertdialog"]')?.textContent).toContain(t("import.leave.title"));
+    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
+    expect(titleField()).toBeNull();
     expect(store.edits).toEqual([]);
   });
 

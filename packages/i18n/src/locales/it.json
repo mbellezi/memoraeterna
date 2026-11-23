@@ -2527,7 +2527,9 @@
       "discardTitle": "Scartare le tue modifiche?",
       "discardDescription": "Ciò che hai scritto qui viene scartato; la fonte resta alla versione più recente.",
       "discardConfirm": "Scarta",
-      "discardKeep": "Continua a modificare"
+      "discardKeep": "Continua a modificare",
+      "fixInDetailsNote": "“Correggi in Dettagli” apre la scheda con il tuo titolo già scritto; ancora non si salva nulla.",
+      "lossItemCreatorNameLong": "Voce di {field} “{value}”: il nome supera i 300 caratteri; viene rimossa."
     },
     "meta": {
       "addedOn": "aggiunta il {date}",

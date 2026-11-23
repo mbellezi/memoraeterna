@@ -2527,7 +2527,9 @@
       "discardTitle": "Descartar suas mudanças?",
       "discardDescription": "O que você digitou aqui é descartado; a fonte fica na versão mais nova.",
       "discardConfirm": "Descartar",
-      "discardKeep": "Continuar editando"
+      "discardKeep": "Continuar editando",
+      "fixInDetailsNote": "“Corrigir em Detalhes” abre a ficha com o seu título já escrito; nada é salvo ainda.",
+      "lossItemCreatorNameLong": "Entrada de {field} “{value}”: o nome passa de 300 caracteres; é removida."
     },
     "meta": {
       "addedOn": "adicionada em {date}",

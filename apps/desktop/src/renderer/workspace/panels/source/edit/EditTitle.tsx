@@ -153,8 +153,14 @@ export function EditTitle({
           ) : null}
           {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
           {asked ? (
-            // Both ways out outlined, the fix first (P1): neither is the page's default act.
-            <LossList t={t} losses={edit.losses} why="rename">
+            // Both ways on outlined, the fix first (P1): neither is the page's default act; then a
+            // quiet way back, Esc's act (M1), and a line on what the fix keeps.
+            <LossList
+              t={t}
+              losses={edit.losses}
+              why="rename"
+              note={t("sourcePage.inPlaceEdit.fixInDetailsNote")}
+            >
               <Button
                 variant="secondary"
                 size="compact"
@@ -173,6 +179,16 @@ export function EditTitle({
               >
                 {t("sourcePage.inPlaceEdit.saveAnyway")}
               </AcceptButton>
+              <Button
+                variant="ghost"
+                size="compact"
+                data-rename-cancel=""
+                aria-keyshortcuts="Escape"
+                onClick={onEscape}
+              >
+                {t("shell.actions.cancel")}
+                <Kbd aria-hidden="true">Esc</Kbd>
+              </Button>
             </LossList>
           ) : null}
           {over && !asked ? (
@@ -180,34 +196,35 @@ export function EditTitle({
               {t("sourcePage.rename.saveOverLine")}
             </p>
           ) : null}
-          {!asked ? (
-            // Two real buttons where the key hints were (E3): a mouse has something to press, and
-            // each still shows its key.
-            <div className="flex flex-wrap items-center gap-1" data-rename-actions="">
-              <Button
-                variant="ghost"
-                size="sm"
-                data-rename-save=""
-                aria-keyshortcuts="Enter"
-                busy={rename.saving}
-                onClick={() => void edit.saveRename()}
-              >
-                {t("shell.actions.save")}
-                <Kbd>↵</Kbd>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                data-rename-cancel=""
-                aria-keyshortcuts="Escape"
-                onClick={onEscape}
-              >
-                {t("shell.actions.cancel")}
-                <Kbd>Esc</Kbd>
-              </Button>
-            </div>
-          ) : null}
         </div>
+        {!asked ? (
+          // Two real buttons where the key hints were (E3), outside the field's description (M3):
+          // their names are "Salvar" and "Cancelar", the keycaps are shown, not read. The row
+          // starts a button's own inset to the left, so their text starts at the field's edge.
+          <div className="-ml-2.5 flex flex-wrap items-center gap-1" data-rename-actions="">
+            <Button
+              variant="ghost"
+              size="sm"
+              data-rename-save=""
+              aria-keyshortcuts="Enter"
+              busy={rename.saving}
+              onClick={() => void edit.saveRename()}
+            >
+              {t("shell.actions.save")}
+              <Kbd aria-hidden="true">↵</Kbd>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-rename-cancel=""
+              aria-keyshortcuts="Escape"
+              onClick={onEscape}
+            >
+              {t("shell.actions.cancel")}
+              <Kbd aria-hidden="true">Esc</Kbd>
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }

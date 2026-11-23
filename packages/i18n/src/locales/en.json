@@ -2527,7 +2527,9 @@
       "discardTitle": "Discard your changes?",
       "discardDescription": "What you typed here is discarded; the source stays at the newer version.",
       "discardConfirm": "Discard",
-      "discardKeep": "Keep editing"
+      "discardKeep": "Keep editing",
+      "fixInDetailsNote": "“Fix in Details” opens the record with your title already typed; nothing is saved yet.",
+      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed."
     },
     "meta": {
       "addedOn": "added {date}",

@@ -132,7 +132,15 @@ function cleanCreator(
 ): Record<string, unknown> | null {
   const shape = CreatorSchema.shape;
   if (!isRecord(value) || !shape.name.safeParse(value.name).success) {
-    losses.push({ field: "creators", key: "creators", reason: "invalid", value: say(value) });
+    // A name over the schema's length is said as such (M2); "no name" is for one with no letters.
+    const long = isRecord(value) && typeof value.name === "string" && value.name.trim() !== "";
+    losses.push({
+      field: "creators",
+      key: "creators",
+      reason: "invalid",
+      value: say(long ? value.name : value),
+      ...(long ? { detailKey: "name" } : {})
+    });
     return null;
   }
   const subject = String(value.name);
@@ -324,6 +332,15 @@ export function lossesFor(
   // follows the save (A1, `matchStoredCreators`); a stored creator no line is any more loses all
   // its details, which are named with its name (its role aside: the creator goes).
   const storedCreators = storedDescriptor(detail).creators;
+  const cleaned = cleanDescriptor(detail);
+  // The pairing reads the creators the save reads (M2): the cleaned ones, so the list never names
+  // a detail the save will not carry. `keptAt[i]` is the place among the stored named creators of the
+  // i-th cleaned one (a creator whose name the schema refuses is not there: it is named as such).
+  const named = namedCreators(storedCreators);
+  const keptAt = named.flatMap((creator, at) =>
+    CreatorSchema.shape.name.safeParse(creator.name).success ? [at] : []
+  );
+  const keptCreators = namedCreators(cleaned.descriptor.creators);
   const lines = typed.has("creators")
     ? (values.creators ?? "")
         .split("\n")
@@ -336,7 +353,10 @@ export function lossesFor(
         }))
         .filter((line) => line.name)
     : [];
-  const places = matchStoredCreators(lines, storedCreators);
+  const places = matchStoredCreators(lines, keptCreators).map((place) =>
+    place === null ? null : (keptAt[place] ?? null)
+  );
+  const keptOf = (at: number) => keptCreators[keptAt.indexOf(at)];
   const lineOf = (loss: StoredLoss) =>
     loss.at === undefined
       ? lines.filter((line) => line.name === loss.subject)
@@ -350,13 +370,12 @@ export function lossesFor(
       return same.some((line) => line.word === loss.value.trim().toLowerCase());
     return same.length > 0;
   };
-  const cleaned = cleanDescriptor(detail);
   const losses = cleaned.losses.filter(kept);
-  // A stored creator no written line is any more loses its sort name and identifiers (R2).
-  const named = namedCreators(storedCreators);
+  // A stored creator no written line is any more loses its sort name and identifiers (R2); one
+  // whose name the schema refuses is named once, as that entry.
   if (typed.has("creators"))
     named.forEach((creator, at) => {
-      if (places.includes(at)) return;
+      if (places.includes(at) || !keptAt.includes(at)) return;
       const details = creatorDetails(creator, false);
       if (details.length === 0) return;
       losses.push({
@@ -374,7 +393,7 @@ export function lossesFor(
   // The same name in other letters (case, accents, spaces) asks nothing.
   lines.forEach((line, index) => {
     const at = places[index];
-    const creator = at === null || at === undefined ? undefined : named[at];
+    const creator = at === null || at === undefined ? undefined : keptOf(at);
     if (!creator || normalCreatorName(line.name) === normalCreatorName(String(creator.name)))
       return;
     const details = creatorDetails(creator, true);

@@ -2527,7 +2527,9 @@
       "discardTitle": "Abandonner vos modifications ?",
       "discardDescription": "Ce que vous avez saisi ici est abandonné ; la source reste à la version la plus récente.",
       "discardConfirm": "Abandonner",
-      "discardKeep": "Continuer la modification"
+      "discardKeep": "Continuer la modification",
+      "fixInDetailsNote": "« Corriger dans Détails » ouvre la fiche avec votre titre déjà saisi ; rien n’est encore enregistré.",
+      "lossItemCreatorNameLong": "Entrée de {field} « {value} » : le nom dépasse 300 caractères ; elle est retirée."
     },
     "meta": {
       "addedOn": "ajoutée le {date}",

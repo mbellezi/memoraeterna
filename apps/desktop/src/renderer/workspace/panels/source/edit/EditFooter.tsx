@@ -133,7 +133,9 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
         loss.field !== "creators"
           ? "sourcePage.inPlaceEdit.lossItemInvalid"
           : loss.subject === undefined
-            ? "sourcePage.inPlaceEdit.lossItemCreatorNoName"
+            ? loss.detailKey === "name"
+              ? "sourcePage.inPlaceEdit.lossItemCreatorNameLong"
+              : "sourcePage.inPlaceEdit.lossItemCreatorNoName"
             : "sourcePage.inPlaceEdit.lossItemCreatorInvalid",
         { values }
       );
@@ -237,6 +239,7 @@ export function LossList({
   losses,
   why,
   focusOnShow = false,
+  note,
   children
 }: {
   t: Translator;
@@ -244,6 +247,8 @@ export function LossList({
   /** The save that is not a form's: the list says why it shows now. */
   why?: keyof typeof lossWhy | undefined;
   focusOnShow?: boolean;
+  /** One line above the ways out that says what the first one does (M1). */
+  note?: string | undefined;
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -281,7 +286,14 @@ export function LossList({
       {dropped.length === 0 && why ? (
         <p className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">{t(lossWhy[why])}</p>
       ) : null}
-      {children ? <div className="flex flex-wrap gap-2 pl-5.5 pt-1">{children}</div> : null}
+      {note ? (
+        <p data-loss-note="" className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">
+          {note}
+        </p>
+      ) : null}
+      {children ? (
+        <div className="flex flex-wrap items-center gap-2 pl-5.5 pt-1">{children}</div>
+      ) : null}
     </div>
   );
 }
