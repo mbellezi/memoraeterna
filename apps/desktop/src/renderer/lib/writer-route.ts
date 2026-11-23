@@ -94,21 +94,29 @@ export interface WriterRoute {
   modelId: string | null;
 }
 
+/**
+ * The writing route as the settings answer it; it rejects when they cannot be read, for a caller
+ * that tells "could not check" from "no writer" (the Source page's "Atualizar notas", T241 N3).
+ */
+export async function readWriterRoute(client: WriterRouteClient): Promise<WriterRoute> {
+  const [profiles, profileTasks, routes, providers] = await Promise.all([
+    client.listProfiles(),
+    client.listProfileTasks(),
+    client.listTaskRoutes(),
+    client.listProviders()
+  ]);
+  const usesLocalModel = profiles.some((profile) => profile.localModelId !== null);
+  const localModels = usesLocalModel ? await client.listLocalModelStatuses() : [];
+  return {
+    ready: isWriterRouteReady({ profiles, profileTasks, routes, providers, localModels }),
+    modelId: writerRouteModelId({ profiles, routes })
+  };
+}
+
 /** Unknown or failing route state is never treated as ready: imports fall back to searchable. */
 export async function loadWriterRoute(client: WriterRouteClient): Promise<WriterRoute> {
   try {
-    const [profiles, profileTasks, routes, providers] = await Promise.all([
-      client.listProfiles(),
-      client.listProfileTasks(),
-      client.listTaskRoutes(),
-      client.listProviders()
-    ]);
-    const usesLocalModel = profiles.some((profile) => profile.localModelId !== null);
-    const localModels = usesLocalModel ? await client.listLocalModelStatuses() : [];
-    return {
-      ready: isWriterRouteReady({ profiles, profileTasks, routes, providers, localModels }),
-      modelId: writerRouteModelId({ profiles, routes })
-    };
+    return await readWriterRoute(client);
   } catch {
     return { ready: false, modelId: null };
   }

@@ -30,6 +30,10 @@ export function relationTypeKey(type: string): MessageKey {
     : relationTypeView(type).wordKey;
 }
 
+/**
+ * The "Detalhes" read list: every field an edit form can hold, when it has a value (T241 B1), in
+ * the list's own order; a page range as one row.
+ */
 export function metadataEntries(metadata: Record<string, unknown>): Array<[string, string]> {
   const descriptor = metadata.descriptor;
   if (!descriptor || typeof descriptor !== "object") return [];
@@ -39,13 +43,17 @@ export function metadataEntries(metadata: Record<string, unknown>): Array<[strin
     "subtitle",
     "creators",
     "language",
+    "noteDate",
     "publicationDate",
+    "creationDate",
     "publisher",
     "edition",
     "isbn10",
     "isbn13",
     "doi",
     "issn",
+    "publicationTitle",
+    "periodicalTitle",
     "venue",
     "year",
     "series",
@@ -53,20 +61,32 @@ export function metadataEntries(metadata: Record<string, unknown>): Array<[strin
     "issue",
     "chapterNumber",
     "sectionNumber",
+    "pages",
     "pageCount",
     "url",
     "siteName",
+    "imageUrl",
     "platform",
     "channel",
+    "videoId",
     "durationSeconds",
+    "mimeType",
     "tags",
     "subjects",
     "keywords",
     "abstract",
-    "description"
+    "description",
+    "context"
   ].flatMap((key): Array<[string, string]> => {
     const value = values[key];
     if (value === undefined || value === null || value === "") return [];
+    // A page range is one row, as the form's two page fields say it: "41–66" (T241 B1).
+    if (key === "pages") {
+      const range = value as { start?: unknown; end?: unknown };
+      const start = typeof range.start === "string" ? range.start : "";
+      const end = typeof range.end === "string" ? range.end : "";
+      return start ? [[key, end ? `${start}–${end}` : start]] : [];
+    }
     const formatted = Array.isArray(value)
       ? value
           .map((item) =>

@@ -816,3 +816,74 @@ describe("the plan line's door while the planner is open (T242 K2)", () => {
     expect(closed).not.toContain('aria-disabled="true"');
   });
 });
+
+describe("the parts tab gone while shown (T241 N4)", () => {
+  it("falls back to the overview and moves the focus with it", async () => {
+    enableFocus();
+    // A book with its own text and no plan: its tab is there only while it holds a part.
+    const book = bookDetail("pt-BR", now);
+    const descriptor = { ...(book.metadata.descriptor as Record<string, unknown>) };
+    delete descriptor.tableOfContents;
+    const detail = {
+      ...book,
+      metadata: { ...book.metadata, descriptor },
+      documents: [
+        {
+          id: "00000000-0000-4000-8000-000000000f01",
+          title: book.title,
+          canonicalMarkdown: `# ${book.title}\n\nO texto do próprio livro.\n`,
+          language: "pt-BR",
+          chunks: [],
+          assets: []
+        }
+      ]
+    } as SourceDetail;
+    let parts = bookParts("pt-BR", now).slice(0, 1);
+    const listeners: Array<(event: unknown) => void> = [];
+    const app = {
+      knowledge: { getSourceDetail: vi.fn(async () => null) },
+      library: { parts: vi.fn(async () => ({ parts })) },
+      onAppEvent: (type: string, listener: (event: unknown) => void) => {
+        if (type === "object.changed") listeners.push(listener);
+        return () => undefined;
+      }
+    };
+    Object.defineProperty(dom.window, "app", { configurable: true, value: app });
+    await dom.render(
+      <section data-surface="source">
+        <SourcePanelView
+          t={pt}
+          address={workbenchBookAddress}
+          mode="full"
+          detail={detail}
+          snapshot={snapshotOf(detail)}
+          handlers={{ onOpen: vi.fn(), onRetryStrip: vi.fn(), onRun: vi.fn(), want: vi.fn() }}
+        />
+      </section>
+    );
+    const tabOf = (id: string) =>
+      dom.host.querySelector<HTMLElement>(`[role="tab"][data-tab="${id}"]`);
+    await dom.act(() => vi.waitFor(() => expect(tabOf("parts")).not.toBeNull()));
+    await dom.act(() => {
+      tabOf("parts")!.click();
+      tabOf("parts")!.focus();
+    });
+    expect(tabOf("parts")?.getAttribute("aria-selected")).toBe("true");
+    // Its last part is deleted elsewhere.
+    parts = [];
+    await dom.act(() => {
+      for (const listener of listeners)
+        listener({
+          type: "object.changed",
+          refs: [{ kind: "source", id: workbenchBookId, change: "updated" }]
+        });
+    });
+    // The parts read again after its debounce.
+    for (let turn = 0; turn < 40 && tabOf("parts"); turn += 1)
+      await dom.act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(app.library.parts.mock.calls.length, "the parts were read again").toBeGreaterThan(1);
+    expect(tabOf("parts")).toBeNull();
+    expect(tabOf("overview")?.getAttribute("aria-selected")).toBe("true");
+    expect(dom.document.activeElement).toBe(tabOf("overview"));
+  });
+});

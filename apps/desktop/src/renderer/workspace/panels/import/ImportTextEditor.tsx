@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -18,6 +17,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  MoreHorizontal,
   Quote,
   SquareCode,
   Strikethrough,
@@ -27,6 +27,12 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../../lib/cn";
 import { MarkdownPreview } from "../../../components/reading/MarkdownEditor";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "../../../components/ui/dropdown-menu";
 import {
   useEditorKeys,
   type EditorAction,
@@ -51,6 +57,43 @@ const tools: Tool[] = [
   { key: "markdown.toolbar.codeBlock", icon: SquareCode, action: "codeBlock" },
   { key: "markdown.toolbar.rule", icon: Minus, divider: true, action: "rule" }
 ];
+
+/** The tools by group: a divider opens each group after the first. */
+const toolGroups: Tool[][] = tools.reduce<Tool[][]>((groups, tool) => {
+  if (tool.divider || groups.length === 0) groups.push([]);
+  groups[groups.length - 1]?.push(tool);
+  return groups;
+}, []);
+
+/**
+ * One row at every width (T241 round 3, E1): the toolbar never wraps. Where the tools' box is too
+ * narrow for every group, the last groups fold into one "…" menu, by the box's own width (a
+ * container query): below 372 px the code and rule groups fold, below 310 px the lists fold too.
+ * The widths are the groups' own (24 px tools, 2 px gaps, 9 px dividers) plus the "…" button.
+ */
+const groupShown = [
+  "flex",
+  "hidden @min-[310px]/tools:flex",
+  "hidden @min-[372px]/tools:flex",
+  "hidden @min-[372px]/tools:flex"
+];
+const foldedFrom = [
+  { from: 1, shown: "flex @min-[310px]/tools:hidden" },
+  { from: 2, shown: "hidden @min-[310px]/tools:flex @min-[372px]/tools:hidden" }
+];
+
+const toolClass = cn(
+  "grid size-6 shrink-0 place-items-center rounded-md text-secondary-foreground hover:bg-soft hover:text-foreground",
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+  "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent [&>svg]:size-3.5"
+);
+
+const keysOf = (action: EditorAction) =>
+  toolKeys[action]
+    ? {
+        "aria-keyshortcuts": toolKeys[action].replace("⌘⇧", "Meta+Shift+").replace("⌘", "Meta+")
+      }
+    : {};
 
 /** The keys a toolbar button carries, printed in its tooltip (D46: ⌘ first). */
 const toolKeys: Partial<Record<EditorAction, string>> = { bold: "⌘B", italic: "⌘I", link: "⌘⇧K" };
@@ -142,41 +185,81 @@ export function ImportTextEditor({
         {label}
         {required && showLabel ? " *" : ""}
       </label>
+      {/* One row at every width (E1): the tools never wrap; the last groups fold into "…" where the
+          box is too narrow for them. The rule under the row spans the column. */}
       <div
         hidden={locked}
-        className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b border-border pb-2"
+        className="flex min-w-0 items-center gap-x-2 border-b border-border pb-2"
       >
-        {tools.map(({ key, icon: Icon, divider, action }) => (
-          <Fragment key={key}>
-            {divider ? <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" /> : null}
-            <button
-              type="button"
-              title={toolKeys[action] ? `${t(key)} ${toolKeys[action]}` : t(key)}
-              aria-label={t(key)}
-              {...(toolKeys[action]
-                ? {
-                    "aria-keyshortcuts": toolKeys[action]
-                      .replace("⌘⇧", "Meta+Shift+")
-                      .replace("⌘", "Meta+")
-                  }
-                : {})}
-              disabled={readOnly || mode === "preview"}
-              onClick={() => keys.run(action)}
-              className={cn(
-                "grid size-7 place-items-center rounded-md text-secondary-foreground hover:bg-soft hover:text-foreground",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent [&>svg]:size-3.5"
-              )}
-            >
-              <Icon aria-hidden="true" />
-            </button>
-          </Fragment>
-        ))}
-        <span className="flex-1" />
+        {/* The box keeps the focus rings inside its padding and clips nothing else. */}
+        <div className="@container/tools -m-1 min-w-0 flex-1 overflow-hidden p-1">
+          <div className="flex flex-nowrap items-center gap-x-0.5">
+            {toolGroups.map((group, index) => (
+              <div
+                key={group[0]?.key}
+                className={cn("items-center gap-x-0.5", groupShown[index] ?? "flex")}
+              >
+                {index > 0 ? <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" /> : null}
+                {group.map(({ key, icon: Icon, action }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    title={toolKeys[action] ? `${t(key)} ${toolKeys[action]}` : t(key)}
+                    aria-label={t(key)}
+                    {...keysOf(action)}
+                    disabled={readOnly || mode === "preview"}
+                    onClick={() => keys.run(action)}
+                    className={toolClass}
+                  >
+                    <Icon aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ))}
+            {foldedFrom.map(({ from, shown }) => (
+              <div key={from} className={cn("items-center gap-x-0.5", shown)}>
+                <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      data-toolbar-more=""
+                      title={t("markdown.toolbar.more")}
+                      aria-label={t("markdown.toolbar.more")}
+                      disabled={readOnly || mode === "preview"}
+                      className={toolClass}
+                    >
+                      <MoreHorizontal aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    // The chosen tool acts on the editor, which keeps the focus: the menu must not
+                    // give it back to its trigger.
+                    onCloseAutoFocus={(event) => event.preventDefault()}
+                  >
+                    {toolGroups.slice(from).flatMap((group) =>
+                      group.map(({ key, icon: Icon, action }) => (
+                        <DropdownMenuItem
+                          key={key}
+                          icon={<Icon />}
+                          {...(toolKeys[action] ? { shortcut: toolKeys[action] } : {})}
+                          onSelect={() => keys.run(action)}
+                        >
+                          {t(key)}
+                        </DropdownMenuItem>
+                      ))
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ))}
+          </div>
+        </div>
         <div
           role="tablist"
           aria-label={t("markdown.modeLabel")}
-          className="flex rounded-md border border-border bg-soft p-0.5"
+          className="flex shrink-0 rounded-md border border-border bg-soft p-0.5"
         >
           {(["write", "preview"] as const).map((item) => (
             <button

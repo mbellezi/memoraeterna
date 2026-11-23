@@ -152,7 +152,7 @@ export interface ImportPanelNextProps {
 /**
  * The rebuilt import (D20, T202): a file import that starts on the choice with "Mais opções"
  * behind it, the structure editor, the catalogue with its cover, manual entry and container
- * sources, all on the design system. It never edits a source (that is `SourceEditForm`). The host
+ * sources, all on the design system. It never edits a source (the Source page does, D47). The host
  * (T208 swaps the panel and the first run to it) keeps its leave guard: this panel reports
  * whether it is dirty and never asks after a save.
  */

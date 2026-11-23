@@ -7,6 +7,7 @@ import { createTranslator } from "@app/i18n";
 import type { LeaveGuard } from "../panel-guards";
 import { Component, title } from "./import.panel";
 import { ImportSkeleton } from "./import/page-parts";
+import { clearEdit, peekEdit } from "./source/edit/edit-intent";
 
 // The rebuilt panels and the native dialog are not what is tested: the panel's host and its guard
 // are (`ImportHost` is the real one). The stubs expose what the host gives the panels.
@@ -22,12 +23,6 @@ vi.mock("./import/ImportPanelNext", () => ({
   ImportPanelNext: (props: Panels) => {
     panels = props;
     return <div data-testid="import" />;
-  }
-}));
-vi.mock("./import/SourceEditForm", () => ({
-  SourceEditForm: (props: Panels) => {
-    panels = props;
-    return <div data-testid="edit" />;
   }
 }));
 vi.mock("../../components/note-page/NoteLeaveDialog", () => ({
@@ -99,12 +94,11 @@ const press = (id: string) =>
   );
 
 describe("the import panel's title", () => {
-  it("is the form's own when the panel edits a source: editing is not titled as an import", () => {
-    // Gate U2, the interactions' first reading (import-edit).
+  it("is the import's own; the old edit address is never titled as a form (D47 A5)", () => {
     const pt = createTranslator("pt-BR");
     expect(title(null, pt, "memora://import")).toBe("Importar");
     expect(title(null, pt)).toBe("Importar");
-    expect(title(null, pt, `memora://import?source=${sourceId}`)).toBe("Editar fonte");
+    expect(title(null, pt, `memora://import?source=${sourceId}`)).not.toBe("Editar fonte");
   });
 
   it("names the composer by the kind its entry opened it on (D46)", () => {
@@ -178,36 +172,12 @@ describe("the import panel's leave guard", () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it("asks an edit in the edit form's own words, and a new import in the import's", async () => {
+  it("asks a new import in the import's own words", async () => {
     await dom.act(() => panels.onDirtyChange?.(true));
     await dom.act(() => guard?.(vi.fn()));
     expect(dialog()?.getAttribute("data-description")).toBe(
       "addFlow.importPanel.leave.description"
     );
-    await dom.dispose();
-    dom = createTestDom();
-    (dom.window as unknown as { app: unknown }).app = {
-      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
-      knowledge: { getSourceDetail: async () => detail }
-    };
-    await dom.render(
-      <Component
-        t={en}
-        address={`memora://import?source=${sourceId}`}
-        mode="full"
-        active
-        onState={() => undefined}
-        onPlace={() => undefined}
-        onOpen={onOpen}
-        onLeaveGuard={(next) => {
-          guard = next;
-        }}
-      />
-    );
-    await dom.act(async () => undefined);
-    await dom.act(() => panels.onDirtyChange?.(true));
-    await dom.act(() => guard?.(vi.fn()));
-    expect(dialog()?.getAttribute("data-description")).toBe("import.leave.editBody");
   });
 
   it("closes the panel on Cancel, and asks nothing once the form reported itself clean", async () => {
@@ -258,36 +228,59 @@ describe("the import panel's first read", () => {
     expect(panels.metadataEnrichmentEnabled).toBe(false);
     expect(dom.document.body.textContent).not.toContain("could not be opened");
   });
+});
 
-  it("tells a source that cannot be opened for editing only at the edit address", async () => {
-    panels = {};
-    await setApp({
-      settings: { getApp: failing },
-      knowledge: { getSourceDetail: async () => null }
-    });
-    await mountAt(`memora://import?source=${sourceId}`);
-    expect(dom.document.querySelector('[data-testid="edit"]')).toBeNull();
+describe("the old edit address (D47 A5)", () => {
+  it("opens the source's page in the panel's place, with its form asked for once", async () => {
+    await dom.dispose();
+    dom = createTestDom();
+    const getSourceDetail = vi.fn(async () => detail);
+    (dom.window as unknown as { app: unknown }).app = {
+      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
+      knowledge: { getSourceDetail }
+    };
+    const onRedirect = vi.fn();
+    const states: string[] = [];
+    await dom.render(
+      <Component
+        t={en}
+        address={`memora://import?source=${sourceId}`}
+        mode="full"
+        active
+        onState={(state) => states.push(state)}
+        onPlace={() => undefined}
+        onOpen={onOpen}
+        onRedirect={onRedirect}
+      />
+    );
+    await dom.act(async () => undefined);
+    expect(onRedirect).toHaveBeenCalledWith(`memora://source/${sourceId}`);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(states).toEqual(["loading"]);
     expect(dom.document.querySelector('[data-testid="import"]')).toBeNull();
-    expect(dom.document.body.textContent).toContain("This source could not be opened for editing.");
-    expect(dom.document.body.textContent).toContain("Retry");
+    expect(getSourceDetail, "the page reads the source, not this panel").not.toHaveBeenCalled();
+    expect(peekEdit(sourceId)).toBe("form");
+    clearEdit(sourceId);
+    expect(peekEdit(sourceId), "a reload shows the page with the form closed").toBeNull();
   });
 
-  it("opens the edit form on a source that exists, and says when it is gone", async () => {
-    panels = {};
-    await setApp({
-      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
-      knowledge: { getSourceDetail: async () => detail }
-    });
-    await mountAt(`memora://import?source=${sourceId}`);
-    expect(dom.document.querySelector('[data-testid="edit"]')).not.toBeNull();
-    expect(panels.source).toBe(detail);
-
-    await setApp({
-      settings: { getApp: async () => ({ metadataEnrichmentEnabled: true }) },
-      knowledge: { getSourceDetail: async () => null }
-    });
-    await mountAt(`memora://import?source=${sourceId}`);
-    expect(dom.document.querySelector('[data-testid="edit"]')).toBeNull();
-    expect(dom.document.body.textContent).toContain("This source no longer exists.");
+  it("replaces itself with the page where the stack gives no redirect (a root)", async () => {
+    await dom.dispose();
+    dom = createTestDom();
+    (dom.window as unknown as { app: unknown }).app = {};
+    await dom.render(
+      <Component
+        t={en}
+        address={`memora://import?source=${sourceId}`}
+        mode="full"
+        active
+        onState={() => undefined}
+        onPlace={() => undefined}
+        onOpen={onOpen}
+      />
+    );
+    await dom.act(async () => undefined);
+    expect(onOpen).toHaveBeenCalledWith(`memora://source/${sourceId}`, { replace: true });
+    clearEdit(sourceId);
   });
 });

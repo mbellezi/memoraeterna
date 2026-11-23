@@ -236,7 +236,8 @@ export function ContainerMargin({
   container,
   unit,
   onPlan,
-  planOpen = false
+  planOpen = false,
+  showPlan = true
 }: {
   t: Translator;
   container: WorkbenchContainer;
@@ -245,6 +246,8 @@ export function ContainerMargin({
   onPlan?: () => void;
   /** The planner is open: the door is unavailable (K2). */
   planOpen?: boolean;
+  /** The plan line only where the workbench means something (`showsPartsWorkbench`, D1). */
+  showPlan?: boolean;
 }) {
   const entries = recordEntries(container);
   return (
@@ -263,13 +266,15 @@ export function ContainerMargin({
         </dl>
       ) : null}
       {/* The line names itself ("Plano: 12 capítulos"): no kicker above it to say "Plano" twice. */}
-      <PlanLine
-        t={t}
-        container={container}
-        unit={unit}
-        planOpen={planOpen}
-        {...(onPlan ? { onPlan } : {})}
-      />
+      {showPlan ? (
+        <PlanLine
+          t={t}
+          container={container}
+          unit={unit}
+          planOpen={planOpen}
+          {...(onPlan ? { onPlan } : {})}
+        />
+      ) : null}
     </div>
   );
 }

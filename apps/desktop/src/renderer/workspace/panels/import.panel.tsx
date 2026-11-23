@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ObjectSummary } from "@app/domain";
+import { formatObjectAddress, type ObjectSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { NoteLeaveDialog, type LeaveCopy } from "../../components/note-page/NoteLeaveDialog";
@@ -9,14 +9,16 @@ import { knownContainerType } from "./import/composer/part-context";
 import { panelTitleKeys } from "./import/composer/PartFields";
 import { partUnitOf } from "./import/composer/part-rules";
 import { composerKindOf, editedSourceId, ImportHost, partParentId } from "./import/ImportHost";
+import { requestEdit } from "./source/edit/edit-intent";
 
 /**
  * The import panel (D20, T208): the rebuilt import in the panel stack. A new import is
- * `memora://import` (Adicionar's "Mais opções de importação…" opens it) and the Source panel's
- * "Editar" opens `memora://import?source=<id>`, the one form that edits that source. The pages
- * themselves, with their loading, error and gone states, are `import/ImportHost.tsx`'s; this module
- * keeps what only the stack knows: the panel's title and the leave guard that asks before a close,
- * a Back or a fold into a spine drops what was entered.
+ * `memora://import` (Adicionar's "Mais opções de importação…" opens it). A source is edited where
+ * it is shown (D47, T241): the old edit address, `memora://import?source=<id>`, opens that source's
+ * page with its form open, by a one-shot intent, in place of this panel (A5). The pages themselves,
+ * with their loading, error and gone states, are `import/ImportHost.tsx`'s; this module keeps what
+ * only the stack knows: the panel's title and the leave guard that asks before a close, a Back or a
+ * fold into a spine drops what was entered.
  */
 
 export const kind = "import";
@@ -26,12 +28,11 @@ export function match(address: string): boolean {
 }
 
 /**
- * "Importar"; "Editar fonte" when the panel edits a source (the form is not titled as an import);
- * the composer's own title when an entry opened it on a kind (D46): "Nova nota" from "Escrever uma
- * nota" and ⌘⇧N, "Novo link" from "Colar link", "Novo livro" from the catalogue.
+ * "Importar"; the composer's own title when an entry opened it on a kind (D46): "Nova nota" from
+ * "Escrever uma nota" and ⌘⇧N, "Novo link" from "Colar link", "Novo livro" from the catalogue. The
+ * old edit address is never titled: it gives way to the source's page at once (A5).
  */
 export function title(_summary: ObjectSummary | null, t: Translator, address?: string): string {
-  if (address && editedSourceId(address)) return t("addFlow.importPanel.editTitle");
   // A part composer is titled by its part (D47): "Novo capítulo", "Nova seção", "Novo artigo".
   const parent = address ? partParentId(address) : null;
   if (parent) return t(panelTitleKeys[partUnitOf(knownContainerType(parent) ?? "Book")]);
@@ -62,14 +63,6 @@ const leaveCopy: LeaveCopy = {
   description: "addFlow.importPanel.leave.description",
   keep: "addFlow.importPanel.leave.keep",
   discard: "addFlow.importPanel.leave.discard"
-};
-
-/** The edit form's own question (`SourceEditForm`'s Esc): one wording for every way out of an edit. */
-const editLeaveCopy: LeaveCopy = {
-  title: "import.leave.title",
-  description: "import.leave.editBody",
-  keep: "shell.actions.cancel",
-  discard: "import.leave.confirm"
 };
 
 /**
@@ -104,6 +97,28 @@ function useLeaveGuard(onLeaveGuard: PanelProps["onLeaveGuard"]) {
   };
 }
 
+/**
+ * `memora://import?source=<id>` (D47 A5): the page of that source opens in this panel's place, its
+ * form open once (the intent is spent by the page that opens on it; a reload shows it closed).
+ */
+function useEditRedirect(
+  sourceId: string | null,
+  onRedirect: PanelProps["onRedirect"],
+  onOpen: PanelProps["onOpen"],
+  onState: PanelProps["onState"]
+) {
+  useEffect(() => {
+    if (!sourceId) return;
+    onState("loading");
+    requestEdit(sourceId, "form");
+    const target = formatObjectAddress({ kind: "source", id: sourceId });
+    if (onRedirect) onRedirect(target);
+    else onOpen(target, { replace: true });
+    // Once per address: the redirect replaces this panel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceId]);
+}
+
 export function Component({
   t,
   address,
@@ -111,9 +126,13 @@ export function Component({
   onState,
   onOpen,
   onClose,
+  onRedirect,
   onLeaveGuard
 }: PanelProps) {
   const guard = useLeaveGuard(onLeaveGuard);
+  const edited = editedSourceId(address);
+  useEditRedirect(edited, onRedirect, onOpen, onState);
+  if (edited) return null;
   return (
     <>
       <ImportHost
@@ -128,7 +147,7 @@ export function Component({
       {guard.leaving ? (
         <NoteLeaveDialog
           t={t}
-          copy={editedSourceId(address) ? editLeaveCopy : leaveCopy}
+          copy={leaveCopy}
           onKeepEditing={guard.keep}
           onDiscard={guard.discard}
         />

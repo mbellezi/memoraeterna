@@ -475,6 +475,33 @@ describe("an issue's article", () => {
     // The catalogue's own call (T242: never asked for a part, past the 900 ms of a title).
     expect(called("ingestion.enrichMetadata")).toHaveLength(0);
   });
+
+  for (const [locale, translator, typed] of [
+    ["pt-BR", pt, "Platão: Diálogos; tradutor: Ivo"],
+    ["en", en, "Platão: Diálogos; translator: Ivo"]
+  ] as const) {
+    it(`saves a typed author whose name starts with "word:" as one author, in ${locale} (R1)`, async () => {
+      app({
+        container: containerDetail(issue, "PeriodicalIssue", {
+          descriptor: { tableOfContents: [{ title: "A crítica e o algoritmo" }] }
+        }),
+        parts: []
+      });
+      await open(issue, translator);
+      await type(byId("part-creators"), typed);
+      await type(byId("compose-text"), "A crítica e o algoritmo\n\nO texto do artigo.");
+      save();
+      await settle(6);
+      const create = called("ingestion.createManual");
+      expect(create).toHaveLength(1);
+      expect(
+        (create[0]!.args as { descriptor: { creators: unknown } }).descriptor.creators
+      ).toEqual([
+        { name: "Platão: Diálogos", role: "author" },
+        { name: "Ivo", role: "translator" }
+      ]);
+    });
+  }
 });
 
 describe("one composer per draft key, and the part's draft (D47)", () => {

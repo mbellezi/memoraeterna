@@ -385,6 +385,22 @@ export function workbenchCounts(
   };
 }
 
+/**
+ * Whether a container's page shows its workbench (T241 round 2, D1): the parts tab with its count,
+ * the margin's plan line and the parts' count strip. A container shows them when it has at least
+ * one part, a contents plan, or no text of its own (a book made by hand, whose parts are its
+ * text). One imported whole, with its own text, no plan and no part, shows none of them: "Seções 0"
+ * and "Sem plano ainda" would say nothing to it. Its way to a first part is the page's "…" menu.
+ * While its parts are still being read (`partCount` null) it shows them only for a plan or no text.
+ */
+export function showsPartsWorkbench(input: {
+  partCount: number | null;
+  hasPlan: boolean;
+  hasOwnText: boolean;
+}): boolean {
+  return !input.hasOwnText || input.hasPlan || (input.partCount ?? 0) > 0;
+}
+
 /** A part's place among the written parts, in the list's order (D47: "Anterior" and "Próximo"). */
 export interface PartNeighbours {
   index: number;

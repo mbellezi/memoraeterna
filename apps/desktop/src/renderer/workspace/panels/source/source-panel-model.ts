@@ -235,6 +235,61 @@ export function noteRows(
   return rows;
 }
 
+/**
+ * The notes the person edited or approved that an update left with the previous text (T241,
+ * MNOTES): kept, out of Ask and search, listed apart. The source detail carries them as its
+ * optional `previousVersionNotes` (`sourceDetailSchema`: each row a note as `atomicNotes` holds it,
+ * plus `citedVersionAt`, when the text version it cites was saved, and `citedDocumentId`, that
+ * version's document). A row carries the meta a current note's does when it can be read (P4): its
+ * part, or its section in the cited version, whose chunks the detail keeps while it is in use.
+ */
+export function previousNoteRows(
+  detail: SourceDetail,
+  parts: ReadonlyMap<string, string> = new Map()
+): {
+  rows: NoteRow[];
+  /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
+  versionAt: string | null;
+} {
+  const rows: NoteRow[] = [];
+  let versionAt: string | null = null;
+  for (const note of detail.previousVersionNotes ?? []) {
+    rows.push({
+      id: note.id,
+      address: `memora://note/${note.id}`,
+      title: note.title,
+      createdAt: note.createdAt,
+      // The section is the previous text's: the current headings would name the wrong one.
+      section: previousSection(detail, note, parts),
+      fresh: false
+    });
+    const cited = note.citedVersionAt;
+    if (!versionAt || Date.parse(cited) > Date.parse(versionAt)) versionAt = cited;
+  }
+  rows.sort(
+    (left, right) =>
+      (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0) ||
+      left.id.localeCompare(right.id)
+  );
+  return { rows, versionAt };
+}
+
+/** A previous note's section: its part, or its place in the cited version's own text, else none. */
+function previousSection(
+  detail: SourceDetail,
+  note: NonNullable<SourceDetail["previousVersionNotes"]>[number],
+  parts: ReadonlyMap<string, string>
+): NoteSection | null {
+  const cited = detail.documents.find((document) => document.id === note.citedDocumentId);
+  // A note of a part rests in the part's own text: `sectionOf` names the part.
+  return sectionOf(
+    { ...detail, documents: cited ? [cited] : [] },
+    new Map(cited ? [[cited.id, sectionHeadings(cited.canonicalMarkdown)]] : []),
+    note,
+    parts
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The meta line
 
