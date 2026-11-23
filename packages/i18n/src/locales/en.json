@@ -2508,8 +2508,8 @@
       "unsavedFieldOne": "{count} unsaved change: field {field}",
       "unsavedFields": "{count} unsaved changes: fields {fields}",
       "updateAlready": "This source’s notes are already being updated.",
-      "updateArchived": "The notes generated before are archived, out of the lists; nothing is deleted.",
-      "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search.",
+      "updateArchived": "The notes generated before are archived, out of the lists.",
+      "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search. Nothing is deleted.",
       "updateFailed": "The notes update could not start. Try again.",
       "updateNotes": "Update notes with the new text",
       "updateNotesShort": "Update notes",
@@ -2517,7 +2517,17 @@
       "updating": "Queuing the notes update…",
       "waitFooter": "Available to save when the notes are done.",
       "waitFooterPaused": "Available to save when note generation finishes or is cancelled.",
-      "youTyped": "you typed"
+      "youTyped": "you typed",
+      "carriedIntro": "Check before saving:",
+      "carriedMore": "Also check:",
+      "lossItemCarried": "“{name}” keeps {details}, which belonged to “{from}”.",
+      "lossItemCarriedOne": "“{name}” keeps {details}, which belonged to “{from}”.",
+      "carriedSortName": "the sort name “{value}”",
+      "carriedId": "the {label} {value}",
+      "discardTitle": "Discard your changes?",
+      "discardDescription": "What you typed here is discarded; the source stays at the newer version.",
+      "discardConfirm": "Discard",
+      "discardKeep": "Keep editing"
     },
     "meta": {
       "addedOn": "added {date}",
@@ -2837,13 +2847,11 @@
     },
     "rename": {
       "action": "Rename",
-      "cancelHint": "cancels",
       "conflict": "This source changed while you renamed it. Your title is still here.",
       "empty": "The title cannot be empty.",
       "field": "Source title",
-      "saveHint": "saves",
-      "saveOverHint": "saves your title over the newer version",
-      "saved": "Title saved."
+      "saved": "Title saved.",
+      "saveOverLine": "Save writes your title over the newer version."
     },
     "strip": {
       "actionFailed": "It could not start just now. Nothing was changed.",

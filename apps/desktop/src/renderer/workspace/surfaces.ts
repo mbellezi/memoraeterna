@@ -365,6 +365,13 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/source/edit/legacy-rename-fixtures.ts",
     "workspace/panels/source-edit-legacy-rename.screen.tsx"
   ),
+  // A creator's ORCID and sort name kept under a changed name: named for a check before the save.
+  entry(
+    "source-edit-carried",
+    "panel",
+    "workspace/panels/source/edit/carried-fixtures.ts",
+    "workspace/panels/source-edit-carried.screen.tsx"
+  ),
   // "Renomear": the title a field in the `h1`; then its refused save recovered in that field.
   entry(
     "source-edit-rename",

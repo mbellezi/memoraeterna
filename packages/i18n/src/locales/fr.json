@@ -2508,8 +2508,8 @@
       "unsavedFieldOne": "{count} modification non enregistrée : champ {field}",
       "unsavedFields": "{count} modifications non enregistrées : champs {fields}",
       "updateAlready": "Les notes de cette source sont déjà en cours de mise à jour.",
-      "updateArchived": "Les notes générées avant sont archivées, hors des listes ; rien n’est supprimé.",
-      "updateConsequence": "Mettre à jour génère de nouvelles notes ; celles que vous avez modifiées ou approuvées passent dans « Notes du texte précédent » et quittent Demander et la recherche.",
+      "updateArchived": "Les notes générées avant sont archivées, hors des listes.",
+      "updateConsequence": "Mettre à jour génère de nouvelles notes ; celles que vous avez modifiées ou approuvées passent dans « Notes du texte précédent » et quittent Demander et la recherche. Rien n’est supprimé.",
       "updateFailed": "La mise à jour des notes n’a pas pu démarrer. Réessayez.",
       "updateNotes": "Mettre à jour les notes avec le nouveau texte",
       "updateNotesShort": "Mettre à jour les notes",
@@ -2517,7 +2517,17 @@
       "updating": "Mise en file de la mise à jour des notes…",
       "waitFooter": "Disponible à l’enregistrement quand les notes seront terminées.",
       "waitFooterPaused": "Disponible à l’enregistrement quand la génération des notes se termine ou est annulée.",
-      "youTyped": "saisi par vous"
+      "youTyped": "saisi par vous",
+      "carriedIntro": "Vérifiez avant d’enregistrer :",
+      "carriedMore": "Vérifiez aussi :",
+      "lossItemCarried": "« {name} » garde {details}, qui appartenaient à « {from} ».",
+      "lossItemCarriedOne": "« {name} » garde {details}, qui appartenait à « {from} ».",
+      "carriedSortName": "le nom de tri « {value} »",
+      "carriedId": "l’identifiant {label} {value}",
+      "discardTitle": "Abandonner vos modifications ?",
+      "discardDescription": "Ce que vous avez saisi ici est abandonné ; la source reste à la version la plus récente.",
+      "discardConfirm": "Abandonner",
+      "discardKeep": "Continuer la modification"
     },
     "meta": {
       "addedOn": "ajoutée le {date}",
@@ -2837,13 +2847,11 @@
     },
     "rename": {
       "action": "Renommer",
-      "cancelHint": "annule",
       "conflict": "Cette source a changé pendant que vous la renommiez. Votre titre est toujours là.",
       "empty": "Le titre ne peut pas être vide.",
       "field": "Titre de la source",
-      "saveHint": "enregistre",
-      "saveOverHint": "enregistre votre titre par-dessus la version la plus récente",
-      "saved": "Titre enregistré."
+      "saved": "Titre enregistré.",
+      "saveOverLine": "Enregistrer écrit votre titre par-dessus la version la plus récente."
     },
     "strip": {
       "actionFailed": "Impossible de démarrer pour le moment. Rien n’a été modifié.",

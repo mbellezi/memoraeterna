@@ -572,10 +572,19 @@ describe("a refused save", () => {
     savedElsewhere({ title: "Theirs" });
     await click(save());
     await click($("[data-conflict-discard]"));
-    // The changes are unsaved: the same "Leave without saving?" as Cancel, "Keep editing" focused.
+    // The changes are unsaved: the dialog in its own words, the person stays (E2), "Keep editing"
+    // focused.
     expect($("[data-edit-form]"), "nothing is dropped before the dialog").not.toBeNull();
-    expect(dom.document.activeElement?.textContent).toBe(t("addFlow.importPanel.leave.keep"));
-    await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
+    const dialog = $('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain(t("sourcePage.inPlaceEdit.discardTitle"));
+    expect(dialog?.textContent).toContain(t("sourcePage.inPlaceEdit.discardDescription"));
+    expect(dialog?.textContent).not.toContain(t("import.leave.title"));
+    expect(dom.document.activeElement?.textContent).toBe(t("sourcePage.inPlaceEdit.discardKeep"));
+    await click(
+      Array.from(dialog?.querySelectorAll("button") ?? []).find(
+        (button) => button.textContent?.trim() === t("sourcePage.inPlaceEdit.discardConfirm")
+      )
+    );
     expect($("[data-edit-form]")).toBeNull();
     expect(heading()?.textContent).toBe("Theirs");
     expect(store.edits).toHaveLength(1);
@@ -601,10 +610,32 @@ describe("a refused save", () => {
     expect($('[data-edit-title="rename"]')?.textContent).toContain(
       t("sourcePage.inPlaceEdit.newer", { value: "Theirs" })
     );
+    // What "Save" does now is said above the two buttons (E3).
+    expect($('[data-edit-title="rename"]')?.textContent).toContain(
+      t("sourcePage.rename.saveOverLine")
+    );
     dom.key(titleField()!, "Enter");
     await settle();
     expect(store.edits).toHaveLength(2);
     expect(heading()?.textContent).toBe("Mine");
+  });
+
+  it("offers the rename's save and cancel as buttons, each with its key (E3)", async () => {
+    await mount();
+    await click($("[data-rename]"));
+    const saveButton = $("[data-rename-save]");
+    const cancelButton = $("[data-rename-cancel]");
+    expect(saveButton?.textContent).toBe(`${t("shell.actions.save")}↵`);
+    expect(cancelButton?.textContent).toBe(`${t("shell.actions.cancel")}Esc`);
+    expect(saveButton?.getAttribute("aria-keyshortcuts")).toBe("Enter");
+    // Cancel on a pristine rename closes it, as Esc does.
+    await click(cancelButton);
+    expect(titleField()).toBeNull();
+    await click($("[data-rename]"));
+    await type(titleField(), "Complete streets, by mouse");
+    await click($("[data-rename-save]"));
+    expect(store.edits).toHaveLength(1);
+    expect(heading()?.textContent).toBe("Complete streets, by mouse");
   });
 
   it("keeps the text on a refused text save, and copies it", async () => {
@@ -1202,6 +1233,81 @@ describe("stored values a save would drop (N1)", () => {
     expect(store.edits).toHaveLength(1);
   });
 
+  it("names the details a creator keeps under another name before the save, and asks again when the name changes (D1)", async () => {
+    const detail = paper();
+    store.detail = {
+      ...detail,
+      metadata: {
+        descriptor: {
+          ...descriptorOf(detail),
+          creators: [
+            {
+              name: "R. Andrade",
+              role: "author",
+              sortName: "Andrade, R.",
+              externalIds: { orcid: "0000-0001" }
+            },
+            { name: "L. Quispe", role: "author" }
+          ]
+        }
+      }
+    } as SourceDetail;
+    await mount();
+    await openForm();
+    await type(field("creators"), "R. Andrada; L. Quispe");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    const ask = $("[data-loss-line]");
+    // Its own group, under its own sentence; nothing is removed, so no "does not come back".
+    expect($("[data-loss-carried]")?.textContent).toContain(
+      t("sourcePage.inPlaceEdit.carriedIntro")
+    );
+    expect(ask?.textContent).toContain(
+      "“R. Andrada” keeps the ORCID 0000-0001 and the sort name “Andrade, R.”, which belonged to “R. Andrade”."
+    );
+    expect($("[data-loss-gone]")).toBeNull();
+    expect(save()?.getAttribute("data-edit-save")).toBe("anyway");
+    // Another name is another question.
+    await type(field("creators"), "R. Andradi; L. Quispe");
+    expect(save()?.getAttribute("data-edit-save")).toBe("");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    expect($("[data-loss-line]")?.textContent).toContain("“R. Andradi” keeps");
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+    expect((store.edits[0]!.descriptor as unknown as Record<string, unknown>).creators).toEqual([
+      {
+        name: "R. Andradi",
+        role: "author",
+        sortName: "Andrade, R.",
+        externalIds: { orcid: "0000-0001" }
+      },
+      { name: "L. Quispe", role: "author" }
+    ]);
+  });
+
+  it("asks nothing for the same name in other letters, or a near name with no details (D1)", async () => {
+    const detail = paper();
+    store.detail = {
+      ...detail,
+      metadata: {
+        descriptor: {
+          ...descriptorOf(detail),
+          creators: [
+            { name: "R. Andrade", role: "author", externalIds: { orcid: "0000-0001" } },
+            { name: "L. Quispe", role: "author" }
+          ]
+        }
+      }
+    } as SourceDetail;
+    await mount();
+    await openForm();
+    await type(field("creators"), "r. andradé; L. Quispi");
+    await click(save());
+    expect($("[data-loss-line]")).toBeNull();
+    expect(store.edits).toHaveLength(1);
+  });
+
   it("asks again over a new set of losses: a field typed after the ask (Q3)", async () => {
     store.detail = oldBook();
     await mount();
@@ -1787,6 +1893,10 @@ describe("round 5: names that read as roles, a creator's details, the losses in 
     await mount();
     await openForm();
     await type(field("creators"), "Anna Prado; editor: Bia Lima");
+    await click(save());
+    // The ORCID stays on a changed name: named for a check first (D1), then saved.
+    expect(store.edits).toEqual([]);
+    expect($("[data-loss-carried]")?.textContent).toContain("“Anna Prado” keeps the ORCID 0000-1");
     await click(save());
     expect(store.edits).toHaveLength(1);
     expect(sentCreators()).toEqual([

@@ -2508,8 +2508,8 @@
       "unsavedFieldOne": "{count} modifica non salvata: campo {field}",
       "unsavedFields": "{count} modifiche non salvate: campi {fields}",
       "updateAlready": "Le note di questa fonte sono già in aggiornamento.",
-      "updateArchived": "Le note generate prima restano archiviate, fuori dagli elenchi; non si cancella nulla.",
-      "updateConsequence": "Aggiornare genera note nuove; quelle che hai modificato o approvato passano in “Note del testo precedente” ed escono da Chiedi e dalla ricerca.",
+      "updateArchived": "Le note generate prima restano archiviate, fuori dagli elenchi.",
+      "updateConsequence": "Aggiornare genera note nuove; quelle che hai modificato o approvato passano in “Note del testo precedente” ed escono da Chiedi e dalla ricerca. Non si cancella nulla.",
       "updateFailed": "Non è stato possibile avviare l’aggiornamento delle note. Riprova.",
       "updateNotes": "Aggiorna le note con il testo nuovo",
       "updateNotesShort": "Aggiorna note",
@@ -2517,7 +2517,17 @@
       "updating": "Messa in coda dell’aggiornamento delle note…",
       "waitFooter": "Disponibile da salvare quando le note sono finite.",
       "waitFooterPaused": "Disponibile per il salvataggio quando la generazione delle note finisce o viene annullata.",
-      "youTyped": "scritto da te"
+      "youTyped": "scritto da te",
+      "carriedIntro": "Controlla prima di salvare:",
+      "carriedMore": "Controlla anche:",
+      "lossItemCarried": "“{name}” mantiene {details}, che erano di “{from}”.",
+      "lossItemCarriedOne": "“{name}” mantiene {details}, che era di “{from}”.",
+      "carriedSortName": "il nome di ordinamento “{value}”",
+      "carriedId": "l’identificativo {label} {value}",
+      "discardTitle": "Scartare le tue modifiche?",
+      "discardDescription": "Ciò che hai scritto qui viene scartato; la fonte resta alla versione più recente.",
+      "discardConfirm": "Scarta",
+      "discardKeep": "Continua a modificare"
     },
     "meta": {
       "addedOn": "aggiunta il {date}",
@@ -2837,13 +2847,11 @@
     },
     "rename": {
       "action": "Rinomina",
-      "cancelHint": "annulla",
       "conflict": "Questa fonte è cambiata mentre la rinominavi. Il tuo titolo è ancora qui.",
       "empty": "Il titolo non può restare vuoto.",
       "field": "Titolo della fonte",
-      "saveHint": "salva",
-      "saveOverHint": "salva il tuo titolo sopra la versione più recente",
-      "saved": "Titolo salvato."
+      "saved": "Titolo salvato.",
+      "saveOverLine": "Salva scrive il tuo titolo sopra la versione più recente."
     },
     "strip": {
       "actionFailed": "Impossibile iniziare in questo momento. Nulla è stato modificato.",

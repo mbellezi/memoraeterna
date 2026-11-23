@@ -45,6 +45,43 @@ export function fieldName(t: Translator, field: string): string {
 /** A creator's old detail the app names in a person's words ("Apelido"), by its stored key. */
 const nicknameKeys = new Set(["nickname", "alias", "nick"]);
 
+/** An identifier's name as people write it, by its stored key ("orcid" -> "ORCID"). */
+const idLabels: Record<string, string> = {
+  orcid: "ORCID",
+  isni: "ISNI",
+  viaf: "VIAF",
+  lccn: "LCCN",
+  wikidata: "Wikidata"
+};
+
+/**
+ * What a written creator keeps from a stored one (D1), in a person's words, each detail that exists
+ * once: "“Ana Lira” fica com o ORCID A-1 e o nome de ordenação “Lima, Ana”, que eram de “Ana Lima”."
+ */
+function carriedItem(t: Translator, loss: StoredLoss): string {
+  // The identifiers first, then the sort name: what tells one person from another leads.
+  const ordered = [...(loss.details ?? [])].sort(
+    ([left], [right]) => Number(left === "sortName") - Number(right === "sortName")
+  );
+  const details = ordered.map(([key, value]) =>
+    key === "sortName"
+      ? t("sourcePage.inPlaceEdit.carriedSortName", { values: { value } })
+      : t("sourcePage.inPlaceEdit.carriedId", { values: { label: idLabels[key] ?? key, value } })
+  );
+  return t(
+    details.length === 1
+      ? "sourcePage.inPlaceEdit.lossItemCarriedOne"
+      : "sourcePage.inPlaceEdit.lossItemCarried",
+    {
+      values: {
+        name: loss.subject ?? "",
+        from: loss.from ?? "",
+        details: new Intl.ListFormat(t.locale, { type: "conjunction" }).format(details)
+      }
+    }
+  );
+}
+
 /**
  * One stored value a save would drop or change (N1, P1, S3), in a person's words, ending in what
  * happens to it for good: "ISBN “9780306406158”: inválido; é removido."; "Papel “ilustrador” (Ana
@@ -66,6 +103,8 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
       });
     case "details":
       return t("sourcePage.inPlaceEdit.lossItemDetails", { values });
+    case "carried":
+      return carriedItem(t, loss);
     case "overflow":
       return loss.count === 1
         ? t(
@@ -140,10 +179,55 @@ export function AcceptButton({
 /** Above this many items the whole list scrolls in its own box (C3). */
 const scrollAbove = 10;
 
+/** One group of the ask: its sentence and its items, the whole list (its own scroll above ten). */
+function LossGroup({
+  t,
+  intro,
+  losses,
+  warn
+}: {
+  t: Translator;
+  intro: string;
+  losses: readonly StoredLoss[];
+  /** The stored values' group carries the warning glyph; the check group sits under it. */
+  warn: boolean;
+}) {
+  return (
+    <>
+      <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
+        {warn ? (
+          <AlertTriangle aria-hidden="true" />
+        ) : (
+          <span aria-hidden="true" className="w-4 shrink-0" />
+        )}
+        <span className="min-w-0 [text-wrap:pretty]">{intro}</span>
+      </p>
+      <ul
+        data-loss-list=""
+        // A box that scrolls is reached by keyboard.
+        tabIndex={losses.length > scrollAbove ? 0 : undefined}
+        className={cn(
+          "m-0 grid list-disc gap-0.5 pl-10 text-sm text-foreground marker:text-secondary-foreground",
+          losses.length > scrollAbove && "max-h-56 overflow-y-auto rounded-sm focus-ring"
+        )}
+      >
+        {losses.map((loss, index) => (
+          <li key={index} className="[overflow-wrap:anywhere] [text-wrap:pretty]">
+            {lossItem(t, loss)}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /**
  * The stored values a save would drop or change (N1, P1, S3, C3), one per line under one sentence,
  * the whole list (its own scroll above ten items): the person is asked to accept what it says. Then
  * that what is removed does not come back, and, on a rename or a text save, why the list shows now.
+ * The details a written creator keeps from a stored one under another name (D1) are a second group
+ * under their own sentence ("Confira também:"), the first when nothing is dropped; "O que é removido
+ * não volta." only follows a list that drops something.
  * The ways out (`children`) sit under it, both outlined and neither bound to a key: neither is the
  * page's default act. `focusOnShow`: the list takes the focus when it appears (the form's and the
  * text's footer), so a second key press on the save button that asked lands on nothing (A3).
@@ -166,37 +250,37 @@ export function LossList({
   useEffect(() => {
     if (focusOnShow) box.current?.focus({ preventScroll: true });
   }, [focusOnShow]);
+  const dropped = losses.filter((loss) => loss.reason !== "carried");
+  const carried = losses.filter((loss) => loss.reason === "carried");
+  const lossIntro = t("sourcePage.inPlaceEdit.lossIntro");
+  const carriedIntro = t(
+    dropped.length > 0
+      ? "sourcePage.inPlaceEdit.carriedMore"
+      : "sourcePage.inPlaceEdit.carriedIntro"
+  );
   return (
     <div
       ref={box}
       data-loss-line=""
       tabIndex={focusOnShow ? -1 : undefined}
-      aria-label={focusOnShow ? t("sourcePage.inPlaceEdit.lossIntro") : undefined}
+      aria-label={focusOnShow ? (dropped.length > 0 ? lossIntro : carriedIntro) : undefined}
       className="grid min-w-0 gap-1.5 outline-none"
     >
-      <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
-        <AlertTriangle aria-hidden="true" />
-        <span className="min-w-0 [text-wrap:pretty]">{t("sourcePage.inPlaceEdit.lossIntro")}</span>
-      </p>
-      <ul
-        data-loss-list=""
-        // A box that scrolls is reached by keyboard.
-        tabIndex={losses.length > scrollAbove ? 0 : undefined}
-        className={cn(
-          "m-0 grid list-disc gap-0.5 pl-10 text-sm text-foreground marker:text-secondary-foreground",
-          losses.length > scrollAbove && "max-h-56 overflow-y-auto rounded-sm focus-ring"
-        )}
-      >
-        {losses.map((loss, index) => (
-          <li key={index} className="[overflow-wrap:anywhere] [text-wrap:pretty]">
-            {lossItem(t, loss)}
-          </li>
-        ))}
-      </ul>
-      <p data-loss-gone="" className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">
-        {t("sourcePage.inPlaceEdit.lossGone")}
-        {why ? <> {t(lossWhy[why])}</> : null}
-      </p>
+      {dropped.length > 0 ? <LossGroup t={t} intro={lossIntro} losses={dropped} warn /> : null}
+      {dropped.length > 0 ? (
+        <p data-loss-gone="" className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">
+          {t("sourcePage.inPlaceEdit.lossGone")}
+          {why ? <> {t(lossWhy[why])}</> : null}
+        </p>
+      ) : null}
+      {carried.length > 0 ? (
+        <div data-loss-carried="" className={cn("grid gap-1.5", dropped.length > 0 && "pt-1")}>
+          <LossGroup t={t} intro={carriedIntro} losses={carried} warn={dropped.length === 0} />
+        </div>
+      ) : null}
+      {dropped.length === 0 && why ? (
+        <p className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">{t(lossWhy[why])}</p>
+      ) : null}
       {children ? <div className="flex flex-wrap gap-2 pl-5.5 pt-1">{children}</div> : null}
     </div>
   );

@@ -57,7 +57,7 @@ import { EditFooter } from "./edit/EditFooter";
 import { AfterSaveStrip, StaleLine } from "./edit/EditStrips";
 import { EditText } from "./edit/EditText";
 import { EditTitle } from "./edit/EditTitle";
-import { sourceLeaveCopy } from "./edit/leave-copy";
+import { sourceDiscardCopy, sourceLeaveCopy } from "./edit/leave-copy";
 import { useSourceEdit, type EditApi, type EditSession } from "./edit/use-source-edit";
 import { partsTabLabel, showsPartsWorkbench } from "./parts/parts-model";
 import { PartsTab } from "./parts/PartsTab";
@@ -1117,7 +1117,7 @@ export function SourcePanelView({
   const cancelDialog = cancelling ? (
     <NoteLeaveDialog
       t={t}
-      copy={sourceLeaveCopy}
+      copy={cancelling === "discard" ? sourceDiscardCopy : sourceLeaveCopy}
       onKeepEditing={() => setCancelling(false)}
       onDiscard={() => {
         setCancelling(false);

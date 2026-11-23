@@ -2508,8 +2508,8 @@
       "unsavedFieldOne": "{count} cambio sin guardar: campo {field}",
       "unsavedFields": "{count} cambios sin guardar: campos {fields}",
       "updateAlready": "Las notas de esta fuente ya se están actualizando.",
-      "updateArchived": "Las notas generadas antes quedan archivadas, fuera de las listas; no se borra nada.",
-      "updateConsequence": "Actualizar genera notas nuevas; las que editaste o aprobaste pasan a “Notas del texto anterior” y salen de Preguntar y de la búsqueda.",
+      "updateArchived": "Las notas generadas antes quedan archivadas, fuera de las listas.",
+      "updateConsequence": "Actualizar genera notas nuevas; las que editaste o aprobaste pasan a “Notas del texto anterior” y salen de Preguntar y de la búsqueda. No se borra nada.",
       "updateFailed": "No se pudo iniciar la actualización de las notas. Inténtalo de nuevo.",
       "updateNotes": "Actualizar notas con el texto nuevo",
       "updateNotesShort": "Actualizar notas",
@@ -2517,7 +2517,17 @@
       "updating": "Poniendo en cola la actualización de las notas…",
       "waitFooter": "Disponible para guardar cuando terminen las notas.",
       "waitFooterPaused": "Disponible para guardar cuando la generación de notas termine o se cancele.",
-      "youTyped": "lo escribiste"
+      "youTyped": "lo escribiste",
+      "carriedIntro": "Revisa antes de guardar:",
+      "carriedMore": "Revisa también:",
+      "lossItemCarried": "“{name}” se queda con {details}, que eran de “{from}”.",
+      "lossItemCarriedOne": "“{name}” se queda con {details}, que era de “{from}”.",
+      "carriedSortName": "el nombre de ordenación “{value}”",
+      "carriedId": "el {label} {value}",
+      "discardTitle": "¿Descartar tus cambios?",
+      "discardDescription": "Lo que escribiste aquí se descarta; la fuente queda en la versión más nueva.",
+      "discardConfirm": "Descartar",
+      "discardKeep": "Seguir editando"
     },
     "meta": {
       "addedOn": "añadida el {date}",
@@ -2837,13 +2847,11 @@
     },
     "rename": {
       "action": "Renombrar",
-      "cancelHint": "cancela",
       "conflict": "Esta fuente cambió mientras la renombrabas. Tu título sigue aquí.",
       "empty": "El título no puede quedar vacío.",
       "field": "Título de la fuente",
-      "saveHint": "guarda",
-      "saveOverHint": "guarda tu título sobre la versión más nueva",
-      "saved": "Título guardado."
+      "saved": "Título guardado.",
+      "saveOverLine": "Guardar escribe tu título sobre la versión más nueva."
     },
     "strip": {
       "actionFailed": "No se pudo empezar ahora. No se cambió nada.",

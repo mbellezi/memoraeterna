@@ -111,7 +111,8 @@ export function EditTitle({
             : refusal
               ? t(refusal as MessageKey)
               : null;
-    // After a refused rename, ↵ saves the person's title over the newer one: the hint says so (D5).
+    // After a refused rename, "Salvar" writes the person's title over the newer one: a line says so
+    // above the buttons (D5, E3).
     const over = refusal === "conflict";
     // The stored values the rename would drop, named before it is sent (N1).
     const asked = edit.lossAsked && !line;
@@ -174,14 +175,37 @@ export function EditTitle({
               </AcceptButton>
             </LossList>
           ) : null}
-          {(!line || over) && !asked ? (
-            <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground">
-              <Kbd>↵</Kbd>
-              {t(over ? "sourcePage.rename.saveOverHint" : "sourcePage.rename.saveHint")}
-              <span aria-hidden="true">·</span>
-              <Kbd>Esc</Kbd>
-              {t("sourcePage.rename.cancelHint")}
+          {over && !asked ? (
+            <p className="m-0 text-sm text-foreground [text-wrap:pretty]">
+              {t("sourcePage.rename.saveOverLine")}
             </p>
+          ) : null}
+          {!asked ? (
+            // Two real buttons where the key hints were (E3): a mouse has something to press, and
+            // each still shows its key.
+            <div className="flex flex-wrap items-center gap-1" data-rename-actions="">
+              <Button
+                variant="ghost"
+                size="sm"
+                data-rename-save=""
+                aria-keyshortcuts="Enter"
+                busy={rename.saving}
+                onClick={() => void edit.saveRename()}
+              >
+                {t("shell.actions.save")}
+                <Kbd>↵</Kbd>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                data-rename-cancel=""
+                aria-keyshortcuts="Escape"
+                onClick={onEscape}
+              >
+                {t("shell.actions.cancel")}
+                <Kbd>Esc</Kbd>
+              </Button>
+            </div>
           ) : null}
         </div>
       </div>

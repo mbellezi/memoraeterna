@@ -17,6 +17,7 @@ import {
   draftToValues,
   matchStoredCreators,
   namedCreators,
+  normalCreatorName,
   splitCreatorLine,
   expandProvenance,
   isRecord,
@@ -75,17 +76,21 @@ export interface StoredLoss {
    * `invalid`: a value the schema refuses; `overflow`: the entries past a list's cap; `role`: a
    * creator's role the schema does not list, read as "contributor"; `unknown`: a key the kind does
    * not hold; `title`: the stored title, which the save replaces with the source's own; `details`:
-   * a creator's sort name and identifiers, when no written creator is that one any more (R2).
+   * a creator's sort name and identifiers, when no written creator is that one any more (R2);
+   * `carried`: a stored creator's sort name and identifiers the save keeps on a written creator whose
+   * name is not the stored one (D1): a typo fixed, or another person; the person checks which.
    */
-  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details";
+  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details" | "carried";
   /** A creator's loss: the creator's name, when the entry has one. */
   subject?: string;
   /** A creator's loss: the creator's place among the stored creators that have a name. */
   at?: number;
   /** `unknown` on a creator: the stored key ("nickname"). */
   detailKey?: string;
-  /** `details`: what leaves, as stored key and value ("sortName", "orcid"). */
+  /** `details`: what leaves, as stored key and value ("sortName", "orcid"); `carried`: what stays. */
   details?: Array<[string, string]>;
+  /** `carried`: the stored creator's name the details were written for. */
+  from?: string;
   /** `title`: the title the save writes instead. */
   to?: string;
   /** The stored value as the page says it (shortened). */
@@ -352,15 +357,7 @@ export function lossesFor(
   if (typed.has("creators"))
     named.forEach((creator, at) => {
       if (places.includes(at)) return;
-      const details: Array<[string, string]> = [
-        ...(typeof creator.sortName === "string" && creator.sortName.trim()
-          ? [["sortName", creator.sortName] as [string, string]]
-          : []),
-        ...Object.entries(isRecord(creator.externalIds) ? creator.externalIds : {}).flatMap(
-          ([key, id]) =>
-            typeof id === "string" && id.trim() ? [[key, id] as [string, string]] : []
-        )
-      ];
+      const details = creatorDetails(creator, false);
       if (details.length === 0) return;
       losses.push({
         field: "creators",
@@ -372,6 +369,27 @@ export function lossesFor(
         details
       });
     });
+  // A written creator that keeps a stored one's details under another name (a near name, or a
+  // name's part) is named too (D1): the save keeps them, and the person checks it is that person.
+  // The same name in other letters (case, accents, spaces) asks nothing.
+  lines.forEach((line, index) => {
+    const at = places[index];
+    const creator = at === null || at === undefined ? undefined : named[at];
+    if (!creator || normalCreatorName(line.name) === normalCreatorName(String(creator.name)))
+      return;
+    const details = creatorDetails(creator, true);
+    if (details.length === 0) return;
+    losses.push({
+      field: "creators",
+      key: "creators",
+      reason: "carried",
+      value: details.map(([, id]) => id).join(", "),
+      subject: line.name,
+      from: String(creator.name),
+      ...(at === undefined || at === null ? {} : { at }),
+      details
+    });
+  });
   // The stored title gives way to the source's own on any save that does not type it (minor 4).
   const stored = storedDescriptor(detail).title;
   if (
@@ -388,6 +406,28 @@ export function lossesFor(
       to: say(detail.title)
     });
   return losses;
+}
+
+/**
+ * A stored creator's sort name and identifiers, as stored key and value. `valid`: only those the
+ * schema keeps (what a save carries); otherwise every one written (what a save drops).
+ */
+function creatorDetails(creator: Record<string, unknown>, valid: boolean): Array<[string, string]> {
+  const shape = CreatorSchema.shape;
+  const sortName =
+    typeof creator.sortName === "string" &&
+    creator.sortName.trim() &&
+    (!valid || shape.sortName.safeParse(creator.sortName).success)
+      ? [["sortName", creator.sortName] as [string, string]]
+      : [];
+  const ids =
+    isRecord(creator.externalIds) &&
+    (!valid || shape.externalIds.safeParse(creator.externalIds).success)
+      ? Object.entries(creator.externalIds).flatMap(([key, id]) =>
+          typeof id === "string" && id.trim() ? [[key, id] as [string, string]] : []
+        )
+      : [];
+  return [...sortName, ...ids];
 }
 
 /** A stable name for a set of losses: a save asked over one set is asked again over another (Q3). */

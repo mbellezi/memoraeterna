@@ -148,6 +148,11 @@ export interface EditFixtureOptions {
   detail?: (now: number) => SourceDetail;
   /** Every save is refused because the version moved (the rename's conflict). */
   refuse?: boolean;
+  /**
+   * The version another window wrote, which the store holds from the first refused save on (E4):
+   * until then the page reads `detail`, so nothing shows the other version before the conflict.
+   */
+  newer?: (now: number) => SourceDetail;
 }
 
 /**
@@ -188,7 +193,10 @@ export const queuedRun = (sourceItemId: string) => ({
 
 /** The fixture set of an edit screen: the panel's own answers and the edit's calls. */
 export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fixtures"] {
-  const read = options.detail ?? ((now: number) => editedPaper(now));
+  const stored = options.detail ?? ((now: number) => editedPaper(now));
+  // The other window's version reaches the store when a save is refused, not before (E4).
+  let refused = false;
+  const read = (now: number) => (refused && options.newer ? options.newer(now) : stored(now));
   // A text save marks the source as the main process does: its notes follow the earlier text.
   let textSaved: number | null = null;
   // The page is read at one moment: a reload a second later shows the same times ("adicionada").
@@ -200,17 +208,17 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
   const current = () => {
     pinned ??= Date.now();
     const detail = read(pinned);
-    const stored =
+    const held =
       textSaved === null
         ? detail
         : editedPaper(pinned, { stale: true, savedAt: textSaved, text: rewrittenText(detail) });
-    if (!savedDescriptor) return stored;
+    if (!savedDescriptor) return held;
     return {
-      ...stored,
+      ...held,
       title: savedDescriptor.title,
       subtitle: savedDescriptor.subtitle ?? null,
       language: savedDescriptor.language,
-      metadata: { ...stored.metadata, descriptor: savedDescriptor }
+      metadata: { ...held.metadata, descriptor: savedDescriptor }
     } as SourceDetail;
   };
   return {
@@ -230,7 +238,10 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
         return { title: earlier.title, markdown: earlier.documents[0]?.canonicalMarkdown ?? "" };
       },
       "ingestion.editSource": (input: SourceEditInput) => {
-        if (options.refuse) throw new Error("sourceWorkspace.conflict");
+        if (options.refuse) {
+          refused = true;
+          throw new Error("sourceWorkspace.conflict");
+        }
         if (input.content) textSaved = Date.now();
         savedDescriptor = input.descriptor;
         return {

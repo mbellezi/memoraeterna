@@ -11,3 +11,14 @@ export const sourceLeaveCopy: LeaveCopy = {
   keep: "addFlow.importPanel.leave.keep",
   discard: "addFlow.importPanel.leave.discard"
 };
+
+/**
+ * The conflict's "Descartar minhas mudanças" (E2): the same dialog in its own words, since the
+ * person stays on the page ("Descartar suas mudanças?", "Descartar", "Continuar editando").
+ */
+export const sourceDiscardCopy: LeaveCopy = {
+  title: "sourcePage.inPlaceEdit.discardTitle",
+  description: "sourcePage.inPlaceEdit.discardDescription",
+  keep: "sourcePage.inPlaceEdit.discardKeep",
+  discard: "sourcePage.inPlaceEdit.discardConfirm"
+};

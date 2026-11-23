@@ -398,9 +398,10 @@ describe("stored values a save would drop (N1)", () => {
     } as SourceDetail;
     const base = baseValues(detail);
     const values = { ...base, creators: "ilustrador: Ana Maria" };
+    // "Ana Maria" keeps Ana's ORCID under a longer name: named for a check too (D1).
     expect(
       lossesFor(detail, ["creators"], values).map(({ reason, value }) => `${reason}:${value}`)
-    ).toEqual(["role:ilustrador"]);
+    ).toEqual(["role:ilustrador", "carried:A-1"]);
     const saved = descriptorFor(detail, values, ["creators"]);
     expect(saved.ok && saved.descriptor.creators).toEqual([
       { name: "Ana Maria", role: "contributor", externalIds: { orcid: "A-1" } }
@@ -416,6 +417,87 @@ describe("stored values a save would drop (N1)", () => {
       }
     } as SourceDetail;
     expect(baseValues(after).creators).toBe("contributor: Ana Maria");
+  });
+
+  describe("details a written creator keeps under another name (D1)", () => {
+    const withCreators = (creators: unknown[]): SourceDetail => {
+      const detail = paper();
+      return {
+        ...detail,
+        metadata: {
+          descriptor: { ...(detail.metadata.descriptor as Record<string, unknown>), creators }
+        }
+      } as SourceDetail;
+    };
+    const person = (name: string, orcid?: string, sortName?: string) => ({
+      name,
+      role: "author",
+      ...(sortName ? { sortName } : {}),
+      ...(orcid ? { externalIds: { orcid } } : {})
+    });
+    const carried = (detail: SourceDetail, creators: string) =>
+      lossesFor(detail, ["creators"], { ...baseValues(detail), creators })
+        .filter((loss) => loss.reason === "carried")
+        .map(({ subject, from, details }) => ({ subject, from, details }));
+
+    it("(a) a near name keeps the ORCID and the sort name, both named", () => {
+      const detail = withCreators([person("Ana Lima", "A-1", "Lima, Ana")]);
+      expect(carried(detail, "Ana Lira")).toEqual([
+        {
+          subject: "Ana Lira",
+          from: "Ana Lima",
+          details: [
+            ["sortName", "Lima, Ana"],
+            ["orcid", "A-1"]
+          ]
+        }
+      ]);
+    });
+
+    it("(b) an initial changed keeps the ORCID, named", () => {
+      const detail = withCreators([person("J. Silva", "J-1")]);
+      expect(carried(detail, "M. Silva")).toEqual([
+        { subject: "M. Silva", from: "J. Silva", details: [["orcid", "J-1"]] }
+      ]);
+    });
+
+    it("(c) a surname alone given to one of two written names, named", () => {
+      const detail = withCreators([person("Silva", "S-1")]);
+      expect(carried(detail, "Maria Silva\nJoão Silva")).toEqual([
+        { subject: "Maria Silva", from: "Silva", details: [["orcid", "S-1"]] }
+      ]);
+    });
+
+    it("(d) a letter changed in each of three names: each carried detail named", () => {
+      const detail = withCreators([
+        person("Ana Lima", "1"),
+        person("Bruno Reis", "2"),
+        person("Caio Melo", "3")
+      ]);
+      expect(carried(detail, "Ana Luma\nBruna Reis\nCaia Melo")).toEqual([
+        { subject: "Ana Luma", from: "Ana Lima", details: [["orcid", "1"]] },
+        { subject: "Bruna Reis", from: "Bruno Reis", details: [["orcid", "2"]] },
+        { subject: "Caia Melo", from: "Caio Melo", details: [["orcid", "3"]] }
+      ]);
+    });
+
+    it("asks nothing for case, accents or spaces, nor for a near name with no details", () => {
+      const detail = withCreators([person("Ana Souza", "A-1", "Souza, Ana"), person("Bia Reis")]);
+      expect(
+        lossesFor(detail, ["creators"], { ...baseValues(detail), creators: "ANA  SOUZÁ\nBia Reis" })
+      ).toEqual([]);
+      expect(
+        lossesFor(detail, ["creators"], { ...baseValues(detail), creators: "Ana Souza\nBia Rios" })
+      ).toEqual([]);
+    });
+
+    it("is another set when the typed name changes again, so the save asks again", () => {
+      const detail = withCreators([person("Ana Lima", "A-1")]);
+      const key = (creators: string) =>
+        lossKey(lossesFor(detail, ["creators"], { ...baseValues(detail), creators }));
+      expect(key("Ana Lira")).not.toBe(key("Ana Lyra"));
+      expect(key("Ana Lira")).toBe(key("Ana Lira"));
+    });
   });
 
   it("names a stored title the save would replace with the source's own (minor 4)", () => {

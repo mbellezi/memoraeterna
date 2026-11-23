@@ -6,10 +6,11 @@ import { sourceFixtureAddress, sourceFixtureTitle } from "./source/source-panel-
 export const surface = "source-edit-rename";
 
 /**
- * "Renomear" (D47, frame 8a): the title is a field inside the `h1`, retyped, with "↵ salva ·
- * Esc cancela" under it. Another window renamed the paper meanwhile, so
- * `conflict=focus:h1 input;key:Enter;wait:400` shows the refused rename recovered in its one
- * field: the typed title stays, "Na versão mais nova: …" says the other one, ↵ saves again.
+ * "Renomear" (D47, frame 8a): the title is a field inside the `h1`, retyped, with "Salvar ↵" and
+ * "Cancelar Esc" under it (E3). Another window renames the paper meanwhile, and the store holds that
+ * version from the refused save on (E4), so `conflict=focus:h1 input;key:Enter;wait:400` shows the
+ * refused rename recovered in its one field: the typed title stays, "Na versão mais nova: …" says
+ * the other one, a line says that "Salvar" writes over it.
  */
 export const fixtures: ScreenModule["fixtures"] = editFixtures;
 
