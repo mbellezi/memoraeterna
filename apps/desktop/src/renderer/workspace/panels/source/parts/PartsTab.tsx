@@ -28,9 +28,9 @@ import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { takeContainerLanding } from "../../../add/container-landing";
-import { BulkPaste } from "../../import/bulk/BulkPaste";
+import { BulkPaste, BulkSeedContext } from "../../import/bulk/BulkPaste";
 import type { PartUnit } from "../../import/composer/part-rules";
-import { Planner } from "./planner/Planner";
+import { Planner, PlannerSeedContext } from "./planner/Planner";
 import {
   changedOrder,
   listText,
@@ -147,6 +147,17 @@ export function PartsTab({
     if (!focusWrite.current && !landed) return;
     focusWrite.current = false;
     write.focus();
+  });
+  // Screens only (no provider in the app): a page seeded with contents or a paste opens on it.
+  const planSeed = useContext(PlannerSeedContext);
+  const bulkSeed = useContext(BulkSeedContext);
+  const seededOpen = useRef(false);
+  useEffect(() => {
+    if (seededOpen.current || workbench.panel !== null || !workbench.container || !target) return;
+    const panel = planSeed?.open ? "plan" : bulkSeed?.open ? "bulk" : null;
+    if (!panel) return;
+    seededOpen.current = true;
+    workbench.openPanel(panel);
   });
 
   if (workbench.panel === "plan" && workbench.container)

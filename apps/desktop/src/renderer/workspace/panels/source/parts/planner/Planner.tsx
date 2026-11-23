@@ -36,6 +36,8 @@ export interface PlannerSeed {
   /** Screens only: the text as if pasted (the screens tool types no text). */
   text: string;
   decisions?: Readonly<Record<number, LineDecision>>;
+  /** Screens only: the parts tab opens on the planner once its list is read. */
+  open?: boolean;
 }
 
 /** Screens and DOM tests only: what the planner opens with, given around the screen's page. */

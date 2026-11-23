@@ -211,8 +211,11 @@ describe("the one-screen note", () => {
     storage.clear();
     dom = createTestDom();
     await compose({ initialKind: "PeriodicalIssue" });
-    // With no text the issue is created with its record only (D47, T242: "Criar edição").
+    // An issue opens on the container entry (T242, frame 7g): "Criar edição" creates it with its
+    // record only; "Texto da edição" goes on to its text.
     expect(button("Create issue"), "the periodical's own verb").toBeTruthy();
+    await click(dom.document.querySelector("[data-entry-text]")!);
+    await settle();
     await type(byId("compose-text"), "Sumário");
     expect(button("Save issue"), "with its text, the issue is saved").toBeTruthy();
     save();

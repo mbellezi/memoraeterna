@@ -1,0 +1,39 @@
+/**
+ * The text "Colar vários capítulos" opens with on the book's screens (T242, frames 6a, 6b): a short
+ * text before the first heading, then the book's last three planned chapters under `#` headings.
+ * Written for these screens; the words are the fixture's own.
+ */
+
+const pt = [
+  "Antes dos três últimos capítulos, uma nota de leitura: eles retomam o que o livro construiu até aqui, do espaço-tempo curvo às partículas, e perguntam o que ainda falta para uma só teoria.",
+  "",
+  "# Buracos de minhoca e viagem no tempo",
+  "",
+  "Gödel, 1949: uma solução das equações de Einstein em que se volta no tempo. O capítulo pergunta se a física permite atalhos entre regiões distantes do espaço e o que impediria uma viagem ao passado. A conjectura de proteção cronológica diz que as leis conspiram para que isso nunca aconteça em escala macroscópica.",
+  "",
+  "# A unificação da física",
+  "",
+  "Juntar a relatividade geral e a mecânica quântica é o problema que atravessa o livro. As teorias parciais descrevem bem seus domínios, mas falham juntas perto de uma singularidade. As cordas são uma candidata, ainda sem uma previsão que se possa testar.",
+  "",
+  "# Conclusão",
+  "",
+  "Por que o universo se dá ao trabalho de existir? A pergunta fica aberta. Uma teoria completa diria como o universo funciona, não por que ele existe; essa outra pergunta seria de todos, cientistas e filósofos."
+].join("\n");
+
+const en = [
+  "Before the last three chapters, a reading note: they gather what the book has built so far, from curved space-time to the particles, and ask what is still missing for a single theory.",
+  "",
+  "# Wormholes and Time Travel",
+  "",
+  "Gödel, 1949: a solution of Einstein's equations in which one goes back in time. The chapter asks whether physics allows shortcuts between distant regions of space and what would stop a journey to the past. The chronology protection conjecture says the laws conspire so that it never happens at a large scale.",
+  "",
+  "# The Unification of Physics",
+  "",
+  "Joining general relativity and quantum mechanics is the problem that runs through the book. The partial theories describe their own domains well, but fail together near a singularity. Strings are a candidate, still without a prediction that can be tested.",
+  "",
+  "# Conclusion",
+  "",
+  "Why does the universe go to the bother of existing? The question stays open. A complete theory would say how the universe works, not why it exists; that other question would be everyone's, scientists and philosophers alike."
+].join("\n");
+
+export const bulkScreenText = (locale: string): string => (locale.startsWith("pt") ? pt : en);

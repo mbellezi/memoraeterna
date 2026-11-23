@@ -398,8 +398,9 @@ export function Composer({
     initialFocus === "catalogue" &&
       !file &&
       !draft &&
-      supportsEnrichment(firstKind) &&
-      (enrichmentEnabled || isDirect)
+      (isDirect
+        ? supportsEnrichment(firstKind) || isContainerEntryKind(firstKind)
+        : supportsEnrichment(firstKind) && enrichmentEnabled)
   );
   /** The chip set by hand: an identifier no longer moves it (T242). */
   const [kindByHand, setKindByHand] = useState(false);

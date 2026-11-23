@@ -622,6 +622,41 @@ export const surfaces: readonly SurfaceEntry[] = [
     "hosted",
     "components/relations/SourceRelationsList.tsx",
     "components/relations/source-relations.screen.tsx"
+  ),
+
+  // T242 (D47): the contents plan, many parts at once and the container entry, each in the real
+  // panel. The planner on a new book (5b; `--interact saved=click:[data-plan-save]` for 5c).
+  entry(
+    "source-plan",
+    "panel",
+    "workspace/panels/source/parts/planner/Planner.tsx",
+    "workspace/panels/source/parts/planner/source-plan.screen.tsx"
+  ),
+  // "Colar vários capítulos" on the book in progress (6a), and after a partial failure (6b).
+  entry(
+    "source-bulk",
+    "panel",
+    "workspace/panels/import/bulk/BulkPaste.tsx",
+    "workspace/panels/import/bulk/source-bulk.screen.tsx"
+  ),
+  entry(
+    "source-bulk-resume",
+    "panel",
+    "workspace/panels/import/bulk/BulkPaste.tsx",
+    "workspace/panels/import/bulk/source-bulk-resume.screen.tsx"
+  ),
+  // "Novo livro, revista ou artigo…": a title's records (7b), the lookup off (7e); an issue (7g).
+  entry(
+    "import-container",
+    "panel",
+    "workspace/panels/import/identify/container-entry.ts",
+    "workspace/panels/import/identify/import-container.screen.tsx"
+  ),
+  entry(
+    "import-container-issue",
+    "panel",
+    "workspace/panels/import/identify/container-entry.ts",
+    "workspace/panels/import/identify/import-container-issue.screen.tsx"
   )
 ];
 

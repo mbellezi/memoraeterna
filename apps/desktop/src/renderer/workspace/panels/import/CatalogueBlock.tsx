@@ -11,6 +11,7 @@ import { Kbd } from "../../../components/ui/kbd";
 import {
   draftToValues,
   expandProvenance,
+  supportsEnrichment,
   type FieldProvenance,
   type FormValues
 } from "./descriptor-values";
@@ -153,7 +154,9 @@ export function CatalogueBlock({
     !enabled ||
     entry.kind === "empty" ||
     entry.kind === "url" ||
-    (entry.kind === "title" && entry.value.length < 2)
+    (entry.kind === "title" && entry.value.length < 2) ||
+    // A magazine's issue has no catalogue by title (T242, frame 7g); an identifier still goes.
+    (entry.kind === "title" && !supportsEnrichment(sourceType))
       ? null
       : `${entry.kind}:${entry.value}:${attempt}`;
   const answered = lookupKey !== null && lookup?.key === lookupKey ? lookup : null;

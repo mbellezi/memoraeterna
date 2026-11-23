@@ -52,6 +52,8 @@ export interface BulkSeed {
   joinLead?: boolean;
   /** Screens only: row states by row index, as a partial failure leaves them. */
   statuses?: Readonly<Record<number, RowStatus>>;
+  /** Screens only: the parts tab opens on the paste once its list is read. */
+  open?: boolean;
 }
 
 /** Screens and DOM tests only: what the paste opens with, given around the screen's page. */
