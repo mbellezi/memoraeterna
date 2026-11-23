@@ -134,9 +134,12 @@ test("a title typo fixed where the source is shown, in two gestures", async () =
     await page.keyboard.insertText("\n\nUma linha a mais (E2E T241).");
     await panel.locator("[data-edit-save]").click();
     // A source stored in an older format names what a save drops first: the save is then asked
-    // again ("Salvar mesmo assim").
+    // again ("Salvar mesmo assim"), a button of its own that ignores presses for its first 600 ms.
     const anyway = panel.locator('[data-edit-save="anyway"]');
-    if (await anyway.isVisible().catch(() => false)) await anyway.click();
+    if (await anyway.isVisible().catch(() => false)) {
+      await page.waitForTimeout(700);
+      await anyway.click();
+    }
     const strip = panel.locator("[data-after-save]");
     await expect(strip).toBeVisible({ timeout: 60_000 });
     await expect(strip).toContainText(t("sourcePage.inPlaceEdit.textSavedTitle"));
