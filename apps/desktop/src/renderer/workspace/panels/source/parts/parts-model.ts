@@ -49,6 +49,8 @@ export interface PlannedRow {
   title: string;
   number: string | null;
   value: number | null;
+  /** Where a plan row without a number stands among the numbered ones (it has no slot of its own). */
+  order?: number;
   firstPage: string | null;
   lastPage: string | null;
   /** The row is the page's target: the one N¹ and the primary write. */
@@ -230,6 +232,31 @@ export function workbenchRows(input: {
         }
       ];
     }
+    // A row kept "sem número" stays without one (T242 G2): never a slot, placed before the next
+    // numbered plan row (`order`), last when none follows.
+    if (!entry.number && (input.plan ?? []).some((row) => Boolean(row.number))) {
+      const following = (input.plan ?? [])
+        .slice(index + 1)
+        .map((later) => parsePartNumber(later.number)?.value)
+        .find((value) => value !== undefined);
+      return [
+        {
+          kind: "planned",
+          key: `plan-${index}`,
+          planIndex: index,
+          title: entry.title,
+          number: null,
+          value: null,
+          ...(following === undefined
+            ? {}
+            : { order: following - 1 + (index + 1) / ((input.plan?.length ?? 0) + 2) }),
+          firstPage: entry.pages?.start ?? null,
+          lastPage: entry.pages?.end ?? null,
+          next: false,
+          draft: false
+        }
+      ];
+    }
     const number = parsePartNumber(entry.number) ?? { value: index + 1, style: "arabic" as const };
     if (taken.has(number.value)) return [];
     const isTarget = targetValue !== null && number.value === targetValue;
@@ -281,7 +308,12 @@ function mergeRows(
   planned: readonly PlannedRow[],
   unit: PartUnit
 ): WorkbenchRow[] {
-  const keyOf = (row: WorkbenchRow) => (unit === "articles" ? pageValue(row.firstPage) : row.value);
+  const keyOf = (row: WorkbenchRow) =>
+    unit === "articles"
+      ? pageValue(row.firstPage)
+      : row.kind === "planned" && row.order !== undefined
+        ? row.order
+        : row.value;
   // Written parts keep their own order (position and creation ties); a planned row goes before the
   // first written row whose key is greater than its own, and rows with no key go last.
   const out: WorkbenchRow[] = [];

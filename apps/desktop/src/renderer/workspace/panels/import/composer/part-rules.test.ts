@@ -132,8 +132,9 @@ describe("the next part's number", () => {
 
   it("gives one plan row's slot when it is asked for by its index", () => {
     const plan = [{ number: "1", title: "Um" }, { title: "Dois" }, { number: "IX", title: "Nove" }];
+    // A row kept "sem número" in a numbered plan has no slot of its own (T242 G2).
     expect(planSlotAt({ kind: "BookChapter", plan, index: 1 })).toEqual({
-      number: "2",
+      number: null,
       plan: plan[1]
     });
     expect(planSlotAt({ kind: "BookChapter", plan, index: 2 })).toEqual({
@@ -154,8 +155,20 @@ describe("the next part's number", () => {
       { id: "a", title: "Outro título", number: "2", firstPage: null },
       { id: "b", title: "Nove", number: "9", firstPage: null }
     ];
-    // "Dois" is slot 2 by its place, and chapter 2 is written; "IX" is 9, written too.
-    expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toBeNull();
+    // "Dois" has no number in a numbered plan: chapter 2 written does not hold it, its title would;
+    // "IX" is 9, written.
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toEqual({
+      number: null,
+      plan: plan[1]
+    });
+    expect(
+      planSlotAt({
+        kind: "BookChapter",
+        plan,
+        index: 1,
+        siblings: [{ id: "c", title: "Dois", number: null, firstPage: null }]
+      })
+    ).toBeNull();
     expect(planSlotAt({ kind: "BookChapter", plan, index: 2, siblings: written })).toBeNull();
     expect(planSlotAt({ kind: "BookChapter", plan, index: 0, siblings: written })).toEqual({
       number: "1",

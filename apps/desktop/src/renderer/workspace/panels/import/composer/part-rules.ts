@@ -226,12 +226,20 @@ export function nextPartSlot(input: {
   // A numbered plan row is written when a part holds its number (two rows may share a title, as
   // two "Interlúdio" do); a row the plan left unnumbered also when a part has its title.
   const written = new Set(input.siblings.map((part) => fold(part.title)));
-  // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list.
+  // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list,
+  // unless the plan numbers other rows: then it was kept "sem número" and has no slot (T242 G2).
+  const mixed = plan.some((row) => Boolean(row.number));
   const slots = plan
-    .map((row, index) => ({
-      row,
-      number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
-    }))
+    .flatMap((row, index) =>
+      !row.number && mixed
+        ? []
+        : [
+            {
+              row,
+              number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
+            }
+          ]
+    )
     .filter(
       (slot) =>
         !taken.has(slot.number.value) &&
@@ -262,7 +270,11 @@ export function planSlotAt(input: {
   const row = input.plan?.[input.index];
   if (!row) return null;
   const siblings = input.siblings ?? [];
-  if (numberFieldOf(input.kind) === null) {
+  // An article, or a row kept "sem número" in a numbered plan (T242 G2): written when a part has its title.
+  if (
+    numberFieldOf(input.kind) === null ||
+    (!row.number && input.plan!.some((each) => Boolean(each.number)))
+  ) {
     const title = fold(row.title);
     return siblings.some((part) => fold(part.title) === title) ? null : { number: null, plan: row };
   }

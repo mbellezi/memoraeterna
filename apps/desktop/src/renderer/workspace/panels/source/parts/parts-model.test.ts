@@ -171,6 +171,26 @@ describe("the parts model: planned rows", () => {
     expect(labels(rows)).toEqual(["w:1", "p:2", "p:3"]);
   });
 
+  it("keeps a row saved “sem número” in a numbered plan without a number, in its place (T242 G2)", () => {
+    const entries: ContentsPlanEntry[] = [
+      { title: "Prefácio" },
+      { number: "1", title: "Um" },
+      { number: "2", title: "Dois" },
+      { title: "Notas" }
+    ];
+    // Chapter 1 written: "Prefácio" is never hidden by it, nor numbered 1.
+    const { rows, target } = rowsOf({ parts: [part(1, { title: "Um" })], plan: entries });
+    expect(labels(rows)).toEqual(["p:Prefácio", "w:1", "p:2", "p:Notas"]);
+    expect(target.number).toBe("2");
+    // "Notas" is never proposed as chapter 3 by its place.
+    const all = rowsOf({
+      parts: [part(1, { title: "Um" }), part(2, { title: "Dois" })],
+      plan: entries
+    });
+    expect(all.target.number).toBe("3");
+    expect(all.target.title).not.toBe("Notas");
+  });
+
   it("gives a draft with no plan row its own row, marked as the target", () => {
     const draft: ContainerDraft = { number: "5", title: "O rascunho", savedAt: at(0) };
     const { rows, target } = rowsOf({ parts: [part(1), part(2)], draft });
