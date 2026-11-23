@@ -2,7 +2,11 @@ import type { PanelLoadState } from "../../../PanelFrame";
 import type { ScreenModule } from "../../../surfaces";
 import { ImportErrorPage } from "../page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "../screen-frame";
+import { containerEntryKinds } from "./container-entry";
 import { EntryComposer, ReportWhen } from "./container-screen-parts";
+
+/** The chip's second kind: "Edição de periódico". */
+const issueKind = containerEntryKinds[1];
 
 export const surface = "import-container-issue";
 
@@ -45,7 +49,7 @@ function IssueScreen() {
                 state={settings.metadataEnrichmentEnabled ? "success" : "empty"}
               >
                 <EntryComposer
-                  kind="PeriodicalIssue"
+                  kind={issueKind}
                   entry="Quatro Cinco Um, nº 88"
                   enrichment={settings.metadataEnrichmentEnabled}
                   values={

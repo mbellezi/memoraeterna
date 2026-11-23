@@ -78,8 +78,12 @@ const chapterWords =
 /** The words a part (a group of chapters) starts with. */
 const partWords = "parte|part|partie|livro|book|libro|livre|tomo|volume|vol";
 /** The ordinals a part heading may spell out ("Parte primeira", "Part One"). */
-const ordinalWords =
-  "um|uma|dois|duas|tres|quatro|cinco|primeira|segunda|terceira|quarta|quinta|primeiro|segundo|terceiro|one|two|three|four|five|first|second|third|fourth|fifth|premiere|deuxieme|troisieme|prima|seconda|terza";
+const ordinalWords = [
+  "um|uma|dois|duas|tres|quatro|cinco",
+  "primeira|segunda|terceira|quarta|quinta|primeiro|segundo|terceiro",
+  "one|two|three|four|five|first|second|third|fourth|fifth",
+  "premiere|deuxieme|troisieme|prima|seconda|terza"
+].join("|");
 
 /** A roman numeral token (I to C, either case). */
 const romanToken = "[ivxlcIVXLC]{1,8}";

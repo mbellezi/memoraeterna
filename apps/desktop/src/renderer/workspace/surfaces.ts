@@ -642,14 +642,14 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "source-bulk-resume",
     "panel",
-    "workspace/panels/import/bulk/BulkPaste.tsx",
+    "workspace/panels/import/bulk/bulk-screen-fixtures.ts",
     "workspace/panels/import/bulk/source-bulk-resume.screen.tsx"
   ),
   // "Novo livro, revista ou artigo…": a title's records (7b), the lookup off (7e); an issue (7g).
   entry(
     "import-container",
     "panel",
-    "workspace/panels/import/identify/container-entry.ts",
+    "workspace/panels/import/identify/container-screen-parts.tsx",
     "workspace/panels/import/identify/import-container.screen.tsx"
   ),
   entry(
