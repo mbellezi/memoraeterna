@@ -124,7 +124,8 @@ export function splitByHeadings(input: string, level?: number): HeadingSplit {
   const lines = text.split("\n");
   const headings = headingsOf(text);
   const levels = [...new Set(headings.map((heading) => heading.level))].sort((a, b) => a - b);
-  const cutLevel = level !== undefined && levels.includes(level) ? level : defaultLevel(headings, levels);
+  const cutLevel =
+    level !== undefined && levels.includes(level) ? level : defaultLevel(headings, levels);
   if (cutLevel === null) {
     const words = countWords(text);
     return { levels, level: null, lead: words ? { text: text.trim(), words } : null, parts: [] };
@@ -134,7 +135,9 @@ export function splitByHeadings(input: string, level?: number): HeadingSplit {
   // before it ("# Parte II" over "## C"): they open it rather than close the part before. The
   // first part does not reach back: what is over it is the lead (a book's own title).
   const shallower = new Map(
-    headings.filter((heading) => heading.level < cutLevel).map((heading) => [heading.next - 1, heading])
+    headings
+      .filter((heading) => heading.level < cutLevel)
+      .map((heading) => [heading.next - 1, heading])
   );
   const starts = cuts.map((heading, index) => {
     if (index === 0) return heading.line;
@@ -153,7 +156,10 @@ export function splitByHeadings(input: string, level?: number): HeadingSplit {
     }
     return start;
   });
-  const leadText = lines.slice(0, starts[0] ?? lines.length).join("\n").trim();
+  const leadText = lines
+    .slice(0, starts[0] ?? lines.length)
+    .join("\n")
+    .trim();
   const leadWords = countWords(leadText);
   const parts = cuts.map((heading, index): SplitPart => {
     const end = starts[index + 1] ?? lines.length;

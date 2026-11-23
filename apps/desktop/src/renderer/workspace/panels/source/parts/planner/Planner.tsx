@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AlertTriangle, Check, ChevronRight, CircleHelp, ClipboardList, RotateCw } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  ClipboardList,
+  RotateCw
+} from "lucide-react";
 import type { ContentsPlanEntry } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -171,12 +178,12 @@ export function Planner({
     (text.trim() && outcome.problem
       ? problemText(outcome.problem)
       : view === "preview" && undecided > 0
-        ? t(
-            undecided === 1 ? "sourcePage.plan.undecidedOne" : "sourcePage.plan.undecided",
-            { values: { count: undecided } }
-          )
+        ? t(undecided === 1 ? "sourcePage.plan.undecidedOne" : "sourcePage.plan.undecided", {
+            values: { count: undecided }
+          })
         : null);
-  const warn = refused !== null && refused !== "reloaded" ? true : Boolean(text.trim() && outcome.problem);
+  const warn =
+    refused !== null && refused !== "reloaded" ? true : Boolean(text.trim() && outcome.problem);
 
   return (
     <section
@@ -238,9 +245,7 @@ export function Planner({
           </p>
           {text.trim() ? (
             <p className="m-0 flex flex-wrap items-center gap-x-3 text-sm text-secondary-foreground">
-              <span>
-                {countLine(t, unit, recognised, unknown.length)}
-              </span>
+              <span>{countLine(t, unit, recognised, unknown.length)}</span>
               <Button
                 type="button"
                 variant="link"
@@ -263,10 +268,9 @@ export function Planner({
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                {t(
-                  parsed.pasted === 1 ? "sourcePage.plan.pastedOne" : "sourcePage.plan.pasted",
-                  { values: { count: parsed.pasted } }
-                )}
+                {t(parsed.pasted === 1 ? "sourcePage.plan.pastedOne" : "sourcePage.plan.pasted", {
+                  values: { count: parsed.pasted }
+                })}
               </span>
             </span>
             <Button
@@ -287,7 +291,10 @@ export function Planner({
             {countLine(t, unit, recognised, unknown.length)}
           </h4>
           {written > 0 ? (
-            <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]" data-plan-written="">
+            <p
+              className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
+              data-plan-written=""
+            >
               {t(
                 written === 1
                   ? byUnit("sourcePage.plan.writtenStayOne", unit)
@@ -331,7 +338,10 @@ export function Planner({
               {warn ? (
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
               ) : (
-                <CircleHelp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary-foreground" />
+                <CircleHelp
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
+                />
               )}
               <span className="min-w-0 [text-wrap:pretty]">{status}</span>
               {refused === "changed" ? (
@@ -422,7 +432,9 @@ function EntryRow({ t, line }: { t: Translator; line: Extract<ParsedLine, { kind
         {line.title}
       </span>
       <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-        {line.pages ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(line.pages) } }) : ""}
+        {line.pages
+          ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(line.pages) } })
+          : ""}
       </span>
     </div>
   );
@@ -454,7 +466,10 @@ function UnknownRow({
       data-plan-unknown={line.index}
       data-decision={decision?.kind ?? "undecided"}
     >
-      <CircleHelp aria-hidden="true" className="size-3.5 self-start mt-2 text-secondary-foreground" />
+      <CircleHelp
+        aria-hidden="true"
+        className="size-3.5 self-start mt-2 text-secondary-foreground"
+      />
       <span className="self-start">
         <Input
           id={`${idBase}-number`}

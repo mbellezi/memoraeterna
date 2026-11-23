@@ -53,7 +53,9 @@ function IssueScreen() {
                   entry="Quatro Cinco Um, nº 88"
                   enrichment={settings.metadataEnrichmentEnabled}
                   values={
-                    settings.metadataEnrichmentEnabled ? { publicationTitle: "Quatro Cinco Um" } : {}
+                    settings.metadataEnrichmentEnabled
+                      ? { publicationTitle: "Quatro Cinco Um" }
+                      : {}
                   }
                 />
               </ReportWhen>

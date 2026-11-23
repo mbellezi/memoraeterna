@@ -2,11 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentsPlanSchema, SourceDescriptorSchema } from "@app/domain";
 
 import type { IngestionResult } from "../../../../../shared/ipc";
-import {
-  bookDetail,
-  bookParts,
-  workbenchBookId
-} from "../../source/source-workbench-fixtures";
+import { bookDetail, bookParts, workbenchBookId } from "../../source/source-workbench-fixtures";
 import type { PartContainer } from "../composer/part-context";
 import { draftStorageKey, readDraft, writeDraft } from "../composer/draft-store";
 import { bulkRows, bulkTally, saveBulk, type BulkRow, type RowStatus } from "./bulk-model";
@@ -110,7 +106,7 @@ describe("bulkRows: what the preview shows is what is saved", () => {
 
 function fakeApi(fail: Record<number, string> = {}) {
   let call = 0;
-  const createManual = vi.fn(async (_input: unknown): Promise<IngestionResult> => {
+  const createManual = vi.fn<(input: unknown) => Promise<IngestionResult>>(async () => {
     call += 1;
     const message = fail[call];
     if (message) throw new Error(message);
@@ -125,7 +121,9 @@ function fakeApi(fail: Record<number, string> = {}) {
       duplicate: false
     } as unknown as IngestionResult;
   });
-  const process = vi.fn(async (_input: unknown) => ({ batchId: "b", queued: [] }));
+  const process = vi.fn<(input: unknown) => Promise<{ batchId: string; queued: never[] }>>(
+    async () => ({ batchId: "b", queued: [] })
+  );
   return { api: { ingestion: { createManual, process } }, createManual, process };
 }
 
@@ -217,7 +215,14 @@ describe("saveBulk: the scheme A4 kept", () => {
       missing: [rows[2]],
       failed: rows[2]
     });
-    expect(seen.map(([, kind]) => kind)).toEqual(["saving", "saved", "saving", "saved", "saving", "failed"]);
+    expect(seen.map(([, kind]) => kind)).toEqual([
+      "saving",
+      "saved",
+      "saving",
+      "saved",
+      "saving",
+      "failed"
+    ]);
 
     const again = fakeApi();
     const resumed = await saveBulk(again.api as never, {
@@ -251,9 +256,9 @@ describe("saveBulk: the scheme A4 kept", () => {
     const { api, createManual } = fakeApi();
     await saveBulk(api as never, { container, parts, rows, mode: "storeOnly", statuses: {} });
     expect(createManual).toHaveBeenCalledTimes(1);
-    expect((createManual.mock.calls as unknown as Array<[ManualCall]>)[0]![0].descriptor.title).toBe(
-      "Conclusão"
-    );
+    expect(
+      (createManual.mock.calls as unknown as Array<[ManualCall]>)[0]![0].descriptor.title
+    ).toBe("Conclusão");
   });
 
   it("a part main finds already stored is saved as existing, and not processed again", async () => {
@@ -279,7 +284,11 @@ describe("saveBulk: the scheme A4 kept", () => {
       mode: "secondBrain",
       statuses: {}
     });
-    expect(result.statuses[rows[0]!.key]).toEqual({ kind: "saved", id: "existing-id", existing: true });
+    expect(result.statuses[rows[0]!.key]).toEqual({
+      kind: "saved",
+      id: "existing-id",
+      existing: true
+    });
     expect(process.mock.calls[0]?.[0]).toMatchObject({
       plan: { targetSourceItemIds: result.created }
     });
@@ -325,6 +334,8 @@ describe("saveBulk never touches a composer draft", () => {
       statuses: {}
     });
     expect(items.get(draftStorageKey)).toBe(before);
-    expect(readDraft(workbenchBookId)?.text).toBe("O termo buraco negro é de origem muito recente.");
+    expect(readDraft(workbenchBookId)?.text).toBe(
+      "O termo buraco negro é de origem muito recente."
+    );
   });
 });

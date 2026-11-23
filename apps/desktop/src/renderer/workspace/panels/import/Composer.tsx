@@ -755,16 +755,16 @@ export function Composer({
     const written = Object.fromEntries(names.map((name) => [name, record.values[name]!]));
     setValues((current) => ({
       ...current,
-      ...Object.fromEntries(
-        Object.entries(typed).filter(([name]) => isUnset(name, current[name]))
-      ),
+      ...Object.fromEntries(Object.entries(typed).filter(([name]) => isUnset(name, current[name]))),
       ...Object.fromEntries(
         Object.entries(written).filter(([name]) => isUnset(name, current[name]))
       )
     }));
     setProvenance((current) => ({
       ...current,
-      ...Object.fromEntries(Object.keys(typed).map((name) => [name, { source: "manual" as const }])),
+      ...Object.fromEntries(
+        Object.keys(typed).map((name) => [name, { source: "manual" as const }])
+      ),
       ...Object.fromEntries(names.map((name) => [name, record.provenance[name]!]))
     }));
     setFromCatalogue((current) => new Set([...current, ...names]));
@@ -1946,10 +1946,12 @@ export function Composer({
                     setLookup({ state, entry });
                     if (entry.kind !== lookup.entry.kind) setEntryBlocked(null);
                   }}
-                  kindHeld={identifierHeld({ current: kind, entry: lookup.entry, byHand: kindByHand })}
-                  {...(isDirect
-                    ? { belowEntry: entryChips, onLink: openLinkFromEntry }
-                    : {})}
+                  kindHeld={identifierHeld({
+                    current: kind,
+                    entry: lookup.entry,
+                    byHand: kindByHand
+                  })}
+                  {...(isDirect ? { belowEntry: entryChips, onLink: openLinkFromEntry } : {})}
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />
@@ -2163,7 +2165,11 @@ export function Composer({
                   onKind={chooseKindByIdentifier}
                   onRecord={applyRecord}
                   onState={(state, entry) => setLookup({ state, entry })}
-                  kindHeld={identifierHeld({ current: kind, entry: lookup.entry, byHand: kindByHand })}
+                  kindHeld={identifierHeld({
+                    current: kind,
+                    entry: lookup.entry,
+                    byHand: kindByHand
+                  })}
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />

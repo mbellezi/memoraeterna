@@ -165,7 +165,9 @@ export function BulkPaste({
     return out;
   }, [statuses, seeded, rows]);
   const tally = bulkTally(rows, shown);
-  const attempted = tally.toCreate.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
+  const attempted = tally.toCreate.some(
+    (row) => shown[row.key] && shown[row.key]!.kind !== "pending"
+  );
   const canSave = !saving && tally.missing.length > 0;
 
   useEffect(() => {
@@ -251,22 +253,23 @@ export function BulkPaste({
         );
   const failedRow = tally.failed;
   const failedStatus = failedRow ? shown[failedRow.key] : undefined;
-  const status = failedRow && failedStatus?.kind === "failed"
-    ? t(byUnit("import.bulk.partial", unit), {
-        values: {
-          saved: tally.saved.length,
-          total: tally.toCreate.length,
-          part: failedRow.number ?? failedRow.title,
-          reason: t(failedStatus.reason)
-        }
-      })
-    : processFailed
-      ? t("import.bulk.processFailed")
-      : view === "preview" && tally.toCreate.length === 0 && rows.length > 0
-        ? t(byUnit("import.bulk.nothingNew", unit))
-        : view === "preview" && rows.length === 0 && text.trim()
-          ? t("import.bulk.noHeadings")
-          : null;
+  const status =
+    failedRow && failedStatus?.kind === "failed"
+      ? t(byUnit("import.bulk.partial", unit), {
+          values: {
+            saved: tally.saved.length,
+            total: tally.toCreate.length,
+            part: failedRow.number ?? failedRow.title,
+            reason: t(failedStatus.reason)
+          }
+        })
+      : processFailed
+        ? t("import.bulk.processFailed")
+        : view === "preview" && tally.toCreate.length === 0 && rows.length > 0
+          ? t(byUnit("import.bulk.nothingNew", unit))
+          : view === "preview" && rows.length === 0 && text.trim()
+            ? t("import.bulk.noHeadings")
+            : null;
   const headingsMark = "#".repeat(split.level ?? 1);
 
   return (
@@ -447,7 +450,13 @@ export function BulkPaste({
             ) : null}
             {rows.map((row) => (
               <li key={row.key} className="col-span-full grid grid-cols-subgrid">
-                <RowView t={t} unit={unit} row={row} status={shown[row.key]} attempted={attempted} />
+                <RowView
+                  t={t}
+                  unit={unit}
+                  row={row}
+                  status={shown[row.key]}
+                  attempted={attempted}
+                />
               </li>
             ))}
           </ul>

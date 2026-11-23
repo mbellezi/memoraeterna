@@ -54,7 +54,11 @@ async function plan(
     />
   );
   await dom.render(
-    seed ? <PlannerSeedContext.Provider value={seed}>{element}</PlannerSeedContext.Provider> : element
+    seed ? (
+      <PlannerSeedContext.Provider value={seed}>{element}</PlannerSeedContext.Provider>
+    ) : (
+      element
+    )
   );
   await settle();
   return { onClose, save };
@@ -95,7 +99,10 @@ describe("the planner", () => {
 
   it("hands the focus from the field to Save when a paste opens the preview (the e2e's ⌘↵)", async () => {
     // A focused text field makes React watch it the legacy way here (the test DOM has no `oninput`).
-    const proto = Object.getPrototypeOf(dom.document.createElement("textarea")) as Record<string, unknown>;
+    const proto = Object.getPrototypeOf(dom.document.createElement("textarea")) as Record<
+      string,
+      unknown
+    >;
     proto.attachEvent ??= () => undefined;
     proto.detachEvent ??= () => undefined;
     await plan(null, async () => ({ status: "saved" }));
@@ -103,7 +110,9 @@ describe("the planner", () => {
     expect(dom.document.activeElement).toBe(field);
     // The field's own handlers, as React gives them (the test DOM has no input or paste events).
     const key = Object.keys(field).find((name) => name.startsWith("__reactProps$")) ?? "";
-    const props = (field as unknown as Record<string, Record<string, (event: unknown) => void>>)[key]!;
+    const props = (field as unknown as Record<string, Record<string, (event: unknown) => void>>)[
+      key
+    ]!;
     await dom.act(() => props.onChange!({ target: { value: pdfContents } }));
     await dom.act(() => props.onPaste!({}));
     await settle(4);
@@ -142,10 +151,9 @@ describe("the planner", () => {
   });
 
   it("refuses a number shared by two lines, saying which, with no call", async () => {
-    const { save } = await plan(
-      { text: "1. Um\n1. Outro\n2. Dois" },
-      async () => ({ status: "saved" })
-    );
+    const { save } = await plan({ text: "1. Um\n1. Outro\n2. Dois" }, async () => ({
+      status: "saved"
+    }));
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save).not.toHaveBeenCalled();
@@ -160,7 +168,7 @@ describe("the planner", () => {
     ];
     const { save } = await plan(null, async () => ({ status: "saved" }), { plan: saved });
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
-    expect(q('[data-plan-unknown]').getAttribute("data-decision")).toBe("keep");
+    expect(q("[data-plan-unknown]").getAttribute("data-decision")).toBe("keep");
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save.mock.calls[0]![0], "saved again unchanged").toEqual(saved);

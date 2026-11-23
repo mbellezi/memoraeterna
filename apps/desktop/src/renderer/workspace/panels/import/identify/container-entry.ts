@@ -56,8 +56,7 @@ export function entryCreateValues(entry: CatalogueEntry, values: FormValues): Fo
 }
 
 export type EntryGate =
-  | { ready: true }
-  | { ready: false; reason: "title" | "publicationTitle" | "link" };
+  { ready: true } | { ready: false; reason: "title" | "publicationTitle" | "link" };
 
 /**
  * What blocks the entry's primary: a link (it is a web article, not a container), a missing title

@@ -241,7 +241,8 @@ function readHead(text: string): Head {
     return { kind: "number", number, rest: after };
   }
   // "1.2 Escopo", "1.2.3": a deeper level.
-  if (/^\d{1,3}\.\d{1,3}(?:\.\d{1,3})*\.?(?:\s|$)/u.test(text)) return { kind: "level", rest: text };
+  if (/^\d{1,3}\.\d{1,3}(?:\.\d{1,3})*\.?(?:\s|$)/u.test(text))
+    return { kind: "level", rest: text };
   // "1. Title", "1) Title", "12 Title", "1 — Title".
   const digits = /^(\d{1,4})(?:[.):]\s*|\s*[—–-]\s+|\s+)(?=\S)/u.exec(text);
   if (digits) return { kind: "number", number: digits[1]!, rest: text.slice(digits[0].length) };
@@ -269,7 +270,11 @@ export function parseContents(text: string): ParsedContents {
   type Read = { index: number; raw: string; head: Head; pages?: PlanPages; title: string };
   const reads: Read[] = [];
   raws.forEach((raw, index) => {
-    const line = raw.normalize("NFC").replace(marker, "").replace(/\u00a0/gu, " ").trim();
+    const line = raw
+      .normalize("NFC")
+      .replace(marker, "")
+      .replace(/\u00a0/gu, " ")
+      .trim();
     if (!line) return;
     const head = readHead(line);
     const { rest, pages } = takePages(head.rest, head.kind === "number");
@@ -406,7 +411,9 @@ export function keptByPlan(
   plan: readonly ContentsPlanEntry[] | null | undefined
 ): Record<number, LineDecision> {
   if (!plan) return {};
-  const unnumbered = new Set(plan.filter((entry) => !entry.number).map((entry) => fold(entry.title)));
+  const unnumbered = new Set(
+    plan.filter((entry) => !entry.number).map((entry) => fold(entry.title))
+  );
   const out: Record<number, LineDecision> = {};
   for (const line of parsed.lines)
     if (line.kind === "unknown" && unnumbered.has(fold(line.title)))

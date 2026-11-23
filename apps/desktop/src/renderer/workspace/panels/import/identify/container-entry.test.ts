@@ -20,10 +20,16 @@ describe("the identifiers the entry recognises, offline", () => {
     ["ISBN 978 0 306 40615 7", { kind: "isbn", value: "9780306406157" }],
     ["0-306-40615-2", { kind: "isbn", value: "0306406152" }],
     ["080442957x", { kind: "isbn", value: "080442957X" }],
-    ["10.1111/j.1745-6916.2006.00012.x", { kind: "doi", value: "10.1111/j.1745-6916.2006.00012.x" }],
+    [
+      "10.1111/j.1745-6916.2006.00012.x",
+      { kind: "doi", value: "10.1111/j.1745-6916.2006.00012.x" }
+    ],
     ["https://doi.org/10.1038/nature12373", { kind: "doi", value: "10.1038/nature12373" }],
     ["doi: 10.1038/nature12373", { kind: "doi", value: "10.1038/nature12373" }],
-    ["https://piaui.folha.uol.com.br/materia/x", { kind: "url", value: "https://piaui.folha.uol.com.br/materia/x" }],
+    [
+      "https://piaui.folha.uol.com.br/materia/x",
+      { kind: "url", value: "https://piaui.folha.uol.com.br/materia/x" }
+    ],
     ["Raízes do Brasil", { kind: "title", value: "Raízes do Brasil" }],
     ["   ", { kind: "empty" }]
   ])("reads %j", (input, expected) => {
@@ -80,9 +86,10 @@ describe("the kind chip", () => {
 
 describe("what “Criar livro” creates with", () => {
   it("takes the entry's title when no record gave one", () => {
-    expect(entryCreateValues(recogniseCatalogueEntry("Vidas secas"), { language: "und" })).toEqual(
-      { language: "und", title: "Vidas secas" }
-    );
+    expect(entryCreateValues(recogniseCatalogueEntry("Vidas secas"), { language: "und" })).toEqual({
+      language: "und",
+      title: "Vidas secas"
+    });
   });
 
   it("keeps a title a record or the person wrote, and puts a typed identifier in its empty field", () => {

@@ -242,9 +242,10 @@ describe("the container entry's lookup", () => {
       descriptor: { type: "Book", title: "Vidas secas" }
     });
     expect(onSaved).toHaveBeenCalledWith(created, "import.status.saved");
-    expect(takeContainerLanding(created), "the book lands on its parts, the write button focused").toBe(
-      true
-    );
+    expect(
+      takeContainerLanding(created),
+      "the book lands on its parts, the write button focused"
+    ).toBe(true);
   });
 });
 
@@ -254,8 +255,8 @@ describe("the container entry's chip and primary", () => {
     // The chip's menu, by hand: "Edição de periódico".
     dom.key(dom.document.querySelector('button[aria-label="Tipo: Livro"]')!, "Enter");
     await settle();
-    const issue = [...dom.document.querySelectorAll("[role=menuitemradio]")].find(
-      (item) => item.textContent?.includes("Edição de periódico")
+    const issue = [...dom.document.querySelectorAll("[role=menuitemradio]")].find((item) =>
+      item.textContent?.includes("Edição de periódico")
     );
     expect(issue).toBeTruthy();
     await click(issue!);

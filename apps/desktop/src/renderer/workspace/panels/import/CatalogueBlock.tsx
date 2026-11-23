@@ -352,9 +352,12 @@ export function CatalogueBlock({
           <CheckCircle2 aria-hidden="true" />
           <span>
             {kindHeld
-              ? t(entry.kind === "isbn" ? "import.container.isbnHeld" : "import.container.doiHeld", {
-                  values: { kind: t(kindNameKeys[sourceType]) }
-                })
+              ? t(
+                  entry.kind === "isbn" ? "import.container.isbnHeld" : "import.container.doiHeld",
+                  {
+                    values: { kind: t(kindNameKeys[sourceType]) }
+                  }
+                )
               : t(
                   entry.kind === "isbn"
                     ? "import.catalogue.isbnRecognised"

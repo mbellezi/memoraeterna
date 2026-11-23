@@ -55,6 +55,8 @@ export async function savePlan(
     return { status: "saved" };
   } catch (error) {
     const stop = orderStopOf(error);
-    return { status: stop === "changed" ? "changed" : stop === "processing" ? "processing" : "failed" };
+    return {
+      status: stop === "changed" ? "changed" : stop === "processing" ? "processing" : "failed"
+    };
   }
 }

@@ -88,7 +88,9 @@ export function bulkRows(input: {
         planned?.number ??
         nextPartSlot({ kind, siblings: [...input.parts, ...assigned], plan }).number);
     const text =
-      part.index === 0 && input.joinLead && split.lead ? joinLead(split.lead.text, part.text) : part.text;
+      part.index === 0 && input.joinLead && split.lead
+        ? joinLead(split.lead.text, part.text)
+        : part.text;
     const existing = written.get(fold(title)) ?? null;
     if (number !== null)
       assigned.push({ id: `bulk-${part.index}`, title, number, firstPage: null });
@@ -127,20 +129,31 @@ export interface BulkSaveResult {
 }
 
 /** The descriptor of one row: the part composer's prefill (parent, inherited fields), its number, title and pages. */
-export function rowDescriptor(container: PartContainer, parts: readonly SiblingPart[], row: BulkRow) {
+export function rowDescriptor(
+  container: PartContainer,
+  parts: readonly SiblingPart[],
+  row: BulkRow
+) {
   const kind = partKindOf(container.type)!;
   const context = buildPartContext(container, parts);
   const numberField = numberFieldOf(kind);
-  const { pageStart: _start, pageEnd: _end, ...rest } = context.values;
+  // The context's pages are the previous part's; a pasted part carries only its own.
+  const rest = Object.fromEntries(
+    Object.entries(context.values).filter(([name]) => name !== "pageStart" && name !== "pageEnd")
+  );
   const values: FormValues = {
     ...rest,
     title: row.title,
     ...(numberField ? { [numberField]: row.number ?? "" } : {}),
-    ...(row.pages ? { pageStart: row.pages.start, ...(row.pages.end ? { pageEnd: row.pages.end } : {}) } : {})
+    ...(row.pages
+      ? { pageStart: row.pages.start, ...(row.pages.end ? { pageEnd: row.pages.end } : {}) }
+      : {})
   };
   const provenance = {
     ...Object.fromEntries(
-      Object.entries(context.provenance).filter(([name]) => name !== "pageStart" && name !== "pageEnd")
+      Object.entries(context.provenance).filter(
+        ([name]) => name !== "pageStart" && name !== "pageEnd"
+      )
     ),
     // The title, the number and the pages come from the text or the plan, not from typing.
     title: { source: "extracted" as const },
