@@ -2043,7 +2043,7 @@
       "after": {
         "generate": "générer des notes ({mode})",
         "label": "Après la création :",
-        "storeOnly": "enregistrer seulement"
+        "storeOnly": "simplement conserver"
       },
       "allSaved": {
         "articles": "{count} articles enregistrés",
