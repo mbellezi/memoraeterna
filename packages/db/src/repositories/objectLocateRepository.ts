@@ -149,7 +149,8 @@ ${finalSelect(
   "(select title from chain where depth = 0)",
   `(select count(*)::int from linked_notes where status <> 'rejected') as notes,
   (select count(*)::int from chunks c join documents d on d.id = c.document_id
-    where c.source_item_id = $1::uuid and not (d.metadata ? 'supersededByDocumentId')) as passages,
+    where c.source_item_id = $1::uuid
+      and not (d.metadata ?| array['supersededByDocumentId', 'supersessionPendingFor'])) as passages,
   (select count(*)::int from source_items child where child.parent_source_item_id = $1::uuid) as children`
 )}`;
 

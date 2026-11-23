@@ -51,6 +51,7 @@ import {
   type RelationsChangedEvent
 } from "./relations/relations-changed.js";
 import {
+  completePendingDocumentSupersession,
   createChunkRepository,
   createDocumentRepository,
   createAtomicNoteRepository,
@@ -67,7 +68,13 @@ import {
   type JsonObject,
   type PgPool,
   type ReplaceDocumentChunksOptions,
-  type UpdateJobInput
+  listUnswitchedEditorialTexts,
+  rewindUnswitchedEditorialText,
+  type UpdateJobInput,
+  type ChunkRecord,
+  documentHasChunks,
+  pendingPredecessorKeepsNotes,
+  withTransaction
 } from "@app/db";
 import { chunkMarkdown } from "@app/conversion";
 
@@ -214,6 +221,8 @@ export interface JobSupervisorOptions {
 
 /** Deterministic: the document has no text, so a retry can only fail again. */
 const emptyDocumentError = "errors.conversion.emptyResult";
+/** The skip reason of an edited text's passages while its previous text keeps notes (MNOTES). */
+export const awaitingNotesUpdateReason = "awaiting_notes_update";
 
 const supportedJobTypes = new Set<string>([
   "relation-labels",
@@ -546,6 +555,7 @@ export class JobSupervisor {
     if (!this.options.backgroundPolicy) await jobs.releaseBlocks();
     const runs = createIngestionRunRepository(pool);
     await runs.recoverInterrupted();
+    await this.recoverUnswitchedEditorialTexts();
     // A run parked for its link job survives a restart: its root's link job is queued again (a
     // queued one absorbs the request), so no run is left waiting for a job that is gone.
     if (this.linker)
@@ -573,6 +583,20 @@ export class JobSupervisor {
     }
     this.running = true;
     for (const loop of this.loops()) loop.start();
+  }
+
+  /**
+   * Startup recovery of edited texts (MNOTES): one whose update ended without switching, by a
+   * crash, a quit after a cancel or a rewind that failed, still has its passages: they are taken
+   * back, so Ask reads one text again. A failure is logged; the next start tries again.
+   */
+  public async recoverUnswitchedEditorialTexts(): Promise<void> {
+    try {
+      for (const text of await listUnswitchedEditorialTexts(this.requirePool()))
+        await this.rewindEditorialTextOf({ ingestionRunId: null, ...text });
+    } catch (error) {
+      this.options.logger?.warn(normalizeWorkerError(error));
+    }
   }
 
   /** The jobs executing now (their ids): what the quit path reports when stopping them overruns. */
@@ -646,6 +670,9 @@ export class JobSupervisor {
         },
         run
       ) ?? run());
+      // A run that ended without switching an edited text (no writer route, a plan without notes
+      // over a text with notes) takes the new passages back too (MNOTES); a switched one: nothing.
+      if (job.type === "ingestion") await this.rewindEditorialText(job);
       const updated = await repository.update(job.id, finishedJob(job, result, controller.signal));
       const batchId = optionalString(job.payload.batchId);
       if (batchId)
@@ -675,6 +702,9 @@ export class JobSupervisor {
         !wasCanceled && job.attempts < job.maxAttempts && isTransientJobFailure(error);
       if (job.type === "ingestion" && typeof job.payload.ingestionRunId === "string") {
         const runs = createIngestionRunRepository(this.requirePool());
+        // The run ends here for good: an update of an edited text that did not switch the texts
+        // takes its new passages back first, while the run is still live (MNOTES).
+        if (!shouldRetry) await this.rewindEditorialText(job);
         if (wasCanceled) {
           await runs.cancel(job.payload.ingestionRunId);
         } else {
@@ -1006,10 +1036,64 @@ export class JobSupervisor {
   }
 
   public async requestCancel(jobId: string): Promise<JobRecord | null> {
-    const job = await createJobRepository(this.requirePool()).requestCancel(jobId);
+    const pool = this.requirePool();
+    const job = await createJobRepository(pool).requestCancel(jobId);
     this.controllers.get(jobId)?.abort();
+    // A queued ingestion job is cancelled at once and no worker will end its run: the run is
+    // cancelled with it (taking back an unswitched edited text's passages first, as a cancel in
+    // flight does), so its source is not refused for good (MNOTES).
+    if (job?.status === "canceled" && job.type === "ingestion") {
+      await this.rewindEditorialText(job);
+      const canceled = await createIngestionRunRepository(pool).cancelPendingForJob(job.id);
+      if (canceled?.sourceItemId)
+        publishObjectKindChanged("source", [canceled.sourceItemId], "updated");
+    }
     this.notify();
     return job;
+  }
+
+  /**
+   * Takes back the passages of an edited text whose update ends before switching the texts
+   * (`rewindUnswitchedEditorialText`), with the topic tree's repair in the same transaction. A
+   * failure here is logged: the run still ends, and its text stays consultable as before.
+   */
+  private async rewindEditorialText(job: JobRecord): Promise<void> {
+    const ingestionRunId = optionalString(job.payload.ingestionRunId);
+    const sourceItemId = optionalString(job.payload.sourceItemId);
+    const documentId = optionalString(job.payload.documentId);
+    if (!ingestionRunId || !sourceItemId || !documentId) return;
+    if (job.payload.processingMode === "catalog_metadata") return;
+    await this.rewindEditorialTextOf({ ingestionRunId, sourceItemId, documentId }, job.id);
+  }
+
+  private async rewindEditorialTextOf(
+    input: { ingestionRunId: string | null; sourceItemId: string; documentId: string },
+    jobId?: string
+  ): Promise<void> {
+    const afterRemove = this.chunkReplacementOptions()?.afterReplace;
+    try {
+      const rewound = await rewindUnswitchedEditorialText(
+        this.requirePool(),
+        input,
+        afterRemove ? { afterRemove } : {}
+      );
+      if (rewound.status === "kept_for_notes")
+        this.options.logger?.warn("editorial_rewind_kept_for_notes");
+      if (rewound.status === "rewound")
+        publishObjectKindChanged("source", [input.sourceItemId], "updated");
+    } catch (error) {
+      logStructuredError(
+        this.options.logger,
+        "editorial_rewind_failed",
+        {
+          jobId,
+          ingestionRunId: input.ingestionRunId ?? undefined,
+          sourceItemId: input.sourceItemId
+        },
+        error,
+        "editorial_rewind_failed"
+      );
+    }
   }
 
   public async retry(jobId: string): Promise<JobRecord | null> {
@@ -1243,7 +1327,13 @@ export class JobSupervisor {
     if (!catalogMetadataOnly && !markdown.trim()) throw new Error(emptyDocumentError);
     const pool = this.requirePool();
     const inputDocument = await createDocumentRepository(pool).findById(documentId);
-    if (inputDocument?.metadata.supersededByDocumentId)
+    // A replaced text is never processed again, before any model call: superseded, or awaiting
+    // the update of the text that replaced it (`supersessionPendingFor`, MNOTES), as when a job
+    // queued for it before the edit is retried after the save.
+    if (
+      inputDocument?.metadata.supersededByDocumentId ||
+      inputDocument?.metadata.supersessionPendingFor
+    )
       throw new Error("errors.common.validationFailed");
     if (catalogMetadataOnly) {
       const source = await createSourceItemRepository(pool).findById(sourceItemId);
@@ -1269,15 +1359,51 @@ export class JobSupervisor {
     );
     const legacyRun = effectiveStages.size === 0;
     const shouldRun = (stage: string) => legacyRun || effectiveStages.has(stage);
+    // MNOTES: an edited text (an editorial revision) leaves its processed previous document
+    // current for Ask and search until this run supersedes it: in the transaction that makes the
+    // new notes current (the archive and the switch, even when the model made none), or, for a plan
+    // without notes, in the one that writes the chunks when no note rests on the previous text. A
+    // run that ends in any state without that takes its new passages back (`rewindEditorialText`).
+    const editorialText =
+      !catalogMetadataOnly && inputDocument?.metadata.editorialRevision === true;
+    // A plan without notes on an edited text whose previous text keeps notes could not switch: its
+    // passages, vectors and graph would only be taken back at its end. They are skipped up front
+    // with their reason, and the source's vector stays the previous text's; the summary still runs
+    // (from the new text, the one the Source page reads).
+    const awaitingNotesUpdate =
+      editorialText &&
+      !shouldRun("atomicNotes") &&
+      (await pendingPredecessorKeepsNotes(pool, sourceItemId, documentId));
+    if (awaitingNotesUpdate) {
+      for (const stage of ["chunking", "embedding", "knowledgeGraph"])
+        if (shouldRun(stage))
+          await runs.skipStage(ingestionRunId, stage, awaitingNotesUpdateReason);
+      this.notify();
+    }
     const checkpoint = run.stagesCheckpoint.chunking as JsonObject | undefined;
-    let persistedChunks;
-    if (shouldRun("chunking") && checkpoint?.status !== "completed") {
+    let persistedChunks: ChunkRecord[];
+    if (awaitingNotesUpdate) {
+      persistedChunks = [];
+    } else if (shouldRun("chunking") && checkpoint?.status !== "completed") {
       await runs.beginStage(ingestionRunId, "chunking");
       this.notify();
       const chunkRepository = createChunkRepository(pool);
       // Replacing the chunks deletes the old notes by cascade, and their placements with them
       // (D32): the repair jobs are enqueued in the replacing transaction.
-      const replacement = this.chunkReplacementOptions();
+      const topicRepair = this.chunkReplacementOptions();
+      const replacement: ReplaceDocumentChunksOptions | undefined =
+        editorialText && !shouldRun("atomicNotes")
+          ? {
+              afterReplace: async (client) => {
+                // Only a previous text with no notes to protect switches here (M3); one with
+                // notes stays pending until a run with the notes stage.
+                await completePendingDocumentSupersession(client, sourceItemId, documentId, {
+                  onlyWithoutNotes: true
+                });
+                await topicRepair?.afterReplace?.(client);
+              }
+            }
+          : topicRepair;
       persistedChunks = catalogMetadataOnly
         ? await persistCatalogMetadataChunk(
             chunkRepository,
@@ -1373,7 +1499,11 @@ export class JobSupervisor {
       await this.followSummaries(summarized?.changedRootIds);
     }
     const embeddingCheckpoint = run.stagesCheckpoint.embedding as JsonObject | undefined;
-    if (shouldRun("embedding") && embeddingCheckpoint?.status !== "completed") {
+    if (
+      !awaitingNotesUpdate &&
+      shouldRun("embedding") &&
+      embeddingCheckpoint?.status !== "completed"
+    ) {
       await runs.beginStage(ingestionRunId, "embedding");
       this.notify();
       let embeddedCount = 0;
@@ -1532,6 +1662,13 @@ export class JobSupervisor {
     if (shouldRun("atomicNotes") && atomicCheckpoint?.status !== "completed") {
       await runs.beginStage(ingestionRunId, "atomicNotes");
       this.notify();
+      // MNOTES: a reingestion under `preserve_reviewed_archive_pending` archives the source's
+      // earlier generated notes only in the transaction that makes its new notes current (never
+      // at queue time), so a failed, cancelled or interrupted run takes nothing away.
+      const replacePrevious =
+        run.runKind === "reingestion" &&
+        run.previousArtifactPolicy === "preserve_reviewed_archive_pending" &&
+        !catalogMetadataOnly;
       const generated = this.options.knowledgeService
         ? await this.runInlineStageJob(
             "atomic-note-generation",
@@ -1543,7 +1680,8 @@ export class JobSupervisor {
                 {
                   jobId,
                   ingestionRunId,
-                  onProgress: (progress) => this.reportInlineProgress(jobId, progress)
+                  onProgress: (progress) => this.reportInlineProgress(jobId, progress),
+                  ...(replacePrevious ? { replacePrevious: true } : {})
                 },
                 signal
               ),
@@ -1551,13 +1689,54 @@ export class JobSupervisor {
           )
         : { configured: false, generatedCount: 0, noteIds: [] };
       noteIds = readStringArray(generated.noteIds);
+      // Archived and superseded notes are no longer current: PLACE takes them out of the tree.
+      const archivedNoteIds = readStringArray(
+        (generated as { archivedNoteIds?: unknown }).archivedNoteIds
+      );
       await runs.completeStage(ingestionRunId, "atomicNotes", generated);
       this.notify();
+      // After the stage is recorded, so a hook failure cannot fail the run or rerun the generation
+      // (the archive is already committed): it is logged.
+      if (archivedNoteIds.length > 0) {
+        await this.options.topicHooks
+          ?.notesChanged(archivedNoteIds)
+          .catch((error: unknown) =>
+            logStructuredError(
+              this.options.logger,
+              "topic_notes_changed_failed",
+              { jobId: job.id, ingestionRunId, sourceItemId, stage: "atomicNotes" },
+              error,
+              "topic_notes_changed_failed"
+            )
+          );
+      }
+    }
+    // The notes stage is over (under the replace policy its transaction already switched the
+    // texts, with or without notes; for another policy, or on a resume past this stage, the switch
+    // is made here, idempotently).
+    // A stage that could not run (no writer route) switches nothing: the previous text and its
+    // notes stay as they were until a run can make the new text's notes.
+    if (editorialText && shouldRun("atomicNotes")) {
+      const notes = (await runs.findById(ingestionRunId))?.stagesCheckpoint.atomicNotes as
+        JsonObject | undefined;
+      const notesRan =
+        notes?.status === "completed" &&
+        (notes.metadata as JsonObject | undefined)?.configured !== false;
+      // Only a chunked text replaces the previous one: a text without passages never does.
+      const chunked = notesRan && (await documentHasChunks(pool, documentId));
+      if (chunked)
+        await withTransaction(pool, (transaction) =>
+          completePendingDocumentSupersession(transaction, sourceItemId, documentId)
+        );
     }
     throwIfAborted(signal);
     await createJobRepository(pool).reportProgress(job.id, 0.84);
     const graphCheckpoint = run.stagesCheckpoint.knowledgeGraph as JsonObject | undefined;
-    if (shouldRun("knowledgeGraph") && graphCheckpoint?.status !== "completed") {
+    if (
+      !awaitingNotesUpdate &&
+      shouldRun("knowledgeGraph") &&
+      graphCheckpoint?.status !== "completed"
+    ) {
       const graphMetadata = graphCheckpoint?.metadata as JsonObject | undefined;
       await runs.beginStage(ingestionRunId, "knowledgeGraph");
       this.notify();

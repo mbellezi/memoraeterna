@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   closePgPool,
+  createAtomicNoteRepository,
   createChunkRepository,
   createIngestionRunRepository,
   createJobRepository,
@@ -627,7 +628,10 @@ describe.skipIf(!sidecarAvailable)("the topic hooks on the PostgreSQL sidecar", 
     const current = notesBySource.get(source)!.slice(1);
     expect(await placements(current)).toBe(current.length);
     await pool.query("update jobs set status = 'canceled' where status = 'queued'");
-    await hierarchy.process({
+    // Queueing the reingestion archives nothing (MNOTES): the notes stage archives the replaced
+    // notes in the transaction that makes the new ones current, and its job hands them to the
+    // tree. That stage is played here by its own write and the hook call the job makes after it.
+    const batch = await hierarchy.process({
       plan: ProcessingPlanRequestSchema.parse({
         preset: "custom",
         requestedStages: ["chunking", "embedding", "atomicNotes"],
@@ -638,6 +642,45 @@ describe.skipIf(!sidecarAvailable)("the topic hooks on the PostgreSQL sidecar", 
       runKind: "reingestion",
       trigger: "library_action"
     });
+    expect(
+      await count(
+        "select count(*) from atomic_notes where id = any($1::uuid[]) and status = 'archived'",
+        [current]
+      )
+    ).toBe(0);
+    expect(await queued("topic-place")).toBe(0);
+    // The reingestion's job is not run here: its run ends so the source takes requests again.
+    await pool.query("update jobs set status = 'canceled' where type = 'ingestion'");
+    await pool.query("update ingestion_runs set status = 'canceled' where batch_id = $1", [
+      batch.batchId
+    ]);
+    const evidence = (
+      await pool.query<{ chunkId: string }>(
+        `select evidence_chunk_id as "chunkId" from atomic_notes where id = $1`,
+        [current[0]]
+      )
+    ).rows[0]!.chunkId;
+    const replaced = await createAtomicNoteRepository(pool).replaceGeneratedForSource(source, [
+      {
+        title: "The replacing note",
+        bodyMarkdown: "The replacing note's body.",
+        ideaStatement: "A note made from the new text.",
+        sourceItemId: source,
+        evidenceChunkId: evidence,
+        evidenceLinks: [{ chunkId: evidence }],
+        generationProvider: "test",
+        generationModel: "test",
+        generationRuntime: "none",
+        generationPromptVersion: "test",
+        generationKey: "topic-hooks-replacing-note"
+      }
+    ]);
+    expect(replaced.archivedNoteIds.toSorted()).toEqual(current.toSorted());
+    // The stand-in note has no vector and is not this test's subject: it is discarded at once.
+    await pool.query("update atomic_notes set status = 'rejected' where id = $1", [
+      replaced.written[0]!.note.id
+    ]);
+    await hooks.notesChanged(replaced.archivedNoteIds);
     expect(
       await count(
         "select count(*) from atomic_notes where id = any($1::uuid[]) and status = 'archived' and supersession_status = 'superseded'",

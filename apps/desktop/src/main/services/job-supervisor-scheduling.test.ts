@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
     fail: vi.fn(),
     listByBatch: vi.fn(),
     cancel: vi.fn(),
+    cancelPendingForJob: vi.fn(),
     startOrResume: vi.fn(),
     beginStage: vi.fn(),
     updateStageProgress: vi.fn(),
@@ -157,6 +158,8 @@ describe("ingestion queue scheduling", () => {
     expect(mocks.jobs.activeIdsForBatch).toHaveBeenCalledWith("batch");
     expect(mocks.jobs.requestCancel.mock.calls.map(([id]) => id)).toEqual(["job-a", "job-b"]);
     expect(mocks.runs.cancel.mock.calls.map(([id]) => id)).toEqual(["run-1", "run-3"]);
+    // A queued ingestion job cancelled at once cancels its pending run too (MNOTES).
+    expect(mocks.runs.cancelPendingForJob.mock.calls.map(([id]) => id)).toEqual(["job-a", "job-b"]);
     expect(mocks.hierarchy.refreshBatch).toHaveBeenCalledWith("batch");
   });
   it("fails a document without text with a localized error and does not retry it", async () => {

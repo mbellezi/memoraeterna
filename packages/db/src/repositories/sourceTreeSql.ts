@@ -36,10 +36,12 @@ export function sourceTreeCte(
 }
 
 /**
- * The document of alias `document` is the current text of its source: an edit leaves the old
- * document in place, marked superseded by the new one, and its passages stop counting.
+ * The document of alias `document` is the current text of its source, as the person reads and
+ * counts it: an edit leaves the old document in place, marked superseded by the new one, and its
+ * passages stop counting. A replaced text whose update has not finished yet
+ * (`supersessionPendingFor`, MNOTES) still answers Ask and search, but is not counted here.
  */
 export function currentDocumentSql(document: string): string {
   if (!/^[a-z_][a-z0-9_]*$/u.test(document)) throw new Error(`Unsafe SQL alias "${document}".`);
-  return `not (${document}.metadata ? 'supersededByDocumentId')`;
+  return `not (${document}.metadata ?| array['supersededByDocumentId', 'supersessionPendingFor'])`;
 }

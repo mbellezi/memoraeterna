@@ -21,6 +21,7 @@ import {
   createIngestionRunRepository,
   createJobRepository,
   createSourceItemRepository,
+  withSourceProcessingAdmission,
   withTransaction,
   type PgClient,
   type PgPool
@@ -43,7 +44,10 @@ const catalogMetadataProcessingMode = "catalog_metadata";
 
 export interface HierarchicalIngestionServiceOptions {
   getPool: () => PgPool | null;
-  /** The topic engine (T15b): notes a reingestion archives leave the topic tree. */
+  /**
+   * The topic engine (T15b). Queueing archives no note any more (MNOTES): the notes a reingestion
+   * archives leave the tree through the job supervisor's notes stage. Kept for the app's wiring.
+   */
   topicHooks?: TopicChangeHooks;
 }
 
@@ -147,12 +151,24 @@ export class HierarchicalIngestionService {
     }
     const breadcrumbs = await repository.getBreadcrumbs([...targetIds]);
     const targets = splitHierarchicalProcessingTargets([...targetIds], breadcrumbs);
-    return this.queueSources(
+    const trigger = input.trigger ?? "library_action";
+    const queue = (createdRunIds?: string[]) =>
+      this.queueSources(
+        targets.contentSourceItemIds,
+        plan,
+        input.runKind,
+        trigger,
+        targets.catalogParentIds,
+        createdRunIds
+      );
+    // A person's request (a second click, a second panel) never queues a second run for a source
+    // that is still being processed: it is refused under the sources' row locks (MNOTES).
+    // Imports, integrations and recovery queue as they always did.
+    if (trigger !== "library_action") return queue();
+    return withSourceProcessingAdmission(
+      this.requirePool(),
       targets.contentSourceItemIds,
-      plan,
-      input.runKind,
-      input.trigger ?? "library_action",
-      targets.catalogParentIds
+      (admission) => queue(admission.createdRunIds)
     );
   }
 
@@ -161,12 +177,12 @@ export class HierarchicalIngestionService {
     plan: EffectiveProcessingPlan,
     runKind: "initial" | "missing_stages" | "reingestion",
     trigger: string,
-    catalogParentIds: string[] = []
+    catalogParentIds: string[] = [],
+    createdRunIds?: string[]
   ) {
     const pool = this.requirePool();
     const hierarchy = createHierarchicalIngestionRepository(pool);
     const runs = createIngestionRunRepository(pool);
-    const jobs = createJobRepository(pool);
     const documents = createDocumentRepository(pool);
     const sources = createSourceItemRepository(pool);
     const catalogStages = catalogMetadataStages(plan.effectiveStages);
@@ -210,21 +226,18 @@ export class HierarchicalIngestionService {
         !catalogMetadataOnly &&
         effectiveStages.includes("summarization") &&
         (await hierarchy.listDescendants(sourceItemId)).length > 0;
-      if (
-        !catalogMetadataOnly &&
-        effectiveStages.includes("atomicNotes") &&
-        runKind === "reingestion" &&
-        plan.previousArtifactPolicy === "preserve_reviewed_archive_pending"
-      ) {
-        const archived = await pool.query<{ id: string }>(
-          `update atomic_notes set status = 'archived', supersession_status = 'superseded', updated_at = now()
-           where created_from_source_item_id = $1 and ownership='source' and status in ('active', 'pending_review') and metadata->>'humanProtected' is distinct from 'true'
-           returning id`,
-          [sourceItemId]
-        );
-        // Archived and superseded notes are no longer current: PLACE takes them out of the tree.
-        await this.options.topicHooks?.notesChanged(archived.rows.map((row) => row.id));
-      }
+      // `preserve_reviewed_archive_pending` archives nothing here (MNOTES). Invariant: the source's
+      // earlier generated notes stay current until its new notes exist; the notes stage writes the
+      // new notes and archives the replaced ones in ONE transaction
+      // (`atomicNoteRepository.replaceGeneratedForSource`, asked by the job supervisor for a
+      // reingestion run under this policy). Success: that commit swaps them (for an edited text
+      // it also switches the texts, even when the model made no notes). Failure, cancel, no
+      // writer route, an empty generation of an unedited text, or a throw anywhere in this
+      // request: no such commit, the earlier notes are exactly as they were. A crash after the
+      // commit and a resume: the stage runs again for the same generation, upserts its notes in
+      // place and archives the first attempt's notes it did not write again, so none is both
+      // archived and current.
+      // Approved and human-protected notes are never archived; nothing is deleted.
       const previousRun =
         runKind === "reingestion" ? (await runs.listBySourceItem(sourceItemId))[0] : undefined;
       const run = await runs.create({
@@ -244,6 +257,7 @@ export class HierarchicalIngestionService {
         trigger,
         currentStage: "queued"
       });
+      createdRunIds?.push(run.id);
       await runs.initializeStages(run.id, effectiveStages, ProcessingStages);
       const artifactState = catalogMetadataOnly
         ? {}
@@ -299,23 +313,31 @@ export class HierarchicalIngestionService {
       );
       let jobId: string | null = null;
       if (pending.length > 0) {
-        const job = await jobs.create({
-          type: "ingestion",
-          payload: {
-            promptPin,
-            ingestionRunId: run.id,
-            batchId: batch.id,
-            sourceItemId,
-            documentId: document.id,
-            markdown: processingMarkdown,
-            effectiveStages,
-            ...(plan.forceRegeneration ? { regenerateSourceRelations: true } : {}),
-            ...(plan.knowledgeGraphOnNotes ? { knowledgeGraphOnNotes: true } : {}),
-            processingMode: catalogMetadataOnly ? catalogMetadataProcessingMode : "content"
-          }
+        // The job and the run's link to it are written in ONE transaction (MNOTES): a failure
+        // between them would leave a queued job whose run is failed by the request, or a pending
+        // run with no job.
+        jobId = await withTransaction(pool, async (transaction) => {
+          const job = await createJobRepository(transaction).create({
+            type: "ingestion",
+            payload: {
+              promptPin,
+              ingestionRunId: run.id,
+              batchId: batch.id,
+              sourceItemId,
+              documentId: document.id,
+              markdown: processingMarkdown,
+              effectiveStages,
+              ...(plan.forceRegeneration ? { regenerateSourceRelations: true } : {}),
+              ...(plan.knowledgeGraphOnNotes ? { knowledgeGraphOnNotes: true } : {}),
+              processingMode: catalogMetadataOnly ? catalogMetadataProcessingMode : "content"
+            }
+          });
+          await createIngestionRunRepository(transaction).update(run.id, {
+            jobId: job.id,
+            currentStage: pending[0]!
+          });
+          return job.id;
         });
-        jobId = job.id;
-        await runs.update(run.id, { jobId: job.id, currentStage: pending[0]! });
       } else {
         await runs.complete(run.id);
       }
