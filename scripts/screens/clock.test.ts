@@ -144,6 +144,7 @@ describe("the page's clock: a constant offset on the real one", () => {
 
 interface FakeContents {
   calls: string[];
+  loadURL(url: string): Promise<void>;
   debugger: {
     attach(version: string): void;
     sendCommand(method: string, params?: unknown): Promise<unknown>;
@@ -154,6 +155,10 @@ function fakeContents(refuse?: string): FakeContents {
   const calls: string[] = [];
   return {
     calls,
+    loadURL: (url) => {
+      calls.push(`load ${url}`);
+      return Promise.resolve();
+    },
     debugger: {
       attach: (version) => void calls.push(`attach ${version}`),
       sendCommand: (method, params) => {
@@ -167,13 +172,15 @@ function fakeContents(refuse?: string): FakeContents {
 }
 
 describe("pinning a page before it loads", () => {
-  it("attaches the protocol, then pins the zone, the locale and the clock script, in that order", async () => {
+  it("loads a blank document, attaches the protocol, then pins the zone, the locale and the clock script", async () => {
     const contents = fakeContents();
     await clock.pinWebContents(contents, "pt-BR");
     expect(contents.calls).toEqual([
+      "load about:blank",
       `attach ${clock.protocolVersion}`,
       `Emulation.setTimezoneOverride ${JSON.stringify({ timezoneId: "America/Sao_Paulo" })}`,
       `Emulation.setLocaleOverride ${JSON.stringify({ locale: "pt_BR" })}`,
+      "Page.enable undefined",
       `Page.addScriptToEvaluateOnNewDocument ${JSON.stringify({ source: clock.pinScript() })}`
     ]);
   });
@@ -185,7 +192,7 @@ describe("pinning a page before it loads", () => {
       expect(() => clock.icuLocale(bad)).toThrow("not a locale the capture can pin");
   });
 
-  it("makes the window, pins it and returns it without loading anything; a refused pin destroys it", async () => {
+  it("makes the window, pins it and returns it with nothing but the blank document loaded; a refused pin destroys it", async () => {
     const made: { options: unknown; window: PinnedWindow & { destroyed: boolean } }[] = [];
     class FakeWindow {
       webContents: FakeContents;
@@ -207,9 +214,11 @@ describe("pinning a page before it loads", () => {
     });
     expect(made[0]?.options).toEqual(clock.captureWindowOptions(960, 900));
     expect(window.webContents.calls.map((call) => call.split(" ")[0])).toEqual([
+      "load",
       "attach",
       "Emulation.setTimezoneOverride",
       "Emulation.setLocaleOverride",
+      "Page.enable",
       "Page.addScriptToEvaluateOnNewDocument"
     ]);
     await expect(
@@ -245,6 +254,10 @@ describe("guard: no capture reaches the renderer without the pin", () => {
     expect(makers.map((path) => relative(here, path))).toEqual(["clock.cjs"]);
     const source = readFileSync(join(here, "clock.cjs"), "utf8");
     expect(count(source, /new\s+BrowserWindow\b/gu)).toBe(1);
+    // The opener loads nothing but the blank document the protocol needs before it can pin.
+    expect(
+      [...source.matchAll(/\.load(?:File|URL)\(([^)]*)\)/gu)].map((match) => match[1])
+    ).toEqual(['"about:blank"']);
     const opener = source.slice(source.indexOf("async function openPinnedWindow"));
     expect(opener.indexOf("new BrowserWindow(")).toBeGreaterThan(0);
     expect(opener.indexOf("await pinWebContents(")).toBeGreaterThan(

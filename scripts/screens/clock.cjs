@@ -6,13 +6,17 @@
 // screen, locale, theme and width: `pinnedInstant`, in `pinnedTimeZone`, with the run's own locale.
 //
 // How, and in what order (`openPinnedWindow`, the only way the capture process makes a window):
-//   1. the window is made and the DevTools protocol attached before anything is loaded;
-//   2. `Emulation.setTimezoneOverride` pins the page's zone (ICU's default: `Date`'s local methods and
+//   1. the window is made and loads `about:blank` (no script): the protocol's emulation commands need
+//      a renderer, and on a window that has loaded nothing they never answer;
+//   2. the DevTools protocol is attached;
+//   3. `Emulation.setTimezoneOverride` pins the page's zone (ICU's default: `Date`'s local methods and
 //      every `Intl` formatter without a `timeZone`), whatever the machine's zone or the `TZ` it inherited;
-//   3. `Emulation.setLocaleOverride` gives the page the run's locale as its default (`navigator.language`,
+//   4. `Emulation.setLocaleOverride` gives the page the run's locale as its default (`navigator.language`,
 //      `Intl` without a locale, `localeCompare` with one argument), whatever the machine's language;
-//   4. `Page.addScriptToEvaluateOnNewDocument` installs `installPinnedClock` in the page's main world,
-//      which the protocol runs in every new document before any of its own scripts.
+//   5. `Page.enable`, then `Page.addScriptToEvaluateOnNewDocument` installs `installPinnedClock` in the
+//      page's main world, which the protocol runs in every new document before any of its own scripts
+//      (without `Page.enable` the script is accepted and never runs).
+// The overrides and the script hold for the session, across the navigation to the bundle that follows.
 // The clock is moved by a constant offset, never frozen: at install "now" is the pinned instant to the
 // millisecond and then runs at real speed; `performance.now()`, `requestAnimationFrame` and the timers
 // stay real, so transitions, debounces and the tool's own waits behave as in the app. The harness
@@ -108,15 +112,19 @@ function icuLocale(locale) {
 }
 
 /**
- * Pins a page that has loaded nothing yet: the zone, the default locale and the clock script, in that
- * order, through the DevTools protocol (attached here; the capture process uses the same session for
- * its focus and motion emulation). Throws if any step is refused: a capture never runs unpinned.
+ * Pins a page that has loaded nothing of its own yet: a blank document first (the emulation commands
+ * need a renderer), then the zone, the default locale and the clock script, in that order, through the
+ * DevTools protocol (attached here; the capture process uses the same session for its focus and motion
+ * emulation). Throws if any step is refused: a capture never runs unpinned.
  */
 async function pinWebContents(webContents, locale) {
+  const pinnedLocale = icuLocale(locale);
   const send = (method, params) => webContents.debugger.sendCommand(method, params);
+  await webContents.loadURL("about:blank");
   webContents.debugger.attach(protocolVersion);
   await send("Emulation.setTimezoneOverride", { timezoneId: pinnedTimeZone });
-  await send("Emulation.setLocaleOverride", { locale: icuLocale(locale) });
+  await send("Emulation.setLocaleOverride", { locale: pinnedLocale });
+  await send("Page.enable");
   await send("Page.addScriptToEvaluateOnNewDocument", { source: pinScript() });
 }
 
