@@ -516,6 +516,7 @@ describe("the F6 contract rules (T197, D21)", () => {
       "object-glyph": 3,
       "stance-glyph": 3,
       stanceWordOnGrounds: 4.5,
+      stanceKnockoutInk: 4.5,
       borderStrongOnSurfaces: 3,
       graphEdgeBetweenOnCanvas: 3,
       accentOnStateSoft: 3,

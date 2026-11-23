@@ -678,6 +678,7 @@
       },
       "openFull": "See before and after",
       "pending": {
+        "failed": "Could not read the impact just now.",
         "label": "Pending structure change",
         "lead": "A reorganization waits for you",
         "open": "See in the Inbox"

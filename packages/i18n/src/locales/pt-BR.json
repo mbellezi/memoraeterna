@@ -678,6 +678,7 @@
       },
       "openFull": "Ver antes e depois",
       "pending": {
+        "failed": "Não deu para ler o impacto agora.",
         "label": "Mudança de estrutura pendente",
         "lead": "Uma reorganização espera por você",
         "open": "Ver na Caixa de entrada"
