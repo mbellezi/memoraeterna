@@ -3475,8 +3475,8 @@
       "updateNotesShort": "Update notes",
       "updateUnfinished": "The update did not finish; the previous text and its notes are still in use.",
       "updating": "Queuing the notes update…",
-      "waitFooter": "Available to save when the notes are done.",
-      "waitFooterPaused": "Available to save when note generation finishes or is cancelled.",
+      "waitFooter": "Editing is on hold while the notes are made. What you already changed stays here and can be saved when they finish.",
+      "waitFooterPaused": "Editing is on hold while the generation is paused. What you already changed stays here and can be saved when it finishes or is cancelled.",
       "youTyped": "you typed",
       "carriedIntro": "Check before saving:",
       "carriedMore": "Also check:",
@@ -3488,8 +3488,10 @@
       "discardDescription": "What you typed here is discarded; the source stays at the newer version.",
       "discardConfirm": "Discard",
       "discardKeep": "Keep editing",
-      "fixInDetailsNote": "“Fix in Details” opens the record with your title already typed; nothing is saved yet.",
-      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed."
+      "fixInDetailsNote": "“Fix in Details” opens the record with your title already typed; nothing is saved yet. “Cancel” drops the new title.",
+      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed.",
+      "waitFooterClean": "Editing is on hold while the notes are made; it comes back when they finish.",
+      "waitFooterPausedClean": "Editing is on hold while the generation is paused; it comes back when it finishes or is cancelled."
     },
     "rename": {
       "action": "Rename",

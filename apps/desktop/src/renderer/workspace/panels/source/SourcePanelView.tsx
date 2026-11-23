@@ -589,10 +589,17 @@ export function SourcePanelView({
         ? "sourcePage.inPlaceEdit.lockedNeedsYou"
         : "sourcePage.inPlaceEdit.lockedTop"
   );
+  // The footer says the state (W1): editing stops; what was changed is held for a later save, or,
+  // with nothing changed, editing comes back when the run ends.
+  const paused = hold === "paused" || hold === "needsYou";
   const waitLine = t(
-    hold === "paused" || hold === "needsYou"
-      ? "sourcePage.inPlaceEdit.waitFooterPaused"
-      : "sourcePage.inPlaceEdit.waitFooter"
+    edit.dirty
+      ? paused
+        ? "sourcePage.inPlaceEdit.waitFooterPaused"
+        : "sourcePage.inPlaceEdit.waitFooter"
+      : paused
+        ? "sourcePage.inPlaceEdit.waitFooterPausedClean"
+        : "sourcePage.inPlaceEdit.waitFooterClean"
   );
   const otherReason = t("sourcePage.inPlaceEdit.otherOpen");
   // One edit at a time (M1): while one is open, the others' buttons wait and say why.

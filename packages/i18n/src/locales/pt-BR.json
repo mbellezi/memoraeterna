@@ -3475,8 +3475,8 @@
       "updateNotesShort": "Atualizar notas",
       "updateUnfinished": "A atualização não terminou; o texto anterior e as notas dele continuam em uso.",
       "updating": "Colocando a atualização das notas na fila…",
-      "waitFooter": "Disponível para salvar quando as notas terminarem.",
-      "waitFooterPaused": "Disponível para salvar quando a geração das notas terminar ou for cancelada.",
+      "waitFooter": "Edição parada enquanto as notas são geradas. O que você já mudou fica guardado aqui e poderá ser salvo quando terminarem.",
+      "waitFooterPaused": "Edição parada enquanto a geração está em pausa. O que você já mudou fica guardado aqui e poderá ser salvo quando ela terminar ou for cancelada.",
       "youTyped": "você digitou",
       "carriedIntro": "Confira antes de salvar:",
       "carriedMore": "Confira também:",
@@ -3488,8 +3488,10 @@
       "discardDescription": "O que você digitou aqui é descartado; a fonte fica na versão mais nova.",
       "discardConfirm": "Descartar",
       "discardKeep": "Continuar editando",
-      "fixInDetailsNote": "“Corrigir em Detalhes” abre a ficha com o seu título já escrito; nada é salvo ainda.",
-      "lossItemCreatorNameLong": "Entrada de {field} “{value}”: o nome passa de 300 caracteres; é removida."
+      "fixInDetailsNote": "“Corrigir em Detalhes” abre a ficha com o seu título já escrito; nada é salvo ainda. “Cancelar” desiste do título novo.",
+      "lossItemCreatorNameLong": "Entrada de {field} “{value}”: o nome passa de 300 caracteres; é removida.",
+      "waitFooterClean": "Edição parada enquanto as notas são geradas; volta quando terminarem.",
+      "waitFooterPausedClean": "Edição parada enquanto a geração está em pausa; volta quando ela terminar ou for cancelada."
     },
     "rename": {
       "action": "Renomear",
