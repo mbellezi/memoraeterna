@@ -628,6 +628,8 @@ export class KnowledgeService {
       document.sourceItemId !== source.id
     )
       throw new Error("source_document_not_found");
+    // A text an edit replaced, still in use until its update finishes, is not summarized again.
+    if (document.metadata.supersessionPendingFor) throw new Error("errors.common.validationFailed");
     const chunks = await createChunkRepository(pool).listByDocument(documentId);
     const grouping = await this.summaryGrouping();
     const summary = await generateSummaryFromChunks(
@@ -982,9 +984,28 @@ export class KnowledgeService {
       const document = await createDocumentRepository(pool).findById(documentId);
       if (!source || !document || document.sourceItemId !== source.id)
         throw new Error("source_document_not_found");
+      // A replaced text (superseded, or awaiting the update of the text that replaced it) gets no
+      // notes, before any model call (MNOTES).
+      if (document.metadata.supersededByDocumentId || document.metadata.supersessionPendingFor)
+        throw new Error("errors.common.validationFailed");
       const chunks = await createChunkRepository(pool).listByDocument(documentId);
-      if (chunks.length === 0)
-        return { configured: true, generatedCount: 0, noteIds: [] as string[] };
+      if (chunks.length === 0) {
+        // Nothing to write notes from: an update still switches to its text, as with no notes.
+        const archivedNoteIds = replacePrevious
+          ? (
+              await createAtomicNoteRepository(pool).replaceGeneratedForSource(sourceItemId, [], {
+                documentId
+              })
+            ).archivedNoteIds
+          : null;
+        if (archivedNoteIds?.length) publishObjectKindChanged("note", archivedNoteIds, "updated");
+        return {
+          configured: true,
+          generatedCount: 0,
+          noteIds: [] as string[],
+          ...(archivedNoteIds ? { archivedNoteIds } : {})
+        };
+      }
       stage = "ai_execution";
       const generatedResult = await generateAtomicNoteCandidates(
         source,

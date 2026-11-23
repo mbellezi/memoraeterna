@@ -204,3 +204,93 @@ async function acquireConnection(db: Queryable): Promise<RepositoryConnection> {
   }
   return db;
 }
+
+/** What `rewindUnswitchedEditorialText` did: `rewound` removed the passages it names. */
+export type EditorialRewind =
+  | { status: "rewound"; chunkIds: string[] }
+  | { status: "not_pending" }
+  | { status: "kept_for_notes" };
+
+/**
+ * An update of an edited text that ends (terminal failure or cancel) before it switched the texts
+ * (MNOTES): the new text's passages, written at its chunk commit, are taken back so that only the
+ * previous text, still current, answers Ask and search again. In ONE transaction: the new
+ * document's chunk embeddings, chunks and source spans are deleted (`afterRemove`, the topic
+ * tree's repair, runs before the commit), and the run's `chunking` and `embedding` checkpoints
+ * and stage rows go back to pending, so the source reads "saved, not updated" again and a retry
+ * chunks the text anew. The summary the run may have written stays: it was made from the new
+ * text, which is the text the Source page reads. The previous text, its chunks and its notes are
+ * not touched. Nothing happens when the text has no pending predecessor (the switch was reached,
+ * or the text is not an edit), nor when a note already rests on the new passages (a run outside
+ * the replace policy wrote notes one by one): those passages are kept rather than deleting notes.
+ * The caller runs it while the run is still live, so no request or save for the source is
+ * admitted meanwhile.
+ */
+export async function rewindUnswitchedEditorialText(
+  db: Queryable,
+  input: { ingestionRunId: string; sourceItemId: string; documentId: string },
+  options: { afterRemove?: (connection: Queryable) => Promise<void> } = {}
+): Promise<EditorialRewind> {
+  const connection = await acquireConnection(db);
+  try {
+    await connection.query("begin");
+    const pending = await connection.query(
+      `select 1 from documents
+        where source_item_id = $1 and id <> $2 and metadata->>'supersessionPendingFor' = $2::text
+          and exists (select 1 from documents edited
+                       where edited.id = $2 and edited.metadata->>'editorialRevision' = 'true')
+        limit 1`,
+      [input.sourceItemId, input.documentId]
+    );
+    if (!pending.rows.length) {
+      await connection.query("commit");
+      return { status: "not_pending" };
+    }
+    const noted = await connection.query(
+      `select 1 from atomic_notes n join chunks c on c.id = n.evidence_chunk_id
+        where c.document_id = $1
+       union all
+       select 1 from atomic_note_source_links l join chunks c on c.id = l.chunk_id
+        where c.document_id = $1
+       limit 1`,
+      [input.documentId]
+    );
+    if (noted.rows.length) {
+      await connection.query("commit");
+      return { status: "kept_for_notes" };
+    }
+    const removed = await connection.query<{ id: string }>(
+      "delete from chunks where document_id = $1 returning id",
+      [input.documentId]
+    );
+    const chunkIds = removed.rows.map((row) => row.id);
+    for (const dimensions of [256, 768, 1024])
+      await connection.query(
+        `delete from embeddings_${dimensions} where target_type = 'chunk' and target_id = any($1::uuid[])`,
+        [chunkIds]
+      );
+    await connection.query("delete from source_spans where document_id = $1", [input.documentId]);
+    await connection.query(
+      `update ingestion_run_stages
+          set status = 'pending', metadata = '{}'::jsonb, skip_reason = null, error = null,
+              progress = 0, completed_at = null, ended_at = null, updated_at = now()
+        where ingestion_run_id = $1 and stage in ('chunking', 'embedding')`,
+      [input.ingestionRunId]
+    );
+    await connection.query(
+      `update ingestion_runs
+          set stages_checkpoint = stages_checkpoint - array['chunking', 'embedding'],
+              updated_at = now()
+        where id = $1`,
+      [input.ingestionRunId]
+    );
+    await options.afterRemove?.(connection);
+    await connection.query("commit");
+    return { status: "rewound", chunkIds };
+  } catch (error) {
+    await connection.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    connection.release?.();
+  }
+}

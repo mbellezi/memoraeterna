@@ -252,14 +252,16 @@ export function createAtomicNoteRepository(db: Queryable) {
      * transaction. Approved and human-protected notes are never archived; nothing is deleted.
      * Before the commit the earlier notes are current and the new ones do not exist; after it the
      * new ones are current and the earlier ones archived, so no reader sees the source without its
-     * notes and a failure at any point leaves the earlier notes exactly as they were. With no input
-     * it writes and archives nothing: an empty regeneration takes nothing away. Run again for the
-     * same generation (a resumed stage) it is idempotent: the notes it writes again are upserted in
-     * place, and the earlier attempt's notes it does not write again are archived like any other
+     * notes and a failure at any point leaves the earlier notes exactly as they were. Run again for
+     * the same generation (a resumed stage) it is idempotent: the notes it writes again are upserted
+     * in place, and the earlier attempt's notes it does not write again are archived like any other
      * replaced note, so no note is ever both archived and current. With `documentId` (the text
      * the notes were made from), the same transaction completes that text's pending supersession
      * (`completePendingDocumentSupersession`): Ask and search switch from the previous text and its
-     * notes to the new text and its notes at once.
+     * notes to the new text and its notes at once. With no input, it archives only when that
+     * switch happens (an edited text whose update made no notes: the earlier notes rest on the
+     * text it replaces, so they go with it, in the same transaction); otherwise an empty
+     * regeneration takes nothing away.
      */
     async replaceGeneratedForSource(
       sourceItemId: string,
@@ -269,7 +271,7 @@ export function createAtomicNoteRepository(db: Queryable) {
       written: Array<{ note: AtomicNoteRecord; outcome: GeneratedNoteOutcome }>;
       archivedNoteIds: string[];
     }> {
-      if (inputs.length === 0) return { written: [], archivedNoteIds: [] };
+      if (inputs.length === 0 && !options.documentId) return { written: [], archivedNoteIds: [] };
       if (inputs.some((input) => input.sourceItemId !== sourceItemId))
         throw new Error("atomic_note_source_mismatch");
       const connection = await acquireConnection(db);
@@ -277,6 +279,20 @@ export function createAtomicNoteRepository(db: Queryable) {
         await connection.query("begin");
         const written: Array<{ note: AtomicNoteRecord; outcome: GeneratedNoteOutcome }> = [];
         for (const input of inputs) written.push(await upsertGeneratedOn(connection, input));
+        const switching =
+          options.documentId !== undefined &&
+          (
+            await connection.query(
+              `select 1 from documents
+                where source_item_id = $1 and id <> $2 and metadata ? 'supersessionPendingFor'
+                limit 1`,
+              [sourceItemId, options.documentId]
+            )
+          ).rows.length > 0;
+        if (inputs.length === 0 && !switching) {
+          await connection.query("commit");
+          return { written, archivedNoteIds: [] };
+        }
         const archived = await connection.query<{ id: string }>(
           `update atomic_notes set status = 'archived', supersession_status = 'superseded', updated_at = now()
            where created_from_source_item_id = $1 and ownership = 'source'
@@ -286,8 +302,10 @@ export function createAtomicNoteRepository(db: Queryable) {
            returning id`,
           [sourceItemId, written.map((item) => item.note.id)]
         );
-        if (options.documentId)
-          await completePendingDocumentSupersession(connection, sourceItemId, options.documentId);
+        // After the archive, so only the notes that stay (approved, edited) move to the new text's
+        // matching passages (`completePendingDocumentSupersession`).
+        if (switching)
+          await completePendingDocumentSupersession(connection, sourceItemId, options.documentId!);
         await connection.query("commit");
         return { written, archivedNoteIds: archived.rows.map((row) => row.id) };
       } catch (error) {

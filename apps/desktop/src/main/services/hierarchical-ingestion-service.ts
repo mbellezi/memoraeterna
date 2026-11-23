@@ -183,7 +183,6 @@ export class HierarchicalIngestionService {
     const pool = this.requirePool();
     const hierarchy = createHierarchicalIngestionRepository(pool);
     const runs = createIngestionRunRepository(pool);
-    const jobs = createJobRepository(pool);
     const documents = createDocumentRepository(pool);
     const sources = createSourceItemRepository(pool);
     const catalogStages = catalogMetadataStages(plan.effectiveStages);
@@ -231,11 +230,13 @@ export class HierarchicalIngestionService {
       // earlier generated notes stay current until its new notes exist; the notes stage writes the
       // new notes and archives the replaced ones in ONE transaction
       // (`atomicNoteRepository.replaceGeneratedForSource`, asked by the job supervisor for a
-      // reingestion run under this policy). Success: that commit swaps them. Failure, cancel, no
-      // writer route, an empty generation, or a throw anywhere in this request: no such commit,
-      // the earlier notes are exactly as they were. A crash after the commit and a resume: the
-      // stage runs again for the same generation, upserts its notes in place and archives the
-      // first attempt's notes it did not write again, so none is both archived and current.
+      // reingestion run under this policy). Success: that commit swaps them (for an edited text
+      // it also switches the texts, even when the model made no notes). Failure, cancel, no
+      // writer route, an empty generation of an unedited text, or a throw anywhere in this
+      // request: no such commit, the earlier notes are exactly as they were. A crash after the
+      // commit and a resume: the stage runs again for the same generation, upserts its notes in
+      // place and archives the first attempt's notes it did not write again, so none is both
+      // archived and current.
       // Approved and human-protected notes are never archived; nothing is deleted.
       const previousRun =
         runKind === "reingestion" ? (await runs.listBySourceItem(sourceItemId))[0] : undefined;
@@ -312,23 +313,31 @@ export class HierarchicalIngestionService {
       );
       let jobId: string | null = null;
       if (pending.length > 0) {
-        const job = await jobs.create({
-          type: "ingestion",
-          payload: {
-            promptPin,
-            ingestionRunId: run.id,
-            batchId: batch.id,
-            sourceItemId,
-            documentId: document.id,
-            markdown: processingMarkdown,
-            effectiveStages,
-            ...(plan.forceRegeneration ? { regenerateSourceRelations: true } : {}),
-            ...(plan.knowledgeGraphOnNotes ? { knowledgeGraphOnNotes: true } : {}),
-            processingMode: catalogMetadataOnly ? catalogMetadataProcessingMode : "content"
-          }
+        // The job and the run's link to it are written in ONE transaction (MNOTES): a failure
+        // between them would leave a queued job whose run is failed by the request, or a pending
+        // run with no job.
+        jobId = await withTransaction(pool, async (transaction) => {
+          const job = await createJobRepository(transaction).create({
+            type: "ingestion",
+            payload: {
+              promptPin,
+              ingestionRunId: run.id,
+              batchId: batch.id,
+              sourceItemId,
+              documentId: document.id,
+              markdown: processingMarkdown,
+              effectiveStages,
+              ...(plan.forceRegeneration ? { regenerateSourceRelations: true } : {}),
+              ...(plan.knowledgeGraphOnNotes ? { knowledgeGraphOnNotes: true } : {}),
+              processingMode: catalogMetadataOnly ? catalogMetadataProcessingMode : "content"
+            }
+          });
+          await createIngestionRunRepository(transaction).update(run.id, {
+            jobId: job.id,
+            currentStage: pending[0]!
+          });
+          return job.id;
         });
-        jobId = job.id;
-        await runs.update(run.id, { jobId: job.id, currentStage: pending[0]! });
       } else {
         await runs.complete(run.id);
       }

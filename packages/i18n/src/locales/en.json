@@ -1105,7 +1105,8 @@
       "urlUnsupportedContent": "This address did not return an HTML page.",
       "urlTooLarge": "The page is too large to import automatically.",
       "urlTimeout": "The site took too long to respond.",
-      "urlFetchFailed": "The page could not be loaded. Check the address or paste its content manually."
+      "urlFetchFailed": "The page could not be loaded. Check the address or paste its content manually.",
+      "partDescriptorInvalid": "A part’s details could not be saved. Check its title and authors in the structure, then confirm again."
     },
     "ai": {
       "noCompatibleModel": "No compatible model is configured.",
@@ -2708,7 +2709,8 @@
     "reader": {
       "empty": "This source has no text yet.",
       "noText": "This passage has no text to read.",
-      "passages": "Passages ({count})"
+      "passages": "Passages ({count})",
+      "previousVersion": "Previous version of the text, still in use until its update finishes."
     },
     "stale": "The content has changed. Process this source to update the summary.",
     "strip": {

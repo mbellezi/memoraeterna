@@ -2,6 +2,7 @@ import { sanitizeStoredValue } from "@app/domain";
 
 import type { PgPool, PgClient } from "../client.js";
 import { createDocumentRepository } from "./documentRepository.js";
+import { sourceLockRefusal } from "./ingestionRunRepository.js";
 import { createSourceItemRepository, markAncestorSummariesStale } from "./sourceItemRepository.js";
 import type { JsonObject } from "./types.js";
 
@@ -75,12 +76,35 @@ export function createSourceEditingRepository(pool: PgPool) {
             });
             documentId = next.id;
             if (previous) {
-              // The previous text stays current for Ask, search and its notes until a run makes
-              // the new text consultable (`completePendingDocumentSupersession`, MNOTES); for the
-              // person it is history already (`listHistory`), and it can no longer be edited.
+              // A processed previous text (it has passages) stays current for Ask, search and its
+              // notes until a run makes the new text consultable
+              // (`completePendingDocumentSupersession`, MNOTES); for the person it is history
+              // already (`listHistory`, the Source page), and it can no longer be edited. A
+              // previous text never processed has nothing consultable to keep: it is superseded
+              // at the save. An import-only re-import goes through here too, so a processed source
+              // saved again without processing keeps its old text consultable until an update.
+              const consultable = await client.query(
+                "select 1 from chunks where document_id = $1 limit 1",
+                [previous.id]
+              );
               await documents.update(previous.id, {
-                metadata: { ...previous.metadata, supersessionPendingFor: next.id }
+                metadata: {
+                  ...previous.metadata,
+                  ...(consultable.rows.length
+                    ? { supersessionPendingFor: next.id }
+                    : { supersededByDocumentId: next.id })
+                }
               });
+              // An older text still waiting for the unprocessed one replaced here now waits for
+              // this one: its update is the one that will make a text consultable in its place.
+              if (!consultable.rows.length)
+                await client.query(
+                  `update documents
+                      set metadata = jsonb_set(metadata, '{supersessionPendingFor}', to_jsonb($3::text)),
+                          updated_at = now()
+                    where source_item_id = $1 and metadata->>'supersessionPendingFor' = $2::text`,
+                  [source.id, previous.id, next.id]
+                );
               await client.query(
                 "update document_revisions set is_current = false where document_id = $1",
                 [previous.id]
@@ -188,7 +212,8 @@ export function createSourceEditingRepository(pool: PgPool) {
         return { sourceItemId: source.id, documentId, contentChanged };
       } catch (error) {
         if (!transaction) await client.query("rollback").catch(() => undefined);
-        throw error;
+        // A deadlock with a processing request on this source refuses the save as busy (MNOTES).
+        throw sourceLockRefusal(error);
       } finally {
         if (!transaction) client.release();
       }

@@ -368,6 +368,16 @@ export interface DeletePlan {
   generating: boolean;
 }
 
+/**
+ * The source's current text. After a text edit the detail still carries the replaced text, whose
+ * history row is not current, until the update run makes the new one consultable (MNOTES): its
+ * passages stay resolvable for a citation, but the page reads and counts only the current text.
+ */
+export function currentDocuments(detail: SourceDetail): SourceDetail["documents"] {
+  const replaced = new Set(detail.history.filter((item) => !item.isCurrent).map((item) => item.id));
+  return detail.documents.filter((document) => !replaced.has(document.id));
+}
+
 export function deletePlan(detail: SourceDetail, generating: boolean): DeletePlan {
   // The detail lists the notes of the source's tree (its own and its parts', the Notes tab's rows):
   // the parts go with the source, so their notes are counted with its own.
@@ -396,7 +406,10 @@ export function deletePlan(detail: SourceDetail, generating: boolean): DeletePla
     keptNotes: detail.atomicNotes.filter(
       (note) => note.ownership === "knowledge" && note.supersessionStatus === "current"
     ).length,
-    passages: detail.documents.reduce((total, document) => total + document.chunks.length, 0),
+    passages: currentDocuments(detail).reduce(
+      (total, document) => total + document.chunks.length,
+      0
+    ),
     connections: applied,
     suggestions: suggested,
     generating

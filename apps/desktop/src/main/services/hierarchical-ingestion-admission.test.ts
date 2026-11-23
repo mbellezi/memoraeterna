@@ -43,7 +43,9 @@ vi.mock("@app/db", async (original) => ({
     _pool: unknown,
     _ids: string[],
     work: (admission: { createdRunIds: string[] }) => Promise<unknown>
-  ) => work({ createdRunIds: [] })
+  ) => work({ createdRunIds: [] }),
+  // The job and its run's link share one transaction (MNOTES): the mocked repositories stand in.
+  withTransaction: async (_pool: unknown, work: (client: unknown) => Promise<unknown>) => work({})
 }));
 vi.mock("./prompt-strategies.js", () => ({ promptStageProviders: async () => ({}) }));
 

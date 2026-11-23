@@ -33,9 +33,9 @@ pgvector, AGE, projection views, provenance storage or data wipes.
   model, prompt and input hashes that produced them.
 - Editing a source creates a new document revision; earlier documents, chunks,
   spans and the notes attached to them stay addressable. Current-content queries
-  exclude superseded documents. An edited text's previous document is superseded
-  only in the transaction where a run makes the new text consultable (its notes,
-  or its chunks for a plan without notes): until then Ask and search read it.
+  exclude superseded documents. A processed text an edit replaces is superseded
+  only with the new text's notes (its chunks, without a notes stage); the new text
+  is consultable from its chunk commit and is the only one the person reads.
 - Deleting a source is an explicit, transactional action. Historical evidence
   snapshots of surviving derived knowledge stay readable and are marked
   unavailable; they never become current evidence again.

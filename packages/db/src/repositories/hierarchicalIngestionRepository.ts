@@ -909,20 +909,25 @@ function childTypeForRoot(rootType: SourceItemType): SourceItemType {
 const childTitleMaxLength = 1_000;
 const creatorTextMaxLength = 300;
 
-/** At most `max` characters, never splitting a surrogate pair. */
-function capText(value: string, max: number): string {
-  const characters = Array.from(value);
-  return characters.length <= max ? value : characters.slice(0, max).join("").trimEnd();
+/**
+ * At most `max` UTF-16 code units, the unit the schema's `.max()` counts, never splitting a
+ * surrogate pair (an astral character at the cut is left out whole).
+ */
+export function capText(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const lead = value.charCodeAt(max - 1);
+  const end = lead >= 0xd800 && lead <= 0xdbff ? max - 1 : max;
+  return value.slice(0, end).trimEnd();
 }
 
 /**
  * The title a materialized part is stored under (its source row, document and descriptor): the
- * division's title within the descriptor's 1,000-character cap; a blank one becomes "Untitled", as
+ * division's title within the descriptor's 1,000-unit cap; a blank one becomes "Untitled", as
  * the typed import path names a draft without a title. A valid title is written unchanged.
  */
 export function materializedChildTitle(title: string): string {
   if (!title.trim()) return "Untitled";
-  return Array.from(title.trim()).length <= childTitleMaxLength
+  return title.trim().length <= childTitleMaxLength
     ? title
     : capText(title.trim(), childTitleMaxLength);
 }
@@ -948,7 +953,10 @@ function validChildDescriptor(descriptor: Record<string, unknown>): JsonObject {
     );
     parsed = SourceDescriptorSchema.safeParse(candidate);
   }
-  if (!parsed.success) throw new Error("division_descriptor_invalid");
+  // Reachable only through a field the part takes from its root rather than from the division:
+  // the root's language outside the schema's 2-16 characters (a row stored before the caps). The
+  // structure review shows the message on its error line.
+  if (!parsed.success) throw new Error("errors.ingestion.partDescriptorInvalid");
   return candidate as JsonObject;
 }
 
