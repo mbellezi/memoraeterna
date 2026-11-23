@@ -970,3 +970,306 @@ carry a verdict.
 - The layout and input files are byte-identical.
 - The seed's and golden-small's metrics files are byte-identical to the archived ones in every field but the timings
   and the added fields `a1[].polygonTouched`, `a2[].polygonTouched` and `heldBack.polygonTouched`.
+
+## Results
+
+### Verdict
+
+**NO-GO at M1. Stage 2 (the Cidade, T250) is not run.**
+
+**What was measured.** The measured block ran the Atlas layout `map3d-atlas/v1` on three libraries:
+- golden-small: 160 notes, 16 topics;
+- the ENV-C corpus clone: 18,632 notes, 1,523 topics, all with stored vectors;
+- the 30k seed: 30,000 notes, 2,500 topics, synthetic vectors.
+
+The layout is a weighted Voronoi treemap of the topic tree.
+
+**What held.**
+- The same map comes out on every draw: byte-identical across processes, row orders and stored reloads.
+- The territories are well formed: each is one simple polygon inside its parent, each Area is one piece, and level-1
+  contiguity is 0.97.
+- It is fast enough: 0.46 s for a full layout at 3k notes, 2.9 s at 30k, 1.8 ms to insert a note, 11 ms to insert a
+  topic, and 0.31 s for the relief.
+- A single note arriving moves almost nothing: (a1) met every bar on both libraries.
+
+**What did not hold.** When topics come and go, or the library grows by batches with reorganisations, neighbours change
+and notes move far more than the bars allow:
+- When 5 % of the topics arrive, 27-28 % of topics change neighbours, against at most 10 %.
+- In the growth trajectory the worst batch moves its notes 3 to 4 times the bar.
+- Level 1 itself shifts on 33 of 66 judged batches.
+- At the end, notes sit 5 times closer than in a fresh layout.
+
+The stage therefore stops at M1 by its own early-stop rule: no lens was built and stage 2 is not run.
+
+This layout is not T228's Gosper Atlas, which also failed on stability, by a different mechanism. The Gosper Atlas lays
+the tree out in order along one curve, so any arrival shifts every later note. This Atlas keeps each topic in a cell of
+its own, but every arrival changes area shares. The 25 % rebalance then re-adapts whole diagrams, the root's included,
+so neighbouring territories are re-cut and their notes re-placed.
+
+A declared diagnostic re-ran the same geometry with the record's literal site loop instead of T249's variant. It
+gives nearly the same numbers: the registered design itself does not hold.
+
+
+### The bars (all 105, from `stage1-m1.json`)
+
+- **Measured:** the measured block of 2026-11-22. Of the 105 bars, 78 are met, 15 reported and 12 missed; none is
+  unmeasured.
+- **First result:** the 30k seed's and golden-small's smoke of 2026-11-22 19:43 -03 (seed 1 only), read by the same
+  verdict code. It is blank where the smoke has no value: ENV-C, (d), and the completeness rows.
+- **Diagnostic:** the literal-stop re-run below, labelled DIAGNOSTIC. It is not a verdict.
+- Displacements are in units of D, the map's diameter. Local displacement is in units of the topic territory's
+  equivalent radius.
+- † These reported-only rows read a wrong path in `stage1-m1.json`, which shows `null`. The value shown is the one in
+  the metrics files, read by the corrected code after the run. No judged bar is affected.
+
+| # | Bar id | Statistic | Dataset | Measured | Bar | Outcome | First result (smoke) | Diagnostic (literal stop) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `a.referenceCount` | §3 (a) start count of rank-0 placements on the reference clones, complete | — | 1 | = 1 | met |  | 1 (met) |
+| 2 | `datasets.golden-small.present` | registered dataset present with its role | golden-small | 1 | = 1 | met |  | 1 (met) |
+| 3 | `datasets.env-c.present` | registered dataset present with its role | env-c | 1 | = 1 | met |  | 1 (met) |
+| 4 | `datasets.seed30k.present` | registered dataset present with its role | seed30k | 1 | = 1 | met |  | 1 (met) |
+| 5 | `b1.golden-small.identical` | (b1) byte-identical layout in two processes | golden-small | 1 | = 1 | met | 1 | 1 (met) |
+| 6 | `b2.golden-small.maxDifference` | (b2) largest coordinate difference with shuffled input rows (× D) | golden-small | 0 | ≤ 1e-9 | met | 0 | 0 (met) |
+| 7 | `c.golden-small.levelOneContiguity` | (c) level-1 contiguity (reported on golden-small) | golden-small | 0.753 | reported | reported | 0.753 | 0.747 (reported) |
+| 8 | `b1.env-c.identical` | (b1) byte-identical layout in two processes | env-c | 1 | = 1 | met |  | 1 (met) |
+| 9 | `b2.env-c.maxDifference` | (b2) largest coordinate difference with shuffled input rows (× D) | env-c | 0 | ≤ 1e-9 | met |  | 0 (met) |
+| 10 | `seeds.env-c` | the run's seeds are 1, 2, 3 | env-c | 1 | = 1 | met |  | 1 (met) |
+| 11 | `a1.env-c.seeds` | (a1) every registered seed ran | env-c | 1 | = 1 | met |  | 1 (met) |
+| 12 | `a1.env-c.median` | (a1) median displacement of the touched topics' kept notes (× D) | env-c | 0 | ≤ 0.005 | met |  | 0 (met) |
+| 13 | `a1.env-c.p95` | (a1) 95th-percentile displacement (× D) | env-c | 0.00086 | ≤ 0.02 | met |  | 0.0012 (met) |
+| 14 | `a1.env-c.max` | (a1) largest displacement (× D, reported) | env-c | 0.0069 | reported | reported |  | 0.0066 (reported) |
+| 15 | `a1.env-c.disparity` | (a1) Procrustes disparity of the touched kept notes | env-c | 0.0000011 | ≤ 0.01 | met |  | 0.0000023 (met) |
+| 16 | `a1.env-c.levelOneNeighbourChanges` | (a1) level-1 Areas whose neighbours changed | env-c | 0 | = 0 | met |  | 0 (met) |
+| 17 | `a1.env-c.topicNeighbourShare` | (a1) share of topics whose neighbours changed | env-c | 0.0085 | ≤ 0.02 | met |  | 0.013 (met) |
+| 18 | `a1.env-c.reinsertedInside` | (a1) re-inserted notes inside their own topic | env-c | 1 | = 1 | met |  | 1 (met) |
+| 19 | `a1.env-c.local.displacement.median` | (a1) local displacement per moved topic, median (× territory radius) | env-c | 0.08 | ≤ 0.25 | met |  | 0.075 (met) |
+| 20 | `a1.env-c.local.displacement.p95` | (a1) local displacement per moved topic, p95 (× territory radius) | env-c | 0.271 | ≤ 0.6 | met |  | 0.269 (met) |
+| 21 | `a1.env-c.local.rho.median` | (a1) rank agreement ρ, median | env-c | 1 | ≥ 0.9 | met |  | 1 (met) |
+| 22 | `a1.env-c.local.rho.p5` | (a1) rank agreement ρ, 5th percentile | env-c | 0.99 | ≥ 0.6 | met |  | 0.991 (met) |
+| 23 | `a1.env-c.whole.p95` | (a1) p95 displacement over every kept note (reported) | env-c | 0.00048 | reported | reported |  | 0.00068 (reported) |
+| 24 | `a1.env-c.polygonTouched.p95` | (a1) p95 displacement, closure through polygon changes (reported) † | env-c | 0.00086 | reported | reported |  | — (reported) |
+| 25 | `a2.env-c.seeds` | (a2) every registered seed ran | env-c | 1 | = 1 | met |  | 1 (met) |
+| 26 | `a2.env-c.median` | (a2) median displacement of the touched topics' kept notes (× D) | env-c | 0.0039 | ≤ 0.01 | met |  | 0.0046 (met) |
+| 27 | `a2.env-c.p95` | (a2) 95th-percentile displacement (× D) | env-c | 0.014 | ≤ 0.03 | met |  | 0.018 (met) |
+| 28 | `a2.env-c.disparity` | (a2) Procrustes disparity of the touched kept notes | env-c | 0.00040 | ≤ 0.02 | met |  | 0.00060 (met) |
+| 29 | `a2.env-c.levelOneNeighbourChanges` | (a2) level-1 Areas whose neighbours changed | env-c | 0 | = 0 | met |  | 0 (met) |
+| 30 | `a2.env-c.topicNeighbourShare` | (a2) share of topics whose neighbours changed | env-c | 0.268 | ≤ 0.1 | **missed** |  | 0.317 (**missed**) |
+| 31 | `a2.env-c.newTopicsNested` | (a2) new topics one polygon inside their parent | env-c | 1 | = 1 | met |  | 1 (met) |
+| 32 | `a2.env-c.local.displacement.median` | (a2) local displacement per moved topic, median (× territory radius) | env-c | 0.285 | ≤ 0.25 | **missed** |  | 0.347 (**missed**) |
+| 33 | `a2.env-c.local.displacement.p95` | (a2) local displacement per moved topic, p95 (× territory radius) | env-c | 1.133 | ≤ 0.6 | **missed** |  | 1.498 (**missed**) |
+| 34 | `a2.env-c.local.rho.median` | (a2) rank agreement ρ, median | env-c | 1 | ≥ 0.9 | met |  | 1 (met) |
+| 35 | `a2.env-c.local.rho.p5` | (a2) rank agreement ρ, 5th percentile | env-c | 0.963 | ≥ 0.6 | met |  | 0.953 (met) |
+| 36 | `a2.env-c.polygonTouched.p95` | (a2) p95 displacement, closure through polygon changes (reported) † | env-c | 0.014 | reported | reported |  | — (reported) |
+| 37 | `c.env-c.syntheticVectors` | (c) notes with a synthetic vector on the judged dataset | env-c | 0 | reported | reported |  | 0 (reported) |
+| 38 | `a4.env-c.seeds` | (a4) every registered seed ran | env-c | 1 | = 1 | met |  | 1 (met) |
+| 39 | `a4.env-c.batch.median` | (a4) worst batch: median displacement of the touched topics' kept notes (× D) | env-c | 0.034 | ≤ 0.01 | **missed** |  | 0.044 (**missed**) |
+| 40 | `a4.env-c.batch.p95` | (a4) worst batch: 95th-percentile displacement (× D) | env-c | 0.11 | ≤ 0.03 | **missed** |  | 0.113 (**missed**) |
+| 41 | `a4.env-c.batch.topicNeighbourShare` | (a4) worst batch: share of topics whose neighbours changed | env-c | 0.552 | ≤ 0.1 | **missed** |  | 0.581 (**missed**) |
+| 42 | `a4.env-c.batch.levelOneNeighbourChanges(judged batches)` | (a4) level-1 neighbour changes, worst judged batch | env-c | 7 | = 0 | **missed** |  | 7 (**missed**) |
+| 43 | `a4.env-c.batch.levelOneNeighbourChanges(operation batches)` | (a4) level-1 neighbour changes, operation batches (reported) | env-c | 0 | reported | reported |  | 2 (reported) |
+| 44 | `a4.env-c.polygonsNested.everyStep` | (a4) territories one simple polygon in their parent, every step | env-c | 1 | = 1 | met |  | 1 (met) |
+| 45 | `a4.env-c.local.displacement.median` | (a4) local displacement per moved topic, median (× territory radius) | env-c | 1.236 | ≤ 0.25 | **missed** |  | 1.176 (**missed**) |
+| 46 | `a4.env-c.local.displacement.p95` | (a4) local displacement per moved topic, p95 (× territory radius) | env-c | 4.291 | ≤ 0.6 | **missed** |  | 4.199 (**missed**) |
+| 47 | `a4.env-c.local.rho.median` | (a4) rank agreement ρ, median | env-c | 1 | ≥ 0.9 | met |  | 1 (met) |
+| 48 | `a4.env-c.local.rho.p5` | (a4) rank agreement ρ, 5th percentile | env-c | 0.964 | ≥ 0.6 | met |  | 0.964 (met) |
+| 49 | `a4.env-c.localAllTouched.displacement.p95` | (a4) local displacement p95, every touched topic's pool (reported) | env-c | 4.291 | reported | reported |  | 4.199 (reported) |
+| 50 | `a4.env-c.end.areaDrift.p95` | (a4) end: area drift p95 | env-c | 0.139 | ≤ 0.25 | met |  | 0.129 (met) |
+| 51 | `a4.env-c.end.areaDrift.max` | (a4) end: area drift, worst | env-c | 0.236 | reported | reported |  | 0.249 (reported) |
+| 52 | `a4.env-c.end.noteSpacingRatio` | (a4) end: note spacing p5 against a fresh layout of the same notes | env-c | 0.19 | ≥ 0.5 | **missed** |  | 0.205 (**missed**) |
+| 53 | `b3.env-c.identical` | (b3) a stored layout plus the same delta, twice: identical | env-c | 1 | = 1 | met |  | 1 (met) |
+| 54 | `b3.env-c.matchesTrajectory` | (b3) stored-and-reloaded step equals the in-memory trajectory | env-c | 1 | = 1 | met |  | 1 (met) |
+| 55 | `c.env-c.full.levelOneContiguity` | (c) level-1 contiguity, full layout | env-c | 0.973 | ≥ 0.958 | met |  | 0.972 (met) |
+| 56 | `c.env-c.full.islandsPerArea.max` | (c) islands per level-1 Area, worst, full layout | env-c | 1 | ≤ 1 | met |  | 1 (met) |
+| 57 | `c.env-c.full.polygons.share` | (c) territories one simple polygon inside their parent, full layout | env-c | 1 | = 1 | met |  | 1 (met) |
+| 58 | `c.env-c.full.topicIslands.singleShare` | (c) topics whose notes form one island, full layout | env-c | 1 | ≥ 0.95 | met |  | 1 (met) |
+| 59 | `c.env-c.full.thinness.share` | (c) territories not too thin, full layout | env-c | 1 | ≥ 0.9 | met |  | 0.957 (met) |
+| 60 | `c.env-c.a2L100.levelOneContiguity` | (c) level-1 contiguity, (a2)'s L100 | env-c | 0.974 | ≥ 0.958 | met |  | 0.973 (met) |
+| 61 | `c.env-c.a2L100.islandsPerArea.max` | (c) islands per level-1 Area, worst, (a2)'s L100 | env-c | 1 | ≤ 1 | met |  | 1 (met) |
+| 62 | `c.env-c.a2L100.polygons.share` | (c) territories one simple polygon inside their parent, (a2)'s L100 | env-c | 1 | = 1 | met |  | 1 (met) |
+| 63 | `c.env-c.a2L100.topicIslands.singleShare` | (c) topics whose notes form one island, (a2)'s L100 | env-c | 0.997 | ≥ 0.95 | met |  | 0.998 (met) |
+| 64 | `c.env-c.a2L100.thinness.share` | (c) territories not too thin, (a2)'s L100 | env-c | 1 | ≥ 0.9 | met |  | 0.936 (met) |
+| 65 | `c.env-c.a4End.levelOneContiguity` | (c) level-1 contiguity, (a4)'s end state | env-c | 0.983 | ≥ 0.958 | met |  | 0.983 (met) |
+| 66 | `c.env-c.a4End.islandsPerArea.max` | (c) islands per level-1 Area, worst, (a4)'s end state | env-c | 1 | ≤ 1 | met |  | 1 (met) |
+| 67 | `c.env-c.a4End.polygons.share` | (c) territories one simple polygon inside their parent, (a4)'s end state | env-c | 1 | = 1 | met |  | 1 (met) |
+| 68 | `c.env-c.a4End.topicIslands.singleShare` | (c) topics whose notes form one island, (a4)'s end state | env-c | 0.99 | ≥ 0.95 | met |  | 0.989 (met) |
+| 69 | `c.env-c.a4End.thinness.share` | (c) territories not too thin, (a4)'s end state | env-c | 0.989 | ≥ 0.9 | met |  | 1 (met) |
+| 70 | `b1.seed30k.identical` | (b1) byte-identical layout in two processes | seed30k | 1 | = 1 | met | 1 | 1 (met) |
+| 71 | `b2.seed30k.maxDifference` | (b2) largest coordinate difference with shuffled input rows (× D) | seed30k | 0 | ≤ 1e-9 | met | 0 | 0 (met) |
+| 72 | `seeds.seed30k` | the run's seeds are 1, 2, 3 | seed30k | 1 | = 1 | met |  | 1 (met) |
+| 73 | `a1.seed30k.seeds` | (a1) every registered seed ran | seed30k | 1 | = 1 | met |  | 1 (met) |
+| 74 | `a1.seed30k.median` | (a1) median displacement of the touched topics' kept notes (× D) | seed30k | 0 | ≤ 0.005 | met | 0 | 0 (met) |
+| 75 | `a1.seed30k.p95` | (a1) 95th-percentile displacement (× D) | seed30k | 0.0011 | ≤ 0.02 | met | 0.00086 | 0.0011 (met) |
+| 76 | `a1.seed30k.max` | (a1) largest displacement (× D, reported) | seed30k | 0.0035 | reported | reported | 0.0035 | 0.0037 (reported) |
+| 77 | `a1.seed30k.disparity` | (a1) Procrustes disparity of the touched kept notes | seed30k | 0.0000015 | ≤ 0.01 | met | 9.7e-7 | 0.0000016 (met) |
+| 78 | `a1.seed30k.levelOneNeighbourChanges` | (a1) level-1 Areas whose neighbours changed | seed30k | 0 | = 0 | met | 0 | 0 (met) |
+| 79 | `a1.seed30k.topicNeighbourShare` | (a1) share of topics whose neighbours changed | seed30k | 0.02 | ≤ 0.02 | met | 0.02 | 0.022 (**missed**) |
+| 80 | `a1.seed30k.reinsertedInside` | (a1) re-inserted notes inside their own topic | seed30k | 1 | = 1 | met | 1 | 1 (met) |
+| 81 | `a1.seed30k.local.displacement.median` | (a1) local displacement per moved topic, median (× territory radius) | seed30k | 0.069 | ≤ 0.25 | met | 0.068 | 0.074 (met) |
+| 82 | `a1.seed30k.local.displacement.p95` | (a1) local displacement per moved topic, p95 (× territory radius) | seed30k | 0.172 | ≤ 0.6 | met | 0.172 | 0.198 (met) |
+| 83 | `a1.seed30k.local.rho.median` | (a1) rank agreement ρ, median | seed30k | 1 | ≥ 0.9 | met | 1 | 1 (met) |
+| 84 | `a1.seed30k.local.rho.p5` | (a1) rank agreement ρ, 5th percentile | seed30k | 0.995 | ≥ 0.6 | met | 1 | 0.995 (met) |
+| 85 | `a1.seed30k.whole.p95` | (a1) p95 displacement over every kept note (reported) | seed30k | 0.00086 | reported | reported | 0.00086 | 0.00095 (reported) |
+| 86 | `a1.seed30k.polygonTouched.p95` | (a1) p95 displacement, closure through polygon changes (reported) † | seed30k | 0.0012 | reported | reported | — | — (reported) |
+| 87 | `a2.seed30k.seeds` | (a2) every registered seed ran | seed30k | 1 | = 1 | met |  | 1 (met) |
+| 88 | `a2.seed30k.median` | (a2) median displacement of the touched topics' kept notes (× D) | seed30k | 0.0024 | ≤ 0.01 | met | 0.0023 | 0.0027 (met) |
+| 89 | `a2.seed30k.p95` | (a2) 95th-percentile displacement (× D) | seed30k | 0.0093 | ≤ 0.03 | met | 0.0093 | 0.01 (met) |
+| 90 | `a2.seed30k.disparity` | (a2) Procrustes disparity of the touched kept notes | seed30k | 0.00014 | ≤ 0.02 | met | 0.00014 | 0.00019 (met) |
+| 91 | `a2.seed30k.levelOneNeighbourChanges` | (a2) level-1 Areas whose neighbours changed | seed30k | 0 | = 0 | met | 0 | 0 (met) |
+| 92 | `a2.seed30k.topicNeighbourShare` | (a2) share of topics whose neighbours changed | seed30k | 0.283 | ≤ 0.1 | **missed** | 0.282 | 0.322 (**missed**) |
+| 93 | `a2.seed30k.newTopicsNested` | (a2) new topics one polygon inside their parent | seed30k | 1 | = 1 | met | 1 | 1 (met) |
+| 94 | `a2.seed30k.local.displacement.median` | (a2) local displacement per moved topic, median (× territory radius) | seed30k | 0.236 | ≤ 0.25 | met | 0.23 | 0.269 (**missed**) |
+| 95 | `a2.seed30k.local.displacement.p95` | (a2) local displacement per moved topic, p95 (× territory radius) | seed30k | 0.89 | ≤ 0.6 | **missed** | 0.89 | 1.03 (**missed**) |
+| 96 | `a2.seed30k.local.rho.median` | (a2) rank agreement ρ, median | seed30k | 1 | ≥ 0.9 | met | 1 | 1 (met) |
+| 97 | `a2.seed30k.local.rho.p5` | (a2) rank agreement ρ, 5th percentile | seed30k | 0.962 | ≥ 0.6 | met | 0.965 | 0.972 (met) |
+| 98 | `a2.seed30k.polygonTouched.p95` | (a2) p95 displacement, closure through polygon changes (reported) † | seed30k | 0.0093 | reported | reported | — | — (reported) |
+| 99 | `a4.seed30k.heldBack.p95` | the seed's 400 held-back notes as one batch: displacement p95 (× D) | seed30k | 0 | reported | reported | 0 | 0 (reported) |
+| 100 | `d.layout3k.medianSeconds` | (d) full layout at 3k notes, median of 3 (s) | — | 0.462 | ≤ 1 | met |  | not re-timed |
+| 101 | `d.layout30k.medianSeconds` | (d) full layout at 30k notes, median of 3 (s) | — | 2.87 | ≤ 10 | met |  | not re-timed |
+| 102 | `d.noteInsert30k.p95Ms` | (d) one note insertion at 30k, p95 of 200 (ms) | — | 1.765 | ≤ 16 | met |  | not re-timed |
+| 103 | `d.topicInsert30k.p95Ms` | (d) one new-topic insertion at 30k, p95 of 50 (ms) | — | 10.907 | ≤ 100 | met |  | not re-timed |
+| 104 | `d.relief30k.seconds` | (d) relief at 30k, median of 3 (s; relief only) | — | 0.311 | ≤ 1 | met |  | not re-timed |
+| 105 | `d.relief30k.maxSeconds` | (d) relief at 30k, slowest of 3 (s, reported) | — | 0.344 | reported | reported |  | not re-timed |
+
+
+### The diagnostic: the record's literal site loop (DIAGNOSTIC, not a verdict)
+
+**Why it was run.** Before the run, the freeze review named one behaviour of T249's solver that is not the record's
+and leans against the layout. When sites move, `centroidalNewton` keeps making Lloyd moves even after every cell is
+within 1 %. The record's "until within 1 %" loop stops there. The question was whether the registered design failed,
+or only T249's variant of it.
+
+**How it was run.**
+- A switch was added: `movingSiteStop`. Its default `"lloyd"` is the measured behaviour, and it is inert: the full
+  layouts of the measured input files still hash to the measured SHA-256s (golden-small 72ba13e4…, the seed 99fcc80f…,
+  ENV-C 53500e96…).
+- `"literal"` checks the start first and leaves it untouched if it already holds. Otherwise each iteration moves the
+  sites to their centroids once, then solves the weights, and the loop stops as soon as every cell is within 1 %.
+- The same geometry was re-run with `"literal"` on the measured run's own input files (no PostgreSQL, no clone):
+  `MAP3D_MOVING_SITE_STOP=literal npm run spike:map3d -- … --inputs-from .cache/f6/map3d/runs/20261122 --out
+  .cache/f6/map3d/runs/20261122-literal-stop`.
+- (d) was not re-timed, so the (d) bars read "not measured" in `diagnostic-m1.json`.
+
+**The stage's verdict is the measured run's**, whatever this shows.
+
+**What it shows.** Under the literal loop, every one of the 12 measured misses is still missed, by about the same
+margin:
+
+| Bar | Measured | Diagnostic |
+| --- | --- | --- |
+| (a2) ENV-C, topic neighbour share | 0.268 | 0.317 |
+| (a2) ENV-C, local displacement median | 0.285 | 0.347 |
+| (a2) ENV-C, local displacement p95 | 1.133 | 1.498 |
+| (a2) seed, topic neighbour share | 0.283 | 0.322 |
+| (a2) seed, local displacement p95 | 0.890 | 1.030 |
+| (a4) worst batch, median displacement | 0.0337 | 0.0436 |
+| (a4) worst batch, p95 displacement | 0.110 | 0.113 |
+| (a4) worst batch, topic neighbour share | 0.552 | 0.581 |
+| (a4) level-1 neighbour changes, worst judged batch | 7 | 7 |
+| (a4) local displacement median | 1.236 | 1.176 |
+| (a4) local displacement p95 | 4.291 | 4.199 |
+| (a4) end note spacing ratio | 0.190 | 0.205 |
+
+Two bars that the measured run met are missed in the diagnostic: (a1) seed topic neighbour share 0.022 (measured
+0.0196, bar ≤ 0.02) and (a2) seed local displacement median 0.269 (measured 0.236, bar ≤ 0.25).
+
+Everything else met in the measured run is met again: (a1) on ENV-C, every (b) and (c) bar, and the end area drift.
+
+**The literal loop does not rescue the layout.** It moves the (a2) and the median (a4) numbers the wrong way, and the
+others by a few percent. The moving-site variant was not the cause: the registered design itself does not hold its
+stability bars on these libraries.
+
+Files: `diagnostic-m1.json`, `metrics-*.json`, `references.json` (copied from the measured run) and `run.log`, all in
+`.cache/f6/map3d/runs/20261122-literal-stop/`. Each metrics file carries the `DIAGNOSTIC` label, and no `cost.json` was
+written.
+
+
+### Reported readings (no bar)
+
+- **Level-1 movement in (a4) follows root rebalances.** This was read from the stored step layouts: the root's
+  partition polygons, compared between consecutive steps.
+  - Of the 66 judged batches (22 per seed), 33 changed level-1 neighbours (171 changes in total, 7 at most in one
+    batch).
+  - All 33 followed a re-adaptation of the root's own diagram in the same batch.
+  - The root was re-adapted in 63 of the 66 judged batches.
+  - On ENV-C the root holds no direct notes. It is re-adapted whenever an Area's share of the notes drifts more than
+    25 % from its share of the area. Growth by batches does that almost every time, and the trigger has no minimum
+    size.
+- **The closure through polygon changes** (`polygonTouched`, the variant disclosed above):
+  - On ENV-C it equals the registered closure: (a1) p95 0.00054-0.00086, (a2) p95 0.0125-0.0139.
+  - On the seed it halves the (a1) note count (about 15,000 against 28,500) and raises (a1)'s p95 to 0.0010-0.0012.
+    Both stay far under the bar.
+- **The ceiling and sibling agreement** on ENV-C's full layout:
+  - 10-NN overlap with the vector space: 0.362.
+  - Sibling agreement: 0.503, against 0.22 for a random order.
+  - Legible territories: 1,280.
+- **The relief:**
+  - Field CV 0.307 against a count-density CV of 0.235 on ENV-C.
+  - Golden-small's level-1 contiguity is 0.753 (reported).
+- **Growth and operations:** every operation of route S was applied on all three seeds. S0 held 1,875 notes, and there
+  were 24 batches per seed.
+
+### Costs (d)
+
+From the measured run. No part broke the load rule, so the first run counts for every part.
+
+| Part | Median | p95 | Slowest | Bar |
+| --- | --- | --- | --- | --- |
+| Full layout, 3k ENV-C sample (×3) | 462 ms | 486 ms | 488 ms | ≤ 1 s (median) |
+| Full layout, 30k seed (×3) | 2,870 ms | 2,872 ms | 2,872 ms | ≤ 10 s (median) |
+| Note insertion at 30k (×200) | 1.21 ms | 1.76 ms | 9.69 ms | ≤ 16 ms (p95) |
+| New-topic insertion at 30k (×50) | 4.39 ms | 10.9 ms | 38.9 ms | ≤ 100 ms (p95) |
+| Relief at 30k (×3) | 311 ms | 341 ms | 344 ms | ≤ 1 s (relief only) |
+| Reported events at 30k (×30) | 2.18 ms | 4.34 ms | 14.3 ms | reported |
+| ENV-C full layout (×3) | 1,577 ms | 1,663 ms | 1,672 ms | reported |
+| ENV-C note insertion (×200) | 0.80 ms | 1.26 ms | 2.65 ms | reported |
+| ENV-C relief (×3) | 314 ms | 314 ms | 314 ms | reported |
+
+The input files took 1 ms to write for golden-small, 70 ms for ENV-C and 89 ms for the seed. The first result's
+costs, under a broken load rule, were within 10 % of these.
+
+### The run's identity
+
+- **Code:** head `55cc32b4` of `worktree-agent-a4baaeaf2b8335217`.
+- **When:** 2026-11-22, 20:49:42 to 20:58:34 -03 (the log prints UTC, 23:49:42 to 23:58:34). The orchestrator ran
+  it.
+- **Command:**
+  `npm run spike:map3d -- --stage atlas --run geometry --gs-profile <scratch>/env-g --profile <scratch>/env-c
+  --profile <scratch>/seed30k --reference-profile <scratch>/env-f --out .cache/f6/map3d/runs/20261122
+  --other-agents 2`.
+  - `<scratch>` is `.cache/f6/scratch/map3d` in T249's worktree, holding `cp -cR` clones.
+- **The start count of §3 (a):**
+  - golden-small 160, ENV-C 18,632, env-f 138 rank-0 placements.
+  - No dataset was added.
+- **Load:**
+  - At each part's start the 1-minute load was 4.64-5.41, against 12 performance cores.
+  - HID idle was at least 413 s throughout.
+  - The operator stated 2 other agents.
+  - No violation.
+- **Files:** in `.cache/f6/map3d/runs/20261122/`:
+  - `stage1-m1.json` (the verdict), `metrics-golden-small.json`, `metrics-env-c.json`, `metrics-seed30k.json`;
+  - `cost.json`, `references.json`, `run.log`;
+  - the input files, and the stored layouts (`layout-*-full.bin`, `layout-env-c-a4-{start,end}-s{1,2,3}.bin`, every
+    (a4) step under `layouts/`).
+- **The first result:** `.cache/f6/map3d/smoke-20261122/`.
+- **The round-3 inertness re-run:** `.cache/f6/map3d/inertness-r3/`.
+- **The diagnostic:** `.cache/f6/map3d/runs/20261122-literal-stop/`.
+
+### Milestone reached
+
+Stopped at M1 by the early stop. M2 and M3 were not started: no worktree lens, no deck.gl, no app block, no critics.
+
+About 2.5 of the stage's 6.25 agent-days were used, inside M1's 2.75-day box. That covers the layout and U, the
+instrument and the freeze, three review rounds, the measured block and this record.
+
+### What a product version would have to solve
+
+Drawn only from what was measured:
+
+1. **Arrivals must not re-cut their neighbours.** A new topic changed the neighbours of 27-28 % of the topics.
+2. **The rebalance must not reach level 1 on ordinary growth.** Every judged batch with level-1 changes followed a
+   re-adaptation of the root, which growth triggers through the Areas' note shares.
+3. **Notes already placed must stay put under reorganisation.** The worst (a4) batch moved notes 3-4 times the bar,
+   and locally up to 4.3 territory radii.
+4. **Repeated insertion must keep its spacing.** At the end of growth, the 5th-percentile spacing between notes was
+   0.19 of a fresh layout's.
+5. **What already holds should be kept:** determinism, well-formed territories, speed, and single-note stability.
