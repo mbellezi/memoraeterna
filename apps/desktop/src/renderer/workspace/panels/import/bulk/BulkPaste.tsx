@@ -103,6 +103,11 @@ interface Session {
   statuses: Record<string, RowStatus>;
   /** The numbers and the lead's row as the first attempt sent them (C6). */
   frozen: Record<string, string>;
+  /**
+   * A first attempt started on this text (Z1): set before it sends a row, for every kind (a kind
+   * with no number field freezes no number), and the one condition that stops choosing again.
+   */
+  tried: boolean;
   leadAt: number | null | undefined;
   typed: Record<number, string>;
   /** The numbers the app chose when the preview was built from this text (N1). */
@@ -216,6 +221,7 @@ export function BulkPaste({
   const [level, setLevel] = useState<number | null>(() => kept?.level ?? null);
   const [statuses, setStatuses] = useState<Record<string, RowStatus>>(() => kept?.statuses ?? {});
   const [frozen, setFrozen] = useState<Record<string, string>>(() => kept?.frozen ?? {});
+  const [tried, setTried] = useState(() => kept?.tried ?? false);
   const [leadAt, setLeadAt] = useState<number | null | undefined>(() => kept?.leadAt);
   const [typed, setTyped] = useState<Record<number, string>>(() => kept?.typed ?? {});
   const [chosen, setChosen] = useState<Chosen | null>(() => kept?.chosen ?? null);
@@ -270,15 +276,15 @@ export function BulkPaste({
   );
   // N1: the numbers are chosen once for this text, then kept with the session; the rows below read
   // them, so typing on one row or answering on it never moves another row.
-  // X1 b: a plan read again (a session restored, the container re-read) chooses again while nothing
-  // was attempted; after an attempt the numbers are frozen and each row keeps its plan row only
-  // while the plan still holds an equal one (`bulkRows`). Typed numbers and answers stay.
+  // X1 b, Z1: a plan read again (a session restored, the container re-read) chooses again while
+  // nothing was attempted (`tried`, every kind); after an attempt the choice stays and each row
+  // keeps its plan row only while the plan still holds it (`bulkRows`). Typed numbers and answers stay.
   const plan = planSignature(container.plan?.entries ?? null);
   const choice: Chosen =
     chosen !== null &&
     chosen.text === text &&
     chosen.level === level &&
-    (chosen.plan === plan || Object.keys(frozen).length > 0)
+    (chosen.plan === plan || tried)
       ? chosen
       : {
           text,
@@ -342,6 +348,7 @@ export function BulkPaste({
       level,
       statuses,
       frozen,
+      tried,
       leadAt,
       typed,
       chosen,
@@ -355,6 +362,7 @@ export function BulkPaste({
     level,
     statuses,
     frozen,
+    tried,
     leadAt,
     typed,
     chosen,
@@ -441,6 +449,7 @@ export function BulkPaste({
     setProcessStop(false);
     // C6: the first attempt freezes every number and the lead's row; a retry or a re-paste keeps them.
     if (!attempted) {
+      setTried(true);
       setFrozen(
         Object.fromEntries(rows.flatMap((row) => (row.number ? [[row.key, row.number]] : [])))
       );
@@ -710,6 +719,7 @@ export function BulkPaste({
             onChange={(event) => {
               setStatuses({});
               setFrozen({});
+              setTried(false);
               setLeadAt(undefined);
               setTyped({});
               // P3: the answers on duplicates go with the text they answered.

@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentsPlanSchema, SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
 
 import type { IngestionResult } from "../../../../../shared/ipc";
-import { bookDetail, bookParts, workbenchBookId } from "../../source/source-workbench-fixtures";
+import {
+  bookDetail,
+  bookParts,
+  issueDetail,
+  workbenchBookId,
+  workbenchIssueId
+} from "../../source/source-workbench-fixtures";
 import type { PartContainer } from "../composer/part-context";
 import { draftStorageKey, readDraft, writeDraft } from "../composer/draft-store";
 import {
@@ -32,6 +38,17 @@ const container: PartContainer = {
   updatedAt: detail.updatedAt,
   descriptor,
   plan: ContentsPlanSchema.parse(descriptor.tableOfContents)
+};
+// A periodical issue: its parts are articles, a kind with no number field (Z1).
+const issue = issueDetail("pt-BR", now);
+const issueContainer: PartContainer = {
+  id: workbenchIssueId,
+  title: issue.title,
+  type: "PeriodicalIssue",
+  language: issue.language,
+  updatedAt: issue.updatedAt,
+  descriptor: issue.metadata.descriptor as Record<string, unknown>,
+  plan: null
 };
 // The parts as `library.parts` returns them (microsecond `updatedAt`): 1-5, 7 and 9 written.
 const parts = bookParts("pt-BR", now).map((part) => ({
@@ -250,8 +267,10 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
     ]);
   });
 
-  // X3, Y3: four plans (numbered; numbering none; one row kept "sem número" among numbered ones; one
-  // title twice in a plan that numbers none), each with the headings that reach its rows.
+  // X3, Y3, Z3: six plans (numbered; numbering none; one row kept "sem número" among numbered ones;
+  // one title twice in a plan that numbers none; two rows equal in every field; an issue's articles,
+  // a kind with no number field, one title three times), each with the headings that reach its rows
+  // and the row the plan read again puts first.
   const commonHeadings = [
     "Interlúdio",
     "8. Interlúdio",
@@ -263,34 +282,80 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
     "3. Três",
     "Capítulo 13 — Fim"
   ];
-  const plans: Array<[string, ContentsPlanEntry[], string[]]> = [
-    ["a numbered plan", plan, commonHeadings],
-    [
-      "a plan that numbers no row",
-      plan.map((row) => ({ title: row.title, ...(row.pages ? { pages: row.pages } : {}) })),
-      commonHeadings
-    ],
-    [
-      "a plan with one row kept with no number",
-      plan.map((row, at) => (at === 1 ? { title: row.title, pages: row.pages! } : row)),
-      commonHeadings
-    ],
-    [
-      "a plan that numbers no row, one title twice",
-      [
+  const notasHeadings = [
+    "Notas",
+    "Notas",
+    "Notas",
+    "Corpo",
+    "Fim",
+    "Novo A",
+    "3. Três",
+    "Capítulo 13 — Fim"
+  ];
+  const prefacio = { title: "Prefácio", pages: { start: "1" } };
+  type Case = {
+    name: string;
+    plan: ContentsPlanEntry[];
+    headings: string[];
+    kind: "BookChapter" | "StandaloneArticle";
+    front: ContentsPlanEntry;
+  };
+  const plans: Case[] = [
+    { name: "a numbered plan", plan, headings: commonHeadings },
+    {
+      name: "a plan that numbers no row",
+      plan: plan.map((row) => ({ title: row.title, ...(row.pages ? { pages: row.pages } : {}) })),
+      headings: commonHeadings
+    },
+    {
+      name: "a plan with one row kept with no number",
+      plan: plan.map((row, at) => (at === 1 ? { title: row.title, pages: row.pages! } : row)),
+      headings: commonHeadings
+    },
+    {
+      name: "a plan that numbers no row, one title twice",
+      plan: [
         { title: "Notas", pages: { start: "1" } },
         { title: "Corpo", pages: { start: "10" } },
         { title: "Notas", pages: { start: "20" } },
         { title: "Fim", pages: { start: "30" } }
       ],
-      ["Notas", "Notas", "Notas", "Corpo", "Fim", "Novo A", "3. Três", "Capítulo 13 — Fim"]
-    ]
-  ];
-  // The plan read again: a front-matter row first, the others one place later, the last one gone.
-  const changedPlan = (rows: readonly ContentsPlanEntry[]): ContentsPlanEntry[] => {
+      headings: notasHeadings
+    },
+    {
+      // Z3 (ii): content alone cannot tell these two apart; only the place can.
+      name: "a plan holding two rows equal in every field",
+      plan: [
+        { title: "Notas", pages: { start: "5" } },
+        { title: "Corpo", pages: { start: "10" } },
+        { title: "Notas", pages: { start: "5" } },
+        { title: "Fim", pages: { start: "30" } }
+      ],
+      headings: notasHeadings
+    },
+    {
+      // Z3 (i): articles have no number; the plan read again puts another "Editorial" first.
+      name: "an issue's articles, one title three times",
+      plan: [
+        { title: "Editorial", pages: { start: "1" } },
+        { title: "Ensaio", pages: { start: "10" } },
+        { title: "Editorial", pages: { start: "20" } },
+        { title: "Resenha", pages: { start: "30" } },
+        { title: "Editorial", pages: { start: "40" } }
+      ],
+      headings: ["Editorial", "Editorial", "Editorial", "Ensaio", "Resenha", "Novo A"],
+      kind: "StandaloneArticle",
+      front: { title: "Editorial", pages: { start: "0" } }
+    }
+  ].map((each) => ({ kind: "BookChapter" as const, front: prefacio, ...each }) as Case);
+  // The plan read again: a row first, the others one place later, the last one gone.
+  const changedPlan = (
+    rows: readonly ContentsPlanEntry[],
+    front: ContentsPlanEntry
+  ): ContentsPlanEntry[] => {
     const numbered = rows.some((row) => row.number);
     return [
-      { ...(numbered ? { number: "6" } : {}), title: "Prefácio", pages: { start: "1" } },
+      { ...(numbered ? { number: "6" } : {}), ...front },
       ...rows
         .slice(0, -1)
         .map((row) => (row.number ? { ...row, number: String(Number(row.number) + 1) } : row))
@@ -320,7 +385,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
       row.pages?.start ?? null,
       row.pages?.end ?? null
     ]);
-  for (const [name, startPlan, headings] of plans)
+  for (const { name, plan: startPlan, headings, kind: partKind, front } of plans)
     it(`invariant on ${name}: only the person's act on a row changes that row, and it saves as shown`, () => {
       // Seeded (mulberry32): the same sequences on every run.
       const seed = 242;
@@ -336,8 +401,11 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         outro8,
         { id: "w7", title: "Sete", number: "7", firstPage: null },
         { id: "w1", title: "Um", number: "1", firstPage: null },
-        { id: "wn", title: "Notas", number: "2", firstPage: null }
+        { id: "wn", title: "Notas", number: "2", firstPage: null },
+        // Z2: an article written before this paste: with no number, order decides its plan row.
+        { id: "we", title: "Editorial", number: "", firstPage: null }
       ];
+      const numbered = partKind === "BookChapter";
       const typedPool = ["", "7", "8", "9", "12", "13", "14", "2", "VIII"];
       const sequences = 300;
       const acts = 10;
@@ -365,14 +433,16 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         const base = () => ({
           split,
           joinLead: false,
-          kind: "BookChapter" as const,
+          kind: partKind,
           plan: current,
           parts
         });
-        // As the panel does: chosen once, again only for another plan before any attempt. The plan
-        // the choice was made from is kept beside it: the choice's places point into that plan.
+        // As the panel does: chosen once, again only for another plan before any attempt (`tried`,
+        // set at the first attempt, for every kind). The plan the choice was made from is kept
+        // beside it: the choice's places point into that plan.
         let chosen = chooseNumbers(base());
         let choicePlan = current;
+        let tried = false;
         let frozen: Record<string, string> = {};
         const typed: Record<number, string> = {};
         const skip = new Set<number>();
@@ -382,8 +452,21 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         // its own takes the first plan row of its title that no earlier row took and whose number
         // no written part, no heading and no earlier row holds. The choice's place must be that row.
         // Not checked, because nothing is chosen for them: a row a written part answers, and a row
-        // whose heading carries its number.
+        // whose heading carries its number. A kind with no number field: every row, written ones
+        // included, in order (Z2: nothing else tells a written article's plan row).
         const oracle = (where: string) => {
+          if (!numbered) {
+            const taken = new Set<number>();
+            heads.forEach((heading, index) => {
+              const at = current.findIndex(
+                (entry, place) => !taken.has(place) && titleKey(entry.title) === titleKey(heading)
+              );
+              if (at >= 0) taken.add(at);
+              expect(chosen[index], where).toBeDefined();
+              expect(chosen[index]?.plan?.at ?? -1, where).toBe(at);
+            });
+            return;
+          }
           const claimed = new Map<string, number>();
           for (const part of parts)
             claimed.set(titleKey(part.title), (claimed.get(titleKey(part.title)) ?? 0) + 1);
@@ -428,12 +511,12 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
           });
         const saves = (rows: readonly BulkRow[]) =>
           rows.forEach((row) => {
-            const descriptor = rowDescriptor(container, parts, row);
+            const descriptor = rowDescriptor(numbered ? container : issueContainer, parts, row);
             expect(descriptor.success).toBe(true);
             if (descriptor.success)
               expect(descriptor.data).toMatchObject({
                 title: row.title,
-                chapterNumber: row.number ?? undefined,
+                ...(numbered ? { chapterNumber: row.number ?? undefined } : {}),
                 ...(row.pages ? { pages: row.pages } : {})
               });
             tally.rows += 1;
@@ -443,7 +526,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
           const where = `${name}, sequence ${sequence}, act ${act}`;
           const at = Math.floor(random() * count);
           const kind = random();
-          const attempted = Object.keys(frozen).length > 0;
+          const attempted = tried;
           const chosenByApp =
             before[at]!.numberFrom === "free" || before[at]!.numberFrom === "plan";
           // The rows to compare after the act: all, but the one it touched.
@@ -465,6 +548,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
               row.existing || skip.has(index) || saved.has(index) ? [] : [index]
             );
             if (attempted || open.some((index) => before[index]!.clash)) continue;
+            tried = true;
             frozen = Object.fromEntries(
               before.flatMap((row) => (row.number ? [[row.key, row.number]] : []))
             );
@@ -487,7 +571,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             tally.attempts += 1;
           } else if (!attempted) {
             // The plan read again before any attempt: the choice is made again (X1 b).
-            current = changedPlan(current);
+            current = changedPlan(current, front);
             chosen = chooseNumbers(base());
             choicePlan = current;
             oracle(`${where}, the plan read again`);
@@ -495,8 +579,8 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             tally.planChanges += 1;
           } else {
             // The plan read again after an attempt: the choice stays, its places point into the
-            // plan it was made from (as the panel keeps it once a number is frozen).
-            current = changedPlan(current);
+            // plan it was made from (as the panel keeps it once an attempt started).
+            current = changedPlan(current, front);
             untouched = () => false;
             tally.planChangesAfterAttempt += 1;
           }
@@ -507,8 +591,8 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             const own = titleKey(ownTitleOf[heading] ?? heading);
             // X1 d: never a plan row of another title.
             if (row.fromPlan) expect(titleKey(row.title), where).toBe(own);
-            const choice = row.existing ? undefined : chosen[index];
-            const given = typed[index]?.trim() || frozen[keys[index]!] || "";
+            const choice = row.existing && numbered ? undefined : chosen[index];
+            const given = numbered ? typed[index]?.trim() || frozen[keys[index]!] || "" : "";
             if (choice && (given === "" || sameValue(given, choice.number))) {
               // Y3: a row that keeps the app's choice shows the plan row at the choice's PLACE in
               // the plan the choice was made from, while the plan read now holds it there or holds
@@ -553,7 +637,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
       expect(tally.attempts).toBeGreaterThan(50);
       expect(tally.planChanges).toBeGreaterThan(50);
       expect(tally.planChangesAfterAttempt).toBeGreaterThan(50);
-      expect(tally.mudar).toBeGreaterThan(50);
+      if (numbered) expect(tally.mudar).toBeGreaterThan(50);
       expect(tally.byPlace).toBeGreaterThan(50);
       expect(tally.byUniqueContent + tally.lost).toBeGreaterThan(50);
     });
@@ -795,6 +879,71 @@ describe("bulkRows: the choice is the plan row's place and content, never its ti
       ["3", "frozen", "Notas", null, false],
       ["4", "plan", "Fim", "30", true],
       ["5", "frozen", "Notas", null, false]
+    ]);
+  });
+
+  it("two rows equal in every field: the place tells them apart while the plan is unchanged", () => {
+    const plan = [notas("5"), { title: "Corpo", pages: { start: "10" } }, notas("5")];
+    expect(rowsOf("# Notas\na\n\n# Corpo\nb\n\n# Notas\nc", plan).map(show)).toEqual([
+      ["1", "plan", "Notas", "5", true],
+      ["2", "plan", "Corpo", "10", true],
+      ["3", "plan", "Notas", "5", true]
+    ]);
+  });
+
+  it("articles: an attempt, then the plan read with another “Editorial” first, moves no row (Z1)", () => {
+    const editorial = (start: string) => ({ title: "Editorial", pages: { start } });
+    const plan = [editorial("1"), editorial("20"), editorial("40")];
+    const given = input(
+      "# Editorial\na\n\n# Editorial\nb\n\n# Editorial\nc",
+      plan,
+      "StandaloneArticle"
+    );
+    const chosen = chooseNumbers(given);
+    const pages = (rows: BulkRow[]) => rows.map((row) => [row.pages?.start ?? null, row.fromPlan]);
+    expect(pages(bulkRows({ ...given, chosen }))).toEqual([
+      ["1", true],
+      ["20", true],
+      ["40", true]
+    ]);
+    // The attempt saved the first row and stopped; the plan is read again with a row first.
+    const parts = [{ id: "s0", title: "Editorial", number: "", firstPage: null }];
+    const later = { ...given, parts, plan: [editorial("0"), ...plan] };
+    expect(pages(bulkRows({ ...later, chosen }))).toEqual([
+      ["1", true],
+      ["20", true],
+      ["40", true]
+    ]);
+    // The first plan row gone: the rows still find theirs; the saved one has none left.
+    expect(pages(bulkRows({ ...later, plan: plan.slice(1), chosen }))).toEqual([
+      [null, false],
+      ["20", true],
+      ["40", true]
+    ]);
+  });
+
+  it("a number typed as the app's in value but not in spelling is a typed one (Z4)", () => {
+    const plan = [
+      { number: "I", title: "Intro" },
+      { number: "II", title: "Corpo", pages: { start: "10" } }
+    ];
+    const given = input("# Corpo\na", plan);
+    const chosen = chooseNumbers(given);
+    expect(show(bulkRows({ ...given, chosen })[0]!)).toEqual(["II", "plan", "Corpo", "10", true]);
+    expect(show(bulkRows({ ...given, chosen, typed: { 0: "II" } })[0]!)).toEqual([
+      "II",
+      "plan",
+      "Corpo",
+      "10",
+      true
+    ]);
+    // Saved as typed, "2": its plan row and pages kept, no "do plano".
+    expect(show(bulkRows({ ...given, chosen, typed: { 0: "2" } })[0]!)).toEqual([
+      "2",
+      "typed",
+      "Corpo",
+      "10",
+      true
     ]);
   });
 

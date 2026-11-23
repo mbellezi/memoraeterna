@@ -5,6 +5,7 @@ import { createTranslator } from "@app/i18n";
 
 import { createFakeAppEvents } from "../../../../lib/fake-app-events";
 import { writerFixtures } from "../../../add/add-screen-fixtures";
+import { issueDetail } from "../../source/source-workbench-fixtures";
 import type { WorkbenchRow } from "../../source/parts/parts-model";
 import type { WorkbenchContainer } from "../../source/parts/workbench-controller";
 import { BulkPaste, BulkSeedContext, type BulkSeed } from "./BulkPaste";
@@ -307,6 +308,62 @@ describe("the app chooses the numbers once (T242 N1)", () => {
     expect(first).toContain("p. 5");
     expect(first).not.toContain("Prefácio");
     expect(q('[data-bulk-row="1"]').textContent).toContain("p. 10");
+  });
+
+  it("articles keep their plan rows when the plan is read again after an attempt (Z1)", async () => {
+    const detail = issueDetail("pt-BR", Date.parse("2026-11-22T20:00:00.000Z"));
+    const editorial = (start: string) => ({ title: "Editorial", pages: { start } });
+    const plan = [editorial("1"), editorial("20"), editorial("40")];
+    const issue: WorkbenchContainer = {
+      ...book(),
+      title: detail.title,
+      type: "PeriodicalIssue",
+      descriptor: detail.metadata.descriptor as WorkbenchContainer["descriptor"],
+      plan: { entries: plan, local: false }
+    };
+    const text = "# Editorial\n\nUm.\n\n# Editorial\n\nDois.\n\n# Editorial\n\nTrês.";
+    let n = 0;
+    const answers = {
+      "ingestion.createManual": () => {
+        n += 1;
+        if (n === 2) throw new Error("errors.common.diskFull");
+        return made(n);
+      },
+      "ingestion.process": { queued: [] }
+    };
+    await paste(issue, answers, { text }, []);
+    await settle(6);
+    const pages = () =>
+      [0, 1, 2].map(
+        (index) => /p\.\s(\d+)/u.exec(q(`[data-bulk-row="${index}"]`).textContent ?? "")?.[1]
+      );
+    expect(pages()).toEqual(["1", "20", "40"]);
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    expect(called("ingestion.createManual")).toHaveLength(2);
+    // Back on the tab: the first row saved and read back, the plan read again with a row first.
+    await dom.dispose();
+    fresh();
+    calls = [];
+    const savedPart: WorkbenchRow = {
+      ...(written[0] as Extract<WorkbenchRow, { kind: "part" }>),
+      id: made(1).sourceItemId,
+      title: "Editorial",
+      number: null,
+      value: null,
+      noteCount: 0
+    };
+    const later = { ...issue, plan: { entries: [editorial("0"), ...plan], local: false } };
+    await paste(later, answers, null, [savedPart]);
+    await settle(6);
+    // "Tentar de novo" sends the two rows left with the pages they showed, never the saved row's.
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    expect(
+      called("ingestion.createManual").map(
+        (call) => (call.args as { descriptor: { pages?: unknown } }).descriptor.pages
+      )
+    ).toEqual([{ start: "20" }, { start: "40" }]);
   });
 
   it("keeps its choice with the session when the written parts change meanwhile", async () => {
