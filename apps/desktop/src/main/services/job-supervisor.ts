@@ -1589,8 +1589,7 @@ export class JobSupervisor {
     // notes stay as they were until a run can make the new text's notes.
     if (editorialText && shouldRun("atomicNotes")) {
       const notes = (await runs.findById(ingestionRunId))?.stagesCheckpoint.atomicNotes as
-        | JsonObject
-        | undefined;
+        JsonObject | undefined;
       const notesRan =
         notes?.status === "completed" &&
         (notes.metadata as JsonObject | undefined)?.configured !== false;
