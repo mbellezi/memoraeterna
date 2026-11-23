@@ -1,6 +1,14 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AlertTriangle, Check, CircleHelp, ClipboardList, Pencil, RotateCw } from "lucide-react";
+import {
+  AlertTriangle,
+  Ban,
+  Check,
+  CircleHelp,
+  ClipboardList,
+  Pencil,
+  RotateCw
+} from "lucide-react";
 import type { ContentsPlanEntry } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -16,7 +24,8 @@ import { ToggleGroup, ToggleGroupItem } from "../../../../../components/ui/toggl
 import { Tooltip } from "../../../../../components/ui/tooltip";
 import { cn } from "../../../../../lib/cn";
 import type { ContainerType, PartUnit } from "../../../import/composer/part-rules";
-import { belowFade, RowsBelowCue, useRowsBelow } from "../rows-below";
+import { registerPasteStore } from "../paste-sessions";
+import { restProps, RowsBelowCue, useRowsBelow } from "../rows-below";
 import { pagesLabel, planText, type UnknownReason } from "./contents-parser";
 import {
   choiceOf,
@@ -60,6 +69,8 @@ export const PlannerSeedContext = createContext<PlannerSeed | null>(null);
 
 export interface PlannerProps {
   t: Translator;
+  /** The container whose plan this is: its session keeps the paste across a tab switch (L2). */
+  containerId: string;
   unit: PartUnit;
   containerType: ContainerType;
   /** The plan as stored when the planner opened (C1), for "Editar plano"; null for none. */
@@ -100,6 +111,25 @@ const leaveCopy: LeaveCopy = {
   keep: "sourcePage.plan.leave.keep",
   discard: "sourcePage.plan.leave.discard"
 };
+
+/**
+ * What the planner holds for a container while the person is away from it (T242 L2): the text, the
+ * view and every decision, kept by container from the first change until a save or a discard, as the
+ * bulk paste keeps its own; a tab switch unmounts the planner and coming back shows them.
+ */
+interface PlannerSession {
+  text: string;
+  view: "text" | "preview";
+  choices: PlanChoices;
+}
+
+const plannerSessions = new Map<string, PlannerSession>();
+
+registerPasteStore({
+  unsaved: (containerId) => plannerSessions.has(containerId),
+  drop: (containerId) => plannerSessions.delete(containerId),
+  copy: leaveCopy
+});
 
 function listText(items: readonly string[], locale: string): string {
   try {
@@ -166,6 +196,7 @@ function seededChoices(rows: readonly PlanRow[], seed: PlannerSeed | null): Plan
 
 export function Planner({
   t,
+  containerId,
   unit,
   containerType,
   plan,
@@ -177,14 +208,18 @@ export function Planner({
   const seed = useContext(PlannerSeedContext);
   const id = useId();
   const editing = Boolean(plan && plan.length > 0);
+  // A seeded planner (screens, DOM tests) starts from its seed, never from a session kept before.
+  const [kept] = useState(() => (seed ? undefined : plannerSessions.get(containerId)));
   const [initialText] = useState(() => seed?.text ?? (plan ? planText(plan) : ""));
-  const [text, setText] = useState(initialText);
+  const [text, setText] = useState(() => kept?.text ?? initialText);
   // Pasted (or seeded, or a saved plan): the preview; typed: the field, until "Ver prévia".
-  const [view, setView] = useState<"text" | "preview">(() =>
-    seed?.text || editing ? "preview" : "text"
+  const [view, setView] = useState<"text" | "preview">(
+    () => kept?.view ?? (seed?.text || editing ? "preview" : "text")
   );
   const rows = useMemo(() => planRows(text, plan), [text, plan]);
-  const [choices, setChoices] = useState<PlanChoices>(() => seededChoices(rows, seed));
+  const [choices, setChoices] = useState<PlanChoices>(
+    () => kept?.choices ?? seededChoices(rows, seed)
+  );
   const [fixing, setFixing] = useState<string | null>(null);
   const outcome = useMemo(() => planOutcome(rows, choices), [rows, choices]);
   const [saving, setSaving] = useState(false);
@@ -194,7 +229,7 @@ export function Planner({
   const field = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const footer = useRef<HTMLDivElement>(null);
-  const below = useRowsBelow(list, footer, `${view}:${rows.length}:${fixing ?? ""}`);
+  const below = useRowsBelow(list, footer, `${view}:${rows.length}`);
 
   const canSave = !saving && text.trim() !== "" && outcome.problem === null;
   const pristine =
@@ -202,9 +237,34 @@ export function Planner({
     Object.keys(choices.choices).length === 0 &&
     Object.keys(choices.fixes).length === 0;
 
+  // L2: the session follows every change; a pristine planner keeps none (nothing to lose).
+  useEffect(() => {
+    if (seed) return;
+    if (pristine) plannerSessions.delete(containerId);
+    else plannerSessions.set(containerId, { text, view, choices });
+  }, [seed, pristine, containerId, text, view, choices]);
+  /** Closed for good (saved, discarded, or left with nothing to lose): the session goes with it. */
+  const close = (notice: string | null) => {
+    plannerSessions.delete(containerId);
+    onClose(notice);
+  };
+
+  /**
+   * The preview's focus (M2): "Guardar plano" when it can be pressed; else the first line that needs
+   * the person (an open doubtful line), else "Colar de novo". An unavailable button is never focused
+   * first.
+   */
+  function focusPreview() {
+    const at = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
+    const target = canSave
+      ? at("[data-plan-save]")
+      : (at("[data-plan-number]") ?? at("[data-plan-again]") ?? at("[data-plan-save]"));
+    target?.focus();
+  }
+
   useEffect(() => {
     if (view === "text") field.current?.focus();
-    else root.current?.querySelector<HTMLElement>("[data-plan-save]")?.focus();
+    else focusPreview();
     // Where the planner opens only; later moves are the person's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -212,7 +272,7 @@ export function Planner({
   /** The preview, the focus handed to "Guardar plano" (the field it replaces would drop it). */
   const showPreview = () => {
     flushSync(() => setView("preview"));
-    root.current?.querySelector<HTMLElement>("[data-plan-save]")?.focus();
+    focusPreview();
   };
 
   const choose = (key: string, choice: RowChoice | null) => {
@@ -241,7 +301,7 @@ export function Planner({
     const result = await onSave(outcome.entries);
     setSaving(false);
     if (result.status === "saved") {
-      onClose(savedNotice(t, unit, outcome));
+      close(savedNotice(t, unit, outcome));
       return;
     }
     setRefused(result.status);
@@ -254,7 +314,7 @@ export function Planner({
 
   const leave = () => {
     if (saving) return;
-    if (pristine) onClose(null);
+    if (pristine) close(null);
     else setLeaving(true);
   };
 
@@ -433,6 +493,10 @@ export function Planner({
                   <DoubtfulRow
                     t={t}
                     row={row}
+                    entry={(() => {
+                      const state = rowState(row, choices);
+                      return state.kind === "in" ? state.entry : null;
+                    })()}
                     idBase={`${id}-${row.line.index}`}
                     unit={unit}
                     choice={choiceOf(row, choices)}
@@ -474,10 +538,8 @@ export function Planner({
           too, so no row shows through below the buttons. */}
       <div
         ref={footer}
-        className={cn(
-          "sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface",
-          below.count > 0 && belowFade
-        )}
+        {...restProps(below)}
+        className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface"
       >
         {view === "preview" ? <RowsBelowCue t={t} below={below} /> : null}
         <p
@@ -514,7 +576,8 @@ export function Planner({
             ? t("sourcePage.plan.next.paste")
             : t(byType("sourcePage.plan.consequence", containerType))}
         </p>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* A blank line of air between what the button does and the buttons (M4). */}
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -572,7 +635,7 @@ export function Planner({
           onKeepEditing={() => setLeaving(false)}
           onDiscard={() => {
             setLeaving(false);
-            onClose(null);
+            close(null);
           }}
         />
       ) : null}
@@ -596,11 +659,7 @@ export function countLine(t: Translator, unit: PartUnit, outcome: PlanOutcome): 
       byUnit("sourcePage.plan.done.countOne", unit),
       byUnit("sourcePage.plan.done.count", unit)
     ),
-    part(
-      outcome.unnumbered,
-      "sourcePage.plan.done.unnumberedOne",
-      "sourcePage.plan.done.unnumbered"
-    ),
+    part(outcome.unnumbered, "sourcePage.plan.count.keptOne", "sourcePage.plan.count.kept"),
     part(outcome.untouched, "sourcePage.plan.toCheckOne", "sourcePage.plan.toCheck"),
     part(out, "sourcePage.plan.count.outOne", "sourcePage.plan.count.out"),
     part(outcome.invalid, "sourcePage.plan.count.invalidOne", "sourcePage.plan.count.invalid")
@@ -759,12 +818,16 @@ function FixRow({
 /**
  * A line the parser could not read as a row (5b, G1): in its place, on a soft row, saying why, with
  * the segmented choice ("Deixar de fora", chosen from the start, or "Manter") and a labelled number
- * field; a number typed keeps the line with it, "Manter" alone keeps it without one.
+ * field; a number typed keeps the line with it, "Manter" alone keeps it without one. A decision made
+ * (a line kept, one the saved plan had, or one left out on purpose) shows as a state, as a kept part
+ * looks (M3): "mantida sem número" or "fora do plano", with "Mudar" to open the choice again; "?"
+ * stays for the lines still waiting.
  */
 function DoubtfulRow({
   t,
   unit,
   row,
+  entry,
   idBase,
   choice,
   disabled,
@@ -773,6 +836,8 @@ function DoubtfulRow({
   t: Translator;
   unit: PartUnit;
   row: PlanRow;
+  /** The plan row the line makes as it stands (kept), or null. */
+  entry: ContentsPlanEntry | null;
   idBase: string;
   choice: RowChoice | null;
   disabled: boolean;
@@ -780,6 +845,64 @@ function DoubtfulRow({
 }) {
   const kept = choice?.kind === "keep";
   const number = kept ? choice.number : "";
+  const [open, setOpen] = useState(choice === null);
+  const change = useRef<HTMLButtonElement>(null);
+  const toggle = useRef<HTMLSpanElement>(null);
+  if (!open && choice !== null)
+    return (
+      <div
+        className={cn(rowBase, "min-h-10")}
+        data-plan-unknown={row.line.index}
+        data-decision={choice.kind}
+      >
+        {kept ? (
+          <Check aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        ) : (
+          <Ban aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        )}
+        <span className="text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+          {kept ? (entry?.number ?? "") : ""}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span
+            className={cn(
+              "min-w-0 font-reading text-reading leading-snug [overflow-wrap:anywhere]",
+              kept ? "text-foreground" : "text-secondary-foreground"
+            )}
+          >
+            {kept ? (entry?.title ?? row.line.title) : row.line.raw}
+          </span>
+          <span className="text-xs text-secondary-foreground" data-plan-decided="">
+            {kept
+              ? entry?.number
+                ? t("sourcePage.plan.state.keptAs", { values: { number: entry.number } })
+                : t("sourcePage.plan.state.keptBare")
+              : t("sourcePage.plan.state.out")}
+            {row.was ? ` · ${t("sourcePage.plan.state.was")}` : ""}
+          </span>
+        </span>
+        <span className="flex items-center justify-end gap-1 justify-self-end text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {kept && entry?.pages
+            ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(entry.pages) } })
+            : ""}
+          <Button
+            ref={change}
+            type="button"
+            variant="link"
+            size="sm"
+            data-plan-change={row.line.index}
+            disabled={disabled}
+            aria-label={t("sourcePage.plan.state.changeName", { values: { line: row.line.title } })}
+            onClick={() => {
+              flushSync(() => setOpen(true));
+              toggle.current?.querySelector<HTMLElement>("[data-state=on]")?.focus();
+            }}
+          >
+            {t("sourcePage.plan.state.change")}
+          </Button>
+        </span>
+      </div>
+    );
   return (
     <div
       className={cn(rowBase, "min-h-10 bg-soft py-2")}
@@ -814,25 +937,31 @@ function DoubtfulRow({
           {t(reasonKeys[row.reason ?? "noTitle"])}
           {row.was ? ` ${t("sourcePage.plan.wasKept")}` : ""}
         </span>
-        <ToggleGroup<"out" | "keep">
-          label={t("sourcePage.plan.choice.label", { values: { line: row.line.title } })}
-          value={kept ? "keep" : "out"}
-          disabled={disabled}
-          onValueChange={(next) =>
-            onChoose(next === "keep" ? { kind: "keep", number } : { kind: "out" })
-          }
-        >
-          <ToggleGroupItem value="out" data-plan-out={row.line.index}>
-            {t("sourcePage.plan.choice.out")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="keep" data-plan-keep={row.line.index}>
-            {number.trim()
-              ? t(byUnit("sourcePage.plan.choice.keepAs", unit), {
-                  values: { number: number.trim() }
-                })
-              : t("sourcePage.plan.choice.keepBare")}
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <span ref={toggle} className="contents">
+          <ToggleGroup<"out" | "keep">
+            label={t("sourcePage.plan.choice.label", { values: { line: row.line.title } })}
+            value={kept ? "keep" : "out"}
+            disabled={disabled}
+            onValueChange={(next) => {
+              flushSync(() => {
+                onChoose(next === "keep" ? { kind: "keep", number } : { kind: "out" });
+                setOpen(false);
+              });
+              change.current?.focus();
+            }}
+          >
+            <ToggleGroupItem value="out" data-plan-out={row.line.index}>
+              {t("sourcePage.plan.choice.out")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="keep" data-plan-keep={row.line.index}>
+              {number.trim()
+                ? t(byUnit("sourcePage.plan.choice.keepAs", unit), {
+                    values: { number: number.trim() }
+                  })
+                : t("sourcePage.plan.choice.keepBare")}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </span>
       </span>
       <span />
     </div>

@@ -119,6 +119,18 @@ describe("the parts model: order", () => {
     expect(rows.find((row) => row.kind === "planned" && row.next)?.number).toBe("ii");
   });
 
+  it("in a plan of digits, a chapter written “IX” fills the plan's 9 and sorts as nine (T242 L4c)", () => {
+    const plan = ["8", "9", "10"].map((number) => ({ number, title: `Capítulo ${number}` }));
+    const parts = [
+      part(1, { number: "8", title: "Capítulo 8" }),
+      part(2, { number: "IX", title: "Nove" })
+    ];
+    const target = partTarget({ type: "Book", parts, plan, draft: null });
+    expect(target.number).toBe("10");
+    const rows = workbenchRows({ type: "Book", parts, plan, target });
+    expect(labels(rows)).toEqual(["w:8", "w:IX", "p:10"]);
+  });
+
   it("puts a label that is not a number after the numbered parts, then unnumbered by position", () => {
     const parts = [
       part(1, { number: "Prefácio", structurePosition: 0 }),

@@ -13,6 +13,7 @@ import {
   slotKey,
   slotOf,
   sortValue,
+  twoSequences,
   type ContainerType,
   type PartKind,
   type PartUnit
@@ -95,7 +96,11 @@ const byMissingLast = (left: number | null, right: number | null) =>
   left === null ? (right === null ? 0 : 1) : right === null ? -1 : left - right;
 
 /** Parts in the container's order: by number value, then position, then creation (D47). */
-export function orderParts(parts: readonly LibraryPart[], unit: PartUnit): LibraryPart[] {
+export function orderParts(
+  parts: readonly LibraryPart[],
+  unit: PartUnit,
+  mixed: boolean = mixedSequences(parts.map((part) => part.number))
+): LibraryPart[] {
   const created = (part: LibraryPart) => Date.parse(part.createdAt);
   const tail = (left: LibraryPart, right: LibraryPart) =>
     byMissingLast(left.structurePosition, right.structurePosition) ||
@@ -108,7 +113,6 @@ export function orderParts(parts: readonly LibraryPart[], unit: PartUnit): Libra
         created(left) - created(right) ||
         left.id.localeCompare(right.id)
     );
-  const mixed = mixedSequences(parts.map((part) => part.number));
   return [...parts].sort((left, right) => {
     const a = sortValue(parsePartNumber(left.number), mixed);
     const b = sortValue(parsePartNumber(right.number), mixed);
@@ -151,9 +155,15 @@ export function partTarget(input: {
 }): PartTarget {
   const kind = partKindOf(input.type) as PartKind;
   const numbered = numberFieldOf(kind) !== null;
-  const draftSlot = input.draft ? slotOf(input.draft.number) : null;
+  const mixed = twoSequences(
+    (input.plan ?? []).map((entry) => entry.number),
+    input.parts.map((part) => part.number)
+  );
+  const draftSlot = input.draft ? slotOf(input.draft.number, mixed) : null;
   const draftWritten =
-    numbered && draftSlot !== null && input.parts.some((part) => slotOf(part.number) === draftSlot);
+    numbered &&
+    draftSlot !== null &&
+    input.parts.some((part) => slotOf(part.number, mixed) === draftSlot);
   if (input.draft && !draftWritten) {
     const title = input.draft.title.trim();
     return {
@@ -191,7 +201,12 @@ export function workbenchRows(input: {
   target: PartTarget;
 }): WorkbenchRow[] {
   const unit = partUnitOf(input.type);
-  const ordered = orderParts(input.parts, unit);
+  // Roman and digits are two sequences only in a list that holds both (T242 K5, L4c).
+  const mixed = twoSequences(
+    (input.plan ?? []).map((entry) => entry.number),
+    input.parts.map((part) => part.number)
+  );
+  const ordered = orderParts(input.parts, unit, mixed);
   const written: WrittenRow[] = ordered.map((part) => ({
     kind: "part",
     id: part.id,
@@ -210,15 +225,10 @@ export function workbenchRows(input: {
     updatedAt: part.updatedAt
   }));
   const titles = new Set(input.parts.map((part) => fold(part.title)));
-  // A slot is a value in a style (T242 K5): roman "I" and digit "1" are two sequences of one plan.
   const taken = new Set(
-    unit === "articles" ? [] : input.parts.flatMap((part) => slotOf(part.number) ?? [])
+    unit === "articles" ? [] : input.parts.flatMap((part) => slotOf(part.number, mixed) ?? [])
   );
-  const targetSlot = slotOf(input.target.number);
-  const mixed = mixedSequences([
-    ...input.parts.map((part) => part.number),
-    ...(input.plan ?? []).map((entry) => entry.number)
-  ]);
+  const targetSlot = slotOf(input.target.number, mixed);
   const targetTitle = input.target.title ? fold(input.target.title) : null;
   const planned: PlannedRow[] = (input.plan ?? []).flatMap((entry, index): PlannedRow[] => {
     // An article, or a plan row with no number of its own, is written when a part has its title; a
@@ -268,8 +278,8 @@ export function workbenchRows(input: {
       ];
     }
     const number = parsePartNumber(entry.number) ?? { value: index + 1, style: "arabic" as const };
-    if (taken.has(slotKey(number))) return [];
-    const isTarget = targetSlot !== null && slotKey(number) === targetSlot;
+    if (taken.has(slotKey(number, mixed))) return [];
+    const isTarget = targetSlot !== null && slotKey(number, mixed) === targetSlot;
     return [
       {
         kind: "planned",
@@ -288,7 +298,7 @@ export function workbenchRows(input: {
   // Two plan rows on one slot: the first stands.
   const seen = new Set<string>();
   const free = planned.filter((row) => {
-    const slot = slotOf(row.number);
+    const slot = slotOf(row.number, mixed);
     if (slot === null) return true;
     if (seen.has(slot)) return false;
     seen.add(slot);
@@ -297,7 +307,7 @@ export function workbenchRows(input: {
   const draft = input.target.draft;
   if (draft && !free.some((row) => row.next)) {
     const value = parsePartNumber(draft.number)?.value ?? null;
-    const slot = slotOf(draft.number);
+    const slot = slotOf(draft.number, mixed);
     if (slot === null || !taken.has(slot))
       free.push({
         kind: "planned",

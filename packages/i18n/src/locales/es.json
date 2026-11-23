@@ -2042,9 +2042,9 @@
     },
     "bulk": {
       "after": {
-        "generate": "generar notas ({mode})",
+        "generate": "Generar notas ({mode})",
         "label": "Después de crear:",
-        "storeOnly": "solo guardar"
+        "storeOnly": "Solo guardar"
       },
       "allSaved": {
         "articles": "{count} artículos guardados",
@@ -2052,9 +2052,7 @@
         "sections": "{count} secciones guardadas"
       },
       "cancel": "Cancelar",
-      "clashRow": "El número {number} está en “{title}” y en “{holder}”: cambia uno de ellos para crear.",
       "clashRowRow": "El {number} también está en “{holder}”: elige otro número.",
-      "clashWritten": "El número {number} de “{title}” ya es de “{holder}”, ya escrito: cámbialo para crear.",
       "clashWrittenRow": "El {number} ya es de “{holder}”: elige otro número.",
       "close": "Cerrar",
       "create": {
@@ -2104,7 +2102,7 @@
         "chapters": "ya está en el libro",
         "sections": "ya está en el artículo"
       },
-      "fromPlan": "título del plan",
+      "fromPlan": "el título viene del plan",
       "inLibrary": "ya en la Biblioteca",
       "keptExisting": "se mantuvo la existente",
       "lead": "Texto antes del primer título",
@@ -2157,9 +2155,9 @@
         "sections": "Pegar varias secciones"
       },
       "partial": {
-        "articles": "{saved} de {total} artículos guardados · “{part}” no se guardó: {reason} Su texto sigue aquí.",
-        "chapters": "{saved} de {total} capítulos guardados · el capítulo {part} no se guardó: {reason} Su texto sigue aquí.",
-        "sections": "{saved} de {total} secciones guardadas · la sección {part} no se guardó: {reason} Su texto sigue aquí."
+        "articles": "{saved} de {total} artículos guardados · “{part}” no se guardó. {reason} Su texto sigue aquí.",
+        "chapters": "{saved} de {total} capítulos guardados · el capítulo {part} no se guardó. {reason} Su texto sigue aquí.",
+        "sections": "{saved} de {total} secciones guardadas · la sección {part} no se guardó. {reason} Su texto sigue aquí."
       },
       "pasteAgain": "Pegar de nuevo",
       "pasted": "pegado: {words} palabras, {count} títulos {mark}",
@@ -2205,7 +2203,6 @@
         }
       },
       "retry": "Intentar de nuevo",
-      "sameTitle": "mismo título que otra línea",
       "saved": "guardado",
       "saving": "guardando…",
       "someSaved": {
@@ -2242,9 +2239,9 @@
       "words": "{count} palabras",
       "wordsOne": "1 palabra",
       "writtenStay": {
-        "articles": "Los {count} ya escritos no cambian.",
-        "chapters": "Los {count} ya escritos no cambian.",
-        "sections": "Las {count} ya escritas no cambian."
+        "articles": "Los {count} artículos ya escritos no cambian.",
+        "chapters": "Los {count} capítulos ya escritos no cambian.",
+        "sections": "Las {count} secciones ya escritas no cambian."
       },
       "writtenStayOne": {
         "articles": "El artículo ya escrito no cambia.",
@@ -2276,7 +2273,10 @@
           "articles": "no se guardará: “{number}” no se creará"
         },
         "libraryIn": "Este texto ya está en la Biblioteca: “{title}”, en “{container}”.",
-        "keptIn": "No creado: ya existe en “{title}”, en “{container}”."
+        "keptIn": "No creado: ya existe en “{title}”, en “{container}”.",
+        "beyond": "{count} líneas no se comprobaron con la Biblioteca (la comprobación llega hasta {limit}); se crearán sin ella.",
+        "beyondOne": "1 línea no se comprobó con la Biblioteca (la comprobación llega hasta {limit}); se creará sin ella.",
+        "checkingShort": "Comprobando…"
       },
       "freeSlot": "siguiente número libre",
       "planTitle": "en el plan: {title}",
@@ -2284,9 +2284,41 @@
         "timeout": "El guardado tardó demasiado y se interrumpió."
       },
       "stopped": {
-        "chapters": "El capítulo {part} no se guardó: {reason} Su texto sigue aquí.",
-        "sections": "La sección {part} no se guardó: {reason} Su texto sigue aquí.",
-        "articles": "“{part}” no se guardó: {reason} Su texto sigue aquí."
+        "chapters": "El capítulo {part} no se guardó. {reason} Su texto sigue aquí.",
+        "sections": "La sección {part} no se guardó. {reason} Su texto sigue aquí.",
+        "articles": "“{part}” no se guardó. {reason} Su texto sigue aquí."
+      },
+      "processBusy": "Guardado, pero las notas no empezaron: ya hay un procesamiento en curso en esta fuente. Cuando termine, usa “Generar notas” en la página de cada parte.",
+      "waits": {
+        "written": {
+          "chapters": "El capítulo “{title}” espera otro número (el {number} ya existe).",
+          "sections": "La sección “{title}” espera otro número (la {number} ya existe).",
+          "articles": "El artículo “{title}” espera otro número (el {number} ya existe)."
+        },
+        "row": {
+          "chapters": "El capítulo “{title}” espera otro número (el {number} también está en “{holder}”).",
+          "sections": "La sección “{title}” espera otro número (la {number} también está en “{holder}”).",
+          "articles": "El artículo “{title}” espera otro número (el {number} también está en “{holder}”)."
+        },
+        "many": {
+          "chapters": "{count} capítulos esperan otro número.",
+          "sections": "{count} secciones esperan otro número.",
+          "articles": "{count} artículos esperan otro número."
+        }
+      },
+      "sameTitleTwo": {
+        "chapters": "Dos capítulos con el mismo título, “{title}”: se crearán los dos.",
+        "sections": "Dos secciones con el mismo título, “{title}”: se crearán las dos.",
+        "articles": "Dos artículos con el mismo título, “{title}”: se crearán los dos."
+      },
+      "sameTitleMany": {
+        "chapters": "{count} capítulos repiten el título de otra línea: se crearán todos.",
+        "sections": "{count} secciones repiten el título de otra línea: se crearán todas.",
+        "articles": "{count} artículos repiten el título de otra línea: se crearán todos."
+      },
+      "blocked": {
+        "one": "Para crear, da otro número a “{title}”.",
+        "many": "Para crear, da otro número a las {count} líneas marcadas."
       }
     },
     "container": {
@@ -3271,12 +3303,22 @@
         "out": "{count} fuera del plan",
         "outOne": "1 fuera del plan",
         "invalid": "{count} con error",
-        "invalidOne": "1 con error"
+        "invalidOne": "1 con error",
+        "kept": "{count} mantenidas sin número",
+        "keptOne": "1 mantenida sin número"
       },
       "numberPlaceholder": "n.º",
       "wasKept": "Ya estaba en el plan: sigue en él.",
       "below": "+{count} líneas más abajo",
-      "belowOne": "+1 línea más abajo"
+      "belowOne": "+1 línea más abajo",
+      "state": {
+        "keptBare": "mantenida sin número",
+        "keptAs": "mantenida con el número {number}",
+        "out": "fuera del plan",
+        "change": "Cambiar",
+        "changeName": "Cambiar qué hacer con “{line}”",
+        "was": "ya estaba en el plan"
+      }
     }
   },
   "sourceRelations": {

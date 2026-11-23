@@ -176,6 +176,7 @@ export function PartsTab({
     return (
       <Planner
         t={t}
+        containerId={workbench.container.id}
         unit={unit}
         containerType={workbench.container.type}
         // The plan as stored when the planner opened (C1), not the page's later reads.

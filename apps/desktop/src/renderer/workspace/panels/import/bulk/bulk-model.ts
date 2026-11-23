@@ -10,6 +10,7 @@ import {
   numberFieldOf,
   partKindOf,
   slotOf,
+  twoSequences,
   type PartKind,
   type SiblingPart
 } from "../composer/part-rules";
@@ -169,8 +170,10 @@ export function bulkRows(input: {
           ownNumber ||
           planned?.number ||
           nextPartSlot({ kind, siblings: [...input.parts, ...assigned], plan }).number;
+    // A row already written (saved by this paste, read back) still names its text: a later row
+    // with the same text stays its repeat across every re-read (T242 L1).
     const repeatOf = existing ? null : (firstOfText.get(text) ?? null);
-    if (!existing && !repeatOf) firstOfText.set(text, { index: part.index, title });
+    if (!firstOfText.has(text)) firstOfText.set(text, { index: part.index, title });
     if (number !== null && !existing)
       assigned.push({ id: `bulk-${part.index}`, title, number, firstPage: null });
     return {
@@ -195,8 +198,13 @@ export function bulkRows(input: {
   });
   // C12: a number held by a written part (other than the row's own) or by another row to create.
   // Each number is read once (a 5 MB paste has thousands of rows).
-  // A number is a value in a style (T242 K5): roman "I" and digit "1" are two sequences.
-  const valueOf = (number: string | null) => slotOf(number) ?? undefined;
+  // A number is a value in its sequence (T242 K5, L4c): roman "I" and digit "1" are two sequences
+  // only when the plan (or, with no plan, the written parts and the rows) holds both.
+  const mixed = twoSequences(
+    plan.map((row) => row.number),
+    [...input.parts.map((part) => part.number), ...rows.map((row) => row.number)]
+  );
+  const valueOf = (number: string | null) => slotOf(number, mixed) ?? undefined;
   const writtenBy = new Map<string, SiblingPart>();
   for (const part of input.parts) {
     const value = valueOf(part.number);
@@ -253,6 +261,25 @@ export type DuplicateFindings = Readonly<Record<string, LibraryDuplicate | null>
 /** The rows checked against the Library at most (a 5 MB paste has thousands; one call each). */
 export const duplicateCheckLimit = 500;
 
+/** A title as rows are compared (no case, no accents): two rows with one title (M4). */
+export const titleKey = (title: string) => fold(title);
+
+/**
+ * The rows the preview checks against the Library (K1c, L4a): the first `duplicateCheckLimit` rows
+ * that can be duplicates (not a written part, not a repeat of an earlier row), by position; `beyond`
+ * counts the rest, which are created without the check and named as not checked.
+ */
+export function duplicateScope(rows: readonly BulkRow[]): {
+  checkable: BulkRow[];
+  beyond: number;
+} {
+  const all = rows.filter((row) => !row.existing && !row.repeatOf);
+  return {
+    checkable: all.slice(0, duplicateCheckLimit),
+    beyond: Math.max(all.length - duplicateCheckLimit, 0)
+  };
+}
+
 export type DuplicateCheckApi = {
   ingestion: Pick<Window["app"]["ingestion"], "findDuplicate">;
   knowledge: Pick<Window["app"]["knowledge"], "getSourceDetail">;
@@ -261,8 +288,9 @@ export type DuplicateCheckApi = {
 /**
  * K1c: each row's text checked against the Library when the preview opens, before anything is
  * created: one `findDuplicate` per row (the composer's own check), one after the other, at most
- * `duplicateCheckLimit` rows, and stopped as soon as `cancelled()` says so (a new paste, a save).
- * A row answered by a written part, a repeat of an earlier row and a row checked already are skipped.
+ * `duplicateCheckLimit` rows that can be duplicates (`duplicateScope`, by position), and stopped as
+ * soon as `cancelled()` says so (a new paste, a save). A row checked already is skipped; a row whose
+ * descriptor does not build is checked as new (L4a: no row waits for a check that never comes).
  * A part found is named with its container ("em “Livro”"): the part's own read gives its parent.
  */
 export async function findDuplicates(
@@ -276,13 +304,14 @@ export async function findDuplicates(
   onFound: (key: string, found: LibraryDuplicate | null) => void,
   cancelled: () => boolean
 ): Promise<void> {
-  let asked = 0;
-  for (const row of input.rows) {
-    if (cancelled() || asked >= duplicateCheckLimit) return;
-    if (row.existing || row.repeatOf || row.key in input.checked) continue;
+  for (const row of duplicateScope(input.rows).checkable) {
+    if (cancelled()) return;
+    if (row.key in input.checked) continue;
     const descriptor = rowDescriptor(input.container, input.parts, row);
-    if (!descriptor.success) continue;
-    asked += 1;
+    if (!descriptor.success) {
+      onFound(row.key, null);
+      continue;
+    }
     let found: LibraryDuplicate | null = null;
     try {
       const candidate = await api.ingestion.findDuplicate({
@@ -313,23 +342,38 @@ export async function findDuplicates(
 }
 
 /** The duplicate a row stands on: found in the Library, or an earlier row of this paste. */
+/** What a row's text duplicates: a source in the Library, or an earlier row of this paste. */
+export type RowDuplicate =
+  { kind: "library"; found: LibraryDuplicate } | { kind: "repeat"; of: string };
+
+/**
+ * The person's answer on a row's duplicate, frozen by the row's key from the moment it is given
+ * (L1), with the duplicate it answered: it survives every re-read and retry, as the numbers do.
+ */
+export interface FrozenAnswer {
+  answer: DuplicateAnswer;
+  of: RowDuplicate;
+}
+
+export type DuplicateAnswers = Readonly<Record<string, FrozenAnswer>>;
+
 export function duplicateOf(
   row: BulkRow,
-  found: DuplicateFindings
-): { kind: "library"; found: LibraryDuplicate } | { kind: "repeat"; of: string } | null {
+  found: DuplicateFindings,
+  answers: DuplicateAnswers = {}
+): RowDuplicate | null {
   if (row.existing) return null;
+  const answered = answers[row.key];
+  if (answered) return answered.of;
   const library = found[row.key];
   if (library) return { kind: "library", found: library };
   if (row.repeatOf) return { kind: "repeat", of: row.repeatOf.title };
   return null;
 }
 
-/** A row answered "Não criar" on its duplicate: it is never sent. */
-export const isSkipped = (
-  row: BulkRow,
-  found: DuplicateFindings,
-  answers: Readonly<Record<string, DuplicateAnswer>>
-) => answers[row.key] === "skip" && duplicateOf(row, found) !== null;
+/** A row answered "Não criar" on its duplicate: it is never sent, whatever a later read finds. */
+export const isSkipped = (row: BulkRow, answers: DuplicateAnswers) =>
+  !row.existing && answers[row.key]?.answer === "skip";
 
 export type BulkApi = {
   ingestion: Pick<Window["app"]["ingestion"], "createManual" | "process">;
@@ -340,7 +384,7 @@ export interface BulkSaveResult {
   /** The rows created now: the one `process` call names these. */
   created: string[];
   /** The notes were asked for (`process`), and whether that call failed. */
-  processed: "none" | "queued" | "failed";
+  processed: "none" | "queued" | "failed" | "busy";
 }
 
 /** The descriptor of one row: the part composer's prefill (parent, inherited fields), its number, title and pages. */
@@ -410,7 +454,7 @@ export async function saveBulk(
     mode: ImportMode;
     statuses: Readonly<Record<string, RowStatus>>;
     found?: DuplicateFindings;
-    answers?: Readonly<Record<string, DuplicateAnswer>>;
+    answers?: DuplicateAnswers;
   },
   onStatus: (key: string, status: RowStatus) => void = () => undefined
 ): Promise<BulkSaveResult> {
@@ -426,8 +470,9 @@ export async function saveBulk(
   for (const row of input.rows) {
     const before = statuses[row.key];
     if (!isOpen(row, before)) continue;
-    if (isSkipped(row, found, answers)) {
-      set(row.key, { kind: "kept", id: found[row.key]?.id ?? null });
+    if (isSkipped(row, answers)) {
+      const of = answers[row.key]?.of;
+      set(row.key, { kind: "kept", id: of?.kind === "library" ? of.found.id : null });
       continue;
     }
     const descriptor = rowDescriptor(input.container, input.parts, row);
@@ -462,8 +507,13 @@ export async function saveBulk(
         trigger: "interactive_import"
       });
       processed = "queued";
-    } catch {
-      processed = "failed";
+    } catch (error) {
+      // Main refuses a person's run on a source whose run is still live (`sourceWorkspace.processing`):
+      // the parts are saved, their notes wait, and the paste says so in its own words.
+      processed =
+        error instanceof Error && error.message.includes("sourceWorkspace.processing")
+          ? "busy"
+          : "failed";
     }
   }
   return { statuses, created, processed };
@@ -477,12 +527,12 @@ export function bulkTally(
   rows: readonly BulkRow[],
   statuses: Readonly<Record<string, RowStatus>>,
   found: DuplicateFindings = {},
-  answers: Readonly<Record<string, DuplicateAnswer>> = {}
+  answers: DuplicateAnswers = {}
 ) {
   // A row this paste saved stays counted after the list reads it back as a written part.
   const answered = rows.filter((row) => !row.existing || statuses[row.key] !== undefined);
   const skipped = answered.filter(
-    (row) => statuses[row.key]?.kind === "kept" || isSkipped(row, found, answers)
+    (row) => statuses[row.key]?.kind === "kept" || isSkipped(row, answers)
   );
   const toCreate = answered.filter((row) => !skipped.includes(row));
   const saved = toCreate.filter((row) => statuses[row.key]?.kind === "saved");
@@ -490,7 +540,7 @@ export function bulkTally(
   const missing = toCreate.filter((row) => isOpen(row, statuses[row.key]));
   const clashes = toCreate.filter((row) => row.clash !== null && isOpen(row, statuses[row.key]));
   const duplicates = answered.filter(
-    (row) => isOpen(row, statuses[row.key]) && duplicateOf(row, found) !== null
+    (row) => isOpen(row, statuses[row.key]) && duplicateOf(row, found, answers) !== null
   );
   return { toCreate, saved, kept: skipped, stopped, missing, clashes, duplicates };
 }

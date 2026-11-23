@@ -8,7 +8,9 @@ import { draftStorageKey, readDraft, writeDraft } from "../composer/draft-store"
 import {
   bulkRows,
   bulkTally,
+  duplicateCheckLimit,
   duplicateOf,
+  duplicateScope,
   findDuplicates,
   saveBulk,
   type BulkRow,
@@ -203,13 +205,63 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     expect(performance.now() - started).toBeLessThan(4000);
   });
 
-  it("roman front matter beside written digit chapters is no clash: two sequences (K5)", () => {
-    // Chapters 1-5 are written; "I." and "II." are the front matter's own numbers.
-    const rows = rowsOf("# I. Prefácio\num\n\n# II. Advertência\ndois\n\n# 3. Outro\ntrês");
-    expect(rows.map((row) => [row.number, row.clash?.kind ?? null])).toEqual([
+  it("roman and digits are two sequences only in a plan that holds both (K5, L4c)", () => {
+    const text = "# I. Prefácio\num\n\n# II. Advertência\ndois\n\n# 3. Outro\ntrês";
+    // The book's plan numbers only in digits and chapters 1-5 are written: "I" is chapter 1 written
+    // in another style, so it clashes as "1" would.
+    const single = rowsOf(text);
+    expect(single.map((row) => [row.number, row.clash?.kind ?? null])).toEqual([
+      ["I", "written"],
+      ["II", "written"],
+      ["3", "written"]
+    ]);
+    // A plan with roman front matter before its digit chapters: "I." and "II." are its own rows.
+    const mixed = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: [
+        { number: "I", title: "Prefácio" },
+        { number: "II", title: "Advertência" },
+        ...(container.plan ?? [])
+      ],
+      parts
+    });
+    expect(mixed.map((row) => [row.number, row.clash?.kind ?? null])).toEqual([
       ["I", null],
       ["II", null],
       ["3", "written"]
+    ]);
+  });
+
+  it("a written “9” beside a planned “IX” in a plan of one style fills the row and clashes (L4c)", () => {
+    const plan = [
+      { number: "VIII", title: "Oito" },
+      { number: "IX", title: "Nove" }
+    ];
+    const written = [{ id: "p8", title: "Oito", number: "VIII", firstPage: null }];
+    const rows = bulkRows({
+      split: splitByHeadings("# 8. Outro oito\noito\n\n# 9. Nove\nnove\n\n# IX. De novo\nnove"),
+      joinLead: false,
+      kind: "BookChapter",
+      plan,
+      parts: written
+    });
+    expect(rows.map((row) => [row.number, row.clash?.kind ?? null])).toEqual([
+      ["8", "written"],
+      ["9", "row"],
+      ["IX", "row"]
+    ]);
+    // And the reverse: a plan of digits, a written "IX" fills its "9".
+    const reverse = bulkRows({
+      split: splitByHeadings("# IX. Nove\nnove"),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: [{ number: "9", title: "Nove" }],
+      parts: [{ id: "p9", title: "Nove antigo", number: "9", firstPage: null }]
+    });
+    expect(reverse.map((row) => [row.number, row.clash?.kind ?? null])).toEqual([
+      ["IX", "written"]
     ]);
   });
 
@@ -399,6 +451,26 @@ describe("saveBulk: the scheme A4 kept", () => {
     expect(result.processed).toBe("queued");
   });
 
+  it("a processing request main refuses for a live run is “busy”, any other refusal “failed”; the parts stay saved", async () => {
+    for (const [message, expected] of [
+      ["sourceWorkspace.processing", "busy"],
+      ["errors.common.unknown", "failed"]
+    ] as const) {
+      const { api, process } = fakeApi();
+      process.mockRejectedValueOnce(new Error(message));
+      const result = await saveBulk(api as never, {
+        container,
+        parts,
+        rows: rowsOf(pasted),
+        mode: "searchable",
+        statuses: {}
+      });
+      expect(result.processed).toBe(expected);
+      expect(result.created).toHaveLength(3);
+      expect(Object.values(result.statuses).every((status) => status.kind === "saved")).toBe(true);
+    }
+  });
+
   it("'Só guardar' makes no process call", async () => {
     const { api, createManual, process } = fakeApi();
     await saveBulk(api as never, {
@@ -554,6 +626,37 @@ describe("saveBulk: the scheme A4 kept", () => {
     expect(stopped).not.toHaveBeenCalled();
   });
 
+  it("checks the first 500 rows that can be duplicates, by position, and counts the rest as not checked (L4a)", async () => {
+    const text = Array.from(
+      { length: duplicateCheckLimit + 3 },
+      (_, index) => `# Parte ${index + 1}\ntexto ${index + 1}`
+    ).join("\n\n");
+    const rows = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: null,
+      parts: []
+    });
+    const scope = duplicateScope(rows);
+    expect(scope.checkable).toHaveLength(duplicateCheckLimit);
+    expect(scope.beyond).toBe(3);
+    // A second run (the first one cancelled half way) still stops at the same 500 rows.
+    const { api } = fakeApi();
+    const half: Record<string, null> = Object.fromEntries(
+      rows.slice(0, 250).map((row) => [row.key, null])
+    );
+    const asked: string[] = [];
+    await findDuplicates(
+      api as never,
+      { container, parts: [], rows, checked: half },
+      (key) => asked.push(key),
+      () => false
+    );
+    expect(asked).toHaveLength(duplicateCheckLimit - 250);
+    expect(asked.at(-1)).toBe(rows[duplicateCheckLimit - 1]!.key);
+  });
+
   it("answered “Não criar”, a row is never sent, reads not created, and is not counted (K1b, K1e)", async () => {
     const main = persistLikeMain();
     const rows = rowsOf(pasted);
@@ -565,7 +668,12 @@ describe("saveBulk: the scheme A4 kept", () => {
     // The default creates here anyway.
     expect(bulkTally(rows, {}, found, {}).toCreate).toHaveLength(3);
     expect(bulkTally(rows, {}, found, {}).duplicates).toEqual([rows[1]]);
-    const answers = { [rows[1]!.key]: "skip" as const };
+    const answers = {
+      [rows[1]!.key]: {
+        answer: "skip" as const,
+        of: { kind: "library" as const, found: found[rows[1]!.key]! }
+      }
+    };
     expect(bulkTally(rows, {}, found, answers).missing).toEqual([rows[0], rows[2]]);
     const result = await saveBulk(main.api as never, {
       container,
@@ -602,7 +710,9 @@ describe("saveBulk: the scheme A4 kept", () => {
       () => false
     );
     expect(seen).toEqual([rows[0]!.key, rows[2]!.key]);
-    const answers = { [rows[1]!.key]: "skip" as const };
+    const answers = {
+      [rows[1]!.key]: { answer: "skip" as const, of: { kind: "repeat" as const, of: "Um" } }
+    };
     const result = await saveBulk(main.api as never, {
       container,
       parts,
@@ -614,6 +724,79 @@ describe("saveBulk: the scheme A4 kept", () => {
     expect(main.store.map((entry) => entry.title)).toEqual(["Um", "Três"]);
     expect(main.store[0]!.text).toBe("# Um\nmesmo texto");
     expect(result.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: null });
+  });
+
+  it("a repeat answered “Não criar” stays not created across a re-read and a retry (L1, the probe)", async () => {
+    const main = persistLikeMain();
+    const text = "# Zeta nova\ntexto igual\n\n# Beta nova\noutro\n\n# Zeta nova\ntexto igual";
+    let rows = rowsOf(text);
+    expect(rows[2]!.repeatOf).toEqual({ index: 0, title: "Zeta nova" });
+    const answers = {
+      [rows[2]!.key]: {
+        answer: "skip" as const,
+        of: duplicateOf(rows[2]!, {})!
+      }
+    };
+    // Beta fails once.
+    let refused = true;
+    const create = main.createManual.getMockImplementation()!;
+    main.createManual.mockImplementation(async (input) => {
+      if (input.descriptor.title === "Beta nova" && refused) {
+        refused = false;
+        throw new Error("errors.common.unknown");
+      }
+      return create(input);
+    });
+    const first = await saveBulk(main.api as never, {
+      container,
+      parts,
+      rows,
+      mode: "storeOnly",
+      statuses: {},
+      found: {},
+      answers
+    });
+    // The page reads its parts again, as the real one does: Zeta is now a written chapter.
+    const reread = [
+      ...parts,
+      ...main.store.map((entry, index) => ({
+        id: entry.id,
+        title: entry.title,
+        number: rows.find((row) => row.title === entry.title)?.number ?? String(20 + index),
+        firstPage: null
+      }))
+    ];
+    const frozen = Object.fromEntries(
+      rows.flatMap((row) => (row.number ? [[row.key, row.number]] : []))
+    );
+    rows = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: container.plan,
+      parts: reread,
+      frozen
+    });
+    expect(rows[0]!.existing).not.toBeNull();
+    expect(rows[2]!.repeatOf, "a written row still names its text").toEqual({
+      index: 0,
+      title: "Zeta nova"
+    });
+    const second = await saveBulk(main.api as never, {
+      container,
+      parts: reread,
+      rows,
+      mode: "storeOnly",
+      statuses: first.statuses,
+      found: { [rows[2]!.key]: null },
+      answers
+    });
+    expect(main.store.map((entry) => entry.title)).toEqual(["Zeta nova", "Beta nova"]);
+    expect(second.statuses[rows[2]!.key]).toEqual({ kind: "kept", id: null });
+    const tally = bulkTally(rows, second.statuses, {}, answers);
+    expect(tally.saved.map((row) => row.title)).toEqual(["Zeta nova", "Beta nova"]);
+    expect(tally.kept.map((row) => row.index)).toEqual([2]);
+    expect(tally.missing).toHaveLength(0);
   });
 
   it("two rows with one title are two rows: the second's text is stored too, and flagged", async () => {

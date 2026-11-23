@@ -80,6 +80,48 @@ describe("planRows: Editar plano carries the saved rows verbatim (C3)", () => {
     expect(outcome.leftOut).toEqual(["Prefácio da edição"]);
   });
 
+  it("pairs a changed line only with a row it reads like, the best first; a new line inherits nothing (L3)", () => {
+    const outcome = (stored: ContentsPlanEntry[], lines: string[]) => {
+      const rows = planRows(lines.join("\n"), stored);
+      return { rows, outcome: planOutcome(rows, noChoices) };
+    };
+    // A numbered row deleted and a new doubtful line in its place: the new line is not chapter 2.
+    const deleted = outcome(
+      [
+        { number: "1", title: "A" },
+        { number: "2", title: "Bê", pages: { start: "9" } },
+        { number: "3", title: "C" }
+      ],
+      ["1. A", "Notas do tradutor", "3. C"]
+    );
+    expect(deleted.rows[1]!.was).toBeNull();
+    expect(deleted.outcome.leftOut).toEqual(["Notas do tradutor"]);
+    expect(deleted.outcome.entries.map((entry) => entry.number)).toEqual(["1", "3"]);
+    // A new line that reads a little like a row, before the row's real edit: the edit wins.
+    const intro = outcome(
+      [{ title: "Introdução" }, { number: "1", title: "O começo" }],
+      ["Introdução à segunda edição", "Introdução.", "1. O começo"]
+    );
+    expect(intro.rows.map((row) => row.was?.title ?? null)).toEqual([null, "Introdução", null]);
+    expect(intro.outcome.leftOut).toEqual(["Introdução à segunda edição"]);
+    // A row replaced by an unrelated line: nothing inherited.
+    const replaced = outcome(
+      [{ title: "Introdução" }, { number: "1", title: "O começo" }],
+      ["Agradecimentos", "1. O começo"]
+    );
+    expect(replaced.rows[0]!.was).toBeNull();
+    // Two rows edited and swapped: each pairs with its own.
+    const swapped = outcome(
+      [{ title: "Prefácio" }, { number: "1", title: "X" }, { title: "Posfácio" }],
+      ["Posfácio.", "1. X", "Prefácio."]
+    );
+    expect(swapped.rows.map((row) => row.was?.title ?? null)).toEqual([
+      "Posfácio",
+      null,
+      "Prefácio"
+    ]);
+  });
+
   it("two saved rows on the same line are two rows, each carried once", () => {
     const twice: ContentsPlanEntry[] = [
       { title: "Interlúdio" },

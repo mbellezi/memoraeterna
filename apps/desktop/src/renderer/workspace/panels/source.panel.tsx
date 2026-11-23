@@ -10,6 +10,7 @@ import {
 import { parseObjectAddress, type ObjectSummary } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { NoteLeaveDialog } from "../../components/note-page/NoteLeaveDialog";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Button } from "../../components/ui/button";
@@ -23,6 +24,7 @@ import { SourceDeletion } from "./source/source-delete";
 import { SourceDeleteDialog } from "./source/source-delete-dialog";
 import { deletePlan } from "./source/source-panel-model";
 import { SourceGrid, SourcePanelView } from "./source/SourcePanelView";
+import { dropPastes, unsavedPaste, type PasteStore } from "./source/parts/paste-sessions";
 import { SourceStripSkeleton } from "./source/SourceStrip";
 import { stripModel } from "./source/source-strip-model";
 
@@ -88,9 +90,21 @@ export function Component({
   onClose,
   onBack,
   opener,
-  current
+  current,
+  onLeaveGuard
 }: PanelProps) {
   const sourceId = sourceIdOf(address);
+  // T242 L2: a paste the parts tab keeps (the planner's, the bulk's) asks before the page goes.
+  const [leaving, setLeaving] = useState<{ go: () => void; store: PasteStore } | null>(null);
+  useEffect(() => {
+    if (!onLeaveGuard || !sourceId) return undefined;
+    onLeaveGuard((go) => {
+      const store = unsavedPaste(sourceId);
+      if (store) setLeaving({ go, store });
+      else go();
+    });
+    return () => onLeaveGuard(null);
+  }, [onLeaveGuard, sourceId]);
   const [controller] = useState(
     () =>
       new SourceController({
@@ -161,6 +175,19 @@ export function Component({
         onAcknowledge={() => deletion.acknowledge()}
         returnFocus={() => menuRef.current?.focus()}
       />
+      {leaving ? (
+        <NoteLeaveDialog
+          t={t}
+          copy={leaving.store.copy}
+          onKeepEditing={() => setLeaving(null)}
+          onDiscard={() => {
+            const go = leaving.go;
+            if (sourceId) dropPastes(sourceId);
+            setLeaving(null);
+            go();
+          }}
+        />
+      ) : null}
     </>
   );
 

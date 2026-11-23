@@ -395,9 +395,26 @@ describe("many parts at once", () => {
     );
     const rows = [...dom.document.querySelectorAll("[data-bulk-row]")];
     expect(rows).toHaveLength(2);
-    expect(rows.every((row) => row.textContent?.includes("same title as another line"))).toBe(true);
+    // M4: said once, plainly, in the header; no tag on each row.
+    expect(q("[data-bulk-kicker]").textContent).toContain(
+      "Two chapters share the title “Interlúdio”: both will be created."
+    );
+    expect(rows.some((row) => row.textContent?.includes("title"))).toBe(false);
     expect(rows.some((row) => row.hasAttribute("data-bulk-duplicate"))).toBe(false);
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("“Criar” waits for the running duplicate check, saying so, and creates nothing meanwhile (L4b)", async () => {
+    await paste(book(), {
+      "ingestion.findDuplicate": () => new Promise(() => undefined),
+      "ingestion.createManual": () => made(1)
+    });
+    expect(q("[data-bulk-checking]")).not.toBeNull();
+    expect(q("[data-bulk-save]").textContent).toContain("Checking…");
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle();
+    expect(called("ingestion.createManual")).toHaveLength(0);
   });
 
   it("⌘↵ in the text opens the preview and creates nothing (C10)", async () => {
@@ -476,9 +493,18 @@ describe("many parts at once", () => {
       { text: "# Capítulo 1 — De novo\n\nTexto.\n\n# Capítulo 5 — Outro\n\nMais." }
     );
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
-    expect(q("[data-bulk-status]").textContent).toContain(
-      "already belongs to “Fronteiras da Europa”"
+    // M2: the header counts what will be created and names the row that waits; the reason sits
+    // beside the button, which is described by it; the focus lands on the row that needs the person.
+    expect(q("[data-bulk-kicker]").textContent).toMatch(
+      /^1 chapter will be created: 5\. Chapter “De novo” needs another number \(1 already exists\)\./
     );
+    expect(q("[data-bulk-blocked]").textContent).toBe("To create, give “De novo” another number.");
+    expect(q("[data-bulk-save]").getAttribute("aria-describedby")).toBe(
+      q("[data-bulk-blocked]").id
+    );
+    expect(q("[data-bulk-save]").textContent).toContain("Create 1 chapter");
+    expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
+    expect(q("[data-bulk-status]").textContent).toBe("");
     const number = q('[data-bulk-number="0"]');
     const props = Object.keys(number).find((name) => name.startsWith("__reactProps$"))!;
     await dom.act(() =>

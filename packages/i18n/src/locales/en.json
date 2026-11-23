@@ -2042,9 +2042,9 @@
     },
     "bulk": {
       "after": {
-        "generate": "generate notes ({mode})",
+        "generate": "Generate notes ({mode})",
         "label": "After creating:",
-        "storeOnly": "just keep it"
+        "storeOnly": "Just keep it"
       },
       "allSaved": {
         "articles": "{count} articles saved",
@@ -2052,9 +2052,7 @@
         "sections": "{count} sections saved"
       },
       "cancel": "Cancel",
-      "clashRow": "Number {number} is on “{title}” and on “{holder}”: change one of them to create.",
       "clashRowRow": "{number} is also on “{holder}”: choose another number.",
-      "clashWritten": "Number {number} of “{title}” already belongs to “{holder}”, written: change it to create.",
       "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number.",
       "close": "Close",
       "create": {
@@ -2104,7 +2102,7 @@
         "chapters": "already in the book",
         "sections": "already in the paper"
       },
-      "fromPlan": "title from the plan",
+      "fromPlan": "title comes from the plan",
       "inLibrary": "already in the Library",
       "keptExisting": "kept the existing one",
       "lead": "Text before the first heading",
@@ -2157,9 +2155,9 @@
         "sections": "Paste several sections"
       },
       "partial": {
-        "articles": "{saved} of {total} articles saved · “{part}” was not saved: {reason} Its text stays here.",
-        "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved: {reason} Its text stays here.",
-        "sections": "{saved} of {total} sections saved · section {part} was not saved: {reason} Its text stays here."
+        "articles": "{saved} of {total} articles saved · “{part}” was not saved. {reason} Its text stays here.",
+        "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved. {reason} Its text stays here.",
+        "sections": "{saved} of {total} sections saved · section {part} was not saved. {reason} Its text stays here."
       },
       "pasteAgain": "Paste again",
       "pasted": "pasted: {words} words, {count} headings {mark}",
@@ -2205,7 +2203,6 @@
         }
       },
       "retry": "Try again",
-      "sameTitle": "same title as another line",
       "saved": "saved",
       "saving": "saving…",
       "someSaved": {
@@ -2242,9 +2239,9 @@
       "words": "{count} words",
       "wordsOne": "1 word",
       "writtenStay": {
-        "articles": "The {count} already written do not change.",
-        "chapters": "The {count} already written do not change.",
-        "sections": "The {count} already written do not change."
+        "articles": "The {count} articles already written do not change.",
+        "chapters": "The {count} chapters already written do not change.",
+        "sections": "The {count} sections already written do not change."
       },
       "writtenStayOne": {
         "articles": "The article already written does not change.",
@@ -2276,7 +2273,10 @@
           "articles": "won’t be kept: “{number}” won’t be created"
         },
         "libraryIn": "This text is already in the Library: “{title}”, in “{container}”.",
-        "keptIn": "Not created: it already exists in “{title}”, in “{container}”."
+        "keptIn": "Not created: it already exists in “{title}”, in “{container}”.",
+        "beyond": "{count} lines were not checked against the Library (the check stops at {limit}); they will be created without it.",
+        "beyondOne": "1 line was not checked against the Library (the check stops at {limit}); it will be created without it.",
+        "checkingShort": "Checking…"
       },
       "freeSlot": "next free number",
       "planTitle": "in the plan: {title}",
@@ -2284,9 +2284,41 @@
         "timeout": "Saving took too long and was interrupted."
       },
       "stopped": {
-        "chapters": "Chapter {part} was not saved: {reason} Its text stays here.",
-        "sections": "Section {part} was not saved: {reason} Its text stays here.",
-        "articles": "“{part}” was not saved: {reason} Its text stays here."
+        "chapters": "Chapter {part} was not saved. {reason} Its text stays here.",
+        "sections": "Section {part} was not saved. {reason} Its text stays here.",
+        "articles": "“{part}” was not saved. {reason} Its text stays here."
+      },
+      "processBusy": "Saved, but notes did not start: a processing run is already going on for this source. When it ends, use “Generate notes” on each part’s page.",
+      "waits": {
+        "written": {
+          "chapters": "Chapter “{title}” needs another number ({number} already exists).",
+          "sections": "Section “{title}” needs another number ({number} already exists).",
+          "articles": "Article “{title}” needs another number ({number} already exists)."
+        },
+        "row": {
+          "chapters": "Chapter “{title}” needs another number ({number} is also on “{holder}”).",
+          "sections": "Section “{title}” needs another number ({number} is also on “{holder}”).",
+          "articles": "Article “{title}” needs another number ({number} is also on “{holder}”)."
+        },
+        "many": {
+          "chapters": "{count} chapters need another number.",
+          "sections": "{count} sections need another number.",
+          "articles": "{count} articles need another number."
+        }
+      },
+      "sameTitleTwo": {
+        "chapters": "Two chapters share the title “{title}”: both will be created.",
+        "sections": "Two sections share the title “{title}”: both will be created.",
+        "articles": "Two articles share the title “{title}”: both will be created."
+      },
+      "sameTitleMany": {
+        "chapters": "{count} chapters repeat another line’s title: all will be created.",
+        "sections": "{count} sections repeat another line’s title: all will be created.",
+        "articles": "{count} articles repeat another line’s title: all will be created."
+      },
+      "blocked": {
+        "one": "To create, give “{title}” another number.",
+        "many": "To create, give the {count} marked lines other numbers."
       }
     },
     "container": {
@@ -3271,12 +3303,22 @@
         "out": "{count} left out",
         "outOne": "1 left out",
         "invalid": "{count} with an error",
-        "invalidOne": "1 with an error"
+        "invalidOne": "1 with an error",
+        "kept": "{count} kept without a number",
+        "keptOne": "1 kept without a number"
       },
       "numberPlaceholder": "No.",
       "wasKept": "It was in the plan: it stays in it.",
       "below": "+{count} rows below",
-      "belowOne": "+1 row below"
+      "belowOne": "+1 row below",
+      "state": {
+        "keptBare": "kept without a number",
+        "keptAs": "kept as number {number}",
+        "out": "left out",
+        "change": "Change",
+        "changeName": "Change what to do with “{line}”",
+        "was": "already in the plan"
+      }
     }
   },
   "sourceRelations": {

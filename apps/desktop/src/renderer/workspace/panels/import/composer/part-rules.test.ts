@@ -156,7 +156,7 @@ describe("the next part's number", () => {
       { id: "b", title: "Nove", number: "IX", firstPage: null }
     ];
     // "Dois" has no number in a numbered plan: chapter 2 written does not hold it, its title would;
-    // "IX" is written. (Roman "IX" and digit "9" are two sequences since T242 K5: see below.)
+    // "IX" is written. (This plan holds both styles, so roman and digits are two sequences: K5, L4c.)
     expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toEqual({
       number: null,
       plan: plan[1]
@@ -205,6 +205,31 @@ describe("the next part's number", () => {
     expect(planSlotAt({ kind: "BookChapter", plan, index: 3, siblings: parts("1") })).toBeNull();
     // A book numbered only in roman continues in roman.
     expect(chapter(parts("I", "II"), null)).toEqual({ number: "III", plan: null });
+  });
+
+  it("in a plan of one style, a value written in the other style fills its row (T242 L4c)", () => {
+    const digits = ["7", "8", "9", "10"].map((number) => ({ number, title: `Capítulo ${number}` }));
+    // A chapter written "IX" holds the plan's "9": the next is 10, never a second ninth chapter.
+    expect(chapter(parts("7", "8", "IX"), digits)).toEqual({ number: "10", plan: digits[3] });
+    expect(
+      planSlotAt({ kind: "BookChapter", plan: digits, index: 2, siblings: parts("IX") })
+    ).toBeNull();
+    // The reverse: a plan in roman, a chapter written "9" holds its "IX".
+    const roman = ["VII", "VIII", "IX", "X"].map((number) => ({ number, title: number }));
+    expect(
+      planSlotAt({ kind: "BookChapter", plan: roman, index: 2, siblings: parts("9") })
+    ).toBeNull();
+    expect(chapter(parts("VII", "VIII", "9"), roman)).toEqual({ number: "X", plan: roman[3] });
+    // A plan of digits after chapters written in roman gives the plan's own writing.
+    expect(
+      chapter(
+        parts("I", "II"),
+        [1, 2, 3].map((n) => ({ number: String(n), title: `C${n}` }))
+      )
+    ).toEqual({
+      number: "3",
+      plan: { number: "3", title: "C3" }
+    });
   });
 
   it("reads an unnumbered plan row by its place in the plan", () => {

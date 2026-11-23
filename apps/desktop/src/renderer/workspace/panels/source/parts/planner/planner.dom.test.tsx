@@ -5,6 +5,7 @@ import { createTranslator } from "@app/i18n";
 import type { ContentsPlanEntry } from "@app/domain";
 
 import { pdfContents } from "./contents-fixtures";
+import { dropPastes, unsavedPaste } from "../paste-sessions";
 import type { PlanSaveOutcome } from "./plan-save";
 import { Planner, PlannerSeedContext, type PlannerSeed } from "./Planner";
 
@@ -54,19 +55,25 @@ const handlers = (element: Element) => {
   return (element as unknown as Record<string, Record<string, (event: unknown) => void>>)[key]!;
 };
 
+let containerSerial = 0;
+
 async function plan(
   seed: PlannerSeed | null,
   onSave: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>,
   options: {
     plan?: ContentsPlanEntry[];
     onReload?: () => Promise<{ ok: boolean; planChanged: boolean }>;
+    containerId?: string;
   } = {}
 ) {
   const onClose = vi.fn();
   const save = vi.fn(onSave);
+  // Each planner its own container: a session one test leaves never opens in the next (L2).
+  containerSerial += 1;
   const element = (
     <Planner
       t={pt}
+      containerId={options.containerId ?? `book-${containerSerial}`}
       unit="chapters"
       containerType="Book"
       plan={options.plan ?? null}
@@ -108,8 +115,12 @@ describe("the planner", () => {
     expect(q('[data-plan-keep="8"]').textContent).toBe("Manter sem número");
     expect(q('[data-plan-number="8"]').getAttribute("placeholder")).toBe("nº");
     await click(q('[data-plan-keep="8"]'));
+    // M3: the decision shows as a state, as a kept part looks, with "Mudar"; the header says it alike.
+    expect(q('[data-plan-unknown="8"]').textContent).toContain("mantida sem número");
+    expect(dom.document.activeElement?.getAttribute("data-plan-change")).toBe("8");
+    expect(dom.document.querySelector('[data-plan-number="8"]')).toBeNull();
     expect(q("[data-plan-count]").textContent).toBe(
-      "7 capítulos · 1 parte sem número · 1 linha para conferir"
+      "7 capítulos · 1 mantida sem número · 1 linha para conferir"
     );
     // H4: the pencil is named and labelled on hover.
     expect(q("[data-plan-fix]").getAttribute("aria-label")).toMatch(/^Corrigir “/);
@@ -185,6 +196,30 @@ describe("the planner", () => {
     await settle();
     expect(chosen.onClose).toHaveBeenCalledWith(null);
     expect(chosen.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps the paste and every decision across a tab switch; the page asks before dropping it (L2)", async () => {
+    const containerId = "book-session";
+    await plan(null, async () => ({ status: "saved" }), { containerId });
+    const field = q("[data-plan-text]");
+    await dom.act(() => handlers(field).onChange!({ target: { value: pdfContents } }));
+    await dom.act(() => handlers(field).onPaste!({}));
+    await settle(4);
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 40))));
+    await click(q('[data-plan-keep="8"]'));
+    expect(unsavedPaste(containerId)).not.toBeNull();
+    // The tab switch unmounts the planner; coming back shows the paste and the choice.
+    await dom.dispose();
+    dom = createTestDom();
+    enableFocus();
+    await plan(null, async () => ({ status: "saved" }), { containerId });
+    expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
+    expect(q('[data-plan-unknown="8"]').getAttribute("data-decision")).toBe("keep");
+    expect(q("[data-plan-count]").textContent).toContain("1 mantida sem número");
+    // The page's guard asks with the planner's own question; discarding forgets the session.
+    expect(unsavedPaste(containerId)?.copy.title).toBe("sourcePage.plan.leave.title");
+    dropPastes(containerId);
+    expect(unsavedPaste(containerId)).toBeNull();
   });
 
   it("keeps the text when the book changed meanwhile, and reloads on “Recarregar”", async () => {
@@ -271,8 +306,14 @@ describe("the planner", () => {
       { plan: saved }
     );
     expect(q("[data-plan-unknown]").getAttribute("data-decision")).toBe("keep");
+    // M3: kept as a state, saying it was in the plan; "Mudar" opens the choice on "Manter".
+    expect(q("[data-plan-unknown]").textContent).toContain("mantida sem número");
+    expect(q("[data-plan-unknown]").textContent).toContain("já estava no plano");
+    expect(q("[data-plan-count]").textContent).toBe("2 capítulos · 1 mantida sem número");
+    await click(q("[data-plan-change]"));
     expect(text()).toContain("Já estava no plano: continua nele.");
-    expect(q("[data-plan-count]").textContent).toBe("2 capítulos · 1 parte sem número");
+    expect(q("[data-plan-keep]").getAttribute("data-state")).toBe("on");
+    expect(dom.document.activeElement?.hasAttribute("data-plan-keep")).toBe(true);
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save.mock.calls[0]![0]).toEqual([

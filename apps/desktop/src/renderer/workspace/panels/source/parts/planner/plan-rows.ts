@@ -4,7 +4,7 @@ import {
   type ContentsPlanEntry
 } from "@app/domain";
 
-import { slotOf } from "../../../import/composer/part-rules";
+import { mixedSequences, slotOf } from "../../../import/composer/part-rules";
 import {
   parseContents,
   planLine,
@@ -90,14 +90,14 @@ function likeness(left: string, right: string): number {
 
 /** Two lines this alike are one line edited (a typo, a word added). */
 const editedLikeness = 0.5;
-/** Past this many comparisons in one stretch, only a one-for-one stretch pairs (a 5 MB paste). */
+/** Past this many comparisons (changed lines times missing rows) nothing pairs: a 5 MB paste is new text. */
 const likenessBudget = 250_000;
 
 /**
  * Builds the rows of a text, the saved plan's own lines carried as they are. A line that is no saved
- * row verbatim is paired with the saved row it edits (T242 K3): between the same unchanged lines, a
- * stretch with as many changed lines as missing rows pairs them in order; otherwise each changed
- * line takes the next missing row it reads like.
+ * row verbatim is paired with the saved row it edits (T242 K3, L3): only a line that reads like a
+ * missing row (likeness 0.5 or more), the best pairs first, each row and each line at most once.
+ * A line that pairs with nothing is new: "Deixar de fora" by default, no number inherited.
  */
 export function planRows(text: string, stored: readonly ContentsPlanEntry[] | null): PlanRow[] {
   const parsed = parseContents(text);
@@ -112,38 +112,33 @@ export function planRows(text: string, stored: readonly ContentsPlanEntry[] | nu
   const seen = new Map<string, number>();
   const ownIndex = parsed.lines.map((line) => saved.get(line.raw)?.shift() ?? null);
   const was = new Array<number | null>(parsed.lines.length).fill(null);
-  if (entries.length > 0) {
-    const used = new Set(ownIndex.filter((index): index is number => index !== null));
-    let start = 0;
-    while (start < parsed.lines.length) {
-      if (ownIndex[start] !== null) {
-        start += 1;
-        continue;
+  const used = new Set(ownIndex.filter((index): index is number => index !== null));
+  const missing = entries.flatMap((_, index) => (used.has(index) ? [] : [index]));
+  const changed = ownIndex.flatMap((own, index) => (own === null ? [index] : []));
+  if (
+    missing.length > 0 &&
+    changed.length > 0 &&
+    missing.length * changed.length <= likenessBudget
+  ) {
+    const pairs: Array<{ line: number; row: number; score: number }> = [];
+    for (const line of changed) {
+      const raw = parsed.lines[line]!.raw;
+      for (const row of missing) {
+        const score = likeness(raw, planLine(entries[row]!));
+        if (score >= editedLikeness) pairs.push({ line, row, score });
       }
-      let end = start;
-      while (end < parsed.lines.length && ownIndex[end] === null) end += 1;
-      const before = start > 0 ? ownIndex[start - 1]! : -1;
-      const after = end < parsed.lines.length ? ownIndex[end]! : entries.length;
-      const missing: number[] = [];
-      for (let index = before + 1; index < after; index += 1)
-        if (!used.has(index)) missing.push(index);
-      const lines = end - start;
-      if (missing.length === lines) {
-        for (let offset = 0; offset < lines; offset += 1) was[start + offset] = missing[offset]!;
-      } else if (missing.length > 0 && missing.length * lines <= likenessBudget) {
-        let from = 0;
-        for (let offset = 0; offset < lines && from < missing.length; offset += 1) {
-          const raw = parsed.lines[start + offset]!.raw;
-          for (let candidate = from; candidate < missing.length; candidate += 1) {
-            if (likeness(raw, planLine(entries[missing[candidate]!]!)) >= editedLikeness) {
-              was[start + offset] = missing[candidate]!;
-              from = candidate + 1;
-              break;
-            }
-          }
-        }
-      }
-      start = end;
+    }
+    // The best score first; on a tie, the row nearer the line's place.
+    pairs.sort(
+      (left, right) =>
+        right.score - left.score ||
+        Math.abs(left.row - left.line) - Math.abs(right.row - right.line)
+    );
+    const takenRows = new Set<number>();
+    for (const pair of pairs) {
+      if (was[pair.line] !== null || takenRows.has(pair.row)) continue;
+      was[pair.line] = pair.row;
+      takenRows.add(pair.row);
     }
   }
   return parsed.lines.map((line, index) => {
@@ -288,10 +283,12 @@ export function planOutcome(rows: readonly PlanRow[], choices: PlanChoices): Pla
     entries.push(state.entry);
   }
   if (!problem) {
-    // A number is a value in a style (K5): "I. Prolegômenos" and "1. Primeiro" are two sequences.
+    // A number is a value in its sequence (K5, L4c): "I. Prolegômenos" and "1. Primeiro" are two
+    // sequences in a plan that holds both; in a plan of one style "IX" and "9" are one number.
+    const mixed = mixedSequences(entries.map((entry) => entry.number));
     const seen = new Set<string>();
     for (const entry of entries) {
-      const value = slotOf(entry.number);
+      const value = slotOf(entry.number, mixed);
       if (value === null) continue;
       if (seen.has(value)) {
         problem = { kind: "sharedNumber", number: entry.number! };

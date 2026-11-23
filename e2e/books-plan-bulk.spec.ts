@@ -134,6 +134,8 @@ test("a book from the entry, its plan from the contents and two chapters pasted 
     await expect(page.locator("[data-bulk-text]")).toBeFocused();
     await paste(session, chapters);
     await expect(page.locator("[data-bulk-row]")).toHaveCount(2);
+    // "Criar" waits for the duplicate check of the pasted rows (T242 L4b).
+    await expect(page.locator("[data-bulk-checking]")).toHaveCount(0, { timeout: 30_000 });
     await page.keyboard.press("Meta+Enter");
     await expect(page.locator("[data-workbench-notice]")).toBeVisible({ timeout: 60_000 });
     const made = await db.query<{ title: string; number: string | null }>(

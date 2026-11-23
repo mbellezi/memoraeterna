@@ -39,7 +39,7 @@ import { partKindOf, type PartUnit, type SiblingPart } from "../composer/part-ru
 import { ImportEstimate } from "../ImportEstimate";
 import { useImportOptions } from "../import-options";
 import {
-  belowFade,
+  restProps,
   RowsBelowCue,
   showAboveFooter,
   useRowsBelow
@@ -47,17 +47,22 @@ import {
 import {
   bulkRows,
   bulkTally,
+  duplicateCheckLimit,
   duplicateOf,
+  duplicateScope,
   findDuplicates,
   isOpen,
   isSkipped,
   saveBulk,
+  titleKey,
   type BulkRow,
   type DuplicateAnswer,
-  type DuplicateFindings,
+  type FrozenAnswer,
+  type RowDuplicate,
   type LibraryDuplicate,
   type RowStatus
 } from "./bulk-model";
+import { registerPasteStore } from "../../source/parts/paste-sessions";
 import { countWords, splitByHeadings } from "./heading-split";
 
 /**
@@ -97,7 +102,7 @@ interface Session {
   typed: Record<number, string>;
   /** What the preview found in the Library per row key, and the person's answers (K1). */
   found: Record<string, LibraryDuplicate | null>;
-  answers: Record<string, DuplicateAnswer>;
+  answers: Record<string, FrozenAnswer>;
 }
 
 /** The paste per container while the window lives (its rows' states included). */
@@ -117,6 +122,19 @@ const discardCopy: LeaveCopy = {
   keep: "import.bulk.leave.keep",
   discard: "import.bulk.discard.confirm"
 };
+
+// L2: a paste nothing saved asks before the page drops it (a close, Back), as Esc does (C11); a
+// partial save keeps its rows for "Tentar de novo" and closes without asking, as `leave` does.
+registerPasteStore({
+  unsaved: (containerId) => {
+    const kept = sessions.get(containerId);
+    return Boolean(
+      kept?.text.trim() && !Object.values(kept.statuses).some((status) => status.kind !== "pending")
+    );
+  },
+  drop: (containerId) => sessions.delete(containerId),
+  copy: leaveCopy
+});
 
 /**
  * The two answers on a duplicate (K1b): creating here destroys nothing, so it is the default; the bulk
@@ -178,11 +196,9 @@ export function BulkPaste({
   const [found, setFound] = useState<Record<string, LibraryDuplicate | null>>(
     () => kept?.found ?? {}
   );
-  const [answers, setAnswers] = useState<Record<string, DuplicateAnswer>>(
-    () => kept?.answers ?? {}
-  );
+  const [answers, setAnswers] = useState<Record<string, FrozenAnswer>>(() => kept?.answers ?? {});
   const [saving, setSaving] = useState(false);
-  const [processFailed, setProcessFailed] = useState(false);
+  const [processStop, setProcessStop] = useState<"failed" | "busy" | null>(null);
   const [asking, setAsking] = useState<"leave" | "discard" | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -246,12 +262,15 @@ export function BulkPaste({
   const tally = bulkTally(rows, shown, found, answers);
   const attempted = rows.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
   const below = useRowsBelow(list, footer, `${view}:${rows.length}:${attempted}`);
-  // K1c: the rows still to check against the Library (none once a save started).
-  const unchecked = rows.filter(
-    (row) => !row.existing && !row.repeatOf && !(row.key in found)
-  ).length;
+  // K1c, L4a: the rows still to check against the Library (none once a save started); rows past the
+  // check's limit are not waited for: they are named as not checked.
+  const scope = useMemo(() => duplicateScope(rows), [rows]);
+  const unchecked = scope.checkable.filter((row) => !(row.key in found)).length;
   const checking = view === "preview" && !attempted && !saving && unchecked > 0;
-  const canSave = !saving && tally.missing.length > 0 && tally.clashes.length === 0;
+  // L4b: "Criar" waits for the running check (its label says so), so no row is created unchecked.
+  const canSave = !saving && !checking && tally.missing.length > 0 && tally.clashes.length === 0;
+  // M2: the rows that will be created as they stand; a row whose number clashes waits for another.
+  const ready = tally.missing.filter((row) => !tally.clashes.includes(row));
 
   useEffect(() => {
     sessions.set(container.id, {
@@ -267,9 +286,21 @@ export function BulkPaste({
     });
   }, [container.id, text, joinLead, level, statuses, frozen, leadAt, typed, found, answers]);
 
+  /**
+   * The preview's focus (M2): the first row that needs the person (a number that clashes) when the
+   * create button cannot be pressed for it, else the button. An unavailable button is never focused
+   * first.
+   */
+  function focusPreview() {
+    const needed = root.current?.querySelector<HTMLElement>(
+      "[data-bulk-number][aria-invalid=true]"
+    );
+    (needed ?? root.current?.querySelector<HTMLElement>("[data-bulk-save]"))?.focus();
+  }
+
   useEffect(() => {
     if (view === "text") field.current?.focus();
-    else root.current?.querySelector<HTMLElement>("[data-bulk-save]")?.focus();
+    else focusPreview();
     // H1: a paste opened again after a stop lands on the row it is about, whole above the footer.
     const stoppedAt = tally.stopped?.index;
     if (view === "preview" && stoppedAt !== undefined)
@@ -286,7 +317,7 @@ export function BulkPaste({
   /** The preview, the focus handed to the create button (the field it replaces would drop it). */
   const showPreview = () => {
     flushSync(() => setView("preview"));
-    root.current?.querySelector<HTMLElement>("[data-bulk-save]")?.focus();
+    focusPreview();
   };
 
   const partContainer: PartContainer = {
@@ -328,7 +359,7 @@ export function BulkPaste({
   async function save() {
     if (!canSave) return;
     setSaving(true);
-    setProcessFailed(false);
+    setProcessStop(null);
     // C6: the first attempt freezes every number and the lead's row; a retry or a re-paste keeps them.
     if (!attempted) {
       setFrozen(
@@ -343,9 +374,15 @@ export function BulkPaste({
     );
     setSaving(false);
     if (result.created.length > 0) onSaved();
-    setProcessFailed(result.processed === "failed");
+    setProcessStop(
+      result.processed === "failed" || result.processed === "busy" ? result.processed : null
+    );
     const after = bulkTally(rows, result.statuses, found, answers);
-    if (after.missing.length === 0 && result.processed !== "failed") {
+    if (
+      after.missing.length === 0 &&
+      result.processed !== "failed" &&
+      result.processed !== "busy"
+    ) {
       sessions.delete(container.id);
       onClose(after.saved.length);
     }
@@ -361,9 +398,7 @@ export function BulkPaste({
     } else setAsking("leave");
   };
 
-  const toCreateNumbers = tally.toCreate
-    .map((row) => row.number)
-    .filter((n): n is string => Boolean(n));
+  const toCreateNumbers = ready.map((row) => row.number).filter((n): n is string => Boolean(n));
   const writtenCount = parts.length;
   const writtenLine =
     writtenCount > 0
@@ -379,16 +414,16 @@ export function BulkPaste({
   const kicker = !attempted
     ? toCreateNumbers.length > 0
       ? t(
-          tally.toCreate.length === 1
+          ready.length === 1
             ? byUnit("import.bulk.willCreateOne", unit)
             : byUnit("import.bulk.willCreate", unit),
-          { values: { count: tally.toCreate.length, numbers: listText(toCreateNumbers, t.locale) } }
+          { values: { count: ready.length, numbers: listText(toCreateNumbers, t.locale) } }
         )
       : t(
-          tally.toCreate.length === 1
+          ready.length === 1
             ? byUnit("import.bulk.willCreateOneBare", unit)
             : byUnit("import.bulk.willCreateBare", unit),
-          { values: { count: tally.toCreate.length } }
+          { values: { count: ready.length } }
         )
     : tally.missing.length === 0
       ? t(byUnit("import.bulk.allSaved", unit), { values: { count: tally.saved.length } })
@@ -406,9 +441,53 @@ export function BulkPaste({
             }
           }
         );
+  // M2: a row whose number clashes is named in the header as waiting, not counted as created.
+  const waitingClashes = tally.clashes.filter((row) => row.clash !== null);
+  const waitsLine = attempted
+    ? null
+    : waitingClashes.length === 1
+      ? t(
+          byUnit(
+            waitingClashes[0]!.clash!.kind === "written"
+              ? "import.bulk.waits.written"
+              : "import.bulk.waits.row",
+            unit
+          ),
+          {
+            values: {
+              title: waitingClashes[0]!.title,
+              number: waitingClashes[0]!.number ?? "",
+              holder: waitingClashes[0]!.clash!.title
+            }
+          }
+        )
+      : waitingClashes.length > 1
+        ? t(byUnit("import.bulk.waits.many", unit), { values: { count: waitingClashes.length } })
+        : null;
+  // M4: rows that share a title are said once, plainly; each is created.
+  const sameTitles = attempted ? [] : tally.missing.filter((row) => row.sameTitle && !row.repeatOf);
+  const sameLine =
+    sameTitles.length === 2 && titleKey(sameTitles[0]!.title) === titleKey(sameTitles[1]!.title)
+      ? t(byUnit("import.bulk.sameTitleTwo", unit), { values: { title: sameTitles[0]!.title } })
+      : sameTitles.length > 0
+        ? t(byUnit("import.bulk.sameTitleMany", unit), { values: { count: sameTitles.length } })
+        : null;
+  // L4a: rows past the check's limit are created without it, and said so once the check ends.
+  const beyondLine =
+    view === "preview" && !attempted && !checking && scope.beyond > 0
+      ? t(scope.beyond === 1 ? "import.bulk.dup.beyondOne" : "import.bulk.dup.beyond", {
+          values: { count: scope.beyond, limit: duplicateCheckLimit }
+        })
+      : null;
+  // M2: why the button cannot be pressed, said beside it.
+  const blockedLine =
+    view !== "preview" || saving || waitingClashes.length === 0
+      ? null
+      : waitingClashes.length === 1
+        ? t("import.bulk.blocked.one", { values: { title: waitingClashes[0]!.title } })
+        : t("import.bulk.blocked.many", { values: { count: waitingClashes.length } });
   const stopped = tally.stopped;
   const stoppedStatus = stopped ? shown[stopped.key] : undefined;
-  const firstClash = tally.clashes[0] ?? null;
   const duplicateStatus =
     !attempted && tally.duplicates.length > 0
       ? t(tally.duplicates.length === 1 ? "import.bulk.dup.statusOne" : "import.bulk.dup.status", {
@@ -423,28 +502,15 @@ export function BulkPaste({
           t(byUnit("import.bulk.stopped", unit), {
             values: { part: nameOf(stopped), reason: t(reasonOf(stoppedStatus.reason)) }
           })
-        : firstClash?.clash
-          ? t(
-              firstClash.clash.kind === "written"
-                ? "import.bulk.clashWritten"
-                : "import.bulk.clashRow",
-              {
-                values: {
-                  number: firstClash.number ?? "",
-                  title: firstClash.title,
-                  holder: firstClash.clash.title
-                }
-              }
-            )
-          : processFailed
-            ? t("import.bulk.processFailed")
-            : tally.toCreate.length === 0 && tally.kept.length > 0
-              ? t("import.bulk.dup.allSkipped")
-              : tally.toCreate.length === 0 && rows.length > 0
-                ? t(byUnit("import.bulk.nothingNew", unit))
-                : rows.length === 0 && text.trim()
-                  ? t("import.bulk.noHeadings")
-                  : duplicateStatus;
+        : processStop
+          ? t(processStop === "busy" ? "import.bulk.processBusy" : "import.bulk.processFailed")
+          : tally.toCreate.length === 0 && tally.kept.length > 0
+            ? t("import.bulk.dup.allSkipped")
+            : tally.toCreate.length === 0 && rows.length > 0
+              ? t(byUnit("import.bulk.nothingNew", unit))
+              : rows.length === 0 && text.trim()
+                ? t("import.bulk.noHeadings")
+                : duplicateStatus;
   // A duplicate said before creating is a choice to make, not a stop: no warning sign.
   const statusWarns = status !== null && status !== duplicateStatus;
   // G4: what the button does, where it is pressed.
@@ -489,7 +555,7 @@ export function BulkPaste({
           );
   const headingsMark = "#".repeat(split.level ?? 1);
   const leadRow = rows.find((row) => row.leadJoined) ?? rows.find((row) => !row.existing) ?? null;
-  const estimateText = tally.missing.map((row) => row.text).join("\n\n");
+  const estimateText = view === "text" ? text : tally.missing.map((row) => row.text).join("\n\n");
 
   return (
     <section
@@ -629,14 +695,19 @@ export function BulkPaste({
           {rows.length > 0 ? (
             <p className="m-0 text-sm text-foreground [text-wrap:pretty]" data-bulk-kicker="">
               <span className="font-semibold">{kicker}</span>
-              {!attempted && writtenLine ? (
-                <span>{`. ${writtenLine}`}</span>
-              ) : attempted ? null : (
-                "."
-              )}
+              {attempted ? null : "."}
+              {[waitsLine, sameLine, attempted ? null : writtenLine]
+                .filter(Boolean)
+                .map((line, index) => (
+                  <span key={index}>{` ${line}`}</span>
+                ))}
               {checking ? (
                 <span className="block text-secondary-foreground" data-bulk-checking="">
                   {t("import.bulk.dup.checking")}
+                </span>
+              ) : beyondLine ? (
+                <span className="block text-secondary-foreground" data-bulk-unchecked="">
+                  {beyondLine}
                 </span>
               ) : null}
             </p>
@@ -664,7 +735,7 @@ export function BulkPaste({
                       {joinLead && leadRow
                         ? ` · ${t(
                             byUnit(
-                              isSkipped(leadRow, found, answers)
+                              isSkipped(leadRow, answers)
                                 ? "import.bulk.dup.leadSkipped"
                                 : "import.bulk.leadJoined",
                               unit
@@ -712,10 +783,11 @@ export function BulkPaste({
                   disabled={saving}
                   numberTyped={typed[row.index] !== undefined}
                   onNumber={(value) => setTyped((current) => ({ ...current, [row.index]: value }))}
-                  found={found}
-                  answer={answers[row.key] ?? "create"}
-                  onAnswer={(answer) =>
-                    setAnswers((current) => ({ ...current, [row.key]: answer }))
+                  duplicate={duplicateOf(row, found, answers)}
+                  answer={answers[row.key]?.answer ?? "create"}
+                  onAnswer={(answer, of) =>
+                    // L1: frozen by the row's key with what it answered, as the numbers are.
+                    setAnswers((current) => ({ ...current, [row.key]: { answer, of } }))
                   }
                 />
               </li>
@@ -733,10 +805,8 @@ export function BulkPaste({
           too, so no row shows through below the buttons. */}
       <div
         ref={footer}
-        className={cn(
-          "sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface",
-          below.count > 0 && belowFade
-        )}
+        {...restProps(below)}
+        className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface"
       >
         {view === "preview" ? <RowsBelowCue t={t} below={below} /> : null}
         <p
@@ -765,8 +835,9 @@ export function BulkPaste({
         >
           {consequence}
         </p>
-        {/* C4: the choice of what comes after, its cost under it, beside the buttons. */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* C4: the choice of what comes after, its cost under it, beside the buttons; a blank line
+            of air above them (M4). */}
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
           <div className="grid min-w-0 gap-1">
             <span className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
               <span id={`${id}-after`}>{t("import.bulk.after.label")}</span>
@@ -784,7 +855,8 @@ export function BulkPaste({
                 </ToggleGroupItem>
               </ToggleGroup>
             </span>
-            {view === "preview" && tally.missing.length > 0 ? (
+            {(view === "text" && text.trim()) ||
+            (view === "preview" && tally.missing.length > 0) ? (
               <div data-bulk-estimate="">
                 <ImportEstimate
                   t={t}
@@ -798,58 +870,73 @@ export function BulkPaste({
               </div>
             ) : null}
           </div>
-          <span className="ml-auto flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={saving}
-              data-bulk-cancel=""
-              onClick={leave}
-            >
-              {t(attempted ? "import.bulk.close" : "import.bulk.cancel")}
-              <Kbd aria-hidden="true">Esc</Kbd>
-            </Button>
-            {view === "text" ? (
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+            {blockedLine ? (
+              <span
+                id={`${id}-blocked`}
+                data-bulk-blocked=""
+                className="flex max-w-[12.5rem] items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]"
+              >
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+                {blockedLine}
+              </span>
+            ) : null}
+            <span className="flex gap-2">
               <Button
                 type="button"
-                variant="primary"
-                data-bulk-preview=""
-                aria-keyshortcuts="Meta+Enter"
-                unavailable={!text.trim()}
-                onClick={() => {
-                  if (text.trim()) showPreview();
-                }}
+                variant="secondary"
+                disabled={saving}
+                data-bulk-cancel=""
+                onClick={leave}
               >
-                {t("import.bulk.preview")}
-                <Kbd aria-hidden="true" tone={text.trim() ? "on-solid" : "default"}>
-                  ⌘↵
-                </Kbd>
+                {t(attempted ? "import.bulk.close" : "import.bulk.cancel")}
+                <Kbd aria-hidden="true">Esc</Kbd>
               </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="primary"
-                data-bulk-save=""
-                aria-keyshortcuts="Meta+Enter"
-                unavailable={!canSave && !saving}
-                busy={saving}
-                onClick={() => void save()}
-              >
-                {attempted
-                  ? t("import.bulk.retry")
-                  : tally.missing.length === 0
-                    ? t(byUnit("import.bulk.createNone", unit))
-                    : t(
-                        tally.missing.length === 1
-                          ? byUnit("import.bulk.createOne", unit)
-                          : byUnit("import.bulk.create", unit),
-                        { values: { count: tally.missing.length } }
-                      )}
-                <Kbd aria-hidden="true" tone={canSave || saving ? "on-solid" : "default"}>
-                  ⌘↵
-                </Kbd>
-              </Button>
-            )}
+              {view === "text" ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  data-bulk-preview=""
+                  aria-keyshortcuts="Meta+Enter"
+                  unavailable={!text.trim()}
+                  onClick={() => {
+                    if (text.trim()) showPreview();
+                  }}
+                >
+                  {t("import.bulk.preview")}
+                  <Kbd aria-hidden="true" tone={text.trim() ? "on-solid" : "default"}>
+                    ⌘↵
+                  </Kbd>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  data-bulk-save=""
+                  aria-keyshortcuts="Meta+Enter"
+                  unavailable={!canSave && !saving}
+                  busy={saving}
+                  {...(blockedLine ? { "aria-describedby": `${id}-blocked` } : {})}
+                  onClick={() => void save()}
+                >
+                  {checking
+                    ? t("import.bulk.dup.checkingShort")
+                    : attempted
+                      ? t("import.bulk.retry")
+                      : ready.length === 0
+                        ? t(byUnit("import.bulk.createNone", unit))
+                        : t(
+                            ready.length === 1
+                              ? byUnit("import.bulk.createOne", unit)
+                              : byUnit("import.bulk.create", unit),
+                            { values: { count: ready.length } }
+                          )}
+                  <Kbd aria-hidden="true" tone={canSave || saving ? "on-solid" : "default"}>
+                    ⌘↵
+                  </Kbd>
+                </Button>
+              )}
+            </span>
           </span>
         </div>
       </div>
@@ -899,7 +986,7 @@ function RowView({
   disabled,
   numberTyped,
   onNumber,
-  found,
+  duplicate,
   answer,
   onAnswer
 }: {
@@ -913,9 +1000,9 @@ function RowView({
   /** The person is typing this row's number: the field stays while they do. */
   numberTyped: boolean;
   onNumber: (value: string) => void;
-  found: DuplicateFindings;
+  duplicate: RowDuplicate | null;
   answer: DuplicateAnswer;
-  onAnswer: (answer: DuplicateAnswer) => void;
+  onAnswer: (answer: DuplicateAnswer, of: RowDuplicate) => void;
 }) {
   const words = t(row.words === 1 ? "import.bulk.wordsOne" : "import.bulk.words", {
     values: { count: new Intl.NumberFormat(t.locale).format(row.words) }
@@ -924,7 +1011,6 @@ function RowView({
     ? t("sourcePage.parts.pages", { values: { pages: row.pages.start } })
     : null;
   const open = isOpen(row, status);
-  const duplicate = duplicateOf(row, found);
   const skipping = open && duplicate !== null && answer === "skip";
   // Where the same text already is: "“Título”, em “Livro”", or the earlier row of this paste.
   const dupValues =
@@ -968,11 +1054,11 @@ function RowView({
   const editable = open && !skipping && (Boolean(row.clash) || numberTyped);
   const tags = [
     row.fromPlan ? <RowTag key="plan">{t("import.bulk.fromPlan")}</RowTag> : null,
+    // Only where the app chose the number, in the quiet tone (M4).
     open && row.numberFrom === "free" && row.number ? (
-      <RowTag key="free">{t("import.bulk.freeSlot")}</RowTag>
-    ) : null,
-    row.sameTitle && !row.repeatOf && open ? (
-      <RowTag key="same">{t("import.bulk.sameTitle")}</RowTag>
+      <span key="free" className="text-xs text-muted-foreground" data-bulk-free="">
+        {t("import.bulk.freeSlot")}
+      </span>
     ) : null
   ].filter(Boolean);
   return (
@@ -1082,7 +1168,7 @@ function RowView({
               orientation="horizontal"
               value={answer}
               disabled={disabled}
-              onValueChange={onAnswer}
+              onValueChange={(next) => onAnswer(next, duplicate)}
               options={duplicateChoices.map((choice) => ({
                 value: choice.value,
                 label: t(choice.label)
