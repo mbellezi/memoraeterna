@@ -128,7 +128,7 @@ describe("the planner", () => {
     expect(entries[7]).toEqual({ title: "Notas", pages: { start: "187" } });
     // G2: the notice counts honestly and names the line left out.
     expect(onClose).toHaveBeenCalledWith(
-      "Plano guardado: 7 capítulos e 1 parte sem número. 1 linha ficou de fora: “Prefácio — Antonio Candido .......... 9”."
+      "Plano guardado: 7 capítulos e 1 parte sem número. 1 linha ficou de fora: “Prefácio — Antonio Candido”."
     );
   });
 

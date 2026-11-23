@@ -56,10 +56,8 @@ describe("planOutcome: what the preview saves", () => {
     const plain = planOutcome(rows, noChoices);
     expect(plain.problem).toBeNull();
     expect(plain.untouched).toBe(2);
-    expect(plain.leftOut).toEqual([
-      "Prefácio — Antonio Candido .......... 9",
-      "Notas .......... 187"
-    ]);
+    // Named by their titles, as the saved notice quotes them (G2).
+    expect(plain.leftOut).toEqual(["Prefácio — Antonio Candido", "Notas"]);
     expect(plain.entries.map((entry) => entry.number)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
     expect(ContentsPlanSchema.safeParse(plain.entries).success).toBe(true);
 

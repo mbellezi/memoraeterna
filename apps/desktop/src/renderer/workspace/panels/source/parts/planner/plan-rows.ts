@@ -149,7 +149,7 @@ export interface PlanOutcome {
   entries: ContentsPlanEntry[];
   /** The rows kept without a number. */
   unnumbered: number;
-  /** The doubtful lines left out, as written. */
+  /** The doubtful lines left out, by their titles (a leader and its page dropped; the line when it has none). */
   leftOut: string[];
   /** Doubtful lines the person has not touched yet (each one stays out as it is). */
   untouched: number;
@@ -167,7 +167,7 @@ export function planOutcome(rows: readonly PlanRow[], choices: PlanChoices): Pla
     if (row.doubtful && !choices.choices[row.key]) untouched += 1;
     const state = rowState(row, choices);
     if (state.kind === "out") {
-      leftOut.push(row.line.raw);
+      leftOut.push(rowFields(row).title.trim() || row.line.raw);
       continue;
     }
     if (state.kind === "invalid") {
