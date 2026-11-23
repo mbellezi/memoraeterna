@@ -5,6 +5,7 @@ import {
   containerEntryKinds,
   entryCreateGate,
   entryCreateValues,
+  identifierDropped,
   identifierHeld,
   kindAfterEntry
 } from "./container-entry";
@@ -131,5 +132,19 @@ describe("what “Criar livro” creates with", () => {
     expect(entryCreateGate("Book", link, { title: "x" })).toEqual({ ready: false, reason: "link" });
     const empty = recogniseCatalogueEntry("");
     expect(entryCreateGate("Book", empty, {})).toEqual({ ready: false, reason: "title" });
+  });
+});
+
+describe("an identifier the kind set by hand cannot keep", () => {
+  it("is said, never dropped silently: an issue keeps no ISBN, a book no DOI", () => {
+    const isbn = recogniseCatalogueEntry("9788582850350");
+    const doi = recogniseCatalogueEntry("10.1111/j.1745-6916.2006.00012.x");
+    expect(identifierDropped("PeriodicalIssue", isbn)).toBe(true);
+    expect(identifierDropped("Book", isbn)).toBe(false);
+    expect(identifierDropped("Book", doi)).toBe(true);
+    expect(identifierDropped("AcademicPaper", doi)).toBe(false);
+    expect(identifierDropped("PeriodicalIssue", recogniseCatalogueEntry("Piauí, nº 200"))).toBe(
+      false
+    );
   });
 });

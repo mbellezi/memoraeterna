@@ -174,6 +174,10 @@ describe("the container entry's lookup", () => {
     // A title's records wait for a choice: nothing is filled, the entry page stays.
     expect(text()).toContain("Use this record");
     expect(entry()).toBeTruthy();
+    // G6: the keys are said where the records are.
+    expect(dom.document.querySelector("[data-record-keys]")?.textContent).toBe(
+      "↵fills the form with this record·⌘↵creates the book with only what was typed"
+    );
     expect(called("ingestion.applyEnrichmentCover")).toHaveLength(0);
     // ↵ on the chosen record applies it; the composer opens with the record's title.
     await dom.act(() => propsOf(entry()).onKeyDown?.({ key: "Enter", preventDefault: () => {} }));
@@ -217,16 +221,31 @@ describe("the container entry's lookup", () => {
     ).not.toMatch(/"isbn13":\{[^}]*enriched/);
   });
 
-  it("asks at once for a DOI, which moves the chip to a paper", async () => {
+  it("asks for a DOI once the entry rests (a DOI can always go on), which moves the chip to a paper", async () => {
     await open({ "ingestion.enrichMetadata": [] }, { t: pt });
     await type(entry(), "https://doi.org/10.1111/j.1745-6916.2006.00012.x");
     await settle(4);
+    expect(called("ingestion.enrichMetadata"), "nothing while it may still be typed").toHaveLength(
+      0
+    );
+    await wait(1000);
     expect(called("ingestion.enrichMetadata")[0]!.args).toMatchObject({
       sourceType: "AcademicPaper",
       doi: "10.1111/j.1745-6916.2006.00012.x"
     });
     expect(text()).toContain("DOI reconhecido · o tipo foi para Artigo acadêmico");
     expect(text()).toContain("Criar artigo acadêmico");
+  });
+
+  it("never asks for an ISBN-10 that may begin an ISBN-13 until the entry rests", async () => {
+    await open({ "ingestion.enrichMetadata": [] }, { t: pt });
+    await type(entry(), "8582850352");
+    await settle(4);
+    expect(called("ingestion.enrichMetadata")).toHaveLength(0);
+    await type(entry(), "9788582850350");
+    await settle(4);
+    expect(called("ingestion.enrichMetadata"), "the complete ISBN-13 goes at once").toHaveLength(1);
+    expect(called("ingestion.enrichMetadata")[0]!.args).toMatchObject({ isbn: "9788582850350" });
   });
 
   it("sends nothing with the lookup off, and still creates the book from its title", async () => {
@@ -263,11 +282,17 @@ describe("the container entry's chip and primary", () => {
     await settle();
     await type(entry(), "9788582850350");
     await settle(4);
-    expect(text()).toContain("ISBN reconhecido · o tipo fica Edição de periódico, escolhido à mão");
+    expect(text()).toContain(
+      "ISBN reconhecido · o tipo fica Edição de periódico, escolhido à mão, que não guarda ISBN: ele não será salvo"
+    );
     expect(text()).toContain("Criar edição");
     // The issue waits for its publication: nothing is created, the reason is said.
     await type(entry(), "Quatro Cinco Um, nº 88");
     await settle();
+    // G6: an issue has no catalogue by title, and the entry says no lookup ran.
+    expect(text()).toContain(
+      "Nenhuma busca no catálogo: Edição de periódico não tem registro por título."
+    );
     createKey();
     await settle();
     expect(called("ingestion.createContainerSource")).toHaveLength(0);

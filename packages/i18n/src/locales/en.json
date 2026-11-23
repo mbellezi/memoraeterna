@@ -2295,7 +2295,18 @@
         "AcademicPaper": "Text of the whole paper",
         "Book": "Text of the whole book",
         "PeriodicalIssue": "Text of the issue"
-      }
+      },
+      "isbnDropped": "ISBN recognised · the kind stays {kind}, chosen by hand, which keeps no ISBN: it will not be saved",
+      "doiDropped": "DOI recognised · the kind stays {kind}, chosen by hand, which keeps no DOI: it will not be saved",
+      "keys": {
+        "create": {
+          "AcademicPaper": "creates the paper with only what was typed",
+          "Book": "creates the book with only what was typed",
+          "PeriodicalIssue": "creates the issue with only what was typed"
+        },
+        "fill": "fills the form with this record"
+      },
+      "noLookup": "No catalogue lookup: {kind} has no record by title. Fill in the form by hand; a pasted ISBN or DOI is still looked up."
     }
   },
   "processing": {

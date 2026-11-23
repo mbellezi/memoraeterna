@@ -2295,7 +2295,18 @@
         "AcademicPaper": "Testo dell’intero articolo",
         "Book": "Testo dell’intero libro",
         "PeriodicalIssue": "Testo del numero"
-      }
+      },
+      "isbnDropped": "ISBN riconosciuto · il tipo resta {kind}, scelto a mano, che non conserva l’ISBN: non verrà salvato",
+      "doiDropped": "DOI riconosciuto · il tipo resta {kind}, scelto a mano, che non conserva il DOI: non verrà salvato",
+      "keys": {
+        "create": {
+          "AcademicPaper": "crea l’articolo solo con ciò che è stato scritto",
+          "Book": "crea il libro solo con ciò che è stato scritto",
+          "PeriodicalIssue": "crea il numero solo con ciò che è stato scritto"
+        },
+        "fill": "compila la scheda con questo record"
+      },
+      "noLookup": "Nessuna ricerca nel catalogo: {kind} non ha record per titolo. Compila la scheda a mano; un ISBN o DOI incollato viene comunque cercato."
     }
   },
   "processing": {

@@ -15,7 +15,7 @@ import {
   type FieldProvenance,
   type FormValues
 } from "./descriptor-values";
-import { kindNameKeys } from "./identify/container-entry";
+import { identifierDropped, kindNameKeys } from "./identify/container-entry";
 import {
   kindOfEntry,
   recogniseCatalogueEntry,
@@ -113,7 +113,8 @@ export function CatalogueBlock({
   idScope,
   belowEntry,
   onLink,
-  kindHeld = false
+  kindHeld = false,
+  createKey
 }: {
   t: Translator;
   enabled: boolean;
@@ -135,6 +136,8 @@ export function CatalogueBlock({
   onLink?: (url: string) => void;
   /** The chip was set by hand: a recognised identifier says the kind stayed (T242). */
   kindHeld?: boolean;
+  /** The container entry: what ⌘↵ does beside the records ("cria o livro"), said with ↵ (G6). */
+  createKey?: MessageKey;
 }) {
   const [text, setText] = useState(initialEntry);
   const entryId = idScope ? `${idScope}-catalogue-entry` : "catalogue-entry";
@@ -159,10 +162,15 @@ export function CatalogueBlock({
     (entry.kind === "title" && !supportsEnrichment(sourceType))
       ? null
       : `${entry.kind}:${entry.value}:${attempt}`;
+  // A title on a kind with no catalogue by title (an issue): nothing is asked, and the entry says so.
+  const noTitleLookup =
+    enabled && entry.kind === "title" && entry.value.length >= 2 && !supportsEnrichment(sourceType);
   const answered = lookupKey !== null && lookup?.key === lookupKey ? lookup : null;
   const state: LookupState = lookupKey === null ? "idle" : (answered?.state ?? "loading");
   const candidates = answered?.candidates ?? [];
   const identifierKind = kindOfEntry(entry);
+  // The kind set by hand keeps no field for the typed identifier: it is said, never dropped silently.
+  const dropped = kindHeld && identifierDropped(sourceType, entry);
   const current = useRef(lookupKey);
   // This ISBN's records first, then the same work's other editions (4a); a title lists them all.
   const isbnDigits = entry.kind === "isbn" ? isbnKey(entry.value) : null;
@@ -244,7 +252,9 @@ export function CatalogueBlock({
           })
           .catch(() => live && setLookup({ key, state: "error", candidates: [] }));
       },
-      entry.kind === "title" ? titleLookupDelayMs : 0
+      // An identifier goes at once only when it is complete (an ISBN-13); an ISBN-10, a DOI or a title
+      // waits for the entry to rest: an ISBN-10 may be the start of an ISBN-13 being typed (T242).
+      entry.kind === "isbn" && isbnKey(entry.value).length === 13 ? 0 : titleLookupDelayMs
     );
     return () => {
       live = false;
@@ -348,22 +358,34 @@ export function CatalogueBlock({
       {asPage ? belowEntry : null}
 
       {identifierKind && (entry.kind === "isbn" || entry.kind === "doi") ? (
-        <p className={cn(statusLine, "[&>svg]:text-success")}>
-          <CheckCircle2 aria-hidden="true" />
+        <p
+          className={cn(statusLine, dropped ? "[&>svg]:text-warning" : "[&>svg]:text-success")}
+          data-identifier={dropped ? "dropped" : kindHeld ? "held" : "recognised"}
+        >
+          {dropped ? <AlertTriangle aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
           <span>
-            {kindHeld
+            {dropped
               ? t(
-                  entry.kind === "isbn" ? "import.container.isbnHeld" : "import.container.doiHeld",
-                  {
-                    values: { kind: t(kindNameKeys[sourceType]) }
-                  }
-                )
-              : t(
                   entry.kind === "isbn"
-                    ? "import.catalogue.isbnRecognised"
-                    : "import.catalogue.doiRecognised",
-                  { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
-                )}
+                    ? "import.container.isbnDropped"
+                    : "import.container.doiDropped",
+                  { values: { kind: t(kindNameKeys[sourceType]) } }
+                )
+              : kindHeld
+                ? t(
+                    entry.kind === "isbn"
+                      ? "import.container.isbnHeld"
+                      : "import.container.doiHeld",
+                    {
+                      values: { kind: t(kindNameKeys[sourceType]) }
+                    }
+                  )
+                : t(
+                    entry.kind === "isbn"
+                      ? "import.catalogue.isbnRecognised"
+                      : "import.catalogue.doiRecognised",
+                    { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
+                  )}
           </span>
         </p>
       ) : null}
@@ -464,8 +486,28 @@ export function CatalogueBlock({
               onUse={(candidate) => void apply(candidate, lookupKey)}
             />
           ) : null}
+          {createKey ? (
+            <p
+              data-record-keys=""
+              className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-secondary-foreground"
+            >
+              <Kbd>↵</Kbd>
+              <span>{t("import.container.keys.fill")}</span>
+              <span aria-hidden="true">·</span>
+              <Kbd>⌘↵</Kbd>
+              <span>{t(createKey)}</span>
+            </p>
+          ) : null}
         </div>
-      ) : entry.kind === "url" && onLink ? null : (
+      ) : entry.kind === "url" && onLink ? null : noTitleLookup ? (
+        // G6: the issue says that no lookup ran, and why, rather than a hint about looking up.
+        <p role="status" className={statusLine} data-lookup="none">
+          <Globe2 aria-hidden="true" />
+          <span>
+            {t("import.container.noLookup", { values: { kind: t(kindNameKeys[sourceType]) } })}
+          </span>
+        </p>
+      ) : (
         <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
           {t("import.catalogue.hint")}
         </p>
@@ -556,7 +598,8 @@ function RecordGroup({
               onClick={() => onChoose(index)}
               onDoubleClick={() => onUse(candidate)}
               className={cn(
-                "flex cursor-default items-center gap-3 rounded-lg border px-3 py-2.5",
+                // One height for every record (G6): a long title or many authors end in an ellipsis, whole on hover.
+                "flex h-[4.75rem] cursor-default items-center gap-3 rounded-lg border px-3",
                 selected ? "border-accent bg-accent-soft" : "border-transparent hover:bg-soft"
               )}
             >
@@ -572,11 +615,14 @@ function RecordGroup({
                 </span>
               )}
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="font-reading text-base font-semibold text-foreground [overflow-wrap:anywhere]">
+                <span
+                  title={candidate.title}
+                  className="truncate font-reading text-base font-semibold text-foreground"
+                >
                   {candidate.title}
                 </span>
                 <MetaSegments
-                  className="text-sm"
+                  className="truncate text-sm"
                   parts={[
                     candidate.creators.map((creator) => creator.name).join(", "),
                     // This edition's year (its publication date), not the work's first year.
@@ -591,7 +637,7 @@ function RecordGroup({
                     pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
                   ]}
                 />
-                <span className="text-xs text-secondary-foreground">
+                <span className="truncate text-xs text-secondary-foreground">
                   {[
                     isbn ? `ISBN ${isbn}` : t("import.catalogue.noIsbn"),
                     providerNames[candidate.provider] ?? candidate.provider

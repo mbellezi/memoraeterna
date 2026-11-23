@@ -135,6 +135,7 @@ import {
   identifierHeld,
   isContainerEntryKind,
   nextKeys,
+  recordCreateKeys,
   wholeTextKeys
 } from "./identify/container-entry";
 import { ImportTextEditor, type ImportTextEditorHandle } from "./ImportTextEditor";
@@ -1951,7 +1952,13 @@ export function Composer({
                     entry: lookup.entry,
                     byHand: kindByHand
                   })}
-                  {...(isDirect ? { belowEntry: entryChips, onLink: openLinkFromEntry } : {})}
+                  {...(isDirect
+                    ? {
+                        belowEntry: entryChips,
+                        onLink: openLinkFromEntry,
+                        createKey: recordCreateKeys[entryKind]
+                      }
+                    : {})}
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />

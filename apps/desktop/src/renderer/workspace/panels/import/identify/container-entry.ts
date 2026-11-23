@@ -1,7 +1,7 @@
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
-import { missingRequired } from "../field-registry";
+import { detailFields, missingRequired } from "../field-registry";
 import type { FormValues } from "../descriptor-values";
 import { kindOfEntry, valuesOfEntry, type CatalogueEntry } from "../import-model";
 
@@ -41,6 +41,16 @@ export function identifierHeld(input: {
 }): boolean {
   const identified = kindOfEntry(input.entry);
   return input.byHand && identified !== null && identified !== input.current;
+}
+
+/**
+ * Whether a typed ISBN or DOI has no field in the kind set by hand (an issue keeps no ISBN, a book
+ * no DOI): it is not saved, and the entry says so instead of dropping it silently.
+ */
+export function identifierDropped(kind: SourceItemType, entry: CatalogueEntry): boolean {
+  if (entry.kind !== "isbn" && entry.kind !== "doi") return false;
+  const fields = new Set(detailFields(kind).map((field) => field.name));
+  return Object.keys(valuesOfEntry(entry)).some((name) => !fields.has(name));
 }
 
 /**
@@ -118,6 +128,13 @@ export const createKeys: Readonly<Record<ContainerEntryKind, MessageKey>> = {
   Book: "import.container.create.Book",
   PeriodicalIssue: "import.container.create.PeriodicalIssue",
   AcademicPaper: "import.container.create.AcademicPaper"
+};
+
+/** What ⌘↵ does beside the record list (G6): "cria o livro". */
+export const recordCreateKeys: Readonly<Record<ContainerEntryKind, MessageKey>> = {
+  Book: "import.container.keys.create.Book",
+  PeriodicalIssue: "import.container.keys.create.PeriodicalIssue",
+  AcademicPaper: "import.container.keys.create.AcademicPaper"
 };
 
 /** The fold under the chip that opens the composer's text: "Texto do livro inteiro". */
