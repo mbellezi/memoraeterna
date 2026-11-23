@@ -24,25 +24,37 @@ function header(
   const root = parseHTML(`<body>${html}</body>`).document.querySelector(
     "[data-inbox-item-header]"
   ) as HTMLElement;
-  const [kindEl, ageEl] = Array.from(root.children) as HTMLElement[];
-  return { t, root, kindEl: kindEl!, ageEl: ageEl! };
+  const [iconEl, group] = Array.from(root.children) as HTMLElement[];
+  const [kindEl, ageEl] = Array.from(group!.children) as HTMLElement[];
+  return { t, root, iconEl: iconEl!, group: group!, kindEl: kindEl!, ageEl: ageEl! };
 }
 
 const has = (el: Element, ...names: string[]) => names.every((name) => el.classList.contains(name));
 
 describe("the Inbox row header (INBOXDATE)", () => {
-  it("lets the date wrap to its own line, with a gap that never closes", () => {
-    const { root } = header("pt-BR", "contradiction");
-    expect(has(root, "flex", "flex-wrap", "gap-x-2")).toBe(true);
+  it("puts the glyph outside the group that wraps, so a dropped date starts at the kind's text", () => {
+    const { root, iconEl, group } = header("pt-BR", "contradiction");
+    expect(has(root, "flex", "gap-1.5")).toBe(true);
+    expect(root.classList.contains("flex-wrap")).toBe(false);
+    expect(iconEl.tagName.toLowerCase()).toBe("svg");
+    expect(group.contains(iconEl)).toBe(false);
   });
 
-  it("keeps the kind wrapping at word boundaries, floored at its longest word", () => {
+  it("lets the date wrap to its own line, with a gap that never closes", () => {
+    const { group } = header("pt-BR", "contradiction");
+    expect(has(group, "flex", "flex-1", "min-w-0", "flex-wrap", "gap-x-2")).toBe(true);
+  });
+
+  it("keeps the kind on one line when it fits the row, wrapping only when it alone is wider", () => {
     const { kindEl } = header("pt-BR", "contradiction");
-    // A zero flex basis with a min-content floor: the kind grows into the line's free space, wraps
-    // between words, and a one-word kind is never narrower than itself (so it cannot run under the date).
-    expect(has(kindEl, "flex-1", "min-w-min")).toBe(true);
+    // An auto flex basis (its words on one line) capped at the group's width: the line breaks on
+    // that size, so the date drops whenever the kind and it do not fit side by side, and the kind
+    // wraps only when it alone is wider than the group. It grows into the free space.
+    expect(has(kindEl, "flex-auto", "max-w-full", "min-w-0")).toBe(true);
     expect(kindEl.classList.contains("shrink-0")).toBe(false);
-    expect(kindEl.className).not.toMatch(/\b(truncate|overflow-hidden|break-all|absolute)\b/u);
+    expect(kindEl.className).not.toMatch(
+      /\b(min-w-min|truncate|overflow-hidden|break-all|absolute)\b/u
+    );
   });
 
   it("never cuts, hides or positions the date over the kind", () => {

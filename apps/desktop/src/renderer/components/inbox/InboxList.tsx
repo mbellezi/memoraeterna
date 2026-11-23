@@ -111,24 +111,26 @@ export function PairWords({ pair }: { pair: readonly [string, string] }) {
 }
 
 /**
- * A row's header: the kind's words with its glyph, and how long ago the item arose. Both share one
- * line while they fit, with a gap of 0.5rem that never closes. The kind keeps wrapping at word
- * boundaries (its flex basis is zero and its floor is its longest word); when that longest word and
- * the age no longer fit side by side (a one-word kind and "il mese scorso" in the 240 px column),
- * the age drops to its own line under the kind, whole, so the two never touch or overlap. The wide
- * Inbox keeps one line.
+ * A row's header: the kind's glyph, then a wrapping group of the kind's words and how long ago the
+ * item arose. One rule for every row: the kind stays on one line whenever it fits the row by itself
+ * (its flex basis is its words on one line, capped at the group's width by `max-w-full`), the age sits on that line when both fit with a gap of
+ * 0.5rem that never closes, and otherwise the whole age drops to its own line, which starts at the
+ * kind's text because the glyph stands outside the group. The kind wraps at word boundaries only
+ * when it alone is wider than the row. The wide Inbox keeps one line.
  */
 export function InboxItemHeader({ t, item, now }: { t: Translator; item: InboxItem; now: number }) {
   const Icon = kindIcon[item.kind];
   return (
-    <div data-inbox-item-header="" className="flex flex-wrap items-start gap-x-2">
-      <span className="inline-flex min-w-min flex-1 items-start gap-1.5 text-xs leading-5 text-secondary-foreground">
-        <Icon className="mt-[3px] size-3.5 shrink-0" aria-hidden="true" />
-        {t(kindWords[item.kind])}
-      </span>
-      <span className="shrink-0 text-xs leading-5 whitespace-nowrap text-muted-foreground">
-        {ageText(t, item.at, now)}
-      </span>
+    <div data-inbox-item-header="" className="flex items-start gap-1.5">
+      <Icon className="mt-[3px] size-3.5 shrink-0" aria-hidden="true" />
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2">
+        <span className="max-w-full min-w-0 flex-auto text-xs leading-5 text-secondary-foreground">
+          {t(kindWords[item.kind])}
+        </span>
+        <span className="shrink-0 text-xs leading-5 whitespace-nowrap text-muted-foreground">
+          {ageText(t, item.at, now)}
+        </span>
+      </div>
     </div>
   );
 }
