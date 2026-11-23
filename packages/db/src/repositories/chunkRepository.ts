@@ -219,15 +219,19 @@ export type EditorialRewind =
  * search again. In ONE transaction, under the source's row lock (`for no key update`, the lock a
  * processing request takes, so a request is admitted either before, and the rewind then does
  * nothing, or after, and finds the text unchunked): the new document's chunk embeddings, chunks
- * and source spans are deleted (`afterRemove`, the topic tree's repair, runs before the commit),
- * and the `chunking` and `embedding` checkpoints and stage rows of `ingestionRunId` and of every
+ * and source spans are deleted (`afterRemove`, the topic tree's repair, runs before the commit;
+ * the graph's mentions, claims and relations on those chunks go by cascade), and the `chunking`,
+ * `embedding` and `knowledgeGraph` checkpoints and stage rows of `ingestionRunId` and of every
  * ended run on that text go back to pending, so the source reads "saved, not updated" again and a
- * retry chunks the text anew. The summary a run may have written stays: it was made from the new
+ * retry (even `reuse_valid`) chunks the text anew and builds its graph again. The first look takes
+ * no lock; only a pending text with passages is locked and looked at again. The summary a run may
+ * have written stays: it was made from the new
  * text, which is the text the Source page reads. The previous text, its chunks and its notes are
  * not touched. A citation made to the new passages while the update ran (a saved answer's, a
  * source relation's evidence, a topic overview's) becomes unavailable: the first reads as such,
  * the two others are nulled by their foreign keys. Nothing happens when the text has no pending
- * predecessor (the switch was reached, or the text is not an edit), when another run of the source
+ * predecessor (the switch was reached, or the text is not an edit) or no passages (a run that
+ * skipped them, `awaiting_notes_update`, keeps its stage rows), when another run of the source
  * is live, or when a note already rests on the new passages (a run outside the replace policy
  * wrote notes one by one): those passages are kept rather than deleting notes.
  */
@@ -236,20 +240,24 @@ export async function rewindUnswitchedEditorialText(
   input: { ingestionRunId: string | null; sourceItemId: string; documentId: string },
   options: { afterRemove?: (connection: Queryable) => Promise<void> } = {}
 ): Promise<EditorialRewind> {
+  const pendingSql = `select 1 from documents
+      where source_item_id = $1 and id <> $2 and metadata->>'supersessionPendingFor' = $2::text
+        and exists (select 1 from documents edited
+                     where edited.id = $2 and edited.metadata->>'editorialRevision' = 'true')
+        and exists (select 1 from chunks c where c.document_id = $2)
+      limit 1`;
+  // Every successful ingestion run asks; almost none is an unswitched edit with passages. The
+  // first look takes no lock (a pending pointer only ever names the newest text or moves to a
+  // newer one, so a "no" cannot turn into a "yes" for this text); only a "yes" locks and looks again.
+  if (!(await db.query(pendingSql, [input.sourceItemId, input.documentId])).rows.length)
+    return { status: "not_pending" };
   const connection = await acquireConnection(db);
   try {
     await connection.query("begin");
     await connection.query("select 1 from source_items where id = $1 for no key update", [
       input.sourceItemId
     ]);
-    const pending = await connection.query(
-      `select 1 from documents
-        where source_item_id = $1 and id <> $2 and metadata->>'supersessionPendingFor' = $2::text
-          and exists (select 1 from documents edited
-                       where edited.id = $2 and edited.metadata->>'editorialRevision' = 'true')
-        limit 1`,
-      [input.sourceItemId, input.documentId]
-    );
+    const pending = await connection.query(pendingSql, [input.sourceItemId, input.documentId]);
     if (!pending.rows.length) {
       await connection.query("commit");
       return { status: "not_pending" };
@@ -298,12 +306,12 @@ export async function rewindUnswitchedEditorialText(
       `update ingestion_run_stages
           set status = 'pending', metadata = '{}'::jsonb, skip_reason = null, error = null,
               progress = 0, completed_at = null, ended_at = null, updated_at = now()
-        where stage in ('chunking', 'embedding') and ingestion_run_id in (${runs})`,
+        where stage in ('chunking', 'embedding', 'knowledgeGraph') and ingestion_run_id in (${runs})`,
       [input.documentId, input.ingestionRunId, input.sourceItemId]
     );
     await connection.query(
       `update ingestion_runs
-          set stages_checkpoint = stages_checkpoint - array['chunking', 'embedding'],
+          set stages_checkpoint = stages_checkpoint - array['chunking', 'embedding', 'knowledgeGraph'],
               updated_at = now()
         where id in (${runs})`,
       [input.documentId, input.ingestionRunId, input.sourceItemId]
@@ -323,6 +331,8 @@ export async function rewindUnswitchedEditorialText(
  * The edited texts whose update ended without switching and whose passages are still there: a
  * pending previous text, the new text chunked, and no live run on the source. What a crash, a
  * quit after a cancel, a stale lock or a failed rewind can leave; startup recovery rewinds each.
+ * A text a note already rests on is left out: the rewind keeps it (`kept_for_notes`) and would
+ * only say so again at every start.
  */
 export async function listUnswitchedEditorialTexts(
   db: Queryable
@@ -335,7 +345,19 @@ export async function listUnswitchedEditorialTexts(
         and exists (select 1 from chunks c where c.document_id = edited.id)
         and not exists (select 1 from ingestion_runs run
                          where run.source_item_id = previous.source_item_id
-                           and run.status::text in ('pending', 'running'))`
+                           and run.status::text in ('pending', 'running'))
+        and not exists (select 1 from atomic_notes n join chunks c on c.id = n.evidence_chunk_id
+                         where c.document_id = edited.id)
+        and not exists (select 1 from atomic_note_source_links l join chunks c on c.id = l.chunk_id
+                         where c.document_id = edited.id)`
   );
   return result.rows;
+}
+
+/** Whether the document has at least one passage (one row read, not the whole list). */
+export async function documentHasChunks(db: Queryable, documentId: string): Promise<boolean> {
+  const result = await db.query("select 1 from chunks where document_id = $1 limit 1", [
+    documentId
+  ]);
+  return result.rows.length > 0;
 }

@@ -71,6 +71,8 @@ import {
   listUnswitchedEditorialTexts,
   rewindUnswitchedEditorialText,
   type UpdateJobInput,
+  documentHasChunks,
+  pendingPredecessorKeepsNotes,
   withTransaction
 } from "@app/db";
 import { chunkMarkdown } from "@app/conversion";
@@ -218,6 +220,8 @@ export interface JobSupervisorOptions {
 
 /** Deterministic: the document has no text, so a retry can only fail again. */
 const emptyDocumentError = "errors.conversion.emptyResult";
+/** The skip reason of an edited text's passages while its previous text keeps notes (MNOTES). */
+export const awaitingNotesUpdateReason = "awaiting_notes_update";
 
 const supportedJobTypes = new Set<string>([
   "relation-labels",
@@ -1361,9 +1365,25 @@ export class JobSupervisor {
     // run that ends in any state without that takes its new passages back (`rewindEditorialText`).
     const editorialText =
       !catalogMetadataOnly && inputDocument?.metadata.editorialRevision === true;
+    // A plan without notes on an edited text whose previous text keeps notes could not switch: its
+    // passages, vectors and graph would only be taken back at its end. They are skipped up front
+    // with their reason, and the source's vector stays the previous text's; the summary still runs
+    // (from the new text, the one the Source page reads).
+    const awaitingNotesUpdate =
+      editorialText &&
+      !shouldRun("atomicNotes") &&
+      (await pendingPredecessorKeepsNotes(pool, sourceItemId, documentId));
+    if (awaitingNotesUpdate) {
+      for (const stage of ["chunking", "embedding", "knowledgeGraph"])
+        if (shouldRun(stage))
+          await runs.skipStage(ingestionRunId, stage, awaitingNotesUpdateReason);
+      this.notify();
+    }
     const checkpoint = run.stagesCheckpoint.chunking as JsonObject | undefined;
     let persistedChunks;
-    if (shouldRun("chunking") && checkpoint?.status !== "completed") {
+    if (awaitingNotesUpdate) {
+      persistedChunks = [];
+    } else if (shouldRun("chunking") && checkpoint?.status !== "completed") {
       await runs.beginStage(ingestionRunId, "chunking");
       this.notify();
       const chunkRepository = createChunkRepository(pool);
@@ -1478,7 +1498,11 @@ export class JobSupervisor {
       await this.followSummaries(summarized?.changedRootIds);
     }
     const embeddingCheckpoint = run.stagesCheckpoint.embedding as JsonObject | undefined;
-    if (shouldRun("embedding") && embeddingCheckpoint?.status !== "completed") {
+    if (
+      !awaitingNotesUpdate &&
+      shouldRun("embedding") &&
+      embeddingCheckpoint?.status !== "completed"
+    ) {
       await runs.beginStage(ingestionRunId, "embedding");
       this.notify();
       let embeddedCount = 0;
@@ -1698,8 +1722,7 @@ export class JobSupervisor {
         notes?.status === "completed" &&
         (notes.metadata as JsonObject | undefined)?.configured !== false;
       // Only a chunked text replaces the previous one: a text without passages never does.
-      const chunked =
-        notesRan && (await createChunkRepository(pool).listByDocument(documentId)).length > 0;
+      const chunked = notesRan && (await documentHasChunks(pool, documentId));
       if (chunked)
         await withTransaction(pool, (transaction) =>
           completePendingDocumentSupersession(transaction, sourceItemId, documentId)
@@ -1708,7 +1731,11 @@ export class JobSupervisor {
     throwIfAborted(signal);
     await createJobRepository(pool).reportProgress(job.id, 0.84);
     const graphCheckpoint = run.stagesCheckpoint.knowledgeGraph as JsonObject | undefined;
-    if (shouldRun("knowledgeGraph") && graphCheckpoint?.status !== "completed") {
+    if (
+      !awaitingNotesUpdate &&
+      shouldRun("knowledgeGraph") &&
+      graphCheckpoint?.status !== "completed"
+    ) {
       const graphMetadata = graphCheckpoint?.metadata as JsonObject | undefined;
       await runs.beginStage(ingestionRunId, "knowledgeGraph");
       this.notify();

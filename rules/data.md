@@ -36,9 +36,10 @@ pgvector, AGE, projection views, provenance storage or data wipes.
   exclude superseded documents. A processed text an edit replaces stays pending
   (Ask and search read it) and is superseded only in the transaction that makes
   the new text's notes current, or at the chunks without a notes stage when no
-  note rests on it. Ask reads both texts only while an update runs: one that
-  ends without the switch takes the new passages back (a citation made to them
-  meanwhile becomes unavailable). The person reads only the new text.
+  note rests on it (otherwise that plan skips the chunks, vectors and graph:
+  `awaiting_notes_update`). Ask reads both texts only while an update runs: one
+  that ends without the switch takes the new passages back (a citation made to
+  them meanwhile becomes unavailable). The person reads only the new text.
 - Deleting a source is an explicit, transactional action. Historical evidence
   snapshots of surviving derived knowledge stay readable and are marked
   unavailable; they never become current evidence again.

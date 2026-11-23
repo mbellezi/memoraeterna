@@ -22,8 +22,10 @@ import {
   createObjectReadRepository,
   createOmniSearchRepository,
   createPgPool,
+  listUnswitchedEditorialTexts,
   materializedChildTitle,
   resolvePostgresSidecarPaths,
+  rewindUnswitchedEditorialText,
   runMigrations,
   type PgPool
 } from "@app/db";
@@ -1373,6 +1375,285 @@ describe.skipIf(!sidecarInstalled)("updating a source's notes after its text was
     expect(await count("select count(*) from chunks where document_id = $1", [b])).toBe(0);
     const read = await questions.get(questionId);
     expect(read!.answers[0]!.citations[0]).toMatchObject({ unavailable: true, address: null });
+  });
+
+  /** The new text chunked and never switched, as a crash or an old build can leave it. */
+  const strand = async (sourceId: string, documentId: string) => {
+    const chunkId = randomUUID();
+    await pool.query(
+      `insert into source_spans (id, document_id, source_item_id, start_offset, end_offset)
+       values ($1, $2, $3, 0, 10)`,
+      [randomUUID(), documentId, sourceId]
+    );
+    await pool.query(
+      `insert into chunks (id, document_id, source_item_id, chunk_index, content, content_hash)
+       values ($1, $2, $3, 0, 'Stranded passage.', 'stranded')`,
+      [chunkId, documentId, sourceId]
+    );
+    return chunkId;
+  };
+
+  const chunksOf = (documentId: string) =>
+    count("select count(*) from chunks where document_id = $1", [documentId]);
+
+  it("resets the graph's checkpoint with the passages it takes back, so a reuse run builds it again (r4 item 3)", async () => {
+    const source = await importedSource();
+    const b = await editText(source.sourceId);
+    await strand(source.sourceId, b);
+    const done = { status: "completed" };
+    const runId = (
+      await pool.query<{ id: string }>(
+        `insert into ingestion_runs (source_item_id, status, current_stage, stages_checkpoint, effective_stages)
+         values ($1, 'failed', 'knowledgeGraph', $2::jsonb, '[]'::jsonb) returning id`,
+        [
+          source.sourceId,
+          { chunking: done, embedding: done, knowledgeGraph: done, summarization: done }
+        ]
+      )
+    ).rows[0]!.id;
+    for (const stage of ["chunking", "embedding", "knowledgeGraph", "summarization"])
+      await pool.query(
+        `insert into ingestion_run_stages (ingestion_run_id, stage, status, progress, completed_at, ended_at)
+         values ($1, $2, 'completed', 10000, now(), now())`,
+        [runId, stage]
+      );
+    expect(
+      await rewindUnswitchedEditorialText(pool, {
+        ingestionRunId: runId,
+        sourceItemId: source.sourceId,
+        documentId: b
+      })
+    ).toMatchObject({ status: "rewound" });
+    const checkpoint = (await createIngestionRunRepository(pool).findById(runId))!.stagesCheckpoint;
+    expect(Object.keys(checkpoint)).toEqual(["summarization"]);
+    expect(
+      (
+        await pool.query<{ stage: string; status: string }>(
+          "select stage, status::text as status from ingestion_run_stages where ingestion_run_id = $1 order by stage",
+          [runId]
+        )
+      ).rows
+    ).toEqual([
+      { stage: "chunking", status: "pending" },
+      { stage: "embedding", status: "pending" },
+      { stage: "knowledgeGraph", status: "pending" },
+      { stage: "summarization", status: "completed" }
+    ]);
+  });
+
+  it("skips the passages up front for a summary request on an edited text whose previous text keeps notes (r4 item 4)", async () => {
+    const source = await importedSource();
+    const b = await editText(source.sourceId);
+    const sourceVector = () =>
+      pool.query(
+        "select content_hash from embeddings_1024 where target_type = 'source_item' and target_id = $1 union all select content_hash from embeddings_768 where target_type = 'source_item' and target_id = $1 union all select content_hash from embeddings_256 where target_type = 'source_item' and target_id = $1",
+        [source.sourceId]
+      );
+    const vectorBefore = (await sourceVector()).rows;
+    const chunker = vi.spyOn(
+      supervisor as unknown as { createContentChunks: (...args: unknown[]) => unknown },
+      "createContentChunks"
+    );
+    const summarized: string[] = [];
+    const original = knowledge.summarizeSource;
+    knowledge.summarizeSource = async (_sourceId, documentId) => {
+      summarized.push(documentId);
+      return { configured: true, generated: true } as never;
+    };
+    try {
+      for (const preset of ["summary", "search_ready"] as const) {
+        await hierarchy.process({
+          plan: ProcessingPlanRequestSchema.parse({
+            preset,
+            requestedStages: [],
+            scope: "source_only",
+            targetSourceItemIds: [source.sourceId]
+          }),
+          runKind: "reingestion",
+          trigger: "library_action"
+        });
+        await drain();
+      }
+    } finally {
+      knowledge.summarizeSource = original;
+      chunker.mockRestore();
+    }
+    // No passage of the new text was ever written; the previous text and its notes stay current.
+    expect(chunker).not.toHaveBeenCalled();
+    expect(await chunksOf(b)).toBe(0);
+    expect(await chunksOf(source.oldDocumentId)).toBe(2);
+    await expectPreviousNotesIntact(source);
+    expect(
+      (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
+    ).toMatchObject({ supersessionPendingFor: b });
+    // The runs succeeded and say why, and the summary was made from the new text.
+    const runs = (
+      await pool.query<{ id: string; status: string }>(
+        `select id, status::text as status from ingestion_runs
+          where source_item_id = $1 and run_kind = 'reingestion' order by created_at`,
+        [source.sourceId]
+      )
+    ).rows;
+    expect(runs.map((run) => run.status)).toEqual(["succeeded", "succeeded"]);
+    const stageOf = async (runId: string, stage: string) =>
+      (
+        await pool.query<{ status: string; reason: string | null }>(
+          `select status::text as status, skip_reason as reason from ingestion_run_stages
+            where ingestion_run_id = $1 and stage = $2`,
+          [runId, stage]
+        )
+      ).rows[0];
+    const awaiting = { status: "skipped", reason: "awaiting_notes_update" };
+    expect(await stageOf(runs[0]!.id, "chunking")).toEqual(awaiting);
+    expect(await stageOf(runs[0]!.id, "summarization")).toEqual({
+      status: "completed",
+      reason: null
+    });
+    expect(await stageOf(runs[1]!.id, "chunking")).toEqual(awaiting);
+    expect(await stageOf(runs[1]!.id, "embedding")).toEqual(awaiting);
+    expect(summarized).toEqual([b]);
+    // The source's vector is still the one built from the previous text.
+    expect((await sourceVector()).rows).toEqual(vectorBefore);
+    // A notes run then makes the new text current.
+    await requestUpdate(source.sourceId);
+    await drain();
+    expect(await chunksOf(b)).toBe(2);
+    expect(
+      (await createDocumentRepository(pool).findById(source.oldDocumentId))?.metadata
+        .supersededByDocumentId
+    ).toBe(b);
+  });
+
+  it("recovers at startup only the stranded texts: a mixed library is left as it was (r4 item 6a)", async () => {
+    // An import processed, an edit updated with success, an edit only saved.
+    const fresh = await bareSource();
+    await hierarchy.process({
+      plan: searchablePlan(fresh.sourceId),
+      runKind: "initial",
+      trigger: "interactive_import"
+    });
+    await drain();
+    const updated = await importedSource();
+    const updatedText = await editText(updated.sourceId);
+    await requestUpdate(updated.sourceId);
+    await drain();
+    const saved = await importedSource();
+    const savedText = await editText(saved.sourceId);
+    // Stranded texts whose source has a pending, a running or a parked run (the run ended its
+    // job and waits for its link job), and one a note already rests on.
+    const busy: Array<{ documentId: string; runId: string }> = [];
+    for (const state of ["pending", "running", "parked"] as const) {
+      const source = await importedSource();
+      const documentId = await editText(source.sourceId);
+      await strand(source.sourceId, documentId);
+      const runId = (
+        await pool.query<{ id: string }>(
+          `insert into ingestion_runs (source_item_id, status, current_stage, stages_checkpoint, effective_stages)
+           values ($1, $2, 'sourceMatching', '{}'::jsonb, '[]'::jsonb) returning id`,
+          [source.sourceId, state === "pending" ? "pending" : "running"]
+        )
+      ).rows[0]!.id;
+      if (state === "parked")
+        await pool.query(
+          `insert into ingestion_run_stages (ingestion_run_id, stage, status, skip_reason, progress)
+           values ($1, 'sourceMatching', 'waiting_for_review', 'linking', 0)`,
+          [runId]
+        );
+      busy.push({ documentId, runId });
+    }
+    const noted = await importedSource();
+    const notedText = await editText(noted.sourceId);
+    const notedChunk = await strand(noted.sourceId, notedText);
+    await pool.query("update atomic_notes set evidence_chunk_id = $1 where id = $2", [
+      notedChunk,
+      noted.plain
+    ]);
+    const counts = async () => ({
+      fresh: await count("select count(*) from chunks where source_item_id = $1", [fresh.sourceId]),
+      updated: await chunksOf(updatedText),
+      saved: await chunksOf(saved.oldDocumentId),
+      savedText: await chunksOf(savedText),
+      busy: await Promise.all(busy.map((text) => chunksOf(text.documentId))),
+      noted: await chunksOf(notedText)
+    });
+    const before = await counts();
+    expect(before).toEqual({
+      fresh: 2,
+      updated: 2,
+      saved: 2,
+      savedText: 0,
+      busy: [1, 1, 1],
+      noted: 1
+    });
+    // Only this case's texts are looked at: other cases share the database.
+    const mine = new Set([
+      updatedText,
+      savedText,
+      notedText,
+      ...busy.map((text) => text.documentId)
+    ]);
+    const listedMine = async () =>
+      (await listUnswitchedEditorialTexts(pool))
+        .map((text) => text.documentId)
+        .filter((id) => mine.has(id))
+        .toSorted();
+    const warn = vi.spyOn(quiet, "warn");
+    try {
+      expect(await listedMine()).toEqual([]);
+      await supervisor.recoverUnswitchedEditorialTexts();
+    } finally {
+      warn.mockRestore();
+      await pool.query("update ingestion_runs set status = 'failed' where id = any($1::uuid[])", [
+        busy.map((text) => text.runId)
+      ]);
+    }
+    expect(await counts()).toEqual(before);
+    // The text a note rests on is not listed, so no start says it is kept again (r4 item 5).
+    expect((warn.mock.calls as unknown[][]).flat()).not.toContain(
+      "editorial_rewind_kept_for_notes"
+    );
+    // Once their runs ended, the busy ones are recovered; the noted one is still left out.
+    expect(await listedMine()).toEqual(busy.map((text) => text.documentId).toSorted());
+    await supervisor.recoverUnswitchedEditorialTexts();
+    expect((await counts()).busy).toEqual([0, 0, 0]);
+    expect(await chunksOf(notedText)).toBe(1);
+  });
+
+  it("lists each kept note once across two updates, the newest version first (r4 item 6b)", async () => {
+    const source = await importedSource();
+    const b = await editText(source.sourceId);
+    await requestUpdate(source.sourceId);
+    await drain();
+    const onB = (await notesOf(source.sourceId)).filter(
+      (note) => note.documentId === b && note.current
+    );
+    await createAtomicNoteRepository(pool).review({ id: onB[0]!.id, action: "approve" });
+    const c = await editText(source.sourceId, `${newText}\n\nGuard cells close at noon.`);
+    await requestUpdate(source.sourceId);
+    await drain();
+    expect(
+      (await createDocumentRepository(pool).findById(b))?.metadata.supersededByDocumentId
+    ).toBe(c);
+    const detail = (await knowledge.getSourceDetail(source.sourceId))!;
+    const listed = detail.previousVersionNotes;
+    expect(new Set(listed.map((note) => note.id)).size).toBe(listed.length);
+    // Newest cited version first: the note kept on B, then the two kept on A.
+    expect(listed).toHaveLength(3);
+    expect(listed[0]).toMatchObject({ id: onB[0]!.id, citedDocumentId: b });
+    expect(
+      listed
+        .slice(1)
+        .map((note) => note.id)
+        .toSorted()
+    ).toEqual([source.approved, source.edited].toSorted());
+    expect(listed.slice(1).every((note) => note.citedDocumentId === source.oldDocumentId)).toBe(
+      true
+    );
+    expect(listed[0]!.citedVersionAt > listed[2]!.citedVersionAt).toBe(true);
+    expect(detail.atomicNotes.every((note) => !listed.some((kept) => kept.id === note.id))).toBe(
+      true
+    );
+    expect(() => sourceDetailSchema.parse(detail)).not.toThrow();
   });
 
   it("never stores a part whose descriptor the schema refuses", async () => {

@@ -94,6 +94,29 @@ export async function completePendingDocumentSupersession(
   return result.rows.map((row) => row.id);
 }
 
+/**
+ * Whether the previous text `documentId` replaced is still pending with notes resting on it: the
+ * text that `completePendingDocumentSupersession(…, { onlyWithoutNotes: true })` leaves pending.
+ * A plan without the notes stage then skips the new text's chunks and vectors up front
+ * (`awaiting_notes_update`, MNOTES) instead of writing passages its end would take back.
+ */
+export async function pendingPredecessorKeepsNotes(
+  db: Queryable,
+  sourceItemId: string,
+  documentId: string
+): Promise<boolean> {
+  const result = await db.query(
+    `select 1 from documents previous
+      where previous.source_item_id = $1 and previous.id <> $2
+        and previous.metadata->>'supersessionPendingFor' = $2::text
+        and exists (select 1 from chunks c join atomic_notes n on n.evidence_chunk_id = c.id
+                     where c.document_id = previous.id and n.status not in ('rejected', 'archived'))
+      limit 1`,
+    [sourceItemId, documentId]
+  );
+  return result.rows.length > 0;
+}
+
 export function createDocumentRepository(db: Queryable) {
   return {
     async create(input: CreateDocumentInput): Promise<DocumentRecord> {
