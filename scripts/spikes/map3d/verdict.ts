@@ -420,7 +420,9 @@ export function m1Bars(
     out.push(
       reported(
         `${p}.polygonTouched.p95`,
-        worstMax(a1Seeds.map((s) => num(get(s, "polygonTouched", "displacement", "p95")))),
+        worstMax(
+          a1Seeds.map((s) => num(get(s, "polygonTouched", "displacement", "touched", "p95")))
+        ),
         "reported only: the closure through polygon changes (the registered statistic is the record's closure)"
       )
     );
@@ -478,7 +480,9 @@ export function m1Bars(
     out.push(
       reported(
         `${q}.polygonTouched.p95`,
-        worstMax(a2Seeds.map((s) => num(get(s, "polygonTouched", "displacement", "p95")))),
+        worstMax(
+          a2Seeds.map((s) => num(get(s, "polygonTouched", "displacement", "touched", "p95")))
+        ),
         "reported only: the closure through polygon changes"
       )
     );

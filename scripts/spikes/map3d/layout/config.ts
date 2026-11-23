@@ -9,6 +9,14 @@
 
 export type HeightVariable = "within-topic-semantic-density" | "recency" | "topic-depth";
 
+export type MovingSiteStop = "lloyd" | "literal";
+
+/** "literal" only when the diagnostic's environment variable says so (no `process` in a browser). */
+function movingSiteStopFromEnvironment(): MovingSiteStop {
+  const env = typeof process === "undefined" ? undefined : process.env["MAP3D_MOVING_SITE_STOP"];
+  return env === "literal" ? "literal" : "lloyd";
+}
+
 export const atlasLayoutConfig = Object.freeze({
   version: "map3d-atlas/v1",
 
@@ -87,6 +95,15 @@ export const atlasLayoutConfig = Object.freeze({
    * to this many Newton steps (the iteration ends when the moved sites' cells already hold their areas).
    */
   newtonStepsPerIteration: 20,
+  /**
+   * The moving-site stop (a declared DIAGNOSTIC switch, added after the measured M1 block; not a
+   * re-registration). "lloyd", the default and the registered run's behaviour: solve the weights, then
+   * keep moving the sites to their centroids until a full move holds the areas. "literal": the record's
+   * "until within 1 %" loop: stop as soon as every cell is within the tolerance, with the sites
+   * untouched when the start already is; each iteration is one move to the centroids, then the weights.
+   * Set only through MAP3D_MOVING_SITE_STOP=literal, which child processes and workers inherit.
+   */
+  movingSiteStop: movingSiteStopFromEnvironment(),
   /** The initial weight of a site with no warm start: this × its target area (Nocaj-Brandes's "half"). */
   initialWeightFactor: 0.5,
   /** Lowest weight a site keeps (as a share of the region's area). */

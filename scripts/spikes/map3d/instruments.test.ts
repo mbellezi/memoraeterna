@@ -645,6 +645,7 @@ describe("verdict", () => {
     neighbours: { levelOneChanged: 0, share: 0 },
     reinsertedInside: 1,
     newTopicsNested: 1,
+    polygonTouched: { topics: 3, displacement: { touched: { p95: 0.001 } } },
     local: {
       topics: 12,
       localDisplacement: { median: 0.1, p95: 0.2 },
@@ -705,6 +706,7 @@ describe("verdict", () => {
     expect(ok.missed).toEqual(["d.relief30k.seconds"]);
     expect(ok.notMeasured).toEqual([]);
     expect(ok.passed).toBe(true);
+    expect(ok.bars.find((b) => b.id === "a1.env-c.polygonTouched.p95")!.value).toBe(0.001);
     const slow = m1Verdict(
       all(),
       cost({

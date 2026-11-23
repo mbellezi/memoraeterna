@@ -14,6 +14,7 @@
 // NOT USED: no [0.9, 1.1] clamp per step, the heavier weight lowered instead of the lighter raised, a
 // start at half the target. It is kept only so the archived code reads as it ran.
 import { atlasLayoutConfig } from "./config.js";
+import type { MovingSiteStop } from "./config.js";
 import {
   boundaryDistance,
   boundingBox,
@@ -63,6 +64,8 @@ export interface AdaptOptions {
   /** Move each site to its cell's centroid every iteration (the full Nocaj-Brandes step). */
   movePositions: boolean;
   tolerance?: number;
+  /** The moving-site stop (config.ts); the default is the configured one ("lloyd"). */
+  movingSiteStop?: MovingSiteStop;
 }
 
 export interface AdaptResult {
@@ -181,6 +184,20 @@ export function adaptPowerDiagram(
   }
   let cells = powerCells(region, sites, weights);
   if (!ratioRule) cells = reviveEmptyCells(region, sites, weights, cells);
+  if (
+    !ratioRule &&
+    options.movePositions &&
+    (options.movingSiteStop ?? atlasLayoutConfig.movingSiteStop) === "literal"
+  )
+    return literalCentroidalNewton(
+      region,
+      sites,
+      weights,
+      cells,
+      options.targets,
+      options.iterations,
+      tolerance
+    );
   if (!ratioRule && options.movePositions)
     return centroidalNewton(
       region,
@@ -309,6 +326,48 @@ function centroidalNewton(
       weights.set(keepWeights);
       break;
     }
+  }
+  const maxError = areaErrors(cells, targets);
+  return { sites, weights, cells, iterations: used, maxError, converged: maxError <= tolerance };
+}
+
+/**
+ * The DIAGNOSTIC moving-site stop "literal" (config.ts): the record's loop, "until every cell is within
+ * 1 %, at most `iterations`". The start is checked first (sites and weights untouched when it already
+ * holds); each iteration moves every site to its cell's centroid, then solves the weights with the
+ * Newton steps, and the loop stops as soon as every cell is within the tolerance.
+ */
+function literalCentroidalNewton(
+  region: Polygon,
+  sites: Float64Array,
+  weights: Float64Array,
+  start: Polygon[],
+  targets: Float64Array,
+  iterations: number,
+  tolerance: number
+): AdaptResult {
+  const n = weights.length;
+  const steps = atlasLayoutConfig.newtonStepsPerIteration;
+  let cells = start;
+  let used = 0;
+  while (used < iterations && areaErrors(cells, targets) > tolerance) {
+    used += 1;
+    for (let i = 0; i < n; i += 1) {
+      const cell = cells[i] as Polygon;
+      if (cell.length === 0) continue;
+      const [cx, cy] = polygonCentroid(cell);
+      sites[2 * i] = cx;
+      sites[2 * i + 1] = cy;
+    }
+    cells = solveWeights(
+      region,
+      sites,
+      weights,
+      powerCells(region, sites, weights),
+      targets,
+      steps,
+      tolerance
+    );
   }
   const maxError = areaErrors(cells, targets);
   return { sites, weights, cells, iterations: used, maxError, converged: maxError <= tolerance };

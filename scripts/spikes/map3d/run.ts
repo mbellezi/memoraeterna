@@ -82,6 +82,11 @@ const usage = `Usage:
   --only <dataset>        run one dataset (export, geometry, its cost parts); no verdict.
   --timed-only            re-run only (d)'s timed parts from the run folder's input files.
   --from-inputs           reuse input-<dataset>.bin files already in the run folder.
+  --inputs-from <dir>     read input-<dataset>.bin and references.json from another run folder (no
+                          export, no PostgreSQL, no count); used by the diagnostic below.
+  MAP3D_MOVING_SITE_STOP=literal (environment): the declared DIAGNOSTIC of the moving-site stop. The run
+                          needs --inputs-from, re-times nothing (no cost.json) and writes
+                          diagnostic-m1.json, labelled DIAGNOSTIC, never stage1-m1.json.
   --now <iso time>        the reference "now" (default: the latest placed note's creation time).
   --wait-minutes <n>      the load rule's wait before a second run (default 10; smoke runs only: a
                           verdict refuses timings taken with another wait).
@@ -101,6 +106,7 @@ const { values } = parseArgs({
     only: { type: "string" },
     "timed-only": { type: "boolean" },
     "from-inputs": { type: "boolean" },
+    "inputs-from": { type: "string" },
     now: { type: "string" },
     "other-agents": { type: "string" },
     "wait-minutes": { type: "string" },
@@ -212,7 +218,18 @@ if (values.only && !datasets.some((d) => d.name === values.only)) {
   process.exit(2);
 }
 const selected = values.only ? datasets.filter((d) => d.name === values.only) : [...datasets];
+// The declared diagnostic (the moving-site stop "literal"): geometry only, from a run's input files.
+const diagnostic =
+  atlasLayoutConfig.movingSiteStop === "literal"
+    ? 'DIAGNOSTIC: the moving-site stop "literal" (the record\'s "until within 1 %" loop) on the measured run\'s input files; (d) not re-timed; not a verdict and not a re-registration'
+    : null;
+const inputsFrom = values["inputs-from"] ? resolve(values["inputs-from"]) : null;
+if (diagnostic !== null && (inputsFrom === null || values["timed-only"])) {
+  console.error(`The diagnostic runs geometry only, from --inputs-from <run dir>.\n\n${usage}`);
+  process.exit(2);
+}
 if (
+  diagnostic === null &&
   selected.some((d) => d.judged || d.role === "seed") &&
   (!otherAgentsStated || !Number.isInteger(otherAgents) || otherAgents < 0)
 ) {
@@ -222,7 +239,12 @@ if (
   process.exit(2);
 }
 await mkdir(join(outDir, "layouts"), { recursive: true });
-const inputPath = (name: string) => join(outDir, `input-${name}.bin`);
+const inputPath = (name: string) => join(inputsFrom ?? outDir, `input-${name}.bin`);
+if (inputsFrom !== null && (await exists(join(inputsFrom, "references.json"))))
+  await writeFile(
+    join(outDir, "references.json"),
+    await readFile(join(inputsFrom, "references.json"), "utf8")
+  );
 
 // ---- 1. The export (the only step that starts PostgreSQL) ----
 const inputWriteMs: Record<string, number> = {};
@@ -296,7 +318,9 @@ if (values["timed-only"]) {
     if (!values.only && !datasets.some((d) => d.name === name))
       datasets.push({ name, role: "reference", judged: false, profile: null });
 }
-if (!values["timed-only"]) {
+if (!values["timed-only"] && inputsFrom !== null)
+  log(`reading the input files and references.json of ${inputsFrom} (no export, no count)`);
+if (!values["timed-only"] && inputsFrom === null) {
   for (const dataset of selected) await exportOrRecord(dataset);
   // §3 (a): count rank-0 placements on each reference clone; one holding more than ENV-C joins the run
   // as a further reference dataset that must pass (a1) and (a2).
@@ -394,6 +418,7 @@ async function geometry(dataset: Dataset): Promise<Record<string, unknown>> {
     judged: dataset.judged,
     layoutVersion: atlasLayoutConfig.version,
     config: atlasLayoutConfig,
+    ...(diagnostic === null ? {} : { diagnostic, inputsFrom }),
     seeds,
     input: {
       file: basename(path),
@@ -764,6 +789,7 @@ const plannedParts: [string, Dataset | undefined, CostPart | null][] = [
   ]
 ];
 for (const [name, dataset, task] of plannedParts) {
+  if (diagnostic !== null) break;
   if (!task || !dataset) continue;
   if (values.only && dataset.name !== values.only) continue;
   if (!(await exists(task.input))) {
@@ -794,7 +820,7 @@ const cost = {
   parts,
   inputWriteMs
 };
-await writeFile(costPath, toJson(cost));
+if (diagnostic === null) await writeFile(costPath, toJson(cost));
 
 // ---- 4. M1's verdict ----
 if (!values.only) {
@@ -818,10 +844,11 @@ if (!values.only) {
     : null;
   const verdict = m1Verdict(
     JSON.parse(toJson(metrics)) as Record<string, unknown>[],
-    JSON.parse(toJson(cost)) as Record<string, unknown>,
+    diagnostic === null ? (JSON.parse(toJson(cost)) as Record<string, unknown>) : null,
     references
   );
   const summary = {
+    ...(diagnostic === null ? {} : { diagnostic, inputsFrom }),
     spike: "map3d-f6",
     stage: 1,
     decision: map3dCriterion.decision,
@@ -830,10 +857,13 @@ if (!values.only) {
     completeSeeds: seeds.length === map3dCriterion.seeds.length,
     ...verdict
   };
-  await writeFile(join(outDir, "stage1-m1.json"), toJson(summary));
+  const summaryFile = diagnostic === null ? "stage1-m1.json" : "diagnostic-m1.json";
+  await writeFile(join(outDir, summaryFile), toJson(summary));
   console.info(
-    `M1: ${verdict.passed ? "PASSED (the stage continues to M2)" : "MISSED: NO-GO at M1 (T250 NOT RUN)"}; ` +
-      `${verdict.missed.length} missed, ${verdict.notMeasured.length} not measured; written to ${join(outDir, "stage1-m1.json")}`
+    diagnostic === null
+      ? `M1: ${verdict.passed ? "PASSED (the stage continues to M2)" : "MISSED: NO-GO at M1 (T250 NOT RUN)"}; ` +
+          `${verdict.missed.length} missed, ${verdict.notMeasured.length} not measured; written to ${join(outDir, summaryFile)}`
+      : `${diagnostic}: ${verdict.missed.length} missed, ${verdict.notMeasured.length} not measured; written to ${join(outDir, summaryFile)}`
   );
   if (!summary.completeSeeds)
     console.info("Not every registered seed ran: this run cannot carry a verdict.");

@@ -142,6 +142,54 @@ describe("power diagram", () => {
     );
     expect(polygonArea(cells[0] as Float64Array)).toBeCloseTo(0.5, 12);
   });
+
+  describe("the moving-site stop (the declared diagnostic switch)", () => {
+    const square = Float64Array.from([0, 0, 1, 0, 1, 1, 0, 1]);
+    // Two sites whose Voronoi halves already hold equal targets, but off their centroids (y 0.3).
+    const offCentre = () => Float64Array.from([0.25, 0.3, 0.75, 0.3]);
+    const equal = Float64Array.from([0.5, 0.5]);
+
+    it('"lloyd" (the default, the measured run): moves the sites even when the start holds', () => {
+      const byDefault = adaptPowerDiagram(square, offCentre(), new Float64Array(2), {
+        targets: equal,
+        iterations: 60,
+        movePositions: true
+      });
+      const lloyd = adaptPowerDiagram(square, offCentre(), new Float64Array(2), {
+        targets: equal,
+        iterations: 60,
+        movePositions: true,
+        movingSiteStop: "lloyd"
+      });
+      expect([...byDefault.sites]).toEqual([...lloyd.sites]);
+      expect(lloyd.iterations).toBeGreaterThan(0);
+      expect(lloyd.sites[1]).toBeCloseTo(0.5, 9);
+      expect(lloyd.converged).toBe(true);
+    });
+
+    it('"literal": stops at once when the start holds, else moves then solves until it holds', () => {
+      const held = adaptPowerDiagram(square, offCentre(), new Float64Array(2), {
+        targets: equal,
+        iterations: 60,
+        movePositions: true,
+        movingSiteStop: "literal"
+      });
+      expect(held.iterations).toBe(0);
+      expect([...held.sites]).toEqual([...offCentre()]);
+      const skewed = Float64Array.from([0.3, 0.7]);
+      const moved = adaptPowerDiagram(square, offCentre(), new Float64Array(2), {
+        targets: skewed,
+        iterations: 60,
+        movePositions: true,
+        movingSiteStop: "literal"
+      });
+      expect(moved.iterations).toBeGreaterThanOrEqual(1);
+      expect(moved.converged).toBe(true);
+      moved.cells.forEach((cell, i) =>
+        expect(Math.abs(polygonArea(cell) / (skewed[i] as number) - 1)).toBeLessThanOrEqual(0.01)
+      );
+    });
+  });
 });
 
 describe("full layout", () => {
