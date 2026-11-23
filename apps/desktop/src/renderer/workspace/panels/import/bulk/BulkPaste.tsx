@@ -38,7 +38,12 @@ import type { PartContainer } from "../composer/part-context";
 import { partKindOf, type PartUnit, type SiblingPart } from "../composer/part-rules";
 import { ImportEstimate } from "../ImportEstimate";
 import { useImportOptions } from "../import-options";
-import { belowFade, RowsBelowCue, useRowsBelow } from "../../source/parts/rows-below";
+import {
+  belowFade,
+  RowsBelowCue,
+  showAboveFooter,
+  useRowsBelow
+} from "../../source/parts/rows-below";
 import {
   bulkRows,
   bulkTally,
@@ -265,6 +270,15 @@ export function BulkPaste({
   useEffect(() => {
     if (view === "text") field.current?.focus();
     else root.current?.querySelector<HTMLElement>("[data-bulk-save]")?.focus();
+    // H1: a paste opened again after a stop lands on the row it is about, whole above the footer.
+    const stoppedAt = tally.stopped?.index;
+    if (view === "preview" && stoppedAt !== undefined)
+      window.requestAnimationFrame(() =>
+        showAboveFooter(
+          root.current?.querySelector(`[data-bulk-row="${stoppedAt}"]`) ?? null,
+          footer.current
+        )
+      );
     // Where the paste opens only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -506,8 +520,14 @@ export function BulkPaste({
       <h3 id={`${id}-title`} className="sr-only">
         {t(byUnit("import.bulk.open", unit))}
       </h3>
-      {/* The paste's own state for the page's frame (T240's hook): empty while nothing pasted is a part. */}
-      <span hidden data-workbench-state={rows.length === 0 ? "empty" : "success"} />
+      {/* The paste's own state for the page's frame (T240's hook): empty while nothing pasted is a
+          part to create (nothing read, or every row already in the book), before any attempt. */}
+      <span
+        hidden
+        data-workbench-state={
+          rows.length === 0 || (!attempted && tally.toCreate.length === 0) ? "empty" : "success"
+        }
+      />
       {head}
       {view === "text" ? (
         <div className="grid gap-2">

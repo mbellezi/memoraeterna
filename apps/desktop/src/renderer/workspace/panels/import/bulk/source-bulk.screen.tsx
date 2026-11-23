@@ -25,8 +25,19 @@ const pasted: BulkSeed = { text: bulkScreenText(locale), open: true };
 const start: BulkSeed = { text: "", open: true };
 
 export const fixtures: ScreenModule["fixtures"] = {
-  success: { ...writerFixtures(true), ...workbenchFixtures({ locale }), "screens.seed": pasted },
-  empty: { ...writerFixtures(true), ...workbenchFixtures({ locale }), "screens.seed": start }
+  success: {
+    ...writerFixtures(true),
+    ...workbenchFixtures({ locale }),
+    // K1c: the preview checks each row against the Library; none of these is there.
+    "ingestion.findDuplicate": null,
+    "screens.seed": pasted
+  },
+  empty: {
+    ...writerFixtures(true),
+    ...workbenchFixtures({ locale }),
+    "ingestion.findDuplicate": null,
+    "screens.seed": start
+  }
 };
 
 function SeededPaste() {

@@ -30,7 +30,7 @@ import {
  * re-record of the full set changes these numbers, and so this line, in the same commit: the review sees
  * one changed number instead of a file of entries.
  */
-const recordedTotals = { keys: 2045, unread: 4518, tagged: 407 };
+const recordedTotals = { keys: 2065, unread: 4573, tagged: 407 };
 
 const directories: string[] = [];
 afterEach(() => {

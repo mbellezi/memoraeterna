@@ -40,8 +40,18 @@ const unread: BulkSeed = {
 };
 
 export const fixtures: ScreenModule["fixtures"] = {
-  success: { ...writerFixtures(true), ...workbenchFixtures({ locale }), "screens.seed": partial },
-  empty: { ...writerFixtures(true), ...workbenchFixtures({ locale }), "screens.seed": unread }
+  success: {
+    ...writerFixtures(true),
+    ...workbenchFixtures({ locale }),
+    "ingestion.findDuplicate": null,
+    "screens.seed": partial
+  },
+  empty: {
+    ...writerFixtures(true),
+    ...workbenchFixtures({ locale }),
+    "ingestion.findDuplicate": null,
+    "screens.seed": unread
+  }
 };
 
 function SeededPaste() {

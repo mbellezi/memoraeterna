@@ -663,6 +663,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "workspace/panels/import/bulk/bulk-screen-fixtures.ts",
     "workspace/panels/import/bulk/source-bulk-resume.screen.tsx"
   ),
+  // The rows the paste flags before creating (H5): a taken number, a text already in the Library,
+  // two rows with one title; empty, chapters the book already has.
+  entry(
+    "source-bulk-flags",
+    "panel",
+    "workspace/panels/import/bulk/bulk-model.ts",
+    "workspace/panels/import/bulk/source-bulk-flags.screen.tsx"
+  ),
   // "Novo livro, revista ou artigo…": a title's records (7b), the lookup off (7e); an issue (7g).
   entry(
     "import-container",

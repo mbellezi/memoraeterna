@@ -72,3 +72,68 @@ const en = [
 ].join("\n");
 
 export const bulkScreenText = (locale: string): string => (locale.startsWith("pt") ? pt : en);
+
+/**
+ * The paste the flags screen opens with (T242 H5): a heading on a number a written chapter holds
+ * (7), a chapter whose text is already in the Library under another title, and two "Interlúdio"
+ * with two texts. `flagsLibraryMark` is in the second one's text only: the screen's fake
+ * `findDuplicate` answers for it.
+ */
+export const flagsLibraryMark = "seta psicológica";
+
+const flagsPt = [
+  "# Capítulo 7 — Notas de releitura",
+  "",
+  paragraph(
+    "Relendo o capítulo sobre a radiação dos buracos negros: a temperatura cai quando a massa",
+    "cresce, e um buraco negro grande quase não emite nada."
+  ),
+  "",
+  "# Sobre a seta do tempo",
+  "",
+  paragraph(
+    "Três setas apontam do passado para o futuro: a termodinâmica, a cosmológica e a",
+    `${flagsLibraryMark}, que é a da memória: lembramos o passado, não o futuro.`
+  ),
+  "",
+  "# Interlúdio",
+  "",
+  "Uma pausa entre as partes: o que o leitor já tem para seguir adiante.",
+  "",
+  "# Interlúdio",
+  "",
+  "Outra pausa, antes das perguntas finais: o que ainda falta para uma só teoria."
+].join("\n");
+
+const flagsEn = [
+  "# Chapter 7 — Rereading Notes",
+  "",
+  paragraph(
+    "Rereading the chapter on black hole radiation: the temperature falls as the mass grows,",
+    "and a large black hole gives off almost nothing."
+  ),
+  "",
+  "# On the Arrow of Time",
+  "",
+  paragraph(
+    "Three arrows point from past to future: the thermodynamic, the cosmological and the",
+    `${flagsLibraryMark}, which is memory's: we remember the past, not the future.`
+  ),
+  "",
+  "# Interlude",
+  "",
+  "A pause between the parts: what the reader already has to go on.",
+  "",
+  "# Interlude",
+  "",
+  "Another pause, before the last questions: what is still missing for a single theory."
+].join("\n");
+
+/** Two chapters the book has written, pasted again (the flags screen's empty state). */
+export const flagsWrittenText = (locale: string): string =>
+  locale.startsWith("pt")
+    ? "# Nossa imagem do universo\n\nA tartaruga sob a Terra.\n\n# Espaço e tempo\n\nGalileu e Newton."
+    : "# Our Picture of the Universe\n\nThe turtle under the Earth.\n\n# Space and Time\n\nGalileo and Newton.";
+
+export const bulkFlagsText = (locale: string): string =>
+  locale.startsWith("pt") ? flagsPt : flagsEn;

@@ -23,6 +23,20 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
   return null;
 }
 
+/** The most a row may be cut at rest and still be brought whole by moving the view (one line). */
+const nudgeMax = 32;
+
+/**
+ * Brings one row whole into view above the footer (the resume lands on the row it is about).
+ */
+export function showAboveFooter(row: Element | null, footer: Element | null) {
+  if (!row || !footer) return;
+  const scroller = scrollerOf(row as HTMLElement);
+  if (!scroller) return;
+  const below = row.getBoundingClientRect().bottom - footer.getBoundingClientRect().top;
+  if (below > 0) scroller.scrollBy({ top: Math.ceil(below) + 12, behavior: "auto" });
+}
+
 export function useRowsBelow(
   list: RefObject<HTMLElement | null>,
   footer: RefObject<HTMLElement | null>,
@@ -38,13 +52,26 @@ export function useRowsBelow(
     if (!listNode || !footerNode || typeof window === "undefined") return;
     const scroller = scrollerOf(listNode);
     let frame = 0;
+    let first = true;
     const measure = () => {
       frame = 0;
       const edge = footerNode.getBoundingClientRect().top;
       let hidden = 0;
+      let cut: number | null = null;
       for (const row of Array.from(listNode.children)) {
-        if (row.getBoundingClientRect().bottom > edge + 1) hidden += 1;
+        const box = row.getBoundingClientRect();
+        if (box.bottom > edge + 1) {
+          hidden += 1;
+          if (cut === null && box.top < edge) cut = box.bottom - edge;
+        }
       }
+      // At rest, a row the footer cuts by a line or less is shown whole: the view moves that little.
+      if (first && scroller && cut !== null && cut <= nudgeMax) {
+        first = false;
+        scroller.scrollBy({ top: Math.ceil(cut) + 4, behavior: "auto" });
+        return;
+      }
+      first = false;
       setMeasured((current) =>
         current.key === key && current.count === hidden ? current : { key, count: hidden }
       );
