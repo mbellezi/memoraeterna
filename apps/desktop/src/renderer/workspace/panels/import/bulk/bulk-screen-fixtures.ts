@@ -1,0 +1,140 @@
+/**
+ * The text "Colar vários capítulos" opens with on the book's screens (T242, frames 6a, 6b): a short
+ * text before the first heading, then the book's last three planned chapters under `#` headings.
+ * Written for these screens; the words are the fixture's own.
+ */
+
+/** A paragraph written over several source lines. */
+const paragraph = (...sentences: string[]) => sentences.join(" ");
+
+const pt = [
+  paragraph(
+    "Antes dos três últimos capítulos, uma nota de leitura: eles retomam o que o livro construiu",
+    "até aqui, do espaço-tempo curvo às partículas, e perguntam o que ainda falta para uma só teoria."
+  ),
+  "",
+  // H2: as a PDF gives it, in title case: the plan's title is saved, the pasted one said beside it.
+  "# Buracos de Minhoca e Viagem no Tempo",
+  "",
+  paragraph(
+    "Gödel, 1949: uma solução das equações de Einstein em que se volta no tempo.",
+    "O capítulo pergunta se a física permite atalhos entre regiões distantes do espaço",
+    "e o que impediria uma viagem ao passado. A conjectura de proteção cronológica diz",
+    "que as leis conspiram para que isso nunca aconteça em escala macroscópica."
+  ),
+  "",
+  "# A unificação da física",
+  "",
+  paragraph(
+    "Juntar a relatividade geral e a mecânica quântica é o problema que atravessa o livro.",
+    "As teorias parciais descrevem bem seus domínios, mas falham juntas perto de uma singularidade.",
+    "As cordas são uma candidata, ainda sem uma previsão que se possa testar."
+  ),
+  "",
+  "# Conclusão",
+  "",
+  paragraph(
+    "Por que o universo se dá ao trabalho de existir? A pergunta fica aberta.",
+    "Uma teoria completa diria como o universo funciona, não por que ele existe;",
+    "essa outra pergunta seria de todos, cientistas e filósofos."
+  )
+].join("\n");
+
+const en = [
+  paragraph(
+    "Before the last three chapters, a reading note: they gather what the book has built so far,",
+    "from curved space-time to the particles, and ask what is still missing for a single theory."
+  ),
+  "",
+  "# Wormholes And Time Travel",
+  "",
+  paragraph(
+    "Gödel, 1949: a solution of Einstein's equations in which one goes back in time.",
+    "The chapter asks whether physics allows shortcuts between distant regions of space",
+    "and what would stop a journey to the past. The chronology protection conjecture says",
+    "the laws conspire so that it never happens at a large scale."
+  ),
+  "",
+  "# The Unification of Physics",
+  "",
+  paragraph(
+    "Joining general relativity and quantum mechanics is the problem that runs through the book.",
+    "The partial theories describe their own domains well, but fail together near a singularity.",
+    "Strings are a candidate, still without a prediction that can be tested."
+  ),
+  "",
+  "# Conclusion",
+  "",
+  paragraph(
+    "Why does the universe go to the bother of existing? The question stays open.",
+    "A complete theory would say how the universe works, not why it exists;",
+    "that other question would be everyone's, scientists and philosophers alike."
+  )
+].join("\n");
+
+export const bulkScreenText = (locale: string): string => (locale.startsWith("pt") ? pt : en);
+
+/**
+ * The paste the flags screen opens with (T242 H5): a heading on a number a written chapter holds
+ * (7), a chapter whose text is already in the Library under another title, and two "Interlúdio"
+ * with two texts. `flagsLibraryMark` is in the second one's text only: the screen's fake
+ * `findDuplicate` answers for it.
+ */
+export const flagsLibraryMark = "seta psicológica";
+
+const flagsPt = [
+  "# Capítulo 7 — Notas de releitura",
+  "",
+  paragraph(
+    "Relendo o capítulo sobre a radiação dos buracos negros: a temperatura cai quando a massa",
+    "cresce, e um buraco negro grande quase não emite nada."
+  ),
+  "",
+  "# Sobre a seta do tempo",
+  "",
+  paragraph(
+    "Três setas apontam do passado para o futuro: a termodinâmica, a cosmológica e a",
+    `${flagsLibraryMark}, que é a da memória: lembramos o passado, não o futuro.`
+  ),
+  "",
+  "# Interlúdio",
+  "",
+  "Uma pausa entre as partes: o que o leitor já tem para seguir adiante.",
+  "",
+  "# Interlúdio",
+  "",
+  "Outra pausa, antes das perguntas finais: o que ainda falta para uma só teoria."
+].join("\n");
+
+const flagsEn = [
+  "# Chapter 7 — Rereading Notes",
+  "",
+  paragraph(
+    "Rereading the chapter on black hole radiation: the temperature falls as the mass grows,",
+    "and a large black hole gives off almost nothing."
+  ),
+  "",
+  "# On the Arrow of Time",
+  "",
+  paragraph(
+    "Three arrows point from past to future: the thermodynamic, the cosmological and the",
+    `${flagsLibraryMark}, which is memory's: we remember the past, not the future.`
+  ),
+  "",
+  "# Interlude",
+  "",
+  "A pause between the parts: what the reader already has to go on.",
+  "",
+  "# Interlude",
+  "",
+  "Another pause, before the last questions: what is still missing for a single theory."
+].join("\n");
+
+/** Two chapters the book has written, pasted again (the flags screen's empty state). */
+export const flagsWrittenText = (locale: string): string =>
+  locale.startsWith("pt")
+    ? "# Nossa imagem do universo\n\nA tartaruga sob a Terra.\n\n# Espaço e tempo\n\nGalileu e Newton."
+    : "# Our Picture of the Universe\n\nThe turtle under the Earth.\n\n# Space and Time\n\nGalileo and Newton.";
+
+export const bulkFlagsText = (locale: string): string =>
+  locale.startsWith("pt") ? flagsPt : flagsEn;

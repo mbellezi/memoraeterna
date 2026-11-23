@@ -2022,6 +2022,369 @@
         "sections": "New section of {title}"
       }
     },
+    "bulk": {
+      "after": {
+        "generate": "Generate notes · {mode}",
+        "label": "After creating:",
+        "storeOnly": "Just keep · notes later",
+        "later": {
+          "chapters": "No notes for now: generate them later, on each chapter’s page.",
+          "sections": "No notes for now: generate them later, on each section’s page.",
+          "articles": "No notes for now: generate them later, on each article’s page."
+        }
+      },
+      "allSaved": {
+        "articles": "{count} articles saved",
+        "chapters": "{count} chapters saved",
+        "sections": "{count} sections saved"
+      },
+      "cancel": "Cancel",
+      "clashRowRow": "{number} is also on “{holder}”: choose another number; the next free one is {free}.",
+      "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number; the next free one is {free}.",
+      "close": "Close",
+      "create": {
+        "articles": "Create {count} articles",
+        "chapters": "Create {count} chapters",
+        "sections": "Create {count} sections"
+      },
+      "createOne": {
+        "articles": "Create 1 article",
+        "chapters": "Create 1 chapter",
+        "sections": "Create 1 section"
+      },
+      "discard": {
+        "action": "Discard this paste",
+        "confirm": "Discard",
+        "title": "Discard this paste?",
+        "lostOne": {
+          "chapters": "The text of chapter {parts} has not been saved yet and will be lost.",
+          "sections": "The text of section {parts} has not been saved yet and will be lost.",
+          "articles": "The text of {parts} has not been saved yet and will be lost."
+        },
+        "lost": {
+          "chapters": "The text of chapters {parts} has not been saved yet and will be lost.",
+          "sections": "The text of sections {parts} has not been saved yet and will be lost.",
+          "articles": "The texts of {parts} have not been saved yet and will be lost."
+        }
+      },
+      "done": {
+        "articles": "{count} articles created.",
+        "chapters": "{count} chapters created.",
+        "sections": "{count} sections created."
+      },
+      "doneOne": {
+        "articles": "1 article created.",
+        "chapters": "1 chapter created.",
+        "sections": "1 section created."
+      },
+      "duplicate": {
+        "articles": "{saved} of {total} articles saved · “{part}” was not saved: the same text is already in the Library (“{title}”). Choose below and try again; its text stays here.",
+        "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved: the same text is already in the Library (“{title}”). Choose below and try again; its text stays here.",
+        "sections": "{saved} of {total} sections saved · section {part} was not saved: the same text is already in the Library (“{title}”). Choose below and try again; its text stays here."
+      },
+      "duplicateChoice": "The same text is already in “{title}”: what to do",
+      "each": {
+        "articles": "Each article becomes a source inside the issue, with its notes generated afterwards.",
+        "chapters": "Each chapter becomes a source inside the book, with its notes generated afterwards.",
+        "sections": "Each section becomes a source inside the paper, with its notes generated afterwards."
+      },
+      "eachStoreOnly": {
+        "articles": "Each article becomes a source inside the issue; in “Just keep it”, no note is generated.",
+        "chapters": "Each chapter becomes a source inside the book; in “Just keep it”, no note is generated.",
+        "sections": "Each section becomes a source inside the paper; in “Just keep it”, no note is generated."
+      },
+      "existing": {
+        "articles": "already in the issue",
+        "chapters": "already in the book",
+        "sections": "already in the paper"
+      },
+      "inLibrary": "already in the Library",
+      "keptExisting": "kept the existing one",
+      "lead": "Text before the first heading",
+      "leadHint": {
+        "articles": "The text before the first heading is left out, unless you add it to “{number}”.",
+        "chapters": "The text before the first heading is left out, unless you add it to chapter {number}.",
+        "sections": "The text before the first heading is left out, unless you add it to section {number}."
+      },
+      "leadIn": "goes into the first",
+      "leadJoin": {
+        "articles": "Add to “{number}”",
+        "chapters": "Add to chapter {number}",
+        "sections": "Add to section {number}"
+      },
+      "leadJoined": {
+        "articles": "added to “{number}”",
+        "chapters": "added to chapter {number}",
+        "sections": "added to section {number}"
+      },
+      "leadOut": "left out",
+      "leadSeparate": "Keep apart",
+      "leave": {
+        "description": "The pasted text and the preview's choices are lost; nothing was created.",
+        "discard": "Discard",
+        "keep": "Keep editing",
+        "title": "Discard the pasted text?"
+      },
+      "levelLabel": "Split at headings",
+      "listName": {
+        "articles": "Articles to create",
+        "chapters": "Chapters to create",
+        "sections": "Sections to create"
+      },
+      "next": {
+        "articles": "Next: paste the text; each heading becomes an article in the preview.",
+        "chapters": "Next: paste the text; each heading becomes a chapter in the preview.",
+        "sections": "Next: paste the text; each heading becomes a section in the preview."
+      },
+      "noHeadings": "The pasted text has no headings (#) to split at: put a heading at the start of each part.",
+      "nothingNew": {
+        "articles": "All these articles are already in the issue: nothing to create.",
+        "chapters": "All these chapters are already in the book: nothing to create.",
+        "sections": "All these sections are already in the paper: nothing to create."
+      },
+      "notSaved": "not saved",
+      "numberName": "Number of “{title}”",
+      "open": {
+        "articles": "Paste several articles",
+        "chapters": "Paste several chapters",
+        "sections": "Paste several sections"
+      },
+      "partial": {
+        "articles": "{saved} of {total} articles saved · “{part}” was not saved. {reason} Its text stays here.",
+        "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved. {reason} Its text stays here.",
+        "sections": "{saved} of {total} sections saved · section {part} was not saved. {reason} Its text stays here."
+      },
+      "pasteAgain": "Paste again",
+      "pasted": "pasted: {words} words, {count} headings {mark}",
+      "pastedOne": "pasted: {words} words, 1 heading {mark}",
+      "pasteHint": {
+        "articles": "Each heading (#) becomes an article; the text before the first heading is left out unless you add it.",
+        "chapters": "Each heading (#) becomes a chapter; the text before the first heading is left out unless you add it.",
+        "sections": "Each heading (#) becomes a section; the text before the first heading is left out unless you add it."
+      },
+      "pasteLabel": {
+        "articles": "Paste the articles’ text",
+        "chapters": "Paste the chapters’ text",
+        "sections": "Paste the sections’ text"
+      },
+      "placeholder": {
+        "articles": "A heading (#) at the start of each article.\nExample:\n# Criticism and the Algorithm\nThe article's text…\n\n# Machado in Translation\nThe article's text…",
+        "chapters": "A heading (#) at the start of each chapter.\nExample:\n# Chapter 10 — Wormholes\nThe chapter's text…\n\n# Chapter 11 — The Unification of Physics\nThe chapter's text…",
+        "sections": "A heading (#) at the start of each section.\nExample:\n# 2. Method\nThe section's text…\n\n# 3. Results\nThe section's text…"
+      },
+      "preview": "See the preview",
+      "processFailed": "Saved, but note generation did not start; use “Generate notes” on each part’s page.",
+      "resume": {
+        "close": "“Close” keeps this paste: it is still here when you come back.",
+        "retry": {
+          "articles": "“Try again” creates only {parts}.",
+          "chapters": "“Try again” creates only chapters {parts}.",
+          "sections": "“Try again” creates only sections {parts}."
+        },
+        "retryOne": {
+          "articles": "“Try again” creates only “{parts}”.",
+          "chapters": "“Try again” creates only chapter {parts}.",
+          "sections": "“Try again” creates only section {parts}."
+        },
+        "saved": {
+          "articles": "Articles {parts} are already saved and will not be created again.",
+          "chapters": "Chapters {parts} are already saved and will not be created again.",
+          "sections": "Sections {parts} are already saved and will not be created again."
+        },
+        "savedOne": {
+          "articles": "Article “{parts}” is already saved and will not be created again.",
+          "chapters": "Chapter {parts} is already saved and will not be created again.",
+          "sections": "Section {parts} is already saved and will not be created again."
+        }
+      },
+      "retry": "Try again",
+      "saved": "saved",
+      "saving": "saving…",
+      "someSaved": {
+        "articles": "{saved} of {total} articles saved · {count} are missing",
+        "chapters": "{saved} of {total} chapters saved · chapters {missing} are missing",
+        "sections": "{saved} of {total} sections saved · sections {missing} are missing"
+      },
+      "someSavedOne": {
+        "articles": "{saved} of {total} articles saved · “{missing}” is missing",
+        "chapters": "{saved} of {total} chapters saved · chapter {missing} is missing",
+        "sections": "{saved} of {total} sections saved · section {missing} is missing"
+      },
+      "waiting": "to save",
+      "willCreate": {
+        "articles": "{count} articles will be created: {numbers}",
+        "chapters": "{count} chapters will be created: {numbers}",
+        "sections": "{count} sections will be created: {numbers}"
+      },
+      "willCreateBare": {
+        "articles": "{count} articles will be created",
+        "chapters": "{count} chapters will be created",
+        "sections": "{count} sections will be created"
+      },
+      "willCreateOne": {
+        "articles": "1 article will be created: {numbers}",
+        "chapters": "1 chapter will be created: {numbers}",
+        "sections": "1 section will be created: {numbers}"
+      },
+      "willCreateOneBare": {
+        "articles": "1 article will be created",
+        "chapters": "1 chapter will be created",
+        "sections": "1 section will be created"
+      },
+      "words": "{count} words",
+      "wordsOne": "1 word",
+      "writtenStay": {
+        "articles": "The {count} articles already written do not change.",
+        "chapters": "The {count} chapters already written do not change.",
+        "sections": "The {count} sections already written do not change."
+      },
+      "writtenStayOne": {
+        "articles": "The article already written does not change.",
+        "chapters": "The chapter already written does not change.",
+        "sections": "The section already written does not change."
+      },
+      "createNone": {
+        "articles": "Create articles",
+        "chapters": "Create chapters",
+        "sections": "Create sections"
+      },
+      "dup": {
+        "create": "Create here anyway",
+        "skip": "Don’t create (keep the existing one)",
+        "label": "What to do with “{title}”",
+        "library": "This text is already in the Library: “{title}”.",
+        "repeat": "This text repeats “{title}”, above in this paste.",
+        "notCreated": "not created",
+        "willSkip": "won’t be created",
+        "kept": "Not created: it already exists in “{title}”.",
+        "keptRepeat": "Not created: it repeats “{title}”.",
+        "allSkipped": "Nothing to create: the rows marked “Don’t create” stay as they are.",
+        "checking": "Checking whether any of these texts is already in the Library…",
+        "leadSkipped": {
+          "chapters": "won’t be kept: chapter {number} won’t be created",
+          "sections": "won’t be kept: section {number} won’t be created",
+          "articles": "won’t be kept: “{number}” won’t be created"
+        },
+        "libraryIn": "This text is already in the Library: “{title}”, in “{container}”.",
+        "keptIn": "Not created: it already exists in “{title}”, in “{container}”.",
+        "beyond": "{count} lines were not checked against the Library (the check stops at {limit}); they will be created without it.",
+        "beyondOne": "1 line was not checked against the Library (the check stops at {limit}); it will be created without it.",
+        "checkingShort": "Checking…",
+        "seeRow": "See the row",
+        "seeFirst": "See the first",
+        "ready": "Check done: the preview is ready.",
+        "statusLibraryOne": "1 text is already in the Library. By default it is created here too, as a second copy.",
+        "statusLibrary": "{count} texts are already in the Library. By default they are created here too, as second copies.",
+        "statusRepeatOne": "1 text repeats in this paste. By default both are created.",
+        "statusRepeat": "{count} texts repeat in this paste. By default all of them are created."
+      },
+      "freeSlot": "next free number",
+      "reason": {
+        "timeout": "Saving took too long and was interrupted."
+      },
+      "stopped": {
+        "chapters": "Chapter {part} was not saved. {reason} Its text stays here.",
+        "sections": "Section {part} was not saved. {reason} Its text stays here.",
+        "articles": "“{part}” was not saved. {reason} Its text stays here."
+      },
+      "waits": {
+        "written": {},
+        "row": {},
+        "many": {}
+      },
+      "sameTitleTwo": {
+        "chapters": "Two chapters share the title “{title}”: both will be created.",
+        "sections": "Two sections share the title “{title}”: both will be created.",
+        "articles": "Two articles share the title “{title}”: both will be created."
+      },
+      "sameTitleMany": {
+        "chapters": "{count} chapters repeat another line’s title: all will be created.",
+        "sections": "{count} sections repeat another line’s title: all will be created.",
+        "articles": "{count} articles repeat another line’s title: all will be created."
+      },
+      "blocked": {
+        "one": "To create, give “{title}” another number.",
+        "many": "To create, give the {count} marked lines other numbers.",
+        "nothing": "Nothing to create."
+      },
+      "below": {
+        "library": "{count} already in the Library",
+        "libraryOne": "1 already in the Library",
+        "saved": "{count} saved",
+        "savedOne": "1 saved",
+        "failed": "{count} not saved",
+        "failedOne": "1 not saved"
+      },
+      "waitingOne": "“{title}”, which needs another number",
+      "waitingMany": "{count} that need another number",
+      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”; the next free one is {free}.",
+      "planNumber": "number from the plan",
+      "change": "change",
+      "changeName": "Change the number of “{title}”"
+    },
+    "container": {
+      "addMenu": "New book, journal or article…",
+      "addMenuHint": "by title, ISBN, DOI or link",
+      "create": {
+        "AcademicPaper": "Create paper",
+        "Book": "Create book",
+        "PeriodicalIssue": "Create issue"
+      },
+      "creating": "Creating…",
+      "doiHeld": "DOI recognised · the kind stays {kind}, chosen by hand",
+      "filled": {
+        "doi": {
+          "crossref": "Filled in from the catalogue: the only record of this DOI, from Crossref.",
+          "googleBooks": "Filled in from the catalogue: the only record of this DOI, from Google Books.",
+          "openLibrary": "Filled in from the catalogue: the only record of this DOI, from Open Library.",
+          "other": "Filled in from the catalogue: the only record of this DOI, from {provider}."
+        },
+        "isbn": {
+          "crossref": "Filled in from the catalogue: the only record of this ISBN, from Crossref.",
+          "googleBooks": "Filled in from the catalogue: the only record of this ISBN, from Google Books.",
+          "openLibrary": "Filled in from the catalogue: the only record of this ISBN, from Open Library.",
+          "other": "Filled in from the catalogue: the only record of this ISBN, from {provider}."
+        }
+      },
+      "isbnHeld": "ISBN recognised · the kind stays {kind}, chosen by hand",
+      "link": "This is a link: it becomes a web article, with its page fetched.",
+      "missing": {
+        "link": "A link is not a book: open it as a web article.",
+        "publicationTitle": "Write the publication’s name to create the issue.",
+        "title": "Write the title, or paste an ISBN or DOI."
+      },
+      "next": {
+        "AcademicPaper": "Next: create the paper with its record only; the sections come later, one at a time or from the contents.",
+        "Book": "Next: create the book with its record only; the chapters come later, one at a time or from the contents.",
+        "empty": "Next: type the title, or paste an ISBN, DOI or link.",
+        "PeriodicalIssue": "Next: create the issue; the articles come later, one at a time or from the contents.",
+        "after": {
+          "Book": "Next: the chapters come later, one at a time or from the contents.",
+          "PeriodicalIssue": "Next: the articles come later, one at a time or from the contents.",
+          "AcademicPaper": "Next: the sections come later, one at a time or from the contents."
+        }
+      },
+      "openLink": "Open as a web article ↵",
+      "optional": "optional",
+      "wholeText": {
+        "AcademicPaper": "Text of the whole paper",
+        "Book": "Text of the whole book",
+        "PeriodicalIssue": "Text of the issue"
+      },
+      "isbnDropped": "ISBN recognised · the kind stays {kind}, chosen by hand, which keeps no ISBN: it will not be saved",
+      "doiDropped": "DOI recognised · the kind stays {kind}, chosen by hand, which keeps no DOI: it will not be saved",
+      "keys": {
+        "create": {
+          "AcademicPaper": "creates the paper with only what was typed",
+          "Book": "creates the book with only what was typed",
+          "PeriodicalIssue": "creates the issue with only what was typed"
+        },
+        "fill": "fills the form with this record"
+      },
+      "noLookup": "No catalogue lookup: {kind} has no record by title. Fill in the form by hand; a pasted ISBN or DOI is still looked up.",
+      "noLookupSentence": "Nothing was looked up: the catalogue has no {kind} records by title, so fill in the form by hand (a pasted ISBN or DOI is still looked up).",
+      "requiredLabel": "{field} (required)"
+    },
     "creatorRoles": {
       "author": "author",
       "editor": "editor",
@@ -2409,130 +2772,6 @@
       "notes": "Notes appear here as soon as they are ready, already with their path in the tree. Click one to open it beside; {key} peeks without opening."
     },
     "historyHint": "Earlier content is read-only. Up to 100 recent documents are listed; original evidence remains preserved.",
-    "inPlaceEdit": {
-      "applied": "{count} fields filled in from the catalogue. Check them before saving.",
-      "appliedOne": "1 field filled in from the catalogue. Check it before saving.",
-      "apply": "Apply {count} fields",
-      "applyNote": "Applying only fills in the form; nothing is saved until Save changes.",
-      "applyOne": "Apply 1 field",
-      "before": "Saving generates nothing. Afterwards you choose whether to update the notes.",
-      "beforeForm": "Saving the details neither generates nor changes notes.",
-      "chooseModel": "Choose one in Settings › AI",
-      "conflictCopy": "puts your text on the clipboard; nothing changes here.",
-      "conflictDiscardForm": "drops your changes and shows the newer version.",
-      "conflictDiscardText": "drops your text and goes back to the newer version.",
-      "conflictDoesJoin": ": ",
-      "conflictFormBody": "Your changes are still here; nothing was saved.",
-      "conflictReloadForm": "brings the newer version and keeps what you typed; fields changed on both sides are marked to check.",
-      "conflictReloadText": "brings the newer version and keeps your text. On save, your text replaces the newer one, which stays under Details › Earlier versions.",
-      "conflictTextBody": "Your text is still here; nothing was saved.",
-      "conflictTitle": "This source changed after you started editing.",
-      "copied": "Text copied",
-      "copy": "Copy my text",
-      "copyFailed": "The text could not be copied. It is still in the editor.",
-      "coverField": "Cover",
-      "differ": "{count} fields differ",
-      "differOne": "1 field differs",
-      "discard": "Discard my changes",
-      "editText": "Edit text",
-      "emptyValue": "empty",
-      "fieldInvalid": "{field} holds a value that is not accepted. Correct it to save.",
-      "fieldRequired": "Fill in {field} to save.",
-      "fixInDetails": "Fix in Details",
-      "learnMore": "Learn more",
-      "leaveDescription": "You changed this source and did not save it. Keep working to finish it, or discard the changes and go on.",
-      "lockedNeedsYou": "Note generation for this source is waiting for you; editing comes back when it finishes or is cancelled.",
-      "lockedPaused": "This source’s notes are paused; editing comes back when generation finishes or is cancelled.",
-      "lockedTop": "This source’s notes are being generated. Editing is not possible right now; it comes back when they are done.",
-      "lookup": "Look up in the catalogue",
-      "lookupError": "The catalogue could not be reached now. Nothing changed in the form.",
-      "lookupLoading": "Asking the catalogue: {query}",
-      "lookupNone": "Sent: {query} · no record",
-      "lookupOff": "Catalogue lookup is off; nothing was sent. It is turned on in Settings › Integrations.",
-      "lookupSame": "The catalogue record holds the same values as the form.",
-      "lookupSameFields": "Unchanged: {fields}.",
-      "lookupSent": "Sent: {query}",
-      "lossGone": "What is removed does not come back.",
-      "lossIntro": "This source keeps values in a format the app no longer accepts. Any save on this source removes or adjusts them:",
-      "lossItemCreatorDetail": "Detail “{value}” ({name}): the app does not keep this detail; it is removed.",
-      "lossItemCreatorInvalid": "Detail “{value}” ({name}): invalid; it is removed.",
-      "lossItemCreatorNoName": "{field} entry “{value}”: it has no name; it is removed.",
-      "lossItemDetails": "Details “{value}” ({name}): no one on the list has this name any more; they are removed.",
-      "lossItemInvalid": "{field} “{value}”: invalid; it is removed.",
-      "lossItemNickname": "Nickname “{value}” ({name}): the app does not keep nicknames; it is removed.",
-      "lossItemOverflow": "{field}: {count} past the limit of {cap}, from “{value}”; they are removed.",
-      "lossItemOverflowOne": "{field} “{value}”: past the limit of {cap}; it is removed.",
-      "lossItemRole": "Role “{value}” ({name}): not on the app’s list; becomes “{role}”.",
-      "lossItemTagOverflow": "Tags: {count} past the limit of {cap}, from “{value}”; they are removed.",
-      "lossItemTagOverflowOne": "Tag “{value}”: past the limit of {cap} tags; it is removed.",
-      "lossItemTitle": "Stored title “{value}”: differs from the source’s title; becomes “{to}”.",
-      "lossItemUnknown": "{field} “{value}”: this kind of source does not keep this field; it is removed.",
-      "lossWhyRename": "This shows now because saving the title writes the whole record.",
-      "lossWhyText": "This shows now because saving the text writes the whole record.",
-      "newer": "In the newer version: {value}",
-      "newerEmpty": "In the newer version: empty",
-      "noWriter": "With no writing model ready, the notes cannot be generated.",
-      "notNow": "Not now",
-      "notNowHint": "Nothing changes; this notice stays as a line on this page.",
-      "otherOpen": "Save or cancel the open edit.",
-      "processingRefused": "This source is generating notes: save when it is done. Your changes are still here.",
-      "reload": "Reload and keep my changes",
-      "reloaded": "Reloaded. Check the {count} marked fields before saving.",
-      "reloadedNone": "Reloaded. Your changes are still here, over the newer version.",
-      "reloadedOne": "Reloaded. Check the marked field before saving.",
-      "routeChecking": "Checking the writing model…",
-      "routeError": "Could not check the writing model.",
-      "routeMetered": "{model}, billed per use; the amount shows once generation starts",
-      "routeMeteredUnnamed": "remote model, billed per use; the amount shows once generation starts",
-      "routeRetry": "Try again",
-      "runReason": "Wait for the processing to finish to edit.",
-      "runReasonNeedsYou": "Note generation is waiting for you; editing comes back when it finishes or is cancelled.",
-      "runReasonPaused": "Note generation is paused; editing comes back when it finishes or is cancelled.",
-      "saveAnyway": "Save anyway",
-      "saved": "Saved",
-      "savedAnnounce": "Changes saved.",
-      "showEarlier": "See the previous text",
-      "smallCorrection": "For a small correction you do not need to update the notes.",
-      "staleOn": "Text changed on {date}; Ask and search keep the previous text.",
-      "staleToday": "Text changed today; Ask and search keep the previous text.",
-      "staleUndated": "The text changed; Ask and search keep the previous text.",
-      "staleYesterday": "Text changed yesterday; Ask and search keep the previous text.",
-      "storedProblem": "This cannot be saved: {field} is empty or invalid in this source’s details. Correct it under Details › Edit source.",
-      "textLabel": "Text",
-      "textOverNewer": "On save, your text replaces the newer version, which stays under Details › Earlier versions.",
-      "textSavedAnnounce": "Text saved.",
-      "textSavedBody": "Ask and search keep the previous text until you update the notes.",
-      "textSavedTitle": "Text saved.",
-      "textWord": "text",
-      "typedUnticked": "What you typed starts unticked.",
-      "unsavedFieldOne": "{count} unsaved change: field {field}",
-      "unsavedFields": "{count} unsaved changes: fields {fields}",
-      "updateAlready": "This source’s notes are already being updated.",
-      "updateArchived": "The notes generated before are archived, out of the lists.",
-      "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search. Nothing is deleted.",
-      "updateFailed": "The notes update could not start. Try again.",
-      "updateNotes": "Update notes with the new text",
-      "updateNotesShort": "Update notes",
-      "updateUnfinished": "The update did not finish; the previous text and its notes are still in use.",
-      "updating": "Queuing the notes update…",
-      "waitFooter": "Editing is on hold while the notes are made. What you already changed stays here and can be saved when they finish.",
-      "waitFooterPaused": "Editing is on hold while the generation is paused. What you already changed stays here and can be saved when it finishes or is cancelled.",
-      "youTyped": "you typed",
-      "carriedIntro": "Check before saving:",
-      "carriedMore": "Also check:",
-      "lossItemCarried": "“{name}” keeps {details}, which belonged to “{from}”.",
-      "lossItemCarriedOne": "“{name}” keeps {details}, which belonged to “{from}”.",
-      "carriedSortName": "the sort name “{value}”",
-      "carriedId": "the {label} {value}",
-      "discardTitle": "Discard your changes?",
-      "discardDescription": "What you typed here is discarded; the source stays at the newer version.",
-      "discardConfirm": "Discard",
-      "discardKeep": "Keep editing",
-      "fixInDetailsNote": "“Fix in Details” opens the record with your title already typed; nothing is saved yet. “Cancel” drops the new title.",
-      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed.",
-      "waitFooterClean": "Editing is on hold while the notes are made; it comes back when they finish.",
-      "waitFooterPausedClean": "Editing is on hold while the generation is paused; it comes back when it finishes or is cancelled."
-    },
     "meta": {
       "addedOn": "added {date}",
       "addedToday": "added today, {time}",
@@ -2849,14 +3088,6 @@
       "passagesPending": "No passages yet: update the notes.",
       "previousVersion": "Previous version of the text, still in use until its update finishes."
     },
-    "rename": {
-      "action": "Rename",
-      "conflict": "This source changed while you renamed it. Your title is still here.",
-      "empty": "The title cannot be empty.",
-      "field": "Source title",
-      "saved": "Title saved.",
-      "saveOverLine": "Save writes your title over the newer version."
-    },
     "strip": {
       "actionFailed": "It could not start just now. Nothing was changed.",
       "cost": {
@@ -2965,6 +3196,310 @@
       "StandaloneArticle": "Standalone article",
       "Video": "Video",
       "WebArticle": "Web article"
+    },
+    "plan": {
+      "cancel": "Cancel",
+      "choice": {
+        "keep": "Keep",
+        "label": "What to do with “{line}”",
+        "out": "Leave out",
+        "keepBare": "Keep without a number",
+        "keepAs": {
+          "chapters": "Keep as chapter {number}",
+          "sections": "Keep as section {number}",
+          "articles": "Keep as article {number}"
+        }
+      },
+      "consequence": {
+        "AcademicPaper": "Save plan creates no sections and generates no notes: it only keeps the list in the paper.",
+        "Book": "Save plan creates no chapters and generates no notes: it only keeps the list in the book.",
+        "PeriodicalIssue": "Save plan creates no articles and generates no notes: it only keeps the list in the issue."
+      },
+      "done": {
+        "count": {
+          "articles": "{count} articles",
+          "chapters": "{count} chapters",
+          "sections": "{count} sections"
+        },
+        "countOne": {
+          "articles": "1 article",
+          "chapters": "1 chapter",
+          "sections": "1 section"
+        },
+        "lead": "Plan saved: {list}.",
+        "leftOut": "{count} lines were left out: {titles}.",
+        "leftOutOne": "1 line was left out: {titles}.",
+        "more": "{count} more",
+        "unnumbered": "{count} parts without a number",
+        "unnumberedOne": "1 part without a number"
+      },
+      "editText": "Edit as text",
+      "fix": {
+        "corrected": "corrected",
+        "done": "Done",
+        "number": "Number",
+        "open": "Correct “{title}”",
+        "pages": "Pages",
+        "title": "Title",
+        "hover": "Correct"
+      },
+      "leave": {
+        "description": "The pasted text and the choices in this preview are lost; the saved plan does not change.",
+        "discard": "Discard",
+        "keep": "Keep editing",
+        "title": "Discard the contents?"
+      },
+      "leaveOut": "Leave out",
+      "next": {
+        "paste": "Next: paste the contents; the preview shows here."
+      },
+      "noOwnTitle": "no title of its own",
+      "numberLabel": "Number",
+      "open": {
+        "edit": "Edit plan",
+        "none": "Plan from the contents",
+        "already": "The plan is already open beside it."
+      },
+      "pasteAgain": "Paste again",
+      "pasted": "pasted: {count} lines",
+      "pastedOne": "pasted: 1 line",
+      "pasteHint": {
+        "articles": "Lines that do not look like an article (editorial, masthead, index) show up for you to decide.",
+        "chapters": "Lines that do not look like a chapter (preface, notes, index) show up for you to decide.",
+        "sections": "Lines that do not look like a section (abstract, references, appendices) show up for you to decide."
+      },
+      "pasteLabel": "Paste the contents",
+      "placeholder": {
+        "articles": "One line per article, with its page.\nFor example:\nCriticism and the Algorithm .......... 6\nMachado in Translation .......... 20",
+        "chapters": "One line per chapter, with or without a number and a page.\nFor example:\n1. Frontiers of Europe .......... 29\n2. Work and Adventure .......... 43",
+        "sections": "One line per section, with or without a number and a page.\nFor example:\n1. Introduction .......... 1\n2. Method .......... 4"
+      },
+      "preview": "See the preview",
+      "previewName": "Plan preview",
+      "problem": {
+        "empty": "No line is in the plan yet: keep a line or paste the contents again.",
+        "invalid": {
+          "number": "“{title}”: the number is over 100 characters.",
+          "pages": "“{title}”: pages are a number or a range (29 or 29–42).",
+          "title": "A line has no title: write one."
+        },
+        "sharedNumber": "Two lines have number {number}: correct one of them with the pencil beside it.",
+        "tooMany": "The plan holds up to 500 lines; this one has {count}."
+      },
+      "reason": {
+        "heading": "The contents' own title",
+        "level": "A subdivision (1.2): the plan has one level",
+        "matter": "Outside the main text (preface, notes, index)",
+        "noTitle": "A number or a page with no title",
+        "part": "A part's title: the plan has one level",
+        "tooLong": "A title over 1,000 characters: kept, it keeps the first 1,000",
+        "unnumbered": "No number recognised"
+      },
+      "recognised": {
+        "articles": "{count} articles recognised",
+        "chapters": "{count} chapters recognised",
+        "sections": "{count} sections recognised"
+      },
+      "recognisedOne": {
+        "articles": "1 article recognised",
+        "chapters": "1 chapter recognised",
+        "sections": "1 section recognised"
+      },
+      "refused": {
+        "changed": {
+          "AcademicPaper": "The paper changed elsewhere after you opened the plan; nothing was saved.",
+          "Book": "The book changed elsewhere after you opened the plan; nothing was saved.",
+          "PeriodicalIssue": "The issue changed elsewhere after you opened the plan; nothing was saved."
+        },
+        "failed": "The plan could not be saved. Nothing was changed and the text stays here. Try again.",
+        "gone": "This source no longer exists; nothing was saved.",
+        "legacy": "This source holds data in an older form the plan cannot write back; nothing was saved. The text stays here.",
+        "processing": "Notes are being generated now; save the plan when they finish. The text stays here.",
+        "failedWith": "The plan could not be saved. {reason} Nothing was changed and the text stays here. Try again."
+      },
+      "reload": "Reload",
+      "reloaded": "Reloaded: saving now replaces whatever plan is stored.",
+      "reloadedChanged": "Reloaded: the saved plan changed after you opened this one; saving now replaces it with this one.",
+      "save": "Save plan",
+      "savedLabel": "Current plan",
+      "toCheck": "{count} lines to check",
+      "toCheckOne": "1 line to check",
+      "undecided": "{count} lines to check: they stay out of the plan unless you keep them or give them a number.",
+      "undecidedOne": "1 line to check: it stays out of the plan unless you keep it or give it a number.",
+      "writtenStay": {
+        "articles": "The {count} articles already written stay as they are: the plan changes only the rows to write.",
+        "chapters": "The {count} chapters already written stay as they are: the plan changes only the rows to write.",
+        "sections": "The {count} sections already written stay as they are: the plan changes only the rows to write."
+      },
+      "writtenStayOne": {
+        "articles": "The article already written stays as it is: the plan changes only the rows to write.",
+        "chapters": "The chapter already written stays as it is: the plan changes only the rows to write.",
+        "sections": "The section already written stays as it is: the plan changes only the rows to write."
+      },
+      "count": {
+        "out": "{count} left out",
+        "outOne": "1 left out",
+        "invalid": "{count} with an error",
+        "invalidOne": "1 with an error",
+        "kept": "{count} kept without a number",
+        "keptOne": "1 kept without a number"
+      },
+      "numberPlaceholder": "No.",
+      "wasKept": "It was in the plan: it stays in it.",
+      "below": "+{count} rows below",
+      "belowOne": "+1 row below",
+      "state": {
+        "keptBare": "kept without a number",
+        "keptAs": "kept as number {number}",
+        "out": "left out",
+        "change": "Change",
+        "changeName": "Change what to do with “{line}”",
+        "was": "already in the plan"
+      },
+      "belowParts": {
+        "chapters": "{count} chapters",
+        "sections": "{count} sections",
+        "articles": "{count} articles"
+      },
+      "belowPartsOne": {
+        "chapters": "1 chapter",
+        "sections": "1 section",
+        "articles": "1 article"
+      },
+      "belowWith": "+{count} rows below: {kinds}",
+      "belowWithOne": "+1 row below: {kinds}"
+    },
+    "inPlaceEdit": {
+      "applied": "{count} fields filled in from the catalogue. Check them before saving.",
+      "appliedOne": "1 field filled in from the catalogue. Check it before saving.",
+      "apply": "Apply {count} fields",
+      "applyNote": "Applying only fills in the form; nothing is saved until Save changes.",
+      "applyOne": "Apply 1 field",
+      "before": "Saving generates nothing. Afterwards you choose whether to update the notes.",
+      "beforeForm": "Saving the details neither generates nor changes notes.",
+      "chooseModel": "Choose one in Settings › AI",
+      "conflictCopy": "puts your text on the clipboard; nothing changes here.",
+      "conflictDiscardForm": "drops your changes and shows the newer version.",
+      "conflictDiscardText": "drops your text and goes back to the newer version.",
+      "conflictDoesJoin": ": ",
+      "conflictFormBody": "Your changes are still here; nothing was saved.",
+      "conflictReloadForm": "brings the newer version and keeps what you typed; fields changed on both sides are marked to check.",
+      "conflictReloadText": "brings the newer version and keeps your text. On save, your text replaces the newer one, which stays under Details › Earlier versions.",
+      "conflictTextBody": "Your text is still here; nothing was saved.",
+      "conflictTitle": "This source changed after you started editing.",
+      "copied": "Text copied",
+      "copy": "Copy my text",
+      "copyFailed": "The text could not be copied. It is still in the editor.",
+      "coverField": "Cover",
+      "differ": "{count} fields differ",
+      "differOne": "1 field differs",
+      "discard": "Discard my changes",
+      "editText": "Edit text",
+      "emptyValue": "empty",
+      "fieldInvalid": "{field} holds a value that is not accepted. Correct it to save.",
+      "fieldRequired": "Fill in {field} to save.",
+      "fixInDetails": "Fix in Details",
+      "learnMore": "Learn more",
+      "leaveDescription": "You changed this source and did not save it. Keep working to finish it, or discard the changes and go on.",
+      "lockedNeedsYou": "Note generation for this source is waiting for you; editing comes back when it finishes or is cancelled.",
+      "lockedPaused": "This source’s notes are paused; editing comes back when generation finishes or is cancelled.",
+      "lockedTop": "This source’s notes are being generated. Editing is not possible right now; it comes back when they are done.",
+      "lookup": "Look up in the catalogue",
+      "lookupError": "The catalogue could not be reached now. Nothing changed in the form.",
+      "lookupLoading": "Asking the catalogue: {query}",
+      "lookupNone": "Sent: {query} · no record",
+      "lookupOff": "Catalogue lookup is off; nothing was sent. It is turned on in Settings › Integrations.",
+      "lookupSame": "The catalogue record holds the same values as the form.",
+      "lookupSameFields": "Unchanged: {fields}.",
+      "lookupSent": "Sent: {query}",
+      "lossGone": "What is removed does not come back.",
+      "lossIntro": "This source keeps values in a format the app no longer accepts. Any save on this source removes or adjusts them:",
+      "lossItemCreatorDetail": "Detail “{value}” ({name}): the app does not keep this detail; it is removed.",
+      "lossItemCreatorInvalid": "Detail “{value}” ({name}): invalid; it is removed.",
+      "lossItemCreatorNoName": "{field} entry “{value}”: it has no name; it is removed.",
+      "lossItemDetails": "Details “{value}” ({name}): no one on the list has this name any more; they are removed.",
+      "lossItemInvalid": "{field} “{value}”: invalid; it is removed.",
+      "lossItemNickname": "Nickname “{value}” ({name}): the app does not keep nicknames; it is removed.",
+      "lossItemOverflow": "{field}: {count} past the limit of {cap}, from “{value}”; they are removed.",
+      "lossItemOverflowOne": "{field} “{value}”: past the limit of {cap}; it is removed.",
+      "lossItemRole": "Role “{value}” ({name}): not on the app’s list; becomes “{role}”.",
+      "lossItemTagOverflow": "Tags: {count} past the limit of {cap}, from “{value}”; they are removed.",
+      "lossItemTagOverflowOne": "Tag “{value}”: past the limit of {cap} tags; it is removed.",
+      "lossItemTitle": "Stored title “{value}”: differs from the source’s title; becomes “{to}”.",
+      "lossItemUnknown": "{field} “{value}”: this kind of source does not keep this field; it is removed.",
+      "lossWhyRename": "This shows now because saving the title writes the whole record.",
+      "lossWhyText": "This shows now because saving the text writes the whole record.",
+      "newer": "In the newer version: {value}",
+      "newerEmpty": "In the newer version: empty",
+      "noWriter": "With no writing model ready, the notes cannot be generated.",
+      "notNow": "Not now",
+      "notNowHint": "Nothing changes; this notice stays as a line on this page.",
+      "otherOpen": "Save or cancel the open edit.",
+      "processingRefused": "This source is generating notes: save when it is done. Your changes are still here.",
+      "reload": "Reload and keep my changes",
+      "reloaded": "Reloaded. Check the {count} marked fields before saving.",
+      "reloadedNone": "Reloaded. Your changes are still here, over the newer version.",
+      "reloadedOne": "Reloaded. Check the marked field before saving.",
+      "routeChecking": "Checking the writing model…",
+      "routeError": "Could not check the writing model.",
+      "routeMetered": "{model}, billed per use; the amount shows once generation starts",
+      "routeMeteredUnnamed": "remote model, billed per use; the amount shows once generation starts",
+      "routeRetry": "Try again",
+      "runReason": "Wait for the processing to finish to edit.",
+      "runReasonNeedsYou": "Note generation is waiting for you; editing comes back when it finishes or is cancelled.",
+      "runReasonPaused": "Note generation is paused; editing comes back when it finishes or is cancelled.",
+      "saveAnyway": "Save anyway",
+      "saved": "Saved",
+      "savedAnnounce": "Changes saved.",
+      "showEarlier": "See the previous text",
+      "smallCorrection": "For a small correction you do not need to update the notes.",
+      "staleOn": "Text changed on {date}; Ask and search keep the previous text.",
+      "staleToday": "Text changed today; Ask and search keep the previous text.",
+      "staleUndated": "The text changed; Ask and search keep the previous text.",
+      "staleYesterday": "Text changed yesterday; Ask and search keep the previous text.",
+      "storedProblem": "This cannot be saved: {field} is empty or invalid in this source’s details. Correct it under Details › Edit source.",
+      "textLabel": "Text",
+      "textOverNewer": "On save, your text replaces the newer version, which stays under Details › Earlier versions.",
+      "textSavedAnnounce": "Text saved.",
+      "textSavedBody": "Ask and search keep the previous text until you update the notes.",
+      "textSavedTitle": "Text saved.",
+      "textWord": "text",
+      "typedUnticked": "What you typed starts unticked.",
+      "unsavedFieldOne": "{count} unsaved change: field {field}",
+      "unsavedFields": "{count} unsaved changes: fields {fields}",
+      "updateAlready": "This source’s notes are already being updated.",
+      "updateArchived": "The notes generated before are archived, out of the lists.",
+      "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search. Nothing is deleted.",
+      "updateFailed": "The notes update could not start. Try again.",
+      "updateNotes": "Update notes with the new text",
+      "updateNotesShort": "Update notes",
+      "updateUnfinished": "The update did not finish; the previous text and its notes are still in use.",
+      "updating": "Queuing the notes update…",
+      "waitFooter": "Editing is on hold while the notes are made. What you already changed stays here and can be saved when they finish.",
+      "waitFooterPaused": "Editing is on hold while the generation is paused. What you already changed stays here and can be saved when it finishes or is cancelled.",
+      "youTyped": "you typed",
+      "carriedIntro": "Check before saving:",
+      "carriedMore": "Also check:",
+      "lossItemCarried": "“{name}” keeps {details}, which belonged to “{from}”.",
+      "lossItemCarriedOne": "“{name}” keeps {details}, which belonged to “{from}”.",
+      "carriedSortName": "the sort name “{value}”",
+      "carriedId": "the {label} {value}",
+      "discardTitle": "Discard your changes?",
+      "discardDescription": "What you typed here is discarded; the source stays at the newer version.",
+      "discardConfirm": "Discard",
+      "discardKeep": "Keep editing",
+      "fixInDetailsNote": "“Fix in Details” opens the record with your title already typed; nothing is saved yet. “Cancel” drops the new title.",
+      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed.",
+      "waitFooterClean": "Editing is on hold while the notes are made; it comes back when they finish.",
+      "waitFooterPausedClean": "Editing is on hold while the generation is paused; it comes back when it finishes or is cancelled."
+    },
+    "rename": {
+      "action": "Rename",
+      "conflict": "This source changed while you renamed it. Your title is still here.",
+      "empty": "The title cannot be empty.",
+      "field": "Source title",
+      "saved": "Title saved.",
+      "saveOverLine": "Save writes your title over the newer version."
     }
   },
   "sourceRelations": {

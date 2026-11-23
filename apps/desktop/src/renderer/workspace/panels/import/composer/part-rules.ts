@@ -55,6 +55,57 @@ export interface PartNumber {
   style: NumberStyle;
 }
 
+/**
+ * A slot: a value in its sequence (T242 K5, L4c). Roman numerals and digits are two sequences only
+ * in a list that really holds both (`twoSequences`: "i" to "iii" before "1" to "5"): there "I" and
+ * "1" are two slots. In a list of one style a value is one slot whatever its style: a written "9"
+ * fills the plan's "IX" and clashes with a part numbered "IX". "I" and "i" are always one.
+ */
+export const slotKey = (number: PartNumber, mixed: boolean): string =>
+  mixed ? `${number.style === "arabic" ? "arabic" : "roman"}:${number.value}` : `${number.value}`;
+
+/** The slot of a written label, or null when it is not a number ("Prefácio"). */
+export const slotOf = (label: string | null | undefined, mixed: boolean): string | null => {
+  const number = parsePartNumber(label);
+  return number ? slotKey(number, mixed) : null;
+};
+
+/**
+ * Whether roman numerals and digits are two sequences (T242 L4c): a plan that numbers its rows
+ * decides alone (`mixedSequences` of its numbers); without one, the written parts do.
+ */
+export function twoSequences(
+  plan: ReadonlyArray<string | null | undefined>,
+  parts: ReadonlyArray<string | null | undefined>
+): boolean {
+  return plan.some((label) => parsePartNumber(label) !== null)
+    ? mixedSequences(plan)
+    : mixedSequences(parts);
+}
+
+/**
+ * Where a number sorts: its value, roman front matter before the digits when a list has both (T242
+ * K5: "i" to "iii", then "1" to "5"); null for a label that is not a number.
+ */
+export function sortValue(number: PartNumber | null, mixed: boolean): number | null {
+  if (!number) return null;
+  return mixed && number.style !== "arabic" ? number.value - 100_000 : number.value;
+}
+
+/** Whether labels hold both sequences, roman and digits. */
+export function mixedSequences(labels: ReadonlyArray<string | null | undefined>): boolean {
+  let roman = false;
+  let arabic = false;
+  for (const label of labels) {
+    const number = parsePartNumber(label);
+    if (!number) continue;
+    if (number.style === "arabic") arabic = true;
+    else roman = true;
+    if (roman && arabic) return true;
+  }
+  return false;
+}
+
 /** The largest roman numeral the rules read and write (I to C). */
 const romanMax = 100;
 
@@ -133,14 +184,26 @@ export function toRoman(value: number): string {
  */
 export function parsePartNumber(label: string | null | undefined): PartNumber | null {
   if (!label) return null;
+  // A pure reading, asked again for every sibling of every row a long paste numbers (T242).
+  if (readings.has(label)) return readings.get(label)!;
+  if (readings.size > 5000) readings.clear();
+  const number = readPartNumber(label);
+  readings.set(label, number);
+  return number;
+}
+
+const readings = new Map<string, PartNumber | null>();
+const prefixPatterns = numberPrefixes.map(
+  (prefix) => new RegExp(`^${prefix}\\.?(?=\\s|\\d|$)`, "u")
+);
+
+function readPartNumber(label: string): PartNumber | null {
   // NFC first: a decomposed "Capítulo" folds to as many characters as it has, so the prefix's
   // length slices the label where it ends.
   let rest = label.normalize("NFC").trim();
   const folded = fold(rest);
-  for (const prefix of numberPrefixes) {
-    const match = new RegExp(`^${prefix === "§" ? "§" : prefix}\\.?(?=\\s|\\d|$)`, "u").exec(
-      folded
-    );
+  for (const pattern of prefixPatterns) {
+    const match = pattern.exec(folded);
     if (match) {
       rest = rest.slice(match[0].length).trim();
       break;
@@ -203,36 +266,62 @@ export function nextPartSlot(input: {
   const numbers = input.siblings
     .map((part) => parsePartNumber(part.number))
     .filter((number): number is PartNumber => number !== null);
-  const highest = numbers.reduce<PartNumber | null>(
+  // Roman front matter beside digits (T242 K5): two sequences, only when the list really holds both
+  // (L4c). Then the next part continues the digits; a list of one style continues its highest value.
+  const sequences = twoSequences(
+    plan.map((row) => row.number),
+    input.siblings.map((part) => part.number)
+  );
+  const digits = numbers.filter((number) => number.style === "arabic");
+  const pool = sequences ? digits : numbers;
+  const highest = pool.reduce<PartNumber | null>(
     (best, number) => (best === null || number.value >= best.value ? number : best),
     null
   );
   const candidate: PartNumber = highest
     ? { value: highest.value + 1, style: highest.style }
-    : { value: input.siblings.length + 1, style: "arabic" };
-  const taken = new Set(numbers.map((number) => number.value));
+    : {
+        value: pool === digits && numbers.length > 0 ? 1 : input.siblings.length + 1,
+        style: "arabic"
+      };
+  const rank = (number: PartNumber) => sortValue(number, sequences) ?? number.value;
+  const taken = new Set(numbers.map((number) => slotKey(number, sequences)));
   // A numbered plan row is written when a part holds its number (two rows may share a title, as
   // two "Interlúdio" do); a row the plan left unnumbered also when a part has its title.
   const written = new Set(input.siblings.map((part) => fold(part.title)));
-  // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list.
+  // A plan row's slot is its own number; a row the plan left unnumbered takes its place in the list,
+  // unless the plan numbers other rows: then it was kept "sem número" and has no slot (T242 G2).
+  const mixed = plan.some((row) => Boolean(row.number));
   const slots = plan
-    .map((row, index) => ({
-      row,
-      number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
-    }))
+    .flatMap((row, index) =>
+      !row.number && mixed
+        ? []
+        : [
+            {
+              row,
+              number: parsePartNumber(row.number) ?? { value: index + 1, style: "arabic" as const }
+            }
+          ]
+    )
     .filter(
       (slot) =>
-        !taken.has(slot.number.value) &&
+        !taken.has(slotKey(slot.number, sequences)) &&
         (Boolean(slot.row.number) || !written.has(fold(slot.row.title)))
     );
   const lowest = slots.reduce<(typeof slots)[number] | null>(
-    (best, slot) => (best === null || slot.number.value < best.number.value ? slot : best),
+    (best, slot) => (best === null || rank(slot.number) < rank(best.number) ? slot : best),
     null
   );
-  if (lowest && lowest.number.value < candidate.value)
+  if (lowest && rank(lowest.number) < rank(candidate))
     return { number: formatPartNumber(lowest.number), plan: lowest.row };
-  const same = slots.find((slot) => slot.number.value === candidate.value);
-  return { number: formatPartNumber(candidate), plan: same?.row ?? null };
+  const same = slots.find(
+    (slot) => slotKey(slot.number, sequences) === slotKey(candidate, sequences)
+  );
+  // A plan row on the candidate's value gives its own writing ("3" in a plan of digits after "II").
+  return {
+    number: formatPartNumber(same?.row.number ? same.number : candidate),
+    plan: same?.row ?? null
+  };
 }
 
 /**
@@ -250,7 +339,11 @@ export function planSlotAt(input: {
   const row = input.plan?.[input.index];
   if (!row) return null;
   const siblings = input.siblings ?? [];
-  if (numberFieldOf(input.kind) === null) {
+  // An article, or a row kept "sem número" in a numbered plan (T242 G2): written when a part has its title.
+  if (
+    numberFieldOf(input.kind) === null ||
+    (!row.number && input.plan!.some((each) => Boolean(each.number)))
+  ) {
     const title = fold(row.title);
     return siblings.some((part) => fold(part.title) === title) ? null : { number: null, plan: row };
   }
@@ -258,7 +351,12 @@ export function planSlotAt(input: {
     value: input.index + 1,
     style: "arabic" as const
   };
-  if (siblings.some((part) => parsePartNumber(part.number)?.value === number.value)) return null;
+  const sequences = twoSequences(
+    input.plan!.map((each) => each.number),
+    siblings.map((part) => part.number)
+  );
+  if (siblings.some((part) => slotOf(part.number, sequences) === slotKey(number, sequences)))
+    return null;
   return { number: formatPartNumber(number), plan: row };
 }
 

@@ -6,6 +6,7 @@ import {
   Film,
   Globe2,
   Lock,
+  Newspaper,
   NotebookPen,
   StickyNote,
   type LucideIcon
@@ -39,7 +40,7 @@ const kindGroups: ReadonlyArray<{
     label: "import.composer.groupPublications",
     kinds: [
       { kind: "Book", icon: BookOpen },
-      { kind: "PeriodicalIssue", icon: BookOpen },
+      { kind: "PeriodicalIssue", icon: Newspaper },
       { kind: "AcademicPaper", icon: FileText },
       { kind: "StandaloneArticle", icon: FileText }
     ]

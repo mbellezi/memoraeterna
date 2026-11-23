@@ -710,6 +710,57 @@ export const surfaces: readonly SurfaceEntry[] = [
     "hosted",
     "components/relations/SourceRelationsList.tsx",
     "components/relations/source-relations.screen.tsx"
+  ),
+
+  // T242 (D47): the contents plan, many parts at once and the container entry, each in the real
+  // panel. The planner on a new book (5b; `--interact saved=click:[data-plan-save]` for 5c), empty
+  // as it opens; its refused save, and a paste with no line read.
+  entry(
+    "source-plan",
+    "panel",
+    "workspace/panels/source/parts/planner/Planner.tsx",
+    "workspace/panels/source/parts/planner/source-plan.screen.tsx"
+  ),
+  entry(
+    "source-plan-problems",
+    "panel",
+    "workspace/panels/source/parts/planner/contents-fixtures.ts",
+    "workspace/panels/source/parts/planner/source-plan-problems.screen.tsx"
+  ),
+  // "Colar vários capítulos" on the book in progress (6a), empty as it opens; after a partial
+  // failure (6b), and a paste with no heading.
+  entry(
+    "source-bulk",
+    "panel",
+    "workspace/panels/import/bulk/BulkPaste.tsx",
+    "workspace/panels/import/bulk/source-bulk.screen.tsx"
+  ),
+  entry(
+    "source-bulk-resume",
+    "panel",
+    "workspace/panels/import/bulk/bulk-screen-fixtures.ts",
+    "workspace/panels/import/bulk/source-bulk-resume.screen.tsx"
+  ),
+  // The rows the paste flags before creating (H5): a taken number, a text already in the Library,
+  // two rows with one title; empty, chapters the book already has.
+  entry(
+    "source-bulk-flags",
+    "panel",
+    "workspace/panels/import/bulk/bulk-model.ts",
+    "workspace/panels/import/bulk/source-bulk-flags.screen.tsx"
+  ),
+  // "Novo livro, revista ou artigo…": a title's records (7b), the lookup off (7e); an issue (7g).
+  entry(
+    "import-container",
+    "panel",
+    "workspace/panels/import/identify/container-screen-parts.tsx",
+    "workspace/panels/import/identify/import-container.screen.tsx"
+  ),
+  entry(
+    "import-container-issue",
+    "panel",
+    "workspace/panels/import/identify/container-entry.ts",
+    "workspace/panels/import/identify/import-container-issue.screen.tsx"
   )
 ];
 

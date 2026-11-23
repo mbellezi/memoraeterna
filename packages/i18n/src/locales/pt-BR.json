@@ -2022,6 +2022,369 @@
         "sections": "Nova seção de {title}"
       }
     },
+    "bulk": {
+      "after": {
+        "generate": "Gerar notas · {mode}",
+        "label": "Depois de criar:",
+        "storeOnly": "Só guardar · notas depois",
+        "later": {
+          "chapters": "Sem notas por enquanto: gere depois, na página de cada capítulo.",
+          "sections": "Sem notas por enquanto: gere depois, na página de cada seção.",
+          "articles": "Sem notas por enquanto: gere depois, na página de cada artigo."
+        }
+      },
+      "allSaved": {
+        "articles": "{count} artigos salvos",
+        "chapters": "{count} capítulos salvos",
+        "sections": "{count} seções salvas"
+      },
+      "cancel": "Cancelar",
+      "clashRowRow": "O {number} também está em “{holder}”: escolha outro número; o próximo livre é o {free}.",
+      "clashWrittenRow": "O {number} já é de “{holder}”: escolha outro número; o próximo livre é o {free}.",
+      "close": "Fechar",
+      "create": {
+        "articles": "Criar {count} artigos",
+        "chapters": "Criar {count} capítulos",
+        "sections": "Criar {count} seções"
+      },
+      "createOne": {
+        "articles": "Criar 1 artigo",
+        "chapters": "Criar 1 capítulo",
+        "sections": "Criar 1 seção"
+      },
+      "discard": {
+        "action": "Descartar esta colagem",
+        "confirm": "Descartar",
+        "title": "Descartar esta colagem?",
+        "lostOne": {
+          "chapters": "O texto do capítulo {parts} ainda não foi salvo e será perdido.",
+          "sections": "O texto da seção {parts} ainda não foi salvo e será perdido.",
+          "articles": "O texto de {parts} ainda não foi salvo e será perdido."
+        },
+        "lost": {
+          "chapters": "O texto dos capítulos {parts} ainda não foi salvo e será perdido.",
+          "sections": "O texto das seções {parts} ainda não foi salvo e será perdido.",
+          "articles": "O texto de {parts} ainda não foi salvo e será perdido."
+        }
+      },
+      "done": {
+        "articles": "{count} artigos criados.",
+        "chapters": "{count} capítulos criados.",
+        "sections": "{count} seções criadas."
+      },
+      "doneOne": {
+        "articles": "1 artigo criado.",
+        "chapters": "1 capítulo criado.",
+        "sections": "1 seção criada."
+      },
+      "duplicate": {
+        "articles": "{saved} de {total} artigos salvos · “{part}” não foi salvo: o mesmo texto já está na Biblioteca (“{title}”). Escolha abaixo e tente de novo; o texto dele continua aqui.",
+        "chapters": "{saved} de {total} capítulos salvos · o capítulo {part} não foi salvo: o mesmo texto já está na Biblioteca (“{title}”). Escolha abaixo e tente de novo; o texto dele continua aqui.",
+        "sections": "{saved} de {total} seções salvas · a seção {part} não foi salva: o mesmo texto já está na Biblioteca (“{title}”). Escolha abaixo e tente de novo; o texto dela continua aqui."
+      },
+      "duplicateChoice": "O mesmo texto já está em “{title}”: o que fazer",
+      "each": {
+        "articles": "Cada artigo vira uma fonte dentro da edição, com as notas geradas depois.",
+        "chapters": "Cada capítulo vira uma fonte dentro do livro, com as notas geradas depois.",
+        "sections": "Cada seção vira uma fonte dentro do artigo, com as notas geradas depois."
+      },
+      "eachStoreOnly": {
+        "articles": "Cada artigo vira uma fonte dentro da edição; em “Só guardar”, nenhuma nota é gerada.",
+        "chapters": "Cada capítulo vira uma fonte dentro do livro; em “Só guardar”, nenhuma nota é gerada.",
+        "sections": "Cada seção vira uma fonte dentro do artigo; em “Só guardar”, nenhuma nota é gerada."
+      },
+      "existing": {
+        "articles": "já está na edição",
+        "chapters": "já está no livro",
+        "sections": "já está no artigo"
+      },
+      "inLibrary": "já na Biblioteca",
+      "keptExisting": "mantida a existente",
+      "lead": "Texto antes do primeiro título",
+      "leadHint": {
+        "articles": "O texto antes do primeiro título não entra, a menos que você o junte a “{number}”.",
+        "chapters": "O texto antes do primeiro título não entra, a menos que você o junte ao capítulo {number}.",
+        "sections": "O texto antes do primeiro título não entra, a menos que você o junte à seção {number}."
+      },
+      "leadIn": "entra no primeiro",
+      "leadJoin": {
+        "articles": "Juntar a “{number}”",
+        "chapters": "Juntar ao capítulo {number}",
+        "sections": "Juntar à seção {number}"
+      },
+      "leadJoined": {
+        "articles": "juntado a “{number}”",
+        "chapters": "juntado ao capítulo {number}",
+        "sections": "juntado à seção {number}"
+      },
+      "leadOut": "fica de fora",
+      "leadSeparate": "Separar",
+      "leave": {
+        "description": "O texto colado e as escolhas da prévia se perdem; nada foi criado.",
+        "discard": "Descartar",
+        "keep": "Continuar aqui",
+        "title": "Descartar o texto colado?"
+      },
+      "levelLabel": "Dividir nos títulos",
+      "listName": {
+        "articles": "Artigos a criar",
+        "chapters": "Capítulos a criar",
+        "sections": "Seções a criar"
+      },
+      "next": {
+        "articles": "Próximo: cole o texto; cada título vira um artigo na prévia.",
+        "chapters": "Próximo: cole o texto; cada título vira um capítulo na prévia.",
+        "sections": "Próximo: cole o texto; cada título vira uma seção na prévia."
+      },
+      "noHeadings": "O texto colado não tem títulos (#) para dividir: ponha um título no início de cada parte.",
+      "nothingNew": {
+        "articles": "Todos estes artigos já estão na edição: nada a criar.",
+        "chapters": "Todos estes capítulos já estão no livro: nada a criar.",
+        "sections": "Todas estas seções já estão no artigo: nada a criar."
+      },
+      "notSaved": "não salvo",
+      "numberName": "Número de “{title}”",
+      "open": {
+        "articles": "Colar vários artigos",
+        "chapters": "Colar vários capítulos",
+        "sections": "Colar várias seções"
+      },
+      "partial": {
+        "articles": "{saved} de {total} artigos salvos · “{part}” não foi salvo. {reason} O texto dele continua aqui.",
+        "chapters": "{saved} de {total} capítulos salvos · o capítulo {part} não foi salvo. {reason} O texto dele continua aqui.",
+        "sections": "{saved} de {total} seções salvas · a seção {part} não foi salva. {reason} O texto dela continua aqui."
+      },
+      "pasteAgain": "Colar de novo",
+      "pasted": "colado: {words} palavras, {count} títulos {mark}",
+      "pastedOne": "colado: {words} palavras, 1 título {mark}",
+      "pasteHint": {
+        "articles": "Cada título (#) vira um artigo; o texto antes do primeiro título fica de fora, a menos que você o junte.",
+        "chapters": "Cada título (#) vira um capítulo; o texto antes do primeiro título fica de fora, a menos que você o junte.",
+        "sections": "Cada título (#) vira uma seção; o texto antes do primeiro título fica de fora, a menos que você o junte."
+      },
+      "pasteLabel": {
+        "articles": "Cole o texto dos artigos",
+        "chapters": "Cole o texto dos capítulos",
+        "sections": "Cole o texto das seções"
+      },
+      "placeholder": {
+        "articles": "Um título (#) no início de cada artigo.\nExemplo:\n# A crítica e o algoritmo\nO texto do artigo…\n\n# Machado em tradução\nO texto do artigo…",
+        "chapters": "Um título (#) no início de cada capítulo.\nExemplo:\n# Capítulo 10 — Buracos de minhoca\nO texto do capítulo…\n\n# Capítulo 11 — A unificação da física\nO texto do capítulo…",
+        "sections": "Um título (#) no início de cada seção.\nExemplo:\n# 2. Método\nO texto da seção…\n\n# 3. Resultados\nO texto da seção…"
+      },
+      "preview": "Ver prévia",
+      "processFailed": "Salvo, mas a geração de notas não começou; use “Gerar notas” na página de cada parte.",
+      "resume": {
+        "close": "“Fechar” guarda esta colagem: ao voltar, ela continua aqui.",
+        "retry": {
+          "articles": "“Tentar de novo” cria só {parts}.",
+          "chapters": "“Tentar de novo” cria só os {parts}.",
+          "sections": "“Tentar de novo” cria só as {parts}."
+        },
+        "retryOne": {
+          "articles": "“Tentar de novo” cria só “{parts}”.",
+          "chapters": "“Tentar de novo” cria só o {parts}.",
+          "sections": "“Tentar de novo” cria só a {parts}."
+        },
+        "saved": {
+          "articles": "Os artigos {parts} já estão salvos e não serão criados de novo.",
+          "chapters": "Os capítulos {parts} já estão salvos e não serão criados de novo.",
+          "sections": "As seções {parts} já estão salvas e não serão criadas de novo."
+        },
+        "savedOne": {
+          "articles": "O artigo “{parts}” já está salvo e não será criado de novo.",
+          "chapters": "O capítulo {parts} já está salvo e não será criado de novo.",
+          "sections": "A seção {parts} já está salva e não será criada de novo."
+        }
+      },
+      "retry": "Tentar de novo",
+      "saved": "salvo",
+      "saving": "salvando…",
+      "someSaved": {
+        "articles": "{saved} de {total} artigos salvos · faltam {count}",
+        "chapters": "{saved} de {total} capítulos salvos · faltam os {missing}",
+        "sections": "{saved} de {total} seções salvas · faltam as {missing}"
+      },
+      "someSavedOne": {
+        "articles": "{saved} de {total} artigos salvos · falta “{missing}”",
+        "chapters": "{saved} de {total} capítulos salvos · falta o {missing}",
+        "sections": "{saved} de {total} seções salvas · falta a {missing}"
+      },
+      "waiting": "a salvar",
+      "willCreate": {
+        "articles": "Serão criados {count} artigos: {numbers}",
+        "chapters": "Serão criados {count} capítulos: {numbers}",
+        "sections": "Serão criadas {count} seções: {numbers}"
+      },
+      "willCreateBare": {
+        "articles": "Serão criados {count} artigos",
+        "chapters": "Serão criados {count} capítulos",
+        "sections": "Serão criadas {count} seções"
+      },
+      "willCreateOne": {
+        "articles": "Será criado 1 artigo: {numbers}",
+        "chapters": "Será criado 1 capítulo: {numbers}",
+        "sections": "Será criada 1 seção: {numbers}"
+      },
+      "willCreateOneBare": {
+        "articles": "Será criado 1 artigo",
+        "chapters": "Será criado 1 capítulo",
+        "sections": "Será criada 1 seção"
+      },
+      "words": "{count} palavras",
+      "wordsOne": "1 palavra",
+      "writtenStay": {
+        "articles": "Os {count} artigos já escritos não mudam.",
+        "chapters": "Os {count} capítulos já escritos não mudam.",
+        "sections": "As {count} seções já escritas não mudam."
+      },
+      "writtenStayOne": {
+        "articles": "O artigo já escrito não muda.",
+        "chapters": "O capítulo já escrito não muda.",
+        "sections": "A seção já escrita não muda."
+      },
+      "createNone": {
+        "articles": "Criar artigos",
+        "chapters": "Criar capítulos",
+        "sections": "Criar seções"
+      },
+      "dup": {
+        "create": "Criar aqui mesmo assim",
+        "skip": "Não criar (manter o existente)",
+        "label": "O que fazer com “{title}”",
+        "library": "Este texto já está na Biblioteca: “{title}”.",
+        "repeat": "Este texto repete o de “{title}”, acima nesta colagem.",
+        "notCreated": "não criado",
+        "willSkip": "não será criado",
+        "kept": "Não criado: já existe em “{title}”.",
+        "keptRepeat": "Não criado: repete “{title}”.",
+        "allSkipped": "Nada a criar: as linhas marcadas “Não criar” ficam como estão.",
+        "checking": "Conferindo se algum destes textos já está na Biblioteca…",
+        "leadSkipped": {
+          "chapters": "não será guardado: o capítulo {number} não será criado",
+          "sections": "não será guardado: a seção {number} não será criada",
+          "articles": "não será guardado: “{number}” não será criado"
+        },
+        "libraryIn": "Este texto já está na Biblioteca: “{title}”, em “{container}”.",
+        "keptIn": "Não criado: já existe em “{title}”, em “{container}”.",
+        "beyond": "{count} linhas não foram conferidas com a Biblioteca (a conferência vai até {limit}); serão criadas sem ela.",
+        "beyondOne": "1 linha não foi conferida com a Biblioteca (a conferência vai até {limit}); será criada sem ela.",
+        "checkingShort": "Conferindo…",
+        "seeRow": "Ver a linha",
+        "seeFirst": "Ver a primeira",
+        "ready": "Conferência feita: a prévia está pronta.",
+        "statusLibraryOne": "1 texto já está na Biblioteca. Por padrão, é criado aqui também, como uma segunda cópia.",
+        "statusLibrary": "{count} textos já estão na Biblioteca. Por padrão, são criados aqui também, como segundas cópias.",
+        "statusRepeatOne": "1 texto se repete nesta colagem. Por padrão, os dois são criados.",
+        "statusRepeat": "{count} textos se repetem nesta colagem. Por padrão, todos são criados."
+      },
+      "freeSlot": "próximo número livre",
+      "reason": {
+        "timeout": "A gravação demorou demais e foi interrompida."
+      },
+      "stopped": {
+        "chapters": "O capítulo {part} não foi salvo. {reason} O texto dele continua aqui.",
+        "sections": "A seção {part} não foi salva. {reason} O texto dela continua aqui.",
+        "articles": "“{part}” não foi salvo. {reason} O texto dele continua aqui."
+      },
+      "waits": {
+        "written": {},
+        "row": {},
+        "many": {}
+      },
+      "sameTitleTwo": {
+        "chapters": "Dois capítulos com o mesmo título, “{title}”: os dois serão criados.",
+        "sections": "Duas seções com o mesmo título, “{title}”: as duas serão criadas.",
+        "articles": "Dois artigos com o mesmo título, “{title}”: os dois serão criados."
+      },
+      "sameTitleMany": {
+        "chapters": "{count} capítulos repetem o título de outra linha: todos serão criados.",
+        "sections": "{count} seções repetem o título de outra linha: todas serão criadas.",
+        "articles": "{count} artigos repetem o título de outra linha: todos serão criados."
+      },
+      "blocked": {
+        "one": "Para criar, dê outro número a “{title}”.",
+        "many": "Para criar, dê outro número às {count} linhas marcadas.",
+        "nothing": "Nada a criar."
+      },
+      "below": {
+        "library": "{count} já na Biblioteca",
+        "libraryOne": "1 já na Biblioteca",
+        "saved": "{count} salvas",
+        "savedOne": "1 salva",
+        "failed": "{count} não salvas",
+        "failedOne": "1 não salva"
+      },
+      "waitingOne": "“{title}”, que espera outro número",
+      "waitingMany": "{count} que esperam outro número",
+      "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”; o próximo livre é o {free}.",
+      "planNumber": "número do plano",
+      "change": "mudar",
+      "changeName": "Mudar o número de “{title}”"
+    },
+    "container": {
+      "addMenu": "Novo livro, revista ou artigo…",
+      "addMenuHint": "pelo título, ISBN, DOI ou link",
+      "create": {
+        "AcademicPaper": "Criar artigo acadêmico",
+        "Book": "Criar livro",
+        "PeriodicalIssue": "Criar edição"
+      },
+      "creating": "Criando…",
+      "doiHeld": "DOI reconhecido · o tipo fica {kind}, escolhido à mão",
+      "filled": {
+        "doi": {
+          "crossref": "Preenchido pelo catálogo: o único registro deste DOI, do Crossref.",
+          "googleBooks": "Preenchido pelo catálogo: o único registro deste DOI, do Google Books.",
+          "openLibrary": "Preenchido pelo catálogo: o único registro deste DOI, da Open Library.",
+          "other": "Preenchido pelo catálogo: o único registro deste DOI, de {provider}."
+        },
+        "isbn": {
+          "crossref": "Preenchido pelo catálogo: o único registro deste ISBN, do Crossref.",
+          "googleBooks": "Preenchido pelo catálogo: o único registro deste ISBN, do Google Books.",
+          "openLibrary": "Preenchido pelo catálogo: o único registro deste ISBN, da Open Library.",
+          "other": "Preenchido pelo catálogo: o único registro deste ISBN, de {provider}."
+        }
+      },
+      "isbnHeld": "ISBN reconhecido · o tipo fica {kind}, escolhido à mão",
+      "link": "Isto é um link: ele vira um artigo web, com a página buscada.",
+      "missing": {
+        "link": "Um link não vira livro: abra-o como artigo web.",
+        "publicationTitle": "Escreva o nome da publicação para criar a edição.",
+        "title": "Escreva o título, ou cole um ISBN ou DOI."
+      },
+      "next": {
+        "AcademicPaper": "Próximo: crie o artigo só com a ficha; as seções vêm depois, uma por vez ou pelo sumário.",
+        "Book": "Próximo: crie o livro só com a ficha; os capítulos vêm depois, um por vez ou pelo sumário.",
+        "empty": "Próximo: digite o título, ou cole um ISBN, DOI ou link.",
+        "PeriodicalIssue": "Próximo: crie a edição; os artigos vêm depois, um por vez ou pelo sumário.",
+        "after": {
+          "Book": "Próximo: os capítulos vêm depois, um por vez ou pelo sumário.",
+          "PeriodicalIssue": "Próximo: os artigos vêm depois, um por vez ou pelo sumário.",
+          "AcademicPaper": "Próximo: as seções vêm depois, uma por vez ou pelo sumário."
+        }
+      },
+      "openLink": "Abrir como artigo web ↵",
+      "optional": "opcional",
+      "wholeText": {
+        "AcademicPaper": "Texto do artigo inteiro",
+        "Book": "Texto do livro inteiro",
+        "PeriodicalIssue": "Texto da edição"
+      },
+      "isbnDropped": "ISBN reconhecido · o tipo fica {kind}, escolhido à mão, que não guarda ISBN: ele não será salvo",
+      "doiDropped": "DOI reconhecido · o tipo fica {kind}, escolhido à mão, que não guarda DOI: ele não será salvo",
+      "keys": {
+        "create": {
+          "AcademicPaper": "cria o artigo só com o que foi digitado",
+          "Book": "cria o livro só com o que foi digitado",
+          "PeriodicalIssue": "cria a edição só com o que foi digitado"
+        },
+        "fill": "preenche a ficha com este registro"
+      },
+      "noLookup": "Nenhuma busca no catálogo: {kind} não tem registro por título. Preencha a ficha à mão; um ISBN ou DOI colado ainda é procurado.",
+      "noLookupSentence": "Nada foi buscado: o catálogo não tem registro de {kind} por título, então preencha a ficha à mão (um ISBN ou DOI colado ainda é procurado).",
+      "requiredLabel": "{field} (obrigatório)"
+    },
     "creatorRoles": {
       "author": "autor",
       "editor": "editor",
@@ -2409,130 +2772,6 @@
       "notes": "As notas aparecem aqui assim que ficam prontas, já com o caminho na árvore. Clique numa para abri-la ao lado; {key} espia sem abrir."
     },
     "historyHint": "O conteúdo anterior é somente leitura. São listados até 100 documentos recentes; as evidências originais são preservadas.",
-    "inPlaceEdit": {
-      "applied": "{count} campos preenchidos pelo catálogo. Confira antes de salvar.",
-      "appliedOne": "1 campo preenchido pelo catálogo. Confira antes de salvar.",
-      "apply": "Aplicar {count} campos",
-      "applyNote": "Aplicar só preenche o formulário; nada é salvo até Salvar alterações.",
-      "applyOne": "Aplicar 1 campo",
-      "before": "Ao salvar, nada é gerado. Depois você escolhe se atualiza as notas.",
-      "beforeForm": "Salvar os detalhes não gera nem altera notas.",
-      "chooseModel": "Escolher em Ajustes › IA",
-      "conflictCopy": "leva o seu texto para a área de transferência; nada muda aqui.",
-      "conflictDiscardForm": "deixa as suas mudanças e mostra a versão mais nova.",
-      "conflictDiscardText": "deixa o seu texto e volta à versão mais nova.",
-      "conflictDoesJoin": ": ",
-      "conflictFormBody": "Suas mudanças continuam aqui; nada foi salvo.",
-      "conflictReloadForm": "traz a versão mais nova e mantém o que você digitou; os campos alterados dos dois lados ficam marcados para conferir.",
-      "conflictReloadText": "traz a versão mais nova e mantém o seu texto. Ao salvar, o seu texto substitui o mais novo, que fica em Detalhes › Versões anteriores.",
-      "conflictTextBody": "Seu texto continua aqui; nada foi salvo.",
-      "conflictTitle": "Esta fonte mudou depois que você começou a editar.",
-      "copied": "Texto copiado",
-      "copy": "Copiar meu texto",
-      "copyFailed": "Não deu para copiar o texto. Ele continua no editor.",
-      "coverField": "Capa",
-      "differ": "{count} campos diferentes",
-      "differOne": "1 campo diferente",
-      "discard": "Descartar minhas mudanças",
-      "editText": "Editar texto",
-      "emptyValue": "vazio",
-      "fieldInvalid": "{field} tem um valor que não é aceito. Corrija para salvar.",
-      "fieldRequired": "Preencha {field} para salvar.",
-      "fixInDetails": "Corrigir em Detalhes",
-      "learnMore": "Saiba mais",
-      "leaveDescription": "Você mudou esta fonte e não salvou. Continue para terminar, ou descarte as mudanças e siga em frente.",
-      "lockedNeedsYou": "A geração das notas desta fonte espera por você; a edição volta quando ela terminar ou for cancelada.",
-      "lockedPaused": "As notas desta fonte estão em pausa; a edição volta quando a geração terminar ou for cancelada.",
-      "lockedTop": "As notas desta fonte estão sendo geradas. Não dá para editar agora; a edição volta quando terminarem.",
-      "lookup": "Buscar no catálogo",
-      "lookupError": "Não deu para consultar o catálogo agora. Nada mudou no formulário.",
-      "lookupLoading": "Consultando o catálogo: {query}",
-      "lookupNone": "Enviado: {query} · nenhum registro",
-      "lookupOff": "A busca no catálogo está desligada; nada foi enviado. Ela é ligada em Ajustes › Integrações.",
-      "lookupSame": "O registro do catálogo traz os mesmos valores do formulário.",
-      "lookupSameFields": "Iguais: {fields}.",
-      "lookupSent": "Enviado: {query}",
-      "lossGone": "O que é removido não volta.",
-      "lossIntro": "Esta fonte guarda valores num formato que o app não aceita mais. Qualquer salvamento nesta fonte os remove ou ajusta:",
-      "lossItemCreatorDetail": "Detalhe “{value}” ({name}): o app não guarda esse detalhe; é removido.",
-      "lossItemCreatorInvalid": "Detalhe “{value}” ({name}): inválido; é removido.",
-      "lossItemCreatorNoName": "Entrada de {field} “{value}”: não tem nome; é removida.",
-      "lossItemDetails": "Detalhes “{value}” ({name}): ninguém na lista tem mais esse nome; são removidos.",
-      "lossItemInvalid": "{field} “{value}”: inválido; é removido.",
-      "lossItemNickname": "Apelido “{value}” ({name}): o app não guarda apelidos; é removido.",
-      "lossItemOverflow": "{field}: {count} passam do limite de {cap}, a partir de “{value}”; são removidos.",
-      "lossItemOverflowOne": "{field} “{value}”: passa do limite de {cap}; é removido.",
-      "lossItemRole": "Papel “{value}” ({name}): não está na lista do app; passa a “{role}”.",
-      "lossItemTagOverflow": "Tags: {count} passam do limite de {cap}, a partir de “{value}”; são removidas.",
-      "lossItemTagOverflowOne": "Tag “{value}”: passa do limite de {cap} tags; é removida.",
-      "lossItemTitle": "Título guardado “{value}”: diferente do título da fonte; passa a “{to}”.",
-      "lossItemUnknown": "{field} “{value}”: este tipo de fonte não guarda esse campo; é removido.",
-      "lossWhyRename": "Isso aparece agora porque salvar o título grava a ficha inteira.",
-      "lossWhyText": "Isso aparece agora porque salvar o texto grava a ficha inteira.",
-      "newer": "Na versão mais nova: {value}",
-      "newerEmpty": "Na versão mais nova: vazio",
-      "noWriter": "Sem um modelo de escrita pronto, as notas não podem ser geradas.",
-      "notNow": "Agora não",
-      "notNowHint": "Nada muda; este aviso fica como uma linha nesta página.",
-      "otherOpen": "Salve ou cancele a edição aberta.",
-      "processingRefused": "Esta fonte está gerando notas: salve quando terminar. Suas mudanças continuam aqui.",
-      "reload": "Recarregar e manter minhas mudanças",
-      "reloaded": "Recarregado. Confira os {count} campos marcados antes de salvar.",
-      "reloadedNone": "Recarregado. Suas mudanças continuam aqui, sobre a versão mais nova.",
-      "reloadedOne": "Recarregado. Confira o campo marcado antes de salvar.",
-      "routeChecking": "Verificando o modelo de escrita…",
-      "routeError": "Não deu para verificar o modelo de escrita.",
-      "routeMetered": "{model}, cobrado por uso; o valor aparece quando a geração começar",
-      "routeMeteredUnnamed": "modelo remoto, cobrado por uso; o valor aparece quando a geração começar",
-      "routeRetry": "Tentar de novo",
-      "runReason": "Aguarde o fim do processamento para editar.",
-      "runReasonNeedsYou": "A geração das notas espera por você; a edição volta quando ela terminar ou for cancelada.",
-      "runReasonPaused": "A geração das notas está em pausa; a edição volta quando ela terminar ou for cancelada.",
-      "saveAnyway": "Salvar mesmo assim",
-      "saved": "Salvo",
-      "savedAnnounce": "Alterações salvas.",
-      "showEarlier": "Ver o texto anterior",
-      "smallCorrection": "Para uma correção pequena, não é preciso atualizar as notas.",
-      "staleOn": "Texto alterado em {date}; o Perguntar e a busca seguem com o texto anterior.",
-      "staleToday": "Texto alterado hoje; o Perguntar e a busca seguem com o texto anterior.",
-      "staleUndated": "O texto mudou; o Perguntar e a busca seguem com o texto anterior.",
-      "staleYesterday": "Texto alterado ontem; o Perguntar e a busca seguem com o texto anterior.",
-      "storedProblem": "Não dá para salvar: {field} está vazio ou inválido nos detalhes desta fonte. Corrija em Detalhes › Editar fonte.",
-      "textLabel": "Texto",
-      "textOverNewer": "Ao salvar, o seu texto substitui a versão mais nova, que fica em Detalhes › Versões anteriores.",
-      "textSavedAnnounce": "Texto salvo.",
-      "textSavedBody": "O Perguntar e a busca seguem com o texto anterior até você atualizar as notas.",
-      "textSavedTitle": "Texto salvo.",
-      "textWord": "texto",
-      "typedUnticked": "O que você digitou começa desmarcado.",
-      "unsavedFieldOne": "{count} alteração não salva: campo {field}",
-      "unsavedFields": "{count} alterações não salvas: campos {fields}",
-      "updateAlready": "As notas desta fonte já estão sendo atualizadas.",
-      "updateArchived": "As notas geradas antes ficam arquivadas, fora das listas.",
-      "updateConsequence": "Atualizar gera notas novas; as que você editou ou aprovou passam para “Notas do texto anterior” e saem do Perguntar e da busca. Nada é apagado.",
-      "updateFailed": "Não deu para começar a atualização das notas. Tente de novo.",
-      "updateNotes": "Atualizar notas com o texto novo",
-      "updateNotesShort": "Atualizar notas",
-      "updateUnfinished": "A atualização não terminou; o texto anterior e as notas dele continuam em uso.",
-      "updating": "Colocando a atualização das notas na fila…",
-      "waitFooter": "Edição parada enquanto as notas são geradas. O que você já mudou fica guardado aqui e poderá ser salvo quando terminarem.",
-      "waitFooterPaused": "Edição parada enquanto a geração está em pausa. O que você já mudou fica guardado aqui e poderá ser salvo quando ela terminar ou for cancelada.",
-      "youTyped": "você digitou",
-      "carriedIntro": "Confira antes de salvar:",
-      "carriedMore": "Confira também:",
-      "lossItemCarried": "“{name}” fica com {details}, que eram de “{from}”.",
-      "lossItemCarriedOne": "“{name}” fica com {details}, que era de “{from}”.",
-      "carriedSortName": "o nome de ordenação “{value}”",
-      "carriedId": "o {label} {value}",
-      "discardTitle": "Descartar suas mudanças?",
-      "discardDescription": "O que você digitou aqui é descartado; a fonte fica na versão mais nova.",
-      "discardConfirm": "Descartar",
-      "discardKeep": "Continuar editando",
-      "fixInDetailsNote": "“Corrigir em Detalhes” abre a ficha com o seu título já escrito; nada é salvo ainda. “Cancelar” desiste do título novo.",
-      "lossItemCreatorNameLong": "Entrada de {field} “{value}”: o nome passa de 300 caracteres; é removida.",
-      "waitFooterClean": "Edição parada enquanto as notas são geradas; volta quando terminarem.",
-      "waitFooterPausedClean": "Edição parada enquanto a geração está em pausa; volta quando ela terminar ou for cancelada."
-    },
     "meta": {
       "addedOn": "adicionada em {date}",
       "addedToday": "adicionada hoje, {time}",
@@ -2849,14 +3088,6 @@
       "passagesPending": "Sem trechos ainda: atualize as notas.",
       "previousVersion": "Versão anterior do texto, ainda em uso até a atualização terminar."
     },
-    "rename": {
-      "action": "Renomear",
-      "conflict": "Esta fonte mudou enquanto você renomeava. Seu título continua aqui.",
-      "empty": "O título não pode ficar vazio.",
-      "field": "Título da fonte",
-      "saved": "Título salvo.",
-      "saveOverLine": "Salvar grava o seu título por cima da versão mais nova."
-    },
     "strip": {
       "actionFailed": "Não foi possível começar agora. Nada foi alterado.",
       "cost": {
@@ -2965,6 +3196,310 @@
       "StandaloneArticle": "Artigo avulso",
       "Video": "Vídeo",
       "WebArticle": "Artigo da web"
+    },
+    "plan": {
+      "cancel": "Cancelar",
+      "choice": {
+        "keep": "Manter",
+        "label": "O que fazer com “{line}”",
+        "out": "Deixar de fora",
+        "keepBare": "Manter sem número",
+        "keepAs": {
+          "chapters": "Manter como capítulo {number}",
+          "sections": "Manter como seção {number}",
+          "articles": "Manter como artigo {number}"
+        }
+      },
+      "consequence": {
+        "AcademicPaper": "Guardar plano não cria seções nem gera notas: só guarda a lista no artigo.",
+        "Book": "Guardar plano não cria capítulos nem gera notas: só guarda a lista no livro.",
+        "PeriodicalIssue": "Guardar plano não cria artigos nem gera notas: só guarda a lista na edição."
+      },
+      "done": {
+        "count": {
+          "articles": "{count} artigos",
+          "chapters": "{count} capítulos",
+          "sections": "{count} seções"
+        },
+        "countOne": {
+          "articles": "1 artigo",
+          "chapters": "1 capítulo",
+          "sections": "1 seção"
+        },
+        "lead": "Plano guardado: {list}.",
+        "leftOut": "{count} linhas ficaram de fora: {titles}.",
+        "leftOutOne": "1 linha ficou de fora: {titles}.",
+        "more": "mais {count}",
+        "unnumbered": "{count} partes sem número",
+        "unnumberedOne": "1 parte sem número"
+      },
+      "editText": "Editar como texto",
+      "fix": {
+        "corrected": "corrigida",
+        "done": "Pronto",
+        "number": "Número",
+        "open": "Corrigir “{title}”",
+        "pages": "Páginas",
+        "title": "Título",
+        "hover": "Corrigir"
+      },
+      "leave": {
+        "description": "O texto colado e as escolhas desta prévia se perdem; o plano salvo não muda.",
+        "discard": "Descartar",
+        "keep": "Continuar aqui",
+        "title": "Descartar o sumário?"
+      },
+      "leaveOut": "Deixar de fora",
+      "next": {
+        "paste": "Próximo: cole o sumário; a prévia aparece aqui."
+      },
+      "noOwnTitle": "sem título próprio",
+      "numberLabel": "Número",
+      "open": {
+        "edit": "Editar plano",
+        "none": "Planejar pelo sumário",
+        "already": "O plano já está aberto ao lado."
+      },
+      "pasteAgain": "Colar de novo",
+      "pasted": "colado: {count} linhas",
+      "pastedOne": "colado: 1 linha",
+      "pasteHint": {
+        "articles": "Linhas que não parecem artigo (editorial, expediente, índice) aparecem para você decidir.",
+        "chapters": "Linhas que não parecem capítulo (prefácio, notas, índice) aparecem para você decidir.",
+        "sections": "Linhas que não parecem seção (resumo, referências, anexos) aparecem para você decidir."
+      },
+      "pasteLabel": "Cole o sumário",
+      "placeholder": {
+        "articles": "Uma linha por artigo, com a página.\nExemplo:\nA crítica e o algoritmo .......... 6\nMachado em tradução .......... 20",
+        "chapters": "Uma linha por capítulo, com ou sem número e página.\nExemplo:\n1. Fronteiras da Europa .......... 29\n2. Trabalho & aventura .......... 43",
+        "sections": "Uma linha por seção, com ou sem número e página.\nExemplo:\n1. Introdução .......... 1\n2. Método .......... 4"
+      },
+      "preview": "Ver prévia",
+      "previewName": "Prévia do plano",
+      "problem": {
+        "empty": "Nenhuma linha entra no plano ainda: mantenha uma linha ou cole o sumário de novo.",
+        "invalid": {
+          "number": "“{title}”: o número passa de 100 caracteres.",
+          "pages": "“{title}”: as páginas são um número ou um intervalo (29 ou 29–42).",
+          "title": "Uma linha ficou sem título: escreva um."
+        },
+        "sharedNumber": "Duas linhas têm o número {number}: corrija uma delas no lápis ao lado da linha.",
+        "tooMany": "O plano guarda até 500 linhas; este tem {count}."
+      },
+      "reason": {
+        "heading": "Título do próprio sumário",
+        "level": "Subdivisão (1.2): o plano tem um nível só",
+        "matter": "Fora do texto principal (prefácio, notas, índice)",
+        "noTitle": "Número ou página sem título",
+        "part": "Título de uma parte: o plano tem um nível só",
+        "tooLong": "Título com mais de 1.000 caracteres: mantido, fica com os primeiros 1.000",
+        "unnumbered": "Sem número reconhecido"
+      },
+      "recognised": {
+        "articles": "{count} artigos reconhecidos",
+        "chapters": "{count} capítulos reconhecidos",
+        "sections": "{count} seções reconhecidas"
+      },
+      "recognisedOne": {
+        "articles": "1 artigo reconhecido",
+        "chapters": "1 capítulo reconhecido",
+        "sections": "1 seção reconhecida"
+      },
+      "refused": {
+        "changed": {
+          "AcademicPaper": "O artigo mudou em outro lugar depois que você abriu o plano; nada foi guardado.",
+          "Book": "O livro mudou em outro lugar depois que você abriu o plano; nada foi guardado.",
+          "PeriodicalIssue": "A edição mudou em outro lugar depois que você abriu o plano; nada foi guardado."
+        },
+        "failed": "Não deu para guardar o plano. Nada foi alterado e o texto continua aqui. Tente de novo.",
+        "gone": "Esta fonte não existe mais; nada foi guardado.",
+        "legacy": "Esta fonte tem dados em formato antigo, que o plano não pode regravar; nada foi guardado. O texto continua aqui.",
+        "processing": "As notas estão sendo geradas agora; guarde o plano quando terminar. O texto continua aqui.",
+        "failedWith": "Não deu para guardar o plano. {reason} Nada foi alterado e o texto continua aqui. Tente de novo."
+      },
+      "reload": "Recarregar",
+      "reloaded": "Recarregado: guardar agora substitui o plano que estiver salvo.",
+      "reloadedChanged": "Recarregado: o plano salvo mudou depois que você abriu este; guardar agora o substitui pelo daqui.",
+      "save": "Guardar plano",
+      "savedLabel": "Plano atual",
+      "toCheck": "{count} linhas para conferir",
+      "toCheckOne": "1 linha para conferir",
+      "undecided": "{count} linhas para conferir: ficam de fora do plano, a menos que você as mantenha ou lhes dê um número.",
+      "undecidedOne": "1 linha para conferir: fica de fora do plano, a menos que você a mantenha ou lhe dê um número.",
+      "writtenStay": {
+        "articles": "Os {count} artigos já escritos ficam como estão: o plano muda só as linhas a escrever.",
+        "chapters": "Os {count} capítulos já escritos ficam como estão: o plano muda só as linhas a escrever.",
+        "sections": "As {count} seções já escritas ficam como estão: o plano muda só as linhas a escrever."
+      },
+      "writtenStayOne": {
+        "articles": "O artigo já escrito fica como está: o plano muda só as linhas a escrever.",
+        "chapters": "O capítulo já escrito fica como está: o plano muda só as linhas a escrever.",
+        "sections": "A seção já escrita fica como está: o plano muda só as linhas a escrever."
+      },
+      "count": {
+        "out": "{count} fora do plano",
+        "outOne": "1 fora do plano",
+        "invalid": "{count} com erro",
+        "invalidOne": "1 com erro",
+        "kept": "{count} mantidas sem número",
+        "keptOne": "1 mantida sem número"
+      },
+      "numberPlaceholder": "nº",
+      "wasKept": "Já estava no plano: continua nele.",
+      "below": "+{count} linhas abaixo",
+      "belowOne": "+1 linha abaixo",
+      "state": {
+        "keptBare": "mantida sem número",
+        "keptAs": "mantida com o número {number}",
+        "out": "fora do plano",
+        "change": "Mudar",
+        "changeName": "Mudar o que fazer com “{line}”",
+        "was": "já estava no plano"
+      },
+      "belowParts": {
+        "chapters": "{count} capítulos",
+        "sections": "{count} seções",
+        "articles": "{count} artigos"
+      },
+      "belowPartsOne": {
+        "chapters": "1 capítulo",
+        "sections": "1 seção",
+        "articles": "1 artigo"
+      },
+      "belowWith": "+{count} linhas abaixo: {kinds}",
+      "belowWithOne": "+1 linha abaixo: {kinds}"
+    },
+    "inPlaceEdit": {
+      "applied": "{count} campos preenchidos pelo catálogo. Confira antes de salvar.",
+      "appliedOne": "1 campo preenchido pelo catálogo. Confira antes de salvar.",
+      "apply": "Aplicar {count} campos",
+      "applyNote": "Aplicar só preenche o formulário; nada é salvo até Salvar alterações.",
+      "applyOne": "Aplicar 1 campo",
+      "before": "Ao salvar, nada é gerado. Depois você escolhe se atualiza as notas.",
+      "beforeForm": "Salvar os detalhes não gera nem altera notas.",
+      "chooseModel": "Escolher em Ajustes › IA",
+      "conflictCopy": "leva o seu texto para a área de transferência; nada muda aqui.",
+      "conflictDiscardForm": "deixa as suas mudanças e mostra a versão mais nova.",
+      "conflictDiscardText": "deixa o seu texto e volta à versão mais nova.",
+      "conflictDoesJoin": ": ",
+      "conflictFormBody": "Suas mudanças continuam aqui; nada foi salvo.",
+      "conflictReloadForm": "traz a versão mais nova e mantém o que você digitou; os campos alterados dos dois lados ficam marcados para conferir.",
+      "conflictReloadText": "traz a versão mais nova e mantém o seu texto. Ao salvar, o seu texto substitui o mais novo, que fica em Detalhes › Versões anteriores.",
+      "conflictTextBody": "Seu texto continua aqui; nada foi salvo.",
+      "conflictTitle": "Esta fonte mudou depois que você começou a editar.",
+      "copied": "Texto copiado",
+      "copy": "Copiar meu texto",
+      "copyFailed": "Não deu para copiar o texto. Ele continua no editor.",
+      "coverField": "Capa",
+      "differ": "{count} campos diferentes",
+      "differOne": "1 campo diferente",
+      "discard": "Descartar minhas mudanças",
+      "editText": "Editar texto",
+      "emptyValue": "vazio",
+      "fieldInvalid": "{field} tem um valor que não é aceito. Corrija para salvar.",
+      "fieldRequired": "Preencha {field} para salvar.",
+      "fixInDetails": "Corrigir em Detalhes",
+      "learnMore": "Saiba mais",
+      "leaveDescription": "Você mudou esta fonte e não salvou. Continue para terminar, ou descarte as mudanças e siga em frente.",
+      "lockedNeedsYou": "A geração das notas desta fonte espera por você; a edição volta quando ela terminar ou for cancelada.",
+      "lockedPaused": "As notas desta fonte estão em pausa; a edição volta quando a geração terminar ou for cancelada.",
+      "lockedTop": "As notas desta fonte estão sendo geradas. Não dá para editar agora; a edição volta quando terminarem.",
+      "lookup": "Buscar no catálogo",
+      "lookupError": "Não deu para consultar o catálogo agora. Nada mudou no formulário.",
+      "lookupLoading": "Consultando o catálogo: {query}",
+      "lookupNone": "Enviado: {query} · nenhum registro",
+      "lookupOff": "A busca no catálogo está desligada; nada foi enviado. Ela é ligada em Ajustes › Integrações.",
+      "lookupSame": "O registro do catálogo traz os mesmos valores do formulário.",
+      "lookupSameFields": "Iguais: {fields}.",
+      "lookupSent": "Enviado: {query}",
+      "lossGone": "O que é removido não volta.",
+      "lossIntro": "Esta fonte guarda valores num formato que o app não aceita mais. Qualquer salvamento nesta fonte os remove ou ajusta:",
+      "lossItemCreatorDetail": "Detalhe “{value}” ({name}): o app não guarda esse detalhe; é removido.",
+      "lossItemCreatorInvalid": "Detalhe “{value}” ({name}): inválido; é removido.",
+      "lossItemCreatorNoName": "Entrada de {field} “{value}”: não tem nome; é removida.",
+      "lossItemDetails": "Detalhes “{value}” ({name}): ninguém na lista tem mais esse nome; são removidos.",
+      "lossItemInvalid": "{field} “{value}”: inválido; é removido.",
+      "lossItemNickname": "Apelido “{value}” ({name}): o app não guarda apelidos; é removido.",
+      "lossItemOverflow": "{field}: {count} passam do limite de {cap}, a partir de “{value}”; são removidos.",
+      "lossItemOverflowOne": "{field} “{value}”: passa do limite de {cap}; é removido.",
+      "lossItemRole": "Papel “{value}” ({name}): não está na lista do app; passa a “{role}”.",
+      "lossItemTagOverflow": "Tags: {count} passam do limite de {cap}, a partir de “{value}”; são removidas.",
+      "lossItemTagOverflowOne": "Tag “{value}”: passa do limite de {cap} tags; é removida.",
+      "lossItemTitle": "Título guardado “{value}”: diferente do título da fonte; passa a “{to}”.",
+      "lossItemUnknown": "{field} “{value}”: este tipo de fonte não guarda esse campo; é removido.",
+      "lossWhyRename": "Isso aparece agora porque salvar o título grava a ficha inteira.",
+      "lossWhyText": "Isso aparece agora porque salvar o texto grava a ficha inteira.",
+      "newer": "Na versão mais nova: {value}",
+      "newerEmpty": "Na versão mais nova: vazio",
+      "noWriter": "Sem um modelo de escrita pronto, as notas não podem ser geradas.",
+      "notNow": "Agora não",
+      "notNowHint": "Nada muda; este aviso fica como uma linha nesta página.",
+      "otherOpen": "Salve ou cancele a edição aberta.",
+      "processingRefused": "Esta fonte está gerando notas: salve quando terminar. Suas mudanças continuam aqui.",
+      "reload": "Recarregar e manter minhas mudanças",
+      "reloaded": "Recarregado. Confira os {count} campos marcados antes de salvar.",
+      "reloadedNone": "Recarregado. Suas mudanças continuam aqui, sobre a versão mais nova.",
+      "reloadedOne": "Recarregado. Confira o campo marcado antes de salvar.",
+      "routeChecking": "Verificando o modelo de escrita…",
+      "routeError": "Não deu para verificar o modelo de escrita.",
+      "routeMetered": "{model}, cobrado por uso; o valor aparece quando a geração começar",
+      "routeMeteredUnnamed": "modelo remoto, cobrado por uso; o valor aparece quando a geração começar",
+      "routeRetry": "Tentar de novo",
+      "runReason": "Aguarde o fim do processamento para editar.",
+      "runReasonNeedsYou": "A geração das notas espera por você; a edição volta quando ela terminar ou for cancelada.",
+      "runReasonPaused": "A geração das notas está em pausa; a edição volta quando ela terminar ou for cancelada.",
+      "saveAnyway": "Salvar mesmo assim",
+      "saved": "Salvo",
+      "savedAnnounce": "Alterações salvas.",
+      "showEarlier": "Ver o texto anterior",
+      "smallCorrection": "Para uma correção pequena, não é preciso atualizar as notas.",
+      "staleOn": "Texto alterado em {date}; o Perguntar e a busca seguem com o texto anterior.",
+      "staleToday": "Texto alterado hoje; o Perguntar e a busca seguem com o texto anterior.",
+      "staleUndated": "O texto mudou; o Perguntar e a busca seguem com o texto anterior.",
+      "staleYesterday": "Texto alterado ontem; o Perguntar e a busca seguem com o texto anterior.",
+      "storedProblem": "Não dá para salvar: {field} está vazio ou inválido nos detalhes desta fonte. Corrija em Detalhes › Editar fonte.",
+      "textLabel": "Texto",
+      "textOverNewer": "Ao salvar, o seu texto substitui a versão mais nova, que fica em Detalhes › Versões anteriores.",
+      "textSavedAnnounce": "Texto salvo.",
+      "textSavedBody": "O Perguntar e a busca seguem com o texto anterior até você atualizar as notas.",
+      "textSavedTitle": "Texto salvo.",
+      "textWord": "texto",
+      "typedUnticked": "O que você digitou começa desmarcado.",
+      "unsavedFieldOne": "{count} alteração não salva: campo {field}",
+      "unsavedFields": "{count} alterações não salvas: campos {fields}",
+      "updateAlready": "As notas desta fonte já estão sendo atualizadas.",
+      "updateArchived": "As notas geradas antes ficam arquivadas, fora das listas.",
+      "updateConsequence": "Atualizar gera notas novas; as que você editou ou aprovou passam para “Notas do texto anterior” e saem do Perguntar e da busca. Nada é apagado.",
+      "updateFailed": "Não deu para começar a atualização das notas. Tente de novo.",
+      "updateNotes": "Atualizar notas com o texto novo",
+      "updateNotesShort": "Atualizar notas",
+      "updateUnfinished": "A atualização não terminou; o texto anterior e as notas dele continuam em uso.",
+      "updating": "Colocando a atualização das notas na fila…",
+      "waitFooter": "Edição parada enquanto as notas são geradas. O que você já mudou fica guardado aqui e poderá ser salvo quando terminarem.",
+      "waitFooterPaused": "Edição parada enquanto a geração está em pausa. O que você já mudou fica guardado aqui e poderá ser salvo quando ela terminar ou for cancelada.",
+      "youTyped": "você digitou",
+      "carriedIntro": "Confira antes de salvar:",
+      "carriedMore": "Confira também:",
+      "lossItemCarried": "“{name}” fica com {details}, que eram de “{from}”.",
+      "lossItemCarriedOne": "“{name}” fica com {details}, que era de “{from}”.",
+      "carriedSortName": "o nome de ordenação “{value}”",
+      "carriedId": "o {label} {value}",
+      "discardTitle": "Descartar suas mudanças?",
+      "discardDescription": "O que você digitou aqui é descartado; a fonte fica na versão mais nova.",
+      "discardConfirm": "Descartar",
+      "discardKeep": "Continuar editando",
+      "fixInDetailsNote": "“Corrigir em Detalhes” abre a ficha com o seu título já escrito; nada é salvo ainda. “Cancelar” desiste do título novo.",
+      "lossItemCreatorNameLong": "Entrada de {field} “{value}”: o nome passa de 300 caracteres; é removida.",
+      "waitFooterClean": "Edição parada enquanto as notas são geradas; volta quando terminarem.",
+      "waitFooterPausedClean": "Edição parada enquanto a geração está em pausa; volta quando ela terminar ou for cancelada."
+    },
+    "rename": {
+      "action": "Renomear",
+      "conflict": "Esta fonte mudou enquanto você renomeava. Seu título continua aqui.",
+      "empty": "O título não pode ficar vazio.",
+      "field": "Título da fonte",
+      "saved": "Título salvo.",
+      "saveOverLine": "Salvar grava o seu título por cima da versão mais nova."
     }
   },
   "sourceRelations": {

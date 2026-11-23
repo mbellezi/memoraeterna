@@ -7,6 +7,7 @@ import { createTranslator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../../shared/ipc";
 import type { LibraryPart } from "../../../../../shared/ipc-library";
+import { markContainerLanding } from "../../../add/container-landing";
 import { formatView } from "../../../route";
 import { focusPartRow, workbenchStatus } from "../../import/composer/workbench-status";
 import type { SourceSnapshot } from "../source-controller";
@@ -28,6 +29,7 @@ import { isPartKey, usePartKey } from "./part-key";
 import type { OrderEdit } from "./parts-model";
 import { OrderSeedContext, PartsTab } from "./PartsTab";
 import { deriveWorkbench, useWorkbench, type Workbench } from "./use-workbench";
+import { PlanLine } from "./WorkbenchMargin";
 import { containerOf, subjectOf, type WorkbenchRead } from "./workbench-controller";
 
 const pt = createTranslator("pt-BR");
@@ -57,7 +59,13 @@ function workbenchOf(
     ordering: false,
     retry: vi.fn(),
     saveOrder: vi.fn(async () => ({ saved: [], stopped: null })),
-    attachOrderEditor: () => () => undefined
+    attachOrderEditor: () => () => undefined,
+    panel: null,
+    openPanel: vi.fn(),
+    closePanel: vi.fn(),
+    savePlan: vi.fn(async () => ({ status: "saved" as const })),
+    planBase: null,
+    reloadContainer: vi.fn(async () => ({ ok: true, planChanged: false }))
   };
 }
 
@@ -168,6 +176,54 @@ describe("the parts tab", () => {
     expect(write.getAttribute("aria-keyshortcuts")).toBe("N");
     expect(write.textContent).toContain("Escrever capítulo 6");
     expect(dom.host.querySelector('[data-workbench-state="success"]')).not.toBeNull();
+  });
+
+  it("lands the entry's mark on one visible panel's write button, quietly, never over the person's focus", async () => {
+    enableFocus();
+    const detail = bookDetail("pt-BR", now);
+    // A hidden panel (behind another tab) never claims it.
+    markContainerLanding(detail.id);
+    await dom.render(
+      <div hidden>
+        <PartsTab
+          t={pt}
+          workbench={workbenchOf(detail, bookParts("pt-BR", now))}
+          unit="chapters"
+          onOpen={vi.fn()}
+        />
+      </div>
+    );
+    expect(dom.document.activeElement?.hasAttribute("data-part-write")).toBe(false);
+    // The visible one takes it: the focus with no tip (G7).
+    await dom.render(
+      <PartsTab
+        t={pt}
+        workbench={workbenchOf(detail, bookParts("pt-BR", now))}
+        unit="chapters"
+        onOpen={vi.fn()}
+      />
+    );
+    const write = dom.host.querySelector<HTMLElement>("[data-part-write]")!;
+    expect(dom.document.activeElement).toBe(write);
+    expect(write.hasAttribute("data-quiet-focus")).toBe(true);
+    expect(dom.document.querySelector('[role="tooltip"]')).toBeNull();
+    // Taken once: a later render leaves the focus where the person put it.
+    await dom.dispose();
+    dom = createTestDom();
+    enableFocus();
+    markContainerLanding(detail.id);
+    const field = dom.document.createElement("input");
+    dom.document.body.append(field);
+    field.focus();
+    await dom.render(
+      <PartsTab
+        t={pt}
+        workbench={workbenchOf(detail, bookParts("pt-BR", now))}
+        unit="chapters"
+        onOpen={vi.fn()}
+      />
+    );
+    expect(dom.document.activeElement, "a field the person types in keeps the focus").toBe(field);
   });
 
   it("names an issue's tab and rows as articles, with no Ordenar", async () => {
@@ -742,6 +798,94 @@ describe("a save that ends after the editor left", () => {
     expect(workbenchStatus.get().line?.text).toBe(
       "A ordem parou em “Nossa imagem do universo”: esta parte está gerando notas."
     );
+  });
+});
+
+describe("the plan line's door while the planner is open (T242 K2)", () => {
+  it("is the kit's unavailable link, and never opens the planner again", () => {
+    const container = containerOf(bookDetail("pt-BR", Date.now()))!;
+    const onPlan = vi.fn();
+    const open = renderToString(
+      <PlanLine t={pt} container={container} unit="chapters" onPlan={onPlan} planOpen />
+    );
+    expect(open).toContain('aria-disabled="true"');
+    expect(open).toContain("data-plan-open");
+    const closed = renderToString(
+      <PlanLine t={pt} container={container} unit="chapters" onPlan={onPlan} />
+    );
+    expect(closed).not.toContain('aria-disabled="true"');
+  });
+});
+
+describe("the planner of a container that shows no workbench (T242 round 9)", () => {
+  it("is in the page's “…” menu, and opens in the parts tab", async () => {
+    enableFocus();
+    // The planner focuses its text field: React watches it the legacy way here (no `oninput`).
+    for (const tag of ["textarea", "input"]) {
+      const proto = Object.getPrototypeOf(dom.document.createElement(tag)) as Record<
+        string,
+        unknown
+      >;
+      proto.attachEvent ??= () => undefined;
+      proto.detachEvent ??= () => undefined;
+    }
+    // A book with its own text, no plan and no part: no workbench (T241's predicate).
+    const book = bookDetail("pt-BR", now);
+    const descriptor = { ...(book.metadata.descriptor as Record<string, unknown>) };
+    delete descriptor.tableOfContents;
+    const detail = {
+      ...book,
+      metadata: { ...book.metadata, descriptor },
+      documents: [
+        {
+          id: "00000000-0000-4000-8000-000000000f02",
+          title: book.title,
+          canonicalMarkdown: `# ${book.title}\n\nO texto do próprio livro.\n`,
+          language: "pt-BR",
+          chunks: [],
+          assets: []
+        }
+      ]
+    } as SourceDetail;
+    const app = {
+      knowledge: { getSourceDetail: vi.fn(async () => detail) },
+      library: { parts: vi.fn(async () => ({ parts: [] })) },
+      onAppEvent: () => () => undefined
+    };
+    Object.defineProperty(dom.window, "app", { configurable: true, value: app });
+    await dom.render(
+      <section data-surface="source">
+        <SourcePanelView
+          t={pt}
+          address={workbenchBookAddress}
+          mode="full"
+          detail={detail}
+          snapshot={snapshotOf(detail)}
+          handlers={{
+            onOpen: vi.fn(),
+            onRetryStrip: vi.fn(),
+            onRun: vi.fn(),
+            want: vi.fn(),
+            onDelete: vi.fn()
+          }}
+        />
+      </section>
+    );
+    const tabOf = (id: string) =>
+      dom.host.querySelector<HTMLElement>(`[role="tab"][data-tab="${id}"]`);
+    await dom.act(() => vi.waitFor(() => expect(app.library.parts).toHaveBeenCalled()));
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(tabOf("parts")).toBeNull();
+    dom.key(dom.document.querySelector("[data-source-menu]") as HTMLElement, "Enter");
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const item = dom.document.querySelector<HTMLElement>("[data-plan-parts]");
+    expect(item?.textContent).toBe("Planejar pelo sumário");
+    dom.key(item!, "Enter");
+    await dom.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await dom.act(() =>
+      vi.waitFor(() => expect(dom.document.querySelector("[data-planner]")).not.toBeNull())
+    );
+    expect(tabOf("parts")?.getAttribute("aria-selected")).toBe("true");
   });
 });
 

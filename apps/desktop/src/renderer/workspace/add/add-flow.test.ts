@@ -98,8 +98,10 @@ function flowOver(api: ReturnType<typeof fakeApi>, storage: Storage | null = nul
 }
 
 describe("the Add menu model", () => {
-  it("lists the file picker first with Cmd-N, then a link and a note, and the panel last", () => {
-    expect(addMenuEntries.map((entry) => entry.id)).toEqual(["file", "link", "note"]);
+  it("lists the file picker first with Cmd-N, then a link, a note and a container, and the panel last", () => {
+    expect(addMenuEntries.map((entry) => entry.id)).toEqual(["file", "link", "note", "container"]);
+    // D47 (T242): the container entry opens the composer on a book, at its entry.
+    expect(addMenuEntries[3]).toMatchObject({ action: "openImportPanel", kind: "Book" });
     expect(addMenuEntries[0]).toMatchObject({ action: "pickFile", shortcut: "⌘N" });
     expect(addMenuEntries[1]?.action).toBe("openImportPanel");
     expect(addMoreEntry).toEqual({ id: "more", action: "openImportPanel" });

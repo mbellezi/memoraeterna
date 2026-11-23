@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -8,10 +9,12 @@ import {
   type ReactNode
 } from "react";
 import {
+  AlertTriangle,
   BookOpen,
   CheckCircle2,
   FileCheck,
   ChevronDown,
+  ChevronRight,
   FileText,
   Film,
   Globe2,
@@ -124,6 +127,20 @@ import {
   requiredDetailFields
 } from "./field-registry";
 import type { CatalogueEntry } from "./import-model";
+import {
+  containerEntryKinds,
+  createKeys,
+  entryCreateGate,
+  entryCreateValues,
+  filledKey,
+  gateKeys,
+  identifierHeld,
+  isContainerEntryKind,
+  nextAfterKeys,
+  nextKeys,
+  recordCreateKeys,
+  wholeTextKeys
+} from "./identify/container-entry";
 import { ImportTextEditor, type ImportTextEditorHandle } from "./ImportTextEditor";
 import { composerPage, fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
 import { fileKinds, KindChip, LockedKindChip } from "./KindChip";
@@ -138,6 +155,13 @@ import {
   SectionLabel,
   SideSheet
 } from "./page-parts";
+
+/** Whether a field on the page is (`empty`) or is not (`!empty`) blank; false when it is not there. */
+const emptyField = (field: HTMLElement | null, empty: boolean) => {
+  // Read by its value, not its class: the test DOM has no global input classes.
+  const value = (field as { value?: unknown } | null)?.value;
+  return typeof value === "string" ? (value.trim() === "") === empty : false;
+};
 
 export { compileParts, newPart, partsReady, type ManualPart } from "./ComposerParts";
 
@@ -162,6 +186,8 @@ interface Applied {
   written: Readonly<Record<string, string>>;
   coverBefore: string | null;
   provenanceBefore: FieldProvenance;
+  /** The only record of a typed ISBN or DOI, filled on arrival ("Preenchido pelo catálogo", T242). */
+  alone?: "isbn" | "doi" | undefined;
 }
 
 const fileCover = (file: FileMetadataExtractionResult | null): string | null => {
@@ -377,13 +403,20 @@ export function Composer({
   const [attempted, setAttempted] = useState(false);
   const [applied, setApplied] = useState<Applied | null>(null);
   // Opened on the catalogue, the page is the catalogue's entry until a record or "Seguir sem catálogo".
+  // The direct composer keeps the entry with the lookup off too (frame 7e): nothing is sent, and
+  // "Criar livro" still creates from the title typed there (T242).
   const [onCatalogue, setOnCatalogue] = useState(
     initialFocus === "catalogue" &&
       !file &&
       !draft &&
-      supportsEnrichment(firstKind) &&
-      enrichmentEnabled
+      (isDirect
+        ? supportsEnrichment(firstKind) || isContainerEntryKind(firstKind)
+        : supportsEnrichment(firstKind) && enrichmentEnabled)
   );
+  /** The chip set by hand: an identifier no longer moves it (T242). */
+  const [kindByHand, setKindByHand] = useState(false);
+  /** Why the entry's "Criar livro" was refused, until the entry or the chip changes. */
+  const [entryBlocked, setEntryBlocked] = useState<keyof typeof gateKeys | null>(null);
   const [lookup, setLookup] = useState<{ state: LookupState; entry: CatalogueEntry }>({
     state: "idle",
     entry: { kind: "empty" }
@@ -548,7 +581,12 @@ export function Composer({
       initialFocus === "link"
         ? fieldEl("compose-url")
         : initialFocus === "catalogue"
-          ? fieldEl("catalogue-entry")
+          ? // F1: an issue whose entry is typed and whose publication is blank opens on that field,
+            // the one thing it waits for; otherwise the entry.
+            emptyField(fieldEl("catalogue-entry"), false) &&
+            emptyField(fieldEl("compose-publicationTitle"), true)
+            ? fieldEl("compose-publicationTitle")
+            : fieldEl("catalogue-entry")
           : initialFocus === "text"
             ? fieldEl("compose-text")
             : null;
@@ -625,6 +663,18 @@ export function Composer({
     setValues((current) => ({ ...initialValues(next), ...current }));
     if (!isContainerType(next)) setMode("document");
     setDuplicate(null);
+  }
+
+  /** The chip, by the person: from now on an identifier never moves it (T242). */
+  function chooseKindByHand(next: SourceItemType) {
+    setKindByHand(true);
+    setEntryBlocked(null);
+    chooseKind(next);
+  }
+
+  /** An ISBN or DOI recognised in the entry: the chip follows unless it was set by hand. */
+  function chooseKindByIdentifier(next: SourceItemType) {
+    if (!kindByHand) chooseKind(next);
   }
 
   /** The link field: a YouTube link on "Artigo web" turns the chip to Vídeo (D46). */
@@ -713,16 +763,24 @@ export function Composer({
 
   /** Applies a record against what the form holds now: only the fields still empty (D47). */
   function applyRecord(record: CatalogueRecord) {
-    const names = emptyFieldsFilled(record.values, valuesRef.current);
+    // The ISBN or DOI the person typed is theirs (no globe; Undo keeps it): it goes in first (T242).
+    const typed = Object.fromEntries(
+      Object.entries(record.typed ?? {}).filter(([name]) => isUnset(name, valuesRef.current[name]))
+    );
+    const names = emptyFieldsFilled(record.values, { ...valuesRef.current, ...typed });
     const written = Object.fromEntries(names.map((name) => [name, record.values[name]!]));
     setValues((current) => ({
       ...current,
+      ...Object.fromEntries(Object.entries(typed).filter(([name]) => isUnset(name, current[name]))),
       ...Object.fromEntries(
         Object.entries(written).filter(([name]) => isUnset(name, current[name]))
       )
     }));
     setProvenance((current) => ({
       ...current,
+      ...Object.fromEntries(
+        Object.keys(typed).map((name) => [name, { source: "manual" as const }])
+      ),
       ...Object.fromEntries(names.map((name) => [name, record.provenance[name]!]))
     }));
     setFromCatalogue((current) => new Set([...current, ...names]));
@@ -735,7 +793,8 @@ export function Composer({
             provider: record.provider,
             written,
             coverBefore: coverAssetId,
-            provenanceBefore: provenance
+            provenanceBefore: provenance,
+            alone: record.alone
           }
     );
     if (record.coverAssetId) {
@@ -767,17 +826,73 @@ export function Composer({
     if (!applied.coverBefore) setCover(null);
     setApplied(null);
     if (untouched.includes("title")) setTitleEdited(false);
-    if (!valuesRef.current.title?.trim() || untouched.includes("title")) setOnCatalogue(true);
+    if (!valuesRef.current.title?.trim() || untouched.includes("title")) {
+      // V4: back on the entry, a failure from the composer's last save no longer applies.
+      setSaveFailure(null);
+      setOnCatalogue(true);
+    }
   }
 
-  function skipCatalogue() {
-    const entry = lookup.entry;
-    if (entry.kind === "title" && !values.title?.trim()) {
-      set("title", entry.value);
-      setTitleEdited(true);
+  /**
+   * Writes what the entry holds into the form's empty fields (its title, a typed ISBN or DOI), each
+   * the person's own; returns the values the form now holds.
+   */
+  function takeEntry(): { values: FormValues; added: string[] } {
+    const next = entryCreateValues(lookup.entry, valuesRef.current);
+    const added = Object.keys(next).filter((name) => next[name] !== valuesRef.current[name]);
+    if (added.length > 0) {
+      setValues(next);
+      setProvenance((current) => ({
+        ...current,
+        ...Object.fromEntries(added.map((name) => [name, { source: "manual" as const }]))
+      }));
+      if (added.includes("title")) setTitleEdited(true);
     }
+    return { values: next, added };
+  }
+
+  /** "Seguir sem catálogo", or the entry's "Texto do livro inteiro": the composer, at its text. */
+  function skipCatalogue() {
+    takeEntry();
     setOnCatalogue(false);
     window.requestAnimationFrame(() => fieldEl("compose-text")?.focus());
+  }
+
+  /** A link typed in the container entry: the composer of a web article, its page fetched. */
+  function openLinkFromEntry(url: string) {
+    setOnCatalogue(false);
+    setKindByHand(false);
+    fetchLonePage(url);
+  }
+
+  /**
+   * The entry's primary (⌘↵, frames 7a-7g): "Criar livro" / "Criar edição" / "Criar artigo
+   * acadêmico" creates the container from what the entry and the chip hold, with no text; it lands
+   * on its parts. An identifier with no record still needs a title: the composer opens at it, the
+   * identifier kept. An issue waits for its publication's name, the focus in that field.
+   */
+  function createFromEntry() {
+    if (!direct || savingRef.current) return;
+    const entry = lookup.entry;
+    if (entry.kind === "url") {
+      openLinkFromEntry(entry.value);
+      return;
+    }
+    const gate = entryCreateGate(kind, entry, entryCreateValues(entry, valuesRef.current));
+    if (!gate.ready) {
+      setEntryBlocked(gate.reason);
+      if (gate.reason === "title" && entry.kind !== "empty") {
+        takeEntry();
+        setOnCatalogue(false);
+        window.requestAnimationFrame(() => fieldEl("compose-title")?.focus());
+      } else if (gate.reason === "publicationTitle")
+        window.requestAnimationFrame(() => fieldEl("compose-publicationTitle")?.focus());
+      else window.requestAnimationFrame(() => fieldEl("catalogue-entry")?.focus());
+      return;
+    }
+    setEntryBlocked(null);
+    const taken = takeEntry();
+    void saveDirect("open", taken);
   }
 
   async function fetchLink(urlOverride?: string, kindOverride?: SourceItemType) {
@@ -822,14 +937,20 @@ export function Composer({
     }
   }
 
-  async function saveDirect(intent: SaveIntent) {
+  async function saveDirect(
+    intent: SaveIntent,
+    /** The container entry's values (T242): saved as they are, with no text, before React re-renders. */
+    fromEntry?: { values: FormValues; added: readonly string[] }
+  ) {
     if (!direct || savingRef.current) return;
-    if (onCatalogue) {
-      skipCatalogue();
+    if (onCatalogue && !fromEntry) {
+      createFromEntry();
       return;
     }
-    setAttempted(true);
-    if (!ready) return;
+    if (!fromEntry) {
+      setAttempted(true);
+      if (!ready) return;
+    }
     savingRef.current = true;
     setSaving(true);
     setSaveFailure(null);
@@ -837,15 +958,29 @@ export function Composer({
     let outcome: Awaited<ReturnType<DirectSave["save"]>>;
     try {
       outcome = await direct.save(
-        {
-          kind,
-          values: saveValues,
-          provenance,
-          coverAssetId,
-          content: text,
-          fromCatalogue: [...fromCatalogue]
-        },
-        duplicate ? duplicate.policy : null,
+        fromEntry
+          ? {
+              kind,
+              values: fromEntry.values,
+              provenance: {
+                ...provenance,
+                ...Object.fromEntries(
+                  fromEntry.added.map((name) => [name, { source: "manual" as const }])
+                )
+              },
+              coverAssetId,
+              content: "",
+              fromCatalogue: [...fromCatalogue]
+            }
+          : {
+              kind,
+              values: saveValues,
+              provenance,
+              coverAssetId,
+              content: text,
+              fromCatalogue: [...fromCatalogue]
+            },
+        duplicate && !fromEntry ? duplicate.policy : null,
         container ? "open" : intent
       );
     } catch {
@@ -859,11 +994,16 @@ export function Composer({
     draftStore.hold(false);
     if (!mounted.current) return;
     setSaving(false);
+    // A refused creation from the entry goes on in the composer, where its band or its reason
+    // shows (a source already in the Library: the duplicate's choices).
+    if (fromEntry) setOnCatalogue(false);
     if (outcome.status === "duplicate")
       setDuplicate({
         candidate: outcome.candidate,
         policy: "version",
-        asked: { title: shownTitle, text, kind }
+        asked: fromEntry
+          ? { title: fromEntry.values.title ?? "", text: "", kind }
+          : { title: shownTitle, text, kind }
       });
     else setSaveFailure(outcome.message);
   }
@@ -1119,9 +1259,14 @@ export function Composer({
         <>
           <CheckCircle2 aria-hidden="true" />
           <span>
-            {providerKey
-              ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
-              : t("import.catalogue.appliedByOther", { values: { provider: applied.provider } })}
+            {applied.alone
+              ? // "Preenchido pelo catálogo: o único registro deste ISBN, da Open Library." (7d, 7f)
+                t(filledKey(applied.alone, providerKey), {
+                  values: { provider: applied.provider }
+                })
+              : providerKey
+                ? t(`import.catalogue.appliedBy.${providerKey}` as MessageKey)
+                : t("import.catalogue.appliedByOther", { values: { provider: applied.provider } })}
           </span>
           <Button variant="link" size="sm" onClick={undoRecord}>
             {t("import.catalogue.undo")}
@@ -1172,9 +1317,12 @@ export function Composer({
   const saveLabel = t(
     saving
       ? "import.composer.saving"
-      : kind === "PeriodicalIssue"
-        ? "import.composer.saveIssue"
-        : "import.composer.save"
+      : // A book, an issue or a paper with no text yet is created, with its record only (7c-7g).
+        isContainerEntryKind(kind) && !partContext && !text.trim()
+        ? createKeys[kind]
+        : kind === "PeriodicalIssue"
+          ? "import.composer.saveIssue"
+          : "import.composer.save"
   );
   const resting = busy || saving || gate.reason === "text";
   // "Salvar" waits for the text: the status row says so until any event line takes its place.
@@ -1266,16 +1414,171 @@ export function Composer({
       />
     ) : null;
 
+  /**
+   * A kind's required fields beside its chip ("Nome da publicação" for an issue); at the container
+   * entry (the catalogue page, its only other place) the label says it is required in words (I1:
+   * "Nome da publicação (obrigatório)").
+   */
+  const requiredMarked = onCatalogue && isDirect;
+  const requiredView = required.map((name) => {
+    const field = detailFields(kind).find((item) => item.name === name)!;
+    return (
+      <span key={name} className="inline-flex items-center gap-2" data-field={`compose-${name}`}>
+        <label
+          htmlFor={idOf(`compose-${name}`)}
+          className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
+        >
+          {requiredMarked
+            ? t("import.container.requiredLabel", { values: { field: t(fieldLabelKey(name)) } })
+            : t(fieldLabelKey(name))}
+        </label>
+        <FieldControl
+          t={t}
+          field={field}
+          id={idOf(`compose-${name}`)}
+          value={values[name] ?? ""}
+          onChange={(value) => {
+            set(name, value);
+            setEntryBlocked(null);
+          }}
+          disabled={locked}
+        />
+      </span>
+    );
+  });
+
+  // The container entry (T242, frames 7a-7g): the chip of the three container kinds under the
+  // entry, an issue's publication beside it, the fold into the text, and "Criar livro ⌘↵".
+  const entryKind = isContainerEntryKind(kind) ? kind : "Book";
+  const entryEmpty = lookup.entry.kind === "empty" && !values.title?.trim();
+  const entryGate = entryCreateGate(kind, lookup.entry, entryCreateValues(lookup.entry, values));
+  const entryChips = (
+    <div className="grid justify-items-start gap-1.5">
+      <MetaLine>
+        <KindChip
+          t={t}
+          kind={kind}
+          onKind={chooseKindByHand}
+          disabled={locked}
+          kinds={containerEntryKinds}
+        />
+        {requiredView}
+      </MetaLine>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-2.5"
+        data-entry-text=""
+        disabled={locked}
+        onClick={skipCatalogue}
+      >
+        <ChevronRight aria-hidden="true" />
+        <span className="font-semibold text-foreground">{t(wholeTextKeys[entryKind])}</span>
+        <span className="font-normal text-secondary-foreground">
+          {t("import.container.optional")}
+        </span>
+      </Button>
+    </div>
+  );
+  // H3: an issue with its publication blank cannot be created: the button is unavailable and the
+  // reason sits beside it from the start (its field is on screen, beside the chip).
+  const publicationMissing =
+    !entryEmpty && !entryGate.ready && entryGate.reason === "publicationTitle";
+  // I1: an issue's missing publication is said beside the button it holds back (as the bulk's
+  // reason is), not in a strip above the footer; a save failure keeps its own line above (Q5: both
+  // show, and the button names both).
+  const entryWhy = publicationMissing ? t(gateKeys.publicationTitle) : null;
+  const entryStatus =
+    saveFailure && !saving
+      ? t(saveFailure)
+      : entryBlocked &&
+          !entryGate.ready &&
+          entryGate.reason === entryBlocked &&
+          !(publicationMissing && entryBlocked === "publicationTitle")
+        ? t(gateKeys[entryBlocked])
+        : null;
+  const entryStatusWarns = Boolean((saveFailure && !saving) || entryBlocked);
+  const entryResults = lookup.state === "results";
+  const id = useId();
+  const escapeCancels = Boolean(onCatalogue && onCancel && !locked && !detailsOpen && !busy);
+  const entryFooter =
+    isDirect && direct && onCatalogue ? (
+      <ImportFooter
+        {...(entryStatus
+          ? {
+              status: <span id={`${id}-entry-status`}>{entryStatus}</span>,
+              statusTone: entryStatusWarns ? ("warning" as const) : ("neutral" as const)
+            }
+          : {})}
+        note={t(
+          entryResults
+            ? nextAfterKeys[entryKind]
+            : entryEmpty
+              ? "import.container.next.empty"
+              : nextKeys[entryKind]
+        )}
+        actions={
+          <>
+            {entryWhy ? (
+              <span
+                id={`${id}-entry-why`}
+                data-entry-blocked=""
+                className="flex max-w-[15rem] items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]"
+              >
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+                {entryWhy}
+              </span>
+            ) : null}
+            {onCancel ? (
+              <Button variant="secondary" disabled={locked} data-entry-cancel="" onClick={onCancel}>
+                {t("shell.actions.cancel")}
+                <Kbd aria-hidden="true">Esc</Kbd>
+              </Button>
+            ) : null}
+            <Button
+              variant={entryResults ? "secondary" : "primary"}
+              unavailable={entryEmpty || publicationMissing}
+              busy={saving}
+              data-entry-create=""
+              {...(publicationMissing
+                ? {
+                    "aria-describedby": [
+                      entryStatus ? `${id}-entry-status` : null,
+                      `${id}-entry-why`
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                : {})}
+              aria-keyshortcuts="Meta+Enter"
+              onClick={createFromEntry}
+            >
+              {t(saving ? "import.container.creating" : createKeys[entryKind])}
+              <Kbd
+                {...(entryResults || entryEmpty || publicationMissing || saving
+                  ? {}
+                  : { tone: "on-solid" as const })}
+              >
+                ⌘↵
+              </Kbd>
+            </Button>
+          </>
+        }
+      />
+    ) : null;
+
   const footer =
     directFooter ??
+    entryFooter ??
     (onCatalogue ? (
       <ImportFooter
         note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
         actions={
           <>
             {onCancel ? (
-              <Button variant="ghost" disabled={busy} onClick={onCancel}>
+              <Button variant="secondary" disabled={busy} onClick={onCancel}>
                 {t("shell.actions.cancel")}
+                <Kbd aria-hidden="true">Esc</Kbd>
               </Button>
             ) : null}
             {lookup.state === "results" ? (
@@ -1664,6 +1967,13 @@ export function Composer({
       footer={footer}
       onSubmit={proceed}
       {...(isDirect && !container ? { onSubmitAnother: () => void saveDirect("another") } : {})}
+      onKeyDown={(event) => {
+        // H4: the catalogue's and the entry's "Cancelar" print "Esc", so Esc cancels there (a sheet
+        // or a menu above takes it first).
+        if (event.key !== "Escape" || event.defaultPrevented || !escapeCancels) return;
+        event.preventDefault();
+        onCancel?.();
+      }}
     >
       <div ref={root}>
         <PageGrid
@@ -1709,9 +2019,24 @@ export function Composer({
                   idScope={scope}
                   enabled={enrichmentEnabled}
                   sourceType={kind}
-                  onKind={chooseKind}
+                  onKind={chooseKindByIdentifier}
                   onRecord={applyRecord}
-                  onState={(state, entry) => setLookup({ state, entry })}
+                  onState={(state, entry) => {
+                    setLookup({ state, entry });
+                    if (entry.kind !== lookup.entry.kind) setEntryBlocked(null);
+                  }}
+                  kindHeld={identifierHeld({
+                    current: kind,
+                    entry: lookup.entry,
+                    byHand: kindByHand
+                  })}
+                  {...(isDirect
+                    ? {
+                        belowEntry: entryChips,
+                        onLink: openLinkFromEntry,
+                        createKey: recordCreateKeys[entryKind]
+                      }
+                    : {})}
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />
@@ -1769,35 +2094,11 @@ export function Composer({
                       <KindChip
                         t={t}
                         kind={kind}
-                        onKind={chooseKind}
+                        onKind={chooseKindByHand}
                         disabled={locked}
                         {...(isFile ? { kinds: fileKinds } : {})}
                       />
-                      {required.map((name) => {
-                        const field = detailFields(kind).find((item) => item.name === name)!;
-                        return (
-                          <span
-                            key={name}
-                            className="inline-flex items-center gap-2"
-                            data-field={`compose-${name}`}
-                          >
-                            <label
-                              htmlFor={idOf(`compose-${name}`)}
-                              className="shrink-0 whitespace-nowrap text-sm text-secondary-foreground"
-                            >
-                              {t(fieldLabelKey(name))}
-                            </label>
-                            <FieldControl
-                              t={t}
-                              field={field}
-                              id={idOf(`compose-${name}`)}
-                              value={values[name] ?? ""}
-                              onChange={(value) => set(name, value)}
-                              disabled={locked}
-                            />
-                          </span>
-                        );
-                      })}
+                      {requiredView}
                       {titleLive && shownTitle ? (
                         // What the chip means, on hover and on focus, and to a screen reader (B7).
                         <Tooltip
@@ -1946,8 +2247,14 @@ export function Composer({
                   idScope={scope}
                   enabled={enrichmentEnabled}
                   sourceType={kind}
-                  onKind={chooseKind}
+                  onKind={chooseKindByIdentifier}
                   onRecord={applyRecord}
+                  onState={(state, entry) => setLookup({ state, entry })}
+                  kindHeld={identifierHeld({
+                    current: kind,
+                    entry: lookup.entry,
+                    byHand: kindByHand
+                  })}
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />

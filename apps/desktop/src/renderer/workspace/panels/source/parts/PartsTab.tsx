@@ -8,7 +8,15 @@ import {
   useState,
   type ReactNode
 } from "react";
-import { AlertTriangle, Check, ChevronRight, ListOrdered, RotateCw } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  ClipboardPaste,
+  ListOrdered,
+  ListTree,
+  RotateCw
+} from "lucide-react";
 import { formatObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -19,7 +27,11 @@ import { Kbd } from "../../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
+import { takeContainerLanding } from "../../../add/container-landing";
+import { BulkPaste, BulkSeedContext } from "../../import/bulk/BulkPaste";
 import type { PartUnit } from "../../import/composer/part-rules";
+import { focusIsTheirs } from "../../import/composer/workbench-status";
+import { Planner, PlannerSeedContext } from "./planner/Planner";
 import {
   changedOrder,
   listText,
@@ -37,7 +49,14 @@ import {
   type WorkbenchRow
 } from "./parts-model";
 import type { OrderResult, Workbench } from "./use-workbench";
-import { CountLine, FittedTitle, ProgressLine, RowState, WriteButton } from "./WorkbenchBits";
+import {
+  CountLine,
+  FittedTitle,
+  focusQuietly,
+  ProgressLine,
+  RowState,
+  WriteButton
+} from "./WorkbenchBits";
 
 /**
  * The "Capítulos" tab of a container's Source page (D47 "The workbench", frames 1a-1g): the count
@@ -120,7 +139,87 @@ export function PartsTab({
   const [ordering, setOrdering] = useState(false);
   // "Ordem salva." once the whole batch is saved: the editor closes and the list reads again.
   const [announced, setAnnounced] = useState<{ serial: number } | null>(null);
+  // "Plano guardado: 7 capítulos." after "Guardar plano", "3 capítulos criados." after a paste of
+  // many, until the person acts again.
+  const [notice, setNotice] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const { read, rows, target, counts } = workbench;
+  // After a saved plan the focus goes to the page's action, "Escrever capítulo 1" (frame 5c).
+  const focusWrite = useRef(false);
+  // A book the container entry just created lands here the same way (frame 1b).
+  useEffect(() => {
+    if (workbench.panel !== null) return;
+    const write = listRef.current?.querySelector<HTMLElement>("[data-part-write]");
+    // One visible panel claims the mark: a hidden one (another tab, a panel behind) leaves it.
+    if (!write || write.closest("[hidden]")) return;
+    const landed = workbench.container ? takeContainerLanding(workbench.container.id) : false;
+    if (!focusWrite.current && !landed) return;
+    focusWrite.current = false;
+    // The person's focus (a field, a menu, a dialog, the command palette) is never taken (the
+    // focusPartRow rule); the page's own focus opens no tip and shows the kit's one ring (G7).
+    if (focusIsTheirs(globalThis.document?.activeElement ?? null)) return;
+    focusQuietly(write);
+  });
+  // Screens only (no provider in the app): a page seeded with contents or a paste opens on it.
+  const planSeed = useContext(PlannerSeedContext);
+  const bulkSeed = useContext(BulkSeedContext);
+  const seededOpen = useRef(false);
+  useEffect(() => {
+    if (seededOpen.current || workbench.panel !== null || !workbench.container || !target) return;
+    const panel = planSeed?.open ? "plan" : bulkSeed?.open ? "bulk" : null;
+    if (!panel) return;
+    seededOpen.current = true;
+    workbench.openPanel(panel);
+  });
+
+  if (workbench.panel === "plan" && workbench.container)
+    return (
+      <Planner
+        t={t}
+        containerId={workbench.container.id}
+        unit={unit}
+        containerType={workbench.container.type}
+        // The plan as stored when the planner opened (C1), not the page's later reads.
+        plan={workbench.planBase?.plan ?? null}
+        written={rows.filter((row) => row.kind === "part").length}
+        onSave={workbench.savePlan}
+        onReload={workbench.reloadContainer}
+        onClose={(saved) => {
+          setNotice(saved);
+          focusWrite.current = saved !== null;
+          workbench.closePanel();
+        }}
+      />
+    );
+  if (workbench.panel === "bulk" && workbench.container && target && counts)
+    return (
+      <BulkPaste
+        t={t}
+        unit={unit}
+        container={workbench.container}
+        rows={rows}
+        head={
+          <>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <CountLine t={t} counts={counts} />
+            </div>
+            <ProgressLine t={t} unit={unit} rows={rows} className="mb-3" />
+          </>
+        }
+        onSaved={() => workbench.retry()}
+        onClose={(created) => {
+          setNotice(
+            created > 0
+              ? t(created === 1 ? bulkDoneOneKeys[unit] : bulkDoneKeys[unit], {
+                  values: { count: created }
+                })
+              : null
+          );
+          focusWrite.current = created > 0;
+          workbench.closePanel();
+        }}
+      />
+    );
 
   if (read.status === "loading" || read.status === "none")
     return (
@@ -145,9 +244,39 @@ export function PartsTab({
     );
   if (!target || !counts) return null;
 
+  const starts = (
+    <OtherStarts
+      t={t}
+      unit={unit}
+      hasPlan={Boolean(workbench.container?.plan?.entries.length)}
+      onPlan={() => {
+        setNotice(null);
+        workbench.openPanel("plan");
+      }}
+      onBulk={() => {
+        setNotice(null);
+        workbench.openPanel("bulk");
+      }}
+    />
+  );
+  const plannedLine = notice ? (
+    <p
+      className="m-0 mb-3 flex items-center gap-2 text-sm text-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-success"
+      data-workbench-notice=""
+    >
+      <Check aria-hidden="true" />
+      <span className="[text-wrap:pretty]">{notice}</span>
+    </p>
+  ) : null;
+
   if (rows.length === 0)
     return (
-      <section className="max-w-[37.5rem]" data-parts-empty="" data-workbench-state="empty">
+      <section
+        ref={listRef}
+        className="max-w-[37.5rem]"
+        data-parts-empty=""
+        data-workbench-state="empty"
+      >
         <div className="rounded-lg border border-border bg-surface p-5">
           <h3 className="m-0 mb-1.5 font-reading text-lg font-semibold text-foreground [text-wrap:balance]">
             {t(emptyTitleKeys[unit])}
@@ -156,6 +285,7 @@ export function PartsTab({
             {t(emptyBodyKeys[unit])}
           </p>
           <WriteButton t={t} target={target} unit={unit} onWrite={workbench.write} />
+          <div className="mt-3">{starts}</div>
         </div>
       </section>
     );
@@ -180,11 +310,19 @@ export function PartsTab({
     );
 
   return (
-    <section className="max-w-[37.5rem]" data-parts-list="" data-workbench-state="success">
+    <section
+      ref={listRef}
+      className="max-w-[37.5rem]"
+      data-parts-list=""
+      data-workbench-state="success"
+    >
       <p role="status" aria-live="polite" className="sr-only">
         {announced ? <span key={announced.serial}>{t("sourcePage.parts.order.done")}</span> : null}
       </p>
       {planLine}
+      <div role="status" aria-live="polite">
+        {plannedLine}
+      </div>
       {/* The count and the page's action on one line, the strip under them across the list. */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <CountLine t={t} counts={counts} />
@@ -214,14 +352,17 @@ export function PartsTab({
           </li>
         ))}
       </ul>
-      {canOrder ? (
-        <div className="mt-2 mb-1 flex flex-wrap gap-x-2">
+      <div className="mt-2 mb-1 flex flex-wrap gap-x-2">
+        {canOrder ? (
           <Button
             type="button"
             variant="ghost"
             size="compact"
             data-parts-order=""
-            onClick={() => setOrdering(true)}
+            onClick={() => {
+              setNotice(null);
+              setOrdering(true);
+            }}
           >
             <ListOrdered aria-hidden="true" />
             {t(
@@ -230,9 +371,69 @@ export function PartsTab({
                 : "sourcePage.parts.order.open.chapters"
             )}
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="compact"
+          data-bulk-open=""
+          onClick={() => {
+            setNotice(null);
+            workbench.openPanel("bulk");
+          }}
+        >
+          <ClipboardPaste aria-hidden="true" />
+          {t(bulkOpenKeys[unit])}
+        </Button>
+      </div>
     </section>
+  );
+}
+
+const bulkOpenKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.open.chapters",
+  sections: "import.bulk.open.sections",
+  articles: "import.bulk.open.articles"
+};
+const bulkDoneKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.done.chapters",
+  sections: "import.bulk.done.sections",
+  articles: "import.bulk.done.articles"
+};
+const bulkDoneOneKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.doneOne.chapters",
+  sections: "import.bulk.doneOne.sections",
+  articles: "import.bulk.doneOne.articles"
+};
+
+/**
+ * The empty book's two other starts (frame 1b), quiet, on one line under its action: plan from the
+ * contents ("Editar plano" when the book has one) and paste many parts at once.
+ */
+function OtherStarts({
+  t,
+  unit,
+  hasPlan,
+  onPlan,
+  onBulk
+}: {
+  t: Translator;
+  unit: PartUnit;
+  hasPlan: boolean;
+  onPlan: () => void;
+  onBulk: () => void;
+}) {
+  return (
+    <div className="-ml-2.5 flex flex-wrap gap-x-1 gap-y-1">
+      <Button type="button" variant="ghost" size="compact" data-plan-open="" onClick={onPlan}>
+        <ListTree aria-hidden="true" />
+        {t(hasPlan ? "sourcePage.plan.open.edit" : "sourcePage.plan.open.none")}
+      </Button>
+      <Button type="button" variant="ghost" size="compact" data-bulk-open="" onClick={onBulk}>
+        <ClipboardPaste aria-hidden="true" />
+        {t(bulkOpenKeys[unit])}
+      </Button>
+    </div>
   );
 }
 

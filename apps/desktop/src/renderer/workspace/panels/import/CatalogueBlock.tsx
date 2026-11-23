@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, BookOpen, CheckCircle2, Globe2, Lock, Search } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, BookOpen, CheckCircle2, Globe2, Link2, Lock, Search } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -11,12 +11,22 @@ import { Kbd } from "../../../components/ui/kbd";
 import {
   draftToValues,
   expandProvenance,
+  supportsEnrichment,
   type FieldProvenance,
   type FormValues
 } from "./descriptor-values";
-import { kindOfEntry, recogniseCatalogueEntry, type CatalogueEntry } from "./import-model";
+import { identifierDropped, kindNameKeys } from "./identify/container-entry";
+import {
+  kindOfEntry,
+  recogniseCatalogueEntry,
+  valuesOfEntry,
+  type CatalogueEntry
+} from "./import-model";
 
-/** A status line under the entry: a glyph and a sentence that never leaves its last word alone. */
+/**
+ * A status line under the entry: a glyph and a sentence that never leaves its last word alone; the
+ * sentences that quote a title wrap balanced (S7: no “Brás Cubas” alone on a line).
+ */
 const statusLine =
   "m-0 flex items-start gap-2 text-sm text-secondary-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
 
@@ -36,6 +46,10 @@ export interface CatalogueRecord {
   provenance: FieldProvenance;
   coverAssetId: string | null;
   provider: string;
+  /** The only record of a typed ISBN or DOI, applied on arrival (no choice was made). */
+  alone?: "isbn" | "doi";
+  /** The identifier the person typed, as its field ("isbn13", "doi"): theirs, not the record's. */
+  typed?: FormValues;
 }
 
 /** The provider ids the copy names with their own article ("da Open Library", "do Google Books"). */
@@ -99,7 +113,11 @@ export function CatalogueBlock({
   initialEntry = "",
   asPage = false,
   entryRef,
-  idScope
+  idScope,
+  belowEntry,
+  onLink,
+  kindHeld = false,
+  createKey
 }: {
   t: Translator;
   enabled: boolean;
@@ -115,6 +133,14 @@ export function CatalogueBlock({
   entryRef?: React.Ref<HTMLInputElement>;
   /** The composer's id scope (`composer-ids.ts`): two composers never share an id. */
   idScope?: string;
+  /** The container entry (T242, frame 7a): the kind chip and its required field under the entry. */
+  belowEntry?: ReactNode;
+  /** A link typed in the entry goes to the web article's composer (↵ or the line's button). */
+  onLink?: (url: string) => void;
+  /** The chip was set by hand: a recognised identifier says the kind stayed (T242). */
+  kindHeld?: boolean;
+  /** The container entry: what ⌘↵ does beside the records ("cria o livro"), said with ↵ (G6). */
+  createKey?: MessageKey;
 }) {
   const [text, setText] = useState(initialEntry);
   const entryId = idScope ? `${idScope}-catalogue-entry` : "catalogue-entry";
@@ -134,13 +160,20 @@ export function CatalogueBlock({
     !enabled ||
     entry.kind === "empty" ||
     entry.kind === "url" ||
-    (entry.kind === "title" && entry.value.length < 2)
+    (entry.kind === "title" && entry.value.length < 2) ||
+    // A magazine's issue has no catalogue by title (T242, frame 7g); an identifier still goes.
+    (entry.kind === "title" && !supportsEnrichment(sourceType))
       ? null
       : `${entry.kind}:${entry.value}:${attempt}`;
+  // A title on a kind with no catalogue by title (an issue): nothing is asked, and the entry says so.
+  const noTitleLookup =
+    enabled && entry.kind === "title" && entry.value.length >= 2 && !supportsEnrichment(sourceType);
   const answered = lookupKey !== null && lookup?.key === lookupKey ? lookup : null;
   const state: LookupState = lookupKey === null ? "idle" : (answered?.state ?? "loading");
   const candidates = answered?.candidates ?? [];
   const identifierKind = kindOfEntry(entry);
+  // The kind set by hand keeps no field for the typed identifier: it is said, never dropped silently.
+  const dropped = kindHeld && identifierDropped(sourceType, entry);
   const current = useRef(lookupKey);
   // This ISBN's records first, then the same work's other editions (4a); a title lists them all.
   const isbnDigits = entry.kind === "isbn" ? isbnKey(entry.value) : null;
@@ -160,6 +193,18 @@ export function CatalogueBlock({
   const choose = (index: number) => setChoice({ key: lookupKey, index });
   /** ↑ ↓ choose a record and ↵ uses it, from the entry itself. */
   const onEntryKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      entry.kind === "url" &&
+      onLink &&
+      event.key === "Enter" &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      onLink(entry.value);
+      return;
+    }
     if (state !== "results" || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -205,11 +250,14 @@ export function CatalogueBlock({
           .then(async (results) => {
             if (!live) return;
             setLookup({ key, state: results.length ? "results" : "empty", candidates: results });
-            if (results.length === 1 && entry.kind !== "title") await apply(results[0]!, key);
+            if (results.length === 1 && (entry.kind === "isbn" || entry.kind === "doi"))
+              await apply(results[0]!, key, entry.kind);
           })
           .catch(() => live && setLookup({ key, state: "error", candidates: [] }));
       },
-      entry.kind === "title" ? titleLookupDelayMs : 0
+      // An identifier goes at once only when it is complete (an ISBN-13); an ISBN-10, a DOI or a title
+      // waits for the entry to rest: an ISBN-10 may be the start of an ISBN-13 being typed (T242).
+      entry.kind === "isbn" && isbnKey(entry.value).length === 13 ? 0 : titleLookupDelayMs
     );
     return () => {
       live = false;
@@ -219,9 +267,17 @@ export function CatalogueBlock({
   }, [lookupKey]);
 
   /** Applies a record; a record whose entry changed while its cover downloaded is dropped. */
-  async function apply(candidate: EnrichmentCandidate, key: string | null) {
+  async function apply(
+    candidate: EnrichmentCandidate,
+    key: string | null,
+    /** The identifier whose only record this is, applied on arrival (D47, frames 7d, 7f). */
+    alone?: "isbn" | "doi"
+  ) {
     if (applying.current) return;
     applying.current = true;
+    // The entry these records answer: a typed ISBN or DOI stays the person's own value.
+    const identifier =
+      sent.current.kind === "isbn" || sent.current.kind === "doi" ? sent.current : null;
     try {
       let coverAssetId: string | null = null;
       if (candidate.coverUrl) {
@@ -233,7 +289,12 @@ export function CatalogueBlock({
         }
       }
       if (key !== null && current.current !== key) return;
-      onRecord({ ...recordOf(candidate), coverAssetId });
+      onRecord({
+        ...recordOf(candidate),
+        coverAssetId,
+        ...(alone ? { alone } : {}),
+        ...(identifier ? { typed: valuesOfEntry(identifier) } : {})
+      });
     } finally {
       applying.current = false;
     }
@@ -297,18 +358,47 @@ export function CatalogueBlock({
           />
         </div>
       )}
+      {asPage ? belowEntry : null}
 
       {identifierKind && (entry.kind === "isbn" || entry.kind === "doi") ? (
-        <p className={cn(statusLine, "[&>svg]:text-success")}>
-          <CheckCircle2 aria-hidden="true" />
+        <p
+          className={cn(statusLine, dropped ? "[&>svg]:text-warning" : "[&>svg]:text-success")}
+          data-identifier={dropped ? "dropped" : kindHeld ? "held" : "recognised"}
+        >
+          {dropped ? <AlertTriangle aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
           <span>
-            {t(
-              entry.kind === "isbn"
-                ? "import.catalogue.isbnRecognised"
-                : "import.catalogue.doiRecognised",
-              { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
-            )}
+            {dropped
+              ? t(
+                  entry.kind === "isbn"
+                    ? "import.container.isbnDropped"
+                    : "import.container.doiDropped",
+                  { values: { kind: t(kindNameKeys[sourceType]) } }
+                )
+              : kindHeld
+                ? t(
+                    entry.kind === "isbn"
+                      ? "import.container.isbnHeld"
+                      : "import.container.doiHeld",
+                    {
+                      values: { kind: t(kindNameKeys[sourceType]) }
+                    }
+                  )
+                : t(
+                    entry.kind === "isbn"
+                      ? "import.catalogue.isbnRecognised"
+                      : "import.catalogue.doiRecognised",
+                    { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
+                  )}
           </span>
+        </p>
+      ) : null}
+      {entry.kind === "url" && onLink ? (
+        <p className={cn(statusLine, "flex-wrap items-center [&>svg]:mt-0")}>
+          <Link2 aria-hidden="true" />
+          <span>{t("import.container.link")}</span>
+          <Button variant="link" size="sm" onClick={() => onLink(entry.value)}>
+            {t("import.container.openLink")}
+          </Button>
         </p>
       ) : null}
 
@@ -326,7 +416,7 @@ export function CatalogueBlock({
         <div role="status" className="grid gap-1.5">
           <p className={statusLine}>
             <Globe2 aria-hidden="true" />
-            <span>{sentLabel(entry, "sending")}</span>
+            <span className="[text-wrap:balance]">{sentLabel(entry, "sending")}</span>
           </p>
           <p className="m-0 text-sm text-secondary-foreground">{t("import.catalogue.looking")}</p>
         </div>
@@ -349,7 +439,7 @@ export function CatalogueBlock({
         <div role="status" className="grid gap-3">
           <p className={statusLine}>
             <Globe2 aria-hidden="true" />
-            <span>{sentLabel(sent.current, "sent")}</span>
+            <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
           <div className="grid gap-1.5 rounded-lg border border-border px-4 py-3 text-sm">
             <p className="m-0 font-semibold text-foreground">{t("import.catalogue.none")}</p>
@@ -362,7 +452,7 @@ export function CatalogueBlock({
         <div className="grid gap-3">
           <p className={statusLine}>
             <Globe2 aria-hidden="true" />
-            <span>{sentLabel(sent.current, "sent")}</span>
+            <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
           <RecordGroup
             t={t}
@@ -399,7 +489,29 @@ export function CatalogueBlock({
               onUse={(candidate) => void apply(candidate, lookupKey)}
             />
           ) : null}
+          {createKey ? (
+            <p
+              data-record-keys=""
+              className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-secondary-foreground"
+            >
+              <Kbd>↵</Kbd>
+              <span>{t("import.container.keys.fill")}</span>
+              <span aria-hidden="true">·</span>
+              <Kbd>⌘↵</Kbd>
+              <span>{t(createKey)}</span>
+            </p>
+          ) : null}
         </div>
+      ) : entry.kind === "url" && onLink ? null : noTitleLookup ? (
+        // G6: the issue says that no lookup ran, and why, rather than a hint about looking up.
+        <p role="status" className={statusLine} data-lookup="none">
+          <Globe2 aria-hidden="true" />
+          <span>
+            {t("import.container.noLookupSentence", {
+              values: { kind: t(kindNameKeys[sourceType]).toLocaleLowerCase(t.locale) }
+            })}
+          </span>
+        </p>
       ) : (
         <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
           {t("import.catalogue.hint")}
@@ -491,8 +603,12 @@ function RecordGroup({
               onClick={() => onChoose(index)}
               onDoubleClick={() => onUse(candidate)}
               className={cn(
-                "flex cursor-default items-center gap-3 rounded-lg border px-3 py-2.5",
-                selected ? "border-accent bg-accent-soft" : "border-transparent hover:bg-soft"
+                // One height for every record (G6): a long title or many authors end in an ellipsis, whole on
+                // hover. The chosen one grows instead: its data whole, "Usar" under it (H4).
+                "flex cursor-default gap-3 rounded-lg border px-3",
+                selected
+                  ? "min-h-[4.75rem] items-start border-accent bg-accent-soft py-2.5"
+                  : "h-[4.75rem] items-center border-transparent hover:bg-soft"
               )}
             >
               {candidate.coverPreviewDataUrl ? (
@@ -507,11 +623,17 @@ function RecordGroup({
                 </span>
               )}
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="font-reading text-base font-semibold text-foreground [overflow-wrap:anywhere]">
+                <span
+                  title={candidate.title}
+                  className={cn(
+                    "font-reading text-base font-semibold text-foreground",
+                    selected ? "[overflow-wrap:anywhere]" : "truncate"
+                  )}
+                >
                   {candidate.title}
                 </span>
                 <MetaSegments
-                  className="text-sm"
+                  className={cn("text-sm", selected ? "[overflow-wrap:anywhere]" : "truncate")}
                   parts={[
                     candidate.creators.map((creator) => creator.name).join(", "),
                     // This edition's year (its publication date), not the work's first year.
@@ -526,27 +648,32 @@ function RecordGroup({
                     pages > 0 ? t("import.flow.pagesCount", { values: { count: pages } }) : ""
                   ]}
                 />
-                <span className="text-xs text-secondary-foreground">
+                <span
+                  className={cn(
+                    "text-xs text-secondary-foreground",
+                    selected ? "[overflow-wrap:anywhere]" : "truncate"
+                  )}
+                >
                   {[
                     isbn ? `ISBN ${isbn}` : t("import.catalogue.noIsbn"),
                     providerNames[candidate.provider] ?? candidate.provider
                   ].join(" · ")}
                 </span>
+                {selected ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="mt-1.5 justify-self-start"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onUse(candidate);
+                    }}
+                  >
+                    {t("import.catalogue.use")}
+                    <Kbd>↵</Kbd>
+                  </Button>
+                ) : null}
               </span>
-              {selected ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onUse(candidate);
-                  }}
-                >
-                  {t("import.catalogue.use")}
-                  <Kbd>↵</Kbd>
-                </Button>
-              ) : null}
             </li>
           );
         })}

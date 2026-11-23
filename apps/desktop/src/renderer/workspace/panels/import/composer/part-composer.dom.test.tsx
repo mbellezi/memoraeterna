@@ -472,6 +472,8 @@ describe("an issue's article", () => {
     await wait(1100);
     expect(calls.some((call) => call.path.startsWith("enrichment."))).toBe(false);
     expect(called("ingestion.lookupMetadata")).toHaveLength(0);
+    // The catalogue's own call (T242: never asked for a part, past the 900 ms of a title).
+    expect(called("ingestion.enrichMetadata")).toHaveLength(0);
   });
 
   for (const [locale, translator, typed] of [

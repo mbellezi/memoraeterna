@@ -650,10 +650,12 @@ export function SourcePanelView({
       ? workbench.read.parts.length + (workbench.read.truncated ? 1 : 0)
       : null;
   // While the parts are read, a page asked on its parts keeps the tab (an address anchored there);
-  // once they are read, the predicate decides.
+  // once they are read, the predicate decides. The planner, opened from the "…" menu (T242), holds
+  // the tab while it is open: a saved plan keeps it (the predicate), a closed planner gives it back.
   const workbenchShown =
     container !== null &&
     ((tab === "parts" && workbench.read.status === "loading") ||
+      workbench.panel === "plan" ||
       showsPartsWorkbench({
         partCount,
         hasPlan: (workbench.container?.plan?.entries.length ?? 0) > 0,
@@ -847,6 +849,14 @@ export function SourcePanelView({
                     addPart: {
                       label: t(addPartKeys[partUnitOf(container)]),
                       onSelect: () => workbench.write()
+                    },
+                    // T242: the planner of a container with no workbench, in the parts tab.
+                    plan: {
+                      label: t("sourcePage.plan.open.none"),
+                      onSelect: () => {
+                        setTab("parts");
+                        workbench.openPanel("plan");
+                      }
                     }
                   }
                 : {})}
@@ -989,6 +999,8 @@ export function SourcePanelView({
                   container={workbench.container}
                   unit={partUnitOf(container)}
                   className="mb-3 @min-[760px]:hidden"
+                  planOpen={workbench.panel === "plan"}
+                  onPlan={() => workbench.openPanel("plan")}
                 />
               ) : null
             }
@@ -1147,6 +1159,16 @@ export function SourcePanelView({
                   container={workbench.container}
                   unit={partUnitOf(workbench.container.type)}
                   showPlan={workbenchShown}
+                  planOpen={workbench.panel === "plan"}
+                  // The planner opens in the parts tab (T242); an empty book's card has its own door.
+                  {...(workbench.rows.length > 0
+                    ? {
+                        onPlan: () => {
+                          setTab("parts");
+                          workbench.openPanel("plan");
+                        }
+                      }
+                    : {})}
                 />
               ) : null
             ) : (

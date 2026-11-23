@@ -25,6 +25,7 @@ import { watchImportProgress } from "../../../lib/bus-followers";
 import { useWriterRoute } from "../../../lib/writer-route";
 import { descriptorFromFile } from "../../add/add-descriptor";
 import { modeCopy } from "../../add/add-model";
+import { markContainerLanding } from "../../add/container-landing";
 import { AddFlowContext } from "../../add/use-add-flow";
 import { Composer, type ComposerDraft } from "./Composer";
 import { fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
@@ -209,7 +210,13 @@ export function ImportPanelNext({
     initialKind
       ? {
           kind: initialKind,
-          focus: initialKind === "WebArticle" || initialKind === "Video" ? "link" : "text"
+          // A book, an issue or a paper opens on the container entry (D47, frame 7a; T242).
+          focus:
+            !part && isContainerType(initialKind)
+              ? "catalogue"
+              : initialKind === "WebArticle" || initialKind === "Video"
+                ? "link"
+                : "text"
         }
       : null
   );
@@ -465,7 +472,7 @@ export function ImportPanelNext({
     return composerSession.onEntry(
       (entry) => {
         const current = entryState.current;
-        const focus = entryFocusOf(entry.kind);
+        const focus = isContainerType(entry.kind) ? "catalogue" : entryFocusOf(entry.kind);
         if (current.phase.name === "start") {
           remember(null);
           setRestore(readDraft(draftKey));
@@ -552,6 +559,9 @@ export function ImportPanelNext({
       }
       remember(null);
       if (intent === "open" || !mounted.current) {
+        // A container made without text lands on its parts, "Escrever capítulo 1" focused (T242).
+        if (isContainerType(draft.kind) && !draft.content.trim() && !result.duplicate)
+          markContainerLanding(result.sourceItemId);
         saved(result.sourceItemId, savedStatus(result));
         return { status: "left" };
       }

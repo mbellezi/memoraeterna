@@ -106,8 +106,45 @@ describe("where a container shows its workbench (T241 round 2, D1)", () => {
 
 describe("the parts model: order", () => {
   it("orders by the number's value, roman numerals included, not by the text", () => {
+    const parts = [part(1, { number: "10" }), part(2, { number: "9" }), part(3, { number: "2" })];
+    expect(orderParts(parts, "chapters").map((row) => row.number)).toEqual(["2", "9", "10"]);
+    const roman = [part(1, { number: "X" }), part(2, { number: "IX" }), part(3, { number: "II" })];
+    expect(orderParts(roman, "chapters").map((row) => row.number)).toEqual(["II", "IX", "X"]);
+  });
+
+  it("puts roman front matter before the digit chapters: two sequences (T242 K5)", () => {
     const parts = [part(1, { number: "10" }), part(2, { number: "IX" }), part(3, { number: "2" })];
-    expect(orderParts(parts, "chapters").map((row) => row.number)).toEqual(["2", "IX", "10"]);
+    expect(orderParts(parts, "chapters").map((row) => row.number)).toEqual(["IX", "2", "10"]);
+  });
+
+  it("shows a plan of i to iii then 1 to 5 whole, each sequence on its own slots (T242 K5)", () => {
+    const plan = [
+      { number: "i", title: "Prefácio" },
+      { number: "ii", title: "Agradecimentos" },
+      { number: "iii", title: "Introdução" },
+      ...["1", "2", "3", "4", "5"].map((number) => ({ number, title: `Capítulo ${number}` }))
+    ];
+    const parts = [
+      part(1, { number: "1", title: "Capítulo 1" }),
+      part(2, { number: "i", title: "Prefácio" })
+    ];
+    const target = partTarget({ type: "Book", parts, plan, draft: null });
+    expect(target.number).toBe("ii");
+    const rows = workbenchRows({ type: "Book", parts, plan, target });
+    expect(labels(rows)).toEqual(["w:i", "p:ii", "p:iii", "w:1", "p:2", "p:3", "p:4", "p:5"]);
+    expect(rows.find((row) => row.kind === "planned" && row.next)?.number).toBe("ii");
+  });
+
+  it("in a plan of digits, a chapter written “IX” fills the plan's 9 and sorts as nine (T242 L4c)", () => {
+    const plan = ["8", "9", "10"].map((number) => ({ number, title: `Capítulo ${number}` }));
+    const parts = [
+      part(1, { number: "8", title: "Capítulo 8" }),
+      part(2, { number: "IX", title: "Nove" })
+    ];
+    const target = partTarget({ type: "Book", parts, plan, draft: null });
+    expect(target.number).toBe("10");
+    const rows = workbenchRows({ type: "Book", parts, plan, target });
+    expect(labels(rows)).toEqual(["w:8", "w:IX", "p:10"]);
   });
 
   it("puts a label that is not a number after the numbered parts, then unnumbered by position", () => {
@@ -185,6 +222,26 @@ describe("the parts model: planned rows", () => {
     const entries: ContentsPlanEntry[] = [{ title: "Um" }, { title: "Dois" }, { title: "Três" }];
     const { rows } = rowsOf({ parts: [part(1, { title: "Um" })], plan: entries });
     expect(labels(rows)).toEqual(["w:1", "p:2", "p:3"]);
+  });
+
+  it("keeps a row saved “sem número” in a numbered plan without a number, in its place (T242 G2)", () => {
+    const entries: ContentsPlanEntry[] = [
+      { title: "Prefácio" },
+      { number: "1", title: "Um" },
+      { number: "2", title: "Dois" },
+      { title: "Notas" }
+    ];
+    // Chapter 1 written: "Prefácio" is never hidden by it, nor numbered 1.
+    const { rows, target } = rowsOf({ parts: [part(1, { title: "Um" })], plan: entries });
+    expect(labels(rows)).toEqual(["p:Prefácio", "w:1", "p:2", "p:Notas"]);
+    expect(target.number).toBe("2");
+    // "Notas" is never proposed as chapter 3 by its place.
+    const all = rowsOf({
+      parts: [part(1, { title: "Um" }), part(2, { title: "Dois" })],
+      plan: entries
+    });
+    expect(all.target.number).toBe("3");
+    expect(all.target.title).not.toBe("Notas");
   });
 
   it("gives a draft with no plan row its own row, marked as the target", () => {

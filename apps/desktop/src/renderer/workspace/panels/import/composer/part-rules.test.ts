@@ -132,8 +132,9 @@ describe("the next part's number", () => {
 
   it("gives one plan row's slot when it is asked for by its index", () => {
     const plan = [{ number: "1", title: "Um" }, { title: "Dois" }, { number: "IX", title: "Nove" }];
+    // A row kept "sem número" in a numbered plan has no slot of its own (T242 G2).
     expect(planSlotAt({ kind: "BookChapter", plan, index: 1 })).toEqual({
-      number: "2",
+      number: null,
       plan: plan[1]
     });
     expect(planSlotAt({ kind: "BookChapter", plan, index: 2 })).toEqual({
@@ -152,10 +153,22 @@ describe("the next part's number", () => {
     const plan = [{ number: "1", title: "Um" }, { title: "Dois" }, { number: "IX", title: "Nove" }];
     const written: SiblingPart[] = [
       { id: "a", title: "Outro título", number: "2", firstPage: null },
-      { id: "b", title: "Nove", number: "9", firstPage: null }
+      { id: "b", title: "Nove", number: "IX", firstPage: null }
     ];
-    // "Dois" is slot 2 by its place, and chapter 2 is written; "IX" is 9, written too.
-    expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toBeNull();
+    // "Dois" has no number in a numbered plan: chapter 2 written does not hold it, its title would;
+    // "IX" is written. (This plan holds both styles, so roman and digits are two sequences: K5, L4c.)
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toEqual({
+      number: null,
+      plan: plan[1]
+    });
+    expect(
+      planSlotAt({
+        kind: "BookChapter",
+        plan,
+        index: 1,
+        siblings: [{ id: "c", title: "Dois", number: null, firstPage: null }]
+      })
+    ).toBeNull();
     expect(planSlotAt({ kind: "BookChapter", plan, index: 2, siblings: written })).toBeNull();
     expect(planSlotAt({ kind: "BookChapter", plan, index: 0, siblings: written })).toEqual({
       number: "1",
@@ -165,6 +178,57 @@ describe("the next part's number", () => {
     expect(planSlotAt({ kind: "StandaloneArticle", plan, index: 1, siblings: written })).toEqual({
       number: null,
       plan: plan[1]
+    });
+  });
+
+  it("keeps roman front matter and digit chapters as two sequences (T242 K5)", () => {
+    const plan = [
+      { number: "i", title: "Prefácio" },
+      { number: "ii", title: "Agradecimentos" },
+      { number: "iii", title: "Introdução" },
+      ...["1", "2", "3", "4", "5"].map((number) => ({ number, title: `Capítulo ${number}` }))
+    ];
+    // Nothing written: the front matter comes first.
+    expect(chapter([], plan)).toEqual({ number: "i", plan: plan[0] });
+    expect(chapter(parts("i", "ii"), plan)).toEqual({ number: "iii", plan: plan[2] });
+    // The front matter written: chapter 1, never "iv", never "taken by i".
+    expect(chapter(parts("i", "ii", "iii"), plan)).toEqual({ number: "1", plan: plan[3] });
+    expect(chapter(parts("i", "ii", "iii", "1", "2"), plan)).toEqual({
+      number: "3",
+      plan: plan[5]
+    });
+    // Chapter 1 written does not hold "i".
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 0, siblings: parts("1") })).toEqual({
+      number: "i",
+      plan: plan[0]
+    });
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 3, siblings: parts("1") })).toBeNull();
+    // A book numbered only in roman continues in roman.
+    expect(chapter(parts("I", "II"), null)).toEqual({ number: "III", plan: null });
+  });
+
+  it("in a plan of one style, a value written in the other style fills its row (T242 L4c)", () => {
+    const digits = ["7", "8", "9", "10"].map((number) => ({ number, title: `Capítulo ${number}` }));
+    // A chapter written "IX" holds the plan's "9": the next is 10, never a second ninth chapter.
+    expect(chapter(parts("7", "8", "IX"), digits)).toEqual({ number: "10", plan: digits[3] });
+    expect(
+      planSlotAt({ kind: "BookChapter", plan: digits, index: 2, siblings: parts("IX") })
+    ).toBeNull();
+    // The reverse: a plan in roman, a chapter written "9" holds its "IX".
+    const roman = ["VII", "VIII", "IX", "X"].map((number) => ({ number, title: number }));
+    expect(
+      planSlotAt({ kind: "BookChapter", plan: roman, index: 2, siblings: parts("9") })
+    ).toBeNull();
+    expect(chapter(parts("VII", "VIII", "9"), roman)).toEqual({ number: "X", plan: roman[3] });
+    // A plan of digits after chapters written in roman gives the plan's own writing.
+    expect(
+      chapter(
+        parts("I", "II"),
+        [1, 2, 3].map((n) => ({ number: String(n), title: `C${n}` }))
+      )
+    ).toEqual({
+      number: "3",
+      plan: { number: "3", title: "C3" }
     });
   });
 

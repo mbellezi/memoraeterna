@@ -170,6 +170,15 @@ export function ProgressLine({
   );
 }
 
+/** Marks a focus the page puts on a control, so its tip stays closed (G7). */
+const quietFocus = "data-quiet-focus";
+
+/** Focuses `element` for the page (a landing), without the tip a person's focus opens. */
+export function focusQuietly(element: HTMLElement) {
+  element.setAttribute(quietFocus, "");
+  element.focus();
+}
+
 /**
  * "Escrever capítulo 6" (or "Continuar rascunho do capítulo 6" when its slot holds a draft) with
  * the N keycap and `aria-keyshortcuts` (D47 "Keys": the key is listed on its control).
@@ -191,10 +200,24 @@ export function WriteButton({
   variant?: "primary" | "secondary";
   className?: string;
 }) {
+  // G7: a focus the page put here (`focusQuietly`) opens no tip; the person's own hover or Tab does.
+  const [tip, setTip] = useState(false);
   return (
-    <Tooltip label={t("sourcePage.parts.keyTip", { values: { key: writeKey.keycap } })}>
+    // Above, never below: the container entry lands focus here (T242), and a tip under the button
+    // would cover "Planejar pelo sumário" and swallow its click; above lies only text.
+    <Tooltip
+      label={t("sourcePage.parts.keyTip", { values: { key: writeKey.keycap } })}
+      side="top"
+      open={tip}
+      onOpenChange={(next) => {
+        if (next && globalThis.document?.activeElement?.hasAttribute(quietFocus)) return;
+        setTip(next);
+      }}
+    >
       <Button
         type="button"
+        onBlur={(event) => event.currentTarget.removeAttribute(quietFocus)}
+        onPointerEnter={(event) => event.currentTarget.removeAttribute(quietFocus)}
         variant={variant}
         data-part-write=""
         data-number={target.number ?? undefined}
