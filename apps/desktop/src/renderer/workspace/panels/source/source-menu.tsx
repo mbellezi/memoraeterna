@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "../../../components/ui/dropdown-menu";
 import type { DeleteAvailability } from "./source-panel-model";
@@ -77,8 +78,12 @@ export function SourceMenu({
             {addPart.label}
           </DropdownMenuItem>
         ) : null}
+        {/* The irreversible action sits apart, in the danger tone (E6). */}
+        {addPart ? <DropdownMenuSeparator /> : null}
         <DropdownMenuItem
           icon={<Trash2 />}
+          data-delete-source=""
+          className={availability.enabled ? "text-danger" : undefined}
           disabled={!availability.enabled}
           {...(availability.enabled ? {} : { description: t("sourcePage.delete.busy") })}
           onSelect={() => {

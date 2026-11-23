@@ -6,7 +6,7 @@ import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
-import { problemText } from "./EditFooter";
+import { lossText, problemText } from "./EditFooter";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
 /**
@@ -17,8 +17,10 @@ import { isProblem, type SourceEdit } from "./use-source-edit";
  * link, bound to the same reason as "Editar fonte".
  */
 
+// The title fills the width it has before it wraps (E6): `pretty`, never `balance`, which broke it
+// at about half the row.
 const titleClass =
-  "m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:balance]";
+  "m-0 min-w-0 flex-1 font-reading text-xl font-semibold text-foreground [text-wrap:pretty]";
 // The field keeps the heading's face and size on the strong rule of a field; the keyboard focus is
 // the kit's one ring (9f). While the notes are made it is unavailable as the form's fields are.
 const fieldClass = cn(
@@ -108,6 +110,8 @@ export function EditTitle({
               : null;
     // After a refused rename, ↵ saves the person's title over the newer one: the hint says so (D5).
     const over = refusal === "conflict";
+    // The stored values the rename would drop, named before it is sent (N1).
+    const asked = Boolean(rename.lossAsked) && edit.losses.length > 0 && !line;
     return (
       <div className="mb-1 grid gap-1" data-edit-title="rename">
         <h1 {...headingProps} className={cn(titleClass, "w-full")}>
@@ -132,7 +136,8 @@ export function EditTitle({
                 edit.escape();
               }
             }}
-            className={fieldClass}
+            // The conflict's field has the warning edge the form's has (E6).
+            className={cn(fieldClass, (over || asked) && "border-b-2 border-warning")}
           />
         </h1>
         <div id={ids.renameLine} role="status" className="grid gap-1">
@@ -143,7 +148,36 @@ export function EditTitle({
             </p>
           ) : null}
           {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
-          {!line || over ? (
+          {asked ? (
+            <div className="grid gap-2" data-loss-line="">
+              <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
+                <AlertTriangle aria-hidden="true" />
+                <span className="min-w-0 [text-wrap:pretty]">{lossText(t, edit.losses)}</span>
+              </p>
+              <div className="flex flex-wrap gap-2 pl-5.5">
+                <Button
+                  variant="primary"
+                  size="compact"
+                  data-save-anyway=""
+                  busy={rename.saving}
+                  onClick={() => void edit.saveRename(true)}
+                >
+                  {t("sourcePage.inPlaceEdit.saveAnyway")}
+                  <Kbd tone="on-solid">↵</Kbd>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  data-fix-details=""
+                  disabled={rename.saving}
+                  onClick={edit.fixInDetails}
+                >
+                  {t("sourcePage.inPlaceEdit.fixInDetails")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {(!line || over) && !asked ? (
             <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground">
               <Kbd>↵</Kbd>
               {t(over ? "sourcePage.rename.saveOverHint" : "sourcePage.rename.saveHint")}

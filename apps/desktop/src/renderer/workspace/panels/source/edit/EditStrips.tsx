@@ -3,89 +3,113 @@ import { Clock, Info, RefreshCw } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
+import { Tooltip } from "../../../../components/ui/tooltip";
 import { shortDate } from "../../../../lib/date-format";
 import type { NotesRoute, NotesUpdateState } from "../source-controller";
 import { inlineLink } from "../SourceStrip";
 
 /**
- * What a text save says after it (D47, frames 9b and 9c; T241 round 2, D9 and M3). The strip in
- * the page's strip slot: Ask and search keep using the earlier text and its notes until the notes
- * are updated (MNOTES: the superseded text stays the one they read until a run makes the new notes
- * current). The update's button says what it does and what it does not delete, with the route it
- * would use, before the click. Without a ready writing route (the readiness an import's processing
- * choice reads) the button is unavailable and the line under it says where the route is chosen.
- * Then, until a run makes the notes again, a quiet line in the same slot, on every tab and after a
- * reload, read from the source's own marks (`summaryStale`, `contentChangedAt`), with the same
- * button and the same caption.
+ * What a text save says after it (D47, frames 9b and 9c; T241 rounds 2 and 3: D9, M3, E2, E3). The
+ * strip in the page's strip slot right after the save: Ask and search keep the previous text and its
+ * notes until the notes are updated (MNOTES: the superseded text stays the one they read until a run
+ * makes the new notes current); the update's button with the route it would use as a muted chip
+ * beside it; one caption line, what the update archives and keeps, with the way to the previous
+ * text ("Ver o texto anterior"). Then, until a run makes the notes again, one slim line in the same
+ * slot, on every tab and after a reload, read from the source's own marks (`summaryStale`,
+ * `contentChangedAt`): when the text changed, "Atualizar notas" and the chip; the caption is the
+ * button's hint. Without a ready writing route (the readiness an import's processing choice reads)
+ * the button is unavailable and a line says why and where the route is chosen; a route that could
+ * not be read says so, with a retry, never "no writer" (N3).
  */
 
-/** The button's state and its caption for the route it would use (M3). */
-function updateWords(t: Translator, route: NotesRoute | undefined) {
+const day = 24 * 3_600_000;
+const sameLocalDay = (left: number, right: number) =>
+  new Date(left).toDateString() === new Date(right).toDateString();
+
+/** The update's state for the route it would use (M3, N3). */
+function routeState(t: Translator, route: NotesRoute | undefined) {
   const ready = route?.status === "ready" ? route : null;
-  const routeLine = !ready
-    ? t("sourcePage.inPlaceEdit.routeChecking")
-    : !ready.writer
-      ? null
-      : ready.billing === "local"
-        ? t("sourcePage.strip.cost.local")
-        : ready.billing === "subscription"
-          ? t("sourcePage.strip.cost.subscription")
-          : ready.billing === "per_token"
-            ? ready.model
-              ? t("sourcePage.inPlaceEdit.routeMetered", { values: { model: ready.model } })
-              : t("sourcePage.inPlaceEdit.routeMeteredUnnamed")
-            : null;
+  const chip =
+    !route || route.status === "loading"
+      ? t("sourcePage.inPlaceEdit.routeChecking")
+      : !ready?.writer
+        ? null
+        : ready.billing === "local"
+          ? t("sourcePage.strip.cost.local")
+          : ready.billing === "subscription"
+            ? t("sourcePage.strip.cost.subscription")
+            : ready.billing === "per_token"
+              ? ready.model
+                ? t("sourcePage.inPlaceEdit.routeMetered", { values: { model: ready.model } })
+                : t("sourcePage.inPlaceEdit.routeMeteredUnnamed")
+              : null;
   return {
     /** The click can be made: the route is known and has a writer. */
     ready: ready?.writer === true,
     /** The route is known and has no writer: the reason and the way to Ajustes › IA are shown. */
     noWriter: ready?.writer === false,
-    label: t("sourcePage.inPlaceEdit.updateNotes"),
-    description: t("sourcePage.inPlaceEdit.updateDescription"),
-    routeLine
+    /** The route could not be read: "could not check", with a retry. */
+    error: route?.status === "error",
+    chip
   };
 }
 
-/** No writing route: why the button waits, and the way to choose one (MNOTES). */
-function NoWriterLine({
+/** What the update archives and keeps, in one line (E3). The edited-notes clause is its own key. */
+function captionText(t: Translator): string {
+  return t("sourcePage.inPlaceEdit.updateCaption", {
+    values: { edited: t("sourcePage.inPlaceEdit.updateEditedClause") }
+  });
+}
+
+/** The route the update would use, as a muted chip beside its button (E3). */
+function RouteChip({ text }: { text: string | null }) {
+  return text ? (
+    <span
+      data-route-line=""
+      className="inline-flex items-center rounded-full bg-soft px-2 py-0.5 text-xs text-secondary-foreground"
+    >
+      {text}
+    </span>
+  ) : null;
+}
+
+/** Why the update waits on its route: no writer (and where to choose one), or a failed read. */
+function RouteProblem({
   t,
   id,
-  onChooseModel
+  state,
+  onChooseModel,
+  onRetryRoute
 }: {
   t: Translator;
   id: string;
+  state: ReturnType<typeof routeState>;
   onChooseModel: () => void;
+  onRetryRoute: () => void;
 }) {
+  if (!state.noWriter && !state.error) return null;
   return (
-    <p id={id} data-no-writer="" className="m-0 text-sm text-foreground [text-wrap:pretty]">
-      {t("sourcePage.inPlaceEdit.noWriter")}{" "}
-      {/* The strip's own inline link ("Ver no Histórico"), so the way to Ajustes reads in the line. */}
-      <button type="button" data-choose-model="" onClick={onChooseModel} className={inlineLink}>
-        {t("sourcePage.inPlaceEdit.chooseModel")}
+    <p
+      id={id}
+      data-no-writer={state.noWriter ? "" : undefined}
+      data-route-error={state.error ? "" : undefined}
+      className="m-0 text-sm text-foreground [text-wrap:pretty]"
+    >
+      {t(state.noWriter ? "sourcePage.inPlaceEdit.noWriter" : "sourcePage.inPlaceEdit.routeError")}{" "}
+      {/* The strip's own inline link ("Ver no Histórico"), so the way out reads in the line. */}
+      <button
+        type="button"
+        data-choose-model={state.noWriter ? "" : undefined}
+        data-route-retry={state.error ? "" : undefined}
+        onClick={state.noWriter ? onChooseModel : onRetryRoute}
+        className={inlineLink}
+      >
+        {t(
+          state.noWriter
+            ? "sourcePage.inPlaceEdit.chooseModel"
+            : "sourcePage.inPlaceEdit.routeRetry"
+        )}
       </button>
-    </p>
-  );
-}
-
-/** The caption under the button: what it does and does not delete, then the route (M3, D9). */
-function Caption({
-  id,
-  description,
-  routeLine
-}: {
-  id: string;
-  description: string;
-  routeLine: string | null;
-}) {
-  return (
-    <p id={id} className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
-      {description}
-      {routeLine ? (
-        <span className="whitespace-nowrap" data-route-line="">
-          {" · "}
-          {routeLine}
-        </span>
-      ) : null}
     </p>
   );
 }
@@ -93,7 +117,8 @@ function Caption({
 const actionLine = {
   pending: "sourcePage.inPlaceEdit.updating",
   already: "sourcePage.inPlaceEdit.updateAlready",
-  failed: "sourcePage.inPlaceEdit.updateFailed"
+  failed: "sourcePage.inPlaceEdit.updateFailed",
+  unfinished: "sourcePage.inPlaceEdit.updateUnfinished"
 } as const;
 
 function ActionStatus({ t, action }: { t: Translator; action: NotesUpdateState }) {
@@ -116,13 +141,17 @@ function ActionStatus({ t, action }: { t: Translator; action: NotesUpdateState }
 const isBusy = (action: NotesUpdateState) =>
   action.status === "pending" || action.status === "already";
 
+const describedBy = (...ids: Array<string | false>) => ids.filter(Boolean).join(" ");
+
 export function AfterSaveStrip({
   t,
   action,
   route,
   onUpdate,
   onLater,
-  onChooseModel
+  onChooseModel,
+  onRetryRoute,
+  onShowEarlier
 }: {
   t: Translator;
   action: NotesUpdateState;
@@ -130,11 +159,14 @@ export function AfterSaveStrip({
   onUpdate: () => void;
   onLater: () => void;
   onChooseModel: () => void;
+  onRetryRoute: () => void;
+  /** "Ver o texto anterior": "Detalhes", at "Versões anteriores" (E3). */
+  onShowEarlier: () => void;
 }) {
   const id = useId();
-  const descriptionId = `${id}-description`;
+  const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
-  const words = updateWords(t, route);
+  const state = routeState(t, route);
   return (
     <section
       role="region"
@@ -152,27 +184,52 @@ export function AfterSaveStrip({
           {t("sourcePage.inPlaceEdit.textSavedBody")}
         </span>
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pl-6">
         <Button
           variant="primary"
           data-update-notes=""
           busy={isBusy(action)}
-          unavailable={!words.ready}
-          aria-describedby={words.noWriter ? `${reasonId} ${descriptionId}` : descriptionId}
+          unavailable={!state.ready}
+          aria-describedby={describedBy((state.noWriter || state.error) && reasonId, captionId)}
           onClick={onUpdate}
         >
           <RefreshCw aria-hidden="true" />
-          {words.label}
+          {t("sourcePage.inPlaceEdit.updateNotes")}
         </Button>
+        <RouteChip text={state.chip} />
         <Button variant="ghost" data-update-later="" onClick={onLater}>
           {t("sourcePage.inPlaceEdit.notNow")}
         </Button>
       </div>
-      {words.noWriter ? <NoWriterLine t={t} id={reasonId} onChooseModel={onChooseModel} /> : null}
-      <Caption id={descriptionId} description={words.description} routeLine={words.routeLine} />
-      <ActionStatus t={t} action={action} />
+      <div className="grid gap-1.5 pl-6">
+        <RouteProblem
+          t={t}
+          id={reasonId}
+          state={state}
+          onChooseModel={onChooseModel}
+          onRetryRoute={onRetryRoute}
+        />
+        <p id={captionId} className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
+          {captionText(t)}{" "}
+          <button type="button" data-show-earlier="" onClick={onShowEarlier} className={inlineLink}>
+            {t("sourcePage.inPlaceEdit.showEarlier")}
+          </button>
+        </p>
+        <ActionStatus t={t} action={action} />
+      </div>
     </section>
   );
+}
+
+/** When the text changed, in the app's date words: "hoje", "ontem", then the date (E2). */
+export function staleWords(t: Translator, changedAt: string | null, now: number): string {
+  if (!changedAt) return t("sourcePage.inPlaceEdit.staleUndated");
+  const at = Date.parse(changedAt);
+  if (sameLocalDay(at, now)) return t("sourcePage.inPlaceEdit.staleToday");
+  if (sameLocalDay(at, now - day)) return t("sourcePage.inPlaceEdit.staleYesterday");
+  return t("sourcePage.inPlaceEdit.staleOn", {
+    values: { date: shortDate(t.locale, new Date(at), new Date(now)) }
+  });
 }
 
 export function StaleLine({
@@ -182,7 +239,8 @@ export function StaleLine({
   route,
   now,
   onUpdate,
-  onChooseModel
+  onChooseModel,
+  onRetryRoute
 }: {
   t: Translator;
   changedAt: string | null;
@@ -192,50 +250,59 @@ export function StaleLine({
   now: number;
   onUpdate: () => void;
   onChooseModel: () => void;
+  onRetryRoute: () => void;
 }) {
   const id = useId();
-  const descriptionId = `${id}-description`;
+  const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
-  const words = updateWords(t, route);
+  const state = routeState(t, route);
+  const caption = captionText(t);
   return (
-    <div className="mb-5 grid max-w-(--measure) gap-1.5" data-text-stale="">
-      <div className="grid gap-2 rounded-lg bg-soft px-3 py-2.5">
+    <div
+      data-text-stale=""
+      className="mb-5 grid max-w-(--measure) gap-1.5 rounded-lg bg-soft px-3 py-2"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <p
           id={id}
-          className="m-0 flex min-w-0 items-start gap-2 text-sm text-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
+          className="m-0 flex min-w-0 flex-1 basis-64 items-start gap-2 text-sm text-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-secondary-foreground"
         >
           <Clock aria-hidden="true" />
-          <span>
-            {changedAt
-              ? t("sourcePage.inPlaceEdit.staleLine", {
-                  values: { date: shortDate(t.locale, new Date(changedAt), new Date(now)) }
-                })
-              : t("sourcePage.inPlaceEdit.staleLineUndated")}
-          </span>
+          <span>{staleWords(t, changedAt, now)}</span>
         </p>
-        <div className="grid gap-1.5 pl-6">
-          <div>
+        <div className="flex shrink-0 items-center gap-2">
+          {/* What the update does is the button's hint (E2), and its description for a reader. */}
+          <Tooltip label={caption} tone="raised" side="bottom" align="start">
             <Button
               variant="secondary"
               size="compact"
               data-update-notes=""
               busy={isBusy(action)}
-              unavailable={!words.ready}
-              aria-describedby={
-                words.noWriter ? `${id} ${reasonId} ${descriptionId}` : `${id} ${descriptionId}`
-              }
+              unavailable={!state.ready}
+              aria-describedby={describedBy(
+                id,
+                (state.noWriter || state.error) && reasonId,
+                captionId
+              )}
               onClick={onUpdate}
             >
               <RefreshCw aria-hidden="true" />
-              {words.label}
+              {t("sourcePage.inPlaceEdit.updateNotesShort")}
             </Button>
-          </div>
-          {words.noWriter ? (
-            <NoWriterLine t={t} id={reasonId} onChooseModel={onChooseModel} />
-          ) : null}
-          <Caption id={descriptionId} description={words.description} routeLine={words.routeLine} />
+          </Tooltip>
+          <RouteChip text={state.chip} />
         </div>
       </div>
+      <span id={captionId} className="sr-only">
+        {caption}
+      </span>
+      <RouteProblem
+        t={t}
+        id={reasonId}
+        state={state}
+        onChooseModel={onChooseModel}
+        onRetryRoute={onRetryRoute}
+      />
       <ActionStatus t={t} action={action} />
     </div>
   );

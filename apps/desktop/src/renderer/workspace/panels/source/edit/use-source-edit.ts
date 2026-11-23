@@ -16,6 +16,7 @@ import {
   fieldOrder,
   formFields,
   lookupQuery,
+  lossesFor,
   ownText,
   reloadKeeping,
   reloadText,
@@ -24,7 +25,8 @@ import {
   typeValue,
   type CatalogueChange,
   type Refusal,
-  type SaveProblem
+  type SaveProblem,
+  type StoredLoss
 } from "./edit-model";
 
 /**
@@ -73,6 +75,13 @@ interface FormSession {
   lookup: Lookup;
   /** How many fields the last "Aplicar" filled (its status line). */
   applied: number;
+  /** A save was asked while stored values would be dropped (N1): the page names them first. */
+  lossAsked?: boolean;
+  /**
+   * The text the person was editing when "Corrigir em Detalhes" opened this form (N1): it comes
+   * back in "Conteúdo" when the form closes.
+   */
+  parked?: string | null;
 }
 
 interface TextSession {
@@ -86,6 +95,7 @@ interface TextSession {
   overNewer: boolean;
   copied: boolean | "failed";
   escaped: boolean;
+  lossAsked?: boolean;
 }
 
 interface RenameSession {
@@ -97,6 +107,7 @@ interface RenameSession {
   refusedAt?: number | null;
   /** The newer version's title after a refused rename, when the other side renamed too. */
   newer: string | null;
+  lossAsked?: boolean;
 }
 
 export type EditSession = { kind: "none" } | FormSession | TextSession | RenameSession;
@@ -220,11 +231,32 @@ export function useSourceEdit(options: SourceEditOptions) {
     const result = descriptorFor(form.base, shown, names);
     return result.ok ? null : result.problem;
   }, [form]);
-  const dirty = changed.length > 0 || textChanged || renameChanged;
+  const dirty =
+    changed.length > 0 || textChanged || renameChanged || (form?.parked ?? null) !== null;
+  /**
+   * The stored values this edit's save would drop or change (N1), in the form's terms: none of a
+   * field the person typed. Said before the save, which then needs "Salvar mesmo assim".
+   */
+  const losses = useMemo((): StoredLoss[] => {
+    if (session.kind === "none") return [];
+    if (session.kind === "form")
+      return lossesFor(
+        session.base,
+        changedNames(baseValues(session.base), session.typed, fieldOrder(session.base))
+      );
+    return lossesFor(session.base, session.kind === "rename" ? ["title"] : []);
+  }, [session]);
 
   const close = useCallback(
     (to: FocusTarget | null) => {
       epoch.current += 1;
+      const current = sessionRef.current;
+      // A text put aside by "Corrigir em Detalhes" comes back as it was typed (N1).
+      if (current.kind === "form" && typeof current.parked === "string") {
+        commit(parkedText(latest.current.detail, current.parked));
+        setFocus("editor");
+        return;
+      }
       commit({ kind: "none" });
       if (to) setFocus(to);
     },
@@ -268,7 +300,8 @@ export function useSourceEdit(options: SourceEditOptions) {
   const escape = useCallback(() => {
     const current = sessionRef.current;
     if (current.kind === "rename") {
-      close("rename");
+      // A rename already sent lands whatever Esc says (N6): the field stays until it answers.
+      if (!current.saving) close("rename");
       return;
     }
     if (current.kind === "none" || (current.kind === "form" && current.lookup.status !== "closed"))
@@ -329,7 +362,7 @@ export function useSourceEdit(options: SourceEditOptions) {
       const result = await api.ingestion.editSource(input);
       const fresh = await api.knowledge.getSourceDetail(input.sourceItemId).catch(() => null);
       if (fresh && fresh.id === latest.current.detail.id) latest.current.onFresh(fresh);
-      return { result, stale: mine !== epoch.current };
+      return { result, stale: mine !== epoch.current, fresh };
     },
     // `apiOf` is the caller's, read once per call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,111 +382,170 @@ export function useSourceEdit(options: SourceEditOptions) {
     [commit]
   );
 
-  const saveForm = useCallback(async () => {
-    const current = sessionRef.current;
-    if (current.kind !== "form" || current.saving || current.refusal || latest.current.running)
-      return;
-    const fieldBase = baseValues(current.base);
-    const names = changedNames(fieldBase, current.typed, fieldOrder(current.base));
-    const shown = shownValues(fieldBase, current.typed);
-    if (names.length === 0 || !(shown.title ?? "").trim()) return;
-    const descriptor = descriptorFor(current.base, shown, names);
-    if (!descriptor.ok) {
-      commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
-      return;
-    }
-    const mine = ++epoch.current;
-    commit({ ...current, saving: true, escaped: false });
-    try {
-      const { stale } = await persist(saveInput(current.base, descriptor.descriptor), mine);
-      if (stale) return;
-      commit({ kind: "none" });
-      setSaved(true);
-      setFocus("edit");
-      latest.current.announce("sourcePage.inPlaceEdit.savedAnnounce");
-    } catch (error) {
-      refuse(error, mine);
-    }
-  }, [commit, persist, refuse]);
-
-  const saveText = useCallback(async () => {
-    const current = sessionRef.current;
-    if (current.kind !== "text" || current.saving || current.refusal || latest.current.running)
-      return;
-    const own = ownText(current.base) ?? "";
-    if (current.text === null || current.text === own || !current.text.trim()) return;
-    const descriptor = descriptorFor(current.base, baseValues(current.base), []);
-    if (!descriptor.ok) {
-      commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
-      return;
-    }
-    const mine = ++epoch.current;
-    commit({ ...current, saving: true, escaped: false });
-    try {
-      const { result, stale } = await persist(
-        saveInput(current.base, descriptor.descriptor, current.text),
-        mine
-      );
-      if (stale) return;
-      commit({ kind: "none" });
-      setFocus("text");
-      if (result.contentChanged) latest.current.onTextSaved?.();
-      latest.current.announce("sourcePage.inPlaceEdit.textSavedAnnounce");
-    } catch (error) {
-      refuse(error, mine);
-    }
-  }, [commit, persist, refuse]);
-
-  const saveRename = useCallback(async () => {
-    const current = sessionRef.current;
-    if (current.kind !== "rename" || current.saving || latest.current.running) return;
-    const title = current.draft.trim();
-    if (!title) return;
-    if (title === current.base.title && !current.refusal) {
-      close("rename");
-      return;
-    }
-    const descriptor = descriptorFor(current.base, { ...baseValues(current.base), title }, [
-      "title"
-    ]);
-    if (!descriptor.ok) {
-      commit({ ...current, refusal: { problem: descriptor.problem } });
-      return;
-    }
-    const mine = ++epoch.current;
-    commit({ ...current, saving: true });
-    try {
-      const { stale } = await persist(saveInput(current.base, descriptor.descriptor), mine);
-      if (stale) return;
-      commit({ kind: "none" });
-      setFocus("rename");
-      latest.current.announce("sourcePage.rename.saved");
-    } catch (error) {
-      if (mine !== epoch.current) return;
-      const refusal = refusalOf(error);
-      if (refusal !== "conflict") {
-        refuse(error, mine);
+  /**
+   * The form's save. `accept`: "Salvar mesmo assim", after the page named the stored values the
+   * save drops or changes (N1); without it such a save only asks.
+   */
+  const saveForm = useCallback(
+    async (accept = false) => {
+      const current = sessionRef.current;
+      if (current.kind !== "form" || current.saving || current.refusal || latest.current.running)
+        return;
+      const fieldBase = baseValues(current.base);
+      const names = changedNames(fieldBase, current.typed, fieldOrder(current.base));
+      const shown = shownValues(fieldBase, current.typed);
+      if (names.length === 0 || !(shown.title ?? "").trim()) return;
+      const descriptor = descriptorFor(current.base, shown, names);
+      if (!descriptor.ok) {
+        commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
         return;
       }
-      // A rename's recovery is its one field: the newer version becomes the base, the typed title
-      // stays, and the other side's title is said when it changed too. Enter saves again.
-      const fresh = await apiOf()
-        .knowledge.getSourceDetail(current.base.id)
-        .catch(() => null);
-      if (mine !== epoch.current) return;
-      if (fresh) latest.current.onFresh(fresh);
-      commit({
-        kind: "rename",
-        base: fresh ?? current.base,
-        draft: current.draft,
-        saving: false,
-        refusal: fresh ? "conflict" : "errors.common.unknown",
-        newer: fresh && fresh.title !== current.base.title ? fresh.title : null
-      });
-      setFocus("renameField");
-    }
+      if (!accept && lossesFor(current.base, names).length > 0) {
+        commit({ ...current, lossAsked: true, escaped: false });
+        return;
+      }
+      const mine = ++epoch.current;
+      commit({ ...current, saving: true, escaped: false });
+      try {
+        const { stale, fresh } = await persist(
+          saveInput(current.base, descriptor.descriptor),
+          mine
+        );
+        if (stale) return;
+        if (typeof current.parked === "string") {
+          commit(parkedText(fresh ?? latest.current.detail, current.parked));
+          setFocus("editor");
+        } else {
+          commit({ kind: "none" });
+          setSaved(true);
+          setFocus("edit");
+        }
+        latest.current.announce("sourcePage.inPlaceEdit.savedAnnounce");
+      } catch (error) {
+        refuse(error, mine);
+      }
+    },
+    [commit, persist, refuse]
+  );
+
+  const saveText = useCallback(
+    async (accept = false) => {
+      const current = sessionRef.current;
+      if (current.kind !== "text" || current.saving || current.refusal || latest.current.running)
+        return;
+      const own = ownText(current.base) ?? "";
+      if (current.text === null || current.text === own || !current.text.trim()) return;
+      const descriptor = descriptorFor(current.base, baseValues(current.base), []);
+      if (!descriptor.ok) {
+        commit({ ...current, refusal: { problem: descriptor.problem }, escaped: false });
+        return;
+      }
+      if (!accept && lossesFor(current.base, []).length > 0) {
+        commit({ ...current, lossAsked: true, escaped: false });
+        return;
+      }
+      const mine = ++epoch.current;
+      commit({ ...current, saving: true, escaped: false });
+      try {
+        const { result, stale } = await persist(
+          saveInput(current.base, descriptor.descriptor, current.text),
+          mine
+        );
+        if (stale) return;
+        commit({ kind: "none" });
+        setFocus("text");
+        if (result.contentChanged) latest.current.onTextSaved?.();
+        latest.current.announce("sourcePage.inPlaceEdit.textSavedAnnounce");
+      } catch (error) {
+        refuse(error, mine);
+      }
+    },
+    [commit, persist, refuse]
+  );
+
+  const saveRename = useCallback(
+    async (accept = false) => {
+      const current = sessionRef.current;
+      if (current.kind !== "rename" || current.saving || latest.current.running) return;
+      const title = current.draft.trim();
+      if (!title) return;
+      if (title === current.base.title && !current.refusal) {
+        close("rename");
+        return;
+      }
+      const descriptor = descriptorFor(current.base, { ...baseValues(current.base), title }, [
+        "title"
+      ]);
+      if (!descriptor.ok) {
+        commit({ ...current, refusal: { problem: descriptor.problem } });
+        return;
+      }
+      // ↵ after the page named what the save drops is the second act (N1), as the button is.
+      if (!accept && !current.lossAsked && lossesFor(current.base, ["title"]).length > 0) {
+        commit({ ...current, lossAsked: true });
+        return;
+      }
+      const mine = ++epoch.current;
+      commit({ ...current, saving: true });
+      try {
+        const { stale } = await persist(saveInput(current.base, descriptor.descriptor), mine);
+        if (stale) return;
+        commit({ kind: "none" });
+        setFocus("rename");
+        latest.current.announce("sourcePage.rename.saved");
+      } catch (error) {
+        if (mine !== epoch.current) return;
+        const refusal = refusalOf(error);
+        if (refusal !== "conflict") {
+          refuse(error, mine);
+          return;
+        }
+        // A rename's recovery is its one field: the newer version becomes the base, the typed title
+        // stays, and the other side's title is said when it changed too. Enter saves again.
+        const fresh = await apiOf()
+          .knowledge.getSourceDetail(current.base.id)
+          .catch(() => null);
+        if (mine !== epoch.current) return;
+        if (fresh) latest.current.onFresh(fresh);
+        commit({
+          kind: "rename",
+          base: fresh ?? current.base,
+          draft: current.draft,
+          saving: false,
+          refusal: fresh ? "conflict" : "errors.common.unknown",
+          newer: fresh && fresh.title !== current.base.title ? fresh.title : null
+        });
+        setFocus("renameField");
+      }
+    },
+    // `apiOf` is the caller's, read once per call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [close, commit, persist, refuse]);
+    [close, commit, persist, refuse]
+  );
+
+  /**
+   * "Corrigir em Detalhes" (N1): the form opens over the source, so the person can correct or clear
+   * the stored values a save would drop. A rename's title goes along as typed; a text is put aside
+   * and comes back in "Conteúdo" when the form closes.
+   */
+  const fixInDetails = useCallback(() => {
+    const current = sessionRef.current;
+    if ((current.kind !== "rename" && current.kind !== "text") || current.saving) return;
+    epoch.current += 1;
+    const detailNow = latest.current.detail;
+    const opened = formSession(detailNow);
+    if (current.kind === "rename" && current.draft.trim() !== detailNow.title)
+      opened.typed = typeValue(baseValues(detailNow), {}, "title", current.draft);
+    if (current.kind === "text") {
+      const own = ownText(current.base) ?? "";
+      if (current.text !== null && current.text !== own) opened.parked = current.text;
+    }
+    commit(opened);
+    const first = fieldOrder(detailNow).find((name) =>
+      lossesFor(detailNow, []).some((loss) => loss.field === name)
+    );
+    setFocus(first ? `field:${first}` : "title");
+  }, [commit]);
 
   /** "Recarregar e manter minhas mudanças": the newer version under what was typed. */
   const reload = useCallback(async () => {
@@ -650,6 +742,8 @@ export function useSourceEdit(options: SourceEditOptions) {
     values,
     changed,
     problem,
+    losses,
+    fixInDetails,
     shownText,
     textChanged,
     dirty,
@@ -695,6 +789,12 @@ function formSession(detail: SourceDetail): FormSession {
   };
 }
 
+/** The text put aside by "Corrigir em Detalhes", back over the version the form left (N1). */
+function parkedText(detail: SourceDetail, text: string): TextSession {
+  const own = ownText(detail) ?? "";
+  return { ...textSession(detail), text: text === own ? null : text };
+}
+
 function textSession(detail: SourceDetail): TextSession {
   return {
     kind: "text",
@@ -723,6 +823,7 @@ function otherOpen(session: EditSession, kind: EditSession["kind"]): boolean {
 function dirtyOf(session: EditSession): boolean {
   if (session.kind === "form")
     return (
+      typeof session.parked === "string" ||
       changedNames(baseValues(session.base), session.typed, fieldOrder(session.base)).length > 0
     );
   if (session.kind === "text")

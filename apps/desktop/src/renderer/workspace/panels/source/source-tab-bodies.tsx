@@ -33,15 +33,20 @@ export const sectionHeading = "m-0 mb-2 text-sm font-semibold text-foreground";
 export function Section({
   title,
   hint,
+  headingId,
   children
 }: {
   title: string;
   hint?: string;
+  /** The heading's id, for a link that leads here ("Ver o texto anterior", T241 E3). */
+  headingId?: string | undefined;
   children: ReactNode;
 }) {
   return (
     <section className="mb-8 min-w-0">
-      <h3 className={sectionHeading}>{title}</h3>
+      <h3 id={headingId} tabIndex={headingId ? -1 : undefined} className={sectionHeading}>
+        {title}
+      </h3>
       {hint ? (
         <p className="m-0 mb-3 text-xs leading-5 text-secondary-foreground [text-wrap:pretty]">
           {hint}
@@ -464,6 +469,15 @@ export function ContentTab({
                   ))}
                 </ol>
               </details>
+            ) : detail.metadata.summaryStale === true ? (
+              // A text saved without an update has no passages of its own yet: the count is never a
+              // bare 0 (T241, MNOTES).
+              <p
+                data-passages-pending=""
+                className="m-0 mt-6 text-sm text-secondary-foreground [text-wrap:pretty]"
+              >
+                {t("sourcePage.reader.passagesPending")}
+              </p>
             ) : null}
             {document.assets.length > 0 ? (
               <ul className="m-0 mt-4 grid list-none gap-1 p-0">
@@ -525,12 +539,15 @@ function FileButton({ name, openLabel, id }: { name: string; openLabel: string; 
 export function DetailsTab({
   t,
   detail,
-  bar
+  bar,
+  earlierId
 }: {
   t: Translator;
   detail: SourceDetail;
   /** "Editar fonte" and what it says beside it. */
   bar: ReactNode;
+  /** The id of "Versões anteriores", where "Ver o texto anterior" leads (T241 E3). */
+  earlierId?: string;
 }) {
   const history = useSourceHistory(detail.id);
   const entries = metadataEntries(detail.metadata);
@@ -599,10 +616,15 @@ export function DetailsTab({
         </Section>
       ) : null}
       {detail.history.length > 1 ? (
-        <Section title={t("sourcePage.details.earlier")} hint={t("sourcePage.historyHint")}>
+        <Section
+          title={t("sourcePage.details.earlier")}
+          hint={t("sourcePage.historyHint")}
+          headingId={earlierId}
+        >
+          {/* The rows' words start at the section's edge (E6): the button's own inset is taken back. */}
           <ol className="m-0 grid list-none justify-items-start gap-1 p-0">
             {detail.history.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} className="-ml-3">
                 <Button
                   variant="ghost"
                   disabled={history.loading}

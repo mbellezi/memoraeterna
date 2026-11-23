@@ -20,6 +20,7 @@ import {
 } from "../source-panel-fixtures";
 import { claimEdit, clearEdit, intentLifetimeMs, requestEdit } from "./edit-intent";
 import { queuedRun, writerRouteFixtures } from "./source-edit-fixtures";
+import { staleWords } from "./EditStrips";
 
 /**
  * Editing a source where it is shown (D47, T241), on the real Source panel over a fake
@@ -91,6 +92,8 @@ interface Store {
   writer: boolean;
   /** Main refuses the update because a run of the source is already active (MNOTES). */
   busy: boolean;
+  /** The strip's reads wait for this, when set (a read still on its way). */
+  progressHold: Promise<void> | null;
   /** The addresses the page asked to open. */
   opened: string[];
   /** Descriptors the strict schema refused: the page must never send one (B1). */
@@ -165,6 +168,10 @@ function installApp() {
         () => (writerRouteFixtures(store.writer) as Record<string, () => unknown>)[key]!()
       ])
     ),
+    "library.sourceProgress": async () => {
+      if (store.progressHold) await store.progressHold;
+      return store.progress;
+    },
     "knowledge.getSourceDetail": async () => {
       store.reads += 1;
       await gate();
@@ -268,6 +275,7 @@ beforeEach(() => {
     refuse: null,
     writer: true,
     busy: false,
+    progressHold: null,
     opened: [],
     invalid: [],
     hold: false,
@@ -687,14 +695,15 @@ describe("after a text save", () => {
       tableOfContents: [{ number: "1", title: "Introduction" }]
     });
     const strip = $("[data-after-save]");
-    expect(strip?.textContent).toContain(t("sourcePage.inPlaceEdit.updateDescription"));
+    expect(strip?.textContent).toContain(t("sourcePage.inPlaceEdit.updateEditedClause"));
     expect(store.processes).toEqual([]);
     await click(buttonNamed(t("sourcePage.inPlaceEdit.notNow")));
     expect($("[data-after-save]")).toBeNull();
     // The dated line: the save set `contentChangedAt`, which the read after it carries.
     const line = $("[data-text-stale]")?.textContent ?? "";
     expect(line).not.toBe("");
-    expect(line).not.toContain(t("sourcePage.inPlaceEdit.staleLineUndated"));
+    // Dated (E2: "hoje", "ontem", then the date; `staleWords` below), never the undated line.
+    expect(line).not.toContain(t("sourcePage.inPlaceEdit.staleUndated"));
     await click($("[data-text-stale] [data-update-notes]"));
     expect(store.processes).toHaveLength(1);
     expect(store.processes[0]).toMatchObject({
@@ -731,7 +740,7 @@ describe("the persistent line", () => {
     await mount();
     expect($("[data-text-stale]")).not.toBeNull();
     expect($("[data-text-stale]")?.textContent).not.toContain(
-      t("sourcePage.inPlaceEdit.staleLineUndated")
+      t("sourcePage.inPlaceEdit.staleUndated")
     );
     await dom.dispose();
     dom = createTestDom();
@@ -740,9 +749,23 @@ describe("the persistent line", () => {
       metadata: { ...store.detail.metadata, contentChangedAt: undefined }
     };
     await mount();
-    expect($("[data-text-stale]")?.textContent).toContain(
-      t("sourcePage.inPlaceEdit.staleLineUndated")
+    expect($("[data-text-stale]")?.textContent).toContain(t("sourcePage.inPlaceEdit.staleUndated"));
+  });
+
+  it("says when the text changed in the app's date words: today, yesterday, then the date (E2)", () => {
+    const translator = createTranslator("pt-BR");
+    const now = Date.parse("2026-11-22T15:00:00");
+    const say = (at: string | null) => staleWords(translator, at, now);
+    expect(say(new Date(Date.parse("2026-11-22T08:00:00")).toISOString())).toBe(
+      "Texto alterado hoje; as notas ainda são do texto anterior."
     );
+    expect(say(new Date(Date.parse("2026-11-21T23:30:00")).toISOString())).toBe(
+      "Texto alterado ontem; as notas ainda são do texto anterior."
+    );
+    expect(say(new Date(Date.parse("2026-11-15T10:00:00")).toISOString())).toMatch(
+      /^Texto alterado em .+; as notas ainda são do texto anterior\.$/
+    );
+    expect(say(null)).toBe("O texto mudou; as notas ainda são do texto anterior.");
   });
 
   it("is absent on a source with parts, which says its own line", async () => {
@@ -861,6 +884,228 @@ describe("where each edit is offered", () => {
   });
 });
 
+/** A book an older import stored (the round-3 probe): over the tag cap, and values its kind refuses. */
+function oldBook(): SourceDetail {
+  const detail = paper();
+  return {
+    ...detail,
+    type: "Book",
+    title: "O livro",
+    metadata: {
+      ...detail.metadata,
+      descriptor: {
+        type: "Book",
+        title: "O livro",
+        language: "pt-BR",
+        creators: [
+          { name: "Ana", role: "ilustrador" },
+          { name: "Rui", role: "autor", externalIds: { orcid: "x" } }
+        ],
+        tags: ["Rio, RJ", ...Array.from({ length: 200 }, (_, index) => `t${index}`)],
+        isbn13: "9780306406158",
+        publicationDate: "199",
+        url: "not a url",
+        edition: "2"
+      }
+    }
+  };
+}
+
+describe("stored values a save would drop (N1)", () => {
+  /** What a save of the old book sends: the valid rest, the tags kept up to their cap. */
+  function expectCleaned(sent: Record<string, unknown>) {
+    expect((sent.tags as string[]).length).toBe(200);
+    expect((sent.tags as string[])[0]).toBe("Rio, RJ");
+    expect(sent).not.toHaveProperty("isbn13");
+    expect(sent).not.toHaveProperty("publicationDate");
+    expect(sent).not.toHaveProperty("url");
+    expect(sent.creators).toEqual([
+      { name: "Ana", role: "contributor" },
+      { name: "Rui", role: "author", externalIds: { orcid: "x" } }
+    ]);
+  }
+  const named = (text: string) => {
+    for (const value of ["9780306406158", "199", "ilustrador", "t199", "not a url"])
+      expect(text).toContain(value);
+  };
+
+  it("a rename names them first, and saves on “Save anyway”", async () => {
+    store.detail = oldBook();
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits, "nothing is sent before the person knows").toEqual([]);
+    const line = $("[data-loss-line]")?.textContent ?? "";
+    named(line);
+    expect(line).toContain(t("sourcePage.inPlaceEdit.roleContributor"));
+    expect(titleField()?.className).toContain("border-warning");
+    await click($("[data-save-anyway]"));
+    expect(store.edits).toHaveLength(1);
+    const sent = store.edits[0]!.descriptor as unknown as Record<string, unknown>;
+    expect(sent.title).toBe("O livro novo");
+    expectCleaned(sent);
+  });
+
+  it("“Fix in Details” from a rename opens the form with the title typed and the values flagged", async () => {
+    store.detail = oldBook();
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    await click($("[data-fix-details]"));
+    expect($("[data-edit-form]")).not.toBeNull();
+    expect(valueOf(titleField())).toBe("O livro novo");
+    for (const name of ["isbn13", "publicationDate", "tags", "creators"])
+      expect($(`[data-field="edit-${name}"] [data-flagged]`), name).not.toBeNull();
+    expect(valueOf(field("isbn13"))).toBe("9780306406158");
+    expect(valueOf(field("publicationDate"))).toBe("199");
+    const flag = $('[data-field="edit-isbn13"]')?.textContent ?? "";
+    expect(flag).toContain("9780306406158");
+    expect(field("isbn13")?.getAttribute("aria-invalid")).toBe("true");
+    expect(store.edits).toEqual([]);
+  });
+
+  it("a text save names them first, then saves the text on “Save anyway”", async () => {
+    store.detail = oldBook();
+    await mount();
+    await tab("content");
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    await type($('[data-field="edit-text"]'), "# New text");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    named(footerText());
+    expect(save()?.getAttribute("data-edit-save")).toBe("anyway");
+    expect(save()?.textContent).toContain(t("sourcePage.inPlaceEdit.saveAnyway"));
+    expect($("[data-fix-details]")).not.toBeNull();
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+    expect(store.edits[0]?.content?.markdown).toBe("# New text");
+    expectCleaned(store.edits[0]!.descriptor as unknown as Record<string, unknown>);
+  });
+
+  it("a one-field form save names them, and a field typed valid is no longer named", async () => {
+    store.detail = oldBook();
+    await mount();
+    await openForm();
+    await type(field("edition"), "3");
+    await type(field("isbn13"), "9780306406157");
+    await click(save());
+    expect(store.edits).toEqual([]);
+    const text = footerText();
+    expect(text).toContain("199");
+    expect(text).not.toContain("9780306406158");
+    await click(save());
+    expect(store.edits).toHaveLength(1);
+    const sent = store.edits[0]!.descriptor as unknown as Record<string, unknown>;
+    expect(sent).toMatchObject({ edition: "3", isbn13: "9780306406157" });
+    expect((sent.tags as string[]).length).toBe(200);
+    expect(sent).not.toHaveProperty("publicationDate");
+  });
+
+  it("asks nothing when nothing would be dropped", async () => {
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "Complete streets");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect($("[data-loss-line]")).toBeNull();
+    expect(store.edits).toHaveLength(1);
+  });
+});
+
+describe("the run guard on any unfinished run (N2)", () => {
+  it.each([
+    ["paused", { paused: true }, "lockedPaused", "runReasonPaused"],
+    [
+      "waiting for the person",
+      { needsYou: "no_model.no_route" },
+      "lockedNeedsYou",
+      "runReasonNeedsYou"
+    ]
+  ] as const)(
+    "holds editing while the run is %s, and says so",
+    async (_, change, _locked, reason) => {
+      store.progress = { ...runningProgress(Date.now()), ...change };
+      await mount();
+      await tab("details");
+      const edit = buttonNamed(t("sourcePage.edit"));
+      expect(edit?.getAttribute("aria-disabled")).toBe("true");
+      expect($('[data-edit-bar="details"]')?.textContent).toContain(
+        t(`sourcePage.inPlaceEdit.${reason}`)
+      );
+      expect($("[data-rename]")?.getAttribute("aria-disabled")).toBe("true");
+      await click(edit);
+      expect($("[data-edit-form]")).toBeNull();
+    }
+  );
+
+  it("a run paused while the form is open holds the save, with the pause line", async () => {
+    await mount();
+    await openForm();
+    await type(field("venue"), "Urban Review");
+    store.progress = { ...runningProgress(Date.now()), paused: true };
+    await emitJob();
+    expect(save()?.getAttribute("aria-disabled")).toBe("true");
+    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.waitFooterPaused"));
+    expect($("[data-edit-form]")?.textContent).toContain(t("sourcePage.inPlaceEdit.lockedPaused"));
+    await click(save());
+    expect(store.edits).toEqual([]);
+  });
+});
+
+describe("a rename that is saving (N6)", () => {
+  it("ignores Esc until the save answers", async () => {
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "Complete streets");
+    store.hold = true;
+    dom.key(titleField()!, "Enter");
+    await settle();
+    dom.key(titleField()!, "Escape");
+    await settle();
+    expect(titleField(), "the field stays while the save is on its way").not.toBeNull();
+    await release();
+    expect(store.edits).toHaveLength(1);
+    expect(heading()?.textContent).toContain("Complete streets");
+  });
+});
+
+describe("an intent for a page already open", () => {
+  it("is taken at once by that page, and nothing is left for a later one", async () => {
+    await mount();
+    expect($("[data-edit-form]")).toBeNull();
+    await dom.act(() => requestEdit(uuid(1), "form"));
+    await settle();
+    expect($("[data-edit-form]")).not.toBeNull();
+    expect(claimEdit(uuid(1), "later")).toBeNull();
+  });
+
+  it("is cleared under the run guard: the form stays closed", async () => {
+    store.progress = runningProgress(Date.now());
+    await mount();
+    await dom.act(() => requestEdit(uuid(1), "form"));
+    await settle();
+    expect($("[data-edit-form]")).toBeNull();
+    expect(claimEdit(uuid(1), "later")).toBeNull();
+  });
+});
+
+describe("a text saved without an update", () => {
+  it("says it has no passages yet, never a bare 0", async () => {
+    store.detail = {
+      ...store.detail,
+      metadata: { ...store.detail.metadata, summaryStale: true },
+      documents: store.detail.documents.map((document) => ({ ...document, chunks: [] }))
+    };
+    await mount();
+    await tab("content");
+    expect($("[data-passages-pending]")?.textContent).toBe(t("sourcePage.reader.passagesPending"));
+  });
+});
+
 /** The paper as an older version of the app stored it: valid values beside ones the schema refuses. */
 function legacyPaper(): SourceDetail {
   const detail = paper();
@@ -904,6 +1149,11 @@ describe("a stored descriptor the schema refuses (B1)", () => {
     await mount();
     await click($("[data-rename]"));
     await type(titleField(), "Complete streets");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    // The key an older import left is named before anything is sent (N1); Enter again saves.
+    expect(store.edits).toHaveLength(0);
+    expect($("[data-loss-line]")?.textContent).toContain("legacyField");
     dom.key(titleField()!, "Enter");
     await settle();
     const renamed = store.edits[0]!.descriptor as unknown as Record<string, unknown>;
@@ -1095,7 +1345,12 @@ describe("updating the notes after a text save (M3, D9)", () => {
     await saveText();
     const strip = $("[data-after-save]")?.textContent ?? "";
     expect(strip).toContain(t("sourcePage.inPlaceEdit.textSavedBody"));
-    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateDescription"));
+    // The caption, with the edited-notes clause as its own key (E3).
+    expect(strip).toContain(
+      t("sourcePage.inPlaceEdit.updateCaption", {
+        edited: t("sourcePage.inPlaceEdit.updateEditedClause")
+      })
+    );
     expect(strip).toContain(t("sourcePage.strip.cost.local"));
     await click($("[data-after-save] [data-update-notes]"));
     expect(store.processes).toHaveLength(1);
@@ -1104,7 +1359,7 @@ describe("updating the notes after a text save (M3, D9)", () => {
       "true"
     );
     expect($("[data-text-stale]")?.textContent).toContain(
-      t("sourcePage.inPlaceEdit.updateDescription")
+      t("sourcePage.inPlaceEdit.updateEditedClause")
     );
     await click(pending);
     expect(store.processes, "a second click queues nothing").toHaveLength(1);
@@ -1127,6 +1382,11 @@ describe("updating the notes after a text save (M3, D9)", () => {
   it("a run already active is said, and the button stays pending until the strip shows it (MNOTES)", async () => {
     store.busy = true;
     await saveText();
+    // The strip read after main's refusal is still on its way.
+    let release = () => undefined as void;
+    store.progressHold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     await click($("[data-after-save] [data-update-notes]"));
     expect(store.processes).toHaveLength(1);
     expect($('[data-update-status="already"]')?.textContent).toBe(
@@ -1136,5 +1396,11 @@ describe("updating the notes after a text save (M3, D9)", () => {
     expect(pending?.getAttribute("data-busy")).toBe("true");
     await click(pending);
     expect(store.processes, "a click meanwhile asks nothing").toHaveLength(1);
+    // The read shows no unfinished run (the run main named ended): nothing is left to wait for (N5).
+    store.progressHold = null;
+    release();
+    await settle();
+    expect($('[data-update-status="already"]')).toBeNull();
+    expect($("[data-text-stale] [data-update-notes]")?.getAttribute("data-busy")).not.toBe("true");
   });
 });

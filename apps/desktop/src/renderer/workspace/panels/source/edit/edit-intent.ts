@@ -11,6 +11,8 @@
  * The screens of the edit (`source-edit*.screen.tsx`) hand the real panel a whole session the same
  * way (fields typed, a refused save), since a capture cannot type.
  */
+import { formatObjectAddress } from "@app/domain";
+
 import type { EditSession } from "./use-source-edit";
 
 export type EditIntent = "form" | "text" | Exclude<EditSession, { kind: "none" }>;
@@ -27,9 +29,45 @@ export const intentLifetimeMs = 30_000;
 
 const intents = new Map<string, Waiting>();
 
-/** Asks the next Source page of `sourceId` to open with `intent` (the form by default). */
+/** The pages open on a source's own address, newest last: an intent for them is taken at once. */
+const watchers = new Map<string, Array<(intent: EditIntent) => void>>();
+
+/**
+ * Asks the next Source page of `sourceId` to open with `intent` (the form by default). When a page
+ * of that source is already open on the source's own address, the stack shows that page instead of
+ * mounting another (an address is never open twice): that page takes the intent at once, and
+ * nothing is left waiting for a later page.
+ */
 export function requestEdit(sourceId: string, intent: EditIntent = "form"): void {
+  const open = watchers.get(sourceId);
+  const take = open?.[open.length - 1];
+  if (take) {
+    intents.delete(sourceId);
+    take(intent);
+    return;
+  }
   intents.set(sourceId, { intent, at: Date.now(), claimedBy: null });
+}
+
+/**
+ * A mounted page of `sourceId` at `address` listens for intents asked while it is open (only a page
+ * on the source's own address, the one the stack would show). Returns the way to stop.
+ */
+export function watchEdit(
+  sourceId: string,
+  address: string,
+  take: (intent: EditIntent) => void
+): () => void {
+  if (address !== formatObjectAddress({ kind: "source", id: sourceId })) return () => undefined;
+  const list = watchers.get(sourceId) ?? [];
+  list.push(take);
+  watchers.set(sourceId, list);
+  return () => {
+    const now = watchers.get(sourceId) ?? [];
+    const rest = now.filter((entry) => entry !== take);
+    if (rest.length > 0) watchers.set(sourceId, rest);
+    else watchers.delete(sourceId);
+  };
 }
 
 /**

@@ -48,7 +48,7 @@ import { stripModel, type StripModel } from "./source-strip-model";
 import { isContainerKind, partUnitOf } from "../import/composer/part-rules";
 import { usePageKey, usePartKey } from "./parts/part-key";
 import { NoteLeaveDialog } from "../../../components/note-page/NoteLeaveDialog";
-import { claimEdit, clearEdit } from "./edit/edit-intent";
+import { claimEdit, clearEdit, watchEdit } from "./edit/edit-intent";
 import { descriptorFor, staleText } from "./edit/edit-model";
 import { EditBar, EditForm } from "./edit/EditForm";
 import { EditFooter } from "./edit/EditFooter";
@@ -90,6 +90,8 @@ export interface SourcePanelHandlers {
   onWatchRuns?: (on: boolean) => void;
   /** "Atualizar notas" is on screen: the route it would use is read once (M3). */
   onReadNotesRoute?: () => void;
+  /** "Tentar de novo" on a route that could not be read (N3). */
+  onRetryNotesRoute?: () => void;
 }
 
 /**
@@ -386,6 +388,21 @@ export function SourcePanelView({
     [strip, readAt]
   );
   const generating = model.kind === "running";
+  // The run guard (N2): any unfinished run of the source holds editing, as the main process refuses
+  // a save while one is pending or running: generating, paused, or waiting for the person. The
+  // lines say which.
+  const runUnfinished =
+    strip.status === "ready" &&
+    (strip.progress.run?.status === "pending" || strip.progress.run?.status === "running");
+  const hold: "running" | "paused" | "needsYou" | null =
+    !generating && !runUnfinished
+      ? null
+      : model.kind === "paused"
+        ? "paused"
+        : model.kind === "needsYou"
+          ? "needsYou"
+          : "running";
+  const held = hold !== null;
 
   // Editing where the source is shown (D47, T241): the rename, the form and the text, one at a time.
   const uid = useId();
@@ -401,7 +418,9 @@ export function SourcePanelView({
       formHeading: `${uid}-form-heading`,
       editor: `${uid}-text`,
       field: (name: string) => `${uid}-field-${name}`,
-      newer: (name: string) => `${uid}-newer-${name}`
+      newer: (name: string) => `${uid}-newer-${name}`,
+      flag: (name: string) => `${uid}-flag-${name}`,
+      earlier: `${uid}-earlier`
     }),
     [uid]
   );
@@ -410,7 +429,7 @@ export function SourcePanelView({
   const [cancelling, setCancelling] = useState(false);
   const edit = useSourceEdit({
     detail,
-    running: generating,
+    running: held,
     runsRead: strip.status === "error" ? null : (snapshot.runsReads ?? 0),
     onFresh: (fresh) => handlers.onFresh?.(fresh),
     onRunsChanged: () => handlers.onProbeRuns?.(),
@@ -424,10 +443,25 @@ export function SourcePanelView({
   useEffect(() => {
     if (intentDone.current || strip.status === "loading") return;
     intentDone.current = true;
-    if (generating) return;
+    if (held) return;
     if (intent === "form") openFormNow();
     else if (intent === "text") openTextNow();
-  }, [strip.status, generating, intent, openFormNow, openTextNow]);
+  }, [strip.status, held, intent, openFormNow, openTextNow]);
+  // An intent asked while this page of the source is already open (no new page mounts to claim
+  // it): this page takes it at once, under the same run guard, so it never waits for another.
+  const heldNow = useRef(held);
+  useEffect(() => {
+    heldNow.current = held;
+  });
+  useEffect(
+    () =>
+      watchEdit(detail.id, address, (asked) => {
+        if (heldNow.current) return;
+        if (asked === "form") openFormNow();
+        else if (asked === "text") openTextNow();
+      }),
+    [detail.id, address, openFormNow, openTextNow]
+  );
   const editButton = useRef<HTMLButtonElement>(null);
   const textButton = useRef<HTMLButtonElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -479,9 +513,11 @@ export function SourcePanelView({
   const { saveForm, saveText } = edit;
   useEffect(() => {
     if (submits === 0) return;
-    const kind = edit.session.kind;
-    if (kind === "form") void saveForm();
-    else if (kind === "text") void saveText();
+    const session = edit.session;
+    // After the page named the stored values a save drops, ⌘↵ is "Salvar mesmo assim" (N1).
+    const accept = session.kind !== "none" && Boolean(session.lossAsked);
+    if (session.kind === "form") void saveForm(accept);
+    else if (session.kind === "text") void saveText(accept);
     // Only a new ⌘↵ saves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submits]);
@@ -496,16 +532,18 @@ export function SourcePanelView({
         formValid &&
         !edit.form.refusal &&
         !edit.form.saving &&
-        !generating
+        !held
       : edit.text !== null
         ? edit.textChanged &&
           Boolean(edit.shownText.trim()) &&
           !edit.text.refusal &&
           !edit.text.saving &&
-          !generating
+          !held
         : false;
   const cancel = () => {
-    if (edit.dirty) setCancelling(true);
+    // A text put aside by "Corrigir em Detalhes" is not lost by cancelling the form: it comes back.
+    const unsaved = edit.form ? edit.changed.length > 0 : edit.dirty;
+    if (unsaved) setCancelling(true);
     else edit.close(edit.form ? "edit" : "text");
   };
   const onEditKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -524,7 +562,26 @@ export function SourcePanelView({
       edit.escape();
     }
   };
-  const runReason = t("sourcePage.inPlaceEdit.runReason");
+  // What the run guard says, by the run's state (N2, E4).
+  const runReason = t(
+    hold === "paused"
+      ? "sourcePage.inPlaceEdit.runReasonPaused"
+      : hold === "needsYou"
+        ? "sourcePage.inPlaceEdit.runReasonNeedsYou"
+        : "sourcePage.inPlaceEdit.runReason"
+  );
+  const lockedLine = t(
+    hold === "paused"
+      ? "sourcePage.inPlaceEdit.lockedPaused"
+      : hold === "needsYou"
+        ? "sourcePage.inPlaceEdit.lockedNeedsYou"
+        : "sourcePage.inPlaceEdit.lockedTop"
+  );
+  const waitLine = t(
+    hold === "paused" || hold === "needsYou"
+      ? "sourcePage.inPlaceEdit.waitFooterPaused"
+      : "sourcePage.inPlaceEdit.waitFooter"
+  );
   const otherReason = t("sourcePage.inPlaceEdit.otherOpen");
   // One edit at a time (M1): while one is open, the others' buttons wait and say why.
   const textBlocked = edit.session.kind !== "none" && edit.session.kind !== "text";
@@ -541,7 +598,27 @@ export function SourcePanelView({
     setAfterSave(null);
     handlers.onUpdateNotes?.();
   };
-  const updateShown = !generating && (afterSave === detail.id || staleInfo !== null);
+  const updateShown = !held && (afterSave === detail.id || staleInfo !== null);
+  // "Ver o texto anterior" (E3): "Detalhes", at "Versões anteriores".
+  const [earlierAsked, setEarlierAsked] = useState(0);
+  const showEarlier = () => {
+    setTab("details");
+    setEarlierAsked((count) => count + 1);
+  };
+  useEffect(() => {
+    if (earlierAsked === 0) return;
+    const heading = document.getElementById(ids.earlier);
+    heading?.scrollIntoView?.({ block: "start" });
+    heading?.focus({ preventScroll: true });
+  }, [earlierAsked, ids.earlier]);
+  // The tab follows the edit that opens (N1): "Corrigir em Detalhes" opens the form on "Detalhes",
+  // and a text put aside comes back on "Conteúdo".
+  const [kindSeen, setKindSeen] = useState(edit.session.kind);
+  if (kindSeen !== edit.session.kind) {
+    setKindSeen(edit.session.kind);
+    if (edit.session.kind === "form" && tab !== "details") setTab("details");
+    else if (edit.session.kind === "text" && tab !== "content") setTab("content");
+  }
   const { onReadNotesRoute } = handlers;
   useEffect(() => {
     if (updateShown) onReadNotesRoute?.();
@@ -553,13 +630,29 @@ export function SourcePanelView({
     workbench.read.status === "ready"
       ? workbench.read.parts.length + (workbench.read.truncated ? 1 : 0)
       : null;
+  // While the parts are read, a page asked on its parts keeps the tab (an address anchored there);
+  // once they are read, the predicate decides.
   const workbenchShown =
     container !== null &&
-    showsPartsWorkbench({
-      partCount,
-      hasPlan: (workbench.container?.plan?.entries.length ?? 0) > 0,
-      hasOwnText: detail.documents.length > 0
-    });
+    ((tab === "parts" && workbench.read.status === "loading") ||
+      showsPartsWorkbench({
+        partCount,
+        hasPlan: (workbench.container?.plan?.entries.length ?? 0) > 0,
+        hasOwnText: detail.documents.length > 0
+      }));
+  // The parts tab went away under the person (its last part deleted, N4): the overview takes its
+  // place, and the focus goes with it when it was in the page.
+  const [tabLost, setTabLost] = useState(0);
+  if (tab === "parts" && !(container !== null && workbenchShown)) {
+    setTab("overview");
+    setTabLost((count) => count + 1);
+  }
+  useEffect(() => {
+    if (tabLost === 0) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !pageRef.current?.contains(active)) return;
+    pageRef.current?.querySelector<HTMLElement>('[role="tab"][data-tab="overview"]')?.focus();
+  }, [tabLost]);
   // N works only where its button is on screen (its keycap names the key): a part's page, whose
   // book card or line is on every tab, and the container's own parts tab; never while the order
   // editor is open (its fields and buttons hold the page) or while an edit is.
@@ -573,12 +666,7 @@ export function SourcePanelView({
     workbench.write
   );
   // E¹ (D47 "Keys"): "Editar fonte", where its button and keycap are on screen.
-  usePageKey(
-    pageRef,
-    mode === "full" && !editing && !generating && tab === "details",
-    "e",
-    openForm
-  );
+  usePageKey(pageRef, mode === "full" && !editing && !held && tab === "details", "e", openForm);
   const rows = useMemo(
     () => noteRows(detail, readAt, generating, parts),
     [detail, readAt, generating, parts]
@@ -700,7 +788,7 @@ export function SourcePanelView({
         t={t}
         title={detail.title}
         edit={edit}
-        running={generating}
+        running={held}
         reason={runReason}
         otherReason={otherReason}
         reasonId={ids.renameReason}
@@ -767,7 +855,7 @@ export function SourcePanelView({
           }}
         />
       )}
-      {generating ? null : afterSave === detail.id ? (
+      {held ? null : afterSave === detail.id ? (
         <AfterSaveStrip
           t={t}
           action={notesUpdate}
@@ -775,6 +863,8 @@ export function SourcePanelView({
           onUpdate={updateNotes}
           onLater={() => setAfterSave(null)}
           onChooseModel={chooseModel}
+          onRetryRoute={() => handlers.onRetryNotesRoute?.()}
+          onShowEarlier={showEarlier}
         />
       ) : staleInfo ? (
         <StaleLine
@@ -785,6 +875,7 @@ export function SourcePanelView({
           now={readAt}
           onUpdate={updateNotes}
           onChooseModel={chooseModel}
+          onRetryRoute={() => handlers.onRetryNotesRoute?.()}
         />
       ) : null}
       <p role="status" aria-live="polite" className="sr-only" data-edit-announce="">
@@ -904,15 +995,15 @@ export function SourcePanelView({
                 t={t}
                 data="text"
                 label={t("sourcePage.inPlaceEdit.editText")}
-                running={generating || textBlocked}
-                reason={generating ? runReason : otherReason}
+                running={held || textBlocked}
+                reason={held ? runReason : otherReason}
                 reasonId={ids.textReason}
                 onEdit={edit.openText}
                 buttonRef={textButton}
               />
             ) : null}
             {edit.text ? (
-              <EditText t={t} edit={edit} running={generating} id={ids.editor} />
+              <EditText t={t} edit={edit} running={held} id={ids.editor} />
             ) : (
               <ContentTab
                 t={t}
@@ -930,13 +1021,20 @@ export function SourcePanelView({
             <EditForm
               t={t}
               edit={edit}
-              running={generating}
-              ids={{ field: ids.field, newer: ids.newer, heading: ids.formHeading }}
+              running={held}
+              lockedLine={lockedLine}
+              ids={{
+                field: ids.field,
+                newer: ids.newer,
+                flag: ids.flag,
+                heading: ids.formHeading
+              }}
             />
           ) : (
             <DetailsTab
               t={t}
               detail={detail}
+              earlierId={ids.earlier}
               bar={
                 <EditBar
                   t={t}
@@ -944,8 +1042,8 @@ export function SourcePanelView({
                   label={t("sourcePage.edit")}
                   // The keycap names E only while E opens the form (not during a rename).
                   {...(editing ? {} : { keyName: "e" })}
-                  running={generating || formBlocked}
-                  reason={generating ? runReason : otherReason}
+                  running={held || formBlocked}
+                  reason={held ? runReason : otherReason}
                   reasonId={ids.runReason}
                   onEdit={openForm}
                   buttonRef={editButton}
@@ -962,7 +1060,8 @@ export function SourcePanelView({
     <EditFooter
       t={t}
       edit={edit}
-      running={generating}
+      running={held}
+      waitLine={waitLine}
       canSave={canSave}
       onSave={() => setSubmits((count) => count + 1)}
       onCancel={cancel}

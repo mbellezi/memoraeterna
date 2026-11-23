@@ -5,8 +5,8 @@ import type { MessageKey, Translator } from "@app/i18n";
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import { cn } from "../../../../lib/cn";
-import { fieldLabelKey } from "../../import/field-registry";
-import type { SaveProblem } from "./edit-model";
+import { fieldLabelKey, fieldSpecs } from "../../import/field-registry";
+import type { SaveProblem, StoredLoss } from "./edit-model";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
 /**
@@ -35,6 +35,41 @@ export function problemText(t: Translator, problem: SaveProblem, where: "form" |
   );
 }
 
+/** A field as a line names it: its label, or the stored key when the form has none. */
+export function fieldName(t: Translator, field: string): string {
+  if (field === "title" || field in fieldSpecs) return t(fieldLabelKey(field));
+  if (field === "cover") return t("sourcePage.inPlaceEdit.coverField");
+  return field;
+}
+
+const shownItems = 5;
+
+/**
+ * The stored values a save would drop or change (N1), in one line: "Esta fonte guarda valores em
+ * formato antigo que não podem ser mantidos: ISBN “978…”, data “199”, papel “ilustrador” (vira
+ * “colaborador”). Salvar remove ou ajusta esses valores."
+ */
+export function lossText(t: Translator, losses: readonly StoredLoss[]): string {
+  const items = losses.slice(0, shownItems).map((loss) => {
+    const field = fieldName(t, loss.field);
+    if (loss.reason === "role")
+      return t("sourcePage.inPlaceEdit.lossRole", {
+        values: { value: loss.value, role: t("sourcePage.inPlaceEdit.roleContributor") }
+      });
+    if (loss.reason === "overflow")
+      return t("sourcePage.inPlaceEdit.lossOverflow", {
+        values: { field, count: loss.count ?? 0, cap: loss.cap ?? 0, value: loss.value }
+      });
+    return t("sourcePage.inPlaceEdit.lossValue", { values: { field, value: loss.value } });
+  });
+  const more = losses.length - shownItems;
+  const list =
+    more > 0
+      ? `${items.join(t("import.edit.listJoin"))}${t("sourcePage.inPlaceEdit.lossMore", { values: { count: more } })}`
+      : items.join(t("import.edit.listJoin"));
+  return t("sourcePage.inPlaceEdit.lossLine", { values: { items: list } });
+}
+
 function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
   const session = edit.session;
   if (session.kind === "form" || session.kind === "text") {
@@ -49,6 +84,9 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
         text: problemText(t, refusal.problem, session.kind === "form" ? "form" : "stored")
       };
     if (refusal) return { tone: "warning", text: t(refusal) };
+    // A save asked while stored values would go (N1): named here, above "Salvar mesmo assim".
+    if (session.lossAsked && edit.losses.length > 0)
+      return { tone: "warning", text: lossText(t, edit.losses) };
   }
   // The run guard (9e) is said once, on the actions row ("Disponível para salvar quando…").
   if (running) return null;
@@ -110,6 +148,7 @@ export function EditFooter({
   t,
   edit,
   running,
+  waitLine,
   canSave,
   onSave,
   onCancel
@@ -117,6 +156,8 @@ export function EditFooter({
   t: Translator;
   edit: SourceEdit;
   running: boolean;
+  /** Why saving waits while a run of the source is unfinished (N2: generating, paused, waiting). */
+  waitLine: string;
   canSave: boolean;
   onSave: () => void;
   onCancel: () => void;
@@ -131,6 +172,8 @@ export function EditFooter({
         ? [t("sourcePage.inPlaceEdit.textWord")]
         : [];
   const conflict = session.refusal === "conflict";
+  // After the page named the stored values a save would drop, the save is a second act (N1).
+  const asked = Boolean(session.lossAsked) && edit.losses.length > 0;
   const icon =
     status?.tone === "warning" ? (
       <AlertTriangle aria-hidden="true" className="text-warning" />
@@ -189,7 +232,7 @@ export function EditFooter({
           {running && !conflict ? (
             <>
               <Clock aria-hidden="true" className="size-4 shrink-0" />
-              {t("sourcePage.inPlaceEdit.waitFooter")}
+              {waitLine}
             </>
           ) : names.length > 0 ? (
             <>
@@ -207,15 +250,31 @@ export function EditFooter({
             {t("shell.actions.cancel")}
             <Kbd>Esc</Kbd>
           </Button>
+          {asked && session.kind === "text" ? (
+            <Button
+              variant="secondary"
+              data-fix-details=""
+              disabled={session.saving}
+              onClick={edit.fixInDetails}
+            >
+              {t("sourcePage.inPlaceEdit.fixInDetails")}
+            </Button>
+          ) : null}
           <Button
             variant="primary"
-            data-edit-save=""
+            data-edit-save={asked ? "anyway" : ""}
             unavailable={!canSave}
             busy={session.saving}
             aria-keyshortcuts="Meta+Enter"
             onClick={onSave}
           >
-            {t(session.saving ? "import.edit.saving" : "import.edit.save")}
+            {t(
+              session.saving
+                ? "import.edit.saving"
+                : asked
+                  ? "sourcePage.inPlaceEdit.saveAnyway"
+                  : "import.edit.save"
+            )}
             <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>
           </Button>
         </div>
@@ -229,10 +288,21 @@ const conflictBody: Record<"form" | "text", MessageKey> = {
   text: "sourcePage.inPlaceEdit.conflictTextBody"
 };
 
-/** What each of the band's buttons does, said before the click (D5). */
-const conflictLine: Record<"form" | "text", MessageKey> = {
-  form: "sourcePage.inPlaceEdit.conflictFormLine",
-  text: "sourcePage.inPlaceEdit.conflictTextLine"
+/**
+ * What each of the band's buttons does, one line each, said before the click (D5, E5): on the text,
+ * that a save after "Recarregar" puts the person's text over the newer one, which stays under
+ * "Versões anteriores".
+ */
+const conflictDoes: Record<"form" | "text", Array<[MessageKey, MessageKey]>> = {
+  form: [
+    ["sourcePage.inPlaceEdit.reload", "sourcePage.inPlaceEdit.conflictReloadForm"],
+    ["sourcePage.inPlaceEdit.discard", "sourcePage.inPlaceEdit.conflictDiscardForm"]
+  ],
+  text: [
+    ["sourcePage.inPlaceEdit.reload", "sourcePage.inPlaceEdit.conflictReloadText"],
+    ["sourcePage.inPlaceEdit.copy", "sourcePage.inPlaceEdit.conflictCopy"],
+    ["sourcePage.inPlaceEdit.discard", "sourcePage.inPlaceEdit.conflictDiscardText"]
+  ]
 };
 
 /**
@@ -269,9 +339,18 @@ function ConflictBand({
           {t(conflictBody[kind])}
         </span>
       </p>
-      <p className="m-0 pl-6 text-sm text-foreground [text-wrap:pretty]" data-conflict-line="">
-        {t(conflictLine[kind])}
-      </p>
+      <ul
+        className="m-0 grid list-none gap-1 p-0 pl-6 text-sm text-foreground"
+        data-conflict-line=""
+      >
+        {conflictDoes[kind].map(([button, does]) => (
+          <li key={button} className="[text-wrap:pretty]">
+            <span className="font-semibold">{t(button)}</span>
+            {t("sourcePage.inPlaceEdit.conflictDoesJoin")}
+            {t(does)}
+          </li>
+        ))}
+      </ul>
       <div className="flex flex-wrap gap-2 pl-6">
         <Button variant="secondary" data-conflict-reload="" onClick={onReload}>
           <RefreshCw aria-hidden="true" />

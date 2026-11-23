@@ -11,7 +11,10 @@ import {
   expectedStamp,
   fieldOrder,
   formFields,
+  flaggedFields,
+  keptValues,
   lookupQuery,
+  lossesFor,
   reloadKeeping,
   reloadText,
   saveInput,
@@ -173,8 +176,15 @@ describe("a stored descriptor the schema refuses (B1)", () => {
       provenance: { venue: { source: "enriched" }, year: { source: "guessed" } },
       tableOfContents: [{ number: "1", title: "Introduction" }, { title: "" }]
     });
-    const { descriptor, dropped } = cleanDescriptor(detail);
-    expect(dropped.sort()).toEqual(["legacyField", "year"]);
+    const { descriptor, losses } = cleanDescriptor(detail);
+    // Every value that goes is named (N1), but an empty entry and the app's own provenance.
+    expect(losses.map(({ field, reason, value }) => `${field}:${reason}:${value}`).sort()).toEqual([
+      'creators:invalid:{"role":"author"}',
+      "creators:role:reviewer",
+      "creators:unknown:Rafa",
+      "legacyField:unknown:x",
+      "year:invalid:c. 1990"
+    ]);
     expect(descriptor).toMatchObject({
       tags: ["Rio, RJ", "Mobility"],
       creators: [
@@ -252,6 +262,103 @@ describe("a stored descriptor the schema refuses (B1)", () => {
       []
     );
     expect(typeValue(base, {}, "tags", "streets,  mobility")).toEqual({});
+  });
+});
+
+/** A book an older import stored (the round-3 probe): over the tag cap, and values its kind refuses. */
+const oldBook = (): SourceDetail => {
+  const detail = paper();
+  return {
+    ...detail,
+    type: "Book",
+    title: "O livro",
+    metadata: {
+      ...detail.metadata,
+      descriptor: {
+        type: "Book",
+        title: "O livro",
+        language: "pt-BR",
+        creators: [
+          { name: "Ana", role: "ilustrador" },
+          { name: "Rui", role: "autor", externalIds: { orcid: "x" } }
+        ],
+        tags: ["Rio, RJ", ...Array.from({ length: 200 }, (_, index) => `t${index}`)],
+        provenance: {},
+        isbn13: "9780306406158",
+        publicationDate: "199",
+        url: "not a url",
+        edition: "2"
+      }
+    }
+  } as SourceDetail;
+};
+
+describe("stored values a save would drop (N1)", () => {
+  const said = (detail: SourceDetail, typed: string[] = []) =>
+    lossesFor(detail, typed).map(({ field, reason, value, count, cap }) =>
+      [field, reason, value, count, cap].filter((part) => part !== undefined).join(":")
+    );
+
+  it("names each one: the overflow past a list's cap, a refused value, a role read as contributor", () => {
+    expect(said(oldBook()).sort()).toEqual([
+      "creators:role:ilustrador",
+      "isbn13:invalid:9780306406158",
+      "publicationDate:invalid:199",
+      "tags:overflow:t199:1:200",
+      // A key a book does not hold: named by its stored name.
+      "url:unknown:not a url"
+    ]);
+  });
+
+  it("a list over its cap keeps its first entries up to the cap: only the overflow leaves", () => {
+    const { descriptor } = cleanDescriptor(oldBook());
+    const tags = descriptor.tags as string[];
+    expect(tags).toHaveLength(200);
+    expect(tags[0]).toBe("Rio, RJ");
+    expect(tags[199]).toBe("t198");
+    // An alias names the same role ("autor"): no loss; its identifier stays.
+    expect(descriptor.creators).toEqual([
+      { name: "Ana", role: "contributor" },
+      { name: "Rui", role: "author", externalIds: { orcid: "x" } }
+    ]);
+  });
+
+  it("a rename and a one-field form save still drop them (the page asks first); a typed field is the person's own act", () => {
+    const detail = oldBook();
+    const base = baseValues(detail);
+    const typed = typeValue(base, {}, "edition", "3");
+    const names = changedNames(base, { ...base, ...typed }, fieldOrder(detail));
+    expect(names).toEqual(["edition"]);
+    expect(said(detail, names)).toHaveLength(5);
+    const saved = descriptorFor(detail, { ...base, ...typed }, names);
+    expect(saved.ok ? "ok" : JSON.stringify(saved.problem)).toBe("ok");
+    if (!saved.ok) return;
+    expect(saved.descriptor).toMatchObject({ edition: "3", title: "O livro" });
+    expect(saved.descriptor).not.toHaveProperty("isbn13");
+    expect(saved.descriptor).not.toHaveProperty("publicationDate");
+    expect(saved.descriptor).not.toHaveProperty("url");
+    expect((saved.descriptor.tags as string[]).length).toBe(200);
+    // Typing a valid ISBN replaces the refused one: that loss is no longer asked about.
+    const isbn = typeValue(base, {}, "isbn13", "9780306406157");
+    const isbnNames = changedNames(base, { ...base, ...isbn }, fieldOrder(detail));
+    expect(said(detail, isbnNames).some((line) => line.startsWith("isbn13"))).toBe(false);
+    const fixed = descriptorFor(detail, { ...base, ...isbn }, isbnNames);
+    expect(fixed.ok && (fixed.descriptor as Record<string, unknown>).isbn13).toBe("9780306406157");
+  });
+
+  it("the form shows a refused value in its field, flagged, and what it keeps is the valid rest", () => {
+    const detail = oldBook();
+    const flagged = flaggedFields(detail);
+    // The form has no field for a key the kind does not hold ("url" on a book): the line names it.
+    expect([...flagged.keys()].sort()).toEqual(["creators", "isbn13", "publicationDate", "tags"]);
+    const shown = baseValues(detail);
+    expect(shown.isbn13).toBe("9780306406158");
+    expect(shown.publicationDate).toBe("199");
+    expect(keptValues(detail).isbn13 ?? "").toBe("");
+  });
+
+  it("asks nothing when nothing would be dropped", () => {
+    expect(said(paper())).toEqual([]);
   });
 });
 

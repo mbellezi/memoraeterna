@@ -719,6 +719,107 @@ describe("editing where the source is shown (T241)", () => {
     expect(estimates).toHaveLength(1);
   });
 
+  it("reads the route again when the panel is shown again, on an AI setting or a local model change, and says a failed read (N3)", async () => {
+    let ready = false;
+    let fail = false;
+    const writerRoute = vi.fn(() =>
+      fail ? Promise.reject(new Error("ipc")) : Promise.resolve({ ready, modelId: null })
+    );
+    const h = harness(() => doneProgress(now), { writerRoute });
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: false });
+    // Back from Ajustes › IA: the panel is shown again.
+    ready = true;
+    h.controller.show(sourceId, false);
+    h.controller.show(sourceId, true);
+    await settle();
+    expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: true });
+    ready = false;
+    h.emit({ type: "settings.changed", stores: ["ai"] });
+    await settle();
+    expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: false });
+    h.emit({ type: "settings.changed", stores: ["storage"] });
+    await settle();
+    const reads = writerRoute.mock.calls.length;
+    ready = true;
+    h.emit({
+      type: "model.download",
+      localModelId: uuid(900),
+      catalogId: "writer",
+      status: "ready",
+      currentFile: null,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      bytesPerSecond: 0,
+      etaSeconds: null,
+      error: null
+    });
+    await settle();
+    expect(writerRoute.mock.calls.length, "another store reads nothing").toBe(reads + 1);
+    expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: true });
+    // A read that fails is "could not check", never "no writer"; the retry reads again.
+    fail = true;
+    h.emit({ type: "settings.changed", stores: ["ai"] });
+    await settle();
+    expect(h.snapshot().notesRoute).toEqual({ status: "error" });
+    fail = false;
+    await h.controller.readNotesRoute(true);
+    expect(h.snapshot().notesRoute).toMatchObject({ status: "ready", writer: true });
+  });
+
+  it("a click on the unavailable update checks the route again first: a writer chosen meanwhile is used (N3)", async () => {
+    let ready = false;
+    const h = harness(() => doneProgress(now), {
+      writerRoute: () => Promise.resolve({ ready, modelId: null })
+    });
+    h.api.process.mockImplementation(queued);
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    ready = true;
+    await h.controller.updateNotes();
+    await settle();
+    expect(h.api.process).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["failed", { status: "unfinished" }],
+    ["canceled", { status: "unfinished" }],
+    ["succeeded", { status: "idle" }]
+  ] as const)(
+    "tells how the update's run ended: %s (MNOTES outcomes)",
+    async (ending, expected) => {
+      let progress = doneProgress(now);
+      const h = harness(() => progress, writer(true));
+      h.api.process.mockImplementation(queued);
+      h.controller.show(sourceId, true);
+      await settle();
+      await h.controller.readNotesRoute();
+      progress = runningProgress(now + 2_000);
+      await h.controller.updateNotes();
+      await settle();
+      expect(h.snapshot().notesUpdate, "the run is on the strip").toEqual({ status: "idle" });
+      const done = doneProgress(now + 60_000);
+      progress = {
+        ...done,
+        run: { ...(done.run as NonNullable<typeof done.run>), status: ending }
+      };
+      h.emit({
+        type: "object.changed",
+        refs: [{ kind: "source", id: sourceId, change: "updated" }]
+      });
+      await vi.advanceTimersByTimeAsync(300);
+      await settle();
+      expect(h.snapshot().notesUpdate).toEqual(expected);
+      if (ending === "succeeded") return;
+      // The button is back: a click asks again.
+      await h.controller.updateNotes();
+      expect(h.api.process).toHaveBeenCalledTimes(2);
+    }
+  );
+
   it("does nothing before the route is known", async () => {
     const h = harness(() => doneProgress(now), writer(true));
     h.controller.show(sourceId, true);
@@ -777,22 +878,51 @@ describe("editing where the source is shown (T241)", () => {
   });
 
   it("a run already active (main's sourceWorkspace.processing) keeps the update pending, with its own line, until the strip shows the run", async () => {
-    let progress = doneProgress(now);
-    const h = harness(() => progress, writer(true));
+    const h = harness(() => doneProgress(now), writer(true));
     h.api.process.mockImplementation(() => Promise.reject(new Error("sourceWorkspace.processing")));
     h.controller.show(sourceId, true);
     await settle();
     await h.controller.readNotesRoute();
+    // The strip read after the refusal is still on its way.
+    let release: (progress: LibrarySourceProgress) => void = () => undefined;
+    h.api.sourceProgress.mockImplementation(
+      () =>
+        new Promise<LibrarySourceProgress>((resolve) => {
+          release = resolve;
+        })
+    );
     await h.controller.updateNotes();
     await settle();
     expect(h.snapshot().notesUpdate).toEqual({ status: "already" });
     await h.controller.updateNotes();
     expect(h.api.process, "a click meanwhile asks nothing").toHaveBeenCalledTimes(1);
-    progress = runningProgress(now);
-    h.emit({ type: "object.changed", refs: [{ kind: "source", id: sourceId, change: "updated" }] });
-    await vi.advanceTimersByTimeAsync(300);
+    release(runningProgress(now));
     await settle();
     expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+  });
+
+  it("the 'already' state clears on a strip read with no unfinished run: the run main named ended (N5)", async () => {
+    const h = harness(() => doneProgress(now), writer(true));
+    h.api.process.mockImplementation(() => Promise.reject(new Error("sourceWorkspace.processing")));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.readNotesRoute();
+    let release: (progress: LibrarySourceProgress) => void = () => undefined;
+    h.api.sourceProgress.mockImplementation(
+      () =>
+        new Promise<LibrarySourceProgress>((resolve) => {
+          release = resolve;
+        })
+    );
+    await h.controller.updateNotes();
+    await settle();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "already" });
+    // The run ended before the read: an older finished run, nothing queued or running.
+    release({ ...doneProgress(now), run: null });
+    await settle();
+    expect(h.snapshot().notesUpdate).toEqual({ status: "idle" });
+    await h.controller.updateNotes();
+    expect(h.api.process, "the button works again").toHaveBeenCalledTimes(2);
   });
 
   it("says when the notes could not be asked, or nothing was queued for the source", async () => {

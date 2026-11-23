@@ -1,15 +1,16 @@
 import type { Ref } from "react";
 import { Check, Clock, Globe2, Pencil, X } from "lucide-react";
-import { getLanguageDisplayName, type Translator } from "@app/i18n";
+import type { Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { Checkbox } from "../../../../components/ui/checkbox";
 import { Kbd } from "../../../../components/ui/kbd";
+import { FieldError } from "../../../../components/ui/text-field";
 import { cn } from "../../../../lib/cn";
 import { creatorsToField, supportsEnrichment } from "../../import/descriptor-values";
-import { FieldControl } from "../../import/FieldGrid";
+import { FieldControl, languageLabel } from "../../import/FieldGrid";
 import { fieldLabelKey, type KindField } from "../../import/field-registry";
-import { baseValues, formFields } from "./edit-model";
+import { baseValues, flaggedFields, formFields, type StoredLoss } from "./edit-model";
 import { NewerLine } from "./EditTitle";
 import type { Lookup, SourceEdit } from "./use-source-edit";
 
@@ -90,21 +91,44 @@ export function EditBar({
   );
 }
 
+/** Why a flagged field's stored value cannot be kept as it is, and what a save does with it (N1 c). */
+function flagText(t: Translator, loss: StoredLoss): string {
+  if (loss.reason === "role")
+    return t("sourcePage.inPlaceEdit.flagRole", {
+      values: { value: loss.value, role: t("sourcePage.inPlaceEdit.roleContributor") }
+    });
+  if (loss.reason === "overflow")
+    return t("sourcePage.inPlaceEdit.flagOverflow", {
+      values: { count: loss.count ?? 0, cap: loss.cap ?? 0, value: loss.value }
+    });
+  return t("sourcePage.inPlaceEdit.flagInvalid", { values: { value: loss.value } });
+}
+
 export function EditForm({
   t,
   edit,
   running,
+  lockedLine,
   ids
 }: {
   t: Translator;
   edit: SourceEdit;
   running: boolean;
+  /** Why nothing here can be changed while a run of the source is unfinished (E4, N2). */
+  lockedLine: string;
   /** The page's own id scope: two panels of the same source never share an id. */
-  ids: { field: (name: string) => string; newer: (name: string) => string; heading: string };
+  ids: {
+    field: (name: string) => string;
+    newer: (name: string) => string;
+    flag: (name: string) => string;
+    heading: string;
+  };
 }) {
   const form = edit.form;
   if (!form) return null;
   const fields = formFields(form.base);
+  // A stored value a save would drop shows in its field, flagged, until the person types there.
+  const flagged = flaggedFields(form.base);
   const readOnly = form.saving || running;
   const canLookup = supportsEnrichment(form.base.type);
   return (
@@ -133,9 +157,7 @@ export function EditForm({
           data-edit-locked=""
         >
           <Clock aria-hidden="true" />
-          <span className="min-w-0 [text-wrap:pretty]">
-            {t("sourcePage.inPlaceEdit.lockedTop")}
-          </span>
+          <span className="min-w-0 [text-wrap:pretty]">{lockedLine}</span>
         </p>
       ) : null}
       {form.lookup.status !== "closed" ? (
@@ -146,6 +168,7 @@ export function EditForm({
           const id = ids.field(field.name);
           const ringed = form.ringed.includes(field.name);
           const changed = edit.changed.includes(field.name);
+          const flag = changed ? undefined : flagged.get(field.name);
           return (
             <div key={field.name} className="contents">
               <label
@@ -163,6 +186,7 @@ export function EditForm({
               </label>
               <div className="grid min-w-0 gap-1" data-field={`edit-${field.name}`}>
                 <div
+                  data-flagged={flag ? flag.reason : undefined}
                   className={cn(
                     "min-w-0 rounded-md",
                     fieldWidth(field),
@@ -180,8 +204,13 @@ export function EditForm({
                     value={edit.values[field.name] ?? ""}
                     onChange={(value) => edit.typeField(field.name, value)}
                     disabled={readOnly}
+                    invalid={Boolean(flag)}
+                    describedBy={flag ? ids.flag(field.name) : undefined}
                   />
                 </div>
+                {flag ? (
+                  <FieldError id={ids.flag(field.name)}>{flagText(t, flag)}</FieldError>
+                ) : null}
                 {ringed ? (
                   <NewerLine
                     t={t}
@@ -206,8 +235,7 @@ function shownValue(
   name: string
 ): string {
   const raw = baseValues(base)[name] ?? "";
-  if (field.control === "language")
-    return raw && raw !== "und" ? getLanguageDisplayName(t.locale, raw) : "";
+  if (field.control === "language") return raw && raw !== "und" ? languageLabel(t, raw) : "";
   if (field.control === "creators") return creatorsToField(raw);
   return raw;
 }

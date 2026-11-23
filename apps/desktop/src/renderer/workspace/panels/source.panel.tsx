@@ -17,7 +17,7 @@ import { ErrorState } from "../../components/ui/error-state";
 import { Button } from "../../components/ui/button";
 import { LoadingState, Skeleton, SkeletonLines } from "../../components/ui/skeleton";
 import { recordView } from "../../lib/view-history";
-import { loadWriterRoute } from "../../lib/writer-route";
+import { readWriterRoute } from "../../lib/writer-route";
 import type { PanelLoadState } from "../PanelFrame";
 import type { PanelProps } from "../PanelStack";
 import { useCitationOrigin } from "./source/citation-origin";
@@ -104,7 +104,7 @@ export function Component({
         record: recordView,
         // The route "Atualizar notas" would use, read as the import reads it (M3).
         writerRoute: () =>
-          loadWriterRoute({
+          readWriterRoute({
             listProfiles: () => window.app.ai.listProfiles(),
             listProfileTasks: () => window.app.ai.listProfileTasks(),
             listTaskRoutes: () => window.app.ai.listTaskRoutes(),
@@ -166,6 +166,7 @@ export function Component({
       onProbeRuns: () => controller.probeRuns(),
       onWatchRuns: (on: boolean) => controller.watchRuns(on),
       onReadNotesRoute: () => void controller.readNotesRoute(),
+      onRetryNotesRoute: () => void controller.readNotesRoute(true),
       want,
       onDelete: () => {
         if (sourceId && detail) deletion.open(sourceId, deletePlan(detail, generating));

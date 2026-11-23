@@ -80,24 +80,108 @@ function roleOf(value: unknown): Creator["role"] {
   return roleAliases[role] ?? "contributor";
 }
 
+/**
+ * A stored value a save would drop or change (N1, T241 round 3): the page names each one before a
+ * save sends it, and the form shows it in its field.
+ */
+export interface StoredLoss {
+  /** The form's name of the field (a page range is its first page), or the stored key. */
+  field: string;
+  /** The descriptor's own key. */
+  key: string;
+  /**
+   * `invalid`: a value the schema refuses; `overflow`: the entries past a list's cap; `role`: a
+   * creator's role the schema does not list, read as "contributor"; `unknown`: a key the kind does
+   * not hold.
+   */
+  reason: "invalid" | "overflow" | "role" | "unknown";
+  /** The stored value as the page says it (shortened). */
+  value: string;
+  /** `overflow`: how many entries leave, and the cap the list keeps. */
+  count?: number;
+  cap?: number;
+}
+
+/** A stored value as a line says it: its text, at most 40 characters. */
+function say(value: unknown): string {
+  const text =
+    typeof value === "string"
+      ? value
+      : typeof value === "number" || typeof value === "boolean"
+        ? String(value)
+        : (JSON.stringify(value) ?? "");
+  return text.length > 40 ? `${text.slice(0, 39)}…` : text;
+}
+
+const formName = (key: string) => (key === "pages" ? "pageStart" : key);
+
+/** An entry with nothing written in it (an empty tag, a plan row with no text): it goes unnamed. */
+function blank(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.every(blank);
+  if (isRecord(value)) return Object.values(value).every(blank);
+  return false;
+}
+
+const creatorKeys = new Set(["name", "role", "sortName", "affiliation", "externalIds"]);
+
 /** A stored creator the schema accepts: its name kept, its role read, an invalid detail left out. */
-function cleanCreator(value: unknown): Record<string, unknown> | null {
-  if (!isRecord(value)) return null;
+function cleanCreator(value: unknown, losses: StoredLoss[]): Record<string, unknown> | null {
   const shape = CreatorSchema.shape;
-  if (!shape.name.safeParse(value.name).success) return null;
-  const creator: Record<string, unknown> = { name: value.name, role: roleOf(value.role) };
-  for (const key of ["sortName", "affiliation", "externalIds"] as const)
-    if (value[key] !== undefined && shape[key].safeParse(value[key]).success)
-      creator[key] = value[key];
+  if (!isRecord(value) || !shape.name.safeParse(value.name).success) {
+    losses.push({ field: "creators", key: "creators", reason: "invalid", value: say(value) });
+    return null;
+  }
+  const role = roleOf(value.role);
+  // A role the schema lists under another spelling ("autor") names the same role: no loss.
+  if (typeof value.role === "string" && role === "contributor" && value.role.trim() !== role)
+    losses.push({ field: "creators", key: "creators", reason: "role", value: say(value.role) });
+  const creator: Record<string, unknown> = { name: value.name, role };
+  // A detail the kind does not hold for a creator (an old "nickname") is named too.
+  for (const [key, detail] of Object.entries(value))
+    if (!creatorKeys.has(key) && !blank(detail))
+      losses.push({ field: "creators", key: "creators", reason: "unknown", value: say(detail) });
+  for (const key of ["sortName", "affiliation", "externalIds"] as const) {
+    if (value[key] === undefined) continue;
+    if (shape[key].safeParse(value[key]).success) creator[key] = value[key];
+    else
+      losses.push({
+        field: "creators",
+        key: "creators",
+        reason: "invalid",
+        value: say(value[key])
+      });
+  }
   return creator;
 }
 
-/** A stored value for one key of the kind's shape, or undefined when the schema refuses it whole. */
-function cleanValue(key: string, value: unknown, schema: z.ZodType): unknown {
+/** The longest head of `entries` the list's schema accepts (its cap, when the list is over it). */
+function headWithin(entries: unknown[], schema: z.ZodType): number {
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (schema.safeParse(entries.slice(0, middle)).success) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
+/**
+ * A stored value for one key of the kind's shape, or undefined when the schema refuses it whole.
+ * What it drops or changes is pushed to `losses`, by name.
+ */
+function cleanValue(key: string, value: unknown, schema: z.ZodType, losses: StoredLoss[]): unknown {
   if (value === undefined || value === null) return undefined;
   if (key === "creators") {
-    if (!Array.isArray(value)) return undefined;
-    return value.map(cleanCreator).filter((creator) => creator !== null);
+    if (!Array.isArray(value)) {
+      losses.push({ field: "creators", key, reason: "invalid", value: say(value) });
+      return undefined;
+    }
+    return value
+      .map((creator) => cleanCreator(creator, losses))
+      .filter((creator) => creator !== null);
   }
   if (schema.safeParse(value).success) return value;
   if (key === "provenance" && isRecord(value))
@@ -115,13 +199,37 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType): unknown {
           : []
       )
     );
-    return CoverReferenceSchema.safeParse(cover).success ? cover : undefined;
+    const kept = CoverReferenceSchema.safeParse(cover).success ? cover : undefined;
+    // A cover the save keeps loses only the details the app measured (its size), never the person's.
+    if (!kept) losses.push({ field: "cover", key, reason: "invalid", value: say(value) });
+    return kept;
   }
-  // A list keeps the entries the schema accepts (a tag too long, an empty plan row, go alone).
+  // A list keeps the entries the schema accepts (a tag too long, an empty plan row, go alone), and
+  // a list over its cap keeps its first entries up to the cap: only the overflow leaves.
   if (Array.isArray(value)) {
-    const kept = value.filter((entry) => schema.safeParse([entry]).success);
-    return kept.length > 0 && schema.safeParse(kept).success ? kept : undefined;
+    const kept: unknown[] = [];
+    for (const entry of value) {
+      if (schema.safeParse([entry]).success) kept.push(entry);
+      else if (!blank(entry))
+        losses.push({ field: formName(key), key, reason: "invalid", value: say(entry) });
+    }
+    if (kept.length === 0) return undefined;
+    if (schema.safeParse(kept).success) return kept;
+    const cap = headWithin(kept, schema);
+    const overflow = kept.slice(cap);
+    if (cap > 0 && overflow.length > 0)
+      losses.push({
+        field: formName(key),
+        key,
+        reason: "overflow",
+        value: say(overflow[0]),
+        count: overflow.length,
+        cap
+      });
+    else losses.push({ field: formName(key), key, reason: "invalid", value: say(value) });
+    return cap > 0 ? kept.slice(0, cap) : undefined;
   }
+  losses.push({ field: formName(key), key, reason: "invalid", value: say(value) });
   return undefined;
 }
 
@@ -137,22 +245,28 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType): unknown {
  */
 export function cleanDescriptor(detail: SourceDetail): {
   descriptor: Record<string, unknown>;
-  dropped: string[];
+  /** What the cleaning dropped or changed, by name (the title aside: the column holds it). */
+  losses: StoredLoss[];
 } {
   const stored = storedDescriptor(detail);
   const schema = kindSchemas.get(detail.type);
-  if (!schema) return { descriptor: { ...stored, type: detail.type }, dropped: [] };
+  if (!schema) return { descriptor: { ...stored, type: detail.type }, losses: [] };
   const shape = schema.shape as unknown as Record<string, z.ZodType>;
   const descriptor: Record<string, unknown> = { type: detail.type };
-  const dropped: string[] = [];
+  const losses: StoredLoss[] = [];
   for (const [key, value] of Object.entries(stored)) {
     if (key === "type") continue;
     const field = shape[key];
-    const cleaned = field ? cleanValue(key, value, field) : undefined;
-    if (cleaned === undefined) {
-      if (value !== undefined && value !== null) dropped.push(key);
-      continue;
+    const found: StoredLoss[] = [];
+    const cleaned = field ? cleanValue(key, value, field, found) : undefined;
+    // The provenance is the app's own record of where each value came from, never the person's;
+    // the title is the column's.
+    if (key !== "title" && key !== "provenance") {
+      if (!field && value !== undefined && value !== null)
+        losses.push({ field: key, key, reason: "unknown", value: say(value) });
+      else losses.push(...found);
     }
+    if (cleaned === undefined) continue;
     descriptor[key] = cleaned;
   }
   if (typeof descriptor.title !== "string" || !descriptor.title.trim())
@@ -160,7 +274,26 @@ export function cleanDescriptor(detail: SourceDetail): {
   if (descriptor.language === undefined && detail.language) descriptor.language = detail.language;
   if ("parentSourceItemId" in shape && detail.parentSourceItemId)
     descriptor.parentSourceItemId = detail.parentSourceItemId;
-  return { descriptor, dropped };
+  return { descriptor, losses };
+}
+
+/**
+ * The stored values a save would drop or change (N1): every loss of the cleaning but those of a
+ * field the person typed (what they typed replaces the stored value by their own act).
+ */
+export function lossesFor(detail: SourceDetail, typedNames: readonly string[]): StoredLoss[] {
+  const typed = new Set(typedNames);
+  if (typed.has("pageEnd")) typed.add("pageStart");
+  return cleanDescriptor(detail).losses.filter((loss) => !typed.has(loss.field));
+}
+
+/** The form fields a stored value is flagged in (N1 c): what the field shows is not kept as it is. */
+export function flaggedFields(detail: SourceDetail): Map<string, StoredLoss> {
+  const names = new Set(fieldOrder(detail));
+  const flagged = new Map<string, StoredLoss>();
+  for (const loss of cleanDescriptor(detail).losses)
+    if (names.has(loss.field) && !flagged.has(loss.field)) flagged.set(loss.field, loss);
+  return flagged;
 }
 
 /** The form's fields for this source: the registry's "Detalhes" of its kind (T202), title aside. */
@@ -168,8 +301,11 @@ export function formFields(detail: SourceDetail): KindField[] {
   return detailFields(detail.type);
 }
 
-/** The values a version of the source shows in the form, as the registry names them. */
-export function baseValues(detail: SourceDetail): FormValues {
+/**
+ * What each field becomes when the person leaves it as it is: the stored descriptor as its kind's
+ * schema accepts it (`cleanDescriptor`).
+ */
+export function keptValues(detail: SourceDetail): FormValues {
   return {
     // A source with no language in its descriptor shows its own (the column), never "und" over it.
     language: detail.language || "und",
@@ -177,6 +313,21 @@ export function baseValues(detail: SourceDetail): FormValues {
     title: detail.title,
     ...(detail.parentSourceItemId ? { parentSourceItemId: detail.parentSourceItemId } : {})
   };
+}
+
+/**
+ * The values a version of the source shows in the form, as the registry names them. A stored value
+ * the schema refuses is shown as it is stored, in its field, flagged (N1 c), so the person can
+ * correct or clear it; a creator's role is shown as the role it will be read as.
+ */
+export function baseValues(detail: SourceDetail): FormValues {
+  const kept = keptValues(detail);
+  const stored = storedDescriptor(detail);
+  const shown: FormValues = {};
+  for (const loss of flaggedFields(detail).values())
+    if (loss.key !== "creators")
+      Object.assign(shown, draftToValues({ [loss.key]: stored[loss.key] }));
+  return { ...kept, ...shown };
 }
 
 /** The order the form lists its fields in: the title, then the registry's. */
@@ -278,15 +429,37 @@ export function descriptorFor(
       ? { ok: true, descriptor: kept.data }
       : { ok: false, problem: problemOf(kept.error, { ...clean, title }) };
   }
+  // A field the person left as it is writes what is kept of it (N1): a stored value the schema
+  // refuses, shown in its field, never goes out as it is (the save names it first).
+  const kept = keptValues(detail);
+  const written: FormValues = { ...values };
+  for (const [name, loss] of flaggedFields(detail)) {
+    const pages = loss.key === "pages";
+    if (typedNames.includes(name) || (pages && typedNames.includes("pageEnd"))) continue;
+    for (const field of pages ? ["pageStart", "pageEnd"] : [name]) {
+      const value = kept[field];
+      if (value === undefined) delete written[field];
+      else written[field] = value;
+    }
+  }
   const provenance: FieldProvenance = {
     ...expandProvenance((isRecord(clean.provenance) ? clean.provenance : {}) as FieldProvenance),
     ...Object.fromEntries(typedNames.map((name) => [name, { source: "manual" as const }]))
   };
   const cover =
     isRecord(clean.cover) && typeof clean.cover.assetId === "string" ? clean.cover.assetId : null;
-  const built = buildDescriptor(detail.type, values, cover, provenance);
-  if (!built.success) return { ok: false, problem: problemOf(built.error, values) };
-  return { ok: true, descriptor: preserveDescriptorDetails(built.data, clean, values) };
+  // An untouched list is kept as stored (`preserveDescriptorDetails`); the build only needs it to
+  // count as many entries: an entry holding a comma ("Rio, RJ") must not split into two there, or a
+  // list kept at its cap would build one over it.
+  const forBuild: FormValues = { ...written };
+  for (const key of ["tags", "subjects", "keywords"])
+    if (!typedNames.includes(key) && Array.isArray(clean[key]))
+      forBuild[key] = (clean[key] as unknown[])
+        .map((entry) => String(entry).replaceAll(",", " "))
+        .join(", ");
+  const built = buildDescriptor(detail.type, forBuild, cover, provenance);
+  if (!built.success) return { ok: false, problem: problemOf(built.error, written) };
+  return { ok: true, descriptor: preserveDescriptorDetails(built.data, clean, written) };
 }
 
 /** One save's request: the descriptor, and the text only when it is what changed. */

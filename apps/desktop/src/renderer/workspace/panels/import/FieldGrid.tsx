@@ -15,6 +15,15 @@ import { Textarea } from "../../../components/ui/textarea";
 const languages = ["und", "pt-BR", "en", "es", "fr", "it", "de", "ja", "zh", "ar"];
 
 /**
+ * A language as a field shows it: the language's name with its first letter in capitals, as the
+ * page's read view writes it ("Inglês"), in the select and in a locked field alike (E6).
+ */
+export function languageLabel(t: Translator, code: string): string {
+  const name = getLanguageDisplayName(t.locale, code);
+  return name.charAt(0).toLocaleUpperCase(t.locale) + name.slice(1);
+}
+
+/**
  * Tags as neutral outlined chips (frames 5d, 9a): a tag is a word, never a state, so no hue (the
  * shared input's hashed palette put one tag on the danger red). ↵ or Tab adds what is typed.
  */
@@ -24,7 +33,9 @@ function TagField({
   value,
   onChange,
   disabled,
-  marked
+  marked,
+  invalid = false,
+  describedBy
 }: {
   id: string;
   t: Translator;
@@ -32,6 +43,8 @@ function TagField({
   onChange: (value: string) => void;
   disabled: boolean;
   marked: ReactNode;
+  invalid?: boolean;
+  describedBy?: string | undefined;
 }) {
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -55,7 +68,8 @@ function TagField({
   return (
     <div
       className={cn(
-        "relative flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-border-strong bg-surface py-1 pl-1.5 pr-7",
+        "relative flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border bg-surface py-1 pl-1.5 pr-7",
+        invalid ? "border-danger" : "border-border-strong",
         "focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent",
         disabled && "bg-soft"
       )}
@@ -88,6 +102,8 @@ function TagField({
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}
         onBlur={commit}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         placeholder={tags.length === 0 ? t("import.form.optional") : t("tagInput.placeholder")}
         className="h-6 min-w-16 flex-1 border-0 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
       />
@@ -127,7 +143,9 @@ export function FieldControl({
   onChange,
   disabled,
   fromCatalogue = false,
-  inheritedLabel
+  inheritedLabel,
+  invalid = false,
+  describedBy
 }: {
   t: Translator;
   field: KindField;
@@ -138,6 +156,9 @@ export function FieldControl({
   fromCatalogue?: boolean;
   /** The value came from the part's book: its mark and its words ("do livro", D47). */
   inheritedLabel?: string | undefined;
+  /** The value cannot be kept as it is: the kit's invalid look; the reason is `describedBy`'s. */
+  invalid?: boolean;
+  describedBy?: string | undefined;
 }) {
   const placeholder = field.required ? undefined : t("import.form.optional");
   const required = field.required || undefined;
@@ -157,6 +178,8 @@ export function FieldControl({
           value={value}
           onChange={onChange}
           marked={mark}
+          invalid={invalid}
+          describedBy={describedBy}
         />
       );
     case "language": {
@@ -168,9 +191,11 @@ export function FieldControl({
             disabled={disabled}
             value={value || "und"}
             onValueChange={onChange}
+            invalid={invalid}
+            aria-describedby={describedBy}
             options={options.map((language) => ({
               value: language,
-              label: getLanguageDisplayName(t.locale, language)
+              label: languageLabel(t, language)
             }))}
           />
           {fromCatalogue || inheritedLabel ? (
@@ -192,6 +217,8 @@ export function FieldControl({
             required={required}
             placeholder={placeholder}
             className={room}
+            invalid={invalid}
+            aria-describedby={describedBy}
             onChange={(event) => onChange(event.target.value)}
           />
           {mark}
@@ -205,6 +232,8 @@ export function FieldControl({
             disabled={disabled}
             value={creatorsToField(value)}
             placeholder={placeholder}
+            invalid={invalid}
+            aria-describedby={describedBy}
             className={cn("h-9 text-sm", room)}
             onChange={(event) => onChange(creatorsFromField(event.target.value))}
           />
@@ -221,6 +250,8 @@ export function FieldControl({
             value={value}
             required={required}
             inputMode={field.width === "number" ? "numeric" : undefined}
+            invalid={invalid}
+            aria-describedby={describedBy}
             placeholder={field.control === "date" ? t("import.form.datePlaceholder") : placeholder}
             className={cn("h-9 w-full text-sm", room)}
             onChange={(event) => onChange(event.target.value)}
@@ -249,7 +280,7 @@ function LockedValue({
   const tags = field.control === "tags" ? normalizeTags(value.split(/[,\n]/)) : [];
   const shown =
     field.control === "language"
-      ? getLanguageDisplayName(t.locale, value || "und")
+      ? languageLabel(t, value || "und")
       : field.control === "creators"
         ? creatorsToField(value)
         : value;
