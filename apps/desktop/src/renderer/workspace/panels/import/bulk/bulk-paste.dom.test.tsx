@@ -23,9 +23,30 @@ const storage = new Map<string, string>();
 const bookId = "00000000-0000-4000-8000-0000000005b1";
 let containerSerial = 0;
 
-beforeEach(() => {
+function fresh() {
   dom = createTestDom();
   enableFocus();
+  Object.defineProperty(globalThis, "HTMLFormElement", {
+    value: (dom.window as unknown as { HTMLFormElement?: unknown }).HTMLFormElement ?? class {},
+    configurable: true,
+    writable: true
+  });
+  // A focused text field makes React watch it the legacy way here (the test DOM has no `oninput`).
+  for (const tag of ["textarea", "input"]) {
+    const proto = Object.getPrototypeOf(dom.document.createElement(tag)) as Record<string, unknown>;
+    proto.attachEvent ??= () => undefined;
+    proto.detachEvent ??= () => undefined;
+  }
+  const view = dom.window as unknown as Record<string, unknown>;
+  view.getSelection ??= () => ({
+    rangeCount: 0,
+    removeAllRanges: () => undefined,
+    addRange: () => undefined
+  });
+}
+
+beforeEach(() => {
+  fresh();
   calls = [];
   storage.clear();
   Object.defineProperty(globalThis, "localStorage", {
@@ -148,9 +169,10 @@ const made = (n: number) => ({
 async function paste(
   container: WorkbenchContainer,
   answers: Record<string, unknown>,
-  seed: BulkSeed | null = { text: pasted }
+  seed: BulkSeed | null = { text: pasted },
+  rows: readonly WorkbenchRow[] = written
 ) {
-  installApp({ ...writerFixtures(true), ...answers });
+  installApp({ ...writerFixtures(true), "ingestion.findDuplicate": null, ...answers });
   const onClose = vi.fn();
   const onSaved = vi.fn();
   const element = (
@@ -158,7 +180,7 @@ async function paste(
       t={en}
       unit="chapters"
       container={container}
-      rows={written}
+      rows={rows}
       head={null}
       onSaved={onSaved}
       onClose={onClose}
@@ -203,7 +225,7 @@ describe("many parts at once", () => {
     expect(onClose).toHaveBeenCalledWith(3);
   });
 
-  it("stops at a refused row, says which, and resumes with only the missing ones", async () => {
+  it("stops at a refused row, says which, and resumes with only the missing ones, numbers frozen (C6)", async () => {
     const container = book();
     let n = 0;
     let refuse = true;
@@ -221,21 +243,42 @@ describe("many parts at once", () => {
     expect(first.onClose).not.toHaveBeenCalled();
     expect(q("[data-bulk-kicker]").textContent).toContain("1 of 3 chapters saved");
     expect(q("[data-bulk-status]").textContent).toContain("chapter 3 was not saved");
+    // G4: what "Tentar de novo" does and what "Fechar" keeps.
+    expect(q("[data-bulk-consequence]").textContent).toContain("Chapter 2 is already saved");
+    expect(q("[data-bulk-consequence]").textContent).toContain("creates only chapters 3 and 4");
+    // "Colar de novo" gives way to discarding the paste (never a dead link).
+    expect(dom.document.querySelector("[data-bulk-again]")).toBeNull();
+    expect(dom.document.querySelector("[data-bulk-discard]")).not.toBeNull();
 
-    // Leaving and coming back finds the same rows and their states (no seed: the session).
+    // Leaving and coming back finds the same rows and their states (no seed: the session); the list
+    // now reads the saved row back as a written chapter 2, and nothing renumbers.
     await dom.dispose();
-    dom = createTestDom();
+    fresh();
     calls = [];
     refuse = false;
+    const savedPart: WorkbenchRow = {
+      ...(written[0] as Extract<WorkbenchRow, { kind: "part" }>),
+      id: made(1).sourceItemId,
+      title: "Trabalho & aventura",
+      number: "2",
+      value: 2,
+      noteCount: 0
+    };
     const second = await paste(
       container,
       {
         "ingestion.createManual": () => made(++n),
         "ingestion.process": { queued: [] }
       },
-      null
+      null,
+      [...written, savedPart]
     );
     expect(q("[data-bulk-kicker]").textContent).toContain("1 of 3 chapters saved");
+    expect(
+      [...dom.document.querySelectorAll("[data-bulk-row]")].map((row) =>
+        row.getAttribute("data-state")
+      )
+    ).toEqual(["saved", "failed", "new"]);
     dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
     await settle(6);
     const creates = called("ingestion.createManual");
@@ -243,15 +286,99 @@ describe("many parts at once", () => {
     expect(
       creates.map((call) => (call.args as { descriptor: { title: string } }).descriptor.title)
     ).toEqual(["Herança rural", "O semeador e o ladrilhador"]);
+    expect(
+      creates.map(
+        (call) => (call.args as { descriptor: { chapterNumber?: string } }).descriptor.chapterNumber
+      ),
+      "the numbers of the first attempt"
+    ).toEqual(["3", "4"]);
     expect(second.onClose).toHaveBeenCalledWith(3);
   });
 
-  it("leaves with Esc, nothing made", async () => {
-    const { onClose } = await paste(book(), { "ingestion.createManual": () => made(1) });
-    dom.key(q("[data-bulk]"), "Escape");
+  it("a duplicate stops on its row with the composer's choices; it is never counted as created (C2)", async () => {
+    let n = 0;
+    let checks = 0;
+    const { onClose } = await paste(book(), {
+      "ingestion.findDuplicate": () => {
+        checks += 1;
+        return checks === 2 ? { id: "lib-7", title: "Herança rural (outra cópia)" } : null;
+      },
+      "ingestion.createManual": () => made(++n),
+      "ingestion.process": { queued: [] }
+    });
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    expect(called("ingestion.createManual")).toHaveLength(1);
+    expect(q('[data-bulk-row="1"]').getAttribute("data-state")).toBe("duplicate");
+    expect(q("[data-bulk-status]").textContent).toContain("already in the Library");
+    expect(q('[data-bulk-row="1"]').textContent).toContain("Herança rural (outra cópia)");
+    // The row keeps its text and its three choices, the new source chosen.
+    const radios = q('[data-bulk-row="1"]').querySelectorAll('[role="radio"]');
+    expect(radios).toHaveLength(3);
+    expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(q("[data-bulk-kicker]").textContent).toContain("1 of 3 chapters saved");
+    expect(onClose).not.toHaveBeenCalled();
+    // Sending again with the default makes a new source: the policy is sent, never "ignore".
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    const creates = called("ingestion.createManual");
+    expect(
+      creates.map((call) => (call.args as { duplicatePolicy: string }).duplicatePolicy)
+    ).toEqual(["version", "version", "version"]);
+    expect(onClose).toHaveBeenCalledWith(3);
+  });
+
+  it("⌘↵ in the text opens the preview and creates nothing (C10)", async () => {
+    await paste(book(), { "ingestion.createManual": () => made(1) }, null);
+    const field = q("[data-bulk-text]");
+    const props = Object.keys(field).find((name) => name.startsWith("__reactProps$"))!;
+    await dom.act(() =>
+      (field as unknown as Record<string, { onChange: (event: unknown) => void }>)[props]!.onChange(
+        {
+          target: { value: pasted }
+        }
+      )
+    );
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
     await settle();
     expect(called("ingestion.createManual")).toHaveLength(0);
-    expect(onClose).toHaveBeenCalledWith(0);
+    expect(q("[data-bulk]").getAttribute("data-bulk")).toBe("preview");
+    expect(dom.document.activeElement?.hasAttribute("data-bulk-save")).toBe(true);
+  });
+
+  it("Esc leaves a pristine paste at once; with a paste it asks first (C11)", async () => {
+    const pristine = await paste(book(), { "ingestion.createManual": () => made(1) }, null);
+    dom.key(q("[data-bulk]"), "Escape");
+    await settle();
+    expect(pristine.onClose).toHaveBeenCalledWith(0);
+    await dom.dispose();
+
+    fresh();
+    calls = [];
+    const pastedOne = await paste(book(), { "ingestion.createManual": () => made(1) });
+    dom.key(q("[data-bulk]"), "Escape");
+    await settle();
+    expect(pastedOne.onClose).not.toHaveBeenCalled();
+    const dialog = q('[role="alertdialog"]');
+    expect(dialog.textContent).toContain("Discard the pasted text?");
+    const discard = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Discard"
+    )!;
+    await dom.act(
+      () => void discard.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
+    );
+    await settle();
+    expect(pastedOne.onClose).toHaveBeenCalledWith(0);
+    expect(called("ingestion.createManual")).toHaveLength(0);
+  });
+
+  it("shows the cost before creating, beside the choice of what comes after (C4)", async () => {
+    await paste(book(), { "ingestion.createManual": () => made(1) });
+    expect(dom.document.querySelector("[data-bulk-estimate]")).not.toBeNull();
+    expect(q('[data-bulk-after="generate"]').getAttribute("data-state")).toBe("on");
+    expect(q("[data-bulk-kicker]").textContent).toContain(
+      "The chapter already written does not change"
+    );
   });
 
   it("marks a pasted part already in the book and does not make it again", async () => {
@@ -268,5 +395,28 @@ describe("many parts at once", () => {
         (call) => (call.args as { descriptor: { title: string } }).descriptor.title
       )
     ).not.toContain("Fronteiras da Europa");
+  });
+
+  it("flags a taken number and blocks “Criar” until it is changed (C12)", async () => {
+    await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      { text: "# Capítulo 1 — De novo\n\nTexto.\n\n# Capítulo 5 — Outro\n\nMais." }
+    );
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
+    expect(q("[data-bulk-status]").textContent).toContain(
+      "already belongs to “Fronteiras da Europa”"
+    );
+    const number = q('[data-bulk-number="0"]');
+    const props = Object.keys(number).find((name) => name.startsWith("__reactProps$"))!;
+    await dom.act(() =>
+      (number as unknown as Record<string, { onChange: (event: unknown) => void }>)[
+        props
+      ]!.onChange({
+        target: { value: "2" }
+      })
+    );
+    await settle();
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).not.toBe("true");
   });
 });

@@ -133,14 +133,26 @@ export function toRoman(value: number): string {
  */
 export function parsePartNumber(label: string | null | undefined): PartNumber | null {
   if (!label) return null;
+  // A pure reading, asked again for every sibling of every row a long paste numbers (T242).
+  if (readings.has(label)) return readings.get(label)!;
+  if (readings.size > 5000) readings.clear();
+  const number = readPartNumber(label);
+  readings.set(label, number);
+  return number;
+}
+
+const readings = new Map<string, PartNumber | null>();
+const prefixPatterns = numberPrefixes.map(
+  (prefix) => new RegExp(`^${prefix}\\.?(?=\\s|\\d|$)`, "u")
+);
+
+function readPartNumber(label: string): PartNumber | null {
   // NFC first: a decomposed "Capítulo" folds to as many characters as it has, so the prefix's
   // length slices the label where it ends.
   let rest = label.normalize("NFC").trim();
   const folded = fold(rest);
-  for (const prefix of numberPrefixes) {
-    const match = new RegExp(`^${prefix === "§" ? "§" : prefix}\\.?(?=\\s|\\d|$)`, "u").exec(
-      folded
-    );
+  for (const pattern of prefixPatterns) {
+    const match = pattern.exec(folded);
     if (match) {
       rest = rest.slice(match[0].length).trim();
       break;

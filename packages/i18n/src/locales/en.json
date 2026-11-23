@@ -2040,12 +2040,21 @@
       }
     },
     "bulk": {
+      "after": {
+        "generate": "generate notes ({mode})",
+        "label": "After creating:",
+        "storeOnly": "only save"
+      },
       "allSaved": {
         "articles": "{count} articles saved",
         "chapters": "{count} chapters saved",
         "sections": "{count} sections saved"
       },
       "cancel": "Cancel",
+      "clashRow": "Number {number} is on “{title}” and on “{holder}”: change one of them to create.",
+      "clashRowRow": "{number} is also on “{holder}”: choose another number.",
+      "clashWritten": "Number {number} of “{title}” already belongs to “{holder}”, written: change it to create.",
+      "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number.",
       "close": "Close",
       "create": {
         "articles": "Create {count} articles",
@@ -2057,6 +2066,12 @@
         "chapters": "Create 1 chapter",
         "sections": "Create 1 section"
       },
+      "discard": {
+        "action": "Discard this paste",
+        "confirm": "Discard",
+        "description": "The parts already saved stay as they are; the text of the missing ones is lost.",
+        "title": "Discard this paste?"
+      },
       "done": {
         "articles": "{count} articles created.",
         "chapters": "{count} chapters created.",
@@ -2067,6 +2082,12 @@
         "chapters": "1 chapter created.",
         "sections": "1 section created."
       },
+      "duplicate": {
+        "articles": "{saved} of {total} articles saved · “{part}” was not saved: the same text is already in the Library (“{title}”). Choose below and try again; its text stays here.",
+        "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved: the same text is already in the Library (“{title}”). Choose below and try again; its text stays here.",
+        "sections": "{saved} of {total} sections saved · section {part} was not saved: the same text is already in the Library (“{title}”). Choose below and try again; its text stays here."
+      },
+      "duplicateChoice": "The same text is already in “{title}”: what to do",
       "each": {
         "articles": "Each article becomes a source inside the issue, with its notes generated afterwards.",
         "chapters": "Each chapter becomes a source inside the book, with its notes generated afterwards.",
@@ -2082,7 +2103,9 @@
         "chapters": "already in the book",
         "sections": "already in the paper"
       },
-      "fromPlan": "from the plan",
+      "fromPlan": "title from the plan",
+      "inLibrary": "already in the Library",
+      "keptExisting": "kept the existing one",
       "lead": "Text before the first heading",
       "leadHint": {
         "articles": "The text before the first heading is left out, unless you add it to “{number}”.",
@@ -2102,6 +2125,12 @@
       },
       "leadOut": "left out",
       "leadSeparate": "Keep apart",
+      "leave": {
+        "description": "The pasted text and the preview's choices are lost; nothing was created.",
+        "discard": "Discard",
+        "keep": "Keep editing",
+        "title": "Discard the pasted text?"
+      },
       "levelLabel": "Split at headings",
       "listName": {
         "articles": "Articles to create",
@@ -2120,6 +2149,7 @@
         "sections": "All these sections are already in the paper: nothing to create."
       },
       "notSaved": "not saved",
+      "numberName": "Number of “{title}”",
       "open": {
         "articles": "Paste several articles",
         "chapters": "Paste several chapters",
@@ -2143,11 +2173,39 @@
         "chapters": "Paste the chapters’ text",
         "sections": "Paste the sections’ text"
       },
+      "placeholder": {
+        "articles": "A heading (#) at the start of each article.\nExample:\n# Criticism and the Algorithm\nThe article's text…\n\n# Machado in Translation\nThe article's text…",
+        "chapters": "A heading (#) at the start of each chapter.\nExample:\n# Chapter 10 — Wormholes\nThe chapter's text…\n\n# Chapter 11 — The Unification of Physics\nThe chapter's text…",
+        "sections": "A heading (#) at the start of each section.\nExample:\n# 2. Method\nThe section's text…\n\n# 3. Results\nThe section's text…"
+      },
       "preview": "See the preview",
       "processFailed": "Saved, but note generation did not start; use “Generate notes” on each part’s page.",
+      "resume": {
+        "close": "“Close” keeps this paste: it is still here when you come back.",
+        "retry": {
+          "articles": "“Try again” creates only {parts}.",
+          "chapters": "“Try again” creates only chapters {parts}.",
+          "sections": "“Try again” creates only sections {parts}."
+        },
+        "retryOne": {
+          "articles": "“Try again” creates only “{parts}”.",
+          "chapters": "“Try again” creates only chapter {parts}.",
+          "sections": "“Try again” creates only section {parts}."
+        },
+        "saved": {
+          "articles": "Articles {parts} are already saved and will not be created again.",
+          "chapters": "Chapters {parts} are already saved and will not be created again.",
+          "sections": "Sections {parts} are already saved and will not be created again."
+        },
+        "savedOne": {
+          "articles": "Article “{parts}” is already saved and will not be created again.",
+          "chapters": "Chapter {parts} is already saved and will not be created again.",
+          "sections": "Section {parts} is already saved and will not be created again."
+        }
+      },
       "retry": "Try again",
+      "sameTitle": "same title as another line",
       "saved": "saved",
-      "savedBefore": "already saved",
       "saving": "saving…",
       "someSaved": {
         "articles": "{saved} of {total} articles saved · {count} are missing",
@@ -2181,7 +2239,17 @@
         "sections": "1 section will be created"
       },
       "words": "{count} words",
-      "wordsOne": "1 word"
+      "wordsOne": "1 word",
+      "writtenStay": {
+        "articles": "The {count} already written do not change.",
+        "chapters": "The {count} already written do not change.",
+        "sections": "The {count} already written do not change."
+      },
+      "writtenStayOne": {
+        "articles": "The article already written does not change.",
+        "chapters": "The chapter already written does not change.",
+        "sections": "The section already written does not change."
+      }
     },
     "container": {
       "addMenu": "New book, journal or article…",
@@ -3012,21 +3080,55 @@
     },
     "plan": {
       "cancel": "Cancel",
-      "editText": "Edit as text",
-      "keep": "Keep as a part without a number",
-      "leaveOut": "Leave out",
-      "leftOut": "{count} lines were left out.",
-      "leftOutOne": "1 line was left out.",
-      "next": {
-        "paste": "Next: paste the contents; the preview shows here.",
-        "save": {
-          "articles": "Next: save; the articles become rows to write.",
-          "chapters": "Next: save; the chapters become rows to write.",
-          "sections": "Next: save; the sections become rows to write."
-        }
+      "choice": {
+        "keep": "Keep",
+        "label": "What to do with “{line}”",
+        "out": "Leave out"
       },
-      "numberName": "Number for the line “{line}”",
-      "numberPlaceholder": "no.",
+      "consequence": {
+        "AcademicPaper": "Save plan creates no sections and generates no notes: it only keeps the list in the paper.",
+        "Book": "Save plan creates no chapters and generates no notes: it only keeps the list in the book.",
+        "PeriodicalIssue": "Save plan creates no articles and generates no notes: it only keeps the list in the issue."
+      },
+      "done": {
+        "count": {
+          "articles": "{count} articles",
+          "chapters": "{count} chapters",
+          "sections": "{count} sections"
+        },
+        "countOne": {
+          "articles": "1 article",
+          "chapters": "1 chapter",
+          "sections": "1 section"
+        },
+        "lead": "Plan saved: {list}.",
+        "leftOut": "{count} lines were left out: {titles}.",
+        "leftOutOne": "1 line was left out: {titles}.",
+        "more": "{count} more",
+        "unnumbered": "{count} parts without a number",
+        "unnumberedOne": "1 part without a number"
+      },
+      "editText": "Edit as text",
+      "fix": {
+        "corrected": "corrected",
+        "done": "Done",
+        "number": "Number",
+        "open": "Correct “{title}”",
+        "pages": "Pages",
+        "title": "Title"
+      },
+      "leave": {
+        "description": "The pasted text and the choices in this preview are lost; the saved plan does not change.",
+        "discard": "Discard",
+        "keep": "Keep editing",
+        "title": "Discard the contents?"
+      },
+      "leaveOut": "Leave out",
+      "next": {
+        "paste": "Next: paste the contents; the preview shows here."
+      },
+      "noOwnTitle": "no title of its own",
+      "numberLabel": "Number",
       "open": {
         "edit": "Edit plan",
         "none": "Plan from the contents"
@@ -3048,18 +3150,23 @@
       "preview": "See the preview",
       "previewName": "Plan preview",
       "problem": {
-        "badNumber": "A typed number is over 100 characters: shorten it.",
-        "empty": "No line is in the plan yet: keep or number one.",
-        "sharedNumber": "Two lines have the number {number}: fix one of them in the pasted text.",
-        "tooMany": "A plan holds up to 500 lines; this one has {count}."
+        "empty": "No line is in the plan yet: keep a line or paste the contents again.",
+        "invalid": {
+          "number": "“{title}”: the number is over 100 characters.",
+          "pages": "“{title}”: pages are a number or a range (29 or 29–42).",
+          "title": "A line has no title: write one."
+        },
+        "sharedNumber": "Two lines have number {number}: correct one of them with the pencil beside it.",
+        "tooMany": "The plan holds up to 500 lines; this one has {count}."
       },
       "reason": {
-        "heading": "Contents heading",
-        "level": "Subdivision",
-        "matter": "Outside the main text",
-        "noTitle": "Unrecognised line",
-        "part": "Part heading",
-        "unnumbered": "No number"
+        "heading": "The contents' own title",
+        "level": "A subdivision (1.2): the plan has one level",
+        "matter": "Outside the main text (preface, notes, index)",
+        "noTitle": "A number or a page with no title",
+        "part": "A part's title: the plan has one level",
+        "tooLong": "A title over 1,000 characters: kept, it keeps the first 1,000",
+        "unnumbered": "No number recognised"
       },
       "recognised": {
         "articles": "{count} articles recognised",
@@ -3079,27 +3186,14 @@
         },
         "failed": "The plan could not be saved. The text stays here.",
         "gone": "This source no longer exists; nothing was saved.",
+        "legacy": "This source holds data in an older form the plan cannot write back; nothing was saved. The text stays here.",
         "processing": "Notes are being generated now; save the plan when they finish. The text stays here."
       },
       "reload": "Reload",
       "reloaded": "Reloaded: saving now replaces whatever plan is stored.",
+      "reloadedChanged": "Reloaded: the saved plan changed after you opened this one; saving now replaces it with this one.",
       "save": "Save plan",
-      "saved": {
-        "articles": "Plan saved: {count} articles.",
-        "chapters": "Plan saved: {count} chapters.",
-        "sections": "Plan saved: {count} sections."
-      },
       "savedLabel": "Current plan",
-      "savedOne": {
-        "articles": "Plan saved: 1 article.",
-        "chapters": "Plan saved: 1 chapter.",
-        "sections": "Plan saved: 1 section."
-      },
-      "storedIn": {
-        "AcademicPaper": "The plan is kept in the paper.",
-        "Book": "The plan is kept in the book.",
-        "PeriodicalIssue": "The plan is kept in the issue."
-      },
       "toCheck": "{count} lines to check",
       "toCheckOne": "1 line to check",
       "undecided": "{count} lines to check: with no choice, they stay out of the plan.",

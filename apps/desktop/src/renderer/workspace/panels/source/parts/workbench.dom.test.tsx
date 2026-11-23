@@ -62,7 +62,8 @@ function workbenchOf(
     openPanel: vi.fn(),
     closePanel: vi.fn(),
     savePlan: vi.fn(async () => ({ status: "saved" as const })),
-    reloadContainer: vi.fn(async () => true)
+    planBase: null,
+    reloadContainer: vi.fn(async () => ({ ok: true, planChanged: false }))
   };
 }
 

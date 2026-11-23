@@ -10,8 +10,10 @@ import { Planner, PlannerSeedContext, type PlannerSeed } from "./Planner";
 
 /**
  * "Planejar pelo sumário" in a real DOM (T242, D47 frames 5a-5c): the pasted contents open on the
- * preview with Save focused, an unknown line is decided in its place, ⌘↵ saves what the preview
- * shows, Esc leaves without a call, and a refused save keeps the text and offers "Recarregar".
+ * preview with Save focused, a doubtful line is decided in its place (the segmented choice starts on
+ * "Deixar de fora"), ⌘↵ saves what the preview shows, ⌘↵ in the text only opens the preview, Esc
+ * leaves a pristine planner and asks before dropping a choice, a refused save keeps the text and
+ * offers "Recarregar", and "Editar plano" saved unchanged sends the stored plan exactly.
  */
 
 const pt = createTranslator("pt-BR");
@@ -20,6 +22,19 @@ let dom: TestDom;
 beforeEach(() => {
   dom = createTestDom();
   enableFocus();
+  // A focused text field makes React watch it the legacy way here (the test DOM has no `oninput`).
+  for (const tag of ["textarea", "input"]) {
+    const proto = Object.getPrototypeOf(dom.document.createElement(tag)) as Record<string, unknown>;
+    proto.attachEvent ??= () => undefined;
+    proto.detachEvent ??= () => undefined;
+  }
+  // React keeps the selection across a commit that moves the focus out of a field.
+  const view = dom.window as unknown as Record<string, unknown>;
+  view.getSelection ??= () => ({
+    rangeCount: 0,
+    removeAllRanges: () => undefined,
+    addRange: () => undefined
+  });
 });
 afterEach(async () => {
   await dom.dispose();
@@ -33,11 +48,19 @@ const click = (element: Element) =>
   dom.act(() => void element.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
 const text = () => dom.document.body.textContent ?? "";
 const q = (selector: string) => dom.document.querySelector(selector)!;
+/** A field's own handlers, as React gives them (the test DOM has no input or paste events). */
+const handlers = (element: Element) => {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$")) ?? "";
+  return (element as unknown as Record<string, Record<string, (event: unknown) => void>>)[key]!;
+};
 
 async function plan(
   seed: PlannerSeed | null,
   onSave: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>,
-  options: { plan?: ContentsPlanEntry[]; onReload?: () => Promise<boolean> } = {}
+  options: {
+    plan?: ContentsPlanEntry[];
+    onReload?: () => Promise<{ ok: boolean; planChanged: boolean }>;
+  } = {}
 ) {
   const onClose = vi.fn();
   const save = vi.fn(onSave);
@@ -49,7 +72,7 @@ async function plan(
       plan={options.plan ?? null}
       written={2}
       onSave={save}
-      onReload={options.onReload ?? (async () => true)}
+      onReload={options.onReload ?? (async () => ({ ok: true, planChanged: false }))}
       onClose={onClose}
     />
   );
@@ -71,9 +94,18 @@ describe("the planner", () => {
     expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
     expect(text()).toContain("7 capítulos reconhecidos");
     expect(text(), "the written parts are said to stay").toContain("2 capítulos");
-    // "Prefácio" and "Notas" wait in their place; left undecided they stay out.
+    // G3: the header and the footer count the same lines.
+    expect(q("[data-plan-count]").textContent).toContain("2 linhas para conferir");
+    expect(q("[data-plan-status]").textContent).toContain("2 linhas para conferir");
+    // G4: what saving does, where it is pressed.
+    expect(q("[data-plan-consequence]").textContent).toContain("não cria capítulos nem gera notas");
+    // "Prefácio" and "Notas" wait in their place, "Deixar de fora" chosen from the start.
     expect(dom.document.querySelectorAll("[data-plan-unknown]")).toHaveLength(2);
+    expect(q('[data-plan-out="0"]').getAttribute("data-state")).toBe("on");
+    expect(text()).toContain("Sem número reconhecido");
     await click(q('[data-plan-keep="8"]'));
+    expect(q("[data-plan-count]").textContent).toContain("1 linha para conferir");
+    expect(q("[data-plan-status]").textContent).toContain("1 linha para conferir");
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save).toHaveBeenCalledTimes(1);
@@ -93,44 +125,62 @@ describe("the planner", () => {
       title: "Fronteiras da Europa",
       pages: { start: "29", end: "42" }
     });
-    expect(entries[7]).toMatchObject({ title: "Notas" });
-    expect(onClose).toHaveBeenCalledWith({ count: 8, leftOut: 1 });
+    expect(entries[7]).toEqual({ title: "Notas", pages: { start: "187" } });
+    // G2: the notice counts honestly and names the line left out.
+    expect(onClose).toHaveBeenCalledWith(
+      "Plano guardado: 7 capítulos e 1 parte sem número. 1 linha ficou de fora: “Prefácio — Antonio Candido .......... 9”."
+    );
   });
 
   it("hands the focus from the field to Save when a paste opens the preview (the e2e's ⌘↵)", async () => {
-    // A focused text field makes React watch it the legacy way here (the test DOM has no `oninput`).
-    const proto = Object.getPrototypeOf(dom.document.createElement("textarea")) as Record<
-      string,
-      unknown
-    >;
-    proto.attachEvent ??= () => undefined;
-    proto.detachEvent ??= () => undefined;
     await plan(null, async () => ({ status: "saved" }));
     const field = q("[data-plan-text]");
     expect(dom.document.activeElement).toBe(field);
-    // The field's own handlers, as React gives them (the test DOM has no input or paste events).
-    const key = Object.keys(field).find((name) => name.startsWith("__reactProps$")) ?? "";
-    const props = (field as unknown as Record<string, Record<string, (event: unknown) => void>>)[
-      key
-    ]!;
-    await dom.act(() => props.onChange!({ target: { value: pdfContents } }));
-    await dom.act(() => props.onPaste!({}));
+    await dom.act(() => handlers(field).onChange!({ target: { value: pdfContents } }));
+    await dom.act(() => handlers(field).onPaste!({}));
     await settle(4);
     await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 40))));
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
     expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
   });
 
-  it("leaves with Esc and no call", async () => {
-    const { save, onClose } = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
-    dom.key(q("[data-planner]"), "Escape");
+  it("⌘↵ in the text opens the preview and saves nothing (C10)", async () => {
+    const { save } = await plan(null, async () => ({ status: "saved" }));
+    const field = q("[data-plan-text]");
+    await dom.act(() => handlers(field).onChange!({ target: { value: pdfContents } }));
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save).not.toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalledWith(null);
+    expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
+    expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
+  });
+
+  it("leaves a pristine planner with Esc; with a choice made, asks first (C11)", async () => {
+    const pristine = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
+    dom.key(q("[data-planner]"), "Escape");
+    await settle();
+    expect(pristine.onClose).toHaveBeenCalledWith(null);
+    await dom.dispose();
+
+    dom = createTestDom();
+    const chosen = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
+    await click(q('[data-plan-keep="0"]'));
+    dom.key(q("[data-planner]"), "Escape");
+    await settle();
+    expect(chosen.onClose).not.toHaveBeenCalled();
+    const dialog = q('[role="alertdialog"]');
+    expect(dialog.textContent).toContain("Descartar o sumário?");
+    const discard = [...dialog.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Descartar")
+    )!;
+    await click(discard);
+    await settle();
+    expect(chosen.onClose).toHaveBeenCalledWith(null);
+    expect(chosen.save).not.toHaveBeenCalled();
   });
 
   it("keeps the text when the book changed meanwhile, and reloads on “Recarregar”", async () => {
-    const onReload = vi.fn(async () => true);
+    const onReload = vi.fn(async () => ({ ok: true, planChanged: true }));
     const { save, onClose } = await plan(
       { text: pdfContents },
       async () => ({ status: "changed" }),
@@ -140,14 +190,24 @@ describe("the planner", () => {
     await settle();
     expect(save).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
-    expect(q("[data-plan-status]").textContent).toMatch(/livro mudou|mudou/u);
+    expect(q("[data-plan-status]").textContent).toMatch(/livro mudou/u);
     // The preview is still there, with every line.
     expect(dom.document.querySelectorAll("[data-plan-entry]")).toHaveLength(7);
     const reload = [...dom.document.querySelectorAll("[data-plan-status] button")][0]!;
     await click(reload);
     await settle();
     expect(onReload).toHaveBeenCalledTimes(1);
-    expect(q("[data-plan-status]").textContent).not.toMatch(/livro mudou/u);
+    expect(q("[data-plan-status]").textContent, "says the stored plan changed").toContain(
+      "o plano salvo mudou"
+    );
+  });
+
+  it("refuses a stored descriptor in an older form, saying so, with the text kept (C5)", async () => {
+    await plan({ text: pdfContents }, async () => ({ status: "legacy" }));
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(q("[data-plan-status]").textContent).toContain("formato antigo");
+    expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
   });
 
   it("refuses a number shared by two lines, saying which, with no call", async () => {
@@ -161,16 +221,36 @@ describe("the planner", () => {
     expect(q("[data-plan-status]").textContent).toContain("1");
   });
 
-  it("opens “Editar plano” on the saved plan, its unnumbered rows kept", async () => {
+  it("corrects a recognised row in place before saving (C8)", async () => {
+    const { save } = await plan({ text: "1. Fahrenheit\n2. Apollo" }, async () => ({
+      status: "saved"
+    }));
+    await click(q("[data-plan-fix]"));
+    const title = q('[id$="-fix-title"]');
+    await dom.act(() => handlers(title).onChange!({ target: { value: "Fahrenheit 451" } }));
+    await click([...dom.document.querySelectorAll("[data-plan-fixing] button")].at(-1)!);
+    await settle();
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(save.mock.calls[0]![0][0]).toEqual({ number: "1", title: "Fahrenheit 451" });
+  });
+
+  it("opens “Editar plano” on the saved plan and, saved unchanged, sends it exactly (C3)", async () => {
     const saved: ContentsPlanEntry[] = [
-      { number: "1", title: "Fronteiras da Europa", pages: { start: "29", end: "42" } },
-      { title: "Notas" }
+      { number: "1", title: "Fahrenheit 451" },
+      { number: "A", title: "Apêndice" },
+      { number: "3", title: "Os 300", pages: { start: "29" } },
+      { title: "300 de Esparta" },
+      { number: "4", title: "Fim", pages: { start: "s/n" } },
+      { number: "5", title: "E então..." }
     ];
     const { save } = await plan(null, async () => ({ status: "saved" }), { plan: saved });
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
-    expect(q("[data-plan-unknown]").getAttribute("data-decision")).toBe("keep");
+    expect(dom.document.querySelectorAll("[data-plan-unknown]")).toHaveLength(0);
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
-    expect(save.mock.calls[0]![0], "saved again unchanged").toEqual(saved);
+    expect(JSON.stringify(save.mock.calls[0]![0]), "saved again unchanged").toBe(
+      JSON.stringify(saved)
+    );
   });
 });

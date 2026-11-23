@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
-import { SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
+import { ContentsPlanSchema, SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import type { SourceDetail } from "../../../../../shared/ipc";
@@ -76,10 +76,12 @@ export interface Workbench {
   panel: WorkbenchPanel;
   openPanel: (panel: Exclude<WorkbenchPanel, null>) => void;
   closePanel: () => void;
+  /** What the planner opened on: the container's stamp and its stored plan (C1); null when closed. */
+  planBase: PlanBase | null;
   /** "Guardar plano": the plan into the container's descriptor, guarded by the read the planner opened on. */
   savePlan: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>;
-  /** "Recarregar" after a refused plan: the container read again; true when it read. */
-  reloadContainer: () => Promise<boolean>;
+  /** "Recarregar" after a refused plan: the container read again, the planner's base replaced. */
+  reloadContainer: () => Promise<PlanReload>;
   retry: () => void;
   saveOrder: (changes: readonly OrderEdit[]) => Promise<OrderResult>;
   /**
@@ -91,6 +93,17 @@ export interface Workbench {
 }
 
 export type WorkbenchPanel = "plan" | "bulk" | null;
+
+export interface PlanBase {
+  updatedAt: string;
+  plan: readonly ContentsPlanEntry[] | null;
+}
+
+export interface PlanReload {
+  ok: boolean;
+  /** The stored plan read now is not the one the planner opened on. */
+  planChanged: boolean;
+}
 
 export interface OrderResult {
   saved: OrderEdit[];
@@ -258,36 +271,53 @@ export function useWorkbench(input: {
   const editors = useRef(0);
   const [ordering, setOrdering] = useState(false);
   const [panel, setPanel] = useState<WorkbenchPanel>(null);
-  // The read the planner guards on: the container as the page last read it, or as "Recarregar" read
-  // it. After a save, the page's next read of the container brings the new one; a second save
-  // before it is refused as a change and "Recarregar" answers it.
-  const [reread, setReread] = useState<{ detail: SourceDetail; updatedAt: string } | null>(null);
-  const seenUpdatedAt =
-    (reread && reread.detail === input.detail ? reread.updatedAt : null) ??
-    derived.container?.updatedAt ??
-    null;
+  // What the planner opened on (C1): the container's stamp AND its stored plan, captured when the
+  // planner opens. The page's later reads (another panel's save re-reads it) never move them, so a
+  // plan saved elsewhere meanwhile is refused as a change, never written over; only "Recarregar"
+  // replaces them, and says whether the stored plan changed.
+  const [planBase, setPlanBase] = useState<PlanBase | null>(null);
+  const shownContainer = derived.container;
+  const openPanel = useCallback(
+    (next: Exclude<WorkbenchPanel, null>) => {
+      if (next === "plan")
+        setPlanBase(
+          shownContainer
+            ? { updatedAt: shownContainer.updatedAt, plan: shownContainer.plan?.entries ?? null }
+            : null
+        );
+      setPanel(next);
+    },
+    [shownContainer]
+  );
   const savePlanEntries = useCallback(
     async (entries: ContentsPlanEntry[]): Promise<PlanSaveOutcome> => {
-      if (!containerId || !seenUpdatedAt) return { status: "failed" };
-      const outcome = await savePlan(api(), { containerId, seenUpdatedAt, entries });
-      if (outcome.status === "saved")
-        setSavedPlan({ over: derived.container?.updatedAt ?? seenUpdatedAt, entries });
+      if (!containerId || !planBase) return { status: "failed" };
+      const outcome = await savePlan(api(), {
+        containerId,
+        seenUpdatedAt: planBase.updatedAt,
+        entries
+      });
+      if (outcome.status === "saved") setSavedPlan({ over: planBase.updatedAt, entries });
       return outcome;
     },
-    [api, containerId, seenUpdatedAt, derived.container?.updatedAt]
+    [api, containerId, planBase]
   );
-  const reloadContainer = useCallback(async () => {
-    if (!containerId) return false;
+  const reloadContainer = useCallback(async (): Promise<PlanReload> => {
+    if (!containerId) return { ok: false, planChanged: false };
     try {
       const fresh = await api().knowledge.getSourceDetail(containerId);
-      if (!fresh) return false;
-      setReread({ detail: input.detail, updatedAt: fresh.updatedAt });
+      if (!fresh) return { ok: false, planChanged: false };
+      const descriptor = fresh.metadata.descriptor as { tableOfContents?: unknown } | null;
+      const stored = ContentsPlanSchema.safeParse(descriptor?.tableOfContents);
+      const plan = stored.success ? stored.data : null;
+      const planChanged = JSON.stringify(plan) !== JSON.stringify(planBase?.plan ?? null);
+      setPlanBase({ updatedAt: fresh.updatedAt, plan });
       controller.retry();
-      return true;
+      return { ok: true, planChanged };
     } catch {
-      return false;
+      return { ok: false, planChanged: false };
     }
-  }, [api, containerId, controller, input.detail]);
+  }, [api, containerId, controller, planBase]);
   const tRef = useRef(input.t);
   useEffect(() => {
     tRef.current = input.t;
@@ -321,8 +351,9 @@ export function useWorkbench(input: {
     write,
     ordering: ordering || panel !== null,
     panel,
-    openPanel: setPanel,
+    openPanel,
     closePanel: () => setPanel(null),
+    planBase,
     savePlan: savePlanEntries,
     reloadContainer,
     retry: () => controller.retry(),

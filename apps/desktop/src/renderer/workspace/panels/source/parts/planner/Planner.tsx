@@ -1,51 +1,55 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  AlertTriangle,
-  Check,
-  ChevronRight,
-  CircleHelp,
-  ClipboardList,
-  RotateCw
-} from "lucide-react";
+import { AlertTriangle, Check, CircleHelp, ClipboardList, Pencil, RotateCw } from "lucide-react";
 import type { ContentsPlanEntry } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import {
+  NoteLeaveDialog,
+  type LeaveCopy
+} from "../../../../../components/note-page/NoteLeaveDialog";
 import { Button } from "../../../../../components/ui/button";
 import { Input } from "../../../../../components/ui/input";
 import { Kbd } from "../../../../../components/ui/kbd";
 import { Textarea } from "../../../../../components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "../../../../../components/ui/toggle-group";
 import { cn } from "../../../../../lib/cn";
 import type { ContainerType, PartUnit } from "../../../import/composer/part-rules";
+import { pagesLabel, planText, type UnknownReason } from "./contents-parser";
 import {
-  keptByPlan,
-  pagesLabel,
-  parseContents,
-  planOf,
-  planText,
-  type LineDecision,
-  type ParsedLine,
+  noChoices,
+  planOutcome,
+  planRows,
+  rowFields,
+  rowState,
+  type PlanChoices,
+  type PlanOutcome,
   type PlanProblem,
-  type UnknownReason
-} from "./contents-parser";
+  type PlanRow,
+  type RowChoice,
+  type RowFix
+} from "./plan-rows";
 import type { PlanSaveOutcome } from "./plan-save";
 
 /**
  * "Planejar pelo sumário" (D47 "The contents first", frames 5a-5c), in the parts tab's place: paste
- * the table of contents (5a), see the preview with the lines to check in their place (5b), and
- * "Guardar plano" (⌘↵) writes the plan into the container (T238's `tableOfContents`). An unknown line
- * is decided by a typed number, "Manter como parte sem número" or "Deixar de fora"; left alone it
- * stays out, and the status line says so. "Editar plano" opens on the saved plan as text. Esc or
- * "Cancelar" leaves without a change; a refused save keeps the text and says why. Written parts are
- * never touched.
+ * the table of contents (5a), see the preview with the doubtful lines in their place (5b), and
+ * "Guardar plano" writes the plan into the container (T238's `tableOfContents`). A doubtful line
+ * starts "Deixar de fora" (visibly chosen) and can be kept, with a number or without; every row can
+ * be corrected in place. ⌘↵ in the text opens the preview; only the preview saves. Esc leaves a
+ * pristine planner at once and asks before dropping a paste or a choice. "Editar plano" opens on the
+ * saved plan, its rows carried verbatim (`plan-rows.ts`). Written parts are never touched.
  */
 
 export interface PlannerSeed {
   /** Screens only: the text as if pasted (the screens tool types no text). */
   text: string;
-  decisions?: Readonly<Record<number, LineDecision>>;
+  /** Screens only: choices by line index, as the person would have made them. */
+  choices?: Readonly<Record<number, RowChoice>>;
   /** Screens only: the parts tab opens on the planner once its list is read. */
   open?: boolean;
+  /** Screens only: the planner shows this refusal, as a failed save leaves it. */
+  refused?: Outcome;
 }
 
 /** Screens and DOM tests only: what the planner opens with, given around the screen's page. */
@@ -55,14 +59,15 @@ export interface PlannerProps {
   t: Translator;
   unit: PartUnit;
   containerType: ContainerType;
-  /** The plan as saved, for "Editar plano"; null for a container with none. */
+  /** The plan as stored when the planner opened (C1), for "Editar plano"; null for none. */
   plan: readonly ContentsPlanEntry[] | null;
   /** How many parts are written: the preview says they stay as they are. */
   written: number;
   onSave: (entries: ContentsPlanEntry[]) => Promise<PlanSaveOutcome>;
   /** "Recarregar" after a refusal: the container read again; the planner guards on the new read. */
-  onReload: () => Promise<boolean>;
-  onClose: (saved: { count: number; leftOut: number } | null) => void;
+  onReload: () => Promise<{ ok: boolean; planChanged: boolean }>;
+  /** Closed: with the saved notice ("Plano guardado: …"), or null when nothing was saved. */
+  onClose: (notice: string | null) => void;
 }
 
 const reasonKeys: Record<UnknownReason, MessageKey> = {
@@ -71,13 +76,90 @@ const reasonKeys: Record<UnknownReason, MessageKey> = {
   level: "sourcePage.plan.reason.level",
   matter: "sourcePage.plan.reason.matter",
   heading: "sourcePage.plan.reason.heading",
-  noTitle: "sourcePage.plan.reason.noTitle"
+  noTitle: "sourcePage.plan.reason.noTitle",
+  tooLong: "sourcePage.plan.reason.tooLong"
+};
+
+const invalidKeys: Record<"number" | "title" | "pages", MessageKey> = {
+  number: "sourcePage.plan.problem.invalid.number",
+  title: "sourcePage.plan.problem.invalid.title",
+  pages: "sourcePage.plan.problem.invalid.pages"
 };
 
 const byUnit = (base: string, unit: PartUnit) => `${base}.${unit}` as MessageKey;
 const byType = (base: string, type: ContainerType) => `${base}.${type}` as MessageKey;
 
-type Outcome = Exclude<PlanSaveOutcome["status"], "saved"> | "reloaded";
+type Outcome = Exclude<PlanSaveOutcome["status"], "saved"> | "reloaded" | "reloadedChanged";
+
+const leaveCopy: LeaveCopy = {
+  title: "sourcePage.plan.leave.title",
+  description: "sourcePage.plan.leave.description",
+  keep: "sourcePage.plan.leave.keep",
+  discard: "sourcePage.plan.leave.discard"
+};
+
+function listText(items: readonly string[], locale: string): string {
+  try {
+    return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+  } catch {
+    return items.join(", ");
+  }
+}
+
+/** The shown title of a left-out line, cut to a phrase. */
+const quoted = (text: string) => `“${text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text}”`;
+
+/** "Plano guardado: 7 capítulos e 1 parte sem número. 1 linha ficou de fora: “Prefácio”." (G2) */
+export function savedNotice(t: Translator, unit: PartUnit, outcome: PlanOutcome): string {
+  const numbered = outcome.entries.length - outcome.unnumbered;
+  const counts = [
+    numbered > 0
+      ? t(
+          numbered === 1
+            ? byUnit("sourcePage.plan.done.countOne", unit)
+            : byUnit("sourcePage.plan.done.count", unit),
+          {
+            values: { count: numbered }
+          }
+        )
+      : null,
+    outcome.unnumbered > 0
+      ? t(
+          outcome.unnumbered === 1
+            ? "sourcePage.plan.done.unnumberedOne"
+            : "sourcePage.plan.done.unnumbered",
+          {
+            values: { count: outcome.unnumbered }
+          }
+        )
+      : null
+  ].filter((part): part is string => part !== null);
+  const lead = t("sourcePage.plan.done.lead", { values: { list: listText(counts, t.locale) } });
+  if (outcome.leftOut.length === 0) return lead;
+  const shown = outcome.leftOut.slice(0, 3).map(quoted);
+  const more = outcome.leftOut.length - shown.length;
+  const titles = listText(
+    more > 0 ? [...shown, t("sourcePage.plan.done.more", { values: { count: more } })] : shown,
+    t.locale
+  );
+  return `${lead} ${t(
+    outcome.leftOut.length === 1
+      ? "sourcePage.plan.done.leftOutOne"
+      : "sourcePage.plan.done.leftOut",
+    { values: { count: outcome.leftOut.length, titles } }
+  )}`;
+}
+
+/** A seed's choices by line index, as the rows' keys. */
+function seededChoices(rows: readonly PlanRow[], seed: PlannerSeed | null): PlanChoices {
+  if (!seed?.choices) return noChoices;
+  const choices: Record<string, RowChoice> = {};
+  for (const row of rows) {
+    const choice = seed.choices[row.line.index];
+    if (choice) choices[row.key] = choice;
+  }
+  return { choices, fixes: {} };
+}
 
 export function Planner({
   t,
@@ -92,25 +174,28 @@ export function Planner({
   const seed = useContext(PlannerSeedContext);
   const id = useId();
   const editing = Boolean(plan && plan.length > 0);
-  const [text, setText] = useState(() => seed?.text ?? (plan ? planText(plan) : ""));
+  const [initialText] = useState(() => seed?.text ?? (plan ? planText(plan) : ""));
+  const [text, setText] = useState(initialText);
   // Pasted (or seeded, or a saved plan): the preview; typed: the field, until "Ver prévia".
   const [view, setView] = useState<"text" | "preview">(() =>
     seed?.text || editing ? "preview" : "text"
   );
-  const parsed = useMemo(() => parseContents(text), [text]);
-  const [decisions, setDecisions] = useState<Readonly<Record<number, LineDecision>>>(
-    () => seed?.decisions ?? keptByPlan(parseContents(seed?.text ?? planText(plan ?? [])), plan)
-  );
-  const outcome = planOf(parsed, decisions);
+  const rows = useMemo(() => planRows(text, plan), [text, plan]);
+  const [choices, setChoices] = useState<PlanChoices>(() => seededChoices(rows, seed));
+  const [fixing, setFixing] = useState<string | null>(null);
+  const outcome = useMemo(() => planOutcome(rows, choices), [rows, choices]);
   const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<Outcome | null>(null);
-  const root = useRef<HTMLDivElement>(null);
+  const [refused, setRefused] = useState<Outcome | null>(() => seed?.refused ?? null);
+  const [leaving, setLeaving] = useState(false);
+  const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
-  const recognised = parsed.lines.filter((line) => line.kind === "entry").length;
-  const unknown = parsed.lines.filter((line) => line.kind === "unknown");
-  const undecided = unknown.filter((line) => !decisions[line.index]).length;
+  const recognised = rows.filter((row) => !row.doubtful).length;
   const canSave = !saving && text.trim() !== "" && outcome.problem === null;
+  const pristine =
+    text === initialText &&
+    Object.keys(choices.choices).length === 0 &&
+    Object.keys(choices.fixes).length === 0;
 
   useEffect(() => {
     if (view === "text") field.current?.focus();
@@ -119,13 +204,28 @@ export function Planner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const decide = (index: number, decision: LineDecision | null) => {
+  /** The preview, the focus handed to "Guardar plano" (the field it replaces would drop it). */
+  const showPreview = () => {
+    flushSync(() => setView("preview"));
+    root.current?.querySelector<HTMLElement>("[data-plan-save]")?.focus();
+  };
+
+  const choose = (key: string, choice: RowChoice | null) => {
     setRefused(null);
-    setDecisions((current) => {
-      const next = { ...current };
-      if (decision === null) delete next[index];
-      else next[index] = decision;
-      return next;
+    setChoices((current) => {
+      const next = { ...current.choices };
+      if (choice === null) delete next[key];
+      else next[key] = choice;
+      return { ...current, choices: next };
+    });
+  };
+  const fix = (key: string, value: RowFix | null) => {
+    setRefused(null);
+    setChoices((current) => {
+      const next = { ...current.fixes };
+      if (value === null) delete next[key];
+      else next[key] = value;
+      return { ...current, fixes: next };
     });
   };
 
@@ -136,16 +236,22 @@ export function Planner({
     const result = await onSave(outcome.entries);
     setSaving(false);
     if (result.status === "saved") {
-      onClose({ count: outcome.entries.length, leftOut: outcome.leftOut });
+      onClose(savedNotice(t, unit, outcome));
       return;
     }
     setRefused(result.status);
   }
 
   async function reload() {
-    const ok = await onReload();
-    setRefused(ok ? "reloaded" : "failed");
+    const result = await onReload();
+    setRefused(!result.ok ? "failed" : result.planChanged ? "reloadedChanged" : "reloaded");
   }
+
+  const leave = () => {
+    if (saving) return;
+    if (pristine) onClose(null);
+    else setLeaving(true);
+  };
 
   const problemText = (problem: PlanProblem): string => {
     switch (problem.kind) {
@@ -155,8 +261,8 @@ export function Planner({
         return t("sourcePage.plan.problem.tooMany", { values: { count: problem.count } });
       case "sharedNumber":
         return t("sourcePage.plan.problem.sharedNumber", { values: { number: problem.number } });
-      case "badNumber":
-        return t("sourcePage.plan.problem.badNumber");
+      case "invalid":
+        return t(invalidKeys[problem.field], { values: { title: problem.title } });
     }
   };
 
@@ -167,23 +273,32 @@ export function Planner({
         ? t("sourcePage.plan.refused.processing")
         : refused === "gone"
           ? t("sourcePage.plan.refused.gone")
-          : refused === "failed"
-            ? t("sourcePage.plan.refused.failed")
-            : refused === "reloaded"
-              ? t("sourcePage.plan.reloaded")
-              : null;
-  // One status line: a refusal, else the problem that keeps Save off, else what the unknown lines do.
+          : refused === "legacy"
+            ? t("sourcePage.plan.refused.legacy")
+            : refused === "failed"
+              ? t("sourcePage.plan.refused.failed")
+              : refused === "reloaded"
+                ? t("sourcePage.plan.reloaded")
+                : refused === "reloadedChanged"
+                  ? t("sourcePage.plan.reloadedChanged")
+                  : null;
+  const untouchedText =
+    outcome.untouched > 0
+      ? t(outcome.untouched === 1 ? "sourcePage.plan.undecidedOne" : "sourcePage.plan.undecided", {
+          values: { count: outcome.untouched }
+        })
+      : null;
+  // One status line: a refusal, else the problem that keeps Save off, else what the doubtful lines do.
   const status =
-    refusedText ??
-    (text.trim() && outcome.problem
-      ? problemText(outcome.problem)
-      : view === "preview" && undecided > 0
-        ? t(undecided === 1 ? "sourcePage.plan.undecidedOne" : "sourcePage.plan.undecided", {
-            values: { count: undecided }
-          })
-        : null);
+    view === "text"
+      ? text.trim()
+        ? countLine(t, unit, recognised, outcome.untouched)
+        : null
+      : (refusedText ?? (outcome.problem ? problemText(outcome.problem) : untouchedText));
   const warn =
-    refused !== null && refused !== "reloaded" ? true : Boolean(text.trim() && outcome.problem);
+    view === "preview" &&
+    ((refused !== null && refused !== "reloaded" && refused !== "reloadedChanged") ||
+      outcome.problem !== null);
 
   return (
     <section
@@ -192,9 +307,12 @@ export function Planner({
       data-planner={view}
       aria-labelledby={`${id}-title`}
       onKeyDown={(event) => {
+        // Keys from the leave dialog (a portal, its events bubble through React) are its own.
+        if (event.defaultPrevented || !root.current?.contains(event.target as Node)) return;
         if (event.key === "Escape" && !saving) {
           event.preventDefault();
-          onClose(null);
+          if (fixing) setFixing(null);
+          else leave();
         } else if (
           event.key === "Enter" &&
           (event.metaKey || event.ctrlKey) &&
@@ -202,7 +320,10 @@ export function Planner({
           !event.nativeEvent.isComposing
         ) {
           event.preventDefault();
-          void save();
+          // C10: in the text, ⌘↵ opens the preview; only the preview saves.
+          if (view === "text") {
+            if (text.trim()) showPreview();
+          } else void save();
         }
       }}
     >
@@ -231,32 +352,14 @@ export function Planner({
               setText(event.target.value);
             }}
             onPaste={() => {
-              // The pasted text lands first; the preview follows it, and the field it replaces hands
-              // the focus to "Guardar plano", so ⌘↵ saves (the field leaving would drop it on the body).
-              window.requestAnimationFrame(() => {
-                flushSync(() => setView("preview"));
-                root.current?.querySelector<HTMLElement>("[data-plan-save]")?.focus();
-              });
+              // The pasted text lands first; the preview follows it.
+              window.requestAnimationFrame(showPreview);
             }}
             className="font-mono text-sm leading-6"
           />
           <p id={`${id}-hint`} className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
             {t(byUnit("sourcePage.plan.pasteHint", unit))}
           </p>
-          {text.trim() ? (
-            <p className="m-0 flex flex-wrap items-center gap-x-3 text-sm text-secondary-foreground">
-              <span>{countLine(t, unit, recognised, unknown.length)}</span>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                data-plan-preview=""
-                onClick={() => setView("preview")}
-              >
-                {t("sourcePage.plan.preview")}
-              </Button>
-            </p>
-          ) : null}
         </div>
       ) : (
         <div className="grid gap-3">
@@ -268,8 +371,8 @@ export function Planner({
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                {t(parsed.pasted === 1 ? "sourcePage.plan.pastedOne" : "sourcePage.plan.pasted", {
-                  values: { count: parsed.pasted }
+                {t(rows.length === 1 ? "sourcePage.plan.pastedOne" : "sourcePage.plan.pasted", {
+                  values: { count: rows.length }
                 })}
               </span>
             </span>
@@ -287,8 +390,11 @@ export function Planner({
               {t(editing && !seed ? "sourcePage.plan.editText" : "sourcePage.plan.pasteAgain")}
             </Button>
           </div>
-          <h4 className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {countLine(t, unit, recognised, unknown.length)}
+          <h4
+            className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+            data-plan-count=""
+          >
+            {countLine(t, unit, recognised, outcome.untouched)}
           </h4>
           {written > 0 ? (
             <p
@@ -307,18 +413,40 @@ export function Planner({
             aria-label={t("sourcePage.plan.previewName")}
             className="m-0 grid list-none grid-cols-[1rem_2.75rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0"
           >
-            {parsed.lines.map((line) => (
-              <li key={line.index} className="col-span-full grid grid-cols-subgrid">
-                {line.kind === "entry" ? (
-                  <EntryRow t={t} line={line} />
-                ) : (
-                  <UnknownRow
+            {rows.map((row) => (
+              <li key={row.key} className="col-span-full grid grid-cols-subgrid">
+                {row.doubtful ? (
+                  <DoubtfulRow
                     t={t}
-                    line={line}
-                    idBase={`${id}-${line.index}`}
-                    decision={decisions[line.index] ?? null}
+                    row={row}
+                    idBase={`${id}-${row.line.index}`}
+                    choice={choices.choices[row.key] ?? null}
                     disabled={saving}
-                    onDecide={(decision) => decide(line.index, decision)}
+                    onChoose={(choice) => choose(row.key, choice)}
+                  />
+                ) : fixing === row.key ? (
+                  <FixRow
+                    t={t}
+                    row={row}
+                    idBase={`${id}-${row.line.index}`}
+                    value={choices.fixes[row.key] ?? rowFields(row)}
+                    onChange={(value) => fix(row.key, value)}
+                    onDone={() => {
+                      setFixing(null);
+                      window.requestAnimationFrame(() =>
+                        root.current
+                          ?.querySelector<HTMLElement>(`[data-plan-fix="${CSS.escape(row.key)}"]`)
+                          ?.focus()
+                      );
+                    }}
+                  />
+                ) : (
+                  <EntryRow
+                    t={t}
+                    row={row}
+                    choices={choices}
+                    disabled={saving}
+                    onFix={() => setFixing(row.key)}
                   />
                 )}
               </li>
@@ -326,58 +454,70 @@ export function Planner({
           </ul>
         </div>
       )}
+      {/* G3: the status, one short line of what the button does, then the buttons on their own row. */}
       <div className="sticky bottom-0 mt-4 grid gap-2 border-t border-border bg-background pt-3 pb-1">
         <p
           role="status"
           aria-live="polite"
           data-plan-status=""
-          className="m-0 flex min-h-5 flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm"
+          className="m-0 flex min-h-5 flex-wrap items-start gap-x-2 gap-y-1 text-sm text-foreground"
         >
           {status ? (
-            <span className="flex min-w-0 items-start gap-2 text-foreground">
+            <>
               {warn ? (
                 <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-              ) : (
+              ) : view === "preview" ? (
                 <CircleHelp
                   aria-hidden="true"
                   className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
                 />
-              )}
-              <span className="min-w-0 [text-wrap:pretty]">{status}</span>
+              ) : null}
+              <span className="min-w-0 flex-1 [text-wrap:pretty]">{status}</span>
               {refused === "changed" ? (
                 <Button type="button" variant="link" size="sm" onClick={() => void reload()}>
                   <RotateCw aria-hidden="true" />
                   {t("sourcePage.plan.reload")}
                 </Button>
               ) : null}
-            </span>
-          ) : (
-            <span />
-          )}
+            </>
+          ) : null}
         </p>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-sm text-secondary-foreground">
-            <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span className="[text-wrap:pretty]">
-              {view === "text" && !text.trim()
-                ? t("sourcePage.plan.next.paste")
-                : // Where the plan goes, after what saving does: "… O plano fica guardado no livro."
-                  `${t(byUnit("sourcePage.plan.next.save", unit))} ${t(
-                    byType("sourcePage.plan.storedIn", containerType)
-                  )}`}
-            </span>
-          </p>
-          <span className="flex gap-2">
+        <p
+          className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
+          data-plan-consequence=""
+        >
+          {view === "text"
+            ? t("sourcePage.plan.next.paste")
+            : t(byType("sourcePage.plan.consequence", containerType))}
+        </p>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={saving}
+            data-plan-cancel=""
+            onClick={leave}
+          >
+            {t("sourcePage.plan.cancel")}
+            <Kbd aria-hidden="true">Esc</Kbd>
+          </Button>
+          {view === "text" ? (
             <Button
               type="button"
-              variant="secondary"
-              disabled={saving}
-              data-plan-cancel=""
-              onClick={() => onClose(null)}
+              variant="primary"
+              data-plan-preview=""
+              aria-keyshortcuts="Meta+Enter"
+              unavailable={!text.trim()}
+              onClick={() => {
+                if (text.trim()) showPreview();
+              }}
             >
-              {t("sourcePage.plan.cancel")}
-              <Kbd aria-hidden="true">Esc</Kbd>
+              {t("sourcePage.plan.preview")}
+              <Kbd aria-hidden="true" tone={text.trim() ? "on-solid" : "default"}>
+                ⌘↵
+              </Kbd>
             </Button>
+          ) : (
             <Button
               type="button"
               variant="primary"
@@ -393,18 +533,30 @@ export function Planner({
                 ⌘↵
               </Kbd>
             </Button>
-            {!canSave && !saving && status ? (
-              <span id={`${id}-why`} className="sr-only">
-                {status}
-              </span>
-            ) : null}
-          </span>
+          )}
+          {view === "preview" && !canSave && !saving && status ? (
+            <span id={`${id}-why`} className="sr-only">
+              {status}
+            </span>
+          ) : null}
         </div>
       </div>
+      {leaving ? (
+        <NoteLeaveDialog
+          t={t}
+          copy={leaveCopy}
+          onKeepEditing={() => setLeaving(false)}
+          onDiscard={() => {
+            setLeaving(false);
+            onClose(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
 
+/** "7 capítulos reconhecidos · 1 linha para conferir": the header and the footer count alike (G3). */
 function countLine(t: Translator, unit: PartUnit, recognised: number, toCheck: number): string {
   const first = t(
     recognised === 1
@@ -421,107 +573,218 @@ function countLine(t: Translator, unit: PartUnit, recognised: number, toCheck: n
 
 const rowBase = "col-span-full grid grid-cols-subgrid items-center border-b border-border px-2";
 
-function EntryRow({ t, line }: { t: Translator; line: Extract<ParsedLine, { kind: "entry" }> }) {
+/** A row the plan takes (as read, as saved, or as corrected), with "Corrigir" (C8). */
+function EntryRow({
+  t,
+  row,
+  choices,
+  disabled,
+  onFix
+}: {
+  t: Translator;
+  row: PlanRow;
+  choices: PlanChoices;
+  disabled: boolean;
+  onFix: () => void;
+}) {
+  const state = rowState(row, choices);
+  const entry = state.kind === "in" ? state.entry : null;
+  const fixed = Boolean(choices.fixes[row.key]);
+  const ownTitle = row.stored !== null || fixed || row.line.kind !== "entry" || row.line.ownTitle;
+  const title = entry?.title ?? rowFields(row).title;
   return (
-    <div className={cn(rowBase, "min-h-10")} data-plan-entry={line.index}>
+    <div className={cn(rowBase, "min-h-10")} data-plan-entry={row.line.index}>
       <Check aria-hidden="true" className="size-3.5 text-muted-foreground" />
       <span className="text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">
-        {line.number ?? ""}
+        {entry?.number ?? ""}
       </span>
-      <span className="min-w-0 font-reading text-reading leading-snug text-foreground [overflow-wrap:anywhere]">
-        {line.title}
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <span
+          className={cn(
+            "min-w-0 font-reading text-reading leading-snug [overflow-wrap:anywhere]",
+            ownTitle ? "text-foreground" : "text-secondary-foreground"
+          )}
+        >
+          {title}
+        </span>
+        {!ownTitle ? (
+          <span className="text-xs text-secondary-foreground">
+            {t("sourcePage.plan.noOwnTitle")}
+          </span>
+        ) : null}
+        {fixed ? (
+          <span className="text-xs text-secondary-foreground">
+            {t("sourcePage.plan.fix.corrected")}
+          </span>
+        ) : null}
       </span>
-      <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-        {line.pages
-          ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(line.pages) } })
+      <span className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+        {entry?.pages
+          ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(entry.pages) } })
           : ""}
+        <Button
+          type="button"
+          variant="ghost"
+          size="iconSm"
+          data-plan-fix={row.key}
+          disabled={disabled}
+          aria-label={t("sourcePage.plan.fix.open", { values: { title } })}
+          onClick={onFix}
+        >
+          <Pencil aria-hidden="true" />
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** A row corrected in place: its number, title and pages (C8). */
+function FixRow({
+  t,
+  row,
+  idBase,
+  value,
+  onChange,
+  onDone
+}: {
+  t: Translator;
+  row: PlanRow;
+  idBase: string;
+  value: RowFix;
+  onChange: (value: RowFix) => void;
+  onDone: () => void;
+}) {
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  const set = (field: keyof RowFix) => (event: { target: { value: string } }) =>
+    onChange({ ...value, [field]: event.target.value });
+  return (
+    <div
+      className={cn(rowBase, "bg-soft py-2")}
+      data-plan-fixing={row.line.index}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+          event.preventDefault();
+          onDone();
+        }
+      }}
+    >
+      <Pencil aria-hidden="true" className="mt-7 size-3.5 self-start text-secondary-foreground" />
+      <span className="grid gap-1 self-start">
+        <label htmlFor={`${idBase}-fix-number`} className="text-xs text-secondary-foreground">
+          {t("sourcePage.plan.fix.number")}
+        </label>
+        <Input
+          ref={first}
+          id={`${idBase}-fix-number`}
+          value={value.number}
+          maxLength={100}
+          onChange={set("number")}
+          className="h-8 px-1 text-center tabular-nums"
+        />
+      </span>
+      <span className="grid min-w-0 gap-1 self-start">
+        <label htmlFor={`${idBase}-fix-title`} className="text-xs text-secondary-foreground">
+          {t("sourcePage.plan.fix.title")}
+        </label>
+        <Input
+          id={`${idBase}-fix-title`}
+          value={value.title}
+          onChange={set("title")}
+          className="h-8"
+        />
+      </span>
+      <span className="grid gap-1 self-start">
+        <label htmlFor={`${idBase}-fix-pages`} className="text-xs text-secondary-foreground">
+          {t("sourcePage.plan.fix.pages")}
+        </label>
+        <span className="flex items-center gap-1">
+          <Input
+            id={`${idBase}-fix-pages`}
+            value={value.pages}
+            onChange={set("pages")}
+            className="h-8 w-20 tabular-nums"
+          />
+          <Button type="button" variant="secondary" size="sm" onClick={onDone}>
+            {t("sourcePage.plan.fix.done")}
+          </Button>
+        </span>
       </span>
     </div>
   );
 }
 
 /**
- * A line the parser could not read as a part (5b): in its place, on a soft row, with its reason, a
- * number field, "Manter como parte sem número" and "Deixar de fora". Left undecided it stays out.
+ * A line the parser could not read as a row (5b, G1): in its place, on a soft row, saying why, with
+ * the segmented choice ("Deixar de fora", chosen from the start, or "Manter") and a labelled number
+ * field; a number typed keeps the line with it, "Manter" alone keeps it without one.
  */
-function UnknownRow({
+function DoubtfulRow({
   t,
-  line,
+  row,
   idBase,
-  decision,
+  choice,
   disabled,
-  onDecide
+  onChoose
 }: {
   t: Translator;
-  line: Extract<ParsedLine, { kind: "unknown" }>;
+  row: PlanRow;
   idBase: string;
-  decision: LineDecision | null;
+  choice: RowChoice | null;
   disabled: boolean;
-  onDecide: (decision: LineDecision | null) => void;
+  onChoose: (choice: RowChoice | null) => void;
 }) {
-  const number = decision?.kind === "number" ? decision.value : "";
+  const kept = choice?.kind === "keep";
+  const number = kept ? choice.number : "";
   return (
     <div
       className={cn(rowBase, "min-h-10 bg-soft py-2")}
-      data-plan-unknown={line.index}
-      data-decision={decision?.kind ?? "undecided"}
+      data-plan-unknown={row.line.index}
+      data-decision={choice?.kind ?? "undecided"}
     >
       <CircleHelp
         aria-hidden="true"
-        className="size-3.5 self-start mt-2 text-secondary-foreground"
+        className="mt-7 size-3.5 self-start text-secondary-foreground"
       />
-      <span className="self-start">
+      <span className="grid gap-1 self-start">
+        <label htmlFor={`${idBase}-number`} className="text-xs text-secondary-foreground">
+          {t("sourcePage.plan.numberLabel")}
+        </label>
         <Input
           id={`${idBase}-number`}
-          data-plan-number={line.index}
+          data-plan-number={row.line.index}
           value={number}
           maxLength={100}
           disabled={disabled}
-          placeholder={t("sourcePage.plan.numberPlaceholder")}
-          aria-label={t("sourcePage.plan.numberName", { values: { line: line.title } })}
           aria-describedby={`${idBase}-reason`}
-          onChange={(event) => {
-            const value = event.target.value;
-            onDecide(value.trim() ? { kind: "number", value } : null);
-          }}
-          className="h-8 w-11 px-1 text-center text-sm tabular-nums"
+          onChange={(event) => onChoose({ kind: "keep", number: event.target.value })}
+          className="h-8 px-1 text-center tabular-nums"
         />
       </span>
-      <span className="grid min-w-0 gap-1">
-        <span className="min-w-0 text-sm text-foreground [overflow-wrap:anywhere]">{line.raw}</span>
-        <span className="flex flex-wrap gap-x-1 gap-y-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-plan-keep={line.index}
-            aria-pressed={decision?.kind === "keep"}
-            disabled={disabled}
-            className="-ml-2.5 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-            onClick={() => onDecide(decision?.kind === "keep" ? null : { kind: "keep" })}
-          >
-            {t("sourcePage.plan.keep")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-plan-out={line.index}
-            aria-pressed={decision?.kind === "out"}
-            disabled={disabled}
-            className="aria-pressed:bg-accent-soft aria-pressed:text-accent"
-            onClick={() => onDecide(decision?.kind === "out" ? null : { kind: "out" })}
-          >
-            {t("sourcePage.plan.leaveOut")}
-          </Button>
+      <span className="grid min-w-0 gap-1.5 self-start">
+        <span className="min-w-0 pt-5 text-sm text-foreground [overflow-wrap:anywhere]">
+          {row.line.raw}
         </span>
+        <span id={`${idBase}-reason`} className="text-xs text-secondary-foreground">
+          {t(reasonKeys[row.reason ?? "noTitle"])}
+        </span>
+        <ToggleGroup<"out" | "keep">
+          label={t("sourcePage.plan.choice.label", { values: { line: row.line.title } })}
+          value={kept ? "keep" : "out"}
+          disabled={disabled}
+          onValueChange={(next) =>
+            onChoose(next === "keep" ? { kind: "keep", number } : { kind: "out" })
+          }
+        >
+          <ToggleGroupItem value="out" data-plan-out={row.line.index}>
+            {t("sourcePage.plan.choice.out")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="keep" data-plan-keep={row.line.index}>
+            {t("sourcePage.plan.choice.keep")}
+          </ToggleGroupItem>
+        </ToggleGroup>
       </span>
-      <span
-        id={`${idBase}-reason`}
-        className="self-start mt-1.5 text-xs whitespace-nowrap text-secondary-foreground"
-      >
-        {t(reasonKeys[line.reason])}
-      </span>
+      <span />
     </div>
   );
 }

@@ -92,6 +92,109 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     expect(rows[1]?.existing).toBeNull();
   });
 
+  it("numbers are frozen at the first attempt: a saved row keeps its number, the others never move (C6)", () => {
+    const text = "# Alfa\na\n# Beta\nb\n# Gama\nc";
+    const first = rowsOf(text);
+    expect(first.map((row) => row.number)).toEqual(["6", "8", "10"]);
+    const frozen = Object.fromEntries(first.map((row) => [row.key, row.number!]));
+    const alfa = { id: "alfa", title: "Alfa", number: "6", firstPage: null };
+    const reread = (written: typeof parts) =>
+      bulkRows({
+        split: splitByHeadings(text),
+        joinLead: false,
+        kind: "BookChapter",
+        plan: container.plan,
+        parts: written,
+        frozen
+      });
+    // Alfa saved as chapter 6; the list reads it back as a written part: it consumes no slot.
+    expect(
+      reread([...parts, alfa]).map((row) => [row.number, row.existing?.id ?? null, row.clash])
+    ).toEqual([
+      ["6", "alfa", null],
+      ["8", null, null],
+      ["10", null, null]
+    ]);
+    // Another panel wrote chapter 8 meanwhile: Beta keeps 8 and says it is taken, never renumbered.
+    const other = { id: "x", title: "Outro", number: "8", firstPage: null };
+    expect(reread([...parts, alfa, other])[1]).toMatchObject({
+      number: "8",
+      clash: { kind: "written", title: "Outro" }
+    });
+  });
+
+  it("a heading that is only its number is that chapter, with no title of its own (C7)", () => {
+    const rows = rowsOf("# Capítulo 6\ntexto\n\n# CAPÍTULO VIII\nmais");
+    expect(rows.map((row) => [row.number, row.title, row.ownTitle])).toEqual([
+      ["6", "Capítulo 6", false],
+      ["VIII", "CAPÍTULO VIII", false]
+    ]);
+  });
+
+  it("a number at the end of a title is the title's, never a page or a chapter (C8)", () => {
+    const rows = rowsOf("# Apollo 13\na\n# Fahrenheit 451\nb");
+    expect(rows.map((row) => [row.number, row.title, row.pages])).toEqual([
+      ["6", "Apollo 13", null],
+      ["8", "Fahrenheit 451", null]
+    ]);
+  });
+
+  it("the lead joins the first row that will be created, never a written part, and stays there (C9)", () => {
+    const text = "Notas antes.\n\n# Espaço e tempo\nDe novo.\n# Conclusão\nFim.";
+    const rows = rowsOf(text, true);
+    expect(rows[0]).toMatchObject({ existing: { id: parts[1]!.id }, leadJoined: false });
+    expect(rows[1]!.leadJoined).toBe(true);
+    expect(rows[1]!.text.startsWith("Notas antes.")).toBe(true);
+    // Frozen at the first attempt: the same row keeps it after the list changes.
+    const frozen = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: true,
+      kind: "BookChapter",
+      plan: container.plan,
+      parts: parts.filter((part) => part.id !== parts[1]!.id),
+      leadAt: rows[1]!.index
+    });
+    expect(frozen.map((row) => row.leadJoined)).toEqual([false, true]);
+  });
+
+  it("a taken number is flagged and blocks until changed: a written part's, or another row's (C12)", () => {
+    const seven = parts.find((part) => part.number === "7")!;
+    const text = "# Capítulo 7 — Repetido\na\n# Capítulo 10 — X\nb\n# Capítulo 10 — Y\nc";
+    const rows = rowsOf(text);
+    expect(rows.map((row) => row.clash)).toEqual([
+      { kind: "written", title: seven.title },
+      { kind: "row", title: "Y" },
+      { kind: "row", title: "X" }
+    ]);
+    expect(bulkTally(rows, {}).clashes).toHaveLength(3);
+    const fixed = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: container.plan,
+      parts,
+      typed: { 0: "6", 2: "11" }
+    });
+    expect(fixed.map((row) => [row.number, row.clash])).toEqual([
+      ["6", null],
+      ["10", null],
+      ["11", null]
+    ]);
+  });
+
+  it("splits and numbers a 5 MB paste quickly", () => {
+    const chapter = `${"Uma frase de leitura com palavras. ".repeat(60)}\n`;
+    const text = Array.from(
+      { length: 2400 },
+      (_, index) => `# Parte ${index + 1}\n${chapter}`
+    ).join("\n");
+    expect(text.length).toBeGreaterThan(5_000_000);
+    const started = performance.now();
+    const rows = rowsOf(text);
+    expect(rows).toHaveLength(2400);
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
   it("an issue's articles take no number", () => {
     const rows = bulkRows({
       split: splitByHeadings("# Um ensaio\na\n# Outro ensaio\nb"),
@@ -104,8 +207,16 @@ describe("bulkRows: what the preview shows is what is saved", () => {
   });
 });
 
-function fakeApi(fail: Record<number, string> = {}) {
+function fakeApi(
+  fail: Record<number, string> = {},
+  duplicates: Record<number, { id: string; title: string }> = {}
+) {
   let call = 0;
+  let check = 0;
+  const findDuplicate = vi.fn(async () => {
+    check += 1;
+    return duplicates[check] ?? null;
+  });
   const createManual = vi.fn<(input: unknown) => Promise<IngestionResult>>(async () => {
     call += 1;
     const message = fail[call];
@@ -124,7 +235,12 @@ function fakeApi(fail: Record<number, string> = {}) {
   const process = vi.fn<(input: unknown) => Promise<{ batchId: string; queued: never[] }>>(
     async () => ({ batchId: "b", queued: [] })
   );
-  return { api: { ingestion: { createManual, process } }, createManual, process };
+  return {
+    api: { ingestion: { createManual, process, findDuplicate } },
+    createManual,
+    process,
+    findDuplicate
+  };
 }
 
 type ManualCall = {
@@ -151,7 +267,8 @@ describe("saveBulk: the scheme A4 kept", () => {
       const row = rows[index]!;
       // What the preview showed is what is sent.
       expect(call.content).toBe(row.text);
-      expect(call.duplicatePolicy).toBe("ignore");
+      // As the single composer sends it: a new source, never "ignore" unasked (D46, C2).
+      expect(call.duplicatePolicy).toBe("version");
       expect(call.processingPlan.preset).toBe("import_only");
       const parsed = SourceDescriptorSchema.parse(call.descriptor);
       expect(parsed).toMatchObject({
@@ -213,7 +330,7 @@ describe("saveBulk: the scheme A4 kept", () => {
     expect(bulkTally(rows, partial.statuses)).toMatchObject({
       saved: [rows[0], rows[1]],
       missing: [rows[2]],
-      failed: rows[2]
+      stopped: rows[2]
     });
     expect(seen.map(([, kind]) => kind)).toEqual([
       "saving",
@@ -261,13 +378,38 @@ describe("saveBulk: the scheme A4 kept", () => {
     ).toBe("Conclusão");
   });
 
-  it("a part main finds already stored is saved as existing, and not processed again", async () => {
+  it("a duplicate in the Library stops on its row, stores nothing, and is sent with the choice made (C2)", async () => {
     const rows = rowsOf(pasted);
-    const { api, createManual, process } = fakeApi();
-    createManual.mockImplementationOnce(
+    const first = fakeApi({}, { 2: { id: "lib-1", title: "A unificação (outra cópia)" } });
+    const stopped = await saveBulk(first.api as never, {
+      container,
+      parts,
+      rows,
+      mode: "secondBrain",
+      statuses: {}
+    });
+    expect(first.createManual).toHaveBeenCalledTimes(1);
+    expect(stopped.statuses[rows[1]!.key]).toEqual({
+      kind: "duplicate",
+      candidate: { id: "lib-1", title: "A unificação (outra cópia)" },
+      policy: "version"
+    });
+    expect(stopped.statuses[rows[2]!.key], "the rows after it wait").toBeUndefined();
+    expect(bulkTally(rows, stopped.statuses).missing).toEqual([rows[1], rows[2]]);
+
+    // The person keeps the source already there: nothing is created for that row, never counted.
+    const answered = {
+      ...stopped.statuses,
+      [rows[1]!.key]: {
+        ...(stopped.statuses[rows[1]!.key] as RowStatus & { kind: "duplicate" }),
+        policy: "ignore" as const
+      }
+    };
+    const again = fakeApi();
+    again.createManual.mockImplementationOnce(
       async () =>
         ({
-          sourceItemId: "existing-id",
+          sourceItemId: "lib-1",
           documentId: null,
           ingestionRunId: null,
           jobId: null,
@@ -277,22 +419,28 @@ describe("saveBulk: the scheme A4 kept", () => {
           duplicate: true
         }) as unknown as IngestionResult
     );
-    const result = await saveBulk(api as never, {
+    const resumed = await saveBulk(again.api as never, {
       container,
       parts,
       rows,
       mode: "secondBrain",
-      statuses: {}
+      statuses: answered
     });
-    expect(result.statuses[rows[0]!.key]).toEqual({
-      kind: "saved",
-      id: "existing-id",
-      existing: true
-    });
-    expect(process.mock.calls[0]?.[0]).toMatchObject({
-      plan: { targetSourceItemIds: result.created }
-    });
-    expect(result.created).not.toContain("existing-id");
+    const calls = again.createManual.mock.calls as unknown as Array<[ManualCall]>;
+    expect(calls[0]![0].duplicatePolicy).toBe("ignore");
+    expect(again.findDuplicate, "an answered row is not checked again").toHaveBeenCalledTimes(1);
+    expect(resumed.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: "lib-1" });
+    expect(resumed.created).not.toContain("lib-1");
+    expect(resumed.created).toHaveLength(1);
+    expect(bulkTally(rows, resumed.statuses).saved).toEqual([rows[0], rows[2]]);
+  });
+
+  it("two rows with one title are two rows: the second's text is stored too, and flagged", async () => {
+    const rows = rowsOf("# Interlúdio\num\n\n# Interlúdio\ndois");
+    expect(rows.map((row) => row.sameTitle)).toEqual([true, true]);
+    const { api, createManual } = fakeApi();
+    await saveBulk(api as never, { container, parts, rows, mode: "storeOnly", statuses: {} });
+    expect(createManual).toHaveBeenCalledTimes(2);
   });
 });
 

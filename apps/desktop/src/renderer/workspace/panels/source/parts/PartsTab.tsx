@@ -166,30 +166,13 @@ export function PartsTab({
         t={t}
         unit={unit}
         containerType={workbench.container.type}
-        plan={workbench.container.plan?.entries ?? null}
+        // The plan as stored when the planner opened (C1), not the page's later reads.
+        plan={workbench.planBase?.plan ?? null}
         written={rows.filter((row) => row.kind === "part").length}
         onSave={workbench.savePlan}
         onReload={workbench.reloadContainer}
         onClose={(saved) => {
-          setNotice(
-            saved
-              ? [
-                  t(saved.count === 1 ? savedOneKeys[unit] : savedKeys[unit], {
-                    values: { count: saved.count }
-                  }),
-                  saved.leftOut > 0
-                    ? t(
-                        saved.leftOut === 1
-                          ? "sourcePage.plan.leftOutOne"
-                          : "sourcePage.plan.leftOut",
-                        { values: { count: saved.leftOut } }
-                      )
-                    : ""
-                ]
-                  .filter(Boolean)
-                  .join(" ")
-              : null
-          );
+          setNotice(saved);
           focusWrite.current = saved !== null;
           workbench.closePanel();
         }}
@@ -398,16 +381,6 @@ const bulkOpenKeys: Record<PartUnit, MessageKey> = {
   chapters: "import.bulk.open.chapters",
   sections: "import.bulk.open.sections",
   articles: "import.bulk.open.articles"
-};
-const savedKeys: Record<PartUnit, MessageKey> = {
-  chapters: "sourcePage.plan.saved.chapters",
-  sections: "sourcePage.plan.saved.sections",
-  articles: "sourcePage.plan.saved.articles"
-};
-const savedOneKeys: Record<PartUnit, MessageKey> = {
-  chapters: "sourcePage.plan.savedOne.chapters",
-  sections: "sourcePage.plan.savedOne.sections",
-  articles: "sourcePage.plan.savedOne.articles"
 };
 const bulkDoneKeys: Record<PartUnit, MessageKey> = {
   chapters: "import.bulk.done.chapters",

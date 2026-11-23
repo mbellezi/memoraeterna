@@ -2040,12 +2040,21 @@
       }
     },
     "bulk": {
+      "after": {
+        "generate": "générer des notes ({mode})",
+        "label": "Après la création :",
+        "storeOnly": "enregistrer seulement"
+      },
       "allSaved": {
         "articles": "{count} articles enregistrés",
         "chapters": "{count} chapitres enregistrés",
         "sections": "{count} sections enregistrées"
       },
       "cancel": "Annuler",
+      "clashRow": "Le numéro {number} est sur « {title} » et sur « {holder} » : changez l’un des deux pour créer.",
+      "clashRowRow": "Le {number} est aussi sur « {holder} » : choisissez un autre numéro.",
+      "clashWritten": "Le numéro {number} de « {title} » appartient déjà à « {holder} », écrit : changez-le pour créer.",
+      "clashWrittenRow": "Le {number} appartient déjà à « {holder} » : choisissez un autre numéro.",
       "close": "Fermer",
       "create": {
         "articles": "Créer {count} articles",
@@ -2057,6 +2066,12 @@
         "chapters": "Créer 1 chapitre",
         "sections": "Créer 1 section"
       },
+      "discard": {
+        "action": "Abandonner ce collage",
+        "confirm": "Abandonner",
+        "description": "Les parties déjà enregistrées restent telles quelles ; le texte des autres est perdu.",
+        "title": "Abandonner ce collage ?"
+      },
       "done": {
         "articles": "{count} articles créés.",
         "chapters": "{count} chapitres créés.",
@@ -2067,6 +2082,12 @@
         "chapters": "1 chapitre créé.",
         "sections": "1 section créée."
       },
+      "duplicate": {
+        "articles": "{saved} articles sur {total} enregistrés · « {part} » n’a pas été enregistré : le même texte est déjà dans la Bibliothèque (« {title} »). Choisissez ci-dessous et réessayez ; son texte reste ici.",
+        "chapters": "{saved} chapitres sur {total} enregistrés · le chapitre {part} n’a pas été enregistré : le même texte est déjà dans la Bibliothèque (« {title} »). Choisissez ci-dessous et réessayez ; son texte reste ici.",
+        "sections": "{saved} sections sur {total} enregistrées · la section {part} n’a pas été enregistrée : le même texte est déjà dans la Bibliothèque (« {title} »). Choisissez ci-dessous et réessayez ; son texte reste ici."
+      },
+      "duplicateChoice": "Le même texte est déjà dans « {title} » : que faire",
       "each": {
         "articles": "Chaque article devient une source dans le numéro, ses notes générées ensuite.",
         "chapters": "Chaque chapitre devient une source dans le livre, ses notes générées ensuite.",
@@ -2082,7 +2103,9 @@
         "chapters": "déjà dans le livre",
         "sections": "déjà dans l’article"
       },
-      "fromPlan": "du plan",
+      "fromPlan": "titre du plan",
+      "inLibrary": "déjà dans la Bibliothèque",
+      "keptExisting": "l’existante est gardée",
       "lead": "Texte avant le premier titre",
       "leadHint": {
         "articles": "Le texte avant le premier titre n’entre pas, sauf si vous le joignez à « {number} ».",
@@ -2102,6 +2125,12 @@
       },
       "leadOut": "laissé de côté",
       "leadSeparate": "Séparer",
+      "leave": {
+        "description": "Le texte collé et les choix de l’aperçu sont perdus ; rien n’a été créé.",
+        "discard": "Abandonner",
+        "keep": "Continuer ici",
+        "title": "Abandonner le texte collé ?"
+      },
       "levelLabel": "Découper aux titres",
       "listName": {
         "articles": "Articles à créer",
@@ -2120,6 +2149,7 @@
         "sections": "Toutes ces sections sont déjà dans l’article : rien à créer."
       },
       "notSaved": "non enregistré",
+      "numberName": "Numéro de « {title} »",
       "open": {
         "articles": "Coller plusieurs articles",
         "chapters": "Coller plusieurs chapitres",
@@ -2143,11 +2173,39 @@
         "chapters": "Collez le texte des chapitres",
         "sections": "Collez le texte des sections"
       },
+      "placeholder": {
+        "articles": "Un titre (#) au début de chaque article.\nExemple :\n# La critique et l’algorithme\nLe texte de l’article…\n\n# Machado en traduction\nLe texte de l’article…",
+        "chapters": "Un titre (#) au début de chaque chapitre.\nExemple :\n# Chapitre 10 — Trous de ver\nLe texte du chapitre…\n\n# Chapitre 11 — L’unification de la physique\nLe texte du chapitre…",
+        "sections": "Un titre (#) au début de chaque section.\nExemple :\n# 2. Méthode\nLe texte de la section…\n\n# 3. Résultats\nLe texte de la section…"
+      },
       "preview": "Voir l’aperçu",
       "processFailed": "Enregistré, mais la génération des notes n’a pas démarré ; utilisez « Générer les notes » sur la page de chaque partie.",
+      "resume": {
+        "close": "« Fermer » garde ce collage : il est encore là à votre retour.",
+        "retry": {
+          "articles": "« Réessayer » crée seulement {parts}.",
+          "chapters": "« Réessayer » crée seulement les chapitres {parts}.",
+          "sections": "« Réessayer » crée seulement les sections {parts}."
+        },
+        "retryOne": {
+          "articles": "« Réessayer » crée seulement « {parts} ».",
+          "chapters": "« Réessayer » crée seulement le chapitre {parts}.",
+          "sections": "« Réessayer » crée seulement la section {parts}."
+        },
+        "saved": {
+          "articles": "Les articles {parts} sont déjà enregistrés et ne seront pas recréés.",
+          "chapters": "Les chapitres {parts} sont déjà enregistrés et ne seront pas recréés.",
+          "sections": "Les sections {parts} sont déjà enregistrées et ne seront pas recréées."
+        },
+        "savedOne": {
+          "articles": "L’article « {parts} » est déjà enregistré et ne sera pas recréé.",
+          "chapters": "Le chapitre {parts} est déjà enregistré et ne sera pas recréé.",
+          "sections": "La section {parts} est déjà enregistrée et ne sera pas recréée."
+        }
+      },
       "retry": "Réessayer",
+      "sameTitle": "même titre qu’une autre ligne",
       "saved": "enregistré",
-      "savedBefore": "déjà enregistré",
       "saving": "enregistrement…",
       "someSaved": {
         "articles": "{saved} articles sur {total} enregistrés · il en manque {count}",
@@ -2181,7 +2239,17 @@
         "sections": "1 section sera créée"
       },
       "words": "{count} mots",
-      "wordsOne": "1 mot"
+      "wordsOne": "1 mot",
+      "writtenStay": {
+        "articles": "Les {count} déjà écrits ne changent pas.",
+        "chapters": "Les {count} déjà écrits ne changent pas.",
+        "sections": "Les {count} déjà écrites ne changent pas."
+      },
+      "writtenStayOne": {
+        "articles": "L’article déjà écrit ne change pas.",
+        "chapters": "Le chapitre déjà écrit ne change pas.",
+        "sections": "La section déjà écrite ne change pas."
+      }
     },
     "container": {
       "addMenu": "Nouveau livre, revue ou article…",
@@ -3012,21 +3080,55 @@
     },
     "plan": {
       "cancel": "Annuler",
-      "editText": "Modifier en texte",
-      "keep": "Garder comme partie sans numéro",
-      "leaveOut": "Laisser de côté",
-      "leftOut": "{count} lignes ont été laissées de côté.",
-      "leftOutOne": "1 ligne a été laissée de côté.",
-      "next": {
-        "paste": "Ensuite : collez la table des matières ; l’aperçu s’affiche ici.",
-        "save": {
-          "articles": "Ensuite : enregistrer ; les articles deviennent des lignes à écrire.",
-          "chapters": "Ensuite : enregistrer ; les chapitres deviennent des lignes à écrire.",
-          "sections": "Ensuite : enregistrer ; les sections deviennent des lignes à écrire."
-        }
+      "choice": {
+        "keep": "Garder",
+        "label": "Que faire de « {line} »",
+        "out": "Laisser de côté"
       },
-      "numberName": "Numéro de la ligne « {line} »",
-      "numberPlaceholder": "n°",
+      "consequence": {
+        "AcademicPaper": "Enregistrer le plan ne crée aucune section et ne génère aucune note : il garde seulement la liste dans l’article.",
+        "Book": "Enregistrer le plan ne crée aucun chapitre et ne génère aucune note : il garde seulement la liste dans le livre.",
+        "PeriodicalIssue": "Enregistrer le plan ne crée aucun article et ne génère aucune note : il garde seulement la liste dans le numéro."
+      },
+      "done": {
+        "count": {
+          "articles": "{count} articles prévus",
+          "chapters": "{count} chapitres prévus",
+          "sections": "{count} sections prévues"
+        },
+        "countOne": {
+          "articles": "1 article prévu",
+          "chapters": "1 chapitre prévu",
+          "sections": "1 section prévue"
+        },
+        "lead": "Plan enregistré : {list}.",
+        "leftOut": "{count} lignes laissées de côté : {titles}.",
+        "leftOutOne": "1 ligne laissée de côté : {titles}.",
+        "more": "{count} de plus",
+        "unnumbered": "{count} parties sans numéro",
+        "unnumberedOne": "1 partie sans numéro"
+      },
+      "editText": "Modifier en texte",
+      "fix": {
+        "corrected": "corrigée",
+        "done": "OK",
+        "number": "Numéro",
+        "open": "Corriger « {title} »",
+        "pages": "Plage de pages",
+        "title": "Titre"
+      },
+      "leave": {
+        "description": "Le texte collé et les choix de cet aperçu sont perdus ; le plan enregistré ne change pas.",
+        "discard": "Abandonner",
+        "keep": "Continuer ici",
+        "title": "Abandonner la table ?"
+      },
+      "leaveOut": "Laisser de côté",
+      "next": {
+        "paste": "Ensuite : collez la table des matières ; l’aperçu s’affiche ici."
+      },
+      "noOwnTitle": "sans titre propre",
+      "numberLabel": "Numéro",
       "open": {
         "edit": "Modifier le plan",
         "none": "Planifier depuis la table des matières"
@@ -3048,18 +3150,23 @@
       "preview": "Voir l’aperçu",
       "previewName": "Aperçu du plan",
       "problem": {
-        "badNumber": "Un numéro saisi dépasse 100 caractères : raccourcissez-le.",
-        "empty": "Aucune ligne n’entre encore dans le plan : gardez-en ou numérotez-en une.",
-        "sharedNumber": "Deux lignes ont le numéro {number} : corrigez l’une d’elles dans le texte collé.",
-        "tooMany": "Un plan contient au plus 500 lignes ; celui-ci en a {count}."
+        "empty": "Aucune ligne n’entre encore dans le plan : gardez une ligne ou collez la table à nouveau.",
+        "invalid": {
+          "number": "« {title} » : le numéro dépasse 100 caractères.",
+          "pages": "« {title} » : les pages sont un nombre ou un intervalle (29 ou 29–42).",
+          "title": "Une ligne n’a pas de titre : écrivez-en un."
+        },
+        "sharedNumber": "Deux lignes portent le numéro {number} : corrigez-en une avec le crayon à côté.",
+        "tooMany": "Le plan garde jusqu’à 500 lignes ; celui-ci en a {count}."
       },
       "reason": {
-        "heading": "Titre de la table",
-        "level": "Sous-partie",
-        "matter": "Hors du texte principal",
-        "noTitle": "Ligne non reconnue",
-        "part": "Titre de partie",
-        "unnumbered": "Sans numéro"
+        "heading": "Titre de la table elle-même",
+        "level": "Subdivision (1.2) : le plan n’a qu’un niveau",
+        "matter": "Hors du texte principal (préface, notes, index)",
+        "noTitle": "Numéro ou page sans titre",
+        "part": "Titre d’une partie : le plan n’a qu’un niveau",
+        "tooLong": "Titre de plus de 1 000 caractères : gardé, il garde les 1 000 premiers",
+        "unnumbered": "Aucun numéro reconnu"
       },
       "recognised": {
         "articles": "{count} articles reconnus",
@@ -3079,27 +3186,14 @@
         },
         "failed": "Le plan n’a pas pu être enregistré. Le texte reste ici.",
         "gone": "Cette source n’existe plus ; rien n’a été enregistré.",
+        "legacy": "Cette source a des données dans un ancien format que le plan ne peut pas réécrire ; rien n’a été enregistré. Le texte reste ici.",
         "processing": "Les notes sont en cours de génération ; enregistrez le plan quand elles seront terminées. Le texte reste ici."
       },
       "reload": "Recharger",
       "reloaded": "Rechargé : enregistrer maintenant remplace le plan enregistré.",
+      "reloadedChanged": "Rechargé : le plan enregistré a changé après l’ouverture de celui-ci ; enregistrer maintenant le remplace par celui-ci.",
       "save": "Enregistrer le plan",
-      "saved": {
-        "articles": "Plan enregistré : {count} articles.",
-        "chapters": "Plan enregistré : {count} chapitres.",
-        "sections": "Plan enregistré : {count} sections."
-      },
       "savedLabel": "Plan actuel",
-      "savedOne": {
-        "articles": "Plan enregistré : 1 article.",
-        "chapters": "Plan enregistré : 1 chapitre.",
-        "sections": "Plan enregistré : 1 section."
-      },
-      "storedIn": {
-        "AcademicPaper": "Le plan est gardé dans l’article.",
-        "Book": "Le plan est gardé dans le livre.",
-        "PeriodicalIssue": "Le plan est gardé dans le numéro."
-      },
       "toCheck": "{count} lignes à vérifier",
       "toCheckOne": "1 ligne à vérifier",
       "undecided": "{count} lignes à vérifier : sans choix, elles restent hors du plan.",

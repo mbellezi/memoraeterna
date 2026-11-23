@@ -1,13 +1,13 @@
-import { SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
+import { SourceDescriptorSchema, type ContentsPlanEntry, type SourceDescriptor } from "@app/domain";
 
 import { orderStopOf } from "../parts-model";
 
 /**
  * "Guardar plano" (D47 A1, T238's field): the plan goes into the container's descriptor through one
- * `editSource`, with the descriptor as stored and only its `tableOfContents` replaced, guarded by the
- * `updatedAt` the planner opened on. A container that changed since (a plan saved from another
- * panel, a rename) is never written over: the save stops and says so, and the pasted text stays.
- * The parts are never touched: a plan changes only the rows still to write.
+ * `editSource`, with the descriptor AS STORED and only its `tableOfContents` replaced, guarded by the
+ * `updatedAt` the planner opened on (captured when it opened, never a later read of the page: C1).
+ * A container that changed since (a plan saved from another panel, a rename) is never written over:
+ * the save stops and says so, and the pasted text stays. The parts are never touched.
  */
 
 export type PlanSaveOutcome =
@@ -17,6 +17,11 @@ export type PlanSaveOutcome =
   /** The container is being processed: main refuses an edit until the run ends. */
   | { status: "processing" }
   | { status: "gone" }
+  /**
+   * The container's stored data is in an older form the schema refuses (a key it no longer knows):
+   * nothing is written, and the line says why, rather than repairing it with the schema's defaults.
+   */
+  | { status: "legacy" }
   | { status: "failed" };
 
 export type PlanSaveApi = {
@@ -42,15 +47,15 @@ export async function savePlan(
     if (instant(detail.updatedAt) !== instant(input.seenUpdatedAt)) return { status: "changed" };
     const stored = isRecord(detail.metadata.descriptor) ? detail.metadata.descriptor : null;
     if (!stored) return { status: "failed" };
-    const descriptor = SourceDescriptorSchema.safeParse({
-      ...stored,
-      tableOfContents: input.entries
-    });
-    if (!descriptor.success) return { status: "failed" };
+    // Sent as stored: the schema's parse would add its defaults (a missing language becomes "und",
+    // which main writes to the source, its documents and its work). The parse only says whether
+    // main will take it.
+    const descriptor = { ...stored, tableOfContents: input.entries };
+    if (!SourceDescriptorSchema.safeParse(descriptor).success) return { status: "legacy" };
     await api.ingestion.editSource({
       sourceItemId: input.containerId,
       expectedUpdatedAt: new Date(input.seenUpdatedAt).toISOString(),
-      descriptor: descriptor.data
+      descriptor: descriptor as unknown as SourceDescriptor
     });
     return { status: "saved" };
   } catch (error) {

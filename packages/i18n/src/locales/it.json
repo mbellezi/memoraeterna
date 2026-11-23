@@ -2040,12 +2040,21 @@
       }
     },
     "bulk": {
+      "after": {
+        "generate": "genera note ({mode})",
+        "label": "Dopo la creazione:",
+        "storeOnly": "salva soltanto"
+      },
       "allSaved": {
         "articles": "{count} articoli salvati",
         "chapters": "{count} capitoli salvati",
         "sections": "{count} sezioni salvate"
       },
       "cancel": "Annulla",
+      "clashRow": "Il numero {number} è su “{title}” e su “{holder}”: cambiane uno per creare.",
+      "clashRowRow": "Il {number} è anche su “{holder}”: scegli un altro numero.",
+      "clashWritten": "Il numero {number} di “{title}” è già di “{holder}”, già scritto: cambialo per creare.",
+      "clashWrittenRow": "Il {number} è già di “{holder}”: scegli un altro numero.",
       "close": "Chiudi",
       "create": {
         "articles": "Crea {count} articoli",
@@ -2057,6 +2066,12 @@
         "chapters": "Crea 1 capitolo",
         "sections": "Crea 1 sezione"
       },
+      "discard": {
+        "action": "Scarta questo incolla",
+        "confirm": "Scarta",
+        "description": "Le parti già salvate restano come sono; il testo di quelle mancanti si perde.",
+        "title": "Scartare questo incolla?"
+      },
       "done": {
         "articles": "{count} articoli creati.",
         "chapters": "{count} capitoli creati.",
@@ -2067,6 +2082,12 @@
         "chapters": "1 capitolo creato.",
         "sections": "1 sezione creata."
       },
+      "duplicate": {
+        "articles": "{saved} di {total} articoli salvati · “{part}” non è stato salvato: lo stesso testo è già nella Biblioteca (“{title}”). Scegli qui sotto e riprova; il suo testo resta qui.",
+        "chapters": "{saved} di {total} capitoli salvati · il capitolo {part} non è stato salvato: lo stesso testo è già nella Biblioteca (“{title}”). Scegli qui sotto e riprova; il suo testo resta qui.",
+        "sections": "{saved} di {total} sezioni salvate · la sezione {part} non è stata salvata: lo stesso testo è già nella Biblioteca (“{title}”). Scegli qui sotto e riprova; il suo testo resta qui."
+      },
+      "duplicateChoice": "Lo stesso testo è già in “{title}”: cosa fare",
       "each": {
         "articles": "Ogni articolo diventa una fonte dentro il numero, con le note generate dopo.",
         "chapters": "Ogni capitolo diventa una fonte dentro il libro, con le note generate dopo.",
@@ -2082,7 +2103,9 @@
         "chapters": "già nel libro",
         "sections": "già nell’articolo"
       },
-      "fromPlan": "dal piano",
+      "fromPlan": "titolo del piano",
+      "inLibrary": "già nella Biblioteca",
+      "keptExisting": "tenuta l’esistente",
       "lead": "Testo prima del primo titolo",
       "leadHint": {
         "articles": "Il testo prima del primo titolo non entra, a meno che tu non lo unisca a “{number}”.",
@@ -2102,6 +2125,12 @@
       },
       "leadOut": "resta fuori",
       "leadSeparate": "Separa",
+      "leave": {
+        "description": "Il testo incollato e le scelte dell’anteprima si perdono; non è stato creato nulla.",
+        "discard": "Scarta",
+        "keep": "Continua qui",
+        "title": "Scartare il testo incollato?"
+      },
       "levelLabel": "Dividi ai titoli",
       "listName": {
         "articles": "Articoli da creare",
@@ -2120,6 +2149,7 @@
         "sections": "Tutte queste sezioni sono già nell’articolo: niente da creare."
       },
       "notSaved": "non salvato",
+      "numberName": "Numero di “{title}”",
       "open": {
         "articles": "Incolla più articoli",
         "chapters": "Incolla più capitoli",
@@ -2143,11 +2173,39 @@
         "chapters": "Incolla il testo dei capitoli",
         "sections": "Incolla il testo delle sezioni"
       },
+      "placeholder": {
+        "articles": "Un titolo (#) all’inizio di ogni articolo.\nEsempio:\n# La critica e l’algoritmo\nIl testo dell’articolo…\n\n# Machado in traduzione\nIl testo dell’articolo…",
+        "chapters": "Un titolo (#) all’inizio di ogni capitolo.\nEsempio:\n# Capitolo 10 — Cunicoli spazio-temporali\nIl testo del capitolo…\n\n# Capitolo 11 — L’unificazione della fisica\nIl testo del capitolo…",
+        "sections": "Un titolo (#) all’inizio di ogni sezione.\nEsempio:\n# 2. Metodo\nIl testo della sezione…\n\n# 3. Risultati\nIl testo della sezione…"
+      },
       "preview": "Vedi l’anteprima",
       "processFailed": "Salvato, ma la generazione delle note non è partita; usa “Genera note” nella pagina di ogni parte.",
+      "resume": {
+        "close": "“Chiudi” tiene questo incolla: al ritorno è ancora qui.",
+        "retry": {
+          "articles": "“Riprova” crea solo {parts}.",
+          "chapters": "“Riprova” crea solo i capitoli {parts}.",
+          "sections": "“Riprova” crea solo le sezioni {parts}."
+        },
+        "retryOne": {
+          "articles": "“Riprova” crea solo “{parts}”.",
+          "chapters": "“Riprova” crea solo il capitolo {parts}.",
+          "sections": "“Riprova” crea solo la sezione {parts}."
+        },
+        "saved": {
+          "articles": "Gli articoli {parts} sono già salvati e non saranno creati di nuovo.",
+          "chapters": "I capitoli {parts} sono già salvati e non saranno creati di nuovo.",
+          "sections": "Le sezioni {parts} sono già salvate e non saranno create di nuovo."
+        },
+        "savedOne": {
+          "articles": "L’articolo “{parts}” è già salvato e non sarà creato di nuovo.",
+          "chapters": "Il capitolo {parts} è già salvato e non sarà creato di nuovo.",
+          "sections": "La sezione {parts} è già salvata e non sarà creata di nuovo."
+        }
+      },
       "retry": "Riprova",
+      "sameTitle": "stesso titolo di un’altra riga",
       "saved": "salvato",
-      "savedBefore": "era già salvato",
       "saving": "salvataggio…",
       "someSaved": {
         "articles": "{saved} di {total} articoli salvati · ne mancano {count}",
@@ -2181,7 +2239,17 @@
         "sections": "Sarà creata 1 sezione"
       },
       "words": "{count} parole",
-      "wordsOne": "1 parola"
+      "wordsOne": "1 parola",
+      "writtenStay": {
+        "articles": "I {count} già scritti non cambiano.",
+        "chapters": "I {count} già scritti non cambiano.",
+        "sections": "Le {count} già scritte non cambiano."
+      },
+      "writtenStayOne": {
+        "articles": "L’articolo già scritto non cambia.",
+        "chapters": "Il capitolo già scritto non cambia.",
+        "sections": "La sezione già scritta non cambia."
+      }
     },
     "container": {
       "addMenu": "Nuovo libro, rivista o articolo…",
@@ -3012,21 +3080,55 @@
     },
     "plan": {
       "cancel": "Annulla",
-      "editText": "Modifica come testo",
-      "keep": "Tieni come parte senza numero",
-      "leaveOut": "Lascia fuori",
-      "leftOut": "{count} righe sono rimaste fuori.",
-      "leftOutOne": "1 riga è rimasta fuori.",
-      "next": {
-        "paste": "Poi: incolla l’indice; l’anteprima appare qui.",
-        "save": {
-          "articles": "Poi: salva; gli articoli diventano righe da scrivere.",
-          "chapters": "Poi: salva; i capitoli diventano righe da scrivere.",
-          "sections": "Poi: salva; le sezioni diventano righe da scrivere."
-        }
+      "choice": {
+        "keep": "Tieni",
+        "label": "Cosa fare con “{line}”",
+        "out": "Lascia fuori"
       },
-      "numberName": "Numero della riga “{line}”",
-      "numberPlaceholder": "n.",
+      "consequence": {
+        "AcademicPaper": "Salva piano non crea sezioni né genera note: tiene solo l’elenco nell’articolo.",
+        "Book": "Salva piano non crea capitoli né genera note: tiene solo l’elenco nel libro.",
+        "PeriodicalIssue": "Salva piano non crea articoli né genera note: tiene solo l’elenco nel numero."
+      },
+      "done": {
+        "count": {
+          "articles": "{count} articoli",
+          "chapters": "{count} capitoli",
+          "sections": "{count} sezioni"
+        },
+        "countOne": {
+          "articles": "1 articolo",
+          "chapters": "1 capitolo",
+          "sections": "1 sezione"
+        },
+        "lead": "Piano salvato: {list}.",
+        "leftOut": "{count} righe sono rimaste fuori: {titles}.",
+        "leftOutOne": "1 riga è rimasta fuori: {titles}.",
+        "more": "altre {count}",
+        "unnumbered": "{count} parti senza numero",
+        "unnumberedOne": "1 parte senza numero"
+      },
+      "editText": "Modifica come testo",
+      "fix": {
+        "corrected": "corretta",
+        "done": "Fatto",
+        "number": "Numero",
+        "open": "Correggi “{title}”",
+        "pages": "Pagine",
+        "title": "Titolo"
+      },
+      "leave": {
+        "description": "Il testo incollato e le scelte di questa anteprima si perdono; il piano salvato non cambia.",
+        "discard": "Scarta",
+        "keep": "Continua qui",
+        "title": "Scartare l’indice?"
+      },
+      "leaveOut": "Lascia fuori",
+      "next": {
+        "paste": "Poi: incolla l’indice; l’anteprima appare qui."
+      },
+      "noOwnTitle": "senza titolo proprio",
+      "numberLabel": "Numero",
       "open": {
         "edit": "Modifica piano",
         "none": "Pianifica dall’indice"
@@ -3048,18 +3150,23 @@
       "preview": "Vedi l’anteprima",
       "previewName": "Anteprima del piano",
       "problem": {
-        "badNumber": "Un numero digitato supera i 100 caratteri: accorcialo.",
-        "empty": "Nessuna riga entra ancora nel piano: tienine o numerane una.",
-        "sharedNumber": "Due righe hanno il numero {number}: correggine una nel testo incollato.",
-        "tooMany": "Un piano contiene al massimo 500 righe; questo ne ha {count}."
+        "empty": "Nessuna riga entra ancora nel piano: tieni una riga o incolla di nuovo l’indice.",
+        "invalid": {
+          "number": "“{title}”: il numero supera i 100 caratteri.",
+          "pages": "“{title}”: le pagine sono un numero o un intervallo (29 o 29–42).",
+          "title": "Una riga è senza titolo: scrivine uno."
+        },
+        "sharedNumber": "Due righe hanno il numero {number}: correggine una con la matita accanto.",
+        "tooMany": "Il piano tiene fino a 500 righe; questo ne ha {count}."
       },
       "reason": {
-        "heading": "Titolo dell’indice",
-        "level": "Suddivisione",
-        "matter": "Fuori dal testo principale",
-        "noTitle": "Riga non riconosciuta",
-        "part": "Titolo di parte",
-        "unnumbered": "Senza numero"
+        "heading": "Titolo dell’indice stesso",
+        "level": "Suddivisione (1.2): il piano ha un solo livello",
+        "matter": "Fuori dal testo principale (prefazione, note, indice)",
+        "noTitle": "Numero o pagina senza titolo",
+        "part": "Titolo di una parte: il piano ha un solo livello",
+        "tooLong": "Titolo oltre 1.000 caratteri: se tenuto, resta con i primi 1.000",
+        "unnumbered": "Nessun numero riconosciuto"
       },
       "recognised": {
         "articles": "{count} articoli riconosciuti",
@@ -3079,27 +3186,14 @@
         },
         "failed": "Non è stato possibile salvare il piano. Il testo resta qui.",
         "gone": "Questa fonte non esiste più; non è stato salvato nulla.",
+        "legacy": "Questa fonte ha dati in un formato vecchio che il piano non può riscrivere; non è stato salvato nulla. Il testo resta qui.",
         "processing": "Le note si stanno generando ora; salva il piano quando finiscono. Il testo resta qui."
       },
       "reload": "Ricarica",
       "reloaded": "Ricaricato: salvare ora sostituisce il piano salvato.",
+      "reloadedChanged": "Ricaricato: il piano salvato è cambiato dopo che hai aperto questo; salvare ora lo sostituisce con questo.",
       "save": "Salva piano",
-      "saved": {
-        "articles": "Piano salvato: {count} articoli.",
-        "chapters": "Piano salvato: {count} capitoli.",
-        "sections": "Piano salvato: {count} sezioni."
-      },
       "savedLabel": "Piano attuale",
-      "savedOne": {
-        "articles": "Piano salvato: 1 articolo.",
-        "chapters": "Piano salvato: 1 capitolo.",
-        "sections": "Piano salvato: 1 sezione."
-      },
-      "storedIn": {
-        "AcademicPaper": "Il piano resta nell’articolo.",
-        "Book": "Il piano resta nel libro.",
-        "PeriodicalIssue": "Il piano resta nel numero."
-      },
       "toCheck": "{count} righe da controllare",
       "toCheckOne": "1 riga da controllare",
       "undecided": "{count} righe da controllare: senza scelta, restano fuori dal piano.",

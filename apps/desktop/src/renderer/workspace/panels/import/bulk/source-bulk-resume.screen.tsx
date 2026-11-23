@@ -24,8 +24,8 @@ const seed: BulkSeed = {
   text: bulkScreenText(locale),
   open: true,
   statuses: {
-    0: { kind: "saved", id: chapterId(10), existing: false },
-    1: { kind: "saved", id: chapterId(11), existing: false },
+    0: { kind: "saved", id: chapterId(10) },
+    1: { kind: "saved", id: chapterId(11) },
     2: { kind: "failed", reason: "errors.common.timeout" }
   }
 };

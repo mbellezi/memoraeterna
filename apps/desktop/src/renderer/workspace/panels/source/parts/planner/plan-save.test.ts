@@ -82,6 +82,47 @@ describe("savePlan", () => {
     expect(await refuse("disk full")).toEqual({ status: "failed" });
   });
 
+  it("sends the descriptor as stored, never the schema's defaults; an older form is refused (C5)", async () => {
+    const updatedAt = "2026-11-22T20:00:00.123Z";
+    const run = async (descriptor: Record<string, unknown>) => {
+      const fake = {
+        knowledge: {
+          getSourceDetail: vi.fn(async () => ({ updatedAt, metadata: { descriptor } }))
+        },
+        ingestion: { editSource: vi.fn(async () => ({})) }
+      };
+      const outcome = await savePlan(fake as never, {
+        containerId: workbenchBookId,
+        seenUpdatedAt: updatedAt,
+        entries: [{ number: "1", title: "Um" }]
+      });
+      const call = fake.ingestion.editSource.mock.calls[0] as unknown as
+        [{ descriptor: Record<string, unknown> }] | undefined;
+      return { outcome, sent: call?.[0].descriptor ?? null };
+    };
+    // No language stored: none is sent (the parse would write "und").
+    const bare = await run({ type: "Book", title: "Livro", creators: [] });
+    expect(bare.outcome).toEqual({ status: "saved" });
+    expect(bare.sent).toEqual({
+      type: "Book",
+      title: "Livro",
+      creators: [],
+      tableOfContents: [{ number: "1", title: "Um" }]
+    });
+    // Untrimmed and hyphenated as stored: sent as stored.
+    const kept = await run({
+      type: "Book",
+      title: "  Livro  ",
+      language: "pt-BR",
+      tags: ["Rio, RJ"]
+    });
+    expect(kept.sent).toMatchObject({ title: "  Livro  ", tags: ["Rio, RJ"] });
+    // A key the schema no longer knows: nothing is written, and the planner says why.
+    const legacy = await run({ type: "Book", title: "Livro", legacyField: "x" });
+    expect(legacy.outcome).toEqual({ status: "legacy" });
+    expect(legacy.sent).toBeNull();
+  });
+
   it("a gone container says so", async () => {
     const fake = {
       knowledge: { getSourceDetail: vi.fn(async () => null) },
