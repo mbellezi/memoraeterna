@@ -111,6 +111,29 @@ export function PairWords({ pair }: { pair: readonly [string, string] }) {
 }
 
 /**
+ * A row's header: the kind's words with its glyph, and how long ago the item arose. Both share one
+ * line while they fit, with a gap of 0.5rem that never closes. The kind keeps wrapping at word
+ * boundaries (its flex basis is zero and its floor is its longest word); when that longest word and
+ * the age no longer fit side by side (a one-word kind and "il mese scorso" in the 240 px column),
+ * the age drops to its own line under the kind, whole, so the two never touch or overlap. The wide
+ * Inbox keeps one line.
+ */
+export function InboxItemHeader({ t, item, now }: { t: Translator; item: InboxItem; now: number }) {
+  const Icon = kindIcon[item.kind];
+  return (
+    <div data-inbox-item-header="" className="flex flex-wrap items-start gap-x-2">
+      <span className="inline-flex min-w-min flex-1 items-start gap-1.5 text-xs leading-5 text-secondary-foreground">
+        <Icon className="mt-[3px] size-3.5 shrink-0" aria-hidden="true" />
+        {t(kindWords[item.kind])}
+      </span>
+      <span className="shrink-0 text-xs leading-5 whitespace-nowrap text-muted-foreground">
+        {ageText(t, item.at, now)}
+      </span>
+    </div>
+  );
+}
+
+/**
  * The open items as a listbox with one tab stop: arrows (and `j`, `k`) move the selection, which
  * the detail follows. The list is ordered by risk, so a header with the risk's glyph and word opens
  * each run of items (a screen reader hears the risk in each option instead); an item says its kind
@@ -175,7 +198,6 @@ export function InboxList({
           {items.map((item, index) => {
             const key = keyOf(item);
             const selected = key === selectedKey;
-            const Icon = kindIcon[item.kind];
             const pending = actions[key]?.status === "pending";
             // The runs follow the list's order: each risk, then the calibration samples' own group.
             const group = inboxGroupOf(item);
@@ -217,16 +239,7 @@ export function InboxList({
                   <span className="sr-only">
                     {sample ? t("inbox.sampleGroup") : t(riskLabels[item.risk])}
                   </span>
-                  {/* The age ends the kind's line, in the 240 px column too: it never drops to a line of its own. */}
-                  <div className="flex items-start gap-x-2">
-                    <span className="inline-flex min-w-0 items-start gap-1.5 text-xs leading-5 text-secondary-foreground">
-                      <Icon className="mt-[3px] size-3.5 shrink-0" aria-hidden="true" />
-                      {t(kindWords[item.kind])}
-                    </span>
-                    <span className="ml-auto shrink-0 text-xs leading-5 whitespace-nowrap text-muted-foreground">
-                      {ageText(t, item.at, now)}
-                    </span>
-                  </div>
+                  <InboxItemHeader t={t} item={item} now={now} />
                   {pair ? (
                     <>
                       <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
