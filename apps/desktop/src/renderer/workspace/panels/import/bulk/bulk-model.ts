@@ -14,6 +14,7 @@ import {
   numberFieldOf,
   parsePartNumber,
   partKindOf,
+  slotOf,
   type PartKind,
   type SiblingPart
 } from "../composer/part-rules";
@@ -169,17 +170,21 @@ export function bulkRows(input: {
   });
   // C12: a number held by a written part (other than the row's own) or by another row to create.
   // Each number is read once (a 5 MB paste has thousands of rows).
-  const valueOf = (number: string | null) => parsePartNumber(number)?.value;
-  const writtenBy = new Map<number, SiblingPart>();
+  // A number is a value in a style (T242 K5): roman "I" and digit "1" are two sequences.
+  const valueOf = (number: string | null) => slotOf(number) ?? undefined;
+  const writtenBy = new Map<string, SiblingPart>();
   for (const part of input.parts) {
     const value = valueOf(part.number);
     if (value !== undefined && !writtenBy.has(value)) writtenBy.set(value, part);
   }
   const rowValues = rows.map((row) => (row.existing ? undefined : valueOf(row.number)));
-  const rowsBy = new Map<number, BulkRow[]>();
+  const rowsBy = new Map<string, BulkRow[]>();
   rows.forEach((row, index) => {
     const value = rowValues[index];
-    if (value !== undefined) rowsBy.set(value, [...(rowsBy.get(value) ?? []), row]);
+    if (value === undefined) return;
+    const holders = rowsBy.get(value);
+    if (holders) holders.push(row);
+    else rowsBy.set(value, [row]);
   });
   return rows.map((row, index) => {
     const value = rowValues[index];

@@ -89,11 +89,96 @@ describe("the planner's base (C1)", () => {
       updatedAt: moved.updatedAt,
       plan: [{ number: "1", title: "Plano do outro painel" }]
     });
-    expect(await seen.bench!.savePlan(mine)).toEqual({ status: "saved" });
+    expect(await seen.bench!.savePlan(mine)).toMatchObject({ status: "saved" });
     const call = api.ingestion.editSource.mock.calls[0] as unknown as [
       { expectedUpdatedAt: string; descriptor: { tableOfContents: unknown } }
     ];
     expect(call[0].expectedUpdatedAt).toBe(new Date(moved.updatedAt).toISOString());
     expect(call[0].descriptor.tableOfContents).toEqual(mine);
   });
+
+  it("a door pressed while the planner is open never captures again (K2, the probe stamp2)", async () => {
+    const { api, opened, moved, seen, Probe } = await setup();
+    await dom.render(<Probe detail={opened} />);
+    await dom.act(() => vi.waitFor(() => expect(seen.bench?.read.status).toBe("ready")));
+    await dom.act(() => seen.bench!.openPanel("plan"));
+    const base = seen.bench!.planBase!;
+    await dom.render(<Probe detail={moved} />);
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 200))));
+    expect(await seen.bench!.savePlan([{ number: "1", title: "A" }])).toEqual({
+      status: "changed"
+    });
+    // The margin's "Editar plano" while the planner is still open.
+    await dom.act(() => seen.bench!.openPanel("plan"));
+    expect(seen.bench!.planBase).toEqual(base);
+    expect(await seen.bench!.savePlan([{ number: "1", title: "Meu plano" }])).toEqual({
+      status: "changed"
+    });
+    expect(api.ingestion.editSource).not.toHaveBeenCalled();
+  });
+
+  it("opened again right after its own save, guards on the stamp that save left (K2)", async () => {
+    const { api, opened, seen, Probe, store } = await setup();
+    store.current = opened;
+    await dom.render(<Probe detail={opened} />);
+    await dom.act(() => vi.waitFor(() => expect(seen.bench?.read.status).toBe("ready")));
+    await dom.act(() => seen.bench!.openPanel("plan"));
+    // The save moves the container's stamp (main writes a new updatedAt).
+    const after = new Date(Date.parse(opened.updatedAt) + 5_000).toISOString();
+    api.ingestion.editSource.mockImplementationOnce(async () => {
+      store.current = { ...opened, updatedAt: after };
+      return { sourceItemId: workbenchBookId, documentId: null, contentChanged: false };
+    });
+    const mine = [{ number: "1", title: "Meu plano" }];
+    let first: unknown = null;
+    await dom.act(async () => {
+      first = await seen.bench!.savePlan(mine);
+    });
+    expect(first).toEqual({ status: "saved", updatedAt: after });
+    await dom.act(() => seen.bench!.closePanel());
+    // Before the page reads again: the base is the save's own stamp, never a false "changed".
+    await dom.act(() => seen.bench!.openPanel("plan"));
+    expect(seen.bench!.planBase).toEqual({ updatedAt: after, plan: mine });
+    expect(await seen.bench!.savePlan(mine)).toMatchObject({ status: "saved" });
+  });
 });
+
+async function setup() {
+  const opened = bookDetail("pt-BR", now);
+  const moved = structuredClone(opened) as SourceDetail;
+  moved.updatedAt = new Date(Date.parse(opened.updatedAt) + 60_000).toISOString();
+  (moved.metadata.descriptor as Record<string, unknown>).tableOfContents = [
+    { number: "1", title: "Plano do outro painel" }
+  ];
+  const store = { current: moved };
+  const api = {
+    knowledge: {
+      getSourceDetail: vi.fn(async (id: string) => (id === workbenchBookId ? store.current : null))
+    },
+    library: { parts: vi.fn(async () => ({ parts: bookParts("pt-BR", now) })) },
+    ingestion: {
+      editSource: vi.fn(async () => ({
+        sourceItemId: workbenchBookId,
+        documentId: null,
+        contentChanged: false
+      }))
+    },
+    onAppEvent: () => () => undefined
+  };
+  Object.defineProperty(dom.window, "app", { configurable: true, value: api });
+  const seen: { bench: Workbench | null } = { bench: null };
+  function Probe({ detail }: { detail: SourceDetail }) {
+    const workbench = useWorkbench({
+      t: pt,
+      detail,
+      active: true,
+      onOpen: vi.fn(),
+      api: () => api as never
+    });
+    useEffect(() => {
+      seen.bench = workbench;
+    });
+    return null;
+  }
+  return { api, opened, moved, seen, Probe, store };
+}

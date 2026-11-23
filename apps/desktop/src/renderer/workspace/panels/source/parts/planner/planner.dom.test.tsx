@@ -92,7 +92,8 @@ describe("the planner", () => {
     const { save, onClose } = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
     expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
     expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
-    expect(text()).toContain("7 capítulos reconhecidos");
+    // H1: every pasted line is accounted for once (9 pasted: 7 + 2).
+    expect(q("[data-plan-count]").textContent).toBe("7 capítulos · 2 linhas para conferir");
     expect(text(), "the written parts are said to stay").toContain("2 capítulos");
     // G3: the header and the footer count the same lines.
     expect(q("[data-plan-count]").textContent).toContain("2 linhas para conferir");
@@ -103,8 +104,15 @@ describe("the planner", () => {
     expect(dom.document.querySelectorAll("[data-plan-unknown]")).toHaveLength(2);
     expect(q('[data-plan-out="0"]').getAttribute("data-state")).toBe("on");
     expect(text()).toContain("Sem número reconhecido");
+    // H2: the choice says what it does.
+    expect(q('[data-plan-keep="8"]').textContent).toBe("Manter sem número");
+    expect(q('[data-plan-number="8"]').getAttribute("placeholder")).toBe("nº");
     await click(q('[data-plan-keep="8"]'));
-    expect(q("[data-plan-count]").textContent).toContain("1 linha para conferir");
+    expect(q("[data-plan-count]").textContent).toBe(
+      "7 capítulos · 1 parte sem número · 1 linha para conferir"
+    );
+    // H4: the pencil is named and labelled on hover.
+    expect(q("[data-plan-fix]").getAttribute("aria-label")).toMatch(/^Corrigir “/);
     expect(q("[data-plan-status]").textContent).toContain("1 linha para conferir");
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
@@ -233,6 +241,45 @@ describe("the planner", () => {
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save.mock.calls[0]![0][0]).toEqual({ number: "1", title: "Fahrenheit 451" });
+  });
+
+  it("a number typed keeps the line as that chapter, and the choice says so (H2)", async () => {
+    const { save } = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
+    const field = q('[data-plan-number="8"]');
+    await dom.act(() => handlers(field).onChange!({ target: { value: "8" } }));
+    expect(q('[data-plan-keep="8"]').textContent).toBe("Manter como capítulo 8");
+    expect(q('[data-plan-keep="8"]').getAttribute("data-state")).toBe("on");
+    expect(q("[data-plan-count]").textContent).toBe("8 capítulos · 1 linha para conferir");
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(save.mock.calls[0]![0].at(-1)).toEqual({
+      number: "8",
+      title: "Notas",
+      pages: { start: "187" }
+    });
+  });
+
+  it("an edited saved line the parser doubts opens kept, saying it was in the plan (K3)", async () => {
+    const saved: ContentsPlanEntry[] = [
+      { number: "1", title: "Um" },
+      { title: "Notas" },
+      { number: "2", title: "Dois" }
+    ];
+    const { save } = await plan(
+      { text: "1. Um\nNotas finais\n2. Dois" },
+      async () => ({ status: "saved" }),
+      { plan: saved }
+    );
+    expect(q("[data-plan-unknown]").getAttribute("data-decision")).toBe("keep");
+    expect(text()).toContain("Já estava no plano: continua nele.");
+    expect(q("[data-plan-count]").textContent).toBe("2 capítulos · 1 parte sem número");
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(save.mock.calls[0]![0]).toEqual([
+      { number: "1", title: "Um" },
+      { title: "Notas finais" },
+      { number: "2", title: "Dois" }
+    ]);
   });
 
   it("opens “Editar plano” on the saved plan and, saved unchanged, sends it exactly (C3)", async () => {

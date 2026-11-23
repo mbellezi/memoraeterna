@@ -206,6 +206,8 @@ export function useWorkbench(input: {
   // `updatedAt`) replaces it.
   const [savedPlan, setSavedPlan] = useState<{
     over: string;
+    /** The stamp the save left (read after it), when known. */
+    after: string | null;
     entries: ContentsPlanEntry[];
   } | null>(null);
   const shownRead = useMemo((): WorkbenchRead => {
@@ -277,17 +279,27 @@ export function useWorkbench(input: {
   // replaces them, and says whether the stored plan changed.
   const [planBase, setPlanBase] = useState<PlanBase | null>(null);
   const shownContainer = derived.container;
+  // K2: a door pressed while the planner is open never captures again (the open planner keeps the
+  // stamp it opened on, so a save from another panel meanwhile stays refused); a planner opened
+  // right after its own save, before the page reads again, guards on the stamp that save left.
   const openPanel = useCallback(
     (next: Exclude<WorkbenchPanel, null>) => {
-      if (next === "plan")
+      if (next === "plan" && panel !== "plan") {
+        const fresh =
+          savedPlan?.after &&
+          shownContainer &&
+          new Date(shownContainer.updatedAt).getTime() === new Date(savedPlan.over).getTime();
         setPlanBase(
-          shownContainer
-            ? { updatedAt: shownContainer.updatedAt, plan: shownContainer.plan?.entries ?? null }
-            : null
+          !shownContainer
+            ? null
+            : fresh
+              ? { updatedAt: savedPlan.after!, plan: savedPlan.entries }
+              : { updatedAt: shownContainer.updatedAt, plan: shownContainer.plan?.entries ?? null }
         );
+      }
       setPanel(next);
     },
-    [shownContainer]
+    [panel, savedPlan, shownContainer]
   );
   const savePlanEntries = useCallback(
     async (entries: ContentsPlanEntry[]): Promise<PlanSaveOutcome> => {
@@ -297,7 +309,8 @@ export function useWorkbench(input: {
         seenUpdatedAt: planBase.updatedAt,
         entries
       });
-      if (outcome.status === "saved") setSavedPlan({ over: planBase.updatedAt, entries });
+      if (outcome.status === "saved")
+        setSavedPlan({ over: planBase.updatedAt, after: outcome.updatedAt ?? null, entries });
       return outcome;
     },
     [api, containerId, planBase]

@@ -20,7 +20,11 @@ import { parsePartNumber } from "../../../import/composer/part-rules";
  *    "p."/"pp."/"página"; otherwise it is part of the title ("Fahrenheit 451", "Os 300").
  * 8. In a list with numbers, a line without one is unknown; a list with none is read in order, its
  *    front and back matter unknown. A title over 1,000 characters is unknown and says it would be cut.
- * 9. A title keeps its own punctuation ("E então..."); only a separator left dangling comes off.
+ * 9. A title keeps its own punctuation ("E então..."); only a separator left dangling comes off, and
+ *    a leader with no page after it ("1. Um ......", "Bibliografia ........"): dots after a space, or
+ *    four or more.
+ * 10. A chapter word, its number, then a leader and a page ("CAPÍTULO 1 ..... 13", the usual
+ *    sumário line) is that chapter with no title of its own, on that page.
  */
 
 export type UnknownReason =
@@ -213,12 +217,15 @@ function pageOf(token: string): string | null {
   return parsePartNumber(token) ? token : null;
 }
 
-/** Takes the page or page range off the end of a line (rule 7). */
-function takePages(text: string): { rest: string; pages?: PlanPages } {
-  const match = pageAtEnd.exec(text);
+/**
+ * Takes the page or page range off the end of a line (rule 7). Words must stay before it, unless
+ * `alone` (rule 10: after a chapter word's number, the rest may be only a leader and a page).
+ */
+function takePages(text: string, alone = false): { rest: string; pages?: PlanPages } {
+  const match = pageAtEnd.exec(alone ? ` ${text}` : text);
   if (!match) return { rest: text };
-  const rest = text.slice(0, match.index).replace(leaderLeft, "").trim();
-  if (!rest) return { rest: text };
+  const rest = (alone ? ` ${text}` : text).slice(0, match.index).replace(leaderLeft, "").trim();
+  if (!rest && !alone) return { rest: text };
   const start = pageOf(match[1]!);
   const end = match[2] ? pageOf(match[2]) : null;
   if (!start) return { rest: text };
@@ -306,8 +313,17 @@ function readHead(text: string): Head {
 
 export const titleMax = 1000;
 
+/** A leader with no page after it (rule 9): dots, middle dots or an ellipsis after a space, or 4+. */
+const trailingLeader = /(?:\s+(?:[.·•_]{2,}|…+)|[.·•_]{4,})$/u;
+
 function cleanTitle(text: string): string {
-  return text.replace(/\s+/gu, " ").trim().replace(dangling, "").trim();
+  return text
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(trailingLeader, "")
+    .trim()
+    .replace(dangling, "")
+    .trim();
 }
 
 /**
@@ -352,7 +368,10 @@ export function parseContents(text: string): ParsedContents {
   const numbered = heads.some((head) => head.kind === "number");
   const lines = kept.map(({ index, raw, line }, at): ParsedLine => {
     const head = heads[at]!;
-    const { rest, pages } = takePages(head.rest);
+    const { rest, pages } = takePages(
+      head.rest,
+      head.kind === "number" && head.strength === "word"
+    );
     const title = cleanTitle(rest);
     const base = { index, raw, ...(pages ? { pages } : {}) };
     const number = head.kind === "number" ? head.number : null;
@@ -374,7 +393,7 @@ export function parseContents(text: string): ParsedContents {
               kind: "entry",
               ...base,
               number: head.number,
-              title: cleanTitle(line),
+              title: cleanTitle(takePages(line).rest),
               ownTitle: false
             }
           : unknown("noTitle", raw);

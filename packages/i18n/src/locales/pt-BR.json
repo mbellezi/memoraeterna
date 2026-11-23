@@ -3099,7 +3099,13 @@
       "choice": {
         "keep": "Manter",
         "label": "O que fazer com “{line}”",
-        "out": "Deixar de fora"
+        "out": "Deixar de fora",
+        "keepBare": "Manter sem número",
+        "keepAs": {
+          "chapters": "Manter como capítulo {number}",
+          "sections": "Manter como seção {number}",
+          "articles": "Manter como artigo {number}"
+        }
       },
       "consequence": {
         "AcademicPaper": "Guardar plano não cria seções nem gera notas: só guarda a lista no artigo.",
@@ -3131,7 +3137,8 @@
         "number": "Número",
         "open": "Corrigir “{title}”",
         "pages": "Páginas",
-        "title": "Título"
+        "title": "Título",
+        "hover": "Corrigir"
       },
       "leave": {
         "description": "O texto colado e as escolhas desta prévia se perdem; o plano salvo não muda.",
@@ -3147,7 +3154,8 @@
       "numberLabel": "Número",
       "open": {
         "edit": "Editar plano",
-        "none": "Planejar pelo sumário"
+        "none": "Planejar pelo sumário",
+        "already": "O plano já está aberto ao lado."
       },
       "pasteAgain": "Colar de novo",
       "pasted": "colado: {count} linhas",
@@ -3223,7 +3231,17 @@
         "articles": "O artigo já escrito fica como está: o plano muda só as linhas a escrever.",
         "chapters": "O capítulo já escrito fica como está: o plano muda só as linhas a escrever.",
         "sections": "A seção já escrita fica como está: o plano muda só as linhas a escrever."
-      }
+      },
+      "count": {
+        "out": "{count} fora do plano",
+        "outOne": "1 fora do plano",
+        "invalid": "{count} com erro",
+        "invalidOne": "1 com erro"
+      },
+      "numberPlaceholder": "nº",
+      "wasKept": "Já estava no plano: continua nele.",
+      "below": "+{count} linhas abaixo",
+      "belowOne": "+1 linha abaixo"
     }
   },
   "sourceRelations": {

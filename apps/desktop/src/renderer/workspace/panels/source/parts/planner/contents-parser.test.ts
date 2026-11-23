@@ -71,6 +71,57 @@ describe("parseContents: one line at a time", () => {
     expect(one("Capítulo 3: O semeador")).toMatchObject({ ownTitle: true });
   });
 
+  it('the sumário line "CAPÍTULO 1 ..... 13" is chapter 1, no title of its own, on page 13 (T242 K4)', () => {
+    const parsed = parseContents(
+      [
+        "SUMÁRIO",
+        "INTRODUÇÃO ..... 9",
+        "CAPÍTULO 1 ..... 13",
+        "CAPÍTULO 2 — ..... 30",
+        "Capítulo 3 … 41–52",
+        "CONCLUSÃO ..... 50"
+      ].join("\n")
+    ).lines;
+    expect(parsed[2]).toMatchObject({
+      kind: "entry",
+      number: "1",
+      title: "CAPÍTULO 1",
+      ownTitle: false,
+      pages: { start: "13" }
+    });
+    expect(parsed[3]).toMatchObject({ number: "2", title: "CAPÍTULO 2", ownTitle: false });
+    expect(parsed[3]!.pages).toEqual({ start: "30" });
+    expect(parsed[4]).toMatchObject({ number: "3", title: "Capítulo 3", ownTitle: false });
+    expect(parsed[4]!.pages).toEqual({ start: "41", end: "52" });
+    // A chapter word's title still keeps a number of its own (rule 7).
+    expect(one("Capítulo 2: 1984")).toMatchObject({ number: "2", title: "1984" });
+  });
+
+  it("a leader with no page never stays in a title; a title's own dots do (T242 K4)", () => {
+    const parsed = parseContents(
+      [
+        "1. Um ......",
+        "2. Dois .........",
+        "3. Três...",
+        "4. Quatro……",
+        "Bibliografia ........"
+      ].join("\n")
+    ).lines;
+    expect(summary(parsed)).toEqual([
+      ["entry", "1", "Um", null],
+      ["entry", "2", "Dois", null],
+      ["entry", "3", "Três...", null],
+      ["entry", "4", "Quatro……", null],
+      ["unknown", "unnumbered", "Bibliografia", null]
+    ]);
+    // In a list read in order the cleaned word is matter.
+    expect(parseContents("Um\nDois\nBibliografia ........").lines[2]).toMatchObject({
+      kind: "unknown",
+      reason: "matter",
+      title: "Bibliografia"
+    });
+  });
+
   it("a leading year never numbers a line, and a weak number needs a run (C13)", () => {
     expect(
       summary(

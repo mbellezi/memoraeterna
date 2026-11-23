@@ -580,6 +580,7 @@ export function SourcePanelView({
                   container={workbench.container}
                   unit={partUnitOf(container)}
                   className="mb-3 @min-[760px]:hidden"
+                  planOpen={workbench.panel === "plan"}
                   onPlan={() => workbench.openPanel("plan")}
                 />
               ) : null
@@ -643,6 +644,7 @@ export function SourcePanelView({
                 t={t}
                 container={workbench.container}
                 unit={partUnitOf(workbench.container.type)}
+                planOpen={workbench.panel === "plan"}
                 // The planner opens in the parts tab (T242); an empty book's card has its own door.
                 {...(workbench.rows.length > 0
                   ? {

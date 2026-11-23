@@ -3099,7 +3099,13 @@
       "choice": {
         "keep": "Garder",
         "label": "Que faire de « {line} »",
-        "out": "Laisser de côté"
+        "out": "Laisser de côté",
+        "keepBare": "Garder sans numéro",
+        "keepAs": {
+          "chapters": "Garder comme chapitre {number}",
+          "sections": "Garder comme section {number}",
+          "articles": "Garder comme article {number}"
+        }
       },
       "consequence": {
         "AcademicPaper": "Enregistrer le plan ne crée aucune section et ne génère aucune note : il garde seulement la liste dans l’article.",
@@ -3131,7 +3137,8 @@
         "number": "Numéro",
         "open": "Corriger « {title} »",
         "pages": "Plage de pages",
-        "title": "Titre"
+        "title": "Titre",
+        "hover": "Corriger"
       },
       "leave": {
         "description": "Le texte collé et les choix de cet aperçu sont perdus ; le plan enregistré ne change pas.",
@@ -3147,7 +3154,8 @@
       "numberLabel": "Numéro",
       "open": {
         "edit": "Modifier le plan",
-        "none": "Planifier depuis la table des matières"
+        "none": "Planifier depuis la table des matières",
+        "already": "Le plan est déjà ouvert à côté."
       },
       "pasteAgain": "Coller à nouveau",
       "pasted": "collé : {count} lignes",
@@ -3223,7 +3231,17 @@
         "articles": "L’article déjà écrit reste tel quel : le plan ne change que les lignes à écrire.",
         "chapters": "Le chapitre déjà écrit reste tel quel : le plan ne change que les lignes à écrire.",
         "sections": "La section déjà écrite reste telle quelle : le plan ne change que les lignes à écrire."
-      }
+      },
+      "count": {
+        "out": "{count} hors du plan",
+        "outOne": "1 hors du plan",
+        "invalid": "{count} avec une erreur",
+        "invalidOne": "1 avec une erreur"
+      },
+      "numberPlaceholder": "n°",
+      "wasKept": "Elle était déjà dans le plan : elle y reste.",
+      "below": "+{count} lignes plus bas",
+      "belowOne": "+1 ligne plus bas"
     }
   },
   "sourceRelations": {

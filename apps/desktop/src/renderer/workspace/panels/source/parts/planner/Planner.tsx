@@ -13,10 +13,13 @@ import { Input } from "../../../../../components/ui/input";
 import { Kbd } from "../../../../../components/ui/kbd";
 import { Textarea } from "../../../../../components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "../../../../../components/ui/toggle-group";
+import { Tooltip } from "../../../../../components/ui/tooltip";
 import { cn } from "../../../../../lib/cn";
 import type { ContainerType, PartUnit } from "../../../import/composer/part-rules";
+import { belowFade, RowsBelowCue, useRowsBelow } from "../rows-below";
 import { pagesLabel, planText, type UnknownReason } from "./contents-parser";
 import {
+  choiceOf,
   noChoices,
   planOutcome,
   planRows,
@@ -189,8 +192,10 @@ export function Planner({
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const below = useRowsBelow(list, footer, `${view}:${rows.length}:${fixing ?? ""}`);
 
-  const recognised = rows.filter((row) => !row.doubtful).length;
   const canSave = !saving && text.trim() !== "" && outcome.problem === null;
   const pristine =
     text === initialText &&
@@ -292,7 +297,7 @@ export function Planner({
   const status =
     view === "text"
       ? text.trim()
-        ? countLine(t, unit, recognised, outcome.untouched)
+        ? countLine(t, unit, outcome)
         : null
       : (refusedText ?? (outcome.problem ? problemText(outcome.problem) : untouchedText));
   const warn =
@@ -402,7 +407,7 @@ export function Planner({
             className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
             data-plan-count=""
           >
-            {countLine(t, unit, recognised, outcome.untouched)}
+            {countLine(t, unit, outcome)}
           </h4>
           {written > 0 ? (
             <p
@@ -418,6 +423,7 @@ export function Planner({
             </p>
           ) : null}
           <ul
+            ref={list}
             aria-label={t("sourcePage.plan.previewName")}
             className="m-0 grid list-none grid-cols-[1rem_2.75rem_minmax(0,1fr)_auto] gap-x-3 border-t border-border p-0"
           >
@@ -428,7 +434,8 @@ export function Planner({
                     t={t}
                     row={row}
                     idBase={`${id}-${row.line.index}`}
-                    choice={choices.choices[row.key] ?? null}
+                    unit={unit}
+                    choice={choiceOf(row, choices)}
                     disabled={saving}
                     onChoose={(choice) => choose(row.key, choice)}
                   />
@@ -465,7 +472,14 @@ export function Planner({
       {/* G3: the status, one short line of what the button does, then the buttons on their own row. */}
       {/* Sticky over the panel's bottom padding (PanelFrame's pb-12): the strip under it is painted
           too, so no row shows through below the buttons. */}
-      <div className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface">
+      <div
+        ref={footer}
+        className={cn(
+          "sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface",
+          below.count > 0 && belowFade
+        )}
+      >
+        {view === "preview" ? <RowsBelowCue t={t} below={below} /> : null}
         <p
           role="status"
           aria-live="polite"
@@ -566,19 +580,34 @@ export function Planner({
   );
 }
 
-/** "7 capítulos reconhecidos · 1 linha para conferir": the header and the footer count alike (G3). */
-function countLine(t: Translator, unit: PartUnit, recognised: number, toCheck: number): string {
-  const first = t(
-    recognised === 1
-      ? byUnit("sourcePage.plan.recognisedOne", unit)
-      : byUnit("sourcePage.plan.recognised", unit),
-    { values: { count: recognised } }
-  );
-  if (toCheck === 0) return first;
-  const second = t(toCheck === 1 ? "sourcePage.plan.toCheckOne" : "sourcePage.plan.toCheck", {
-    values: { count: toCheck }
-  });
-  return `${first} · ${second}`;
+/**
+ * "7 capítulos · 1 parte sem número · 1 linha para conferir": every pasted line accounted for once
+ * (T242 H1): numbered rows, rows kept without a number, lines not decided yet, lines left out, lines
+ * that cannot be saved as they read. The header and the text view's status count alike.
+ */
+export function countLine(t: Translator, unit: PartUnit, outcome: PlanOutcome): string {
+  const numbered = outcome.entries.length - outcome.unnumbered;
+  const out = outcome.leftOut.length - outcome.untouched;
+  const part = (count: number, one: MessageKey, many: MessageKey) =>
+    count > 0 ? t(count === 1 ? one : many, { values: { count } }) : null;
+  const parts = [
+    part(
+      numbered,
+      byUnit("sourcePage.plan.done.countOne", unit),
+      byUnit("sourcePage.plan.done.count", unit)
+    ),
+    part(
+      outcome.unnumbered,
+      "sourcePage.plan.done.unnumberedOne",
+      "sourcePage.plan.done.unnumbered"
+    ),
+    part(outcome.untouched, "sourcePage.plan.toCheckOne", "sourcePage.plan.toCheck"),
+    part(out, "sourcePage.plan.count.outOne", "sourcePage.plan.count.out"),
+    part(outcome.invalid, "sourcePage.plan.count.invalidOne", "sourcePage.plan.count.invalid")
+  ].filter((text): text is string => text !== null);
+  return parts.length > 0
+    ? parts.join(" · ")
+    : t(byUnit("sourcePage.plan.done.count", unit), { values: { count: 0 } });
 }
 
 const rowBase = "col-span-full grid grid-cols-subgrid items-center border-b border-border px-2";
@@ -633,17 +662,19 @@ function EntryRow({
         {entry?.pages
           ? t("sourcePage.parts.pages", { values: { pages: pagesLabel(entry.pages) } })
           : ""}
-        <Button
-          type="button"
-          variant="ghost"
-          size="iconSm"
-          data-plan-fix={row.key}
-          disabled={disabled}
-          aria-label={t("sourcePage.plan.fix.open", { values: { title } })}
-          onClick={onFix}
-        >
-          <Pencil aria-hidden="true" />
-        </Button>
+        <Tooltip label={t("sourcePage.plan.fix.hover")} tone="raised" side="top" align="end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="iconSm"
+            data-plan-fix={row.key}
+            disabled={disabled}
+            aria-label={t("sourcePage.plan.fix.open", { values: { title } })}
+            onClick={onFix}
+          >
+            <Pencil aria-hidden="true" />
+          </Button>
+        </Tooltip>
       </span>
     </div>
   );
@@ -732,6 +763,7 @@ function FixRow({
  */
 function DoubtfulRow({
   t,
+  unit,
   row,
   idBase,
   choice,
@@ -739,6 +771,7 @@ function DoubtfulRow({
   onChoose
 }: {
   t: Translator;
+  unit: PartUnit;
   row: PlanRow;
   idBase: string;
   choice: RowChoice | null;
@@ -767,6 +800,7 @@ function DoubtfulRow({
           value={number}
           maxLength={100}
           disabled={disabled}
+          placeholder={t("sourcePage.plan.numberPlaceholder")}
           aria-describedby={`${idBase}-reason`}
           onChange={(event) => onChoose({ kind: "keep", number: event.target.value })}
           className="h-8 px-1 text-center tabular-nums"
@@ -778,6 +812,7 @@ function DoubtfulRow({
         </span>
         <span id={`${idBase}-reason`} className="text-xs text-secondary-foreground">
           {t(reasonKeys[row.reason ?? "noTitle"])}
+          {row.was ? ` ${t("sourcePage.plan.wasKept")}` : ""}
         </span>
         <ToggleGroup<"out" | "keep">
           label={t("sourcePage.plan.choice.label", { values: { line: row.line.title } })}
@@ -791,7 +826,11 @@ function DoubtfulRow({
             {t("sourcePage.plan.choice.out")}
           </ToggleGroupItem>
           <ToggleGroupItem value="keep" data-plan-keep={row.line.index}>
-            {t("sourcePage.plan.choice.keep")}
+            {number.trim()
+              ? t(byUnit("sourcePage.plan.choice.keepAs", unit), {
+                  values: { number: number.trim() }
+                })
+              : t("sourcePage.plan.choice.keepBare")}
           </ToggleGroupItem>
         </ToggleGroup>
       </span>

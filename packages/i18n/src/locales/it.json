@@ -3099,7 +3099,13 @@
       "choice": {
         "keep": "Tieni",
         "label": "Cosa fare con “{line}”",
-        "out": "Lascia fuori"
+        "out": "Lascia fuori",
+        "keepBare": "Tieni senza numero",
+        "keepAs": {
+          "chapters": "Tieni come capitolo {number}",
+          "sections": "Tieni come sezione {number}",
+          "articles": "Tieni come articolo {number}"
+        }
       },
       "consequence": {
         "AcademicPaper": "Salva piano non crea sezioni né genera note: tiene solo l’elenco nell’articolo.",
@@ -3131,7 +3137,8 @@
         "number": "Numero",
         "open": "Correggi “{title}”",
         "pages": "Pagine",
-        "title": "Titolo"
+        "title": "Titolo",
+        "hover": "Correggi"
       },
       "leave": {
         "description": "Il testo incollato e le scelte di questa anteprima si perdono; il piano salvato non cambia.",
@@ -3147,7 +3154,8 @@
       "numberLabel": "Numero",
       "open": {
         "edit": "Modifica piano",
-        "none": "Pianifica dall’indice"
+        "none": "Pianifica dall’indice",
+        "already": "Il piano è già aperto accanto."
       },
       "pasteAgain": "Incolla di nuovo",
       "pasted": "incollato: {count} righe",
@@ -3223,7 +3231,17 @@
         "articles": "L’articolo già scritto resta com’è: il piano cambia solo le righe da scrivere.",
         "chapters": "Il capitolo già scritto resta com’è: il piano cambia solo le righe da scrivere.",
         "sections": "La sezione già scritta resta com’è: il piano cambia solo le righe da scrivere."
-      }
+      },
+      "count": {
+        "out": "{count} fuori dal piano",
+        "outOne": "1 fuori dal piano",
+        "invalid": "{count} con un errore",
+        "invalidOne": "1 con un errore"
+      },
+      "numberPlaceholder": "n.",
+      "wasKept": "Era già nel piano: ci resta.",
+      "below": "+{count} righe più sotto",
+      "belowOne": "+1 riga più sotto"
     }
   },
   "sourceRelations": {

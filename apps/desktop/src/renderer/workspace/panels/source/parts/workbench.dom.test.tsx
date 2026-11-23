@@ -29,6 +29,7 @@ import { isPartKey, usePartKey } from "./part-key";
 import type { OrderEdit } from "./parts-model";
 import { OrderSeedContext, PartsTab } from "./PartsTab";
 import { deriveWorkbench, useWorkbench, type Workbench } from "./use-workbench";
+import { PlanLine } from "./WorkbenchMargin";
 import { containerOf, subjectOf, type WorkbenchRead } from "./workbench-controller";
 
 const pt = createTranslator("pt-BR");
@@ -797,5 +798,21 @@ describe("a save that ends after the editor left", () => {
     expect(workbenchStatus.get().line?.text).toBe(
       "A ordem parou em “Nossa imagem do universo”: esta parte está gerando notas."
     );
+  });
+});
+
+describe("the plan line's door while the planner is open (T242 K2)", () => {
+  it("is the kit's unavailable link, and never opens the planner again", () => {
+    const container = containerOf(bookDetail("pt-BR", Date.now()))!;
+    const onPlan = vi.fn();
+    const open = renderToString(
+      <PlanLine t={pt} container={container} unit="chapters" onPlan={onPlan} planOpen />
+    );
+    expect(open).toContain('aria-disabled="true"');
+    expect(open).toContain("data-plan-open");
+    const closed = renderToString(
+      <PlanLine t={pt} container={container} unit="chapters" onPlan={onPlan} />
+    );
+    expect(closed).not.toContain('aria-disabled="true"');
   });
 });

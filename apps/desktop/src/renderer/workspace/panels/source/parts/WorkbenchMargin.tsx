@@ -142,16 +142,36 @@ export function PlanLine({
   container,
   unit,
   className,
-  onPlan
+  onPlan,
+  planOpen = false
 }: {
   t: Translator;
   container: WorkbenchContainer;
   unit: PartUnit;
   className?: string;
   onPlan?: () => void;
+  /**
+   * The planner is open (T242 K2): its door is unavailable, so no second opening captures a newer
+   * stamp than the one the open planner guards its save with.
+   */
+  planOpen?: boolean;
 }) {
   const count = container.plan?.entries.length ?? 0;
-  const door = onPlan ? (
+  const label = t(count === 0 ? "sourcePage.plan.open.none" : "sourcePage.plan.open.edit");
+  const door = !onPlan ? null : planOpen ? (
+    <Tooltip label={t("sourcePage.plan.open.already")} tone="raised" side="top" align="end">
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="-my-1"
+        data-plan-open=""
+        unavailable
+      >
+        {label}
+      </Button>
+    </Tooltip>
+  ) : (
     <Button
       type="button"
       variant="link"
@@ -160,9 +180,9 @@ export function PlanLine({
       data-plan-open=""
       onClick={onPlan}
     >
-      {t(count === 0 ? "sourcePage.plan.open.none" : "sourcePage.plan.open.edit")}
+      {label}
     </Button>
-  ) : null;
+  );
   if (count === 0)
     return (
       <p
@@ -215,13 +235,16 @@ export function ContainerMargin({
   t,
   container,
   unit,
-  onPlan
+  onPlan,
+  planOpen = false
 }: {
   t: Translator;
   container: WorkbenchContainer;
   unit: PartUnit;
   /** The planner's door on the plan line (none on an empty book's page: its card has one). */
   onPlan?: () => void;
+  /** The planner is open: the door is unavailable (K2). */
+  planOpen?: boolean;
 }) {
   const entries = recordEntries(container);
   return (
@@ -240,7 +263,13 @@ export function ContainerMargin({
         </dl>
       ) : null}
       {/* The line names itself ("Plano: 12 capítulos"): no kicker above it to say "Plano" twice. */}
-      <PlanLine t={t} container={container} unit={unit} {...(onPlan ? { onPlan } : {})} />
+      <PlanLine
+        t={t}
+        container={container}
+        unit={unit}
+        planOpen={planOpen}
+        {...(onPlan ? { onPlan } : {})}
+      />
     </div>
   );
 }

@@ -40,6 +40,46 @@ describe("planRows: Editar plano carries the saved rows verbatim (C3)", () => {
     );
   });
 
+  it("an edited saved line the parser doubts stays in the plan, with its number (T242 K3)", () => {
+    const lines = planText(saved).split("\n");
+    // A typo fixed in three rows the parser would doubt: a letter, an unnumbered row, a level.
+    lines[2] = lines[2]!.replace("Apêndice", "Apêndices");
+    lines[4] = lines[4]!.replace("Esparta", "Esparta!");
+    lines[5] = lines[5]!.replace("Sub", "Subseção");
+    const rows = planRows(lines.join("\n"), saved);
+    expect(rows.filter((row) => row.doubtful).map((row) => row.was)).toEqual([
+      saved[2],
+      saved[4],
+      saved[5]
+    ]);
+    const outcome = planOutcome(rows, noChoices);
+    expect(outcome.problem).toBeNull();
+    expect(outcome.untouched).toBe(0);
+    expect(outcome.leftOut).toEqual([]);
+    expect(outcome.entries[2]).toEqual({ number: "A", title: "Apêndices" });
+    expect(outcome.entries[4]).toEqual({ title: "300 de Esparta!" });
+    expect(outcome.entries[5]).toEqual({ number: "1.2", title: "Subseção" });
+    // The person may still leave it out.
+    const out = planOutcome(rows, {
+      choices: { [rows[2]!.key]: { kind: "out" } },
+      fixes: {}
+    });
+    expect(out.leftOut).toEqual(["A. Apêndices"]);
+  });
+
+  it("only a new line starts left out; a line added beside an edit pairs by likeness (K3)", () => {
+    const lines = planText(saved).split("\n");
+    lines.splice(3, 0, "Prefácio da edição");
+    lines[2] = lines[2]!.replace("Apêndice", "Apêndices");
+    const rows = planRows(lines.join("\n"), saved);
+    const added = rows.find((row) => row.line.raw === "Prefácio da edição")!;
+    expect(added.was).toBeNull();
+    expect(rows.find((row) => row.line.raw.includes("Apêndices"))!.was).toEqual(saved[2]);
+    const outcome = planOutcome(rows, noChoices);
+    expect(outcome.untouched).toBe(1);
+    expect(outcome.leftOut).toEqual(["Prefácio da edição"]);
+  });
+
   it("two saved rows on the same line are two rows, each carried once", () => {
     const twice: ContentsPlanEntry[] = [
       { title: "Interlúdio" },
@@ -119,11 +159,12 @@ describe("planOutcome: what the preview saves", () => {
       fixes: {}
     };
     expect(planOutcome(rows, choices).problem).toEqual({ kind: "sharedNumber", number: "3" });
-    // "III" and "3" are one number.
-    expect(planOutcome(planRows("3. Um\nIII. Dois", null), noChoices).problem).toEqual({
+    // "III" and "iii" are one number; "III" and "3" are two sequences (T242 K5).
+    expect(planOutcome(planRows("III. Um\niii. Dois", null), noChoices).problem).toEqual({
       kind: "sharedNumber",
-      number: "III"
+      number: "iii"
     });
+    expect(planOutcome(planRows("3. Um\nIII. Dois", null), noChoices).problem).toBeNull();
     expect(planOutcome(planRows("Sumário\nNotas .... 3", null), noChoices).problem).toEqual({
       kind: "empty"
     });

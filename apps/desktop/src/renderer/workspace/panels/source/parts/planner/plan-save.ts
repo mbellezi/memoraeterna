@@ -11,7 +11,12 @@ import { orderStopOf } from "../parts-model";
  */
 
 export type PlanSaveOutcome =
-  | { status: "saved" }
+  /**
+   * Saved; `updatedAt` is the container's stamp after the save (read again), so a planner opened
+   * again before the page re-reads guards on it, not on the stamp the save moved (K2). Null when
+   * that read failed: the page's next read gives it.
+   */
+  | { status: "saved"; updatedAt?: string | null }
   /** The container changed after the planner opened (another panel saved): reload first. */
   | { status: "changed" }
   /** The container is being processed: main refuses an edit until the run ends. */
@@ -57,7 +62,8 @@ export async function savePlan(
       expectedUpdatedAt: new Date(input.seenUpdatedAt).toISOString(),
       descriptor: descriptor as unknown as SourceDescriptor
     });
-    return { status: "saved" };
+    const after = await api.knowledge.getSourceDetail(input.containerId).catch(() => null);
+    return { status: "saved", updatedAt: after?.updatedAt ?? null };
   } catch (error) {
     const stop = orderStopOf(error);
     return {

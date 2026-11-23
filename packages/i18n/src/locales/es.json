@@ -3099,7 +3099,13 @@
       "choice": {
         "keep": "Mantener",
         "label": "Qué hacer con “{line}”",
-        "out": "Dejar fuera"
+        "out": "Dejar fuera",
+        "keepBare": "Mantener sin número",
+        "keepAs": {
+          "chapters": "Mantener como capítulo {number}",
+          "sections": "Mantener como sección {number}",
+          "articles": "Mantener como artículo {number}"
+        }
       },
       "consequence": {
         "AcademicPaper": "Guardar plan no crea secciones ni genera notas: solo guarda la lista en el artículo.",
@@ -3131,7 +3137,8 @@
         "number": "Número",
         "open": "Corregir “{title}”",
         "pages": "Páginas",
-        "title": "Título"
+        "title": "Título",
+        "hover": "Corregir"
       },
       "leave": {
         "description": "El texto pegado y las elecciones de esta vista previa se pierden; el plan guardado no cambia.",
@@ -3147,7 +3154,8 @@
       "numberLabel": "Número",
       "open": {
         "edit": "Editar plan",
-        "none": "Planificar desde el índice"
+        "none": "Planificar desde el índice",
+        "already": "El plan ya está abierto al lado."
       },
       "pasteAgain": "Pegar de nuevo",
       "pasted": "pegado: {count} líneas",
@@ -3223,7 +3231,17 @@
         "articles": "El artículo ya escrito queda como está: el plan cambia solo las filas por escribir.",
         "chapters": "El capítulo ya escrito queda como está: el plan cambia solo las filas por escribir.",
         "sections": "La sección ya escrita queda como está: el plan cambia solo las filas por escribir."
-      }
+      },
+      "count": {
+        "out": "{count} fuera del plan",
+        "outOne": "1 fuera del plan",
+        "invalid": "{count} con error",
+        "invalidOne": "1 con error"
+      },
+      "numberPlaceholder": "n.º",
+      "wasKept": "Ya estaba en el plan: sigue en él.",
+      "below": "+{count} líneas más abajo",
+      "belowOne": "+1 línea más abajo"
     }
   },
   "sourceRelations": {

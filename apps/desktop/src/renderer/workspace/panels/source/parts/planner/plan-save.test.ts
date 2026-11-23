@@ -25,7 +25,7 @@ describe("savePlan", () => {
       seenUpdatedAt: detail.updatedAt,
       entries
     });
-    expect(outcome).toEqual({ status: "saved" });
+    expect(outcome).toMatchObject({ status: "saved" });
     expect(fake.ingestion.editSource).toHaveBeenCalledTimes(1);
     const call = fake.ingestion.editSource.mock.calls[0] as unknown as [
       { descriptor: Record<string, unknown>; expectedUpdatedAt: string; sourceItemId: string }
@@ -50,7 +50,7 @@ describe("savePlan", () => {
     const seen = bookDetail("pt-BR", now).updatedAt.replace(/Z$/u, "417Z");
     expect(
       await savePlan(fake as never, { containerId: workbenchBookId, seenUpdatedAt: seen, entries })
-    ).toEqual({ status: "saved" });
+    ).toMatchObject({ status: "saved" });
     const call = fake.ingestion.editSource.mock.calls[0] as unknown as [
       { expectedUpdatedAt: string }
     ];
@@ -102,7 +102,7 @@ describe("savePlan", () => {
     };
     // No language stored: none is sent (the parse would write "und").
     const bare = await run({ type: "Book", title: "Livro", creators: [] });
-    expect(bare.outcome).toEqual({ status: "saved" });
+    expect(bare.outcome).toMatchObject({ status: "saved" });
     expect(bare.sent).toEqual({
       type: "Book",
       title: "Livro",

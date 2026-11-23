@@ -153,10 +153,10 @@ describe("the next part's number", () => {
     const plan = [{ number: "1", title: "Um" }, { title: "Dois" }, { number: "IX", title: "Nove" }];
     const written: SiblingPart[] = [
       { id: "a", title: "Outro título", number: "2", firstPage: null },
-      { id: "b", title: "Nove", number: "9", firstPage: null }
+      { id: "b", title: "Nove", number: "IX", firstPage: null }
     ];
     // "Dois" has no number in a numbered plan: chapter 2 written does not hold it, its title would;
-    // "IX" is 9, written.
+    // "IX" is written. (Roman "IX" and digit "9" are two sequences since T242 K5: see below.)
     expect(planSlotAt({ kind: "BookChapter", plan, index: 1, siblings: written })).toEqual({
       number: null,
       plan: plan[1]
@@ -179,6 +179,32 @@ describe("the next part's number", () => {
       number: null,
       plan: plan[1]
     });
+  });
+
+  it("keeps roman front matter and digit chapters as two sequences (T242 K5)", () => {
+    const plan = [
+      { number: "i", title: "Prefácio" },
+      { number: "ii", title: "Agradecimentos" },
+      { number: "iii", title: "Introdução" },
+      ...["1", "2", "3", "4", "5"].map((number) => ({ number, title: `Capítulo ${number}` }))
+    ];
+    // Nothing written: the front matter comes first.
+    expect(chapter([], plan)).toEqual({ number: "i", plan: plan[0] });
+    expect(chapter(parts("i", "ii"), plan)).toEqual({ number: "iii", plan: plan[2] });
+    // The front matter written: chapter 1, never "iv", never "taken by i".
+    expect(chapter(parts("i", "ii", "iii"), plan)).toEqual({ number: "1", plan: plan[3] });
+    expect(chapter(parts("i", "ii", "iii", "1", "2"), plan)).toEqual({
+      number: "3",
+      plan: plan[5]
+    });
+    // Chapter 1 written does not hold "i".
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 0, siblings: parts("1") })).toEqual({
+      number: "i",
+      plan: plan[0]
+    });
+    expect(planSlotAt({ kind: "BookChapter", plan, index: 3, siblings: parts("1") })).toBeNull();
+    // A book numbered only in roman continues in roman.
+    expect(chapter(parts("I", "II"), null)).toEqual({ number: "III", plan: null });
   });
 
   it("reads an unnumbered plan row by its place in the plan", () => {
