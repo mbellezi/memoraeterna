@@ -211,8 +211,10 @@ describe("the one-screen note", () => {
     storage.clear();
     dom = createTestDom();
     await compose({ initialKind: "PeriodicalIssue" });
-    expect(button("Save issue"), "the periodical's own verb").toBeTruthy();
+    // With no text the issue is created with its record only (D47, T242: "Criar edição").
+    expect(button("Create issue"), "the periodical's own verb").toBeTruthy();
     await type(byId("compose-text"), "Sumário");
+    expect(button("Save issue"), "with its text, the issue is saved").toBeTruthy();
     save();
     await settle();
     expect(called("ingestion.createManual")).toHaveLength(0);

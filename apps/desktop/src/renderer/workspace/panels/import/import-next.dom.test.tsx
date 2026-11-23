@@ -660,7 +660,11 @@ describe("the riskiest paths (review F15)", () => {
       />
     );
     await settle();
-    await type(fieldIn(dom.document, "compose-title")!, "Os sertões");
+    // A book opens on its entry (T242, frame 7a); "Texto do livro inteiro" goes on to its text.
+    await type(fieldIn(dom.document, "catalogue-entry")!, "Os sertões");
+    await click(dom.document.querySelector("[data-entry-text]")!);
+    await settle();
+    expect(valueOf(fieldIn(dom.document, "compose-title")!)).toBe("Os sertões");
     await type(fieldIn(dom.document, "compose-text")!, "# A terra\n\nO planalto central.");
     // D46: the composer saves straight away; a failed read of the structure leaves it on the page.
     const saveKey = () =>

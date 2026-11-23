@@ -2181,6 +2181,52 @@
       },
       "words": "{count} parole",
       "wordsOne": "1 parola"
+    },
+    "container": {
+      "addMenu": "Nuovo libro, rivista o articolo…",
+      "addMenuHint": "per titolo, ISBN, DOI o link",
+      "create": {
+        "AcademicPaper": "Crea articolo accademico",
+        "Book": "Crea libro",
+        "PeriodicalIssue": "Crea numero"
+      },
+      "creating": "Creazione…",
+      "doiHeld": "DOI riconosciuto · il tipo resta {kind}, scelto a mano",
+      "filled": {
+        "doi": {
+          "crossref": "Compilato dal catalogo: l’unico record di questo DOI, da Crossref.",
+          "googleBooks": "Compilato dal catalogo: l’unico record di questo DOI, da Google Books.",
+          "openLibrary": "Compilato dal catalogo: l’unico record di questo DOI, da Open Library.",
+          "other": "Compilato dal catalogo: l’unico record di questo DOI, da {provider}."
+        },
+        "isbn": {
+          "crossref": "Compilato dal catalogo: l’unico record di questo ISBN, da Crossref.",
+          "googleBooks": "Compilato dal catalogo: l’unico record di questo ISBN, da Google Books.",
+          "openLibrary": "Compilato dal catalogo: l’unico record di questo ISBN, da Open Library.",
+          "other": "Compilato dal catalogo: l’unico record di questo ISBN, da {provider}."
+        }
+      },
+      "isbnHeld": "ISBN riconosciuto · il tipo resta {kind}, scelto a mano",
+      "link": "Questo è un link: diventa un articolo web, con la pagina recuperata.",
+      "missing": {
+        "link": "Un link non è un libro: aprilo come articolo web.",
+        "publicationTitle": "Scrivi il nome della pubblicazione per creare il numero.",
+        "title": "Scrivi il titolo, o incolla un ISBN o un DOI."
+      },
+      "next": {
+        "AcademicPaper": "Prossimo: crea l’articolo con la sola scheda; le sezioni vengono dopo, una alla volta o dall’indice.",
+        "Book": "Prossimo: crea il libro con la sola scheda; i capitoli vengono dopo, uno alla volta o dall’indice.",
+        "empty": "Prossimo: digita il titolo, o incolla un ISBN, DOI o link.",
+        "PeriodicalIssue": "Prossimo: crea il numero; gli articoli vengono dopo, uno alla volta o dall’indice.",
+        "results": "Prossimo: scegli un record con ↵, o crealo con ciò che è stato digitato."
+      },
+      "openLink": "Apri come articolo web ↵",
+      "optional": "facoltativo",
+      "wholeText": {
+        "AcademicPaper": "Testo dell’intero articolo",
+        "Book": "Testo dell’intero libro",
+        "PeriodicalIssue": "Testo del numero"
+      }
     }
   },
   "processing": {

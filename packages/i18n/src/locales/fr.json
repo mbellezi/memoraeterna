@@ -2181,6 +2181,52 @@
       },
       "words": "{count} mots",
       "wordsOne": "1 mot"
+    },
+    "container": {
+      "addMenu": "Nouveau livre, revue ou article…",
+      "addMenuHint": "par titre, ISBN, DOI ou lien",
+      "create": {
+        "AcademicPaper": "Créer l’article scientifique",
+        "Book": "Créer le livre",
+        "PeriodicalIssue": "Créer le numéro"
+      },
+      "creating": "Création…",
+      "doiHeld": "DOI reconnu · le type reste {kind}, choisi à la main",
+      "filled": {
+        "doi": {
+          "crossref": "Rempli depuis le catalogue : l’unique notice de cet DOI, de Crossref.",
+          "googleBooks": "Rempli depuis le catalogue : l’unique notice de cet DOI, de Google Books.",
+          "openLibrary": "Rempli depuis le catalogue : l’unique notice de cet DOI, d’Open Library.",
+          "other": "Rempli depuis le catalogue : l’unique notice de cet DOI, de {provider}."
+        },
+        "isbn": {
+          "crossref": "Rempli depuis le catalogue : l’unique notice de cet ISBN, de Crossref.",
+          "googleBooks": "Rempli depuis le catalogue : l’unique notice de cet ISBN, de Google Books.",
+          "openLibrary": "Rempli depuis le catalogue : l’unique notice de cet ISBN, d’Open Library.",
+          "other": "Rempli depuis le catalogue : l’unique notice de cet ISBN, de {provider}."
+        }
+      },
+      "isbnHeld": "ISBN reconnu · le type reste {kind}, choisi à la main",
+      "link": "Ceci est un lien : il devient un article web, avec sa page récupérée.",
+      "missing": {
+        "link": "Un lien n’est pas un livre : ouvrez-le comme article web.",
+        "publicationTitle": "Écrivez le nom de la publication pour créer le numéro.",
+        "title": "Écrivez le titre, ou collez un ISBN ou un DOI."
+      },
+      "next": {
+        "AcademicPaper": "Ensuite : créez l’article avec sa seule fiche ; les sections viennent après, une à une ou depuis la table des matières.",
+        "Book": "Ensuite : créez le livre avec sa seule fiche ; les chapitres viennent après, un à un ou depuis la table des matières.",
+        "empty": "Ensuite : tapez le titre, ou collez un ISBN, un DOI ou un lien.",
+        "PeriodicalIssue": "Ensuite : créez le numéro ; les articles viennent après, un à un ou depuis la table des matières.",
+        "results": "Ensuite : choisissez une notice avec ↵, ou créez-le avec ce qui a été tapé."
+      },
+      "openLink": "Ouvrir comme article web ↵",
+      "optional": "facultatif",
+      "wholeText": {
+        "AcademicPaper": "Texte de l’article entier",
+        "Book": "Texte du livre entier",
+        "PeriodicalIssue": "Texte du numéro"
+      }
     }
   },
   "processing": {

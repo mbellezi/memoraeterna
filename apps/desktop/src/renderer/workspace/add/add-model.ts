@@ -85,7 +85,9 @@ export const addMenuEntries = [
   { id: "file", action: "pickFile", shortcut: "⌘N" },
   // D46: each opens the composer on its kind, "Colar link" with the focus in the link field.
   { id: "link", action: "openImportPanel", kind: "WebArticle" },
-  { id: "note", action: "openImportPanel", kind: "PersonalNote", shortcut: "⌘⇧N" }
+  { id: "note", action: "openImportPanel", kind: "PersonalNote", shortcut: "⌘⇧N" },
+  // D47 (T242, frame 7a): the container entry, "Título, ISBN, DOI ou link" with the kind chip.
+  { id: "container", action: "openImportPanel", kind: "Book" }
 ] as const;
 export type AddMenuEntryId = (typeof addMenuEntries)[number]["id"];
 /** The menu's last item, after the mode group: the advanced import panel. */
@@ -96,7 +98,8 @@ export const addEntryKeys: Readonly<
 > = {
   file: { label: "addFlow.menu.file", hint: "addFlow.menu.fileHint" },
   link: { label: "addFlow.menu.link", hint: "addFlow.menu.linkHint" },
-  note: { label: "addFlow.menu.note", hint: "addFlow.menu.noteHint" }
+  note: { label: "addFlow.menu.note", hint: "addFlow.menu.noteHint" },
+  container: { label: "import.container.addMenu", hint: "import.container.addMenuHint" }
 };
 
 /** Why an add failed, for the sentence of the notice: a refusal of the drop, or something else. */

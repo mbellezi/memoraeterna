@@ -27,6 +27,7 @@ import { Kbd } from "../../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../../components/ui/skeleton";
 import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
+import { takeContainerLanding } from "../../../add/container-landing";
 import { BulkPaste } from "../../import/bulk/BulkPaste";
 import type { PartUnit } from "../../import/composer/part-rules";
 import { Planner } from "./planner/Planner";
@@ -137,10 +138,15 @@ export function PartsTab({
   const { read, rows, target, counts } = workbench;
   // After a saved plan the focus goes to the page's action, "Escrever capítulo 1" (frame 5c).
   const focusWrite = useRef(false);
+  // A book the container entry just created lands here the same way (frame 1b).
   useEffect(() => {
-    if (!focusWrite.current || workbench.panel !== null) return;
+    if (workbench.panel !== null) return;
+    const write = listRef.current?.querySelector<HTMLElement>("[data-part-write]");
+    if (!write) return;
+    const landed = workbench.container ? takeContainerLanding(workbench.container.id) : false;
+    if (!focusWrite.current && !landed) return;
     focusWrite.current = false;
-    listRef.current?.querySelector<HTMLElement>("[data-part-write]")?.focus();
+    write.focus();
   });
 
   if (workbench.panel === "plan" && workbench.container)

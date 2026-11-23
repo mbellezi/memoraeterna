@@ -68,7 +68,8 @@ const menuIconClass = "size-4 text-muted-foreground";
 const entryIcons: Record<AddMenuEntryId, typeof FileText> = {
   file: FileText,
   link: Link2,
-  note: PenLine
+  note: PenLine,
+  container: BookOpen
 };
 
 /** "Continuar"'s rows told apart by glyph (frame 4a): a draft, a chapter, a section, an article. */

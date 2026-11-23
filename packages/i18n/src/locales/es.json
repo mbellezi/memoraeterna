@@ -2181,6 +2181,52 @@
       },
       "words": "{count} palabras",
       "wordsOne": "1 palabra"
+    },
+    "container": {
+      "addMenu": "Nuevo libro, revista o artículo…",
+      "addMenuHint": "por título, ISBN, DOI o enlace",
+      "create": {
+        "AcademicPaper": "Crear artículo académico",
+        "Book": "Crear libro",
+        "PeriodicalIssue": "Crear número"
+      },
+      "creating": "Creando…",
+      "doiHeld": "DOI reconocido · el tipo sigue siendo {kind}, elegido a mano",
+      "filled": {
+        "doi": {
+          "crossref": "Completado desde el catálogo: el único registro de este DOI, de Crossref.",
+          "googleBooks": "Completado desde el catálogo: el único registro de este DOI, de Google Books.",
+          "openLibrary": "Completado desde el catálogo: el único registro de este DOI, de Open Library.",
+          "other": "Completado desde el catálogo: el único registro de este DOI, de {provider}."
+        },
+        "isbn": {
+          "crossref": "Completado desde el catálogo: el único registro de este ISBN, de Crossref.",
+          "googleBooks": "Completado desde el catálogo: el único registro de este ISBN, de Google Books.",
+          "openLibrary": "Completado desde el catálogo: el único registro de este ISBN, de Open Library.",
+          "other": "Completado desde el catálogo: el único registro de este ISBN, de {provider}."
+        }
+      },
+      "isbnHeld": "ISBN reconocido · el tipo sigue siendo {kind}, elegido a mano",
+      "link": "Esto es un enlace: se convierte en un artículo web, con la página buscada.",
+      "missing": {
+        "link": "Un enlace no es un libro: ábrelo como artículo web.",
+        "publicationTitle": "Escribe el nombre de la publicación para crear el número.",
+        "title": "Escribe el título, o pega un ISBN o DOI."
+      },
+      "next": {
+        "AcademicPaper": "Siguiente: crea el artículo solo con la ficha; las secciones vienen después, una a una o desde el índice.",
+        "Book": "Siguiente: crea el libro solo con la ficha; los capítulos vienen después, uno a uno o desde el índice.",
+        "empty": "Siguiente: escribe el título, o pega un ISBN, DOI o enlace.",
+        "PeriodicalIssue": "Siguiente: crea el número; los artículos vienen después, uno a uno o desde el índice.",
+        "results": "Siguiente: elige un registro con ↵, o créalo solo con lo escrito."
+      },
+      "openLink": "Abrir como artículo web ↵",
+      "optional": "opcional",
+      "wholeText": {
+        "AcademicPaper": "Texto del artículo completo",
+        "Book": "Texto del libro completo",
+        "PeriodicalIssue": "Texto del número"
+      }
     }
   },
   "processing": {

@@ -2181,6 +2181,52 @@
       },
       "words": "{count} words",
       "wordsOne": "1 word"
+    },
+    "container": {
+      "addMenu": "New book, journal or article…",
+      "addMenuHint": "by title, ISBN, DOI or link",
+      "create": {
+        "AcademicPaper": "Create paper",
+        "Book": "Create book",
+        "PeriodicalIssue": "Create issue"
+      },
+      "creating": "Creating…",
+      "doiHeld": "DOI recognised · the kind stays {kind}, chosen by hand",
+      "filled": {
+        "doi": {
+          "crossref": "Filled in from the catalogue: the only record of this DOI, from Crossref.",
+          "googleBooks": "Filled in from the catalogue: the only record of this DOI, from Google Books.",
+          "openLibrary": "Filled in from the catalogue: the only record of this DOI, from Open Library.",
+          "other": "Filled in from the catalogue: the only record of this DOI, from {provider}."
+        },
+        "isbn": {
+          "crossref": "Filled in from the catalogue: the only record of this ISBN, from Crossref.",
+          "googleBooks": "Filled in from the catalogue: the only record of this ISBN, from Google Books.",
+          "openLibrary": "Filled in from the catalogue: the only record of this ISBN, from Open Library.",
+          "other": "Filled in from the catalogue: the only record of this ISBN, from {provider}."
+        }
+      },
+      "isbnHeld": "ISBN recognised · the kind stays {kind}, chosen by hand",
+      "link": "This is a link: it becomes a web article, with its page fetched.",
+      "missing": {
+        "link": "A link is not a book: open it as a web article.",
+        "publicationTitle": "Write the publication’s name to create the issue.",
+        "title": "Write the title, or paste an ISBN or DOI."
+      },
+      "next": {
+        "AcademicPaper": "Next: create the paper with its record only; the sections come later, one at a time or from the contents.",
+        "Book": "Next: create the book with its record only; the chapters come later, one at a time or from the contents.",
+        "empty": "Next: type the title, or paste an ISBN, DOI or link.",
+        "PeriodicalIssue": "Next: create the issue; the articles come later, one at a time or from the contents.",
+        "results": "Next: choose a record with ↵, or create it with what was typed."
+      },
+      "openLink": "Open as a web article ↵",
+      "optional": "optional",
+      "wholeText": {
+        "AcademicPaper": "Text of the whole paper",
+        "Book": "Text of the whole book",
+        "PeriodicalIssue": "Text of the issue"
+      }
     }
   },
   "processing": {

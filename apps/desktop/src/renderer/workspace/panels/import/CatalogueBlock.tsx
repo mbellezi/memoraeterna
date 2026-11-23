@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, BookOpen, CheckCircle2, Globe2, Lock, Search } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, BookOpen, CheckCircle2, Globe2, Link2, Lock, Search } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -14,7 +14,13 @@ import {
   type FieldProvenance,
   type FormValues
 } from "./descriptor-values";
-import { kindOfEntry, recogniseCatalogueEntry, type CatalogueEntry } from "./import-model";
+import { kindNameKeys } from "./identify/container-entry";
+import {
+  kindOfEntry,
+  recogniseCatalogueEntry,
+  valuesOfEntry,
+  type CatalogueEntry
+} from "./import-model";
 
 /** A status line under the entry: a glyph and a sentence that never leaves its last word alone. */
 const statusLine =
@@ -36,6 +42,10 @@ export interface CatalogueRecord {
   provenance: FieldProvenance;
   coverAssetId: string | null;
   provider: string;
+  /** The only record of a typed ISBN or DOI, applied on arrival (no choice was made). */
+  alone?: "isbn" | "doi";
+  /** The identifier the person typed, as its field ("isbn13", "doi"): theirs, not the record's. */
+  typed?: FormValues;
 }
 
 /** The provider ids the copy names with their own article ("da Open Library", "do Google Books"). */
@@ -99,7 +109,10 @@ export function CatalogueBlock({
   initialEntry = "",
   asPage = false,
   entryRef,
-  idScope
+  idScope,
+  belowEntry,
+  onLink,
+  kindHeld = false
 }: {
   t: Translator;
   enabled: boolean;
@@ -115,6 +128,12 @@ export function CatalogueBlock({
   entryRef?: React.Ref<HTMLInputElement>;
   /** The composer's id scope (`composer-ids.ts`): two composers never share an id. */
   idScope?: string;
+  /** The container entry (T242, frame 7a): the kind chip and its required field under the entry. */
+  belowEntry?: ReactNode;
+  /** A link typed in the entry goes to the web article's composer (↵ or the line's button). */
+  onLink?: (url: string) => void;
+  /** The chip was set by hand: a recognised identifier says the kind stayed (T242). */
+  kindHeld?: boolean;
 }) {
   const [text, setText] = useState(initialEntry);
   const entryId = idScope ? `${idScope}-catalogue-entry` : "catalogue-entry";
@@ -160,6 +179,18 @@ export function CatalogueBlock({
   const choose = (index: number) => setChoice({ key: lookupKey, index });
   /** ↑ ↓ choose a record and ↵ uses it, from the entry itself. */
   const onEntryKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      entry.kind === "url" &&
+      onLink &&
+      event.key === "Enter" &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      onLink(entry.value);
+      return;
+    }
     if (state !== "results" || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -205,7 +236,8 @@ export function CatalogueBlock({
           .then(async (results) => {
             if (!live) return;
             setLookup({ key, state: results.length ? "results" : "empty", candidates: results });
-            if (results.length === 1 && entry.kind !== "title") await apply(results[0]!, key);
+            if (results.length === 1 && (entry.kind === "isbn" || entry.kind === "doi"))
+              await apply(results[0]!, key, entry.kind);
           })
           .catch(() => live && setLookup({ key, state: "error", candidates: [] }));
       },
@@ -219,9 +251,17 @@ export function CatalogueBlock({
   }, [lookupKey]);
 
   /** Applies a record; a record whose entry changed while its cover downloaded is dropped. */
-  async function apply(candidate: EnrichmentCandidate, key: string | null) {
+  async function apply(
+    candidate: EnrichmentCandidate,
+    key: string | null,
+    /** The identifier whose only record this is, applied on arrival (D47, frames 7d, 7f). */
+    alone?: "isbn" | "doi"
+  ) {
     if (applying.current) return;
     applying.current = true;
+    // The entry these records answer: a typed ISBN or DOI stays the person's own value.
+    const identifier =
+      sent.current.kind === "isbn" || sent.current.kind === "doi" ? sent.current : null;
     try {
       let coverAssetId: string | null = null;
       if (candidate.coverUrl) {
@@ -233,7 +273,12 @@ export function CatalogueBlock({
         }
       }
       if (key !== null && current.current !== key) return;
-      onRecord({ ...recordOf(candidate), coverAssetId });
+      onRecord({
+        ...recordOf(candidate),
+        coverAssetId,
+        ...(alone ? { alone } : {}),
+        ...(identifier ? { typed: valuesOfEntry(identifier) } : {})
+      });
     } finally {
       applying.current = false;
     }
@@ -293,18 +338,32 @@ export function CatalogueBlock({
           />
         </div>
       )}
+      {asPage ? belowEntry : null}
 
       {identifierKind && (entry.kind === "isbn" || entry.kind === "doi") ? (
         <p className={cn(statusLine, "[&>svg]:text-success")}>
           <CheckCircle2 aria-hidden="true" />
           <span>
-            {t(
-              entry.kind === "isbn"
-                ? "import.catalogue.isbnRecognised"
-                : "import.catalogue.doiRecognised",
-              { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
-            )}
+            {kindHeld
+              ? t(entry.kind === "isbn" ? "import.container.isbnHeld" : "import.container.doiHeld", {
+                  values: { kind: t(kindNameKeys[sourceType]) }
+                })
+              : t(
+                  entry.kind === "isbn"
+                    ? "import.catalogue.isbnRecognised"
+                    : "import.catalogue.doiRecognised",
+                  { values: { kind: t(`import.sourceTypes.${identifierKind}` as MessageKey) } }
+                )}
           </span>
+        </p>
+      ) : null}
+      {entry.kind === "url" && onLink ? (
+        <p className={cn(statusLine, "flex-wrap items-center [&>svg]:mt-0")}>
+          <Link2 aria-hidden="true" />
+          <span>{t("import.container.link")}</span>
+          <Button variant="link" size="sm" onClick={() => onLink(entry.value)}>
+            {t("import.container.openLink")}
+          </Button>
         </p>
       ) : null}
 
@@ -396,7 +455,7 @@ export function CatalogueBlock({
             />
           ) : null}
         </div>
-      ) : (
+      ) : entry.kind === "url" && onLink ? null : (
         <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
           {t("import.catalogue.hint")}
         </p>

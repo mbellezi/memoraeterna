@@ -2181,6 +2181,52 @@
       },
       "words": "{count} palavras",
       "wordsOne": "1 palavra"
+    },
+    "container": {
+      "addMenu": "Novo livro, revista ou artigo…",
+      "addMenuHint": "pelo título, ISBN, DOI ou link",
+      "create": {
+        "AcademicPaper": "Criar artigo acadêmico",
+        "Book": "Criar livro",
+        "PeriodicalIssue": "Criar edição"
+      },
+      "creating": "Criando…",
+      "doiHeld": "DOI reconhecido · o tipo fica {kind}, escolhido à mão",
+      "filled": {
+        "doi": {
+          "crossref": "Preenchido pelo catálogo: o único registro deste DOI, do Crossref.",
+          "googleBooks": "Preenchido pelo catálogo: o único registro deste DOI, do Google Books.",
+          "openLibrary": "Preenchido pelo catálogo: o único registro deste DOI, da Open Library.",
+          "other": "Preenchido pelo catálogo: o único registro deste DOI, de {provider}."
+        },
+        "isbn": {
+          "crossref": "Preenchido pelo catálogo: o único registro deste ISBN, do Crossref.",
+          "googleBooks": "Preenchido pelo catálogo: o único registro deste ISBN, do Google Books.",
+          "openLibrary": "Preenchido pelo catálogo: o único registro deste ISBN, da Open Library.",
+          "other": "Preenchido pelo catálogo: o único registro deste ISBN, de {provider}."
+        }
+      },
+      "isbnHeld": "ISBN reconhecido · o tipo fica {kind}, escolhido à mão",
+      "link": "Isto é um link: ele vira um artigo web, com a página buscada.",
+      "missing": {
+        "link": "Um link não vira livro: abra-o como artigo web.",
+        "publicationTitle": "Escreva o nome da publicação para criar a edição.",
+        "title": "Escreva o título, ou cole um ISBN ou DOI."
+      },
+      "next": {
+        "AcademicPaper": "Próximo: crie o artigo só com a ficha; as seções vêm depois, uma por vez ou pelo sumário.",
+        "Book": "Próximo: crie o livro só com a ficha; os capítulos vêm depois, um por vez ou pelo sumário.",
+        "empty": "Próximo: digite o título, ou cole um ISBN, DOI ou link.",
+        "PeriodicalIssue": "Próximo: crie a edição; os artigos vêm depois, um por vez ou pelo sumário.",
+        "results": "Próximo: escolha um registro com ↵, ou crie só com o que foi digitado."
+      },
+      "openLink": "Abrir como artigo web ↵",
+      "optional": "opcional",
+      "wholeText": {
+        "AcademicPaper": "Texto do artigo inteiro",
+        "Book": "Texto do livro inteiro",
+        "PeriodicalIssue": "Texto da edição"
+      }
     }
   },
   "processing": {
