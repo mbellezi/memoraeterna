@@ -109,6 +109,16 @@ function bandFillAt(r: number, bands: readonly [number, number]): string {
   return r <= bands[0] ? "--viz-band-1" : r <= bands[1] ? "--viz-band-2" : "--surface-raised";
 }
 
+/**
+ * The 13-40 leader is the only tie between a dot and its label, drawn in `--viz-leader` at the 2:1 that D21
+ * registers (`vizLeaderOnBands`): the contrast scan lists it as that exception on every band it crosses, never
+ * as a pass or a failure of the 3:1 bar. Below 13 the leader is a `--thread` hairline and no mark.
+ */
+const leaderTag = {
+  "data-contrast-mark": "leader",
+  "data-contrast-exception": "vizLeaderOnBands"
+} as const;
+
 const cardHere: VizFont = { family: "ui", size: 12, weight: 550, tracking: 0.06, caps: true };
 const cardTitle: VizFont = { family: "reading", size: 16, weight: 550 };
 /** The centre card's faces, for the "no chart text under 12 px" test. */
@@ -131,12 +141,17 @@ function Mark({
   const scale = kindScale(item.kind);
   const r = dense ? 4 : 8;
   const at = (value: number) => round1(value);
+  // The contrast scan reads the neighbour's mark (its fill, or the ring of a hollow one) and the glyph knocked
+  // out of it against the band under them, at 3:1 (`rules/frontend.md`).
+  const markTag = { "data-contrast-mark": "neighbour" } as const;
+  const glyphTag = { "data-contrast-mark": "kind glyph" } as const;
   if (item.band === "unknown") {
     const side = dense ? 8 : 14;
     const glyph = dense ? 0 : 10;
     return (
       <g data-viz-mark={item.kind} data-dial-unknown="">
         <rect
+          {...markTag}
           x={at(x - side / 2 + (item.suggested ? 1 : 0))}
           y={at(y - side / 2 + (item.suggested ? 1 : 0))}
           width={item.suggested ? side - 2 : side}
@@ -153,7 +168,7 @@ function Mark({
             transform={`translate(${at(x - glyph / 2)} ${at(y - glyph / 2)})`}
             style={{ color: item.suggested ? scale.color : ink(sheet) }}
           >
-            <StanceGlyph stance={scale.glyph} size={glyph} />
+            <StanceGlyph stance={scale.glyph} size={glyph} {...glyphTag} />
           </g>
         ) : null}
       </g>
@@ -166,25 +181,27 @@ function Mark({
       <g data-viz-mark={item.kind} {...(item.suggested ? { "data-viz-mark-hollow": "" } : {})}>
         {item.suggested ? (
           <circle
+            {...markTag}
             cx={at(x)}
             cy={at(y)}
             r={r - 1}
             style={{ fill: ink(sheet), stroke: scale.color, strokeWidth: 2 }}
           />
         ) : (
-          <circle cx={at(x)} cy={at(y)} r={r} style={{ fill: scale.color }} />
+          <circle {...markTag} cx={at(x)} cy={at(y)} r={r} style={{ fill: scale.color }} />
         )}
         <g
           transform={`translate(${at(x - glyph / 2)} ${at(y - glyph / 2)})`}
           style={{ color: item.suggested ? scale.color : ink(sheet) }}
         >
-          <StanceGlyph stance={scale.glyph} size={glyph} />
+          <StanceGlyph stance={scale.glyph} size={glyph} {...glyphTag} />
         </g>
       </g>
     );
   }
   return item.suggested ? (
     <circle
+      {...markTag}
       data-viz-mark={item.kind}
       data-viz-mark-hollow=""
       cx={at(x)}
@@ -193,7 +210,14 @@ function Mark({
       style={{ fill: ink(sheet), stroke: scale.color, strokeWidth: 1.75 }}
     />
   ) : (
-    <circle data-viz-mark={item.kind} cx={at(x)} cy={at(y)} r={r} style={{ fill: scale.color }} />
+    <circle
+      {...markTag}
+      data-viz-mark={item.kind}
+      cx={at(x)}
+      cy={at(y)}
+      r={r}
+      style={{ fill: scale.color }}
+    />
   );
 }
 
@@ -321,6 +345,7 @@ const DialBase = memo(function DialBase({ t, layout }: { t: Translator; layout: 
           y1={round1(leader.y1)}
           x2={round1(leader.x2)}
           y2={round1(leader.y2)}
+          {...(dense ? leaderTag : {})}
           style={{ stroke: ink(dense ? leaderToken : "--thread"), strokeWidth: 1 }}
         />
       ))}
@@ -594,6 +619,7 @@ const DialItem = memo(function DialItem({
           cx={round1(mark.x)}
           cy={round1(mark.y)}
           r={r + 3}
+          data-contrast-mark="selection ring"
           data-dial-selection-ring=""
           style={{ fill: ink(sheet), stroke: ink("--accent"), strokeWidth: 2 }}
         />

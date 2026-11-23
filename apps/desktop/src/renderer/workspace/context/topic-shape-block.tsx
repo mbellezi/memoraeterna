@@ -41,6 +41,13 @@ export interface TopicShapeBlockProps {
 }
 
 /**
+ * The quiet ink of a row's counts on its cell step. The two quiet steps (0, 1) hold the secondary rank
+ * (`vizCellCounts`); the loud step 2 takes primary, the ink its tokens are held to at 7:1 (secondary is
+ * 4.06:1 on it in light).
+ */
+const quietInk = (step: number) => (step === 2 ? "text-foreground" : "text-secondary-foreground");
+
+/**
  * A link-style control that needs no padding class: its words sit where the rows' words start, so
  * the block's links align with its rows (round 3, §5).
  */
@@ -221,7 +228,7 @@ function ShapeRows({
         <span
           className={
             options.muted
-              ? "min-w-0 text-secondary-foreground [overflow-wrap:break-word]"
+              ? `min-w-0 ${quietInk(cellStepOf(grow, notes))} [overflow-wrap:break-word]`
               : "min-w-0 text-foreground [overflow-wrap:break-word]"
           }
         >
@@ -236,7 +243,9 @@ function ShapeRows({
             />
           ) : null}
         </span>
-        <span className="flex items-baseline gap-2 text-xs tabular-nums text-secondary-foreground">
+        <span
+          className={`flex items-baseline gap-2 text-xs tabular-nums ${quietInk(cellStepOf(grow, notes))}`}
+        >
           <span>{formatCount(t.locale, notes)}</span>
           {grow > 0 ? (
             <span className="font-semibold text-foreground">{`+${formatCount(t.locale, grow)}`}</span>

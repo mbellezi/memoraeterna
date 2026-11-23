@@ -15,7 +15,8 @@
  *
  * Contrast (WCAG 2.x AA), enforced by `npm run contrast` (scripts/contrast) in both themes
  *   --text-*, --accent*, --state-*       4.5:1 on every --surface-* (and on --state-*-soft)
- *   --text-on-solid                      4.5:1 on --accent, --accent-hover and the solid states
+ *   --text-on-solid                      4.5:1 on --accent, --accent-hover and the solid states, and
+ *                                        on every --stance-* (a number knocked out of a kind's disc)
  *   --object-*, --stance-*, --border-strong   3:1 on every --surface-* (glyphs and boundaries)
  *   --stance-*                           4.5:1 as words on raised, soft, hover and selected, and
  *                                        CIEDE2000 apart under normal and CVD vision (kindCvd)

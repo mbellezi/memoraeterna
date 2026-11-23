@@ -678,6 +678,7 @@
       },
       "openFull": "Voir avant et après",
       "pending": {
+        "failed": "Impossible de lire l'impact pour le moment.",
         "label": "Changement de structure en attente",
         "lead": "Une réorganisation vous attend",
         "open": "Voir dans la Boîte de réception"

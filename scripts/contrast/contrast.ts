@@ -118,6 +118,14 @@ export const contract: readonly ContrastRule[] = [
     minimum: textMinimum
   },
   {
+    id: "stanceKnockoutInk",
+    description:
+      "the on-solid ink knocked out of a relation-kind fill (the small dial's numbered discs, text at 4.5:1)",
+    foreground: /^--text-on-solid$/u,
+    background: /^--stance-[a-z-]+$/u,
+    minimum: textMinimum
+  },
+  {
     id: "borderStrongOnSurfaces",
     description:
       "control boundaries, spokes and bars on every surface (hover and selected included) and on the dial's bands",

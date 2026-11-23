@@ -208,6 +208,16 @@ export const surfaces: readonly SurfaceEntry[] = [
     ),
     openLayer
   ),
+  // The same lens over the record's forty neighbours (F6 XFIX): the dense dial, with its 13-40 leaders and dots.
+  withStanding(
+    entry(
+      "map-dial-dense",
+      "destination",
+      "components/viz/dial/dial-screen-parts.tsx",
+      "components/viz/dial/dial-dense.screen.tsx"
+    ),
+    openLayer
+  ),
   // The Grafo's table alone ("Só tabela"): a large branch with the notice and the lists around it.
   entry(
     "map-relations-table",
