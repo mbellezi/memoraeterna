@@ -192,7 +192,9 @@ export function WriteButton({
   className?: string;
 }) {
   return (
-    <Tooltip label={t("sourcePage.parts.keyTip", { values: { key: writeKey.keycap } })}>
+    // Above, never below: the container entry lands focus here (T242), and a tip under the button
+    // would cover "Planejar pelo sumário" and swallow its click; above lies only text.
+    <Tooltip label={t("sourcePage.parts.keyTip", { values: { key: writeKey.keycap } })} side="top">
       <Button
         type="button"
         variant={variant}

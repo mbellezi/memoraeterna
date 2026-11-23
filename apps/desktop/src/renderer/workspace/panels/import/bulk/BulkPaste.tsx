@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode
 } from "react";
+import { flushSync } from "react-dom";
 import {
   AlertTriangle,
   Ban,
@@ -312,7 +313,14 @@ export function BulkPaste({
               setStatuses({});
               setText(event.target.value);
             }}
-            onPaste={() => window.requestAnimationFrame(() => setView("preview"))}
+            onPaste={() =>
+              // The preview follows the pasted text; the field it replaces hands the focus to the
+              // create button, so ⌘↵ creates (the field leaving would drop it on the body).
+              window.requestAnimationFrame(() => {
+                flushSync(() => setView("preview"));
+                root.current?.querySelector<HTMLElement>("[data-bulk-save]")?.focus();
+              })
+            }
             className="text-sm leading-6"
           />
           <p id={`${id}-hint`} className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">

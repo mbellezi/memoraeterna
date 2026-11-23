@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AlertTriangle, Check, ChevronRight, CircleHelp, ClipboardList, RotateCw } from "lucide-react";
 import type { ContentsPlanEntry } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
@@ -223,8 +224,12 @@ export function Planner({
               setText(event.target.value);
             }}
             onPaste={() => {
-              // The pasted text lands first; the preview follows it.
-              window.requestAnimationFrame(() => setView("preview"));
+              // The pasted text lands first; the preview follows it, and the field it replaces hands
+              // the focus to "Guardar plano", so ⌘↵ saves (the field leaving would drop it on the body).
+              window.requestAnimationFrame(() => {
+                flushSync(() => setView("preview"));
+                root.current?.querySelector<HTMLElement>("[data-plan-save]")?.focus();
+              });
             }}
             className="font-mono text-sm leading-6"
           />

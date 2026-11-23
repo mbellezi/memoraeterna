@@ -93,6 +93,25 @@ describe("the planner", () => {
     expect(onClose).toHaveBeenCalledWith({ count: 8, leftOut: 1 });
   });
 
+  it("hands the focus from the field to Save when a paste opens the preview (the e2e's ⌘↵)", async () => {
+    // A focused text field makes React watch it the legacy way here (the test DOM has no `oninput`).
+    const proto = Object.getPrototypeOf(dom.document.createElement("textarea")) as Record<string, unknown>;
+    proto.attachEvent ??= () => undefined;
+    proto.detachEvent ??= () => undefined;
+    await plan(null, async () => ({ status: "saved" }));
+    const field = q("[data-plan-text]");
+    expect(dom.document.activeElement).toBe(field);
+    // The field's own handlers, as React gives them (the test DOM has no input or paste events).
+    const key = Object.keys(field).find((name) => name.startsWith("__reactProps$")) ?? "";
+    const props = (field as unknown as Record<string, Record<string, (event: unknown) => void>>)[key]!;
+    await dom.act(() => props.onChange!({ target: { value: pdfContents } }));
+    await dom.act(() => props.onPaste!({}));
+    await settle(4);
+    await dom.act(async () => void (await new Promise((resolve) => setTimeout(resolve, 40))));
+    expect(q("[data-planner]").getAttribute("data-planner")).toBe("preview");
+    expect(dom.document.activeElement?.hasAttribute("data-plan-save")).toBe(true);
+  });
+
   it("leaves with Esc and no call", async () => {
     const { save, onClose } = await plan({ text: pdfContents }, async () => ({ status: "saved" }));
     dom.key(q("[data-planner]"), "Escape");
