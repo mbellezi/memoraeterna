@@ -463,7 +463,7 @@ export async function saveBulk(
     statuses[key] = status;
     onStatus(key, status);
   };
-  const found = input.found ?? {};
+  // The answers carry the duplicate each one answered (L1); `found` is the preview's, kept for callers.
   const answers = input.answers ?? {};
   const storeOnly: ProcessingPlanRequest = planOfMode("storeOnly");
   const created: string[] = [];
