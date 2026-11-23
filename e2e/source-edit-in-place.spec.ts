@@ -7,8 +7,10 @@
 //   - gesture 1, "Renomear": the title becomes a field in the `h1`, focused and selected;
 //   - the corrected title typed (aside from the gestures), gesture 2, ↵: one save, the `h1` says
 //     the new title, the focus is back on "Renomear", and the database holds it;
-//   - the old edit address (`memora://import?source=<id>`, D47 A5) opens the book's page with
-//     "Editar fonte" open and the focus on "Título"; Esc on the untouched form closes it.
+//   - on "Detalhes", E opens "Editar fonte" in place with the focus on "Título"; Esc on the
+//     untouched form closes it and the focus is back on the button. (The old edit address, D47
+//     A5, has no live entry: `open-url` takes object addresses only, and no control builds it;
+//     its unit tests are `import.panel.test.tsx` and `source/edit/source-edit.dom.test.tsx`.)
 import { createTranslator } from "@app/i18n";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -97,18 +99,16 @@ test("a title typo fixed where the source is shown, in two gestures", async () =
       )
       .toBe(fixed);
 
-    // The old edit address opens the page with "Editar fonte" open, once (D47 A5).
-    await openObject(session, `memora://import?source=${bookId}`);
-    const title = page.getByLabel(t("import.metadataFields.title"), { exact: true }).first();
+    // "Detalhes", then E: "Editar fonte" opens the form in place, the focus on "Título".
+    await panel.locator('[role="tab"][data-tab="details"]').click();
+    await page.keyboard.press("e");
+    const title = panel.getByLabel(t("import.metadataFields.title"), { exact: true });
     await expect(title).toBeFocused({ timeout: 60_000 });
     await expect(title).toHaveValue(fixed);
-    await expect(
-      page.locator('[data-surface="source"][data-panel-top] [data-edit-form]')
-    ).toBeVisible();
     // Esc on the untouched form closes it, the focus back on "Editar fonte".
     await page.keyboard.press("Escape");
-    await expect(page.locator("[data-edit-form]")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: t("sourcePage.edit") }).first()).toBeFocused();
+    await expect(panel.locator("[data-edit-form]")).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: t("sourcePage.edit") })).toBeFocused();
 
     expect(
       (await cassetteMisses(cassetteDir)).total - missesBefore.total,
