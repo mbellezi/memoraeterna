@@ -1572,6 +1572,8 @@ export function Composer({
     entryFooter ??
     (onCatalogue ? (
       <ImportFooter
+        // T243: the catalogue step's buttons keep to the column they act on.
+        column="max-w-[37.5rem]"
         note={t(lookup.state === "results" ? "import.catalogue.next" : "import.catalogue.nextNone")}
         actions={
           <>

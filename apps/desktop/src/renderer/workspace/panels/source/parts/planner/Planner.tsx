@@ -730,11 +730,12 @@ export function countLine(t: Translator, unit: PartUnit, outcome: PlanOutcome): 
   const out = outcome.leftOut.length - outcome.untouched;
   const part = (count: number, one: MessageKey, many: MessageKey) =>
     count > 0 ? t(count === 1 ? one : many, { values: { count } }) : null;
+  // T243: the lines are planned parts, not parts written yet (the tab beside it counts those: "Capítulos 0").
   const parts = [
     part(
       numbered,
-      byUnit("sourcePage.plan.done.countOne", unit),
-      byUnit("sourcePage.plan.done.count", unit)
+      byUnit("sourcePage.plan.count.plannedOne", unit),
+      byUnit("sourcePage.plan.count.planned", unit)
     ),
     part(outcome.unnumbered, "sourcePage.plan.count.keptOne", "sourcePage.plan.count.kept"),
     part(outcome.untouched, "sourcePage.plan.toCheckOne", "sourcePage.plan.toCheck"),
@@ -1034,8 +1035,18 @@ function DoubtfulRow({
           {row.line.raw}
         </span>
         <span id={`${idBase}-reason`} className="text-xs text-secondary-foreground">
-          {t(reasonKeys[row.reason ?? "noTitle"])}
-          {row.was ? ` ${t("sourcePage.plan.wasKept")}` : ""}
+          {/* The reason is a phrase ("Sem número reconhecido"): a sentence after it ends it first.
+              T243: the default is a state said in words, so the pressed segment under it reads as
+              what holds now, not as a choice already made for the person. */}
+          {[
+            t(reasonKeys[row.reason ?? "noTitle"]),
+            ...(row.was ? [t("sourcePage.plan.wasKept")] : []),
+            ...(kept
+              ? []
+              : [t(choice ? "sourcePage.plan.stateOut" : "sourcePage.plan.stateOutDefault")])
+          ]
+            .map((part, index, all) => (index === 0 && all.length > 1 ? `${part}.` : part))
+            .join(" ")}
         </span>
         <span ref={toggle} className="contents">
           <ToggleGroup<"out" | "keep">

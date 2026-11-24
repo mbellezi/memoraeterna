@@ -102,7 +102,9 @@ describe("the planner", () => {
     // F1: the first line still waiting takes the focus (its number field), not "Guardar plano".
     expect(dom.document.activeElement?.hasAttribute("data-plan-number")).toBe(true);
     // H1: every pasted line is accounted for once (9 pasted: 7 + 2).
-    expect(q("[data-plan-count]").textContent).toBe("7 capítulos · 2 linhas para conferir");
+    expect(q("[data-plan-count]").textContent).toBe(
+      "7 capítulos planejados · 2 linhas para conferir"
+    );
     expect(text(), "the written parts are said to stay").toContain("2 capítulos");
     // G3: the header and the footer count the same lines.
     expect(q("[data-plan-count]").textContent).toContain("2 linhas para conferir");
@@ -113,6 +115,8 @@ describe("the planner", () => {
     expect(dom.document.querySelectorAll("[data-plan-unknown]")).toHaveLength(2);
     expect(q('[data-plan-out="0"]').getAttribute("data-state")).toBe("on");
     expect(text()).toContain("Sem número reconhecido");
+    // T243: the reason is a phrase; the default state after it is its own sentence.
+    expect(text()).toContain("Sem número reconhecido. Por enquanto, fica fora do plano.");
     // H2: the choice says what it does.
     expect(q('[data-plan-keep="8"]').textContent).toBe("Manter sem número");
     expect(q('[data-plan-number="8"]').getAttribute("placeholder")).toBe("nº");
@@ -122,7 +126,7 @@ describe("the planner", () => {
     expect(dom.document.activeElement?.getAttribute("data-plan-change")).toBe("8");
     expect(dom.document.querySelector('[data-plan-number="8"]')).toBeNull();
     expect(q("[data-plan-count]").textContent).toBe(
-      "7 capítulos · 1 mantida sem número · 1 linha para conferir"
+      "7 capítulos planejados · 1 mantida sem número · 1 linha para conferir"
     );
     // H4: the pencil is named and labelled on hover.
     expect(q("[data-plan-fix]").getAttribute("aria-label")).toMatch(/^Corrigir “/);
@@ -270,7 +274,7 @@ describe("the planner", () => {
     await settle();
     expect(save).toHaveBeenCalledTimes(1);
     expect(q("[data-loss-line]").textContent).toContain(
-      "Esta fonte guarda valores num formato que o app não aceita mais."
+      "Este salvamento remove 1 valor antigo.Esta fonte os guarda num formato que o app não aceita mais"
     );
     // The list holds the focus: a second ⌘↵ saves nothing, and the accept waits for its guard.
     expect(dom.document.activeElement).toBe(q("[data-loss-line]"));
@@ -324,7 +328,9 @@ describe("the planner", () => {
     await dom.act(() => handlers(field).onChange!({ target: { value: "8" } }));
     expect(q('[data-plan-keep="8"]').textContent).toBe("Manter como capítulo 8");
     expect(q('[data-plan-keep="8"]').getAttribute("data-state")).toBe("on");
-    expect(q("[data-plan-count]").textContent).toBe("8 capítulos · 1 linha para conferir");
+    expect(q("[data-plan-count]").textContent).toBe(
+      "8 capítulos planejados · 1 linha para conferir"
+    );
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
     await settle();
     expect(save.mock.calls[0]![0].at(-1)).toEqual({
@@ -349,7 +355,9 @@ describe("the planner", () => {
     // M3: kept as a state, saying it was in the plan; "Mudar" opens the choice on "Manter".
     expect(q("[data-plan-unknown]").textContent).toContain("mantida sem número");
     expect(q("[data-plan-unknown]").textContent).toContain("já estava no plano");
-    expect(q("[data-plan-count]").textContent).toBe("2 capítulos · 1 mantida sem número");
+    expect(q("[data-plan-count]").textContent).toBe(
+      "2 capítulos planejados · 1 mantida sem número"
+    );
     await click(q("[data-plan-change]"));
     expect(text()).toContain("Já estava no plano: continua nele.");
     expect(q("[data-plan-keep]").getAttribute("data-state")).toBe("on");

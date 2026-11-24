@@ -75,6 +75,18 @@ const en = [
 export const bulkScreenText = (locale: string): string => (locale.startsWith("pt") ? pt : en);
 
 /**
+ * Twelve chapters pasted at once (T243: rows in sight with a long list): the screen's `rows12`
+ * state. Each heading a short title of its own, each text a line, so the list runs past the window.
+ */
+export const bulkScreenTwelve = (locale: string): string =>
+  Array.from({ length: 12 }, (_, index) => {
+    const n = index + 1;
+    return locale.startsWith("pt")
+      ? `# Ensaio ${n}\n\nUm texto curto do ensaio ${n}, colado com os outros onze.`
+      : `# Essay ${n}\n\nA short text of essay ${n}, pasted with the other eleven.`;
+  }).join("\n\n");
+
+/**
  * The paste the flags screen opens with (T242 H5): a heading on a number a written chapter holds
  * (7), a chapter whose text is already in the Library under another title, and two "Interlúdio"
  * with two texts. `flagsLibraryMark` is in the second one's text only: the screen's fake
@@ -138,3 +150,20 @@ export const flagsWrittenText = (locale: string): string =>
 
 export const bulkFlagsText = (locale: string): string =>
   locale.startsWith("pt") ? flagsPt : flagsEn;
+
+/**
+ * The flags paste with a line before the first heading and chapter 7 (heading and text) pasted
+ * again at the end (T243 R1, R2): the flags screen's `repeat` states. The copy is a repeat of the
+ * row "Capítulo 7", and the line waits to join that row (the first that will be created); the row
+ * clashes with the written chapter 7, so it can be left out, which drops the copy's answer and
+ * undoes the join.
+ */
+export const bulkFlagsRepeatText = (locale: string): string => {
+  const base = bulkFlagsText(locale);
+  // A repeat is the same heading and the same text (K1d): chapter 7 pasted twice.
+  const seven = base.split("\n\n").slice(0, 2).join("\n\n");
+  const lead = locale.startsWith("pt")
+    ? "Antes de tudo, uma nota sobre o que reli nesta semana."
+    : "First, a note on what I reread this week.";
+  return `${lead}\n\n${base}\n\n${seven}`;
+};

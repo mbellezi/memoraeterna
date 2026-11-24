@@ -590,19 +590,31 @@ export function SourcePanelView({
         ? "sourcePage.inPlaceEdit.lockedNeedsYou"
         : "sourcePage.inPlaceEdit.lockedTop"
   );
-  // The footer says the state (W1): editing stops; what was changed is held for a later save, or,
-  // with nothing changed, editing comes back when the run ends.
-  const paused = hold === "paused" || hold === "needsYou";
+  // T243: the state is said once, where the form starts (`lockedLine`); the footer's one line says
+  // only what happens to the save, by state (a paused run never ends by itself).
   const waitLine = t(
     edit.dirty
-      ? paused
+      ? hold === "paused"
         ? "sourcePage.inPlaceEdit.waitFooterPaused"
-        : "sourcePage.inPlaceEdit.waitFooter"
-      : paused
+        : hold === "needsYou"
+          ? "sourcePage.inPlaceEdit.waitFooterNeedsYou"
+          : "sourcePage.inPlaceEdit.waitFooter"
+      : hold === "paused"
         ? "sourcePage.inPlaceEdit.waitFooterPausedClean"
-        : "sourcePage.inPlaceEdit.waitFooterClean"
+        : hold === "needsYou"
+          ? "sourcePage.inPlaceEdit.waitFooterNeedsYouClean"
+          : "sourcePage.inPlaceEdit.waitFooterClean"
   );
   const otherReason = t("sourcePage.inPlaceEdit.otherOpen");
+  // T243: one true sentence per run state, for what waits beside the title ("Renomear", the menu's
+  // planner): a paused run never ends by itself.
+  const waitReason = t(
+    hold === "paused"
+      ? "sourcePage.inPlaceEdit.renameReasonPaused"
+      : hold === "needsYou"
+        ? "sourcePage.inPlaceEdit.renameReasonNeedsYou"
+        : "sourcePage.inPlaceEdit.renameReasonRun"
+  );
   // One edit at a time (M1): while one is open, the others' buttons wait and say why.
   const textBlocked = edit.session.kind !== "none" && edit.session.kind !== "text";
   const formBlocked = edit.session.kind !== "none" && edit.session.kind !== "form";
@@ -829,11 +841,7 @@ export function SourcePanelView({
         edit={edit}
         running={held}
         // A short reason: it is a line under the button, in the header's narrow right column.
-        reason={t(
-          hold === "paused" || hold === "needsYou"
-            ? "sourcePage.inPlaceEdit.renameReasonPaused"
-            : "sourcePage.inPlaceEdit.renameReasonRun"
-        )}
+        reason={waitReason}
         otherReason={otherReason}
         reasonId={ids.renameReason}
         ids={{
@@ -857,6 +865,7 @@ export function SourcePanelView({
               })}
               onDelete={handlers.onDelete}
               running={held}
+              waitReason={waitReason}
               {...(container && !workbenchShown && mode === "full"
                 ? {
                     addPart: {
@@ -926,6 +935,7 @@ export function SourcePanelView({
           t={t}
           counts={updateCounts}
           changedAt={staleInfo.changedAt}
+          textPending={staleInfo.textPending}
           action={notesUpdate}
           route={snapshot.notesRoute}
           now={readAt}

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 import type { EnrichmentCandidate, SourceDetail } from "../../../../../shared/ipc";
-import { lossItem } from "./EditFooter";
+import { cutLossLine, lossItem } from "./EditFooter";
 import { consequenceText } from "./EditStrips";
 import { sourceFixture } from "../source-panel-fixtures";
 import { metadataEntries } from "../source-parts";
 import { detailFields } from "../../import/field-registry";
-import { preserveDescriptorDetails } from "../../import/descriptor-values";
+import {
+  creatorRoleKnown,
+  creatorRoleOf,
+  preserveDescriptorDetails
+} from "../../import/descriptor-values";
 import {
   baseValues,
   catalogueChanges,
@@ -183,9 +187,11 @@ describe("a stored descriptor the schema refuses (B1)", () => {
       tableOfContents: [{ number: "1", title: "Introduction" }, { title: "" }]
     });
     const { descriptor, losses } = cleanDescriptor(detail);
-    // Every value that goes is named (N1), but an empty entry and the app's own provenance.
+    // Every value that goes is named (N1), but an empty entry and the app's own provenance; a
+    // cover kept names the detail it drops too (T243 R3), and an entry is said as stored keys.
     expect(losses.map(({ field, reason, value }) => `${field}:${reason}:${value}`).sort()).toEqual([
-      'creators:invalid:{"role":"author"}',
+      "cover:invalid:“width”: 300",
+      "creators:invalid:“role”: author",
       "creators:role:reviewer",
       "creators:unknown:Rafa",
       "legacyField:unknown:x",
@@ -536,12 +542,19 @@ describe("stored values a save would drop (N1)", () => {
           [
             "",
             [
+              ["role", "author"],
               ["sortName", "Lima, Ana"],
-              ["orcid", "Z-1"]
+              ["externalIds.orcid", "Z-1"]
             ]
           ],
-          ["name", [["isni", "I-2"]]],
-          ["", []]
+          [
+            "name",
+            [
+              ["role", "author"],
+              ["externalIds.isni", "I-2"]
+            ]
+          ],
+          ["", [["role", "author"]]]
         ]);
       // The lines name each one by its label, never inside a cut stored form.
       const t = createTranslator("pt-BR");
@@ -549,14 +562,14 @@ describe("stored values a save would drop (N1)", () => {
         .filter((loss) => loss.reason === "invalid")
         .map((loss) => lossItem(t, loss));
       expect(lines[0]).toBe(
-        "Entrada de Autoria sem nome: é removida, com o ORCID Z-1 e o nome de ordenação “Lima, Ana”."
+        "Entrada de Autoria sem nome: é removida, com o ORCID Z-1, o nome de ordenação “Lima, Ana” e o papel “author”."
       );
-      expect(lines[1]).toContain("o nome passa de 300 caracteres; é removida, com o ISNI I-2.");
-      expect(lines[2]).toBe(
-        t("sourcePage.inPlaceEdit.lossItemCreatorNoName", {
-          values: { field: "Autoria", value: '{"name":"","role":"author"}' }
-        })
+      expect(lines[1]).toContain(
+        "o nome passa de 300 caracteres; é removida, com o ISNI I-2 e o papel “author”."
       );
+      // T243 R3: the name whole (301 characters), never cut inside the stored form.
+      expect(lines[1]).toContain(long);
+      expect(lines[2]).toBe("Entrada de Autoria sem nome: é removida, com o papel “author”.");
     });
 
     it("is another set when the typed name changes again, so the save asks again", () => {
@@ -723,10 +736,14 @@ describe("the persistent line", () => {
   it("reads summaryStale and contentChangedAt", () => {
     expect(
       staleText(marked({ summaryStale: true, contentChangedAt: "2026-11-15T10:00:00Z" }), false)
-    ).toEqual({ changedAt: "2026-11-15T10:00:00Z" });
-    expect(staleText(marked({ summaryStale: true }), false)).toEqual({ changedAt: null });
+    ).toMatchObject({ changedAt: "2026-11-15T10:00:00Z" });
+    expect(staleText(marked({ summaryStale: true }), false)).toEqual({
+      changedAt: null,
+      textPending: false
+    });
     expect(staleText(marked({ summaryStale: true, contentChangedAt: "soon" }), false)).toEqual({
-      changedAt: null
+      changedAt: null,
+      textPending: false
     });
   });
 
@@ -788,5 +805,226 @@ describe("the update's consequence line, with its numbers (T243)", () => {
       expect(consequenceText(createTranslator(language), { archived: 4, kept: 2 })).not.toMatch(
         /sourcePage\.|\{/u
       );
+  });
+
+  it("says the person's notes move only while a saved text is pending, never on a part's mark (R6)", () => {
+    const t = createTranslator("pt-BR");
+    const base = paper();
+    const marked = (metadata: Record<string, unknown>, summaries: string[] = []) =>
+      ({
+        ...base,
+        metadata: { ...base.metadata, ...metadata },
+        summaries: summaries.map((generatedAt, index) => ({
+          id: `00000000-0000-4000-8000-0000000005${String(index).padStart(2, "0")}`,
+          summary: "s",
+          provider: "p",
+          model: "m",
+          promptVersion: "v",
+          generatedAt
+        }))
+      }) as SourceDetail;
+    // A text saved, no summary made since: the notes the person edited move.
+    expect(
+      staleText(marked({ summaryStale: true, contentChangedAt: "2026-11-20T10:00:00.000Z" }), false)
+    ).toEqual({ changedAt: "2026-11-20T10:00:00.000Z", textPending: true });
+    // The mark alone (main's `markAncestorSummariesStale` writes no date): no text to supersede.
+    expect(staleText(marked({ summaryStale: true }), false)?.textPending).toBe(false);
+    // A change older than the newest summary: the mark is a later part's, not the text's.
+    expect(
+      staleText(
+        marked({ summaryStale: true, contentChangedAt: "2026-11-20T10:00:00.000Z" }, [
+          "2026-11-21T10:00:00.000Z"
+        ]),
+        false
+      )?.textPending
+    ).toBe(false);
+    const line = consequenceText(t, { archived: 3, kept: 2 }, false);
+    expect(line).toBe(
+      "Atualizar arquiva as 3 notas geradas antes e gera notas novas. As outras 2 notas continuam como estão. Nada é apagado."
+    );
+    expect(consequenceText(t, undefined, false)).not.toContain("Notas do texto anterior");
+  });
+});
+
+/**
+ * T243 R3: a removed stored entry is named whole. The ORACLE is the leaf-by-leaf difference of the
+ * stored descriptor and `cleanDescriptor`'s output, made here apart from `lossesFor`: every leaf
+ * value the save drops or changes must be in the full text of the loss list (the lines uncut).
+ */
+describe("every stored value a save drops is named, whole (T243 R3)", () => {
+  const t = createTranslator("pt-BR");
+  const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const isBlank = (value: unknown): boolean =>
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && value.trim() === "") ||
+    (Array.isArray(value) && value.every(isBlank)) ||
+    (isObject(value) && Object.values(value).every(isBlank));
+  const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+  /** Every non-blank leaf the stored value holds and the cleaned one no longer holds as it was. */
+  const droppedLeaves = (stored: unknown, cleaned: unknown, path: string, out: string[][]) => {
+    if (isBlank(stored)) return;
+    if (Array.isArray(stored)) {
+      const left = Array.isArray(cleaned) ? [...cleaned] : [];
+      for (const entry of stored) {
+        // An entry kept is the first one left equal to it, or (an entry rebuilt, a creator) with its name.
+        let at = left.findIndex((each) => same(each, entry));
+        if (at < 0 && isObject(entry))
+          at = left.findIndex((each) => isObject(each) && same(each.name, entry.name));
+        const match = at >= 0 ? left.splice(at, 1)[0] : undefined;
+        droppedLeaves(entry, match, `${path}[]`, out);
+      }
+      return;
+    }
+    if (isObject(stored)) {
+      for (const [key, entry] of Object.entries(stored))
+        droppedLeaves(entry, isObject(cleaned) ? cleaned[key] : undefined, `${path}.${key}`, out);
+      return;
+    }
+    // A role written in another spelling of a listed role ("autor") names the same role: unchanged.
+    if (
+      path.endsWith("creators[].role") &&
+      typeof stored === "string" &&
+      creatorRoleKnown(stored) &&
+      cleaned === creatorRoleOf(stored)
+    )
+      return;
+    if (!same(stored, cleaned)) out.push([path, String(stored)]);
+  };
+
+  // Seeded (mulberry32, seed 243): the same descriptors on every run.
+  let state = 243;
+  const random = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+  const words = ["Lima", "Ana", "São Paulo", "“aspas”", "a; b", "x: y", "0000-0002", "ç", "Rui"];
+  const text = (long = false): string => {
+    const count =
+      long && random() < 0.4 ? 40 + Math.floor(random() * 30) : 1 + Math.floor(random() * 4);
+    return Array.from({ length: count }, () => pick(words)).join(" ");
+  };
+  const keyName = () => pick(["nickname", "affiliation", "note", "x", "old", "legacyId", "orcid"]);
+  const scalar = (): unknown =>
+    pick([
+      () => text(true),
+      () => Math.floor(random() * 1e9),
+      () => random() < 0.5,
+      () => null,
+      () => "  "
+    ])();
+  const value = (depth = 0): unknown => {
+    const roll = random();
+    if (depth > 1 || roll < 0.55) return scalar();
+    if (roll < 0.8)
+      return Array.from({ length: 1 + Math.floor(random() * 3) }, () => value(depth + 1));
+    return Object.fromEntries(
+      Array.from({ length: 1 + Math.floor(random() * 3) }, () => [keyName(), value(depth + 1)])
+    );
+  };
+  const creator = (): unknown => {
+    const entry: Record<string, unknown> = {};
+    const name = random();
+    entry.name = name < 0.6 ? text() : name < 0.75 ? "" : name < 0.85 ? "N".repeat(301) : scalar();
+    if (random() < 0.7) entry.role = pick(["author", "autor", "translator", "ilustrador", 5, ""]);
+    if (random() < 0.4) entry.sortName = random() < 0.8 ? text() : scalar();
+    if (random() < 0.4) entry.affiliation = random() < 0.8 ? text(true) : scalar();
+    if (random() < 0.4)
+      entry.externalIds =
+        random() < 0.6
+          ? { [pick(["orcid", "isni", "scopus"])]: random() < 0.7 ? text() : scalar() }
+          : scalar();
+    if (random() < 0.3) entry[keyName()] = value(1);
+    return random() < 0.05 ? scalar() : entry;
+  };
+  const descriptorOf = (): Record<string, unknown> => {
+    const base = { ...(paper().metadata.descriptor as Record<string, unknown>) };
+    base.creators = Array.from({ length: Math.floor(random() * 4) }, creator);
+    for (let extra = Math.floor(random() * 3); extra > 0; extra -= 1) base[keyName()] = value();
+    if (random() < 0.3)
+      base.tags = Array.from({ length: 1 + Math.floor(random() * 4) }, () =>
+        random() < 0.8 ? text() : scalar()
+      );
+    if (random() < 0.15) base.tags = Array.from({ length: 203 }, (_, index) => `tag ${index}`);
+    if (random() < 0.2)
+      base.cover = {
+        assetId: random() < 0.5 ? "00000000-0000-4000-8000-000000000a01" : text(),
+        [keyName()]: scalar()
+      };
+    if (random() < 0.2) base.doi = scalar();
+    if (random() < 0.1) base.title = scalar();
+    return base;
+  };
+
+  it("seed 243: every leaf the save drops or changes is in the loss list's full text", () => {
+    let dropped = 0;
+    let lines = 0;
+    let long = 0;
+    for (let round = 0; round < 400; round += 1) {
+      const stored = descriptorOf();
+      const detail = paper();
+      const sample = {
+        ...detail,
+        metadata: { ...detail.metadata, descriptor: stored }
+      } as SourceDetail;
+      const cleaned = cleanDescriptor(sample).descriptor;
+      const losses = lossesFor(sample, []);
+      const full = losses.map((loss) => lossItem(t, loss)).join("\n");
+      lines += losses.length;
+      long += losses.filter((loss) => lossItem(t, loss).length > 200).length;
+      const out: string[][] = [];
+      for (const [key, entry] of Object.entries(stored)) {
+        // The kind is the record's own; the provenance is the app's record of where values came from.
+        if (key === "type" || key === "provenance") continue;
+        droppedLeaves(entry, cleaned[key], key, out);
+      }
+      dropped += out.length;
+      for (const [path, leaf] of out)
+        expect(full, `round ${round}: “${path}” = ${leaf} is dropped unnamed`).toContain(leaf);
+    }
+    expect(dropped).toBeGreaterThan(400);
+    expect(lines).toBeGreaterThan(400);
+    expect(long).toBeGreaterThan(20);
+  });
+
+  it("an entry removed whole names every detail, with the app's label or else its stored key in quotes", () => {
+    const detail = paper();
+    const entry = {
+      name: "",
+      role: "translator",
+      sortName: "Lima, Ana",
+      affiliation: "Universidade de São Paulo",
+      nickname: "Aninha",
+      externalIds: { orcid: 18250097, scopus: "S-1" }
+    };
+    const sample = {
+      ...detail,
+      metadata: {
+        ...detail.metadata,
+        descriptor: {
+          ...(detail.metadata.descriptor as Record<string, unknown>),
+          creators: [entry, { name: "R. Andrade", role: "author" }]
+        }
+      }
+    } as SourceDetail;
+    const said = lossesFor(sample, []).map((loss) => lossItem(t, loss));
+    expect(said).toEqual([
+      "Entrada de Autoria sem nome: é removida, com o ORCID 18250097, o “scopus” S-1, o nome de ordenação “Lima, Ana”, o papel “translator”, a afiliação “Universidade de São Paulo” e o campo “nickname”: “Aninha”."
+    ]);
+  });
+
+  it("a line over 200 characters is cut at a word, whole on “ver tudo”; up to 200 it is whole", () => {
+    const short = "a ".repeat(100).trim();
+    expect(short.length).toBeLessThanOrEqual(200);
+    expect(cutLossLine(short)).toBeNull();
+    const long = `${"palavra ".repeat(40)}fim`;
+    const cut = cutLossLine(long)!;
+    expect(cut.length).toBeLessThanOrEqual(200);
+    expect(cut.endsWith("palavra…")).toBe(true);
+    expect(long.startsWith(cut.slice(0, -1))).toBe(true);
   });
 });

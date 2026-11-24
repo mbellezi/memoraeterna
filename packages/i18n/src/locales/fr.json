@@ -1411,7 +1411,7 @@
     "catalogue": {
       "errorNext": "Réessayez ; si cela échoue encore, continuez sans catalogue et remplissez à la main.",
       "noneCause": "Le catalogue n’a pas cette œuvre, ou n’a pas répondu à temps.",
-      "noneNext": "Réessayez, tapez l’ISBN de la page de crédits, ou continuez sans catalogue.",
+      "noneNext": "Redemander n’aide que s’il n’a pas répondu : une réponse sans notice est gardée un jour. Saisissez l’ISBN de la page de crédits, ou continuez sans catalogue.",
       "offline": "Cet ordinateur n’a pas de connexion internet : le catalogue n’a pas pu être consulté.",
       "offlineNext": "Connectez-vous et réessayez, ou continuez sans catalogue et remplissez à la main.",
       "sentIsbn": "Envoyé au catalogue (Open Library et Google Books) : ISBN {value}",
@@ -2109,6 +2109,16 @@
         "sections": "déjà dans l’article"
       },
       "inLibrary": "déjà dans la Bibliothèque",
+      "keptCount": {
+        "articles": "Un collage a été gardé : {count} articles pas encore créés.",
+        "chapters": "Un collage a été gardé : {count} chapitres pas encore créés.",
+        "sections": "Un collage a été gardé : {count} sections pas encore créées."
+      },
+      "keptCountOne": {
+        "articles": "Un collage a été gardé : 1 article pas encore créé.",
+        "chapters": "Un collage a été gardé : 1 chapitre pas encore créé.",
+        "sections": "Un collage a été gardé : 1 section pas encore créée."
+      },
       "keptExisting": "l’existante est gardée",
       "keptLine": {
         "articles": "Un collage a été gardé : il reste {parts}.",
@@ -2146,6 +2156,16 @@
       "leadOut": "laissé de côté",
       "leadOutAlone": "Le texte avant le premier titre est laissé de côté.",
       "leadSeparate": "Séparer",
+      "leadUndone": {
+        "articles": "séparé : « {number} » ne sera pas créé",
+        "chapters": "séparé : le chapitre {number} ne sera pas créé",
+        "sections": "séparé : la section {number} ne sera pas créée"
+      },
+      "leadUndoneLine": {
+        "articles": "Le texte avant le premier titre est de nouveau laissé de côté : « {number} », où vous l’aviez ajouté, ne sera pas créé.",
+        "chapters": "Le texte avant le premier titre est de nouveau laissé de côté : le chapitre {number}, où vous l’aviez ajouté, ne sera pas créé.",
+        "sections": "Le texte avant le premier titre est de nouveau laissé de côté : la section {number}, où vous l’aviez ajouté, ne sera pas créée."
+      },
       "leave": {
         "description": "Le texte collé et les choix de l’aperçu sont perdus ; rien n’a été créé.",
         "discard": "Abandonner",
@@ -2153,6 +2173,8 @@
         "title": "Abandonner le texte collé ?"
       },
       "leaveOut": "Laisser de côté",
+      "leaveOutAnchor": "{count} lignes répètent ce texte et sont marquées « Ne pas créer » : si celle-ci est laissée de côté, elles seront créées.",
+      "leaveOutAnchorOne": "« {title} » répète ce texte et est marqué « Ne pas créer » : si cette ligne est laissée de côté, il sera créé.",
       "leaveOutName": "Laisser « {title} » de côté",
       "leftOut": "laissé de côté",
       "leftOutHead": "{count} lignes sont laissées de côté.",
@@ -2187,9 +2209,11 @@
         "chapters": "{saved} chapitres sur {total} enregistrés · le chapitre {part} n’a pas été enregistré. {reason} Son texte reste ici.",
         "sections": "{saved} sections sur {total} enregistrées · la section {part} n’a pas été enregistrée. {reason} Son texte reste ici."
       },
+      "pastPlan": "Les {numbers} viennent après le plan, qui s’arrête au {last}.",
+      "pastPlanOne": "Le {numbers} vient après le plan, qui s’arrête au {last}.",
       "pasteAgain": "Coller à nouveau",
-      "pasted": "collé : {words} mots, {count} titres {mark}",
-      "pastedOne": "collé : {words} mots, 1 titre {mark}",
+      "pasted": "collé : {words} mots, {count} titres avec {mark}",
+      "pastedOne": "collé : {words} mots, 1 titre avec {mark}",
       "pasteHint": {
         "articles": "Chaque titre (#) devient un article ; le texte avant le premier titre reste de côté sauf si vous le joignez.",
         "chapters": "Chaque titre (#) devient un chapitre ; le texte avant le premier titre reste de côté sauf si vous le joignez.",
@@ -2209,6 +2233,7 @@
       "processFailed": "Enregistré, mais la génération des notes n’a pas démarré ; utilisez « Générer les notes » sur la page de chaque partie.",
       "putBack": "Réintégrer",
       "putBackName": "Réintégrer « {title} »",
+      "released": "« {title} » a été laissé de côté : ce texte sera maintenant créé ici.",
       "resume": {
         "close": "« Fermer » garde ce collage : il est encore là à votre retour.",
         "retry": {
@@ -2338,8 +2363,8 @@
         "articles": "{count} articles reprennent le titre d’une autre ligne : tous seront créés."
       },
       "blocked": {
-        "one": "Pour créer, donnez un autre numéro à « {title} ».",
-        "many": "Pour créer, donnez un autre numéro aux {count} lignes signalées.",
+        "one": "Pour créer, donnez un autre numéro à « {title} » ou laissez cette ligne de côté.",
+        "many": "Pour créer, donnez d’autres numéros aux {count} lignes signalées ou laissez-les de côté.",
         "nothing": "Rien à créer."
       },
       "below": {
@@ -2738,7 +2763,9 @@
         "heading": "Reste",
         "knowledge": "{count} notes écrites à partir de vos questions, avec leurs preuves",
         "knowledgeOne": "1 note écrite à partir de vos questions, avec ses preuves",
-        "others": "Vos autres sources, notes et sujets"
+        "others": "Vos autres sources et notes",
+        "topics": "Les sujets : aucun n’est supprimé ; ceux qui contenaient ses notes sont réorganisés ensuite",
+        "original": "Le fichier d’origine sur votre ordinateur : seule la copie gardée par l’app est retirée"
       },
       "title": "Supprimer “{title}” ?",
       "warned": {
@@ -2747,7 +2774,10 @@
       }
     },
     "details": {
-      "earlier": "Versions précédentes"
+      "earlier": "Versions précédentes",
+      "versionShown": "Le texte du {date}",
+      "versionShownCurrent": "Le texte actuel, du {date}",
+      "versionShownUndated": "Un texte antérieur"
     },
     "edit": "Modifier la source",
     "errors": {
@@ -2806,7 +2836,7 @@
       "key": "Espace",
       "notes": "Les notes apparaissent ici dès qu’elles sont prêtes, déjà avec leur chemin dans l’arbre. Cliquez sur l’une pour l’ouvrir à côté ; {key} l’aperçoit sans l’ouvrir."
     },
-    "historyHint": "Le contenu précédent est en lecture seule. Jusqu’à 100 documents récents sont affichés ; les preuves originales sont conservées.",
+    "historyHint": "Chaque fois que le texte de cette source change, le texte d’avant est gardé ici pour la lecture (les 100 plus récents). Choisissez une date pour lire le texte tel qu’il était.",
     "meta": {
       "addedOn": "ajoutée le {date}",
       "addedToday": "ajoutée aujourd’hui, {time}",
@@ -3359,6 +3389,8 @@
       "reloadedChanged": "Rechargé : le plan enregistré a changé après l’ouverture de celui-ci ; enregistrer maintenant le remplace par celui-ci.",
       "save": "Enregistrer le plan",
       "savedLabel": "Plan actuel",
+      "stateOut": "Elle reste hors du plan.",
+      "stateOutDefault": "Pour l’instant, elle reste hors du plan.",
       "toCheck": "{count} lignes à vérifier",
       "toCheckOne": "1 ligne à vérifier",
       "undecided": "{count} lignes à vérifier : elles restent hors du plan, à moins que vous ne les gardiez ou ne leur donniez un numéro.",
@@ -3379,7 +3411,17 @@
         "invalid": "{count} avec une erreur",
         "invalidOne": "1 avec une erreur",
         "kept": "{count} gardées sans numéro",
-        "keptOne": "1 gardée sans numéro"
+        "keptOne": "1 gardée sans numéro",
+        "planned": {
+          "articles": "{count} articles prévus",
+          "chapters": "{count} chapitres prévus",
+          "sections": "{count} sections prévues"
+        },
+        "plannedOne": {
+          "articles": "1 article prévu",
+          "chapters": "1 chapitre prévu",
+          "sections": "1 section prévue"
+        }
       },
       "numberPlaceholder": "n°",
       "wasKept": "Elle était déjà dans le plan : elle y reste.",
@@ -3416,8 +3458,8 @@
       "beforeForm": "Enregistrer les détails ne génère ni ne modifie de notes.",
       "chooseModel": "En choisir un dans Réglages › IA",
       "conflictCopy": "copie votre texte dans le presse-papiers ; rien ne change ici.",
-      "conflictDiscardForm": "laisse vos modifications et affiche la version la plus récente.",
-      "conflictDiscardText": "laisse votre texte et revient à la version la plus récente.",
+      "conflictDiscardForm": "jette ce que vous avez modifié et affiche la version la plus récente.",
+      "conflictDiscardText": "jette votre texte et affiche la version la plus récente ; copiez-le d’abord pour le garder.",
       "conflictDoesJoin": " : ",
       "conflictFormBody": "Vos modifications sont toujours là ; rien n’a été enregistré.",
       "conflictReloadForm": "apporte la version la plus récente et garde ce que vous avez saisi ; les champs modifiés des deux côtés sont marqués à vérifier.",
@@ -3438,8 +3480,8 @@
       "fixInDetails": "Corriger dans Détails",
       "learnMore": "En savoir plus",
       "leaveDescription": "Vous avez modifié cette source sans l’enregistrer. Continuez pour terminer, ou abandonnez les modifications et poursuivez.",
-      "lockedNeedsYou": "La génération des notes de cette source vous attend ; la modification revient quand elle se termine ou est annulée.",
-      "lockedPaused": "Les notes de cette source sont en pause ; la modification revient quand la génération se termine ou est annulée.",
+      "lockedNeedsYou": "La génération des notes de cette source vous attend. La modification revient quand vous répondez et qu’elle se termine, ou que vous l’annulez.",
+      "lockedPaused": "Vous avez mis en pause la génération des notes de cette source ; elle ne reprend pas d’elle-même. La modification revient quand vous la reprenez et qu’elle se termine, ou que vous l’annulez.",
       "lockedTop": "Les notes de cette source sont en cours de génération. Impossible de modifier pour l’instant ; la modification revient quand elles sont prêtes.",
       "lookup": "Chercher dans le catalogue",
       "lookupError": "Le catalogue n’a pas pu être consulté. Rien n’a changé dans le formulaire.",
@@ -3449,8 +3491,16 @@
       "lookupSame": "La fiche du catalogue contient les mêmes valeurs que le formulaire.",
       "lookupSameFields": "Identiques : {fields}.",
       "lookupSent": "Envoyé : {query}",
+      "lossAhead": "L’enregistrement demande confirmation : il {parts}.",
+      "lossAskLead": "Cet enregistrement {parts}.",
+      "lossCountAdjust": "en ajuste {count}",
+      "lossCountAdjustOne": "en ajuste 1",
+      "lossCountCheck": "vous demande de vérifier les détails de {count} auteurs",
+      "lossCountCheckOne": "vous demande de vérifier les détails d’1 auteur",
+      "lossCountRemove": "retire {count} anciennes valeurs",
+      "lossCountRemoveOne": "retire 1 ancienne valeur",
       "lossGone": "Ce qui est retiré ne revient pas.",
-      "lossIntro": "Cette source garde des valeurs dans un format que l’app n’accepte plus. Tout enregistrement de cette source les retire ou les ajuste :",
+      "lossIntro": "Cette source les garde dans un format que l’app n’accepte plus ; tout enregistrement les retire ou les ajuste :",
       "lossItemCreatorDetail": "Détail « {value} » ({name}) : l’app ne garde pas ce détail ; il est retiré.",
       "lossItemCreatorInvalid": "Détail « {value} » ({name}) : invalide ; il est retiré.",
       "lossItemCreatorNameLongWith": "Entrée de {field} « {value} » : le nom dépasse 300 caractères ; elle est retirée, avec {details}.",
@@ -3459,13 +3509,14 @@
       "lossItemDetails": "Détails « {value} » ({name}) : plus personne dans la liste ne porte ce nom ; ils sont retirés.",
       "lossItemInvalid": "{field} « {value} » : invalide ; il est retiré.",
       "lossItemNickname": "Surnom « {value} » ({name}) : l’app ne garde pas les surnoms ; il est retiré.",
-      "lossItemOverflow": "{field} : {count} au-delà de la limite de {cap}, à partir de « {value} » ; ils sont retirés.",
+      "lossItemOverflow": "{field} : {count} au-delà de la limite de {cap} : « {value} » ; ils sont retirés.",
       "lossItemOverflowOne": "{field} « {value} » : au-delà de la limite de {cap} ; il est retiré.",
       "lossItemRole": "Rôle « {value} » ({name}) : absent de la liste de l’app ; devient « {role} ».",
-      "lossItemTagOverflow": "Étiquettes : {count} au-delà de la limite de {cap}, à partir de « {value} » ; elles sont retirées.",
+      "lossItemTagOverflow": "Étiquettes : {count} au-delà de la limite de {cap} : « {value} » ; elles sont retirées.",
       "lossItemTagOverflowOne": "Étiquette « {value} » : au-delà de la limite de {cap} étiquettes ; elle est retirée.",
       "lossItemTitle": "Titre gardé « {value} » : différent du titre de la source ; devient « {to} ».",
       "lossItemUnknown": "{field} « {value} » : ce type de source ne garde pas ce champ ; il est retiré.",
+      "lossSeeAll": "tout voir",
       "lossWhyRename": "Cela apparaît maintenant parce qu’enregistrer le titre réécrit toute la fiche.",
       "lossWhyText": "Cela apparaît maintenant parce qu’enregistrer le texte réécrit toute la fiche.",
       "newer": "Dans la version la plus récente : {value}",
@@ -3479,7 +3530,8 @@
       "reloaded": "Rechargé. Vérifiez les {count} champs marqués avant d’enregistrer.",
       "reloadedNone": "Rechargé. Vos modifications sont toujours là, sur la version la plus récente.",
       "reloadedOne": "Rechargé. Vérifiez le champ marqué avant d’enregistrer.",
-      "renameReasonPaused": "Disponible quand la génération sera terminée ou annulée.",
+      "renameReasonPaused": "Disponible quand vous reprendrez la génération en pause et qu’elle sera terminée, ou que vous l’annulerez.",
+      "renameReasonNeedsYou": "Disponible quand vous aurez répondu à ce que la génération attend et qu’elle sera terminée, ou que vous l’annulerez.",
       "renameReasonRun": "Disponible quand les notes seront terminées.",
       "routeChecking": "Vérification du modèle d’écriture…",
       "routeError": "Impossible de vérifier le modèle d’écriture.",
@@ -3487,8 +3539,8 @@
       "routeMeteredUnnamed": "modèle distant, facturé à l’usage ; le montant s’affiche quand la génération commence",
       "routeRetry": "Réessayer",
       "runReason": "Attendez la fin du traitement pour modifier.",
-      "runReasonNeedsYou": "La génération des notes vous attend ; la modification revient quand elle se termine ou est annulée.",
-      "runReasonPaused": "La génération des notes est en pause ; la modification revient quand elle se termine ou est annulée.",
+      "runReasonNeedsYou": "La génération des notes vous attend ; la modification revient quand vous répondez et qu’elle se termine, ou que vous l’annulez.",
+      "runReasonPaused": "La génération des notes est en pause et ne reprend pas d’elle-même ; la modification revient quand vous la reprenez et qu’elle se termine, ou que vous l’annulez.",
       "saveAnyway": "Enregistrer quand même",
       "saved": "Enregistré",
       "savedAnnounce": "Modifications enregistrées.",
@@ -3520,25 +3572,32 @@
       "updateNotes": "Mettre à jour les notes avec le nouveau texte",
       "updateNotesShort": "Mettre à jour les notes",
       "updateNothingDeleted": "Rien n’est supprimé.",
+      "updateOthersOne": "L’autre note reste telle quelle.",
+      "updateOthers": "Les {count} autres notes restent telles quelles.",
       "updateUnfinished": "La mise à jour n’a pas abouti ; le texte précédent et ses notes restent utilisés.",
       "updating": "Mise en file de la mise à jour des notes…",
-      "waitFooter": "Modification suspendue pendant la génération des notes. Ce que vous avez déjà changé reste ici et pourra être enregistré quand elle sera terminée.",
-      "waitFooterPaused": "Modification suspendue tant que la génération est en pause. Ce que vous avez déjà changé reste ici et pourra être enregistré quand elle se terminera ou sera annulée.",
+      "waitFooter": "Vos modifications restent ici ; l’enregistrement revient quand les notes seront terminées.",
+      "waitFooterPaused": "Vos modifications restent ici ; l’enregistrement revient quand vous reprenez la génération et qu’elle se termine, ou que vous l’annulez.",
+      "waitFooterNeedsYou": "Vos modifications restent ici ; l’enregistrement revient quand vous répondez à la génération et qu’elle se termine, ou que vous l’annulez.",
       "youTyped": "saisi par vous",
       "carriedIntro": "Vérifiez avant d’enregistrer :",
       "carriedMore": "Vérifiez aussi :",
-      "lossItemCarried": "« {name} » garde {details}, qui appartenaient à « {from} ».",
-      "lossItemCarriedOne": "« {name} » garde {details}, qui appartenait à « {from} ».",
+      "lossItemCarried": "{details}, de « {from} », passent à « {name} » : vérifiez que c’est la même personne.",
+      "lossItemCarriedOne": "{details}, de « {from} », passe à « {name} » : vérifiez que c’est la même personne.",
       "carriedSortName": "le nom de tri « {value} »",
       "carriedId": "l’identifiant {label} {value}",
+      "carriedRole": "le rôle « {value} »",
+      "carriedAffiliation": "l’affiliation « {value} »",
+      "carriedOther": "le champ « {key} » : « {value} »",
       "discardTitle": "Abandonner vos modifications ?",
       "discardDescription": "Ce que vous avez saisi ici est abandonné ; la source reste à la version la plus récente.",
       "discardConfirm": "Abandonner",
       "discardKeep": "Continuer la modification",
       "fixInDetailsNote": "« Corriger dans Détails » ouvre la fiche avec votre titre déjà saisi ; rien n’est encore enregistré. « Annuler » abandonne le nouveau titre.",
       "lossItemCreatorNameLong": "Entrée de {field} « {value} » : le nom dépasse 300 caractères ; elle est retirée.",
-      "waitFooterClean": "Modification suspendue pendant la génération des notes ; elle revient quand celle-ci est terminée.",
-      "waitFooterPausedClean": "Modification suspendue tant que la génération est en pause ; elle revient quand celle-ci se termine ou est annulée."
+      "waitFooterClean": "Aucune modification ; l’enregistrement revient quand les notes seront terminées.",
+      "waitFooterPausedClean": "Aucune modification ; l’enregistrement revient quand vous reprenez la génération et qu’elle se termine, ou que vous l’annulez.",
+      "waitFooterNeedsYouClean": "Aucune modification ; l’enregistrement revient quand vous répondez à la génération et qu’elle se termine, ou que vous l’annulez."
     },
     "rename": {
       "action": "Renommer",

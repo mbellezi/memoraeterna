@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Search } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { activityHosted, openActivity } from "../../../components/activity/activity-open";
 import { RunningRing, SolidCheck, SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
@@ -44,6 +45,31 @@ export interface StripActions {
 }
 
 const box = "mb-6 rounded-xl border border-border bg-background";
+
+/**
+ * A sentence that names Activity (T243): the word opens the Activity drawer (`openActivity`, the
+ * shell's typed command), so "Retome pela Atividade" is a way there, not only directions to it.
+ */
+function ActivityWord({ t, sentence }: { t: Translator; sentence: string }) {
+  const word = t("activity.title");
+  const at = sentence.indexOf(word);
+  // Where no shell hosts Activity (a test, a lone panel), the words stay words: no dead control.
+  if (at < 0 || !activityHosted()) return <>{sentence}</>;
+  return (
+    <>
+      {sentence.slice(0, at)}
+      <button
+        type="button"
+        data-open-activity=""
+        className={inlineLink}
+        onClick={() => void openActivity()}
+      >
+        {word}
+      </button>
+      {sentence.slice(at + word.length)}
+    </>
+  );
+}
 
 /** A quiet link inside a line of text (the milestone's "perguntar", the done line's Histórico). */
 export const inlineLink =
@@ -384,7 +410,12 @@ export function SourceStrip({
       </section>
     );
 
-  const message = (children: ReactNode, glyph: ReactNode, buttons?: ReactNode, kept?: string) => (
+  const message = (
+    children: ReactNode,
+    glyph: ReactNode,
+    buttons?: ReactNode,
+    kept?: ReactNode
+  ) => (
     <section
       role="group"
       aria-label={t("sourcePage.strip.group")}
@@ -433,7 +464,7 @@ export function SourceStrip({
         </svg>
       </span>,
       undefined,
-      t("sourcePage.strip.pausedKept")
+      <ActivityWord t={t} sentence={t("sourcePage.strip.pausedKept")} />
     );
 
   // error

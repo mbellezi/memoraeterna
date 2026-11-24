@@ -452,8 +452,9 @@ export function CatalogueBlock({
             <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
           {/* T243 B5: main gives no records both when the catalogue has none and when it did not
-              answer in time (metadata-enrichment-service.ts), so the cause names both, and
-              "Tentar de novo" is the next step for the second. */}
+              answer in time (metadata-enrichment-service.ts `search`), so the cause names both.
+              Main keeps an answer with no records for a day (`putCached`, `cacheTtlMs` 24 h) and a
+              failure for none: the next step says asking again helps only in the second case. */}
           <div
             className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-3 text-sm"
             data-lookup-none=""

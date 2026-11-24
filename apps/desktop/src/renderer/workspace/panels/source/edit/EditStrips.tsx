@@ -87,6 +87,19 @@ const textColumn = "pl-6";
 export interface UpdateCounts {
   archived: number;
   kept: number;
+  /**
+   * The notes on the tab the update leaves as they are (T243): a part's, one the knowledge owns, one
+   * already archived; with the two others it adds up to the tab's count.
+   */
+  others?: number;
+}
+
+/** "As outras 2 notas continuam como estão." (T243), or nothing for none. */
+function othersText(t: Translator, count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1
+    ? t("sourcePage.inPlaceEdit.updateOthersOne")
+    : t("sourcePage.inPlaceEdit.updateOthers", { values: { count } });
 }
 
 /**
@@ -95,7 +108,28 @@ export interface UpdateCounts {
  * the person's own (edited or approved) move to "Notas do texto anterior"; then that nothing is
  * deleted. Without counts, the line of T241.
  */
-export function consequenceText(t: Translator, counts: UpdateCounts | undefined): string {
+export function consequenceText(
+  t: Translator,
+  counts: UpdateCounts | undefined,
+  /**
+   * T243 R6: the person's notes move to "Notas do texto anterior" only when a text supersession is
+   * pending (a text saved); a summary marked stale by a part's change supersedes no text.
+   */
+  notesMove = true
+): string {
+  if (!notesMove)
+    return [
+      counts && counts.archived > 0
+        ? counts.archived === 1
+          ? t("sourcePage.inPlaceEdit.updateArchivesOne")
+          : t("sourcePage.inPlaceEdit.updateArchives", { values: { count: counts.archived } })
+        : t("sourcePage.inPlaceEdit.updateMakesNew"),
+      // With no text to supersede, the person's notes stay current, as the others do.
+      counts ? othersText(t, counts.kept + (counts.others ?? 0)) : null,
+      t("sourcePage.inPlaceEdit.updateNothingDeleted")
+    ]
+      .filter((sentence) => sentence !== null)
+      .join(" ");
   if (!counts) return t("sourcePage.inPlaceEdit.updateConsequence");
   const archive =
     counts.archived === 0
@@ -109,26 +143,22 @@ export function consequenceText(t: Translator, counts: UpdateCounts | undefined)
       : counts.kept === 1
         ? t("sourcePage.inPlaceEdit.updateKeptOne")
         : t("sourcePage.inPlaceEdit.updateKept", { values: { count: counts.kept } });
-  return [archive, kept, t("sourcePage.inPlaceEdit.updateNothingDeleted")]
+  return [
+    archive,
+    kept,
+    othersText(t, counts.others ?? 0),
+    t("sourcePage.inPlaceEdit.updateNothingDeleted")
+  ]
     .filter((sentence) => sentence !== null)
     .join(" ");
 }
 
 /**
- * "Saiba mais" (S2): what the strip leaves out of its first read, folded: what the update archives,
- * that nothing is deleted, that a small correction needs no update, and the way to the previous text.
- * The slim line, which has no room for the consequence line, folds that line in first.
+ * "Saiba mais" (S2): what the strip leaves out of its first read, folded: that a small correction
+ * needs no update, and the way to the previous text. What the update archives is the consequence
+ * line, in sight beside the button on both the strip and the stale line (T243: never said twice).
  */
-function LearnMore({
-  t,
-  consequence,
-  onShowEarlier
-}: {
-  t: Translator;
-  /** The consequence line, on the slim line that has no room for it at rest. */
-  consequence?: string;
-  onShowEarlier: () => void;
-}) {
+function LearnMore({ t, onShowEarlier }: { t: Translator; onShowEarlier: () => void }) {
   return (
     <details data-learn-more="" className="group text-sm text-foreground">
       <summary
@@ -144,8 +174,6 @@ function LearnMore({
         {t("sourcePage.inPlaceEdit.learnMore")}
       </summary>
       <div className="mt-1.5 grid gap-1 [text-wrap:pretty]">
-        {consequence ? <p className="m-0">{consequence}</p> : null}
-        <p className="m-0">{t("sourcePage.inPlaceEdit.updateArchived")}</p>
         {/* The honest advice for the common case (MNOTES). */}
         <p className="m-0" data-small-correction="">
           {t("sourcePage.inPlaceEdit.smallCorrection")}
@@ -361,6 +389,7 @@ export function StaleLine({
   t,
   counts,
   changedAt,
+  textPending = true,
   action,
   route,
   now,
@@ -373,6 +402,8 @@ export function StaleLine({
   /** What the update does to the current notes, counted (T243). */
   counts?: UpdateCounts;
   changedAt: string | null;
+  /** A saved text the notes do not follow yet (R6): only then do the person's notes move. */
+  textPending?: boolean;
   action: NotesUpdateState;
   route: NotesRoute | undefined;
   /** When the page was read: the date is said against it. */
@@ -387,7 +418,7 @@ export function StaleLine({
   const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
   const state = routeState(t, route);
-  const caption = consequenceText(t, counts);
+  const caption = consequenceText(t, counts, textPending);
   return (
     // The page's main column has one right edge (S5).
     // One structure at every width (C4): the sentence on its own line, the buttons under it.
@@ -422,9 +453,14 @@ export function StaleLine({
           </Tooltip>
           <RouteLabel label={state.label} />
         </div>
-        <span id={captionId} className="sr-only">
+        {/* T243: the one-sentence consequence in sight beside "Atualizar notas", not only a hint. */}
+        <p
+          id={captionId}
+          data-update-consequence=""
+          className="m-0 text-sm text-foreground [text-wrap:pretty]"
+        >
           {caption}
-        </span>
+        </p>
         <RouteProblem
           t={t}
           id={reasonId}
@@ -432,7 +468,7 @@ export function StaleLine({
           onChooseModel={onChooseModel}
           onRetryRoute={onRetryRoute}
         />
-        <LearnMore t={t} consequence={caption} onShowEarlier={onShowEarlier} />
+        <LearnMore t={t} onShowEarlier={onShowEarlier} />
         <ActionStatus t={t} action={action} />
       </div>
     </div>

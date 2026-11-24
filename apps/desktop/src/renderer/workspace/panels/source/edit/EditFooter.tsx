@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { AlertTriangle, Clock, Copy, Info, RefreshCw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -60,11 +60,14 @@ const idLabels: Record<string, string> = {
  */
 function carriedItem(t: Translator, loss: StoredLoss): string {
   const details = detailsSaid(t, loss);
+  // T243: what moves leads, then whose it was and to whom ("O ORCID A-1, de “Ana Lima”, passa para
+  // “Ana Lira”: confira…"): the details open the sentence, so their first letter is a capital.
+  const lead = details.text.charAt(0).toLocaleUpperCase(t.locale) + details.text.slice(1);
   return t(
     details.count === 1
       ? "sourcePage.inPlaceEdit.lossItemCarriedOne"
       : "sourcePage.inPlaceEdit.lossItemCarried",
-    { values: { name: loss.subject ?? "", from: loss.from ?? "", details: details.text } }
+    { values: { name: loss.subject ?? "", from: loss.from ?? "", details: lead } }
   );
 }
 
@@ -74,13 +77,28 @@ function carriedItem(t: Translator, loss: StoredLoss): string {
  * leads.
  */
 function detailsSaid(t: Translator, loss: StoredLoss): { text: string; count: number } {
-  const ordered = [...(loss.details ?? [])].sort(
-    ([left], [right]) => Number(left === "sortName") - Number(right === "sortName")
-  );
+  // T243 R3: an identifier is "externalIds.orcid" in a whole entry's details, "orcid" elsewhere.
+  // A creator's own details (`details`, `carried`) are its sort name, affiliation and identifiers.
+  const whole = loss.reason === "invalid";
+  const idOf = (key: string) => (key.startsWith("externalIds.") ? key.slice(12) : key);
+  const isId = (key: string) =>
+    key.startsWith("externalIds.") ||
+    (!whole && key !== "sortName" && key !== "affiliation" && key !== "role");
+  const rank = (key: string) => (isId(key) ? 0 : key === "sortName" ? 1 : 2);
+  const ordered = [...(loss.details ?? [])].sort(([left], [right]) => rank(left) - rank(right));
+  // Every detail the entry takes along, by the app's label, else by its stored key in quotes.
   const details = ordered.map(([key, value]) =>
     key === "sortName"
       ? t("sourcePage.inPlaceEdit.carriedSortName", { values: { value } })
-      : t("sourcePage.inPlaceEdit.carriedId", { values: { label: idLabels[key] ?? key, value } })
+      : key === "role"
+        ? t("sourcePage.inPlaceEdit.carriedRole", { values: { value } })
+        : key === "affiliation"
+          ? t("sourcePage.inPlaceEdit.carriedAffiliation", { values: { value } })
+          : isId(key)
+            ? t("sourcePage.inPlaceEdit.carriedId", {
+                values: { label: idLabels[idOf(key)] ?? `“${idOf(key)}”`, value }
+              })
+            : t("sourcePage.inPlaceEdit.carriedOther", { values: { key, value } })
   );
   return {
     text: new Intl.ListFormat(t.locale, { type: "conjunction" }).format(details),
@@ -167,6 +185,43 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
   }
 }
 
+/** The longest loss line shown whole (T243 R3); a longer one is cut at a word, "ver tudo" opens it. */
+export const lossLineCap = 200;
+
+/** A loss line cut at a word boundary under the cap, with "…"; null when it fits whole. */
+export function cutLossLine(text: string, cap = lossLineCap): string | null {
+  if (text.length <= cap) return null;
+  const head = text.slice(0, cap - 1);
+  const space = head.search(/\s\S*$/u);
+  return `${(space > cap / 2 ? head.slice(0, space) : head).trimEnd()}…`;
+}
+
+/**
+ * One loss line (T243 R3): whole up to 200 characters; longer, cut at a word with "ver tudo", which
+ * shows it whole in place. Every value the save drops is in the whole line.
+ */
+export function LossText({ t, loss }: { t: Translator; loss: StoredLoss }) {
+  const [whole, setWhole] = useState(false);
+  const text = lossItem(t, loss);
+  const cut = whole ? null : cutLossLine(text);
+  if (cut === null) return <>{text}</>;
+  return (
+    <>
+      {cut}{" "}
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        data-loss-see-all=""
+        className="-my-1 inline-flex"
+        onClick={() => setWhole(true)}
+      >
+        {t("sourcePage.inPlaceEdit.lossSeeAll")}
+      </Button>
+    </>
+  );
+}
+
 /** Why the list shows on a save that did not touch the details (S3): it writes the whole record. */
 const lossWhy = {
   rename: "sourcePage.inPlaceEdit.lossWhyRename",
@@ -240,7 +295,7 @@ function LossGroup({
       >
         {losses.map((loss, index) => (
           <li key={index} className="[overflow-wrap:anywhere] [text-wrap:pretty]">
-            {lossItem(t, loss)}
+            <LossText t={t} loss={loss} />
           </li>
         ))}
       </ul>
@@ -296,6 +351,10 @@ export function LossList({
       aria-label={focusOnShow ? (dropped.length > 0 ? lossIntro : carriedIntro) : undefined}
       className="grid min-w-0 gap-1.5 outline-none"
     >
+      {/* T243: the ask leads with what it is about, counted, as the footer said before the click. */}
+      <p data-loss-lead="" className="m-0 pl-5.5 text-sm font-semibold text-foreground">
+        {lossCounts(t, losses, "ask")}
+      </p>
       {dropped.length > 0 ? <LossGroup t={t} intro={lossIntro} losses={dropped} warn /> : null}
       {dropped.length > 0 ? (
         <p data-loss-gone="" className="m-0 pl-5.5 text-sm text-foreground [text-wrap:pretty]">
@@ -320,6 +379,53 @@ export function LossList({
         <div className="flex flex-wrap items-center gap-2 pl-5.5 pt-1">{children}</div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * What a save's ask is about, counted (T243): "remove 6 valores antigos e ajusta 1" (a role read as
+ * another, a stored title replaced), "e pede para conferir 1" (details kept under another name).
+ * `ahead`: the footer's line before the click ("Salvar pede confirmação: …"); `ask`: the ask's lead.
+ */
+export function lossCounts(
+  t: Translator,
+  losses: readonly StoredLoss[],
+  where: "ahead" | "ask"
+): string {
+  const adjusted = losses.filter(
+    (loss) => loss.reason === "role" || loss.reason === "title"
+  ).length;
+  const checked = losses.filter((loss) => loss.reason === "carried").length;
+  const removed = losses.length - adjusted - checked;
+  const parts = [
+    removed === 0
+      ? null
+      : t(
+          removed === 1
+            ? "sourcePage.inPlaceEdit.lossCountRemoveOne"
+            : "sourcePage.inPlaceEdit.lossCountRemove",
+          { values: { count: removed } }
+        ),
+    adjusted === 0
+      ? null
+      : t(
+          adjusted === 1
+            ? "sourcePage.inPlaceEdit.lossCountAdjustOne"
+            : "sourcePage.inPlaceEdit.lossCountAdjust",
+          { values: { count: adjusted } }
+        ),
+    checked === 0
+      ? null
+      : t(
+          checked === 1
+            ? "sourcePage.inPlaceEdit.lossCountCheckOne"
+            : "sourcePage.inPlaceEdit.lossCountCheck",
+          { values: { count: checked } }
+        )
+  ].filter((part): part is string => part !== null);
+  return t(
+    where === "ahead" ? "sourcePage.inPlaceEdit.lossAhead" : "sourcePage.inPlaceEdit.lossAskLead",
+    { values: { parts: listOf(t, parts) } }
   );
 }
 
@@ -374,6 +480,8 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
   }
   // The list of stored values a save drops stands in for what a save does (P1).
   if (edit.lossAsked) return null;
+  // T243: before the click, the footer says the save asks first, and what it will ask about.
+  if (edit.losses.length > 0) return { tone: "warning", text: lossCounts(t, edit.losses, "ahead") };
   // What a save does: the details generate nothing; the text asks afterwards (D8).
   return {
     tone: "info",
@@ -416,6 +524,7 @@ export function EditFooter({
   onCancel: () => void;
 }) {
   const session = edit.session;
+  const waitId = useId();
   if (session.kind !== "form" && session.kind !== "text") return null;
   const status = statusOf(t, edit, running);
   // The unsaved line names the fields by their labels (S3): "campos Veículo e Página final".
@@ -438,6 +547,8 @@ export function EditFooter({
   // After the page named the stored values a save would drop, the save is a second act (N1); the
   // list shows beside any other status, a reload's "check the marked fields" included (Q3).
   const asked = edit.lossAsked && !session.refusal;
+  // A refusal says its own line; otherwise a run holding the save says it (T243).
+  const waiting = running && !conflict && status === null;
   const icon =
     status?.tone === "warning" ? (
       <AlertTriangle aria-hidden="true" className="text-warning" />
@@ -473,6 +584,23 @@ export function EditFooter({
               focusOnShow
             />
           </div>
+        </div>
+      ) : null}
+      {waiting ? (
+        // T243: under a run the footer says one thing, in one line across the column: what
+        // happens to the save and until when (the state itself is said where the form starts).
+        <div className="border-b border-border px-(--top-pl) py-2">
+          <p
+            id={waitId}
+            data-edit-wait=""
+            className={cn(
+              "m-0 flex min-w-0 items-start gap-2 text-sm text-secondary-foreground [text-wrap:pretty] [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
+              column
+            )}
+          >
+            <Clock aria-hidden="true" />
+            <span className="min-w-0 flex-1">{waitLine}</span>
+          </p>
         </div>
       ) : null}
       {status ? (
@@ -515,12 +643,7 @@ export function EditFooter({
           )}
         >
           <p className="m-0 flex min-w-0 flex-1 items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]">
-            {running && !conflict ? (
-              <>
-                <Clock aria-hidden="true" className="size-4 shrink-0" />
-                {waitLine}
-              </>
-            ) : unsaved ? (
+            {unsaved ? (
               <>
                 <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
                 {unsaved}
@@ -563,6 +686,8 @@ export function EditFooter({
                 data-edit-save=""
                 unavailable={!canSave}
                 busy={session.saving}
+                // T243: off under a run, with its reason: the footer's line says when it comes back.
+                aria-describedby={waiting ? waitId : undefined}
                 aria-keyshortcuts="Meta+Enter"
                 onClick={onSave}
               >

@@ -1411,7 +1411,7 @@
     "catalogue": {
       "errorNext": "Inténtalo de nuevo; si vuelve a fallar, sigue sin catálogo y rellena a mano.",
       "noneCause": "El catálogo no tiene esta obra, o no respondió a tiempo.",
-      "noneNext": "Inténtalo de nuevo, escribe el ISBN de la página de créditos, o sigue sin catálogo.",
+      "noneNext": "Preguntar de nuevo solo sirve si no respondió: una respuesta sin registros se guarda un día. Escribe el ISBN de la página de créditos, o sigue sin catálogo.",
       "offline": "Este ordenador no tiene internet, así que no se pudo consultar el catálogo.",
       "offlineNext": "Conéctate e inténtalo de nuevo, o sigue sin catálogo y rellena a mano.",
       "sentIsbn": "Enviado al catálogo (Open Library y Google Books): ISBN {value}",
@@ -2109,6 +2109,16 @@
         "sections": "ya está en el artículo"
       },
       "inLibrary": "ya en la Biblioteca",
+      "keptCount": {
+        "articles": "Un pegado quedó guardado: {count} artículos aún sin crear.",
+        "chapters": "Un pegado quedó guardado: {count} capítulos aún sin crear.",
+        "sections": "Un pegado quedó guardado: {count} secciones aún sin crear."
+      },
+      "keptCountOne": {
+        "articles": "Un pegado quedó guardado: 1 artículo aún sin crear.",
+        "chapters": "Un pegado quedó guardado: 1 capítulo aún sin crear.",
+        "sections": "Un pegado quedó guardado: 1 sección aún sin crear."
+      },
       "keptExisting": "se mantuvo la existente",
       "keptLine": {
         "articles": "Un pegado quedó guardado: faltan {parts}.",
@@ -2146,6 +2156,16 @@
       "leadOut": "queda fuera",
       "leadOutAlone": "El texto antes del primer título queda fuera.",
       "leadSeparate": "Separar",
+      "leadUndone": {
+        "articles": "separado: “{number}” no se creará",
+        "chapters": "separado: el capítulo {number} no se creará",
+        "sections": "separado: la sección {number} no se creará"
+      },
+      "leadUndoneLine": {
+        "articles": "El texto antes del primer título vuelve a quedar fuera: “{number}”, donde lo uniste, no se creará.",
+        "chapters": "El texto antes del primer título vuelve a quedar fuera: el capítulo {number}, donde lo uniste, no se creará.",
+        "sections": "El texto antes del primer título vuelve a quedar fuera: la sección {number}, donde lo uniste, no se creará."
+      },
       "leave": {
         "description": "El texto pegado y las elecciones de la vista previa se pierden; no se creó nada.",
         "discard": "Descartar",
@@ -2153,6 +2173,8 @@
         "title": "¿Descartar el texto pegado?"
       },
       "leaveOut": "Dejar fuera",
+      "leaveOutAnchor": "{count} líneas repiten este texto y están marcadas “No crear”: si dejas esta fuera, pasan a crearse.",
+      "leaveOutAnchorOne": "“{title}” repite este texto y está marcado “No crear”: si dejas esta línea fuera, pasa a crearse.",
       "leaveOutName": "Dejar “{title}” fuera",
       "leftOut": "queda fuera",
       "leftOutHead": "Quedan fuera {count} líneas.",
@@ -2187,9 +2209,11 @@
         "chapters": "{saved} de {total} capítulos guardados · el capítulo {part} no se guardó. {reason} Su texto sigue aquí.",
         "sections": "{saved} de {total} secciones guardadas · la sección {part} no se guardó. {reason} Su texto sigue aquí."
       },
+      "pastPlan": "Los {numbers} quedan después del plan, que termina en el {last}.",
+      "pastPlanOne": "El {numbers} queda después del plan, que termina en el {last}.",
       "pasteAgain": "Pegar de nuevo",
-      "pasted": "pegado: {words} palabras, {count} títulos {mark}",
-      "pastedOne": "pegado: {words} palabras, 1 título {mark}",
+      "pasted": "pegado: {words} palabras, {count} títulos con {mark}",
+      "pastedOne": "pegado: {words} palabras, 1 título con {mark}",
       "pasteHint": {
         "articles": "Cada título (#) pasa a ser un artículo; el texto antes del primer título queda fuera salvo que lo unas.",
         "chapters": "Cada título (#) pasa a ser un capítulo; el texto antes del primer título queda fuera salvo que lo unas.",
@@ -2209,6 +2233,7 @@
       "processFailed": "Guardado, pero la generación de notas no empezó; usa “Generar notas” en la página de cada parte.",
       "putBack": "Incluir de nuevo",
       "putBackName": "Incluir “{title}” de nuevo",
+      "released": "“{title}” quedó fuera: este texto ahora se creará aquí.",
       "resume": {
         "close": "“Cerrar” guarda este pegado: al volver, sigue aquí.",
         "retry": {
@@ -2338,8 +2363,8 @@
         "articles": "{count} artículos repiten el título de otra línea: se crearán todos."
       },
       "blocked": {
-        "one": "Para crear, da otro número a “{title}”.",
-        "many": "Para crear, da otro número a las {count} líneas marcadas.",
+        "one": "Para crear, da otro número a “{title}” o deja esa línea fuera.",
+        "many": "Para crear, da otros números a las {count} líneas marcadas o déjalas fuera.",
         "nothing": "Nada que crear."
       },
       "below": {
@@ -2738,7 +2763,9 @@
         "heading": "Se queda",
         "knowledge": "{count} notas escritas a partir de tus preguntas, con su evidencia",
         "knowledgeOne": "1 nota escrita a partir de tus preguntas, con su evidencia",
-        "others": "Tus otras fuentes, notas y temas"
+        "others": "Tus otras fuentes y notas",
+        "topics": "Los temas: ninguno se elimina; los que tenían notas suyas se reorganizan después",
+        "original": "El archivo original en tu computadora: solo se quita la copia que guardó la app"
       },
       "title": "¿Eliminar “{title}”?",
       "warned": {
@@ -2747,7 +2774,10 @@
       }
     },
     "details": {
-      "earlier": "Versiones anteriores"
+      "earlier": "Versiones anteriores",
+      "versionShown": "El texto del {date}",
+      "versionShownCurrent": "El texto actual, del {date}",
+      "versionShownUndated": "Un texto anterior"
     },
     "edit": "Editar fuente",
     "errors": {
@@ -2806,7 +2836,7 @@
       "key": "Espacio",
       "notes": "Las notas aparecen aquí en cuanto están listas, ya con su ruta en el árbol. Haz clic en una para abrirla al lado; {key} la muestra sin abrirla."
     },
-    "historyHint": "El contenido anterior es de solo lectura. Se muestran hasta 100 documentos recientes; se conservan las evidencias originales.",
+    "historyHint": "Cada vez que el texto de esta fuente cambia, el texto de antes queda guardado aquí para leer (los 100 más recientes). Elige una fecha para leer el texto como era.",
     "meta": {
       "addedOn": "añadida el {date}",
       "addedToday": "añadida hoy, {time}",
@@ -3359,6 +3389,8 @@
       "reloadedChanged": "Recargado: el plan guardado cambió después de que abriste este; guardar ahora lo reemplaza por el de aquí.",
       "save": "Guardar plan",
       "savedLabel": "Plan actual",
+      "stateOut": "Queda fuera del plan.",
+      "stateOutDefault": "Por ahora, queda fuera del plan.",
       "toCheck": "{count} líneas por revisar",
       "toCheckOne": "1 línea por revisar",
       "undecided": "{count} líneas por revisar: quedan fuera del plan, a menos que las mantengas o les des un número.",
@@ -3379,7 +3411,17 @@
         "invalid": "{count} con error",
         "invalidOne": "1 con error",
         "kept": "{count} mantenidas sin número",
-        "keptOne": "1 mantenida sin número"
+        "keptOne": "1 mantenida sin número",
+        "planned": {
+          "articles": "{count} artículos planeados",
+          "chapters": "{count} capítulos planeados",
+          "sections": "{count} secciones planeadas"
+        },
+        "plannedOne": {
+          "articles": "1 artículo planeado",
+          "chapters": "1 capítulo planeado",
+          "sections": "1 sección planeada"
+        }
       },
       "numberPlaceholder": "n.º",
       "wasKept": "Ya estaba en el plan: sigue en él.",
@@ -3416,8 +3458,8 @@
       "beforeForm": "Guardar los detalles no genera ni cambia notas.",
       "chooseModel": "Elegir en Ajustes › IA",
       "conflictCopy": "lleva tu texto al portapapeles; aquí no cambia nada.",
-      "conflictDiscardForm": "deja tus cambios y muestra la versión más nueva.",
-      "conflictDiscardText": "deja tu texto y vuelve a la versión más nueva.",
+      "conflictDiscardForm": "tira lo que cambiaste y muestra la versión más nueva.",
+      "conflictDiscardText": "tira tu texto y muestra la versión más nueva; cópialo antes para conservarlo.",
       "conflictDoesJoin": ": ",
       "conflictFormBody": "Tus cambios siguen aquí; no se guardó nada.",
       "conflictReloadForm": "trae la versión más nueva y mantiene lo que escribiste; los campos cambiados en ambos lados quedan marcados para revisar.",
@@ -3438,8 +3480,8 @@
       "fixInDetails": "Corregir en Detalles",
       "learnMore": "Más información",
       "leaveDescription": "Cambiaste esta fuente y no la guardaste. Sigue para terminar, o descarta los cambios y continúa.",
-      "lockedNeedsYou": "La generación de notas de esta fuente te está esperando; la edición vuelve cuando termine o se cancele.",
-      "lockedPaused": "Las notas de esta fuente están en pausa; la edición vuelve cuando la generación termine o se cancele.",
+      "lockedNeedsYou": "La generación de notas de esta fuente te está esperando. La edición vuelve cuando respondas y termine, o la canceles.",
+      "lockedPaused": "Pausaste la generación de notas de esta fuente; no se reanuda sola. La edición vuelve cuando la reanudes y termine, o la canceles.",
       "lockedTop": "Las notas de esta fuente se están generando. No se puede editar ahora; la edición vuelve cuando terminen.",
       "lookup": "Buscar en el catálogo",
       "lookupError": "No se pudo consultar el catálogo ahora. Nada cambió en el formulario.",
@@ -3449,8 +3491,16 @@
       "lookupSame": "El registro del catálogo trae los mismos valores que el formulario.",
       "lookupSameFields": "Iguales: {fields}.",
       "lookupSent": "Enviado: {query}",
+      "lossAhead": "Guardar pide confirmación: {parts}.",
+      "lossAskLead": "Este guardado {parts}.",
+      "lossCountAdjust": "ajusta {count}",
+      "lossCountAdjustOne": "ajusta 1",
+      "lossCountCheck": "pide que revises los datos de {count} autores",
+      "lossCountCheckOne": "pide que revises los datos de 1 autor",
+      "lossCountRemove": "quita {count} valores antiguos",
+      "lossCountRemoveOne": "quita 1 valor antiguo",
       "lossGone": "Lo que se quita no vuelve.",
-      "lossIntro": "Esta fuente guarda valores en un formato que la app ya no acepta. Cualquier guardado en esta fuente los quita o ajusta:",
+      "lossIntro": "Esta fuente los guarda en un formato que la app ya no acepta; cualquier guardado en ella los quita o ajusta:",
       "lossItemCreatorDetail": "Detalle “{value}” ({name}): la app no guarda este detalle; se quita.",
       "lossItemCreatorInvalid": "Detalle “{value}” ({name}): no válido; se quita.",
       "lossItemCreatorNameLongWith": "Entrada de {field} “{value}”: el nombre pasa de 300 caracteres; se quita, con {details}.",
@@ -3459,13 +3509,14 @@
       "lossItemDetails": "Detalles “{value}” ({name}): ya nadie en la lista tiene ese nombre; se quitan.",
       "lossItemInvalid": "{field} “{value}”: no válido; se quita.",
       "lossItemNickname": "Apodo “{value}” ({name}): la app no guarda apodos; se quita.",
-      "lossItemOverflow": "{field}: {count} pasan del límite de {cap}, desde “{value}”; se quitan.",
+      "lossItemOverflow": "{field}: {count} pasan del límite de {cap}: “{value}”; se quitan.",
       "lossItemOverflowOne": "{field} “{value}”: pasa del límite de {cap}; se quita.",
       "lossItemRole": "Papel “{value}” ({name}): no está en la lista de la app; pasa a “{role}”.",
-      "lossItemTagOverflow": "Etiquetas: {count} pasan del límite de {cap}, desde “{value}”; se quitan.",
+      "lossItemTagOverflow": "Etiquetas: {count} pasan del límite de {cap}: “{value}”; se quitan.",
       "lossItemTagOverflowOne": "Etiqueta “{value}”: pasa del límite de {cap} etiquetas; se quita.",
       "lossItemTitle": "Título guardado “{value}”: distinto del título de la fuente; pasa a “{to}”.",
       "lossItemUnknown": "{field} “{value}”: este tipo de fuente no guarda este campo; se quita.",
+      "lossSeeAll": "ver todo",
       "lossWhyRename": "Esto aparece ahora porque guardar el título graba la ficha entera.",
       "lossWhyText": "Esto aparece ahora porque guardar el texto graba la ficha entera.",
       "newer": "En la versión más nueva: {value}",
@@ -3479,7 +3530,8 @@
       "reloaded": "Recargado. Revisa los {count} campos marcados antes de guardar.",
       "reloadedNone": "Recargado. Tus cambios siguen aquí, sobre la versión más nueva.",
       "reloadedOne": "Recargado. Revisa el campo marcado antes de guardar.",
-      "renameReasonPaused": "Disponible cuando la generación termine o se cancele.",
+      "renameReasonPaused": "Disponible cuando reanudes la generación en pausa y termine, o la canceles.",
+      "renameReasonNeedsYou": "Disponible cuando resuelvas lo que la generación espera y termine, o la canceles.",
       "renameReasonRun": "Disponible cuando terminen las notas.",
       "routeChecking": "Comprobando el modelo de escritura…",
       "routeError": "No se pudo comprobar el modelo de escritura.",
@@ -3487,8 +3539,8 @@
       "routeMeteredUnnamed": "modelo remoto, con cobro por uso; el importe aparece cuando empiece la generación",
       "routeRetry": "Intentar de nuevo",
       "runReason": "Espera a que termine el procesamiento para editar.",
-      "runReasonNeedsYou": "La generación de notas te está esperando; la edición vuelve cuando termine o se cancele.",
-      "runReasonPaused": "La generación de notas está en pausa; la edición vuelve cuando termine o se cancele.",
+      "runReasonNeedsYou": "La generación de notas te está esperando; la edición vuelve cuando respondas y termine, o la canceles.",
+      "runReasonPaused": "La generación de notas está en pausa y no se reanuda sola; la edición vuelve cuando la reanudes y termine, o la canceles.",
       "saveAnyway": "Guardar de todos modos",
       "saved": "Guardado",
       "savedAnnounce": "Cambios guardados.",
@@ -3520,25 +3572,32 @@
       "updateNotes": "Actualizar notas con el texto nuevo",
       "updateNotesShort": "Actualizar notas",
       "updateNothingDeleted": "No se borra nada.",
+      "updateOthersOne": "La otra nota sigue como está.",
+      "updateOthers": "Las otras {count} notas siguen como están.",
       "updateUnfinished": "La actualización no terminó; el texto anterior y sus notas siguen en uso.",
       "updating": "Poniendo en cola la actualización de las notas…",
-      "waitFooter": "La edición está detenida mientras se generan las notas. Lo que ya cambiaste queda guardado aquí y podrá guardarse cuando terminen.",
-      "waitFooterPaused": "La edición está detenida mientras la generación está en pausa. Lo que ya cambiaste queda guardado aquí y podrá guardarse cuando termine o se cancele.",
+      "waitFooter": "Tus cambios quedan aquí; guardar vuelve cuando terminen las notas.",
+      "waitFooterPaused": "Tus cambios quedan aquí; guardar vuelve cuando reanudes la generación y termine, o la canceles.",
+      "waitFooterNeedsYou": "Tus cambios quedan aquí; guardar vuelve cuando respondas a la generación y termine, o la canceles.",
       "youTyped": "lo escribiste",
       "carriedIntro": "Revisa antes de guardar:",
       "carriedMore": "Revisa también:",
-      "lossItemCarried": "“{name}” se queda con {details}, que eran de “{from}”.",
-      "lossItemCarriedOne": "“{name}” se queda con {details}, que era de “{from}”.",
+      "lossItemCarried": "{details}, de “{from}”, pasan a “{name}”: revisa que sea la misma persona.",
+      "lossItemCarriedOne": "{details}, de “{from}”, pasa a “{name}”: revisa que sea la misma persona.",
       "carriedSortName": "el nombre de ordenación “{value}”",
       "carriedId": "el {label} {value}",
+      "carriedRole": "el rol “{value}”",
+      "carriedAffiliation": "la afiliación “{value}”",
+      "carriedOther": "el campo “{key}”: “{value}”",
       "discardTitle": "¿Descartar tus cambios?",
       "discardDescription": "Lo que escribiste aquí se descarta; la fuente queda en la versión más nueva.",
       "discardConfirm": "Descartar",
       "discardKeep": "Seguir editando",
       "fixInDetailsNote": "“Corregir en Detalles” abre la ficha con tu título ya escrito; aún no se guarda nada. “Cancelar” descarta el título nuevo.",
       "lossItemCreatorNameLong": "Entrada de {field} “{value}”: el nombre pasa de 300 caracteres; se quita.",
-      "waitFooterClean": "La edición está detenida mientras se generan las notas; vuelve cuando terminen.",
-      "waitFooterPausedClean": "La edición está detenida mientras la generación está en pausa; vuelve cuando termine o se cancele."
+      "waitFooterClean": "Sin cambios; guardar vuelve cuando terminen las notas.",
+      "waitFooterPausedClean": "Sin cambios; guardar vuelve cuando reanudes la generación y termine, o la canceles.",
+      "waitFooterNeedsYouClean": "Sin cambios; guardar vuelve cuando respondas a la generación y termine, o la canceles."
     },
     "rename": {
       "action": "Renombrar",

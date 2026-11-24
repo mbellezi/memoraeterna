@@ -29,6 +29,7 @@ export function SourceMenu({
   addPart,
   plan,
   running = false,
+  waitReason,
   portal = true
 }: {
   t: Translator;
@@ -45,6 +46,8 @@ export function SourceMenu({
    * why (it is a source of its own); "Renomear" and the edits, beside the title, wait.
    */
   running?: boolean;
+  /** Until when an item that saves waits under the run (the rename's reason, by the run's state). */
+  waitReason?: string;
   /** Tests render the menu in place. */
   portal?: boolean;
 }) {
@@ -90,9 +93,13 @@ export function SourceMenu({
           </DropdownMenuItem>
         ) : null}
         {plan ? (
+          // T243: the planner saves the plan through the edit path, which main refuses while a run
+          // of the source is unfinished: the item waits, and says until when.
           <DropdownMenuItem
             icon={<ListOrdered />}
             data-plan-parts=""
+            disabled={running}
+            {...(running && waitReason ? { description: waitReason } : {})}
             onSelect={() => {
               chosen.current = true;
               plan.onSelect();

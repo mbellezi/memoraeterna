@@ -50,8 +50,25 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The most space the footer adds at rest: a taller row stays cut rather than leave a gap that big. */
-const restMax = 240;
+/**
+ * The most space the footer adds at rest: a row cut deeper stays cut, in sight, rather than leave a
+ * gap that big (T243: a 240 px allowance hid three rows behind 150 px of blank footer at 960 x 900;
+ * the rows are in sight, the cue counts only what the window really cuts).
+ */
+const restMax = 48;
+/**
+ * The blank under a row's last line: its bottom padding and border, or its drawn box's (a list item
+ * that wraps the row). The cue counts the rows whose content the footer cuts, not their padding.
+ */
+function blankEdge(row: Element): number {
+  const of = (node: Element | null) => {
+    if (!node) return 0;
+    const style = window.getComputedStyle(node);
+    return (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+  };
+  return Math.max(of(row), of(row.firstElementChild));
+}
+
 /** How long the list must stay still after a scroll before its end is made whole again. */
 const settle = 160;
 
@@ -113,8 +130,9 @@ export function useRowsBelow(
       const edge = base - next;
       let hidden = 0;
       const found: Record<string, number> = {};
+      // T243: a row whose words are all in sight is not "below": only its blank edge may be cut.
       for (const row of Array.from(listNode.children))
-        if (row.getBoundingClientRect().bottom > edge + 1) {
+        if (row.getBoundingClientRect().bottom - blankEdge(row) > edge + 1) {
           hidden += 1;
           for (const note of (row.getAttribute("data-below-note") ?? "").split(" "))
             if (note) found[note] = (found[note] ?? 0) + 1;
@@ -169,7 +187,7 @@ export function useRowsBelow(
     const scroller = scrollerOf(listNode);
     const edge = footerNode.getBoundingClientRect().top;
     const first = Array.from(listNode.children).find(
-      (row) => row.getBoundingClientRect().bottom > edge + 1
+      (row) => row.getBoundingClientRect().bottom - blankEdge(row) > edge + 1
     );
     if (!scroller || !first) return;
     // The first hidden row comes to the top of the view, a little below the panel's own header.

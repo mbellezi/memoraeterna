@@ -424,12 +424,16 @@ describe("deleting the source: what the confirmation counts", () => {
   });
 
   it("says what stays, with the question notes first when there are any", () => {
-    expect(staysLines(deletePlan(detail, false), en)).toEqual([
-      "Your other sources, notes and topics"
-    ]);
+    // T243: the topics and the original file, as main's deletion does it (source-deletion-service).
+    const rest = [
+      "Your other sources and notes",
+      "The topics: none is deleted; the ones that held its notes are rearranged afterwards",
+      "The original file on your computer: only the copy the app stored is removed"
+    ];
+    expect(staysLines(deletePlan(detail, false), en)).toEqual(rest);
     expect(staysLines({ ...deletePlan(detail, false), keptNotes: 2 }, en)).toEqual([
       "2 notes written from your questions, with their evidence",
-      "Your other sources, notes and topics"
+      ...rest
     ]);
     expect(staysLines({ ...deletePlan(detail, false), keptNotes: 1 }, pt)[0]).toBe(
       "1 nota escrita a partir das suas perguntas, com a evidência dela"
@@ -454,7 +458,7 @@ describe("what an update of the notes does, counted as main does it (T243)", () 
   it("archives this source's own generated notes and keeps the approved and edited ones", () => {
     const detail = sourceFixture(now);
     // Seven notes: five made from the source itself, two from its part (left alone by the update).
-    expect(notesUpdateCounts(detail)).toEqual({ archived: 5, kept: 0 });
+    expect(notesUpdateCounts(detail)).toEqual({ archived: 5, kept: 0, others: 2 });
     const notes = detail.atomicNotes.map((note, index) =>
       index === 0
         ? { ...note, status: "approved" as const }
@@ -470,6 +474,10 @@ describe("what an update of the notes does, counted as main does it (T243)", () 
     );
     // Kept: the approved and the edited one; archived: the pending and the plain active ones; the
     // knowledge-owned note is neither; the part's approved note is not this update's.
-    expect(notesUpdateCounts({ ...detail, atomicNotes: notes })).toEqual({ archived: 2, kept: 2 });
+    expect(notesUpdateCounts({ ...detail, atomicNotes: notes })).toEqual({
+      archived: 2,
+      kept: 2,
+      others: 3
+    });
   });
 });

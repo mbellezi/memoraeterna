@@ -529,7 +529,7 @@ describe("many parts at once", () => {
     // T243 B4: the choice under the buttons is for what the retry creates.
     expect(text()).toContain("After creating the missing chapters:");
     // T243 B6: the parts tab can say the paste is kept, naming what it still has to create.
-    expect(keptPaste(container.id)).toEqual(["3", "4"]);
+    expect(keptPaste(container.id).map((row) => row.number)).toEqual(["3", "4"]);
 
     // Leaving and coming back finds the same rows and their states (no seed: the session); the list
     // now reads the saved row back as a written chapter 2, and nothing renumbers.
@@ -661,7 +661,7 @@ describe("many parts at once", () => {
     expect(choices()[0]!.getAttribute("aria-checked"), "back to the default").toBe("true");
   });
 
-  it("names the lead's text as not kept when its row is answered “Não criar” (minor)", async () => {
+  it("undoes the join when its row is answered “Não criar”, and says so in the row and the header (T243 R2)", async () => {
     await paste(
       book(),
       {
@@ -677,9 +677,13 @@ describe("many parts at once", () => {
     await settle(6);
     expect(q("[data-bulk-lead]").textContent).toContain("added to chapter 2");
     await click(q('[data-bulk-row="0"]').querySelectorAll('[role="radio"]')[1]!);
-    expect(q("[data-bulk-lead]").textContent).toContain(
-      "won’t be kept: chapter 2 won’t be created"
+    // The join is undone, never moved to the next row: the lead is out again, and both places say why.
+    expect(q("[data-bulk-lead]").textContent).toContain("kept apart: chapter 2 won’t be created");
+    expect(q("[data-bulk-join]").getAttribute("data-bulk-join")).toBe("out");
+    expect(q("[data-bulk-lead-line]").textContent).toBe(
+      "The text before the first heading is left out again: chapter 2, where you added it, won’t be created."
     );
+    expect(dom.document.body.textContent).not.toContain("added to chapter 3");
   });
 
   it("a row main answers duplicate under version is a created part, counted, never stored again (K1a)", async () => {
@@ -713,6 +717,19 @@ describe("many parts at once", () => {
     expect(rows.some((row) => row.textContent?.includes("title"))).toBe(false);
     expect(rows.some((row) => row.hasAttribute("data-bulk-duplicate"))).toBe(false);
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("no longer says a title is shared once the other row is left out (T243)", async () => {
+    await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      { text: "# Capítulo 1 — Interlúdio\n\num texto\n\n# Interlúdio\n\noutro texto" }
+    );
+    expect(q("[data-bulk-kicker]").textContent).toContain("share the title “Interlúdio”");
+    await click(q('[data-bulk-leave-out="0"]'));
+    await settle();
+    expect(q("[data-bulk-kicker]").textContent).not.toContain("share the title");
+    expect(q("[data-bulk-kicker]").textContent).not.toContain("another line’s title");
   });
 
   it("never moves the focus when the duplicate check ends: it says the preview is ready (Q1)", async () => {
@@ -850,7 +867,9 @@ describe("many parts at once", () => {
     expect(q("[data-bulk-kicker]").textContent).toBe(
       "2 chapters will be created: 5 and “De novo”, which needs another number. The chapter already written does not change."
     );
-    expect(q("[data-bulk-blocked]").textContent).toBe("To create, give “De novo” another number.");
+    expect(q("[data-bulk-blocked]").textContent).toBe(
+      "To create, give “De novo” another number or leave that row out."
+    );
     expect(q("[data-bulk-save]").getAttribute("aria-describedby")).toBe(
       q("[data-bulk-blocked]").id
     );
@@ -911,6 +930,31 @@ describe("many parts at once", () => {
     expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
     expect(q("[data-bulk-kicker]").textContent).not.toContain("Left out");
+  });
+
+  it("leaving out stays reversible after an attempt: a missing row is left out and taken back (T243 R4)", async () => {
+    let n = 0;
+    await paste(book(), {
+      "ingestion.createManual": () => {
+        n += 1;
+        if (n === 2) throw new Error("errors.common.diskFull");
+        return made(n);
+      },
+      "ingestion.process": { queued: [] }
+    });
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    // Chapter 2 saved; chapters 3 and 4 missing: each can be left out, the saved one cannot.
+    expect(dom.document.querySelector('[data-bulk-leave-out="0"]')).toBeNull();
+    expect(q('[data-bulk-leave-out="2"]').textContent).toBe("Leave out");
+    await click(q('[data-bulk-leave-out="2"]'));
+    await settle();
+    expect(q('[data-bulk-row="2"] [data-bulk-left-out]').textContent).toContain("won’t be created");
+    expect(q("[data-bulk-consequence]").textContent).toContain("creates only chapter 3");
+    await click(q('[data-bulk-put-back="2"]'));
+    await settle();
+    expect(dom.document.querySelector('[data-bulk-row="2"] [data-bulk-left-out]')).toBeNull();
+    expect(q("[data-bulk-consequence]").textContent).toContain("creates only chapters 3 and 4");
   });
 
   it("says in the header what happens to the text before the first heading (T243 B1)", async () => {

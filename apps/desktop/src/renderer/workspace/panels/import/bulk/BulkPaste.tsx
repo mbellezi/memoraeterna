@@ -48,8 +48,11 @@ import {
   useRowsBelow
 } from "../../source/parts/rows-below";
 import {
+  anchoredOn,
   bulkRows,
   chooseNumbers,
+  leadCandidate,
+  setAnswer,
   bulkTally,
   duplicateCheckLimit,
   duplicateOf,
@@ -68,7 +71,7 @@ import {
   type LibraryDuplicate,
   type RowStatus
 } from "./bulk-model";
-import { registerPasteStore } from "../../source/parts/paste-sessions";
+import { registerPasteStore, type KeptRow } from "../../source/parts/paste-sessions";
 import { countTextWords, splitByHeadings } from "./heading-split";
 
 /**
@@ -116,11 +119,20 @@ interface Session {
   /** What the preview found in the Library per row key, and the person's answers (K1). */
   found: Record<string, LibraryDuplicate | null>;
   answers: Record<string, FrozenAnswer>;
+  /** The row the person joined the lead to, by key (T243 R2); null while it is not joined. */
+  leadKey: string | null;
   /**
-   * After an attempt, the rows still to create, by name (number, else title): what the parts tab
-   * says of a paste kept half done (T243), with the way back in.
+   * Rows whose "Não criar" on a repeat went when its anchor stopped being created (T243 R1 c), by
+   * row key, with the anchor's key: the row says why it is now created.
    */
-  left: string[];
+  released: Record<string, string>;
+  /** The join undone because its row stopped being created: that row's name, said on the lead. */
+  leadUndone: string | null;
+  /**
+   * After an attempt, the rows still to create (number and title): what the parts tab says of a
+   * paste kept half done (T243 R5), with the way back in.
+   */
+  left: KeptRow[];
 }
 
 /**
@@ -236,6 +248,9 @@ export function BulkPaste({
     () => kept?.found ?? {}
   );
   const [answers, setAnswers] = useState<Record<string, FrozenAnswer>>(() => kept?.answers ?? {});
+  const [leadKey, setLeadKey] = useState<string | null>(() => kept?.leadKey ?? null);
+  const [released, setReleased] = useState<Record<string, string>>(() => kept?.released ?? {});
+  const [leadUndone, setLeadUndone] = useState<string | null>(() => kept?.leadUndone ?? null);
   const [saving, setSaving] = useState(false);
   const [processStop, setProcessStop] = useState(false);
   const [asking, setAsking] = useState<"leave" | "discard" | null>(null);
@@ -281,6 +296,16 @@ export function BulkPaste({
       ]),
     [answers, statuses]
   );
+  // The source each row saved: the written part it created answers that row (T243).
+  const saved = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(statuses).flatMap(([key, each]) =>
+          each.kind === "saved" ? [[key, each.id]] : []
+        )
+      ),
+    [statuses]
+  );
   // N1: the numbers are chosen once for this text, then kept with the session; the rows below read
   // them, so typing on one row or answering on it never moves another row.
   // X1 b, Z1: a plan read again (a session restored, the container re-read) chooses again while
@@ -319,11 +344,39 @@ export function BulkPaste({
         frozen,
         typed,
         skipped,
+        saved,
         chosen: choice.numbers,
+        leadKey,
         ...(leadAt === undefined ? {} : { leadAt })
       }),
-    [split, joinLead, kind, container.plan, parts, frozen, typed, skipped, choice.numbers, leadAt]
+    [
+      split,
+      joinLead,
+      kind,
+      container.plan,
+      parts,
+      frozen,
+      typed,
+      skipped,
+      saved,
+      choice.numbers,
+      leadAt,
+      leadKey
+    ]
   );
+  // T243 R2: a join is pinned to its row when it is made (a seeded or kept join, on its first read).
+  if (joinLead && leadKey === null && leadAt === undefined) {
+    const pinned = leadCandidate({
+      split,
+      joinLead,
+      kind,
+      plan: container.plan?.entries ?? null,
+      parts,
+      skipped,
+      saved
+    });
+    if (pinned !== null) setLeadKey(pinned);
+  }
   // A screen's seeded states land on its rows by index.
   const [seeded] = useState(() => seed?.statuses);
   const shown: Record<string, RowStatus> = useMemo(() => {
@@ -338,12 +391,14 @@ export function BulkPaste({
   const tally = bulkTally(rows, shown, found, answers);
   const attempted = rows.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
   const below = useRowsBelow(list, footer, `${view}:${rows.length}:${attempted}`);
-  const leftNames = attempted ? tally.missing.map(nameOf) : [];
-  const leftKey = JSON.stringify(leftNames);
+  const leftRows: KeptRow[] = attempted
+    ? tally.missing.map((row) => ({ number: row.number, title: row.title }))
+    : [];
+  const leftKey = JSON.stringify(leftRows);
   // K1c, L4a: the rows still to check against the Library (none once a save started); rows past the
   // check's limit are not waited for: they are named as not checked.
   const scope = useMemo(() => duplicateScope(rows), [rows]);
-  const unchecked = scope.checkable.filter((row) => !(row.key in found)).length;
+  const unchecked = scope.checkable.filter((row) => !(row.textKey in found)).length;
   const checking = view === "preview" && !attempted && !saving && unchecked > 0;
   // L4b: "Criar" waits for the running check (its label says so), so no row is created unchecked.
   const canSave = !saving && !checking && tally.missing.length > 0 && tally.clashes.length === 0;
@@ -363,10 +418,16 @@ export function BulkPaste({
       chosen,
       found,
       answers,
-      left: JSON.parse(leftKey) as string[]
+      leadKey,
+      released,
+      leadUndone,
+      left: JSON.parse(leftKey) as KeptRow[]
     });
   }, [
     leftKey,
+    leadKey,
+    released,
+    leadUndone,
     container.id,
     text,
     joinLead,
@@ -481,6 +542,40 @@ export function BulkPaste({
     }
   }
 
+  /**
+   * One answer on a row, set or taken back (T243 R1, R2, R4): a row that stops being created drops
+   * the answers anchored on it (its repeats are created again, each saying why) and undoes a join
+   * made to it; taking a row back after an attempt opens it again for "Tentar de novo".
+   */
+  const answerRow = (row: BulkRow, next: FrozenAnswer | null) => {
+    const change = setAnswer(answers, row, next);
+    setAnswers(change.answers);
+    setReleased((current) => {
+      const out = { ...current };
+      delete out[row.key];
+      if (next === null)
+        for (const [key, anchor] of Object.entries(out)) if (anchor === row.key) delete out[key];
+      for (const key of change.released) out[key] = row.key;
+      return out;
+    });
+    if (next?.answer === "skip" && row.leadJoined) {
+      setJoinLead(false);
+      setLeadKey(null);
+      setLeadUndone(nameOf(row));
+    }
+    // A row taken back, and a repeat whose anchor went, are open again (R1 c, R4): a save that kept
+    // them out no longer does.
+    const opened = [...change.released, ...(next === null ? [row.key] : [])].filter(
+      (key) => statuses[key]?.kind === "kept"
+    );
+    if (opened.length > 0)
+      setStatuses((current) => {
+        const rest = { ...current };
+        for (const key of opened) delete rest[key];
+        return rest;
+      });
+  };
+
   const leave = () => {
     if (saving) return;
     // A partial save keeps its rows for "Tentar de novo"; nothing pasted has nothing to lose.
@@ -561,7 +656,16 @@ export function BulkPaste({
             }
           );
   // M4: rows that share a title are said once, plainly; each is created.
-  const sameTitles = attempted ? [] : tally.missing.filter((row) => row.sameTitle && !row.repeatOf);
+  // T243: a title shared only with a row left out is shared with nothing that will be created.
+  const createdTitles = new Map<string, number>();
+  for (const row of tally.missing)
+    if (!row.repeatOf)
+      createdTitles.set(titleKey(row.title), (createdTitles.get(titleKey(row.title)) ?? 0) + 1);
+  const sameTitles = attempted
+    ? []
+    : tally.missing.filter(
+        (row) => !row.repeatOf && (createdTitles.get(titleKey(row.title)) ?? 0) > 1
+      );
   const sameLine =
     sameTitles.length === 2 && titleKey(sameTitles[0]!.title) === titleKey(sameTitles[1]!.title)
       ? t(byUnit("import.bulk.sameTitleTwo", unit), { values: { title: sameTitles[0]!.title } })
@@ -673,17 +777,25 @@ export function BulkPaste({
               : byUnit("import.bulk.each", unit)
           );
   const headingsMark = "#".repeat(split.level ?? 1);
-  const leadRow = rows.find((row) => row.leadJoined) ?? rows.find((row) => !row.existing) ?? null;
+  // R2: the lead's row is the joined one, else the first row that will be created (never a
+  // written, skipped or left-out row), named as that row is shown.
+  const leadRow =
+    rows.find((row) => row.leadJoined) ??
+    rows.find((row) => !row.existing && !isSkipped(row, answers)) ??
+    null;
+  const joined = rows.some((row) => row.leadJoined);
   // T243: what happens to the text before the first heading is said in the header's account, where
   // the person decides, not only under the list: left out, or the part it goes into.
   const leadLine =
     !split.lead || attempted || nothingLine
       ? null
-      : leadRow && !joinLead
-        ? t(byUnit("import.bulk.leadHint", unit), { values: { number: nameOf(leadRow) } })
-        : joinLead && leadRow && !isSkipped(leadRow, answers)
-          ? t(byUnit("import.bulk.leadInLine", unit), { values: { number: nameOf(leadRow) } })
-          : t("import.bulk.leadOutAlone");
+      : !joinLead && leadUndone !== null
+        ? t(byUnit("import.bulk.leadUndoneLine", unit), { values: { number: leadUndone } })
+        : leadRow && !joinLead
+          ? t(byUnit("import.bulk.leadHint", unit), { values: { number: nameOf(leadRow) } })
+          : joinLead && leadRow && !isSkipped(leadRow, answers)
+            ? t(byUnit("import.bulk.leadInLine", unit), { values: { number: nameOf(leadRow) } })
+            : t("import.bulk.leadOutAlone");
   // T243: the rows the person left out (a clash they chose not to renumber), said with the account.
   const leftOutRows = attempted ? [] : rows.filter((row) => isLeftOut(row, answers));
   const leftOutLine =
@@ -692,7 +804,30 @@ export function BulkPaste({
       : leftOutRows.length === 1
         ? t("import.bulk.leftOutHeadOne", { values: { title: leftOutRows[0]!.title } })
         : t("import.bulk.leftOutHead", { values: { count: leftOutRows.length } });
-  const accountLines = [sameLine, leadLine, leftOutLine].filter(
+  // T243: rows numbered past the plan say so where the count is (a 12-chapter plan, rows 13 to 15).
+  const planEntries = container.plan?.entries ?? [];
+  const pastPlanRows =
+    attempted || planEntries.length === 0
+      ? []
+      : rows.filter(
+          (row) =>
+            !row.existing && !isSkipped(row, answers) && row.numberFrom === "free" && row.number
+        );
+  const planLast =
+    [...planEntries].reverse().find((entry) => entry.number)?.number ?? String(planEntries.length);
+  const pastPlanLine =
+    pastPlanRows.length === 0
+      ? null
+      : t(pastPlanRows.length === 1 ? "import.bulk.pastPlanOne" : "import.bulk.pastPlan", {
+          values: {
+            numbers: listText(
+              pastPlanRows.map((row) => row.number!),
+              t.locale
+            ),
+            last: planLast
+          }
+        });
+  const accountLines = [sameLine, pastPlanLine, leadLine, leftOutLine].filter(
     (line): line is string => line !== null
   );
   const estimateText = view === "text" ? text : tally.missing.map((row) => row.text).join("\n\n");
@@ -763,6 +898,9 @@ export function BulkPaste({
               setTyped({});
               // P3: the answers on duplicates go with the text they answered.
               setAnswers({});
+              setReleased({});
+              setLeadKey(null);
+              setLeadUndone(null);
               setText(event.target.value);
             }}
             onPaste={() => window.requestAnimationFrame(showPreview)}
@@ -904,7 +1042,7 @@ export function BulkPaste({
               <li className="col-span-full grid grid-cols-subgrid">
                 <div
                   className="col-span-full grid min-h-10 grid-cols-subgrid items-center border-b border-border px-2 py-2"
-                  data-bulk-lead={joinLead ? "joined" : "out"}
+                  data-bulk-lead={joined ? "joined" : "out"}
                 >
                   <Ban aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   <span />
@@ -915,17 +1053,15 @@ export function BulkPaste({
                       {t(split.lead.words === 1 ? "import.bulk.wordsOne" : "import.bulk.words", {
                         values: { count: new Intl.NumberFormat(t.locale).format(split.lead.words) }
                       })}
-                      {joinLead && leadRow
-                        ? ` · ${t(
-                            byUnit(
-                              isSkipped(leadRow, answers)
-                                ? "import.bulk.dup.leadSkipped"
-                                : "import.bulk.leadJoined",
-                              unit
-                            ),
-                            { values: { number: nameOf(leadRow) } }
-                          )}`
-                        : ""}
+                      {joined && leadRow
+                        ? ` · ${t(byUnit("import.bulk.leadJoined", unit), {
+                            values: { number: nameOf(leadRow) }
+                          })}`
+                        : leadUndone !== null
+                          ? ` · ${t(byUnit("import.bulk.leadUndone", unit), {
+                              values: { number: leadUndone }
+                            })}`
+                          : ""}
                     </span>
                   </span>
                   {leadRow && !attempted ? (
@@ -933,14 +1069,16 @@ export function BulkPaste({
                       type="button"
                       variant="link"
                       size="sm"
-                      data-bulk-join=""
-                      aria-pressed={joinLead}
+                      data-bulk-join={joined ? "joined" : "out"}
                       onClick={() => {
                         setStatuses({});
-                        setJoinLead(!joinLead);
+                        setLeadUndone(null);
+                        // R2: the join is pinned to the row it names; separating forgets it.
+                        setLeadKey(joined ? null : leadRow.key);
+                        setJoinLead(!joined);
                       }}
                     >
-                      {joinLead
+                      {joined
                         ? t("import.bulk.leadSeparate")
                         : t(byUnit("import.bulk.leadJoin", unit), {
                             values: { number: nameOf(leadRow) }
@@ -948,7 +1086,7 @@ export function BulkPaste({
                     </Button>
                   ) : (
                     <span className="text-xs whitespace-nowrap text-secondary-foreground">
-                      {t(joinLead ? "import.bulk.leadIn" : "import.bulk.leadOut")}
+                      {t(joined ? "import.bulk.leadIn" : "import.bulk.leadOut")}
                     </span>
                   )}
                 </div>
@@ -1006,31 +1144,30 @@ export function BulkPaste({
                   answer={answers[row.key]?.answer ?? "create"}
                   onAnswer={(answer, of) =>
                     // L1: frozen by the row's key with what it answered, as the numbers are.
-                    setAnswers((current) => ({ ...current, [row.key]: { answer, of } }))
+                    answerRow(row, { answer, of })
                   }
                   leftOut={isLeftOut(row, answers)}
+                  canLeaveOut={attempted ? isOpen(row, shown[row.key]) : row.clash !== null}
+                  anchors={anchoredOn(answers, row.key).flatMap((key) => {
+                    const other = rows.find((each) => each.key === key);
+                    return other ? [other.title] : [];
+                  })}
+                  releasedBy={
+                    released[row.key] !== undefined && !row.repeatOf
+                      ? (rows.find((each) => each.key === released[row.key])?.title ?? null)
+                      : null
+                  }
                   onLeaveOut={() => {
-                    // T243: a clash the person chose not to renumber: a "skip" with no duplicate,
-                    // frozen by the row's key as the answers are; it holds no number. The focus
-                    // goes to the way back, which takes the button's place.
-                    flushSync(() =>
-                      setAnswers((current) => ({
-                        ...current,
-                        [row.key]: { answer: "skip", of: null }
-                      }))
-                    );
+                    // T243: a row the person chose not to create (a clash not renumbered; after an
+                    // attempt, any row still missing): a "skip" with no duplicate, frozen by the
+                    // row's key; it holds no number. The focus goes to the way back.
+                    flushSync(() => answerRow(row, { answer: "skip", of: null }));
                     root.current
                       ?.querySelector<HTMLElement>(`[data-bulk-put-back="${row.index}"]`)
                       ?.focus();
                   }}
                   onPutBack={() => {
-                    flushSync(() =>
-                      setAnswers((current) => {
-                        const rest = { ...current };
-                        delete rest[row.key];
-                        return rest;
-                      })
-                    );
+                    flushSync(() => answerRow(row, null));
                     root.current
                       ?.querySelector(`[data-bulk-row="${row.index}"]`)
                       ?.querySelector<HTMLElement>(
@@ -1044,7 +1181,31 @@ export function BulkPaste({
           </ul>
         </div>
       )}
-      {/* G3: the status, what the button does (with its cost, C4), then the choice and the buttons. */}
+      {/* C4, S3: the choice of what comes after, its label above it (the two labels do not fit
+          beside it at 960). T243: it follows the rows in the page rather than ride in the pinned
+          footer, so the rows keep the window's height (at 960 x 900 the footer with the choice in it
+          left one row in sight); the cost of the choice stays beside the buttons. */}
+      <div className="mt-4 grid justify-items-start gap-1.5 text-sm text-secondary-foreground">
+        {/* T243: on a retry the choice is for what the retry creates, the rows still missing. */}
+        <span id={`${id}-after`}>{t(afterLabel)}</span>
+        <ToggleGroup<"generate" | "storeOnly">
+          label={t(afterLabel)}
+          value={mode === "storeOnly" ? "storeOnly" : "generate"}
+          disabled={saving}
+          onValueChange={chooseAfter}
+        >
+          <ToggleGroupItem value="generate" data-bulk-after="generate">
+            {t("import.bulk.after.generate", {
+              // H3: the mode's name in the label's own casing ("Gerar notas · pesquisável e organizado").
+              values: { mode: generatingName.toLocaleLowerCase(t.locale) }
+            })}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="storeOnly" data-bulk-after="storeOnly">
+            {t("import.bulk.after.storeOnly")}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      {/* G3: the status, what the button does, then its cost (C4) and the buttons. */}
       {/* Sticky over the panel's bottom padding (PanelFrame's pb-12): the strip under it is painted
           too, so no row shows through below the buttons. */}
       <div
@@ -1128,33 +1289,12 @@ export function BulkPaste({
         >
           {consequence}
         </p>
-        {/* C4: the choice of what comes after, its cost under it, beside the buttons; a blank line
-            of air above them (M4). */}
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+        {/* C4: the cost of what comes after stays beside the buttons (the choice itself is above the
+            footer, T243); a line of air above them (M4). */}
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
           <div className="grid min-w-0 gap-1">
-            {/* S3: the label above the choice (the two labels do not fit beside it at 960). */}
-            <span className="grid justify-items-start gap-1.5 text-sm text-secondary-foreground">
-              {/* T243: on a retry the choice is for what the retry creates, the rows still missing. */}
-              <span id={`${id}-after`}>{t(afterLabel)}</span>
-              <ToggleGroup<"generate" | "storeOnly">
-                label={t(afterLabel)}
-                value={mode === "storeOnly" ? "storeOnly" : "generate"}
-                disabled={saving}
-                onValueChange={chooseAfter}
-              >
-                <ToggleGroupItem value="generate" data-bulk-after="generate">
-                  {t("import.bulk.after.generate", {
-                    // H3: the mode's name in the label's own casing ("Gerar notas · pesquisável e organizado").
-                    values: { mode: generatingName.toLocaleLowerCase(t.locale) }
-                  })}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="storeOnly" data-bulk-after="storeOnly">
-                  {t("import.bulk.after.storeOnly")}
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </span>
-            {/* H3, S3: the line under the choice follows it: the cost from the first moment (the empty
-                paste included), or when the notes come. */}
+            {/* H3, S3: the line follows the choice: the cost from the first moment (the empty paste
+                included), or when the notes come. */}
             <div data-bulk-estimate="">
               {mode === "storeOnly" ? (
                 <p className="m-0 text-xs text-secondary-foreground" data-bulk-later="">
@@ -1312,6 +1452,9 @@ function RowView({
   answer,
   onAnswer,
   leftOut,
+  canLeaveOut,
+  anchors,
+  releasedBy,
   onLeaveOut,
   onPutBack
 }: {
@@ -1334,7 +1477,15 @@ function RowView({
   onAnswer: (answer: DuplicateAnswer, of: RowDuplicate) => void;
   /** The person left this row out (T243): no number, nothing created. */
   leftOut: boolean;
-  /** "Deixar de fora", offered on a row whose number clashes. */
+  /**
+   * "Deixar de fora" is offered here (T243 R4): on a row whose number clashes; after an attempt, on
+   * every row still missing.
+   */
+  canLeaveOut: boolean;
+  /** The repeats whose "Não criar" hangs on this row: leaving it out creates them (R1 d). */
+  anchors: readonly string[];
+  /** This row's "Não criar" went when the row it repeated was left out: that row's title (R1 c). */
+  releasedBy: string | null;
   onLeaveOut: () => void;
   /** "Incluir de novo": the row comes back with the number it had. */
   onPutBack: () => void;
@@ -1347,8 +1498,8 @@ function RowView({
     : null;
   const open = isOpen(row, status);
   const skipping = open && duplicate !== null && answer === "skip";
-  // T243: left out by the person (before a save), or kept out by one: no number, nothing created.
-  const out = (open && leftOut) || (status?.kind === "kept" && duplicate === null);
+  // T243 R4: the person's leave-out only (open, or kept out by a save), never a "Não criar" row.
+  const out = leftOut && (open || status?.kind === "kept");
   // Where the same text already is: "“Título”, em “Livro”", or the earlier row of this paste.
   const dupValues =
     duplicate?.kind === "library"
@@ -1413,7 +1564,8 @@ function RowView({
         {t("import.bulk.planNumber")}
       </span>
     ) : null,
-    chosenByApp && !editable && row.number ? (
+    // An inline link is no control while a save runs (it would draw a box in a line of text).
+    chosenByApp && !editable && row.number && !disabled ? (
       <Button
         key="change"
         type="button"
@@ -1421,7 +1573,6 @@ function RowView({
         size="sm"
         data-bulk-change={row.index}
         className="-my-1 align-baseline"
-        disabled={disabled}
         aria-label={t("import.bulk.changeName", { values: { title: row.title } })}
         onClick={onChangeNumber}
       >
@@ -1507,40 +1658,25 @@ function RowView({
                 }
               )}
             </span>
-            {/* T243: the other way out of a clash, as visible as the field: this row is not created
-                and holds no number; "Incluir de novo" takes it back. */}
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              data-bulk-leave-out={row.index}
-              disabled={disabled}
-              aria-label={t("import.bulk.leaveOutName", { values: { title: row.title } })}
-              onClick={onLeaveOut}
-            >
-              {t("import.bulk.leaveOut")}
-            </Button>
           </span>
         ) : out ? (
-          <span className="text-sm text-secondary-foreground" data-bulk-left-out="">
-            {t("import.bulk.leftOutLine")}
-            {open && !attempted ? (
-              <>
-                {" "}
-                <Button
-                  type="button"
-                  variant="link"
-                  size="sm"
-                  data-bulk-put-back={row.index}
-                  className="-my-1 align-baseline"
-                  disabled={disabled}
-                  aria-label={t("import.bulk.putBackName", { values: { title: row.title } })}
-                  onClick={onPutBack}
-                >
-                  {t("import.bulk.putBack")}
-                </Button>
-              </>
-            ) : null}
+          // R4: the way back, before and after an attempt; on its own line, with air above it.
+          <span className="grid justify-items-start gap-1.5" data-bulk-left-out="">
+            <span className="text-sm text-secondary-foreground">
+              {t("import.bulk.leftOutLine")}
+            </span>
+            {disabled ? null : (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                data-bulk-put-back={row.index}
+                aria-label={t("import.bulk.putBackName", { values: { title: row.title } })}
+                onClick={onPutBack}
+              >
+                {t("import.bulk.putBack")}
+              </Button>
+            )}
           </span>
         ) : row.opening && !(open && duplicate) && status?.kind !== "kept" ? (
           <span className="line-clamp-2 min-w-0 text-sm text-secondary-foreground [overflow-wrap:anywhere]">
@@ -1560,7 +1696,13 @@ function RowView({
               }
             )}
           </span>
-        ) : open && duplicate ? (
+        ) : null}
+        {releasedBy !== null && open && !out ? (
+          <span className="text-sm text-foreground [text-wrap:pretty]" data-bulk-released="">
+            {t("import.bulk.released", { values: { title: releasedBy } })}
+          </span>
+        ) : null}
+        {open && duplicate && status?.kind !== "kept" ? (
           <span className="grid gap-1.5" data-bulk-found="">
             <span className="text-sm text-foreground [overflow-wrap:anywhere]">
               {t(
@@ -1586,6 +1728,39 @@ function RowView({
                 label: t(choice.label)
               }))}
             />
+          </span>
+        ) : null}
+        {/* T243: the other way out, as visible as the field: this row is not created and holds no
+            number; "Incluir de novo" takes it back. R1 d: what it does to a repeat is said first. */}
+        {canLeaveOut && open && !out && !skipping && !disabled ? (
+          <span className="grid justify-items-start gap-1" data-bulk-leave="">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-bulk-leave-out={row.index}
+              aria-label={t("import.bulk.leaveOutName", { values: { title: row.title } })}
+              {...(anchors.length > 0 ? { "aria-describedby": `${idBase}-anchors` } : {})}
+              onClick={onLeaveOut}
+            >
+              {t("import.bulk.leaveOut")}
+            </Button>
+            {anchors.length > 0 ? (
+              <span
+                id={`${idBase}-anchors`}
+                className="text-xs text-secondary-foreground [text-wrap:pretty]"
+                data-bulk-leave-anchors=""
+              >
+                {t(
+                  anchors.length === 1
+                    ? "import.bulk.leaveOutAnchorOne"
+                    : "import.bulk.leaveOutAnchor",
+                  {
+                    values: { title: anchors[0]!, count: anchors.length }
+                  }
+                )}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </span>

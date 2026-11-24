@@ -256,10 +256,15 @@ export function EditTitle({
           <p
             id={reasonId}
             data-rename-reason=""
-            className="m-0 flex max-w-48 items-start gap-1 text-right text-xs leading-4 text-secondary-foreground [text-wrap:pretty] [&>svg]:mt-px [&>svg]:size-3 [&>svg]:shrink-0"
+            className="m-0 max-w-48 text-right text-xs leading-4 text-secondary-foreground [text-wrap:pretty]"
           >
-            <Clock aria-hidden="true" />
-            <span className="min-w-0">{blocked}</span>
+            {/* T243: the clock only while a run holds it (time will free it), set in the line's
+                first row so it never floats apart from right-aligned words; another edit open is
+                the person's own act, so no glyph. */}
+            {running ? (
+              <Clock aria-hidden="true" className="mr-1 inline size-3 align-[-2px]" />
+            ) : null}
+            {blocked}
           </p>
         ) : null}
       </div>

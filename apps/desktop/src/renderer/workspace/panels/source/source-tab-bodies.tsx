@@ -22,6 +22,19 @@ import { connectionsPageSize, currentDocuments, relationCounts } from "./source-
 import { metadataEntries, relationStateLabel, relationTypeKey } from "./source-parts";
 import { languageName } from "./parts/WorkbenchMargin";
 
+/** The opened earlier text's label (T243): "Texto de 20 nov, 14:02", the current one so marked. */
+function versionLabel(t: Translator, detail: SourceDetail, documentId: string): string {
+  const item = detail.history.find((entry) => entry.id === documentId);
+  if (!item) return t("sourcePage.details.versionShownUndated");
+  const date = dateTime(t.locale, new Date(item.createdAt), new Date());
+  return t(
+    item.isCurrent ? "sourcePage.details.versionShownCurrent" : "sourcePage.details.versionShown",
+    {
+      values: { date }
+    }
+  );
+}
+
 /**
  * The bodies of the Source panel's Connections, Content and Details tabs. They are the parts the
  * old Source page had, redrawn on the tokens: no graph (the Map owns it, D19), the cited passage
@@ -658,6 +671,10 @@ export function DetailsTab({
                 <Button
                   variant="ghost"
                   disabled={history.loading}
+                  aria-current={history.historical?.documentId === item.id ? "true" : undefined}
+                  // T243: the version on screen is marked in the list too, not only by its label.
+                  className="aria-[current=true]:bg-soft aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+                  data-version-row={item.id}
                   onClick={() => history.open(item.id)}
                 >
                   {dateTime(t.locale, new Date(item.createdAt), new Date())}
@@ -672,12 +689,18 @@ export function DetailsTab({
             </p>
           ) : null}
           {history.historical ? (
-            <div className="mt-3 max-h-96 max-w-(--measure) overflow-auto rounded-lg border border-border p-4 font-reading text-sm">
-              <MarkdownPreview
-                markdown={history.historical.markdown}
-                emptyLabel={t("markdown.emptyPreview")}
-              />
-            </div>
+            <>
+              {/* T243: the text on screen says which version it is, by its date. */}
+              <p data-version-shown="" className="m-0 mt-3 text-sm font-medium text-foreground">
+                {versionLabel(t, detail, history.historical.documentId)}
+              </p>
+              <div className="mt-1.5 max-h-96 max-w-(--measure) overflow-auto rounded-lg border border-border p-4 font-reading text-sm">
+                <MarkdownPreview
+                  markdown={history.historical.markdown}
+                  emptyLabel={t("markdown.emptyPreview")}
+                />
+              </div>
+            </>
           ) : null}
         </Section>
       ) : null}

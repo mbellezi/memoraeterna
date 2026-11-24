@@ -22,6 +22,9 @@ import type { NoteRow } from "./source-panel-model";
  * anteriores", read by `knowledge.getSourceDocument`) when it is this source's own text; a part's
  * text is read on the part's page, so the line does not promise it here.
  */
+/** The group is open at first while it has this many rows or fewer (T243). */
+const openUpTo = 5;
+
 export function PreviousNotes({
   t,
   rows,
@@ -64,20 +67,26 @@ export function PreviousNotes({
         values: { date: shortDate(t.locale, new Date(versionAt), new Date(now)) }
       })
     : t("sourcePage.notes.previousLineUndated");
-  // The version the line names: the newest one the rows cite, when the page can open it.
+  // The version the line opens: the newest of this source's own texts the rows cite (T243: a part's
+  // newer text, which the page cannot open here, never hides it).
   const newest = rows.reduce<NoteRow["cited"]>(
     (found, row) =>
-      row.cited && (!found || Date.parse(row.cited.at) > Date.parse(found.at)) ? row.cited : found,
+      row.cited &&
+      versions?.has(row.cited.documentId) &&
+      (!found || Date.parse(row.cited.at) > Date.parse(found.at))
+        ? row.cited
+        : found,
     undefined
   );
-  const shown =
-    newest && onShowVersion && versions?.has(newest.documentId) ? newest.documentId : null;
+  const shown = newest && onShowVersion ? newest.documentId : null;
   return (
     <details
       ref={ref}
       data-previous-notes=""
-      open={open}
-      className="mt-6 scroll-mt-16 border-t border-border pt-3"
+      // T243: open while the group is short (five rows or fewer): the pointer's sentence leads to
+      // rows in sight, not to a folded heading.
+      open={open || rows.length <= openUpTo}
+      className="mt-6 scroll-mt-24 border-t border-border pt-3"
     >
       <summary className="cursor-pointer rounded-md text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <History

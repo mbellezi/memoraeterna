@@ -246,7 +246,9 @@ export function noteRows(
  * optional `previousVersionNotes` (`sourceDetailSchema`: each row a note as `atomicNotes` holds it,
  * plus `citedVersionAt`, when the text version it cites was saved, and `citedDocumentId`, that
  * version's document). A row carries the meta a current note's does when it can be read (P4): its
- * part, or its section in the cited version, whose chunks the detail keeps while it is in use.
+ * part, or its section in the cited version when `detail.documents` still lists that version's
+ * document (its headings are read from its Markdown); when it does not, the row names no section
+ * rather than one of the current text's.
  */
 export function previousNoteRows(
   detail: SourceDetail,
@@ -293,7 +295,11 @@ export function previousNoteRows(
  * not human-protected); approved and human-protected notes are never archived and stay on the
  * replaced text, where `listPreviousVersionNotes` lists them as "Notas do texto anterior".
  */
-export function notesUpdateCounts(detail: SourceDetail): { archived: number; kept: number } {
+export function notesUpdateCounts(detail: SourceDetail): {
+  archived: number;
+  kept: number;
+  others: number;
+} {
   let archived = 0;
   let kept = 0;
   for (const note of detail.atomicNotes) {
@@ -303,7 +309,9 @@ export function notesUpdateCounts(detail: SourceDetail): { archived: number; kep
     // `ownership` defaults to "source" in the read's schema: only a knowledge-owned note stays.
     else if (note.ownership !== "knowledge") archived += 1;
   }
-  return { archived, kept };
+  // T243: every other note the tab counts (a part's: the update is `source_only`; one the knowledge
+  // owns; one already archived or rejected) is left as it is, so the groups add up to the tab's count.
+  return { archived, kept, others: detail.atomicNotes.length - archived - kept };
 }
 
 /** A previous note's section: its part, or its place in the cited version's own text, else none. */
@@ -617,5 +625,11 @@ export function staysLines(plan: DeletePlan, t: Translator): string[] {
       )
     );
   lines.push(t("sourcePage.delete.stays.others"));
+  // T243, as main does it (source-deletion-service.ts): the topics are not deleted, the placements of
+  // the deleted notes go and their topics are queued for repair in the same transaction
+  // (`topicHooks.itemsRemoved`, lines 312-314); only the copies the app stored are removed (its own
+  // assets folder and the upload copies folder, `removeFiles`, lines 368-381), never a file elsewhere.
+  lines.push(t("sourcePage.delete.stays.topics"));
+  lines.push(t("sourcePage.delete.stays.original"));
   return lines;
 }

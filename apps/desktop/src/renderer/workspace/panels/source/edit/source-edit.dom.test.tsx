@@ -1323,7 +1323,7 @@ describe("stored values a save would drop (N1)", () => {
       t("sourcePage.inPlaceEdit.carriedIntro")
     );
     expect(ask?.textContent).toContain(
-      "“R. Andrada” keeps the ORCID 0000-0001 and the sort name “Andrade, R.”, which belonged to “R. Andrade”."
+      "The ORCID 0000-0001 and the sort name “Andrade, R.”, of “R. Andrade”, go to “R. Andrada”: check it is the same person."
     );
     expect($("[data-loss-gone]")).toBeNull();
     expect(save()?.getAttribute("data-edit-save")).toBe("anyway");
@@ -1332,7 +1332,7 @@ describe("stored values a save would drop (N1)", () => {
     expect(save()?.getAttribute("data-edit-save")).toBe("");
     await click(save());
     expect(store.edits).toEqual([]);
-    expect($("[data-loss-line]")?.textContent).toContain("“R. Andradi” keeps");
+    expect($("[data-loss-line]")?.textContent).toContain("go to “R. Andradi”");
     await click(save());
     expect(store.edits).toHaveLength(1);
     expect((store.edits[0]!.descriptor as unknown as Record<string, unknown>).creators).toEqual([
@@ -1515,7 +1515,17 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     citedDocumentId: store.detail.documents[0]!.id
   });
 
-  it("lists them apart on Notas, folded beside current notes, each opening its note", async () => {
+  it("folds a long group beside current notes (more than five rows), never a short one (T243)", async () => {
+    store.detail = {
+      ...store.detail,
+      previousVersionNotes: Array.from({ length: 6 }, (_, index) => kept(index, `Kept ${index}`))
+    } as SourceDetail;
+    await mount();
+    await tab("notes");
+    expect($("[data-previous-notes]")?.hasAttribute("open"), "six rows: folded").toBe(false);
+  });
+
+  it("lists them apart on Notas, open while short, each opening its note", async () => {
     store.detail = {
       ...store.detail,
       previousVersionNotes: [kept(0, "Kept note one"), kept(1, "Kept note two")]
@@ -1524,7 +1534,7 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     await tab("notes");
     const group = $("[data-previous-notes]");
     expect(group).not.toBeNull();
-    expect(group?.hasAttribute("open"), "folded while the source has current notes").toBe(false);
+    expect(group?.hasAttribute("open"), "two rows: open, the pointer leads to rows").toBe(true);
     expect(group?.querySelector("summary")?.textContent).toBe(
       t("sourcePage.notes.previousHeading", { count: 2 })
     );
@@ -1546,9 +1556,8 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     const pointer = $("[data-previous-pointer]");
     expect(pointer?.textContent).toBe(t("sourcePage.notes.previousPointer", { count: 2 }));
     const group = $("[data-previous-notes]");
-    expect(group?.hasAttribute("open")).toBe(false);
     await click(pointer?.querySelector("button"));
-    expect(group?.hasAttribute("open"), "the pointer opens the group").toBe(true);
+    expect(group?.hasAttribute("open"), "the pointer leaves the group open").toBe(true);
     // A kept note on the cited version's chunk names its place as the current note on it does.
     const current = noteRows(store.detail, Date.now(), false).find(
       (row) => row.id === store.detail.atomicNotes[0]!.id
@@ -1718,6 +1727,30 @@ describe("a stored descriptor the schema refuses (B1)", () => {
     expect(formed).not.toHaveProperty("legacyField");
   });
 
+  it("says before the click that the save asks, with counts; the ask leads with them and the fields stop repeating them (T243)", async () => {
+    const legacy = legacyPaper();
+    store.detail = {
+      ...legacy,
+      metadata: {
+        ...legacy.metadata,
+        descriptor: { ...descriptorOf(legacy), year: "c. 1990" }
+      }
+    };
+    await mount();
+    await openForm();
+    await type(field("doi"), "10.5555/streets.2023.12");
+    const footer = () => $("[data-edit-footer]")?.textContent ?? "";
+    expect(footer()).toContain("Saving asks first: it removes 2 old values.");
+    expect(
+      $("[data-flag-lines]"),
+      "the field names its stored value before the ask"
+    ).not.toBeNull();
+    await click(save());
+    expect(store.edits).toHaveLength(0);
+    expect($("[data-loss-lead]")?.textContent).toBe("This save removes 2 old values.");
+    expect($("[data-flag-lines]"), "said once, in the ask").toBeNull();
+  });
+
   it("keeps the source's own language when the descriptor names none", async () => {
     const detail = paper();
     const descriptor = { ...descriptorOf(detail) };
@@ -1884,7 +1917,10 @@ describe("updating the notes after a text save (M3, D9)", () => {
     expect(strip).toContain(t("sourcePage.inPlaceEdit.updateArchives", { count: 7 }));
     const more = $("[data-after-save] [data-learn-more]") as HTMLDetailsElement | null;
     expect(more?.hasAttribute("open"), "folded").toBe(false);
-    expect(more?.textContent).toContain(t("sourcePage.inPlaceEdit.updateArchived"));
+    // T243: what the update archives is said once, in the consequence line, never again folded.
+    expect(more?.textContent).not.toContain(
+      t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })
+    );
     expect(more?.textContent).toContain(t("sourcePage.inPlaceEdit.smallCorrection"));
     expect(more?.querySelector("[data-show-earlier]")).not.toBeNull();
     // "Agora não" is outlined, never a bare word beside the primary (S2).
@@ -1896,7 +1932,8 @@ describe("updating the notes after a text save (M3, D9)", () => {
     expect(pending?.getAttribute("data-busy"), "pending until the strip shows the run").toBe(
       "true"
     );
-    expect($("[data-text-stale] [data-learn-more]")?.textContent).toContain(
+    // T243: the stale line's consequence is in sight beside the button.
+    expect($("[data-text-stale] [data-update-consequence]")?.textContent).toContain(
       t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })
     );
     await click(pending);
@@ -2000,7 +2037,9 @@ describe("round 5: names that read as roles, a creator's details, the losses in 
     await click(save());
     // The ORCID stays on a changed name: named for a check first (D1), then saved.
     expect(store.edits).toEqual([]);
-    expect($("[data-loss-carried]")?.textContent).toContain("“Anna Prado” keeps the ORCID 0000-1");
+    expect($("[data-loss-carried]")?.textContent).toContain(
+      "The ORCID 0000-1, of “Ana Prado”, goes to “Anna Prado”"
+    );
     await click(save());
     expect(store.edits).toHaveLength(1);
     expect(sentCreators()).toEqual([
