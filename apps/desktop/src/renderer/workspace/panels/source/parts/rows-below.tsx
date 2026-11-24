@@ -83,6 +83,27 @@ export function showAboveFooter(row: Element | null, footer: Element | null) {
   if (below > 0) scroller.scrollBy({ top: Math.ceil(below) + 12, behavior: "auto" });
 }
 
+/**
+ * B-resume: a block the footer cuts at rest is never left cut: brought whole above the footer when
+ * that keeps `keep` (the row the paste landed on) whole in view, otherwise scrolled just out of
+ * sight below the footer's edge (`keep` sits above the block, so it stays whole).
+ */
+export function wholeOrBelowFooter(
+  block: Element | null,
+  footer: Element | null,
+  keep: Element | null
+) {
+  if (!block || !footer) return;
+  const scroller = scrollerOf(block as HTMLElement);
+  if (!scroller) return;
+  const edge = footer.getBoundingClientRect().top;
+  const box = block.getBoundingClientRect();
+  if (box.top >= edge || box.bottom <= edge) return;
+  const need = Math.ceil(box.bottom - edge) + 12;
+  const room = (keep ?? block).getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  scroller.scrollBy({ top: need <= room ? need : -Math.ceil(edge - box.top), behavior: "auto" });
+}
+
 export function useRowsBelow(
   list: RefObject<HTMLElement | null>,
   footer: RefObject<HTMLElement | null>,

@@ -44,6 +44,10 @@ function hashOf(text: string): string {
   return (hash >>> 0).toString(36);
 }
 
+/** A row's key (T243 R2): its place and its OWN text, the lead excluded. */
+export const rowKeyOf = (part: Pick<HeadingSplit["parts"][number], "index" | "text">) =>
+  `${part.index}:${hashOf(part.text)}`;
+
 /** Why a row's number cannot be created as it stands (C12, D68: a taken slot is never offered). */
 export type NumberClash = {
   /** A written part already holds it, or another row of this paste that will be created does. */
@@ -250,7 +254,7 @@ function layoutOf(input: BulkInput) {
   // id main returned (T243: the seeded invariant found a row kept out taking, by its title, the part
   // a later row of the same title had just created, which moved that row's number); every other
   // part answers its title's first row still unanswered in the paste.
-  const ownKey = (part: HeadingSplit["parts"][number]) => `${part.index}:${hashOf(part.text)}`;
+  const ownKey = rowKeyOf;
   const savedBy = new Map<string, SiblingPart>();
   const claimed = new Set<string>();
   for (const part of split.parts) {

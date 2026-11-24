@@ -44,7 +44,8 @@ import {
   listSpaceProps,
   RowsBelowCue,
   showAboveFooter,
-  useRowsBelow
+  useRowsBelow,
+  wholeOrBelowFooter
 } from "../../source/parts/rows-below";
 import {
   anchoredOn,
@@ -56,6 +57,7 @@ import {
   leadApart,
   leadInput,
   leadOf,
+  rowKeyOf,
   noChoices,
   releasedBy,
   settleLead,
@@ -236,9 +238,13 @@ export function BulkPaste({
     seed?.text || kept?.text ? "preview" : "text"
   );
   const [level, setLevel] = useState<number | null>(() => kept?.level ?? null);
-  const [statuses, setStatuses] = useState<Record<string, RowStatus>>(() => kept?.statuses ?? {});
+  // A screen's seeded row states land on its rows by index, as the states a save leaves: the saved
+  // ones answer their rows by id and anchor repeats (V3), as a real attempt's would.
+  const [statuses, setStatuses] = useState<Record<string, RowStatus>>(
+    () => kept?.statuses ?? seededStatuses(seed)
+  );
   const [frozen, setFrozen] = useState<Record<string, string>>(() => kept?.frozen ?? {});
-  const [tried, setTried] = useState(() => kept?.tried ?? false);
+  const [tried, setTried] = useState(() => kept?.tried ?? Boolean(seed?.statuses));
   const [typed, setTyped] = useState<Record<number, string>>(() => kept?.typed ?? {});
   const [chosen, setChosen] = useState<Chosen | null>(() => kept?.chosen ?? null);
   const [found, setFound] = useState<Record<string, LibraryDuplicate | null>>(
@@ -375,17 +381,7 @@ export function BulkPaste({
     if (settled !== choices.lead) setChoices((current) => ({ ...current, lead: settled }));
   }
   const lead = leadOf(choices.lead, rows, answers, split.lead !== null);
-  // A screen's seeded states land on its rows by index.
-  const [seeded] = useState(() => seed?.statuses);
-  const shown: Record<string, RowStatus> = useMemo(() => {
-    if (!seeded) return statuses;
-    const out: Record<string, RowStatus> = { ...statuses };
-    rows.forEach((row) => {
-      const status = seeded[row.index];
-      if (status && !out[row.key]) out[row.key] = status;
-    });
-    return out;
-  }, [statuses, seeded, rows]);
+  const shown = statuses;
   const tally = bulkTally(rows, shown, found, answers);
   const attempted = rows.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
   // T243: no rest: the list keeps the height to the footer's edge, a row the edge cuts counted below.
@@ -444,12 +440,12 @@ export function BulkPaste({
     // H1: a paste opened again after a stop lands on the row it is about, whole above the footer.
     const stoppedAt = tally.stopped?.index;
     if (view === "preview" && stoppedAt !== undefined)
-      window.requestAnimationFrame(() =>
-        showAboveFooter(
-          root.current?.querySelector(`[data-bulk-row="${stoppedAt}"]`) ?? null,
-          footer.current
-        )
-      );
+      window.requestAnimationFrame(() => {
+        const row = root.current?.querySelector(`[data-bulk-row="${stoppedAt}"]`) ?? null;
+        showAboveFooter(row, footer.current);
+        // B-resume: the choice under the rows is whole in sight, or out of it; never cut.
+        wholeOrBelowFooter(after.current, footer.current, row);
+      });
     // Where the paste opens only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -697,7 +693,7 @@ export function BulkPaste({
         : lead.kind === "apart"
           ? "import.bulk.count.leadApart"
           : null;
-  const countItems: Array<{ id: string; text: string; rows: readonly BulkRow[] | "lead" }> =
+  const countItems: Array<{ id: string; text: string; rows: readonly BulkRow[] }> =
     view !== "preview" || attempted || nothingLine
       ? []
       : [
@@ -752,7 +748,10 @@ export function BulkPaste({
                 }
               ]
             : []),
-          ...(pastPlanRows.length > 0
+          // Past the plan is no decision: said here only while nothing needs the person (the
+          // numbers are on the first line, the reason on each row), so the line stays one line.
+          ...(pastPlanRows.length > 0 &&
+          waitingClashes.length + libraryRows.length + repeatRows.length === 0
             ? [
                 {
                   id: "pastPlan",
@@ -782,9 +781,11 @@ export function BulkPaste({
                   rows: uncheckedRows
                 }
               ]
-            : []),
-          ...(leadItem ? [{ id: "lead", text: t(leadItem), rows: "lead" as const }] : [])
+            : [])
         ];
+  // The lead's state is said with what does not change (third line): its row is the first one.
+  const leadCount =
+    view !== "preview" || attempted || nothingLine || !leadItem ? null : t(leadItem);
   // M2, W4: why the button cannot be pressed, said beside it: a number to change (the row named, N1),
   // or nothing to create (a state, not a fault: the neutral glyph).
   const blockedLine =
@@ -909,6 +910,20 @@ export function BulkPaste({
   const estimateText = view === "text" ? text : tally.missing.map((row) => row.text).join("\n\n");
   const after = useRef<HTMLDivElement>(null);
   // N4: "mudar" brings the choice of what comes after into view, above the footer, on its control.
+  // The cost of what comes after (nothing for "só guardar"): beside the buttons before an attempt,
+  // with the choice in the page after one (B-resume).
+  const estimate =
+    mode === "storeOnly" ? null : (
+      <ImportEstimate
+        t={t}
+        variant="caption"
+        note
+        subject="text"
+        plan={planOfMode(mode)}
+        model={writerModel}
+        basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
+      />
+    );
   const showAfter = () => {
     const block = after.current;
     if (!block) return;
@@ -1085,7 +1100,7 @@ export function BulkPaste({
                 }}
               >
                 {split.levels.map((each) => (
-                  <ToggleGroupItem key={each} value={String(each)}>
+                  <ToggleGroupItem key={each} value={String(each)} data-bulk-level={each}>
                     {"#".repeat(each)}
                   </ToggleGroupItem>
                 ))}
@@ -1119,11 +1134,7 @@ export function BulkPaste({
                         type="button"
                         data-bulk-count={item.id}
                         className="rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                        onClick={() =>
-                          item.rows === "lead"
-                            ? below.show(root.current?.querySelector("[data-bulk-lead]") ?? null)
-                            : showNext(item.id, rowElements(item.rows))
-                        }
+                        onClick={() => showNext(item.id, rowElements(item.rows))}
                       >
                         {item.text}
                       </button>
@@ -1136,8 +1147,28 @@ export function BulkPaste({
                   {retryAccount}
                 </span>
               ) : null}
-              {writtenLine && !attempted && !nothingLine ? (
-                <span className="block text-secondary-foreground">{writtenLine}</span>
+              {(writtenLine && !attempted && !nothingLine) || leadCount ? (
+                <span className="flex flex-wrap items-baseline gap-x-1.5 text-secondary-foreground">
+                  {writtenLine && !attempted && !nothingLine ? (
+                    // A sentence, then the lead's count after a dot: the sentence's own full stop goes.
+                    <span>{leadCount ? writtenLine.replace(/\.$/, "") : writtenLine}</span>
+                  ) : null}
+                  {leadCount ? (
+                    <span className="inline-flex items-baseline gap-x-1.5">
+                      {writtenLine && !attempted ? <span aria-hidden="true">·</span> : null}
+                      <button
+                        type="button"
+                        data-bulk-count="lead"
+                        className="rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        onClick={() =>
+                          below.show(root.current?.querySelector("[data-bulk-lead]") ?? null)
+                        }
+                      >
+                        {leadCount}
+                      </button>
+                    </span>
+                  ) : null}
+                </span>
               ) : null}
             </div>
           ) : null}
@@ -1185,12 +1216,16 @@ export function BulkPaste({
                         }))
                       }
                     >
-                      {lead.kind === "joined"
-                        ? t("import.bulk.leadSeparate")
-                        : leadName(leadTarget, {
-                            number: byUnit("import.bulk.leadJoin", unit),
-                            title: "import.bulk.leadJoinTitle"
-                          })}
+                      {/* The kit's link may break anywhere; in this narrow column a word stays
+                          whole ("Separar" was cut as "Separa/r" at 960). */}
+                      <span className="[overflow-wrap:normal]">
+                        {lead.kind === "joined"
+                          ? t("import.bulk.leadSeparate")
+                          : leadName(leadTarget, {
+                              number: byUnit("import.bulk.leadJoin", unit),
+                              title: "import.bulk.leadJoinTitle"
+                            })}
+                      </span>
                     </Button>
                   ) : (
                     <span className="justify-self-end text-right text-xs whitespace-nowrap text-secondary-foreground">
@@ -1340,6 +1375,10 @@ export function BulkPaste({
             {mode === "storeOnly" ? ` ${t(byUnit("import.bulk.after.later", unit))}` : ""}
           </p>
         ) : null}
+        {/* B-resume: after an attempt the footer is its buttons; the retry's cost is said here. */}
+        {attempted ? (
+          <div className="text-xs leading-5 [&_[data-cost]]:min-h-0">{estimate}</div>
+        ) : null}
       </div>
       {/* G3, T243: the pinned footer holds what is read at the click: the cue over the rows it
           hides, the reason the button is off, then the choice's value and cost beside the buttons. */}
@@ -1438,46 +1477,37 @@ export function BulkPaste({
         ) : null}
         {/* C4, N4: the value of what comes after, its cost, and "mudar", beside the buttons. */}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div
-            className="grid min-w-0 flex-1 gap-0.5 text-xs leading-5 text-secondary-foreground [&_[data-cost]]:min-h-0"
-            data-bulk-estimate=""
-          >
-            <span className="min-w-0" data-bulk-after-now="">
-              {t("import.bulk.after.now", {
-                values: {
-                  choice:
-                    mode === "storeOnly"
-                      ? t("import.bulk.after.nowStoreOnly")
-                      : t("import.bulk.after.nowGenerate", {
-                          values: { mode: generatingName.toLocaleLowerCase(t.locale) }
-                        })
-                }
-              })}
-              <span aria-hidden="true">{" · "}</span>
-              <button
-                type="button"
-                data-bulk-after-change=""
-                disabled={saving}
-                aria-label={t("import.bulk.after.changeName")}
-                title={t("import.bulk.after.changeName")}
-                className="inline rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:text-secondary-foreground"
-                onClick={showAfter}
-              >
-                {t("import.bulk.change")}
-              </button>
-            </span>
-            {mode === "storeOnly" ? null : (
-              <ImportEstimate
-                t={t}
-                variant="caption"
-                note
-                subject="text"
-                plan={planOfMode(mode)}
-                model={writerModel}
-                basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
-              />
-            )}
-          </div>
+          {attempted ? null : (
+            <div
+              className="grid min-w-0 flex-1 gap-0.5 text-xs leading-5 text-secondary-foreground [&_[data-cost]]:min-h-0"
+              data-bulk-estimate=""
+            >
+              <span className="min-w-0" data-bulk-after-now="">
+                {t("import.bulk.after.now", {
+                  values: {
+                    choice:
+                      mode === "storeOnly"
+                        ? t("import.bulk.after.nowStoreOnly")
+                        : // The mode's name is on the choice itself; the footer stays short.
+                          t("import.bulk.after.nowGenerate")
+                  }
+                })}
+                <span aria-hidden="true">{" · "}</span>
+                <button
+                  type="button"
+                  data-bulk-after-change=""
+                  disabled={saving}
+                  aria-label={t("import.bulk.after.changeName")}
+                  title={t("import.bulk.after.changeName")}
+                  className="inline rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:text-secondary-foreground"
+                  onClick={showAfter}
+                >
+                  {t("import.bulk.change")}
+                </button>
+              </span>
+              {estimate}
+            </div>
+          )}
           <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
             <span className="flex gap-2">
               <Button
@@ -1571,6 +1601,18 @@ export function BulkPaste({
         />
       ) : null}
     </section>
+  );
+}
+
+/** A seed's row states (screens, DOM tests), by row key, as a save leaves them. */
+function seededStatuses(seed: BulkSeed | null): Record<string, RowStatus> {
+  if (!seed?.statuses) return {};
+  const parts = splitByHeadings(seed.text).parts;
+  return Object.fromEntries(
+    Object.entries(seed.statuses).flatMap(([index, status]) => {
+      const part = parts[Number(index)];
+      return part ? [[rowKeyOf(part), status]] : [];
+    })
   );
 }
 
@@ -1776,7 +1818,9 @@ function RowView({
         variant="link"
         size="sm"
         data-bulk-change={row.index}
-        className="-my-1 align-baseline"
+        // The link's text lines up with the tags (its box's padding outside the line), also when
+        // it wraps to a line of its own.
+        className="-mx-2.5 -my-1 align-baseline"
         aria-label={changeName}
         title={changeName}
         onClick={onChangeNumber}

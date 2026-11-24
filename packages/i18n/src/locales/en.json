@@ -2029,7 +2029,7 @@
     "bulk": {
       "after": {
         "now": "After creating: {choice}",
-        "nowGenerate": "generate notes ({mode})",
+        "nowGenerate": "generate notes",
         "nowStoreOnly": "just keep; notes later",
         "changeName": "Change what happens after creating",
         "generate": "Generate notes · {mode}",
@@ -2407,7 +2407,7 @@
       "leadUndoneTitle": "kept apart: “{title}”{which} won’t be created",
       "leadApart": "left out unless you add it",
       "seeNext": "see the next",
-      "freePastPlan": "next free number, past the plan (which ends at {last})",
+      "freePastPlan": "next free, past the plan (ends at {last})",
       "sameTitleRow": "row {nth} of {count} with this title; each will be created",
       "uncheckedRow": "not checked against the Library",
       "failedRow": "{reason} Its text stays here.",

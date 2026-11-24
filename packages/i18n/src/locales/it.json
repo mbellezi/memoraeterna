@@ -2029,7 +2029,7 @@
     "bulk": {
       "after": {
         "now": "Dopo la creazione: {choice}",
-        "nowGenerate": "genera note ({mode})",
+        "nowGenerate": "genera note",
         "nowStoreOnly": "solo archiviare; note dopo",
         "changeName": "Cambia ciò che succede dopo la creazione",
         "generate": "Genera note · {mode}",

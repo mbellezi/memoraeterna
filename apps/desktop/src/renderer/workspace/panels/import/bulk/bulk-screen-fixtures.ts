@@ -167,3 +167,60 @@ export const bulkFlagsRepeatText = (locale: string): string => {
     : "First, a note on what I reread this week.";
   return `${lead}\n\n${base}\n\n${seven}`;
 };
+
+/**
+ * The paste with `##` subheadings under its chapters (T243 V1): the heading-level switch is offered,
+ * so a join made at `#` and the switch to `##` can be captured (the join goes with the split).
+ */
+export const bulkScreenLevels = (locale: string): string => {
+  const pt = locale.startsWith("pt");
+  const lead = pt
+    ? "Uma nota antes de tudo: os dois últimos capítulos, com as seções de cada um."
+    : "A note before anything: the last two chapters, with the sections of each.";
+  const parts = pt
+    ? [
+        "# A unificação da física",
+        "## Relatividade e quântica",
+        "Duas teorias que descrevem bem seus domínios.",
+        "## As cordas",
+        "Uma candidata, ainda sem previsão testável.",
+        "# Conclusão",
+        "## A pergunta aberta",
+        "Por que o universo se dá ao trabalho de existir?"
+      ]
+    : [
+        "# The Unification of Physics",
+        "## Relativity and Quanta",
+        "Two theories that describe their own domains well.",
+        "## Strings",
+        "A candidate, still without a testable prediction.",
+        "# Conclusion",
+        "## The Open Question",
+        "Why does the universe go to the bother of existing?"
+      ];
+  return [lead, ...parts].join("\n\n");
+};
+
+/**
+ * One text three times (T243 V2): "Interlúdio" pasted thrice before the flags paste's last row, so
+ * the middle copy can be answered "Não criar" in a capture.
+ */
+export const bulkFlagsThreeText = (locale: string): string => {
+  const pause = locale.startsWith("pt")
+    ? "# Interlúdio\n\nUma pausa entre as partes: o que o leitor já tem para seguir adiante."
+    : "# Interlude\n\nA pause between the parts: what the reader already has to go on.";
+  const end = locale.startsWith("pt")
+    ? "# Sobre a seta do tempo\n\nTrês setas apontam do passado para o futuro."
+    : "# On the Arrow of Time\n\nThree arrows point from past to future.";
+  return [pause, pause, pause, end].join("\n\n");
+};
+
+/**
+ * A row taken back after an attempt whose text a row this paste saved has (T243 V3): two "Notas"
+ * with one text and a last chapter; the second copy saved, the last chapter not; the first copy,
+ * left out and taken back, is a repeat of the saved one.
+ */
+export const bulkResumeRepeatText = (locale: string): string =>
+  locale.startsWith("pt")
+    ? "# Notas de leitura\n\nO mesmo texto, colado duas vezes.\n\n# Notas de leitura\n\nO mesmo texto, colado duas vezes.\n\n# Conclusão\n\nPor que o universo se dá ao trabalho de existir?"
+    : "# Reading Notes\n\nThe same text, pasted twice.\n\n# Reading Notes\n\nThe same text, pasted twice.\n\n# Conclusion\n\nWhy does the universe go to the bother of existing?";

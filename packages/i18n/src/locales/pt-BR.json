@@ -2029,7 +2029,7 @@
     "bulk": {
       "after": {
         "now": "Depois de criar: {choice}",
-        "nowGenerate": "gerar notas ({mode})",
+        "nowGenerate": "gerar notas",
         "nowStoreOnly": "só guardar; notas depois",
         "changeName": "Mudar o que acontece depois de criar",
         "generate": "Gerar notas · {mode}",
@@ -2377,7 +2377,7 @@
         "articles": "{count} artigos repetem o título de outra linha: todos serão criados."
       },
       "blocked": {
-        "one": "Para criar, dê outro número a “{title}”{which} ou deixe essa linha de fora.",
+        "one": "Dê outro número a “{title}”{which} ou deixe essa linha de fora.",
         "many": "Para criar, dê outros números às {count} linhas marcadas ou deixe-as de fora.",
         "nothing": "Nada a criar."
       },
@@ -2407,7 +2407,7 @@
       "leadUndoneTitle": "separado: “{title}”{which} não será criado",
       "leadApart": "fica de fora, a menos que você o junte",
       "seeNext": "ver a próxima",
-      "freePastPlan": "próximo número livre, depois do plano (que termina no {last})",
+      "freePastPlan": "próximo livre, depois do plano (até o {last})",
       "sameTitleRow": "linha {nth} de {count} com este título; todas serão criadas",
       "uncheckedRow": "não conferido com a Biblioteca",
       "failedRow": "{reason} O texto continua aqui.",
@@ -2416,7 +2416,7 @@
         "clashOne": "1 número a escolher",
         "repeat": "{count} textos repetidos",
         "repeatOne": "1 texto repetido",
-        "sameTitle": "{count} com o mesmo título",
+        "sameTitle": "{count} títulos iguais",
         "pastPlan": "{count} depois do plano",
         "leftOut": "{count} de fora",
         "unchecked": "{count} sem conferir",

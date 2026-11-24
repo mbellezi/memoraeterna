@@ -407,11 +407,70 @@ describe("rows told apart and numbers never named before they are settled (N1, N
 
   it("N4: the footer states what comes after, and “change” brings the choice into view", async () => {
     await render(book(), { text: "# Um\n\num.\n\n# Dois\n\ndois." }, []);
-    expect(q("[data-bulk-after-now]").textContent).toContain("After creating: generate notes (");
+    expect(q("[data-bulk-after-now]").textContent?.replace(/\s+/gu, " ")).toBe(
+      "After creating: generate notes · change"
+    );
     const change = q("[data-bulk-after-change]");
     expect(change.getAttribute("aria-label")).toBe("Change what happens after creating");
     expect(change.closest(".sticky")).not.toBeNull();
     await click(change);
     expect(q("[data-bulk-after-choice]").contains(dom.document.activeElement)).toBe(true);
+  });
+});
+
+describe("the header's three lines and the footer after an attempt (B-head, B-resume)", () => {
+  it("B-head: the counts of what needs the person on line 2; past the plan only alone; the lead with what does not change", async () => {
+    const container = {
+      ...book(),
+      plan: {
+        entries: [
+          { number: "1", title: "Começo" },
+          { number: "2", title: "Meio" }
+        ]
+      }
+    } as unknown as WorkbenchContainer;
+    const one = {
+      kind: "part",
+      id: "00000000-0000-4000-8000-0000000066d1",
+      title: "Começo",
+      number: "1",
+      value: 1,
+      firstPage: null,
+      noteCount: 0,
+      state: "ready",
+      stop: null,
+      updatedAt: "2026-11-22T20:00:00.000Z"
+    } as WorkbenchRow;
+    await render(
+      container,
+      { text: `${LEAD}\n\n# Capítulo 1 — Outro\n\num.\n\n# Ensaio\n\ndois.` },
+      [one]
+    );
+    const lines = Array.from(q("[data-bulk-kicker]").children);
+    expect(lines).toHaveLength(3);
+    expect(lines[1]!.querySelector('[data-bulk-count="clash"]')).not.toBeNull();
+    // Past the plan is no decision: not counted while a number waits for the person.
+    expect(dom.document.querySelector('[data-bulk-count="pastPlan"]')).toBeNull();
+    expect(lines[1]!.querySelector('[data-bulk-count="lead"]')).toBeNull();
+    expect(lines[2]!.querySelector('[data-bulk-count="lead"]')?.textContent).toBe(
+      "opening text left out"
+    );
+    expect(lines[2]!.textContent).not.toContain(". ·");
+    await click(q('[data-bulk-leave-out="0"]'));
+    await settle();
+    expect(q('[data-bulk-count="pastPlan"]').textContent).toBe("1 past the plan");
+  });
+
+  it("B-resume: after a stop the footer is its buttons; the retry's cost is said with the choice", async () => {
+    await renderWith(book(), "# Um\n\num.\n\n# Dois\n\ndois.", (n) => {
+      if (n === 2) throw new Error("errors.common.unknown");
+      return made(n);
+    });
+    expect(q("[data-bulk-estimate]").closest(".sticky")).not.toBeNull();
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle();
+    expect(dom.document.querySelector("[data-bulk-estimate]")).toBeNull();
+    expect(dom.document.querySelector("[data-bulk-after-now]")).toBeNull();
+    expect(q("[data-bulk-after-choice]").querySelector("[data-cost]")).not.toBeNull();
   });
 });

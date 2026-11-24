@@ -248,7 +248,7 @@ describe("the app chooses the numbers once (T242 N1)", () => {
     );
     await settle(6);
     expect(q('[data-bulk-row="0"]').textContent).toContain("13");
-    expect(q('[data-bulk-row="0"]').textContent).toContain("next free number");
+    expect(q('[data-bulk-row="0"]').textContent).toContain("next free, past the plan (ends at 12)");
     const change = q('[data-bulk-change="0"]');
     expect(change.textContent).toBe("change");
     expect(change.getAttribute("aria-label")).toBe("Change the number of “Apêndice novo”");
@@ -259,7 +259,7 @@ describe("the app chooses the numbers once (T242 N1)", () => {
     expect(dom.document.activeElement).toBe(field);
     // 6 is another title's plan slot: allowed, with no plan pages; the hint goes.
     await typeNumber(0, "6");
-    expect(q('[data-bulk-row="0"]').textContent).not.toContain("next free number");
+    expect(q('[data-bulk-row="0"]').textContent).not.toContain("next free");
     expect(q('[data-bulk-row="0"]').textContent).not.toContain("p. 51");
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).not.toBe("true");
     expect(q("[data-bulk-kicker]").textContent).toContain("6");
@@ -273,7 +273,7 @@ describe("the app chooses the numbers once (T242 N1)", () => {
     await settle();
     expect(dom.document.querySelector('[data-bulk-number="0"]')).toBeNull();
     expect(q('[data-bulk-row="0"]').textContent).toContain("13");
-    expect(q('[data-bulk-row="0"]').textContent).toContain("next free number");
+    expect(q('[data-bulk-row="0"]').textContent).toContain("next free, past the plan (ends at 12)");
     expect(dom.document.querySelector('[data-bulk-change="0"]')).not.toBeNull();
   });
 
