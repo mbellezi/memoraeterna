@@ -136,7 +136,7 @@ describe("the Source panel's delete action, in the DOM", () => {
     expect(text).toContain("3 parts inside it, with their notes and passages");
     expect(text).toContain("Notes still being made stop now");
     expect(text).toContain("Your other sources and notes");
-    expect(text).toContain("only the copy the app stored is removed");
+    expect(text).toContain("the app removes only the copy it stored");
     const inDialog = Array.from(
       (dom.document.querySelector('[role="dialog"]') as Element).querySelectorAll("button")
     ).map((button) => button.textContent?.trim());

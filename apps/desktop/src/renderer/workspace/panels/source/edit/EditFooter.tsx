@@ -4,8 +4,10 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
+import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { fieldLabelKey, fieldSpecs } from "../../import/field-registry";
+import { inlineLink } from "../SourceStrip";
 import type { SaveProblem, StoredLoss } from "./edit-model";
 import { isProblem, type SourceEdit } from "./use-source-edit";
 
@@ -185,29 +187,61 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
   }
 }
 
-/** The longest loss line shown whole (T243 R3); a longer one is cut at a word, "ver tudo" opens it. */
-export const lossLineCap = 200;
+/**
+ * The longest stored value a loss line shows whole (T243 R3, V6): the rule is on each VALUE the line
+ * names, never on the line with its wording, so a 180-character value is whole in a longer line.
+ */
+export const lossValueCap = 200;
 
-/** A loss line cut at a word boundary under the cap, with "…"; null when it fits whole. */
-export function cutLossLine(text: string, cap = lossLineCap): string | null {
-  if (text.length <= cap) return null;
-  const head = text.slice(0, cap - 1);
+/**
+ * A value over the cap, cut at a word boundary under it with "…"; null when it fits whole. It counts
+ * and cuts in code points, so a cut never leaves half of a surrogate pair (an emoji) behind.
+ */
+export function cutLossValue(text: string, cap = lossValueCap): string | null {
+  const points = Array.from(text);
+  if (points.length <= cap) return null;
+  const head = points.slice(0, cap - 1).join("");
   const space = head.search(/\s\S*$/u);
-  return `${(space > cap / 2 ? head.slice(0, space) : head).trimEnd()}…`;
+  return `${(space > head.length / 2 ? head.slice(0, space) : head).trimEnd()}…`;
+}
+
+/** The loss with each of its values over the cap cut (V6); null when every value is whole. */
+export function cutLoss(loss: StoredLoss): StoredLoss | null {
+  let cut = false;
+  const fit = (value: string): string => {
+    const short = cutLossValue(value);
+    if (short === null) return value;
+    cut = true;
+    return short;
+  };
+  const next: StoredLoss = {
+    ...loss,
+    value: fit(loss.value),
+    ...(loss.subject === undefined ? {} : { subject: fit(loss.subject) }),
+    ...(loss.from === undefined ? {} : { from: fit(loss.from) }),
+    ...(loss.to === undefined ? {} : { to: fit(loss.to) }),
+    ...(loss.details === undefined
+      ? {}
+      : { details: loss.details.map(([key, value]): [string, string] => [key, fit(value)]) })
+  };
+  return cut ? next : null;
 }
 
 /**
- * One loss line (T243 R3): whole up to 200 characters; longer, cut at a word with "ver tudo", which
- * shows it whole in place. Every value the save drops is in the whole line.
+ * One loss line (T243 R3, V6): each value whole up to 200 characters; a longer value is cut at a
+ * word with "ver tudo", which shows the line whole in place. Every value the line names is in the
+ * whole line. (Two rulings bound what "every" covers: an identifier the schema rewrites to the same
+ * identifier in canonical form, a DOI given as a doi.org URL or an ISBN with hyphens, is not a loss
+ * and stays unnamed; two identifier keys of one creator that are equal once trimmed collapse into
+ * one on main's parse, unnamed: recorded for a later phase.)
  */
 export function LossText({ t, loss }: { t: Translator; loss: StoredLoss }) {
   const [whole, setWhole] = useState(false);
-  const text = lossItem(t, loss);
-  const cut = whole ? null : cutLossLine(text);
-  if (cut === null) return <>{text}</>;
+  const short = whole ? null : cutLoss(loss);
+  if (short === null) return <>{lossItem(t, loss)}</>;
   return (
     <>
-      {cut}{" "}
+      {lossItem(t, short)}{" "}
       <Button
         type="button"
         variant="link"
@@ -382,8 +416,13 @@ export function LossList({
   );
 }
 
+/** How many stored values one loss line names: each entry past a list's cap, else the one value. */
+export function lossValueCount(loss: StoredLoss): number {
+  return loss.reason === "overflow" ? Math.max(1, loss.count ?? 1) : 1;
+}
+
 /**
- * What a save's ask is about, counted (T243): "remove 6 valores antigos e ajusta 1" (a role read as
+ * What a save's ask is about, counted (T243):"remove 6 valores antigos e ajusta 1" (a role read as
  * another, a stored title replaced), "e pede para conferir 1" (details kept under another name).
  * `ahead`: the footer's line before the click ("Salvar pede confirmação: …"); `ask`: the ask's lead.
  */
@@ -396,7 +435,13 @@ export function lossCounts(
     (loss) => loss.reason === "role" || loss.reason === "title"
   ).length;
   const checked = losses.filter((loss) => loss.reason === "carried").length;
-  const removed = losses.length - adjusted - checked;
+  // V7: the count is of VALUES: a line past a list's cap names each entry that leaves (203 tags
+  // over a cap of 200 remove 3 values, on one line).
+  const removed = losses
+    .filter(
+      (loss) => loss.reason !== "role" && loss.reason !== "title" && loss.reason !== "carried"
+    )
+    .reduce((sum, loss) => sum + lossValueCount(loss), 0);
   const parts = [
     removed === 0
       ? null
@@ -493,17 +538,80 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
   };
 }
 
+/**
+ * The unsaved count with each field's name a control (A2, A7): "2 alterações não salvas: Veículo e
+ * Página final", where a name brings its field into view and focuses it. The names wrap as one
+ * group, so a narrow footer breaks after the colon, never leaving one name alone on a line.
+ */
+function UnsavedFields({
+  t,
+  names,
+  onShowField
+}: {
+  t: Translator;
+  names: readonly string[];
+  onShowField: ((name: string) => void) | undefined;
+}) {
+  const labels = names.map((name) => t(fieldLabelKey(name)));
+  let next = 0;
+  const parts = listParts(t, labels).map((part, index) => {
+    if (part.type !== "element") return <span key={index}>{part.value}</span>;
+    const name = names[next++] ?? "";
+    return onShowField ? (
+      <button
+        key={index}
+        type="button"
+        data-unsaved-field={name}
+        className={inlineLink}
+        onClick={() => onShowField(name)}
+      >
+        {part.value}
+      </button>
+    ) : (
+      <span key={index}>{part.value}</span>
+    );
+  });
+  return (
+    <span className="min-w-0" data-unsaved-line="">
+      {t(
+        names.length === 1
+          ? "sourcePage.inPlaceEdit.unsavedLeadOne"
+          : "sourcePage.inPlaceEdit.unsavedLead",
+        { values: { count: names.length } }
+      )}{" "}
+      <span className="inline-block">{parts}</span>
+    </span>
+  );
+}
+
+/** A list's parts in the interface's language ("Veículo", " e ", "Página final"). */
+function listParts(
+  t: Translator,
+  labels: readonly string[]
+): Array<{ type: "element" | "literal"; value: string }> {
+  try {
+    return new Intl.ListFormat(t.locale, { type: "conjunction" }).formatToParts(labels);
+  } catch {
+    return labels.flatMap((value, index) => [
+      ...(index > 0 ? [{ type: "literal" as const, value: t("import.edit.listJoin") }] : []),
+      { type: "element" as const, value }
+    ]);
+  }
+}
+
 export function EditFooter({
   t,
   column,
   edit,
   running,
   waitLine,
+  saveReason,
   canSave,
   onSave,
   onSaveAnyway,
   onDiscard,
-  onCancel
+  onCancel,
+  onShowField
 }: {
   t: Translator;
   /**
@@ -513,8 +621,13 @@ export function EditFooter({
   column: string;
   edit: SourceEdit;
   running: boolean;
-  /** Why saving waits while a run of the source is unfinished (N2: generating, paused, waiting). */
-  waitLine: string;
+  /**
+   * What a run holding the save leaves to say in the footer (A3): only what the form's box does not
+   * ("Suas mudanças ficam aqui."); null for nothing (no change typed).
+   */
+  waitLine: string | null;
+  /** Why "Salvar" is off while a run holds it: on hover and focus, and its description (A3). */
+  saveReason: string;
   canSave: boolean;
   onSave: () => void;
   /** "Salvar mesmo assim" (S3): a click (or Tab and Space), never ⌘↵. */
@@ -522,33 +635,30 @@ export function EditFooter({
   /** The conflict's "Descartar minhas mudanças": through the leave dialog when work is unsaved (A5). */
   onDiscard: () => void;
   onCancel: () => void;
+  /** A field's name in the unsaved line, clicked: its field in view, focused (A2). */
+  onShowField?: (name: string) => void;
 }) {
   const session = edit.session;
   const waitId = useId();
+  const reasonId = useId();
   if (session.kind !== "form" && session.kind !== "text") return null;
   const status = statusOf(t, edit, running);
-  // The unsaved line names the fields by their labels (S3): "campos Veículo e Página final".
-  const labels = session.kind === "form" ? edit.changed.map((name) => t(fieldLabelKey(name))) : [];
+  // The unsaved line names the fields by their labels (S3), each a way to its field (A2).
   const unsaved =
-    labels.length === 1
-      ? t("sourcePage.inPlaceEdit.unsavedFieldOne", {
-          values: { count: 1, field: labels[0] ?? "" }
-        })
-      : labels.length > 1
-        ? t("sourcePage.inPlaceEdit.unsavedFields", {
-            values: { count: labels.length, fields: listOf(t, labels) }
-          })
-        : session.kind === "text" && edit.textChanged
-          ? t("import.edit.unsavedOne", {
-              values: { count: 1, fields: t("sourcePage.inPlaceEdit.textWord") }
-            })
-          : null;
+    session.kind === "form" && edit.changed.length > 0 ? (
+      <UnsavedFields t={t} names={edit.changed} onShowField={onShowField} />
+    ) : session.kind === "text" && edit.textChanged ? (
+      t("import.edit.unsavedOne", {
+        values: { count: 1, fields: t("sourcePage.inPlaceEdit.textWord") }
+      })
+    ) : null;
   const conflict = session.refusal === "conflict";
   // After the page named the stored values a save would drop, the save is a second act (N1); the
   // list shows beside any other status, a reload's "check the marked fields" included (Q3).
   const asked = edit.lossAsked && !session.refusal;
-  // A refusal says its own line; otherwise a run holding the save says it (T243).
-  const waiting = running && !conflict && status === null;
+  // A refusal says its own line; otherwise a run holding the save says what the form's box does
+  // not (A3): that the changes stay. The reason itself is the box's, and the button's on hover.
+  const waiting = running && !conflict && status === null && waitLine !== null;
   const icon =
     status?.tone === "warning" ? (
       <AlertTriangle aria-hidden="true" className="text-warning" />
@@ -566,7 +676,6 @@ export function EditFooter({
       {conflict ? (
         <ConflictBand
           t={t}
-          column={column}
           kind={session.kind}
           copied={session.kind === "text" && session.copied === true}
           onReload={() => void edit.reload()}
@@ -679,6 +788,28 @@ export function EditFooter({
               >
                 {t(session.saving ? "import.edit.saving" : "sourcePage.inPlaceEdit.saveAnyway")}
               </AcceptButton>
+            ) : running ? (
+              // A3: off under a run, its reason on hover and focus and as its description, never a
+              // further visible sentence (the form's box says why and until when).
+              <>
+                <Tooltip label={saveReason} tone="raised" side="top" align="end">
+                  <Button
+                    key="save"
+                    variant="primary"
+                    data-edit-save=""
+                    unavailable
+                    aria-describedby={waiting ? `${reasonId} ${waitId}` : reasonId}
+                    aria-keyshortcuts="Meta+Enter"
+                    onClick={onSave}
+                  >
+                    {t("import.edit.save")}
+                    <Kbd tone="default">⌘↵</Kbd>
+                  </Button>
+                </Tooltip>
+                <span id={reasonId} hidden>
+                  {saveReason}
+                </span>
+              </>
             ) : (
               <Button
                 key="save"
@@ -686,8 +817,6 @@ export function EditFooter({
                 data-edit-save=""
                 unavailable={!canSave}
                 busy={session.saving}
-                // T243: off under a run, with its reason: the footer's line says when it comes back.
-                aria-describedby={waiting ? waitId : undefined}
                 aria-keyshortcuts="Meta+Enter"
                 onClick={onSave}
               >
@@ -717,30 +846,60 @@ const conflictBody: Record<"form" | "text", MessageKey> = {
 };
 
 /**
- * What each of the band's buttons does, one line each, said before the click (D5, E5): on the text,
- * that a save after "Recarregar" puts the person's text over the newer one, which stays under
- * "Versões anteriores".
+ * What each of the band's acts does, one short line under its button, said before the click (D5,
+ * E5): on the text, that a save after "Recarregar" puts the person's text over the newer one, which
+ * stays under "Versões anteriores".
  */
-const conflictDoes: Record<"form" | "text", Array<[MessageKey, MessageKey]>> = {
-  form: [
-    ["sourcePage.inPlaceEdit.reload", "sourcePage.inPlaceEdit.conflictReloadForm"],
-    ["sourcePage.inPlaceEdit.discard", "sourcePage.inPlaceEdit.conflictDiscardForm"]
-  ],
-  text: [
-    ["sourcePage.inPlaceEdit.reload", "sourcePage.inPlaceEdit.conflictReloadText"],
-    ["sourcePage.inPlaceEdit.copy", "sourcePage.inPlaceEdit.conflictCopy"],
-    ["sourcePage.inPlaceEdit.discard", "sourcePage.inPlaceEdit.conflictDiscardText"]
-  ]
+const conflictDoes: Record<"reload" | "copy" | "discard", Record<"form" | "text", MessageKey>> = {
+  reload: {
+    form: "sourcePage.inPlaceEdit.conflictReloadForm",
+    text: "sourcePage.inPlaceEdit.conflictReloadText"
+  },
+  copy: {
+    form: "sourcePage.inPlaceEdit.conflictCopy",
+    text: "sourcePage.inPlaceEdit.conflictCopy"
+  },
+  discard: {
+    form: "sourcePage.inPlaceEdit.conflictDiscardForm",
+    text: "sourcePage.inPlaceEdit.conflictDiscardText"
+  }
 };
 
 /**
+ * The band's content is wider than the form's column (A1): its acts stand in ONE row, the text's
+ * three included, so the band stays short and the form's marked fields stay in sight above it.
+ */
+const conflictWidth = "max-w-[52rem]";
+
+/** One act of the conflict: its button, and under it one short line on what it does. */
+function ConflictAct({
+  does,
+  className,
+  children
+}: {
+  does: string;
+  className?: string;
+  children: (describedBy: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={cn("grid w-min min-w-0 content-start gap-1", className)}>
+      {children(id)}
+      <p id={id} className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
+        {does}
+      </p>
+    </div>
+  );
+}
+
+/**
  * The conflict (9d, 9f): the version moved after the edit started. Nothing was saved and nothing
- * typed is lost; the person chooses: reload and keep their changes, copy their text (the text
- * only), or discard their changes.
+ * typed is lost; the person chooses: reload and keep their changes (the primary: it loses
+ * nothing), copy their text (the text only), or discard their changes, which stands apart at the
+ * row's end (A1). One headline, then the acts in one row, each with one line on what it does.
  */
 function ConflictBand({
   t,
-  column,
   kind,
   copied,
   onReload,
@@ -748,7 +907,6 @@ function ConflictBand({
   onDiscard
 }: {
   t: Translator;
-  column: string;
   kind: "form" | "text";
   copied: boolean;
   onReload: () => void;
@@ -760,42 +918,60 @@ function ConflictBand({
       role="group"
       aria-label={t("sourcePage.inPlaceEdit.conflictTitle")}
       data-edit-conflict={kind}
-      className="border-b border-border border-l-2 border-l-warning bg-warning-soft px-(--top-pl) py-3"
+      className="border-b border-border border-l-2 border-l-warning bg-warning-soft px-(--top-pl) py-2.5"
     >
-      <div className={cn("grid min-w-0 gap-2.5", column)}>
+      <div className={cn("grid min-w-0 gap-2", conflictWidth)}>
         <p className="m-0 flex items-start gap-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
           <AlertTriangle aria-hidden="true" />
-          <span>
+          <span className="[text-wrap:pretty]">
             <strong className="font-semibold">{t("sourcePage.inPlaceEdit.conflictTitle")}</strong>{" "}
             {t(conflictBody[kind])}
           </span>
         </p>
-        <ul
-          className="m-0 grid list-none gap-1 p-0 pl-6 text-sm text-foreground"
-          data-conflict-line=""
-        >
-          {conflictDoes[kind].map(([button, does]) => (
-            <li key={button} className="[text-wrap:pretty]">
-              <span className="font-semibold">{t(button)}</span>
-              {t("sourcePage.inPlaceEdit.conflictDoesJoin")}
-              {t(does)}
-            </li>
-          ))}
-        </ul>
-        <div className="flex flex-wrap gap-2 pl-6">
-          <Button variant="secondary" data-conflict-reload="" onClick={onReload}>
-            <RefreshCw aria-hidden="true" />
-            {t("sourcePage.inPlaceEdit.reload")}
-          </Button>
+        <div className="flex items-start gap-x-3 gap-y-2 pl-6" data-conflict-line="">
+          <ConflictAct does={t(conflictDoes.reload[kind])}>
+            {(describedBy) => (
+              <Button
+                variant="primary"
+                size="compact"
+                data-conflict-reload=""
+                aria-describedby={describedBy}
+                onClick={onReload}
+              >
+                <RefreshCw aria-hidden="true" />
+                {t("sourcePage.inPlaceEdit.reload")}
+              </Button>
+            )}
+          </ConflictAct>
           {kind === "text" ? (
-            <Button variant="secondary" data-conflict-copy="" onClick={onCopy}>
-              <Copy aria-hidden="true" />
-              {t(copied ? "sourcePage.inPlaceEdit.copied" : "sourcePage.inPlaceEdit.copy")}
-            </Button>
+            <ConflictAct does={t(conflictDoes.copy[kind])}>
+              {(describedBy) => (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  data-conflict-copy=""
+                  aria-describedby={describedBy}
+                  onClick={onCopy}
+                >
+                  <Copy aria-hidden="true" />
+                  {t(copied ? "sourcePage.inPlaceEdit.copied" : "sourcePage.inPlaceEdit.copy")}
+                </Button>
+              )}
+            </ConflictAct>
           ) : null}
-          <Button variant="danger-outline" data-conflict-discard="" onClick={onDiscard}>
-            {t("sourcePage.inPlaceEdit.discard")}
-          </Button>
+          <ConflictAct does={t(conflictDoes.discard[kind])} className="ml-auto">
+            {(describedBy) => (
+              <Button
+                variant="danger-outline"
+                size="compact"
+                data-conflict-discard=""
+                aria-describedby={describedBy}
+                onClick={onDiscard}
+              >
+                {t("sourcePage.inPlaceEdit.discard")}
+              </Button>
+            )}
+          </ConflictAct>
         </div>
       </div>
     </div>

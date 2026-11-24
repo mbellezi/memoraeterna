@@ -424,11 +424,24 @@ describe("deleting the source: what the confirmation counts", () => {
   });
 
   it("says what stays, with the question notes first when there are any", () => {
-    // T243: the topics and the original file, as main's deletion does it (source-deletion-service).
+    // T243 V10: the topics and the original file, saying only what main guarantees.
+    // - Topics: the deletion's transaction deletes no topic; the placements of the deleted notes
+    //   go by cascade and `topicHooks.itemsRemoved` marks their topics for repair
+    //   (apps/desktop/src/main/services/source-deletion-service.ts:312-314). The repair enqueues the
+    //   sweep that restores the statistics and a rebalance (main/services/topic-tree/
+    //   topic-triggers.ts:104-122). The rebalance MAY merge a leaf below `leaf.min`, an empty one
+    //   included, into a sibling or its parent, retiring it with a redirect
+    //   (`topics.retired_at`; packages/domain/src/topic-tree/repair.ts:309-312 and
+    //   operations.ts:218-222): a soft candidate, under the acceptance test, budgets and the
+    //   protection of the person's topics, so nothing promises it happens ("pode").
+    // - Files: `removeFiles` deletes the app's own copies (its assets folder, the upload copies)
+    //   and, when an Obsidian vault is set, the files the app manages there for this source, its
+    //   documents and its notes (source-deletion-service.ts:382-395, `obsidian_sync_files`, read
+    //   at :128-136). The page does not read the settings, so the vault is said as a condition.
     const rest = [
       "Your other sources and notes",
-      "The topics: none is deleted; the ones that held its notes are rearranged afterwards",
-      "The original file on your computer: only the copy the app stored is removed"
+      "The topics: none is deleted now; one left empty or with few notes may later be merged into another by the automatic reorganization",
+      "The original file on your computer: the app removes only the copy it stored and, if an Obsidian vault is connected, the files it wrote there itself for this source and its notes"
     ];
     expect(staysLines(deletePlan(detail, false), en)).toEqual(rest);
     expect(staysLines({ ...deletePlan(detail, false), keptNotes: 2 }, en)).toEqual([

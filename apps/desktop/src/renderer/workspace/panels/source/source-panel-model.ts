@@ -255,11 +255,10 @@ export function previousNoteRows(
   parts: ReadonlyMap<string, string> = new Map()
 ): {
   rows: NoteRow[];
-  /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
-  versionAt: string | null;
 } {
+  // V8: the date the group's line names is the newest of THIS source's own versions the page can
+  // open (`PreviousNotes`), never one a part's row cites: no date is chosen here over all rows.
   const rows: NoteRow[] = [];
-  let versionAt: string | null = null;
   for (const note of detail.previousVersionNotes ?? []) {
     rows.push({
       id: note.id,
@@ -275,15 +274,13 @@ export function previousNoteRows(
         sourceItemId: note.sourceItemId
       }
     });
-    const cited = note.citedVersionAt;
-    if (!versionAt || Date.parse(cited) > Date.parse(versionAt)) versionAt = cited;
   }
   rows.sort(
     (left, right) =>
       (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0) ||
       left.id.localeCompare(right.id)
   );
-  return { rows, versionAt };
+  return { rows };
 }
 
 /**

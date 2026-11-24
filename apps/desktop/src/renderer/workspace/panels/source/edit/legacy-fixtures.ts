@@ -5,7 +5,7 @@ import { requestEdit } from "./edit-intent";
 import { editFixtures, editedPaper, typedForm } from "./source-edit-fixtures";
 
 /**
- * A book an older import stored (T241 round 3, N1): its tags over the cap, an ISBN whose check
+ * A book an older import stored (T241 round 3, N1): its 203 tags over the cap of 200, an ISBN whose check
  * digit is wrong, a date of three digits, a creator's role the list does not hold and an old
  * detail of hers, a creator entry with no name that carries an ORCID and a sort name (named with
  * them, T243), and a key a book does not keep. A save names every one before it drops them; the
@@ -33,7 +33,8 @@ export function oldBook(now: number = Date.now()): SourceDetail {
             externalIds: { orcid: "0000-0002-1825-0097" }
           }
         ],
-        tags: ["Rio, RJ", ...Array.from({ length: 200 }, (_, index) => `rua ${index + 1}`)],
+        // 203 tags over a cap of 200: the save removes 3 values, counted as 3 (V7).
+        tags: ["Rio, RJ", ...Array.from({ length: 202 }, (_, index) => `rua ${index + 1}`)],
         isbn13: "9780306406158",
         publicationDate: "199",
         url: "not a url",
@@ -46,8 +47,14 @@ export function oldBook(now: number = Date.now()): SourceDetail {
 
 export const fixtures: ScreenModule["fixtures"] = editFixtures({ detail: oldBook });
 
-/** The form with one field typed (the edition): its save names what it would drop. */
+/**
+ * The form with one field typed, one in sight at the form's head (A2: the footer's count names a
+ * field the person can see): its save names what it would drop.
+ */
 export function openForm(): void {
   const session = typedForm(oldBook());
-  requestEdit(uuid(1), session.kind === "form" ? { ...session, typed: { edition: "3" } } : session);
+  requestEdit(
+    uuid(1),
+    session.kind === "form" ? { ...session, typed: { subtitle: "Caderno de campo" } } : session
+  );
 }

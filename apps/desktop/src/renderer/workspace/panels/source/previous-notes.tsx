@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
-import { History } from "lucide-react";
+import { ChevronRight, History } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
+import { cn } from "../../../lib/cn";
 import { shortDate } from "../../../lib/date-format";
 import { inlineLink } from "./SourceStrip";
 import type { NotePath } from "./source-controller";
@@ -28,7 +29,6 @@ const openUpTo = 5;
 export function PreviousNotes({
   t,
   rows,
-  versionAt,
   now,
   open,
   reveal = 0,
@@ -39,7 +39,6 @@ export function PreviousNotes({
 }: {
   t: Translator;
   rows: readonly NoteRow[];
-  versionAt: string | null;
   /** When the page was read: the date is said against it. */
   now: number;
   /** Open at first (the source has no current notes). */
@@ -62,13 +61,9 @@ export function PreviousNotes({
     group.querySelector("summary")?.focus({ preventScroll: true });
   }, [reveal]);
   if (rows.length === 0) return null;
-  const line = versionAt
-    ? t("sourcePage.notes.previousLine", {
-        values: { date: shortDate(t.locale, new Date(versionAt), new Date(now)) }
-      })
-    : t("sourcePage.notes.previousLineUndated");
-  // The version the line opens: the newest of this source's own texts the rows cite (T243: a part's
-  // newer text, which the page cannot open here, never hides it).
+  // The version the line names AND opens (V8): the newest of this source's own texts the rows cite.
+  // A part's newer text, which the page cannot open here, never hides it nor dates the line; with
+  // no openable version the line names no date ("uma versão anterior").
   const newest = rows.reduce<NoteRow["cited"]>(
     (found, row) =>
       row.cited &&
@@ -78,6 +73,11 @@ export function PreviousNotes({
         : found,
     undefined
   );
+  const line = newest
+    ? t("sourcePage.notes.previousLine", {
+        values: { date: shortDate(t.locale, new Date(newest.at), new Date(now)) }
+      })
+    : t("sourcePage.notes.previousLineUndated");
   const shown = newest && onShowVersion ? newest.documentId : null;
   return (
     <details
@@ -86,31 +86,32 @@ export function PreviousNotes({
       // T243: open while the group is short (five rows or fewer): the pointer's sentence leads to
       // rows in sight, not to a folded heading.
       open={open || rows.length <= openUpTo}
-      className="mt-6 scroll-mt-24 border-t border-border pt-3"
+      className="group mt-6 scroll-mt-24 border-t border-border pt-3"
     >
-      <summary className="cursor-pointer rounded-md text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <History
+      {/* A6: the kit's chevron, as the page's other disclosures ("Saiba mais"), never the
+          browser's text triangle. */}
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <ChevronRight
           aria-hidden="true"
-          className="mr-1.5 inline size-4 align-[-3px] text-secondary-foreground"
+          className="size-3.5 shrink-0 text-secondary-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
         />
+        <History aria-hidden="true" className="size-4 shrink-0 text-secondary-foreground" />
         {t("sourcePage.notes.previousHeading", { values: { count: rows.length } })}
       </summary>
-      <p className="m-0 mt-1 mb-2 text-xs text-secondary-foreground [text-wrap:pretty]">
-        {line}
-        {shown ? (
-          <>
-            {" "}
-            <button
-              type="button"
-              data-previous-version=""
-              className={inlineLink}
-              onClick={() => onShowVersion?.(shown)}
-            >
-              {t("sourcePage.notes.previousShowVersion")}
-            </button>
-          </>
-        ) : null}
-      </p>
+      <p className="m-0 mt-1 mb-2 text-xs text-secondary-foreground [text-wrap:pretty]">{line}</p>
+      {/* A6: the way to that version on its own line, its focus ring clear of the sentence. */}
+      {shown ? (
+        <p className="m-0 mb-2">
+          <button
+            type="button"
+            data-previous-version=""
+            className={cn(inlineLink, "text-xs")}
+            onClick={() => onShowVersion?.(shown)}
+          >
+            {t("sourcePage.notes.previousShowVersion")}
+          </button>
+        </p>
+      ) : null}
       <SourceNoteRows
         t={t}
         rows={rows}

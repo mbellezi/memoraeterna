@@ -670,10 +670,11 @@ export function DetailsTab({
           hint={t("sourcePage.historyHint")}
           headingId={earlierId}
         >
-          {/* The rows' words start at the section's edge (E6): the button's own inset is taken back. */}
+          {/* A6: each row's box starts at the section's edge, so the version on screen (its soft
+              well) sits inside the list's column, never left of it. */}
           <ol className="m-0 grid list-none justify-items-start gap-1 p-0">
             {detail.history.map((item) => (
-              <li key={item.id} className="-ml-3">
+              <li key={item.id}>
                 <Button
                   variant="ghost"
                   disabled={history.loading}
