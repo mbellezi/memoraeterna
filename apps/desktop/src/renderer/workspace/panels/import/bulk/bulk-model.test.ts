@@ -3056,6 +3056,21 @@ describe("the lead's join, the repeats and the kept line (T243 V1, V2, V3, R7, V
     expect(view.kind === "apart" ? view.candidate?.key : null).toBe(pin);
   });
 
+  it("x7 (r3b): “Juntar” never pins a row a written part answers; it names and joins the next one", () => {
+    const text = "Antes.\n\n# Alfa\nA.\n\n# Beta\nB.";
+    const parts = [{ id: "w-alfa", title: "Alfa", number: "1", firstPage: null }];
+    const base = { split: split(text), kind: "BookChapter" as const, plan: null, parts };
+    const rows = bulkRows({ ...base, joinLead: false });
+    const lead = joinLeadTo({ ...base, joinLead: true });
+    expect(lead.pin).toBe(rows[1]!.key);
+    expect(leadOf(leadApart, rows, {}, true)).toMatchObject({
+      kind: "apart",
+      candidate: { key: lead.pin }
+    });
+    const joined = bulkRows({ ...base, ...leadInput(lead) });
+    expect(joined.map((row) => row.leadJoined)).toEqual([false, true]);
+  });
+
   it("point 6 (r3b): a row not created whose number the others skip leaves it free, named; no number moves", () => {
     const parts = Array.from({ length: 12 }, (_, at) => ({
       id: `w${at + 1}`,
