@@ -253,6 +253,21 @@ describe("the planner", () => {
     );
   });
 
+  it("names “Número” once over the doubtful lines; after a failed save the button says it retries (T243 r3)", async () => {
+    await plan({ text: pdfContents }, async () => ({ status: "failed" }));
+    const heads = dom.document.querySelectorAll("[data-plan-number-head]");
+    expect(heads).toHaveLength(1);
+    expect(heads[0]!.textContent).toBe("Número");
+    expect(dom.document.querySelectorAll("label")).toHaveLength(0);
+    const field = q('[data-plan-number="8"]');
+    expect(field.getAttribute("aria-labelledby")).toContain(heads[0]!.id);
+    const button = () => q("[data-plan-save]").textContent ?? "";
+    expect(button()).toContain("Guardar plano");
+    dom.key(q("[data-planner]"), "Enter", { metaKey: true });
+    await settle();
+    expect(button()).toContain("Tentar de novo");
+  });
+
   it("refuses a stored descriptor in an older form, saying so, with the text kept (C5)", async () => {
     await plan({ text: pdfContents }, async () => ({ status: "legacy" }));
     dom.key(q("[data-planner]"), "Enter", { metaKey: true });
