@@ -869,7 +869,7 @@ const conflictDoes: Record<"reload" | "copy" | "discard", Record<"form" | "text"
  * The band's content is wider than the form's column (A1): its acts stand in ONE row, the text's
  * three included, so the band stays short and the form's marked fields stay in sight above it.
  */
-const conflictWidth = "max-w-[52rem]";
+const conflictWidth = "max-w-[60rem]";
 
 /** One act of the conflict: its button, and under it one short line on what it does. */
 function ConflictAct({
@@ -883,7 +883,14 @@ function ConflictAct({
 }) {
   const id = useId();
   return (
-    <div className={cn("grid w-min min-w-0 content-start gap-1", className)}>
+    // Each act is as wide as its button or its line, up to 17rem: the button never wraps, its line
+    // wraps under it; at a narrow width the acts wrap as wholes.
+    <div
+      className={cn(
+        "grid w-max max-w-[17rem] shrink-0 content-start justify-items-start gap-1",
+        className
+      )}
+    >
       {children(id)}
       <p id={id} className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
         {does}
@@ -928,7 +935,7 @@ function ConflictBand({
             {t(conflictBody[kind])}
           </span>
         </p>
-        <div className="flex items-start gap-x-3 gap-y-2 pl-6" data-conflict-line="">
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2 pl-6" data-conflict-line="">
           <ConflictAct does={t(conflictDoes.reload[kind])}>
             {(describedBy) => (
               <Button

@@ -14,7 +14,8 @@ import { isProblem, type SourceEdit } from "./use-source-edit";
  * heading, so the heading's text is the title alone. "Renomear" turns the title into a field inside
  * the `h1` (↵ saves, Esc cancels, the focus comes back to "Renomear"); "Editar fonte" turns it into
  * the form's "Título" field. While the source's notes are made, "Renomear" is the kit's unavailable
- * button with its reason in a line under it.
+ * button with its reason on hover and focus (A3: the page says why editing waits once, where the
+ * form or "Editar fonte" is); while another edit is open, its reason is a line under it.
  */
 
 // The title fills the width it has before it wraps (E6): `pretty`, never `balance`, which broke it
@@ -199,8 +200,8 @@ export function EditTitle({
   }
   // "Renomear" is always beside the title, so the title keeps one width (D10): unavailable, with
   // its reason, while the notes are made or while the text is being edited (M1). Off, it takes the
-  // kit's one disabled look (the well, the dashed edge) and its reason is a visible line right under
-  // it, which is also its description (T243): a control that is off says why without a hover.
+  // kit's one disabled look (the well, the dashed edge). Under a run its reason is its hover and its
+  // description (A3); beside an open edit, a visible line right under it.
   const blocked = running ? reason : edit.text ? otherReason : null;
   // A3: under a run the reason is said where the page says why editing waits (the form's box, the
   // "Editar fonte" line); here it is the button's hover, focus and description, not one more line.

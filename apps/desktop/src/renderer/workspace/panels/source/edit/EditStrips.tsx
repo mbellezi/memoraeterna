@@ -23,10 +23,12 @@ import { inlineLink } from "../SourceStrip";
  * The strip in the page's strip slot right after the save: a headline and one sentence (Ask and
  * search keep the previous text until the notes are updated: MNOTES, the superseded text stays the
  * one they read until a run makes the new notes current); the buttons, "Agora não" outlined, then
- * the route the update would use as a muted label with its glyph (P3); one line in the body's ink,
- * what the update does to the notes the person edited or approved; then "Saiba mais", which holds
- * the rest (what is archived, that nothing is deleted, that a small correction needs no update, the
- * way to the previous text). Then, until a run makes the notes again, one slim line in the same
+ * the route the update would use as a muted label with its glyph (P3); where "Agora não" leaves the
+ * offer (A6); what the update does to the notes, one line per group (A4: the generated ones, the
+ * person's own, the others, each counted with its one act); then "Saiba mais", which holds the
+ * rest (that a small correction needs no update, the way to the previous text). While an edit of
+ * this source is open the update waits, its reason in sight. Then, until a run makes the notes
+ * again, one slim line in the same
  * slot, on every tab and after a reload, read from the source's own marks (`summaryStale`,
  * `contentChangedAt`): when the text changed, "Atualizar notas", the label and the same "Saiba
  * mais". Without a ready writing route (the readiness an import's processing choice reads) the
@@ -365,7 +367,7 @@ export function AfterSaveStrip({
       aria-labelledby={id}
       data-after-save=""
       // The page's main column has one right edge (S5): the strip spans it, as the status line does.
-      className="mb-5 grid gap-2 rounded-lg border-l-2 border-info bg-info-soft px-4 py-3"
+      className="mb-5 grid gap-2 rounded-lg border-l-2 border-info bg-info-soft px-4 py-2.5"
     >
       <p
         id={id}
