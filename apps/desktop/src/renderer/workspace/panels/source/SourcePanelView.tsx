@@ -34,6 +34,7 @@ import {
   metaItems,
   noteRows,
   notesPageSize,
+  notesUpdateCounts,
   overviewNotes,
   passageOf,
   previousNoteRows,
@@ -618,12 +619,21 @@ export function SourcePanelView({
     handlers.onUpdateNotes?.();
   };
   const updateShown = !held && (afterSave === detail.id || staleInfo !== null);
+  // What the update does to the current notes, said with its numbers on the strip (T243).
+  const updateCounts = useMemo(() => notesUpdateCounts(detail), [detail]);
   // "Ver o texto anterior" (E3): "Detalhes", at "Versões anteriores".
   const [earlierAsked, setEarlierAsked] = useState(0);
-  const showEarlier = () => {
+  // The earlier text a previous note cites, opened there (T243); null: the list alone.
+  const [earlierVersion, setEarlierVersion] = useState<string | null>(null);
+  const showEarlier = (documentId: string | null = null) => {
     setTab("details");
+    setEarlierVersion(documentId);
     setEarlierAsked((count) => count + 1);
   };
+  const earlierVersions = useMemo(
+    () => new Set(detail.history.filter((item) => !item.isCurrent).map((item) => item.id)),
+    [detail.history]
+  );
   useEffect(() => {
     if (earlierAsked === 0) return;
     const heading = document.getElementById(ids.earlier);
@@ -799,13 +809,11 @@ export function SourcePanelView({
     />
   );
 
+  // The workbench's list takes the 600 px text column of the object pages (frame 1a); the editing
+  // footer's content keeps to the same column, so its buttons sit under the form (T243).
+  const pageColumn = subject.kind === "none" ? "max-w-(--measure)" : "max-w-[37.5rem]";
   const page = (
-    <article
-      ref={pageRef}
-      // The workbench's list takes the 600 px text column of the object pages (frame 1a).
-      className={cn("min-w-0", subject.kind === "none" ? "max-w-(--measure)" : "max-w-[37.5rem]")}
-      data-source-page=""
-    >
+    <article ref={pageRef} className={cn("min-w-0", pageColumn)} data-source-page="">
       {subject.kind === "part" ? (
         <PartLine
           t={t}
@@ -820,7 +828,12 @@ export function SourcePanelView({
         title={detail.title}
         edit={edit}
         running={held}
-        reason={runReason}
+        // A short reason: it is a line under the button, in the header's narrow right column.
+        reason={t(
+          hold === "paused" || hold === "needsYou"
+            ? "sourcePage.inPlaceEdit.renameReasonPaused"
+            : "sourcePage.inPlaceEdit.renameReasonRun"
+        )}
         otherReason={otherReason}
         reasonId={ids.renameReason}
         ids={{
@@ -899,17 +912,19 @@ export function SourcePanelView({
       {held ? null : afterSave === detail.id ? (
         <AfterSaveStrip
           t={t}
+          counts={updateCounts}
           action={notesUpdate}
           route={snapshot.notesRoute}
           onUpdate={updateNotes}
           onLater={() => setAfterSave(null)}
           onChooseModel={chooseModel}
           onRetryRoute={() => handlers.onRetryNotesRoute?.()}
-          onShowEarlier={showEarlier}
+          onShowEarlier={() => showEarlier()}
         />
       ) : staleInfo ? (
         <StaleLine
           t={t}
+          counts={updateCounts}
           changedAt={staleInfo.changedAt}
           action={notesUpdate}
           route={snapshot.notesRoute}
@@ -917,7 +932,7 @@ export function SourcePanelView({
           onUpdate={updateNotes}
           onChooseModel={chooseModel}
           onRetryRoute={() => handlers.onRetryNotesRoute?.()}
-          onShowEarlier={showEarlier}
+          onShowEarlier={() => showEarlier()}
         />
       ) : null}
       <p role="status" aria-live="polite" className="sr-only" data-edit-announce="">
@@ -1035,6 +1050,8 @@ export function SourcePanelView({
               reveal={revealPrevious}
               paths={paths}
               onOpen={handlers.onOpen}
+              versions={earlierVersions}
+              onShowVersion={(documentId) => showEarlier(documentId)}
             />
           </section>
         ) : null}
@@ -1094,6 +1111,9 @@ export function SourcePanelView({
               t={t}
               detail={detail}
               earlierId={ids.earlier}
+              {...(earlierVersion
+                ? { openVersion: { id: earlierVersion, asked: earlierAsked } }
+                : {})}
               bar={
                 <EditBar
                   t={t}
@@ -1118,6 +1138,7 @@ export function SourcePanelView({
   const footer = (
     <EditFooter
       t={t}
+      column={pageColumn}
       edit={edit}
       running={held}
       waitLine={waitLine}

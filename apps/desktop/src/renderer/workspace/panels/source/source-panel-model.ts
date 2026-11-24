@@ -115,6 +115,11 @@ export interface NoteRow {
    * made; no other row is fresh.
    */
   fresh: boolean;
+  /**
+   * A note of the previous text (MNOTES): the superseded text it cites, when that version was
+   * saved, and the source that text belongs to (the source itself, or one of its parts).
+   */
+  cited?: { documentId: string; at: string; sourceItemId: string };
 }
 
 interface Heading {
@@ -261,7 +266,12 @@ export function previousNoteRows(
       createdAt: note.createdAt,
       // The section is the previous text's: the current headings would name the wrong one.
       section: previousSection(detail, note, parts),
-      fresh: false
+      fresh: false,
+      cited: {
+        documentId: note.citedDocumentId,
+        at: note.citedVersionAt,
+        sourceItemId: note.sourceItemId
+      }
     });
     const cited = note.citedVersionAt;
     if (!versionAt || Date.parse(cited) > Date.parse(versionAt)) versionAt = cited;
@@ -272,6 +282,28 @@ export function previousNoteRows(
       left.id.localeCompare(right.id)
   );
   return { rows, versionAt };
+}
+
+/**
+ * What "Atualizar notas" does to the source's current notes (T243), counted as main does it. The
+ * update is a reingestion of this source alone (`scope: "source_only"`) under
+ * `preserve_reviewed_archive_pending`: in the transaction that makes the new notes current,
+ * `atomicNoteRepository.replaceGeneratedForSource` archives every note made from this source (not
+ * its parts) that automation may still change (`ownership = 'source'`, active or pending review,
+ * not human-protected); approved and human-protected notes are never archived and stay on the
+ * replaced text, where `listPreviousVersionNotes` lists them as "Notas do texto anterior".
+ */
+export function notesUpdateCounts(detail: SourceDetail): { archived: number; kept: number } {
+  let archived = 0;
+  let kept = 0;
+  for (const note of detail.atomicNotes) {
+    if (note.sourceItemId !== detail.id) continue;
+    if (note.status === "rejected" || note.status === "archived") continue;
+    if (note.status === "approved" || note.humanProtected) kept += 1;
+    // `ownership` defaults to "source" in the read's schema: only a knowledge-owned note stays.
+    else if (note.ownership !== "knowledge") archived += 1;
+  }
+  return { archived, kept };
 }
 
 /** A previous note's section: its part, or its place in the cited version's own text, else none. */

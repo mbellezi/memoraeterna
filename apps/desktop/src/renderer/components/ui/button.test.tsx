@@ -90,7 +90,7 @@ describe("button markup", () => {
     }
   });
 
-  it("a disabled ghost keeps its dashed box; a disabled link has none: secondary ink and a dashed underline", () => {
+  it("a disabled or unavailable link takes the one disabled look: it stops looking like a link (T243)", () => {
     const ghost = renderToStaticMarkup(
       <Button variant="ghost" disabled>
         Mostrar mais
@@ -98,21 +98,30 @@ describe("button markup", () => {
     );
     expect(ghost).toContain("border-dashed");
     expect(ghost).toContain("bg-soft");
-    const link = renderToStaticMarkup(
-      <Button variant="link" disabled>
-        Saiba mais
-      </Button>
-    );
-    expect(link).toContain("border-transparent");
-    expect(link).toContain("bg-transparent");
-    expect(link).toContain("text-secondary-foreground");
-    expect(link).toContain("underline");
-    expect(link).toContain("decoration-dashed");
-    expect(link).toContain("cursor-not-allowed");
-    expect(link).not.toContain("border-dashed");
-    expect(link).not.toContain("bg-soft");
-    expect(link).not.toContain("opacity");
-    expect(link).not.toContain("hover:");
+    for (const link of [
+      renderToStaticMarkup(
+        <Button variant="link" disabled>
+          Saiba mais
+        </Button>
+      ),
+      renderToStaticMarkup(
+        <Button variant="link" unavailable>
+          Renomear
+        </Button>
+      )
+    ]) {
+      expect(link).toContain("border-dashed");
+      expect(link).toContain("border-border-strong");
+      expect(link).toContain("bg-soft");
+      expect(link).toContain("text-secondary-foreground");
+      expect(link).toContain("cursor-not-allowed");
+      // Nothing of the live link stays: no accent ink, no underline, no transparent ground.
+      expect(link).not.toMatch(/\btext-accent\b/u);
+      expect(link).not.toContain("underline");
+      expect(link).not.toContain("bg-transparent");
+      expect(link).not.toContain("opacity");
+      expect(link).not.toContain("hover:");
+    }
   });
 
   it("a selected chip draws a 12 px check before its label, in any state; an unselected one does not", () => {

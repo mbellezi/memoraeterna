@@ -1409,6 +1409,11 @@
       "savedChildren": "Structure confirmée et éléments sélectionnés enregistrés."
     },
     "catalogue": {
+      "errorNext": "Réessayez ; si cela échoue encore, continuez sans catalogue et remplissez à la main.",
+      "noneCause": "Le catalogue n’a pas cette œuvre, ou n’a pas répondu à temps.",
+      "noneNext": "Réessayez, tapez l’ISBN de la page de crédits, ou continuez sans catalogue.",
+      "offline": "Cet ordinateur n’a pas de connexion internet : le catalogue n’a pas pu être consulté.",
+      "offlineNext": "Connectez-vous et réessayez, ou continuez sans catalogue et remplissez à la main.",
       "sentIsbn": "Envoyé au catalogue (Open Library et Google Books) : ISBN {value}",
       "sentDoi": "Envoyé au catalogue (Crossref) : DOI {value}",
       "sentTitle": "Envoyé au catalogue (Open Library et Google Books) : le titre « {value} »",
@@ -1418,9 +1423,8 @@
       "off": "La recherche dans le catalogue est désactivée ; rien n’est envoyé.",
       "offLink": "Activer dans Réglages › Intégrations",
       "looking": "Recherche dans le catalogue…",
-      "error": "Le catalogue n’a pas répondu.",
+      "error": "L’app n’a pas pu lancer la recherche dans le catalogue.",
       "none": "Aucune notice trouvée",
-      "noneHint": "Polycopiés, notes de cours et petites éditions figurent rarement dans les catalogues. S’il y en a un, tapez l’ISBN de la page de crédits, ou continuez sans catalogue.",
       "undo": "Annuler",
       "use": "Utiliser ces données",
       "hint": "Saisissez un titre, un ISBN, un DOI ou un lien. Seul cela part au catalogue (Open Library, Google Books ou Crossref) ; un ISBN ou un DOI change le type tout seul.",
@@ -2026,6 +2030,11 @@
       "after": {
         "generate": "Générer des notes · {mode}",
         "label": "Après la création :",
+        "labelRetry": {
+          "articles": "Après la création des articles manquants :",
+          "chapters": "Après la création des chapitres manquants :",
+          "sections": "Après la création des sections manquantes :"
+        },
         "storeOnly": "Simplement conserver · notes plus tard",
         "later": {
           "chapters": "Pas de notes pour l’instant : générez-les plus tard, sur la page de chaque chapitre.",
@@ -2033,6 +2042,7 @@
           "articles": "Pas de notes pour l’instant : générez-les plus tard, sur la page de chaque article."
         }
       },
+      "allLeftOut": "Rien à créer : les lignes laissées de côté ne sont pas créées.",
       "allSaved": {
         "articles": "{count} articles enregistrés",
         "chapters": "{count} chapitres enregistrés",
@@ -2100,6 +2110,17 @@
       },
       "inLibrary": "déjà dans la Bibliothèque",
       "keptExisting": "l’existante est gardée",
+      "keptLine": {
+        "articles": "Un collage a été gardé : il reste {parts}.",
+        "chapters": "Un collage a été gardé : il reste les chapitres {parts}.",
+        "sections": "Un collage a été gardé : il reste les sections {parts}."
+      },
+      "keptLineOne": {
+        "articles": "Un collage a été gardé : il reste « {parts} ».",
+        "chapters": "Un collage a été gardé : il reste le chapitre {parts}.",
+        "sections": "Un collage a été gardé : il reste la section {parts}."
+      },
+      "keptOpen": "Reprendre le collage",
       "lead": "Texte avant le premier titre",
       "leadHint": {
         "articles": "Le texte avant le premier titre n’entre pas, sauf si vous le joignez à « {number} ».",
@@ -2107,6 +2128,11 @@
         "sections": "Le texte avant le premier titre n’entre pas, sauf si vous le joignez à la section {number}."
       },
       "leadIn": "entre dans le premier",
+      "leadInLine": {
+        "articles": "Le texte avant le premier titre entre dans « {number} ».",
+        "chapters": "Le texte avant le premier titre entre dans le chapitre {number}.",
+        "sections": "Le texte avant le premier titre entre dans la section {number}."
+      },
       "leadJoin": {
         "articles": "Joindre à « {number} »",
         "chapters": "Joindre au chapitre {number}",
@@ -2118,6 +2144,7 @@
         "sections": "joint à la section {number}"
       },
       "leadOut": "laissé de côté",
+      "leadOutAlone": "Le texte avant le premier titre est laissé de côté.",
       "leadSeparate": "Séparer",
       "leave": {
         "description": "Le texte collé et les choix de l’aperçu sont perdus ; rien n’a été créé.",
@@ -2125,6 +2152,12 @@
         "keep": "Continuer ici",
         "title": "Abandonner le texte collé ?"
       },
+      "leaveOut": "Laisser de côté",
+      "leaveOutName": "Laisser « {title} » de côté",
+      "leftOut": "laissé de côté",
+      "leftOutHead": "{count} lignes sont laissées de côté.",
+      "leftOutHeadOne": "Laissé de côté : « {title} ».",
+      "leftOutLine": "Cette ligne ne sera pas créée et n’occupe aucun numéro.",
       "levelLabel": "Découper aux titres",
       "listName": {
         "articles": "Articles à créer",
@@ -2174,6 +2207,8 @@
       },
       "preview": "Voir l’aperçu",
       "processFailed": "Enregistré, mais la génération des notes n’a pas démarré ; utilisez « Générer les notes » sur la page de chaque partie.",
+      "putBack": "Réintégrer",
+      "putBackName": "Réintégrer « {title} »",
       "resume": {
         "close": "« Fermer » garde ce collage : il est encore là à votre retour.",
         "retry": {
@@ -2797,6 +2832,8 @@
       "previousLineUndated": "Elles citent une version précédente du texte. Elles restent gardées ; elles n’alimentent ni Demander ni la recherche.",
       "previousPointer": "{count} de vos notes sont restées avec le texte précédent",
       "previousPointerOne": "1 de vos notes est restée avec le texte précédent",
+      "previousRowTag": "texte du {date}",
+      "previousShowVersion": "Voir cette version du texte",
       "section": "section {name}",
       "seeAll": "Voir les {count} notes",
       "showMore": "Afficher {count} de plus",
@@ -3416,7 +3453,9 @@
       "lossIntro": "Cette source garde des valeurs dans un format que l’app n’accepte plus. Tout enregistrement de cette source les retire ou les ajuste :",
       "lossItemCreatorDetail": "Détail « {value} » ({name}) : l’app ne garde pas ce détail ; il est retiré.",
       "lossItemCreatorInvalid": "Détail « {value} » ({name}) : invalide ; il est retiré.",
+      "lossItemCreatorNameLongWith": "Entrée de {field} « {value} » : le nom dépasse 300 caractères ; elle est retirée, avec {details}.",
       "lossItemCreatorNoName": "Entrée de {field} « {value} » : elle n’a pas de nom ; elle est retirée.",
+      "lossItemCreatorNoNameWith": "Entrée de {field} sans nom : elle est retirée, avec {details}.",
       "lossItemDetails": "Détails « {value} » ({name}) : plus personne dans la liste ne porte ce nom ; ils sont retirés.",
       "lossItemInvalid": "{field} « {value} » : invalide ; il est retiré.",
       "lossItemNickname": "Surnom « {value} » ({name}) : l’app ne garde pas les surnoms ; il est retiré.",
@@ -3440,6 +3479,8 @@
       "reloaded": "Rechargé. Vérifiez les {count} champs marqués avant d’enregistrer.",
       "reloadedNone": "Rechargé. Vos modifications sont toujours là, sur la version la plus récente.",
       "reloadedOne": "Rechargé. Vérifiez le champ marqué avant d’enregistrer.",
+      "renameReasonPaused": "Disponible quand la génération sera terminée ou annulée.",
+      "renameReasonRun": "Disponible quand les notes seront terminées.",
       "routeChecking": "Vérification du modèle d’écriture…",
       "routeError": "Impossible de vérifier le modèle d’écriture.",
       "routeMetered": "{model}, facturé à l’usage ; le montant s’affiche quand la génération commence",
@@ -3469,10 +3510,16 @@
       "unsavedFields": "{count} modifications non enregistrées : champs {fields}",
       "updateAlready": "Les notes de cette source sont déjà en cours de mise à jour.",
       "updateArchived": "Les notes générées avant sont archivées, hors des listes.",
+      "updateArchives": "Mettre à jour archive les {count} notes générées avant et génère de nouvelles notes.",
+      "updateArchivesOne": "Mettre à jour archive la note générée avant et génère de nouvelles notes.",
       "updateConsequence": "Mettre à jour génère de nouvelles notes ; celles que vous avez modifiées ou approuvées passent dans « Notes du texte précédent » et quittent Demander et la recherche. Rien n’est supprimé.",
       "updateFailed": "La mise à jour des notes n’a pas pu démarrer. Réessayez.",
+      "updateKept": "Les {count} notes que vous avez modifiées ou approuvées passent dans « Notes du texte précédent » et quittent Demander et la recherche.",
+      "updateKeptOne": "La note que vous avez modifiée ou approuvée passe dans « Notes du texte précédent » et quitte Demander et la recherche.",
+      "updateMakesNew": "Mettre à jour génère de nouvelles notes.",
       "updateNotes": "Mettre à jour les notes avec le nouveau texte",
       "updateNotesShort": "Mettre à jour les notes",
+      "updateNothingDeleted": "Rien n’est supprimé.",
       "updateUnfinished": "La mise à jour n’a pas abouti ; le texte précédent et ses notes restent utilisés.",
       "updating": "Mise en file de la mise à jour des notes…",
       "waitFooter": "Modification suspendue pendant la génération des notes. Ce que vous avez déjà changé reste ici et pourra être enregistré quand elle sera terminée.",

@@ -7,6 +7,7 @@ import { createFakeAppEvents } from "../../../../lib/fake-app-events";
 import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { issueDetail } from "../../source/source-workbench-fixtures";
 import type { WorkbenchRow } from "../../source/parts/parts-model";
+import { keptPaste } from "../../source/parts/paste-sessions";
 import type { WorkbenchContainer } from "../../source/parts/workbench-controller";
 import { BulkPaste, BulkSeedContext, type BulkSeed } from "./BulkPaste";
 
@@ -525,6 +526,10 @@ describe("many parts at once", () => {
     // "Colar de novo" gives way to discarding the paste (never a dead link).
     expect(dom.document.querySelector("[data-bulk-again]")).toBeNull();
     expect(dom.document.querySelector("[data-bulk-discard]")).not.toBeNull();
+    // T243 B4: the choice under the buttons is for what the retry creates.
+    expect(text()).toContain("After creating the missing chapters:");
+    // T243 B6: the parts tab can say the paste is kept, naming what it still has to create.
+    expect(keptPaste(container.id)).toEqual(["3", "4"]);
 
     // Leaving and coming back finds the same rows and their states (no seed: the session); the list
     // now reads the saved row back as a written chapter 2, and nothing renumbers.
@@ -569,6 +574,7 @@ describe("many parts at once", () => {
       "the numbers of the first attempt"
     ).toEqual(["3", "4"]);
     expect(second.onClose).toHaveBeenCalledWith(3);
+    expect(keptPaste(container.id)).toEqual([]);
   });
 
   it("shows a text already in the Library on its row before creating, with two choices; “Não criar” sends nothing for it (K1)", async () => {
@@ -867,5 +873,58 @@ describe("many parts at once", () => {
     );
     await settle();
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  const clashing = "# Capítulo 1 — De novo\n\nTexto.\n\n# Capítulo 5 — Outro\n\nMais.";
+
+  it("leaves a clashing row out with one visible control: no number, nothing created (T243 B2)", async () => {
+    await paste(book(), { "ingestion.createManual": () => made(1) }, { text: clashing });
+    expect(q('[data-bulk-leave-out="0"]').textContent).toBe("Leave out");
+    await click(q('[data-bulk-leave-out="0"]'));
+    await settle();
+    const row = q('[data-bulk-row="0"]');
+    // The row holds no number and says what it is; the header says it with what will be created.
+    expect(row.querySelector("[data-bulk-number]")).toBeNull();
+    expect(row.querySelector("[data-bulk-left-out]")!.textContent).toContain(
+      "This row won’t be created and holds no number."
+    );
+    expect(row.textContent).not.toContain("1 already belongs");
+    expect(q("[data-bulk-kicker]").textContent).toContain("Left out: “De novo”.");
+    expect(dom.document.activeElement?.getAttribute("data-bulk-put-back")).toBe("0");
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).not.toBe("true");
+    expect(q("[data-bulk-save]").textContent).toContain("Create 1 chapter");
+    dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
+    await settle(6);
+    const creates = called("ingestion.createManual");
+    expect(
+      creates.map((call) => (call.args as { descriptor: { title: string } }).descriptor.title)
+    ).toEqual(["Outro"]);
+  });
+
+  it("takes a row left out back, with the number it had and its clash (T243 B2)", async () => {
+    await paste(book(), { "ingestion.createManual": () => made(1) }, { text: clashing });
+    await click(q('[data-bulk-leave-out="0"]'));
+    await settle();
+    await click(q('[data-bulk-put-back="0"]'));
+    await settle();
+    expect(q('[data-bulk-row="0"]').textContent).toContain("1 already belongs");
+    expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
+    expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
+    expect(q("[data-bulk-kicker]").textContent).not.toContain("Left out");
+  });
+
+  it("says in the header what happens to the text before the first heading (T243 B1)", async () => {
+    await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      { text: "Um prefácio solto.\n\n# A\n\nx\n\n# B\n\ny" }
+    );
+    const lead = () => q("[data-bulk-kicker] [data-bulk-lead-line]").textContent;
+    expect(lead()).toBe(
+      "The text before the first heading is left out, unless you add it to chapter 2."
+    );
+    await click(q("[data-bulk-join]"));
+    await settle();
+    expect(lead()).toBe("The text before the first heading goes into chapter 2.");
   });
 });

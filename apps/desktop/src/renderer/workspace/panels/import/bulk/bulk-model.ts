@@ -641,10 +641,13 @@ export type RowDuplicate =
 /**
  * The person's answer on a row's duplicate, frozen by the row's key from the moment it is given
  * (L1), with the duplicate it answered: it survives every re-read and retry, as the numbers do.
+ * `of` is null for a row the person left out with no duplicate behind it (T243: "Deixar de fora" on
+ * a number that clashes): a "skip" like "Não criar", so it holds no number and nothing is created,
+ * and "Incluir de novo" takes the answer back.
  */
 export interface FrozenAnswer {
   answer: DuplicateAnswer;
-  of: RowDuplicate;
+  of: RowDuplicate | null;
 }
 
 export type DuplicateAnswers = Readonly<Record<string, FrozenAnswer>>;
@@ -666,6 +669,10 @@ export function duplicateOf(
 /** A row answered "Não criar" on its duplicate: it is never sent, whatever a later read finds. */
 export const isSkipped = (row: BulkRow, answers: DuplicateAnswers) =>
   !row.existing && answers[row.key]?.answer === "skip";
+
+/** A row the person left out (T243): skipped with no duplicate answered, so a "skip" all the same. */
+export const isLeftOut = (row: BulkRow, answers: DuplicateAnswers) =>
+  isSkipped(row, answers) && answers[row.key]!.of === null;
 
 export type BulkApi = {
   ingestion: Pick<Window["app"]["ingestion"], "createManual" | "process">;

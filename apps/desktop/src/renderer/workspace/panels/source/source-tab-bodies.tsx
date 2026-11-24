@@ -555,7 +555,8 @@ export function DetailsTab({
   t,
   detail,
   bar,
-  earlierId
+  earlierId,
+  openVersion
 }: {
   t: Translator;
   detail: SourceDetail;
@@ -563,8 +564,20 @@ export function DetailsTab({
   bar: ReactNode;
   /** The id of "Versões anteriores", where "Ver o texto anterior" leads (T241 E3). */
   earlierId?: string;
+  /**
+   * An earlier text to open on arrival (T243): the version a previous note cites. `asked` counts
+   * the requests, so each one reads it again.
+   */
+  openVersion?: { id: string; asked: number };
 }) {
   const history = useSourceHistory(detail.id);
+  const { open: openHistory } = history;
+  const versionId = openVersion?.id;
+  const versionAsked = openVersion?.asked;
+  useEffect(() => {
+    if (versionId) openHistory(versionId);
+    // `openHistory` is a new function on each render: the request is the id and its count.
+  }, [versionId, versionAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = metadataEntries(detail.metadata);
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
   return (

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { headingsOf, splitByHeadings } from "./heading-split";
+import { countTextWords, headingsOf, splitByHeadings } from "./heading-split";
+
+describe("countTextWords (T243)", () => {
+  it("counts the text under the titles, never a heading's words or marks, at any level", () => {
+    expect(countTextWords("# Um título longo\nDuas palavras.")).toBe(2);
+    expect(countTextWords("Título\n===\nTrês palavras aqui.\n\n## Sub\nmais")).toBe(4);
+    // A heading inside fenced code is the code's text: counted with the fence's lines.
+    expect(countTextWords("```\n# código\n```")).toBe(4);
+    expect(countTextWords("")).toBe(0);
+  });
+});
 
 describe("splitByHeadings", () => {
   it("cuts at the shallowest level that makes two parts, keeping each heading with its text", () => {
@@ -12,7 +22,8 @@ describe("splitByHeadings", () => {
       ["Um", "# Um\nTexto um.\n\n## Um ponto um\nMais."],
       ["Dois", "# Dois\nTexto dois."]
     ]);
-    expect(split.parts[0]?.words).toBe(7);
+    // The words under the titles only (T243): "Texto um." and "Mais.", never "## Um ponto um".
+    expect(split.parts[0]?.words).toBe(3);
   });
 
   it("falls to a deeper level when the shallowest has one heading (a book's title over its chapters)", () => {
@@ -20,7 +31,8 @@ describe("splitByHeadings", () => {
     const split = splitByHeadings(text);
     expect(split.level).toBe(2);
     // The book's title is the text before the first cut: kept apart, never a part.
-    expect(split.lead).toEqual({ text: "# O livro", words: 3 });
+    // A lead that is only a title is kept (it holds something) with no words of text (T243).
+    expect(split.lead).toEqual({ text: "# O livro", words: 0 });
     expect(split.parts.map((part) => part.heading)).toEqual(["Capítulo 1", "Capítulo 2"]);
   });
 

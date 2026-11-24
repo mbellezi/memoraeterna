@@ -1409,6 +1409,11 @@
       "savedChildren": "Structure confirmed and selected items saved."
     },
     "catalogue": {
+      "errorNext": "Try again; if it fails again, go on without the catalogue and fill in by hand.",
+      "noneCause": "The catalogue does not have this work, or did not answer in time.",
+      "noneNext": "Try again, type the ISBN from the credits page, or go on without the catalogue.",
+      "offline": "This computer has no internet connection, so the catalogue could not be asked.",
+      "offlineNext": "Connect and try again, or go on without the catalogue and fill in by hand.",
       "sentIsbn": "Sent to the catalogue (Open Library and Google Books): ISBN {value}",
       "sentDoi": "Sent to the catalogue (Crossref): DOI {value}",
       "sentTitle": "Sent to the catalogue (Open Library and Google Books): the title “{value}”",
@@ -1418,9 +1423,8 @@
       "off": "The catalogue lookup is off; nothing is sent.",
       "offLink": "Turn on in Settings › Integrations",
       "looking": "Looking in the catalogue…",
-      "error": "The catalogue did not answer.",
+      "error": "The app could not run the catalogue search.",
       "none": "No record found",
-      "noneHint": "Handouts, lecture notes and small editions are rarely in catalogues. If there is one, type the ISBN from the credits page, or go on without the catalogue.",
       "undo": "Undo",
       "use": "Use this record",
       "hint": "Type a title, ISBN, DOI or link. Only that goes to the catalogue (Open Library, Google Books or Crossref); an ISBN or DOI changes the kind by itself.",
@@ -2026,6 +2030,11 @@
       "after": {
         "generate": "Generate notes · {mode}",
         "label": "After creating:",
+        "labelRetry": {
+          "articles": "After creating the missing articles:",
+          "chapters": "After creating the missing chapters:",
+          "sections": "After creating the missing sections:"
+        },
         "storeOnly": "Just keep · notes later",
         "later": {
           "chapters": "No notes for now: generate them later, on each chapter’s page.",
@@ -2033,6 +2042,7 @@
           "articles": "No notes for now: generate them later, on each article’s page."
         }
       },
+      "allLeftOut": "Nothing to create: the rows left out are not created.",
       "allSaved": {
         "articles": "{count} articles saved",
         "chapters": "{count} chapters saved",
@@ -2100,6 +2110,17 @@
       },
       "inLibrary": "already in the Library",
       "keptExisting": "kept the existing one",
+      "keptLine": {
+        "articles": "A paste was kept: {parts} are still to create.",
+        "chapters": "A paste was kept: chapters {parts} are still to create.",
+        "sections": "A paste was kept: sections {parts} are still to create."
+      },
+      "keptLineOne": {
+        "articles": "A paste was kept: “{parts}” is still to create.",
+        "chapters": "A paste was kept: chapter {parts} is still to create.",
+        "sections": "A paste was kept: section {parts} is still to create."
+      },
+      "keptOpen": "Continue the paste",
       "lead": "Text before the first heading",
       "leadHint": {
         "articles": "The text before the first heading is left out, unless you add it to “{number}”.",
@@ -2107,6 +2128,11 @@
         "sections": "The text before the first heading is left out, unless you add it to section {number}."
       },
       "leadIn": "goes into the first",
+      "leadInLine": {
+        "articles": "The text before the first heading goes into “{number}”.",
+        "chapters": "The text before the first heading goes into chapter {number}.",
+        "sections": "The text before the first heading goes into section {number}."
+      },
       "leadJoin": {
         "articles": "Add to “{number}”",
         "chapters": "Add to chapter {number}",
@@ -2118,6 +2144,7 @@
         "sections": "added to section {number}"
       },
       "leadOut": "left out",
+      "leadOutAlone": "The text before the first heading is left out.",
       "leadSeparate": "Keep apart",
       "leave": {
         "description": "The pasted text and the preview's choices are lost; nothing was created.",
@@ -2125,6 +2152,12 @@
         "keep": "Keep editing",
         "title": "Discard the pasted text?"
       },
+      "leaveOut": "Leave out",
+      "leaveOutName": "Leave “{title}” out",
+      "leftOut": "left out",
+      "leftOutHead": "{count} rows are left out.",
+      "leftOutHeadOne": "Left out: “{title}”.",
+      "leftOutLine": "This row won’t be created and holds no number.",
       "levelLabel": "Split at headings",
       "listName": {
         "articles": "Articles to create",
@@ -2174,6 +2207,8 @@
       },
       "preview": "See the preview",
       "processFailed": "Saved, but note generation did not start; use “Generate notes” on each part’s page.",
+      "putBack": "Include again",
+      "putBackName": "Include “{title}” again",
       "resume": {
         "close": "“Close” keeps this paste: it is still here when you come back.",
         "retry": {
@@ -2797,6 +2832,8 @@
       "previousLineUndated": "They cite an earlier version of the text. They stay kept; they do not feed Ask or search.",
       "previousPointer": "{count} of your notes stayed with the previous text",
       "previousPointerOne": "1 of your notes stayed with the previous text",
+      "previousRowTag": "text of {date}",
+      "previousShowVersion": "See that version of the text",
       "section": "section {name}",
       "seeAll": "See all {count} notes",
       "showMore": "Show {count} more",
@@ -3416,7 +3453,9 @@
       "lossIntro": "This source keeps values in a format the app no longer accepts. Any save on this source removes or adjusts them:",
       "lossItemCreatorDetail": "Detail “{value}” ({name}): the app does not keep this detail; it is removed.",
       "lossItemCreatorInvalid": "Detail “{value}” ({name}): invalid; it is removed.",
+      "lossItemCreatorNameLongWith": "{field} entry “{value}”: the name is over 300 characters; it is removed, with {details}.",
       "lossItemCreatorNoName": "{field} entry “{value}”: it has no name; it is removed.",
+      "lossItemCreatorNoNameWith": "{field} entry with no name: it is removed, with {details}.",
       "lossItemDetails": "Details “{value}” ({name}): no one on the list has this name any more; they are removed.",
       "lossItemInvalid": "{field} “{value}”: invalid; it is removed.",
       "lossItemNickname": "Nickname “{value}” ({name}): the app does not keep nicknames; it is removed.",
@@ -3440,6 +3479,8 @@
       "reloaded": "Reloaded. Check the {count} marked fields before saving.",
       "reloadedNone": "Reloaded. Your changes are still here, over the newer version.",
       "reloadedOne": "Reloaded. Check the marked field before saving.",
+      "renameReasonPaused": "Available when generation finishes or is cancelled.",
+      "renameReasonRun": "Available when the notes are done.",
       "routeChecking": "Checking the writing model…",
       "routeError": "Could not check the writing model.",
       "routeMetered": "{model}, billed per use; the amount shows once generation starts",
@@ -3469,10 +3510,16 @@
       "unsavedFields": "{count} unsaved changes: fields {fields}",
       "updateAlready": "This source’s notes are already being updated.",
       "updateArchived": "The notes generated before are archived, out of the lists.",
+      "updateArchives": "Updating archives the {count} notes generated before and makes new notes.",
+      "updateArchivesOne": "Updating archives the note generated before and makes new notes.",
       "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search. Nothing is deleted.",
       "updateFailed": "The notes update could not start. Try again.",
+      "updateKept": "The {count} notes you edited or approved move to “Notes on the previous text” and leave Ask and search.",
+      "updateKeptOne": "The note you edited or approved moves to “Notes on the previous text” and leaves Ask and search.",
+      "updateMakesNew": "Updating makes new notes.",
       "updateNotes": "Update notes with the new text",
       "updateNotesShort": "Update notes",
+      "updateNothingDeleted": "Nothing is deleted.",
       "updateUnfinished": "The update did not finish; the previous text and its notes are still in use.",
       "updating": "Queuing the notes update…",
       "waitFooter": "Editing is on hold while the notes are made. What you already changed stays here and can be saved when they finish.",

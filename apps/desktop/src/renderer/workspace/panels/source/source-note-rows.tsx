@@ -1,10 +1,12 @@
 import { Fragment, type MouseEvent } from "react";
+import { History } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { RunningRing } from "../../../components/ui/solid-glyphs";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { cn } from "../../../lib/cn";
+import { shortDate } from "../../../lib/date-format";
 import type { NotePath } from "./source-controller";
 import { sectionWords, type NoteRow } from "./source-panel-model";
 
@@ -97,6 +99,7 @@ export function SourceNoteRows({
   paths,
   generating,
   expectsMore,
+  now,
   onOpen
 }: {
   t: Translator;
@@ -106,6 +109,8 @@ export function SourceNoteRows({
   generating: boolean;
   /** One skeleton row stands for the next note. */
   expectsMore: boolean;
+  /** When the page was read: a previous note's text date is said against it. */
+  now?: number;
   onOpen: (address: string, options?: { replace?: boolean }) => void;
 }) {
   return (
@@ -170,6 +175,21 @@ export function SourceNoteRows({
               <span className="inline-flex flex-none items-center gap-1 text-xs leading-5 whitespace-nowrap text-foreground">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
                 {t("sourcePage.notes.fresh")}
+              </span>
+            ) : null}
+            {/* A note of the previous text says, on its own row, which text it cites (T243). */}
+            {row.cited ? (
+              <span
+                data-cited-version=""
+                className="inline-flex flex-none items-center gap-1 text-xs leading-5 whitespace-nowrap text-secondary-foreground [&>svg]:size-3.5 [&>svg]:shrink-0"
+              >
+                <History aria-hidden="true" />
+                {t("sourcePage.notes.previousRowTag", {
+                  values: {
+                    // The page's clock, given by the previous notes (the only rows that cite).
+                    date: shortDate(t.locale, new Date(row.cited.at), new Date(now ?? row.cited.at))
+                  }
+                })}
               </span>
             ) : null}
           </button>

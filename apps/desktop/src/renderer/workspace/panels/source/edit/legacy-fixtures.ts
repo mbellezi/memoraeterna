@@ -7,9 +7,9 @@ import { editFixtures, editedPaper, typedForm } from "./source-edit-fixtures";
 /**
  * A book an older import stored (T241 round 3, N1): its tags over the cap, an ISBN whose check
  * digit is wrong, a date of three digits, a creator's role the list does not hold and an old
- * detail of hers, and a key a book does not keep. A save names them before it drops them (six:
- * five listed, then "mais 1 item"); the form shows them in their fields, flagged. Every value is
- * synthetic.
+ * detail of hers, a creator entry with no name that carries an ORCID and a sort name (named with
+ * them, T243), and a key a book does not keep. A save names every one before it drops them; the
+ * form shows them in their fields, flagged. Every value is synthetic.
  */
 export function oldBook(now: number = Date.now()): SourceDetail {
   const detail = editedPaper(now);
@@ -25,7 +25,13 @@ export function oldBook(now: number = Date.now()): SourceDetail {
         language: "pt-BR",
         creators: [
           { name: "Ana Prado", role: "ilustrador", nickname: "Aninha" },
-          { name: "Rui Matos", role: "autor" }
+          { name: "Rui Matos", role: "autor" },
+          {
+            name: " ",
+            role: "autor",
+            sortName: "Lima, Ana",
+            externalIds: { orcid: "0000-0002-1825-0097" }
+          }
         ],
         tags: ["Rio, RJ", ...Array.from({ length: 200 }, (_, index) => `rua ${index + 1}`)],
         isbn13: "9780306406158",

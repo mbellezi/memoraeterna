@@ -238,6 +238,32 @@ describe("the container entry's lookup", () => {
     expect(text()).toContain("Criar artigo acadêmico");
   });
 
+  it("says a cause and a next step when no record comes, and asks again on “Try again” (T243 B5)", async () => {
+    await open({ "ingestion.enrichMetadata": [] });
+    await type(entry(), "9788582850350");
+    await settle(4);
+    const none = dom.document.querySelector("[data-lookup-none]")?.textContent ?? "";
+    expect(none).toContain(en("import.catalogue.noneCause"));
+    expect(none).toContain(en("import.catalogue.noneNext"));
+    await click(button(en("shell.actions.retry"))!);
+    await settle(4);
+    expect(called("ingestion.enrichMetadata")).toHaveLength(2);
+  });
+
+  it("never blames the catalogue for the app's own failed search (T243 B5)", async () => {
+    await open({
+      "ingestion.enrichMetadata": () => {
+        throw new Error("errors.common.validationFailed");
+      }
+    });
+    await type(entry(), "9788582850350");
+    await settle(4);
+    const failure = dom.document.querySelector("[data-lookup-failure]")?.textContent ?? "";
+    expect(failure).toContain(en("import.catalogue.error"));
+    expect(failure).toContain(en("import.catalogue.errorNext"));
+    expect(failure).not.toContain("did not answer");
+  });
+
   it("never asks for an ISBN-10 that may begin an ISBN-13 until the entry rests", async () => {
     await open({ "ingestion.enrichMetadata": [] }, { t: pt });
     await type(entry(), "8582850352");

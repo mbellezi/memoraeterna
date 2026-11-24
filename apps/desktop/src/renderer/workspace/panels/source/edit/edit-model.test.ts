@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "@app/i18n";
 import type { EnrichmentCandidate, SourceDetail } from "../../../../../shared/ipc";
+import { lossItem } from "./EditFooter";
+import { consequenceText } from "./EditStrips";
 import { sourceFixture } from "../source-panel-fixtures";
 import { metadataEntries } from "../source-parts";
 import { detailFields } from "../../import/field-registry";
@@ -512,6 +515,50 @@ describe("stored values a save would drop (N1)", () => {
       ]);
     });
 
+    it("names the identifiers and sort name a removed invalid entry takes along (T243)", () => {
+      const long = "x".repeat(301);
+      const detail = withCreators([
+        { name: "   ", role: "author", sortName: "Lima, Ana", externalIds: { orcid: "Z-1" } },
+        { name: long, role: "author", externalIds: { isni: "I-2" } },
+        { name: "", role: "author" },
+        person("R. Andrade", "O-1")
+      ]);
+      // Untyped: any save names them; typed: the entries were never lines, so they stay named.
+      for (const losses of [
+        lossesFor(detail, []),
+        lossesFor(detail, ["creators"], { ...baseValues(detail), creators: "R. Andrade" })
+      ])
+        expect(
+          losses
+            .filter((loss) => loss.reason === "invalid")
+            .map(({ detailKey, details }) => [detailKey ?? "", details ?? []])
+        ).toEqual([
+          [
+            "",
+            [
+              ["sortName", "Lima, Ana"],
+              ["orcid", "Z-1"]
+            ]
+          ],
+          ["name", [["isni", "I-2"]]],
+          ["", []]
+        ]);
+      // The lines name each one by its label, never inside a cut stored form.
+      const t = createTranslator("pt-BR");
+      const lines = lossesFor(detail, [])
+        .filter((loss) => loss.reason === "invalid")
+        .map((loss) => lossItem(t, loss));
+      expect(lines[0]).toBe(
+        "Entrada de Autoria sem nome: é removida, com o ORCID Z-1 e o nome de ordenação “Lima, Ana”."
+      );
+      expect(lines[1]).toContain("o nome passa de 300 caracteres; é removida, com o ISNI I-2.");
+      expect(lines[2]).toBe(
+        t("sourcePage.inPlaceEdit.lossItemCreatorNoName", {
+          values: { field: "Autoria", value: '{"name":"","role":"author"}' }
+        })
+      );
+    });
+
     it("is another set when the typed name changes again, so the save asks again", () => {
       const detail = withCreators([person("Ana Lima", "A-1")]);
       const key = (creators: string) =>
@@ -720,5 +767,26 @@ describe("the Details read list after a save (B1)", () => {
           expect(shown.get("pages"), kind).toBe("41–66");
         else expect(shown.has(name), `${kind} ${name}`).toBe(true);
     }
+  });
+});
+
+describe("the update's consequence line, with its numbers (T243)", () => {
+  it("says how many generated notes are archived and how many of the person's move, then that nothing is deleted", () => {
+    const t = createTranslator("pt-BR");
+    expect(consequenceText(t, { archived: 3, kept: 2 })).toBe(
+      "Atualizar arquiva as 3 notas geradas antes e gera notas novas. As 2 notas que você editou ou aprovou passam para “Notas do texto anterior” e saem do Perguntar e da busca. Nada é apagado."
+    );
+    expect(consequenceText(t, { archived: 1, kept: 1 })).toBe(
+      "Atualizar arquiva a nota gerada antes e gera notas novas. A nota que você editou ou aprovou passa para “Notas do texto anterior” e sai do Perguntar e da busca. Nada é apagado."
+    );
+    expect(consequenceText(t, { archived: 0, kept: 0 })).toBe(
+      "Atualizar gera notas novas. Nada é apagado."
+    );
+    // Without numbers, T241's line.
+    expect(consequenceText(t, undefined)).toBe(t("sourcePage.inPlaceEdit.updateConsequence"));
+    for (const language of ["en", "es", "fr", "it"])
+      expect(consequenceText(createTranslator(language), { archived: 4, kept: 2 })).not.toMatch(
+        /sourcePage\.|\{/u
+      );
   });
 });

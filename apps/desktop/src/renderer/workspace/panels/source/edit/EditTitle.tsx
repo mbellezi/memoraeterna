@@ -1,10 +1,9 @@
 import type { ReactNode, Ref } from "react";
-import { AlertTriangle, Pencil } from "lucide-react";
+import { AlertTriangle, Clock, Pencil } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
-import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { AcceptButton, LossList, problemText } from "./EditFooter";
 import { isProblem, type SourceEdit } from "./use-source-edit";
@@ -14,7 +13,7 @@ import { isProblem, type SourceEdit } from "./use-source-edit";
  * heading, so the heading's text is the title alone. "Renomear" turns the title into a field inside
  * the `h1` (↵ saves, Esc cancels, the focus comes back to "Renomear"); "Editar fonte" turns it into
  * the form's "Título" field. While the source's notes are made, "Renomear" is the kit's unavailable
- * link, bound to the same reason as "Editar fonte".
+ * button with its reason in a line under it.
  */
 
 // The title fills the width it has before it wraps (E6): `pretty`, never `balance`, which broke it
@@ -229,44 +228,40 @@ export function EditTitle({
     );
   }
   // "Renomear" is always beside the title, so the title keeps one width (D10): unavailable, with
-  // its reason, while the notes are made or while the text is being edited (M1).
+  // its reason, while the notes are made or while the text is being edited (M1). Off, it takes the
+  // kit's one disabled look (the well, the dashed edge) and its reason is a visible line right under
+  // it, which is also its description (T243): a control that is off says why without a hover.
   const blocked = running ? reason : edit.text ? otherReason : null;
   return (
-    <div className="mb-1 flex items-start justify-between gap-2" data-edit-title="read">
+    <div className="mb-1 flex items-start justify-between gap-3" data-edit-title="read">
       <h1 {...headingProps} className={titleClass}>
         {title}
       </h1>
-      <div className="flex shrink-0 items-center gap-1">
-        {blocked ? (
-          <Tooltip label={blocked} tone="raised" side="bottom" align="end">
-            <Button
-              ref={renameRef}
-              variant="link"
-              size="compact"
-              unavailable
-              data-rename=""
-              aria-describedby={reasonId}
-            >
-              <Pencil aria-hidden="true" />
-              {t("sourcePage.rename.action")}
-              <span id={reasonId} className="sr-only">
-                {blocked}
-              </span>
-            </Button>
-          </Tooltip>
-        ) : (
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex items-center gap-1">
           <Button
             ref={renameRef}
             variant="ghost"
             size="compact"
+            unavailable={blocked !== null}
             data-rename=""
-            onClick={edit.openRename}
+            {...(blocked ? { "aria-describedby": reasonId } : { onClick: edit.openRename })}
           >
             <Pencil aria-hidden="true" />
             {t("sourcePage.rename.action")}
           </Button>
-        )}
-        {menu}
+          {menu}
+        </div>
+        {blocked ? (
+          <p
+            id={reasonId}
+            data-rename-reason=""
+            className="m-0 flex max-w-48 items-start gap-1 text-right text-xs leading-4 text-secondary-foreground [text-wrap:pretty] [&>svg]:mt-px [&>svg]:size-3 [&>svg]:shrink-0"
+          >
+            <Clock aria-hidden="true" />
+            <span className="min-w-0">{blocked}</span>
+          </p>
+        ) : null}
       </div>
     </div>
   );

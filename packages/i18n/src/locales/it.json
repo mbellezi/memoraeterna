@@ -1409,6 +1409,11 @@
       "savedChildren": "Struttura confermata e elementi selezionati salvati."
     },
     "catalogue": {
+      "errorNext": "Riprova; se fallisce di nuovo, prosegui senza catalogo e compila a mano.",
+      "noneCause": "Il catalogo non ha quest’opera, oppure non ha risposto in tempo.",
+      "noneNext": "Riprova, digita l’ISBN dalla pagina dei crediti, oppure prosegui senza catalogo.",
+      "offline": "Questo computer non ha internet, quindi il catalogo non è stato consultato.",
+      "offlineNext": "Collegati e riprova, oppure prosegui senza catalogo e compila a mano.",
       "sentIsbn": "Inviato al catalogo (Open Library e Google Books): ISBN {value}",
       "sentDoi": "Inviato al catalogo (Crossref): DOI {value}",
       "sentTitle": "Inviato al catalogo (Open Library e Google Books): il titolo «{value}»",
@@ -1418,9 +1423,8 @@
       "off": "La ricerca nel catalogo è disattivata; non viene inviato nulla.",
       "offLink": "Attiva in Impostazioni › Integrazioni",
       "looking": "Ricerca nel catalogo…",
-      "error": "Il catalogo non ha risposto.",
+      "error": "L’app non è riuscita a fare la ricerca nel catalogo.",
       "none": "Nessun record trovato",
-      "noneHint": "Dispense, appunti di lezione e piccole edizioni raramente sono nei cataloghi. Se c’è, digita l’ISBN dalla pagina dei crediti, oppure prosegui senza catalogo.",
       "undo": "Annulla",
       "use": "Usa questi dati",
       "hint": "Scrivi un titolo, ISBN, DOI o link. Solo questo va al catalogo (Open Library, Google Books o Crossref); un ISBN o DOI cambia il tipo da solo.",
@@ -2026,6 +2030,11 @@
       "after": {
         "generate": "Genera note · {mode}",
         "label": "Dopo la creazione:",
+        "labelRetry": {
+          "articles": "Dopo la creazione degli articoli mancanti:",
+          "chapters": "Dopo la creazione dei capitoli mancanti:",
+          "sections": "Dopo la creazione delle sezioni mancanti:"
+        },
         "storeOnly": "Solo archiviare · note dopo",
         "later": {
           "chapters": "Nessuna nota per ora: generale dopo, nella pagina di ogni capitolo.",
@@ -2033,6 +2042,7 @@
           "articles": "Nessuna nota per ora: generale dopo, nella pagina di ogni articolo."
         }
       },
+      "allLeftOut": "Niente da creare: le righe lasciate fuori non vengono create.",
       "allSaved": {
         "articles": "{count} articoli salvati",
         "chapters": "{count} capitoli salvati",
@@ -2100,6 +2110,17 @@
       },
       "inLibrary": "già nella Biblioteca",
       "keptExisting": "tenuta l’esistente",
+      "keptLine": {
+        "articles": "Un incolla è stato tenuto: mancano {parts}.",
+        "chapters": "Un incolla è stato tenuto: mancano i capitoli {parts}.",
+        "sections": "Un incolla è stato tenuto: mancano le sezioni {parts}."
+      },
+      "keptLineOne": {
+        "articles": "Un incolla è stato tenuto: manca “{parts}”.",
+        "chapters": "Un incolla è stato tenuto: manca il capitolo {parts}.",
+        "sections": "Un incolla è stato tenuto: manca la sezione {parts}."
+      },
+      "keptOpen": "Riprendi l’incolla",
       "lead": "Testo prima del primo titolo",
       "leadHint": {
         "articles": "Il testo prima del primo titolo non entra, a meno che tu non lo unisca a “{number}”.",
@@ -2107,6 +2128,11 @@
         "sections": "Il testo prima del primo titolo non entra, a meno che tu non lo unisca alla sezione {number}."
       },
       "leadIn": "entra nel primo",
+      "leadInLine": {
+        "articles": "Il testo prima del primo titolo entra in “{number}”.",
+        "chapters": "Il testo prima del primo titolo entra nel capitolo {number}.",
+        "sections": "Il testo prima del primo titolo entra nella sezione {number}."
+      },
       "leadJoin": {
         "articles": "Unisci a “{number}”",
         "chapters": "Unisci al capitolo {number}",
@@ -2118,6 +2144,7 @@
         "sections": "unito alla sezione {number}"
       },
       "leadOut": "resta fuori",
+      "leadOutAlone": "Il testo prima del primo titolo resta fuori.",
       "leadSeparate": "Separa",
       "leave": {
         "description": "Il testo incollato e le scelte dell’anteprima si perdono; non è stato creato nulla.",
@@ -2125,6 +2152,12 @@
         "keep": "Continua qui",
         "title": "Scartare il testo incollato?"
       },
+      "leaveOut": "Lascia fuori",
+      "leaveOutName": "Lascia fuori “{title}”",
+      "leftOut": "resta fuori",
+      "leftOutHead": "Restano fuori {count} righe.",
+      "leftOutHeadOne": "Resta fuori: “{title}”.",
+      "leftOutLine": "Questa riga non sarà creata e non occupa alcun numero.",
       "levelLabel": "Dividi ai titoli",
       "listName": {
         "articles": "Articoli da creare",
@@ -2174,6 +2207,8 @@
       },
       "preview": "Vedi l’anteprima",
       "processFailed": "Salvato, ma la generazione delle note non è partita; usa “Genera note” nella pagina di ogni parte.",
+      "putBack": "Includi di nuovo",
+      "putBackName": "Includi di nuovo “{title}”",
       "resume": {
         "close": "“Chiudi” tiene questo incolla: al ritorno è ancora qui.",
         "retry": {
@@ -2797,6 +2832,8 @@
       "previousLineUndated": "Citano una versione precedente del testo. Restano conservate; non entrano in Chiedi né nella ricerca.",
       "previousPointer": "{count} tue note sono rimaste con il testo precedente",
       "previousPointerOne": "1 tua nota è rimasta con il testo precedente",
+      "previousRowTag": "testo del {date}",
+      "previousShowVersion": "Vedi quella versione del testo",
       "section": "sezione {name}",
       "seeAll": "Vedi tutte le {count} note",
       "showMore": "Mostra altre {count}",
@@ -3416,7 +3453,9 @@
       "lossIntro": "Questa fonte conserva valori in un formato che l’app non accetta più. Qualsiasi salvataggio di questa fonte li rimuove o li adatta:",
       "lossItemCreatorDetail": "Dettaglio “{value}” ({name}): l’app non conserva questo dettaglio; viene rimosso.",
       "lossItemCreatorInvalid": "Dettaglio “{value}” ({name}): non valido; viene rimosso.",
+      "lossItemCreatorNameLongWith": "Voce di {field} “{value}”: il nome supera i 300 caratteri; viene rimossa, con {details}.",
       "lossItemCreatorNoName": "Voce di {field} “{value}”: non ha un nome; viene rimossa.",
+      "lossItemCreatorNoNameWith": "Voce di {field} senza nome: viene rimossa, con {details}.",
       "lossItemDetails": "Dettagli “{value}” ({name}): nessuno nell’elenco ha più questo nome; vengono rimossi.",
       "lossItemInvalid": "{field} “{value}”: non valido; viene rimosso.",
       "lossItemNickname": "Soprannome “{value}” ({name}): l’app non conserva i soprannomi; viene rimosso.",
@@ -3440,6 +3479,8 @@
       "reloaded": "Ricaricato. Controlla i {count} campi segnati prima di salvare.",
       "reloadedNone": "Ricaricato. Le tue modifiche sono ancora qui, sulla versione più recente.",
       "reloadedOne": "Ricaricato. Controlla il campo segnato prima di salvare.",
+      "renameReasonPaused": "Disponibile quando la generazione finisce o viene annullata.",
+      "renameReasonRun": "Disponibile quando le note saranno finite.",
       "routeChecking": "Verifica del modello di scrittura…",
       "routeError": "Non è stato possibile verificare il modello di scrittura.",
       "routeMetered": "{model}, addebitato a consumo; l’importo compare quando inizia la generazione",
@@ -3469,10 +3510,16 @@
       "unsavedFields": "{count} modifiche non salvate: campi {fields}",
       "updateAlready": "Le note di questa fonte sono già in aggiornamento.",
       "updateArchived": "Le note generate prima restano archiviate, fuori dagli elenchi.",
+      "updateArchives": "Aggiornare archivia le {count} note generate prima e genera note nuove.",
+      "updateArchivesOne": "Aggiornare archivia la nota generata prima e genera note nuove.",
       "updateConsequence": "Aggiornare genera note nuove; quelle che hai modificato o approvato passano in “Note del testo precedente” ed escono da Chiedi e dalla ricerca. Non si cancella nulla.",
       "updateFailed": "Non è stato possibile avviare l’aggiornamento delle note. Riprova.",
+      "updateKept": "Le {count} note che hai modificato o approvato passano in “Note del testo precedente” ed escono da Chiedi e dalla ricerca.",
+      "updateKeptOne": "La nota che hai modificato o approvato passa in “Note del testo precedente” ed esce da Chiedi e dalla ricerca.",
+      "updateMakesNew": "Aggiornare genera note nuove.",
       "updateNotes": "Aggiorna le note con il testo nuovo",
       "updateNotesShort": "Aggiorna note",
+      "updateNothingDeleted": "Non si cancella nulla.",
       "updateUnfinished": "L’aggiornamento non è terminato; il testo precedente e le sue note restano in uso.",
       "updating": "Messa in coda dell’aggiornamento delle note…",
       "waitFooter": "Modifica sospesa mentre si generano le note. Ciò che hai già cambiato resta qui e potrà essere salvato quando avranno finito.",

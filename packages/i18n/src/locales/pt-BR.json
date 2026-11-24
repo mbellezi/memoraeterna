@@ -1409,6 +1409,11 @@
       "savedChildren": "Estrutura confirmada e itens selecionados salvos."
     },
     "catalogue": {
+      "errorNext": "Tente de novo; se falhar outra vez, siga sem catálogo e preencha à mão.",
+      "noneCause": "O catálogo não tem esta obra, ou não respondeu a tempo.",
+      "noneNext": "Tente de novo, digite o ISBN da página de créditos, ou siga sem catálogo.",
+      "offline": "Este computador está sem internet, então o catálogo não pôde ser consultado.",
+      "offlineNext": "Conecte-se e tente de novo, ou siga sem catálogo e preencha à mão.",
       "sentIsbn": "Enviado ao catálogo (Open Library e Google Books): ISBN {value}",
       "sentDoi": "Enviado ao catálogo (Crossref): DOI {value}",
       "sentTitle": "Enviado ao catálogo (Open Library e Google Books): o título “{value}”",
@@ -1418,9 +1423,8 @@
       "off": "A busca no catálogo está desligada; nada é enviado.",
       "offLink": "Ligar em Ajustes › Integrações",
       "looking": "Procurando no catálogo…",
-      "error": "O catálogo não respondeu.",
+      "error": "O app não conseguiu fazer a busca no catálogo.",
       "none": "Nenhum registro encontrado",
-      "noneHint": "Apostilas, anotações de aula e edições pequenas raramente estão nos catálogos. Se houver, digite o ISBN da página de créditos, ou siga sem catálogo.",
       "undo": "Desfazer",
       "use": "Usar estes dados",
       "hint": "Digite um título, ISBN, DOI ou link. Só isso vai ao catálogo (Open Library, Google Books ou Crossref); um ISBN ou DOI muda o tipo sozinho.",
@@ -2026,6 +2030,11 @@
       "after": {
         "generate": "Gerar notas · {mode}",
         "label": "Depois de criar:",
+        "labelRetry": {
+          "articles": "Depois de criar os artigos que faltam:",
+          "chapters": "Depois de criar os capítulos que faltam:",
+          "sections": "Depois de criar as seções que faltam:"
+        },
         "storeOnly": "Só guardar · notas depois",
         "later": {
           "chapters": "Sem notas por enquanto: gere depois, na página de cada capítulo.",
@@ -2033,6 +2042,7 @@
           "articles": "Sem notas por enquanto: gere depois, na página de cada artigo."
         }
       },
+      "allLeftOut": "Nada a criar: as linhas deixadas de fora não são criadas.",
       "allSaved": {
         "articles": "{count} artigos salvos",
         "chapters": "{count} capítulos salvos",
@@ -2100,6 +2110,17 @@
       },
       "inLibrary": "já na Biblioteca",
       "keptExisting": "mantida a existente",
+      "keptLine": {
+        "articles": "Uma colagem ficou guardada: faltam {parts}.",
+        "chapters": "Uma colagem ficou guardada: faltam os capítulos {parts}.",
+        "sections": "Uma colagem ficou guardada: faltam as seções {parts}."
+      },
+      "keptLineOne": {
+        "articles": "Uma colagem ficou guardada: falta “{parts}”.",
+        "chapters": "Uma colagem ficou guardada: falta o capítulo {parts}.",
+        "sections": "Uma colagem ficou guardada: falta a seção {parts}."
+      },
+      "keptOpen": "Continuar a colagem",
       "lead": "Texto antes do primeiro título",
       "leadHint": {
         "articles": "O texto antes do primeiro título não entra, a menos que você o junte a “{number}”.",
@@ -2107,6 +2128,11 @@
         "sections": "O texto antes do primeiro título não entra, a menos que você o junte à seção {number}."
       },
       "leadIn": "entra no primeiro",
+      "leadInLine": {
+        "articles": "O texto antes do primeiro título entra em “{number}”.",
+        "chapters": "O texto antes do primeiro título entra no capítulo {number}.",
+        "sections": "O texto antes do primeiro título entra na seção {number}."
+      },
       "leadJoin": {
         "articles": "Juntar a “{number}”",
         "chapters": "Juntar ao capítulo {number}",
@@ -2118,6 +2144,7 @@
         "sections": "juntado à seção {number}"
       },
       "leadOut": "fica de fora",
+      "leadOutAlone": "O texto antes do primeiro título fica de fora.",
       "leadSeparate": "Separar",
       "leave": {
         "description": "O texto colado e as escolhas da prévia se perdem; nada foi criado.",
@@ -2125,6 +2152,12 @@
         "keep": "Continuar aqui",
         "title": "Descartar o texto colado?"
       },
+      "leaveOut": "Deixar de fora",
+      "leaveOutName": "Deixar “{title}” de fora",
+      "leftOut": "fica de fora",
+      "leftOutHead": "Ficam de fora {count} linhas.",
+      "leftOutHeadOne": "Fica de fora: “{title}”.",
+      "leftOutLine": "Esta linha não será criada e não ocupa número.",
       "levelLabel": "Dividir nos títulos",
       "listName": {
         "articles": "Artigos a criar",
@@ -2174,6 +2207,8 @@
       },
       "preview": "Ver prévia",
       "processFailed": "Salvo, mas a geração de notas não começou; use “Gerar notas” na página de cada parte.",
+      "putBack": "Incluir de novo",
+      "putBackName": "Incluir “{title}” de novo",
       "resume": {
         "close": "“Fechar” guarda esta colagem: ao voltar, ela continua aqui.",
         "retry": {
@@ -2797,6 +2832,8 @@
       "previousLineUndated": "Citam uma versão anterior do texto. Continuam guardadas; não entram no Perguntar nem na busca.",
       "previousPointer": "{count} notas suas ficaram com o texto anterior",
       "previousPointerOne": "1 nota sua ficou com o texto anterior",
+      "previousRowTag": "texto de {date}",
+      "previousShowVersion": "Ver essa versão do texto",
       "section": "seção {name}",
       "seeAll": "Ver as {count} notas",
       "showMore": "Mostrar mais {count}",
@@ -3416,7 +3453,9 @@
       "lossIntro": "Esta fonte guarda valores num formato que o app não aceita mais. Qualquer salvamento nesta fonte os remove ou ajusta:",
       "lossItemCreatorDetail": "Detalhe “{value}” ({name}): o app não guarda esse detalhe; é removido.",
       "lossItemCreatorInvalid": "Detalhe “{value}” ({name}): inválido; é removido.",
+      "lossItemCreatorNameLongWith": "Entrada de {field} “{value}”: o nome passa de 300 caracteres; é removida, com {details}.",
       "lossItemCreatorNoName": "Entrada de {field} “{value}”: não tem nome; é removida.",
+      "lossItemCreatorNoNameWith": "Entrada de {field} sem nome: é removida, com {details}.",
       "lossItemDetails": "Detalhes “{value}” ({name}): ninguém na lista tem mais esse nome; são removidos.",
       "lossItemInvalid": "{field} “{value}”: inválido; é removido.",
       "lossItemNickname": "Apelido “{value}” ({name}): o app não guarda apelidos; é removido.",
@@ -3440,6 +3479,8 @@
       "reloaded": "Recarregado. Confira os {count} campos marcados antes de salvar.",
       "reloadedNone": "Recarregado. Suas mudanças continuam aqui, sobre a versão mais nova.",
       "reloadedOne": "Recarregado. Confira o campo marcado antes de salvar.",
+      "renameReasonPaused": "Disponível quando a geração terminar ou for cancelada.",
+      "renameReasonRun": "Disponível quando as notas terminarem.",
       "routeChecking": "Verificando o modelo de escrita…",
       "routeError": "Não deu para verificar o modelo de escrita.",
       "routeMetered": "{model}, cobrado por uso; o valor aparece quando a geração começar",
@@ -3469,10 +3510,16 @@
       "unsavedFields": "{count} alterações não salvas: campos {fields}",
       "updateAlready": "As notas desta fonte já estão sendo atualizadas.",
       "updateArchived": "As notas geradas antes ficam arquivadas, fora das listas.",
+      "updateArchives": "Atualizar arquiva as {count} notas geradas antes e gera notas novas.",
+      "updateArchivesOne": "Atualizar arquiva a nota gerada antes e gera notas novas.",
       "updateConsequence": "Atualizar gera notas novas; as que você editou ou aprovou passam para “Notas do texto anterior” e saem do Perguntar e da busca. Nada é apagado.",
       "updateFailed": "Não deu para começar a atualização das notas. Tente de novo.",
+      "updateKept": "As {count} notas que você editou ou aprovou passam para “Notas do texto anterior” e saem do Perguntar e da busca.",
+      "updateKeptOne": "A nota que você editou ou aprovou passa para “Notas do texto anterior” e sai do Perguntar e da busca.",
+      "updateMakesNew": "Atualizar gera notas novas.",
       "updateNotes": "Atualizar notas com o texto novo",
       "updateNotesShort": "Atualizar notas",
+      "updateNothingDeleted": "Nada é apagado.",
       "updateUnfinished": "A atualização não terminou; o texto anterior e as notas dele continuam em uso.",
       "updating": "Colocando a atualização das notas na fila…",
       "waitFooter": "Edição parada enquanto as notas são geradas. O que você já mudou fica guardado aqui e poderá ser salvo quando terminarem.",

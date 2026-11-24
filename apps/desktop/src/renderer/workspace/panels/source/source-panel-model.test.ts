@@ -13,6 +13,7 @@ import {
   metaItems,
   noteParts,
   noteRows,
+  notesUpdateCounts,
   nothingMade,
   passageOf,
   relationCounts,
@@ -446,5 +447,29 @@ describe("deleting the source: what the confirmation counts", () => {
       for (const line of lines)
         expect(line.text, `${language} ${line.id}`).not.toMatch(/sourcePage\./u);
     }
+  });
+});
+
+describe("what an update of the notes does, counted as main does it (T243)", () => {
+  it("archives this source's own generated notes and keeps the approved and edited ones", () => {
+    const detail = sourceFixture(now);
+    // Seven notes: five made from the source itself, two from its part (left alone by the update).
+    expect(notesUpdateCounts(detail)).toEqual({ archived: 5, kept: 0 });
+    const notes = detail.atomicNotes.map((note, index) =>
+      index === 0
+        ? { ...note, status: "approved" as const }
+        : index === 1
+          ? { ...note, humanProtected: true }
+          : index === 2
+            ? { ...note, ownership: "knowledge" as const }
+            : index === 3
+              ? { ...note, status: "pending_review" as const }
+              : index === 5
+                ? { ...note, status: "approved" as const }
+                : note
+    );
+    // Kept: the approved and the edited one; archived: the pending and the plain active ones; the
+    // knowledge-owned note is neither; the part's approved note is not this update's.
+    expect(notesUpdateCounts({ ...detail, atomicNotes: notes })).toEqual({ archived: 2, kept: 2 });
   });
 });

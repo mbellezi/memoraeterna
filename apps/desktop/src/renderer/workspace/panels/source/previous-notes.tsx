@@ -15,6 +15,12 @@ import type { NoteRow } from "./source-panel-model";
  * group is folded while the source has current notes and open when it has none; nothing is drawn
  * when there are none to list. The tab's first line points to it (P4): `reveal` counts its clicks,
  * and each one opens the group and brings it into view.
+ *
+ * The group reads as the previous text's in words, not in colour alone (T243): its heading carries
+ * the history glyph, each row ends in the date of the text it cites ("texto de 20 nov"), and the line
+ * under the heading opens that version where the page shows earlier texts ("Detalhes › Versões
+ * anteriores", read by `knowledge.getSourceDocument`) when it is this source's own text; a part's
+ * text is read on the part's page, so the line does not promise it here.
  */
 export function PreviousNotes({
   t,
@@ -24,7 +30,9 @@ export function PreviousNotes({
   open,
   reveal = 0,
   paths,
-  onOpen
+  onOpen,
+  versions,
+  onShowVersion
 }: {
   t: Translator;
   rows: readonly NoteRow[];
@@ -37,6 +45,10 @@ export function PreviousNotes({
   reveal?: number;
   paths: ReadonlyMap<string, NotePath>;
   onOpen: (address: string, options?: { replace?: boolean }) => void;
+  /** The earlier texts of this source the page can open (its history's ids). */
+  versions?: ReadonlySet<string>;
+  /** Opens one of `versions` under "Detalhes › Versões anteriores". */
+  onShowVersion?: (documentId: string) => void;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -52,6 +64,14 @@ export function PreviousNotes({
         values: { date: shortDate(t.locale, new Date(versionAt), new Date(now)) }
       })
     : t("sourcePage.notes.previousLineUndated");
+  // The version the line names: the newest one the rows cite, when the page can open it.
+  const newest = rows.reduce<NoteRow["cited"]>(
+    (found, row) =>
+      row.cited && (!found || Date.parse(row.cited.at) > Date.parse(found.at)) ? row.cited : found,
+    undefined
+  );
+  const shown =
+    newest && onShowVersion && versions?.has(newest.documentId) ? newest.documentId : null;
   return (
     <details
       ref={ref}
@@ -60,15 +80,35 @@ export function PreviousNotes({
       className="mt-6 scroll-mt-16 border-t border-border pt-3"
     >
       <summary className="cursor-pointer rounded-md text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <History
+          aria-hidden="true"
+          className="mr-1.5 inline size-4 align-[-3px] text-secondary-foreground"
+        />
         {t("sourcePage.notes.previousHeading", { values: { count: rows.length } })}
       </summary>
-      <p className="m-0 mt-1 mb-2 text-xs text-secondary-foreground [text-wrap:pretty]">{line}</p>
+      <p className="m-0 mt-1 mb-2 text-xs text-secondary-foreground [text-wrap:pretty]">
+        {line}
+        {shown ? (
+          <>
+            {" "}
+            <button
+              type="button"
+              data-previous-version=""
+              className={inlineLink}
+              onClick={() => onShowVersion?.(shown)}
+            >
+              {t("sourcePage.notes.previousShowVersion")}
+            </button>
+          </>
+        ) : null}
+      </p>
       <SourceNoteRows
         t={t}
         rows={rows}
         paths={paths}
         generating={false}
         expectsMore={false}
+        now={now}
         onOpen={onOpen}
       />
     </details>

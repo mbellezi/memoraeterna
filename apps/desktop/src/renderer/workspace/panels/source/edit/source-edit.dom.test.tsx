@@ -100,6 +100,8 @@ interface Store {
   progressHold: Promise<void> | null;
   /** The addresses the page asked to open. */
   opened: string[];
+  /** The earlier texts the page read (`knowledge.getSourceDocument`). */
+  documentReads: Array<{ sourceItemId: string; documentId: string }>;
   /** Descriptors the strict schema refused: the page must never send one (B1). */
   invalid: unknown[];
   /** While set, reads and saves wait for `release()` (what the person does meanwhile, m4, m10). */
@@ -182,6 +184,16 @@ function installApp() {
       return store.detail;
     },
     "settings.getApp": () => ({ metadataEnrichmentEnabled: store.enrichment }),
+    // Main's read of one text of a source (`knowledge-service.ts` `getSourceDocument`, line 358): it
+    // refuses a document that is not that source's own.
+    "knowledge.getSourceDocument": (input: { sourceItemId: string; documentId: string }) => {
+      store.documentReads.push(input);
+      const own =
+        input.sourceItemId === store.detail.id &&
+        store.detail.history.some((item) => item.id === input.documentId);
+      if (!own) throw new Error("errors.common.validationFailed");
+      return { title: store.detail.title, markdown: "# The earlier text\n\nAs it was." };
+    },
     "ingestion.process": (request: never) => {
       store.processes.push(request);
       if (store.busy) throw new Error("sourceWorkspace.processing");
@@ -281,6 +293,7 @@ beforeEach(() => {
     busy: false,
     progressHold: null,
     opened: [],
+    documentReads: [],
     invalid: [],
     hold: false,
     held: []
@@ -800,8 +813,13 @@ describe("after a text save", () => {
     expect(store.edits[0]?.descriptor).toMatchObject({
       tableOfContents: [{ number: "1", title: "Introduction" }]
     });
-    const strip = $("[data-after-save]");
-    expect(strip?.textContent).toContain(t("sourcePage.inPlaceEdit.updateConsequence"));
+    // The consequence with the page's numbers (T243): the page's seven notes are all its own and
+    // none was reviewed, so all seven are generated ones that updating archives.
+    expect($("[data-after-save] [data-update-consequence]")?.textContent).toBe(
+      `${t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })} ${t(
+        "sourcePage.inPlaceEdit.updateNothingDeleted"
+      )}`
+    );
     expect($("[data-small-correction]")?.textContent).toBe(
       t("sourcePage.inPlaceEdit.smallCorrection")
     );
@@ -1542,6 +1560,50 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     expect(keptRow?.textContent).toContain(sectionWords(current!.section!, en));
   });
 
+  it("reads as the previous text's, and opens the version its notes cite when it is this source's (T243)", async () => {
+    // As main lists it: the cited text is in the history, not current (`listHistory`).
+    const cited = uuid(149);
+    const keptOld = (index: number, title: string) => ({
+      ...kept(index, title),
+      citedDocumentId: cited
+    });
+    store.detail = {
+      ...store.detail,
+      history: [
+        ...store.detail.history,
+        {
+          id: cited,
+          title: store.detail.title,
+          createdAt: "2026-11-17T10:00:00.000Z",
+          isCurrent: false
+        }
+      ],
+      previousVersionNotes: [keptOld(0, "Kept note one")]
+    } as SourceDetail;
+    await mount();
+    await tab("notes");
+    const group = $("[data-previous-notes]");
+    // Each row says which text it cites, in words.
+    expect(group?.querySelector("[data-cited-version]")?.textContent).toMatch(/text of Nov\s17/);
+    const link = group?.querySelector("[data-previous-version]");
+    expect(link?.textContent).toBe(t("sourcePage.notes.previousShowVersion"));
+    await click(link);
+    expect($('[role="tab"][data-tab="details"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(store.documentReads).toEqual([{ sourceItemId: uuid(1), documentId: cited }]);
+    expect(dom.document.body.textContent).toContain("As it was.");
+  });
+
+  it("does not promise a version the page cannot open (a part's text, or no history row)", async () => {
+    store.detail = {
+      ...store.detail,
+      previousVersionNotes: [{ ...kept(0, "Kept note one"), citedDocumentId: uuid(148) }]
+    } as SourceDetail;
+    await mount();
+    await tab("notes");
+    expect($("[data-previous-notes] [data-cited-version]")).not.toBeNull();
+    expect($("[data-previous-version]")).toBeNull();
+  });
+
   it("is open when the source has no current notes, and absent when there are none to list", async () => {
     store.detail = {
       ...store.detail,
@@ -1819,7 +1881,7 @@ describe("updating the notes after a text save (M3, D9)", () => {
     const strip = $("[data-after-save]")?.textContent ?? "";
     expect(strip).toContain(t("sourcePage.inPlaceEdit.textSavedBody"));
     // One sentence, the consequence line in the body's ink, the rest folded under "Saiba mais" (S2).
-    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateConsequence"));
+    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateArchives", { count: 7 }));
     const more = $("[data-after-save] [data-learn-more]") as HTMLDetailsElement | null;
     expect(more?.hasAttribute("open"), "folded").toBe(false);
     expect(more?.textContent).toContain(t("sourcePage.inPlaceEdit.updateArchived"));
@@ -1835,7 +1897,7 @@ describe("updating the notes after a text save (M3, D9)", () => {
       "true"
     );
     expect($("[data-text-stale] [data-learn-more]")?.textContent).toContain(
-      t("sourcePage.inPlaceEdit.updateConsequence")
+      t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })
     );
     await click(pending);
     expect(store.processes, "a second click queues nothing").toHaveLength(1);

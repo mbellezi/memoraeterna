@@ -1,5 +1,5 @@
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
-import { Fragment, useId } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -96,6 +96,22 @@ export function languageName(code: string, locale: string): string {
   } catch {
     return code;
   }
+}
+
+/**
+ * A value with no space (a DOI, an ISSN, a link) breaks after its "/" and "." when it does not fit
+ * the column, never inside a token ("10.5555/streets.202" over "3.12", T243); one that fits stays
+ * whole. A token longer than the column still breaks anywhere, the last resort of the cell.
+ */
+export function breakAtSeparators(value: string): ReactNode {
+  if (/\s/u.test(value) || !/[/.]/u.test(value)) return value;
+  const pieces = value.split(/(?<=[/.])/u);
+  return pieces.map((piece, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {piece}
+    </Fragment>
+  ));
 }
 
 function recordEntries(container: WorkbenchContainer): Array<[string, string]> {
@@ -259,7 +275,7 @@ export function ContainerMargin({
             <div key={key} className="contents">
               <dt className="whitespace-nowrap text-secondary-foreground">{recordLabel(key, t)}</dt>
               <dd className="m-0 min-w-0 text-foreground [overflow-wrap:anywhere]">
-                {key === "language" ? languageName(value, t.locale) : value}
+                {key === "language" ? languageName(value, t.locale) : breakAtSeparators(value)}
               </dd>
             </div>
           ))}

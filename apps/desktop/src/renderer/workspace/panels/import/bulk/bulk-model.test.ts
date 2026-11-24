@@ -19,6 +19,7 @@ import {
   duplicateOf,
   duplicateScope,
   findDuplicates,
+  isLeftOut,
   rowDescriptor,
   saveBulk,
   titleKey,
@@ -419,7 +420,9 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         chosenPlanRows: 0,
         byPlace: 0,
         byUniqueContent: 0,
-        lost: 0
+        lost: 0,
+        leftOut: 0,
+        clashes: 0
       };
       for (let sequence = 0; sequence < sequences; sequence += 1) {
         const count = 4 + Math.floor(random() * 3);
@@ -539,8 +542,13 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
           } else if (kind < 0.25) delete typed[at];
           else if (kind < 0.5) typed[at] = pick(typedPool);
           else if (kind < 0.7) {
+            // "Não criar" on a duplicate, or (T243) "Deixar de fora" on a row whose number clashes:
+            // both are a skip to the model, and "Criar"/"Incluir de novo" takes it back.
             if (skip.has(at)) skip.delete(at);
-            else skip.add(at);
+            else {
+              if (before[at]!.clash) tally.leftOut += 1;
+              skip.add(at);
+            }
           } else if (kind < 0.85) {
             // A first attempt that stops on one row, then the retry's read (C6): every number frozen,
             // the rows before the stop saved and read back as written parts.
@@ -585,6 +593,21 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             tally.planChangesAfterAttempt += 1;
           }
           const after = read();
+          // T243, the clash oracle, made apart from the model: a row left out (or answered "Não
+          // criar") or answered by a written part holds no number and never clashes; any other row
+          // clashes exactly when a written part, or another such row, holds its number's value.
+          const heldValues = after.map((row, index) =>
+            row.existing || skip.has(index) ? Number.NaN : valueIn(row.number)
+          );
+          after.forEach((row, index) => {
+            const value = heldValues[index]!;
+            const held =
+              !Number.isNaN(value) &&
+              (parts.some((part) => valueIn(part.number) === value) ||
+                heldValues.some((other, at) => at !== index && other === value));
+            expect(row.clash !== null, `${where}, the clash of row ${index}`).toBe(held);
+            if (held) tally.clashes += 1;
+          });
           after.forEach((row, index) => {
             if (untouched(index)) expect(look(row), where).toEqual(look(before[index]!));
             const heading = heads[index]!;
@@ -638,6 +661,8 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
       expect(tally.planChanges).toBeGreaterThan(50);
       expect(tally.planChangesAfterAttempt).toBeGreaterThan(50);
       if (numbered) expect(tally.mudar).toBeGreaterThan(50);
+      if (numbered) expect(tally.leftOut).toBeGreaterThan(20);
+      if (numbered) expect(tally.clashes).toBeGreaterThan(100);
       expect(tally.byPlace).toBeGreaterThan(50);
       expect(tally.byUniqueContent + tally.lost).toBeGreaterThan(50);
     });
@@ -1706,6 +1731,41 @@ describe("saveBulk: the scheme A4 kept", () => {
     expect(main.store.map((entry) => entry.title)).toEqual(["Um", "Três"]);
     expect(main.store[0]!.text).toBe("# Um\nmesmo texto");
     expect(result.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: null });
+  });
+
+  it("a row left out on its clash creates nothing, holds no number, and is counted as kept (T243)", async () => {
+    const main = persistLikeMain();
+    const text = "# Capítulo 10 — X\na\n\n# Capítulo 10 — Y\nb\n\n# Capítulo 11 — Z\nc";
+    const clashing = rowsOf(text);
+    expect(clashing.map((row) => row.clash?.kind ?? null)).toEqual(["row", "row", null]);
+    // "Deixar de fora" on the second: a skip with no duplicate behind it.
+    const answers = { [clashing[1]!.key]: { answer: "skip" as const, of: null } };
+    expect(isLeftOut(clashing[1]!, answers)).toBe(true);
+    expect(isLeftOut(clashing[0]!, answers)).toBe(false);
+    expect(duplicateOf(clashing[1]!, {}, answers)).toBeNull();
+    const rows = bulkRows({
+      split: splitByHeadings(text),
+      joinLead: false,
+      kind: "BookChapter",
+      plan: container.plan,
+      parts,
+      skipped: new Set([clashing[1]!.key])
+    });
+    expect(rows.map((row) => row.clash)).toEqual([null, null, null]);
+    const tally = bulkTally(rows, {}, {}, answers);
+    expect(tally.toCreate.map((row) => row.index)).toEqual([0, 2]);
+    expect(tally.clashes).toEqual([]);
+    const result = await saveBulk(main.api as never, {
+      container,
+      parts,
+      rows,
+      mode: "storeOnly",
+      statuses: {},
+      answers
+    });
+    expect(main.store.map((entry) => entry.title)).toEqual(["X", "Z"]);
+    expect(result.statuses[rows[1]!.key]).toEqual({ kind: "kept", id: null });
+    expect(bulkTally(rows, result.statuses, {}, answers).missing).toEqual([]);
   });
 
   it("a repeat answered “Não criar” stays not created across a re-read and a retry (L1, the probe)", async () => {

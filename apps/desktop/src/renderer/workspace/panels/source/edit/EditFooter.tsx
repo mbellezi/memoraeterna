@@ -59,7 +59,21 @@ const idLabels: Record<string, string> = {
  * once: "“Ana Lira” fica com o ORCID A-1 e o nome de ordenação “Lima, Ana”, que eram de “Ana Lima”."
  */
 function carriedItem(t: Translator, loss: StoredLoss): string {
-  // The identifiers first, then the sort name: what tells one person from another leads.
+  const details = detailsSaid(t, loss);
+  return t(
+    details.count === 1
+      ? "sourcePage.inPlaceEdit.lossItemCarriedOne"
+      : "sourcePage.inPlaceEdit.lossItemCarried",
+    { values: { name: loss.subject ?? "", from: loss.from ?? "", details: details.text } }
+  );
+}
+
+/**
+ * A creator's sort name and identifiers in a person's words ("o ORCID A-1 e o nome de ordenação
+ * “Lima, Ana”"): the identifiers first, then the sort name, since what tells one person from another
+ * leads.
+ */
+function detailsSaid(t: Translator, loss: StoredLoss): { text: string; count: number } {
   const ordered = [...(loss.details ?? [])].sort(
     ([left], [right]) => Number(left === "sortName") - Number(right === "sortName")
   );
@@ -68,18 +82,31 @@ function carriedItem(t: Translator, loss: StoredLoss): string {
       ? t("sourcePage.inPlaceEdit.carriedSortName", { values: { value } })
       : t("sourcePage.inPlaceEdit.carriedId", { values: { label: idLabels[key] ?? key, value } })
   );
-  return t(
-    details.length === 1
-      ? "sourcePage.inPlaceEdit.lossItemCarriedOne"
-      : "sourcePage.inPlaceEdit.lossItemCarried",
-    {
-      values: {
-        name: loss.subject ?? "",
-        from: loss.from ?? "",
-        details: new Intl.ListFormat(t.locale, { type: "conjunction" }).format(details)
-      }
-    }
-  );
+  return {
+    text: new Intl.ListFormat(t.locale, { type: "conjunction" }).format(details),
+    count: details.length
+  };
+}
+
+/**
+ * A stored creator entry the save removes whole (no name, or a name over the limit): with the sort
+ * name and identifiers it takes along named one by one (T243), as a valid creator's removal names them.
+ */
+function invalidCreatorItem(t: Translator, loss: StoredLoss, field: string): string {
+  const long = loss.detailKey === "name";
+  if ((loss.details ?? []).length === 0)
+    return t(
+      long
+        ? "sourcePage.inPlaceEdit.lossItemCreatorNameLong"
+        : "sourcePage.inPlaceEdit.lossItemCreatorNoName",
+      { values: { field, value: loss.value } }
+    );
+  const details = detailsSaid(t, loss).text;
+  return long
+    ? t("sourcePage.inPlaceEdit.lossItemCreatorNameLongWith", {
+        values: { field, value: loss.value, details }
+      })
+    : t("sourcePage.inPlaceEdit.lossItemCreatorNoNameWith", { values: { field, details } });
 }
 
 /**
@@ -129,14 +156,12 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
         { values }
       );
     case "invalid":
+      if (loss.field === "creators" && loss.subject === undefined)
+        return invalidCreatorItem(t, loss, field);
       return t(
         loss.field !== "creators"
           ? "sourcePage.inPlaceEdit.lossItemInvalid"
-          : loss.subject === undefined
-            ? loss.detailKey === "name"
-              ? "sourcePage.inPlaceEdit.lossItemCreatorNameLong"
-              : "sourcePage.inPlaceEdit.lossItemCreatorNoName"
-            : "sourcePage.inPlaceEdit.lossItemCreatorInvalid",
+          : "sourcePage.inPlaceEdit.lossItemCreatorInvalid",
         { values }
       );
   }
@@ -362,6 +387,7 @@ function statusOf(t: Translator, edit: SourceEdit, running: boolean): Status {
 
 export function EditFooter({
   t,
+  column,
   edit,
   running,
   waitLine,
@@ -372,6 +398,11 @@ export function EditFooter({
   onCancel
 }: {
   t: Translator;
+  /**
+   * The page's text column (its max-width class): the footer's ground spans the panel, its words and
+   * buttons keep to the form's column, so "Salvar" sits under the form at any width (T243).
+   */
+  column: string;
   edit: SourceEdit;
   running: boolean;
   /** Why saving waits while a run of the source is unfinished (N2: generating, paused, waiting). */
@@ -424,6 +455,7 @@ export function EditFooter({
       {conflict ? (
         <ConflictBand
           t={t}
+          column={column}
           kind={session.kind}
           copied={session.kind === "text" && session.copied === true}
           onReload={() => void edit.reload()}
@@ -433,100 +465,112 @@ export function EditFooter({
       ) : null}
       {asked ? (
         <div role="status" className="border-b border-border px-(--top-pl) py-2.5">
-          <LossList
-            t={t}
-            losses={edit.losses}
-            why={session.kind === "text" ? "text" : undefined}
-            focusOnShow
-          />
+          <div className={cn("min-w-0", column)}>
+            <LossList
+              t={t}
+              losses={edit.losses}
+              why={session.kind === "text" ? "text" : undefined}
+              focusOnShow
+            />
+          </div>
         </div>
       ) : null}
       {status ? (
-        <p
-          role="status"
+        <div className="border-b border-border px-(--top-pl) py-2">
+          <p
+            role="status"
+            className={cn(
+              "m-0 flex min-w-0 items-start gap-2 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
+              column,
+              status.tone === "warning" ? "text-foreground" : "text-secondary-foreground"
+            )}
+          >
+            {icon}
+            <span className="min-w-0 flex-1 [text-wrap:pretty]">{status.text}</span>
+            {/* A text refused because a run started can be kept outside the app meanwhile (M2). */}
+            {session.kind === "text" && session.refusal === "processing" ? (
+              <Button
+                variant="secondary"
+                size="compact"
+                data-processing-copy=""
+                className="-my-1 shrink-0"
+                onClick={() => void edit.copyText()}
+              >
+                <Copy aria-hidden="true" />
+                {t(
+                  session.copied === true
+                    ? "sourcePage.inPlaceEdit.copied"
+                    : "sourcePage.inPlaceEdit.copy"
+                )}
+              </Button>
+            ) : null}
+          </p>
+        </div>
+      ) : null}
+      <div className="px-(--top-pl)">
+        <div
           className={cn(
-            "m-0 flex min-w-0 items-start gap-2 border-b border-border px-(--top-pl) py-2 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
-            status.tone === "warning" ? "text-foreground" : "text-secondary-foreground"
+            "flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5",
+            column
           )}
         >
-          {icon}
-          <span className="min-w-0 flex-1 [text-wrap:pretty]">{status.text}</span>
-          {/* A text refused because a run started can be kept outside the app meanwhile (M2). */}
-          {session.kind === "text" && session.refusal === "processing" ? (
-            <Button
-              variant="secondary"
-              size="compact"
-              data-processing-copy=""
-              className="-my-1 shrink-0"
-              onClick={() => void edit.copyText()}
-            >
-              <Copy aria-hidden="true" />
-              {t(
-                session.copied === true
-                  ? "sourcePage.inPlaceEdit.copied"
-                  : "sourcePage.inPlaceEdit.copy"
-              )}
+          <p className="m-0 flex min-w-0 flex-1 items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]">
+            {running && !conflict ? (
+              <>
+                <Clock aria-hidden="true" className="size-4 shrink-0" />
+                {waitLine}
+              </>
+            ) : unsaved ? (
+              <>
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
+                {unsaved}
+              </>
+            ) : (
+              t("import.edit.noChanges")
+            )}
+          </p>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <Button variant="secondary" disabled={session.saving} onClick={onCancel}>
+              {t("shell.actions.cancel")}
+              <Kbd>Esc</Kbd>
             </Button>
-          ) : null}
-        </p>
-      ) : null}
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--top-pl) py-2.5">
-        <p className="m-0 flex min-w-0 flex-1 items-center gap-2 text-sm text-secondary-foreground [text-wrap:pretty]">
-          {running && !conflict ? (
-            <>
-              <Clock aria-hidden="true" className="size-4 shrink-0" />
-              {waitLine}
-            </>
-          ) : unsaved ? (
-            <>
-              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
-              {unsaved}
-            </>
-          ) : (
-            t("import.edit.noChanges")
-          )}
-        </p>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <Button variant="secondary" disabled={session.saving} onClick={onCancel}>
-            {t("shell.actions.cancel")}
-            <Kbd>Esc</Kbd>
-          </Button>
-          {asked && session.kind === "text" ? (
-            <Button
-              variant="secondary"
-              data-fix-details=""
-              disabled={session.saving}
-              onClick={edit.fixInDetails}
-            >
-              {t("sourcePage.inPlaceEdit.fixInDetails")}
-            </Button>
-          ) : null}
-          {asked ? (
-            // Outlined (P1), bound to no key (S3), its own element (A3): not the page's default act.
-            <AcceptButton
-              key="anyway"
-              variant="secondary"
-              data-edit-save="anyway"
-              unavailable={!canSave}
-              busy={session.saving}
-              onAccept={onSaveAnyway}
-            >
-              {t(session.saving ? "import.edit.saving" : "sourcePage.inPlaceEdit.saveAnyway")}
-            </AcceptButton>
-          ) : (
-            <Button
-              key="save"
-              variant="primary"
-              data-edit-save=""
-              unavailable={!canSave}
-              busy={session.saving}
-              aria-keyshortcuts="Meta+Enter"
-              onClick={onSave}
-            >
-              {t(session.saving ? "import.edit.saving" : "import.edit.save")}
-              <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>
-            </Button>
-          )}
+            {asked && session.kind === "text" ? (
+              <Button
+                variant="secondary"
+                data-fix-details=""
+                disabled={session.saving}
+                onClick={edit.fixInDetails}
+              >
+                {t("sourcePage.inPlaceEdit.fixInDetails")}
+              </Button>
+            ) : null}
+            {asked ? (
+              // Outlined (P1), bound to no key (S3), its own element (A3): not the page's default act.
+              <AcceptButton
+                key="anyway"
+                variant="secondary"
+                data-edit-save="anyway"
+                unavailable={!canSave}
+                busy={session.saving}
+                onAccept={onSaveAnyway}
+              >
+                {t(session.saving ? "import.edit.saving" : "sourcePage.inPlaceEdit.saveAnyway")}
+              </AcceptButton>
+            ) : (
+              <Button
+                key="save"
+                variant="primary"
+                data-edit-save=""
+                unavailable={!canSave}
+                busy={session.saving}
+                aria-keyshortcuts="Meta+Enter"
+                onClick={onSave}
+              >
+                {t(session.saving ? "import.edit.saving" : "import.edit.save")}
+                <Kbd tone={canSave || session.saving ? "on-solid" : "default"}>⌘↵</Kbd>
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </footer>
@@ -571,6 +615,7 @@ const conflictDoes: Record<"form" | "text", Array<[MessageKey, MessageKey]>> = {
  */
 function ConflictBand({
   t,
+  column,
   kind,
   copied,
   onReload,
@@ -578,6 +623,7 @@ function ConflictBand({
   onDiscard
 }: {
   t: Translator;
+  column: string;
   kind: "form" | "text";
   copied: boolean;
   onReload: () => void;
@@ -589,41 +635,43 @@ function ConflictBand({
       role="group"
       aria-label={t("sourcePage.inPlaceEdit.conflictTitle")}
       data-edit-conflict={kind}
-      className="grid gap-2.5 border-b border-border border-l-2 border-l-warning bg-warning-soft px-(--top-pl) py-3"
+      className="border-b border-border border-l-2 border-l-warning bg-warning-soft px-(--top-pl) py-3"
     >
-      <p className="m-0 flex items-start gap-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
-        <AlertTriangle aria-hidden="true" />
-        <span>
-          <strong className="font-semibold">{t("sourcePage.inPlaceEdit.conflictTitle")}</strong>{" "}
-          {t(conflictBody[kind])}
-        </span>
-      </p>
-      <ul
-        className="m-0 grid list-none gap-1 p-0 pl-6 text-sm text-foreground"
-        data-conflict-line=""
-      >
-        {conflictDoes[kind].map(([button, does]) => (
-          <li key={button} className="[text-wrap:pretty]">
-            <span className="font-semibold">{t(button)}</span>
-            {t("sourcePage.inPlaceEdit.conflictDoesJoin")}
-            {t(does)}
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap gap-2 pl-6">
-        <Button variant="secondary" data-conflict-reload="" onClick={onReload}>
-          <RefreshCw aria-hidden="true" />
-          {t("sourcePage.inPlaceEdit.reload")}
-        </Button>
-        {kind === "text" ? (
-          <Button variant="secondary" data-conflict-copy="" onClick={onCopy}>
-            <Copy aria-hidden="true" />
-            {t(copied ? "sourcePage.inPlaceEdit.copied" : "sourcePage.inPlaceEdit.copy")}
+      <div className={cn("grid min-w-0 gap-2.5", column)}>
+        <p className="m-0 flex items-start gap-2 text-sm text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-warning">
+          <AlertTriangle aria-hidden="true" />
+          <span>
+            <strong className="font-semibold">{t("sourcePage.inPlaceEdit.conflictTitle")}</strong>{" "}
+            {t(conflictBody[kind])}
+          </span>
+        </p>
+        <ul
+          className="m-0 grid list-none gap-1 p-0 pl-6 text-sm text-foreground"
+          data-conflict-line=""
+        >
+          {conflictDoes[kind].map(([button, does]) => (
+            <li key={button} className="[text-wrap:pretty]">
+              <span className="font-semibold">{t(button)}</span>
+              {t("sourcePage.inPlaceEdit.conflictDoesJoin")}
+              {t(does)}
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap gap-2 pl-6">
+          <Button variant="secondary" data-conflict-reload="" onClick={onReload}>
+            <RefreshCw aria-hidden="true" />
+            {t("sourcePage.inPlaceEdit.reload")}
           </Button>
-        ) : null}
-        <Button variant="danger-outline" data-conflict-discard="" onClick={onDiscard}>
-          {t("sourcePage.inPlaceEdit.discard")}
-        </Button>
+          {kind === "text" ? (
+            <Button variant="secondary" data-conflict-copy="" onClick={onCopy}>
+              <Copy aria-hidden="true" />
+              {t(copied ? "sourcePage.inPlaceEdit.copied" : "sourcePage.inPlaceEdit.copy")}
+            </Button>
+          ) : null}
+          <Button variant="danger-outline" data-conflict-discard="" onClick={onDiscard}>
+            {t("sourcePage.inPlaceEdit.discard")}
+          </Button>
+        </div>
       </div>
     </div>
   );

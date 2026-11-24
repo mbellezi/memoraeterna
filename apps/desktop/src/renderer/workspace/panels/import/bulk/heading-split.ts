@@ -47,6 +47,19 @@ export const countWords = (text: string) => {
   return trimmed ? trimmed.split(/\s+/u).length : 0;
 };
 
+/**
+ * The words of a text's body (T243): every heading line (ATX, or a Setext heading's text and its
+ * underline) is left out, at any level, outside code fences; what a count says is the text the
+ * person wrote under the titles, never the titles or their marks.
+ */
+export function countTextWords(text: string): number {
+  const lines = text.replace(/\r\n?/gu, "\n").split("\n");
+  const heading = new Set<number>();
+  for (const each of headingsOf(text))
+    for (let line = each.line; line < each.next; line += 1) heading.add(line);
+  return countWords(lines.filter((_, index) => !heading.has(index)).join("\n"));
+}
+
 /** The headings of a text, outside code fences, in order. */
 export function headingsOf(text: string): Heading[] {
   const lines = text.replace(/\r\n?/gu, "\n").split("\n");
@@ -126,9 +139,15 @@ export function splitByHeadings(input: string, level?: number): HeadingSplit {
   const levels = [...new Set(headings.map((heading) => heading.level))].sort((a, b) => a - b);
   const cutLevel =
     level !== undefined && levels.includes(level) ? level : defaultLevel(headings, levels);
+  // A lead exists when it holds anything; its count is its body's words alone (`countTextWords`).
   if (cutLevel === null) {
-    const words = countWords(text);
-    return { levels, level: null, lead: words ? { text: text.trim(), words } : null, parts: [] };
+    const words = countTextWords(text);
+    return {
+      levels,
+      level: null,
+      lead: countWords(text) ? { text: text.trim(), words } : null,
+      parts: []
+    };
   }
   const cuts = headings.filter((heading) => heading.level === cutLevel);
   // A part starts at its heading, or earlier over the shallower headings (and blank lines) right
@@ -160,7 +179,6 @@ export function splitByHeadings(input: string, level?: number): HeadingSplit {
     .slice(0, starts[0] ?? lines.length)
     .join("\n")
     .trim();
-  const leadWords = countWords(leadText);
   const parts = cuts.map((heading, index): SplitPart => {
     const end = starts[index + 1] ?? lines.length;
     const partText = lines.slice(starts[index], end).join("\n").trim();
@@ -169,14 +187,14 @@ export function splitByHeadings(input: string, level?: number): HeadingSplit {
       index,
       heading: heading.text,
       text: partText,
-      words: countWords(body),
+      words: countTextWords(body),
       opening: openingOf(body)
     };
   });
   return {
     levels,
     level: cutLevel,
-    lead: leadWords ? { text: leadText, words: leadWords } : null,
+    lead: countWords(leadText) ? { text: leadText, words: countTextWords(leadText) } : null,
     parts
   };
 }

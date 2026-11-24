@@ -87,7 +87,10 @@ export interface StoredLoss {
   at?: number;
   /** `unknown` on a creator: the stored key ("nickname"). */
   detailKey?: string;
-  /** `details`: what leaves, as stored key and value ("sortName", "orcid"); `carried`: what stays. */
+  /**
+   * `details`: what leaves, as stored key and value ("sortName", "orcid"); `carried`: what stays;
+   * `invalid` on a creator entry the save removes whole: the sort name and identifiers it takes along.
+   */
   details?: Array<[string, string]>;
   /** `carried`: the stored creator's name the details were written for. */
   from?: string;
@@ -134,12 +137,16 @@ function cleanCreator(
   if (!isRecord(value) || !shape.name.safeParse(value.name).success) {
     // A name over the schema's length is said as such (M2); "no name" is for one with no letters.
     const long = isRecord(value) && typeof value.name === "string" && value.name.trim() !== "";
+    // The entry leaves whole: its sort name and identifiers go with it, and the line names each one
+    // as a valid creator's removal does (T243), never inside a cut stored form.
+    const details = isRecord(value) ? creatorDetails(value, false) : [];
     losses.push({
       field: "creators",
       key: "creators",
       reason: "invalid",
       value: say(long ? value.name : value),
-      ...(long ? { detailKey: "name" } : {})
+      ...(long ? { detailKey: "name" } : {}),
+      ...(details.length > 0 ? { details } : {})
     });
     return null;
   }

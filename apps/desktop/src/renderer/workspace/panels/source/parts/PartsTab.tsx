@@ -31,6 +31,7 @@ import { takeContainerLanding } from "../../../add/container-landing";
 import { BulkPaste, BulkSeedContext } from "../../import/bulk/BulkPaste";
 import type { PartUnit } from "../../import/composer/part-rules";
 import { focusIsTheirs } from "../../import/composer/workbench-status";
+import { keptPaste } from "./paste-sessions";
 import { Planner, PlannerSeedContext } from "./planner/Planner";
 import {
   changedOrder,
@@ -259,6 +260,20 @@ export function PartsTab({
       }}
     />
   );
+  // T243: a paste kept half done is said where the paste opens, with the way back in.
+  const keptLeft = workbench.container ? keptPaste(workbench.container.id) : [];
+  const keptLine =
+    keptLeft.length > 0 ? (
+      <KeptPasteLine
+        t={t}
+        unit={unit}
+        left={keptLeft}
+        onOpen={() => {
+          setNotice(null);
+          workbench.openPanel("bulk");
+        }}
+      />
+    ) : null;
   const plannedLine = notice ? (
     <p
       className="m-0 mb-3 flex items-center gap-2 text-sm text-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-success"
@@ -286,6 +301,7 @@ export function PartsTab({
           </p>
           <WriteButton t={t} target={target} unit={unit} onWrite={workbench.write} />
           <div className="mt-3">{starts}</div>
+          {keptLine}
         </div>
       </section>
     );
@@ -386,7 +402,59 @@ export function PartsTab({
           {t(bulkOpenKeys[unit])}
         </Button>
       </div>
+      {keptLine}
     </section>
+  );
+}
+
+const keptLineKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.keptLine.chapters",
+  sections: "import.bulk.keptLine.sections",
+  articles: "import.bulk.keptLine.articles"
+};
+const keptLineOneKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.keptLineOne.chapters",
+  sections: "import.bulk.keptLineOne.sections",
+  articles: "import.bulk.keptLineOne.articles"
+};
+
+/**
+ * A paste a partial save kept (T243): one quiet line under the paste's own button, naming the rows
+ * still to create, and "Continuar a colagem", which opens it as it was left.
+ */
+function KeptPasteLine({
+  t,
+  unit,
+  left,
+  onOpen
+}: {
+  t: Translator;
+  unit: PartUnit;
+  left: readonly string[];
+  onOpen: () => void;
+}) {
+  return (
+    <p
+      className="m-0 mt-2 flex items-start gap-2 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
+      data-bulk-kept-line=""
+    >
+      <ClipboardPaste aria-hidden="true" />
+      <span className="min-w-0 [text-wrap:pretty]">
+        {t((left.length === 1 ? keptLineOneKeys : keptLineKeys)[unit], {
+          values: { parts: listText(left, t.locale) }
+        })}{" "}
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="-my-1 align-baseline"
+          data-bulk-resume=""
+          onClick={onOpen}
+        >
+          {t("import.bulk.keptOpen")}
+        </Button>
+      </span>
+    </p>
   );
 }
 

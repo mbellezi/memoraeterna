@@ -12,6 +12,11 @@ export interface PasteStore {
   unsaved(containerId: string): boolean;
   /** Forgets the container's session (the person chose to discard it). */
   drop(containerId: string): void;
+  /**
+   * A paste kept half done (T243): the rows it still has to create, by name; empty when there is
+   * none. The parts tab says so near the way back in.
+   */
+  left?(containerId: string): string[];
   /** The paste's leave question. */
   copy: LeaveCopy;
 }
@@ -27,6 +32,15 @@ export function registerPasteStore(store: PasteStore): void {
 export function unsavedPaste(containerId: string): PasteStore | null {
   for (const store of stores) if (store.unsaved(containerId)) return store;
   return null;
+}
+
+/** The rows a paste kept half done still has to create for the container, or an empty list. */
+export function keptPaste(containerId: string): string[] {
+  for (const store of stores) {
+    const left = store.left?.(containerId) ?? [];
+    if (left.length > 0) return left;
+  }
+  return [];
 }
 
 /** Forgets every paste the container's page keeps. */

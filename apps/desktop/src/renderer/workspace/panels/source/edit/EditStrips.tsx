@@ -83,6 +83,37 @@ interface RouteLabelText {
  */
 const textColumn = "pl-6";
 
+/** What the update does to the source's current notes, counted (`notesUpdateCounts`). */
+export interface UpdateCounts {
+  archived: number;
+  kept: number;
+}
+
+/**
+ * The consequence line (T243), with the numbers the page knows: how many generated notes the update
+ * archives (main archives them in the transaction that makes the new ones current) and how many of
+ * the person's own (edited or approved) move to "Notas do texto anterior"; then that nothing is
+ * deleted. Without counts, the line of T241.
+ */
+export function consequenceText(t: Translator, counts: UpdateCounts | undefined): string {
+  if (!counts) return t("sourcePage.inPlaceEdit.updateConsequence");
+  const archive =
+    counts.archived === 0
+      ? t("sourcePage.inPlaceEdit.updateMakesNew")
+      : counts.archived === 1
+        ? t("sourcePage.inPlaceEdit.updateArchivesOne")
+        : t("sourcePage.inPlaceEdit.updateArchives", { values: { count: counts.archived } });
+  const kept =
+    counts.kept === 0
+      ? null
+      : counts.kept === 1
+        ? t("sourcePage.inPlaceEdit.updateKeptOne")
+        : t("sourcePage.inPlaceEdit.updateKept", { values: { count: counts.kept } });
+  return [archive, kept, t("sourcePage.inPlaceEdit.updateNothingDeleted")]
+    .filter((sentence) => sentence !== null)
+    .join(" ");
+}
+
 /**
  * "Saiba mais" (S2): what the strip leaves out of its first read, folded: what the update archives,
  * that nothing is deleted, that a small correction needs no update, and the way to the previous text.
@@ -94,7 +125,8 @@ function LearnMore({
   onShowEarlier
 }: {
   t: Translator;
-  consequence?: boolean;
+  /** The consequence line, on the slim line that has no room for it at rest. */
+  consequence?: string;
   onShowEarlier: () => void;
 }) {
   return (
@@ -112,9 +144,7 @@ function LearnMore({
         {t("sourcePage.inPlaceEdit.learnMore")}
       </summary>
       <div className="mt-1.5 grid gap-1 [text-wrap:pretty]">
-        {consequence ? (
-          <p className="m-0">{t("sourcePage.inPlaceEdit.updateConsequence")}</p>
-        ) : null}
+        {consequence ? <p className="m-0">{consequence}</p> : null}
         <p className="m-0">{t("sourcePage.inPlaceEdit.updateArchived")}</p>
         {/* The honest advice for the common case (MNOTES). */}
         <p className="m-0" data-small-correction="">
@@ -220,6 +250,7 @@ const describedBy = (...ids: Array<string | false>) => ids.filter(Boolean).join(
 
 export function AfterSaveStrip({
   t,
+  counts,
   action,
   route,
   onUpdate,
@@ -229,6 +260,8 @@ export function AfterSaveStrip({
   onShowEarlier
 }: {
   t: Translator;
+  /** What the update does to the current notes, counted (T243). */
+  counts?: UpdateCounts;
   action: NotesUpdateState;
   route: NotesRoute | undefined;
   onUpdate: () => void;
@@ -299,8 +332,12 @@ export function AfterSaveStrip({
           onRetryRoute={onRetryRoute}
         />
         {/* What the update does to the person's own notes, in the body's ink (S2). */}
-        <p id={captionId} className="m-0 text-sm text-foreground [text-wrap:pretty]">
-          {t("sourcePage.inPlaceEdit.updateConsequence")}
+        <p
+          id={captionId}
+          data-update-consequence=""
+          className="m-0 text-sm text-foreground [text-wrap:pretty]"
+        >
+          {consequenceText(t, counts)}
         </p>
         <LearnMore t={t} onShowEarlier={onShowEarlier} />
         <ActionStatus t={t} action={action} />
@@ -322,6 +359,7 @@ export function staleWords(t: Translator, changedAt: string | null, now: number)
 
 export function StaleLine({
   t,
+  counts,
   changedAt,
   action,
   route,
@@ -332,6 +370,8 @@ export function StaleLine({
   onShowEarlier
 }: {
   t: Translator;
+  /** What the update does to the current notes, counted (T243). */
+  counts?: UpdateCounts;
   changedAt: string | null;
   action: NotesUpdateState;
   route: NotesRoute | undefined;
@@ -347,7 +387,7 @@ export function StaleLine({
   const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
   const state = routeState(t, route);
-  const caption = t("sourcePage.inPlaceEdit.updateConsequence");
+  const caption = consequenceText(t, counts);
   return (
     // The page's main column has one right edge (S5).
     // One structure at every width (C4): the sentence on its own line, the buttons under it.
@@ -392,7 +432,7 @@ export function StaleLine({
           onChooseModel={onChooseModel}
           onRetryRoute={onRetryRoute}
         />
-        <LearnMore t={t} consequence onShowEarlier={onShowEarlier} />
+        <LearnMore t={t} consequence={caption} onShowEarlier={onShowEarlier} />
         <ActionStatus t={t} action={action} />
       </div>
     </div>
