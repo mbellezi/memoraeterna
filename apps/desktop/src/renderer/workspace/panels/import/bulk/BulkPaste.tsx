@@ -443,8 +443,17 @@ export function BulkPaste({
       window.requestAnimationFrame(() => {
         const row = root.current?.querySelector(`[data-bulk-row="${stoppedAt}"]`) ?? null;
         showAboveFooter(row, footer.current);
-        // B-resume: the choice under the rows is whole in sight, or out of it; never cut.
-        wholeOrBelowFooter(after.current, footer.current, row);
+        // B-resume: the choice under the rows is whole in sight, or out of it; never cut. The
+        // footer settles after the scroll (its "rows below" line goes), so it is read again each
+        // time the footer changes size, for the first second.
+        const settleChoice = () => wholeOrBelowFooter(after.current, footer.current, row);
+        settleChoice();
+        const node = footer.current;
+        if (node && typeof ResizeObserver !== "undefined") {
+          const watch = new ResizeObserver(settleChoice);
+          watch.observe(node);
+          window.setTimeout(() => watch.disconnect(), 1000);
+        }
       });
     // Where the paste opens only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
