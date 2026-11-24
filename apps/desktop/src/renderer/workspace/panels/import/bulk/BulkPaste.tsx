@@ -1854,13 +1854,15 @@ function RowView({
   // plan's end, said so), or the plan's for a heading with no number of its own; then what else
   // this row is (a title another row shares, a text past the check).
   const tags = [
-    open && !out && row.numberFrom === "free" && row.number ? (
+    // A "Não criar" row takes no number: where its number came from is not said (point 6 says it
+    // stays free instead).
+    open && !out && !skipping && row.numberFrom === "free" && row.number ? (
       <span key="free" className="text-xs text-muted-foreground" data-bulk-free="">
         {pastPlan !== null
           ? t("import.bulk.freePastPlan", { values: { last: pastPlan } })
           : t("import.bulk.freeSlot")}
       </span>
-    ) : open && !out && row.numberFrom === "plan" && row.number ? (
+    ) : open && !out && !skipping && row.numberFrom === "plan" && row.number ? (
       <span key="plan" className="text-xs text-muted-foreground" data-bulk-plan-number="">
         {t("import.bulk.planNumber")}
       </span>
