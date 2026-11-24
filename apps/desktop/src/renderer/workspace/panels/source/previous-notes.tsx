@@ -90,7 +90,13 @@ export function PreviousNotes({
     >
       {/* A6: the kit's chevron, as the page's other disclosures ("Saiba mais"), never the
           browser's text triangle. */}
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+      <summary
+        className={cn(
+          "inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-foreground",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          "[&::-webkit-details-marker]:hidden"
+        )}
+      >
         <ChevronRight
           aria-hidden="true"
           className="size-3.5 shrink-0 text-secondary-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
