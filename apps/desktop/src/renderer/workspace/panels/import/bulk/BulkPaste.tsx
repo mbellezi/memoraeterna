@@ -209,6 +209,10 @@ function listText(items: readonly string[], locale: string): string {
 
 const nameOf = (row: BulkRow) => row.number ?? row.title;
 
+/** A link inside a line of text (the header's counts, the footer's "mudar"): accent, underlined on hover. */
+const inlineLink =
+  "rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 export function BulkPaste({
   t,
   unit,
@@ -1142,7 +1146,7 @@ export function BulkPaste({
                       <button
                         type="button"
                         data-bulk-count={item.id}
-                        className="rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        className={inlineLink}
                         onClick={() => showNext(item.id, rowElements(item.rows))}
                       >
                         {item.text}
@@ -1168,7 +1172,7 @@ export function BulkPaste({
                       <button
                         type="button"
                         data-bulk-count="lead"
-                        className="rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        className={inlineLink}
                         onClick={() =>
                           below.show(root.current?.querySelector("[data-bulk-lead]") ?? null)
                         }
@@ -1472,7 +1476,7 @@ export function BulkPaste({
                   <button
                     type="button"
                     data-bulk-see-clash=""
-                    className="rounded-sm whitespace-nowrap text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className={cn(inlineLink, "whitespace-nowrap")}
                     onClick={() => showNext("clash", rowElements(waitingClashes))}
                   >
                     {t(
@@ -1508,7 +1512,7 @@ export function BulkPaste({
                   disabled={saving}
                   aria-label={t("import.bulk.after.changeName")}
                   title={t("import.bulk.after.changeName")}
-                  className="inline rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:text-secondary-foreground"
+                  className={cn("inline", inlineLink, "disabled:text-secondary-foreground")}
                   onClick={showAfter}
                 >
                   {t("import.bulk.change")}
