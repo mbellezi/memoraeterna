@@ -43,7 +43,26 @@ const retiredKeys: readonly string[] = [
   "import.leave.editBody",
   "import.leave.lockedBody",
   "addFlow.importPanel.editTitle",
-  "addFlow.importPanel.errors.open"
+  "addFlow.importPanel.errors.open",
+  // The editing surface's last round (T243 r3): the conflict's acts each have their own line, the
+  // unsaved count names its fields as controls, the text update lists its groups one per line, and
+  // under a run the footer says only that the changes stay (the reason is the form's box).
+  "sourcePage.inPlaceEdit.conflictDoesJoin",
+  "sourcePage.inPlaceEdit.unsavedFieldOne",
+  "sourcePage.inPlaceEdit.unsavedFields",
+  "sourcePage.inPlaceEdit.updateArchives",
+  "sourcePage.inPlaceEdit.updateArchivesOne",
+  "sourcePage.inPlaceEdit.updateKept",
+  "sourcePage.inPlaceEdit.updateKeptOne",
+  "sourcePage.inPlaceEdit.updateNothingDeleted",
+  "sourcePage.inPlaceEdit.updateOthers",
+  "sourcePage.inPlaceEdit.updateOthersOne",
+  "sourcePage.inPlaceEdit.waitFooter",
+  "sourcePage.inPlaceEdit.waitFooterPaused",
+  "sourcePage.inPlaceEdit.waitFooterNeedsYou",
+  "sourcePage.inPlaceEdit.waitFooterClean",
+  "sourcePage.inPlaceEdit.waitFooterPausedClean",
+  "sourcePage.inPlaceEdit.waitFooterNeedsYouClean"
 ];
 
 const has = (node: unknown, key: string): boolean => {

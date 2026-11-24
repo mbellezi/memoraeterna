@@ -60,7 +60,13 @@ const kindSchemas = new Map<string, KindSchema>(
 
 /** A stored role read as the schema's role it names (`creatorRoleOf`; else "contributor"). */
 function roleOf(value: unknown): Creator["role"] {
-  return typeof value === "string" ? creatorRoleOf(value) : "author";
+  // No role written reads as "author"; a role stored as a number or an entry is not one the app
+  // lists, so it reads as "contributor", as its line says (T243 R3).
+  return typeof value === "string"
+    ? creatorRoleOf(value)
+    : value === undefined || blank(value)
+      ? "author"
+      : "contributor";
 }
 
 /**
@@ -78,20 +84,25 @@ export interface StoredLoss {
    * not hold; `title`: the stored title, which the save replaces with the source's own; `details`:
    * a creator's sort name and identifiers, when no written creator is that one any more (R2);
    * `carried`: a stored creator's sort name and identifiers the save keeps on a written creator whose
-   * name is not the stored one (D1): a typo fixed, or another person; the person checks which.
+   * name is not the stored one (D1): a typo fixed, or another person; the person checks which;
+   * `rewrite`: an identifier the schema rewrites dropping more than its separators or its doi.org /
+   * "doi:" prefix (an ISBN stored with "(pbk.)"): an adjustment, with what it becomes in `to`.
    */
-  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details" | "carried";
+  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details" | "carried" | "rewrite";
   /** A creator's loss: the creator's name, when the entry has one. */
   subject?: string;
   /** A creator's loss: the creator's place among the stored creators that have a name. */
   at?: number;
   /** `unknown` on a creator: the stored key ("nickname"). */
   detailKey?: string;
-  /** `details`: what leaves, as stored key and value ("sortName", "orcid"); `carried`: what stays. */
+  /**
+   * `details`: what leaves, as stored key and value ("sortName", "orcid"); `carried`: what stays;
+   * `invalid` on a creator entry the save removes whole: the sort name and identifiers it takes along.
+   */
   details?: Array<[string, string]>;
   /** `carried`: the stored creator's name the details were written for. */
   from?: string;
-  /** `title`: the title the save writes instead. */
+  /** `title`: the title the save writes instead; `rewrite`: the value the save writes. */
   to?: string;
   /** The stored value as the page says it (shortened). */
   value: string;
@@ -100,15 +111,47 @@ export interface StoredLoss {
   cap?: number;
 }
 
-/** A stored value as a line says it: its text, at most 40 characters. */
+/**
+ * A stored value as a line says it, whole (T243 R3): a text as written, any other scalar as stored
+ * ("18250097", "true"), an entry as its stored keys in quotes with their values (“affiliation”:
+ * Universidade de São Paulo; “nickname”: Aninha), nested the same way. Nothing written (blank) is
+ * left out. The page cuts a long line itself, with a way to read it whole.
+ */
 function say(value: unknown): string {
-  const text =
-    typeof value === "string"
-      ? value
-      : typeof value === "number" || typeof value === "boolean"
-        ? String(value)
-        : (JSON.stringify(value) ?? "");
-  return text.length > 40 ? `${text.slice(0, 39)}…` : text;
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return String(value);
+  if (Array.isArray(value))
+    return value
+      .filter((entry) => !blank(entry))
+      .map(say)
+      .join("; ");
+  if (isRecord(value))
+    return Object.entries(value)
+      .filter(([, entry]) => !blank(entry))
+      .map(([key, entry]) => `“${key}”: ${say(entry)}`)
+      .join("; ");
+  return String(value);
+}
+
+/**
+ * Every detail a stored creator entry holds but its name, as stored key and value (T243 R3): what a
+ * save that removes the entry whole takes along, each one named. An identifier keeps its own key
+ * ("orcid"); `withRole`: the role is named too (the entry leaves, its role with it).
+ */
+function entryDetails(entry: Record<string, unknown>, withRole: boolean): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const [key, value] of Object.entries(entry)) {
+    // A name is the line's own value, or the entry has none; a name stored as a number is a detail.
+    if ((key === "name" && typeof value === "string") || blank(value)) continue;
+    if (key === "role" && !withRole) continue;
+    if (key === "externalIds" && isRecord(value)) {
+      for (const [id, each] of Object.entries(value))
+        if (!blank(each)) out.push([`externalIds.${id}`, say(each)]);
+      continue;
+    }
+    out.push([key, say(value)]);
+  }
+  return out;
 }
 
 const formName = (key: string) => (key === "pages" ? "pageStart" : key);
@@ -134,12 +177,16 @@ function cleanCreator(
   if (!isRecord(value) || !shape.name.safeParse(value.name).success) {
     // A name over the schema's length is said as such (M2); "no name" is for one with no letters.
     const long = isRecord(value) && typeof value.name === "string" && value.name.trim() !== "";
+    // The entry leaves whole: its sort name and identifiers go with it, and the line names each one
+    // as a valid creator's removal does (T243), never inside a cut stored form.
+    const details = isRecord(value) ? entryDetails(value, true) : [];
     losses.push({
       field: "creators",
       key: "creators",
       reason: "invalid",
       value: say(long ? value.name : value),
-      ...(long ? { detailKey: "name" } : {})
+      ...(long ? { detailKey: "name" } : {}),
+      ...(details.length > 0 ? { details } : {})
     });
     return null;
   }
@@ -147,7 +194,12 @@ function cleanCreator(
   const place = at === undefined ? {} : { at };
   const role = roleOf(value.role);
   // A role the schema lists under another spelling ("autor") names the same role: no loss.
-  if (typeof value.role === "string" && !creatorRoleKnown(value.role))
+  // A role stored as something else than a text (T243 R3) is named as stored, too.
+  if (
+    typeof value.role === "string"
+      ? !creatorRoleKnown(value.role)
+      : value.role !== undefined && !blank(value.role)
+  )
     losses.push({
       field: "creators",
       key: "creators",
@@ -197,6 +249,23 @@ function headWithin(entries: unknown[], schema: z.ZodType): number {
   return low;
 }
 
+/** Hyphens and dashes (U+2010 to U+2015 included) and white space: what tells no identifier apart. */
+const separators = /[\s\-\u2010-\u2015]/gu;
+
+/**
+ * The stored text and the text the schema writes name the same identifier in another spelling: equal
+ * once separators and a leading doi.org URL or "doi:" are taken off both (T243 r3).
+ */
+function sameIdentifier(stored: string, written: string): boolean {
+  const bare = (text: string) =>
+    text
+      .trim()
+      .replace(/^https?:\/\/(?:dx\.)?doi\.org\//iu, "")
+      .replace(/^doi:\s*/iu, "")
+      .replace(separators, "");
+  return bare(stored) === bare(written);
+}
+
 /**
  * A stored value for one key of the kind's shape, or undefined when the schema refuses it whole.
  * What it drops or changes is pushed to `losses`, by name.
@@ -220,7 +289,18 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType, losses: Stor
       )
       .filter((creator) => creator !== null);
   }
-  if (schema.safeParse(value).success) return value;
+  const parsed = schema.safeParse(value);
+  if (parsed.success) {
+    // T243 r3: a text the schema rewrites is unnamed only when the two differ by separators
+    // (hyphens, spaces) or by the doi.org / "doi:" prefix; anything else it drops is an adjustment.
+    if (
+      typeof value === "string" &&
+      typeof parsed.data === "string" &&
+      !sameIdentifier(value, parsed.data)
+    )
+      losses.push({ field: formName(key), key, reason: "rewrite", value, to: parsed.data });
+    return value;
+  }
   if (key === "provenance" && isRecord(value))
     return Object.fromEntries(
       Object.entries(value).filter(
@@ -237,8 +317,15 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType, losses: Stor
       )
     );
     const kept = CoverReferenceSchema.safeParse(cover).success ? cover : undefined;
-    // A cover the save keeps loses only the details the app measured (its size), never the person's.
     if (!kept) losses.push({ field: "cover", key, reason: "invalid", value: say(value) });
+    else {
+      // T243 R3: a cover the save keeps still names every detail it drops, as stored.
+      const dropped = Object.fromEntries(
+        Object.entries(value).filter(([name, entry]) => !(name in cover) && !blank(entry))
+      );
+      if (Object.keys(dropped).length > 0)
+        losses.push({ field: "cover", key, reason: "invalid", value: say(dropped) });
+    }
     return kept;
   }
   // A list keeps the entries the schema accepts (a tag too long, an empty plan row, go alone), and
@@ -259,7 +346,8 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType, losses: Stor
         field: formName(key),
         key,
         reason: "overflow",
-        value: say(overflow[0]),
+        // T243 R3: every entry past the cap, not only the first.
+        value: overflow.map(say).join("; "),
         count: overflow.length,
         cap
       });
@@ -411,11 +499,11 @@ export function lossesFor(
   });
   // The stored title gives way to the source's own on any save that does not type it (minor 4).
   const stored = storedDescriptor(detail).title;
+  // A title stored as something else than a text (a number) gives way too, named as stored (R3).
   if (
     !typed.has("title") &&
-    typeof stored === "string" &&
-    stored.trim() &&
-    stored.trim() !== detail.title.trim()
+    !blank(stored) &&
+    (typeof stored !== "string" || stored.trim() !== detail.title.trim())
   )
     losses.unshift({
       field: "title",
@@ -446,7 +534,16 @@ function creatorDetails(creator: Record<string, unknown>, valid: boolean): Array
           typeof id === "string" && id.trim() ? [[key, id] as [string, string]] : []
         )
       : [];
-  return [...sortName, ...ids];
+  // T243 R3: a creator no line is any more also takes its affiliation along, named (an invalid one is
+  // named on its own line already).
+  const affiliation =
+    !valid &&
+    typeof creator.affiliation === "string" &&
+    creator.affiliation.trim() &&
+    shape.affiliation.safeParse(creator.affiliation).success
+      ? [["affiliation", creator.affiliation] as [string, string]]
+      : [];
+  return [...sortName, ...ids, ...affiliation];
 }
 
 /** A stable name for a set of losses: a save asked over one set is asked again over another (Q3). */
@@ -494,7 +591,20 @@ export function baseValues(detail: SourceDetail): FormValues {
   const stored = storedDescriptor(detail);
   const shown: FormValues = {};
   for (const loss of flaggedFields(detail).values())
-    Object.assign(shown, draftToValues({ [loss.key]: stored[loss.key] }));
+    Object.assign(
+      shown,
+      draftToValues({
+        // T243: an entry with no valid name is never a line ("autor:" with nothing after it): the
+        // footer names it, whole, as the entry the save removes.
+        [loss.key]:
+          loss.key === "creators" && Array.isArray(stored.creators)
+            ? stored.creators.filter(
+                (creator) =>
+                  isRecord(creator) && CreatorSchema.shape.name.safeParse(creator.name).success
+              )
+            : stored[loss.key]
+      })
+    );
   // The creators as stored (Q1): a role the list does not hold is shown as written ("ilustrador:
   // Ana"), flagged, never as the role the save would make of it.
   return { ...kept, ...shown };
@@ -751,10 +861,17 @@ export function lookupQuery(
 export function staleText(
   detail: SourceDetail,
   hasParts: boolean
-): { changedAt: string | null } | null {
+): { changedAt: string | null; textPending: boolean } | null {
   if (detail.metadata.summaryStale !== true || hasParts) return null;
   const at = detail.metadata.contentChangedAt;
-  return {
-    changedAt: typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : null
-  };
+  const changedAt = typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : null;
+  // T243 R6: main marks a summary stale for two causes: the text saved (`contentChangedAt`, with
+  // the mark, sourceEditingRepository) or a part changed under it (the ancestors' mark,
+  // `markAncestorSummariesStale`, which writes no date). Only the first leaves a text to supersede:
+  // a change no summary was made after. The mark alone, or a change older than the newest summary,
+  // is the ancestors' cause.
+  const textPending =
+    changedAt !== null &&
+    !detail.summaries.some((summary) => Date.parse(summary.generatedAt) >= Date.parse(changedAt));
+  return { changedAt, textPending };
 }

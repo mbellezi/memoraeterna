@@ -171,6 +171,8 @@ export function CatalogueBlock({
   const answered = lookupKey !== null && lookup?.key === lookupKey ? lookup : null;
   const state: LookupState = lookupKey === null ? "idle" : (answered?.state ?? "loading");
   const candidates = answered?.candidates ?? [];
+  // T243 B5: the one cause the renderer can tell apart on its own: this computer has no network.
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   const identifierKind = kindOfEntry(entry);
   // The kind set by hand keeps no field for the typed identifier: it is said, never dropped silently.
   const dropped = kindHeld && identifierDropped(sourceType, entry);
@@ -430,7 +432,15 @@ export function CatalogueBlock({
           )}
         >
           <AlertTriangle aria-hidden="true" />
-          <span className="min-w-0 flex-1">{t("import.catalogue.error")}</span>
+          {/* T243 B5: the cause, then the next step, one sentence each. A rejected call is the app's
+              own failure (main answers a catalogue that did not reply with no records), so the
+              line never blames the catalogue; without a network it says so. */}
+          <span className="grid min-w-0 flex-1 gap-0.5 [text-wrap:pretty]" data-lookup-failure="">
+            <span>{t(offline ? "import.catalogue.offline" : "import.catalogue.error")}</span>
+            <span className="text-secondary-foreground">
+              {t(offline ? "import.catalogue.offlineNext" : "import.catalogue.errorNext")}
+            </span>
+          </span>
           <Button variant="secondary" size="sm" onClick={() => setAttempt(attempt + 1)}>
             {t("shell.actions.retry")}
           </Button>
@@ -441,11 +451,26 @@ export function CatalogueBlock({
             <Globe2 aria-hidden="true" />
             <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
-          <div className="grid gap-1.5 rounded-lg border border-border px-4 py-3 text-sm">
-            <p className="m-0 font-semibold text-foreground">{t("import.catalogue.none")}</p>
-            <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
-              {t("import.catalogue.noneHint")}
-            </p>
+          {/* T243 B5: main gives no records both when the catalogue has none and when it did not
+              answer in time (metadata-enrichment-service.ts `search`), so the cause names both.
+              Main keeps an answer with no records for a day (`putCached`, `cacheTtlMs` 24 h) and a
+              failure for none: the next step says asking again helps only in the second case. */}
+          <div
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-3 text-sm"
+            data-lookup-none=""
+          >
+            <div className="grid min-w-0 flex-1 basis-64 gap-1.5">
+              <p className="m-0 font-semibold text-foreground">{t("import.catalogue.none")}</p>
+              <p className="m-0 text-foreground [text-wrap:pretty]">
+                {t(offline ? "import.catalogue.offline" : "import.catalogue.noneCause")}
+              </p>
+              <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
+                {t(offline ? "import.catalogue.offlineNext" : "import.catalogue.noneNext")}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => setAttempt(attempt + 1)}>
+              {t("shell.actions.retry")}
+            </Button>
           </div>
         </div>
       ) : state === "results" ? (

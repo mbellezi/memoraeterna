@@ -50,8 +50,25 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The most space the footer adds at rest: a taller row stays cut rather than leave a gap that big. */
-const restMax = 240;
+/**
+ * The most space the footer adds at rest: a row cut deeper stays cut, in sight, rather than leave a
+ * gap that big (T243: a 240 px allowance hid three rows behind 150 px of blank footer at 960 x 900;
+ * the rows are in sight, the cue counts only what the window really cuts).
+ */
+const restMax = 48;
+/**
+ * The blank under a row's last line: its bottom padding and border, or its drawn box's (a list item
+ * that wraps the row). The cue counts the rows whose content the footer cuts, not their padding.
+ */
+function blankEdge(row: Element): number {
+  const of = (node: Element | null) => {
+    if (!node) return 0;
+    const style = window.getComputedStyle(node);
+    return (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+  };
+  return Math.max(of(row), of(row.firstElementChild));
+}
+
 /** How long the list must stay still after a scroll before its end is made whole again. */
 const settle = 160;
 
@@ -66,12 +83,39 @@ export function showAboveFooter(row: Element | null, footer: Element | null) {
   if (below > 0) scroller.scrollBy({ top: Math.ceil(below) + 12, behavior: "auto" });
 }
 
+/**
+ * B-resume: a block the footer cuts at rest is never left cut: brought whole above the footer when
+ * that keeps `keep` (the row the paste landed on) whole in view, otherwise scrolled just out of
+ * sight below the footer's edge (`keep` sits above the block, so it stays whole).
+ */
+export function wholeOrBelowFooter(
+  block: Element | null,
+  footer: Element | null,
+  keep: Element | null
+) {
+  if (!block || !footer) return;
+  const scroller = scrollerOf(block as HTMLElement);
+  if (!scroller) return;
+  const edge = footer.getBoundingClientRect().top;
+  const box = block.getBoundingClientRect();
+  if (box.top >= edge || box.bottom <= edge) return;
+  const need = Math.ceil(box.bottom - edge) + 12;
+  const room = (keep ?? block).getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  scroller.scrollBy({ top: need <= room ? need : -Math.ceil(edge - box.top), behavior: "auto" });
+}
+
 export function useRowsBelow(
   list: RefObject<HTMLElement | null>,
   footer: RefObject<HTMLElement | null>,
   /** What makes the list change: a new paste, a new view. */
-  key: unknown
+  key: unknown,
+  /**
+   * `rest: false` (T243, the bulk paste): the footer never grows over a cut row; the list keeps the
+   * window's height to the footer's edge, and a row the edge cuts is counted below.
+   */
+  options: { rest?: boolean } = {}
 ): RowsBelow {
+  const withRest = options.rest ?? true;
   // The count belongs to the list it was measured on: a new list reads 0 until measured.
   const [measured, setMeasured] = useState<Measured>({
     key,
@@ -100,7 +144,8 @@ export function useRowsBelow(
       const shown = Number(footerNode.getAttribute("data-rows-rest") ?? 0) || 0;
       const base = footerNode.getBoundingClientRect().top + shown;
       let next = shown;
-      if (whole) {
+      if (!withRest) next = 0;
+      else if (whole) {
         next = 0;
         for (const row of Array.from(listNode.children)) {
           const box = row.getBoundingClientRect();
@@ -113,8 +158,9 @@ export function useRowsBelow(
       const edge = base - next;
       let hidden = 0;
       const found: Record<string, number> = {};
+      // T243: a row whose words are all in sight is not "below": only its blank edge may be cut.
       for (const row of Array.from(listNode.children))
-        if (row.getBoundingClientRect().bottom > edge + 1) {
+        if (row.getBoundingClientRect().bottom - blankEdge(row) > edge + 1) {
           hidden += 1;
           for (const note of (row.getAttribute("data-below-note") ?? "").split(" "))
             if (note) found[note] = (found[note] ?? 0) + 1;
@@ -161,7 +207,7 @@ export function useRowsBelow(
       observer?.disconnect();
       listObserver?.disconnect();
     };
-  }, [list, footer, key]);
+  }, [list, footer, key, withRest]);
   const reveal = () => {
     const listNode = list.current;
     const footerNode = footer.current;
@@ -169,7 +215,7 @@ export function useRowsBelow(
     const scroller = scrollerOf(listNode);
     const edge = footerNode.getBoundingClientRect().top;
     const first = Array.from(listNode.children).find(
-      (row) => row.getBoundingClientRect().bottom > edge + 1
+      (row) => row.getBoundingClientRect().bottom - blankEdge(row) > edge + 1
     );
     if (!scroller || !first) return;
     // The first hidden row comes to the top of the view, a little below the panel's own header.

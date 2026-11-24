@@ -1,7 +1,7 @@
 import { SourceDescriptorSchema, type ContentsPlanEntry, type SourceDescriptor } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
-import { isMessageKey } from "../../../../../components/onboarding/onboarding-model";
+import { isMessageKey } from "../../../../../lib/message-key";
 import { errorMessageKey } from "../../../import/descriptor-values";
 import { cleanDescriptor, lossesFor, lossKey, type StoredLoss } from "../../edit/edit-model";
 import { orderStopOf } from "../parts-model";

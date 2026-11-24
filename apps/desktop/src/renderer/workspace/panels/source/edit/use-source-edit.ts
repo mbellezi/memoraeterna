@@ -412,8 +412,9 @@ export function useSourceEdit(options: SourceEditOptions) {
         return;
       }
       const lost = sessionLosses(current);
-      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is.
-      if (lost.length > 0 && !accept) {
+      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is. An
+      // accept counts only for the very set the page named over this base (T243 r3).
+      if (lost.length > 0 && !(accept && current.lossAsked === lossKey(lost))) {
         if (current.lossAsked !== lossKey(lost)) commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
@@ -454,8 +455,9 @@ export function useSourceEdit(options: SourceEditOptions) {
         return;
       }
       const lost = sessionLosses(current);
-      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is.
-      if (lost.length > 0 && !accept) {
+      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is. An
+      // accept counts only for the very set the page named over this base (T243 r3).
+      if (lost.length > 0 && !(accept && current.lossAsked === lossKey(lost))) {
         if (current.lossAsked !== lossKey(lost)) commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
@@ -496,8 +498,9 @@ export function useSourceEdit(options: SourceEditOptions) {
         return;
       }
       const lost = sessionLosses(current);
-      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is.
-      if (lost.length > 0 && !accept) {
+      // Once named, only "Salvar mesmo assim" saves (S3): ↵ and ⌘↵ leave the list where it is. An
+      // accept counts only for the very set the page named over this base (T243 r3).
+      if (lost.length > 0 && !(accept && current.lossAsked === lossKey(lost))) {
         if (current.lossAsked !== lossKey(lost)) commit({ ...current, lossAsked: lossKey(lost) });
         return;
       }
@@ -517,7 +520,9 @@ export function useSourceEdit(options: SourceEditOptions) {
           return;
         }
         // A rename's recovery is its one field: the newer version becomes the base, the typed title
-        // stays, and the other side's title is said when it changed too. Enter saves again.
+        // stays, and the other side's title is said when it changed too. Enter saves again: the
+        // accepted ask went with the old base, so the next save names the newer one's losses
+        // first (none: it saves), and only their accept sends it (T243 r3).
         const fresh = await apiOf()
           .knowledge.getSourceDetail(current.base.id)
           .catch(() => null);

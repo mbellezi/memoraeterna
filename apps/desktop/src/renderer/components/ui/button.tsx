@@ -72,19 +72,14 @@ const variants = {
 // The one disabled language of the form primitives, with no opacity: the soft well, the strong
 // boundary drawn dashed (the cue that needs no hue or luminance step), secondary ink. It replaces
 // the variant's colours whole (the classes would otherwise race by stylesheet order), a pressed chip
-// keeps its semibold, and nothing hovers. Every variant keeps the box, the ghost included: a button that
-// cannot be used is still shown as a button; only the link variant differs (below).
+// keeps its semibold, and nothing hovers. Every variant takes it, the ghost and the link included: a
+// control that cannot be used reads so at a glance, in one language. A link drawn off with a dashed
+// underline alone was read as an available link by three of five cold readers (T243, D75): it stops
+// looking like a link. Its box is the one every button already has (a transparent border, the size's
+// padding), so taking the well moves nothing around it.
 // A button that cannot be used draws every icon in its own ink, whatever colour class the caller put on
 // the icon (a category hue would read as a live signal): the descendant selector outweighs a utility class.
 const inkOnIcons = "[&_svg]:text-secondary-foreground";
-
-// A link sits in running text, so a boxed disabled link would break the line: it keeps no box, takes
-// secondary ink and a dashed underline (dashed still means "cannot be used").
-const unavailableLinkLook = cn(
-  "cursor-not-allowed border-transparent bg-transparent text-secondary-foreground",
-  "underline decoration-dashed underline-offset-4",
-  inkOnIcons
-);
 
 const unavailableLook = cn(
   "cursor-not-allowed border-dashed border-border-strong bg-soft text-secondary-foreground",
@@ -128,7 +123,7 @@ export function Button({
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "[&>svg]:size-3.5 [&>svg]:shrink-0",
         buttonSizes[size],
-        off ? (variant === "link" ? unavailableLinkLook : unavailableLook) : variants[variant],
+        off ? unavailableLook : variants[variant],
         busy ? "cursor-wait" : null,
         className
       )}

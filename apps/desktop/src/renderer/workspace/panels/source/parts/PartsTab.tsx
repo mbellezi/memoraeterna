@@ -31,6 +31,7 @@ import { takeContainerLanding } from "../../../add/container-landing";
 import { BulkPaste, BulkSeedContext } from "../../import/bulk/BulkPaste";
 import type { PartUnit } from "../../import/composer/part-rules";
 import { focusIsTheirs } from "../../import/composer/workbench-status";
+import { keptPaste, keptSaying, type KeptRow } from "./paste-sessions";
 import { Planner, PlannerSeedContext } from "./planner/Planner";
 import {
   changedOrder,
@@ -259,6 +260,24 @@ export function PartsTab({
       }}
     />
   );
+  // T243: a paste kept half done is said where the paste opens, with the way back in.
+  const keptLeft = workbench.container ? keptPaste(workbench.container.id) : [];
+  const keptLine =
+    keptLeft.length > 0 ? (
+      <KeptPasteLine
+        t={t}
+        unit={unit}
+        left={keptLeft}
+        written={rows.flatMap((row) =>
+          row.kind === "part" ? [{ number: row.number, title: row.title }] : []
+        )}
+        plan={workbench.container?.plan?.entries.map((entry) => entry.number) ?? []}
+        onOpen={() => {
+          setNotice(null);
+          workbench.openPanel("bulk");
+        }}
+      />
+    ) : null;
   const plannedLine = notice ? (
     <p
       className="m-0 mb-3 flex items-center gap-2 text-sm text-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-success"
@@ -286,6 +305,7 @@ export function PartsTab({
           </p>
           <WriteButton t={t} target={target} unit={unit} onWrite={workbench.write} />
           <div className="mt-3">{starts}</div>
+          {keptLine}
         </div>
       </section>
     );
@@ -386,7 +406,80 @@ export function PartsTab({
           {t(bulkOpenKeys[unit])}
         </Button>
       </div>
+      {keptLine}
     </section>
+  );
+}
+
+const keptLineKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.keptLine.chapters",
+  sections: "import.bulk.keptLine.sections",
+  articles: "import.bulk.keptLine.articles"
+};
+const keptCountKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.keptCount.chapters",
+  sections: "import.bulk.keptCount.sections",
+  articles: "import.bulk.keptCount.articles"
+};
+const keptCountOneKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.keptCountOne.chapters",
+  sections: "import.bulk.keptCountOne.sections",
+  articles: "import.bulk.keptCountOne.articles"
+};
+const keptLineOneKeys: Record<PartUnit, MessageKey> = {
+  chapters: "import.bulk.keptLineOne.chapters",
+  sections: "import.bulk.keptLineOne.sections",
+  articles: "import.bulk.keptLineOne.articles"
+};
+
+/**
+ * A paste a partial save kept (T243): one quiet line under the paste's own button, naming the rows
+ * still to create, and "Continuar a colagem", which opens it as it was left.
+ */
+function KeptPasteLine({
+  t,
+  unit,
+  left,
+  written,
+  plan,
+  onOpen
+}: {
+  t: Translator;
+  unit: PartUnit;
+  left: readonly KeptRow[];
+  /** The book's parts as they are now (R5): a name is said only while its number is still free. */
+  written: ReadonlyArray<{ number: string | null; title: string }>;
+  /** The plan's numbers: with the written parts, they say whether roman and digits are two (V5). */
+  plan: ReadonlyArray<string | null | undefined>;
+  onOpen: () => void;
+}) {
+  const saying = keptSaying(left, written, plan);
+  return (
+    <p
+      className="m-0 mt-2 flex items-start gap-2 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
+      data-bulk-kept-line=""
+    >
+      <ClipboardPaste aria-hidden="true" />
+      <span className="min-w-0 [text-wrap:pretty]">
+        {saying.names
+          ? t((saying.names.length === 1 ? keptLineOneKeys : keptLineKeys)[unit], {
+              values: { parts: listText(saying.names, t.locale) }
+            })
+          : t((saying.count === 1 ? keptCountOneKeys : keptCountKeys)[unit], {
+              values: { count: saying.count }
+            })}{" "}
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="-my-1 align-baseline"
+          data-bulk-resume=""
+          onClick={onOpen}
+        >
+          {t("import.bulk.keptOpen")}
+        </Button>
+      </span>
+    </p>
   );
 }
 

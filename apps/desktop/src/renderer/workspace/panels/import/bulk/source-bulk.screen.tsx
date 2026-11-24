@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { screenLocale } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
@@ -7,7 +9,7 @@ import {
   workbenchBookAddress,
   workbenchFixtures
 } from "../../source/source-workbench-fixtures";
-import { bulkScreenText } from "./bulk-screen-fixtures";
+import { bulkScreenLevels, bulkScreenText, bulkScreenTwelve } from "./bulk-screen-fixtures";
 import { BulkSeedContext, type BulkSeed } from "./BulkPaste";
 
 export const surface = "source-bulk";
@@ -40,10 +42,38 @@ export const fixtures: ScreenModule["fixtures"] = {
   }
 };
 
+/**
+ * The screen's other texts, each a key so no control of the screen's own is ever in a capture:
+ * Control+Alt+T, twelve chapters (T243, rows in sight with a long list: `rows12`); Control+Alt+H,
+ * chapters with `##` sections (V1: a join, then the heading-level switch: `levels`). The paste mounts
+ * again on the new text.
+ */
+function useVariant(): "twelve" | "levels" | null {
+  const [variant, setVariant] = useState<"twelve" | "levels" | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.altKey) return;
+      if (event.code === "KeyT") setVariant("twelve");
+      else if (event.code === "KeyH") setVariant("levels");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return variant;
+}
+
 function SeededPaste() {
-  const seed = useModeSeed<BulkSeed>();
+  const modeSeed = useModeSeed<BulkSeed>();
+  const variant = useVariant();
+  const seed =
+    variant && modeSeed?.text
+      ? {
+          ...modeSeed,
+          text: variant === "twelve" ? bulkScreenTwelve(locale) : bulkScreenLevels(locale)
+        }
+      : modeSeed;
   return (
-    <BulkSeedContext.Provider value={seed}>
+    <BulkSeedContext.Provider value={seed} key={variant ?? "seed"}>
       <FramedSource
         surface={surface}
         address={workbenchBookAddress}

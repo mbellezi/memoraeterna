@@ -375,9 +375,11 @@ export function Planner({
                 : refused === "reloadedChanged"
                   ? t("sourcePage.plan.reloadedChanged")
                   : null;
+  // T243: what a line to check does (it stays out of the plan) is said on its row; the footer counts
+  // the lines, as the header does, without saying it a second time.
   const untouchedText =
     outcome.untouched > 0
-      ? t(outcome.untouched === 1 ? "sourcePage.plan.undecidedOne" : "sourcePage.plan.undecided", {
+      ? t(outcome.untouched === 1 ? "sourcePage.plan.toCheckOne" : "sourcePage.plan.toCheck", {
           values: { count: outcome.untouched }
         })
       : null;
@@ -519,6 +521,21 @@ export function Planner({
               listSpaceProps(below).className
             )}
           >
+            {/* T243: the number column is named once for the list, over the numbers. */}
+            {rows.some((row) => row.doubtful) ? (
+              <li
+                aria-hidden="true"
+                className="col-span-full grid grid-cols-subgrid px-2 pt-2 text-xs text-secondary-foreground"
+                data-plan-number-head=""
+              >
+                <span />
+                <span id={`${id}-number-head`} className="text-center">
+                  {t("sourcePage.plan.numberLabel")}
+                </span>
+                <span />
+                <span />
+              </li>
+            ) : null}
             {rows.map((row) => (
               <li
                 key={row.key}
@@ -534,6 +551,7 @@ export function Planner({
                       return state.kind === "in" ? state.entry : null;
                     })()}
                     idBase={`${id}-${row.line.index}`}
+                    numberHead={`${id}-number-head`}
                     unit={unit}
                     choice={choiceOf(row, choices)}
                     disabled={saving}
@@ -692,7 +710,8 @@ export function Planner({
               {...(!canSave && !saving && status ? { "aria-describedby": `${id}-why` } : {})}
               onClick={() => void save()}
             >
-              {t("sourcePage.plan.save")}
+              {/* T243: after a failed save, the button says it tries again. */}
+              {t(refused === "failed" ? "sourcePage.plan.retry" : "sourcePage.plan.save")}
               <Kbd aria-hidden="true" tone={canSave || saving ? "on-solid" : "default"}>
                 ⌘↵
               </Kbd>
@@ -730,11 +749,12 @@ export function countLine(t: Translator, unit: PartUnit, outcome: PlanOutcome): 
   const out = outcome.leftOut.length - outcome.untouched;
   const part = (count: number, one: MessageKey, many: MessageKey) =>
     count > 0 ? t(count === 1 ? one : many, { values: { count } }) : null;
+  // T243: the lines are planned parts, not parts written yet (the tab beside it counts those: "Capítulos 0").
   const parts = [
     part(
       numbered,
-      byUnit("sourcePage.plan.done.countOne", unit),
-      byUnit("sourcePage.plan.done.count", unit)
+      byUnit("sourcePage.plan.count.plannedOne", unit),
+      byUnit("sourcePage.plan.count.planned", unit)
     ),
     part(outcome.unnumbered, "sourcePage.plan.count.keptOne", "sourcePage.plan.count.kept"),
     part(outcome.untouched, "sourcePage.plan.toCheckOne", "sourcePage.plan.toCheck"),
@@ -929,6 +949,7 @@ function DoubtfulRow({
   row,
   entry,
   idBase,
+  numberHead,
   choice,
   disabled,
   onChoose
@@ -939,6 +960,8 @@ function DoubtfulRow({
   /** The plan row the line makes as it stands (kept), or null. */
   entry: ContentsPlanEntry | null;
   idBase: string;
+  /** The id of the list's "Número" head: the field's name with its line. */
+  numberHead: string;
   choice: RowChoice | null;
   disabled: boolean;
   onChoose: (choice: RowChoice | null) => void;
@@ -1011,14 +1034,13 @@ function DoubtfulRow({
     >
       <CircleHelp
         aria-hidden="true"
-        className="mt-7 size-3.5 self-start text-secondary-foreground"
+        className="mt-2.5 size-3.5 self-start text-secondary-foreground"
       />
+      {/* T243: the column's name is said once, over the list; the field is named by it and its line. */}
       <span className="grid gap-1 self-start">
-        <label htmlFor={`${idBase}-number`} className="text-xs text-secondary-foreground">
-          {t("sourcePage.plan.numberLabel")}
-        </label>
         <Input
           id={`${idBase}-number`}
+          aria-labelledby={`${numberHead} ${idBase}-line`}
           data-plan-number={row.line.index}
           value={number}
           maxLength={100}
@@ -1030,12 +1052,25 @@ function DoubtfulRow({
         />
       </span>
       <span className="grid min-w-0 gap-1.5 self-start">
-        <span className="min-w-0 pt-5 text-sm text-foreground [overflow-wrap:anywhere]">
+        <span
+          id={`${idBase}-line`}
+          className="min-w-0 pt-1.5 text-sm text-foreground [overflow-wrap:anywhere]"
+        >
           {row.line.raw}
         </span>
         <span id={`${idBase}-reason`} className="text-xs text-secondary-foreground">
-          {t(reasonKeys[row.reason ?? "noTitle"])}
-          {row.was ? ` ${t("sourcePage.plan.wasKept")}` : ""}
+          {/* The reason is a phrase ("Sem número reconhecido"): a sentence after it ends it first.
+              T243: the default is a state said in words, so the pressed segment under it reads as
+              what holds now, not as a choice already made for the person. */}
+          {[
+            t(reasonKeys[row.reason ?? "noTitle"]),
+            ...(row.was ? [t("sourcePage.plan.wasKept")] : []),
+            ...(kept
+              ? []
+              : [t(choice ? "sourcePage.plan.stateOut" : "sourcePage.plan.stateOutDefault")])
+          ]
+            .map((part, index, all) => (index === 0 && all.length > 1 ? `${part}.` : part))
+            .join(" ")}
         </span>
         <span ref={toggle} className="contents">
           <ToggleGroup<"out" | "keep">

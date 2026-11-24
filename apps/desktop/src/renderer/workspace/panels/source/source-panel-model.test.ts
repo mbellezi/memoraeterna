@@ -13,6 +13,7 @@ import {
   metaItems,
   noteParts,
   noteRows,
+  notesUpdateCounts,
   nothingMade,
   passageOf,
   relationCounts,
@@ -361,7 +362,7 @@ describe("deleting the source: what the confirmation counts", () => {
       "1 passage of its text",
       "1\u00a0connection between its notes and other notes",
       "3 parts inside it, with their notes and passages",
-      "Its summary, its search index and its stored files"
+      "Its summary, its search index and the copies the app stored for it; if an Obsidian vault is connected, also the files the app wrote there for it and its notes"
     ]);
     const one = goesLines(
       { ...plan, notes: 1, editedNotes: 1 },
@@ -423,16 +424,48 @@ describe("deleting the source: what the confirmation counts", () => {
   });
 
   it("says what stays, with the question notes first when there are any", () => {
-    expect(staysLines(deletePlan(detail, false), en)).toEqual([
-      "Your other sources, notes and topics"
-    ]);
+    // T243 V10: the topics and the original file, saying only what main guarantees.
+    // - Topics: the deletion's transaction deletes no topic; the placements of the deleted notes
+    //   go by cascade and `topicHooks.itemsRemoved` marks their topics for repair
+    //   (apps/desktop/src/main/services/source-deletion-service.ts:312-314). The repair enqueues the
+    //   sweep that restores the statistics and a rebalance (main/services/topic-tree/
+    //   topic-triggers.ts:104-122). The rebalance MAY merge a leaf below `leaf.min`, an empty one
+    //   included, into a sibling or its parent, retiring it with a redirect
+    //   (`topics.retired_at`; packages/domain/src/topic-tree/repair.ts:309-312 and
+    //   operations.ts:218-222): a soft candidate, under the acceptance test, budgets and the
+    //   protection of the person's topics, so nothing promises it happens ("pode"). An EMPTY leaf
+    //   is not joined to anything: it merges into its parent with no item to move, an operation
+    //   of kind "dissolve" (operations.ts:205-222, 247), so the line says it is dissolved.
+    // - Files: `removeFiles` deletes the app's own copies (its assets folder, the upload copies)
+    //   and, when an Obsidian vault is set, the files the app manages there for this source, its
+    //   documents and its notes (source-deletion-service.ts:382-395, `obsidian_sync_files`, read
+    //   at :128-136). The page does not read the settings, so the vault is said as a condition.
+    //   What goes is under "Vai junto" (T243 r3, c1): "Fica" holds only what stays.
+    const rest = [
+      "Your other sources and notes",
+      "The topics: none is deleted now; later, the automatic reorganization may dissolve one left empty and merge one left with few notes into another",
+      "The original file on your computer"
+    ];
+    expect(staysLines(deletePlan(detail, false), en)).toEqual(rest);
     expect(staysLines({ ...deletePlan(detail, false), keptNotes: 2 }, en)).toEqual([
       "2 notes written from your questions, with their evidence",
-      "Your other sources, notes and topics"
+      ...rest
     ]);
     expect(staysLines({ ...deletePlan(detail, false), keptNotes: 1 }, pt)[0]).toBe(
       "1 nota escrita a partir das suas perguntas, com a evidência dela"
     );
+    // The removals are under "Vai junto": the app's stored copies and its own files in a vault.
+    const files = goesLines(deletePlan(detail, false), { status: "ready", children: 0 }, pt).find(
+      (line) => line.id === "files"
+    );
+    expect(files?.text).toBe(
+      "O resumo, o índice de busca e as cópias que o app guardou desta fonte; se um cofre do Obsidian estiver ligado, também os arquivos que o app escreveu lá para ela e as notas dela"
+    );
+    for (const language of ["en", "pt-BR", "es", "fr", "it"])
+      expect(
+        staysLines(deletePlan(detail, false), createTranslator(language)).join(" "),
+        `${language}: nothing removed under "Fica"`
+      ).not.toMatch(/Obsidian/u);
   });
 
   it("is worded in every locale the app ships", () => {
@@ -446,5 +479,33 @@ describe("deleting the source: what the confirmation counts", () => {
       for (const line of lines)
         expect(line.text, `${language} ${line.id}`).not.toMatch(/sourcePage\./u);
     }
+  });
+});
+
+describe("what an update of the notes does, counted as main does it (T243)", () => {
+  it("archives this source's own generated notes and keeps the approved and edited ones", () => {
+    const detail = sourceFixture(now);
+    // Seven notes: five made from the source itself, two from its part (left alone by the update).
+    expect(notesUpdateCounts(detail)).toEqual({ archived: 5, kept: 0, others: 2 });
+    const notes = detail.atomicNotes.map((note, index) =>
+      index === 0
+        ? { ...note, status: "approved" as const }
+        : index === 1
+          ? { ...note, humanProtected: true }
+          : index === 2
+            ? { ...note, ownership: "knowledge" as const }
+            : index === 3
+              ? { ...note, status: "pending_review" as const }
+              : index === 5
+                ? { ...note, status: "approved" as const }
+                : note
+    );
+    // Kept: the approved and the edited one; archived: the pending and the plain active ones; the
+    // knowledge-owned note is neither; the part's approved note is not this update's.
+    expect(notesUpdateCounts({ ...detail, atomicNotes: notes })).toEqual({
+      archived: 2,
+      kept: 2,
+      others: 3
+    });
   });
 });

@@ -115,6 +115,11 @@ export interface NoteRow {
    * made; no other row is fresh.
    */
   fresh: boolean;
+  /**
+   * A note of the previous text (MNOTES): the superseded text it cites, when that version was
+   * saved, and the source that text belongs to (the source itself, or one of its parts).
+   */
+  cited?: { documentId: string; at: string; sourceItemId: string };
 }
 
 interface Heading {
@@ -241,18 +246,19 @@ export function noteRows(
  * optional `previousVersionNotes` (`sourceDetailSchema`: each row a note as `atomicNotes` holds it,
  * plus `citedVersionAt`, when the text version it cites was saved, and `citedDocumentId`, that
  * version's document). A row carries the meta a current note's does when it can be read (P4): its
- * part, or its section in the cited version, whose chunks the detail keeps while it is in use.
+ * part, or its section in the cited version when `detail.documents` still lists that version's
+ * document (its headings are read from its Markdown); when it does not, the row names no section
+ * rather than one of the current text's.
  */
 export function previousNoteRows(
   detail: SourceDetail,
   parts: ReadonlyMap<string, string> = new Map()
 ): {
   rows: NoteRow[];
-  /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
-  versionAt: string | null;
 } {
+  // V8: the date the group's line names is the newest of THIS source's own versions the page can
+  // open (`PreviousNotes`), never one a part's row cites: no date is chosen here over all rows.
   const rows: NoteRow[] = [];
-  let versionAt: string | null = null;
   for (const note of detail.previousVersionNotes ?? []) {
     rows.push({
       id: note.id,
@@ -261,17 +267,48 @@ export function previousNoteRows(
       createdAt: note.createdAt,
       // The section is the previous text's: the current headings would name the wrong one.
       section: previousSection(detail, note, parts),
-      fresh: false
+      fresh: false,
+      cited: {
+        documentId: note.citedDocumentId,
+        at: note.citedVersionAt,
+        sourceItemId: note.sourceItemId
+      }
     });
-    const cited = note.citedVersionAt;
-    if (!versionAt || Date.parse(cited) > Date.parse(versionAt)) versionAt = cited;
   }
   rows.sort(
     (left, right) =>
       (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0) ||
       left.id.localeCompare(right.id)
   );
-  return { rows, versionAt };
+  return { rows };
+}
+
+/**
+ * What "Atualizar notas" does to the source's current notes (T243), counted as main does it. The
+ * update is a reingestion of this source alone (`scope: "source_only"`) under
+ * `preserve_reviewed_archive_pending`: in the transaction that makes the new notes current,
+ * `atomicNoteRepository.replaceGeneratedForSource` archives every note made from this source (not
+ * its parts) that automation may still change (`ownership = 'source'`, active or pending review,
+ * not human-protected); approved and human-protected notes are never archived and stay on the
+ * replaced text, where `listPreviousVersionNotes` lists them as "Notas do texto anterior".
+ */
+export function notesUpdateCounts(detail: SourceDetail): {
+  archived: number;
+  kept: number;
+  others: number;
+} {
+  let archived = 0;
+  let kept = 0;
+  for (const note of detail.atomicNotes) {
+    if (note.sourceItemId !== detail.id) continue;
+    if (note.status === "rejected" || note.status === "archived") continue;
+    if (note.status === "approved" || note.humanProtected) kept += 1;
+    // `ownership` defaults to "source" in the read's schema: only a knowledge-owned note stays.
+    else if (note.ownership !== "knowledge") archived += 1;
+  }
+  // T243: every other note the tab counts (a part's: the update is `source_only`; one the knowledge
+  // owns; one already archived or rejected) is left as it is, so the groups add up to the tab's count.
+  return { archived, kept, others: detail.atomicNotes.length - archived - kept };
 }
 
 /** A previous note's section: its part, or its place in the cited version's own text, else none. */
@@ -585,5 +622,13 @@ export function staysLines(plan: DeletePlan, t: Translator): string[] {
       )
     );
   lines.push(t("sourcePage.delete.stays.others"));
+  // T243, as main does it (source-deletion-service.ts): the topics are not deleted, the placements of
+  // the deleted notes go and their topics are queued for repair in the same transaction
+  // (`topicHooks.itemsRemoved`, lines 312-314); only the copies the app stored are removed (its own
+  // assets folder and the upload copies folder, `removeFiles`, lines 368-381), never a file elsewhere;
+  // those removals are said under "Vai junto" (T243 r3). A topic left empty is dissolved, not joined
+  // (`mergeLeafInto`'s "dissolve", packages/domain/src/topic-tree/operations.ts:205-222).
+  lines.push(t("sourcePage.delete.stays.topics"));
+  lines.push(t("sourcePage.delete.stays.original"));
   return lines;
 }

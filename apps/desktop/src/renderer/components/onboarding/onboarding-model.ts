@@ -3,9 +3,10 @@
 // installs, how a model's download reads, and the message keys of every localized part. The
 // controller holds the state; nothing here touches the preload.
 import { presetCatalogIds, type AiPresetId } from "@app/domain";
-import { messages, type InterpolationValues, type MessageKey } from "@app/i18n";
+import type { InterpolationValues, MessageKey } from "@app/i18n";
 
 import type { AiClassRouteTarget, LocalModelView } from "../../../shared/ipc";
+import { isMessageKey } from "../../lib/message-key";
 import { firstRunClassTests } from "../../../shared/first-run-sequence";
 import {
   localRefusal,
@@ -24,16 +25,6 @@ export interface OnboardingMessage {
 
 /** A read that is in flight, failed, or answered. */
 export type Load<T> = { status: "loading" } | { status: "error" } | { status: "ready"; value: T };
-
-/** Whether the catalog has a message under this key (a leaf of the English messages). */
-export function isMessageKey(value: string): value is MessageKey {
-  let node: unknown = messages.en;
-  for (const part of value.split(".")) {
-    if (typeof node !== "object" || node === null || !Object.hasOwn(node, part)) return false;
-    node = (node as Record<string, unknown>)[part];
-  }
-  return typeof node === "string";
-}
 
 /**
  * The failure a handler reported as `new Error("errors.…")`, when the catalog has that message;

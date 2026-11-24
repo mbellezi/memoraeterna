@@ -10,10 +10,9 @@ import {
   RefreshCw,
   type LucideIcon
 } from "lucide-react";
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
-import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { shortDate } from "../../../../lib/date-format";
 import type { NotesRoute, NotesUpdateState } from "../source-controller";
@@ -24,10 +23,13 @@ import { inlineLink } from "../SourceStrip";
  * The strip in the page's strip slot right after the save: a headline and one sentence (Ask and
  * search keep the previous text until the notes are updated: MNOTES, the superseded text stays the
  * one they read until a run makes the new notes current); the buttons, "Agora não" outlined, then
- * the route the update would use as a muted label with its glyph (P3); one line in the body's ink,
- * what the update does to the notes the person edited or approved; then "Saiba mais", which holds
- * the rest (what is archived, that nothing is deleted, that a small correction needs no update, the
- * way to the previous text). Then, until a run makes the notes again, one slim line in the same
+ * the route the update would use as a muted label with its glyph (P3); what the update does to the
+ * notes under "Ao atualizar:", one line per group (A4: the generated ones, the person's own, the
+ * others, each counted with its one act); where "Agora não" leaves the offer (A6, after the list
+ * since T243 r3, so the list never reads as its effect); then "Saiba mais", which holds the
+ * rest (that a small correction needs no update, the way to the previous text). While an edit of
+ * this source is open the update waits, its reason in sight. Then, until a run makes the notes
+ * again, one slim line in the same
  * slot, on every tab and after a reload, read from the source's own marks (`summaryStale`,
  * `contentChangedAt`): when the text changed, "Atualizar notas", the label and the same "Saiba
  * mais". Without a ready writing route (the readiness an import's processing choice reads) the
@@ -83,20 +85,131 @@ interface RouteLabelText {
  */
 const textColumn = "pl-6";
 
+/** What the update does to the source's current notes, counted (`notesUpdateCounts`). */
+export interface UpdateCounts {
+  archived: number;
+  kept: number;
+  /**
+   * The notes on the tab the update leaves as they are (T243): a part's, one the knowledge owns, one
+   * already archived; with the two others it adds up to the tab's count.
+   */
+  others?: number;
+}
+
+/** One group of the update's list: which notes, counted, and the one act that happens to them. */
+export interface UpdateLine {
+  group: "archived" | "moved" | "others" | "whole";
+  text: string;
+}
+
+const counted = (t: Translator, count: number, one: MessageKey, many: MessageKey): string =>
+  count === 1 ? t(one) : t(many, { values: { count } });
+
 /**
- * "Saiba mais" (S2): what the strip leaves out of its first read, folded: what the update archives,
- * that nothing is deleted, that a small correction needs no update, and the way to the previous text.
- * The slim line, which has no room for the consequence line, folds that line in first.
+ * What the update does to the source's current notes (T243, A4), as a list of at most three lines,
+ * one per group, each "the count, which notes: what happens to them", with one verb per act: the
+ * generated notes are archived (main archives them in the transaction that makes the new ones
+ * current), the person's own (edited or approved) pass to "Notas do texto anterior", the others
+ * stay as they are. The three counts add up to the tab's count. Without counts, the sentence of T241.
  */
-function LearnMore({
-  t,
-  consequence,
-  onShowEarlier
-}: {
-  t: Translator;
-  consequence?: boolean;
-  onShowEarlier: () => void;
-}) {
+export function consequenceLines(
+  t: Translator,
+  counts: UpdateCounts | undefined,
+  /**
+   * T243 R6: the person's notes move to "Notas do texto anterior" only when a text supersession is
+   * pending (a text saved); a summary marked stale by a part's change supersedes no text, so they
+   * stay as the others do.
+   */
+  notesMove = true
+): UpdateLine[] {
+  if (!counts)
+    return [
+      {
+        group: "whole",
+        text: t(
+          notesMove
+            ? "sourcePage.inPlaceEdit.updateConsequence"
+            : "sourcePage.inPlaceEdit.updateMakesNew"
+        )
+      }
+    ];
+  const moved = notesMove ? counts.kept : 0;
+  const others = (counts.others ?? 0) + (notesMove ? 0 : counts.kept);
+  const lines: UpdateLine[] = [];
+  if (counts.archived > 0)
+    lines.push({
+      group: "archived",
+      text: counted(
+        t,
+        counts.archived,
+        "sourcePage.inPlaceEdit.updateGroupArchivedOne",
+        "sourcePage.inPlaceEdit.updateGroupArchived"
+      )
+    });
+  if (moved > 0)
+    lines.push({
+      group: "moved",
+      text: counted(
+        t,
+        moved,
+        "sourcePage.inPlaceEdit.updateGroupMovedOne",
+        "sourcePage.inPlaceEdit.updateGroupMoved"
+      )
+    });
+  if (others > 0)
+    lines.push({
+      group: "others",
+      text: counted(
+        t,
+        others,
+        "sourcePage.inPlaceEdit.updateGroupOthersOne",
+        "sourcePage.inPlaceEdit.updateGroupOthers"
+      )
+    });
+  return lines.length > 0
+    ? lines
+    : [{ group: "whole", text: t("sourcePage.inPlaceEdit.updateMakesNew") }];
+}
+
+/**
+ * The update's list (A4): one line per group, no paragraph repeating it, under its lead-in "Ao
+ * atualizar:" (T243 r3), so the lines read as what the update does, never as the effect of the
+ * sentence above them. The lead and the lines are the update button's description.
+ */
+function UpdateList({ t, id, lines }: { t: Translator; id: string; lines: readonly UpdateLine[] }) {
+  const grouped = lines.some((line) => line.group !== "whole");
+  return (
+    <div id={id} className="grid gap-0.5">
+      {grouped ? (
+        <p data-update-lead="" className="m-0 text-sm text-foreground">
+          {t("sourcePage.inPlaceEdit.updateLead")}
+        </p>
+      ) : null}
+      <ul data-update-consequence="" className="m-0 grid list-none gap-0.5 p-0">
+        {lines.map((line) => (
+          <li
+            key={line.group}
+            data-update-group={line.group}
+            className="flex items-start gap-2 text-sm text-foreground [text-wrap:pretty]"
+          >
+            <span
+              aria-hidden="true"
+              className="mt-2 size-1 shrink-0 rounded-full bg-border-strong"
+            />
+            <span className="min-w-0">{line.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * "Saiba mais" (S2): what the strip leaves out of its first read, folded: that a small correction
+ * needs no update, and the way to the previous text. What the update archives is the consequence
+ * line, in sight beside the button on both the strip and the stale line (T243: never said twice).
+ */
+function LearnMore({ t, onShowEarlier }: { t: Translator; onShowEarlier: () => void }) {
   return (
     <details data-learn-more="" className="group text-sm text-foreground">
       <summary
@@ -112,10 +225,6 @@ function LearnMore({
         {t("sourcePage.inPlaceEdit.learnMore")}
       </summary>
       <div className="mt-1.5 grid gap-1 [text-wrap:pretty]">
-        {consequence ? (
-          <p className="m-0">{t("sourcePage.inPlaceEdit.updateConsequence")}</p>
-        ) : null}
-        <p className="m-0">{t("sourcePage.inPlaceEdit.updateArchived")}</p>
         {/* The honest advice for the common case (MNOTES). */}
         <p className="m-0" data-small-correction="">
           {t("sourcePage.inPlaceEdit.smallCorrection")}
@@ -218,10 +327,30 @@ const isBusy = (action: NotesUpdateState) =>
 
 const describedBy = (...ids: Array<string | false>) => ids.filter(Boolean).join(" ");
 
+/**
+ * Why "Atualizar notas" waits while an edit of this source is open (the open edit's own act comes
+ * first): said in sight beside the button, where the route's label would be, and as its
+ * description. Without it the update would run on the stored text while the open edit's save is
+ * then refused until the run ends.
+ */
+function BlockedLine({ id, text }: { id: string; text: string }) {
+  return (
+    <span
+      id={id}
+      data-update-blocked=""
+      className="min-w-0 text-xs text-secondary-foreground [text-wrap:pretty]"
+    >
+      {text}
+    </span>
+  );
+}
+
 export function AfterSaveStrip({
   t,
+  counts,
   action,
   route,
+  blocked = null,
   onUpdate,
   onLater,
   onChooseModel,
@@ -229,8 +358,12 @@ export function AfterSaveStrip({
   onShowEarlier
 }: {
   t: Translator;
+  /** What the update does to the current notes, counted (T243). */
+  counts?: UpdateCounts;
   action: NotesUpdateState;
   route: NotesRoute | undefined;
+  /** Why the update waits: an edit of this source is open ("Salve ou cancele a edição aberta."). */
+  blocked?: string | null;
   onUpdate: () => void;
   onLater: () => void;
   onChooseModel: () => void;
@@ -241,6 +374,7 @@ export function AfterSaveStrip({
   const id = useId();
   const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
+  const blockedId = `${id}-blocked`;
   const laterId = `${id}-later`;
   const state = routeState(t, route);
   return (
@@ -249,7 +383,7 @@ export function AfterSaveStrip({
       aria-labelledby={id}
       data-after-save=""
       // The page's main column has one right edge (S5): the strip spans it, as the status line does.
-      className="mb-5 grid gap-2.5 rounded-lg border-l-2 border-info bg-info-soft px-4 py-3"
+      className="mb-5 grid gap-2 rounded-lg border-l-2 border-info bg-info-soft px-4 py-2.5"
     >
       <p
         id={id}
@@ -261,36 +395,45 @@ export function AfterSaveStrip({
           {t("sourcePage.inPlaceEdit.textSavedBody")}
         </span>
       </p>
-      <div className={cn("flex flex-wrap items-center gap-2", textColumn)}>
+      <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5", textColumn)}>
         <Button
           variant="primary"
           data-update-notes=""
           busy={isBusy(action)}
-          unavailable={!state.ready}
-          aria-describedby={describedBy((state.noWriter || state.error) && reasonId, captionId)}
+          unavailable={!state.ready || blocked !== null}
+          aria-describedby={describedBy(
+            blocked !== null && blockedId,
+            (state.noWriter || state.error) && reasonId,
+            captionId
+          )}
           onClick={onUpdate}
         >
           <RefreshCw aria-hidden="true" />
           {t("sourcePage.inPlaceEdit.updateNotes")}
         </Button>
-        {/* What "Agora não" does is its hint (P7): the strip folds into the stale line. Outlined
-            (S2): the other way out, never a bare word beside the primary. */}
-        <Tooltip label={t("sourcePage.inPlaceEdit.notNowHint")} tone="raised" side="bottom">
-          <Button
-            variant="secondary"
-            data-update-later=""
-            aria-describedby={laterId}
-            onClick={onLater}
-          >
-            {t("sourcePage.inPlaceEdit.notNow")}
-            <span id={laterId} className="sr-only">
-              {t("sourcePage.inPlaceEdit.notNowHint")}
-            </span>
-          </Button>
-        </Tooltip>
-        <RouteLabel label={state.label} />
+        {/* Outlined (S2): the other way out, never a bare word beside the primary. Where the offer
+            returns is said in sight under the row (A6), and is its description. */}
+        <Button
+          variant="secondary"
+          data-update-later=""
+          aria-describedby={laterId}
+          onClick={onLater}
+        >
+          {t("sourcePage.inPlaceEdit.notNow")}
+        </Button>
+        {blocked !== null ? (
+          <BlockedLine id={blockedId} text={blocked} />
+        ) : (
+          <RouteLabel label={state.label} />
+        )}
       </div>
       <div className={cn("grid gap-1.5", textColumn)}>
+        {/* A4: what the update does, one line per group of notes, in the body's ink (S2), right
+            under the buttons; then where "Agora não" leaves the offer (T243 r3). */}
+        <UpdateList t={t} id={captionId} lines={consequenceLines(t, counts)} />
+        <p id={laterId} data-later-line="" className="m-0 text-xs text-secondary-foreground">
+          {t("sourcePage.inPlaceEdit.notNowHint")}
+        </p>
         <RouteProblem
           t={t}
           id={reasonId}
@@ -298,10 +441,6 @@ export function AfterSaveStrip({
           onChooseModel={onChooseModel}
           onRetryRoute={onRetryRoute}
         />
-        {/* What the update does to the person's own notes, in the body's ink (S2). */}
-        <p id={captionId} className="m-0 text-sm text-foreground [text-wrap:pretty]">
-          {t("sourcePage.inPlaceEdit.updateConsequence")}
-        </p>
         <LearnMore t={t} onShowEarlier={onShowEarlier} />
         <ActionStatus t={t} action={action} />
       </div>
@@ -322,21 +461,30 @@ export function staleWords(t: Translator, changedAt: string | null, now: number)
 
 export function StaleLine({
   t,
+  counts,
   changedAt,
+  textPending = true,
   action,
   route,
   now,
+  blocked = null,
   onUpdate,
   onChooseModel,
   onRetryRoute,
   onShowEarlier
 }: {
   t: Translator;
+  /** What the update does to the current notes, counted (T243). */
+  counts?: UpdateCounts;
   changedAt: string | null;
+  /** A saved text the notes do not follow yet (R6): only then do the person's notes move. */
+  textPending?: boolean;
   action: NotesUpdateState;
   route: NotesRoute | undefined;
   /** When the page was read: the date is said against it. */
   now: number;
+  /** Why the update waits: an edit of this source is open ("Salve ou cancele a edição aberta."). */
+  blocked?: string | null;
   onUpdate: () => void;
   onChooseModel: () => void;
   onRetryRoute: () => void;
@@ -346,8 +494,8 @@ export function StaleLine({
   const id = useId();
   const captionId = `${id}-caption`;
   const reasonId = `${id}-reason`;
+  const blockedId = `${id}-blocked`;
   const state = routeState(t, route);
-  const caption = t("sourcePage.inPlaceEdit.updateConsequence");
   return (
     // The page's main column has one right edge (S5).
     // One structure at every width (C4): the sentence on its own line, the buttons under it.
@@ -361,30 +509,31 @@ export function StaleLine({
       </p>
       <div className={cn("grid gap-1.5", textColumn)}>
         <div className="flex flex-wrap items-center gap-2">
-          {/* What the update does is the button's hint (E2), and its description for a reader. */}
-          <Tooltip label={caption} tone="raised" side="bottom" align="start">
-            <Button
-              variant="secondary"
-              size="compact"
-              data-update-notes=""
-              busy={isBusy(action)}
-              unavailable={!state.ready}
-              aria-describedby={describedBy(
-                id,
-                (state.noWriter || state.error) && reasonId,
-                captionId
-              )}
-              onClick={onUpdate}
-            >
-              <RefreshCw aria-hidden="true" />
-              {t("sourcePage.inPlaceEdit.updateNotesShort")}
-            </Button>
-          </Tooltip>
-          <RouteLabel label={state.label} />
+          <Button
+            variant="secondary"
+            size="compact"
+            data-update-notes=""
+            busy={isBusy(action)}
+            unavailable={!state.ready || blocked !== null}
+            aria-describedby={describedBy(
+              id,
+              blocked !== null && blockedId,
+              (state.noWriter || state.error) && reasonId,
+              captionId
+            )}
+            onClick={onUpdate}
+          >
+            <RefreshCw aria-hidden="true" />
+            {t("sourcePage.inPlaceEdit.updateNotesShort")}
+          </Button>
+          {blocked !== null ? (
+            <BlockedLine id={blockedId} text={blocked} />
+          ) : (
+            <RouteLabel label={state.label} />
+          )}
         </div>
-        <span id={captionId} className="sr-only">
-          {caption}
-        </span>
+        {/* A4: what the update does, in sight under its button: one line per group of notes. */}
+        <UpdateList t={t} id={captionId} lines={consequenceLines(t, counts, textPending)} />
         <RouteProblem
           t={t}
           id={reasonId}
@@ -392,7 +541,7 @@ export function StaleLine({
           onChooseModel={onChooseModel}
           onRetryRoute={onRetryRoute}
         />
-        <LearnMore t={t} consequence onShowEarlier={onShowEarlier} />
+        <LearnMore t={t} onShowEarlier={onShowEarlier} />
         <ActionStatus t={t} action={action} />
       </div>
     </div>

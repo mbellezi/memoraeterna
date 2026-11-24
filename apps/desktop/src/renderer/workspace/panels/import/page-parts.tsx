@@ -277,12 +277,19 @@ export function ImportFooter({
   status,
   statusTone = "neutral",
   note,
-  actions
+  actions,
+  column
 }: {
   status?: ReactNode;
   statusTone?: "neutral" | "warning";
   note?: ReactNode;
   actions: ReactNode;
+  /**
+   * The page's content column (its max-width class), when the footer's words and buttons keep to it
+   * (T243: the new book's catalogue step, whose buttons sat at the panel's far edge, away from the
+   * column they act on). The ground still spans the panel.
+   */
+  column?: string;
 }) {
   return (
     <footer className="shrink-0 border-t border-border bg-background">
@@ -299,11 +306,18 @@ export function ImportFooter({
           {status}
         </p>
       ) : null}
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--top-pl) py-2.5">
-        <div className="min-w-0 flex-1 text-sm text-secondary-foreground [text-wrap:pretty] [&_strong]:font-semibold [&_strong]:text-foreground">
-          {note}
+      <div className="px-(--top-pl)">
+        <div
+          className={cn(
+            "flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5",
+            column
+          )}
+        >
+          <div className="min-w-0 flex-1 text-sm text-secondary-foreground [text-wrap:pretty] [&_strong]:font-semibold [&_strong]:text-foreground">
+            {note}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
       </div>
     </footer>
   );

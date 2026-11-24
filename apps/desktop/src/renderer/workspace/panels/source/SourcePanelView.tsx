@@ -34,6 +34,7 @@ import {
   metaItems,
   noteRows,
   notesPageSize,
+  notesUpdateCounts,
   overviewNotes,
   passageOf,
   previousNoteRows,
@@ -56,7 +57,7 @@ import { EditBar, EditForm } from "./edit/EditForm";
 import { EditFooter } from "./edit/EditFooter";
 import { AfterSaveStrip, StaleLine } from "./edit/EditStrips";
 import { EditText } from "./edit/EditText";
-import { EditTitle } from "./edit/EditTitle";
+import { EditTitle, RenameAsk } from "./edit/EditTitle";
 import { sourceDiscardCopy, sourceLeaveCopy } from "./edit/leave-copy";
 import { useSourceEdit, type EditApi, type EditSession } from "./edit/use-source-edit";
 import { partsTabLabel, showsPartsWorkbench } from "./parts/parts-model";
@@ -516,6 +517,17 @@ export function SourcePanelView({
     setTab("details");
     edit.openForm();
   };
+  // A2: a field named in the footer's unsaved line, brought into view and focused (its own id, or
+  // the first control of its row, under this page's own root).
+  const showField = (name: string) => {
+    const target =
+      document.getElementById(name === "title" ? ids.title : ids.field(name)) ??
+      pageRef.current?.querySelector<HTMLElement>(
+        `[data-field="edit-${name}"] input, [data-field="edit-${name}"] textarea, [data-field="edit-${name}"] button`
+      );
+    target?.scrollIntoView?.({ block: "center" });
+    target?.focus({ preventScroll: true });
+  };
   // ⌘↵ saves the open edit, after the render the key caused (a tag typed with it goes in first).
   const [submits, setSubmits] = useState(0);
   const { saveForm, saveText } = edit;
@@ -589,19 +601,20 @@ export function SourcePanelView({
         ? "sourcePage.inPlaceEdit.lockedNeedsYou"
         : "sourcePage.inPlaceEdit.lockedTop"
   );
-  // The footer says the state (W1): editing stops; what was changed is held for a later save, or,
-  // with nothing changed, editing comes back when the run ends.
-  const paused = hold === "paused" || hold === "needsYou";
-  const waitLine = t(
-    edit.dirty
-      ? paused
-        ? "sourcePage.inPlaceEdit.waitFooterPaused"
-        : "sourcePage.inPlaceEdit.waitFooter"
-      : paused
-        ? "sourcePage.inPlaceEdit.waitFooterPausedClean"
-        : "sourcePage.inPlaceEdit.waitFooterClean"
-  );
+  // T243 A3: the reason and when editing returns are said once, in the box where the form starts
+  // (`lockedLine`); the footer says only what that box does not: that typed changes stay. With
+  // nothing typed it says nothing more ("Nenhuma alteração" is the count line's).
+  const waitLine = edit.dirty ? t("sourcePage.inPlaceEdit.waitKept") : null;
   const otherReason = t("sourcePage.inPlaceEdit.otherOpen");
+  // T243: one true sentence per run state, for what waits beside the title ("Renomear", the menu's
+  // planner): a paused run never ends by itself.
+  const waitReason = t(
+    hold === "paused"
+      ? "sourcePage.inPlaceEdit.renameReasonPaused"
+      : hold === "needsYou"
+        ? "sourcePage.inPlaceEdit.renameReasonNeedsYou"
+        : "sourcePage.inPlaceEdit.renameReasonRun"
+  );
   // One edit at a time (M1): while one is open, the others' buttons wait and say why.
   const textBlocked = edit.session.kind !== "none" && edit.session.kind !== "text";
   const formBlocked = edit.session.kind !== "none" && edit.session.kind !== "form";
@@ -618,12 +631,21 @@ export function SourcePanelView({
     handlers.onUpdateNotes?.();
   };
   const updateShown = !held && (afterSave === detail.id || staleInfo !== null);
+  // What the update does to the current notes, said with its numbers on the strip (T243).
+  const updateCounts = useMemo(() => notesUpdateCounts(detail), [detail]);
   // "Ver o texto anterior" (E3): "Detalhes", at "Versões anteriores".
   const [earlierAsked, setEarlierAsked] = useState(0);
-  const showEarlier = () => {
+  // The earlier text a previous note cites, opened there (T243); null: the list alone.
+  const [earlierVersion, setEarlierVersion] = useState<string | null>(null);
+  const showEarlier = (documentId: string | null = null) => {
     setTab("details");
+    setEarlierVersion(documentId);
     setEarlierAsked((count) => count + 1);
   };
+  const earlierVersions = useMemo(
+    () => new Set(detail.history.filter((item) => !item.isCurrent).map((item) => item.id)),
+    [detail.history]
+  );
   useEffect(() => {
     if (earlierAsked === 0) return;
     const heading = document.getElementById(ids.earlier);
@@ -799,13 +821,11 @@ export function SourcePanelView({
     />
   );
 
+  // The workbench's list takes the 600 px text column of the object pages (frame 1a); the editing
+  // footer's content keeps to the same column, so its buttons sit under the form (T243).
+  const pageColumn = subject.kind === "none" ? "max-w-(--measure)" : "max-w-[37.5rem]";
   const page = (
-    <article
-      ref={pageRef}
-      // The workbench's list takes the 600 px text column of the object pages (frame 1a).
-      className={cn("min-w-0", subject.kind === "none" ? "max-w-(--measure)" : "max-w-[37.5rem]")}
-      data-source-page=""
-    >
+    <article ref={pageRef} className={cn("min-w-0", pageColumn)} data-source-page="">
       {subject.kind === "part" ? (
         <PartLine
           t={t}
@@ -820,7 +840,8 @@ export function SourcePanelView({
         title={detail.title}
         edit={edit}
         running={held}
-        reason={runReason}
+        // A short reason: it is a line under the button, in the header's narrow right column.
+        reason={waitReason}
         otherReason={otherReason}
         reasonId={ids.renameReason}
         ids={{
@@ -844,6 +865,7 @@ export function SourcePanelView({
               })}
               onDelete={handlers.onDelete}
               running={held}
+              waitReason={waitReason}
               {...(container && !workbenchShown && mode === "full"
                 ? {
                     addPart: {
@@ -870,6 +892,8 @@ export function SourcePanelView({
         </p>
       ) : null}
       <MetaLine items={meta} className="mb-5 text-sm text-secondary-foreground" />
+      {/* A5: the rename's ask under the meta line, never between the title and its meta. */}
+      <RenameAsk t={t} edit={edit} onEscape={escapeEdit} />
       {subject.kind === "part" ? (
         <div className="@min-[760px]:hidden">
           <BookLine t={t} workbench={workbench} />
@@ -899,25 +923,31 @@ export function SourcePanelView({
       {held ? null : afterSave === detail.id ? (
         <AfterSaveStrip
           t={t}
+          counts={updateCounts}
           action={notesUpdate}
           route={snapshot.notesRoute}
+          // While an edit of this source is open the update waits, with its reason in sight.
+          blocked={editing ? otherReason : null}
           onUpdate={updateNotes}
           onLater={() => setAfterSave(null)}
           onChooseModel={chooseModel}
           onRetryRoute={() => handlers.onRetryNotesRoute?.()}
-          onShowEarlier={showEarlier}
+          onShowEarlier={() => showEarlier()}
         />
       ) : staleInfo ? (
         <StaleLine
           t={t}
+          counts={updateCounts}
           changedAt={staleInfo.changedAt}
+          textPending={staleInfo.textPending}
           action={notesUpdate}
           route={snapshot.notesRoute}
           now={readAt}
+          blocked={editing ? otherReason : null}
           onUpdate={updateNotes}
           onChooseModel={chooseModel}
           onRetryRoute={() => handlers.onRetryNotesRoute?.()}
-          onShowEarlier={showEarlier}
+          onShowEarlier={() => showEarlier()}
         />
       ) : null}
       <p role="status" aria-live="polite" className="sr-only" data-edit-announce="">
@@ -1029,12 +1059,13 @@ export function SourcePanelView({
             <PreviousNotes
               t={t}
               rows={previous.rows}
-              versionAt={previous.versionAt}
               now={readAt}
               open={notesCount === 0}
               reveal={revealPrevious}
               paths={paths}
               onOpen={handlers.onOpen}
+              versions={earlierVersions}
+              onShowVersion={(documentId) => showEarlier(documentId)}
             />
           </section>
         ) : null}
@@ -1094,6 +1125,9 @@ export function SourcePanelView({
               t={t}
               detail={detail}
               earlierId={ids.earlier}
+              {...(earlierVersion
+                ? { openVersion: { id: earlierVersion, asked: earlierAsked } }
+                : {})}
               bar={
                 <EditBar
                   t={t}
@@ -1118,9 +1152,11 @@ export function SourcePanelView({
   const footer = (
     <EditFooter
       t={t}
+      column={pageColumn}
       edit={edit}
       running={held}
       waitLine={waitLine}
+      saveReason={waitReason}
       canSave={canSave}
       onSave={() => setSubmits((count) => count + 1)}
       onSaveAnyway={() => void (edit.form ? saveForm(true) : saveText(true))}
@@ -1131,6 +1167,7 @@ export function SourcePanelView({
           : void edit.discard()
       }
       onCancel={cancel}
+      onShowField={showField}
     />
   );
   const cancelDialog = cancelling ? (

@@ -135,7 +135,11 @@ describe("the Source panel's delete action, in the DOM", () => {
     );
     expect(text).toContain("3 parts inside it, with their notes and passages");
     expect(text).toContain("Notes still being made stop now");
-    expect(text).toContain("Your other sources, notes and topics");
+    expect(text).toContain("Your other sources and notes");
+    // T243 r3: the removals are under "Goes with it"; "Stays" names only what stays.
+    expect(text).toContain("the copies the app stored for it; if an Obsidian vault is connected");
+    expect(text).toContain("The original file on your computer");
+    expect(text).not.toContain("the app removes only the copy it stored");
     const inDialog = Array.from(
       (dom.document.querySelector('[role="dialog"]') as Element).querySelectorAll("button")
     ).map((button) => button.textContent?.trim());

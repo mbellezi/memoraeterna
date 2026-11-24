@@ -110,6 +110,23 @@ function documentsOf(
   return [{ ...first, id: uuid(3), canonicalMarkdown: text, chunks: [] }, first, ...rest];
 }
 
+/**
+ * The paper with two of its own notes reviewed by the person (one approved, one edited): what an
+ * update keeps on the previous text, so the text screens' consequence line says both numbers (T243).
+ */
+export function withReviewedNotes(detail: SourceDetail): SourceDetail {
+  return {
+    ...detail,
+    atomicNotes: detail.atomicNotes.map((note, index) =>
+      index === 1
+        ? { ...note, status: "approved" as const }
+        : index === 3
+          ? { ...note, humanProtected: true }
+          : note
+    )
+  };
+}
+
 /** The paper's text with its second section rewritten (what the text screens type). */
 export function rewrittenText(detail: SourceDetail): string {
   const text = detail.documents[0]?.canonicalMarkdown ?? "";
@@ -208,10 +225,18 @@ export function editFixtures(options: EditFixtureOptions = {}): ScreenModule["fi
   const current = () => {
     pinned ??= Date.now();
     const detail = read(pinned);
+    // A text save leaves the notes as they were (the update makes them again): the read keeps them.
     const held =
       textSaved === null
         ? detail
-        : editedPaper(pinned, { stale: true, savedAt: textSaved, text: rewrittenText(detail) });
+        : {
+            ...editedPaper(pinned, {
+              stale: true,
+              savedAt: textSaved,
+              text: rewrittenText(detail)
+            }),
+            atomicNotes: detail.atomicNotes
+          };
     if (!savedDescriptor) return held;
     return {
       ...held,

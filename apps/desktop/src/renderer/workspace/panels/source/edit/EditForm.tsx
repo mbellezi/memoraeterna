@@ -10,7 +10,7 @@ import { creatorsToField, supportsEnrichment } from "../../import/descriptor-val
 import { creatorRoleLabels, FieldControl, languageLabel } from "../../import/FieldGrid";
 import { fieldLabelKey, type KindField } from "../../import/field-registry";
 import { baseValues, formFields, type StoredLoss } from "./edit-model";
-import { lossItem } from "./EditFooter";
+import { LossText } from "./EditFooter";
 import { NewerLine } from "./EditTitle";
 import type { Lookup, SourceEdit } from "./use-source-edit";
 
@@ -117,7 +117,7 @@ function FlagLines({
       <span className="grid gap-0.5">
         {losses.map((loss, index) => (
           <span key={index} className="[overflow-wrap:anywhere]">
-            {lossItem(t, loss)}
+            <LossText t={t} loss={loss} />
           </span>
         ))}
       </span>
@@ -229,10 +229,14 @@ export function EditForm({
                     value={edit.values[field.name] ?? ""}
                     onChange={(value) => edit.typeField(field.name, value)}
                     disabled={readOnly}
-                    describedBy={flag ? ids.flag(field.name) : undefined}
+                    describedBy={flag && !edit.lossAsked ? ids.flag(field.name) : undefined}
                   />
                 </div>
-                {flag ? <FlagLines t={t} id={ids.flag(field.name)} losses={flags} /> : null}
+                {/* T243: while the footer's ask lists them, the field keeps its warning edge but
+                    not its own copy of the line (said once, where the person decides). */}
+                {flag && !edit.lossAsked ? (
+                  <FlagLines t={t} id={ids.flag(field.name)} losses={flags} />
+                ) : null}
                 {ringed ? (
                   <NewerLine
                     t={t}

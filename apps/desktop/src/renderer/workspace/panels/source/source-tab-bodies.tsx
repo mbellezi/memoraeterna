@@ -22,6 +22,19 @@ import { connectionsPageSize, currentDocuments, relationCounts } from "./source-
 import { metadataEntries, relationStateLabel, relationTypeKey } from "./source-parts";
 import { languageName } from "./parts/WorkbenchMargin";
 
+/** The opened earlier text's label (T243): "Texto de 20 nov, 14:02", the current one so marked. */
+function versionLabel(t: Translator, detail: SourceDetail, documentId: string): string {
+  const item = detail.history.find((entry) => entry.id === documentId);
+  if (!item) return t("sourcePage.details.versionShownUndated");
+  const date = dateTime(t.locale, new Date(item.createdAt), new Date());
+  return t(
+    item.isCurrent ? "sourcePage.details.versionShownCurrent" : "sourcePage.details.versionShown",
+    {
+      values: { date }
+    }
+  );
+}
+
 /**
  * The bodies of the Source panel's Connections, Content and Details tabs. They are the parts the
  * old Source page had, redrawn on the tokens: no graph (the Map owns it, D19), the cited passage
@@ -44,7 +57,13 @@ export function Section({
 }) {
   return (
     <section className="mb-8 min-w-0">
-      <h3 id={headingId} tabIndex={headingId ? -1 : undefined} className={sectionHeading}>
+      {/* The heading takes the focus only by code (a link that leads here): no ring is drawn for it,
+          nobody moved there with the keyboard, and a heading is no control (T243). */}
+      <h3
+        id={headingId}
+        tabIndex={headingId ? -1 : undefined}
+        className={cn(sectionHeading, headingId && "outline-none")}
+      >
         {title}
       </h3>
       {hint ? (
@@ -555,7 +574,8 @@ export function DetailsTab({
   t,
   detail,
   bar,
-  earlierId
+  earlierId,
+  openVersion
 }: {
   t: Translator;
   detail: SourceDetail;
@@ -563,8 +583,20 @@ export function DetailsTab({
   bar: ReactNode;
   /** The id of "Versões anteriores", where "Ver o texto anterior" leads (T241 E3). */
   earlierId?: string;
+  /**
+   * An earlier text to open on arrival (T243): the version a previous note cites. `asked` counts
+   * the requests, so each one reads it again.
+   */
+  openVersion?: { id: string; asked: number };
 }) {
   const history = useSourceHistory(detail.id);
+  const { open: openHistory } = history;
+  const versionId = openVersion?.id;
+  const versionAsked = openVersion?.asked;
+  useEffect(() => {
+    if (versionId) openHistory(versionId);
+    // `openHistory` is a new function on each render: the request is the id and its count.
+  }, [versionId, versionAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = metadataEntries(detail.metadata);
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
   return (
@@ -638,13 +670,18 @@ export function DetailsTab({
           hint={t("sourcePage.historyHint")}
           headingId={earlierId}
         >
-          {/* The rows' words start at the section's edge (E6): the button's own inset is taken back. */}
+          {/* A6: each row's box starts at the section's edge, so the version on screen (its soft
+              well) sits inside the list's column, never left of it. */}
           <ol className="m-0 grid list-none justify-items-start gap-1 p-0">
             {detail.history.map((item) => (
-              <li key={item.id} className="-ml-3">
+              <li key={item.id}>
                 <Button
                   variant="ghost"
                   disabled={history.loading}
+                  aria-current={history.historical?.documentId === item.id ? "true" : undefined}
+                  // T243: the version on screen is marked in the list too, not only by its label.
+                  className="aria-[current=true]:bg-soft aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+                  data-version-row={item.id}
                   onClick={() => history.open(item.id)}
                 >
                   {dateTime(t.locale, new Date(item.createdAt), new Date())}
@@ -659,12 +696,18 @@ export function DetailsTab({
             </p>
           ) : null}
           {history.historical ? (
-            <div className="mt-3 max-h-96 max-w-(--measure) overflow-auto rounded-lg border border-border p-4 font-reading text-sm">
-              <MarkdownPreview
-                markdown={history.historical.markdown}
-                emptyLabel={t("markdown.emptyPreview")}
-              />
-            </div>
+            <>
+              {/* T243: the text on screen says which version it is, by its date. */}
+              <p data-version-shown="" className="m-0 mt-3 text-sm font-medium text-foreground">
+                {versionLabel(t, detail, history.historical.documentId)}
+              </p>
+              <div className="mt-1.5 max-h-96 max-w-(--measure) overflow-auto rounded-lg border border-border p-4 font-reading text-sm">
+                <MarkdownPreview
+                  markdown={history.historical.markdown}
+                  emptyLabel={t("markdown.emptyPreview")}
+                />
+              </div>
+            </>
           ) : null}
         </Section>
       ) : null}

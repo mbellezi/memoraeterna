@@ -1409,6 +1409,11 @@
       "savedChildren": "Structure confirmed and selected items saved."
     },
     "catalogue": {
+      "errorNext": "Try again; if it fails again, go on without the catalogue and fill in by hand.",
+      "noneCause": "The catalogue does not have this work, or did not answer in time.",
+      "noneNext": "Asking again helps only if it did not answer: an answer with no records is kept for a day. Type the ISBN from the credits page, or go on without the catalogue.",
+      "offline": "This computer has no internet connection, so the catalogue could not be asked.",
+      "offlineNext": "Connect and try again, or go on without the catalogue and fill in by hand.",
       "sentIsbn": "Sent to the catalogue (Open Library and Google Books): ISBN {value}",
       "sentDoi": "Sent to the catalogue (Crossref): DOI {value}",
       "sentTitle": "Sent to the catalogue (Open Library and Google Books): the title “{value}”",
@@ -1418,9 +1423,8 @@
       "off": "The catalogue lookup is off; nothing is sent.",
       "offLink": "Turn on in Settings › Integrations",
       "looking": "Looking in the catalogue…",
-      "error": "The catalogue did not answer.",
+      "error": "The app could not run the catalogue search.",
       "none": "No record found",
-      "noneHint": "Handouts, lecture notes and small editions are rarely in catalogues. If there is one, type the ISBN from the credits page, or go on without the catalogue.",
       "undo": "Undo",
       "use": "Use this record",
       "hint": "Type a title, ISBN, DOI or link. Only that goes to the catalogue (Open Library, Google Books or Crossref); an ISBN or DOI changes the kind by itself.",
@@ -2024,8 +2028,17 @@
     },
     "bulk": {
       "after": {
+        "now": "After creating: {choice}",
+        "nowGenerate": "generate notes",
+        "nowStoreOnly": "just keep; notes later",
+        "changeName": "Change what happens after creating",
         "generate": "Generate notes · {mode}",
         "label": "After creating:",
+        "labelRetry": {
+          "articles": "After creating the missing articles:",
+          "chapters": "After creating the missing chapters:",
+          "sections": "After creating the missing sections:"
+        },
         "storeOnly": "Just keep · notes later",
         "later": {
           "chapters": "No notes for now: generate them later, on each chapter’s page.",
@@ -2033,13 +2046,14 @@
           "articles": "No notes for now: generate them later, on each article’s page."
         }
       },
+      "allLeftOut": "Nothing to create: the rows left out are not created.",
       "allSaved": {
         "articles": "{count} articles saved",
         "chapters": "{count} chapters saved",
         "sections": "{count} sections saved"
       },
       "cancel": "Cancel",
-      "clashRowRow": "{number} is also on “{holder}”: choose another number; the next free one is {free}.",
+      "clashRowRow": "{number} is also on “{holder}”{which}: choose another number; the next free one is {free}.",
       "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number; the next free one is {free}.",
       "close": "Close",
       "create": {
@@ -2057,14 +2071,14 @@
         "confirm": "Discard",
         "title": "Discard this paste?",
         "lostOne": {
-          "chapters": "The text of chapter {parts} has not been saved yet and will be lost.",
-          "sections": "The text of section {parts} has not been saved yet and will be lost.",
-          "articles": "The text of {parts} has not been saved yet and will be lost."
+          "chapters": "Discarding deletes the text of chapter {parts}, which has not been saved yet.",
+          "sections": "Discarding deletes the text of section {parts}, which has not been saved yet.",
+          "articles": "Discarding deletes the text of {parts}, which has not been saved yet."
         },
         "lost": {
-          "chapters": "The text of chapters {parts} has not been saved yet and will be lost.",
-          "sections": "The text of sections {parts} has not been saved yet and will be lost.",
-          "articles": "The texts of {parts} have not been saved yet and will be lost."
+          "chapters": "Discarding deletes the text of chapters {parts}, which has not been saved yet.",
+          "sections": "Discarding deletes the text of sections {parts}, which has not been saved yet.",
+          "articles": "Discarding deletes the texts of {parts}, which have not been saved yet."
         }
       },
       "done": {
@@ -2099,7 +2113,28 @@
         "sections": "already in the paper"
       },
       "inLibrary": "already in the Library",
+      "keptCount": {
+        "articles": "A paste was kept: {count} articles not created yet.",
+        "chapters": "A paste was kept: {count} chapters not created yet.",
+        "sections": "A paste was kept: {count} sections not created yet."
+      },
+      "keptCountOne": {
+        "articles": "A paste was kept: 1 article not created yet.",
+        "chapters": "A paste was kept: 1 chapter not created yet.",
+        "sections": "A paste was kept: 1 section not created yet."
+      },
       "keptExisting": "kept the existing one",
+      "keptLine": {
+        "articles": "A paste was kept: {parts} are still to create.",
+        "chapters": "A paste was kept: chapters {parts} are still to create.",
+        "sections": "A paste was kept: sections {parts} are still to create."
+      },
+      "keptLineOne": {
+        "articles": "A paste was kept: “{parts}” is still to create.",
+        "chapters": "A paste was kept: chapter {parts} is still to create.",
+        "sections": "A paste was kept: section {parts} is still to create."
+      },
+      "keptOpen": "Continue the paste",
       "lead": "Text before the first heading",
       "leadHint": {
         "articles": "The text before the first heading is left out, unless you add it to “{number}”.",
@@ -2107,6 +2142,11 @@
         "sections": "The text before the first heading is left out, unless you add it to section {number}."
       },
       "leadIn": "goes into the first",
+      "leadInLine": {
+        "articles": "The text before the first heading goes into “{number}”.",
+        "chapters": "The text before the first heading goes into chapter {number}.",
+        "sections": "The text before the first heading goes into section {number}."
+      },
       "leadJoin": {
         "articles": "Add to “{number}”",
         "chapters": "Add to chapter {number}",
@@ -2118,13 +2158,32 @@
         "sections": "added to section {number}"
       },
       "leadOut": "left out",
+      "leadOutAlone": "The text before the first heading is left out.",
       "leadSeparate": "Keep apart",
+      "leadUndone": {
+        "articles": "kept apart: “{number}” won’t be created",
+        "chapters": "kept apart: chapter {number} won’t be created",
+        "sections": "kept apart: section {number} won’t be created"
+      },
+      "leadUndoneLine": {
+        "articles": "The text before the first heading is left out again: “{number}”, where you added it, won’t be created.",
+        "chapters": "The text before the first heading is left out again: chapter {number}, where you added it, won’t be created.",
+        "sections": "The text before the first heading is left out again: section {number}, where you added it, won’t be created."
+      },
       "leave": {
         "description": "The pasted text and the preview's choices are lost; nothing was created.",
         "discard": "Discard",
         "keep": "Keep editing",
         "title": "Discard the pasted text?"
       },
+      "leaveOut": "Leave out",
+      "leaveOutAnchor": "{count} rows repeat this text and are marked “Don’t create”: leaving this one out makes them created.",
+      "leaveOutAnchorOne": "“{title}”{which} repeats this text and is marked “Don’t create”: leaving this row out makes it created.",
+      "leaveOutName": "Leave “{title}” out",
+      "leftOut": "left out",
+      "leftOutHead": "{count} rows are left out.",
+      "leftOutHeadOne": "Left out: “{title}”.",
+      "leftOutLine": "This row won’t be created and holds no number.",
       "levelLabel": "Split at headings",
       "listName": {
         "articles": "Articles to create",
@@ -2154,9 +2213,11 @@
         "chapters": "{saved} of {total} chapters saved · chapter {part} was not saved. {reason} Its text stays here.",
         "sections": "{saved} of {total} sections saved · section {part} was not saved. {reason} Its text stays here."
       },
+      "pastPlan": "{numbers} come after the plan, which ends at {last}.",
+      "pastPlanOne": "{numbers} comes after the plan, which ends at {last}.",
       "pasteAgain": "Paste again",
-      "pasted": "pasted: {words} words, {count} headings {mark}",
-      "pastedOne": "pasted: {words} words, 1 heading {mark}",
+      "pasted": "pasted: {words} words, {count} headings with {mark}",
+      "pastedOne": "pasted: {words} words, 1 heading with {mark}",
       "pasteHint": {
         "articles": "Each heading (#) becomes an article; the text before the first heading is left out unless you add it.",
         "chapters": "Each heading (#) becomes a chapter; the text before the first heading is left out unless you add it.",
@@ -2174,6 +2235,9 @@
       },
       "preview": "See the preview",
       "processFailed": "Saved, but note generation did not start; use “Generate notes” on each part’s page.",
+      "putBack": "Include again",
+      "putBackName": "Include “{title}” again",
+      "released": "“{title}”{which} was left out: this text will now be created here.",
       "resume": {
         "close": "“Close” keeps this paste: it is still here when you come back.",
         "retry": {
@@ -2253,11 +2317,11 @@
         "skip": "Don’t create (keep the existing one)",
         "label": "What to do with “{title}”",
         "library": "This text is already in the Library: “{title}”.",
-        "repeat": "This text repeats “{title}”, above in this paste.",
+        "repeat": "This text repeats “{title}”{which}, in this paste.",
         "notCreated": "not created",
         "willSkip": "won’t be created",
         "kept": "Not created: it already exists in “{title}”.",
-        "keptRepeat": "Not created: it repeats “{title}”.",
+        "keptRepeat": "Not created: it repeats “{title}”{which}.",
         "allSkipped": "Nothing to create: the rows marked “Don’t create” stay as they are.",
         "checking": "Checking whether any of these texts is already in the Library…",
         "leadSkipped": {
@@ -2273,10 +2337,20 @@
         "seeRow": "See the row",
         "seeFirst": "See the first",
         "ready": "Check done: the preview is ready.",
-        "statusLibraryOne": "1 text is already in the Library. By default it is created here too, as a second copy.",
-        "statusLibrary": "{count} texts are already in the Library. By default they are created here too, as second copies.",
+        "statusLibraryOne": "1 text is already in the Library; by default, a copy is created here.",
+        "statusLibrary": "{count} texts are already in the Library; by default, a copy of each is created here.",
         "statusRepeatOne": "1 text repeats in this paste. By default both are created.",
-        "statusRepeat": "{count} texts repeat in this paste. By default all of them are created."
+        "statusRepeat": "{count} texts repeat in this paste. By default all of them are created.",
+        "libraryCreateOne": "1 text is already in the Library; a copy will be created here.",
+        "libraryCreate": "{count} texts are already in the Library; a copy of each will be created here.",
+        "librarySkipOne": "1 text is already in the Library; no copy will be created here.",
+        "librarySkip": "{count} texts are already in the Library; no copy will be created here.",
+        "libraryMixed": "{count} texts are already in the Library; copies created here: {create} of {count}.",
+        "repeatCreateOne": "1 text repeats in this paste; both will be created.",
+        "repeatCreate": "{count} texts repeat in this paste; all of them will be created.",
+        "repeatSkipOne": "1 text repeats in this paste; the repeat won’t be created.",
+        "repeatSkip": "{count} texts repeat in this paste; the repeats won’t be created.",
+        "repeatMixed": "{count} texts repeat in this paste; repeats created: {create} of {count}."
       },
       "freeSlot": "next free number",
       "reason": {
@@ -2303,11 +2377,17 @@
         "articles": "{count} articles repeat another line’s title: all will be created."
       },
       "blocked": {
-        "one": "To create, give “{title}” another number.",
-        "many": "To create, give the {count} marked lines other numbers.",
+        "one": "To create, give “{title}”{which} another number or leave that row out.",
+        "many": "To create, give the {count} marked rows other numbers or leave them out.",
         "nothing": "Nothing to create."
       },
       "below": {
+        "clash": "{count} need a number",
+        "clashOne": "1 needs a number",
+        "repeat": "{count} repeated",
+        "repeatOne": "1 repeated",
+        "leftOut": "{count} left out",
+        "leftOutOne": "1 left out",
         "library": "{count} already in the Library",
         "libraryOne": "1 already in the Library",
         "saved": "{count} saved",
@@ -2315,12 +2395,44 @@
         "failed": "{count} not saved",
         "failedOne": "1 not saved"
       },
-      "waitingOne": "“{title}”, which needs another number",
+      "waitingOne": "1 that needs another number",
       "waitingMany": "{count} that need another number",
-      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”; the next free one is {free}.",
+      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”{which}; the next free one is {free}.",
       "planNumber": "number from the plan",
       "change": "change",
-      "changeName": "Change the number of “{title}”"
+      "changeName": "Change the number of “{title}”",
+      "which": "(the {nth})",
+      "leadJoinTitle": "Add to “{title}”{which}",
+      "leadJoinedTitle": "added to “{title}”{which}",
+      "leadUndoneTitle": "kept apart: “{title}”{which} won’t be created",
+      "leadApart": "left out unless you add it",
+      "seeNext": "see the next",
+      "freePastPlan": "next free, past the plan (ends at {last})",
+      "sameTitleRow": "row {nth} of {count} with this title; each will be created",
+      "sameTitleRowSome": "row {nth} of {total} with this title; {count} will be created",
+      "freeNumberOne": "{number} stays free",
+      "freeNumbers": "numbers {numbers} stay free",
+      "leftOutFree": "This row won’t be created: {number} stays free, and the other numbers don’t change.",
+      "uncheckedRow": "not checked against the Library",
+      "failedRow": "{reason} Its text stays here.",
+      "count": {
+        "clash": "{count} numbers to choose",
+        "clashOne": "1 number to choose",
+        "repeat": "{count} repeated texts",
+        "repeatOne": "1 repeated text",
+        "sameTitle": "{count} with the same title",
+        "pastPlan": "{count} past the plan",
+        "leftOut": "{count} left out",
+        "unchecked": "{count} not checked",
+        "leadApart": "opening text left out",
+        "leadJoined": "opening text added",
+        "leadUndone": "opening text kept apart"
+      },
+      "leadUndoneWritten": {
+        "chapters": "kept apart: chapter {number} is already in the book",
+        "sections": "kept apart: section {number} is already in the paper",
+        "articles": "kept apart: “{number}” is already in the issue"
+      }
     },
     "container": {
       "addMenu": "New book, journal or article…",
@@ -2684,7 +2796,7 @@
       "goes": {
         "edited": "{count} of them you edited",
         "editedOne": "1 of them you edited",
-        "files": "Its summary, its search index and its stored files",
+        "files": "Its summary, its search index and the copies the app stored for it; if an Obsidian vault is connected, also the files the app wrote there for it and its notes",
         "heading": "Goes with it",
         "links": "{counts} between its notes and other notes",
         "none": "No notes or connections were made from it yet",
@@ -2703,7 +2815,9 @@
         "heading": "Stays",
         "knowledge": "{count} notes written from your questions, with their evidence",
         "knowledgeOne": "1 note written from your questions, with its evidence",
-        "others": "Your other sources, notes and topics"
+        "others": "Your other sources and notes",
+        "topics": "The topics: none is deleted now; later, the automatic reorganization may dissolve one left empty and merge one left with few notes into another",
+        "original": "The original file on your computer"
       },
       "title": "Delete “{title}”?",
       "warned": {
@@ -2712,7 +2826,10 @@
       }
     },
     "details": {
-      "earlier": "Earlier versions"
+      "earlier": "Earlier versions",
+      "versionShown": "The text as of {date}",
+      "versionShownCurrent": "The current text, of {date}",
+      "versionShownUndated": "An earlier text"
     },
     "edit": "Edit source",
     "errors": {
@@ -2771,7 +2888,7 @@
       "key": "Space",
       "notes": "Notes appear here as soon as they are ready, already with their path in the tree. Click one to open it beside; {key} peeks without opening."
     },
-    "historyHint": "Earlier content is read-only. Up to 100 recent documents are listed; original evidence remains preserved.",
+    "historyHint": "Each time this source’s text changes, the text before it is kept here to read (the 100 most recent). Choose a date to read the text as it was then.",
     "meta": {
       "addedOn": "added {date}",
       "addedToday": "added today, {time}",
@@ -2797,6 +2914,8 @@
       "previousLineUndated": "They cite an earlier version of the text. They stay kept; they do not feed Ask or search.",
       "previousPointer": "{count} of your notes stayed with the previous text",
       "previousPointerOne": "1 of your notes stayed with the previous text",
+      "previousRowTag": "text of {date}",
+      "previousShowVersion": "See that version of the text",
       "section": "section {name}",
       "seeAll": "See all {count} notes",
       "showMore": "Show {count} more",
@@ -3321,7 +3440,10 @@
       "reloaded": "Reloaded: saving now replaces whatever plan is stored.",
       "reloadedChanged": "Reloaded: the saved plan changed after you opened this one; saving now replaces it with this one.",
       "save": "Save plan",
+      "retry": "Try again",
       "savedLabel": "Current plan",
+      "stateOut": "It stays out of the plan.",
+      "stateOutDefault": "For now it stays out of the plan.",
       "toCheck": "{count} lines to check",
       "toCheckOne": "1 line to check",
       "undecided": "{count} lines to check: they stay out of the plan unless you keep them or give them a number.",
@@ -3342,7 +3464,17 @@
         "invalid": "{count} with an error",
         "invalidOne": "1 with an error",
         "kept": "{count} kept without a number",
-        "keptOne": "1 kept without a number"
+        "keptOne": "1 kept without a number",
+        "planned": {
+          "articles": "{count} articles planned",
+          "chapters": "{count} chapters planned",
+          "sections": "{count} sections planned"
+        },
+        "plannedOne": {
+          "articles": "1 article planned",
+          "chapters": "1 chapter planned",
+          "sections": "1 section planned"
+        }
       },
       "numberPlaceholder": "No.",
       "wasKept": "It was in the plan: it stays in it.",
@@ -3378,13 +3510,12 @@
       "before": "Saving generates nothing. Afterwards you choose whether to update the notes.",
       "beforeForm": "Saving the details neither generates nor changes notes.",
       "chooseModel": "Choose one in Settings › AI",
-      "conflictCopy": "puts your text on the clipboard; nothing changes here.",
-      "conflictDiscardForm": "drops your changes and shows the newer version.",
-      "conflictDiscardText": "drops your text and goes back to the newer version.",
-      "conflictDoesJoin": ": ",
+      "conflictCopy": "Puts your text on the clipboard.",
+      "conflictDiscardForm": "Shows the newer version; what you changed is lost.",
+      "conflictDiscardText": "Shows the newer version; your text is lost, copy it first.",
       "conflictFormBody": "Your changes are still here; nothing was saved.",
-      "conflictReloadForm": "brings the newer version and keeps what you typed; fields changed on both sides are marked to check.",
-      "conflictReloadText": "brings the newer version and keeps your text. On save, your text replaces the newer one, which stays under Details › Earlier versions.",
+      "conflictReloadForm": "Brings the newer version and keeps what you typed; marks what changed on both sides.",
+      "conflictReloadText": "Brings the newer version and keeps your text; on save, the newer one stays in Earlier versions.",
       "conflictTextBody": "Your text is still here; nothing was saved.",
       "conflictTitle": "This source changed after you started editing.",
       "copied": "Text copied",
@@ -3401,8 +3532,8 @@
       "fixInDetails": "Fix in Details",
       "learnMore": "Learn more",
       "leaveDescription": "You changed this source and did not save it. Keep working to finish it, or discard the changes and go on.",
-      "lockedNeedsYou": "Note generation for this source is waiting for you; editing comes back when it finishes or is cancelled.",
-      "lockedPaused": "This source’s notes are paused; editing comes back when generation finishes or is cancelled.",
+      "lockedNeedsYou": "Note generation for this source is waiting for you. Editing comes back once you answer it and it finishes, or you cancel it.",
+      "lockedPaused": "You paused this source’s note generation; it does not resume by itself. Editing comes back once you resume it and it finishes, or you cancel it.",
       "lockedTop": "This source’s notes are being generated. Editing is not possible right now; it comes back when they are done.",
       "lookup": "Look up in the catalogue",
       "lookupError": "The catalogue could not be reached now. Nothing changed in the form.",
@@ -3412,42 +3543,57 @@
       "lookupSame": "The catalogue record holds the same values as the form.",
       "lookupSameFields": "Unchanged: {fields}.",
       "lookupSent": "Sent: {query}",
+      "lossAhead": "Saving asks first: it {parts}.",
+      "lossAskLead": "This save {parts}.",
+      "lossCountAdjust": "adjusts {count}",
+      "lossCountAdjustOne": "adjusts 1",
+      "lossCountCheck": "moves {count} authors’ details to another name",
+      "lossCountCheckOne": "moves 1 author’s details to another name",
+      "lossCountRemove": "removes {count} old values",
+      "lossCountRemoveOne": "removes 1 old value",
       "lossGone": "What is removed does not come back.",
-      "lossIntro": "This source keeps values in a format the app no longer accepts. Any save on this source removes or adjusts them:",
+      "lossIntro": "This source keeps them in a format the app no longer accepts; any save on it removes or adjusts them:",
       "lossItemCreatorDetail": "Detail “{value}” ({name}): the app does not keep this detail; it is removed.",
       "lossItemCreatorInvalid": "Detail “{value}” ({name}): invalid; it is removed.",
+      "lossItemCreatorNameLongWith": "{field} entry “{value}”: the name is over 300 characters; it is removed, with {details}.",
       "lossItemCreatorNoName": "{field} entry “{value}”: it has no name; it is removed.",
+      "lossItemCreatorNoNameWith": "{field} entry with no name: it is removed, with {details}.",
       "lossItemDetails": "Details “{value}” ({name}): no one on the list has this name any more; they are removed.",
       "lossItemInvalid": "{field} “{value}”: invalid; it is removed.",
       "lossItemNickname": "Nickname “{value}” ({name}): the app does not keep nicknames; it is removed.",
-      "lossItemOverflow": "{field}: {count} past the limit of {cap}, from “{value}”; they are removed.",
+      "lossItemOverflow": "{field}: {count} past the limit of {cap}: “{value}”; they are removed.",
       "lossItemOverflowOne": "{field} “{value}”: past the limit of {cap}; it is removed.",
+      "lossItemRewrite": "{field} “{value}”: the app keeps only the identifier; becomes “{to}”.",
       "lossItemRole": "Role “{value}” ({name}): not on the app’s list; becomes “{role}”.",
-      "lossItemTagOverflow": "Tags: {count} past the limit of {cap}, from “{value}”; they are removed.",
+      "lossItemTagOverflow": "Tags: {count} past the limit of {cap}: “{value}”; they are removed.",
       "lossItemTagOverflowOne": "Tag “{value}”: past the limit of {cap} tags; it is removed.",
       "lossItemTitle": "Stored title “{value}”: differs from the source’s title; becomes “{to}”.",
       "lossItemUnknown": "{field} “{value}”: this kind of source does not keep this field; it is removed.",
+      "lossSeeAll": "see all",
       "lossWhyRename": "This shows now because saving the title writes the whole record.",
       "lossWhyText": "This shows now because saving the text writes the whole record.",
       "newer": "In the newer version: {value}",
       "newerEmpty": "In the newer version: empty",
       "noWriter": "With no writing model ready, the notes cannot be generated.",
       "notNow": "Not now",
-      "notNowHint": "Nothing changes; this notice stays as a line on this page.",
+      "notNowHint": "With “Not now”, this notice stays as a line on this page.",
       "otherOpen": "Save or cancel the open edit.",
       "processingRefused": "This source is generating notes: save when it is done. Your changes are still here.",
       "reload": "Reload and keep my changes",
       "reloaded": "Reloaded. Check the {count} marked fields before saving.",
       "reloadedNone": "Reloaded. Your changes are still here, over the newer version.",
       "reloadedOne": "Reloaded. Check the marked field before saving.",
+      "renameReasonPaused": "Available once you resume the paused generation and it finishes, or you cancel it.",
+      "renameReasonNeedsYou": "Available once you answer what generation is waiting for and it finishes, or you cancel it.",
+      "renameReasonRun": "Available when the notes are done.",
       "routeChecking": "Checking the writing model…",
       "routeError": "Could not check the writing model.",
       "routeMetered": "{model}, billed per use; the amount shows once generation starts",
       "routeMeteredUnnamed": "remote model, billed per use; the amount shows once generation starts",
       "routeRetry": "Try again",
       "runReason": "Wait for the processing to finish to edit.",
-      "runReasonNeedsYou": "Note generation is waiting for you; editing comes back when it finishes or is cancelled.",
-      "runReasonPaused": "Note generation is paused; editing comes back when it finishes or is cancelled.",
+      "runReasonNeedsYou": "Note generation is waiting for you; editing comes back once you answer it and it finishes, or you cancel it.",
+      "runReasonPaused": "Note generation is paused and does not resume by itself; editing comes back once you resume it and it finishes, or you cancel it.",
       "saveAnyway": "Save anyway",
       "saved": "Saved",
       "savedAnnounce": "Changes saved.",
@@ -3465,33 +3611,41 @@
       "textSavedTitle": "Text saved.",
       "textWord": "text",
       "typedUnticked": "What you typed starts unticked.",
-      "unsavedFieldOne": "{count} unsaved change: field {field}",
-      "unsavedFields": "{count} unsaved changes: fields {fields}",
+      "unsavedLead": "{count} unsaved changes:",
+      "unsavedLeadOne": "1 unsaved change:",
       "updateAlready": "This source’s notes are already being updated.",
       "updateArchived": "The notes generated before are archived, out of the lists.",
       "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search. Nothing is deleted.",
       "updateFailed": "The notes update could not start. Try again.",
+      "updateGroupArchived": "{count} notes the app generated: leave the lists, Ask and search, without being deleted",
+      "updateGroupArchivedOne": "1 note the app generated: leaves the lists, Ask and search, without being deleted",
+      "updateGroupMoved": "{count} notes you edited or approved: move to “Notes on the previous text”",
+      "updateGroupMovedOne": "1 note you edited or approved: moves to “Notes on the previous text”",
+      "updateGroupOthers": "{count} other notes: stay as they are",
+      "updateGroupOthersOne": "1 other note: stays as it is",
+      "updateLead": "When you update:",
+      "updateMakesNew": "Updating makes new notes.",
       "updateNotes": "Update notes with the new text",
       "updateNotesShort": "Update notes",
       "updateUnfinished": "The update did not finish; the previous text and its notes are still in use.",
       "updating": "Queuing the notes update…",
-      "waitFooter": "Editing is on hold while the notes are made. What you already changed stays here and can be saved when they finish.",
-      "waitFooterPaused": "Editing is on hold while the generation is paused. What you already changed stays here and can be saved when it finishes or is cancelled.",
+      "waitKept": "Your changes stay here.",
       "youTyped": "you typed",
       "carriedIntro": "Check before saving:",
       "carriedMore": "Also check:",
-      "lossItemCarried": "“{name}” keeps {details}, which belonged to “{from}”.",
-      "lossItemCarriedOne": "“{name}” keeps {details}, which belonged to “{from}”.",
+      "lossItemCarried": "{details}, of “{from}”, go to “{name}”: check it is the same person.",
+      "lossItemCarriedOne": "{details}, of “{from}”, goes to “{name}”: check it is the same person.",
       "carriedSortName": "the sort name “{value}”",
       "carriedId": "the {label} {value}",
+      "carriedRole": "the role “{value}”",
+      "carriedAffiliation": "the affiliation “{value}”",
+      "carriedOther": "the field “{key}”: “{value}”",
       "discardTitle": "Discard your changes?",
       "discardDescription": "What you typed here is discarded; the source stays at the newer version.",
       "discardConfirm": "Discard",
       "discardKeep": "Keep editing",
       "fixInDetailsNote": "“Fix in Details” opens the record with your title already typed; nothing is saved yet. “Cancel” drops the new title.",
-      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed.",
-      "waitFooterClean": "Editing is on hold while the notes are made; it comes back when they finish.",
-      "waitFooterPausedClean": "Editing is on hold while the generation is paused; it comes back when it finishes or is cancelled."
+      "lossItemCreatorNameLong": "{field} entry “{value}”: the name is over 300 characters; it is removed."
     },
     "rename": {
       "action": "Rename",

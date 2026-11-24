@@ -92,6 +92,8 @@ export function metadataEntries(metadata: Record<string, unknown>): Array<[strin
           .map((item) =>
             typeof item === "object" && item && "name" in item ? String(item.name) : String(item)
           )
+          // T243: an entry with no name is no item ("Ana Prado, Rui Matos," had a trailing comma).
+          .filter((item) => item.trim() !== "")
           .join(", ")
       : String(value);
     return formatted ? [[key, formatted]] : [];

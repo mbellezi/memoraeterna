@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { screenLocale } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
@@ -8,7 +10,13 @@ import {
   workbenchBookAddress,
   workbenchFixtures
 } from "../../source/source-workbench-fixtures";
-import { bulkFlagsText, flagsLibraryMark, flagsWrittenText } from "./bulk-screen-fixtures";
+import {
+  bulkFlagsRepeatText,
+  bulkFlagsText,
+  bulkFlagsThreeText,
+  flagsLibraryMark,
+  flagsWrittenText
+} from "./bulk-screen-fixtures";
 import type { DuplicateCheckApi } from "./bulk-model";
 import { BulkSeedContext, type BulkSeed } from "./BulkPaste";
 
@@ -52,10 +60,38 @@ export const fixtures: ScreenModule["fixtures"] = {
   }
 };
 
+/**
+ * The screen's other texts, each a key so no control of the screen's own is ever in a capture:
+ * Control+Alt+R pastes chapter 7's text again under a heading of its own (T243 R1, a repeat's anchor
+ * is a row: `--interact repeat=key:Control+Alt+R;wait:500`); Control+Alt+3 pastes one text three
+ * times (V2: the middle copy answered). The paste mounts again on the new text.
+ */
+function useVariant(): "repeat" | "three" | null {
+  const [variant, setVariant] = useState<"repeat" | "three" | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.altKey) return;
+      if (event.code === "KeyR") setVariant("repeat");
+      else if (event.code === "Digit3") setVariant("three");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return variant;
+}
+
 function SeededPaste() {
-  const seed = useModeSeed<BulkSeed>();
+  const modeSeed = useModeSeed<BulkSeed>();
+  const variant = useVariant();
+  const seed =
+    variant && modeSeed?.text
+      ? {
+          ...modeSeed,
+          text: variant === "repeat" ? bulkFlagsRepeatText(locale) : bulkFlagsThreeText(locale)
+        }
+      : modeSeed;
   return (
-    <BulkSeedContext.Provider value={seed}>
+    <BulkSeedContext.Provider value={seed} key={variant ?? "seed"}>
       <FramedSource
         surface={surface}
         address={workbenchBookAddress}

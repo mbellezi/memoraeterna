@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { writerFixtures } from "../../../add/add-screen-fixtures";
 import { screenLocale } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
@@ -8,7 +10,7 @@ import {
   workbenchBookAddress,
   workbenchFixtures
 } from "../../source/source-workbench-fixtures";
-import { bulkScreenText } from "./bulk-screen-fixtures";
+import { bulkResumeRepeatText, bulkScreenText } from "./bulk-screen-fixtures";
 import { BulkSeedContext, type BulkSeed } from "./BulkPaste";
 
 export const surface = "source-bulk-resume";
@@ -56,10 +58,39 @@ export const fixtures: ScreenModule["fixtures"] = {
   }
 };
 
+/**
+ * The screen's `reinclude` state (T243 V3), a key so no control of the screen's own is ever in a
+ * capture: Control+Alt+R mounts a paste whose second "Notas de leitura" was saved and whose last
+ * chapter was not; the first copy, taken back after the attempt, is a repeat of the saved one, with
+ * the ordinary choice.
+ */
+const reinclude: BulkSeed = {
+  text: bulkResumeRepeatText(locale),
+  open: true,
+  statuses: {
+    1: { kind: "saved", id: "00000000-0000-4000-8000-00000000a3b1" },
+    2: { kind: "failed", reason: "errors.common.timeout" }
+  }
+};
+
+function useReinclude(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.altKey && event.code === "KeyR") setOn(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return on;
+}
+
 function SeededPaste() {
-  const seed = useModeSeed<BulkSeed>();
+  const modeSeed = useModeSeed<BulkSeed>();
+  const on = useReinclude();
+  const seed = on && modeSeed?.statuses ? reinclude : modeSeed;
   return (
-    <BulkSeedContext.Provider value={seed}>
+    <BulkSeedContext.Provider value={seed} key={on ? "reinclude" : "seed"}>
       <FramedSource
         surface={surface}
         address={workbenchBookAddress}
