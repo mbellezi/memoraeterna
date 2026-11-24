@@ -249,12 +249,17 @@ function headWithin(entries: unknown[], schema: z.ZodType): number {
   return low;
 }
 
-/** Hyphens and dashes (U+2010 to U+2015 included) and white space: what tells no identifier apart. */
-const separators = /[\s\-\u2010-\u2015]/gu;
+/**
+ * Hyphens and dashes (U+2010 to U+2015 and the soft hyphen included), dots and white space: what
+ * tells no identifier apart once it is on BOTH sides (a dot the schema keeps is on both and compares
+ * equal; one it drops, as in an ISBN typed "978.0.306…", is a separator).
+ */
+const separators = /[\s.\-\u00ad\u2010-\u2015]/gu;
 
 /**
  * The stored text and the text the schema writes name the same identifier in another spelling: equal
- * once separators and a leading doi.org URL or "doi:" are taken off both (T243 r3).
+ * once separators, the letters' case (an ISBN's check digit "x") and a leading doi.org URL or "doi:"
+ * are taken off both (T243 r3, and its final re-pass).
  */
 function sameIdentifier(stored: string, written: string): boolean {
   const bare = (text: string) =>
@@ -262,7 +267,8 @@ function sameIdentifier(stored: string, written: string): boolean {
       .trim()
       .replace(/^https?:\/\/(?:dx\.)?doi\.org\//iu, "")
       .replace(/^doi:\s*/iu, "")
-      .replace(separators, "");
+      .replace(separators, "")
+      .toLowerCase();
   return bare(stored) === bare(written);
 }
 
