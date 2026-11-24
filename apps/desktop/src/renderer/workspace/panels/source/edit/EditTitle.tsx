@@ -4,6 +4,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
+import { Tooltip } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../lib/cn";
 import { AcceptButton, LossList, problemText } from "./EditFooter";
 import { isProblem, type SourceEdit } from "./use-source-edit";
@@ -13,7 +14,8 @@ import { isProblem, type SourceEdit } from "./use-source-edit";
  * heading, so the heading's text is the title alone. "Renomear" turns the title into a field inside
  * the `h1` (↵ saves, Esc cancels, the focus comes back to "Renomear"); "Editar fonte" turns it into
  * the form's "Título" field. While the source's notes are made, "Renomear" is the kit's unavailable
- * button with its reason in a line under it.
+ * button with its reason on hover and focus (A3: the page says why editing waits once, where the
+ * form or "Editar fonte" is); while another edit is open, its reason is a line under it.
  */
 
 // The title fills the width it has before it wraps (E6): `pretty`, never `balance`, which broke it
@@ -113,8 +115,10 @@ export function EditTitle({
     // After a refused rename, "Salvar" writes the person's title over the newer one: a line says so
     // above the buttons (D5, E3).
     const over = refusal === "conflict";
-    // The stored values the rename would drop, named before it is sent (N1).
-    const asked = edit.lossAsked && !line;
+    // The stored values the rename would drop, named before it is sent (N1). After a conflict the
+    // ask is of the newer version, asked again on the next save (T243 r3): it shows under the
+    // conflict's line, as nothing goes over a version whose losses were not shown and accepted.
+    const asked = edit.lossAsked && (!line || over);
     return (
       <div className="mb-1 grid gap-1" data-edit-title="rename">
         <h1 {...headingProps} className={cn(titleClass, "w-full")}>
@@ -139,8 +143,14 @@ export function EditTitle({
                 onEscape();
               }
             }}
-            // The conflict's field has the warning edge the form's has (E6).
-            className={cn(fieldClass, (over || asked) && "border-b-2 border-warning")}
+            // The conflict's field has the warning edge the form's has (E6). While the ask lists
+            // what the save drops, the field shows one outline (A5): the focus ring alone, never
+            // the ring over a warning underline; focused, the ring replaces the underline.
+            className={cn(
+              fieldClass,
+              "focus-visible:border-b-transparent",
+              over && !asked && "border-b-2 border-warning"
+            )}
           />
         </h1>
         <div id={ids.renameLine} role="status" className="grid gap-1">
@@ -151,76 +161,39 @@ export function EditTitle({
             </p>
           ) : null}
           {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
-          {asked ? (
-            // Both ways on outlined, the fix first (P1): neither is the page's default act; then a
-            // quiet way back, Esc's act (M1), and a line on what the fix keeps.
-            <LossList
-              t={t}
-              losses={edit.losses}
-              why="rename"
-              note={t("sourcePage.inPlaceEdit.fixInDetailsNote")}
-            >
-              <Button
-                variant="secondary"
-                size="compact"
-                data-fix-details=""
-                disabled={rename.saving}
-                onClick={edit.fixInDetails}
-              >
-                {t("sourcePage.inPlaceEdit.fixInDetails")}
-              </Button>
-              <AcceptButton
-                variant="secondary"
-                size="compact"
-                data-save-anyway=""
-                busy={rename.saving}
-                onAccept={() => void edit.saveRename(true)}
-              >
-                {t("sourcePage.inPlaceEdit.saveAnyway")}
-              </AcceptButton>
-              <Button
-                variant="ghost"
-                size="compact"
-                data-rename-cancel=""
-                aria-keyshortcuts="Escape"
-                onClick={onEscape}
-              >
-                {t("shell.actions.cancel")}
-                <Kbd aria-hidden="true">Esc</Kbd>
-              </Button>
-            </LossList>
-          ) : null}
-          {over && !asked ? (
+          {over ? (
             <p className="m-0 text-sm text-foreground [text-wrap:pretty]">
               {t("sourcePage.rename.saveOverLine")}
             </p>
           ) : null}
         </div>
         {!asked ? (
-          // Two real buttons where the key hints were (E3), outside the field's description (M3):
-          // their names are "Salvar" and "Cancelar", the keycaps are shown, not read. The row
-          // starts a button's own inset to the left, so their text starts at the field's edge.
-          <div className="-ml-2.5 flex flex-wrap items-center gap-1" data-rename-actions="">
+          // A5: the kit's button pair, as the edit footer has it ("Cancelar Esc", then the primary
+          // "Salvar ↵"), at the field's right edge, outside the field's description (M3): their
+          // names are "Cancelar" and "Salvar", the keycaps are shown, not read.
+          <div className="flex flex-wrap items-center justify-end gap-2" data-rename-actions="">
             <Button
-              variant="ghost"
-              size="sm"
-              data-rename-save=""
-              aria-keyshortcuts="Enter"
-              busy={rename.saving}
-              onClick={() => void edit.saveRename()}
-            >
-              {t("shell.actions.save")}
-              <Kbd aria-hidden="true">↵</Kbd>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
+              variant="secondary"
+              size="compact"
               data-rename-cancel=""
               aria-keyshortcuts="Escape"
               onClick={onEscape}
             >
               {t("shell.actions.cancel")}
               <Kbd aria-hidden="true">Esc</Kbd>
+            </Button>
+            <Button
+              variant="primary"
+              size="compact"
+              data-rename-save=""
+              aria-keyshortcuts="Enter"
+              busy={rename.saving}
+              onClick={() => void edit.saveRename()}
+            >
+              {t("shell.actions.save")}
+              <Kbd aria-hidden="true" tone="on-solid">
+                ↵
+              </Kbd>
             </Button>
           </div>
         ) : null}
@@ -229,9 +202,12 @@ export function EditTitle({
   }
   // "Renomear" is always beside the title, so the title keeps one width (D10): unavailable, with
   // its reason, while the notes are made or while the text is being edited (M1). Off, it takes the
-  // kit's one disabled look (the well, the dashed edge) and its reason is a visible line right under
-  // it, which is also its description (T243): a control that is off says why without a hover.
+  // kit's one disabled look (the well, the dashed edge). Under a run its reason is its hover and its
+  // description (A3); beside an open edit, a visible line right under it.
   const blocked = running ? reason : edit.text ? otherReason : null;
+  // A3: under a run the reason is said where the page says why editing waits (the form's box, the
+  // "Editar fonte" line); here it is the button's hover, focus and description, not one more line.
+  const quiet = running;
   return (
     <div className="mb-1 flex items-start justify-between gap-3" data-edit-title="read">
       <h1 {...headingProps} className={titleClass}>
@@ -239,20 +215,40 @@ export function EditTitle({
       </h1>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <div className="flex items-center gap-1">
-          <Button
-            ref={renameRef}
-            variant="ghost"
-            size="compact"
-            unavailable={blocked !== null}
-            data-rename=""
-            {...(blocked ? { "aria-describedby": reasonId } : { onClick: edit.openRename })}
-          >
-            <Pencil aria-hidden="true" />
-            {t("sourcePage.rename.action")}
-          </Button>
+          {quiet && blocked ? (
+            <Tooltip label={blocked} tone="raised" side="bottom" align="end">
+              <Button
+                ref={renameRef}
+                variant="ghost"
+                size="compact"
+                unavailable
+                data-rename=""
+                aria-describedby={reasonId}
+              >
+                <Pencil aria-hidden="true" />
+                {t("sourcePage.rename.action")}
+              </Button>
+            </Tooltip>
+          ) : (
+            <Button
+              ref={renameRef}
+              variant="ghost"
+              size="compact"
+              unavailable={blocked !== null}
+              data-rename=""
+              {...(blocked ? { "aria-describedby": reasonId } : { onClick: edit.openRename })}
+            >
+              <Pencil aria-hidden="true" />
+              {t("sourcePage.rename.action")}
+            </Button>
+          )}
           {menu}
         </div>
-        {blocked ? (
+        {quiet && blocked ? (
+          <span id={reasonId} data-rename-reason="" hidden>
+            {blocked}
+          </span>
+        ) : blocked ? (
           <p
             id={reasonId}
             data-rename-reason=""
@@ -268,6 +264,70 @@ export function EditTitle({
           </p>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The rename's ask (N1, P1): the stored values the rename would drop, named before it is sent, and
+ * the ways on. It stands under the page's meta line (A5), never between the title and its meta:
+ * both ways on outlined, the fix first (neither is the page's default act), then a quiet way back,
+ * Esc's act (M1), and a line on what the fix keeps.
+ */
+export function RenameAsk({
+  t,
+  edit,
+  onEscape
+}: {
+  t: Translator;
+  edit: SourceEdit;
+  onEscape: () => void;
+}) {
+  const { rename } = edit;
+  if (!rename || !edit.lossAsked || !rename.draft.trim()) return null;
+  // A conflict's newer version is the base now: its losses are asked for again (T243 r3).
+  if (rename.refusal && rename.refusal !== "conflict") return null;
+  return (
+    <div
+      role="status"
+      data-rename-ask=""
+      className="mb-5 rounded-lg border-l-2 border-warning bg-warning-soft px-3 py-2.5"
+    >
+      <LossList
+        t={t}
+        losses={edit.losses}
+        why="rename"
+        note={t("sourcePage.inPlaceEdit.fixInDetailsNote")}
+      >
+        <Button
+          variant="secondary"
+          size="compact"
+          data-fix-details=""
+          disabled={rename.saving}
+          onClick={edit.fixInDetails}
+        >
+          {t("sourcePage.inPlaceEdit.fixInDetails")}
+        </Button>
+        <AcceptButton
+          variant="secondary"
+          size="compact"
+          data-save-anyway=""
+          busy={rename.saving}
+          onAccept={() => void edit.saveRename(true)}
+        >
+          {t("sourcePage.inPlaceEdit.saveAnyway")}
+        </AcceptButton>
+        <Button
+          variant="ghost"
+          size="compact"
+          data-rename-cancel=""
+          aria-keyshortcuts="Escape"
+          onClick={onEscape}
+        >
+          {t("shell.actions.cancel")}
+          <Kbd aria-hidden="true">Esc</Kbd>
+        </Button>
+      </LossList>
     </div>
   );
 }

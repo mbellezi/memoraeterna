@@ -484,20 +484,28 @@ describe("the title and the form, saved in place", () => {
     );
     // The footer names the fields by their labels (S3).
     expect(footerText()).toContain(
-      t("sourcePage.inPlaceEdit.unsavedFieldOne", { count: 1, field: t(fieldLabelKey("venue")) })
+      `${t("sourcePage.inPlaceEdit.unsavedLeadOne")} ${t(fieldLabelKey("venue"))}`
     );
     await click(buttonNamed(t("addFlow.importPanel.leave.keep")));
     expect(valueOf(field("venue"))).toBe("Urban Review");
     await type(field("doi"), "10.1000/182");
     expect(footerText()).toContain(
-      t("sourcePage.inPlaceEdit.unsavedFields", {
-        count: 2,
-        fields: new Intl.ListFormat("en", { type: "conjunction" }).format(
-          // In the form's order.
-          ["doi", "venue"].map((name) => t(fieldLabelKey(name)))
-        )
-      })
+      `${t("sourcePage.inPlaceEdit.unsavedLead", { count: 2 })} ${new Intl.ListFormat("en", {
+        type: "conjunction"
+      }).format(
+        // In the form's order.
+        ["doi", "venue"].map((name) => t(fieldLabelKey(name)))
+      )}`
     );
+    // A2: each name is a control that brings its field into view and focuses it.
+    expect(
+      [...dom.document.querySelectorAll("[data-unsaved-field]")].map((each) =>
+        each.getAttribute("data-unsaved-field")
+      )
+    ).toEqual(["doi", "venue"]);
+    field("doi")!.blur();
+    await click($('[data-unsaved-field="venue"]'));
+    expect(dom.document.activeElement).toBe(field("venue"));
     dom.key(field("venue")!, "Escape");
     await settle();
     await click(buttonNamed(t("addFlow.importPanel.leave.discard")));
@@ -747,8 +755,19 @@ describe("the run guard", () => {
     await openForm();
     store.progress = runningProgress(Date.now());
     await emitJob();
-    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.waitFooterClean"));
-    expect(footerText()).not.toContain(t("sourcePage.inPlaceEdit.waitFooter"));
+    // A3: the form's box says why and until when; the footer adds nothing with nothing typed, and
+    // "Salvar" is off with its reason as its description (and its hover), not one more line.
+    expect($("[data-edit-form]")?.textContent).toContain(t("sourcePage.inPlaceEdit.lockedTop"));
+    expect($("[data-edit-wait]")).toBeNull();
+    expect(footerText()).not.toContain(t("sourcePage.inPlaceEdit.waitKept"));
+    const described = (save()?.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => dom.document.getElementById(id));
+    const reason = described.find(
+      (each) => each?.textContent === t("sourcePage.inPlaceEdit.renameReasonRun")
+    );
+    expect(reason, "the reason is the save's description").toBeTruthy();
+    expect(reason?.hidden, "and never one more visible line").toBe(true);
   });
 
   it("follows a run that starts while the form is open, from job.progress, and saves nothing", async () => {
@@ -758,7 +777,7 @@ describe("the run guard", () => {
     store.progress = runningProgress(Date.now());
     await emitJob();
     expect(save()?.getAttribute("aria-disabled")).toBe("true");
-    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.waitFooter"));
+    expect($("[data-edit-wait]")?.textContent).toBe(t("sourcePage.inPlaceEdit.waitKept"));
     expect(valueOf(field("venue"))).toBe("Urban Review");
     dom.key(field("venue")!, "Enter", { metaKey: true });
     await settle();
@@ -815,11 +834,11 @@ describe("after a text save", () => {
     });
     // The consequence with the page's numbers (T243): the page's seven notes are all its own and
     // none was reviewed, so all seven are generated ones that updating archives.
-    expect($("[data-after-save] [data-update-consequence]")?.textContent).toBe(
-      `${t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })} ${t(
-        "sourcePage.inPlaceEdit.updateNothingDeleted"
-      )}`
-    );
+    expect(
+      [...dom.document.querySelectorAll("[data-after-save] [data-update-consequence] li")].map(
+        (line) => line.textContent
+      )
+    ).toEqual([t("sourcePage.inPlaceEdit.updateGroupArchived", { count: 7 })]);
     expect($("[data-small-correction]")?.textContent).toBe(
       t("sourcePage.inPlaceEdit.smallCorrection")
     );
@@ -1085,7 +1104,11 @@ describe("stored values a save would drop (N1)", () => {
     const line = $("[data-loss-line]")?.textContent ?? "";
     named(line);
     expect(line).toContain(t("import.creatorRoles.contributor"));
-    expect(titleField()?.className).toContain("border-warning");
+    // A5: one outline on the field (no warning underline under the focus ring), and the ask
+    // stands under the meta line, never between the title and its meta.
+    expect(titleField()?.className).not.toContain("border-warning");
+    expect($("[data-edit-title] [data-rename-ask]")).toBeNull();
+    expect($("[data-rename-ask]")).not.toBeNull();
     await click($("[data-save-anyway]"));
     expect(store.edits).toHaveLength(1);
     const sent = store.edits[0]!.descriptor as unknown as Record<string, unknown>;
@@ -1461,7 +1484,9 @@ describe("the run guard on any unfinished run (N2)", () => {
     store.progress = { ...runningProgress(Date.now()), paused: true };
     await emitJob();
     expect(save()?.getAttribute("aria-disabled")).toBe("true");
-    expect(footerText()).toContain(t("sourcePage.inPlaceEdit.waitFooterPaused"));
+    // A3: the box says why and when (the paused run's own words); the footer only that the
+    // changes stay, with no chain of "ou".
+    expect($("[data-edit-wait]")?.textContent).toBe(t("sourcePage.inPlaceEdit.waitKept"));
     expect($("[data-edit-form]")?.textContent).toContain(t("sourcePage.inPlaceEdit.lockedPaused"));
     await click(save());
     expect(store.edits).toEqual([]);
@@ -1538,10 +1563,10 @@ describe("the notes an update left with the previous text (MNOTES)", () => {
     expect(group?.querySelector("summary")?.textContent).toBe(
       t("sourcePage.notes.previousHeading", { count: 2 })
     );
-    // The version's date in the app's short form ("Nov 17").
-    expect(group?.textContent).toMatch(
-      /They cite the Nov\s17 version of the text\. They stay kept/
-    );
+    // V8: the rows cite a text the page cannot open as an earlier version (it is no earlier
+    // version in the history), so the line names no date it cannot open, and offers no link.
+    expect(group?.textContent).toContain(t("sourcePage.notes.previousLineUndated"));
+    expect(group?.querySelector("[data-previous-version]")).toBeNull();
     await click(group?.querySelector(`[data-address="memora://note/${uuid(151)}"]`));
     expect(store.opened).toContain(`memora://note/${uuid(151)}`);
   });
@@ -1909,18 +1934,54 @@ describe("updating the notes after a text save (M3, D9)", () => {
     await click(save());
   }
 
+  it("reads in order: the buttons, “When you update:” and its lines, then where “Not now” leaves it (T243 r3)", async () => {
+    await saveText();
+    const order = (root: string) =>
+      Array.from(
+        dom.document.querySelectorAll(
+          `${root} [data-update-notes], ${root} [data-update-lead], ${root} [data-update-consequence], ${root} [data-later-line]`
+        )
+      ).map((element) =>
+        element.hasAttribute("data-update-notes")
+          ? "button"
+          : element.hasAttribute("data-update-lead")
+            ? "lead"
+            : element.hasAttribute("data-update-consequence")
+              ? "lines"
+              : "later"
+      );
+    expect(order("[data-after-save]")).toEqual(["button", "lead", "lines", "later"]);
+    expect($("[data-after-save] [data-update-lead]")?.textContent).toBe(
+      t("sourcePage.inPlaceEdit.updateLead")
+    );
+    // The lead and the lines are the update button's description.
+    const button = $("[data-after-save] [data-update-notes]");
+    const described = (button?.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => dom.document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(described).toContain(t("sourcePage.inPlaceEdit.updateLead"));
+    await click($("[data-after-save] [data-update-later]"));
+    expect(order("[data-text-stale]")).toEqual(["button", "lead", "lines"]);
+  });
+
   it("says what it does, what it keeps and the route before the click, and stays pending until the run shows", async () => {
     await saveText();
     const strip = $("[data-after-save]")?.textContent ?? "";
     expect(strip).toContain(t("sourcePage.inPlaceEdit.textSavedBody"));
     // One sentence, the consequence line in the body's ink, the rest folded under "Saiba mais" (S2).
-    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateArchives", { count: 7 }));
+    expect(strip).toContain(t("sourcePage.inPlaceEdit.updateGroupArchived", { count: 7 }));
     const more = $("[data-after-save] [data-learn-more]") as HTMLDetailsElement | null;
     expect(more?.hasAttribute("open"), "folded").toBe(false);
     // T243: what the update archives is said once, in the consequence line, never again folded.
     expect(more?.textContent).not.toContain(
-      t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })
+      t("sourcePage.inPlaceEdit.updateGroupArchived", { count: 7 })
     );
+    // A6: where "Agora não" leaves the offer is in sight, and is the button's description.
+    const later = $("[data-after-save] [data-update-later]");
+    expect(
+      dom.document.getElementById(later?.getAttribute("aria-describedby") ?? "")?.textContent
+    ).toBe(t("sourcePage.inPlaceEdit.notNowHint"));
     expect(more?.textContent).toContain(t("sourcePage.inPlaceEdit.smallCorrection"));
     expect(more?.querySelector("[data-show-earlier]")).not.toBeNull();
     // "Agora não" is outlined, never a bare word beside the primary (S2).
@@ -1934,10 +1995,26 @@ describe("updating the notes after a text save (M3, D9)", () => {
     );
     // T243: the stale line's consequence is in sight beside the button.
     expect($("[data-text-stale] [data-update-consequence]")?.textContent).toContain(
-      t("sourcePage.inPlaceEdit.updateArchives", { count: 7 })
+      t("sourcePage.inPlaceEdit.updateGroupArchived", { count: 7 })
     );
     await click(pending);
     expect(store.processes, "a second click queues nothing").toHaveLength(1);
+  });
+
+  it("waits while an edit of this source is open, with its reason in sight, and starts nothing", async () => {
+    await saveText();
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.notNow")));
+    await click(buttonNamed(t("sourcePage.inPlaceEdit.editText")));
+    expect($('[data-field="edit-text"]')).not.toBeNull();
+    const button = $("[data-text-stale] [data-update-notes]");
+    expect(button?.getAttribute("aria-disabled")).toBe("true");
+    const reason = $("[data-text-stale] [data-update-blocked]");
+    expect(reason?.textContent).toBe(t("sourcePage.inPlaceEdit.otherOpen"));
+    expect(button?.getAttribute("aria-describedby")).toContain(reason?.id ?? "-");
+    await click(button);
+    expect(store.processes, "the update waits for the open edit").toEqual([]);
+    await click(buttonNamed(t("shell.actions.cancel")));
+    expect($("[data-text-stale] [data-update-notes]")?.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("without a writing route, the button is unavailable, says why and leads to Ajustes › IA (MNOTES)", async () => {
@@ -2171,5 +2248,93 @@ describe("the accept is its own act (A3)", () => {
     await rawClick($("[data-save-anyway]"));
     await settle();
     expect(store.edits).toHaveLength(1);
+  });
+});
+
+describe("a rename refused as a conflict asks again over the newer version (T243 r3, M1)", () => {
+  const rawClick = (element: Element | null) =>
+    dom.act(() => void element!.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
+  /** "Salvar mesmo assim" read, then clicked (past the 600 ms guard). */
+  const accept = async () => {
+    vi.setSystemTime(new Date(Date.now() + 700));
+    await rawClick($("[data-save-anyway]"));
+    await settle();
+  };
+  const renamed = async () => {
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect($("[data-rename-ask]"), "the first ask").not.toBeNull();
+  };
+  const newerStamp = () => new Date(store.detail.updatedAt).toISOString();
+
+  it("Enter and “Salvar” after the conflict show the newer record's losses; nothing is sent unasked", async () => {
+    store.detail = oldBook();
+    await renamed();
+    savedElsewhere({ title: "Theirs" });
+    await accept();
+    expect(store.edits, "one save, refused as a conflict").toHaveLength(1);
+    expect($('[data-edit-title="rename"]')?.textContent).toContain(t("sourcePage.rename.conflict"));
+    expect($("[data-rename-ask]"), "the accepted ask went with the old version").toBeNull();
+    dom.key(titleField()!, "Enter");
+    await settle();
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits, "Enter sends nothing more").toHaveLength(1);
+    expect($("[data-rename-ask]"), "Enter names the newer record's losses").not.toBeNull();
+    expect($("[data-rename-ask] [data-loss-line]")).not.toBeNull();
+    expect(valueOf(titleField())).toBe("O livro novo");
+    const newer = newerStamp();
+    await accept();
+    expect(store.edits).toHaveLength(2);
+    expect(store.edits[1]?.expectedUpdatedAt, "saved over the newer version").toBe(newer);
+    expect($('[data-edit-title="read"]'), "the rename landed").not.toBeNull();
+  });
+
+  it("“Salvar” after the conflict asks too, and a second conflict repeats the cycle", async () => {
+    store.detail = oldBook();
+    await renamed();
+    savedElsewhere({ title: "Theirs" });
+    await accept();
+    await click($("[data-rename-save]"));
+    expect(store.edits).toHaveLength(1);
+    expect($("[data-rename-ask]"), "the button asks as Enter does").not.toBeNull();
+    // A second window saves again before the accept: refused, and the ask is void once more.
+    savedElsewhere({ title: "Theirs again" });
+    await accept();
+    expect(store.edits, "the second conflict").toHaveLength(2);
+    expect($("[data-rename-ask]")).toBeNull();
+    expect(valueOf(titleField())).toBe("O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits).toHaveLength(2);
+    expect($("[data-rename-ask]")).not.toBeNull();
+    const newer = newerStamp();
+    await accept();
+    expect(store.edits).toHaveLength(3);
+    expect(store.edits[2]?.expectedUpdatedAt).toBe(newer);
+    expect($('[data-edit-title="read"]')).not.toBeNull();
+  });
+
+  it("a newer record with nothing to drop saves on the next Enter, with its own stamp", async () => {
+    store.detail = oldBook();
+    await renamed();
+    // Another window stored the book cleanly meanwhile.
+    store.detail = {
+      ...store.detail,
+      updatedAt: stamp(),
+      metadata: { descriptor: { type: "Book", title: "O livro", language: "pt-BR" } }
+    };
+    const newer = newerStamp();
+    await accept();
+    expect(store.edits).toHaveLength(1);
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect($("[data-rename-ask]")).toBeNull();
+    expect(store.edits).toHaveLength(2);
+    expect(store.edits[1]?.expectedUpdatedAt).toBe(newer);
+    expect($('[data-edit-title="read"]')).not.toBeNull();
   });
 });

@@ -255,11 +255,10 @@ export function previousNoteRows(
   parts: ReadonlyMap<string, string> = new Map()
 ): {
   rows: NoteRow[];
-  /** The newest version the rows cite, for "Citam a versão de {data} do texto". */
-  versionAt: string | null;
 } {
+  // V8: the date the group's line names is the newest of THIS source's own versions the page can
+  // open (`PreviousNotes`), never one a part's row cites: no date is chosen here over all rows.
   const rows: NoteRow[] = [];
-  let versionAt: string | null = null;
   for (const note of detail.previousVersionNotes ?? []) {
     rows.push({
       id: note.id,
@@ -275,15 +274,13 @@ export function previousNoteRows(
         sourceItemId: note.sourceItemId
       }
     });
-    const cited = note.citedVersionAt;
-    if (!versionAt || Date.parse(cited) > Date.parse(versionAt)) versionAt = cited;
   }
   rows.sort(
     (left, right) =>
       (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0) ||
       left.id.localeCompare(right.id)
   );
-  return { rows, versionAt };
+  return { rows };
 }
 
 /**
@@ -628,7 +625,9 @@ export function staysLines(plan: DeletePlan, t: Translator): string[] {
   // T243, as main does it (source-deletion-service.ts): the topics are not deleted, the placements of
   // the deleted notes go and their topics are queued for repair in the same transaction
   // (`topicHooks.itemsRemoved`, lines 312-314); only the copies the app stored are removed (its own
-  // assets folder and the upload copies folder, `removeFiles`, lines 368-381), never a file elsewhere.
+  // assets folder and the upload copies folder, `removeFiles`, lines 368-381), never a file elsewhere;
+  // those removals are said under "Vai junto" (T243 r3). A topic left empty is dissolved, not joined
+  // (`mergeLeafInto`'s "dissolve", packages/domain/src/topic-tree/operations.ts:205-222).
   lines.push(t("sourcePage.delete.stays.topics"));
   lines.push(t("sourcePage.delete.stays.original"));
   return lines;
