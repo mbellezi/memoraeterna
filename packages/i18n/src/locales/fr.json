@@ -2754,7 +2754,7 @@
       "goes": {
         "edited": "dont {count} modifiées par vous",
         "editedOne": "dont 1 modifiée par vous",
-        "files": "Son résumé, son index de recherche et ses fichiers enregistrés",
+        "files": "Son résumé, son index de recherche et les copies que l’app a gardées pour elle ; si un coffre Obsidian est connecté, aussi les fichiers que l’app y a écrits pour elle et ses notes",
         "heading": "Part avec elle",
         "links": "{counts} entre ses notes et d’autres notes",
         "none": "Aucune note ni aucun lien n’a encore été créé à partir d’elle",
@@ -2774,8 +2774,8 @@
         "knowledge": "{count} notes écrites à partir de vos questions, avec leurs preuves",
         "knowledgeOne": "1 note écrite à partir de vos questions, avec ses preuves",
         "others": "Vos autres sources et notes",
-        "topics": "Les sujets : aucun n’est supprimé maintenant ; un sujet resté vide ou avec peu de notes peut ensuite être fusionné avec un autre par la réorganisation automatique",
-        "original": "Le fichier d’origine sur votre ordinateur : l’app retire seulement la copie qu’elle a gardée et, si un coffre Obsidian est connecté, les fichiers qu’elle y a écrits elle-même pour cette source et ses notes"
+        "topics": "Les sujets : aucun n’est supprimé maintenant ; ensuite, la réorganisation automatique peut dissoudre un sujet resté vide et fusionner avec un autre un sujet resté avec peu de notes",
+        "original": "Le fichier d’origine sur votre ordinateur"
       },
       "title": "Supprimer “{title}” ?",
       "warned": {
@@ -3520,6 +3520,7 @@
       "lossItemNickname": "Surnom « {value} » ({name}) : l’app ne garde pas les surnoms ; il est retiré.",
       "lossItemOverflow": "{field} : {count} au-delà de la limite de {cap} : « {value} » ; ils sont retirés.",
       "lossItemOverflowOne": "{field} « {value} » : au-delà de la limite de {cap} ; il est retiré.",
+      "lossItemRewrite": "{field} « {value} » : l’app ne garde que l’identifiant ; devient « {to} ».",
       "lossItemRole": "Rôle « {value} » ({name}) : absent de la liste de l’app ; devient « {role} ».",
       "lossItemTagOverflow": "Étiquettes : {count} au-delà de la limite de {cap} : « {value} » ; elles sont retirées.",
       "lossItemTagOverflowOne": "Étiquette « {value} » : au-delà de la limite de {cap} étiquettes ; elle est retirée.",
@@ -3573,12 +3574,13 @@
       "updateArchived": "Les notes générées avant sont archivées, hors des listes.",
       "updateConsequence": "Mettre à jour génère de nouvelles notes ; celles que vous avez modifiées ou approuvées passent dans « Notes du texte précédent » et quittent Demander et la recherche. Rien n’est supprimé.",
       "updateFailed": "La mise à jour des notes n’a pas pu démarrer. Réessayez.",
-      "updateGroupArchived": "{count} notes générées par l’app : sont archivées",
-      "updateGroupArchivedOne": "1 note générée par l’app : est archivée",
+      "updateGroupArchived": "{count} notes générées par l’app : quittent les listes, Demander et la recherche, sans être supprimées",
+      "updateGroupArchivedOne": "1 note générée par l’app : quitte les listes, Demander et la recherche, sans être supprimée",
       "updateGroupMoved": "{count} notes que vous avez modifiées ou approuvées : passent dans « Notes du texte précédent »",
       "updateGroupMovedOne": "1 note que vous avez modifiée ou approuvée : passe dans « Notes du texte précédent »",
       "updateGroupOthers": "{count} autres notes : restent telles quelles",
       "updateGroupOthersOne": "1 autre note : reste telle quelle",
+      "updateLead": "En mettant à jour :",
       "updateMakesNew": "Mettre à jour génère de nouvelles notes.",
       "updateNotes": "Mettre à jour les notes avec le nouveau texte",
       "updateNotesShort": "Mettre à jour les notes",

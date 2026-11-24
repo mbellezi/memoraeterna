@@ -1934,6 +1934,37 @@ describe("updating the notes after a text save (M3, D9)", () => {
     await click(save());
   }
 
+  it("reads in order: the buttons, “When you update:” and its lines, then where “Not now” leaves it (T243 r3)", async () => {
+    await saveText();
+    const order = (root: string) =>
+      Array.from(
+        dom.document.querySelectorAll(
+          `${root} [data-update-notes], ${root} [data-update-lead], ${root} [data-update-consequence], ${root} [data-later-line]`
+        )
+      ).map((element) =>
+        element.hasAttribute("data-update-notes")
+          ? "button"
+          : element.hasAttribute("data-update-lead")
+            ? "lead"
+            : element.hasAttribute("data-update-consequence")
+              ? "lines"
+              : "later"
+      );
+    expect(order("[data-after-save]")).toEqual(["button", "lead", "lines", "later"]);
+    expect($("[data-after-save] [data-update-lead]")?.textContent).toBe(
+      t("sourcePage.inPlaceEdit.updateLead")
+    );
+    // The lead and the lines are the update button's description.
+    const button = $("[data-after-save] [data-update-notes]");
+    const described = (button?.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => dom.document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(described).toContain(t("sourcePage.inPlaceEdit.updateLead"));
+    await click($("[data-after-save] [data-update-later]"));
+    expect(order("[data-text-stale]")).toEqual(["button", "lead", "lines"]);
+  });
+
   it("says what it does, what it keeps and the route before the click, and stays pending until the run shows", async () => {
     await saveText();
     const strip = $("[data-after-save]")?.textContent ?? "";
@@ -2217,5 +2248,93 @@ describe("the accept is its own act (A3)", () => {
     await rawClick($("[data-save-anyway]"));
     await settle();
     expect(store.edits).toHaveLength(1);
+  });
+});
+
+describe("a rename refused as a conflict asks again over the newer version (T243 r3, M1)", () => {
+  const rawClick = (element: Element | null) =>
+    dom.act(() => void element!.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
+  /** "Salvar mesmo assim" read, then clicked (past the 600 ms guard). */
+  const accept = async () => {
+    vi.setSystemTime(new Date(Date.now() + 700));
+    await rawClick($("[data-save-anyway]"));
+    await settle();
+  };
+  const renamed = async () => {
+    await mount();
+    await click($("[data-rename]"));
+    await type(titleField(), "O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect($("[data-rename-ask]"), "the first ask").not.toBeNull();
+  };
+  const newerStamp = () => new Date(store.detail.updatedAt).toISOString();
+
+  it("Enter and “Salvar” after the conflict show the newer record's losses; nothing is sent unasked", async () => {
+    store.detail = oldBook();
+    await renamed();
+    savedElsewhere({ title: "Theirs" });
+    await accept();
+    expect(store.edits, "one save, refused as a conflict").toHaveLength(1);
+    expect($('[data-edit-title="rename"]')?.textContent).toContain(t("sourcePage.rename.conflict"));
+    expect($("[data-rename-ask]"), "the accepted ask went with the old version").toBeNull();
+    dom.key(titleField()!, "Enter");
+    await settle();
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits, "Enter sends nothing more").toHaveLength(1);
+    expect($("[data-rename-ask]"), "Enter names the newer record's losses").not.toBeNull();
+    expect($("[data-rename-ask] [data-loss-line]")).not.toBeNull();
+    expect(valueOf(titleField())).toBe("O livro novo");
+    const newer = newerStamp();
+    await accept();
+    expect(store.edits).toHaveLength(2);
+    expect(store.edits[1]?.expectedUpdatedAt, "saved over the newer version").toBe(newer);
+    expect($('[data-edit-title="read"]'), "the rename landed").not.toBeNull();
+  });
+
+  it("“Salvar” after the conflict asks too, and a second conflict repeats the cycle", async () => {
+    store.detail = oldBook();
+    await renamed();
+    savedElsewhere({ title: "Theirs" });
+    await accept();
+    await click($("[data-rename-save]"));
+    expect(store.edits).toHaveLength(1);
+    expect($("[data-rename-ask]"), "the button asks as Enter does").not.toBeNull();
+    // A second window saves again before the accept: refused, and the ask is void once more.
+    savedElsewhere({ title: "Theirs again" });
+    await accept();
+    expect(store.edits, "the second conflict").toHaveLength(2);
+    expect($("[data-rename-ask]")).toBeNull();
+    expect(valueOf(titleField())).toBe("O livro novo");
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect(store.edits).toHaveLength(2);
+    expect($("[data-rename-ask]")).not.toBeNull();
+    const newer = newerStamp();
+    await accept();
+    expect(store.edits).toHaveLength(3);
+    expect(store.edits[2]?.expectedUpdatedAt).toBe(newer);
+    expect($('[data-edit-title="read"]')).not.toBeNull();
+  });
+
+  it("a newer record with nothing to drop saves on the next Enter, with its own stamp", async () => {
+    store.detail = oldBook();
+    await renamed();
+    // Another window stored the book cleanly meanwhile.
+    store.detail = {
+      ...store.detail,
+      updatedAt: stamp(),
+      metadata: { descriptor: { type: "Book", title: "O livro", language: "pt-BR" } }
+    };
+    const newer = newerStamp();
+    await accept();
+    expect(store.edits).toHaveLength(1);
+    dom.key(titleField()!, "Enter");
+    await settle();
+    expect($("[data-rename-ask]")).toBeNull();
+    expect(store.edits).toHaveLength(2);
+    expect(store.edits[1]?.expectedUpdatedAt).toBe(newer);
+    expect($('[data-edit-title="read"]')).not.toBeNull();
   });
 });

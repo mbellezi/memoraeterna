@@ -2754,7 +2754,7 @@
       "goes": {
         "edited": "{count} of them you edited",
         "editedOne": "1 of them you edited",
-        "files": "Its summary, its search index and its stored files",
+        "files": "Its summary, its search index and the copies the app stored for it; if an Obsidian vault is connected, also the files the app wrote there for it and its notes",
         "heading": "Goes with it",
         "links": "{counts} between its notes and other notes",
         "none": "No notes or connections were made from it yet",
@@ -2774,8 +2774,8 @@
         "knowledge": "{count} notes written from your questions, with their evidence",
         "knowledgeOne": "1 note written from your questions, with its evidence",
         "others": "Your other sources and notes",
-        "topics": "The topics: none is deleted now; one left empty or with few notes may later be merged into another by the automatic reorganization",
-        "original": "The original file on your computer: the app removes only the copy it stored and, if an Obsidian vault is connected, the files it wrote there itself for this source and its notes"
+        "topics": "The topics: none is deleted now; later, the automatic reorganization may dissolve one left empty and merge one left with few notes into another",
+        "original": "The original file on your computer"
       },
       "title": "Delete “{title}”?",
       "warned": {
@@ -3520,6 +3520,7 @@
       "lossItemNickname": "Nickname “{value}” ({name}): the app does not keep nicknames; it is removed.",
       "lossItemOverflow": "{field}: {count} past the limit of {cap}: “{value}”; they are removed.",
       "lossItemOverflowOne": "{field} “{value}”: past the limit of {cap}; it is removed.",
+      "lossItemRewrite": "{field} “{value}”: the app keeps only the identifier; becomes “{to}”.",
       "lossItemRole": "Role “{value}” ({name}): not on the app’s list; becomes “{role}”.",
       "lossItemTagOverflow": "Tags: {count} past the limit of {cap}: “{value}”; they are removed.",
       "lossItemTagOverflowOne": "Tag “{value}”: past the limit of {cap} tags; it is removed.",
@@ -3573,12 +3574,13 @@
       "updateArchived": "The notes generated before are archived, out of the lists.",
       "updateConsequence": "Updating makes new notes; the ones you edited or approved move to “Notes on the previous text” and leave Ask and search. Nothing is deleted.",
       "updateFailed": "The notes update could not start. Try again.",
-      "updateGroupArchived": "{count} notes the app generated: are archived",
-      "updateGroupArchivedOne": "1 note the app generated: is archived",
+      "updateGroupArchived": "{count} notes the app generated: leave the lists, Ask and search, without being deleted",
+      "updateGroupArchivedOne": "1 note the app generated: leaves the lists, Ask and search, without being deleted",
       "updateGroupMoved": "{count} notes you edited or approved: move to “Notes on the previous text”",
       "updateGroupMovedOne": "1 note you edited or approved: moves to “Notes on the previous text”",
       "updateGroupOthers": "{count} other notes: stay as they are",
       "updateGroupOthersOne": "1 other note: stays as it is",
+      "updateLead": "When you update:",
       "updateMakesNew": "Updating makes new notes.",
       "updateNotes": "Update notes with the new text",
       "updateNotesShort": "Update notes",

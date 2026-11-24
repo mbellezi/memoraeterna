@@ -144,6 +144,10 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
       return t("sourcePage.inPlaceEdit.lossItemTitle", {
         values: { value: loss.value, to: loss.to ?? "" }
       });
+    case "rewrite":
+      return t("sourcePage.inPlaceEdit.lossItemRewrite", {
+        values: { ...values, to: loss.to ?? "" }
+      });
     case "role":
       return t("sourcePage.inPlaceEdit.lossItemRole", {
         values: { ...values, role: t("import.creatorRoles.contributor") }
@@ -194,18 +198,41 @@ export function lossItem(t: Translator, loss: StoredLoss): string {
 export const lossValueCap = 200;
 
 /**
+ * The text's user-perceived characters (a letter with its accents, a flag), lazily: `Intl.Segmenter`,
+ * else code points, so a cut never splits a surrogate pair either way.
+ */
+function* graphemes(text: string): Generator<string> {
+  if (typeof Intl.Segmenter === "function") {
+    for (const part of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text))
+      yield part.segment;
+    return;
+  }
+  yield* Array.from(text);
+}
+
+/**
  * A value over the cap, cut at a word boundary under it with "…"; null when it fits whole. It counts
- * and cuts in code points, so a cut never leaves half of a surrogate pair (an emoji) behind.
+ * in code points and cuts between graphemes (T243 r3), so a cut never leaves half of a surrogate pair
+ * (an emoji), a letter without its combining accent or half of a flag behind.
  */
 export function cutLossValue(text: string, cap = lossValueCap): string | null {
-  const points = Array.from(text);
-  if (points.length <= cap) return null;
-  const head = points.slice(0, cap - 1).join("");
+  if (Array.from(text).length <= cap) return null;
+  let head = "";
+  let points = 0;
+  for (const cluster of graphemes(text)) {
+    const size = Array.from(cluster).length;
+    if (points + size > cap - 1) break;
+    head += cluster;
+    points += size;
+  }
   const space = head.search(/\s\S*$/u);
   return `${(space > head.length / 2 ? head.slice(0, space) : head).trimEnd()}…`;
 }
 
-/** The loss with each of its values over the cap cut (V6); null when every value is whole. */
+/**
+ * The loss with each of its values over the cap cut (V6), a stored key it names in quotes too (an
+ * unknown field's key, a creator's detail key, a detail's key); null when every one is whole.
+ */
 export function cutLoss(loss: StoredLoss): StoredLoss | null {
   let cut = false;
   const fit = (value: string): string => {
@@ -217,12 +244,14 @@ export function cutLoss(loss: StoredLoss): StoredLoss | null {
   const next: StoredLoss = {
     ...loss,
     value: fit(loss.value),
+    field: fit(loss.field),
+    ...(loss.detailKey === undefined ? {} : { detailKey: fit(loss.detailKey) }),
     ...(loss.subject === undefined ? {} : { subject: fit(loss.subject) }),
     ...(loss.from === undefined ? {} : { from: fit(loss.from) }),
     ...(loss.to === undefined ? {} : { to: fit(loss.to) }),
     ...(loss.details === undefined
       ? {}
-      : { details: loss.details.map(([key, value]): [string, string] => [key, fit(value)]) })
+      : { details: loss.details.map(([key, value]): [string, string] => [fit(key), fit(value)]) })
   };
   return cut ? next : null;
 }
@@ -230,9 +259,9 @@ export function cutLoss(loss: StoredLoss): StoredLoss | null {
 /**
  * One loss line (T243 R3, V6): each value whole up to 200 characters; a longer value is cut at a
  * word with "ver tudo", which shows the line whole in place. Every value the line names is in the
- * whole line. (Two rulings bound what "every" covers: an identifier the schema rewrites to the same
- * identifier in canonical form, a DOI given as a doi.org URL or an ISBN with hyphens, is not a loss
- * and stays unnamed; two identifier keys of one creator that are equal once trimmed collapse into
+ * whole line. (Two rulings bound what "every" covers: an identifier the schema rewrites only by its
+ * separators or its doi.org / "doi:" prefix, a DOI given as a doi.org URL or an ISBN with hyphens,
+ * is not a loss and stays unnamed, while anything else the rewrite drops is a `rewrite` adjustment; two identifier keys of one creator that are equal once trimmed collapse into
  * one on main's parse, unnamed: recorded for a later phase.)
  */
 export function LossText({ t, loss }: { t: Translator; loss: StoredLoss }) {
@@ -423,7 +452,7 @@ export function lossValueCount(loss: StoredLoss): number {
 
 /**
  * What a save's ask is about, counted (T243):"remove 6 valores antigos e ajusta 1" (a role read as
- * another, a stored title replaced), "e pede para conferir 1" (details kept under another name).
+ * another, a stored title replaced, an identifier rewritten with more than its separators), "e pede para conferir 1" (details kept under another name).
  * `ahead`: the footer's line before the click ("Salvar pede confirmação: …"); `ask`: the ask's lead.
  */
 export function lossCounts(
@@ -431,16 +460,14 @@ export function lossCounts(
   losses: readonly StoredLoss[],
   where: "ahead" | "ask"
 ): string {
-  const adjusted = losses.filter(
-    (loss) => loss.reason === "role" || loss.reason === "title"
-  ).length;
+  const adjusts = (loss: StoredLoss) =>
+    loss.reason === "role" || loss.reason === "title" || loss.reason === "rewrite";
+  const adjusted = losses.filter(adjusts).length;
   const checked = losses.filter((loss) => loss.reason === "carried").length;
   // V7: the count is of VALUES: a line past a list's cap names each entry that leaves (203 tags
   // over a cap of 200 remove 3 values, on one line).
   const removed = losses
-    .filter(
-      (loss) => loss.reason !== "role" && loss.reason !== "title" && loss.reason !== "carried"
-    )
+    .filter((loss) => !adjusts(loss) && loss.reason !== "carried")
     .reduce((sum, loss) => sum + lossValueCount(loss), 0);
   const parts = [
     removed === 0

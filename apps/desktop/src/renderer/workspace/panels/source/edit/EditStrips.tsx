@@ -23,9 +23,10 @@ import { inlineLink } from "../SourceStrip";
  * The strip in the page's strip slot right after the save: a headline and one sentence (Ask and
  * search keep the previous text until the notes are updated: MNOTES, the superseded text stays the
  * one they read until a run makes the new notes current); the buttons, "Agora não" outlined, then
- * the route the update would use as a muted label with its glyph (P3); where "Agora não" leaves the
- * offer (A6); what the update does to the notes, one line per group (A4: the generated ones, the
- * person's own, the others, each counted with its one act); then "Saiba mais", which holds the
+ * the route the update would use as a muted label with its glyph (P3); what the update does to the
+ * notes under "Ao atualizar:", one line per group (A4: the generated ones, the person's own, the
+ * others, each counted with its one act); where "Agora não" leaves the offer (A6, after the list
+ * since T243 r3, so the list never reads as its effect); then "Saiba mais", which holds the
  * rest (that a small correction needs no update, the way to the previous text). While an edit of
  * this source is open the update waits, its reason in sight. Then, until a run makes the notes
  * again, one slim line in the same
@@ -170,21 +171,36 @@ export function consequenceLines(
     : [{ group: "whole", text: t("sourcePage.inPlaceEdit.updateMakesNew") }];
 }
 
-/** The update's list (A4): one line per group, no paragraph repeating it. */
-function UpdateList({ id, lines }: { id: string; lines: readonly UpdateLine[] }) {
+/**
+ * The update's list (A4): one line per group, no paragraph repeating it, under its lead-in "Ao
+ * atualizar:" (T243 r3), so the lines read as what the update does, never as the effect of the
+ * sentence above them. The lead and the lines are the update button's description.
+ */
+function UpdateList({ t, id, lines }: { t: Translator; id: string; lines: readonly UpdateLine[] }) {
+  const grouped = lines.some((line) => line.group !== "whole");
   return (
-    <ul id={id} data-update-consequence="" className="m-0 grid list-none gap-0.5 p-0">
-      {lines.map((line) => (
-        <li
-          key={line.group}
-          data-update-group={line.group}
-          className="flex items-start gap-2 text-sm text-foreground [text-wrap:pretty]"
-        >
-          <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-border-strong" />
-          <span className="min-w-0">{line.text}</span>
-        </li>
-      ))}
-    </ul>
+    <div id={id} className="grid gap-0.5">
+      {grouped ? (
+        <p data-update-lead="" className="m-0 text-sm text-foreground">
+          {t("sourcePage.inPlaceEdit.updateLead")}
+        </p>
+      ) : null}
+      <ul data-update-consequence="" className="m-0 grid list-none gap-0.5 p-0">
+        {lines.map((line) => (
+          <li
+            key={line.group}
+            data-update-group={line.group}
+            className="flex items-start gap-2 text-sm text-foreground [text-wrap:pretty]"
+          >
+            <span
+              aria-hidden="true"
+              className="mt-2 size-1 shrink-0 rounded-full bg-border-strong"
+            />
+            <span className="min-w-0">{line.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -412,11 +428,12 @@ export function AfterSaveStrip({
         )}
       </div>
       <div className={cn("grid gap-1.5", textColumn)}>
+        {/* A4: what the update does, one line per group of notes, in the body's ink (S2), right
+            under the buttons; then where "Agora não" leaves the offer (T243 r3). */}
+        <UpdateList t={t} id={captionId} lines={consequenceLines(t, counts)} />
         <p id={laterId} data-later-line="" className="m-0 text-xs text-secondary-foreground">
           {t("sourcePage.inPlaceEdit.notNowHint")}
         </p>
-        {/* A4: what the update does, one line per group of notes, in the body's ink (S2). */}
-        <UpdateList id={captionId} lines={consequenceLines(t, counts)} />
         <RouteProblem
           t={t}
           id={reasonId}
@@ -516,7 +533,7 @@ export function StaleLine({
           )}
         </div>
         {/* A4: what the update does, in sight under its button: one line per group of notes. */}
-        <UpdateList id={captionId} lines={consequenceLines(t, counts, textPending)} />
+        <UpdateList t={t} id={captionId} lines={consequenceLines(t, counts, textPending)} />
         <RouteProblem
           t={t}
           id={reasonId}

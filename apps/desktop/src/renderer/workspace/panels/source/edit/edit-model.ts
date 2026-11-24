@@ -84,9 +84,11 @@ export interface StoredLoss {
    * not hold; `title`: the stored title, which the save replaces with the source's own; `details`:
    * a creator's sort name and identifiers, when no written creator is that one any more (R2);
    * `carried`: a stored creator's sort name and identifiers the save keeps on a written creator whose
-   * name is not the stored one (D1): a typo fixed, or another person; the person checks which.
+   * name is not the stored one (D1): a typo fixed, or another person; the person checks which;
+   * `rewrite`: an identifier the schema rewrites dropping more than its separators or its doi.org /
+   * "doi:" prefix (an ISBN stored with "(pbk.)"): an adjustment, with what it becomes in `to`.
    */
-  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details" | "carried";
+  reason: "invalid" | "overflow" | "role" | "unknown" | "title" | "details" | "carried" | "rewrite";
   /** A creator's loss: the creator's name, when the entry has one. */
   subject?: string;
   /** A creator's loss: the creator's place among the stored creators that have a name. */
@@ -100,7 +102,7 @@ export interface StoredLoss {
   details?: Array<[string, string]>;
   /** `carried`: the stored creator's name the details were written for. */
   from?: string;
-  /** `title`: the title the save writes instead. */
+  /** `title`: the title the save writes instead; `rewrite`: the value the save writes. */
   to?: string;
   /** The stored value as the page says it (shortened). */
   value: string;
@@ -247,6 +249,23 @@ function headWithin(entries: unknown[], schema: z.ZodType): number {
   return low;
 }
 
+/** Hyphens and dashes (U+2010 to U+2015 included) and white space: what tells no identifier apart. */
+const separators = /[\s\-\u2010-\u2015]/gu;
+
+/**
+ * The stored text and the text the schema writes name the same identifier in another spelling: equal
+ * once separators and a leading doi.org URL or "doi:" are taken off both (T243 r3).
+ */
+function sameIdentifier(stored: string, written: string): boolean {
+  const bare = (text: string) =>
+    text
+      .trim()
+      .replace(/^https?:\/\/(?:dx\.)?doi\.org\//iu, "")
+      .replace(/^doi:\s*/iu, "")
+      .replace(separators, "");
+  return bare(stored) === bare(written);
+}
+
 /**
  * A stored value for one key of the kind's shape, or undefined when the schema refuses it whole.
  * What it drops or changes is pushed to `losses`, by name.
@@ -270,7 +289,18 @@ function cleanValue(key: string, value: unknown, schema: z.ZodType, losses: Stor
       )
       .filter((creator) => creator !== null);
   }
-  if (schema.safeParse(value).success) return value;
+  const parsed = schema.safeParse(value);
+  if (parsed.success) {
+    // T243 r3: a text the schema rewrites is unnamed only when the two differ by separators
+    // (hyphens, spaces) or by the doi.org / "doi:" prefix; anything else it drops is an adjustment.
+    if (
+      typeof value === "string" &&
+      typeof parsed.data === "string" &&
+      !sameIdentifier(value, parsed.data)
+    )
+      losses.push({ field: formName(key), key, reason: "rewrite", value, to: parsed.data });
+    return value;
+  }
   if (key === "provenance" && isRecord(value))
     return Object.fromEntries(
       Object.entries(value).filter(

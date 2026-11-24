@@ -4,14 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 import { SourceDescriptorSchema } from "@app/domain";
 import type { EnrichmentCandidate, SourceDetail } from "../../../../../shared/ipc";
-import {
-  cutLoss,
-  cutLossValue,
-  LossList,
-  lossCounts,
-  lossItem,
-  lossValueCount
-} from "./EditFooter";
+import { cutLoss, cutLossValue, LossList, lossCounts, lossItem } from "./EditFooter";
 import { bookDetail } from "../source-workbench-fixtures";
 import { consequenceLines } from "./EditStrips";
 import { sourceFixture } from "../source-panel-fixtures";
@@ -803,15 +796,19 @@ describe("the update's list, with its numbers (T243, A4)", () => {
   it("lists each group on its own line, one verb per act, the counts adding up to the tab's", () => {
     const t = createTranslator("pt-BR");
     expect(said(consequenceLines(t, { archived: 3, kept: 2, others: 2 }))).toEqual([
-      "3 notas geradas pelo app: são arquivadas",
+      "3 notas geradas pelo app: saem das listas, do Perguntar e da busca, sem ser apagadas",
       "2 notas que você editou ou aprovou: passam para “Notas do texto anterior”",
       "2 outras notas: ficam como estão"
     ]);
     expect(said(consequenceLines(t, { archived: 1, kept: 1, others: 1 }))).toEqual([
-      "1 nota gerada pelo app: é arquivada",
+      "1 nota gerada pelo app: sai das listas, do Perguntar e da busca, sem ser apagada",
       "1 nota que você editou ou aprovou: passa para “Notas do texto anterior”",
       "1 outra nota: fica como está"
     ]);
+    // T243 r3: what archiving does in the person's terms, as main does it
+    // (`atomicNoteRepository.replaceGeneratedForSource`: status "archived", nothing deleted; the
+    // Source page lists only current notes and the kept previous ones, Ask and search only current
+    // ones), never a place where they could be read again.
     // An empty group is no line; with no notes at all, what the update does.
     expect(said(consequenceLines(t, { archived: 0, kept: 2 }))).toEqual([
       "2 notas que você editou ou aprovou: passam para “Notas do texto anterior”"
@@ -865,7 +862,7 @@ describe("the update's list, with its numbers (T243, A4)", () => {
     ).toBe(false);
     // With no text to supersede, the person's notes stay as the others do: two groups.
     expect(said(consequenceLines(t, { archived: 3, kept: 2, others: 1 }, false))).toEqual([
-      "3 notas geradas pelo app: são arquivadas",
+      "3 notas geradas pelo app: saem das listas, do Perguntar e da busca, sem ser apagadas",
       "3 outras notas: ficam como estão"
     ]);
     expect(said(consequenceLines(t, undefined, false)).join(" ")).not.toContain(
@@ -1168,9 +1165,54 @@ describe("every stored value a save drops is named, whole (T243 R3)", () => {
     expect(html.match(/<li/gu)).toHaveLength(1);
   });
 
+  /**
+   * The values a loss list names, counted from the dropped leaves (never by the page's formula): one
+   * per line, but a line past a list's cap names each entry it drops, which are the leaves the save
+   * drops under that key less the ones its other lines name.
+   */
+  const valuesNamed = (
+    losses: ReturnType<typeof lossesFor>,
+    stored: Record<string, unknown>,
+    cleaned: Record<string, unknown>,
+    items: number
+  ) => {
+    const overflowKeys = [
+      ...new Set(losses.filter((loss) => loss.reason === "overflow").map((loss) => loss.key))
+    ];
+    return overflowKeys.reduce((sum, key) => {
+      const out: string[][] = [];
+      droppedLeaves(stored[key], cleaned[key], key, out);
+      const others = losses.filter((loss) => loss.key === key && loss.reason !== "overflow");
+      return sum + out.length - others.length - 1;
+    }, items);
+  };
+
+  /**
+   * The written creators of a seeded record: each kept one by its name, the first one with a sort
+   * name or an identifier under a near name (a letter less), so the save keeps its details under
+   * another name and the ask asks to check them (D1, "conferir").
+   */
+  const nearLines = (cleaned: Record<string, unknown>): string | null => {
+    const creators = Array.isArray(cleaned.creators) ? cleaned.creators.filter(isObject) : [];
+    const at = creators.findIndex(
+      (creator) =>
+        String(creator.name).trim().length > 3 &&
+        (typeof creator.sortName === "string" ||
+          (isObject(creator.externalIds) && !isBlank(creator.externalIds)))
+    );
+    if (at < 0) return null;
+    return creators
+      .map((creator, index) => {
+        const name = String(creator.name).trim();
+        return index === at ? name.slice(0, -1) : name;
+      })
+      .join("\n");
+  };
+
   it("seed 243: the count before the click, the ask's headline and the values listed agree", () => {
     state = 243;
     let overflowed = 0;
+    let checked = 0;
     for (let round = 0; round < 400; round += 1) {
       const stored = descriptorOf();
       const detail = paper();
@@ -1178,28 +1220,124 @@ describe("every stored value a save drops is named, whole (T243 R3)", () => {
         ...detail,
         metadata: { ...detail.metadata, descriptor: stored }
       } as SourceDetail;
-      const losses = lossesFor(sample, []);
-      if (losses.length === 0) continue;
-      const ahead = said(lossCounts(t, losses, "ahead"));
-      const html = renderToStaticMarkup(createElement(LossList, { t, losses }));
-      const lead = /data-loss-lead=""[^>]*>([^<]*)</u.exec(html)?.[1] ?? "";
-      // The values the list names: one per line, and each entry a line past a list's cap names.
-      const items = html.match(/<li/gu)?.length ?? 0;
-      const overflowExtra = losses
-        .filter((loss) => loss.reason === "overflow")
-        .reduce((sum, loss) => sum + (loss.count ?? 1) - 1, 0);
-      expect(said(lead), `round ${round}: ${lead}`).toBe(ahead);
-      expect(ahead, `round ${round}`).toBe(items + overflowExtra);
-      expect(ahead).toBe(losses.reduce((sum, loss) => sum + lossValueCount(loss), 0));
-      // The tags the save drops, counted apart from the list (the oracle's leaves under "tags").
-      const out: string[][] = [];
-      droppedLeaves(stored.tags, cleanDescriptor(sample).descriptor.tags, "tags", out);
-      const tagValues = losses
-        .filter((loss) => loss.key === "tags")
-        .reduce((sum, loss) => sum + lossValueCount(loss), 0);
-      expect(tagValues, `round ${round}: tags`).toBe(out.length);
-      if (overflowExtra > 0) overflowed += 1;
+      const cleaned = cleanDescriptor(sample).descriptor;
+      const typedLines = nearLines(cleaned);
+      // Each record saved untouched, and (when it has a creator with details) with its creators
+      // written under a near name: the ask then counts what it asks to check too.
+      const cases: Array<ReturnType<typeof lossesFor>> = [lossesFor(sample, [])];
+      if (typedLines !== null)
+        cases.push(lossesFor(sample, ["creators"], { creators: typedLines }));
+      for (const losses of cases) {
+        if (losses.length === 0) continue;
+        const aheadText = lossCounts(t, losses, "ahead");
+        const ahead = said(aheadText);
+        const html = renderToStaticMarkup(createElement(LossList, { t, losses }));
+        const lead = /data-loss-lead=""[^>]*>([^<]*)</u.exec(html)?.[1] ?? "";
+        const items = html.match(/<li/gu)?.length ?? 0;
+        expect(said(lead), `round ${round}: ${lead}`).toBe(ahead);
+        expect(ahead, `round ${round}: ${aheadText}`).toBe(
+          valuesNamed(losses, stored, cleaned, items)
+        );
+        const carried = losses.filter((loss) => loss.reason === "carried").length;
+        if (carried > 0) {
+          checked += 1;
+          const part = t(
+            carried === 1
+              ? "sourcePage.inPlaceEdit.lossCountCheckOne"
+              : "sourcePage.inPlaceEdit.lossCountCheck",
+            { values: { count: carried } }
+          );
+          expect(lead, `round ${round}: the headline's check part`).toContain(part);
+          expect(aheadText).toContain(part);
+        }
+        if (losses.some((loss) => loss.reason === "overflow")) overflowed += 1;
+      }
     }
     expect(overflowed).toBeGreaterThan(10);
+    expect(checked, "rounds whose ask asks to check a creator's details").toBeGreaterThan(10);
+  });
+
+  it("V6: a cut point inside a word moves back to the word's start", () => {
+    // 199 characters end one letter into the 23rd "palavras": the cut drops that letter.
+    const long = "palavras ".repeat(30);
+    expect(long.slice(0, 199).endsWith(" p")).toBe(true);
+    expect(cutLossValue(long)).toBe(`${"palavras ".repeat(22).trimEnd()}…`);
+  });
+
+  it("V6: a cut never splits a grapheme: a letter keeps its combining accent, a flag both halves", () => {
+    // 150 “é” written as e + U+0301: 300 code points, cut by code points between two graphemes.
+    const accented = "é".repeat(150);
+    const cut = cutLossValue(accented)!;
+    expect(cut.endsWith("é…")).toBe(true);
+    expect(Array.from(cut).length).toBeLessThanOrEqual(200);
+    const flag = "\u{1F1E7}\u{1F1F7}";
+    const flagged = cutLossValue(`${"a".repeat(198)}${flag}${"b".repeat(10)}`)!;
+    expect(flagged).toBe(`${"a".repeat(198)}…`);
+    expect(cutLossValue(`${"a".repeat(197)}${flag}${"b".repeat(10)}`)).toBe(
+      `${"a".repeat(197)}${flag}…`
+    );
+  });
+
+  it("V6: a stored key over 200 characters is cut too, whole on “ver tudo”", () => {
+    const key = `k${"y".repeat(599)}`;
+    const loss = lossesFor(paperWith({ [key]: "v" }), []).find((each) => each.key === key)!;
+    expect(lossItem(t, loss)).toContain(key);
+    const shown = lossItem(t, cutLoss(loss)!);
+    expect(shown.length).toBeLessThan(400);
+    expect(shown).toContain(`k${"y".repeat(150)}`);
+    // A creator's detail key and a removed entry's detail keys follow the same rule.
+    const creatorKey = `apelido${"z".repeat(300)}`;
+    const creatorLoss = lossesFor(
+      paperWith({ creators: [{ name: "Ana", role: "author", [creatorKey]: "Aninha" }] }),
+      []
+    ).find((each) => each.detailKey === creatorKey)!;
+    expect(cutLoss(creatorLoss)?.detailKey?.length).toBeLessThanOrEqual(200);
+    const entryLoss = lossesFor(
+      paperWith({ creators: [{ name: "", [creatorKey]: "Aninha" }] }),
+      []
+    ).find((each) => each.key === "creators")!;
+    const entryShown = lossItem(t, cutLoss(entryLoss)!);
+    expect(entryShown).not.toContain(creatorKey);
+    expect(lossItem(t, entryLoss)).toContain(creatorKey);
+  });
+
+  it("ruling (T243 r3): an identifier rewrite that drops more than separators is named as an adjustment", () => {
+    const book = bookDetail("pt-BR", Date.parse("2026-11-20T12:00:00.000Z"));
+    const bookWith = (extra: Record<string, unknown>) =>
+      ({
+        ...book,
+        metadata: {
+          ...book.metadata,
+          descriptor: { ...(book.metadata.descriptor as Record<string, unknown>), ...extra }
+        }
+      }) as SourceDetail;
+    const qualified = bookWith({
+      isbn13: "978-0-306-40615-7 (pbk.)",
+      isbn10: "0-306-40615-2 hardcover"
+    });
+    const sent = descriptorFor(qualified, { title: "Outro" }, ["title"]);
+    const written = SourceDescriptorSchema.parse(sent.ok ? sent.descriptor : {}) as {
+      isbn13?: string;
+      isbn10?: string;
+    };
+    const losses = lossesFor(qualified, ["title"]);
+    const rewrites = losses.filter((loss) => loss.reason === "rewrite");
+    // Named before the click with the stored value and what main's parse writes instead.
+    expect(rewrites.map((loss) => [loss.value, loss.to])).toEqual([
+      ["978-0-306-40615-7 (pbk.)", written.isbn13],
+      ["0-306-40615-2 hardcover", written.isbn10]
+    ]);
+    expect(rewrites.map((loss) => lossItem(t, loss))).toEqual([
+      "ISBN-13 “978-0-306-40615-7 (pbk.)”: o app guarda só o identificador; passa a “9780306406157”.",
+      "ISBN-10 “0-306-40615-2 hardcover”: o app guarda só o identificador; passa a “0306406152”."
+    ]);
+    // Counted as adjustments by the line before the click and the ask's headline (V7).
+    expect(lossCounts(t, losses, "ahead")).toBe("Salvar pede confirmação: ajusta 2.");
+    // Typed by the person, the identifier is theirs: nothing is named.
+    expect(lossesFor(qualified, ["title", "isbn13", "isbn10"])).toEqual([]);
+    // Separators, a doi.org URL or "doi:" alone stay unnamed (the earlier ruling).
+    const spaced = bookWith({ isbn13: " 978 0 306 40615 7 " });
+    expect(lossesFor(spaced, ["title"])).toEqual([]);
+    expect(lossesFor(paperWith({ doi: "doi: 10.1000/ABC.123" }), ["title"])).toEqual([]);
   });
 });

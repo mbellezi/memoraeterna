@@ -625,7 +625,9 @@ export function staysLines(plan: DeletePlan, t: Translator): string[] {
   // T243, as main does it (source-deletion-service.ts): the topics are not deleted, the placements of
   // the deleted notes go and their topics are queued for repair in the same transaction
   // (`topicHooks.itemsRemoved`, lines 312-314); only the copies the app stored are removed (its own
-  // assets folder and the upload copies folder, `removeFiles`, lines 368-381), never a file elsewhere.
+  // assets folder and the upload copies folder, `removeFiles`, lines 368-381), never a file elsewhere;
+  // those removals are said under "Vai junto" (T243 r3). A topic left empty is dissolved, not joined
+  // (`mergeLeafInto`'s "dissolve", packages/domain/src/topic-tree/operations.ts:205-222).
   lines.push(t("sourcePage.delete.stays.topics"));
   lines.push(t("sourcePage.delete.stays.original"));
   return lines;

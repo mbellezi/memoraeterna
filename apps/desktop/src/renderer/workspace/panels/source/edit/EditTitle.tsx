@@ -115,8 +115,10 @@ export function EditTitle({
     // After a refused rename, "Salvar" writes the person's title over the newer one: a line says so
     // above the buttons (D5, E3).
     const over = refusal === "conflict";
-    // The stored values the rename would drop, named before it is sent (N1).
-    const asked = edit.lossAsked && !line;
+    // The stored values the rename would drop, named before it is sent (N1). After a conflict the
+    // ask is of the newer version, asked again on the next save (T243 r3): it shows under the
+    // conflict's line, as nothing goes over a version whose losses were not shown and accepted.
+    const asked = edit.lossAsked && (!line || over);
     return (
       <div className="mb-1 grid gap-1" data-edit-title="rename">
         <h1 {...headingProps} className={cn(titleClass, "w-full")}>
@@ -159,7 +161,7 @@ export function EditTitle({
             </p>
           ) : null}
           {rename.newer ? <NewerLine t={t} id={ids.newer} value={rename.newer} /> : null}
-          {over && !asked ? (
+          {over ? (
             <p className="m-0 text-sm text-foreground [text-wrap:pretty]">
               {t("sourcePage.rename.saveOverLine")}
             </p>
@@ -282,7 +284,9 @@ export function RenameAsk({
   onEscape: () => void;
 }) {
   const { rename } = edit;
-  if (!rename || !edit.lossAsked || !rename.draft.trim() || rename.refusal) return null;
+  if (!rename || !edit.lossAsked || !rename.draft.trim()) return null;
+  // A conflict's newer version is the base now: its losses are asked for again (T243 r3).
+  if (rename.refusal && rename.refusal !== "conflict") return null;
   return (
     <div
       role="status"

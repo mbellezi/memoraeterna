@@ -2754,7 +2754,7 @@
       "goes": {
         "edited": "entre ellas, {count} que editaste",
         "editedOne": "entre ellas, 1 que editaste",
-        "files": "Su resumen, su índice de búsqueda y sus archivos guardados",
+        "files": "Su resumen, su índice de búsqueda y las copias que la app guardó de ella; si hay una bóveda de Obsidian conectada, también los archivos que la app escribió allí para ella y sus notas",
         "heading": "Se va con ella",
         "links": "{counts} entre sus notas y otras notas",
         "none": "Todavía no hay notas ni conexiones hechas a partir de ella",
@@ -2774,8 +2774,8 @@
         "knowledge": "{count} notas escritas a partir de tus preguntas, con su evidencia",
         "knowledgeOne": "1 nota escrita a partir de tus preguntas, con su evidencia",
         "others": "Tus otras fuentes y notas",
-        "topics": "Los temas: ninguno se elimina ahora; uno que quede vacío o con pocas notas puede unirse después a otro en la reorganización automática",
-        "original": "El archivo original en tu computadora: la app quita solo la copia que guardó y, si hay una bóveda de Obsidian conectada, los archivos que ella misma escribió allí para esta fuente y sus notas"
+        "topics": "Los temas: ninguno se elimina ahora; después, la reorganización automática puede deshacer uno que quede vacío y unir a otro uno que quede con pocas notas",
+        "original": "El archivo original en tu computadora"
       },
       "title": "¿Eliminar “{title}”?",
       "warned": {
@@ -3520,6 +3520,7 @@
       "lossItemNickname": "Apodo “{value}” ({name}): la app no guarda apodos; se quita.",
       "lossItemOverflow": "{field}: {count} pasan del límite de {cap}: “{value}”; se quitan.",
       "lossItemOverflowOne": "{field} “{value}”: pasa del límite de {cap}; se quita.",
+      "lossItemRewrite": "{field} “{value}”: la app guarda solo el identificador; pasa a “{to}”.",
       "lossItemRole": "Papel “{value}” ({name}): no está en la lista de la app; pasa a “{role}”.",
       "lossItemTagOverflow": "Etiquetas: {count} pasan del límite de {cap}: “{value}”; se quitan.",
       "lossItemTagOverflowOne": "Etiqueta “{value}”: pasa del límite de {cap} etiquetas; se quita.",
@@ -3573,12 +3574,13 @@
       "updateArchived": "Las notas generadas antes quedan archivadas, fuera de las listas.",
       "updateConsequence": "Actualizar genera notas nuevas; las que editaste o aprobaste pasan a “Notas del texto anterior” y salen de Preguntar y de la búsqueda. No se borra nada.",
       "updateFailed": "No se pudo iniciar la actualización de las notas. Inténtalo de nuevo.",
-      "updateGroupArchived": "{count} notas generadas por la app: se archivan",
-      "updateGroupArchivedOne": "1 nota generada por la app: se archiva",
+      "updateGroupArchived": "{count} notas generadas por la app: salen de las listas, de Preguntar y de la búsqueda, sin borrarse",
+      "updateGroupArchivedOne": "1 nota generada por la app: sale de las listas, de Preguntar y de la búsqueda, sin borrarse",
       "updateGroupMoved": "{count} notas que editaste o aprobaste: pasan a “Notas del texto anterior”",
       "updateGroupMovedOne": "1 nota que editaste o aprobaste: pasa a “Notas del texto anterior”",
       "updateGroupOthers": "{count} otras notas: siguen como están",
       "updateGroupOthersOne": "1 otra nota: sigue como está",
+      "updateLead": "Al actualizar:",
       "updateMakesNew": "Actualizar genera notas nuevas.",
       "updateNotes": "Actualizar notas con el texto nuevo",
       "updateNotesShort": "Actualizar notas",
