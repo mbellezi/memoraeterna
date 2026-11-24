@@ -2071,14 +2071,14 @@
         "confirm": "Descartar",
         "title": "¿Descartar este pegado?",
         "lostOne": {
-          "chapters": "El texto del capítulo {parts} aún no se guardó y se perderá.",
-          "sections": "El texto de la sección {parts} aún no se guardó y se perderá.",
-          "articles": "El texto de {parts} aún no se guardó y se perderá."
+          "chapters": "Descartar borra el texto del capítulo {parts}, que aún no se guardó.",
+          "sections": "Descartar borra el texto de la sección {parts}, que aún no se guardó.",
+          "articles": "Descartar borra el texto de {parts}, que aún no se guardó."
         },
         "lost": {
-          "chapters": "El texto de los capítulos {parts} aún no se guardó y se perderá.",
-          "sections": "El texto de las secciones {parts} aún no se guardó y se perderá.",
-          "articles": "Los textos de {parts} aún no se guardaron y se perderán."
+          "chapters": "Descartar borra el texto de los capítulos {parts}, que aún no se guardó.",
+          "sections": "Descartar borra el texto de las secciones {parts}, que aún no se guardó.",
+          "articles": "Descartar borra los textos de {parts}, que aún no se guardaron."
         }
       },
       "done": {
@@ -2409,6 +2409,10 @@
       "seeNext": "ver la siguiente",
       "freePastPlan": "siguiente número libre, después del plan (que termina en el {last})",
       "sameTitleRow": "línea {nth} de {count} con este título; se crearán todas",
+      "sameTitleRowSome": "línea {nth} de {total} con este título; se crearán {count}",
+      "freeNumberOne": "el {number} queda libre",
+      "freeNumbers": "los números {numbers} quedan libres",
+      "leftOutFree": "Esta línea no se creará: el {number} queda libre, y los demás números no cambian.",
       "uncheckedRow": "no comprobado con la Biblioteca",
       "failedRow": "{reason} Su texto sigue aquí.",
       "count": {

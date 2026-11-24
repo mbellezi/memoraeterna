@@ -2071,14 +2071,14 @@
         "confirm": "Abandonner",
         "title": "Abandonner ce collage ?",
         "lostOne": {
-          "chapters": "Le texte du chapitre {parts} n’a pas encore été enregistré et sera perdu.",
-          "sections": "Le texte de la section {parts} n’a pas encore été enregistré et sera perdu.",
-          "articles": "Le texte de {parts} n’a pas encore été enregistré et sera perdu."
+          "chapters": "Abandonner efface le texte du chapitre {parts}, qui n’a pas encore été enregistré.",
+          "sections": "Abandonner efface le texte de la section {parts}, qui n’a pas encore été enregistré.",
+          "articles": "Abandonner efface le texte de {parts}, qui n’a pas encore été enregistré."
         },
         "lost": {
-          "chapters": "Le texte des chapitres {parts} n’a pas encore été enregistré et sera perdu.",
-          "sections": "Le texte des sections {parts} n’a pas encore été enregistré et sera perdu.",
-          "articles": "Les textes de {parts} n’ont pas encore été enregistrés et seront perdus."
+          "chapters": "Abandonner efface le texte des chapitres {parts}, qui n’a pas encore été enregistré.",
+          "sections": "Abandonner efface le texte des sections {parts}, qui n’a pas encore été enregistré.",
+          "articles": "Abandonner efface les textes de {parts}, qui n’ont pas encore été enregistrés."
         }
       },
       "done": {
@@ -2409,6 +2409,10 @@
       "seeNext": "voir la suivante",
       "freePastPlan": "prochain numéro libre, après le plan (qui s’arrête au {last})",
       "sameTitleRow": "ligne {nth} sur {count} avec ce titre ; toutes seront créées",
+      "sameTitleRowSome": "ligne {nth} sur {total} avec ce titre ; {count} seront créées",
+      "freeNumberOne": "le {number} reste libre",
+      "freeNumbers": "les numéros {numbers} restent libres",
+      "leftOutFree": "Cette ligne ne sera pas créée : le {number} reste libre, et les autres numéros ne changent pas.",
       "uncheckedRow": "non vérifié dans la Bibliothèque",
       "failedRow": "{reason} Son texte reste ici.",
       "count": {

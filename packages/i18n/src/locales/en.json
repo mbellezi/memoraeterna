@@ -2071,14 +2071,14 @@
         "confirm": "Discard",
         "title": "Discard this paste?",
         "lostOne": {
-          "chapters": "The text of chapter {parts} has not been saved yet and will be lost.",
-          "sections": "The text of section {parts} has not been saved yet and will be lost.",
-          "articles": "The text of {parts} has not been saved yet and will be lost."
+          "chapters": "Discarding deletes the text of chapter {parts}, which has not been saved yet.",
+          "sections": "Discarding deletes the text of section {parts}, which has not been saved yet.",
+          "articles": "Discarding deletes the text of {parts}, which has not been saved yet."
         },
         "lost": {
-          "chapters": "The text of chapters {parts} has not been saved yet and will be lost.",
-          "sections": "The text of sections {parts} has not been saved yet and will be lost.",
-          "articles": "The texts of {parts} have not been saved yet and will be lost."
+          "chapters": "Discarding deletes the text of chapters {parts}, which has not been saved yet.",
+          "sections": "Discarding deletes the text of sections {parts}, which has not been saved yet.",
+          "articles": "Discarding deletes the texts of {parts}, which have not been saved yet."
         }
       },
       "done": {
@@ -2409,6 +2409,10 @@
       "seeNext": "see the next",
       "freePastPlan": "next free, past the plan (ends at {last})",
       "sameTitleRow": "row {nth} of {count} with this title; each will be created",
+      "sameTitleRowSome": "row {nth} of {total} with this title; {count} will be created",
+      "freeNumberOne": "{number} stays free",
+      "freeNumbers": "numbers {numbers} stay free",
+      "leftOutFree": "This row won’t be created: {number} stays free, and the other numbers don’t change.",
       "uncheckedRow": "not checked against the Library",
       "failedRow": "{reason} Its text stays here.",
       "count": {

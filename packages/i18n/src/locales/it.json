@@ -2071,14 +2071,14 @@
         "confirm": "Scarta",
         "title": "Scartare questo incolla?",
         "lostOne": {
-          "chapters": "Il testo del capitolo {parts} non è ancora stato salvato e andrà perso.",
-          "sections": "Il testo della sezione {parts} non è ancora stato salvato e andrà perso.",
-          "articles": "Il testo di {parts} non è ancora stato salvato e andrà perso."
+          "chapters": "Scartare cancella il testo del capitolo {parts}, che non è ancora stato salvato.",
+          "sections": "Scartare cancella il testo della sezione {parts}, che non è ancora stato salvato.",
+          "articles": "Scartare cancella il testo di {parts}, che non è ancora stato salvato."
         },
         "lost": {
-          "chapters": "Il testo dei capitoli {parts} non è ancora stato salvato e andrà perso.",
-          "sections": "Il testo delle sezioni {parts} non è ancora stato salvato e andrà perso.",
-          "articles": "I testi di {parts} non sono ancora stati salvati e andranno persi."
+          "chapters": "Scartare cancella il testo dei capitoli {parts}, che non è ancora stato salvato.",
+          "sections": "Scartare cancella il testo delle sezioni {parts}, che non è ancora stato salvato.",
+          "articles": "Scartare cancella i testi di {parts}, che non sono ancora stati salvati."
         }
       },
       "done": {
@@ -2409,6 +2409,10 @@
       "seeNext": "vedi la successiva",
       "freePastPlan": "prossimo numero libero, dopo il piano (che finisce al {last})",
       "sameTitleRow": "riga {nth} di {count} con questo titolo; saranno create tutte",
+      "sameTitleRowSome": "riga {nth} di {total} con questo titolo; ne saranno create {count}",
+      "freeNumberOne": "il {number} resta libero",
+      "freeNumbers": "i numeri {numbers} restano liberi",
+      "leftOutFree": "Questa riga non sarà creata: il {number} resta libero, e gli altri numeri non cambiano.",
       "uncheckedRow": "non verificato nella Biblioteca",
       "failedRow": "{reason} Il suo testo resta qui.",
       "count": {

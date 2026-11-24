@@ -2071,14 +2071,14 @@
         "confirm": "Descartar",
         "title": "Descartar esta colagem?",
         "lostOne": {
-          "chapters": "O texto do capítulo {parts} ainda não foi salvo e será perdido.",
-          "sections": "O texto da seção {parts} ainda não foi salvo e será perdido.",
-          "articles": "O texto de {parts} ainda não foi salvo e será perdido."
+          "chapters": "Descartar apaga o texto do capítulo {parts}, que ainda não foi salvo.",
+          "sections": "Descartar apaga o texto da seção {parts}, que ainda não foi salvo.",
+          "articles": "Descartar apaga o texto de {parts}, que ainda não foi salvo."
         },
         "lost": {
-          "chapters": "O texto dos capítulos {parts} ainda não foi salvo e será perdido.",
-          "sections": "O texto das seções {parts} ainda não foi salvo e será perdido.",
-          "articles": "O texto de {parts} ainda não foi salvo e será perdido."
+          "chapters": "Descartar apaga o texto dos capítulos {parts}, que ainda não foi salvo.",
+          "sections": "Descartar apaga o texto das seções {parts}, que ainda não foi salvo.",
+          "articles": "Descartar apaga os textos de {parts}, que ainda não foram salvos."
         }
       },
       "done": {
@@ -2409,6 +2409,10 @@
       "seeNext": "ver a próxima",
       "freePastPlan": "próximo livre, depois do plano (até o {last})",
       "sameTitleRow": "linha {nth} de {count} com este título; todas serão criadas",
+      "sameTitleRowSome": "linha {nth} de {total} com este título; {count} serão criadas",
+      "freeNumberOne": "o {number} fica livre",
+      "freeNumbers": "os números {numbers} ficam livres",
+      "leftOutFree": "Esta linha não será criada: o {number} fica livre, e os outros números não mudam.",
       "uncheckedRow": "não conferido com a Biblioteca",
       "failedRow": "{reason} O texto continua aqui.",
       "count": {

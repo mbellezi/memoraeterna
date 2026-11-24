@@ -34,6 +34,7 @@ import {
   duplicateScope,
   anchoredOn,
   findDuplicates,
+  freedNumbers,
   isLeftOut,
   isOpen,
   isSkipped,
@@ -44,6 +45,7 @@ import {
   titleKey,
   type BulkRow,
   type FrozenAnswer,
+  type LibraryDuplicate,
   type PasteChoices,
   type RowStatus
 } from "./bulk-model";
@@ -454,6 +456,12 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         separates: 0,
         joinsUndone: 0,
         levelSwitches: 0,
+        realLevelSwitches: 0,
+        libraryFound: 0,
+        librarySkips: 0,
+        createAgain: 0,
+        releasedShown: 0,
+        releasedGone: 0,
         partsReread: 0,
         pinnedRowWritten: 0,
         anchorsSkipped: 0,
@@ -484,10 +492,21 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         const read = labels.map(numeral).filter((each) => each !== null);
         return read.some((each) => each.roman) && read.some((each) => !each.roman);
       };
+      // r3b: a text "in the Library" (K1c), decided by the text alone, so a re-read finds the same.
+      const inLibrary = (text: string) => {
+        let hash = 7;
+        for (let index = 0; index < text.length; index += 1)
+          hash = (hash * 31 + text.charCodeAt(index)) | 0;
+        return (hash >>> 0) % 4 === 0;
+      };
       for (let sequence = 0; sequence < sequences; sequence += 1) {
-        const count = 4 + Math.floor(random() * 3);
+        let count = 4 + Math.floor(random() * 3);
+        // r3b, m1: a third of the pastes hold two heading levels ("## …" under some "# …"), so a
+        // heading-level switch makes another split; those always open with a lead, so the lead of
+        // either split is a text no part holds.
+        const twoLevel = random() < 0.35;
         // T243: some rows repeat an earlier one, heading and text (K1d); half the pastes have a lead.
-        const heads: string[] = [];
+        let heads: string[] = [];
         const bodies: string[] = [];
         for (let index = 0; index < count; index += 1) {
           if (index > 0 && random() < 0.2) {
@@ -496,7 +515,18 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             bodies.push(bodies[copy]!);
           } else {
             heads.push(pick(headings));
-            bodies.push(`texto ${sequence}-${index}`);
+            // A part's body; in a two-level paste, often a "## …" under it (at times right under the
+            // "# …", so a part has one text, and one key, in both splits), at times a copy of one.
+            const body = `texto ${sequence}-${index}`;
+            if (!twoLevel || (index > 1 && random() < 0.3)) bodies.push(body);
+            else {
+              const sub =
+                index > 0 && random() < 0.25
+                  ? (bodies[Math.floor(random() * index)]!.split("## ")[1] ??
+                    `${pick(headings)}\nsub ${sequence}-${index}`)
+                  : `${pick(headings)}\nsub ${sequence}-${index}`;
+              bodies.push(`${random() < 0.3 ? "" : `${body}\n\n`}## ${sub}`);
+            }
           }
         }
         // V2: a third of the pastes hold one text three times, so a middle copy can anchor the
@@ -504,7 +534,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         // Half of those open with the acts that reach it: the first copy left out, the last one
         // answered "Não criar" (on the middle one), the first taken back, the middle one answered
         // "Não criar": the last one's answer goes, said on its row, asked again on the first.
-        const script: Array<{ index: number; act: "out" | "skip" | "back" }> = [];
+        const script: Array<{ index: number; act: "out" | "skip" | "back" | "create" }> = [];
         if (random() < 0.35) {
           const first = Math.floor(random() * (count - 2));
           const second = first + 1 + Math.floor(random() * (count - first - 2));
@@ -518,14 +548,32 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
               { index: first, act: "out" },
               { index: count - 1, act: "skip" },
               { index: first, act: "back" },
-              { index: second, act: "skip" }
+              { index: second, act: "skip" },
+              // r3b, M1: the middle copy answered "Criar aqui mesmo assim": it will be created, so
+              // the last one's line goes; it is the middle one's repeat again, with no answer.
+              { index: second, act: "create" }
             );
         }
-        const lead = random() < 0.5 ? `Uma nota antes de tudo, ${sequence}.` : null;
-        const text = [lead, ...heads.map((heading, index) => `# ${heading}\n${bodies[index]}`)]
+        const leadLine = random() < 0.5 || twoLevel ? `Uma nota antes de tudo, ${sequence}.` : null;
+        const text = [leadLine, ...heads.map((heading, index) => `# ${heading}\n${bodies[index]}`)]
           .filter((part): part is string => part !== null)
           .join("\n\n");
-        const split = splitByHeadings(text);
+        let level = 1;
+        let split = splitByHeadings(text, level);
+        let lead = split.lead?.text ?? null;
+        // r3b: what the preview found in the Library, by the text saved (`textKey`), as the panel
+        // keeps it: each row checked once, before any attempt (`duplicateScope`).
+        const found: Record<string, LibraryDuplicate | null> = {};
+        const check = (rows: readonly BulkRow[]) => {
+          if (tried) return;
+          for (const row of duplicateScope(rows).checkable) {
+            if (row.textKey in found) continue;
+            found[row.textKey] = inLibrary(row.text)
+              ? { id: `lib-${row.textKey}`, title: "Na Biblioteca", parentTitle: null }
+              : null;
+            if (found[row.textKey]) tally.libraryFound += 1;
+          }
+        };
         let parts = writtenPool.filter(() => random() < 0.5);
         let current: ContentsPlanEntry[] = startPlan;
         const base = () => ({
@@ -549,7 +597,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         let statuses: Record<string, RowStatus> = {};
         const answersNow = () => choices.answers;
         const choicesAnswers = answersNow;
-        const keys = bulkRows({ ...base(), chosen }).map((row) => row.key);
+        let keys = bulkRows({ ...base(), chosen }).map((row) => row.key);
         // The panel's `skipped` (BulkPaste): answered "skip", or kept out by a save.
         const skippedSet = () =>
           new Set([
@@ -669,10 +717,15 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         };
         let leadSavedCount = 0;
         let before = settledRead();
+        check(before);
         for (let act = 0; act < acts; act += 1) {
           const where = `${name}, sequence ${sequence}, act ${act}`;
           const scripted = script.shift();
           const at = scripted?.index ?? Math.floor(random() * count);
+          // r3b: the rows that say "released" before the act, to count the lines that went.
+          const linesBefore = new Set(
+            before.flatMap((row) => (releasedBy(choices, before, row) ? [row.key] : []))
+          );
           const kind = scripted ? 0.6 : random();
           const attempted = tried;
           const answers = answersNow();
@@ -705,17 +758,24 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             const row = !scripted && anchoring && random() < 0.5 ? anchoring : before[at]!;
             untouched = (index) => index !== row.index;
             if (row.existing || statuses[row.key]?.kind === "saved") continue;
-            if (answers[row.key]?.answer === "skip") {
+            const answered = answers[row.key];
+            if (answered?.answer === "skip" && answered.of !== null) {
+              // r3b: a "Não criar" row has the two choices only: "Criar aqui mesmo assim".
+              if (!isOpen(row, statuses[row.key])) continue;
+              answerRow(row, { answer: "create", of: answered.of });
+              tally.createAgain += 1;
+            } else if (answered?.answer === "skip") {
               tally.takenBack += 1;
               if (attempted) tally.takenBackAfterAttempt += 1;
               answerRow(row, null);
             } else {
-              const duplicate = duplicateOf(row, {}, answers);
+              const duplicate = duplicateOf(row, found, answers);
               const asRepeat = scripted ? scripted.act === "skip" : random() < 0.6;
-              if (duplicate?.kind === "repeat" && asRepeat) {
+              if (duplicate !== null && asRepeat) {
                 if (anchoredOn(answers, row.key).length > 0) tally.anchorsSkipped += 1;
                 answerRow(row, { answer: "skip", of: duplicate });
-                tally.repeatSkips += 1;
+                if (duplicate.kind === "repeat") tally.repeatSkips += 1;
+                else tally.librarySkips += 1;
               } else {
                 if (row.clash) tally.leftOut += 1;
                 if (attempted) tally.leftOutAfterAttempt += 1;
@@ -727,7 +787,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             // An attempt through `saveBulk` (C6, T243 iv): the first freezes every number and the
             // lead's row; the api stops at a random row; the rows saved are read back as written
             // parts. A retry sends only what is missing.
-            const open = bulkTally(before, statuses, {}, answers);
+            const open = bulkTally(before, statuses, found, answers);
             if (open.clashes.length > 0 || open.missing.length === 0) continue;
             if (!attempted) {
               tried = true;
@@ -760,9 +820,10 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             tally.sent += sent.length;
             // V1: the lead text is in what is sent if and only if the screen says it goes in, and
             // into exactly the row it names; it is saved once at most over the whole paste.
-            if (lead !== null)
+            const leadText = lead;
+            if (leadText !== null)
               sentRows.forEach((row, place) => {
-                const carries = sent[place]!.includes(lead);
+                const carries = sent[place]!.includes(leadText);
                 expect(
                   carries,
                   `${where}, the lead in “${row.title}” (${said.kind}) as the screen says`
@@ -824,14 +885,27 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             joinAct = true;
             untouched = () => true;
             lookBefore = before;
-          } else if (!attempted && random() < 0.2) {
+          } else if (!attempted && random() < (twoLevel ? 0.5 : 0.2)) {
             // V1: a heading-level switch (and back): the panel clears the row states and the typed
-            // numbers, chooses again, and the model's `atNewSplit` drops the join.
-            choices = atNewSplit(choices);
+            // numbers, chooses again, and the model's `atNewSplit` drops the join. r3b, m1: in a
+            // two-level paste the split changes for real (other rows, other keys, another lead),
+            // and every answer, release and leave-out goes with the old split.
+            choices = atNewSplit();
             statuses = {};
             for (const index of Object.keys(typed)) delete typed[Number(index)];
+            if (twoLevel && split.levels.includes(2)) {
+              level = level === 1 ? 2 : 1;
+              split = splitByHeadings(text, level);
+              heads = split.parts.map((part) => part.heading);
+              count = split.parts.length;
+              lead = split.lead?.text ?? null;
+              script.length = 0;
+              tally.realLevelSwitches += 1;
+            }
             chosen = chooseNumbers(base());
             choicePlan = current;
+            keys = bulkRows({ ...base(), chosen }).map((row) => row.key);
+            oracle(`${where}, a new split`);
             leadReset = true;
             untouched = () => false;
             tally.levelSwitches += 1;
@@ -872,7 +946,31 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
           }
           const joinedBefore = before.some((row) => row.leadJoined);
           const after = settledRead();
+          check(after);
           const skipped = skippedSet();
+          if (leadReset) {
+            // m1: nothing frozen survives a new split.
+            expect(choices, `${where}, the choices after a new split`).toEqual(noChoices);
+          }
+          // r3b, M1: a released line is true whenever it shows: the row it names will not be
+          // created (answered "Não criar" or left out, not a written part), and the row itself has
+          // no answer. Read over time: a line that went is counted.
+          for (const row of after) {
+            const line = releasedBy(choices, after, row);
+            if (line === null) {
+              if (linesBefore.has(row.key) && choicesAnswers()[row.key] === undefined)
+                tally.releasedGone += 1;
+              continue;
+            }
+            tally.releasedShown += 1;
+            expect(
+              line.existing === null && skipped.has(line.key),
+              `${where}, “${row.title}” says “${line.title}” is left out, and it will be created`
+            ).toBe(true);
+            expect(choicesAnswers()[row.key], `${where}, a released line on an answered row`).toBe(
+              undefined
+            );
+          }
           // V1: the join's one truth is the model's: the screen's account (`leadOf`) and the rows
           // agree; a join is never made again by itself; a new split leaves it apart.
           const view = leadOf(choices.lead, after, choicesAnswers(), lead !== null);
@@ -912,7 +1010,9 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             ).not.toBe(null);
             if (row.repeatOf) {
               tally.releasedStillRepeat += 1;
-              expect(duplicateOf(row, {}, choicesAnswers())?.kind, where).toBe("repeat");
+              expect(duplicateOf(row, found, choicesAnswers())?.kind, where).toBe(
+                found[row.textKey] ? "library" : "repeat"
+              );
               expect(isSkipped(row, choicesAnswers()), where).toBe(false);
             }
           }
@@ -1104,6 +1204,13 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
       expect(tally.separates).toBeGreaterThan(5);
       expect(tally.joinsUndone).toBeGreaterThan(0);
       expect(tally.levelSwitches).toBeGreaterThan(10);
+      // r3b: the generator reaches what the verifier's census found unreached.
+      expect(tally.realLevelSwitches).toBeGreaterThan(10);
+      expect(tally.libraryFound).toBeGreaterThan(50);
+      expect(tally.librarySkips).toBeGreaterThan(10);
+      expect(tally.createAgain).toBeGreaterThan(10);
+      expect(tally.releasedShown).toBeGreaterThan(10);
+      expect(tally.releasedGone).toBeGreaterThan(0);
       expect(tally.partsReread).toBeGreaterThan(20);
       expect(tally.pinnedRowWritten).toBeGreaterThan(0);
       expect(tally.leadSent).toBeGreaterThan(5);
@@ -2715,8 +2822,7 @@ describe("the lead's join, the repeats and the kept line (T243 V1, V2, V3, R7, V
     expect(choices.lead).toEqual(leadApart);
     expect(rows.some((row) => row.leadJoined)).toBe(false);
     // A new split drops a join outright.
-    const joined = { ...choices, lead: joinLeadTo({ ...base, joinLead: true }) };
-    expect(atNewSplit(joined).lead).toEqual(leadApart);
+    expect(atNewSplit().lead).toEqual(leadApart);
   });
 
   it("V1: a row this paste saved with the lead keeps it when read back as written", () => {
@@ -2830,5 +2936,162 @@ describe("the lead's join, the repeats and the kept line (T243 V1, V2, V3, R7, V
     expect(
       keptSaying([{ number: "4", title: "Quatro" }], [{ number: "iv", title: "Prefácio" }])
     ).toEqual({ names: null, count: 1 });
+  });
+
+  it("M1 (r3b): a released line is said only while its anchor will not be created; created again, the row is an ordinary repeat, asked again", () => {
+    // The verifier's RELEASED-STALE: B “Não criar” on A; A “Não criar” on the Library (B released,
+    // said); A “Criar aqui mesmo assim”: A is created, so the line goes and B is A's repeat again,
+    // with no answer (its old “Não criar” is not restored).
+    const text = "# Notas\nX igual.\n\n# Notas\nX igual.\n\n# Fim\nY.";
+    const base = {
+      split: split(text),
+      joinLead: false,
+      kind: "BookChapter" as const,
+      plan: null,
+      parts: []
+    };
+    const read = (choices: PasteChoices) =>
+      bulkRows({ ...base, skipped: skippedOf(choices.answers) });
+    const library = {
+      kind: "library" as const,
+      found: { id: "lib", title: "Notas antigas", parentTitle: null }
+    };
+    let choices = noChoices;
+    let rows = read(choices);
+    choices = answerOn(choices, rows[1]!, {
+      answer: "skip",
+      of: duplicateOf(rows[1]!, {}, {})
+    }).choices;
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: library }).choices;
+    rows = read(choices);
+    expect(releasedBy(choices, rows, rows[1]!)?.key).toBe(rows[0]!.key);
+    choices = answerOn(choices, rows[0]!, { answer: "create", of: library }).choices;
+    rows = read(choices);
+    expect(choices.released).toEqual({});
+    expect(releasedBy(choices, rows, rows[1]!)).toBeNull();
+    expect(choices.answers[rows[1]!.key]).toBeUndefined();
+    expect(rows[1]!.repeatOf?.key).toBe(rows[0]!.key);
+    // Not created again by the old release: A “Não criar” once more releases nothing (B has no answer).
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: library }).choices;
+    rows = read(choices);
+    expect(releasedBy(choices, rows, rows[1]!)).toBeNull();
+  });
+
+  it("M1 (r3b): a row answered again keeps no release, and a line is never read against the row's own answer (mutants x1, x5)", () => {
+    const text = "# Notas\nX igual.\n\n# Notas\nX igual.\n\n# Notas\nX igual.";
+    const base = {
+      split: split(text),
+      joinLead: false,
+      kind: "BookChapter" as const,
+      plan: null,
+      parts: []
+    };
+    const read = (choices: PasteChoices) =>
+      bulkRows({ ...base, skipped: skippedOf(choices.answers) });
+    let choices = noChoices;
+    let rows = read(choices);
+    // C “Não criar” on B... B is a repeat of A: C repeats A first; leave A out so C repeats B.
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: null }).choices;
+    rows = read(choices);
+    choices = answerOn(choices, rows[2]!, {
+      answer: "skip",
+      of: duplicateOf(rows[2]!, {}, choices.answers)
+    }).choices;
+    choices = answerOn(choices, rows[1]!, { answer: "skip", of: null }).choices;
+    rows = read(choices);
+    expect(choices.released).toEqual({ [rows[2]!.key]: rows[1]!.key });
+    // C answered again (left out itself): its release is consumed, not kept for later.
+    choices = answerOn(choices, rows[2]!, { answer: "skip", of: null }).choices;
+    expect(choices.released).toEqual({});
+    // The line reads the row's own answer first, whatever the record holds.
+    rows = read(choices);
+    const stale: PasteChoices = { ...choices, released: { [rows[2]!.key]: rows[1]!.key } };
+    expect(releasedBy(stale, rows, rows[2]!)).toBeNull();
+  });
+
+  it("m1 (r3b): a heading-level switch takes every answer, release, leave-out and the join with the old split", () => {
+    const text = "# P\n# P\n## B\n# P\n## C\nx\n# P\n## C\nx";
+    const at = (level: number) => splitByHeadings(text, level);
+    const read = (level: number, choices: PasteChoices) =>
+      bulkRows({
+        split: at(level),
+        joinLead: false,
+        kind: "BookChapter",
+        plan: null,
+        parts: [],
+        skipped: skippedOf(choices.answers)
+      });
+    let choices = noChoices;
+    let rows = read(2, choices);
+    choices = answerOn(choices, rows[2]!, {
+      answer: "skip",
+      of: duplicateOf(rows[2]!, {}, {})
+    }).choices;
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: null }).choices;
+    expect(Object.keys(choices.answers)).toHaveLength(2);
+    // The key of “## C” (2nd copy) survives the switch; the row it repeated does not.
+    const keysAfter = read(1, noChoices).map((row) => row.key);
+    expect(keysAfter).toContain(rows[2]!.key);
+    const answered = choices.answers[rows[2]!.key]!.of;
+    expect(answered?.kind).toBe("repeat");
+    expect(keysAfter).not.toContain(answered?.kind === "repeat" ? answered.anchor : null);
+    choices = atNewSplit();
+    expect(choices).toEqual(noChoices);
+    rows = read(1, choices);
+    // Nothing frozen names a key the new split does not have; no row is kept as a copy of nothing.
+    for (const row of rows) expect(isSkipped(row, choices.answers)).toBe(false);
+  });
+
+  it("x4 (r3b): “Juntar a …” names the row the click joins, never a row left out", () => {
+    const text = "Antes.\n\n# Alfa\nA.\n\n# Beta\nB.\n\n# Gama\nG.";
+    const base = { split: split(text), kind: "BookChapter" as const, plan: null, parts: [] };
+    let choices = noChoices;
+    let rows = bulkRows({ ...base, joinLead: false });
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: null }).choices;
+    const skipped = skippedOf(choices.answers);
+    rows = bulkRows({ ...base, joinLead: false, skipped });
+    const view = leadOf(choices.lead, rows, choices.answers, true);
+    expect(view).toMatchObject({ kind: "apart", candidate: { title: "Beta" } });
+    const pin = joinLeadTo({ ...base, joinLead: true, skipped }).pin;
+    expect(view.kind === "apart" ? view.candidate?.key : null).toBe(pin);
+  });
+
+  it("point 6 (r3b): a row not created whose number the others skip leaves it free, named; no number moves", () => {
+    const parts = Array.from({ length: 12 }, (_, at) => ({
+      id: `w${at + 1}`,
+      title: `Escrito ${at + 1}`,
+      number: String(at + 1),
+      firstPage: null
+    }));
+    const base = {
+      split: split("# A\na.\n\n# B\nb.\n\n# C\nc.\n\n# D\nd."),
+      joinLead: false,
+      kind: "BookChapter" as const,
+      plan: null,
+      parts
+    };
+    const chosen = chooseNumbers(base);
+    const plain = bulkRows({ ...base, chosen });
+    expect(freedNumbers({ ...base, chosen }, plain)).toEqual(new Map());
+    // B (14) not created: 13, 15, 16 are created, 14 is free.
+    const skipB = new Set([plain[1]!.key]);
+    const rows = bulkRows({ ...base, chosen, skipped: skipB });
+    expect(rows.map((row) => row.number)).toEqual(["13", "14", "15", "16"]);
+    expect(freedNumbers({ ...base, chosen, skipped: skipB }, rows)).toEqual(
+      new Map([[plain[1]!.key, "14"]])
+    );
+    // D (16), the last, not created: no hole, nothing said.
+    const skipD = new Set([plain[3]!.key]);
+    expect(
+      freedNumbers(
+        { ...base, chosen, skipped: skipD },
+        bulkRows({ ...base, chosen, skipped: skipD })
+      )
+    ).toEqual(new Map());
+    // B's 14 typed on C: 14 is held, not free.
+    const typed = bulkRows({ ...base, chosen, skipped: skipB, typed: { 2: "14" } });
+    expect(freedNumbers({ ...base, chosen, skipped: skipB, typed: { 2: "14" } }, typed)).toEqual(
+      new Map()
+    );
   });
 });

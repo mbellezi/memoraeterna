@@ -843,13 +843,13 @@ export function joinLeadTo(input: BulkInput): LeadState {
 }
 
 /**
- * Another split of the text (a heading-level switch) or a new paste: the rows are others, so the join
- * goes (V1); the answers stay with the rows whose keys they name.
+ * Another split of the text (a heading-level switch) or a new paste: the rows are others (T243 r3b,
+ * m1). Every choice goes with the old split, as the join does (V1): the answers, the leave-outs and
+ * the released rows, so nothing frozen names a row the new split does not have (a key can survive a
+ * switch while the row it repeated does not). The panel drops the typed numbers with it. The switch
+ * is offered only while nothing was attempted, so no saved row is behind it.
  */
-export const atNewSplit = (choices: PasteChoices): PasteChoices => ({
-  ...choices,
-  lead: leadApart
-});
+export const atNewSplit = (): PasteChoices => noChoices;
 
 /**
  * One answer on a row, set or taken back (T243 R1, R2, R4, V1, V2): a row that stops being created
@@ -867,7 +867,9 @@ export function answerRow(
   const change = setAnswer(choices.answers, row, next);
   const released: Record<string, string> = { ...choices.released };
   delete released[row.key];
-  if (next === null)
+  // T243 r3b, M1: a row that will be created again ("Criar aqui mesmo assim", "Incluir de novo")
+  // released nothing: its released rows are ordinary repeats again, with no answer (asked again).
+  if (next?.answer !== "skip")
     for (const [key, anchor] of Object.entries(released))
       if (anchor === row.key) delete released[key];
   for (const key of change.released) released[key] = row.key;
@@ -939,6 +941,9 @@ export function leadOf(
  * The anchor whose leave-out or "Não criar" released this row's "Não criar" (R1 c, V2): said on the
  * row while it is open and not left out, also while it is still a repeat of another row (it is asked
  * again, against its new anchor, never answered for the person). Null when nothing was released.
+ * T243 r3b, M1: read from the state as it is now, never remembered: the line says the anchor will
+ * not be created, so it is shown only while that is true (the anchor is answered "Não criar" or left
+ * out, and no written part answers it) and while the row has no answer of its own.
  */
 export function releasedBy(
   choices: PasteChoices,
@@ -947,7 +952,45 @@ export function releasedBy(
 ): BulkRow | null {
   const anchor = choices.released[row.key];
   if (anchor === undefined || choices.answers[row.key] !== undefined) return null;
-  return rows.find((each) => each.key === anchor) ?? null;
+  const named = rows.find((each) => each.key === anchor) ?? null;
+  return named !== null && isSkipped(named, choices.answers) ? named : null;
+}
+
+/**
+ * The numbers left free (T243 r3b, point 6): a pasted row that will not be created (left out,
+ * "Não criar", kept out by a save) whose number no written part and no row to be created holds,
+ * below a number that will be created: the numbers created skip it ("13, 15 e 16"), so the screen
+ * names it ("o 14 fica livre") instead of leaving a silent hole. No number moves: an act on one row
+ * never changes another row's number. By row key, the number as the row holds it.
+ */
+export function freedNumbers(input: BulkInput, rows: readonly BulkRow[]): Map<string, string> {
+  const layout = layoutOf(input);
+  const freed = new Map<string, string>();
+  if (!layout.numbered) return freed;
+  const notCreated = (row: BulkRow) =>
+    row.existing === null && input.skipped?.has(row.key) === true;
+  const created = rows.filter((row) => row.existing === null && !notCreated(row));
+  const held = new Set([
+    ...layout.writtenValues,
+    ...created.flatMap((row) => {
+      const value = layout.valueOf(row.number);
+      return value === undefined ? [] : [value];
+    })
+  ]);
+  // In a book with two sequences ("I" beside "1") a number is compared within its own sequence.
+  const family = (number: PartNumber) => (layout.mixed ? number.style === "arabic" : true);
+  const createdNumbers = created
+    .map((row) => parsePartNumber(row.number))
+    .filter((number): number is PartNumber => number !== null);
+  for (const row of rows) {
+    if (!notCreated(row) || row.number === null) continue;
+    const value = layout.valueOf(row.number);
+    const own = parsePartNumber(row.number);
+    if (value === undefined || own === null || held.has(value)) continue;
+    if (createdNumbers.some((other) => family(other) === family(own) && other.value > own.value))
+      freed.set(row.key, row.number);
+  }
+  return freed;
 }
 
 export type BulkApi = {

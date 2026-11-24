@@ -467,7 +467,7 @@ describe("what the paste says and asks (T242 round 7)", () => {
     await settle();
     const dialog = q('[role="alertdialog"]');
     expect(dialog.textContent).toContain(
-      "The text of chapters 3 and 4 has not been saved yet and will be lost."
+      "Discarding deletes the text of chapters 3 and 4, which has not been saved yet."
     );
     expect(dom.document.activeElement?.textContent).toBe("Keep editing");
     expect(onClose).not.toHaveBeenCalled();
@@ -551,7 +551,7 @@ describe("many parts at once", () => {
     expect(q("[data-bulk-consequence]").closest(".sticky")).toBeNull();
     // B-resume: what "Descartar" loses is read before the click.
     expect(q("[data-bulk-discard-what]").textContent).toBe(
-      "The text of chapters 3 and 4 has not been saved yet and will be lost."
+      "Discarding deletes the text of chapters 3 and 4, which has not been saved yet."
     );
     // G4: what "Tentar de novo" does and what "Fechar" keeps.
     expect(q("[data-bulk-consequence]").textContent).toContain("Chapter 2 is already saved");

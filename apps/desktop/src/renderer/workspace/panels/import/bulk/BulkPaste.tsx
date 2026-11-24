@@ -65,6 +65,7 @@ import {
   duplicateOf,
   duplicateScope,
   findDuplicates,
+  freedNumbers,
   isLeftOut,
   isOpen,
   isSkipped,
@@ -387,6 +388,12 @@ export function BulkPaste({
   const lead = leadOf(choices.lead, rows, answers, split.lead !== null);
   const shown = statuses;
   const tally = bulkTally(rows, shown, found, answers);
+  // Point 6 (r3b): a row not created whose number the numbers created skip leaves that number free,
+  // said in the header and on the row; no number moves.
+  const freed = freedNumbers(
+    { split, joinLead: false, kind, plan: container.plan?.entries ?? null, parts, skipped },
+    rows
+  );
   const attempted = rows.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
   // T243: no rest: the list keeps the height to the footer's edge, a row the edge cuts counted below.
   const below = useRowsBelow(list, footer, `${view}:${rows.length}:${attempted}`, { rest: false });
@@ -595,6 +602,14 @@ export function BulkPaste({
         : null;
   const listed = [...toCreateNumbers, ...(waitingItem ? [waitingItem] : [])];
   const createCount = tally.missing.length;
+  // Point 6 (r3b): the numbers the created ones skip, named after them ("13, 15 e 16; o 14 fica livre").
+  const freeNumbers = [...new Set(rows.flatMap((row) => freed.get(row.key) ?? []))];
+  const freeNote =
+    attempted || toCreateNumbers.length === 0 || freeNumbers.length === 0
+      ? null
+      : freeNumbers.length === 1
+        ? t("import.bulk.freeNumberOne", { values: { number: freeNumbers[0]! } })
+        : t("import.bulk.freeNumbers", { values: { numbers: listText(freeNumbers, t.locale) } });
   // S2: nothing to create is one statement, in the header (no count of zero, no second line).
   const nothingLine =
     !attempted && rows.length > 0 && tally.toCreate.length === 0
@@ -611,12 +626,12 @@ export function BulkPaste({
     ? nothingLine
     : !attempted
       ? listed.length > 0
-        ? t(
+        ? `${t(
             createCount === 1
               ? byUnit("import.bulk.willCreateOne", unit)
               : byUnit("import.bulk.willCreate", unit),
             { values: { count: createCount, numbers: listText(listed, t.locale) } }
-          )
+          )}${freeNote ? `; ${freeNote}` : ""}`
         : t(
             createCount === 1
               ? byUnit("import.bulk.willCreateOneBare", unit)
@@ -640,20 +655,23 @@ export function BulkPaste({
             }
           );
   // M4: rows that share a title, each said on its row; a title shared only with a row left out is
-  // shared with nothing that will be created.
+  // shared with nothing that will be created. m2 (r3b): the count is every row of that title that
+  // will be created, repeats included; the row's place is its "(a Nª)" among all rows of its title,
+  // so the tag and the sentences name a row alike ("linha 3 de 3 …; 2 serão criadas").
   const createdTitles = new Map<string, number>();
   for (const row of tally.missing)
-    if (!row.repeatOf)
-      createdTitles.set(titleKey(row.title), (createdTitles.get(titleKey(row.title)) ?? 0) + 1);
+    createdTitles.set(titleKey(row.title), (createdTitles.get(titleKey(row.title)) ?? 0) + 1);
   const sameTitles = attempted
     ? []
-    : tally.missing.filter(
-        (row) => !row.repeatOf && (createdTitles.get(titleKey(row.title)) ?? 0) > 1
-      );
+    : tally.missing.filter((row) => (createdTitles.get(titleKey(row.title)) ?? 0) > 1);
   const sameTitleOf = (row: BulkRow) => {
-    if (!sameTitles.includes(row)) return null;
-    const peers = sameTitles.filter((other) => titleKey(other.title) === titleKey(row.title));
-    return { nth: peers.indexOf(row) + 1, count: peers.length };
+    const place = ordinals.get(row.key);
+    if (!sameTitles.includes(row) || !place) return null;
+    return {
+      nth: place.nth,
+      total: place.count,
+      count: createdTitles.get(titleKey(row.title)) ?? 0
+    };
   };
   // Q1: the duplicate check ran and has ended (said once, politely).
   const checkEnded =
@@ -1234,10 +1252,12 @@ export function BulkPaste({
                       <span className="[overflow-wrap:normal]">
                         {lead.kind === "joined"
                           ? t("import.bulk.leadSeparate")
-                          : leadName(leadTarget, {
-                              number: byUnit("import.bulk.leadJoin", unit),
-                              title: "import.bulk.leadJoinTitle"
-                            })}
+                          : keepLastTwo(
+                              leadName(leadTarget, {
+                                number: byUnit("import.bulk.leadJoin", unit),
+                                title: "import.bulk.leadJoinTitle"
+                              })
+                            )}
                       </span>
                     </Button>
                   ) : (
@@ -1328,6 +1348,7 @@ export function BulkPaste({
                       released ? { title: released.title, which: whichOf(released) } : null
                     }
                     sameTitle={sameTitleOf(row)}
+                    freed={freed.get(row.key) ?? null}
                     pastPlan={pastPlanRows.includes(row) ? planLast : null}
                     unchecked={uncheckedRows.includes(row)}
                     onLeaveOut={() => {
@@ -1643,6 +1664,21 @@ function titleOrdinals(rows: readonly BulkRow[]): Map<string, { nth: number; cou
   return out;
 }
 
+/**
+ * A link's text with its last two words kept on one line (r3b): "Juntar a “Notas” (a 1ª)" never
+ * wraps inside "(a 1ª)", and "Juntar ao capítulo 10" never leaves the number alone on a line.
+ */
+function keepLastTwo(text: string): ReactNode {
+  const words = text.split(" ");
+  if (words.length < 3) return <span className="whitespace-nowrap">{text}</span>;
+  return (
+    <>
+      {`${words.slice(0, -2).join(" ")} `}
+      <span className="whitespace-nowrap">{words.slice(-2).join(" ")}</span>
+    </>
+  );
+}
+
 /** An ordinal as each locale writes it after its article ("2ª", "2nd", "2.ª", "2e", "1re"). */
 function ordinalText(nth: number, locale: string): string {
   if (locale.startsWith("en")) {
@@ -1690,6 +1726,7 @@ function RowView({
   anchors,
   releasedBy,
   sameTitle,
+  freed,
   pastPlan,
   unchecked,
   onLeaveOut,
@@ -1729,8 +1766,13 @@ function RowView({
   anchors: readonly Named[];
   /** This row's "Não criar" went when the row it repeated stopped being created (R1 c, V2). */
   releasedBy: Named | null;
-  /** This row shares its title with other rows to create (M4): its place among them. */
-  sameTitle: { nth: number; count: number } | null;
+  /**
+   * This row shares its title with other rows to create (M4): its place among the rows of its title
+   * (`nth` of `total`, as "(a Nª)" says it) and how many of them will be created (m2).
+   */
+  sameTitle: { nth: number; total: number; count: number } | null;
+  /** The row is not created and the numbers created skip its number: that number is free (point 6). */
+  freed: string | null;
   /** The row's free number is past the plan's end: the plan's last number. */
   pastPlan: string | null;
   /** The row is past the duplicate check's limit (L4a). */
@@ -1843,7 +1885,17 @@ function RowView({
     ) : null,
     sameTitle && open && !out ? (
       <span key="same" className="text-xs text-muted-foreground" data-bulk-same-title="">
-        {t("import.bulk.sameTitleRow", { values: sameTitle })}
+        {sameTitle.count === sameTitle.total
+          ? t("import.bulk.sameTitleRow", {
+              values: { nth: sameTitle.nth, count: sameTitle.count }
+            })
+          : t("import.bulk.sameTitleRowSome", { values: sameTitle })}
+      </span>
+    ) : null,
+    // Point 6 (r3b): a "Não criar" row whose number the others skip: that number stays free.
+    skipping && freed !== null ? (
+      <span key="freed" className="text-xs text-muted-foreground" data-bulk-freed="">
+        {t("import.bulk.freeNumberOne", { values: { number: freed } })}
       </span>
     ) : null,
     unchecked && open && !out ? (
@@ -1941,8 +1993,10 @@ function RowView({
         ) : out ? (
           // R4: the way back, before and after an attempt; on its own line, with air above it.
           <span className="grid justify-items-start gap-1.5" data-bulk-left-out="">
-            <span className="text-sm text-secondary-foreground">
-              {t("import.bulk.leftOutLine")}
+            <span className="text-sm text-secondary-foreground" data-bulk-left-out-line="">
+              {freed !== null
+                ? t("import.bulk.leftOutFree", { values: { number: freed } })
+                : t("import.bulk.leftOutLine")}
             </span>
             {disabled ? null : (
               <Button
