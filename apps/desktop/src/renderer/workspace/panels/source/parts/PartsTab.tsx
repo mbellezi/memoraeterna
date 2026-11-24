@@ -271,6 +271,7 @@ export function PartsTab({
         written={rows.flatMap((row) =>
           row.kind === "part" ? [{ number: row.number, title: row.title }] : []
         )}
+        plan={workbench.container?.plan?.entries.map((entry) => entry.number) ?? []}
         onOpen={() => {
           setNotice(null);
           workbench.openPanel("bulk");
@@ -440,6 +441,7 @@ function KeptPasteLine({
   unit,
   left,
   written,
+  plan,
   onOpen
 }: {
   t: Translator;
@@ -447,9 +449,11 @@ function KeptPasteLine({
   left: readonly KeptRow[];
   /** The book's parts as they are now (R5): a name is said only while its number is still free. */
   written: ReadonlyArray<{ number: string | null; title: string }>;
+  /** The plan's numbers: with the written parts, they say whether roman and digits are two (V5). */
+  plan: ReadonlyArray<string | null | undefined>;
   onOpen: () => void;
 }) {
-  const saying = keptSaying(left, written);
+  const saying = keptSaying(left, written, plan);
   return (
     <p
       className="m-0 mt-2 flex items-start gap-2 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"

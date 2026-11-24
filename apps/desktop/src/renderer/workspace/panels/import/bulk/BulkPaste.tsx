@@ -48,12 +48,18 @@ import {
 } from "../../source/parts/rows-below";
 import {
   anchoredOn,
+  answerRow as answerOn,
+  atNewSplit,
   bulkRows,
   chooseNumbers,
-  leadCandidate,
-  setAnswer,
+  joinLeadTo,
+  leadApart,
+  leadInput,
+  leadOf,
+  noChoices,
+  releasedBy,
+  settleLead,
   bulkTally,
-  duplicateCheckLimit,
   duplicateOf,
   duplicateScope,
   findDuplicates,
@@ -66,6 +72,7 @@ import {
   type ChosenNumbers,
   type DuplicateAnswer,
   type FrozenAnswer,
+  type PasteChoices,
   type RowDuplicate,
   type LibraryDuplicate,
   type RowStatus
@@ -101,32 +108,25 @@ export const BulkSeedContext = createContext<BulkSeed | null>(null);
 
 interface Session {
   text: string;
-  joinLead: boolean;
   level: number | null;
   statuses: Record<string, RowStatus>;
-  /** The numbers and the lead's row as the first attempt sent them (C6). */
+  /** The numbers as the first attempt sent them (C6). */
   frozen: Record<string, string>;
   /**
    * A first attempt started on this text (Z1): set before it sends a row, for every kind (a kind
    * with no number field freezes no number), and the one condition that stops choosing again.
    */
   tried: boolean;
-  leadAt: number | null | undefined;
   typed: Record<number, string>;
   /** The numbers the app chose when the preview was built from this text (N1). */
   chosen: Chosen | null;
-  /** What the preview found in the Library per row key, and the person's answers (K1). */
+  /** What the preview found in the Library per row key (K1). */
   found: Record<string, LibraryDuplicate | null>;
-  answers: Record<string, FrozenAnswer>;
-  /** The row the person joined the lead to, by key (T243 R2); null while it is not joined. */
-  leadKey: string | null;
   /**
-   * Rows whose "Não criar" on a repeat went when its anchor stopped being created (T243 R1 c), by
-   * row key, with the anchor's key: the row says why it is now created.
+   * The person's answers, the released ones and the lead's join (T243 V1): one value the model
+   * reads and changes (`answerRow`, `settleLead`, `leadOf`), held here only.
    */
-  released: Record<string, string>;
-  /** The join undone because its row stopped being created: that row's name, said on the lead. */
-  leadUndone: string | null;
+  choices: PasteChoices;
   /**
    * After an attempt, the rows still to create (number and title): what the parts tab says of a
    * paste kept half done (T243 R5), with the way back in.
@@ -235,24 +235,19 @@ export function BulkPaste({
   const [view, setView] = useState<"text" | "preview">(() =>
     seed?.text || kept?.text ? "preview" : "text"
   );
-  const [joinLead, setJoinLead] = useState(() => seed?.joinLead ?? kept?.joinLead ?? false);
   const [level, setLevel] = useState<number | null>(() => kept?.level ?? null);
   const [statuses, setStatuses] = useState<Record<string, RowStatus>>(() => kept?.statuses ?? {});
   const [frozen, setFrozen] = useState<Record<string, string>>(() => kept?.frozen ?? {});
   const [tried, setTried] = useState(() => kept?.tried ?? false);
-  const [leadAt, setLeadAt] = useState<number | null | undefined>(() => kept?.leadAt);
   const [typed, setTyped] = useState<Record<number, string>>(() => kept?.typed ?? {});
   const [chosen, setChosen] = useState<Chosen | null>(() => kept?.chosen ?? null);
   const [found, setFound] = useState<Record<string, LibraryDuplicate | null>>(
     () => kept?.found ?? {}
   );
-  const [answers, setAnswers] = useState<Record<string, FrozenAnswer>>(() => kept?.answers ?? {});
-  const [leadKey, setLeadKey] = useState<string | null>(() => kept?.leadKey ?? null);
-  const [released, setReleased] = useState<Record<string, string>>(() => kept?.released ?? {});
-  const [leadUndone, setLeadUndone] = useState<string | null>(() => kept?.leadUndone ?? null);
-  // The undone join's row by key, for what the header says of it (T243: one fact said once, and
-  // nothing said of a row taken back); a session restored knows only its name.
-  const [leadUndoneKey, setLeadUndoneKey] = useState<string | null>(null);
+  const [choices, setChoices] = useState<PasteChoices>(() => kept?.choices ?? noChoices);
+  const answers = choices.answers;
+  // A seed that opens joined (screens) joins on the first read, as "Juntar" would.
+  const [seedJoin, setSeedJoin] = useState(() => Boolean(seed?.joinLead));
   const [saving, setSaving] = useState(false);
   const [processStop, setProcessStop] = useState(false);
   const [asking, setAsking] = useState<"leave" | "discard" | null>(null);
@@ -326,12 +321,11 @@ export function BulkPaste({
           plan,
           numbers: chooseNumbers({
             split,
-            joinLead,
+            joinLead: false,
             kind,
             plan: container.plan?.entries ?? null,
             parts,
-            frozen,
-            ...(leadAt === undefined ? {} : { leadAt })
+            frozen
           })
         };
   if (choice !== chosen) setChosen(choice);
@@ -339,7 +333,6 @@ export function BulkPaste({
     () =>
       bulkRows({
         split,
-        joinLead,
         kind,
         plan: container.plan?.entries ?? null,
         parts,
@@ -348,12 +341,10 @@ export function BulkPaste({
         skipped,
         saved,
         chosen: choice.numbers,
-        leadKey,
-        ...(leadAt === undefined ? {} : { leadAt })
+        ...leadInput(choices.lead)
       }),
     [
       split,
-      joinLead,
       kind,
       container.plan,
       parts,
@@ -362,23 +353,28 @@ export function BulkPaste({
       skipped,
       saved,
       choice.numbers,
-      leadAt,
-      leadKey
+      choices.lead
     ]
   );
-  // T243 R2: a join is pinned to its row when it is made (a seeded or kept join, on its first read).
-  if (joinLead && leadKey === null && leadAt === undefined) {
-    const pinned = leadCandidate({
-      split,
-      joinLead,
-      kind,
-      plan: container.plan?.entries ?? null,
-      parts,
-      skipped,
-      saved
-    });
-    if (pinned !== null) setLeadKey(pinned);
+  // T243 V1: the join as the rows stand: a pin whose row stopped taking the lead (an answer, the
+  // parts read again) is undone, said by `leadOf`; the model decides, the panel only holds it.
+  const joinInput = {
+    split,
+    joinLead: true,
+    kind,
+    plan: container.plan?.entries ?? null,
+    parts,
+    skipped,
+    saved
+  };
+  if (seedJoin) {
+    setSeedJoin(false);
+    setChoices((current) => ({ ...current, lead: joinLeadTo(joinInput) }));
+  } else {
+    const settled = settleLead(choices.lead, rows);
+    if (settled !== choices.lead) setChoices((current) => ({ ...current, lead: settled }));
   }
+  const lead = leadOf(choices.lead, rows, answers, split.lead !== null);
   // A screen's seeded states land on its rows by index.
   const [seeded] = useState(() => seed?.statuses);
   const shown: Record<string, RowStatus> = useMemo(() => {
@@ -411,39 +407,17 @@ export function BulkPaste({
   useEffect(() => {
     sessions.set(container.id, {
       text,
-      joinLead,
       level,
       statuses,
       frozen,
       tried,
-      leadAt,
       typed,
       chosen,
       found,
-      answers,
-      leadKey,
-      released,
-      leadUndone,
+      choices,
       left: JSON.parse(leftKey) as KeptRow[]
     });
-  }, [
-    leftKey,
-    leadKey,
-    released,
-    leadUndone,
-    container.id,
-    text,
-    joinLead,
-    level,
-    statuses,
-    frozen,
-    tried,
-    leadAt,
-    typed,
-    chosen,
-    found,
-    answers
-  ]);
+  }, [leftKey, choices, container.id, text, level, statuses, frozen, tried, typed, chosen, found]);
 
   /**
    * The preview's opening focus (F1, one rule on every surface): the first row that needs the person
@@ -455,9 +429,13 @@ export function BulkPaste({
     const at = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
     const save = at("[data-bulk-save]");
     const available = save !== null && save.getAttribute("aria-disabled") !== "true";
-    const fallback =
-      at("[data-bulk-again]") ?? at("[data-bulk-discard]") ?? at("[data-bulk-cancel]");
-    (at("[data-bulk-number][aria-invalid=true]") ?? (available ? save : fallback))?.focus();
+    const clash = at("[data-bulk-number][aria-invalid=true]");
+    // B-rows: a number field is never focused by code (its ring would read as typed in): the first
+    // row that needs the person is brought into view, and the focus rests on the paste itself, with
+    // no ring, as it does when the primary is unavailable (never "Colar de novo" left ringed).
+    if (clash) showAboveFooter(clash.closest("[data-bulk-row]"), footer.current);
+    if (available && !clash) save.focus();
+    else root.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }
 
   useEffect(() => {
@@ -522,13 +500,12 @@ export function BulkPaste({
     if (!canSave) return;
     setSaving(true);
     setProcessStop(false);
-    // C6: the first attempt freezes every number and the lead's row; a retry or a re-paste keeps them.
+    // C6: the first attempt freezes every number; the join stays pinned to its row by key (V1).
     if (!attempted) {
       setTried(true);
       setFrozen(
         Object.fromEntries(rows.flatMap((row) => (row.number ? [[row.key, row.number]] : [])))
       );
-      setLeadAt(joinLead ? (rows.find((row) => row.leadJoined)?.index ?? null) : null);
     }
     const result = await saveBulk(
       window.app,
@@ -551,27 +528,11 @@ export function BulkPaste({
    * made to it; taking a row back after an attempt opens it again for "Tentar de novo".
    */
   const answerRow = (row: BulkRow, next: FrozenAnswer | null) => {
-    const change = setAnswer(answers, row, next);
-    setAnswers(change.answers);
-    setReleased((current) => {
-      const out = { ...current };
-      delete out[row.key];
-      if (next === null)
-        for (const [key, anchor] of Object.entries(out)) if (anchor === row.key) delete out[key];
-      for (const key of change.released) out[key] = row.key;
-      return out;
-    });
-    if (next?.answer === "skip" && row.leadJoined) {
-      setJoinLead(false);
-      setLeadKey(null);
-      setLeadUndone(nameOf(row));
-      setLeadUndoneKey(row.key);
-    }
+    // The model's (V1): the answers, the released rows and the join change together.
+    const { choices: after, opened } = answerOn(choices, row, next, statuses);
+    setChoices(after);
     // A row taken back, and a repeat whose anchor went, are open again (R1 c, R4): a save that kept
     // them out no longer does.
-    const opened = [...change.released, ...(next === null ? [row.key] : [])].filter(
-      (key) => statuses[key]?.kind === "kept"
-    );
     if (opened.length > 0)
       setStatuses((current) => {
         const rest = { ...current };
@@ -603,13 +564,23 @@ export function BulkPaste({
           }
         )
       : "";
+  // N1: rows that share a title are told apart wherever a sentence names one ("(a 2ª)").
+  const ordinals = useMemo(() => titleOrdinals(rows), [rows]);
+  const whichOf = (row: BulkRow | null | undefined): string => {
+    const place = row ? ordinals.get(row.key) : undefined;
+    return place
+      ? ` ${t("import.bulk.which", { values: { nth: ordinalText(place.nth, t.locale) } })}`
+      : "";
+  };
+  const rowByKey = (key: string | null | undefined) =>
+    key ? (rows.find((row) => row.key === key) ?? null) : null;
   // M2: a row whose number clashes waits for another; S1: the header counts it among what will be
-  // created once nothing blocks, named after the numbers ("6, 8, 10 e “Notas”, que espera outro
-  // número"), and the button carries the same count.
+  // created once nothing blocks ("13, 14, 15 e 1 que espera outro número"); its name and reason are
+  // on its row (B-head), and the button carries the same count.
   const waitingClashes = attempted ? [] : tally.clashes.filter((row) => row.clash !== null);
   const waitingItem =
     waitingClashes.length === 1
-      ? t("import.bulk.waitingOne", { values: { title: waitingClashes[0]!.title } })
+      ? t("import.bulk.waitingOne")
       : waitingClashes.length > 1
         ? t("import.bulk.waitingMany", { values: { count: waitingClashes.length } })
         : null;
@@ -659,8 +630,8 @@ export function BulkPaste({
               }
             }
           );
-  // M4: rows that share a title are said once, plainly; each is created.
-  // T243: a title shared only with a row left out is shared with nothing that will be created.
+  // M4: rows that share a title, each said on its row; a title shared only with a row left out is
+  // shared with nothing that will be created.
   const createdTitles = new Map<string, number>();
   for (const row of tally.missing)
     if (!row.repeatOf)
@@ -670,21 +641,152 @@ export function BulkPaste({
     : tally.missing.filter(
         (row) => !row.repeatOf && (createdTitles.get(titleKey(row.title)) ?? 0) > 1
       );
-  const sameLine =
-    sameTitles.length === 2 && titleKey(sameTitles[0]!.title) === titleKey(sameTitles[1]!.title)
-      ? t(byUnit("import.bulk.sameTitleTwo", unit), { values: { title: sameTitles[0]!.title } })
-      : sameTitles.length > 0
-        ? t(byUnit("import.bulk.sameTitleMany", unit), { values: { count: sameTitles.length } })
-        : null;
-  // L4a: rows past the check's limit are created without it, and said so once the check ends.
-  const beyondLine =
+  const sameTitleOf = (row: BulkRow) => {
+    if (!sameTitles.includes(row)) return null;
+    const peers = sameTitles.filter((other) => titleKey(other.title) === titleKey(row.title));
+    return { nth: peers.indexOf(row) + 1, count: peers.length };
+  };
+  // Q1: the duplicate check ran and has ended (said once, politely).
+  const checkEnded =
+    view === "preview" && !attempted && !saving && !checking && scope.checkable.length > 0;
+  const stopped = tally.stopped;
+  const stoppedStatus = stopped ? shown[stopped.key] : undefined;
+  const libraryRows = tally.duplicates.filter(
+    (row) => duplicateOf(row, found, answers)?.kind === "library"
+  );
+  const repeatRows = tally.duplicates.filter(
+    (row) => duplicateOf(row, found, answers)?.kind === "repeat"
+  );
+  // T243: rows numbered past the plan say so on the row (a 12-chapter plan, rows 13 to 15).
+  const planEntries = container.plan?.entries ?? [];
+  const pastPlanRows =
+    attempted || planEntries.length === 0
+      ? []
+      : rows.filter(
+          (row) =>
+            !row.existing && !isSkipped(row, answers) && row.numberFrom === "free" && row.number
+        );
+  const planLast =
+    [...planEntries].reverse().find((entry) => entry.number)?.number ?? String(planEntries.length);
+  const leftOutRows = attempted ? [] : rows.filter((row) => isLeftOut(row, answers));
+  // L4a: rows past the check's limit are created without it: each says so on its row.
+  const uncheckedRows =
     view === "preview" && !attempted && !checking && scope.beyond > 0
-      ? t(scope.beyond === 1 ? "import.bulk.dup.beyondOne" : "import.bulk.dup.beyond", {
-          values: { count: scope.beyond, limit: duplicateCheckLimit }
-        })
-      : null;
-  // M2, W4: why the button cannot be pressed, said beside it: a number to change, or nothing to create
-  // (a state, not a fault: the neutral glyph).
+      ? rows.filter((row) => !row.existing && !row.repeatOf && !scope.checkable.includes(row))
+      : [];
+  // B-head: the header's second line counts what needs a decision or deserves a look, each count a
+  // link to its rows (the next one on each press); the reason of each is on its row.
+  const [seen, setSeen] = useState<Record<string, number>>({});
+  const showNext = (id: string, targets: readonly Element[]) => {
+    if (targets.length === 0) return;
+    const at = (seen[id] ?? -1) + 1;
+    setSeen((current) => ({ ...current, [id]: at % targets.length }));
+    below.show(targets[at % targets.length] ?? null);
+  };
+  const rowElements = (list: readonly BulkRow[]) =>
+    list.flatMap((row) => {
+      const element = root.current?.querySelector(`[data-bulk-row="${row.index}"]`);
+      return element ? [element] : [];
+    });
+  const leadItem: MessageKey | null = attempted
+    ? null
+    : lead.kind === "joined"
+      ? "import.bulk.count.leadJoined"
+      : lead.kind === "undone"
+        ? "import.bulk.count.leadUndone"
+        : lead.kind === "apart"
+          ? "import.bulk.count.leadApart"
+          : null;
+  const countItems: Array<{ id: string; text: string; rows: readonly BulkRow[] | "lead" }> =
+    view !== "preview" || attempted || nothingLine
+      ? []
+      : [
+          ...(waitingClashes.length > 0
+            ? [
+                {
+                  id: "clash",
+                  text: t(
+                    waitingClashes.length === 1
+                      ? "import.bulk.count.clashOne"
+                      : "import.bulk.count.clash",
+                    { values: { count: waitingClashes.length } }
+                  ),
+                  rows: waitingClashes
+                }
+              ]
+            : []),
+          ...(libraryRows.length > 0
+            ? [
+                {
+                  id: "library",
+                  text: t(
+                    libraryRows.length === 1
+                      ? "import.bulk.below.libraryOne"
+                      : "import.bulk.below.library",
+                    { values: { count: libraryRows.length } }
+                  ),
+                  rows: libraryRows
+                }
+              ]
+            : []),
+          ...(repeatRows.length > 0
+            ? [
+                {
+                  id: "repeat",
+                  text: t(
+                    repeatRows.length === 1
+                      ? "import.bulk.count.repeatOne"
+                      : "import.bulk.count.repeat",
+                    { values: { count: repeatRows.length } }
+                  ),
+                  rows: repeatRows
+                }
+              ]
+            : []),
+          ...(sameTitles.length > 0
+            ? [
+                {
+                  id: "same",
+                  text: t("import.bulk.count.sameTitle", { values: { count: sameTitles.length } }),
+                  rows: sameTitles
+                }
+              ]
+            : []),
+          ...(pastPlanRows.length > 0
+            ? [
+                {
+                  id: "pastPlan",
+                  text: t("import.bulk.count.pastPlan", {
+                    values: { count: pastPlanRows.length }
+                  }),
+                  rows: pastPlanRows
+                }
+              ]
+            : []),
+          ...(leftOutRows.length > 0
+            ? [
+                {
+                  id: "leftOut",
+                  text: t("import.bulk.count.leftOut", { values: { count: leftOutRows.length } }),
+                  rows: leftOutRows
+                }
+              ]
+            : []),
+          ...(uncheckedRows.length > 0
+            ? [
+                {
+                  id: "unchecked",
+                  text: t("import.bulk.count.unchecked", {
+                    values: { count: uncheckedRows.length }
+                  }),
+                  rows: uncheckedRows
+                }
+              ]
+            : []),
+          ...(leadItem ? [{ id: "lead", text: t(leadItem), rows: "lead" as const }] : [])
+        ];
+  // M2, W4: why the button cannot be pressed, said beside it: a number to change (the row named, N1),
+  // or nothing to create (a state, not a fault: the neutral glyph).
   const blockedLine =
     view !== "preview" || saving
       ? null
@@ -693,62 +795,22 @@ export function BulkPaste({
         : waitingClashes.length === 0
           ? null
           : waitingClashes.length === 1
-            ? t("import.bulk.blocked.one", { values: { title: waitingClashes[0]!.title } })
+            ? t("import.bulk.blocked.one", {
+                values: { title: waitingClashes[0]!.title, which: whichOf(waitingClashes[0]) }
+              })
             : t("import.bulk.blocked.many", { values: { count: waitingClashes.length } });
-  // Q1: the duplicate check ran and has ended (said once, politely).
-  const checkEnded =
-    view === "preview" && !attempted && !saving && !checking && scope.checkable.length > 0;
-  const stopped = tally.stopped;
-  const stoppedStatus = stopped ? shown[stopped.key] : undefined;
-  // H1: "Ver a linha" brings the first duplicate row into view and focuses its choice.
-  const firstDuplicate = tally.duplicates[0] ?? null;
-  // W3: one sentence per kind: a text already in the Library, a text repeated in this paste.
-  // T243: the sentence says what the answers given make happen; the default is named only while no
-  // row of that kind has an answer ("Por padrão, os dois são criados" read false after "Não criar").
-  const duplicateSentence = (kind: "library" | "repeat") => {
-    const ofKind = tally.duplicates.filter(
-      (row) => duplicateOf(row, found, answers)?.kind === kind
-    );
-    const count = ofKind.length;
-    if (count === 0) return null;
-    const answeredAny = ofKind.some((row) => answers[row.key] !== undefined);
-    const skips = ofKind.filter((row) => answers[row.key]?.answer === "skip").length;
-    const keys: Record<"default" | "create" | "skip", [MessageKey, MessageKey]> =
-      kind === "library"
-        ? {
-            default: ["import.bulk.dup.statusLibraryOne", "import.bulk.dup.statusLibrary"],
-            create: ["import.bulk.dup.libraryCreateOne", "import.bulk.dup.libraryCreate"],
-            skip: ["import.bulk.dup.librarySkipOne", "import.bulk.dup.librarySkip"]
-          }
-        : {
-            default: ["import.bulk.dup.statusRepeatOne", "import.bulk.dup.statusRepeat"],
-            create: ["import.bulk.dup.repeatCreateOne", "import.bulk.dup.repeatCreate"],
-            skip: ["import.bulk.dup.repeatSkipOne", "import.bulk.dup.repeatSkip"]
-          };
-    if (answeredAny && skips > 0 && skips < count)
-      return t(
-        kind === "library" ? "import.bulk.dup.libraryMixed" : "import.bulk.dup.repeatMixed",
-        {
-          values: { count, create: count - skips }
-        }
-      );
-    const [one, many] = keys[!answeredAny ? "default" : skips === 0 ? "create" : "skip"];
-    return t(count === 1 ? one : many, { values: { count } });
-  };
-  // T243: said in the header's account with "Ver a linha", not in the pinned footer: the footer keeps
-  // only what is read at the click, so the rows keep the window's height.
-  const duplicateStatus =
-    view === "preview" && !attempted && !nothingLine && tally.duplicates.length > 0
-      ? [duplicateSentence("library"), duplicateSentence("repeat")].filter(Boolean).join(" ")
+  // B-resume: the stop is said on its row and announced here; the footer keeps one line.
+  const stopSaid =
+    view === "preview" && stopped && stoppedStatus?.kind === "failed"
+      ? t(byUnit("import.bulk.stopped", unit), {
+          values: { part: nameOf(stopped), reason: t(reasonOf(stoppedStatus.reason)) }
+        })
       : null;
   const status =
     view !== "preview"
       ? null
-      : stopped && stoppedStatus?.kind === "failed"
-        ? // H4: the count is the kicker's ("2 de 3 capítulos salvos"), said once.
-          t(byUnit("import.bulk.stopped", unit), {
-            values: { part: nameOf(stopped), reason: t(reasonOf(stoppedStatus.reason)) }
-          })
+      : stopSaid
+        ? null
         : processStop
           ? t("import.bulk.processFailed")
           : nothingLine
@@ -760,127 +822,118 @@ export function BulkPaste({
                 : rows.length === 0 && text.trim()
                   ? t("import.bulk.noHeadings")
                   : null;
-  // G4: what the button does, where it is pressed.
+  // G4: what the button does. B-resume: a retry's account is in the body above the list.
   const savedNames = tally.saved.map(nameOf);
+  const retryAccount =
+    view === "preview" && attempted && tally.missing.length > 0
+      ? [
+          savedNames.length > 0
+            ? t(
+                byUnit(
+                  savedNames.length === 1
+                    ? "import.bulk.resume.savedOne"
+                    : "import.bulk.resume.saved",
+                  unit
+                ),
+                {
+                  values: { parts: listText(savedNames, t.locale) }
+                }
+              )
+            : "",
+          t(
+            byUnit(
+              tally.missing.length === 1
+                ? "import.bulk.resume.retryOne"
+                : "import.bulk.resume.retry",
+              unit
+            ),
+            {
+              values: { parts: listText(tally.missing.map(nameOf), t.locale) }
+            }
+          ),
+          t("import.bulk.resume.close")
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : null;
   const consequence =
     view === "text"
       ? t(byUnit("import.bulk.next", unit))
-      : attempted && tally.missing.length > 0
-        ? [
-            savedNames.length > 0
-              ? t(
-                  byUnit(
-                    savedNames.length === 1
-                      ? "import.bulk.resume.savedOne"
-                      : "import.bulk.resume.saved",
-                    unit
-                  ),
-                  {
-                    values: { parts: listText(savedNames, t.locale) }
-                  }
-                )
-              : "",
-            t(
-              byUnit(
-                tally.missing.length === 1
-                  ? "import.bulk.resume.retryOne"
-                  : "import.bulk.resume.retry",
-                unit
-              ),
-              {
-                values: { parts: listText(tally.missing.map(nameOf), t.locale) }
-              }
-            ),
-            t("import.bulk.resume.close")
-          ]
-            .filter(Boolean)
-            .join(" ")
-        : t(
-            mode === "storeOnly"
-              ? byUnit("import.bulk.eachStoreOnly", unit)
-              : byUnit("import.bulk.each", unit)
-          );
-  // T243: before an attempt, what each row becomes is said with the choice of what comes after,
-  // in the page; the footer says it only for the text (what the button opens) and for a retry.
-  const consequenceInFooter = view === "text" || attempted;
-  const headingsMark = "#".repeat(split.level ?? 1);
-  // R2: the lead's row is the joined one, else the first row that will be created (never a
-  // written, skipped or left-out row), named as that row is shown.
-  const leadRow =
-    rows.find((row) => row.leadJoined) ??
-    rows.find((row) => !row.existing && !isSkipped(row, answers)) ??
-    null;
-  const joined = rows.some((row) => row.leadJoined);
-  // T243: what happens to the text before the first heading is said in the header's account, where
-  // the person decides, not only under the list: left out, or the part it goes into. An undone join
-  // is said while its row stays out; a row taken back is created, and the lead reads as any lead
-  // not joined.
-  const undoneSaid =
-    !joinLead &&
-    leadUndone !== null &&
-    (leadUndoneKey === null ||
-      rows.some((row) => row.key === leadUndoneKey && isSkipped(row, answers)));
-  const leadLine =
-    !split.lead || attempted || nothingLine
-      ? null
-      : undoneSaid
-        ? t(byUnit("import.bulk.leadUndoneLine", unit), { values: { number: leadUndone } })
-        : leadRow && !joinLead
-          ? t(byUnit("import.bulk.leadHint", unit), { values: { number: nameOf(leadRow) } })
-          : joinLead && leadRow && !isSkipped(leadRow, answers)
-            ? t(byUnit("import.bulk.leadInLine", unit), { values: { number: nameOf(leadRow) } })
-            : t("import.bulk.leadOutAlone");
-  // T243: the rows the person left out (a clash they chose not to renumber), said with the account.
-  // The row whose join was undone is said once, by the lead's line ("onde você o juntou, não será
-  // criado"), not again as left out.
-  const leftOutRows = attempted
-    ? []
-    : rows.filter(
-        (row) =>
-          isLeftOut(row, answers) && !(undoneSaid && leadLine !== null && row.key === leadUndoneKey)
-      );
-  const leftOutLine =
-    leftOutRows.length === 0
-      ? null
-      : leftOutRows.length === 1
-        ? t("import.bulk.leftOutHeadOne", { values: { title: leftOutRows[0]!.title } })
-        : t("import.bulk.leftOutHead", { values: { count: leftOutRows.length } });
-  // T243: rows numbered past the plan say so where the count is (a 12-chapter plan, rows 13 to 15).
-  const planEntries = container.plan?.entries ?? [];
-  const pastPlanRows =
-    attempted || planEntries.length === 0
-      ? []
-      : rows.filter(
-          (row) =>
-            !row.existing && !isSkipped(row, answers) && row.numberFrom === "free" && row.number
+      : t(
+          mode === "storeOnly"
+            ? byUnit("import.bulk.eachStoreOnly", unit)
+            : byUnit("import.bulk.each", unit)
         );
-  const planLast =
-    [...planEntries].reverse().find((entry) => entry.number)?.number ?? String(planEntries.length);
-  const pastPlanLine =
-    pastPlanRows.length === 0
-      ? null
-      : t(pastPlanRows.length === 1 ? "import.bulk.pastPlanOne" : "import.bulk.pastPlan", {
-          values: {
-            numbers: listText(
-              pastPlanRows.map((row) => row.number!),
-              t.locale
-            ),
-            last: planLast
-          }
-        });
-  const accountLines = [sameLine, pastPlanLine, leadLine, leftOutLine].filter(
-    (line): line is string => line !== null
-  );
-  const estimateText = view === "text" ? text : tally.missing.map((row) => row.text).join("\n\n");
+  const headingsMark = "#".repeat(split.level ?? 1);
+  // V1, N2: the lead's row and its name, read from the model: joined to which row, or not and why.
+  // A row whose number is not settled (it clashes) is named by its title, never by that number.
+  const leadName = (row: BulkRow, keys: { number: MessageKey; title: MessageKey }) =>
+    // A row left out or answered "Não criar" holds no number: named by its title too (N2).
+    row.number !== null && row.clash === null && !isSkipped(row, answers) && unit !== "articles"
+      ? t(keys.number, { values: { number: row.number } })
+      : t(keys.title, { values: { title: row.title, which: whichOf(row) } });
+  // Not joined (apart or undone): "Juntar" offers the first row that will be created, by the
+  // person's act only.
+  const leadTarget =
+    lead.kind === "joined"
+      ? lead.row
+      : lead.kind === "apart"
+        ? lead.candidate
+        : lead.kind === "undone"
+          ? (rows.find((row) => row.joinable && !row.existing) ?? null)
+          : null;
+  const leadSubline =
+    lead.kind === "joined"
+      ? leadName(lead.row, {
+          number: byUnit("import.bulk.leadJoined", unit),
+          title: "import.bulk.leadJoinedTitle"
+        })
+      : lead.kind === "undone"
+        ? lead.row === null
+          ? t("import.bulk.leadApart")
+          : lead.why === "written"
+            ? t(byUnit("import.bulk.leadUndoneWritten", unit), {
+                values: { number: nameOf(lead.row) }
+              })
+            : leadName(lead.row, {
+                number: byUnit("import.bulk.leadUndone", unit),
+                title: "import.bulk.leadUndoneTitle"
+              })
+        : lead.kind === "apart" && !attempted
+          ? t("import.bulk.leadApart")
+          : null;
   const afterLabel: MessageKey =
     attempted && tally.missing.length > 0
       ? byUnit("import.bulk.after.labelRetry", unit)
       : "import.bulk.after.label";
+  const estimateText = view === "text" ? text : tally.missing.map((row) => row.text).join("\n\n");
+  const after = useRef<HTMLDivElement>(null);
+  // N4: "mudar" brings the choice of what comes after into view, above the footer, on its control.
+  const showAfter = () => {
+    const block = after.current;
+    if (!block) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    block.scrollIntoView?.({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    block
+      .querySelector<HTMLElement>('[data-state="on"], [aria-checked="true"], button')
+      ?.focus({ preventScroll: true });
+  };
+  const discardWhat =
+    attempted && tally.missing.length > 0
+      ? t(
+          byUnit(
+            tally.missing.length === 1 ? "import.bulk.discard.lostOne" : "import.bulk.discard.lost",
+            unit
+          ),
+          { values: { parts: listText(tally.missing.map(nameOf), t.locale) } }
+        )
+      : null;
 
   return (
     <section
       ref={root}
-      className="max-w-[37.5rem]"
+      tabIndex={-1}
+      className="max-w-[37.5rem] outline-none"
       data-bulk={attempted ? "attempted" : view}
       aria-labelledby={`${id}-title`}
       onKeyDown={(event) => {
@@ -935,14 +988,9 @@ export function BulkPaste({
               setStatuses({});
               setFrozen({});
               setTried(false);
-              setLeadAt(undefined);
               setTyped({});
-              // P3: the answers on duplicates go with the text they answered.
-              setAnswers({});
-              setReleased({});
-              setLeadKey(null);
-              setLeadUndone(null);
-              setLeadUndoneKey(null);
+              // P3: the answers on duplicates and the join go with the text they answered.
+              setChoices(noChoices);
               setText(event.target.value);
             }}
             onPaste={() => window.requestAnimationFrame(showPreview)}
@@ -954,56 +1002,73 @@ export function BulkPaste({
         </div>
       ) : (
         <div className="grid gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-border px-3 py-2 text-sm">
-            <span className="flex min-w-0 items-center gap-2 text-secondary-foreground">
-              <ClipboardPaste aria-hidden="true" className="size-4 shrink-0" />
-              <span className="font-semibold text-foreground">
-                {t(byUnit("import.bulk.open", unit))}
+          <div className="grid gap-1 rounded-lg border border-border px-3 py-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="flex min-w-0 items-center gap-2 text-secondary-foreground">
+                <ClipboardPaste aria-hidden="true" className="size-4 shrink-0" />
+                <span className="font-semibold text-foreground">
+                  {t(byUnit("import.bulk.open", unit))}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t(split.parts.length === 1 ? "import.bulk.pastedOne" : "import.bulk.pasted", {
+                    values: {
+                      words: new Intl.NumberFormat(t.locale).format(pastedWords),
+                      count: split.parts.length,
+                      mark: headingsMark
+                    }
+                  })}
+                </span>
               </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {t(split.parts.length === 1 ? "import.bulk.pastedOne" : "import.bulk.pasted", {
-                  values: {
-                    words: new Intl.NumberFormat(t.locale).format(pastedWords),
-                    count: split.parts.length,
-                    mark: headingsMark
-                  }
-                })}
-              </span>
-            </span>
+              {attempted ? null : (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  disabled={saving}
+                  data-bulk-again=""
+                  onClick={() => {
+                    setView("text");
+                    window.requestAnimationFrame(() => field.current?.focus());
+                  }}
+                >
+                  {t("import.bulk.pasteAgain")}
+                </Button>
+              )}
+            </div>
+            {/* B-resume: what "Descartar" loses is read before the click, beside it. */}
             {attempted ? (
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                disabled={saving}
-                data-bulk-discard=""
-                onClick={() => {
-                  // W5: nothing unsaved goes at once; otherwise the dialog names what is lost.
-                  if (tally.missing.length > 0) setAsking("discard");
-                  else {
-                    sessions.delete(container.id);
-                    onClose(0);
-                  }
-                }}
-              >
-                {t("import.bulk.discard.action")}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                disabled={saving}
-                data-bulk-again=""
-                onClick={() => {
-                  setView("text");
-                  window.requestAnimationFrame(() => field.current?.focus());
-                }}
-              >
-                {t("import.bulk.pasteAgain")}
-              </Button>
-            )}
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  disabled={saving}
+                  data-bulk-discard=""
+                  className="-ml-2.5"
+                  {...(discardWhat ? { "aria-describedby": `${id}-discard` } : {})}
+                  onClick={() => {
+                    // W5: nothing unsaved goes at once; otherwise the dialog names what is lost.
+                    if (tally.missing.length > 0) setAsking("discard");
+                    else {
+                      sessions.delete(container.id);
+                      onClose(0);
+                    }
+                  }}
+                >
+                  {t("import.bulk.discard.action")}
+                </Button>
+                {discardWhat ? (
+                  <span
+                    id={`${id}-discard`}
+                    className="min-w-0 text-xs text-secondary-foreground [text-wrap:pretty]"
+                    data-bulk-discard-what=""
+                  >
+                    {discardWhat}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           {split.levels.length > 1 && !attempted ? (
             <div className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
@@ -1014,6 +1079,8 @@ export function BulkPaste({
                 onValueChange={(next) => {
                   setStatuses({});
                   setTyped({});
+                  // V1: another split, other rows: the join goes.
+                  setChoices(atNewSplit);
                   setLevel(Number(next));
                 }}
               >
@@ -1027,78 +1094,50 @@ export function BulkPaste({
           ) : null}
           {/* Nothing read as a part: no count of zero, the status says why. */}
           {rows.length > 0 ? (
-            // H5: one fact per line when there is more than the count (what will be created; what
-            // waits and why; the same-title note), the written parts last and quiet.
+            // B-head: three lines at most: what will be created; the counts that need a decision or
+            // deserve a look, each a link to its rows; what does not change. Each reason is on its row.
             <div
               className="m-0 grid gap-0.5 text-sm text-foreground [text-wrap:pretty]"
               data-bulk-kicker=""
             >
-              {nothingLine ? (
-                <span className="block font-semibold">{nothingLine}</span>
-              ) : accountLines.length > 0 || duplicateStatus ? (
-                <>
-                  <span className="block font-semibold [text-wrap:balance]">{`${kicker}.`}</span>
-                  {accountLines.map((line) => (
-                    <span
-                      key={line}
-                      className="block"
-                      {...(line === leadLine ? { "data-bulk-lead-line": "" } : {})}
-                    >
-                      {line}
-                    </span>
-                  ))}
-                  {/* H1, T243: a row that needs a decision is one click away from the account. */}
-                  {duplicateStatus ? (
-                    <span className="block" data-bulk-duplicates="">
-                      {duplicateStatus}
-                      {firstDuplicate ? (
-                        <>
-                          {" "}
-                          <Button
-                            type="button"
-                            variant="link"
-                            size="sm"
-                            data-bulk-see-duplicate=""
-                            className="-my-1 align-baseline"
-                            onClick={() =>
-                              below.show(
-                                root.current?.querySelector(
-                                  `[data-bulk-row="${firstDuplicate.index}"]`
-                                ) ?? null
-                              )
-                            }
-                          >
-                            {t(
-                              tally.duplicates.length === 1
-                                ? "import.bulk.dup.seeRow"
-                                : "import.bulk.dup.seeFirst"
-                            )}
-                          </Button>
-                        </>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  {writtenLine ? (
-                    <span className="block text-secondary-foreground">{writtenLine}</span>
-                  ) : null}
-                </>
-              ) : (
-                <span className="block">
-                  <span className="font-semibold">{kicker}</span>
-                  {attempted ? null : "."}
-                  {!attempted && writtenLine ? (
-                    <span className="text-secondary-foreground">{` ${writtenLine}`}</span>
-                  ) : null}
-                </span>
-              )}
+              <span className="block font-semibold [text-wrap:balance]">
+                {nothingLine ?? (attempted ? kicker : `${kicker}.`)}
+              </span>
               {checking ? (
                 <span className="block text-secondary-foreground" data-bulk-checking="">
                   {t("import.bulk.dup.checking")}
                 </span>
-              ) : beyondLine ? (
-                <span className="block text-secondary-foreground" data-bulk-unchecked="">
-                  {beyondLine}
+              ) : countItems.length > 0 ? (
+                <span
+                  className="flex flex-wrap items-baseline gap-x-1.5 text-secondary-foreground"
+                  data-bulk-counts=""
+                >
+                  {countItems.map((item, at) => (
+                    <span key={item.id} className="inline-flex items-baseline gap-x-1.5">
+                      {at > 0 ? <span aria-hidden="true">·</span> : null}
+                      <button
+                        type="button"
+                        data-bulk-count={item.id}
+                        className="rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        onClick={() =>
+                          item.rows === "lead"
+                            ? below.show(root.current?.querySelector("[data-bulk-lead]") ?? null)
+                            : showNext(item.id, rowElements(item.rows))
+                        }
+                      >
+                        {item.text}
+                      </button>
+                    </span>
+                  ))}
                 </span>
+              ) : null}
+              {retryAccount ? (
+                <span className="block text-secondary-foreground" data-bulk-consequence="">
+                  {retryAccount}
+                </span>
+              ) : null}
+              {writtenLine && !attempted && !nothingLine ? (
+                <span className="block text-secondary-foreground">{writtenLine}</span>
               ) : null}
             </div>
           ) : null}
@@ -1115,152 +1154,168 @@ export function BulkPaste({
               <li className="col-span-full grid grid-cols-subgrid">
                 <div
                   className="col-span-full grid min-h-10 grid-cols-subgrid items-center border-b border-border px-2 py-2"
-                  data-bulk-lead={joined ? "joined" : "out"}
+                  data-bulk-lead={
+                    lead.kind === "joined" ? "joined" : lead.kind === "undone" ? "undone" : "out"
+                  }
                 >
                   <Ban aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   <span />
                   {/* G8: not a part, so not drawn as one (no reading face). */}
                   <span className="min-w-0 text-sm text-secondary-foreground">
                     {t("import.bulk.lead")}
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground" data-bulk-lead-state="">
                       {t(split.lead.words === 1 ? "import.bulk.wordsOne" : "import.bulk.words", {
                         values: { count: new Intl.NumberFormat(t.locale).format(split.lead.words) }
                       })}
-                      {joined && leadRow
-                        ? ` · ${t(byUnit("import.bulk.leadJoined", unit), {
-                            values: { number: nameOf(leadRow) }
-                          })}`
-                        : undoneSaid
-                          ? ` · ${t(byUnit("import.bulk.leadUndone", unit), {
-                              values: { number: leadUndone }
-                            })}`
-                          : ""}
+                      {leadSubline ? ` · ${leadSubline}` : ""}
                     </span>
                   </span>
-                  {leadRow && !attempted ? (
+                  {leadTarget && !attempted ? (
                     <Button
                       type="button"
                       variant="link"
                       size="sm"
-                      data-bulk-join={joined ? "joined" : "out"}
-                      onClick={() => {
-                        setStatuses({});
-                        setLeadUndone(null);
-                        setLeadUndoneKey(null);
-                        // R2: the join is pinned to the row it names; separating forgets it.
-                        setLeadKey(joined ? null : leadRow.key);
-                        setJoinLead(!joined);
-                      }}
+                      className="-mr-2.5 justify-self-end text-right"
+                      data-bulk-join={lead.kind === "joined" ? "joined" : "out"}
+                      onClick={() =>
+                        // R2, V1: the join is pinned to the row it names; separating forgets it.
+                        setChoices((current) => ({
+                          ...current,
+                          lead: lead.kind === "joined" ? leadApart : joinLeadTo(joinInput)
+                        }))
+                      }
                     >
-                      {joined
+                      {lead.kind === "joined"
                         ? t("import.bulk.leadSeparate")
-                        : t(byUnit("import.bulk.leadJoin", unit), {
-                            values: { number: nameOf(leadRow) }
+                        : leadName(leadTarget, {
+                            number: byUnit("import.bulk.leadJoin", unit),
+                            title: "import.bulk.leadJoinTitle"
                           })}
                     </Button>
                   ) : (
-                    <span className="text-xs whitespace-nowrap text-secondary-foreground">
-                      {t(joined ? "import.bulk.leadIn" : "import.bulk.leadOut")}
+                    <span className="justify-self-end text-right text-xs whitespace-nowrap text-secondary-foreground">
+                      {t(lead.kind === "joined" ? "import.bulk.leadIn" : "import.bulk.leadOut")}
                     </span>
                   )}
                 </div>
               </li>
             ) : null}
-            {rows.map((row) => (
-              <li
-                key={row.key}
-                className="col-span-full grid grid-cols-subgrid"
-                // H1, S4: what the cue counts when the fold hides the row: after an attempt, saved or
-                // not; before, a Library duplicate still open.
-                data-below-note={
-                  attempted
-                    ? shown[row.key]?.kind === "saved"
-                      ? "saved"
-                      : shown[row.key]?.kind === "failed"
-                        ? "failed"
-                        : undefined
-                    : isOpen(row, shown[row.key]) &&
-                        duplicateOf(row, found, answers)?.kind === "library"
-                      ? "library"
-                      : undefined
-                }
-              >
-                <RowView
-                  t={t}
-                  unit={unit}
-                  idBase={`${id}-${row.index}`}
-                  row={row}
-                  status={shown[row.key]}
-                  attempted={attempted}
-                  disabled={saving}
-                  typedValue={typed[row.index]}
-                  onNumber={(value) => setTyped((current) => ({ ...current, [row.index]: value }))}
-                  onChangeNumber={() => {
-                    // "mudar" (T242 round 9): the app's number becomes the person's, in its field,
-                    // focused: the person asked for it.
-                    flushSync(() =>
-                      setTyped((current) => ({ ...current, [row.index]: row.number ?? "" }))
-                    );
-                    root.current
-                      ?.querySelector<HTMLInputElement>(`[data-bulk-number="${row.index}"]`)
-                      ?.focus();
-                  }}
-                  onNumberLeft={() =>
-                    // An emptied field, left: the row goes back to the app's stored choice.
-                    setTyped((current) => {
-                      if (current[row.index]?.trim()) return current;
-                      const rest = { ...current };
-                      delete rest[row.index];
-                      return rest;
-                    })
+            {rows.map((row) => {
+              const duplicate = duplicateOf(row, found, answers);
+              const anchorRow = duplicate?.kind === "repeat" ? rowByKey(duplicate.anchor) : null;
+              const released = releasedBy(choices, rows, row);
+              return (
+                <li
+                  key={row.key}
+                  className="col-span-full grid grid-cols-subgrid"
+                  // H1, S4, N5: what the cue counts when the fold hides the row: after an attempt,
+                  // saved or not; before, what needs the person (a number, a duplicate, left out).
+                  data-below-note={
+                    attempted
+                      ? shown[row.key]?.kind === "saved"
+                        ? "saved"
+                        : shown[row.key]?.kind === "failed"
+                          ? "failed"
+                          : undefined
+                      : isLeftOut(row, answers)
+                        ? "leftOut"
+                        : !isOpen(row, shown[row.key])
+                          ? undefined
+                          : row.clash !== null && !isSkipped(row, answers)
+                            ? "clash"
+                            : duplicate?.kind === "library"
+                              ? "library"
+                              : duplicate?.kind === "repeat"
+                                ? "repeat"
+                                : undefined
                   }
-                  duplicate={duplicateOf(row, found, answers)}
-                  answer={answers[row.key]?.answer ?? "create"}
-                  onAnswer={(answer, of) =>
-                    // L1: frozen by the row's key with what it answered, as the numbers are.
-                    answerRow(row, { answer, of })
-                  }
-                  leftOut={isLeftOut(row, answers)}
-                  canLeaveOut={attempted ? isOpen(row, shown[row.key]) : row.clash !== null}
-                  anchors={anchoredOn(answers, row.key).flatMap((key) => {
-                    const other = rows.find((each) => each.key === key);
-                    return other ? [other.title] : [];
-                  })}
-                  releasedBy={
-                    released[row.key] !== undefined && !row.repeatOf
-                      ? (rows.find((each) => each.key === released[row.key])?.title ?? null)
-                      : null
-                  }
-                  onLeaveOut={() => {
-                    // T243: a row the person chose not to create (a clash not renumbered; after an
-                    // attempt, any row still missing): a "skip" with no duplicate, frozen by the
-                    // row's key; it holds no number. The focus goes to the way back.
-                    flushSync(() => answerRow(row, { answer: "skip", of: null }));
-                    root.current
-                      ?.querySelector<HTMLElement>(`[data-bulk-put-back="${row.index}"]`)
-                      ?.focus();
-                  }}
-                  onPutBack={() => {
-                    flushSync(() => answerRow(row, null));
-                    root.current
-                      ?.querySelector(`[data-bulk-row="${row.index}"]`)
-                      ?.querySelector<HTMLElement>(
-                        "[data-bulk-number], [data-bulk-leave-out], button"
-                      )
-                      ?.focus();
-                  }}
-                />
-              </li>
-            ))}
+                >
+                  <RowView
+                    t={t}
+                    unit={unit}
+                    idBase={`${id}-${row.index}`}
+                    row={row}
+                    which={whichOf(row)}
+                    status={shown[row.key]}
+                    attempted={attempted}
+                    disabled={saving}
+                    typedValue={typed[row.index]}
+                    onNumber={(value) =>
+                      setTyped((current) => ({ ...current, [row.index]: value }))
+                    }
+                    onChangeNumber={() => {
+                      // "mudar" (T242 round 9): the app's number becomes the person's, in its field,
+                      // focused: the person asked for it.
+                      flushSync(() =>
+                        setTyped((current) => ({ ...current, [row.index]: row.number ?? "" }))
+                      );
+                      root.current
+                        ?.querySelector<HTMLInputElement>(`[data-bulk-number="${row.index}"]`)
+                        ?.focus();
+                    }}
+                    onNumberLeft={() =>
+                      // An emptied field, left: the row goes back to the app's stored choice.
+                      setTyped((current) => {
+                        if (current[row.index]?.trim()) return current;
+                        const rest = { ...current };
+                        delete rest[row.index];
+                        return rest;
+                      })
+                    }
+                    duplicate={duplicate}
+                    anchorWhich={whichOf(anchorRow)}
+                    holderWhich={whichOf(rowByKey(row.clash?.key))}
+                    answer={answers[row.key]?.answer ?? "create"}
+                    onAnswer={(answer, of) =>
+                      // L1: frozen by the row's key with what it answered, as the numbers are.
+                      answerRow(row, { answer, of })
+                    }
+                    leftOut={isLeftOut(row, answers)}
+                    canLeaveOut={attempted ? isOpen(row, shown[row.key]) : row.clash !== null}
+                    anchors={anchoredOn(answers, row.key).flatMap((key) => {
+                      const other = rowByKey(key);
+                      return other ? [{ title: other.title, which: whichOf(other) }] : [];
+                    })}
+                    releasedBy={
+                      released ? { title: released.title, which: whichOf(released) } : null
+                    }
+                    sameTitle={sameTitleOf(row)}
+                    pastPlan={pastPlanRows.includes(row) ? planLast : null}
+                    unchecked={uncheckedRows.includes(row)}
+                    onLeaveOut={() => {
+                      // T243: a row the person chose not to create (a clash not renumbered; after an
+                      // attempt, any row still missing): a "skip" with no duplicate, frozen by the
+                      // row's key; it holds no number. The focus goes to the way back.
+                      flushSync(() => answerRow(row, { answer: "skip", of: null }));
+                      root.current
+                        ?.querySelector<HTMLElement>(`[data-bulk-put-back="${row.index}"]`)
+                        ?.focus();
+                    }}
+                    onPutBack={() => {
+                      flushSync(() => answerRow(row, null));
+                      // B-rows: the focus goes to the row's own control, never into its number field
+                      // (a field focused by code wears the ring of one typed in).
+                      root.current
+                        ?.querySelector(`[data-bulk-row="${row.index}"]`)
+                        ?.querySelector<HTMLElement>(
+                          "[data-bulk-leave-out], [data-bulk-change], button"
+                        )
+                        ?.focus();
+                    }}
+                  />
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
-      {/* C4, S3: the choice of what comes after, its label above it (the two labels do not fit
-          beside it at 960). T243: it follows the rows in the page rather than ride in the pinned
-          footer, so the rows keep the window's height (at 960 x 900 the footer with the choice in it
-          left one row in sight); the cost of the choice stays beside the buttons. Before an attempt,
-          what each row becomes is said here, with the choice it depends on. */}
-      <div className="mt-4 grid justify-items-start gap-1.5 text-sm text-secondary-foreground">
+      {/* C4, S3: the choice of what comes after, its label above it, in the page after the rows; the
+          footer states its value with "mudar" (N4), which brings it here. */}
+      <div
+        ref={after}
+        className="mt-4 grid justify-items-start gap-1.5 text-sm text-secondary-foreground"
+        data-bulk-after-choice=""
+      >
         {/* T243: on a retry the choice is for what the retry creates, the rows still missing. */}
         <span id={`${id}-after`}>{t(afterLabel)}</span>
         <ToggleGroup<"generate" | "storeOnly">
@@ -1279,15 +1334,15 @@ export function BulkPaste({
             {t("import.bulk.after.storeOnly")}
           </ToggleGroupItem>
         </ToggleGroup>
-        {consequenceInFooter ? null : (
-          <p className="m-0 [text-wrap:pretty]" data-bulk-consequence="">
+        {view === "preview" ? (
+          <p className="m-0 [text-wrap:pretty]" data-bulk-consequence-each="">
             {consequence}
+            {mode === "storeOnly" ? ` ${t(byUnit("import.bulk.after.later", unit))}` : ""}
           </p>
-        )}
+        ) : null}
       </div>
       {/* G3, T243: the pinned footer holds what is read at the click: the cue over the rows it
-          hides, a stop or the reason the button is off (one line across the footer, its sign on the
-          edge), what a retry does, then the cost and the buttons. */}
+          hides, the reason the button is off, then the choice's value and cost beside the buttons. */}
       {/* Sticky 32 px into the panel's bottom padding (PanelFrame's pb-12), so the blank under the
           buttons is about 20 px while rows wait below; the strip under it is painted too, so no row
           shows through below the buttons. */}
@@ -1299,7 +1354,7 @@ export function BulkPaste({
           <RowsBelowCue
             t={t}
             below={below}
-            order={["saved", "failed", "library"]}
+            order={["clash", "library", "repeat", "leftOut", "saved", "failed"]}
             plainText={(count) =>
               t(
                 count === 1
@@ -1313,6 +1368,14 @@ export function BulkPaste({
               return pair ? t(count === 1 ? pair[0] : pair[1], { values: { count } }) : null;
             }}
           />
+        ) : null}
+        {view === "text" ? (
+          <p
+            className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
+            data-bulk-consequence=""
+          >
+            {consequence}
+          </p>
         ) : null}
         {/* Out of the grid while empty (no gap for nothing), in the page so it is announced. */}
         <p
@@ -1328,20 +1391,17 @@ export function BulkPaste({
             </>
           ) : null}
         </p>
+        {/* B-resume: the stop is drawn on its row; it is announced from here. */}
+        <span role="status" aria-live="polite" className="sr-only" data-bulk-stop="">
+          {stopSaid ?? ""}
+        </span>
         {/* Q1: the check's end is said, never shown by moving the focus. */}
         <span role="status" aria-live="polite" className="sr-only" data-bulk-ready="">
           {checkEnded ? t("import.bulk.dup.ready") : ""}
         </span>
-        {consequenceInFooter ? (
-          <p
-            className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
-            data-bulk-consequence=""
-          >
-            {consequence}
-          </p>
-        ) : null}
         {/* M2, W4, T243: why the button cannot be pressed, one line across the footer over the
-            buttons (a state, not a fault, when nothing is to create: the neutral glyph). */}
+            buttons (a state, not a fault, when nothing is to create: the neutral glyph); N5: the
+            rows it names are one press away, the next one on each press. */}
         {blockedLine ? (
           <p
             id={`${id}-blocked`}
@@ -1356,32 +1416,67 @@ export function BulkPaste({
             ) : (
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
             )}
-            <span className="min-w-0">{blockedLine}</span>
+            <span className="min-w-0">
+              {blockedLine}
+              {waitingClashes.length > 0 ? (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    data-bulk-see-clash=""
+                    className="rounded-sm whitespace-nowrap text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    onClick={() => showNext("clash", rowElements(waitingClashes))}
+                  >
+                    {t(
+                      waitingClashes.length === 1 ? "import.bulk.dup.seeRow" : "import.bulk.seeNext"
+                    )}
+                  </button>
+                </>
+              ) : null}
+            </span>
           </p>
         ) : null}
-        {/* C4: the cost of what comes after stays beside the buttons (the choice itself is above the
-            footer, T243). */}
+        {/* C4, N4: the value of what comes after, its cost, and "mudar", beside the buttons. */}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="grid min-w-0 gap-1">
-            {/* H3, S3: the line follows the choice: the cost from the first moment (the empty paste
-                included), or when the notes come. */}
-            <div data-bulk-estimate="">
-              {mode === "storeOnly" ? (
-                <p className="m-0 text-xs text-secondary-foreground" data-bulk-later="">
-                  {t(byUnit("import.bulk.after.later", unit))}
-                </p>
-              ) : (
-                <ImportEstimate
-                  t={t}
-                  variant="caption"
-                  note
-                  subject="text"
-                  plan={planOfMode(mode)}
-                  model={writerModel}
-                  basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
-                />
-              )}
-            </div>
+          <div
+            className="grid min-w-0 flex-1 gap-0.5 text-xs leading-5 text-secondary-foreground [&_[data-cost]]:min-h-0"
+            data-bulk-estimate=""
+          >
+            <span className="min-w-0" data-bulk-after-now="">
+              {t("import.bulk.after.now", {
+                values: {
+                  choice:
+                    mode === "storeOnly"
+                      ? t("import.bulk.after.nowStoreOnly")
+                      : t("import.bulk.after.nowGenerate", {
+                          values: { mode: generatingName.toLocaleLowerCase(t.locale) }
+                        })
+                }
+              })}
+              <span aria-hidden="true">{" · "}</span>
+              <button
+                type="button"
+                data-bulk-after-change=""
+                disabled={saving}
+                aria-label={t("import.bulk.after.changeName")}
+                title={t("import.bulk.after.changeName")}
+                className="inline rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:text-secondary-foreground"
+                onClick={showAfter}
+              >
+                {t("import.bulk.change")}
+              </button>
+            </span>
+            {mode === "storeOnly" ? null : (
+              <ImportEstimate
+                t={t}
+                variant="caption"
+                note
+                subject="text"
+                plan={planOfMode(mode)}
+                model={writerModel}
+                basis={importChunkBasis({ origin: "manual", content: estimateText, file: null })}
+              />
+            )}
           </div>
           <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
             <span className="flex gap-2">
@@ -1479,18 +1574,50 @@ export function BulkPaste({
   );
 }
 
-/** The cue's words per note, singular then plural (S4). */
+/** N1: each row's place among the rows of its title, for the rows whose title another row shares. */
+function titleOrdinals(rows: readonly BulkRow[]): Map<string, { nth: number; count: number }> {
+  const groups = new Map<string, BulkRow[]>();
+  for (const row of rows) {
+    const key = titleKey(row.title);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const out = new Map<string, { nth: number; count: number }>();
+  for (const group of groups.values())
+    if (group.length > 1)
+      group.forEach((row, at) => out.set(row.key, { nth: at + 1, count: group.length }));
+  return out;
+}
+
+/** An ordinal as each locale writes it after its article ("2ª", "2nd", "2.ª", "2e", "1re"). */
+function ordinalText(nth: number, locale: string): string {
+  if (locale.startsWith("en")) {
+    const suffix: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" };
+    return `${nth}${suffix[new Intl.PluralRules("en", { type: "ordinal" }).select(nth)] ?? "th"}`;
+  }
+  if (locale.startsWith("fr")) return nth === 1 ? "1re" : `${nth}e`;
+  if (locale.startsWith("es")) return `${nth}.ª`;
+  return `${nth}ª`;
+}
+
+/** The cue's words per note, singular then plural (S4, N5). */
 const belowNoteKeys: Readonly<Record<string, readonly [MessageKey, MessageKey]>> = {
+  clash: ["import.bulk.below.clashOne", "import.bulk.below.clash"],
+  library: ["import.bulk.below.libraryOne", "import.bulk.below.library"],
+  repeat: ["import.bulk.below.repeatOne", "import.bulk.below.repeat"],
+  leftOut: ["import.bulk.below.leftOutOne", "import.bulk.below.leftOut"],
   saved: ["import.bulk.below.savedOne", "import.bulk.below.saved"],
-  failed: ["import.bulk.below.failedOne", "import.bulk.below.failed"],
-  library: ["import.bulk.below.libraryOne", "import.bulk.below.library"]
+  failed: ["import.bulk.below.failedOne", "import.bulk.below.failed"]
 };
+
+/** A row named in a sentence: its title, and which of the rows of that title it is (N1). */
+type Named = { title: string; which: string };
 
 function RowView({
   t,
   unit,
   idBase,
   row,
+  which,
   status,
   attempted,
   disabled,
@@ -1499,12 +1626,17 @@ function RowView({
   onChangeNumber,
   onNumberLeft,
   duplicate,
+  anchorWhich,
+  holderWhich,
   answer,
   onAnswer,
   leftOut,
   canLeaveOut,
   anchors,
   releasedBy,
+  sameTitle,
+  pastPlan,
+  unchecked,
   onLeaveOut,
   onPutBack
 }: {
@@ -1512,6 +1644,8 @@ function RowView({
   unit: PartUnit;
   idBase: string;
   row: BulkRow;
+  /** This row's place among the rows of its title (N1), "" when its title is its own. */
+  which: string;
   status: RowStatus | undefined;
   attempted: boolean;
   disabled: boolean;
@@ -1523,6 +1657,10 @@ function RowView({
   /** The field was left (an empty one gives the row back to the app's choice). */
   onNumberLeft: () => void;
   duplicate: RowDuplicate | null;
+  /** The repeated row's place among the rows of its title (N1). */
+  anchorWhich: string;
+  /** The clash's holding row's place among the rows of its title (N1). */
+  holderWhich: string;
   answer: DuplicateAnswer;
   onAnswer: (answer: DuplicateAnswer, of: RowDuplicate) => void;
   /** The person left this row out (T243): no number, nothing created. */
@@ -1533,9 +1671,15 @@ function RowView({
    */
   canLeaveOut: boolean;
   /** The repeats whose "Não criar" hangs on this row: leaving it out creates them (R1 d). */
-  anchors: readonly string[];
-  /** This row's "Não criar" went when the row it repeated was left out: that row's title (R1 c). */
-  releasedBy: string | null;
+  anchors: readonly Named[];
+  /** This row's "Não criar" went when the row it repeated stopped being created (R1 c, V2). */
+  releasedBy: Named | null;
+  /** This row shares its title with other rows to create (M4): its place among them. */
+  sameTitle: { nth: number; count: number } | null;
+  /** The row's free number is past the plan's end: the plan's last number. */
+  pastPlan: string | null;
+  /** The row is past the duplicate check's limit (L4a). */
+  unchecked: boolean;
   onLeaveOut: () => void;
   /** "Incluir de novo": the row comes back with the number it had. */
   onPutBack: () => void;
@@ -1550,12 +1694,18 @@ function RowView({
   const skipping = open && duplicate !== null && answer === "skip";
   // T243 R4: the person's leave-out only (open, or kept out by a save), never a "Não criar" row.
   const out = leftOut && (open || status?.kind === "kept");
-  // Where the same text already is: "“Título”, em “Livro”", or the earlier row of this paste.
+  // Where the same text already is: "“Título”, em “Livro”", or the other row of this paste.
   const dupValues =
     duplicate?.kind === "library"
-      ? { title: duplicate.found.title, container: duplicate.found.parentTitle ?? "" }
-      : { title: duplicate?.kind === "repeat" ? duplicate.of : "", container: "" };
+      ? { title: duplicate.found.title, container: duplicate.found.parentTitle ?? "", which: "" }
+      : {
+          title: duplicate?.kind === "repeat" ? duplicate.of : "",
+          container: "",
+          which: anchorWhich
+        };
   const dupIn = duplicate?.kind === "library" && duplicate.found.parentTitle !== null;
+  const named = `${row.title}${which}`;
+  // B-rows: one right edge for every row's count or state.
   const state =
     row.existing && !status ? (
       <span className="text-secondary-foreground">{t(byUnit("import.bulk.existing", unit))}</span>
@@ -1602,12 +1752,16 @@ function RowView({
     !out &&
     !attempted &&
     (row.numberFrom === "free" || row.numberFrom === "plan");
-  // Only where the app chose the number, in the quiet tone (M4, Q3): the next free one, or the plan's
-  // for a heading with no number of its own.
+  const changeName = t("import.bulk.changeName", { values: { title: named } });
+  // Only where the app chose the number, in the quiet tone (M4, Q3): the next free one (past the
+  // plan's end, said so), or the plan's for a heading with no number of its own; then what else
+  // this row is (a title another row shares, a text past the check).
   const tags = [
     open && !out && row.numberFrom === "free" && row.number ? (
       <span key="free" className="text-xs text-muted-foreground" data-bulk-free="">
-        {t("import.bulk.freeSlot")}
+        {pastPlan !== null
+          ? t("import.bulk.freePastPlan", { values: { last: pastPlan } })
+          : t("import.bulk.freeSlot")}
       </span>
     ) : open && !out && row.numberFrom === "plan" && row.number ? (
       <span key="plan" className="text-xs text-muted-foreground" data-bulk-plan-number="">
@@ -1623,11 +1777,22 @@ function RowView({
         size="sm"
         data-bulk-change={row.index}
         className="-my-1 align-baseline"
-        aria-label={t("import.bulk.changeName", { values: { title: row.title } })}
+        aria-label={changeName}
+        title={changeName}
         onClick={onChangeNumber}
       >
         {t("import.bulk.change")}
       </Button>
+    ) : null,
+    sameTitle && open && !out ? (
+      <span key="same" className="text-xs text-muted-foreground" data-bulk-same-title="">
+        {t("import.bulk.sameTitleRow", { values: sameTitle })}
+      </span>
+    ) : null,
+    unchecked && open && !out ? (
+      <span key="unchecked" className="text-xs text-muted-foreground" data-bulk-unchecked="">
+        {t("import.bulk.uncheckedRow")}
+      </span>
     ) : null
   ].filter(Boolean);
   return (
@@ -1653,7 +1818,7 @@ function RowView({
           invalid={Boolean(clash)}
           maxLength={100}
           disabled={disabled}
-          aria-label={t("import.bulk.numberName", { values: { title: row.title } })}
+          aria-label={t("import.bulk.numberName", { values: { title: named } })}
           {...(clash ? { "aria-describedby": `${idBase}-clash` } : {})}
           onChange={(event) => onNumber(event.target.value)}
           onBlur={onNumberLeft}
@@ -1684,8 +1849,14 @@ function RowView({
           ) : null}
         </span>
         {tags.length > 0 ? (
-          <span className="flex flex-wrap items-center gap-1.5" data-bulk-tags="">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-bulk-tags="">
             {tags}
+          </span>
+        ) : null}
+        {status?.kind === "failed" ? (
+          // B-resume: the stop's reason on its row, where "não salvo" is.
+          <span className="text-sm text-foreground [text-wrap:pretty]" data-bulk-failed="">
+            {t("import.bulk.failedRow", { values: { reason: t(reasonOf(status.reason)) } })}
           </span>
         ) : null}
         {clash ? (
@@ -1702,6 +1873,7 @@ function RowView({
                   values: {
                     number: row.number ?? "",
                     holder: row.clash!.title,
+                    which: holderWhich,
                     holderNumber: row.clash!.number ?? "",
                     free: row.clash!.free ?? ""
                   }
@@ -1718,10 +1890,10 @@ function RowView({
             {disabled ? null : (
               <Button
                 type="button"
-                variant="link"
+                variant="secondary"
                 size="sm"
                 data-bulk-put-back={row.index}
-                aria-label={t("import.bulk.putBackName", { values: { title: row.title } })}
+                aria-label={t("import.bulk.putBackName", { values: { title: named } })}
                 onClick={onPutBack}
               >
                 {t("import.bulk.putBack")}
@@ -1747,9 +1919,11 @@ function RowView({
             )}
           </span>
         ) : null}
+        {/* V2: a "Não criar" released with its anchor always says so, also while the row is still a
+            repeat of another row: it is asked again below, never answered for the person. */}
         {releasedBy !== null && open && !out ? (
           <span className="text-sm text-foreground [text-wrap:pretty]" data-bulk-released="">
-            {t("import.bulk.released", { values: { title: releasedBy } })}
+            {t("import.bulk.released", { values: releasedBy })}
           </span>
         ) : null}
         {open && duplicate && status?.kind !== "kept" ? (
@@ -1767,7 +1941,7 @@ function RowView({
               )}
             </span>
             <RadioGroup<DuplicateAnswer>
-              label={t("import.bulk.dup.label", { values: { title: row.title } })}
+              label={t("import.bulk.dup.label", { values: { title: named } })}
               hideLabel
               orientation="horizontal"
               value={answer}
@@ -1781,7 +1955,8 @@ function RowView({
           </span>
         ) : null}
         {/* T243: the other way out, as visible as the field: this row is not created and holds no
-            number; "Incluir de novo" takes it back. R1 d: what it does to a repeat is said first. */}
+            number; "Incluir de novo" takes it back, in the same style. R1 d: what it does to a
+            repeat is said first. */}
         {canLeaveOut && open && !out && !skipping && !disabled ? (
           <span className="grid justify-items-start gap-1" data-bulk-leave="">
             <Button
@@ -1789,7 +1964,7 @@ function RowView({
               variant="secondary"
               size="sm"
               data-bulk-leave-out={row.index}
-              aria-label={t("import.bulk.leaveOutName", { values: { title: row.title } })}
+              aria-label={t("import.bulk.leaveOutName", { values: { title: named } })}
               {...(anchors.length > 0 ? { "aria-describedby": `${idBase}-anchors` } : {})}
               onClick={onLeaveOut}
             >
@@ -1806,7 +1981,7 @@ function RowView({
                     ? "import.bulk.leaveOutAnchorOne"
                     : "import.bulk.leaveOutAnchor",
                   {
-                    values: { title: anchors[0]!, count: anchors.length }
+                    values: { ...anchors[0]!, count: anchors.length }
                   }
                 )}
               </span>
@@ -1814,7 +1989,9 @@ function RowView({
           </span>
         ) : null}
       </span>
-      <span className="self-start pt-1 text-xs whitespace-nowrap">{state}</span>
+      <span className="self-start justify-self-end pt-1 text-right text-xs whitespace-nowrap">
+        {state}
+      </span>
     </div>
   );
 }

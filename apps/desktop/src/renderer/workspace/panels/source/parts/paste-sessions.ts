@@ -1,4 +1,5 @@
 import type { LeaveCopy } from "../../../../components/note-page/NoteLeaveDialog";
+import { slotOf, twoSequences } from "../../import/composer/part-rules";
 
 /**
  * The pastes a container's page keeps while the person is away from them (T242 L2): the planner's
@@ -47,19 +48,28 @@ const fold = (text: string) =>
     .toLocaleLowerCase("en")
     .replace(/\s+/gu, " ")
     .trim();
-const sameNumber = (left: string, right: string) =>
-  left.trim() === right.trim() ||
-  (/^\d+$/u.test(left.trim()) && /^\d+$/u.test(right.trim()) && Number(left) === Number(right));
-
 /**
  * What the parts tab may say of a kept paste (T243 R5), read at render against the book's parts as
  * they are now: the rows by name while each one's number (a numberless row: its title) is still free
- * in the book; once any of them is taken, only how many rows the paste still holds, no name.
+ * in the book; once any of them is taken, only how many rows the paste still holds, no name. V5: a
+ * number is free or taken by the plan's own slot rule (`slotOf`, `twoSequences`, part-rules.ts): "IV"
+ * and "iv" are one slot, "03" is the 3, and roman and digits are two only where the plan (or, with
+ * no numbered plan, the written parts) holds both; a label that is no number is compared as written.
  */
 export function keptSaying(
   left: readonly KeptRow[],
-  written: ReadonlyArray<{ number: string | null; title: string }>
+  written: ReadonlyArray<{ number: string | null; title: string }>,
+  plan: ReadonlyArray<string | null | undefined> = []
 ): { names: string[] | null; count: number } {
+  const mixed = twoSequences(
+    plan,
+    written.map((part) => part.number)
+  );
+  const sameNumber = (one: string, other: string) => {
+    const a = slotOf(one, mixed);
+    const b = slotOf(other, mixed);
+    return a !== null && b !== null ? a === b : one.trim() === other.trim();
+  };
   const taken = left.some((row) =>
     row.number !== null && row.number.trim() !== ""
       ? written.some((part) => part.number !== null && sameNumber(part.number, row.number!))

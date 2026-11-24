@@ -2028,6 +2028,10 @@
     },
     "bulk": {
       "after": {
+        "now": "After creating: {choice}",
+        "nowGenerate": "generate notes ({mode})",
+        "nowStoreOnly": "just keep; notes later",
+        "changeName": "Change what happens after creating",
         "generate": "Generate notes · {mode}",
         "label": "After creating:",
         "labelRetry": {
@@ -2049,7 +2053,7 @@
         "sections": "{count} sections saved"
       },
       "cancel": "Cancel",
-      "clashRowRow": "{number} is also on “{holder}”: choose another number; the next free one is {free}.",
+      "clashRowRow": "{number} is also on “{holder}”{which}: choose another number; the next free one is {free}.",
       "clashWrittenRow": "{number} already belongs to “{holder}”: choose another number; the next free one is {free}.",
       "close": "Close",
       "create": {
@@ -2174,7 +2178,7 @@
       },
       "leaveOut": "Leave out",
       "leaveOutAnchor": "{count} rows repeat this text and are marked “Don’t create”: leaving this one out makes them created.",
-      "leaveOutAnchorOne": "“{title}” repeats this text and is marked “Don’t create”: leaving this row out makes it created.",
+      "leaveOutAnchorOne": "“{title}”{which} repeats this text and is marked “Don’t create”: leaving this row out makes it created.",
       "leaveOutName": "Leave “{title}” out",
       "leftOut": "left out",
       "leftOutHead": "{count} rows are left out.",
@@ -2233,7 +2237,7 @@
       "processFailed": "Saved, but note generation did not start; use “Generate notes” on each part’s page.",
       "putBack": "Include again",
       "putBackName": "Include “{title}” again",
-      "released": "“{title}” was left out: this text will now be created here.",
+      "released": "“{title}”{which} was left out: this text will now be created here.",
       "resume": {
         "close": "“Close” keeps this paste: it is still here when you come back.",
         "retry": {
@@ -2313,11 +2317,11 @@
         "skip": "Don’t create (keep the existing one)",
         "label": "What to do with “{title}”",
         "library": "This text is already in the Library: “{title}”.",
-        "repeat": "This text repeats “{title}”, above in this paste.",
+        "repeat": "This text repeats “{title}”{which}, in this paste.",
         "notCreated": "not created",
         "willSkip": "won’t be created",
         "kept": "Not created: it already exists in “{title}”.",
-        "keptRepeat": "Not created: it repeats “{title}”.",
+        "keptRepeat": "Not created: it repeats “{title}”{which}.",
         "allSkipped": "Nothing to create: the rows marked “Don’t create” stay as they are.",
         "checking": "Checking whether any of these texts is already in the Library…",
         "leadSkipped": {
@@ -2373,11 +2377,17 @@
         "articles": "{count} articles repeat another line’s title: all will be created."
       },
       "blocked": {
-        "one": "To create, give “{title}” another number or leave that row out.",
+        "one": "To create, give “{title}”{which} another number or leave that row out.",
         "many": "To create, give the {count} marked rows other numbers or leave them out.",
         "nothing": "Nothing to create."
       },
       "below": {
+        "clash": "{count} need a number",
+        "clashOne": "1 needs a number",
+        "repeat": "{count} repeated",
+        "repeatOne": "1 repeated",
+        "leftOut": "{count} left out",
+        "leftOutOne": "1 left out",
         "library": "{count} already in the Library",
         "libraryOne": "1 already in the Library",
         "saved": "{count} saved",
@@ -2385,12 +2395,40 @@
         "failed": "{count} not saved",
         "failedOne": "1 not saved"
       },
-      "waitingOne": "“{title}”, which needs another number",
+      "waitingOne": "1 that needs another number",
       "waitingMany": "{count} that need another number",
-      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”; the next free one is {free}.",
+      "clashStyle": "{number} is the same number as {holderNumber} of “{holder}”{which}; the next free one is {free}.",
       "planNumber": "number from the plan",
       "change": "change",
-      "changeName": "Change the number of “{title}”"
+      "changeName": "Change the number of “{title}”",
+      "which": "(the {nth})",
+      "leadJoinTitle": "Add to “{title}”{which}",
+      "leadJoinedTitle": "added to “{title}”{which}",
+      "leadUndoneTitle": "kept apart: “{title}”{which} won’t be created",
+      "leadApart": "left out unless you add it",
+      "seeNext": "see the next",
+      "freePastPlan": "next free number, past the plan (which ends at {last})",
+      "sameTitleRow": "row {nth} of {count} with this title; each will be created",
+      "uncheckedRow": "not checked against the Library",
+      "failedRow": "{reason} Its text stays here.",
+      "count": {
+        "clash": "{count} numbers to choose",
+        "clashOne": "1 number to choose",
+        "repeat": "{count} repeated texts",
+        "repeatOne": "1 repeated text",
+        "sameTitle": "{count} with the same title",
+        "pastPlan": "{count} past the plan",
+        "leftOut": "{count} left out",
+        "unchecked": "{count} not checked",
+        "leadApart": "opening text left out",
+        "leadJoined": "opening text added",
+        "leadUndone": "opening text kept apart"
+      },
+      "leadUndoneWritten": {
+        "chapters": "kept apart: chapter {number} is already in the book",
+        "sections": "kept apart: section {number} is already in the paper",
+        "articles": "kept apart: “{number}” is already in the issue"
+      }
     },
     "container": {
       "addMenu": "New book, journal or article…",
@@ -3398,6 +3436,7 @@
       "reloaded": "Reloaded: saving now replaces whatever plan is stored.",
       "reloadedChanged": "Reloaded: the saved plan changed after you opened this one; saving now replaces it with this one.",
       "save": "Save plan",
+      "retry": "Try again",
       "savedLabel": "Current plan",
       "stateOut": "It stays out of the plan.",
       "stateOutDefault": "For now it stays out of the plan.",

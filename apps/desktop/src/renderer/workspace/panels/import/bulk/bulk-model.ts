@@ -49,6 +49,8 @@ export type NumberClash = {
   /** A written part already holds it, or another row of this paste that will be created does. */
   kind: "written" | "row";
   title: string;
+  /** The holding row's key (kind "row"), so a sentence can tell it from a row of the same title (N1). */
+  key: string | null;
   /** The holder's own number, as written. */
   number: string | null;
   /** The two are written in different styles ("1" beside "I"), said so (T242 Q4, V5). */
@@ -96,8 +98,15 @@ export interface BulkRow {
   /** The text before the first heading is joined to this row (the first one to be created, C9). */
   leadJoined: boolean;
   /**
-   * An earlier row of this paste has exactly this text (K1d): flagged as its repeat, with the two
-   * choices. Rows with one title and two texts are two parts (`sameTitle`), never repeats.
+   * The lead may be joined here (T243 V1): the row will be created (not written, not skipped, not
+   * left out), or this paste saved it (it was sent with the lead it had).
+   */
+  joinable: boolean;
+  /**
+   * Another row of this paste has exactly this row's OWN text, the lead excluded (K1d, T243 R7): the
+   * row is flagged as its repeat, with the two choices. The anchor is a row that will exist: one this
+   * paste saved or a written part answers first (V3), else the first earlier row to be created. Rows
+   * with one title and two texts are two parts (`sameTitle`), never repeats.
    */
   repeatOf: { index: number; title: string; key: string } | null;
   /** Where the number comes from; "free" is a free number past the plan, said on the row (no silent number). */
@@ -136,12 +145,11 @@ export interface BulkInput {
   frozen?: Readonly<Record<string, string>>;
   /** Numbers the person typed, by the row's place in the split. */
   typed?: Readonly<Record<number, string>>;
-  /** The row the lead was joined to at the first attempt (frozen, as the numbers are). */
-  leadAt?: number | null;
   /**
-   * The row the person joined the lead to, by key (T243 R2): the lead goes there while that row will
-   * be created, and nowhere once it will not (left out, "Não criar"): never moved to another row.
-   * Absent: the first row that will be created.
+   * The row the person joined the lead to, by key (T243 R2, V1: `LeadState.pin`): the lead goes
+   * there while that row will be created or was saved by this paste (it was sent with the lead), and
+   * nowhere once it will not (left out, "Não criar", a written part answers it): never moved to
+   * another row. Absent: the first row that will be created (the model's tests' shorthand).
    */
   leadKey?: string | null;
   /**
@@ -275,28 +283,30 @@ function layoutOf(input: BulkInput) {
   });
   // T243 R2: a row's key is its place and its own text; the lead never enters it.
   const keyed = firstHeads.map((head) => ({ ...head, key: ownKey(head.part) }));
-  // C9, R2: the lead goes into a row that will be created (not written, not skipped, not left out).
-  const eligible = (head: (typeof keyed)[number]) =>
-    !head.existing && !input.skipped?.has(head.key);
+  // C9, R2, V1: the lead goes into a row that will be created (not written, not skipped, not left
+  // out), or one this paste saved (it was sent with the lead, and keeps it read back as written).
+  const savedHere = (head: (typeof keyed)[number]) => input.saved?.[head.key] !== undefined;
+  const joinable = (head: (typeof keyed)[number]) =>
+    !input.skipped?.has(head.key) && (!head.existing || savedHere(head));
   const leadTarget =
     !input.joinLead || !split.lead
       ? null
-      : input.leadAt !== undefined
-        ? // Frozen at the first attempt: kept while its row is not left out after it (R4); a row
-          // saved with the lead and read back as written keeps it.
-          input.leadAt !== null &&
-          keyed[input.leadAt] &&
-          !input.skipped?.has(keyed[input.leadAt]!.key)
-          ? input.leadAt
-          : null
-        : input.leadKey !== undefined && input.leadKey !== null
-          ? (keyed.find((head) => head.key === input.leadKey && eligible(head))?.part.index ?? null)
-          : (keyed.find(eligible)?.part.index ?? null);
+      : input.leadKey !== undefined && input.leadKey !== null
+        ? (keyed.find((head) => head.key === input.leadKey && joinable(head))?.part.index ?? null)
+        : (keyed.find((head) => joinable(head) && !head.existing)?.part.index ?? null);
   const heads = keyed.map((head) => {
     const leadJoined = leadTarget === head.part.index;
     const text = leadJoined ? joinLead(split.lead!.text, head.part.text) : head.part.text;
     const textKey = `${head.part.index}:${hashOf(text)}`;
-    return { ...head, leadJoined, text, textKey, frozen: input.frozen?.[head.key] };
+    return {
+      ...head,
+      leadJoined,
+      joinable: joinable(head),
+      saved: savedHere(head),
+      text,
+      textKey,
+      frozen: input.frozen?.[head.key]
+    };
   });
   /** Two numbers are one (X2): the same writing, or the same value in its sequence. */
   const sameNumber = (left: string | null | undefined, right: string | null | undefined) => {
@@ -440,11 +450,29 @@ export function bulkRows(input: BulkInput): BulkRow[] {
     titles.set(fold(head.title), (titles.get(fold(head.title)) ?? 0) + 1);
   // K1d: the first row of each text; a later row with exactly that text is its repeat. T243 R1: the
   // anchor is a ROW (its key) that will exist: written, or to be created; a skipped or left-out row
-  // anchors nothing, so the next copy is an ordinary row.
+  // anchors nothing, so the next copy is an ordinary row. V3: the rows that exist already (saved by
+  // this paste, or answered by a written part) anchor first, wherever they are, so a row taken back
+  // after an attempt repeats the copy the attempt saved. R7: a row's OWN text, the lead excluded, as
+  // its key: joining or separating the lead changes no repeat, no answer and no count.
   const firstOfText = new Map<string, { index: number; title: string; key: string }>();
+  for (const head of layout.heads)
+    if ((head.existing || head.saved) && !firstOfText.has(head.part.text))
+      firstOfText.set(head.part.text, { index: head.part.index, title: head.title, key: head.key });
   const rows = layout.heads.map((head): BulkRow => {
-    const { part, ownNumber, title, ownTitle, existing, leadJoined, text, key, textKey, frozen } =
-      head;
+    const {
+      part,
+      ownNumber,
+      title,
+      ownTitle,
+      existing,
+      leadJoined,
+      joinable,
+      saved,
+      text,
+      key,
+      textKey,
+      frozen
+    } = head;
     const typed = input.typed?.[part.index]?.trim();
     // V1, N1: a row with a number (written, typed, frozen or the heading's) answers the plan row of
     // its title and that value when exactly one has it (Y1), else none; a row with none keeps the
@@ -497,10 +525,10 @@ export function bulkRows(input: BulkInput): BulkRow[] {
         : title);
     // A row already written (saved by this paste, read back) still names its text: a later row
     // with the same text stays its repeat across every re-read (T242 L1).
-    const repeatOf = existing ? null : (firstOfText.get(text) ?? null);
-    const willExist = existing !== null || !input.skipped?.has(key);
-    if (!firstOfText.has(text) && willExist)
-      firstOfText.set(text, { index: part.index, title, key });
+    const repeatOf = existing || saved ? null : (firstOfText.get(part.text) ?? null);
+    const willExist = existing !== null || saved || !input.skipped?.has(key);
+    if (!firstOfText.has(part.text) && willExist)
+      firstOfText.set(part.text, { index: part.index, title, key });
     return {
       key,
       textKey,
@@ -519,6 +547,7 @@ export function bulkRows(input: BulkInput): BulkRow[] {
       clash: null,
       sameTitle: (titles.get(fold(title)) ?? 0) > 1,
       leadJoined,
+      joinable,
       repeatOf,
       numberFrom
     };
@@ -555,10 +584,11 @@ export function bulkRows(input: BulkInput): BulkRow[] {
   const clashOf = (
     row: BulkRow,
     kind: NumberClash["kind"],
-    holder: { title: string; number: string | null }
+    holder: { title: string; number: string | null; key?: string }
   ): NumberClash => ({
     kind,
     title: holder.title,
+    key: kind === "row" ? (holder.key ?? null) : null,
     number: holder.number,
     otherStyle: styleOf(holder.number) !== styleOf(row.number),
     free: freeSlot()
@@ -769,6 +799,152 @@ export const isSkipped = (row: BulkRow, answers: DuplicateAnswers) =>
 /** A row the person left out (T243): skipped with no duplicate answered, so a "skip" all the same. */
 export const isLeftOut = (row: BulkRow, answers: DuplicateAnswers) =>
   isSkipped(row, answers) && answers[row.key]!.of === null;
+
+/**
+ * The join of the text before the first heading (T243 V1): ONE value, held by the panel and passed
+ * back here; every sentence about the lead reads `leadOf`, never a flag of the panel's own.
+ */
+export interface LeadState {
+  /** The row the person joined the lead to, by key; null while it is not joined. */
+  pin: string | null;
+  /**
+   * The row whose join was undone because it stopped being created (left out, "Não criar", a written
+   * part answers it), by key: said while that row stays out; once it is back the join is NOT made
+   * again by itself, and nothing more is said.
+   */
+  undone: string | null;
+}
+
+export const leadApart: LeadState = { pin: null, undone: null };
+
+/**
+ * What the person decided on the rows (T243 V1): their answers on duplicates and leave-outs, the
+ * rows whose "Não criar" went with its anchor (row key → the anchor's key), and the lead's join.
+ */
+export interface PasteChoices {
+  answers: Readonly<Record<string, FrozenAnswer>>;
+  released: Readonly<Record<string, string>>;
+  lead: LeadState;
+}
+
+export const noChoices: PasteChoices = { answers: {}, released: {}, lead: leadApart };
+
+/** The model's input for this state's join: `bulkRows({ ...input, ...leadInput(lead) })`. */
+export const leadInput = (lead: LeadState) => ({ joinLead: lead.pin !== null, leadKey: lead.pin });
+
+/** "Juntar" (R2): the join pinned to the first row that will be created; nothing to join, no pin. */
+export function joinLeadTo(input: BulkInput): LeadState {
+  const pin = leadCandidate(input);
+  return pin === null ? leadApart : { pin, undone: null };
+}
+
+/**
+ * Another split of the text (a heading-level switch) or a new paste: the rows are others, so the join
+ * goes (V1); the answers stay with the rows whose keys they name.
+ */
+export const atNewSplit = (choices: PasteChoices): PasteChoices => ({
+  ...choices,
+  lead: leadApart
+});
+
+/**
+ * One answer on a row, set or taken back (T243 R1, R2, R4, V1, V2): a row that stops being created
+ * drops the answers anchored on it, a "Não criar" as much as a leave-out (each released row says
+ * why, and is asked again against the anchor it has now); a join made to it is undone; taking a row
+ * back after an attempt opens it again for "Tentar de novo" (`opened`, the rows kept by a save to
+ * open). The join is never made again by itself.
+ */
+export function answerRow(
+  choices: PasteChoices,
+  row: Pick<BulkRow, "key">,
+  next: FrozenAnswer | null,
+  statuses: Readonly<Record<string, RowStatus>> = {}
+): { choices: PasteChoices; opened: string[] } {
+  const change = setAnswer(choices.answers, row, next);
+  const released: Record<string, string> = { ...choices.released };
+  delete released[row.key];
+  if (next === null)
+    for (const [key, anchor] of Object.entries(released))
+      if (anchor === row.key) delete released[key];
+  for (const key of change.released) released[key] = row.key;
+  const lead: LeadState =
+    next?.answer === "skip" && choices.lead.pin === row.key
+      ? { pin: null, undone: row.key }
+      : next === null && choices.lead.undone === row.key
+        ? leadApart
+        : choices.lead;
+  const opened = [...change.released, ...(next === null ? [row.key] : [])].filter(
+    (key) => statuses[key]?.kind === "kept"
+  );
+  return { choices: { answers: change.answers, released, lead }, opened };
+}
+
+/**
+ * The join as the rows now stand (V1), whatever moved them (an answer, the parts read again): a pin
+ * whose row no longer takes the lead is undone, and an undone row that is back says nothing more.
+ * The panel passes its state through this on every read; the rows were made from `lead` itself.
+ */
+export function settleLead(lead: LeadState, rows: readonly BulkRow[]): LeadState {
+  if (lead.pin !== null && !rows.some((row) => row.key === lead.pin && row.leadJoined))
+    return { pin: null, undone: lead.pin };
+  if (lead.undone !== null && rows.some((row) => row.key === lead.undone && row.joinable))
+    return leadApart;
+  return lead;
+}
+
+/** Why a join was undone: the row is left out, answered "Não criar", or a written part answers it. */
+export type LeadUndoneWhy = "leftOut" | "skipped" | "written";
+
+/** What the screen says of the lead (V1), read from the rows the model made with this state. */
+export type LeadView =
+  | { kind: "none" }
+  | { kind: "joined"; row: BulkRow }
+  | { kind: "undone"; row: BulkRow | null; why: LeadUndoneWhy }
+  /** Not joined: `candidate` is the row "Juntar" would join it to, null when there is none. */
+  | { kind: "apart"; candidate: BulkRow | null };
+
+export function leadOf(
+  lead: LeadState,
+  rows: readonly BulkRow[],
+  answers: DuplicateAnswers,
+  hasLead: boolean
+): LeadView {
+  if (!hasLead) return { kind: "none" };
+  const joined = rows.find((row) => row.leadJoined);
+  if (joined) return { kind: "joined", row: joined };
+  const settled = settleLead(lead, rows);
+  if (settled.undone !== null) {
+    const row = rows.find((each) => each.key === settled.undone) ?? null;
+    const why: LeadUndoneWhy =
+      row === null || row.existing
+        ? "written"
+        : answers[row.key]?.answer === "skip" && answers[row.key]!.of !== null
+          ? "skipped"
+          : isLeftOut(row, answers)
+            ? "leftOut"
+            : "skipped";
+    return { kind: "undone", row, why };
+  }
+  return {
+    kind: "apart",
+    candidate: rows.find((row) => row.joinable && !row.existing) ?? null
+  };
+}
+
+/**
+ * The anchor whose leave-out or "Não criar" released this row's "Não criar" (R1 c, V2): said on the
+ * row while it is open and not left out, also while it is still a repeat of another row (it is asked
+ * again, against its new anchor, never answered for the person). Null when nothing was released.
+ */
+export function releasedBy(
+  choices: PasteChoices,
+  rows: readonly BulkRow[],
+  row: BulkRow
+): BulkRow | null {
+  const anchor = choices.released[row.key];
+  if (anchor === undefined || choices.answers[row.key] !== undefined) return null;
+  return rows.find((each) => each.key === anchor) ?? null;
+}
 
 export type BulkApi = {
   ingestion: Pick<Window["app"]["ingestion"], "createManual" | "process">;

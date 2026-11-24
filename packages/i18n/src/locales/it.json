@@ -2028,6 +2028,10 @@
     },
     "bulk": {
       "after": {
+        "now": "Dopo la creazione: {choice}",
+        "nowGenerate": "genera note ({mode})",
+        "nowStoreOnly": "solo archiviare; note dopo",
+        "changeName": "Cambia ciò che succede dopo la creazione",
         "generate": "Genera note · {mode}",
         "label": "Dopo la creazione:",
         "labelRetry": {
@@ -2049,7 +2053,7 @@
         "sections": "{count} sezioni salvate"
       },
       "cancel": "Annulla",
-      "clashRowRow": "Il {number} è anche su “{holder}”: scegli un altro numero; il prossimo libero è il {free}.",
+      "clashRowRow": "Il {number} è anche su “{holder}”{which}: scegli un altro numero; il prossimo libero è il {free}.",
       "clashWrittenRow": "Il {number} è già di “{holder}”: scegli un altro numero; il prossimo libero è il {free}.",
       "close": "Chiudi",
       "create": {
@@ -2174,7 +2178,7 @@
       },
       "leaveOut": "Lascia fuori",
       "leaveOutAnchor": "{count} righe ripetono questo testo e sono segnate “Non creare”: lasciando fuori questa, vengono create.",
-      "leaveOutAnchorOne": "“{title}” ripete questo testo ed è segnato “Non creare”: lasciando fuori questa riga, viene creato.",
+      "leaveOutAnchorOne": "“{title}”{which} ripete questo testo ed è segnato “Non creare”: lasciando fuori questa riga, viene creato.",
       "leaveOutName": "Lascia fuori “{title}”",
       "leftOut": "resta fuori",
       "leftOutHead": "Restano fuori {count} righe.",
@@ -2233,7 +2237,7 @@
       "processFailed": "Salvato, ma la generazione delle note non è partita; usa “Genera note” nella pagina di ogni parte.",
       "putBack": "Includi di nuovo",
       "putBackName": "Includi di nuovo “{title}”",
-      "released": "“{title}” è rimasto fuori: questo testo ora sarà creato qui.",
+      "released": "“{title}”{which} è rimasto fuori: questo testo ora sarà creato qui.",
       "resume": {
         "close": "“Chiudi” tiene questo incolla: al ritorno è ancora qui.",
         "retry": {
@@ -2313,11 +2317,11 @@
         "skip": "Non creare (tieni l’esistente)",
         "label": "Cosa fare con “{title}”",
         "library": "Questo testo è già nella Biblioteca: “{title}”.",
-        "repeat": "Questo testo ripete quello di “{title}”, più su in questo incollato.",
+        "repeat": "Questo testo ripete quello di “{title}”{which}, in questo incollato.",
         "notCreated": "non creato",
         "willSkip": "non sarà creato",
         "kept": "Non creato: esiste già in “{title}”.",
-        "keptRepeat": "Non creato: ripete “{title}”.",
+        "keptRepeat": "Non creato: ripete “{title}”{which}.",
         "allSkipped": "Niente da creare: le righe segnate “Non creare” restano come sono.",
         "checking": "Controllo se qualcuno di questi testi è già nella Biblioteca…",
         "leadSkipped": {
@@ -2373,11 +2377,17 @@
         "articles": "{count} articoli ripetono il titolo di un’altra riga: saranno creati tutti."
       },
       "blocked": {
-        "one": "Per creare, dai un altro numero a “{title}” o lascia fuori quella riga.",
+        "one": "Per creare, dai un altro numero a “{title}”{which} o lascia fuori quella riga.",
         "many": "Per creare, dai altri numeri alle {count} righe segnalate o lasciale fuori.",
         "nothing": "Niente da creare."
       },
       "below": {
+        "clash": "{count} aspettano un numero",
+        "clashOne": "1 aspetta un numero",
+        "repeat": "{count} ripetute",
+        "repeatOne": "1 ripetuta",
+        "leftOut": "{count} fuori",
+        "leftOutOne": "1 fuori",
         "library": "{count} già nella Biblioteca",
         "libraryOne": "1 già nella Biblioteca",
         "saved": "{count} salvate",
@@ -2385,12 +2395,40 @@
         "failed": "{count} non salvate",
         "failedOne": "1 non salvata"
       },
-      "waitingOne": "“{title}”, che aspetta un altro numero",
+      "waitingOne": "1 che aspetta un altro numero",
       "waitingMany": "{count} che aspettano un altro numero",
-      "clashStyle": "Il {number} è lo stesso numero del {holderNumber} di “{holder}”; il prossimo libero è il {free}.",
+      "clashStyle": "Il {number} è lo stesso numero del {holderNumber} di “{holder}”{which}; il prossimo libero è il {free}.",
       "planNumber": "numero del piano",
       "change": "cambia",
-      "changeName": "Cambia il numero di “{title}”"
+      "changeName": "Cambia il numero di “{title}”",
+      "which": "(la {nth})",
+      "leadJoinTitle": "Unisci a “{title}”{which}",
+      "leadJoinedTitle": "unito a “{title}”{which}",
+      "leadUndoneTitle": "separato: “{title}”{which} non sarà creato",
+      "leadApart": "resta fuori, a meno che tu non lo unisca",
+      "seeNext": "vedi la successiva",
+      "freePastPlan": "prossimo numero libero, dopo il piano (che finisce al {last})",
+      "sameTitleRow": "riga {nth} di {count} con questo titolo; saranno create tutte",
+      "uncheckedRow": "non verificato nella Biblioteca",
+      "failedRow": "{reason} Il suo testo resta qui.",
+      "count": {
+        "clash": "{count} numeri da scegliere",
+        "clashOne": "1 numero da scegliere",
+        "repeat": "{count} testi ripetuti",
+        "repeatOne": "1 testo ripetuto",
+        "sameTitle": "{count} con lo stesso titolo",
+        "pastPlan": "{count} dopo il piano",
+        "leftOut": "{count} fuori",
+        "unchecked": "{count} non verificate",
+        "leadApart": "testo iniziale fuori",
+        "leadJoined": "testo iniziale unito",
+        "leadUndone": "testo iniziale separato"
+      },
+      "leadUndoneWritten": {
+        "chapters": "separato: il capitolo {number} è già nel libro",
+        "sections": "separato: la sezione {number} è già nell’articolo",
+        "articles": "separato: “{number}” è già nel numero"
+      }
     },
     "container": {
       "addMenu": "Nuovo libro, rivista o articolo…",
@@ -3398,6 +3436,7 @@
       "reloaded": "Ricaricato: salvare ora sostituisce il piano salvato.",
       "reloadedChanged": "Ricaricato: il piano salvato è cambiato dopo che hai aperto questo; salvare ora lo sostituisce con questo.",
       "save": "Salva piano",
+      "retry": "Riprova",
       "savedLabel": "Piano attuale",
       "stateOut": "Resta fuori dal piano.",
       "stateOutDefault": "Per ora resta fuori dal piano.",

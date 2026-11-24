@@ -405,7 +405,7 @@ describe("what the paste says and asks (T242 round 7)", () => {
     expect(q("[data-bulk-status]").textContent).toBe("");
   });
 
-  it("says each kind of duplicate in its own sentence (W3)", async () => {
+  it("counts each kind of duplicate on the header's second line, a link to its rows; the rows say the rest (W3, B-head)", async () => {
     await paste(
       book(),
       {
@@ -423,36 +423,29 @@ describe("what the paste says and asks (T242 round 7)", () => {
       { text: `${pasted}\n\n# Trabalho & aventura\n\nO texto do capítulo dois.` }
     );
     await settle(6);
-    // T243: said in the header's account, one click from the rows; the pinned footer keeps only
-    // what is read at the click.
-    expect(q("[data-bulk-kicker] [data-bulk-duplicates]").textContent).toBe(
-      "1 text is already in the Library; by default, a copy is created here. " +
-        "1 text repeats in this paste. By default both are created. See the first"
-    );
+    // B-head: one line of counts, each a link to its rows; the pinned footer keeps only what is read
+    // at the click; the header is three lines at most.
+    expect(q('[data-bulk-count="library"]').textContent).toBe("1 already in the Library");
+    expect(q('[data-bulk-count="repeat"]').textContent).toBe("1 repeated text");
+    expect(q("[data-bulk-kicker]").children.length).toBeLessThanOrEqual(3);
     expect(q("[data-bulk-status]").textContent).toBe("");
-    // T243: once answered, the sentence says what the answers make happen, the default unnamed.
-    await click(q('[data-bulk-duplicate="repeat"] [role="radio"][value="skip"]'));
+    // What the default and each answer make happen is said on the row, where it is given.
+    const radio = (kind: string, value: string) =>
+      q(`[data-bulk-duplicate="${kind}"] [role="radio"][value="${value}"]`);
+    expect(radio("repeat", "create").getAttribute("aria-checked")).toBe("true");
+    await click(radio("repeat", "skip"));
     await settle();
-    expect(q("[data-bulk-duplicates]").textContent).toBe(
-      "1 text is already in the Library; by default, a copy is created here. " +
-        "1 text repeats in this paste; the repeat won’t be created. See the first"
-    );
-    await click(q('[data-bulk-duplicate="library"] [role="radio"][value="skip"]'));
+    expect(q('[data-bulk-duplicate="repeat"]').textContent).toContain("won’t be created");
+    await click(radio("library", "skip"));
     await settle();
-    expect(q("[data-bulk-duplicates]").textContent).toContain(
-      "1 text is already in the Library; no copy will be created here."
-    );
-    await click(q('[data-bulk-duplicate="library"] [role="radio"][value="create"]'));
-    await settle();
-    expect(q("[data-bulk-duplicates]").textContent).toContain(
-      "1 text is already in the Library; a copy will be created here."
-    );
+    expect(q('[data-bulk-duplicate="library"]').textContent).toContain("won’t be created");
+    expect(q('[data-bulk-count="library"]').textContent).toBe("1 already in the Library");
   });
 
   it("says what each row becomes with the choice after it, not in the pinned footer (T243)", async () => {
     await paste(book(), { "ingestion.createManual": () => made(1) });
     await settle(6);
-    const consequence = q("[data-bulk-consequence]");
+    const consequence = q("[data-bulk-consequence-each]");
     expect(consequence.textContent).toBe(
       "Each chapter becomes a source inside the book, with its notes generated afterwards."
     );
@@ -505,9 +498,9 @@ describe("many parts at once", () => {
       "ingestion.process": { queued: [] }
     });
     expect(q("[data-bulk]").getAttribute("data-bulk")).toBe("preview");
-    // F1, Q1: opened while the duplicate check runs, on "Paste again"; the end of the check moves
-    // nothing.
-    expect(dom.document.activeElement?.hasAttribute("data-bulk-again")).toBe(true);
+    // F1, Q1, B-rows: opened while the duplicate check runs (the primary unavailable), the focus
+    // rests on the paste itself, never ringed on "Paste again"; the end of the check moves nothing.
+    expect(dom.document.activeElement).toBe(q("[data-bulk]"));
     expect(dom.document.querySelectorAll("[data-bulk-row]")).toHaveLength(3);
     expect(q("[data-bulk-kicker]").textContent).toContain("2, 3");
     dom.key(q("[data-bulk]"), "Enter", { metaKey: true });
@@ -548,9 +541,18 @@ describe("many parts at once", () => {
     expect(called("ingestion.createManual")).toHaveLength(2);
     expect(first.onClose).not.toHaveBeenCalled();
     expect(q("[data-bulk-kicker]").textContent).toContain("1 of 3 chapters saved");
-    expect(q("[data-bulk-status]").textContent).toContain("Chapter 3 was not saved");
+    // B-resume: the stop is drawn on its row and announced; the footer keeps one line.
+    expect(q("[data-bulk-stop]").textContent).toContain("Chapter 3 was not saved");
+    expect(q('[data-bulk-row="1"] [data-bulk-failed]').textContent).toContain(
+      "Its text stays here."
+    );
     // H4: the count is said once, in the kicker.
-    expect(q("[data-bulk-status]").textContent).not.toContain("1 of 3");
+    expect(q("[data-bulk-status]").textContent).toBe("");
+    expect(q("[data-bulk-consequence]").closest(".sticky")).toBeNull();
+    // B-resume: what "Descartar" loses is read before the click.
+    expect(q("[data-bulk-discard-what]").textContent).toBe(
+      "The text of chapters 3 and 4 has not been saved yet and will be lost."
+    );
     // G4: what "Tentar de novo" does and what "Fechar" keeps.
     expect(q("[data-bulk-consequence]").textContent).toContain("Chapter 2 is already saved");
     expect(q("[data-bulk-consequence]").textContent).toContain("creates only chapters 3 and 4");
@@ -641,9 +643,9 @@ describe("many parts at once", () => {
     expect(row.textContent).toContain("Don’t create (keep the existing one)");
     expect(row.textContent).not.toContain("Update");
     expect(radios[0]!.getAttribute("aria-checked"), "creating here is the default").toBe("true");
-    expect(q("[data-bulk-duplicates]").textContent).toContain("1 text is already in the Library");
-    // H1: "See the row" brings the row into view and focuses its choice.
-    await click(q("[data-bulk-see-duplicate]"));
+    expect(q('[data-bulk-count="library"]').textContent).toBe("1 already in the Library");
+    // H1, B-head: the count is a link: it brings the row into view and focuses its choice.
+    await click(q('[data-bulk-count="library"]'));
     expect(dom.document.activeElement).toBe(radios[0]);
     await click(radios[1]!);
     expect(q('[data-bulk-row="1"]').textContent).toContain("won’t be created");
@@ -707,13 +709,15 @@ describe("many parts at once", () => {
     );
     await settle(6);
     expect(q("[data-bulk-lead]").textContent).toContain("added to chapter 2");
+    expect(q('[data-bulk-count="lead"]').textContent).toBe("opening text added");
     await click(q('[data-bulk-row="0"]').querySelectorAll('[role="radio"]')[1]!);
-    // The join is undone, never moved to the next row: the lead is out again, and both places say why.
-    expect(q("[data-bulk-lead]").textContent).toContain("kept apart: chapter 2 won’t be created");
-    expect(q("[data-bulk-join]").getAttribute("data-bulk-join")).toBe("out");
-    expect(q("[data-bulk-lead-line]").textContent).toBe(
-      "The text before the first heading is left out again: chapter 2, where you added it, won’t be created."
+    // V1: the join is undone, never moved to the next row: the header counts it, the lead's row
+    // says why, naming the row by its title (it holds no number now, N2).
+    expect(q("[data-bulk-lead]").textContent).toContain(
+      "kept apart: “Trabalho & aventura” won’t be created"
     );
+    expect(q("[data-bulk-join]").getAttribute("data-bulk-join")).toBe("out");
+    expect(q('[data-bulk-count="lead"]').textContent).toBe("opening text kept apart");
     expect(dom.document.body.textContent).not.toContain("added to chapter 3");
   });
 
@@ -741,11 +745,13 @@ describe("many parts at once", () => {
     );
     const rows = [...dom.document.querySelectorAll("[data-bulk-row]")];
     expect(rows).toHaveLength(2);
-    // M4: said once, plainly, in the header; no tag on each row.
-    expect(q("[data-bulk-kicker]").textContent).toContain(
-      "Two chapters share the title “Interlúdio”: both will be created."
-    );
-    expect(rows.some((row) => row.textContent?.includes("title"))).toBe(false);
+    // M4, B-head: counted on the header's second line; each row says which it is and that both are
+    // created (N1).
+    expect(q('[data-bulk-count="same"]').textContent).toBe("2 with the same title");
+    expect(rows.map((row) => row.querySelector("[data-bulk-same-title]")?.textContent)).toEqual([
+      "row 1 of 2 with this title; each will be created",
+      "row 2 of 2 with this title; each will be created"
+    ]);
     expect(rows.some((row) => row.hasAttribute("data-bulk-duplicate"))).toBe(false);
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
   });
@@ -756,11 +762,11 @@ describe("many parts at once", () => {
       { "ingestion.createManual": () => made(1) },
       { text: "# Capítulo 1 — Interlúdio\n\num texto\n\n# Interlúdio\n\noutro texto" }
     );
-    expect(q("[data-bulk-kicker]").textContent).toContain("share the title “Interlúdio”");
+    expect(q('[data-bulk-count="same"]').textContent).toBe("2 with the same title");
     await click(q('[data-bulk-leave-out="0"]'));
     await settle();
-    expect(q("[data-bulk-kicker]").textContent).not.toContain("share the title");
-    expect(q("[data-bulk-kicker]").textContent).not.toContain("another line’s title");
+    expect(dom.document.querySelector('[data-bulk-count="same"]')).toBeNull();
+    expect(dom.document.querySelector("[data-bulk-same-title]")).toBeNull();
   });
 
   it("never moves the focus when the duplicate check ends: it says the preview is ready (Q1)", async () => {
@@ -773,16 +779,16 @@ describe("many parts at once", () => {
     });
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
     const opening = dom.document.activeElement;
-    expect(opening?.hasAttribute("data-bulk-again")).toBe(true);
+    expect(opening).toBe(q("[data-bulk]"));
     expect(q("[data-bulk-ready]").textContent).toBe("");
     await dom.act(async () => finish(null));
     await settle(6);
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBeNull();
-    expect(dom.document.activeElement, "still on “Paste again”").toBe(opening);
+    expect(dom.document.activeElement, "still on the paste").toBe(opening);
     expect(q("[data-bulk-ready]").textContent).toBe("Check done: the preview is ready.");
   });
 
-  it("keeps the focus in a clash's number field when the duplicate check ends (Q1)", async () => {
+  it("never focuses a clash's number field by code; the focus stays put when the check ends (Q1, B-rows)", async () => {
     let finish: (value: null) => void = () => undefined;
     let first = true;
     await paste(
@@ -794,11 +800,12 @@ describe("many parts at once", () => {
       },
       { text: "# Capítulo 1 — De novo\n\nTexto.\n\n# Capítulo 5 — Outro\n\nMais." }
     );
-    const field = dom.document.activeElement;
-    expect(field?.getAttribute("data-bulk-number")).toBe("0");
+    const opening = dom.document.activeElement;
+    expect(opening).toBe(q("[data-bulk]"));
+    expect(opening?.getAttribute("data-bulk-number")).toBeNull();
     await dom.act(async () => finish(null));
     await settle(6);
-    expect(dom.document.activeElement).toBe(field);
+    expect(dom.document.activeElement).toBe(opening);
     expect(called("ingestion.createManual")).toHaveLength(0);
   });
 
@@ -830,8 +837,8 @@ describe("many parts at once", () => {
     await settle();
     expect(called("ingestion.createManual")).toHaveLength(0);
     expect(q("[data-bulk]").getAttribute("data-bulk")).toBe("preview");
-    // The check runs as the preview opens: "Paste again" holds the focus (F1).
-    expect(dom.document.activeElement?.hasAttribute("data-bulk-again")).toBe(true);
+    // The check runs as the preview opens: the paste itself holds the focus, with no ring (F1).
+    expect(dom.document.activeElement).toBe(q("[data-bulk]"));
   });
 
   it("Esc leaves a pristine paste at once; with a paste it asks first (C11)", async () => {
@@ -895,11 +902,12 @@ describe("many parts at once", () => {
     // S1: the header counts what will be created once nothing blocks, the waiting row named after
     // the numbers; the reason sits beside the button, which is described by it; the focus lands on
     // the row that needs the person.
-    expect(q("[data-bulk-kicker]").textContent).toBe(
-      "2 chapters will be created: 5 and “De novo”, which needs another number. The chapter already written does not change."
+    expect(q("[data-bulk-kicker] > span").textContent).toBe(
+      "2 chapters will be created: 5 and 1 that needs another number."
     );
+    expect(q('[data-bulk-count="clash"]').textContent).toBe("1 number to choose");
     expect(q("[data-bulk-blocked]").textContent).toBe(
-      "To create, give “De novo” another number or leave that row out."
+      "To create, give “De novo” another number or leave that row out. See the row"
     );
     expect(q("[data-bulk-save]").getAttribute("aria-describedby")).toBe(
       q("[data-bulk-blocked]").id
@@ -910,7 +918,8 @@ describe("many parts at once", () => {
     expect(q('[data-bulk-row="0"]').textContent).toContain(
       "1 already belongs to “Fronteiras da Europa”: choose another number; the next free one is 2."
     );
-    expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
+    // B-rows: the field is never focused by code (its ring would read as typed in).
+    expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBeNull();
     expect(q("[data-bulk-status]").textContent).toBe("");
     const number = q('[data-bulk-number="0"]');
     const props = Object.keys(number).find((name) => name.startsWith("__reactProps$"))!;
@@ -939,7 +948,7 @@ describe("many parts at once", () => {
       "This row won’t be created and holds no number."
     );
     expect(row.textContent).not.toContain("1 already belongs");
-    expect(q("[data-bulk-kicker]").textContent).toContain("Left out: “De novo”.");
+    expect(q('[data-bulk-count="leftOut"]').textContent).toBe("1 left out");
     expect(dom.document.activeElement?.getAttribute("data-bulk-put-back")).toBe("0");
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).not.toBe("true");
     expect(q("[data-bulk-save]").textContent).toContain("Create 1 chapter");
@@ -958,9 +967,10 @@ describe("many parts at once", () => {
     await click(q('[data-bulk-put-back="0"]'));
     await settle();
     expect(q('[data-bulk-row="0"]').textContent).toContain("1 already belongs");
-    expect(dom.document.activeElement?.getAttribute("data-bulk-number")).toBe("0");
+    // B-rows: back on the row's own control, never into its number field.
+    expect(dom.document.activeElement?.getAttribute("data-bulk-leave-out")).toBe("0");
     expect(q("[data-bulk-save]").getAttribute("aria-disabled")).toBe("true");
-    expect(q("[data-bulk-kicker]").textContent).not.toContain("Left out");
+    expect(dom.document.querySelector('[data-bulk-count="leftOut"]')).toBeNull();
   });
 
   it("leaving out stays reversible after an attempt: a missing row is left out and taken back (T243 R4)", async () => {
@@ -994,13 +1004,16 @@ describe("many parts at once", () => {
       { "ingestion.createManual": () => made(1) },
       { text: "Um prefácio solto.\n\n# A\n\nx\n\n# B\n\ny" }
     );
-    const lead = () => q("[data-bulk-kicker] [data-bulk-lead-line]").textContent;
-    expect(lead()).toBe(
-      "The text before the first heading is left out, unless you add it to chapter 2."
-    );
+    // B-head: counted on the header's second line, a link to the lead's row, which says the rest.
+    const count = () => q('[data-bulk-count="lead"]').textContent;
+    const row = () => q("[data-bulk-lead-state]").textContent;
+    expect(count()).toBe("opening text left out");
+    expect(row()).toContain("left out unless you add it");
+    expect(q("[data-bulk-join]").textContent).toBe("Add to chapter 2");
     await click(q("[data-bulk-join]"));
     await settle();
-    expect(lead()).toBe("The text before the first heading goes into chapter 2.");
+    expect(count()).toBe("opening text added");
+    expect(row()).toContain("added to chapter 2");
   });
 
   it("says an undone join once, and only while its row stays out (T243)", async () => {
@@ -1009,23 +1022,23 @@ describe("many parts at once", () => {
       { "ingestion.createManual": () => made(1) },
       { text: `Um prefácio.\n\n${clashing}` }
     );
-    const lead = () => q("[data-bulk-kicker] [data-bulk-lead-line]").textContent;
+    const count = () => q('[data-bulk-count="lead"]').textContent;
+    // N2: the row's 1 clashes with the written chapter 1: the join names the row by its title.
+    expect(q("[data-bulk-join]").textContent).toBe("Add to “De novo”");
     await click(q("[data-bulk-join]"));
     await settle();
+    expect(q("[data-bulk-lead]").textContent).toContain("added to “De novo”");
     await click(q('[data-bulk-leave-out="0"]'));
     await settle();
-    expect(lead()).toBe(
-      "The text before the first heading is left out again: chapter 1, where you added it, won’t be created."
-    );
-    // The row left out is the one the lead's line names: not said a second time.
-    expect(q("[data-bulk-kicker]").textContent).not.toContain("Left out");
-    expect(q("[data-bulk-lead]").textContent).toContain("kept apart: chapter 1 won’t be created");
+    expect(count()).toBe("opening text kept apart");
+    expect(q("[data-bulk-lead]").textContent).toContain("kept apart: “De novo” won’t be created");
+    expect(q("[data-bulk-lead]").textContent).not.toContain("chapter 1");
     await click(q('[data-bulk-put-back="0"]'));
     await settle();
-    // Taken back, the row is created again: nothing says it won't be.
-    expect(lead()).toBe(
-      "The text before the first heading is left out, unless you add it to chapter 1."
-    );
+    // V1: taken back, the row is created again: nothing says it won't be, and the join is not made
+    // again by itself.
+    expect(count()).toBe("opening text left out");
     expect(q("[data-bulk-lead]").textContent).not.toContain("won’t be created");
+    expect(q("[data-bulk-join]").getAttribute("data-bulk-join")).toBe("out");
   });
 });

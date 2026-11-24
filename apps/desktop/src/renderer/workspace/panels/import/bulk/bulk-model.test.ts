@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ContentsPlanSchema, SourceDescriptorSchema, type ContentsPlanEntry } from "@app/domain";
+import {
+  ContentsPlanSchema,
+  SourceDescriptorSchema,
+  stripControlCharacters,
+  type ContentsPlanEntry
+} from "@app/domain";
 
 import type { IngestionResult } from "../../../../../shared/ipc";
 import {
@@ -12,15 +17,25 @@ import {
 import type { PartContainer } from "../composer/part-context";
 import { draftStorageKey, readDraft, writeDraft } from "../composer/draft-store";
 import {
+  answerRow as answerOn,
+  atNewSplit,
   bulkRows,
   bulkTally,
   chooseNumbers,
+  joinLeadTo,
+  leadApart,
+  leadInput,
+  leadOf,
+  noChoices,
+  releasedBy,
+  settleLead,
   duplicateCheckLimit,
   duplicateOf,
   duplicateScope,
   anchoredOn,
   findDuplicates,
   isLeftOut,
+  isOpen,
   isSkipped,
   leadCandidate,
   rowDescriptor,
@@ -29,6 +44,7 @@ import {
   titleKey,
   type BulkRow,
   type FrozenAnswer,
+  type PasteChoices,
   type RowStatus
 } from "./bulk-model";
 import { keptSaying } from "../../source/parts/paste-sessions";
@@ -437,6 +453,13 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         joins: 0,
         separates: 0,
         joinsUndone: 0,
+        levelSwitches: 0,
+        partsReread: 0,
+        pinnedRowWritten: 0,
+        anchorsSkipped: 0,
+        threeCopies: 0,
+        leadSent: 0,
+        releasedStillRepeat: 0,
         clashes: 0,
         freeNumbers: 0,
         sent: 0
@@ -476,6 +499,28 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             bodies.push(`texto ${sequence}-${index}`);
           }
         }
+        // V2: a third of the pastes hold one text three times, so a middle copy can anchor the
+        // last one's "Não criar" and then be answered "Não criar" itself.
+        // Half of those open with the acts that reach it: the first copy left out, the last one
+        // answered "Não criar" (on the middle one), the first taken back, the middle one answered
+        // "Não criar": the last one's answer goes, said on its row, asked again on the first.
+        const script: Array<{ index: number; act: "out" | "skip" | "back" }> = [];
+        if (random() < 0.35) {
+          const first = Math.floor(random() * (count - 2));
+          const second = first + 1 + Math.floor(random() * (count - first - 2));
+          for (const at of [second, count - 1]) {
+            heads[at] = heads[first]!;
+            bodies[at] = bodies[first]!;
+          }
+          tally.threeCopies += 1;
+          if (random() < 0.5)
+            script.push(
+              { index: first, act: "out" },
+              { index: count - 1, act: "skip" },
+              { index: first, act: "back" },
+              { index: second, act: "skip" }
+            );
+        }
         const lead = random() < 0.5 ? `Uma nota antes de tudo, ${sequence}.` : null;
         const text = [lead, ...heads.map((heading, index) => `# ${heading}\n${bodies[index]}`)]
           .filter((part): part is string => part !== null)
@@ -498,40 +543,39 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         let tried = false;
         let frozen: Record<string, string> = {};
         const typed: Record<number, string> = {};
-        // The panel's state (T243): answers by row key, row states, the join pinned to a row.
-        let answers: Record<string, FrozenAnswer> = {};
+        // The panel's state (T243 V1): ONE value of choices (answers, released rows, the lead's
+        // join), changed only by the model's own functions, as the panel does; and the row states.
+        let choices: PasteChoices = noChoices;
         let statuses: Record<string, RowStatus> = {};
-        let joinLead = false;
-        let leadKey: string | null = null;
-        let leadAt: number | null | undefined = undefined;
+        const answersNow = () => choices.answers;
+        const choicesAnswers = answersNow;
         const keys = bulkRows({ ...base(), chosen }).map((row) => row.key);
         // The panel's `skipped` (BulkPaste): answered "skip", or kept out by a save.
         const skippedSet = () =>
           new Set([
-            ...Object.entries(answers).flatMap(([key, each]) =>
+            ...Object.entries(choices.answers).flatMap(([key, each]) =>
               each.answer === "skip" ? [key] : []
             ),
             ...Object.entries(statuses).flatMap(([key, each]) =>
               each.kind === "kept" ? [key] : []
             )
           ]);
-        // The panel's `answerRow`: R1 (answers anchored on a row that stops being created go, and
-        // the rows they kept out are opened again), R2 (a join made to it is undone), R4 (taking a
-        // row back after an attempt opens it again).
+        // The model's `answerRow` (V1), as the panel calls it: R1 (answers anchored on a row that
+        // stops being created go, a "Não criar" as much as a leave-out, V2), R2 (a join made to it
+        // is undone), R4 (taking a row back after an attempt opens it again).
+        let released: string[];
         const answerRow = (row: BulkRow, next: FrozenAnswer | null) => {
-          const change = setAnswer(answers, row, next);
-          answers = change.answers;
-          const opened = [...change.released, ...(next === null ? [row.key] : [])];
-          statuses = Object.fromEntries(
-            Object.entries(statuses).filter(
-              ([key, each]) => !(opened.includes(key) && each.kind === "kept")
-            )
+          const pinned = choices.lead.pin === row.key;
+          const before = choices.answers;
+          const change = answerOn(choices, row, next, statuses);
+          choices = change.choices;
+          released = Object.keys(before).filter(
+            (key) => key !== row.key && before[key]!.answer === "skip" && !(key in choices.answers)
           );
-          if (next?.answer === "skip" && row.leadJoined) {
-            joinLead = false;
-            leadKey = null;
-            tally.joinsUndone += 1;
-          }
+          statuses = Object.fromEntries(
+            Object.entries(statuses).filter(([key]) => !change.opened.includes(key))
+          );
+          if (pinned && next?.answer === "skip") tally.joinsUndone += 1;
         };
         // Y3, the oracle, made apart from the model: in document order, each row with no number of
         // its own takes the first plan row of its title that no earlier row took and whose number
@@ -596,9 +640,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
         const read = () =>
           bulkRows({
             ...base(),
-            joinLead,
-            leadKey,
-            ...(leadAt === undefined ? {} : { leadAt }),
+            ...leadInput(choices.lead),
             chosen,
             frozen,
             typed: { ...typed },
@@ -617,12 +659,26 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
               });
             tally.rows += 1;
           });
-        let before = read();
+        // The panel's read: the rows, then the join settled on them (V1), then the rows again.
+        const settledRead = () => {
+          const rows = read();
+          const settled = settleLead(choices.lead, rows);
+          if (settled === choices.lead) return rows;
+          choices = { ...choices, lead: settled };
+          return read();
+        };
+        let leadSavedCount = 0;
+        let before = settledRead();
         for (let act = 0; act < acts; act += 1) {
           const where = `${name}, sequence ${sequence}, act ${act}`;
-          const at = Math.floor(random() * count);
-          const kind = random();
+          const scripted = script.shift();
+          const at = scripted?.index ?? Math.floor(random() * count);
+          const kind = scripted ? 0.6 : random();
           const attempted = tried;
+          const answers = answersNow();
+          released = [];
+          let joinAct = false;
+          let leadReset = false;
           const chosenByApp =
             before[at]!.numberFrom === "free" || before[at]!.numberFrom === "plan";
           // The rows to compare after the act: all, but the one it touched.
@@ -638,7 +694,16 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
           else if (kind < 0.7) {
             // T243: "Não criar" on a repeat, "Deixar de fora" (a clash; after an attempt, any row
             // still missing), "Incluir de novo"; each before and after an attempt.
-            const row = before[at]!;
+            // V2: half the time, a repeat that anchors another row's "Não criar", when one exists.
+            const anchoring = before.find(
+              (each) =>
+                anchoredOn(answers, each.key).length > 0 &&
+                duplicateOf(each, {}, answers)?.kind === "repeat" &&
+                answers[each.key] === undefined &&
+                isOpen(each, statuses[each.key])
+            );
+            const row = !scripted && anchoring && random() < 0.5 ? anchoring : before[at]!;
+            untouched = (index) => index !== row.index;
             if (row.existing || statuses[row.key]?.kind === "saved") continue;
             if (answers[row.key]?.answer === "skip") {
               tally.takenBack += 1;
@@ -646,7 +711,9 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
               answerRow(row, null);
             } else {
               const duplicate = duplicateOf(row, {}, answers);
-              if (duplicate?.kind === "repeat" && random() < 0.6) {
+              const asRepeat = scripted ? scripted.act === "skip" : random() < 0.6;
+              if (duplicate?.kind === "repeat" && asRepeat) {
+                if (anchoredOn(answers, row.key).length > 0) tally.anchorsSkipped += 1;
                 answerRow(row, { answer: "skip", of: duplicate });
                 tally.repeatSkips += 1;
               } else {
@@ -667,9 +734,10 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
               frozen = Object.fromEntries(
                 before.flatMap((row) => (row.number ? [[row.key, row.number]] : []))
               );
-              leadAt = joinLead ? (before.find((row) => row.leadJoined)?.index ?? null) : null;
               tally.attempts += 1;
             } else tally.retries += 1;
+            // V1, the oracle: what the screen says of the lead, read before the click.
+            const said = leadOf(choices.lead, before, answers, lead !== null);
             const stop = Math.floor(random() * (open.missing.length + 1));
             const main = fakeApi(
               stop < open.missing.length ? { [stop + 1]: "errors.common.unknown" } : {}
@@ -687,10 +755,20 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             const sent = main.createManual.mock.calls.map(
               ([input]) => (input as { content: string }).content
             );
-            expect(sent, `${where}, what is sent`).toEqual(
-              open.missing.slice(0, Math.min(stop + 1, open.missing.length)).map((row) => row.text)
-            );
+            const sentRows = open.missing.slice(0, Math.min(stop + 1, open.missing.length));
+            expect(sent, `${where}, what is sent`).toEqual(sentRows.map((row) => row.text));
             tally.sent += sent.length;
+            // V1: the lead text is in what is sent if and only if the screen says it goes in, and
+            // into exactly the row it names; it is saved once at most over the whole paste.
+            if (lead !== null)
+              sentRows.forEach((row, place) => {
+                const carries = sent[place]!.includes(lead);
+                expect(
+                  carries,
+                  `${where}, the lead in “${row.title}” (${said.kind}) as the screen says`
+                ).toBe(said.kind === "joined" && said.row.key === row.key);
+                if (carries) tally.leadSent += 1;
+              });
             const savedNow = new Set<number>();
             for (const row of before)
               if (
@@ -698,35 +776,85 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
                 statuses[row.key]?.kind !== "saved"
               ) {
                 savedNow.add(row.index);
+                // Main never returns one id twice; each attempt's fake counts from 1, so the id is
+                // made unique over the paste (a part deleted meanwhile must not come back as another).
+                const id = `${(result.statuses[row.key] as { id: string }).id}-${act}`;
+                result.statuses[row.key] = { kind: "saved", id };
                 parts = [
                   ...parts,
                   {
-                    id: (result.statuses[row.key] as { id: string }).id,
+                    id,
                     title: row.title,
                     number: row.number ?? "",
                     firstPage: null
                   }
                 ];
               }
+            if (lead !== null)
+              for (const row of before)
+                if (
+                  result.statuses[row.key]?.kind === "saved" &&
+                  statuses[row.key]?.kind !== "saved" &&
+                  row.text.includes(lead)
+                )
+                  leadSavedCount += 1;
+            expect(leadSavedCount, `${where}, the lead saved once at most`).toBeLessThanOrEqual(1);
             statuses = result.statuses;
             const skippedNow = skippedSet();
             untouched = (index) =>
               !savedNow.has(index) && !skippedNow.has(keys[index]!) && !before[index]!.existing;
           } else if (lead !== null && !attempted && random() < 0.5) {
-            // T243 R2: "Juntar" pins the join to the first row that will be created; "Separar"
-            // forgets it. Nothing else moves: every row keeps its key, answers and number.
-            if (joinLead) {
-              joinLead = false;
-              leadKey = null;
+            // T243 R2, V1: "Juntar" pins the join to the first row that will be created
+            // (`joinLeadTo`); "Separar" forgets it. Nothing else moves: every row keeps its key,
+            // answers and number; R7: no repeat, no answer and no count of repeats changes.
+            if (choices.lead.pin !== null) {
+              choices = { ...choices, lead: leadApart };
               tally.separates += 1;
             } else {
-              leadKey = leadCandidate({ ...base(), skipped: skippedSet(), saved: savedOf() });
-              if (leadKey === null) continue;
-              joinLead = true;
+              const lead = joinLeadTo({
+                ...base(),
+                joinLead: true,
+                skipped: skippedSet(),
+                saved: savedOf()
+              });
+              if (lead.pin === null) continue;
+              choices = { ...choices, lead };
               tally.joins += 1;
             }
+            joinAct = true;
             untouched = () => true;
             lookBefore = before;
+          } else if (!attempted && random() < 0.2) {
+            // V1: a heading-level switch (and back): the panel clears the row states and the typed
+            // numbers, chooses again, and the model's `atNewSplit` drops the join.
+            choices = atNewSplit(choices);
+            statuses = {};
+            for (const index of Object.keys(typed)) delete typed[Number(index)];
+            chosen = chooseNumbers(base());
+            choicePlan = current;
+            leadReset = true;
+            untouched = () => false;
+            tally.levelSwitches += 1;
+          } else if (random() < 0.3) {
+            // V1: the book's parts read again: one written meanwhile (often a pasted row's title,
+            // the pinned one's too), one deleted. A row may stop being created under the join.
+            const pinnedRow = before.find((row) => row.key === choices.lead.pin) ?? null;
+            const heading = pick(heads);
+            const title =
+              pinnedRow && random() < 0.5 ? pinnedRow.title : (ownTitleOf[heading] ?? heading);
+            if (pinnedRow && title === pinnedRow.title) tally.pinnedRowWritten += 1;
+            const gone = parts.length > 0 ? pick(parts) : null;
+            parts = [
+              ...parts.filter((part) => part !== gone),
+              {
+                id: `wr-${sequence}-${act}`,
+                title,
+                number: numbered ? pick(["16", "17", "3"]) : "",
+                firstPage: null
+              }
+            ];
+            untouched = () => false;
+            tally.partsReread += 1;
           } else if (!attempted) {
             // The plan read again before any attempt: the choice is made again (X1 b).
             current = changedPlan(current, front);
@@ -742,8 +870,52 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             untouched = () => false;
             tally.planChangesAfterAttempt += 1;
           }
-          const after = read();
+          const joinedBefore = before.some((row) => row.leadJoined);
+          const after = settledRead();
           const skipped = skippedSet();
+          // V1: the join's one truth is the model's: the screen's account (`leadOf`) and the rows
+          // agree; a join is never made again by itself; a new split leaves it apart.
+          const view = leadOf(choices.lead, after, choicesAnswers(), lead !== null);
+          const joinedNow = after.filter((row) => row.leadJoined);
+          if (view.kind === "joined") {
+            expect(
+              joinedNow.map((row) => row.key),
+              `${where}, the joined row`
+            ).toEqual([view.row.key]);
+            expect(view.row.joinable, `${where}, joined to a row that takes it`).toBe(true);
+            expect(choices.lead.pin, `${where}, the pin`).toBe(view.row.key);
+          } else expect(joinedNow, `${where}, no row carries the lead (${view.kind})`).toEqual([]);
+          if (view.kind === "undone" && view.row !== null)
+            expect(view.row.joinable, `${where}, undone on a row that takes it`).toBe(false);
+          if (!joinAct && !joinedBefore)
+            expect(joinedNow, `${where}, a join made again by itself`).toEqual([]);
+          if (leadReset) expect(choices.lead, `${where}, a new split`).toEqual(leadApart);
+          // R7: a join or a separate changes no repeat flag, no answer and no count of repeats.
+          if (joinAct) {
+            expect(
+              after.map((row) => row.repeatOf?.key ?? null),
+              `${where}, the repeats across a join`
+            ).toEqual(before.map((row) => row.repeatOf?.key ?? null));
+            expect(choicesAnswers(), `${where}, the answers across a join`).toBe(answers);
+            expect(
+              bulkTally(after, statuses, {}, choicesAnswers()).duplicates.map((row) => row.key),
+              `${where}, the repeat count across a join`
+            ).toEqual(bulkTally(before, statuses, {}, answers).duplicates.map((row) => row.key));
+          }
+          // V2: a "Não criar" released with its anchor says so on its row, also while the row is
+          // still a repeat of another row; there it is asked again, at the default.
+          for (const key of released) {
+            const row = after.find((each) => each.key === key)!;
+            expect(
+              releasedBy(choices, after, row),
+              `${where}, the line of a released row`
+            ).not.toBe(null);
+            if (row.repeatOf) {
+              tally.releasedStillRepeat += 1;
+              expect(duplicateOf(row, {}, choicesAnswers())?.kind, where).toBe("repeat");
+              expect(isSkipped(row, choicesAnswers()), where).toBe(false);
+            }
+          }
           // (i) T243 R2: a row's key is its place and its own text: no act, a join or a separation
           // least of all, changes it; so its answers, its leave-out and its frozen number stay.
           expect(
@@ -755,9 +927,10 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
           expect(joinedRows.length, `${where}, one joined row at most`).toBeLessThanOrEqual(1);
           for (const row of joinedRows) {
             expect(skipped.has(row.key), `${where}, the lead in a row not created`).toBe(false);
-            if (leadAt === undefined) expect(row.key, `${where}, the pinned row`).toBe(leadKey);
+            expect(row.key, `${where}, the pinned row`).toBe(choices.lead.pin);
           }
-          if (!joinLead) expect(joinedRows, `${where}, a lead not joined`).toEqual([]);
+          if (choices.lead.pin === null)
+            expect(joinedRows, `${where}, a lead not joined`).toEqual([]);
           // (iii) T243 R1: a text the screen says exists somewhere does: a repeat kept out ("Não
           // criar", or kept by a save) has its anchor, the same text, written or to be created; a
           // row is called a repeat only of such a row.
@@ -766,7 +939,7 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             statuses[anchor.key]?.kind === "saved" ||
             !skipped.has(anchor.key);
           for (const row of after) {
-            const answer = answers[row.key];
+            const answer = choicesAnswers()[row.key];
             const of = answer?.of;
             if (answer?.answer === "skip" && of?.kind === "repeat") {
               const anchor = after.find((each) => each.key === of.anchor);
@@ -862,6 +1035,15 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
             const own = titleKey(ownTitleOf[heading] ?? heading);
             // X1 d: never a plan row of another title.
             if (row.fromPlan) expect(titleKey(row.title), where).toBe(own);
+            // A row the choice had no number for (a written part answered it then) and that is to be
+            // created now (the part was deleted): the model chooses it as it reads; not this oracle's.
+            if (
+              numbered &&
+              !row.existing &&
+              chosen[index] === undefined &&
+              headingNumberOf[heading] === undefined
+            )
+              return;
             const choice = row.existing && numbered ? undefined : chosen[index];
             const given = numbered ? typed[index]?.trim() || frozen[keys[index]!] || "" : "";
             if (choice && (given === "" || sameValue(given, choice.number))) {
@@ -915,9 +1097,16 @@ describe("bulkRows: only the person's act on a row changes that row (N1, N2)", (
       expect(tally.takenBack).toBeGreaterThan(20);
       expect(tally.takenBackAfterAttempt).toBeGreaterThan(5);
       expect(tally.repeatSkips).toBeGreaterThan(20);
-      expect(tally.anchorsLeftOut).toBeGreaterThan(2);
+      expect(tally.anchorsLeftOut).toBeGreaterThan(1);
+      expect(tally.anchorsSkipped).toBeGreaterThan(0);
+      expect(tally.threeCopies).toBeGreaterThan(50);
       expect(tally.joins).toBeGreaterThan(20);
       expect(tally.separates).toBeGreaterThan(5);
+      expect(tally.joinsUndone).toBeGreaterThan(0);
+      expect(tally.levelSwitches).toBeGreaterThan(10);
+      expect(tally.partsReread).toBeGreaterThan(20);
+      expect(tally.pinnedRowWritten).toBeGreaterThan(0);
+      expect(tally.leadSent).toBeGreaterThan(5);
       expect(tally.sent).toBeGreaterThan(100);
       if (numbered) expect(tally.clashes).toBeGreaterThan(100);
       if (numbered) expect(tally.freeNumbers).toBeGreaterThan(100);
@@ -1350,14 +1539,14 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     expect(rows[0]).toMatchObject({ existing: { id: parts[1]!.id }, leadJoined: false });
     expect(rows[1]!.leadJoined).toBe(true);
     expect(rows[1]!.text.startsWith("Notas antes.")).toBe(true);
-    // Frozen at the first attempt: the same row keeps it after the list changes.
+    // Pinned to its row by key (V1): the same row keeps it after the list changes.
     const frozen = bulkRows({
       split: splitByHeadings(text),
       joinLead: true,
       kind: "BookChapter",
       plan: container.plan,
       parts: parts.filter((part) => part.id !== parts[1]!.id),
-      leadAt: rows[1]!.index
+      leadKey: rows[1]!.key
     });
     expect(frozen.map((row) => row.leadJoined)).toEqual([false, true]);
   });
@@ -1368,10 +1557,18 @@ describe("bulkRows: what the preview shows is what is saved", () => {
     const rows = rowsOf(text);
     // W2, N2: each clash offers a free number no written part, row or plan slot holds (the plan's
     // slots are 1 to 12), the k-th clashing row the k-th one.
+    // N1: a row holder is named with its key, so a sentence tells it from a row of its title.
     expect(rows.map((row) => row.clash)).toEqual([
-      { kind: "written", title: seven.title, number: "7", otherStyle: false, free: "13" },
-      { kind: "row", title: "Y", number: "10", otherStyle: false, free: "14" },
-      { kind: "row", title: "X", number: "10", otherStyle: false, free: "15" }
+      {
+        kind: "written",
+        title: seven.title,
+        key: null,
+        number: "7",
+        otherStyle: false,
+        free: "13"
+      },
+      { kind: "row", title: "Y", key: rows[2]!.key, number: "10", otherStyle: false, free: "14" },
+      { kind: "row", title: "X", key: rows[1]!.key, number: "10", otherStyle: false, free: "15" }
     ]);
     expect(bulkTally(rows, {}).clashes).toHaveLength(3);
     const fixed = bulkRows({
@@ -1618,41 +1815,88 @@ function fakeApi(
 }
 
 /**
- * A fake main that behaves as `ingestion-service` does (the probe's, K1): `findDuplicate` matches by
- * content, or by type, title and parent; `createManual` under `version` stores a new source and
- * answers `duplicate: true` whenever a match existed; under `ignore` it returns the match.
+ * A fake main written FROM main's code (T243 V9), each step citing the line it mirrors:
+ * - content as main hashes it: `normalizeMarkdown` (packages/conversion/src/markdown-normalizer.ts:7-14,
+ *   called at apps/desktop/src/main/services/ingestion-service.ts:171 and :307), compared as the
+ *   normalized text (two equal sha256 of it, ingestion-service.ts:245 and :310); an empty text proves
+ *   nothing (packages/db/src/repositories/sourceItemRepository.ts:170-174);
+ * - `findDuplicate` (ingestion-service.ts:304-321): by content first (sourceItemRepository.ts:166-186,
+ *   any type and parent), else by descriptor (sourceItemRepository.ts:207-240): the same type, the same
+ *   parent when one is given (`is not distinct from`), and the title as `unaccent(lower(title))`
+ *   (:222-227), newest first (`order by updated_at desc`);
+ * - `createManual` (ingestion-service.ts:230-260, the persist at :905-940): the title in NFC (:906-908),
+ *   the same match; `ignore` returns the match, `version` stores a new source and answers
+ *   `duplicate: true` whenever a match existed.
+ * Where the fake is kinder than main, said here: `unaccent` is Postgres' rules table (it also folds
+ * ligatures such as "æ" and "ß"); the fake strips combining marks after NFD and lowers with
+ * `toLowerCase`, so a title differing only in such a ligature matches in main and not here. An
+ * identifier match (:228-232) is not mirrored: a part carries none (`descriptorIdentifierMap`,
+ * ingestion-service.ts:1576-1590, names only books, issues, papers and articles). A source URI
+ * (`descriptorSourceUri`, :1568-1570) is not mirrored: a pasted part has no `url`.
  */
 function persistLikeMain() {
-  const store: Array<{ id: string; title: string; text: string; parent: string }> = [];
-  const match = (descriptor: { title: string; parentSourceItemId?: string }, content: string) =>
-    store.find((entry) => entry.text === content.trim()) ??
-    store.find(
-      (entry) =>
-        entry.title.toLowerCase() === descriptor.title.toLowerCase() &&
-        entry.parent === descriptor.parentSourceItemId
-    ) ??
-    null;
+  // packages/conversion/src/markdown-normalizer.ts:7-14, as written there.
+  const normalizeMarkdown = (markdown: string) => {
+    const normalized = stripControlCharacters(markdown)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{4,}/g, "\n\n\n")
+      .trim();
+    return normalized.length === 0 ? "" : `${normalized}\n`;
+  };
+  // sourceItemRepository.ts:222-227: unaccent(lower(title)).
+  const foldTitle = (title: string) =>
+    title
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{M}+/gu, "");
+  const store: Array<{ id: string; title: string; text: string; parent: string; type?: string }> =
+    [];
+  const match = (
+    descriptor: { type?: string; title: string; parentSourceItemId?: string },
+    content: string
+  ) => {
+    const newestFirst = [...store].reverse();
+    const hash = normalizeMarkdown(content);
+    const byContent =
+      hash === "" ? undefined : newestFirst.find((entry) => normalizeMarkdown(entry.text) === hash);
+    return (
+      byContent ??
+      newestFirst.find(
+        (entry) =>
+          (entry.type ?? "BookChapter") === (descriptor.type ?? "BookChapter") &&
+          entry.parent === (descriptor.parentSourceItemId ?? "") &&
+          foldTitle(entry.title) === foldTitle(descriptor.title)
+      ) ??
+      null
+    );
+  };
   const findDuplicate = vi.fn(
     async ({ descriptor, content }: { descriptor: never; content: string }) => {
       const found = match(descriptor, content);
-      return found ? { id: found.id, title: found.title, type: "BookChapter" } : null;
+      return found ? { id: found.id, title: found.title, type: found.type ?? "BookChapter" } : null;
     }
   );
   const createManual = vi.fn(
     async (input: {
-      descriptor: { title: string; parentSourceItemId?: string };
+      descriptor: { type?: string; title: string; parentSourceItemId?: string };
       content: string;
       duplicatePolicy: string;
     }) => {
-      const found = match(input.descriptor, input.content);
+      // ingestion-service.ts:241: no text after normalizing is refused.
+      if (!normalizeMarkdown(input.content).trim())
+        throw new Error("errors.common.validationFailed");
+      const descriptor = { ...input.descriptor, title: input.descriptor.title.normalize("NFC") };
+      const found = match(descriptor, input.content);
       if (found && input.duplicatePolicy === "ignore")
         return { sourceItemId: found.id, duplicate: true } as unknown as IngestionResult;
       const id = `00000000-0000-4000-8000-0000000008${String(store.length + 1).padStart(2, "0")}`;
       store.push({
         id,
-        title: input.descriptor.title,
+        title: descriptor.title,
         text: input.content.trim(),
-        parent: input.descriptor.parentSourceItemId ?? ""
+        parent: descriptor.parentSourceItemId ?? "",
+        ...(descriptor.type ? { type: descriptor.type } : {})
       });
       return { sourceItemId: id, duplicate: Boolean(found) } as unknown as IngestionResult;
     }
@@ -1680,6 +1924,54 @@ function persistLikeMain() {
       )
   };
 }
+
+describe("the fake main matches as main does (T243 V9)", () => {
+  it("content by normalizeMarkdown, titles folded by unaccent(lower()), type and parent kept", async () => {
+    const main = persistLikeMain();
+    main.store.push({
+      id: "a",
+      title: "Capítulo Único",
+      text: "# Um\nTexto  \r\n\n\n\n\nfim",
+      parent: "p"
+    });
+    // The same text up to the spaces before a line end, CRLF and blank runs: one content.
+    expect(
+      await main.findDuplicate({ descriptor: {} as never, content: "# Um\nTexto\n\n\nfim\n" })
+    ).toMatchObject({ id: "a" });
+    // Another text, the title differing only in case and accents, same type and parent: a match.
+    expect(
+      await main.findDuplicate({
+        descriptor: {
+          type: "BookChapter",
+          title: "CAPITULO unico",
+          parentSourceItemId: "p"
+        } as never,
+        content: "outro"
+      })
+    ).toMatchObject({ id: "a" });
+    // Another parent, or another type: none.
+    expect(
+      await main.findDuplicate({
+        descriptor: {
+          type: "BookChapter",
+          title: "Capítulo Único",
+          parentSourceItemId: "q"
+        } as never,
+        content: "outro"
+      })
+    ).toBeNull();
+    expect(
+      await main.findDuplicate({
+        descriptor: {
+          type: "DocumentSection",
+          title: "Capítulo Único",
+          parentSourceItemId: "p"
+        } as never,
+        content: "outro"
+      })
+    ).toBeNull();
+  });
+});
 
 type ManualCall = {
   descriptor: Record<string, unknown>;
@@ -2364,5 +2656,179 @@ describe("the parts tab's line for a kept paste (T243 R5)", () => {
       names: null,
       count: 1
     });
+  });
+});
+
+/**
+ * T243 round 3: the verifier's findings on 59a17799 (V1, V2, V3, V5) and the ruling R7, each a rule
+ * of the model's own functions; every test here fails on the round-2 model.
+ */
+describe("the lead's join, the repeats and the kept line (T243 V1, V2, V3, R7, V5)", () => {
+  const split = (text: string) => splitByHeadings(text);
+  const skippedOf = (answers: Readonly<Record<string, FrozenAnswer>>) =>
+    new Set(
+      Object.entries(answers).flatMap(([key, each]) => (each.answer === "skip" ? [key] : []))
+    );
+
+  it("V1: a written part answering the pinned row undoes the join, said; the row back, nothing is joined again", () => {
+    const text = "Antes de tudo.\n\n# Alfa\nTexto alfa.\n\n# Beta\nTexto beta.";
+    const base = { split: split(text), kind: "BookChapter" as const, plan: null };
+    let lead = joinLeadTo({ ...base, joinLead: true, parts: [] });
+    let rows = bulkRows({ ...base, parts: [], ...leadInput(lead) });
+    expect(leadOf(lead, rows, {}, true)).toMatchObject({ kind: "joined", row: { title: "Alfa" } });
+    // Another panel writes "Alfa": the list read again answers the pinned row.
+    const alfa = [{ id: "w-alfa", title: "Alfa", number: "1", firstPage: null }];
+    rows = bulkRows({ ...base, parts: alfa, ...leadInput(lead) });
+    expect(rows.some((row) => row.leadJoined)).toBe(false);
+    expect(leadOf(lead, rows, {}, true)).toMatchObject({
+      kind: "undone",
+      why: "written",
+      row: { title: "Alfa" }
+    });
+    lead = settleLead(lead, rows);
+    expect(lead).toEqual({ pin: null, undone: rows[0]!.key });
+    // The part deleted: "Alfa" is to be created again; the join is not made again by itself.
+    rows = bulkRows({ ...base, parts: [], ...leadInput(lead) });
+    expect(rows.some((row) => row.leadJoined)).toBe(false);
+    lead = settleLead(lead, rows);
+    expect(lead).toEqual(leadApart);
+    expect(leadOf(lead, rows, {}, true)).toMatchObject({
+      kind: "apart",
+      candidate: { title: "Alfa" }
+    });
+  });
+
+  it("V1: a row left out under the join undoes it in the same step; taken back, nothing more is said or joined", () => {
+    const text = "Antes.\n\n# Alfa\nA.\n\n# Beta\nB.";
+    const base = { split: split(text), kind: "BookChapter" as const, plan: null, parts: [] };
+    let choices: PasteChoices = { ...noChoices, lead: joinLeadTo({ ...base, joinLead: true }) };
+    let rows = bulkRows({ ...base, ...leadInput(choices.lead) });
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: null }).choices;
+    expect(choices.lead).toEqual({ pin: null, undone: rows[0]!.key });
+    rows = bulkRows({ ...base, ...leadInput(choices.lead), skipped: skippedOf(choices.answers) });
+    expect(leadOf(choices.lead, rows, choices.answers, true)).toMatchObject({
+      kind: "undone",
+      why: "leftOut"
+    });
+    choices = answerOn(choices, rows[0]!, null).choices;
+    rows = bulkRows({ ...base, ...leadInput(choices.lead), skipped: skippedOf(choices.answers) });
+    expect(choices.lead).toEqual(leadApart);
+    expect(rows.some((row) => row.leadJoined)).toBe(false);
+    // A new split drops a join outright.
+    const joined = { ...choices, lead: joinLeadTo({ ...base, joinLead: true }) };
+    expect(atNewSplit(joined).lead).toEqual(leadApart);
+  });
+
+  it("V1: a row this paste saved with the lead keeps it when read back as written", () => {
+    const text = "Antes.\n\n# Alfa\nA.\n\n# Beta\nB.";
+    const base = { split: split(text), kind: "BookChapter" as const, plan: null };
+    const lead = joinLeadTo({ ...base, joinLead: true, parts: [] });
+    const first = bulkRows({ ...base, parts: [], ...leadInput(lead) });
+    const saved = { [first[0]!.key]: "s-alfa" };
+    const parts = [{ id: "s-alfa", title: "Alfa", number: "1", firstPage: null }];
+    const rows = bulkRows({ ...base, parts, saved, ...leadInput(lead) });
+    expect(rows[0]).toMatchObject({ leadJoined: true, joinable: true, existing: { id: "s-alfa" } });
+    expect(settleLead(lead, rows)).toBe(lead);
+  });
+
+  it("V2: “Não criar” on a row that anchors another's “Não criar” releases it, said on its row, asked again on its new anchor", () => {
+    const text = "# Notas\nX igual.\n\n# Notas\nX igual.\n\n# Notas\nX igual.";
+    const base = {
+      split: split(text),
+      joinLead: false,
+      kind: "BookChapter" as const,
+      plan: null,
+      parts: []
+    };
+    const read = (choices: PasteChoices) =>
+      bulkRows({ ...base, skipped: skippedOf(choices.answers) });
+    let choices = noChoices;
+    let rows = read(choices);
+    // A left out: B anchors the text; "Não criar" on C, anchored on B.
+    choices = answerOn(choices, rows[0]!, { answer: "skip", of: null }).choices;
+    rows = read(choices);
+    expect(rows[2]!.repeatOf?.key).toBe(rows[1]!.key);
+    choices = answerOn(choices, rows[2]!, {
+      answer: "skip",
+      of: duplicateOf(rows[2]!, {}, choices.answers)
+    }).choices;
+    // A taken back: B repeats A, C's answer still on B.
+    choices = answerOn(choices, rows[0]!, null).choices;
+    rows = read(choices);
+    expect(anchoredOn(choices.answers, rows[1]!.key)).toEqual([rows[2]!.key]);
+    // "Não criar" on B: C's answer goes (B will not exist), C says why, and is a repeat of A.
+    choices = answerOn(choices, rows[1]!, {
+      answer: "skip",
+      of: duplicateOf(rows[1]!, {}, choices.answers)
+    }).choices;
+    rows = read(choices);
+    expect(choices.answers[rows[2]!.key]).toBeUndefined();
+    expect(releasedBy(choices, rows, rows[2]!)?.key).toBe(rows[1]!.key);
+    expect(rows[2]!.repeatOf?.key).toBe(rows[0]!.key);
+    expect(duplicateOf(rows[2]!, {}, choices.answers)).toMatchObject({
+      kind: "repeat",
+      anchor: rows[0]!.key
+    });
+    expect(isSkipped(rows[2]!, choices.answers)).toBe(false);
+    // Answered again, the line goes.
+    choices = answerOn(choices, rows[2]!, {
+      answer: "create",
+      of: duplicateOf(rows[2]!, {}, choices.answers)!
+    }).choices;
+    expect(releasedBy(choices, rows, rows[2]!)).toBeNull();
+  });
+
+  it("V3: a row taken back after an attempt repeats the copy the attempt saved, with the ordinary choice", () => {
+    const text = "# Notas\nX igual.\n\n# Notas\nX igual.\n\n# Fim\nY.";
+    const base = { split: split(text), joinLead: false, kind: "BookChapter" as const, plan: null };
+    const first = bulkRows({ ...base, parts: [] });
+    // The second copy was saved by this paste (the first was left out then taken back).
+    const saved = { [first[1]!.key]: "s-2" };
+    for (const parts of [[], [{ id: "s-2", title: "Notas", number: "2", firstPage: null }]]) {
+      const rows = bulkRows({ ...base, parts, saved });
+      expect(rows[0]!.repeatOf?.key, `read back: ${parts.length > 0}`).toBe(rows[1]!.key);
+      expect(rows[1]!.repeatOf).toBeNull();
+      expect(duplicateOf(rows[0]!, {}, {})).toMatchObject({ kind: "repeat", anchor: rows[1]!.key });
+    }
+  });
+
+  it("R7: repeats compare a row's own text: joining or separating the lead changes no repeat, no answer, no count", () => {
+    const text = "Antes.\n\n# Notas\nX igual.\n\n# Notas\nX igual.";
+    const base = { split: split(text), kind: "BookChapter" as const, plan: null, parts: [] };
+    const apart = bulkRows({ ...base, joinLead: false });
+    const lead = joinLeadTo({ ...base, joinLead: true });
+    const joined = bulkRows({ ...base, ...leadInput(lead) });
+    expect(joined[0]!.leadJoined).toBe(true);
+    expect(joined[0]!.text).not.toBe(apart[0]!.text);
+    expect(joined.map((row) => row.repeatOf?.key ?? null)).toEqual(
+      apart.map((row) => row.repeatOf?.key ?? null)
+    );
+    expect(joined[1]!.repeatOf?.key).toBe(joined[0]!.key);
+    expect(bulkTally(joined, {}).duplicates.map((row) => row.key)).toEqual(
+      bulkTally(apart, {}).duplicates.map((row) => row.key)
+    );
+  });
+
+  it("V5: the kept line decides “this number is free” by the plan's slot rule, not by digits", () => {
+    // The verifier's probe (R5-ROMAN): one sequence here, so "IV" and "iv" are one slot.
+    const written = [
+      { number: "III", title: "Três" },
+      { number: "iv", title: "Outro" }
+    ];
+    expect(keptSaying([{ number: "IV", title: "Quatro" }], written)).toEqual({
+      names: null,
+      count: 1
+    });
+    // A plan with both sequences: roman front matter "iv" and chapter 4 are two slots.
+    expect(
+      keptSaying(
+        [{ number: "4", title: "Quatro" }],
+        [{ number: "iv", title: "Prefácio" }],
+        ["i", "iv", "1", "4"]
+      )
+    ).toEqual({ names: ["4"], count: 1 });
+    expect(
+      keptSaying([{ number: "4", title: "Quatro" }], [{ number: "iv", title: "Prefácio" }])
+    ).toEqual({ names: null, count: 1 });
   });
 });

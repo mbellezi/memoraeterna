@@ -2028,6 +2028,10 @@
     },
     "bulk": {
       "after": {
+        "now": "Après la création : {choice}",
+        "nowGenerate": "générer des notes ({mode})",
+        "nowStoreOnly": "simplement conserver ; notes plus tard",
+        "changeName": "Modifier ce qui se passe après la création",
         "generate": "Générer des notes · {mode}",
         "label": "Après la création :",
         "labelRetry": {
@@ -2049,7 +2053,7 @@
         "sections": "{count} sections enregistrées"
       },
       "cancel": "Annuler",
-      "clashRowRow": "Le {number} est aussi sur « {holder} » : choisissez un autre numéro ; le prochain libre est le {free}.",
+      "clashRowRow": "Le {number} est aussi sur « {holder} »{which} : choisissez un autre numéro ; le prochain libre est le {free}.",
       "clashWrittenRow": "Le {number} appartient déjà à « {holder} » : choisissez un autre numéro ; le prochain libre est le {free}.",
       "close": "Fermer",
       "create": {
@@ -2174,7 +2178,7 @@
       },
       "leaveOut": "Laisser de côté",
       "leaveOutAnchor": "{count} lignes répètent ce texte et sont marquées « Ne pas créer » : si celle-ci est laissée de côté, elles seront créées.",
-      "leaveOutAnchorOne": "« {title} » répète ce texte et est marqué « Ne pas créer » : si cette ligne est laissée de côté, il sera créé.",
+      "leaveOutAnchorOne": "« {title} »{which} répète ce texte et est marqué « Ne pas créer » : si cette ligne est laissée de côté, il sera créé.",
       "leaveOutName": "Laisser « {title} » de côté",
       "leftOut": "laissé de côté",
       "leftOutHead": "{count} lignes sont laissées de côté.",
@@ -2233,7 +2237,7 @@
       "processFailed": "Enregistré, mais la génération des notes n’a pas démarré ; utilisez « Générer les notes » sur la page de chaque partie.",
       "putBack": "Réintégrer",
       "putBackName": "Réintégrer « {title} »",
-      "released": "« {title} » a été laissé de côté : ce texte sera maintenant créé ici.",
+      "released": "« {title} »{which} a été laissé de côté : ce texte sera maintenant créé ici.",
       "resume": {
         "close": "« Fermer » garde ce collage : il est encore là à votre retour.",
         "retry": {
@@ -2313,11 +2317,11 @@
         "skip": "Ne pas créer (garder l’existant)",
         "label": "Que faire de « {title} »",
         "library": "Ce texte est déjà dans la Bibliothèque : « {title} ».",
-        "repeat": "Ce texte répète celui de « {title} », plus haut dans ce collage.",
+        "repeat": "Ce texte répète celui de « {title} »{which}, dans ce collage.",
         "notCreated": "non créé",
         "willSkip": "ne sera pas créé",
         "kept": "Non créé : il existe déjà dans « {title} ».",
-        "keptRepeat": "Non créé : il répète « {title} ».",
+        "keptRepeat": "Non créé : il répète « {title} »{which}.",
         "allSkipped": "Rien à créer : les lignes marquées « Ne pas créer » restent telles quelles.",
         "checking": "Vérification : l’un de ces textes est-il déjà dans la Bibliothèque…",
         "leadSkipped": {
@@ -2373,11 +2377,17 @@
         "articles": "{count} articles reprennent le titre d’une autre ligne : tous seront créés."
       },
       "blocked": {
-        "one": "Pour créer, donnez un autre numéro à « {title} » ou laissez cette ligne de côté.",
+        "one": "Pour créer, donnez un autre numéro à « {title} »{which} ou laissez cette ligne de côté.",
         "many": "Pour créer, donnez d’autres numéros aux {count} lignes signalées ou laissez-les de côté.",
         "nothing": "Rien à créer."
       },
       "below": {
+        "clash": "{count} attendent un numéro",
+        "clashOne": "1 attend un numéro",
+        "repeat": "{count} répétées",
+        "repeatOne": "1 répétée",
+        "leftOut": "{count} de côté",
+        "leftOutOne": "1 de côté",
         "library": "{count} déjà dans la Bibliothèque",
         "libraryOne": "1 déjà dans la Bibliothèque",
         "saved": "{count} enregistrées",
@@ -2385,12 +2395,40 @@
         "failed": "{count} non enregistrées",
         "failedOne": "1 non enregistrée"
       },
-      "waitingOne": "« {title} », qui attend un autre numéro",
+      "waitingOne": "1 qui attend un autre numéro",
       "waitingMany": "{count} qui attendent un autre numéro",
-      "clashStyle": "Le {number} est le même numéro que le {holderNumber} de « {holder} » ; le prochain libre est le {free}.",
+      "clashStyle": "Le {number} est le même numéro que le {holderNumber} de « {holder} »{which} ; le prochain libre est le {free}.",
       "planNumber": "numéro du plan",
       "change": "modifier",
-      "changeName": "Modifier le numéro de « {title} »"
+      "changeName": "Modifier le numéro de « {title} »",
+      "which": "(la {nth})",
+      "leadJoinTitle": "Joindre à « {title} »{which}",
+      "leadJoinedTitle": "joint à « {title} »{which}",
+      "leadUndoneTitle": "séparé : « {title} »{which} ne sera pas créé",
+      "leadApart": "laissé de côté, sauf si vous le joignez",
+      "seeNext": "voir la suivante",
+      "freePastPlan": "prochain numéro libre, après le plan (qui s’arrête au {last})",
+      "sameTitleRow": "ligne {nth} sur {count} avec ce titre ; toutes seront créées",
+      "uncheckedRow": "non vérifié dans la Bibliothèque",
+      "failedRow": "{reason} Son texte reste ici.",
+      "count": {
+        "clash": "{count} numéros à choisir",
+        "clashOne": "1 numéro à choisir",
+        "repeat": "{count} textes répétés",
+        "repeatOne": "1 texte répété",
+        "sameTitle": "{count} avec le même titre",
+        "pastPlan": "{count} après le plan",
+        "leftOut": "{count} de côté",
+        "unchecked": "{count} non vérifiées",
+        "leadApart": "texte d’ouverture de côté",
+        "leadJoined": "texte d’ouverture joint",
+        "leadUndone": "texte d’ouverture séparé"
+      },
+      "leadUndoneWritten": {
+        "chapters": "séparé : le chapitre {number} est déjà dans le livre",
+        "sections": "séparé : la section {number} est déjà dans l’article",
+        "articles": "séparé : « {number} » est déjà dans le numéro"
+      }
     },
     "container": {
       "addMenu": "Nouveau livre, revue ou article…",
@@ -3398,6 +3436,7 @@
       "reloaded": "Rechargé : enregistrer maintenant remplace le plan enregistré.",
       "reloadedChanged": "Rechargé : le plan enregistré a changé après l’ouverture de celui-ci ; enregistrer maintenant le remplace par celui-ci.",
       "save": "Enregistrer le plan",
+      "retry": "Réessayer",
       "savedLabel": "Plan actuel",
       "stateOut": "Elle reste hors du plan.",
       "stateOutDefault": "Pour l’instant, elle reste hors du plan.",

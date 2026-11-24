@@ -2028,6 +2028,10 @@
     },
     "bulk": {
       "after": {
+        "now": "Depois de criar: {choice}",
+        "nowGenerate": "gerar notas ({mode})",
+        "nowStoreOnly": "só guardar; notas depois",
+        "changeName": "Mudar o que acontece depois de criar",
         "generate": "Gerar notas · {mode}",
         "label": "Depois de criar:",
         "labelRetry": {
@@ -2049,7 +2053,7 @@
         "sections": "{count} seções salvas"
       },
       "cancel": "Cancelar",
-      "clashRowRow": "O {number} também está em “{holder}”: escolha outro número; o próximo livre é o {free}.",
+      "clashRowRow": "O {number} também está em “{holder}”{which}: escolha outro número; o próximo livre é o {free}.",
       "clashWrittenRow": "O {number} já é de “{holder}”: escolha outro número; o próximo livre é o {free}.",
       "close": "Fechar",
       "create": {
@@ -2174,7 +2178,7 @@
       },
       "leaveOut": "Deixar de fora",
       "leaveOutAnchor": "{count} linhas repetem este texto e estão marcadas “Não criar”: deixando esta de fora, elas passam a ser criadas.",
-      "leaveOutAnchorOne": "“{title}” repete este texto e está marcado “Não criar”: deixando esta linha de fora, ele passa a ser criado.",
+      "leaveOutAnchorOne": "“{title}”{which} repete este texto e está marcado “Não criar”: deixando esta linha de fora, ele passa a ser criado.",
       "leaveOutName": "Deixar “{title}” de fora",
       "leftOut": "fica de fora",
       "leftOutHead": "Ficam de fora {count} linhas.",
@@ -2233,7 +2237,7 @@
       "processFailed": "Salvo, mas a geração de notas não começou; use “Gerar notas” na página de cada parte.",
       "putBack": "Incluir de novo",
       "putBackName": "Incluir “{title}” de novo",
-      "released": "“{title}” ficou de fora: este texto agora será criado aqui.",
+      "released": "“{title}”{which} ficou de fora: este texto agora será criado aqui.",
       "resume": {
         "close": "“Fechar” guarda esta colagem: ao voltar, ela continua aqui.",
         "retry": {
@@ -2313,11 +2317,11 @@
         "skip": "Não criar (manter o existente)",
         "label": "O que fazer com “{title}”",
         "library": "Este texto já está na Biblioteca: “{title}”.",
-        "repeat": "Este texto repete o de “{title}”, acima nesta colagem.",
+        "repeat": "Este texto repete o de “{title}”{which}, nesta colagem.",
         "notCreated": "não criado",
         "willSkip": "não será criado",
         "kept": "Não criado: já existe em “{title}”.",
-        "keptRepeat": "Não criado: repete “{title}”.",
+        "keptRepeat": "Não criado: repete “{title}”{which}.",
         "allSkipped": "Nada a criar: as linhas marcadas “Não criar” ficam como estão.",
         "checking": "Conferindo se algum destes textos já está na Biblioteca…",
         "leadSkipped": {
@@ -2373,11 +2377,17 @@
         "articles": "{count} artigos repetem o título de outra linha: todos serão criados."
       },
       "blocked": {
-        "one": "Para criar, dê outro número a “{title}” ou deixe essa linha de fora.",
+        "one": "Para criar, dê outro número a “{title}”{which} ou deixe essa linha de fora.",
         "many": "Para criar, dê outros números às {count} linhas marcadas ou deixe-as de fora.",
         "nothing": "Nada a criar."
       },
       "below": {
+        "clash": "{count} esperam número",
+        "clashOne": "1 espera número",
+        "repeat": "{count} repetidas",
+        "repeatOne": "1 repetida",
+        "leftOut": "{count} de fora",
+        "leftOutOne": "1 de fora",
         "library": "{count} já na Biblioteca",
         "libraryOne": "1 já na Biblioteca",
         "saved": "{count} salvas",
@@ -2385,12 +2395,40 @@
         "failed": "{count} não salvas",
         "failedOne": "1 não salva"
       },
-      "waitingOne": "“{title}”, que espera outro número",
+      "waitingOne": "1 que espera outro número",
       "waitingMany": "{count} que esperam outro número",
-      "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”; o próximo livre é o {free}.",
+      "clashStyle": "O {number} é o mesmo número que o {holderNumber} de “{holder}”{which}; o próximo livre é o {free}.",
       "planNumber": "número do plano",
       "change": "mudar",
-      "changeName": "Mudar o número de “{title}”"
+      "changeName": "Mudar o número de “{title}”",
+      "which": "(a {nth})",
+      "leadJoinTitle": "Juntar a “{title}”{which}",
+      "leadJoinedTitle": "juntado a “{title}”{which}",
+      "leadUndoneTitle": "separado: “{title}”{which} não será criado",
+      "leadApart": "fica de fora, a menos que você o junte",
+      "seeNext": "ver a próxima",
+      "freePastPlan": "próximo número livre, depois do plano (que termina no {last})",
+      "sameTitleRow": "linha {nth} de {count} com este título; todas serão criadas",
+      "uncheckedRow": "não conferido com a Biblioteca",
+      "failedRow": "{reason} O texto continua aqui.",
+      "count": {
+        "clash": "{count} números a escolher",
+        "clashOne": "1 número a escolher",
+        "repeat": "{count} textos repetidos",
+        "repeatOne": "1 texto repetido",
+        "sameTitle": "{count} com o mesmo título",
+        "pastPlan": "{count} depois do plano",
+        "leftOut": "{count} de fora",
+        "unchecked": "{count} sem conferir",
+        "leadApart": "texto inicial de fora",
+        "leadJoined": "texto inicial juntado",
+        "leadUndone": "texto inicial separado"
+      },
+      "leadUndoneWritten": {
+        "chapters": "separado: o capítulo {number} já está no livro",
+        "sections": "separado: a seção {number} já está no artigo",
+        "articles": "separado: “{number}” já está na edição"
+      }
     },
     "container": {
       "addMenu": "Novo livro, revista ou artigo…",
@@ -3398,6 +3436,7 @@
       "reloaded": "Recarregado: guardar agora substitui o plano que estiver salvo.",
       "reloadedChanged": "Recarregado: o plano salvo mudou depois que você abriu este; guardar agora o substitui pelo daqui.",
       "save": "Guardar plano",
+      "retry": "Tentar de novo",
       "savedLabel": "Plano atual",
       "stateOut": "Fica fora do plano.",
       "stateOutDefault": "Por enquanto, fica fora do plano.",

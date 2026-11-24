@@ -2028,6 +2028,10 @@
     },
     "bulk": {
       "after": {
+        "now": "Después de crear: {choice}",
+        "nowGenerate": "generar notas ({mode})",
+        "nowStoreOnly": "solo guardar; notas después",
+        "changeName": "Cambiar lo que pasa después de crear",
         "generate": "Generar notas · {mode}",
         "label": "Después de crear:",
         "labelRetry": {
@@ -2049,7 +2053,7 @@
         "sections": "{count} secciones guardadas"
       },
       "cancel": "Cancelar",
-      "clashRowRow": "El {number} también está en “{holder}”: elige otro número; el siguiente libre es el {free}.",
+      "clashRowRow": "El {number} también está en “{holder}”{which}: elige otro número; el siguiente libre es el {free}.",
       "clashWrittenRow": "El {number} ya es de “{holder}”: elige otro número; el siguiente libre es el {free}.",
       "close": "Cerrar",
       "create": {
@@ -2174,7 +2178,7 @@
       },
       "leaveOut": "Dejar fuera",
       "leaveOutAnchor": "{count} líneas repiten este texto y están marcadas “No crear”: si dejas esta fuera, pasan a crearse.",
-      "leaveOutAnchorOne": "“{title}” repite este texto y está marcado “No crear”: si dejas esta línea fuera, pasa a crearse.",
+      "leaveOutAnchorOne": "“{title}”{which} repite este texto y está marcado “No crear”: si dejas esta línea fuera, pasa a crearse.",
       "leaveOutName": "Dejar “{title}” fuera",
       "leftOut": "queda fuera",
       "leftOutHead": "Quedan fuera {count} líneas.",
@@ -2233,7 +2237,7 @@
       "processFailed": "Guardado, pero la generación de notas no empezó; usa “Generar notas” en la página de cada parte.",
       "putBack": "Incluir de nuevo",
       "putBackName": "Incluir “{title}” de nuevo",
-      "released": "“{title}” quedó fuera: este texto ahora se creará aquí.",
+      "released": "“{title}”{which} quedó fuera: este texto ahora se creará aquí.",
       "resume": {
         "close": "“Cerrar” guarda este pegado: al volver, sigue aquí.",
         "retry": {
@@ -2313,11 +2317,11 @@
         "skip": "No crear (mantener el existente)",
         "label": "Qué hacer con “{title}”",
         "library": "Este texto ya está en la Biblioteca: “{title}”.",
-        "repeat": "Este texto repite el de “{title}”, más arriba en este pegado.",
+        "repeat": "Este texto repite el de “{title}”{which}, en este pegado.",
         "notCreated": "no creado",
         "willSkip": "no se creará",
         "kept": "No creado: ya existe en “{title}”.",
-        "keptRepeat": "No creado: repite “{title}”.",
+        "keptRepeat": "No creado: repite “{title}”{which}.",
         "allSkipped": "Nada que crear: las líneas marcadas “No crear” quedan como están.",
         "checking": "Comprobando si alguno de estos textos ya está en la Biblioteca…",
         "leadSkipped": {
@@ -2373,11 +2377,17 @@
         "articles": "{count} artículos repiten el título de otra línea: se crearán todos."
       },
       "blocked": {
-        "one": "Para crear, da otro número a “{title}” o deja esa línea fuera.",
+        "one": "Para crear, da otro número a “{title}”{which} o deja esa línea fuera.",
         "many": "Para crear, da otros números a las {count} líneas marcadas o déjalas fuera.",
         "nothing": "Nada que crear."
       },
       "below": {
+        "clash": "{count} esperan número",
+        "clashOne": "1 espera número",
+        "repeat": "{count} repetidas",
+        "repeatOne": "1 repetida",
+        "leftOut": "{count} fuera",
+        "leftOutOne": "1 fuera",
         "library": "{count} ya en la Biblioteca",
         "libraryOne": "1 ya en la Biblioteca",
         "saved": "{count} guardadas",
@@ -2385,12 +2395,40 @@
         "failed": "{count} sin guardar",
         "failedOne": "1 sin guardar"
       },
-      "waitingOne": "“{title}”, que espera otro número",
+      "waitingOne": "1 que espera otro número",
       "waitingMany": "{count} que esperan otro número",
-      "clashStyle": "El {number} es el mismo número que el {holderNumber} de “{holder}”; el siguiente libre es el {free}.",
+      "clashStyle": "El {number} es el mismo número que el {holderNumber} de “{holder}”{which}; el siguiente libre es el {free}.",
       "planNumber": "número del plan",
       "change": "cambiar",
-      "changeName": "Cambiar el número de “{title}”"
+      "changeName": "Cambiar el número de “{title}”",
+      "which": "(la {nth})",
+      "leadJoinTitle": "Unir a “{title}”{which}",
+      "leadJoinedTitle": "unido a “{title}”{which}",
+      "leadUndoneTitle": "separado: “{title}”{which} no se creará",
+      "leadApart": "queda fuera, a menos que lo unas",
+      "seeNext": "ver la siguiente",
+      "freePastPlan": "siguiente número libre, después del plan (que termina en el {last})",
+      "sameTitleRow": "línea {nth} de {count} con este título; se crearán todas",
+      "uncheckedRow": "no comprobado con la Biblioteca",
+      "failedRow": "{reason} Su texto sigue aquí.",
+      "count": {
+        "clash": "{count} números por elegir",
+        "clashOne": "1 número por elegir",
+        "repeat": "{count} textos repetidos",
+        "repeatOne": "1 texto repetido",
+        "sameTitle": "{count} con el mismo título",
+        "pastPlan": "{count} después del plan",
+        "leftOut": "{count} fuera",
+        "unchecked": "{count} sin comprobar",
+        "leadApart": "texto inicial fuera",
+        "leadJoined": "texto inicial unido",
+        "leadUndone": "texto inicial separado"
+      },
+      "leadUndoneWritten": {
+        "chapters": "separado: el capítulo {number} ya está en el libro",
+        "sections": "separado: la sección {number} ya está en el artículo",
+        "articles": "separado: “{number}” ya está en el número"
+      }
     },
     "container": {
       "addMenu": "Nuevo libro, revista o artículo…",
@@ -3398,6 +3436,7 @@
       "reloaded": "Recargado: guardar ahora reemplaza el plan que esté guardado.",
       "reloadedChanged": "Recargado: el plan guardado cambió después de que abriste este; guardar ahora lo reemplaza por el de aquí.",
       "save": "Guardar plan",
+      "retry": "Intentar de nuevo",
       "savedLabel": "Plan actual",
       "stateOut": "Queda fuera del plan.",
       "stateOutDefault": "Por ahora, queda fuera del plan.",
