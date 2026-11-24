@@ -2333,10 +2333,20 @@
         "seeRow": "Vedi la riga",
         "seeFirst": "Vedi la prima",
         "ready": "Controllo fatto: l’anteprima è pronta.",
-        "statusLibraryOne": "1 testo è già nella Biblioteca. Per impostazione predefinita, viene creato anche qui, come seconda copia.",
-        "statusLibrary": "{count} testi sono già nella Biblioteca. Per impostazione predefinita, vengono creati anche qui, come seconde copie.",
+        "statusLibraryOne": "1 testo è già nella Biblioteca; per impostazione predefinita, qui ne viene creata una copia.",
+        "statusLibrary": "{count} testi sono già nella Biblioteca; per impostazione predefinita, qui ne viene creata una copia ciascuno.",
         "statusRepeatOne": "1 testo si ripete in questo incollato. Per impostazione predefinita, vengono creati entrambi.",
-        "statusRepeat": "{count} testi si ripetono in questo incollato. Per impostazione predefinita, vengono creati tutti."
+        "statusRepeat": "{count} testi si ripetono in questo incollato. Per impostazione predefinita, vengono creati tutti.",
+        "libraryCreateOne": "1 testo è già nella Biblioteca; qui ne verrà creata una copia.",
+        "libraryCreate": "{count} testi sono già nella Biblioteca; qui ne verrà creata una copia ciascuno.",
+        "librarySkipOne": "1 testo è già nella Biblioteca; qui non ne verrà creata nessuna copia.",
+        "librarySkip": "{count} testi sono già nella Biblioteca; qui non ne verrà creata nessuna copia.",
+        "libraryMixed": "{count} testi sono già nella Biblioteca; copie create qui: {create} su {count}.",
+        "repeatCreateOne": "1 testo si ripete in questo incollato; verranno creati entrambi.",
+        "repeatCreate": "{count} testi si ripetono in questo incollato; verranno creati tutti.",
+        "repeatSkipOne": "1 testo si ripete in questo incollato; la ripetizione non verrà creata.",
+        "repeatSkip": "{count} testi si ripetono in questo incollato; le ripetizioni non verranno create.",
+        "repeatMixed": "{count} testi si ripetono in questo incollato; ripetizioni create: {create} su {count}."
       },
       "freeSlot": "prossimo numero libero",
       "reason": {

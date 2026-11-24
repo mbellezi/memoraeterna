@@ -2333,10 +2333,20 @@
         "seeRow": "Ver a linha",
         "seeFirst": "Ver a primeira",
         "ready": "Conferência feita: a prévia está pronta.",
-        "statusLibraryOne": "1 texto já está na Biblioteca. Por padrão, é criado aqui também, como uma segunda cópia.",
-        "statusLibrary": "{count} textos já estão na Biblioteca. Por padrão, são criados aqui também, como segundas cópias.",
+        "statusLibraryOne": "1 texto já está na Biblioteca; por padrão, uma cópia é criada aqui.",
+        "statusLibrary": "{count} textos já estão na Biblioteca; por padrão, uma cópia de cada é criada aqui.",
         "statusRepeatOne": "1 texto se repete nesta colagem. Por padrão, os dois são criados.",
-        "statusRepeat": "{count} textos se repetem nesta colagem. Por padrão, todos são criados."
+        "statusRepeat": "{count} textos se repetem nesta colagem. Por padrão, todos são criados.",
+        "libraryCreateOne": "1 texto já está na Biblioteca; uma cópia será criada aqui.",
+        "libraryCreate": "{count} textos já estão na Biblioteca; uma cópia de cada será criada aqui.",
+        "librarySkipOne": "1 texto já está na Biblioteca; nenhuma cópia será criada aqui.",
+        "librarySkip": "{count} textos já estão na Biblioteca; nenhuma cópia será criada aqui.",
+        "libraryMixed": "{count} textos já estão na Biblioteca; cópias criadas aqui: {create} de {count}.",
+        "repeatCreateOne": "1 texto se repete nesta colagem; os dois serão criados.",
+        "repeatCreate": "{count} textos se repetem nesta colagem; todos serão criados.",
+        "repeatSkipOne": "1 texto se repete nesta colagem; a repetição não será criada.",
+        "repeatSkip": "{count} textos se repetem nesta colagem; as repetições não serão criadas.",
+        "repeatMixed": "{count} textos se repetem nesta colagem; repetições criadas: {create} de {count}."
       },
       "freeSlot": "próximo número livre",
       "reason": {

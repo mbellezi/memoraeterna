@@ -42,7 +42,6 @@ import { ImportEstimate } from "../ImportEstimate";
 import { useImportOptions } from "../import-options";
 import {
   listSpaceProps,
-  restProps,
   RowsBelowCue,
   showAboveFooter,
   useRowsBelow
@@ -251,6 +250,9 @@ export function BulkPaste({
   const [leadKey, setLeadKey] = useState<string | null>(() => kept?.leadKey ?? null);
   const [released, setReleased] = useState<Record<string, string>>(() => kept?.released ?? {});
   const [leadUndone, setLeadUndone] = useState<string | null>(() => kept?.leadUndone ?? null);
+  // The undone join's row by key, for what the header says of it (T243: one fact said once, and
+  // nothing said of a row taken back); a session restored knows only its name.
+  const [leadUndoneKey, setLeadUndoneKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [processStop, setProcessStop] = useState(false);
   const [asking, setAsking] = useState<"leave" | "discard" | null>(null);
@@ -390,7 +392,8 @@ export function BulkPaste({
   }, [statuses, seeded, rows]);
   const tally = bulkTally(rows, shown, found, answers);
   const attempted = rows.some((row) => shown[row.key] && shown[row.key]!.kind !== "pending");
-  const below = useRowsBelow(list, footer, `${view}:${rows.length}:${attempted}`);
+  // T243: no rest: the list keeps the height to the footer's edge, a row the edge cuts counted below.
+  const below = useRowsBelow(list, footer, `${view}:${rows.length}:${attempted}`, { rest: false });
   const leftRows: KeptRow[] = attempted
     ? tally.missing.map((row) => ({ number: row.number, title: row.title }))
     : [];
@@ -562,6 +565,7 @@ export function BulkPaste({
       setJoinLead(false);
       setLeadKey(null);
       setLeadUndone(nameOf(row));
+      setLeadUndoneKey(row.key);
     }
     // A row taken back, and a repeat whose anchor went, are open again (R1 c, R4): a save that kept
     // them out no longer does.
@@ -699,20 +703,42 @@ export function BulkPaste({
   // H1: "Ver a linha" brings the first duplicate row into view and focuses its choice.
   const firstDuplicate = tally.duplicates[0] ?? null;
   // W3: one sentence per kind: a text already in the Library, a text repeated in this paste.
-  const duplicateKinds = tally.duplicates.map((row) => duplicateOf(row, found, answers)?.kind);
-  const kindCount = (kind: "library" | "repeat") =>
-    duplicateKinds.filter((each) => each === kind).length;
+  // T243: the sentence says what the answers given make happen; the default is named only while no
+  // row of that kind has an answer ("Por padrão, os dois são criados" read false after "Não criar").
   const duplicateSentence = (kind: "library" | "repeat") => {
-    const count = kindCount(kind);
+    const ofKind = tally.duplicates.filter(
+      (row) => duplicateOf(row, found, answers)?.kind === kind
+    );
+    const count = ofKind.length;
     if (count === 0) return null;
-    const [one, many]: [MessageKey, MessageKey] =
+    const answeredAny = ofKind.some((row) => answers[row.key] !== undefined);
+    const skips = ofKind.filter((row) => answers[row.key]?.answer === "skip").length;
+    const keys: Record<"default" | "create" | "skip", [MessageKey, MessageKey]> =
       kind === "library"
-        ? ["import.bulk.dup.statusLibraryOne", "import.bulk.dup.statusLibrary"]
-        : ["import.bulk.dup.statusRepeatOne", "import.bulk.dup.statusRepeat"];
+        ? {
+            default: ["import.bulk.dup.statusLibraryOne", "import.bulk.dup.statusLibrary"],
+            create: ["import.bulk.dup.libraryCreateOne", "import.bulk.dup.libraryCreate"],
+            skip: ["import.bulk.dup.librarySkipOne", "import.bulk.dup.librarySkip"]
+          }
+        : {
+            default: ["import.bulk.dup.statusRepeatOne", "import.bulk.dup.statusRepeat"],
+            create: ["import.bulk.dup.repeatCreateOne", "import.bulk.dup.repeatCreate"],
+            skip: ["import.bulk.dup.repeatSkipOne", "import.bulk.dup.repeatSkip"]
+          };
+    if (answeredAny && skips > 0 && skips < count)
+      return t(
+        kind === "library" ? "import.bulk.dup.libraryMixed" : "import.bulk.dup.repeatMixed",
+        {
+          values: { count, create: count - skips }
+        }
+      );
+    const [one, many] = keys[!answeredAny ? "default" : skips === 0 ? "create" : "skip"];
     return t(count === 1 ? one : many, { values: { count } });
   };
+  // T243: said in the header's account with "Ver a linha", not in the pinned footer: the footer keeps
+  // only what is read at the click, so the rows keep the window's height.
   const duplicateStatus =
-    !attempted && tally.duplicates.length > 0
+    view === "preview" && !attempted && !nothingLine && tally.duplicates.length > 0
       ? [duplicateSentence("library"), duplicateSentence("repeat")].filter(Boolean).join(" ")
       : null;
   const status =
@@ -733,9 +759,7 @@ export function BulkPaste({
                 ? t(byUnit("import.bulk.nothingNew", unit))
                 : rows.length === 0 && text.trim()
                   ? t("import.bulk.noHeadings")
-                  : duplicateStatus;
-  // A duplicate said before creating is a choice to make, not a stop: no warning sign.
-  const statusWarns = status !== null && status !== duplicateStatus;
+                  : null;
   // G4: what the button does, where it is pressed.
   const savedNames = tally.saved.map(nameOf);
   const consequence =
@@ -776,6 +800,9 @@ export function BulkPaste({
               ? byUnit("import.bulk.eachStoreOnly", unit)
               : byUnit("import.bulk.each", unit)
           );
+  // T243: before an attempt, what each row becomes is said with the choice of what comes after,
+  // in the page; the footer says it only for the text (what the button opens) and for a retry.
+  const consequenceInFooter = view === "text" || attempted;
   const headingsMark = "#".repeat(split.level ?? 1);
   // R2: the lead's row is the joined one, else the first row that will be created (never a
   // written, skipped or left-out row), named as that row is shown.
@@ -785,11 +812,18 @@ export function BulkPaste({
     null;
   const joined = rows.some((row) => row.leadJoined);
   // T243: what happens to the text before the first heading is said in the header's account, where
-  // the person decides, not only under the list: left out, or the part it goes into.
+  // the person decides, not only under the list: left out, or the part it goes into. An undone join
+  // is said while its row stays out; a row taken back is created, and the lead reads as any lead
+  // not joined.
+  const undoneSaid =
+    !joinLead &&
+    leadUndone !== null &&
+    (leadUndoneKey === null ||
+      rows.some((row) => row.key === leadUndoneKey && isSkipped(row, answers)));
   const leadLine =
     !split.lead || attempted || nothingLine
       ? null
-      : !joinLead && leadUndone !== null
+      : undoneSaid
         ? t(byUnit("import.bulk.leadUndoneLine", unit), { values: { number: leadUndone } })
         : leadRow && !joinLead
           ? t(byUnit("import.bulk.leadHint", unit), { values: { number: nameOf(leadRow) } })
@@ -797,7 +831,14 @@ export function BulkPaste({
             ? t(byUnit("import.bulk.leadInLine", unit), { values: { number: nameOf(leadRow) } })
             : t("import.bulk.leadOutAlone");
   // T243: the rows the person left out (a clash they chose not to renumber), said with the account.
-  const leftOutRows = attempted ? [] : rows.filter((row) => isLeftOut(row, answers));
+  // The row whose join was undone is said once, by the lead's line ("onde você o juntou, não será
+  // criado"), not again as left out.
+  const leftOutRows = attempted
+    ? []
+    : rows.filter(
+        (row) =>
+          isLeftOut(row, answers) && !(undoneSaid && leadLine !== null && row.key === leadUndoneKey)
+      );
   const leftOutLine =
     leftOutRows.length === 0
       ? null
@@ -901,6 +942,7 @@ export function BulkPaste({
               setReleased({});
               setLeadKey(null);
               setLeadUndone(null);
+              setLeadUndoneKey(null);
               setText(event.target.value);
             }}
             onPaste={() => window.requestAnimationFrame(showPreview)}
@@ -993,7 +1035,7 @@ export function BulkPaste({
             >
               {nothingLine ? (
                 <span className="block font-semibold">{nothingLine}</span>
-              ) : accountLines.length > 0 ? (
+              ) : accountLines.length > 0 || duplicateStatus ? (
                 <>
                   <span className="block font-semibold [text-wrap:balance]">{`${kicker}.`}</span>
                   {accountLines.map((line) => (
@@ -1005,6 +1047,37 @@ export function BulkPaste({
                       {line}
                     </span>
                   ))}
+                  {/* H1, T243: a row that needs a decision is one click away from the account. */}
+                  {duplicateStatus ? (
+                    <span className="block" data-bulk-duplicates="">
+                      {duplicateStatus}
+                      {firstDuplicate ? (
+                        <>
+                          {" "}
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            data-bulk-see-duplicate=""
+                            className="-my-1 align-baseline"
+                            onClick={() =>
+                              below.show(
+                                root.current?.querySelector(
+                                  `[data-bulk-row="${firstDuplicate.index}"]`
+                                ) ?? null
+                              )
+                            }
+                          >
+                            {t(
+                              tally.duplicates.length === 1
+                                ? "import.bulk.dup.seeRow"
+                                : "import.bulk.dup.seeFirst"
+                            )}
+                          </Button>
+                        </>
+                      ) : null}
+                    </span>
+                  ) : null}
                   {writtenLine ? (
                     <span className="block text-secondary-foreground">{writtenLine}</span>
                   ) : null}
@@ -1057,7 +1130,7 @@ export function BulkPaste({
                         ? ` · ${t(byUnit("import.bulk.leadJoined", unit), {
                             values: { number: nameOf(leadRow) }
                           })}`
-                        : leadUndone !== null
+                        : undoneSaid
                           ? ` · ${t(byUnit("import.bulk.leadUndone", unit), {
                               values: { number: leadUndone }
                             })}`
@@ -1073,6 +1146,7 @@ export function BulkPaste({
                       onClick={() => {
                         setStatuses({});
                         setLeadUndone(null);
+                        setLeadUndoneKey(null);
                         // R2: the join is pinned to the row it names; separating forgets it.
                         setLeadKey(joined ? null : leadRow.key);
                         setJoinLead(!joined);
@@ -1184,7 +1258,8 @@ export function BulkPaste({
       {/* C4, S3: the choice of what comes after, its label above it (the two labels do not fit
           beside it at 960). T243: it follows the rows in the page rather than ride in the pinned
           footer, so the rows keep the window's height (at 960 x 900 the footer with the choice in it
-          left one row in sight); the cost of the choice stays beside the buttons. */}
+          left one row in sight); the cost of the choice stays beside the buttons. Before an attempt,
+          what each row becomes is said here, with the choice it depends on. */}
       <div className="mt-4 grid justify-items-start gap-1.5 text-sm text-secondary-foreground">
         {/* T243: on a retry the choice is for what the retry creates, the rows still missing. */}
         <span id={`${id}-after`}>{t(afterLabel)}</span>
@@ -1204,14 +1279,21 @@ export function BulkPaste({
             {t("import.bulk.after.storeOnly")}
           </ToggleGroupItem>
         </ToggleGroup>
+        {consequenceInFooter ? null : (
+          <p className="m-0 [text-wrap:pretty]" data-bulk-consequence="">
+            {consequence}
+          </p>
+        )}
       </div>
-      {/* G3: the status, what the button does, then its cost (C4) and the buttons. */}
-      {/* Sticky over the panel's bottom padding (PanelFrame's pb-12): the strip under it is painted
-          too, so no row shows through below the buttons. */}
+      {/* G3, T243: the pinned footer holds what is read at the click: the cue over the rows it
+          hides, a stop or the reason the button is off (one line across the footer, its sign on the
+          edge), what a retry does, then the cost and the buttons. */}
+      {/* Sticky 32 px into the panel's bottom padding (PanelFrame's pb-12), so the blank under the
+          buttons is about 20 px while rows wait below; the strip under it is painted too, so no row
+          shows through below the buttons. */}
       <div
         ref={footer}
-        {...restProps(below)}
-        className="sticky bottom-0 z-[1] mt-4 grid gap-2 border-t border-border bg-surface pt-3 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface"
+        className="sticky -bottom-8 z-[1] mt-4 grid gap-1.5 border-t border-border bg-surface pt-2 pb-1 after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-surface"
       >
         {view === "preview" ? (
           <RowsBelowCue
@@ -1232,50 +1314,17 @@ export function BulkPaste({
             }}
           />
         ) : null}
+        {/* Out of the grid while empty (no gap for nothing), in the page so it is announced. */}
         <p
           role="status"
           aria-live="polite"
           data-bulk-status=""
-          className="m-0 flex min-h-5 empty:min-h-0 items-start gap-2 text-sm text-foreground"
+          className="m-0 flex items-start gap-2 text-sm text-foreground empty:absolute"
         >
           {status ? (
             <>
-              {statusWarns ? (
-                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-              ) : (
-                <Copy
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
-                />
-              )}
-              <span className="min-w-0 [text-wrap:pretty]">
-                {status}
-                {status === duplicateStatus && firstDuplicate ? (
-                  <>
-                    {" "}
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      data-bulk-see-duplicate=""
-                      className="-my-1 align-baseline"
-                      onClick={() =>
-                        below.show(
-                          root.current?.querySelector(
-                            `[data-bulk-row="${firstDuplicate.index}"]`
-                          ) ?? null
-                        )
-                      }
-                    >
-                      {t(
-                        tally.duplicates.length === 1
-                          ? "import.bulk.dup.seeRow"
-                          : "import.bulk.dup.seeFirst"
-                      )}
-                    </Button>
-                  </>
-                ) : null}
-              </span>
+              <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+              <span className="min-w-0 [text-wrap:pretty]">{status}</span>
             </>
           ) : null}
         </p>
@@ -1283,15 +1332,36 @@ export function BulkPaste({
         <span role="status" aria-live="polite" className="sr-only" data-bulk-ready="">
           {checkEnded ? t("import.bulk.dup.ready") : ""}
         </span>
-        <p
-          className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
-          data-bulk-consequence=""
-        >
-          {consequence}
-        </p>
+        {consequenceInFooter ? (
+          <p
+            className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]"
+            data-bulk-consequence=""
+          >
+            {consequence}
+          </p>
+        ) : null}
+        {/* M2, W4, T243: why the button cannot be pressed, one line across the footer over the
+            buttons (a state, not a fault, when nothing is to create: the neutral glyph). */}
+        {blockedLine ? (
+          <p
+            id={`${id}-blocked`}
+            data-bulk-blocked=""
+            className="m-0 flex items-start gap-2 text-sm text-foreground [text-wrap:pretty]"
+          >
+            {nothingLine ? (
+              <Info
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
+              />
+            ) : (
+              <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+            )}
+            <span className="min-w-0">{blockedLine}</span>
+          </p>
+        ) : null}
         {/* C4: the cost of what comes after stays beside the buttons (the choice itself is above the
-            footer, T243); a line of air above them (M4). */}
-        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+            footer, T243). */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="grid min-w-0 gap-1">
             {/* H3, S3: the line follows the choice: the cost from the first moment (the empty paste
                 included), or when the notes come. */}
@@ -1314,26 +1384,6 @@ export function BulkPaste({
             </div>
           </div>
           <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
-            {blockedLine ? (
-              <span
-                id={`${id}-blocked`}
-                data-bulk-blocked=""
-                className="flex max-w-[12.5rem] items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]"
-              >
-                {nothingLine ? (
-                  <Info
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
-                  />
-                ) : (
-                  <AlertTriangle
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-warning"
-                  />
-                )}
-                {blockedLine}
-              </span>
-            ) : null}
             <span className="flex gap-2">
               <Button
                 type="button"

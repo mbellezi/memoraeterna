@@ -2333,10 +2333,20 @@
         "seeRow": "See the row",
         "seeFirst": "See the first",
         "ready": "Check done: the preview is ready.",
-        "statusLibraryOne": "1 text is already in the Library. By default it is created here too, as a second copy.",
-        "statusLibrary": "{count} texts are already in the Library. By default they are created here too, as second copies.",
+        "statusLibraryOne": "1 text is already in the Library; by default, a copy is created here.",
+        "statusLibrary": "{count} texts are already in the Library; by default, a copy of each is created here.",
         "statusRepeatOne": "1 text repeats in this paste. By default both are created.",
-        "statusRepeat": "{count} texts repeat in this paste. By default all of them are created."
+        "statusRepeat": "{count} texts repeat in this paste. By default all of them are created.",
+        "libraryCreateOne": "1 text is already in the Library; a copy will be created here.",
+        "libraryCreate": "{count} texts are already in the Library; a copy of each will be created here.",
+        "librarySkipOne": "1 text is already in the Library; no copy will be created here.",
+        "librarySkip": "{count} texts are already in the Library; no copy will be created here.",
+        "libraryMixed": "{count} texts are already in the Library; copies created here: {create} of {count}.",
+        "repeatCreateOne": "1 text repeats in this paste; both will be created.",
+        "repeatCreate": "{count} texts repeat in this paste; all of them will be created.",
+        "repeatSkipOne": "1 text repeats in this paste; the repeat won’t be created.",
+        "repeatSkip": "{count} texts repeat in this paste; the repeats won’t be created.",
+        "repeatMixed": "{count} texts repeat in this paste; repeats created: {create} of {count}."
       },
       "freeSlot": "next free number",
       "reason": {

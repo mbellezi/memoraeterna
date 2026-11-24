@@ -2333,10 +2333,20 @@
         "seeRow": "Voir la ligne",
         "seeFirst": "Voir la première",
         "ready": "Vérification faite : l’aperçu est prêt.",
-        "statusLibraryOne": "1 texte est déjà dans la Bibliothèque. Par défaut, il est créé ici aussi, comme une seconde copie.",
-        "statusLibrary": "{count} textes sont déjà dans la Bibliothèque. Par défaut, ils sont créés ici aussi, comme des secondes copies.",
+        "statusLibraryOne": "1 texte est déjà dans la Bibliothèque ; par défaut, une copie est créée ici.",
+        "statusLibrary": "{count} textes sont déjà dans la Bibliothèque ; par défaut, une copie de chacun est créée ici.",
         "statusRepeatOne": "1 texte se répète dans ce collage. Par défaut, les deux sont créés.",
-        "statusRepeat": "{count} textes se répètent dans ce collage. Par défaut, tous sont créés."
+        "statusRepeat": "{count} textes se répètent dans ce collage. Par défaut, tous sont créés.",
+        "libraryCreateOne": "1 texte est déjà dans la Bibliothèque ; une copie sera créée ici.",
+        "libraryCreate": "{count} textes sont déjà dans la Bibliothèque ; une copie de chacun sera créée ici.",
+        "librarySkipOne": "1 texte est déjà dans la Bibliothèque ; aucune copie ne sera créée ici.",
+        "librarySkip": "{count} textes sont déjà dans la Bibliothèque ; aucune copie ne sera créée ici.",
+        "libraryMixed": "{count} textes sont déjà dans la Bibliothèque ; copies créées ici : {create} sur {count}.",
+        "repeatCreateOne": "1 texte se répète dans ce collage ; les deux seront créés.",
+        "repeatCreate": "{count} textes se répètent dans ce collage ; tous seront créés.",
+        "repeatSkipOne": "1 texte se répète dans ce collage ; la répétition ne sera pas créée.",
+        "repeatSkip": "{count} textes se répètent dans ce collage ; les répétitions ne seront pas créées.",
+        "repeatMixed": "{count} textes se répètent dans ce collage ; répétitions créées : {create} sur {count}."
       },
       "freeSlot": "prochain numéro libre",
       "reason": {

@@ -2333,10 +2333,20 @@
         "seeRow": "Ver la línea",
         "seeFirst": "Ver la primera",
         "ready": "Comprobación hecha: la vista previa está lista.",
-        "statusLibraryOne": "1 texto ya está en la Biblioteca. Por defecto, se crea aquí también, como una segunda copia.",
-        "statusLibrary": "{count} textos ya están en la Biblioteca. Por defecto, se crean aquí también, como segundas copias.",
+        "statusLibraryOne": "1 texto ya está en la Biblioteca; por defecto, se crea una copia aquí.",
+        "statusLibrary": "{count} textos ya están en la Biblioteca; por defecto, se crea una copia de cada uno aquí.",
         "statusRepeatOne": "1 texto se repite en este pegado. Por defecto, se crean los dos.",
-        "statusRepeat": "{count} textos se repiten en este pegado. Por defecto, se crean todos."
+        "statusRepeat": "{count} textos se repiten en este pegado. Por defecto, se crean todos.",
+        "libraryCreateOne": "1 texto ya está en la Biblioteca; se creará una copia aquí.",
+        "libraryCreate": "{count} textos ya están en la Biblioteca; se creará una copia de cada uno aquí.",
+        "librarySkipOne": "1 texto ya está en la Biblioteca; no se creará ninguna copia aquí.",
+        "librarySkip": "{count} textos ya están en la Biblioteca; no se creará ninguna copia aquí.",
+        "libraryMixed": "{count} textos ya están en la Biblioteca; copias creadas aquí: {create} de {count}.",
+        "repeatCreateOne": "1 texto se repite en este pegado; se crearán los dos.",
+        "repeatCreate": "{count} textos se repiten en este pegado; se crearán todos.",
+        "repeatSkipOne": "1 texto se repite en este pegado; la repetición no se creará.",
+        "repeatSkip": "{count} textos se repiten en este pegado; las repeticiones no se crearán.",
+        "repeatMixed": "{count} textos se repiten en este pegado; repeticiones creadas: {create} de {count}."
       },
       "freeSlot": "siguiente número libre",
       "reason": {

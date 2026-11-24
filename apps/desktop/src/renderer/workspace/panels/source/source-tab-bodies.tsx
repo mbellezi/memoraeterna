@@ -57,7 +57,13 @@ export function Section({
 }) {
   return (
     <section className="mb-8 min-w-0">
-      <h3 id={headingId} tabIndex={headingId ? -1 : undefined} className={sectionHeading}>
+      {/* The heading takes the focus only by code (a link that leads here): no ring is drawn for it,
+          nobody moved there with the keyboard, and a heading is no control (T243). */}
+      <h3
+        id={headingId}
+        tabIndex={headingId ? -1 : undefined}
+        className={cn(sectionHeading, headingId && "outline-none")}
+      >
         {title}
       </h3>
       {hint ? (

@@ -87,8 +87,14 @@ export function useRowsBelow(
   list: RefObject<HTMLElement | null>,
   footer: RefObject<HTMLElement | null>,
   /** What makes the list change: a new paste, a new view. */
-  key: unknown
+  key: unknown,
+  /**
+   * `rest: false` (T243, the bulk paste): the footer never grows over a cut row; the list keeps the
+   * window's height to the footer's edge, and a row the edge cuts is counted below.
+   */
+  options: { rest?: boolean } = {}
 ): RowsBelow {
+  const withRest = options.rest ?? true;
   // The count belongs to the list it was measured on: a new list reads 0 until measured.
   const [measured, setMeasured] = useState<Measured>({
     key,
@@ -117,7 +123,8 @@ export function useRowsBelow(
       const shown = Number(footerNode.getAttribute("data-rows-rest") ?? 0) || 0;
       const base = footerNode.getBoundingClientRect().top + shown;
       let next = shown;
-      if (whole) {
+      if (!withRest) next = 0;
+      else if (whole) {
         next = 0;
         for (const row of Array.from(listNode.children)) {
           const box = row.getBoundingClientRect();
@@ -179,7 +186,7 @@ export function useRowsBelow(
       observer?.disconnect();
       listObserver?.disconnect();
     };
-  }, [list, footer, key]);
+  }, [list, footer, key, withRest]);
   const reveal = () => {
     const listNode = list.current;
     const footerNode = footer.current;

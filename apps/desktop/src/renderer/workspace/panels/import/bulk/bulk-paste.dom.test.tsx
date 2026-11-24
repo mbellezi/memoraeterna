@@ -423,10 +423,41 @@ describe("what the paste says and asks (T242 round 7)", () => {
       { text: `${pasted}\n\n# Trabalho & aventura\n\nO texto do capítulo dois.` }
     );
     await settle(6);
-    expect(q("[data-bulk-status]").textContent).toBe(
-      "1 text is already in the Library. By default it is created here too, as a second copy. " +
+    // T243: said in the header's account, one click from the rows; the pinned footer keeps only
+    // what is read at the click.
+    expect(q("[data-bulk-kicker] [data-bulk-duplicates]").textContent).toBe(
+      "1 text is already in the Library; by default, a copy is created here. " +
         "1 text repeats in this paste. By default both are created. See the first"
     );
+    expect(q("[data-bulk-status]").textContent).toBe("");
+    // T243: once answered, the sentence says what the answers make happen, the default unnamed.
+    await click(q('[data-bulk-duplicate="repeat"] [role="radio"][value="skip"]'));
+    await settle();
+    expect(q("[data-bulk-duplicates]").textContent).toBe(
+      "1 text is already in the Library; by default, a copy is created here. " +
+        "1 text repeats in this paste; the repeat won’t be created. See the first"
+    );
+    await click(q('[data-bulk-duplicate="library"] [role="radio"][value="skip"]'));
+    await settle();
+    expect(q("[data-bulk-duplicates]").textContent).toContain(
+      "1 text is already in the Library; no copy will be created here."
+    );
+    await click(q('[data-bulk-duplicate="library"] [role="radio"][value="create"]'));
+    await settle();
+    expect(q("[data-bulk-duplicates]").textContent).toContain(
+      "1 text is already in the Library; a copy will be created here."
+    );
+  });
+
+  it("says what each row becomes with the choice after it, not in the pinned footer (T243)", async () => {
+    await paste(book(), { "ingestion.createManual": () => made(1) });
+    await settle(6);
+    const consequence = q("[data-bulk-consequence]");
+    expect(consequence.textContent).toBe(
+      "Each chapter becomes a source inside the book, with its notes generated afterwards."
+    );
+    expect(consequence.closest(".sticky")).toBeNull();
+    expect(q("[data-bulk-save]").closest(".sticky")).not.toBeNull();
   });
 
   it("asks before discarding a paste that still holds an unsaved chapter, naming it (W5)", async () => {
@@ -610,7 +641,7 @@ describe("many parts at once", () => {
     expect(row.textContent).toContain("Don’t create (keep the existing one)");
     expect(row.textContent).not.toContain("Update");
     expect(radios[0]!.getAttribute("aria-checked"), "creating here is the default").toBe("true");
-    expect(q("[data-bulk-status]").textContent).toContain("1 text is already in the Library");
+    expect(q("[data-bulk-duplicates]").textContent).toContain("1 text is already in the Library");
     // H1: "See the row" brings the row into view and focuses its choice.
     await click(q("[data-bulk-see-duplicate]"));
     expect(dom.document.activeElement).toBe(radios[0]);
@@ -970,5 +1001,31 @@ describe("many parts at once", () => {
     await click(q("[data-bulk-join]"));
     await settle();
     expect(lead()).toBe("The text before the first heading goes into chapter 2.");
+  });
+
+  it("says an undone join once, and only while its row stays out (T243)", async () => {
+    await paste(
+      book(),
+      { "ingestion.createManual": () => made(1) },
+      { text: `Um prefácio.\n\n${clashing}` }
+    );
+    const lead = () => q("[data-bulk-kicker] [data-bulk-lead-line]").textContent;
+    await click(q("[data-bulk-join]"));
+    await settle();
+    await click(q('[data-bulk-leave-out="0"]'));
+    await settle();
+    expect(lead()).toBe(
+      "The text before the first heading is left out again: chapter 1, where you added it, won’t be created."
+    );
+    // The row left out is the one the lead's line names: not said a second time.
+    expect(q("[data-bulk-kicker]").textContent).not.toContain("Left out");
+    expect(q("[data-bulk-lead]").textContent).toContain("kept apart: chapter 1 won’t be created");
+    await click(q('[data-bulk-put-back="0"]'));
+    await settle();
+    // Taken back, the row is created again: nothing says it won't be.
+    expect(lead()).toBe(
+      "The text before the first heading is left out, unless you add it to chapter 1."
+    );
+    expect(q("[data-bulk-lead]").textContent).not.toContain("won’t be created");
   });
 });
