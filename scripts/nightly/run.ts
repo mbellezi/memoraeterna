@@ -14,9 +14,11 @@
 // worktree's HEAD is read at load: a HEAD other than `--commit` refuses (C7), so the code that
 // judges a run is the commit's own. Each step runs in its own process group with an environment made
 // from the plan alone (an empty base plus the step's `env` and `MEMORA_SLOT_HOLDER`), whatever this
-// process inherited. Every refusal is a typed record with the reason a person can act on; nothing is
-// deleted outside the run's own folder; a step is stopped by its process group, and what outlived it
-// is listed, then stopped (`pg_ctl stop -m immediate` for a PostgreSQL, never a SIGKILL).
+// process inherited. Every refusal is a typed record with the reason a person can act on; the runner
+// deletes nothing, and a run's scratch folder is its alone (an existing one refuses the start); a
+// step is stopped by its process group, and what outlived it is listed, then stopped only when the
+// step can be shown to have started it (`pg_ctl stop -m immediate` for a PostgreSQL in the run's
+// folders, never a signal). The hard end (start + 9 h, at most 08:30, F7 08:00) bounds every phase.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import {
   closeSync,
@@ -1392,15 +1394,22 @@ async function runStep(
       join(logs, "command.json"),
       `${JSON.stringify({ command, argv, env: Object.keys(env).sort() }, null, 2)}\n`
     );
-    const spawned = ports.spawn({
-      stepId: step.id,
-      command,
-      argv,
-      env,
-      cwd: options.worktree,
-      stdout: join(logs, "stdout.log"),
-      stderr: join(logs, "stderr.log")
-    });
+    let spawned: Spawned;
+    try {
+      spawned = ports.spawn({
+        stepId: step.id,
+        command,
+        argv,
+        env,
+        cwd: options.worktree,
+        stdout: join(logs, "stdout.log"),
+        stderr: join(logs, "stderr.log")
+      });
+    } catch (error) {
+      // No process to end, but the step's sidecar is the run's: it stops before the defect goes up.
+      if (sidecar !== null) await sidecar.stop().catch(() => undefined);
+      throw error;
+    }
     state.current = { step, record, spawned, startWall, sidecar };
     let exit: { code: number | null; signal: string | null } | null = null;
     void spawned.exited.then((value) => {

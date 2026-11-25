@@ -1025,4 +1025,26 @@ describe("also now", () => {
     expect(progress.heartbeatMonotonicMs).toBeGreaterThan(0);
     expect(progress.heartbeatMonotonicMs).toBeLessThanOrEqual(m.monoMs);
   });
+
+  it("a spawn that throws stops the step's sidecar before the defect goes up", async () => {
+    const plan = fakePlan({}, [
+      ...fakePlan().steps.map((step) =>
+        step.id === "firstrun" ? { ...step, sidecar: "fr" } : step
+      )
+    ]);
+    const m = await fakeMachine(plan);
+    try {
+      let stopped = 0;
+      m.ports.startSidecar = async () => ({
+        stop: async () => {
+          stopped += 1;
+        }
+      });
+      m.behaviours.firstrun = { throws: "spawn EAGAIN" };
+      await expect(runOne(m.options(), m.ports)).rejects.toThrow("spawn EAGAIN");
+      expect(stopped).toBe(1);
+    } finally {
+      await m.cleanup();
+    }
+  });
 });
