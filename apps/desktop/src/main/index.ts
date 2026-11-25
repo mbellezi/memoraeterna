@@ -117,11 +117,7 @@ import {
   userDataOverrideRefusedExitCode
 } from "./services/dev/default-profile-guard.js";
 import { relationsConfigForRun } from "./services/dev/relations-dev-options.js";
-import {
-  graphWindowArmNotice,
-  ingestionConfigForRun,
-  type IngestionConfig
-} from "./config/ingestion-levers.js";
+import { ingestionSetupForApp, type IngestionConfig } from "./config/ingestion-levers.js";
 import { lifecycleConfig } from "./config/lifecycle.js";
 import { explainProbeRequested, runExplainProbe } from "./services/dev/explain-probe.js";
 import { prepareSoak, type SoakPreparation } from "./services/dev/soak-startup.js";
@@ -410,14 +406,15 @@ void app.whenReady().then(() => {
     app.exit(1);
     return;
   }
-  // DEV (the A/B, F6 D15/D16): MEMORA_GRAPH_WINDOW names the arm of a measurement run; a packaged app
-  // takes the typed levers (all off) whatever its environment holds. A refused value stops the app
-  // before anything starts, so a run never measures one arm while believing it measures another.
+  // DEV (the A/B, F6 D15/D16): MEMORA_GRAPH_WINDOW names the arm of a measurement run in an unpackaged
+  // app; a packaged app takes the typed defaults (D55: one-call summaries on) whatever its environment
+  // holds. A refused value stops the app before anything starts, so a run never measures one arm
+  // while believing it measures another.
   let ingestionConfig: IngestionConfig;
   try {
-    ingestionConfig = ingestionConfigForRun(process.env, { isPackaged: app.isPackaged });
-    const armNotice = graphWindowArmNotice(process.env, { isPackaged: app.isPackaged });
-    if (armNotice) console.info(armNotice);
+    const ingestionSetup = ingestionSetupForApp(process.env, { isPackaged: app.isPackaged });
+    ingestionConfig = ingestionSetup.config;
+    if (ingestionSetup.notice) console.info(ingestionSetup.notice);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     app.exit(1);
@@ -810,7 +807,7 @@ void app.whenReady().then(() => {
     // DEV only: the ranker's helper batch (MEMORA_RELATIONS_HELPER_BATCH, F3 T63's B1) and the source
     // discovery neighbours (MEMORA_RELATIONS_DISCOVERY_NEIGHBOURS, F4 C2) of this run.
     ...(devRelationsConfig ? { relationsConfig: devRelationsConfig } : {}),
-    // The lean-ingestion levers (F6 D15): the typed defaults, or the A/B arm read above.
+    // The lean-ingestion levers (F6 D15): the typed defaults, or the A/B arm read above (unpackaged only).
     ingestionConfig,
     userDataPath: app.getPath("userData"),
     getStorageSettings: () => settingsService!.get(),

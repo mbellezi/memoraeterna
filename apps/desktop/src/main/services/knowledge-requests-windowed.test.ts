@@ -27,13 +27,16 @@ import {
 } from "./__fixtures__/knowledge-rows.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { knowledgeGraphWindowPromptVersion } from "./knowledge-processing.js";
+import { summaryBudget } from "./summary-batching.js";
 import { capturePromptPin, promptFingerprint, windowedGraphPromptIds } from "./prompt-runtime.js";
 
 /**
  * The windowed extraction and the one-call summaries behind their flags (F6 T183, D15). With the
- * flags off, stated or by default, every request equals the snapshot recorded before the levers
- * existed (`knowledge-requests.test.ts`, which this file never rewrites); with them on, a remote
- * writer's requests change as recorded here and a local, unrouted or pinned path stays as it was.
+ * flags off (the control arm, stated), every request equals the snapshot recorded before the levers
+ * existed (`remote-levers-off.json`, and the other paths' files); the shipped defaults (T211, D55:
+ * one-call summaries on, windows off) change only a remote writer's summary requests
+ * (`knowledge-requests.test.ts` records them); with both on, a remote writer's requests change as
+ * recorded here and a local, unrouted or pinned path stays as it was.
  */
 
 const repositories = vi.hoisted(() => ({ current: null as unknown }));
@@ -66,7 +69,7 @@ vi.mock("./relation-type-resolution.js", async (original) => ({
 
 const mocks = () => repositories.current as KnowledgeRequestRepositories;
 
-const recorded = (path: KnowledgeRequestPath) =>
+const recorded = (path: string) =>
   readFile(
     fileURLToPath(new URL(`./__snapshots__/knowledge-requests/${path}.json`, import.meta.url)),
     "utf8"
@@ -83,6 +86,14 @@ const leversOn = (batching = defaultKnowledgeGraphBatching): IngestionConfig => 
 
 const paths = ["remote", "local", "unrouted", "pinned"] as const;
 
+/** The control arm: every lever off, as before F6 (the DEV tooling's `MEMORA_GRAPH_WINDOW=off`). */
+const leversOff = (): IngestionConfig =>
+  ingestionConfigForRun({ MEMORA_GRAPH_WINDOW: "off" }, { isPackaged: false });
+
+/** The file holding a path's requests with every lever off. */
+const recordedLeversOff = (path: KnowledgeRequestPath) =>
+  recorded(path === "remote" ? "remote-levers-off" : path);
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -91,7 +102,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("with the flags off, the recorded requests byte for byte", () => {
+describe("with the shipped defaults, only a remote writer's summary requests differ", () => {
   it.each(paths)("states the typed defaults on the %s path", async (path) => {
     const requests = await recordKnowledgeRequests(mocks(), path, {
       ingestionConfig: defaultIngestionConfig
@@ -99,20 +110,76 @@ describe("with the flags off, the recorded requests byte for byte", () => {
     expect(knowledgeRequestSnapshot(requests)).toBe(await recorded(path));
   });
 
+  it.each(["local", "unrouted", "pinned"] as const)(
+    "leaves the %s path as it was before the levers existed",
+    async (path) => {
+      const requests = await recordKnowledgeRequests(mocks(), path);
+      expect(knowledgeRequestSnapshot(requests)).toBe(await recordedLeversOff(path));
+    }
+  );
+
+  it("takes the remote path's summaries in one call and nothing else changes in its requests", async () => {
+    const shipped = await recordKnowledgeRequests(mocks(), "remote");
+    const control = await recordKnowledgeRequests(mocks(), "remote", {
+      ingestionConfig: leversOff()
+    });
+    const withoutSummaries = (requests: typeof shipped) =>
+      requests.filter((request) => !String(request.context.operation).startsWith("summary"));
+    expect(knowledgeRequestSnapshot(withoutSummaries(shipped))).toBe(
+      knowledgeRequestSnapshot(withoutSummaries(control))
+    );
+    expect(
+      control.filter((request) => String(request.context.operation).startsWith("summary"))
+    ).toHaveLength(4);
+    expect(
+      shipped
+        .filter((request) => String(request.context.operation).startsWith("summary"))
+        .map((request) => request.context.operation)
+    ).toEqual(["summary", "summary"]);
+  });
+});
+
+describe("a source past the one-call budget, on the remote route with the shipped defaults", () => {
+  // A remote route stating a small window: its prompt budget is 7,566 bytes, so the chapter (about
+  // 14,000 bytes) does not fit in one call and is summarized as before: budget-sized maps, then the
+  // reduction, whose budget is the same writer's.
+  const smallWindow = { contextWindow: 11_000, maxOutputTokens: 1_000 };
+
+  it("maps the chapter in budget-sized groups and reduces them; the short source stays one call", async () => {
+    const budget = summaryBudget({ ...smallWindow, source: "provider" }).bytes;
+    expect(budget).toBe(7_566);
+    const requests = await recordKnowledgeRequests(mocks(), "remote", {}, undefined, smallWindow);
+    const summaries = requests.filter((request) =>
+      String(request.context.operation).startsWith("summary")
+    );
+    const operations = summaries.map((request) => request.context.operation);
+    expect(operations.at(-1)).toBe("summary");
+    expect(operations.at(-2)).toBe("summary_reduce");
+    const maps = summaries.filter((request) => request.context.operation === "summary_map");
+    expect(maps.length).toBeGreaterThanOrEqual(2);
+    for (const request of maps)
+      expect(Buffer.byteLength(request.prompt, "utf8")).toBeLessThanOrEqual(budget);
+    expect(maps.flatMap((request) => request.context.chunkIds as string[])).toEqual(
+      knowledgeRequestSources.chapter.chunks.map((chunk) => chunk.id)
+    );
+    await expect(knowledgeRequestSnapshot(summaries)).toMatchFileSnapshot(
+      "./__snapshots__/knowledge-requests/remote-past-budget-summaries.json"
+    );
+  });
+});
+
+describe("with every lever off, the recorded requests byte for byte", () => {
   it.each(paths)(
     "states the control arm (MEMORA_GRAPH_WINDOW=off) on the %s path",
     async (path) => {
       const requests = await recordKnowledgeRequests(mocks(), path, {
-        ingestionConfig: ingestionConfigForRun(
-          { MEMORA_GRAPH_WINDOW: "off" },
-          { isPackaged: false }
-        )
+        ingestionConfig: leversOff()
       });
-      expect(knowledgeRequestSnapshot(requests)).toBe(await recorded(path));
+      expect(knowledgeRequestSnapshot(requests)).toBe(await recordedLeversOff(path));
     }
   );
 
-  it("ignores the knob outside an unpackaged app (here: no Electron)", async () => {
+  it("ignores the knob when a service is given no configuration (the product's case)", async () => {
     vi.stubEnv("MEMORA_GRAPH_WINDOW", "10500");
     const requests = await recordKnowledgeRequests(mocks(), "remote");
     expect(knowledgeRequestSnapshot(requests)).toBe(await recorded("remote"));
@@ -332,8 +399,19 @@ describe("a golden-small-like source end to end against a fake remote", () => {
     return { operations, traces, summary, graph, persisted };
   };
 
+  it("takes one summary call and per-chunk graph batches with the shipped defaults", async () => {
+    const shipped = await run(defaultIngestionConfig);
+    expect(shipped.operations.filter((operation) => operation.startsWith("summary"))).toEqual([
+      "summary"
+    ]);
+    expect(
+      shipped.operations.filter((operation) => operation === "graph_source_chunks")
+    ).toHaveLength(10);
+    expect(shipped.persisted.generationReceipt.metadata).not.toHaveProperty("window");
+  });
+
   it("makes fewer calls with the flags on, every passage in the graph and nothing repaired", async () => {
-    const off = await run(defaultIngestionConfig);
+    const off = await run(leversOff());
     const on = await run(leversOn());
     expect(off.summary.generated && on.summary.generated).toBe(true);
     expect(off.graph.generated && on.graph.generated).toBe(true);

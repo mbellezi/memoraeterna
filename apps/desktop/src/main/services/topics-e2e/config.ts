@@ -29,10 +29,12 @@ export { UsageError, generationCapabilities } from "./codex-writer.js";
 
 export const defaultSourceKey = "plos-one-murre-dros-2015";
 /**
- * F5's cassette, recorded on the Hybrid route (the Codex writer); `e2e-plos-f4` (a local writer)
- * stays readable through `--cassette-dir`.
+ * F6's cassette, recorded on the Hybrid route (the Codex writer) on the final build (D18). An older
+ * recording (`e2e-plos-f5`, F4's `e2e-plos-f4`) can still be named with `--cassette-dir`, but it
+ * replays only the requests this build did not change: the one-call summaries (D55) miss on it, so the
+ * way to a passing replay is a record run of `e2e-plos-f6`.
  */
-export const defaultCassetteName = "e2e-plos-f5";
+export const defaultCassetteName = "e2e-plos-f6";
 export const routeFileName = "e2e-route.json";
 export const defaultEmbeddingCatalogId = "gguf-qwen3-embedding-0.6b-q8-0";
 export const defaultApiKeyEnv = "MEMORA_E2E_API_KEY";
@@ -157,8 +159,13 @@ export interface E2eConfig {
   cassetteDir: string | null;
   /** Record: the route to configure, from flags (`spec`) or from a route file (`file`). */
   route: { spec: RouteSpec | null; file: string | null; embeddingGguf: string | null } | null;
-  /** Cap on the live remote tokens of a recording. */
+  /** Cap on the live remote tokens of a recording (the start cap when a cap file is given). */
   maxTokens: number | null;
+  /**
+   * Record: the cap file re-read while the run is alive (F6 D54, TCAP2: only a higher value raises the cap;
+   * `token-cap.ts`), resolved against the workspace root; null when none was given.
+   */
+  maxTokensFile: string | null;
   locale: string;
   laneTimeoutMs: number;
   workDir: string | null;
@@ -239,7 +246,10 @@ export const usage = `Usage: npm run topics:e2e -- [options]
     --embedding-gguf <file>  installed local embedding model     --embedding-catalog <id>
                            (a replay takes --writer-path and --embedding-gguf too, only with
                            MEMORA_AI_CASSETTE_LOCAL_MISSES=live: where its live local misses run)
-    --max-tokens <n>         required with a remote or Codex writer: cap on live tokens
+    --max-tokens <n>         required with a remote or Codex writer: cap on live tokens (the start cap)
+    --max-tokens-file <file> needs --max-tokens: a file holding one whole number, re-read while the
+                             run is alive; a higher number raises the cap (each raise is logged and
+                             reported), a missing, unreadable or lower one changes nothing
 `;
 
 const profileName = /^[a-z0-9][a-z0-9._-]*$/;
@@ -283,7 +293,8 @@ export function parseE2eArgs(
         "codex-credential-file": { type: "string" },
         "embedding-gguf": { type: "string" },
         "embedding-catalog": { type: "string" },
-        "max-tokens": { type: "string" }
+        "max-tokens": { type: "string" },
+        "max-tokens-file": { type: "string" }
       }
     });
   } catch (error) {
@@ -304,6 +315,12 @@ export function parseE2eArgs(
   );
   const maxTokens =
     v["max-tokens"] === undefined ? null : positiveInteger("--max-tokens", v["max-tokens"]);
+  const maxTokensFileFlag = v["max-tokens-file"]?.trim();
+  if (v["max-tokens-file"] !== undefined && !maxTokensFileFlag)
+    throw new UsageError("--max-tokens-file needs a path");
+  // The file only raises a cap in force (D54): it never stands for one.
+  if (maxTokensFileFlag !== undefined && maxTokens === null)
+    throw new UsageError("--max-tokens-file needs --max-tokens: the file raises the cap in force");
 
   const routeFlags = [
     "profile",
@@ -333,6 +350,8 @@ export function parseE2eArgs(
       );
     if (maxTokens !== null && mode === "replay")
       throw new UsageError("--max-tokens only applies to a recording");
+    if (maxTokensFileFlag !== undefined && mode === "replay")
+      throw new UsageError("--max-tokens-file only applies to a recording");
   } else {
     route = routeFromFlags(v, root);
     if (!route) throw new UsageError(`A recording needs a route.\n\n${usage}`);
@@ -361,6 +380,10 @@ export function parseE2eArgs(
     cassetteDir,
     route,
     maxTokens,
+    maxTokensFile:
+      maxTokensFileFlag !== undefined && mode !== "replay"
+        ? resolve(root, maxTokensFileFlag)
+        : null,
     locale: v.locale ?? defaultLocale,
     laneTimeoutMs: laneMinutes * 60_000,
     workDir: v["work-dir"] ? resolve(v["work-dir"]) : null,

@@ -90,7 +90,7 @@ import { waitForLocalModelSlot } from "../topics-e2e/run.js";
 import type { WaitStop } from "../topics-e2e/wait.js";
 import { evaluateFirstRun, renderFirstRunMarkdown } from "./assertions.js";
 import type { ClockFacts, FirstRunFacts, FirstRunReport } from "./assertions.js";
-import { UsageError, firstRunCassetteName, recordedWriter, replayWriter } from "./config.js";
+import { UsageError, recordedWriter, replayWriter } from "./config.js";
 import type { FirstRunConfig, RecordedFirstRun, WriterRoute } from "./config.js";
 import {
   activeJobs,
@@ -146,6 +146,7 @@ import {
 } from "./topic-release.js";
 import type { ReleaseSource, TopicRelease } from "./topic-release.js";
 import { RecordRetry, firstRunLaneRuntime } from "../topics-e2e/record-retry.js";
+import { harnessTokenCap } from "../topics-e2e/token-cap.js";
 import { waitQuiet } from "./wait.js";
 import type { WaitOutcome } from "./wait.js";
 import {
@@ -222,7 +223,7 @@ export async function runFirstRunE2e(config: FirstRunConfig, deps: RunDeps): Pro
   const cassetteDir =
     config.cassetteDir ??
     scratchCassette ??
-    join(config.repositoryRoot, ".cache", "topics", "cassettes", firstRunCassetteName);
+    join(config.repositoryRoot, ".cache", "topics", "cassettes", config.cassetteName);
   try {
     for (const pass of passes) {
       const result = await runPass(config, deps, pass, cassetteDir, stamp);
@@ -466,11 +467,20 @@ async function runPass(
       ...(localMisses === "live" && mode === "replay" ? { localMisses } : {}),
       ...(mode === "replay" && config.timing === "recorded" ? { timing: "recorded" as const } : {})
     });
-    if (mode === "record" && config.maxTokens !== null) cassette.limitLiveTokens(config.maxTokens);
+    // The cap is enforced in this process (D54, TCAP2): the cassette's guard, the retry and the stop
+    // check below read the cap in force, re-read from --max-tokens-file when one is given.
+    const tokenCap = harnessTokenCap({
+      mode,
+      maxTokens: config.maxTokens,
+      maxTokensFile: config.maxTokensFile,
+      log: (event, data) => log(event, data),
+      now
+    });
+    if (tokenCap.file) log("token_cap", { start: config.maxTokens, capFile: tokenCap.file });
+    tokenCap.arm(cassette);
     const syntheticLang = config.synthetic ? syntheticLanguage(locale) : null;
     // A recording tries a transient remote failure again under the cassette (FRMISS): a failed call
     // has no entry, and the job the product would run again later is the order no replay follows.
-    const maxTokens = config.maxTokens;
     // Each retry line says how long this process's event loop was blocked at most since the last
     // one, so a provider that stalls is told from a harness too busy to read the stream (11-11).
     if (mode === "record") {
@@ -480,7 +490,7 @@ async function runPass(
     const recordRetry =
       mode === "record"
         ? new RecordRetry({
-            allow: () => maxTokens === null || cassette.stats().liveTokens < maxTokens,
+            allow: () => tokenCap.allows(cassette.stats().liveTokens),
             onRetry: (event) => {
               const eventLoopMaxMs = loopDelay ? Math.round(loopDelay.max / 1e6) : null;
               loopDelay?.reset();
@@ -800,12 +810,7 @@ async function runPass(
     const stopReason = async (): Promise<Stop | null> => {
       const stats = cassette.stats();
       if (stats.mode === "replay" && stats.misses > 0) return "cassette_miss";
-      if (
-        stats.mode === "record" &&
-        config.maxTokens !== null &&
-        stats.liveTokens >= config.maxTokens
-      )
-        return "token_limit";
+      if (stats.mode === "record" && tokenCap.reached(stats)) return "token_limit";
       if (trace.all().some((install) => install.failedAtMs !== null)) return "model_failed";
       return null;
     };
@@ -1163,6 +1168,7 @@ async function runPass(
         readBlockedJobs(db)
       ]);
     const stats = cassette.stats();
+    const capRecord = tokenCap.record();
     const installs = trace.all().map((install) => ({
       catalogId: install.catalogId,
       requestedAtMs: install.requestedAtMs,
@@ -1212,7 +1218,9 @@ async function runPass(
         missDetails: stats.missDetails,
         maxLiveTokens: stats.maxLiveTokens,
         ...(stats.timing ? { timing: stats.timing } : {}),
-        ...(stats.waitedMs !== undefined ? { waitedMs: stats.waitedMs } : {})
+        ...(stats.waitedMs !== undefined ? { waitedMs: stats.waitedMs } : {}),
+        // Only with a cap file (D54): the start cap, the cap in force and every raise.
+        ...(capRecord ? { tokenCap: capRecord } : {})
       },
       recordRetries: recordRetry?.stats() ?? null,
       setup: outcome.setup,

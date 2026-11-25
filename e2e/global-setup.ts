@@ -8,12 +8,12 @@
 //   step a harness cannot play: a browser sign-in), the two first-run models installed from the DEV
 //   seed folder (checked complete before the first launch: no model is ever downloaded), then the
 //   E6 PLOS paper imported with the default plan, every AI call served by the cassette
-//   `firstrun-hybrid-f4`. When the work settles (no job running or queued, debounced ones
+//   `journeys-f6`. When the work settles (no job running or queued, debounced ones
 //   included, `waitForSettled`) the Knowledge controls are paused with autonomy Off, so every
 //   clone starts quiet, and the app quits.
 //
 // A cassette miss fails the setup and names the task types that missed: the orchestrator then records
-// `journeys-f5` (R4). MEMORA_JOURNEYS_LOCAL_MISSES=live makes the run a fill pass (`launchKnobs`): a
+// `journeys-f6` (R4). MEMORA_JOURNEYS_LOCAL_MISSES=live makes the run a fill pass (`launchKnobs`): a
 // miss on a local model runs live, is written to the run's copy and is counted in `base-j.json`
 // (`localLive`), to be added to the cassette by hand; a fill pass proves nothing. The returned
 // teardown gives the slots back.
@@ -25,21 +25,23 @@
 // none is accepted with a warning only for the default cassette; the path is absolute, resolved with
 // `realpath`, and has its `base-empty` twin beside it; a ranker validation of another MLX helper build is
 // re-stamped on the clone, `support/base-ranker.ts`), MEMORA_JOURNEYS_CASSETTE=<name> (the cassette of
-// `.cache/topics/cassettes/` the run replays or records; `firstrun-hybrid-f4` when unset), and the
+// `.cache/topics/cassettes/` the run replays or records; `journeys-f6` when unset), and the
 // record knobs below.
 //
-// Recording `journeys-f5` (F5 spec R4, JF5; `support/record.ts`). One command builds BASE-J in record
+// Recording `journeys-f6` (F5 spec R4, JF5; `support/record.ts`). One command builds BASE-J in record
 // mode and then runs, on the same take and on clones of that base, J1, J2, J3's walk, J4 and J8 (the
 // journeys whose AI calls the gate replays: the first run, the imports, the Topic panels' overviews,
 // J4's edited note and relation explanation), through the real built app and the real ChatGPT /
 // Codex writer (from the proof worktree, under the slot rules; detach it with os.setsid):
 //
-//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f5 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "J1|J2|J3 read|J4|J8"
+//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f6 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "J1|J2|J3 read|J4|J8"
 //
 // The credential file is what `export-codex-cred.cjs` writes (mode 600, outside the repository and its
 // worktrees, access token valid for 24 h more); MEMORA_JOURNEYS_CASSETTE may name the source cassette
-// (default `firstrun-hybrid-f4`); MEMORA_JOURNEYS_BASE_FROM is refused. Every launch records on the
-// run's clone of that cassette; the source is never written. It leaves, under
+// (default `journeys-f6`); MEMORA_JOURNEYS_BASE_FROM is refused. Every launch records on the
+// run's clone of that cassette; the source is never written, and a name with no folder yet (the first
+// record of `journeys-f6`) starts from an empty take, so nothing is created by hand (`prepareCassette`).
+// It leaves, under
 // `.cache/<phase>/scratch/journeys/<run>/`: `cassettes/<name>/`, the take (the calls the source held plus
 // every new one); `record.json`, what each launch served and recorded per task type, the live tokens,
 // failed AI calls, failed or repeated jobs and its `void` list (promote the take only when it is
@@ -47,11 +49,18 @@
 // the replay); `stub/`, the stub base the teardown makes (`support/stub-base.ts`): `stub/profiles/base`
 // and `stub/profiles/base-empty`, clones of the run's own base and its empty twin whose writer
 // credential is the DEV stub, with `stub/base-j.json` (not `recording`, naming the cassette and this
-// record). Promote by hand: `cp -cR <run>/cassettes/<name> .cache/topics/cassettes/journeys-f5`
+// record). Promote by hand: `cp -cR <run>/cassettes/<name> .cache/topics/cassettes/journeys-f6`
 // (without `misses/`), then prove it with the gate's replays on the stub base, never a replay-built
 // one (a base built in a replay differs from a recorded one, which changes later requests):
-// `MEMORA_JOURNEYS_BASE_FROM=<run>/stub/profiles/base MEMORA_JOURNEYS_CASSETTE=journeys-f5 npm run journeys -- --grep "J1|J2|J3|J-idle"`
+// `MEMORA_JOURNEYS_BASE_FROM=<run>/stub/profiles/base MEMORA_JOURNEYS_CASSETTE=journeys-f6 npm run journeys -- --grep "J1|J2|J3|J-idle"`
 // and `... --grep "J4|J5|J6|J7|J8"`.
+//
+// A record run may be capped (F6 D54, TCAP2; `support/record-cap.ts`): MEMORA_JOURNEYS_MAX_TOKENS=<n> is the start cap
+// on the record's live remote tokens, and MEMORA_JOURNEYS_MAX_TOKENS_FILE=<absolute path> a file holding one whole
+// number, re-read before every launch, that can only raise it (each raise logged on stderr and listed in
+// `record.json`). The cap is checked between launches, never inside one: a launch past it is not made, nor any later
+// one, `record.json` says so (`tokenCap.stop` and a reason to void), and the take is the next pass's seed. Neither knob
+// set: no cap, as before; a replay refuses both.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -353,7 +362,7 @@ async function buildBaseJ(
     if (misses.total > 0)
       throw new Error(
         `BASE-J missed ${misses.total} cassette calls (${JSON.stringify(misses.byTask)}): ` +
-          `${cassette} does not serve the built app's import; record journeys-f5 (R4)`
+          `${cassette} does not serve the built app's import; record journeys-f6 (R4)`
       );
     if (counts.notes === 0 || counts.topics === 0)
       throw new Error(
@@ -390,6 +399,21 @@ async function finishRecord(
         `${summary.totals.liveTokens}, ${summary.void.length} reasons to void the take`
     );
     for (const reason of summary.void) log(`  void: ${reason}`);
+    if (summary.tokenCap) {
+      const cap = summary.tokenCap;
+      log(
+        `live-token cap: start ${cap.start}, in force ${cap.final}, ${cap.capRaises.length} raises, ` +
+          `${cap.liveTokens} live tokens at the last check` +
+          (cap.stop
+            ? `; STOPPED before the ${cap.stop.beforeLaunch} launch at ${cap.stop.liveTokens} of ${cap.stop.cap}`
+            : "")
+      );
+      if (cap.stop)
+        console.error(
+          `journeys record cap: the record stopped at ${cap.stop.liveTokens} live tokens of a cap of ${cap.stop.cap} ` +
+            `before the ${cap.stop.beforeLaunch} launch (record.json tokenCap.stop)`
+        );
+    }
   } catch (error) {
     log(
       `the record summary could not be written (${error instanceof Error ? error.message : "unknown"})`

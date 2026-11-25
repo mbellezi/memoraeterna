@@ -7,11 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   baseFromVerdict,
   baseRecordPath,
+  olderRecordCassette,
   readBaseFrom,
   stubBaseRecord,
   type BaseJRecord
 } from "./base-record.js";
-import { defaultCassette } from "./record.js";
 
 const recorded: BaseJRecord = {
   run: "20261119T010000Z-rec",
@@ -59,10 +59,10 @@ describe("MEMORA_JOURNEYS_BASE_FROM", () => {
     );
   });
 
-  it("accepts an older record that names no cassette only for the default cassette, with a warning", () => {
+  it("accepts an older record that names no cassette only for the older-record cassette, with a warning", () => {
     const older = notRecording(recorded);
     delete older.cassette;
-    const verdict = baseFromVerdict(older, defaultCassette, from);
+    const verdict = baseFromVerdict(older, olderRecordCassette, from);
     expect(verdict.refusal).toBeNull();
     expect(verdict.warning).toMatch(
       /names no cassette \(an older record\); accepted for firstrun-hybrid-f4/
@@ -130,11 +130,11 @@ describe("the base a run clones, read before the slots", () => {
     expect(read).toMatchObject({ from, warning: null, record: { cassette: "journeys-f5" } });
   });
 
-  it("accepts a base whose record names no cassette only on the default cassette, with one warning", async () => {
+  it("accepts a base whose record names no cassette only on the older-record cassette, with one warning", async () => {
     const older = notRecording(recorded);
     delete older.cassette;
     const from = await baseOf("older", older);
-    const read = await readBaseFrom(knob(from), defaultCassette);
+    const read = await readBaseFrom(knob(from), olderRecordCassette);
     expect(read?.warning).toMatch(
       /names no cassette \(an older record\); accepted for firstrun-hybrid-f4/
     );

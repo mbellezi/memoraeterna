@@ -7,7 +7,14 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 
 import type { RankerRestampRecord } from "./base-ranker.js";
-import { baseFromKnob, defaultCassette } from "./record.js";
+import { baseFromKnob } from "./record.js";
+
+/**
+ * The cassette an older base record, one that names none, was built on: F4's first-run cassette, once
+ * the harness's default. It stays the only cassette such a record is accepted for, whatever the
+ * default has become since.
+ */
+export const olderRecordCassette = "firstrun-hybrid-f4";
 
 export interface BaseJRecord {
   run: string;
@@ -47,9 +54,9 @@ export function baseRecordPath(baseDir: string): string {
  * Whether MEMORA_JOURNEYS_BASE_FROM may clone the base this record describes for a run on
  * `cassette`: a record run's base never (it holds a real credential); a base built or recorded with
  * another cassette never (its later requests are not the ones this cassette holds); an older record
- * that names no cassette is accepted, with a warning to log, only for the harness's default cassette
- * (`firstrun-hybrid-f4`: the only consumer is the live-screens capture, which sets no cassette, on the
- * base borrowed from 11-12): for any other cassette nothing says what the base was built on.
+ * that names no cassette is accepted, with a warning to log, only for `olderRecordCassette`
+ * (`firstrun-hybrid-f4`, the harness's default until F6's T211: it is what those bases were built on): for
+ * any other cassette nothing says what the base was built on.
  */
 export function baseFromVerdict(
   record: Pick<BaseJRecord, "recording" | "cassette">,
@@ -61,9 +68,9 @@ export function baseFromVerdict(
       refusal: `${from} is a record run's base: it holds a real credential and is never cloned (use the run's stub/profiles/base)`,
       warning: null
     };
-  if (record.cassette === undefined && cassette !== defaultCassette)
+  if (record.cassette === undefined && cassette !== olderRecordCassette)
     return {
-      refusal: `${from}: its base-j.json names no cassette (an older record), which is accepted only for ${defaultCassette}, and this run uses ${cassette}`,
+      refusal: `${from}: its base-j.json names no cassette (an older record), which is accepted only for ${olderRecordCassette}, and this run uses ${cassette}`,
       warning: null
     };
   if (record.cassette === undefined)

@@ -12,7 +12,7 @@
 // answered on this machine (the DEV Codex credential stub, the cassette's writer model), so the
 // first-run view's own button signs in and the setup saves the stub in this scratch profile. No model
 // is downloaded (the seed folder is checked first; the ranker comes from it through the DEV install
-// knob) and every AI call is served by the run's cassette (`firstrun-hybrid-f4` unless
+// knob) and every AI call is served by the run's cassette (`journeys-f6` unless
 // MEMORA_JOURNEYS_CASSETTE names another); a miss fails the journey.
 // The app is made to follow the window's colour scheme before the first scan (dark is the default).
 //
@@ -136,7 +136,7 @@ async function waitForPlacedRow(
         `the work behind the import failed (${(row?.failed ?? 0) - before.failed} jobs); ` +
           `${journeysCassette()} missed ${misses.total - before.misses} calls ` +
           `${JSON.stringify(misses.byTask)} (the newest source as the app stored it: ` +
-          `${await newestSourceSummary(db)}): if they are misses, record journeys-f5 (R4)`
+          `${await newestSourceSummary(db)}): if they are misses, record journeys-f6 (R4)`
       );
     }
     if (Date.now() >= deadline) throw new Error("no note row with a path chip appeared in time");
@@ -413,7 +413,7 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     );
     expect(
       missed,
-      `${journeysCassette()} missed ${missed} calls (${JSON.stringify(missesAfter.byTask)}; the first source as the app stored it: ${await newestSourceSummary(db)}): record journeys-f5 (R4)`
+      `${journeysCassette()} missed ${missed} calls (${JSON.stringify(missesAfter.byTask)}; the first source as the app stored it: ${await newestSourceSummary(db)}): record journeys-f6 (R4)`
     ).toBe(0);
   } finally {
     // A record run whose journey stopped after the import began still lets the import's work settle.

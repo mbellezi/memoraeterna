@@ -44,12 +44,23 @@ describe("the first-run end-to-end options", () => {
       writer: null,
       maxTokens: null,
       cassetteDir: null,
+      cassetteName: "firstrun-hybrid-f6",
       budgetMs: e6BudgetMinutes * 60_000,
       seedDir: join(root, ".cache", "models"),
       locale: "pt-BR"
     });
     expect(config.manifestPath).toBe(join(root, "scripts", "golden", "manifest.json"));
-    expect(firstRunCassetteName).toBe("firstrun-hybrid-f4");
+    expect(firstRunCassetteName).toBe("firstrun-hybrid-f6");
+    expect(config.cassetteName).toBe(firstRunCassetteName);
+  });
+
+  it("takes the cassette folder's name from --cassette-name, a plain name only", () => {
+    expect(parse(["--cassette-name", "firstrun-hybrid-f4"]).cassetteName).toBe(
+      "firstrun-hybrid-f4"
+    );
+    expect(parse(["--cassette-name", "firstrun-hybrid-f4"]).cassetteDir).toBeNull();
+    for (const name of ["../firstrun-hybrid-f4", "a/b", ".hidden", "Upper"])
+      expect(refused(["--cassette-name", name])).toMatch(/plain folder name/u);
   });
 
   it("takes the seed folder from the flag, else from MEMORA_LOCAL_MODEL_SEED_DIR, else the cache", () => {
@@ -193,9 +204,47 @@ describe("the first-run end-to-end options", () => {
     expect(parse(["--synthetic", "--cassette-dir", "/anywhere/cassette"]).cassetteDir).toBe(
       "/anywhere/cassette"
     );
+    expect(refused(["--cassette-name", "firstrun-hybrid-f6", "--cassette-dir", "/x"])).toMatch(
+      /not both/u
+    );
+    expect(refused(["--synthetic", "--cassette-name", "firstrun-hybrid-f6"])).toMatch(
+      /does not apply to --synthetic/u
+    );
     expect(refused(["--mode", "both"])).toMatch(/needs --synthetic/u);
     expect(refused(["--mode", "sideways"])).toMatch(/record, replay or both/u);
     expect(refused(["--nonsense"])).toMatch(/Unknown option/iu);
+  });
+
+  it("takes a raisable cap file only on a recording, beside the required --max-tokens (D54, TCAP2)", () => {
+    const record = ["--mode", "record", "--max-tokens", "9", "--codex-credential-file", "/c.json"];
+    expect(parse(record).maxTokensFile).toBeNull();
+    expect(parse([]).maxTokensFile).toBeNull();
+    // Resolved against the workspace root, or kept when absolute.
+    expect(parse([...record, "--max-tokens-file", ".cache/f6/orec/fr-cap"]).maxTokensFile).toBe(
+      join(root, ".cache", "f6", "orec", "fr-cap")
+    );
+    expect(parse([...record, "--max-tokens-file", "/tmp/fr-cap"])).toMatchObject({
+      maxTokens: 9,
+      maxTokensFile: "/tmp/fr-cap"
+    });
+    // A replay refuses it as it refuses --max-tokens; the self-test as it refuses any writer flag.
+    expect(refused(["--max-tokens-file", "/tmp/fr-cap"])).toBe(
+      "--max-tokens-file only applies to a recording"
+    );
+    expect(refused(["--synthetic", "--max-tokens-file", "/tmp/fr-cap"])).toMatch(/its own writer/u);
+    // The file never stands for the cap: --max-tokens stays required.
+    expect(
+      refused([
+        "--mode",
+        "record",
+        "--codex-credential-file",
+        "/c.json",
+        "--max-tokens-file",
+        "/tmp/fr-cap"
+      ])
+    ).toMatch(/set --max-tokens/u);
+    expect(refused([...record, "--max-tokens-file", " "])).toMatch(/needs a path/u);
+    expect(usage).toContain("--max-tokens-file <file>");
   });
 
   it("resumes a take only on a recording, and copies the downloaded models only from a live one into the cache", () => {

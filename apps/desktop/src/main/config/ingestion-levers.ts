@@ -1,8 +1,10 @@
-// The lean-ingestion levers of a run (F6 D15): the typed flags and graph batches of `@app/domain`,
-// with the A/B's DEV knob applied. `MEMORA_GRAPH_WINDOW` selects the arm of a measurement run (D16)
-// and is read at the composition root with `app.isPackaged`, as the other DEV knobs: a packaged app
-// takes the typed defaults whatever its environment holds, and a service given no configuration
-// (tests, scripts) takes the typed defaults without reading the environment.
+// The lean-ingestion levers of a run (F6 D15): the typed flags and graph batches of `@app/domain`.
+// Since T211 the typed defaults are the only switch of a packaged app (D55: one-call summaries on,
+// windowed extraction and the identity regroup off): it ignores every environment variable named
+// here. An unpackaged (DEV) app keeps the A/B's knob `MEMORA_GRAPH_WINDOW`, read at the composition
+// root through `ingestionSetupForApp` with `app.isPackaged`, as the other DEV knobs, so the A/B's
+// control and lever arms still run on a build that ships one-call summaries. A service given no
+// configuration (tests, scripts) takes the typed defaults and never reads the environment.
 import {
   defaultIngestionLevers,
   defaultKnowledgeGraphBatching,
@@ -29,8 +31,8 @@ export const defaultIngestionConfig: IngestionConfig = {
 };
 
 /**
- * The arm of this run: null when unset or packaged. Any other value throws, so a run never measures
- * one arm while believing it measures another.
+ * The arm a DEV tool's environment names: null when unset or packaged. Any other value throws, so a
+ * tool never measures one arm while believing it measures another.
  */
 export function readGraphWindowKnob(
   env: Readonly<Record<string, string | undefined>>,
@@ -45,7 +47,7 @@ export function readGraphWindowKnob(
 }
 
 /**
- * The configuration of this run: the typed one, or the arm the knob names. An arm switches the
+ * The configuration of a DEV tool's run: the typed one, or the arm the knob names. An arm switches the
  * levers together, as the A/B measures them (B1: windows, one-call summaries and the identity regroup;
  * A2: none); `7000`
  * replaces the remote window with the ladder's step.
@@ -85,4 +87,19 @@ export function graphWindowArmNotice(
   return arm === "off"
     ? `[ingestion] ${graphWindowKnob}=off: windowed extraction, one-call summaries and the identity regroup off`
     : `[ingestion] ${graphWindowKnob}=${arm}: windowed extraction (${arm} characters), one-call summaries and the identity regroup on`;
+}
+
+/**
+ * What the composition root hands the knowledge service: the typed defaults in a packaged app
+ * (whatever its environment holds), the arm the knob names in an unpackaged one, with its startup
+ * notice. A refused value throws, so the app stops before anything starts.
+ */
+export function ingestionSetupForApp(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { isPackaged: boolean }
+): { config: IngestionConfig; notice: string | null } {
+  return {
+    config: ingestionConfigForRun(env, options),
+    notice: graphWindowArmNotice(env, options)
+  };
 }

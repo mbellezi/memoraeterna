@@ -92,6 +92,7 @@ import type { StoreFacts } from "./facts.js";
 import { importPaper, paperFromManifest } from "./import-flow.js";
 import { RecordingIpc } from "./ipc-counters.js";
 import { RecordRetry, firstRunLaneRuntime } from "./record-retry.js";
+import { harnessTokenCap } from "./token-cap.js";
 import {
   checkReplayModelPaths,
   readApiKey,
@@ -376,16 +377,25 @@ async function runRedactedPass(
       directory: cassetteDir,
       ...(localMisses === "live" ? { localMisses } : {})
     });
-    if (mode === "record" && config.maxTokens !== null) cassette.limitLiveTokens(config.maxTokens);
+    // The cap is enforced in this process (D54, TCAP2): the cassette's guard, the retry and the stop
+    // check below read the cap in force, re-read from --max-tokens-file when one is given.
+    const tokenCap = harnessTokenCap({
+      mode,
+      maxTokens: config.maxTokens,
+      maxTokensFile: config.maxTokensFile,
+      log: (event, data) => log(event, data),
+      now
+    });
+    if (tokenCap.file) log("token_cap", { start: config.maxTokens, capFile: tokenCap.file });
+    tokenCap.arm(cassette);
     const syntheticLang = config.synthetic ? syntheticLanguage(locale) : null;
     // A recording tries a transient remote failure again under the cassette, as `firstrun:e2e` does
     // (FRMISS, `record-retry.ts`): a failed call has no entry, and the job the product would run again
     // later is the order no replay follows. A local adapter is left as it is.
-    const maxTokens = config.maxTokens;
     const recordRetry =
       mode === "record"
         ? new RecordRetry({
-            allow: () => maxTokens === null || cassette.stats().liveTokens < maxTokens,
+            allow: () => tokenCap.allows(cassette.stats().liveTokens),
             onRetry: (event) => log("record_retry", { ...event })
           })
         : null;
@@ -559,12 +569,7 @@ async function runRedactedPass(
     const stopReason = async (): Promise<WaitStop | null> => {
       const stats = cassette.stats();
       if (stats.mode === "replay" && stats.misses > 0) return "cassette_miss";
-      if (
-        stats.mode === "record" &&
-        config.maxTokens !== null &&
-        stats.liveTokens >= config.maxTokens
-      )
-        return "token_limit";
+      if (stats.mode === "record" && tokenCap.reached(stats)) return "token_limit";
       return null;
     };
     const timing: RunFacts["timing"] = {
@@ -629,6 +634,7 @@ async function runRedactedPass(
       since: new Date(0)
     });
     const stats = cassette.stats();
+    const capRecord = tokenCap.record();
     if (recordRetry) log("record_retries", { ...recordRetry.stats() });
     const facts: RunFacts = {
       mode,
@@ -644,7 +650,9 @@ async function runRedactedPass(
         liveTokens: stats.liveTokens,
         byTask: stats.byTask,
         missDetails: stats.missDetails,
-        maxLiveTokens: stats.maxLiveTokens
+        maxLiveTokens: stats.maxLiveTokens,
+        // Only with a cap file (D54): the start cap, the cap in force and every raise.
+        ...(capRecord ? { tokenCap: capRecord } : {})
       },
       routes: seeded.routes,
       timing,

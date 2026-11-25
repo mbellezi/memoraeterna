@@ -7,7 +7,8 @@ import type { TopicsStatus } from "@app/domain";
 import { generativeDecideOperations } from "@app/domain";
 
 import type { FirstRunRankerState } from "../first-run-ranker.js";
-import { formatDuration } from "../topics-e2e/assertions.js";
+import type { LiveTokenCapRecord } from "../golden-token-cap.js";
+import { formatDuration, tokenCapLines } from "../topics-e2e/assertions.js";
 import type { StoreFacts } from "../topics-e2e/facts.js";
 import type { IpcSummary } from "../topics-e2e/ipc-counters.js";
 import type {
@@ -71,6 +72,8 @@ export interface FirstRunFacts {
     byTask: AiCassetteStats["byTask"];
     missDetails: AiCassetteStats["missDetails"];
     maxLiveTokens: number | null;
+    /** A recording with `--max-tokens-file` (D54): the start cap, the cap in force and every raise. */
+    tokenCap?: LiveTokenCapRecord;
   };
   /** A recording's retries of transient remote failures (`record-retry.ts`); null for a replay. */
   recordRetries: RecordRetryStats | null;
@@ -657,6 +660,7 @@ export function renderFirstRunMarkdown(report: FirstRunReport, store: StoreFacts
     }.`,
     `- AI cassette ${r.cassette.mode}${r.cassette.timing ? ` with ${r.cassette.timing} timing (waited ${formatDuration(r.cassette.waitedMs ?? 0)} in all)` : ""}: ` +
       `${r.cassette.served} served, ${r.cassette.recorded} recorded, ${r.cassette.misses} misses, ${r.cassette.liveTokens} live tokens.`,
+    ...tokenCapLines(r.cassette.tokenCap),
     ...(r.recordRetries
       ? [
           `- Transient remote failures the recording tried again: ${r.recordRetries.calls} calls, ${r.recordRetries.retries} retries ` +

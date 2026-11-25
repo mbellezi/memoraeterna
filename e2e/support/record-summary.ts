@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { gardenerKindPolicy, knowledgeControlsSettingKey } from "@app/domain";
 
 import { openProfileDb, periodicPassKeys, type ProfileDb, type UnfinishedJob } from "./db.js";
+import { readRecordCapState, recordCapSummary, type RecordCapSummary } from "./record-cap.js";
 
 /** Responses per cassette entry: key -> its task type and how many responses it holds. */
 export type CassetteCounts = Map<string, { taskType: string; responses: number }>;
@@ -427,6 +428,11 @@ export interface RecordSummary {
   /** Every reason seen to void the take; empty when none was seen. */
   void: string[];
   launches: LaunchRecord[];
+  /**
+   * The live-token cap (MEMORA_JOURNEYS_MAX_TOKENS, `record-cap.ts`): the start cap, the file, the cap in force, every
+   * raise, the live tokens at the last check, and the stop when the cap stopped the record. Absent without the knobs.
+   */
+  tokenCap?: RecordCapSummary;
 }
 
 function add(into: Record<string, number>, key: string, count: number) {
@@ -440,6 +446,10 @@ export function summarizeRecord(input: {
   take: string;
   launches: readonly LaunchRecord[];
   now?: Date;
+  /** The run's cap state (`record-cap.json`), when the run had a cap. */
+  tokenCap?: RecordCapSummary | null;
+  /** True when the run's `record-cap.json` exists but could not be read. */
+  tokenCapUnread?: boolean;
 }): RecordSummary {
   const totals: RecordSummary["totals"] = {
     recordedByTask: {},
@@ -514,6 +524,13 @@ export function summarizeRecord(input: {
         reasons.push(`${at}: ${launch.log[signal]} app log lines of ${signal}`);
     for (const problem of launch.problems) reasons.push(`${at}: ${problem}`);
   }
+  if (input.tokenCapUnread) reasons.push("the live-token cap's record-cap.json could not be read");
+  const stop = input.tokenCap?.stop;
+  if (stop)
+    reasons.push(
+      `the live-token cap stopped the record before the ${stop.beforeLaunch} launch: ` +
+        `${stop.liveTokens} live tokens of a cap of ${stop.cap}`
+    );
   return {
     run: input.run,
     cassette: input.cassette,
@@ -521,7 +538,8 @@ export function summarizeRecord(input: {
     writtenAt: (input.now ?? new Date()).toISOString(),
     totals,
     void: reasons,
-    launches: [...input.launches]
+    launches: [...input.launches],
+    ...(input.tokenCap ? { tokenCap: input.tokenCap } : {})
   };
 }
 
@@ -539,7 +557,20 @@ export async function writeRecordSummary(input: {
   const launches: LaunchRecord[] = [];
   for (const name of names)
     launches.push(JSON.parse(await readFile(join(folder, name), "utf8")) as LaunchRecord);
-  const summary = summarizeRecord({ ...input, launches });
+  // The cap's state is read as it is; one that cannot be read is said, never thrown.
+  let tokenCap: RecordCapSummary | null = null;
+  let tokenCapUnread = false;
+  try {
+    tokenCap = recordCapSummary(await readRecordCapState(input.scratchDir));
+  } catch {
+    tokenCapUnread = true;
+  }
+  const summary = summarizeRecord({
+    ...input,
+    launches,
+    ...(tokenCap ? { tokenCap } : {}),
+    ...(tokenCapUnread ? { tokenCapUnread } : {})
+  });
   const path = join(input.scratchDir, "record.json");
   await writeFile(path, `${JSON.stringify(summary, null, 2)}\n`);
   return { ...summary, path };

@@ -9,9 +9,9 @@
 // X1 is counted by the gesture counter (`support/gestures.ts`) installed in the renderer: from the
 // file choice (the picker returning is no gesture) until a note row whose `[data-path-chip]` is the
 // path of `objects.locate(primary)` is on screen. The bar is 2 or fewer; the count from Cmd-N (which
-// is one gesture more) is reported. Every AI call is served by the run's cassette (`firstrun-hybrid-f4`
+// is one gesture more) is reported. Every AI call is served by the run's cassette (`journeys-f6`
 // unless MEMORA_JOURNEYS_CASSETTE names another); a miss fails the journey and names the task types
-// (the orchestrator then records `journeys-f5`, R4).
+// (the orchestrator then records `journeys-f6`, R4).
 //
 // The path chip carries the titles of the crumbs (`data-path`), not their addresses, so the chip is
 // compared with the titles of the topics of `objects.locate(primary)`; the ribbon of the Note panel
@@ -169,7 +169,7 @@ async function waitForPlacedRow(
         `the work behind the import failed (${(row?.failed ?? 0) - before.failed} jobs); ` +
           `${journeysCassette()} missed ${misses.total - before.misses} calls ` +
           `${JSON.stringify(misses.byTask)} (the newest source as the app stored it: ` +
-          `${await newestSourceSummary(db)}): if they are misses, record journeys-f5 (R4)`
+          `${await newestSourceSummary(db)}): if they are misses, record journeys-f6 (R4)`
       );
     }
     if (Date.now() >= deadline) throw new Error("no note row with a path chip appeared in time");
@@ -331,7 +331,7 @@ test("J2 import to tree: Add through Cmd-N pushes the Source at once and its not
     expect(
       missed,
       `${journeysCassette()} missed ${missed} calls for ${secondSourceKey} ` +
-        `(${JSON.stringify(missesAfter.byTask)}): record journeys-f5 (R4)`
+        `(${JSON.stringify(missesAfter.byTask)}): record journeys-f6 (R4)`
     ).toBe(0);
     await captureAndCheck(session, 3, "import-done");
 

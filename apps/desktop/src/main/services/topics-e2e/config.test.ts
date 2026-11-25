@@ -56,6 +56,45 @@ describe("the options of the zero-config end-to-end test", () => {
     expect(() => parse("--max-tokens", "1000")).toThrow(/only applies to a recording/);
   });
 
+  it("takes a raisable cap file only where --max-tokens applies, and only beside it (D54, TCAP2)", () => {
+    const codex = [
+      "--mode",
+      "record",
+      "--codex-credential-file",
+      "/home/me/codex.json",
+      "--embedding-gguf",
+      "/m/e.gguf",
+      "--max-tokens",
+      "900000"
+    ];
+    expect(parse(...codex).maxTokensFile).toBeNull();
+    expect(parse().maxTokensFile).toBeNull();
+    // Resolved against the workspace root, or kept when absolute.
+    expect(parse(...codex, "--max-tokens-file", ".cache/f6/orec/te-cap").maxTokensFile).toBe(
+      "/repo/.cache/f6/orec/te-cap"
+    );
+    expect(parse(...codex, "--max-tokens-file", "/tmp/te-cap")).toMatchObject({
+      maxTokens: 900_000,
+      maxTokensFile: "/tmp/te-cap"
+    });
+    // A replay refuses it as it refuses --max-tokens; the file never stands for the cap.
+    expect(() => parse("--max-tokens-file", "/tmp/te-cap")).toThrow(
+      /needs --max-tokens: the file raises the cap in force/
+    );
+    expect(() => parse("--max-tokens", "5", "--max-tokens-file", "/tmp/te-cap")).toThrow(
+      /--max-tokens only applies to a recording/
+    );
+    expect(() => parse(...codex.slice(0, -2), "--max-tokens-file", "/tmp/te-cap")).toThrow(
+      /needs --max-tokens/
+    );
+    expect(() => parse(...codex, "--max-tokens-file", "")).toThrow(/needs a path/);
+    // The self-test takes --max-tokens on its record pass, so it takes the file beside it too.
+    expect(
+      parse("--synthetic", "--max-tokens", "5", "--max-tokens-file", "/tmp/te-cap").maxTokensFile
+    ).toBe("/tmp/te-cap");
+    expect(usage).toContain("--max-tokens-file <file>");
+  });
+
   it("lets a replay say where the installed models are, for its live local misses (D41), and nothing else", () => {
     expect(parse().replayModelPaths).toEqual({ writer: null, embedding: null });
     expect(
@@ -277,9 +316,12 @@ describe("the options of the zero-config end-to-end test", () => {
     ).toEqual(config.route);
   });
 
-  it("replays F5's Hybrid cassette by default and says how to record it", () => {
-    expect(defaultCassetteName).toBe("e2e-plos-f5");
-    // F4's cassette (a local writer) stays readable.
+  it("replays F6's Hybrid cassette by default and says how to record it", () => {
+    expect(defaultCassetteName).toBe("e2e-plos-f6");
+    // F5's cassette and F4's (a local writer) stay readable.
+    expect(parse("--cassette-dir", "/repo/.cache/topics/cassettes/e2e-plos-f5").cassetteDir).toBe(
+      "/repo/.cache/topics/cassettes/e2e-plos-f5"
+    );
     expect(parse("--cassette-dir", "/repo/.cache/topics/cassettes/e2e-plos-f4").cassetteDir).toBe(
       "/repo/.cache/topics/cassettes/e2e-plos-f4"
     );

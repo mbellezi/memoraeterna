@@ -99,9 +99,18 @@ export interface InitRunInput {
 
 export const leversFile = "apps/desktop/src/main/config/ingestion-levers.ts";
 
-/** True when `commit`'s tree holds the levers file naming `MEMORA_GRAPH_WINDOW` (T183's merge is in the build). */
+export const compositionRootFile = "apps/desktop/src/main/index.ts";
+
+/**
+ * True when `commit`'s tree holds the levers file naming `MEMORA_GRAPH_WINDOW` (T183's merge is in the
+ * build) and the composition root applies it (`ingestionSetupForApp`, since T211): a build whose root
+ * never reads the knob would run every arm with the typed defaults.
+ */
 export async function gitCommitHasLevers(root: string, commit: string): Promise<boolean> {
-  return gitCommitHolds(root, commit, leversFile, "MEMORA_GRAPH_WINDOW");
+  return (
+    (await gitCommitHolds(root, commit, leversFile, "MEMORA_GRAPH_WINDOW")) &&
+    (await gitCommitHolds(root, commit, compositionRootFile, "ingestionSetupForApp("))
+  );
 }
 
 export const lanesFile = "apps/desktop/src/main/services/topics-e2e/record-retry.ts";
@@ -139,7 +148,7 @@ export async function initRun(input: InitRunInput): Promise<RunRecord> {
     );
   if (!(await (input.commitHasLevers ?? gitCommitHasLevers)(input.root, input.commit)))
     throw new ArmRunnerError(
-      `the build commit ${input.commit.slice(0, 8)} does not hold ${leversFile} naming MEMORA_GRAPH_WINDOW: it is a build before T183's merge, on which every lever arm would run as a control`
+      `the build commit ${input.commit.slice(0, 8)} does not hold ${leversFile} naming MEMORA_GRAPH_WINDOW with ${compositionRootFile} applying it (ingestionSetupForApp): it is a build before T183's merge, or one whose app ignores the knob, on which every lever arm would run as a control`
     );
   if (!(await (input.commitHasLanes ?? gitCommitHasLanes)(input.root, input.commit)))
     throw new ArmRunnerError(

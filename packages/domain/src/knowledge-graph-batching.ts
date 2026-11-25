@@ -40,7 +40,8 @@ export const defaultKnowledgeGraphBatching: KnowledgeGraphBatching =
 
 /**
  * The ladder's second window (D16, L2a): F3 D36's 7,000 characters with 24/24 caps, with the coverage
- * contract. Only the A/B's DEV knob selects it (`MEMORA_GRAPH_WINDOW=7000`); no product path does.
+ * contract. Only the A/B's DEV tooling selects it (`MEMORA_GRAPH_WINDOW=7000`, applied by
+ * `ingestionConfigForRun` in tests and scripts); no product path does.
  */
 export const ladderKnowledgeGraphWindow: KnowledgeGraphBatch = batchSchema.parse({
   maxInputCharacters: 7_000,
@@ -51,7 +52,8 @@ export const ladderKnowledgeGraphWindow: KnowledgeGraphBatch = batchSchema.parse
 const leverSchema = z.object({ enabled: z.boolean() }).strict();
 
 /**
- * The lean-ingestion levers (F6 D15), each off until gate AB settles which step ships (T211, D18).
+ * The lean-ingestion levers (F6 D15) as gate AB settled them (D55, T211): `summaryOneCallOnRemote` on,
+ * `windowedExtraction` and `identityRegroup` off (the windowed extraction failed the gate's entity bars).
  * `windowedExtraction` (L2b) extracts a remote writer's passages in windows of `remoteWindowed`
  * under the window prompt; `summaryOneCallOnRemote` (L1) groups a remote writer's summary by its
  * prompt budget instead of the fixed 12,000 characters, so a source that fits is one call. Both leave
@@ -72,7 +74,7 @@ export type IngestionLevers = z.infer<typeof ingestionLeversSchema>;
 
 export const defaultIngestionLevers: IngestionLevers = ingestionLeversSchema.parse({
   windowedExtraction: { enabled: false },
-  summaryOneCallOnRemote: { enabled: false },
+  summaryOneCallOnRemote: { enabled: true },
   identityRegroup: { enabled: false },
   coverageRepair: { maxRounds: 1 }
 });

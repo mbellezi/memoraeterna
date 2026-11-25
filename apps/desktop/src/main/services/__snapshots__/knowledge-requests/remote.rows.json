@@ -10,7 +10,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 6",
+              "canonicalName": "Entity 4",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -26,7 +26,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 7",
+              "canonicalName": "Entity 5",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -42,7 +42,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 8",
+              "canonicalName": "Entity 6",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -58,7 +58,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 9",
+              "canonicalName": "Entity 7",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -74,7 +74,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 10",
+              "canonicalName": "Entity 8",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -89,7 +89,7 @@
         "documentRevisionId": "revision-1",
         "ingestionRunId": null,
         "jobId": null,
-        "aiTaskRunId": "00000000-0000-4000-8000-000000000010",
+        "aiTaskRunId": "00000000-0000-4000-8000-000000000008",
         "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
         "metadata": {
           "graphModes": [
@@ -106,11 +106,11 @@
       "generation": {
         "profileId": "profile-1",
         "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
           "00000000-0000-4000-8000-000000000006",
           "00000000-0000-4000-8000-000000000007",
-          "00000000-0000-4000-8000-000000000008",
-          "00000000-0000-4000-8000-000000000009",
-          "00000000-0000-4000-8000-000000000010"
+          "00000000-0000-4000-8000-000000000008"
         ],
         "provider": "fixture",
         "model": "fixture",
@@ -129,7 +129,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 11",
+              "canonicalName": "Entity 9",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -145,7 +145,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 12",
+              "canonicalName": "Entity 10",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -161,7 +161,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 13",
+              "canonicalName": "Entity 11",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -177,7 +177,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 14",
+              "canonicalName": "Entity 12",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -193,7 +193,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 15",
+              "canonicalName": "Entity 13",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -209,7 +209,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 16",
+              "canonicalName": "Entity 14",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -224,7 +224,7 @@
         "documentRevisionId": "revision-1",
         "ingestionRunId": null,
         "jobId": null,
-        "aiTaskRunId": "00000000-0000-4000-8000-000000000016",
+        "aiTaskRunId": "00000000-0000-4000-8000-000000000014",
         "inputHash": "d4ff9a4cfa820621d5bf9485490c8df072fa13725f144c44eac21f510e56bd14",
         "metadata": {
           "graphModes": [
@@ -242,12 +242,12 @@
       "generation": {
         "profileId": "profile-1",
         "aiTaskRunIds": [
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
           "00000000-0000-4000-8000-000000000011",
           "00000000-0000-4000-8000-000000000012",
           "00000000-0000-4000-8000-000000000013",
-          "00000000-0000-4000-8000-000000000014",
-          "00000000-0000-4000-8000-000000000015",
-          "00000000-0000-4000-8000-000000000016"
+          "00000000-0000-4000-8000-000000000014"
         ],
         "provider": "fixture",
         "model": "fixture",
@@ -266,7 +266,7 @@
               "key": "e1",
               "identityDescription": "A concept defined in the supplied evidence.",
               "type": "Concept",
-              "canonicalName": "Entity 17",
+              "canonicalName": "Entity 15",
               "aliases": [],
               "confidence": 0.9,
               "evidenceChunkIds": [
@@ -281,7 +281,7 @@
         "documentRevisionId": "revision-1",
         "ingestionRunId": null,
         "jobId": null,
-        "aiTaskRunId": "00000000-0000-4000-8000-000000000017",
+        "aiTaskRunId": "00000000-0000-4000-8000-000000000015",
         "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
         "metadata": {
           "graphModes": [
@@ -298,7 +298,7 @@
       "generation": {
         "profileId": "profile-1",
         "aiTaskRunIds": [
-          "00000000-0000-4000-8000-000000000017"
+          "00000000-0000-4000-8000-000000000015"
         ],
         "provider": "fixture",
         "model": "fixture",
@@ -349,7 +349,7 @@
       "stage": "summarization",
       "ingestionRunId": null,
       "jobId": null,
-      "aiTaskRunId": "00000000-0000-4000-8000-000000000003",
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000001",
       "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
       "metadata": {
         "promptVersion": "summary-v3",
@@ -362,7 +362,7 @@
       "stage": "summarization",
       "ingestionRunId": null,
       "jobId": null,
-      "aiTaskRunId": "00000000-0000-4000-8000-000000000004",
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000002",
       "inputHash": "dcf20d08e678f7ca55d0e4d00a43bb74186a33901f19c1251843642ac5c6ebcc",
       "metadata": {
         "promptVersion": "summary-v3",
@@ -374,46 +374,44 @@
     {
       "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000001",
       "generationId": "generation-1",
-      "summary": "Summary 3.",
+      "summary": "Summary 1.",
       "language": "en",
       "profileId": "profile-1",
-      "aiTaskRunId": "00000000-0000-4000-8000-000000000003",
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000001",
       "provider": "fixture",
       "model": "fixture",
       "runtime": "fixture",
       "promptVersion": "summary-v3",
       "inputHash": "292bbc1ab097ac1b3adb1b66a6bf971ecf1ffcdd0f347b73351e9da4e1328bb7",
-      "outputHash": "a2f31aef9eda0944bb1a84829134eac8a19c1d1fda23665c5287bc23e0318336",
+      "outputHash": "623f92c8bdeb2a58eaded19c87712602d323398230cf1e7559b57697aab71598",
       "metadata": {
-        "mapReduce": true,
-        "executionCount": 3,
+        "mapReduce": false,
+        "executionCount": 1,
         "concepts": [],
         "aiTaskRunIds": [
-          "00000000-0000-4000-8000-000000000001",
-          "00000000-0000-4000-8000-000000000002",
-          "00000000-0000-4000-8000-000000000003"
+          "00000000-0000-4000-8000-000000000001"
         ]
       }
     },
     {
       "sourceItemId": "4f1c2d3e-0000-4000-8000-000000000002",
       "generationId": "generation-1",
-      "summary": "Summary 4.",
+      "summary": "Summary 2.",
       "language": "en",
       "profileId": "profile-1",
-      "aiTaskRunId": "00000000-0000-4000-8000-000000000004",
+      "aiTaskRunId": "00000000-0000-4000-8000-000000000002",
       "provider": "fixture",
       "model": "fixture",
       "runtime": "fixture",
       "promptVersion": "summary-v3",
       "inputHash": "dcf20d08e678f7ca55d0e4d00a43bb74186a33901f19c1251843642ac5c6ebcc",
-      "outputHash": "0d04aa294f864ea8b152367adec3fa133fc4e1b663fcb1ef8300047c28d87279",
+      "outputHash": "9b4d784c9e617b7123e1a89032e9c95af821108ea5de1eb50794b54137cb414f",
       "metadata": {
         "mapReduce": false,
         "executionCount": 1,
         "concepts": [],
         "aiTaskRunIds": [
-          "00000000-0000-4000-8000-000000000004"
+          "00000000-0000-4000-8000-000000000002"
         ]
       }
     }
@@ -423,14 +421,14 @@
     [
       "4f1c2d3e-0000-4000-8000-000000000001",
       {
-        "summary": "Summary 3.",
+        "summary": "Summary 1.",
         "summaryGeneratedAt": "1970-01-01T00:00:00.000Z"
       }
     ],
     [
       "4f1c2d3e-0000-4000-8000-000000000002",
       {
-        "summary": "Summary 4.",
+        "summary": "Summary 2.",
         "summaryGeneratedAt": "1970-01-01T00:00:00.000Z"
       }
     ]

@@ -34,7 +34,7 @@ import { createElectronStub, installElectronStub } from "./topics-e2e/electron-s
  * The credentials of a profile belong to the Electron app (safeStorage) and are never copied: the
  * route names where a key or a credential file is read from, and the scratch workspace encrypts it
  * with a key that lives only in this process (a Codex refresh token is dropped). The owner's profile
- * and `.cache/profiles/*` are never touched. The cassette (`.cache/topics/cassettes/e2e-plos-f5` by
+ * and `.cache/profiles/*` are never touched. The cassette (`.cache/topics/cassettes/e2e-plos-f6` by
  * default) keeps `e2e-route.json` (the route without secrets or paths, the content language and the
  * reference counts), which the replay rebuilds its profile from.
  *

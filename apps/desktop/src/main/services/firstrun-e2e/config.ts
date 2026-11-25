@@ -35,7 +35,10 @@ import {
 } from "./topic-release.js";
 import type { TopicReleaseSettings } from "./topic-release.js";
 
-export const firstRunCassetteName = "firstrun-hybrid-f4";
+/** F6's record, made live on the final build (D36); `--cassette-name` or `--cassette-dir` names another. */
+export const firstRunCassetteName = "firstrun-hybrid-f6";
+/** A cassette folder name: lower case, no path, no dot first (the journeys harness's rule). */
+const cassetteNamePattern = /^[a-z0-9][a-z0-9.-]*$/u;
 export const recordFileName = "firstrun-record.json";
 /** The E6 paper and a short, related public text of the golden manifest (spec 5.1, FR2). */
 export const defaultFirstSourceKey = "plos-one-murre-dros-2015";
@@ -173,10 +176,17 @@ export interface FirstRunConfig {
   manifestPath: string;
   sources: { first: string; second: string };
   cassetteDir: string | null;
+  /** The folder of `.cache/topics/cassettes/` used when `cassetteDir` is null (`--cassette-name`). */
+  cassetteName: string;
   /** Record: the writer to sign in to. */
   writer: WriterRoute | null;
-  /** Cap on the live remote tokens of a recording. */
+  /** Cap on the live remote tokens of a recording (the start cap when a cap file is given). */
   maxTokens: number | null;
+  /**
+   * Record: the cap file re-read while the run is alive (F6 D54, TCAP2: only a higher value raises the cap;
+   * `topics-e2e/token-cap.ts`), resolved against the workspace root; null when none was given.
+   */
+  maxTokensFile: string | null;
   /** Replay: the folder of the seeded models, resolved (null when the run needs none). */
   seedDir: string | null;
   /** Replay: how many passes one invocation makes (the gate wants two). */
@@ -223,6 +233,7 @@ export const usage = `Usage: npm run firstrun:e2e -- [options]
   --mode record|replay|both   both = record then replay (synthetic only)
   --synthetic                 synthetic library, models and writer
   --cassette-dir <dir>        default <repo>/.cache/topics/cassettes/${firstRunCassetteName}
+  --cassette-name <name>      a folder of <repo>/.cache/topics/cassettes/ (default ${firstRunCassetteName}); not with --cassette-dir
   --first-source <key>        golden manifest key (default ${defaultFirstSourceKey})
   --second-source <key>       golden manifest key (default ${defaultSecondSourceKey})
   --manifest <file>           default scripts/golden/manifest.json
@@ -253,7 +264,10 @@ export const usage = `Usage: npm run firstrun:e2e -- [options]
                                 the harness never refreshes, so it cannot rotate the real one)
     --writer-base-url <url>     an OpenAI-compatible server, or a Codex-wire one for a test
     --writer-key-env <NAME> --writer-key-file <file>   key from $${defaultApiKeyEnv} by default
-    --max-tokens <n>            required: cap on live remote tokens
+    --max-tokens <n>            required: cap on live remote tokens (the start cap)
+    --max-tokens-file <file>    a file holding one whole number, re-read while the run is alive: a
+                                higher number raises the cap (each raise is logged and reported); a
+                                missing, unreadable or lower one changes nothing
 `;
 
 function positiveNumber(flag: string, value: string | undefined, fallback: number): number {
@@ -296,6 +310,7 @@ export function parseFirstRunArgs(
         mode: { type: "string" },
         synthetic: { type: "boolean" },
         "cassette-dir": { type: "string" },
+        "cassette-name": { type: "string" },
         "first-source": { type: "string" },
         "second-source": { type: "string" },
         manifest: { type: "string" },
@@ -320,6 +335,7 @@ export function parseFirstRunArgs(
         "writer-key-file": { type: "string" },
         "codex-credential-file": { type: "string" },
         "max-tokens": { type: "string" },
+        "max-tokens-file": { type: "string" },
         resume: { type: "boolean" },
         "copy-models-to": { type: "string" }
       }
@@ -341,6 +357,9 @@ export function parseFirstRunArgs(
   const replays = positiveInteger("--replays", v.replays, 1)!;
   if (replays > 1 && !replaying) throw new UsageError("--replays only applies to a replay");
   const maxTokens = positiveInteger("--max-tokens", v["max-tokens"], null);
+  const maxTokensFileFlag = v["max-tokens-file"]?.trim();
+  if (v["max-tokens-file"] !== undefined && !maxTokensFileFlag)
+    throw new UsageError("--max-tokens-file needs a path");
   const timing = v.timing ?? "recorded";
   if (timing !== "recorded" && timing !== "off")
     throw new UsageError("--timing is recorded or off");
@@ -350,12 +369,14 @@ export function parseFirstRunArgs(
   const givenWriterFlags = writerFlags.filter((flag) => v[flag] !== undefined);
   let writer: WriterRoute | null = null;
   if (synthetic) {
-    if (givenWriterFlags.length > 0 || maxTokens !== null)
+    if (givenWriterFlags.length > 0 || maxTokens !== null || maxTokensFileFlag !== undefined)
       throw new UsageError("--synthetic configures its own writer; drop the writer flags");
   } else if (mode === "replay") {
     if (givenWriterFlags.length > 0)
       throw new UsageError(`Replay rebuilds the recorded route; drop --${givenWriterFlags[0]}`);
     if (maxTokens !== null) throw new UsageError("--max-tokens only applies to a recording");
+    if (maxTokensFileFlag !== undefined)
+      throw new UsageError("--max-tokens-file only applies to a recording");
   } else {
     writer = writerFromFlags(v, root);
     if (maxTokens === null)
@@ -365,6 +386,16 @@ export function parseFirstRunArgs(
   }
 
   const cassetteDir = v["cassette-dir"] ? resolve(v["cassette-dir"]) : null;
+  const cassetteName = v["cassette-name"] ?? firstRunCassetteName;
+  if (v["cassette-name"] !== undefined) {
+    if (cassetteDir) throw new UsageError("Give --cassette-name or --cassette-dir, not both");
+    if (synthetic)
+      throw new UsageError(
+        "--cassette-name does not apply to --synthetic: the self-test records into a throwaway cassette (--cassette-dir names another)"
+      );
+    if (!cassetteNamePattern.test(cassetteName))
+      throw new UsageError(`--cassette-name must be a plain folder name, not ${cassetteName}`);
+  }
   if (cassetteDir && !synthetic && !insideCache(root, cassetteDir))
     throw new UsageError(
       `--cassette-dir must be a folder inside ${join(root, ".cache")}: a cassette holds full prompts and outputs`
@@ -394,8 +425,14 @@ export function parseFirstRunArgs(
       second: v["second-source"] ?? defaultSecondSourceKey
     },
     cassetteDir,
+    cassetteName,
     writer: recording && !synthetic ? writer : null,
     maxTokens,
+    // The record branch above required --max-tokens, so a cap file always raises a start cap.
+    maxTokensFile:
+      maxTokensFileFlag !== undefined && mode === "record"
+        ? resolve(root, maxTokensFileFlag)
+        : null,
     seedDir,
     replays,
     timing,

@@ -223,8 +223,19 @@ export interface RecordedKnowledgeTrace {
 /** The path a run takes: where the writers run, and whether the extraction pin is set. */
 export type KnowledgeRequestPath = "remote" | "local" | "unrouted" | "pinned";
 
+/** The window a remote route states by default: Codex's. */
+export const remoteRouteCapacity = {
+  contextWindow: 272_000,
+  maxOutputTokens: 32_000,
+  source: "provider",
+  local: false
+} as const;
+
 /** What the AI service states about its routes on each path. */
-function routeAnswers(path: KnowledgeRequestPath): Partial<AiService> {
+function routeAnswers(
+  path: KnowledgeRequestPath,
+  remoteCapacity: { contextWindow: number; maxOutputTokens: number } = remoteRouteCapacity
+): Partial<AiService> {
   if (path === "unrouted") return {};
   const locality = path === "local" ? "local" : "remote";
   return {
@@ -232,7 +243,7 @@ function routeAnswers(path: KnowledgeRequestPath): Partial<AiService> {
     // A Codex-sized window on a remote route, a local model's on a local one.
     taskRouteCapacity: (async () =>
       locality === "remote"
-        ? { contextWindow: 272_000, maxOutputTokens: 32_000, source: "provider", local: false }
+        ? { ...remoteRouteCapacity, ...remoteCapacity }
         : {
             contextWindow: 32_768,
             maxOutputTokens: 4_096,
@@ -253,14 +264,16 @@ export async function recordKnowledgeRequests(
   path: KnowledgeRequestPath,
   extraOptions: Partial<KnowledgeServiceOptions> = {},
   /** When given, the monitoring operations the stages trace are recorded here, in order. */
-  traces?: RecordedKnowledgeTrace[]
+  traces?: RecordedKnowledgeTrace[],
+  /** A remote route that states a smaller window than Codex's (a source past the one-call budget). */
+  remoteCapacity?: { contextWindow: number; maxOutputTokens: number }
 ): Promise<RecordedKnowledgeRequest[]> {
   const requests: RecordedKnowledgeRequest[] = [];
   const service = new KnowledgeService({
     getPool: () => ({}) as PgPool,
     aiService: {
       runDefaultTask: recordingWriter(requests),
-      ...routeAnswers(path),
+      ...routeAnswers(path, remoteCapacity),
       ...(traces
         ? {
             traceOperation: async (

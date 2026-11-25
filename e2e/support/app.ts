@@ -1,7 +1,7 @@
 // Launching Memora in a journey (F5 T137, spec 5.3): the built, unpackaged app
 // (`apps/desktop/out/main/index.js`, from `npm run build -w @app/desktop`) through Playwright's
 // `_electron.launch`, on one scratch profile, with the IPC trace on, `NODE_ENV=production` and, by
-// default, the AI cassette `firstrun-hybrid-f4` in replay (a call it does not hold fails, never runs
+// default, the AI cassette `journeys-f6` in replay (a call it does not hold fails, never runs
 // live); MEMORA_JOURNEYS_CASSETTE names another one, and a record run (`record.ts`) launches every
 // profile in record mode on the run's take. A replay launch fails its test (softly, when it closes)
 // on any cassette miss it left, naming the task types (`launchMissFailure`). Local models install only from the DEV seed folder: the product falls back to a download
@@ -42,6 +42,7 @@ import {
   recordLaunchRefusal,
   recordMode
 } from "./record.js";
+import { capStopMessage, checkRecordCap } from "./record-cap.js";
 import { cassetteResponseCounts, recordedSince, startLaunchRecord } from "./record-summary.js";
 import {
   describePlacement,
@@ -263,15 +264,28 @@ export function runCassetteDir(
 /**
  * The run's copy of a cassette: an APFS clone of `.cache/topics/cassettes/<name>` made once per run
  * under `<run>/cassettes/`, without the source's `misses/`, so the misses a run leaves are its own
- * and the recorded cassette is never written (a record run appends to this copy only).
+ * and the recorded cassette is never written (a record run appends to this copy only). A record run of a
+ * name with no source yet (the first record of `journeys-f6`) starts from an empty copy: the cassette
+ * writes its own manifest on the first call it records; a replay of it fails here, naming the folder.
  */
-export async function prepareCassette(run: JourneysRun, name: string): Promise<string> {
+export async function prepareCassette(
+  run: Pick<JourneysRun, "repoRoot" | "scratchDir" | "phase">,
+  name: string,
+  recording: boolean = recordMode()
+): Promise<string> {
   const target = runCassetteDir(run, name);
   if (existsSync(target)) return target;
   const source = join(run.repoRoot, ".cache", "topics", "cassettes", name);
   if (resolve(source) === resolve(target))
     throw new Error(`The run's copy of ${name} would be its source`);
-  if (!existsSync(join(source, "cassette.json"))) throw new Error(`No cassette at ${source}`);
+  if (!existsSync(join(source, "cassette.json"))) {
+    if (!recording)
+      throw new Error(
+        `No cassette at ${source}: a replay needs a recorded one (record ${name} first, e2e/global-setup.ts)`
+      );
+    await mkdir(target, { recursive: true });
+    return target;
+  }
   await cloneProfile(source, target, run.repoRoot, run.phase);
   await rm(join(target, "misses"), { recursive: true, force: true });
   return target;
@@ -516,6 +530,20 @@ export async function launchMemora(options: LaunchOptions): Promise<MemoraSessio
   }
   // A record run's credential was checked by global setup; its values are hidden from the app log.
   const recordRun = recording ? await loadRecordRun(run.repoRoot) : null;
+  // A record run's live-token cap (TCAP2, `record-cap.ts`) is checked between launches, from the launches recorded so
+  // far: a launch past the cap in force is not made, and neither is any later one of the run.
+  if (recordRun?.plan.cap) {
+    const { stop } = await checkRecordCap({
+      scratchDir: run.scratchDir,
+      plan: recordRun.plan.cap,
+      profile
+    });
+    if (stop) {
+      const message = capStopMessage(stop, runCassetteDir(run, recordRun.plan.cassette));
+      console.error(`journeys record cap: ${message}`);
+      throw new Error(message);
+    }
+  }
   const cassetteDir = cassette === false ? null : await prepareCassette(run, cassette);
   const windowMode = journeysWindowMode(process.env);
   const journey = launchKnobs({
