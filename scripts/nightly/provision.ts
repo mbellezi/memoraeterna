@@ -601,6 +601,47 @@ export interface ProvisionOptions {
   refresh: boolean;
 }
 
+/** A validated ranker of a base (`local_models.metadata.decideValidation`, packages/ai ranker-validation.ts). */
+export interface StoredRankerValidation {
+  catalogId: string;
+  runtimeBuild: string | null;
+  /** `parity.passed`; null when the validation holds no parity run. */
+  parityPassed: boolean | null;
+}
+
+/** The SQL that reads them [I: confirmed on a base at the first provisioning]. */
+export const rankerValidationSql = `select catalog_id as "catalogId",
+    metadata->'decideValidation'->>'runtimeBuild' as "runtimeBuild",
+    (metadata->'decideValidation'->'parity'->>'passed')::boolean as "parityPassed"
+  from local_models where metadata ? 'decideValidation'`;
+
+/**
+ * C8's base rule on what a base holds (refresh 2026-11-20): every validated ranker names the
+ * provisioned helper and its parity did not fail. The validation then carries; a ranker validated on
+ * another helper needs a re-validation, whose no-app route is not wired [I]: the refusal says what to do.
+ */
+export function rankerValidationOf(
+  base: string,
+  rows: readonly StoredRankerValidation[],
+  helperSha256: string
+): { runtimeBuild: string; parity: string } {
+  if (rows.length === 0)
+    throw new ProvisionError(
+      `${base}: no validated ranker in the base (local_models.metadata.decideValidation); set rankerRevalidation false for it in plan.json, or install and validate the ranker on the base first`
+    );
+  const other = rows.filter((row) => row.runtimeBuild !== helperSha256);
+  if (other.length > 0)
+    throw new ProvisionError(
+      `${base}: ranker ${other.map((row) => `${row.catalogId} validated on ${String(row.runtimeBuild).slice(0, 12)}`).join(", ")}, not the provisioned helper ${helperSha256.slice(0, 12)}; the no-app re-validation is not wired [I]: provision with the helper the base was validated on (the cloned native/mlx-helper/.build with unchanged sources), or re-validate on a clone in the app (runbook)`
+    );
+  if (rows.some((row) => row.parityPassed === false))
+    throw new ProvisionError(`${base}: a stored ranker validation reads parity failed`);
+  return {
+    runtimeBuild: helperSha256,
+    parity: rows.every((row) => row.parityPassed === true) ? "passed" : "calibrated"
+  };
+}
+
 const helperBuild = {
   a: { command: "npm", args: ["run", "mlx:build"] },
   b: {
@@ -890,10 +931,16 @@ export function realProvisionPorts(worktree: string): ProvisionPorts {
         ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
       }),
     prepareDatabase: (clone) => realPrepareDatabase(worktree, clone),
-    revalidateRanker: async () => {
-      throw new ProvisionError(
-        "the ranker re-validation route is not wired yet [I]: the orchestrator confirms the no-app-start path (verify-ai-ranker.ts on the base's database) before the first provisioning; see .cache/f6/t194b-runbook.md"
-      );
+    revalidateRanker: async (clone, helperSha256) => {
+      const server = await startProfileServer(clone, { repoRoot: worktree, allowIncomplete: true });
+      const pool = createPgPool({ connectionString: server.connectionString, max: 1 });
+      try {
+        const rows = (await pool.query<StoredRankerValidation>(rankerValidationSql)).rows;
+        return rankerValidationOf(clone.split(sep).at(-1) ?? clone, rows, helperSha256);
+      } finally {
+        await closePgPool(pool).catch(() => undefined);
+        await server.stop();
+      }
     },
     askAreasOnce: async () => ({
       asked: false,

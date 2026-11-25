@@ -23,6 +23,7 @@ import {
   provision,
   ProvisionError,
   provisioningRecordPath,
+  rankerValidationOf,
   readProvisioningRecord,
   treeDigest,
   type ProvisionPorts
@@ -373,6 +374,25 @@ describe("pure parts", () => {
     expect(hiddenLockfileCheck(lock("1.0.1"), lock("1.0.0")).differences[0]).toContain(
       "version 1.0.1"
     );
+  });
+
+  it("a base's stored ranker validation carries only on the provisioned helper", () => {
+    const helper = "a".repeat(64);
+    const row = { catalogId: "ranker", runtimeBuild: helper, parityPassed: true };
+    expect(rankerValidationOf("env-g", [row], helper)).toEqual({
+      runtimeBuild: helper,
+      parity: "passed"
+    });
+    expect(rankerValidationOf("env-g", [{ ...row, parityPassed: null }], helper).parity).toBe(
+      "calibrated"
+    );
+    expect(() =>
+      rankerValidationOf("env-g", [{ ...row, runtimeBuild: "b".repeat(64) }], helper)
+    ).toThrow(/not the provisioned helper .*not wired \[I\]/u);
+    expect(() => rankerValidationOf("env-g", [{ ...row, parityPassed: false }], helper)).toThrow(
+      /parity failed/u
+    );
+    expect(() => rankerValidationOf("env-g", [], helper)).toThrow(/rankerRevalidation false/u);
   });
 
   it("a ProvisionError is what a refusal throws", () => {
