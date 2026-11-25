@@ -23,7 +23,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { closePgPool, createPgPool, runMigrations } from "@app/db";
+import { cleanupLegacyClaimNodes, closePgPool, createPgPool, runMigrations } from "@app/db";
 
 import { mainCheckoutRoot } from "../../e2e/support/slots.ts";
 import { startProfileServer } from "../lib/profile-server.ts";
@@ -930,7 +930,8 @@ async function realPrepareDatabase(worktree: string, clone: string) {
       seedFolder: join(worktree, "packages", "db", "seed")
     });
     const after = await count();
-    const legacyCleanup = null;
+    // T210: right after the migrations, as the app's start does; never throws (its outcome is recorded).
+    const legacyCleanup = await cleanupLegacyClaimNodes(pool, { logger: console });
     return { migrations: { before, after }, legacyCleanup, verify };
   } finally {
     await closePgPool(pool).catch(() => undefined);
