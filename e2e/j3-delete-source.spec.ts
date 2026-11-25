@@ -69,7 +69,6 @@ interface Footprint {
   otherRelations: number;
   otherMentions: number;
   otherSummaries: number;
-  otherJobs: number;
   otherAssets: number;
   otherTaskRuns: number;
 }
@@ -183,12 +182,26 @@ async function footprint(db: ProfileDb, tree: string[], runs: string[] = []): Pr
                - (select count(*) from entity_mentions where source_item_id = any($1::uuid[])))::int as "otherMentions",
             ((select count(*) from source_summaries)
                - (select count(*) from source_summaries where source_item_id = any($1::uuid[])))::int as "otherSummaries",
-            ((select count(*) from jobs) - (select count(*) from tree_jobs))::int as "otherJobs",
             ((select count(*) from document_assets) - (select count(*) from tree_assets))::int as "otherAssets",
             (select count(*) from ai_task_runs where id::text <> all($2::text[]))::int as "otherTaskRuns"`,
     [tree, runs]
   );
   return row as unknown as Footprint;
+}
+
+/**
+ * The jobs outside the tree, by id. The deletion may add one (it queues the topic repair: a job is no AI
+ * call), so these are compared by identity: every one of them must still be there afterwards.
+ */
+async function jobsOutside(db: ProfileDb, tree: string[]): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select id::text as id from jobs
+      where not coalesce(payload->>'sourceItemId' = any($1::text[]), false)
+        and id not in (select job_id from ingestion_runs
+                        where source_item_id = any($2::uuid[]) and job_id is not null)`,
+    [tree, tree]
+  );
+  return rows.map((row) => row.id);
 }
 
 /** The profile's own records of AI calls: every model call writes one at its start (`monitoring-service.ts` `start`, kind "ai"). */
@@ -245,6 +258,7 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     const victimRuns = await taskRunsOf(db, victim.sources);
     const victimBefore = await footprint(db, victim.sources, victimRuns);
     const keptBefore = await footprint(db, kept.sources);
+    const jobsBefore = await jobsOutside(db, victim.sources);
     const aiCallsBefore = await aiCallRecords(db);
     expect(victimBefore.treeNotes).toBeGreaterThan(0);
     expect(victimBefore.treeSources).toBe(victim.sources.length);
@@ -354,14 +368,21 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     expect(victimAfter.topics).toBe(victimBefore.topics);
     // And nothing else lost a row: the global totals, with the deleted tree's own rows taken out, are
     // what they were (a third source that lost a note, an embedding, a relation, a mention, a summary,
-    // a job, an asset or a task run fails here).
+    // an asset or a task run fails here), and every job outside the tree is still there (the deletion may
+    // queue one of its own, the topic repair).
+    const [jobsKept] = await db.query<{ count: number }>(
+      `select count(*)::int as count from jobs where id::text = any($1::text[])`,
+      [jobsBefore]
+    );
+    expect(jobsKept?.count, "jobs outside the deleted tree that are still there").toBe(
+      jobsBefore.length
+    );
     for (const key of [
       "otherNotes",
       "otherEmbeddings",
       "otherRelations",
       "otherMentions",
       "otherSummaries",
-      "otherJobs",
       "otherAssets",
       "otherTaskRuns"
     ] as const)
