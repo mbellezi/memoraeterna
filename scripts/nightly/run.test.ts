@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- records read back from JSON are walked loosely in assertions */
 // The run process (T194b): one run through `runOne` on a fake machine (run-fakes.ts), the run's
 // series (`--runs`), the nightly loop (`--nightly`), templates and the step environment.
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -48,6 +48,24 @@ import {
 import { measuredLine } from "../kpi/lines.ts";
 import { readRunLog, recover, runLogName, writeProgress, type Progress } from "./runlog.ts";
 import { commitA, commitB } from "./test-fixtures.ts";
+
+// The local-time rules (`hardEndOf`, `pastWallEndRefusal`) and the fake machine's clock (`fakeT0`,
+// 00:30Z, a night start only where it is evening or night locally) read the machine's zone, which
+// follows the owner's travel: the file pins its zone (round 4). TZ rather than an injected
+// local-time port: the cases below exercise the real local-time arithmetic (`setHours`, `getHours`)
+// through which a zone and a daylight-saving change act, which a port would replace. Node re-reads
+// TZ when it is assigned, and vitest's forks pool gives the file its own process. `fakeT0` is
+// parsed from UTC, so no import reads the zone before this line.
+const pinnedZone = "America/Sao_Paulo";
+process.env.TZ = pinnedZone;
+const inZone = <T>(zone: string, body: () => T): T => {
+  process.env.TZ = zone;
+  try {
+    return body();
+  } finally {
+    process.env.TZ = pinnedZone;
+  }
+};
 
 let machine: FakeMachine | null = null;
 const make = async (plan?: RunPlan) => {
@@ -742,6 +760,28 @@ describe("M4: the hard end, in every phase, on clocks that diverge", () => {
     expect(() => hardEndOf(plan, "exit", late, "25:00")).toThrow(/hh:mm/u);
   });
 
+  it("the hard end east of UTC and across a daylight-saving change inside the night (round 4)", () => {
+    const plan = fakePlan();
+    const utc = (text: string) => Date.parse(text);
+    inZone("Asia/Tokyo", () => {
+      // 01:00 local on 12-03 is 16:00Z on 12-02; 08:30 local is 23:30Z.
+      const late = utc("2026-12-02T16:00:00Z");
+      expect(hardEndOf(plan, "exit", late)).toBe(utc("2026-12-02T23:30:00Z"));
+      expect(hardEndOf(plan, "f7", late)).toBe(utc("2026-12-02T23:00:00Z"));
+      const evening = utc("2026-12-02T12:30:00Z"); // 21:30 local
+      expect(hardEndOf(plan, "informational", evening)).toBe(evening + 9 * 3_600_000);
+    });
+    inZone("Europe/London", () => {
+      // Spring forward (2027-03-28, 01:00 GMT -> 02:00 BST): 00:30 GMT to 08:30 BST is 7 h.
+      const spring = utc("2027-03-28T00:30:00Z");
+      expect(hardEndOf(plan, "exit", spring)).toBe(utc("2027-03-28T07:30:00Z"));
+      // Fall back (2026-10-25, 02:00 BST -> 01:00 GMT): 00:30 BST to 07:15 GMT is 7 h 45.
+      const fall = utc("2026-10-24T23:30:00Z");
+      expect(hardEndOf(plan, "exit", fall, "07:15")).toBe(utc("2026-10-25T07:15:00Z"));
+      expect(hardEndOf(plan, "exit", fall)).toBe(fall + 9 * 3_600_000);
+    });
+  });
+
   it("inside a step: a sleep past the hard end stops it there, not at its timeout (M14)", async () => {
     const m = await make();
     m.behaviours.firstrun = {
@@ -756,6 +796,32 @@ describe("M4: the hard end, in every phase, on clocks that diverge", () => {
     expect(unitsOf(saved, "firstrun").at(-1).state).toBe("interrupted");
     expect(kindsOf(saved)).toEqual(expect.arrayContaining(["sleep", "hard-end"]));
     expect(stepOf(saved, "j1").started).toBe(false);
+    expect(result.line?.verdict).toBe("inconclusive");
+  });
+
+  it("a 10-hour sleep from inside a step past hard end + budget reads inconclusive, its tally measured (round 4)", async () => {
+    const m = await make();
+    const pass = m.behaviours.firstrun;
+    m.behaviours.firstrun = {
+      ...pass,
+      act: async (spec, fake) => {
+        await pass?.act?.(spec, fake);
+        fake.wallMs += 10 * 3_600_000;
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    const hardEnd = hardEndOf(m.plan, "informational", fakeT0);
+    expect(Date.parse(saved.times.endAt)).toBeGreaterThan(
+      hardEnd + m.plan.postHardEndMinutes * 60_000
+    );
+    expect(stepOf(saved, "firstrun").stoppedBy).toBe("hard-end");
+    expect(kindsOf(saved)).toEqual(expect.arrayContaining(["sleep", "hard-end"]));
+    expect(saved.tally.unmeasured).toEqual([]);
+    expect(Object.keys(saved.tally.byStep)).toContain("firstrun");
+    expect(
+      (saved.kpis as { reason?: string }[]).some((line) => line.reason === pastBudgetReason)
+    ).toBe(false);
     expect(result.line?.verdict).toBe("inconclusive");
   });
 
@@ -840,12 +906,14 @@ describe("M4: the hard end, in every phase, on clocks that diverge", () => {
         };
         tick();
       });
-      // Past the hard end, inside the budget after it (a jump past the budget: round 3's tests).
-      m.wallMs = hardEndOf(m.plan, "informational", fakeT0) + 60_000;
+      // A 10-hour sleep: it wakes past the hard end and its budget on the wall clock (round 4:
+      // the budget counts awake time, so the tally is still read and the run is inconclusive).
+      m.wallMs += 10 * 3_600_000;
       return neverSettles();
     };
     const result = await runOne(m.options(), m.ports);
     const saved = record(m, "I-01");
+    expect(saved.tally.unmeasured).toEqual([]);
     expect(stepOf(saved, "prepare").stoppedBy).toBe("hard-end");
     expect(aborted).toBe(true);
     expect(beats.size).toBeGreaterThan(3);
@@ -1213,7 +1281,9 @@ describe("T194b round 3", () => {
     const plan = fakePlan({ readTimeoutMinutes: 30 });
     const m = await make(plan);
     const hardEnd = hardEndOf(plan, "informational", fakeT0);
-    const budgetEnd = hardEnd + plan.postHardEndMinutes * 60_000;
+    // A sleep across the hard end wakes 3 min past it: the budget is 45 awake minutes from there
+    // (round 4: the sleep consumes none of it).
+    const budgetEnd = hardEnd + 3 * 60_000 + plan.postHardEndMinutes * 60_000;
     m.behaviours.firstrun = {
       durationMs: 4 * 3_600_000,
       act: async (spec, fake) => {
@@ -1256,7 +1326,7 @@ describe("T194b round 3", () => {
     expect(result.line?.verdict).toBe("red");
   });
 
-  it("the budget on clocks that diverge: a wall jump past it stops at once; a wall set back stops on the monotonic clock", async () => {
+  it("the budget counts awake time: a sleep in its middle does not consume it, a wall set back does not lengthen it", async () => {
     for (const shift of [2 * 3_600_000, -2 * 3_600_000]) {
       const plan = fakePlan({ readTimeoutMinutes: 60 });
       const m = await fakeMachine(plan);
@@ -1270,11 +1340,17 @@ describe("T194b round 3", () => {
             monoAtHardEnd = fake.monoMs;
           }
         };
-        let first = true;
-        m.ports.readKpis = () => {
-          if (first) m.wallMs += shift;
-          first = false;
-          return neverSettles();
+        m.ports.readKpis = () => neverSettles();
+        // 20 awake minutes into the budget the wall clock moves by `shift` while the monotonic
+        // clock stands: a 2-hour sleep (forward), or a wall clock set back (backward).
+        const sleep = m.ports.sleep;
+        let shifted = false;
+        m.ports.sleep = async (ms) => {
+          await sleep(ms);
+          if (!shifted && monoAtHardEnd > 0 && m.monoMs - monoAtHardEnd >= 20 * 60_000) {
+            shifted = true;
+            m.wallMs += shift;
+          }
         };
         let monoAtStop = 0;
         const caffeinate = m.ports.caffeinate;
@@ -1290,12 +1366,10 @@ describe("T194b round 3", () => {
         await runOne(m.options(), m.ports);
         const saved = record(m, "I-01");
         const monoAfter = monoAtStop - monoAtHardEnd;
+        expect(shifted).toBe(true);
         expect(missingReason(saved, "pollers")?.reason).toBe(pastBudgetReason);
-        if (shift > 0) expect(monoAfter).toBeLessThan(5 * 60_000);
-        else {
-          expect(monoAfter).toBeGreaterThanOrEqual(plan.postHardEndMinutes * 60_000);
-          expect(monoAfter).toBeLessThanOrEqual(plan.postHardEndMinutes * 60_000 + 2 * heartbeatMs);
-        }
+        expect(monoAfter).toBeGreaterThanOrEqual(plan.postHardEndMinutes * 60_000);
+        expect(monoAfter).toBeLessThanOrEqual(plan.postHardEndMinutes * 60_000 + 2 * heartbeatMs);
       } finally {
         await m.cleanup();
       }
@@ -1356,6 +1430,26 @@ describe("T194b round 3", () => {
     const result = await runOne(m.options({ hardEnd: "17:00" }), m.ports);
     expect(result.line?.verdict).toBe("green");
     expect(record(m, "I-01").times.hardEndAt).toBe(new Date(at(17, 0)).toISOString());
+  });
+
+  it("the start refusal east of UTC and across a daylight-saving change (round 4)", () => {
+    const plan = fakePlan();
+    const utc = (text: string) => Date.parse(text);
+    inZone("Asia/Tokyo", () => {
+      // fakeT0 (00:30Z) is 09:30 in Tokyo: a working day's start there.
+      expect(pastWallEndRefusal(plan, "exit", fakeT0)).toContain("08:30");
+      expect(pastWallEndRefusal(plan, "exit", utc("2026-12-02T12:30:00Z"))).toBeNull(); // 21:30
+      expect(pastWallEndRefusal(plan, "exit", utc("2026-12-02T23:29:00Z"))).toBeNull(); // 08:29
+      expect(pastWallEndRefusal(plan, "exit", utc("2026-12-02T23:31:00Z"))).not.toBeNull(); // 08:31
+    });
+    inZone("Europe/London", () => {
+      // 2027-03-28 springs forward: 07:45Z is 08:45 BST (refused), 19:30Z is 20:30 BST (a night).
+      expect(pastWallEndRefusal(plan, "exit", utc("2027-03-28T07:45:00Z"))).not.toBeNull();
+      expect(pastWallEndRefusal(plan, "exit", utc("2027-03-28T19:30:00Z"))).toBeNull();
+      // 2026-10-25 falls back: 08:15Z is 08:15 GMT (a night's end), 19:30Z is 19:30 GMT (refused).
+      expect(pastWallEndRefusal(plan, "exit", utc("2026-10-25T08:15:00Z"))).toBeNull();
+      expect(pastWallEndRefusal(plan, "exit", utc("2026-10-25T19:30:00Z"))).not.toBeNull();
+    });
   });
 
   it("R1: a report written one second before its step's start stamp is not this run's", async () => {
@@ -1493,5 +1587,119 @@ describe("T194b round 3", () => {
     } finally {
       await m.cleanup();
     }
+  });
+});
+
+describe("T194b round 4: a signal while a read is in flight", () => {
+  /** Records the order of the ends: pg_ctl, caffeinate and the exit, each with the lock's state. */
+  const watchEnds = (m: FakeMachine) => {
+    const order: string[] = [];
+    const lock = () => existsSync(m.lockPath);
+    const pgStop = m.ports.pgStopImmediate;
+    m.ports.pgStopImmediate = async (dir) => {
+      order.push(`pg_ctl ${dir} lock:${lock()}`);
+      return pgStop(dir);
+    };
+    const caffeinate = m.ports.caffeinate;
+    m.ports.caffeinate = (pid) => {
+      const held = caffeinate(pid);
+      return {
+        stop: () => {
+          order.push(`caffeinate stop lock:${lock()}`);
+          held.stop();
+        }
+      };
+    };
+    const signalled: { done: Promise<void> | null } = { done: null };
+    const fire = () => {
+      setImmediate(() => {
+        signalled.done = endOnSignal(
+          "SIGTERM",
+          () => undefined,
+          (code) => order.push(`exit ${code} lock:${lock()}`)
+        );
+      });
+    };
+    return { order, signalled, fire };
+  };
+  /** A server as the read's port starts it: its postmaster.pid and its process row. */
+  const serverUp = (m: FakeMachine, data: string, pid: number) => {
+    const startedAt = m.wallMs;
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, "postmaster.pid"), pidFile(pid, data, startedAt));
+    m.rows.push({
+      pid,
+      ppid: 1,
+      startedAtMs: startedAt,
+      command: `${m.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data}`
+    });
+  };
+
+  it("SIGTERM aborts a KPI read whose server is still starting; it is stopped once up, before the lock and caffeinate go", async () => {
+    const m = await make();
+    const ends = watchEnds(m);
+    const data = join(runDir(m), "steps", "ratchet", "read-server", "pg");
+    let aborted = false;
+    const read = m.ports.readKpis;
+    m.ports.readKpis = (planRead, context) => {
+      if (context.step.id !== "ratchet") return read(planRead, context);
+      ends.fire();
+      // The server is still starting at the abort: it comes up a moment later, then the read ends.
+      return new Promise<never>((_resolve, reject) => {
+        context.signal?.addEventListener("abort", () => {
+          aborted = true;
+          setImmediate(() => {
+            serverUp(m, data, 7300);
+            reject(new Error("aborted"));
+          });
+        });
+      });
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow(/SIGTERM/u);
+    await ends.signalled.done;
+    expect(aborted).toBe(true);
+    expect(m.pgStops).toEqual([data]);
+    const { order } = ends;
+    expect(order[0]).toBe(`pg_ctl ${data} lock:true`);
+    const exit = order.findIndex((entry) => entry.startsWith("exit"));
+    expect(order[exit]).toBe("exit 143 lock:false");
+    expect(order.indexOf("caffeinate stop lock:false")).toBeLessThan(exit);
+    const defect = JSON.parse(readFileSync(join(m.logDir, "I-01", "defect.json"), "utf8"));
+    expect(defect.step).toBe("ratchet");
+    expect((defect.killed as string[]).join("\n")).toContain("the read");
+    expect((defect.killed as string[]).join("\n")).toContain(`pg_ctl stop -m immediate ${data}`);
+    expect(lines(m)).toEqual([]);
+  });
+
+  it("SIGTERM aborts a tally read in flight through its signal and stops its server, before the lock and caffeinate go", async () => {
+    const m = await make();
+    const ends = watchEnds(m);
+    let folderRead = "";
+    let signal: AbortSignal | undefined;
+    const readDatabase = m.ports.tally.readDatabase;
+    m.ports.tally = {
+      ...m.ports.tally,
+      readDatabase: async (folder, since, fatal, abort) => {
+        if (folderRead !== "") return readDatabase(folder, since, fatal, abort);
+        folderRead = folder;
+        signal = abort;
+        serverUp(m, folder, 7301);
+        ends.fire();
+        return new Promise<never>((_resolve, reject) => {
+          abort?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      }
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow(/SIGTERM/u);
+    await ends.signalled.done;
+    expect(folderRead).not.toBe("");
+    expect(signal?.aborted).toBe(true);
+    expect(m.pgStops).toEqual([folderRead]);
+    const { order } = ends;
+    expect(order[0]).toBe(`pg_ctl ${folderRead} lock:true`);
+    const exit = order.findIndex((entry) => entry.startsWith("exit"));
+    expect(order[exit]).toBe("exit 143 lock:false");
+    expect(order.indexOf("caffeinate stop lock:false")).toBeLessThan(exit);
+    expect(lines(m)).toEqual([]);
   });
 });

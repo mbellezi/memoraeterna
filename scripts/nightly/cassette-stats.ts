@@ -73,7 +73,13 @@ export interface TallyPorts {
   /** The `*.json` files under `<dir>/misses/`; null when `<dir>` itself is absent. */
   countMissFiles(dir: string): Promise<number | null>;
   exists(path: string): Promise<boolean>;
-  readDatabase(folder: string, since: Date, fatalJobs: readonly string[]): Promise<DatabaseFacts>;
+  /** The signal aborts the read: its connection and its server end (`readThroughServer`). */
+  readDatabase(
+    folder: string,
+    since: Date,
+    fatalJobs: readonly string[],
+    signal?: AbortSignal
+  ): Promise<DatabaseFacts>;
   sleep(ms: number): Promise<void>;
   /** null: a failed read may be tried again; else why not (the run's hard end, M4). */
   retryAllowed?(): string | null;
@@ -330,28 +336,64 @@ export async function readDatabaseFacts(
  * The connection string holds a password: it goes to the driver only.
  */
 export function realDatabaseReader(worktree: string): TallyPorts["readDatabase"] {
-  return async (folder, since, fatalJobs) => {
-    const server = await startProfileServer(folder, { repoRoot: worktree, allowIncomplete: true });
-    const client = new pg.Client({
-      connectionString: server.connectionString,
-      options: "-c default_transaction_read_only=on -c statement_timeout=120000",
-      connectionTimeoutMillis: 10_000
-    });
-    try {
-      await client.connect();
-      return await readDatabaseFacts(
-        async (sql, params) => ({
-          rows: (await client.query(sql, params)).rows as Record<string, unknown>[]
-        }),
-        folder,
-        since,
-        fatalJobs
-      );
-    } finally {
-      await client.end().catch(() => undefined);
+  return (folder, since, fatalJobs, signal) =>
+    readThroughServer(
+      () => startProfileServer(folder, { repoRoot: worktree, allowIncomplete: true }),
+      signal,
+      async (server, onEnd) => {
+        const client = new pg.Client({
+          connectionString: server.connectionString,
+          options: "-c default_transaction_read_only=on -c statement_timeout=120000",
+          connectionTimeoutMillis: 10_000
+        });
+        onEnd(() => client.end());
+        await client.connect();
+        return readDatabaseFacts(
+          async (sql, params) => ({
+            rows: (await client.query(sql, params)).rows as Record<string, unknown>[]
+          }),
+          folder,
+          since,
+          fatalJobs
+        );
+      }
+    );
+}
+
+/**
+ * A read through a server started for it (round 4), for the KPI reads and the tally's: the server
+ * is always stopped when the read ends; an abort (the runner stopped waiting: a timeout, the
+ * budget, a signal to the runner) closes what `use` registered with `onEnd` and stops the server at
+ * once. A server cannot be cancelled while it starts, so one still starting at the abort is
+ * stopped as soon as it is up, and `use` never runs. The promise settles only after the stop.
+ */
+export async function readThroughServer<S extends { stop(): Promise<void> }, T>(
+  start: () => Promise<S>,
+  signal: AbortSignal | undefined,
+  use: (server: S, onEnd: (close: () => Promise<unknown>) => void) => Promise<T>
+): Promise<T> {
+  const abortedError = () => new Error("the read was aborted: the runner stopped waiting for it");
+  if (signal?.aborted === true) throw abortedError();
+  const server = await start();
+  const closers: (() => Promise<unknown>)[] = [];
+  let ending: Promise<void> | null = null;
+  const end = () =>
+    (ending ??= (async () => {
+      for (const close of closers) await close().catch(() => undefined);
       await server.stop();
-    }
-  };
+    })());
+  if (signal?.aborted === true) {
+    await end();
+    throw abortedError();
+  }
+  const onAbort = () => void end().catch(() => undefined);
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await use(server, (close) => closers.push(close));
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    await end();
+  }
 }
 
 export function realTallyPorts(worktree: string): TallyPorts {

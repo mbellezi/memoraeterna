@@ -9,6 +9,7 @@ import {
   collectStepTally,
   countMissFiles,
   readDatabaseFacts,
+  readThroughServer,
   remoteFigures,
   TallyTablesMissing,
   tallyRetryWaitMs,
@@ -217,5 +218,78 @@ describe("a database the tally cannot count (T194b round 2)", () => {
     expect(result.reads[0]).toMatchObject({ tries: 1, ok: false });
     expect((result.tally as { reason: string }).reason).toContain("no retry after it");
     expect(slept).toEqual([]);
+  });
+});
+
+describe("a read through its own server, aborted (T194b round 4)", () => {
+  const server = () => {
+    const events: string[] = [];
+    let up: (() => void) | null = null;
+    const start = () =>
+      new Promise<{ stop(): Promise<void> }>((resolveStart) => {
+        events.push("starting");
+        up = () => {
+          events.push("up");
+          resolveStart({
+            stop: async () => {
+              events.push("stopped");
+            }
+          });
+        };
+      });
+    return { events, start, up: () => up?.() };
+  };
+  const tick = () => new Promise((resolveTick) => setImmediate(resolveTick));
+
+  it("a server still starting at the abort is stopped once it is up, and the read never runs", async () => {
+    const fake = server();
+    const controller = new AbortController();
+    let used = false;
+    const read = readThroughServer(fake.start, controller.signal, async () => {
+      used = true;
+      return 1;
+    });
+    const settled = read.then(
+      () => "value",
+      (error: Error) => error.message
+    );
+    await tick();
+    controller.abort();
+    await tick();
+    expect(fake.events).toEqual(["starting"]);
+    fake.up();
+    expect(await settled).toMatch(/aborted/u);
+    expect(fake.events).toEqual(["starting", "up", "stopped"]);
+    expect(used).toBe(false);
+  });
+
+  it("an abort during the read closes its connection and stops its server once; a read that ends stops it too", async () => {
+    const fake = server();
+    const controller = new AbortController();
+    const read = readThroughServer(fake.start, controller.signal, (_server, onEnd) => {
+      onEnd(async () => {
+        fake.events.push("closed");
+      });
+      return new Promise<number>((_resolve, reject) => {
+        controller.signal.addEventListener("abort", () => {
+          setImmediate(() => reject(new Error("connection ended")));
+        });
+      });
+    });
+    const settled = read.then(
+      () => "value",
+      (error: Error) => error.message
+    );
+    fake.up();
+    await tick();
+    controller.abort();
+    expect(await settled).toBe("connection ended");
+    expect(fake.events).toEqual(["starting", "up", "closed", "stopped"]);
+
+    const plain = server();
+    const value = readThroughServer(plain.start, undefined, async () => 7);
+    plain.up();
+    expect(await value).toBe(7);
+    expect(plain.events).toEqual(["starting", "up", "stopped"]);
   });
 });

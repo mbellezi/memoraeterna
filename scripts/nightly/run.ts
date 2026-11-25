@@ -62,6 +62,7 @@ import { startProfileServer } from "../lib/profile-server.ts";
 import { configHash } from "../topics/report-data.ts";
 import {
   collectStepTally,
+  readThroughServer,
   realTallyPorts,
   type StepTallyResult,
   type TallyPorts
@@ -83,6 +84,7 @@ import {
   runsFromWorktree,
   sightSlotConflicts,
   sleepEventsFromPmset,
+  sleepLeadMs,
   zoneOf,
   type HostProcess,
   type HostReaders,
@@ -835,11 +837,15 @@ interface RunState {
   onBattery: boolean;
   f7Stopped: boolean;
   hardEnded: boolean;
-  /** The monotonic reading at the hard end's first observation (the budget's second clock). */
-  hardEndMono: number | null;
+  /** The budget's awake clock (round 4): its last sample and the awake time after the hard end. */
+  awake: { lastWall: number; lastMono: number; afterHardEndMs: number | null };
   budgetLogged: boolean;
+  /** The KPI or tally read in flight: a signal to the runner aborts it and stops its server. */
+  currentRead: InFlightRead | null;
   /** A signal to the runner (SIGTERM, SIGINT, SIGHUP): no new step or process starts. */
   signalled: string | null;
+  /** The signal's end of the run (its step, its read in flight): the run's own path awaits it. */
+  signalEnding: Promise<void> | null;
   lockLine: string | null;
   lockAtMs: number | null;
   lastProgressWrite: number;
@@ -855,7 +861,45 @@ interface RunState {
   } | null;
 }
 
+/**
+ * A KPI read or a tally read in flight (round 4): a signal to the runner aborts it (the same
+ * `AbortSignal` the budget and the read's timeout use), waits for it to settle (a server still
+ * starting is stopped by the read once it is up) and stops what its server left under the
+ * three-condition `pg_ctl` rule, before the lock line and `caffeinate` go.
+ */
+interface InFlightRead {
+  what: string;
+  controller: AbortController;
+  /** Settles (never rejects) when the read has ended. */
+  settled: Promise<void>;
+  record: StepRecord;
+  folders: string[];
+  roots: string[];
+  notBeforeMs: number;
+}
+
+/** Registers `work` as the read in flight until it settles. */
+function trackRead(state: RunState, read: Omit<InFlightRead, "settled">, work: Promise<unknown>) {
+  const entry: InFlightRead = {
+    ...read,
+    settled: work.then(
+      () => undefined,
+      () => undefined
+    )
+  };
+  state.currentRead = entry;
+  void entry.settled.then(() => {
+    if (state.currentRead === entry) state.currentRead = null;
+  });
+}
+
+/** A signal ends the run: no read starts and none goes on after an aborted one. */
+function throwIfSignalled(state: RunState, what: string): void {
+  if (state.signalled !== null) throw new Error(`the runner received ${state.signalled}: ${what}`);
+}
+
 async function heartbeat(state: RunState): Promise<void> {
+  sampleAwake(state);
   const event = state.sleepDetector.beat();
   if (event !== null) {
     state.heartbeatSleeps.push(event);
@@ -917,7 +961,6 @@ function hardEndReached(state: RunState): boolean {
   const now = state.ports.wall();
   if (now < state.hardEndMs) return false;
   state.hardEnded = true;
-  state.hardEndMono = state.ports.monotonic();
   state.hostEvents.push({
     kind: "hard-end",
     atMs: now,
@@ -931,21 +974,46 @@ function hardEndReached(state: RunState): boolean {
 export const pastBudgetReason = "past the hard end's budget";
 
 /**
- * Whether the budget after the hard end (`postHardEndMinutes`, round 3) is spent: it counts from
- * the hard-end instant across everything the runner still does (the step's end, KPI reads, the
- * tally, the observation, the record), on the wall clock from the planned hard end and on the
- * monotonic clock from its first observation, whichever runs out first (a sleep moves the wall).
+ * One sample of the budget's awake clock (round 4). The budget after the hard end bounds the time
+ * the runner keeps the machine awake and busy, so it counts awake time only: each interval between
+ * two samples counts its monotonic time, except an interval in which the wall clock ran ahead of
+ * the monotonic one by the sleep lead (`sleepLeadMs`, the heartbeat's own sleep rule), which is a
+ * sleep and counts nothing; the interval that holds the hard end counts only its part after it.
+ * The code does NOT rely on what the monotonic clock does during a sleep (macOS's stops, a
+ * boot-time clock would run on): a detected sleep's interval counts zero, never its monotonic
+ * delta, and the awake part of that interval (at most one sample's gap) is given back to the run.
+ * Nor does it rely on the wall clock being steady: a wall set back, or stepped forward by less than
+ * the lead, changes nothing, as awake intervals count monotonic time.
+ */
+function sampleAwake(state: RunState): void {
+  const wall = state.ports.wall();
+  const mono = state.ports.monotonic();
+  const wallDelta = wall - state.awake.lastWall;
+  const monoDelta = mono - state.awake.lastMono;
+  state.awake.lastWall = wall;
+  state.awake.lastMono = mono;
+  if (!state.hardEnded) return;
+  const awake = wallDelta - monoDelta >= sleepLeadMs ? 0 : Math.max(0, monoDelta);
+  state.awake.afterHardEndMs =
+    state.awake.afterHardEndMs === null
+      ? Math.max(0, Math.min(awake, wall - state.hardEndMs))
+      : state.awake.afterHardEndMs + awake;
+}
+
+/**
+ * Whether the budget after the hard end (`postHardEndMinutes`) is spent: the awake time after the
+ * hard end (`sampleAwake`) across everything the runner still does (the step's end, KPI reads, the
+ * tally, the observation, the record). A run that wakes after a long sleep past the hard end still
+ * has its whole budget; the sleep it recorded makes it inconclusive unless a red rule applies.
  */
 function budgetSpent(state: RunState): boolean {
   if (!hardEndReached(state)) return false;
-  const budgetMs = state.options.plan.postHardEndMinutes * 60_000;
-  const spent =
-    state.ports.wall() >= state.hardEndMs + budgetMs ||
-    state.ports.monotonic() >= (state.hardEndMono ?? state.ports.monotonic()) + budgetMs;
+  sampleAwake(state);
+  const spent = (state.awake.afterHardEndMs ?? 0) >= state.options.plan.postHardEndMinutes * 60_000;
   if (spent && !state.budgetLogged) {
     state.budgetLogged = true;
     state.ports.log(
-      `the budget after the hard end (${state.options.plan.postHardEndMinutes} min) is spent at ${iso(state.ports.wall())}: what is not read is unmeasured`
+      `the budget after the hard end (${state.options.plan.postHardEndMinutes} awake min) is spent at ${iso(state.ports.wall())}: what is not read is unmeasured`
     );
   }
   return spent;
@@ -1791,6 +1859,7 @@ async function readStep(
   };
   let readStopped: StopReason | null = null;
   for (const read of step.reads ?? []) {
+    throwIfSignalled(state, `the read ${read.reader} of ${step.id} does not start`);
     // Past the budget after the hard end no read starts: its KPIs are unmeasured.
     if (budgetSpent(state)) {
       readStopped = "budget";
@@ -1804,12 +1873,21 @@ async function readStep(
     };
     const controller = new AbortController();
     const readStartWall = state.ports.wall();
-    const result = await beatWhile(
+    const work = state.ports.readKpis(read, { ...context, signal: controller.signal });
+    trackRead(
       state,
-      state.ports.readKpis(read, { ...context, signal: controller.signal }),
-      limits,
-      () => controller.abort()
+      {
+        what: `the read ${read.reader} of ${step.id}`,
+        controller,
+        record,
+        folders: stepFolders(state, step, record),
+        roots: runRoots(state, record),
+        notBeforeMs: startResolutionFloor(readStartWall)
+      },
+      work
     );
+    const result = await beatWhile(state, work, limits, () => controller.abort());
+    throwIfSignalled(state, `the read ${read.reader} of ${step.id} was aborted`);
     if (result.kind === "value") lines.push(...result.value);
     else if (result.kind === "error")
       state.ports.log(
@@ -2062,49 +2140,38 @@ export function realReadKpis(worktree: string): RunPorts["readKpis"] {
       case "tree-db": {
         const base = step.clones?.[String(read.clone)] as string;
         const clone = clonePath(context.plan, context.paths, String(read.clone), base);
-        const server = await startProfileServer(clone, {
-          repoRoot: worktree,
-          allowIncomplete: true
-        });
-        const client = new pg.Client({
-          connectionString: server.connectionString,
-          options: "-c default_transaction_read_only=on -c statement_timeout=120000"
-        });
-        // An aborted read (the runner stopped waiting) ends its connection and its server now.
-        let ended = false;
-        const endRead = async () => {
-          if (ended) return;
-          ended = true;
-          await client.end().catch(() => undefined);
-          await server.stop();
-        };
-        const onAbort = () => void endRead().catch(() => undefined);
-        if (context.signal?.aborted) onAbort();
-        else context.signal?.addEventListener("abort", onAbort, { once: true });
-        try {
-          await client.connect();
-          const report = await collectKpi(client, {
-            asOf: null,
-            stuckMinutes: 60,
-            label: String(read.profile),
-            connection: {
-              host: "127.0.0.1",
-              port: null,
-              name: server.database,
-              provenance: "scratch" as never
-            },
-            kpis: {
-              step: step.id,
-              profile: String(read.profile),
-              ...(read.inboxCount === true ? { inboxCount: true } : {}),
-              ...(read.stuckJobs === true ? { stuckJobs: true } : {})
-            }
-          });
-          return report.kpis;
-        } finally {
-          context.signal?.removeEventListener("abort", onAbort);
-          await endRead();
-        }
+        // An aborted read (the runner stopped waiting) ends its connection and its server now; a
+        // server still starting at the abort is stopped once it is up (round 4).
+        return readThroughServer(
+          () => startProfileServer(clone, { repoRoot: worktree, allowIncomplete: true }),
+          context.signal,
+          async (server, onEnd) => {
+            const client = new pg.Client({
+              connectionString: server.connectionString,
+              options: "-c default_transaction_read_only=on -c statement_timeout=120000"
+            });
+            onEnd(() => client.end());
+            await client.connect();
+            const report = await collectKpi(client, {
+              asOf: null,
+              stuckMinutes: 60,
+              label: String(read.profile),
+              connection: {
+                host: "127.0.0.1",
+                port: null,
+                name: server.database,
+                provenance: "scratch" as never
+              },
+              kpis: {
+                step: step.id,
+                profile: String(read.profile),
+                ...(read.inboxCount === true ? { inboxCount: true } : {}),
+                ...(read.stuckJobs === true ? { stuckJobs: true } : {})
+              }
+            });
+            return report.kpis;
+          }
+        );
       }
       default:
         throw new Error(`no reader ${read.reader}`);
@@ -2256,8 +2323,9 @@ async function refuse(
 /**
  * After an exception inside a run: the process step that runs (its sidecar, its group and the
  * processes the step can be shown to have started) is ended as at a step's end, else its group
- * gets SIGTERM and SIGKILL at once; what was done is written to `defect.json` in the run's record
- * folder and to the log. Never throws.
+ * gets SIGTERM and SIGKILL at once; a KPI or tally read in flight is aborted, awaited (bounded)
+ * and what its server left is stopped under the three conditions (round 4); what was done is
+ * written to `defect.json` in the run's record folder and to the log. Never throws.
  */
 async function endAfterException(state: RunState, error: unknown): Promise<void> {
   const current = state.current;
@@ -2295,6 +2363,35 @@ async function endAfterException(state: RunState, error: unknown): Promise<void>
     }
     done.survivors = [...current.record.survivors];
     done.killed = [...current.record.killed];
+  }
+  const read = state.currentRead;
+  state.currentRead = null;
+  if (read !== null) {
+    done.step ??= read.record.id;
+    const survivors = read.record.survivors.length;
+    const killed = read.record.killed.length;
+    try {
+      read.controller.abort();
+      read.record.killed.push(`${read.what} aborted (after an exception)`);
+      // The aborted read settles once its server is stopped (one still starting, once it is up).
+      const settled = await beatWhile(state, read.settled, {
+        deadlineMono: state.ports.monotonic() + pgStopCallMs,
+        stopAtHardEnd: false,
+        stopAtBudget: false
+      });
+      if (settled.kind === "stopped")
+        done.notes.push(`${read.what} did not settle in ${pgStopCallMs / 1000} s after its abort`);
+      await stopOwnPostmasters(state, read.record, read.folders, read.roots, read.notBeforeMs);
+    } catch (inner) {
+      done.notes.push(`${read.what}: its end failed: ${(inner as Error).message}`);
+    }
+    if (read.record !== current?.record) {
+      done.survivors.push(...read.record.survivors.slice(survivors));
+      done.killed.push(...read.record.killed.slice(killed));
+    } else {
+      done.survivors = [...read.record.survivors];
+      done.killed = [...read.record.killed];
+    }
   }
   const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
   state.ports.log(
@@ -2347,12 +2444,17 @@ export async function endOnSignal(
     const state = run.state;
     if (state !== null) {
       state.signalled = signal;
-      try {
+      // The run's own path (an aborted read wakes it) waits for this end before its lock line and
+      // caffeinate go: a read's server is stopped first (round 4).
+      state.signalEnding = (async () => {
         if (run.buildPid !== null && signallable(run.buildPid)) {
           state.ports.signalGroup(run.buildPid, "SIGTERM");
           state.ports.signalGroup(run.buildPid, "SIGKILL");
         }
         await endAfterException(state, new Error(`the runner received ${signal}`));
+      })();
+      try {
+        await state.signalEnding;
       } catch (error) {
         log(`on ${signal}: the run's end failed: ${(error as Error).message}`);
       }
@@ -2481,9 +2583,11 @@ async function runOneInner(
     onBattery: false,
     f7Stopped: false,
     hardEnded: false,
-    hardEndMono: null,
+    awake: { lastWall: startMs, lastMono: ports.monotonic(), afterHardEndMs: null },
     budgetLogged: false,
+    currentRead: null,
     signalled: null,
+    signalEnding: null,
     lockLine: null,
     lockAtMs: null,
     lastProgressWrite: startMs,
@@ -2773,13 +2877,32 @@ async function runOneInner(
     const tallyPorts: TallyPorts = {
       ...ports.tally,
       readDatabase: async (folder, since, fatalJobs) => {
+        throwIfSignalled(state, `the tally's read of ${folder} does not start`);
         if (budgetSpent(state))
           throw new Error(`${pastBudgetReason}: the read of ${folder} is not started`);
         const readStartWall = ports.wall();
-        const read = await beatWhile(state, ports.tally.readDatabase(folder, since, fatalJobs), {
-          deadlineMono: null,
-          stopAtHardEnd: false
-        });
+        const controller = new AbortController();
+        const work = ports.tally.readDatabase(folder, since, fatalJobs, controller.signal);
+        if (tallied !== null)
+          trackRead(
+            state,
+            {
+              what: `the tally's read of ${folder}`,
+              controller,
+              record: tallied,
+              folders: [folder],
+              roots: runRoots(state, tallied),
+              notBeforeMs: startResolutionFloor(readStartWall)
+            },
+            work
+          );
+        const read = await beatWhile(
+          state,
+          work,
+          { deadlineMono: null, stopAtHardEnd: false },
+          () => controller.abort()
+        );
+        throwIfSignalled(state, `the tally's read of ${folder} was aborted`);
         if (read.kind === "value") return read.value;
         if (read.kind === "error") throw read.error;
         // Aborted: the server this read started is stopped under the three conditions.
@@ -2795,11 +2918,14 @@ async function runOneInner(
           `${read.by === "budget" ? `${pastBudgetReason}: ` : ""}the read of ${folder} stopped (${read.by})`
         );
       },
-      sleep: (ms) => waitBeating(state, ms, () => hardEndReached(state)),
+      sleep: (ms) =>
+        waitBeating(state, ms, () => hardEndReached(state) || state.signalled !== null),
       retryAllowed: () =>
-        hardEndReached(state)
-          ? `the hard end ${iso(state.hardEndMs)} has come: no retry after it`
-          : null
+        state.signalled !== null
+          ? `the runner received ${state.signalled}: no retry`
+          : hardEndReached(state)
+            ? `the hard end ${iso(state.hardEndMs)} has come: no retry after it`
+            : null
     };
     for (const step of plan.steps) {
       const record = steps.get(step.id) as StepRecord;
@@ -2851,6 +2977,8 @@ async function runOneInner(
         },
         tallyPorts
       );
+      // The tally takes a failed read as unmeasured: after a signal the run ends here instead.
+      throwIfSignalled(state, `the tally of ${step.id} ends`);
       tallies[step.id] = result;
       if (result.tally.measured) {
         byStep[step.id] = {
@@ -2989,12 +3117,15 @@ async function runOneInner(
       verdict: null,
       reasons: []
     };
+    throwIfSignalled(state, "no record and no line are written");
     const line = await finish(state, record);
     return { runId: state.runId, line, notLogged: null };
   } catch (error) {
     // A runner defect inside the run: the step that runs is ended and listed before the lock line
-    // and caffeinate go (the finally below), and the folder keeps no line (recover reads it).
-    await endAfterException(state, error);
+    // and caffeinate go (the finally below), and the folder keeps no line (recover reads it). After
+    // a signal, its own end does that: it is awaited instead.
+    if (state.signalEnding !== null) await state.signalEnding.catch(() => undefined);
+    else await endAfterException(state, error);
     throw error;
   } finally {
     // The line is written (or the runner died): the lock line goes, then caffeinate.

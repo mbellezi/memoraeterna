@@ -307,9 +307,11 @@ code is reported (`ratchet.exitCode`, it fails on any metric's growth); every ot
 its unit, `soak-report` included (every gating step exits 0). The run's hard end is the earlier of start + 9 h and
 08:30 local (F7: 08:00; `--hard-end hh:mm` replaces the wall-clock end), checked in every phase. Without `--hard-end`,
 a start between that wall-clock end and `nightStart` (20:00 local) is refused before its folder (exit 3): a working
-day's run never starts. After the hard end one budget, `postHardEndMinutes` (45), counts from its instant across
-everything the runner still does (the step's end, KPI reads, the tally's database reads, the observation after the
-tally, the record); when it runs out, a read in flight is aborted (a read stopped at its own timeout is aborted too),
+day's run never starts. After the hard end one budget, `postHardEndMinutes` (45), counts the runner's awake time from
+its instant (a sleep the heartbeat detects counts nothing, so a run that wakes long after the hard end still has 45
+minutes and its recorded sleep makes it inconclusive; T194b round 4) across everything the runner still does (the
+step's end, KPI reads, the tally's database reads, the observation after the tally, the record); when it runs out, a
+read in flight is aborted (a read stopped at its own timeout is aborted too),
 what was not read is unmeasured with the reason "past the hard end's budget", and the record and the line are written.
 Such an unmeasured read reads as the verdict rules below already say: an unmeasured tally is red (rule 1; the
 observation after the tally not read leaves every started step's tally unmeasured), an unmeasured KPI is red (rule 3).
