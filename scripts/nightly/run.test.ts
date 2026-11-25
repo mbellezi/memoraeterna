@@ -13,6 +13,7 @@ import {
   nextLocalTime,
   nightlyLoop,
   nightlySkipMs,
+  realRunPorts,
   runOne,
   runSeries,
   StartRefused,
@@ -430,5 +431,41 @@ describe("ids and templates", () => {
       "j1",
       "cmdk"
     ]);
+  });
+});
+
+describe("the real spawn port", () => {
+  it("runs a step in its own process group, so one group signal stops its children too", async () => {
+    const m = await make();
+    const ports = realRunPorts(m.worktree);
+    const out = join(m.root, "out.log");
+    const spawned = ports.spawn({
+      stepId: "group",
+      command: "/bin/sh",
+      argv: ["-c", "sleep 30 & echo $!; wait"],
+      env: { PATH: "/usr/bin:/bin" },
+      cwd: m.root,
+      stdout: out,
+      stderr: join(m.root, "err.log")
+    });
+    let child = Number.NaN;
+    for (let tries = 0; tries < 50 && !Number.isInteger(child); tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const text = readFileSync(out, "utf8").trim();
+      if (text !== "") child = Number(text);
+    }
+    expect(Number.isInteger(child)).toBe(true);
+    ports.signalGroup(spawned.pid, "SIGTERM");
+    expect(await spawned.exited).toMatchObject({ signal: "SIGTERM" });
+    let alive = true;
+    for (let tries = 0; tries < 50 && alive; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      try {
+        process.kill(child, 0);
+      } catch {
+        alive = false;
+      }
+    }
+    expect(alive).toBe(false);
   });
 });
