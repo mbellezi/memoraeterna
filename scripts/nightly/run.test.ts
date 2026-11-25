@@ -16,6 +16,7 @@ import {
   passingBehaviours,
   runnerPid,
   writeFirstrunReport,
+  writeJourneys,
   type FakeMachine
 } from "./run-fakes.ts";
 import { heartbeatMs } from "./host.ts";
@@ -1125,6 +1126,30 @@ describe("T194b round 3", () => {
     await runOne(m.options(), m.ports);
     expect(m.pgStops).toEqual([data]);
     expect(m.signals.some((signal) => signal.startsWith("6001 "))).toBe(false);
+  });
+
+  it("the journeys run folder stays allowed under the same three conditions", async () => {
+    const m = await make();
+    let data = "";
+    m.behaviours.j1 = {
+      durationMs: 5 * 60_000,
+      act: async (spec, fake) => {
+        const startedAt = fake.wallMs;
+        const run = spec.env.MEMORA_JOURNEYS_RUN as string;
+        data = join(fake.worktree, ".cache", "f6", "scratch", "journeys", run, "profile", "pg");
+        await mkdir(data, { recursive: true });
+        await writeFile(join(data, "postmaster.pid"), pidFile(6002, data, startedAt));
+        fake.rows.push({
+          pid: 6002,
+          ppid: 1,
+          startedAtMs: startedAt,
+          command: `${fake.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data}`
+        });
+        await writeJourneys(fake, spec, { passed: true });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.pgStops).toEqual([data]);
   });
 
   it("pg_ctl needs all three conditions: each one failing alone leaves the file alone", async () => {
