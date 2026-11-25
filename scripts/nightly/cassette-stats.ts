@@ -1,0 +1,321 @@
+// The tally of a nightly run (F6 `exit-runs.md` 3.1, D26; T194b): per started step, gating or
+// reported, its cassette misses, live local misses, live remote tokens, real remote rows and
+// dollars, read after the steps from what the step left: the `misses/*.json` files of each cassette
+// copy it replayed (or its report's count when larger), and the `ai_task_runs` of every data folder
+// it kept, through one read-only sidecar per folder. A read that fails is tried three times over
+// ten minutes (`tallyFromReadAttempts`); a folder still unreadable, or a named cassette copy or
+// journeys run folder that is absent, makes the step's tally unmeasured, which is red (3.3 row 1).
+//
+// The same read gives each step's fatal jobs (the plan's declaration) and the unit failures the
+// tally owns (RX-17): a matching stage skipped `waiting_for_decider`, or a `rankerNotValidated` row.
+// Nothing here decides a verdict: `verdict.ts` does, from the record this feeds.
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+
+import pg from "pg";
+
+import { startProfileServer } from "../lib/profile-server.ts";
+import {
+  isRealRemoteRow,
+  tallyFromReadAttempts,
+  tallyReadTries,
+  type MeasuredTally,
+  type RemoteRow,
+  type StepTally,
+  type TallyReadAttempt
+} from "./verdict.ts";
+
+/** 3.1: three tries over ten minutes, so two waits of five minutes between them. */
+export const tallyRetryWaitMs = 5 * 60_000;
+
+/** A remote row with the dollars it adds (`cost_estimate` + `budget_estimate_usd`, 3.1). */
+export interface CostedRemoteRow extends RemoteRow {
+  budgetEstimateUsd: number;
+}
+
+/** What one kept data folder says (a read-only sidecar, rows since the step started). */
+export interface DatabaseFacts {
+  remoteRows: readonly CostedRemoteRow[];
+  /** Failed jobs of the declared types (`any`: every type), since the step started. */
+  fatalJobs: number;
+  /** Matching stages skipped for want of a decider (`waiting_for_decider`). */
+  deciderSkips: number;
+  /** `rankerNotValidated` in a job or an AI call's error. */
+  rankerNotValidated: number;
+}
+
+export interface CassetteCopy {
+  name: string;
+  /** The copy the step replayed (`<copy>/misses/` holds its misses). */
+  dir: string;
+}
+
+/** Everything the tally of one started step reads. */
+export interface StepTallySources {
+  step: string;
+  /** The cassette copies the step replays (each must exist: absent is unmeasured). */
+  cassetteCopies: readonly CassetteCopy[];
+  /** Journeys run folders the step must have left (absent is unmeasured). */
+  journeysRunFolders: readonly string[];
+  /** A miss count the step's own report gives (the larger of it and the files wins). */
+  reportMisses: number | null;
+  /** Live local misses a report gives (null: none given; 0 by the runner's rule, see below). */
+  reportLiveLocalMisses: number | null;
+  /** Profile-shaped data folders the step kept (one read-only sidecar each). */
+  dataFolders: readonly string[];
+  /** Rows before this instant are not the step's. */
+  since: Date;
+  /** The plan's fatal-job declaration: job types, or `["any"]`; `[]` reads none. */
+  fatalJobs: readonly string[];
+}
+
+export interface TallyPorts {
+  /** The `*.json` files under `<dir>/misses/`; null when `<dir>` itself is absent. */
+  countMissFiles(dir: string): Promise<number | null>;
+  exists(path: string): Promise<boolean>;
+  readDatabase(folder: string, since: Date, fatalJobs: readonly string[]): Promise<DatabaseFacts>;
+  sleep(ms: number): Promise<void>;
+}
+
+export interface StepTallyResult {
+  tally: StepTally;
+  /** null: not read (a folder unreadable), so a gating unit cannot pass (U7). */
+  fatalJobs: number | null;
+  /** Failures the tally gives the step's last unit (RX-17). */
+  failures: string[];
+  /** Per folder, the tries it took (for the record). */
+  reads: { folder: string; tries: number; ok: boolean; error: string | null }[];
+}
+
+/** The real remote rows' tokens and dollars (3.1). */
+export function remoteFigures(rows: readonly CostedRemoteRow[]): {
+  realRemoteRows: number;
+  liveRemoteTokens: number;
+  dollars: number;
+} {
+  const real = rows.filter(isRealRemoteRow);
+  return {
+    realRemoteRows: real.length,
+    liveRemoteTokens: real.reduce((sum, row) => sum + row.tokens, 0),
+    dollars: Number(
+      real.reduce((sum, row) => sum + row.costEstimate + row.budgetEstimateUsd, 0).toFixed(6)
+    )
+  };
+}
+
+async function readWithTries(
+  folder: string,
+  sources: StepTallySources,
+  ports: TallyPorts
+): Promise<{ facts: DatabaseFacts | null; attempts: TallyReadAttempt[]; error: string | null }> {
+  const attempts: TallyReadAttempt[] = [];
+  let lastError: string | null = null;
+  for (let attempt = 1; attempt <= tallyReadTries; attempt += 1) {
+    try {
+      const facts = await ports.readDatabase(folder, sources.since, sources.fatalJobs);
+      const figures = remoteFigures(facts.remoteRows);
+      attempts.push({
+        ok: true,
+        tally: { misses: 0, liveLocalMisses: 0, ...figures }
+      });
+      return { facts, attempts, error: null };
+    } catch (error) {
+      lastError = `${folder}: ${(error as Error).message.split("\n")[0]?.slice(0, 200) ?? "error"}`;
+      attempts.push({ ok: false, error: lastError });
+      if (attempt < tallyReadTries) await ports.sleep(tallyRetryWaitMs);
+    }
+  }
+  return { facts: null, attempts, error: lastError };
+}
+
+/**
+ * The tally of one started step. Live local misses: a replay never runs a local miss live, since
+ * the runner refuses a plan that sets `MEMORA_AI_CASSETTE_LOCAL_MISSES` and gives every step an
+ * empty base environment; so the count is the report's when it gives one, else 0.
+ */
+export async function collectStepTally(
+  sources: StepTallySources,
+  ports: TallyPorts
+): Promise<StepTallyResult> {
+  const unmeasured: string[] = [];
+  let missFiles = 0;
+  for (const copy of sources.cassetteCopies) {
+    const count = await ports.countMissFiles(copy.dir);
+    if (count === null) unmeasured.push(`the cassette copy ${copy.name} (${copy.dir}) is absent`);
+    else missFiles += count;
+  }
+  for (const folder of sources.journeysRunFolders)
+    if (!(await ports.exists(folder)))
+      unmeasured.push(`the journeys run folder ${folder} is absent`);
+
+  const failures: string[] = [];
+  const reads: StepTallyResult["reads"] = [];
+  let fatalJobs: number | null = 0;
+  const totals = { liveRemoteTokens: 0, realRemoteRows: 0, dollars: 0 };
+  for (const folder of sources.dataFolders) {
+    const read = await readWithTries(folder, sources, ports);
+    reads.push({
+      folder,
+      tries: read.attempts.length,
+      ok: read.facts !== null,
+      error: read.error
+    });
+    const tally = tallyFromReadAttempts(read.attempts);
+    if (!tally.measured || read.facts === null) {
+      unmeasured.push(tally.measured ? `${folder}: unreadable` : tally.reason);
+      fatalJobs = null;
+      continue;
+    }
+    totals.liveRemoteTokens += tally.liveRemoteTokens;
+    totals.realRemoteRows += tally.realRemoteRows;
+    totals.dollars += tally.dollars;
+    if (fatalJobs !== null) fatalJobs += read.facts.fatalJobs;
+    if (read.facts.deciderSkips > 0)
+      failures.push(
+        `${read.facts.deciderSkips} matching stage(s) skipped waiting_for_decider in ${folder}`
+      );
+    if (read.facts.rankerNotValidated > 0)
+      failures.push(`${read.facts.rankerNotValidated} rankerNotValidated row(s) in ${folder}`);
+  }
+  if (sources.fatalJobs.length === 0) fatalJobs = fatalJobs === null ? null : 0;
+
+  if (unmeasured.length > 0)
+    return {
+      tally: { measured: false, reason: unmeasured.join("; ") },
+      fatalJobs,
+      failures,
+      reads
+    };
+  const tally: MeasuredTally = {
+    measured: true,
+    misses: Math.max(missFiles, sources.reportMisses ?? 0),
+    liveLocalMisses: sources.reportLiveLocalMisses ?? 0,
+    liveRemoteTokens: totals.liveRemoteTokens,
+    realRemoteRows: totals.realRemoteRows,
+    dollars: Number(totals.dollars.toFixed(6))
+  };
+  return { tally, fatalJobs, failures, reads };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The real readers (run at night by the runner; the tests use fakes).
+
+/** `<dir>/misses/*.json`; null when `<dir>` is absent; 0 when it has no `misses/`. */
+export async function countMissFiles(dir: string): Promise<number | null> {
+  try {
+    if (!(await stat(dir)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  try {
+    return (await readdir(join(dir, "misses"))).filter((name) => name.endsWith(".json")).length;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+}
+
+/** The SQL of the tally read [I: confirmed on the real schema at I-01]. Every table is guarded. */
+export const tallySql = {
+  remoteRows: `select r.lane, pc.base_url as "baseUrl", r.provider,
+            coalesce(m.token_usage ? 'cassette.replayed', false) as replayed, r.status,
+            coalesce(r.input_tokens, 0) + coalesce(r.output_tokens, 0) as tokens,
+            coalesce(r.cost_estimate, 0) as "costEstimate",
+            coalesce(r.budget_estimate_usd, 0) as "budgetEstimateUsd"
+       from ai_task_runs r
+       left join ai_provider_configs pc on r.lane = 'remote:' || pc.id::text
+       left join lateral (select token_usage from monitoring_operations
+                           where ai_task_run_id = r.id limit 1) m on true
+      where r.lane like 'remote:%' and r.started_at >= $1`,
+  fatalJobs: `select count(*)::int as n from jobs
+      where status = 'failed' and coalesce(finished_at, updated_at, created_at) >= $1
+        and ($2::text[] = array['any'] or type = any($2::text[]))`,
+  deciderSkips: `select count(*)::int as n from ingestion_runs
+      where stages_checkpoint::text like '%waiting_for_decider%'
+        and coalesce(completed_at, updated_at, created_at) >= $1`,
+  rankerNotValidated: `select (select count(*) from jobs
+        where error like '%rankerNotValidated%' and coalesce(finished_at, updated_at, created_at) >= $1)
+      + (select count(*) from ai_task_runs where error like '%rankerNotValidated%' and started_at >= $1)
+      as n`
+} as const;
+
+/**
+ * Reads one kept data folder through a read-only sidecar started on it (the folder is the run's
+ * clone, under the runner worktree's `.cache/f6/scratch/`, which `startProfileServer` checks).
+ * The connection string holds a password: it goes to the driver only.
+ */
+export function realDatabaseReader(worktree: string): TallyPorts["readDatabase"] {
+  return async (folder, since, fatalJobs) => {
+    const server = await startProfileServer(folder, { repoRoot: worktree, allowIncomplete: true });
+    const client = new pg.Client({
+      connectionString: server.connectionString,
+      options: "-c default_transaction_read_only=on -c statement_timeout=120000",
+      connectionTimeoutMillis: 10_000
+    });
+    try {
+      await client.connect();
+      const has = async (table: string) =>
+        (await client.query<{ t: string | null }>("select to_regclass($1)::text as t", [table]))
+          .rows[0]?.t !== null;
+      const count = async (sql: string, params: unknown[]) =>
+        Number((await client.query<{ n: string | number }>(sql, params)).rows[0]?.n ?? 0);
+      const remoteRows: CostedRemoteRow[] = (await has("ai_task_runs"))
+        ? (
+            await client.query<{
+              lane: string;
+              baseUrl: string | null;
+              provider: string | null;
+              replayed: boolean;
+              status: string;
+              tokens: string | number;
+              costEstimate: string | number;
+              budgetEstimateUsd: string | number;
+            }>(tallySql.remoteRows, [since])
+          ).rows.map((row) => ({
+            lane: row.lane,
+            baseUrl: row.baseUrl,
+            provider: row.provider,
+            marks: row.replayed ? ["cassette.replayed"] : [],
+            status: row.status,
+            tokens: Number(row.tokens),
+            costEstimate: Number(row.costEstimate),
+            budgetEstimateUsd: Number(row.budgetEstimateUsd)
+          }))
+        : [];
+      const jobs = await has("jobs");
+      return {
+        remoteRows,
+        fatalJobs:
+          jobs && fatalJobs.length > 0
+            ? await count(tallySql.fatalJobs, [since, [...fatalJobs]])
+            : 0,
+        deciderSkips: (await has("ingestion_runs"))
+          ? await count(tallySql.deciderSkips, [since])
+          : 0,
+        rankerNotValidated:
+          jobs && (await has("ai_task_runs"))
+            ? await count(tallySql.rankerNotValidated, [since])
+            : 0
+      };
+    } finally {
+      await client.end().catch(() => undefined);
+      await server.stop();
+    }
+  };
+}
+
+export function realTallyPorts(worktree: string): TallyPorts {
+  return {
+    countMissFiles,
+    exists: async (path) => {
+      try {
+        await stat(path);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    readDatabase: realDatabaseReader(worktree),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  };
+}

@@ -1,0 +1,173 @@
+// The tally of one step (T194b, 3.1): miss files, real remote rows, fatal jobs, three tries.
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  collectStepTally,
+  countMissFiles,
+  remoteFigures,
+  tallyRetryWaitMs,
+  type DatabaseFacts,
+  type StepTallySources,
+  type TallyPorts
+} from "./cassette-stats.ts";
+import { remoteRow } from "./run-fakes.ts";
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "nightly-tally-"));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const facts = (overrides: Partial<DatabaseFacts> = {}): DatabaseFacts => ({
+  remoteRows: [],
+  fatalJobs: 0,
+  deciderSkips: 0,
+  rankerNotValidated: 0,
+  ...overrides
+});
+
+function sources(overrides: Partial<StepTallySources> = {}): StepTallySources {
+  return {
+    step: "firstrun",
+    cassetteCopies: [{ name: "firstrun-hybrid-f6", dir: join(dir, "copy") }],
+    journeysRunFolders: [],
+    reportMisses: null,
+    reportLiveLocalMisses: null,
+    dataFolders: [join(dir, "profile")],
+    since: new Date(0),
+    fatalJobs: ["any"],
+    ...overrides
+  };
+}
+
+function ports(read: (attempt: number) => DatabaseFacts, slept: number[] = []): TallyPorts {
+  let attempt = 0;
+  return {
+    countMissFiles,
+    exists: async () => true,
+    readDatabase: async () => read((attempt += 1)),
+    sleep: async (ms) => {
+      slept.push(ms);
+    }
+  };
+}
+
+describe("collectStepTally", () => {
+  it("a clean step: every field 0, its fatal jobs read", async () => {
+    await mkdir(join(dir, "copy"), { recursive: true });
+    const result = await collectStepTally(
+      sources(),
+      ports(() => facts())
+    );
+    expect(result.tally).toEqual({
+      measured: true,
+      misses: 0,
+      liveLocalMisses: 0,
+      liveRemoteTokens: 0,
+      realRemoteRows: 0,
+      dollars: 0
+    });
+    expect(result.fatalJobs).toBe(0);
+  });
+
+  it("counts miss files and takes the larger of them and the report's", async () => {
+    await mkdir(join(dir, "copy", "misses"), { recursive: true });
+    await writeFile(join(dir, "copy", "misses", "a.json"), "{}");
+    await writeFile(join(dir, "copy", "misses", "b.json"), "{}");
+    await writeFile(join(dir, "copy", "misses", "notes.txt"), "");
+    expect(
+      (
+        await collectStepTally(
+          sources(),
+          ports(() => facts())
+        )
+      ).tally
+    ).toMatchObject({ misses: 2 });
+    expect(
+      (
+        await collectStepTally(
+          sources({ reportMisses: 5 }),
+          ports(() => facts())
+        )
+      ).tally
+    ).toMatchObject({ misses: 5 });
+  });
+
+  it("an absent copy is unmeasured", async () => {
+    const result = await collectStepTally(
+      sources(),
+      ports(() => facts())
+    );
+    expect(result.tally).toMatchObject({ measured: false });
+    expect(result.tally.measured === false && result.tally.reason).toContain("absent");
+  });
+
+  it("a database read three times with five minutes between, then unmeasured with fatal jobs not read", async () => {
+    await mkdir(join(dir, "copy"), { recursive: true });
+    const slept: number[] = [];
+    const result = await collectStepTally(
+      sources(),
+      ports(() => {
+        throw new Error("connection refused");
+      }, slept)
+    );
+    expect(slept).toEqual([tallyRetryWaitMs, tallyRetryWaitMs]);
+    expect(result.reads[0]).toMatchObject({ tries: 3, ok: false });
+    expect(result.tally.measured).toBe(false);
+    expect(result.fatalJobs).toBeNull();
+  });
+
+  it("a second try that reads counts", async () => {
+    await mkdir(join(dir, "copy"), { recursive: true });
+    const result = await collectStepTally(
+      sources(),
+      ports((attempt) => {
+        if (attempt === 1) throw new Error("starting up");
+        return facts({ fatalJobs: 2 });
+      })
+    );
+    expect(result.tally.measured).toBe(true);
+    expect(result.fatalJobs).toBe(2);
+    expect(result.reads[0]?.tries).toBe(2);
+  });
+
+  it("real remote rows count with tokens and dollars; a replayed or loopback row does not", async () => {
+    await mkdir(join(dir, "copy"), { recursive: true });
+    const replayed = { ...remoteRow, marks: ["cassette.replayed"] };
+    const loopback = { ...remoteRow, baseUrl: "http://127.0.0.1:4010/v1" };
+    const result = await collectStepTally(
+      sources(),
+      ports(() => facts({ remoteRows: [remoteRow, replayed, loopback] }))
+    );
+    expect(result.tally).toMatchObject({
+      realRemoteRows: 1,
+      liveRemoteTokens: remoteRow.tokens,
+      dollars: 0.01
+    });
+    expect(remoteFigures([replayed, loopback]).realRemoteRows).toBe(0);
+  });
+
+  it("decider skips and unvalidated rankers fail the step's last unit; [] fatal jobs reads none", async () => {
+    await mkdir(join(dir, "copy"), { recursive: true });
+    const result = await collectStepTally(
+      sources({ fatalJobs: [] }),
+      ports(() => facts({ fatalJobs: 3, deciderSkips: 1, rankerNotValidated: 2 }))
+    );
+    expect(result.fatalJobs).toBe(0);
+    expect(result.failures).toHaveLength(2);
+  });
+
+  it("an absent journeys run folder is unmeasured", async () => {
+    const result = await collectStepTally(
+      sources({ cassetteCopies: [], dataFolders: [], journeysRunFolders: [join(dir, "gone")] }),
+      { ...ports(() => facts()), exists: async () => false }
+    );
+    expect(result.tally.measured).toBe(false);
+  });
+});
