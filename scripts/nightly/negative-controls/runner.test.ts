@@ -22,6 +22,11 @@ import {
 import { runOne, type RunPlan } from "../run.ts";
 import { commitA } from "../test-fixtures.ts";
 
+// The fake machine's clock (`fakeT0`, 00:30Z) is a night start only where it is evening or night
+// locally, and the start refusals read the machine's zone, which follows the owner's travel: the
+// file pins its zone as `run.test.ts` does (round 5; vitest's forks pool gives it its own process).
+process.env.TZ = "America/Sao_Paulo";
+
 let machine: FakeMachine | null = null;
 
 afterEach(async () => {

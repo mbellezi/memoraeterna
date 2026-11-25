@@ -91,7 +91,14 @@ import {
   type Refusal,
   type SleepEvent
 } from "./host.ts";
-import { acquireDelegatedHold, defaultLockPath, LockRefusal, stepEnvironment } from "./lock.ts";
+import {
+  acquireDelegatedHold,
+  defaultLockPath,
+  LockRefusal,
+  stepEnvironment,
+  type DelegatedHold,
+  type HoldOptions
+} from "./lock.ts";
 import {
   observe,
   readProvisioningRecord,
@@ -622,6 +629,8 @@ export interface RunPorts {
   /** `caffeinate -i -s -w <pid>`: held from the lock to the log line. */
   caffeinate(pid: number): { stop(): void };
   log(message: string): void;
+  /** The lock instant's hold (`lock.ts`); absent, `acquireDelegatedHold` (a test wraps its release). */
+  acquireHold?: (options: HoldOptions) => Promise<DelegatedHold>;
 }
 
 export interface ReadContext {
@@ -840,8 +849,12 @@ interface RunState {
   /** The budget's awake clock (round 4): its last sample and the awake time after the hard end. */
   awake: { lastWall: number; lastMono: number; afterHardEndMs: number | null };
   budgetLogged: boolean;
-  /** The KPI or tally read in flight: a signal to the runner aborts it and stops its server. */
-  currentRead: InFlightRead | null;
+  /**
+   * What the runner asked to start and has not seen settle (round 5): a sidecar still starting, a
+   * KPI or tally read (its server), a prepare clone. Every ending path ends each one before the
+   * lock line and `caffeinate` go (`endInFlight`).
+   */
+  inFlight: Set<InFlight>;
   /** A signal to the runner (SIGTERM, SIGINT, SIGHUP): no new step or process starts. */
   signalled: string | null;
   /** The signal's end of the run (its step, its read in flight): the run's own path awaits it. */
@@ -855,42 +868,82 @@ interface RunState {
   current: {
     step: RunPlanStep;
     record: StepRecord;
-    spawned: Spawned;
+    /** Null from the sidecar's start to the step's spawn. */
+    spawned: Spawned | null;
     startWall: number;
     sidecar: { stop(): Promise<void> } | null;
   } | null;
 }
 
 /**
- * A KPI read or a tally read in flight (round 4): a signal to the runner aborts it (the same
- * `AbortSignal` the budget and the read's timeout use), waits for it to settle (a server still
- * starting is stopped by the read once it is up) and stops what its server left under the
- * three-condition `pg_ctl` rule, before the lock line and `caffeinate` go.
+ * One thing the runner asked to start and has not seen settle (round 5): a sidecar still starting,
+ * a KPI or tally read in flight (round 4: its server may be starting), a prepare clone (`cp -cR`).
+ * Registered from the moment it is asked for; `endInFlight` cancels it, waits for it to settle
+ * (bounded: `inFlightSettleMs`) and stops what its server left under the three-condition `pg_ctl`
+ * rule, before the lock line and `caffeinate` go.
  */
-interface InFlightRead {
+interface InFlight {
   what: string;
-  controller: AbortController;
-  /** Settles (never rejects) when the read has ended. */
+  /** Cancels it: aborts a read or a clone; a sidecar still starting is stopped once it is up. */
+  abort(): void;
+  /** Settles (never rejects) when it has ended: a cancelled sidecar, once it is up and stopped. */
   settled: Promise<void>;
   record: StepRecord;
   folders: string[];
+  /** The roots `pg_ctl` may act in (none for a clone: it starts no server). */
   roots: string[];
   notBeforeMs: number;
+  /** What it may leave in the run's folder once ended (a half clone), named in the record. */
+  leftover?: () => string | null;
 }
 
-/** Registers `work` as the read in flight until it settles. */
-function trackRead(state: RunState, read: Omit<InFlightRead, "settled">, work: Promise<unknown>) {
-  const entry: InFlightRead = {
-    ...read,
+/** Registers `work` as in flight until it settles. */
+function track(state: RunState, entry: Omit<InFlight, "settled">, work: Promise<unknown>) {
+  const full: InFlight = {
+    ...entry,
     settled: work.then(
       () => undefined,
       () => undefined
     )
   };
-  state.currentRead = entry;
-  void entry.settled.then(() => {
-    if (state.currentRead === entry) state.currentRead = null;
+  state.inFlight.add(full);
+  void full.settled.then(() => state.inFlight.delete(full));
+  return full;
+}
+
+/**
+ * Ends one thing in flight: cancels it, waits for it to settle (bounded, the heartbeat beating),
+ * stops what its server left under the three conditions and names what it left (a half clone) in
+ * its step's record. Returns a note when it did not settle in its bound. Never throws on a `pg_ctl`
+ * failure (that is listed); a process table read may throw (the caller lists it).
+ */
+async function endInFlight(state: RunState, entry: InFlight, why: string): Promise<string[]> {
+  const notes: string[] = [];
+  entry.abort();
+  entry.record.killed.push(`${entry.what} aborted (${why})`);
+  const settled = await beatWhile(state, entry.settled, {
+    deadlineMono: state.ports.monotonic() + inFlightSettleMs,
+    stopAtHardEnd: false,
+    stopAtBudget: false
   });
+  if (settled.kind === "stopped") {
+    const note = `${entry.what} did not settle in ${inFlightSettleMs / 1000} s after its abort`;
+    entry.record.killed.push(note);
+    notes.push(note);
+  }
+  if (entry.roots.length > 0)
+    await stopOwnPostmasters(state, entry.record, entry.folders, entry.roots, entry.notBeforeMs);
+  const left = entry.leftover?.() ?? null;
+  if (left !== null) entry.record.survivors.push(left);
+  // Ended once: one that did not settle in its bound is named above and never waited for again.
+  state.inFlight.delete(entry);
+  return notes;
+}
+
+/** A started server whose `stop` runs once, whoever calls it first (a signal's end, the step's). */
+function stopOnce(server: { stop(): Promise<void> }): { stop(): Promise<void> } {
+  let stopping: Promise<void> | null = null;
+  return { stop: () => (stopping ??= server.stop()) };
 }
 
 /** A signal ends the run: no read starts and none goes on after an aborted one. */
@@ -1285,6 +1338,13 @@ export const pgStopWaitSeconds = 60;
 const pgStopCallMs = (pgStopWaitSeconds + 30) * 1000;
 
 /**
+ * The bound of the wait for one thing in flight to settle after its cancel: a sidecar or a read's
+ * server starts within `startProfileServer`'s 30 s startup bound and then stops; an aborted `cp`
+ * ends at once. The `pg_ctl` call's own bound, so a stuck one never holds the run longer than that.
+ */
+export const inFlightSettleMs = pgStopCallMs;
+
+/**
  * Stops the run's own PostgreSQL servers under `folders` (`postmasterVerdicts`), each `pg_ctl` call
  * awaited with the heartbeat beating and bounded; stale files are listed in `record`.
  */
@@ -1465,15 +1525,31 @@ async function prepareRun(
       );
     await mkdir(dirname(to), { recursive: true });
     const controller = new AbortController();
-    const result = await beatWhile(
+    const work = state.ports.clone(from, to, controller.signal);
+    // In flight until it settles (round 5): a signal aborts it too, and what it left is named.
+    const entry = track(
       state,
-      state.ports.clone(from, to, controller.signal),
-      { deadlineMono, stopAtHardEnd: true },
-      () => controller.abort()
+      {
+        what: `the clone of ${from}`,
+        abort: () => controller.abort(),
+        record,
+        folders: [to],
+        roots: [],
+        notBeforeMs: 0,
+        leftover: () =>
+          existsSync(to)
+            ? `half clone ${to} left inside the run's folder (its cp -cR was aborted)`
+            : null
+      },
+      work
+    );
+    const result = await beatWhile(state, work, { deadlineMono, stopAtHardEnd: true }, () =>
+      controller.abort()
     );
     if (result.kind === "error") throw result.error;
     if (result.kind === "stopped") {
       record.killed.push(`the clone of ${from} stopped (${result.by})`);
+      await endInFlight(state, entry, `stopped (${result.by})`);
       return result.by;
     }
     record.artifacts.push(to);
@@ -1611,17 +1687,40 @@ async function runStep(
     let sidecar: { stop(): Promise<void> } | null = null;
     if (step.sidecar !== undefined) {
       const base = step.clones?.[step.sidecar] as string;
-      sidecar = await ports.startSidecar(
-        clonePath(options.plan, state.paths, step.sidecar, base),
-        context.connection as string
+      // In flight from the ask (round 5): an end while it starts waits for it to be up, then stops it.
+      let cancelled = false;
+      const sidecarStart = ports.wall();
+      const up = ports
+        .startSidecar(
+          clonePath(options.plan, state.paths, step.sidecar, base),
+          context.connection as string
+        )
+        .then(stopOnce);
+      track(
+        state,
+        {
+          what: `the sidecar of ${step.id} (starting)`,
+          abort: () => {
+            cancelled = true;
+          },
+          record,
+          folders: stepFolders(state, step, record),
+          roots: runRoots(state, record),
+          notBeforeMs: startResolutionFloor(sidecarStart)
+        },
+        up.then(async (server) => {
+          if (cancelled) await server.stop();
+        })
       );
+      sidecar = await up;
+      // Up: the step holds it from here (no await in between), so every end stops it.
+      state.current = { step, record, spawned: null, startWall, sidecar };
     }
     let spawned: Spawned;
     try {
-      // From the sidecar's start to the step's registration (state.current), a throw (the
-      // environment, the command file, the spawn, a signal) stops the sidecar before it goes up.
-      if (state.signalled !== null)
-        throw new Error(`the runner received ${state.signalled}: the step does not start`);
+      // From the sidecar's start to the spawn, a throw (the environment, the command file, the
+      // spawn, a signal) stops the sidecar before it goes up.
+      throwIfSignalled(state, "the step does not start");
       const env = stepEnv(step, context, options.nodeBinDir, options.home);
       const argv = (step.argv ?? []).map((arg) => expandTemplate(arg, context));
       const command = expandTemplate(step.command as string, context);
@@ -1630,6 +1729,8 @@ async function runStep(
         join(logs, "command.json"),
         `${JSON.stringify({ command, argv, env: Object.keys(env).sort() }, null, 2)}\n`
       );
+      // A signal during the write: no process starts after it.
+      throwIfSignalled(state, "the step does not start");
       spawned = ports.spawn({
         stepId: step.id,
         command,
@@ -1874,11 +1975,11 @@ async function readStep(
     const controller = new AbortController();
     const readStartWall = state.ports.wall();
     const work = state.ports.readKpis(read, { ...context, signal: controller.signal });
-    trackRead(
+    const entry = track(
       state,
       {
         what: `the read ${read.reader} of ${step.id}`,
-        controller,
+        abort: () => controller.abort(),
         record,
         folders: stepFolders(state, step, record),
         roots: runRoots(state, record),
@@ -1894,17 +1995,12 @@ async function readStep(
         `read ${read.reader} of ${step.id} failed: ${(result.error as Error).message}`
       );
     else {
-      // A read stopped for any reason (its timeout included) is aborted, and a server it started
-      // is stopped under the three conditions (its own start bounds it).
+      // A read stopped for any reason (its timeout included) is aborted and awaited (bounded:
+      // a server still starting is stopped once up), and a server it started is stopped under the
+      // three conditions (its own start bounds it), before the next read (round 5).
       state.ports.log(`read ${read.reader} of ${step.id} stopped (${result.by}): aborted`);
       readStopped = result.by;
-      await stopOwnPostmasters(
-        state,
-        record,
-        stepFolders(state, step, record),
-        runRoots(state, record),
-        startResolutionFloor(readStartWall)
-      );
+      await endInFlight(state, entry, `stopped (${result.by})`);
       if (bound !== null) {
         stop = result.by;
         break;
@@ -2273,8 +2369,15 @@ export function renderRunMarkdown(record: Record<string, unknown>): string {
   ].join("\n");
 }
 
-/** Computes the verdict from the record (the line is what `recomputeRecord` gives, S9), writes it and its line. */
+/**
+ * Computes the verdict from the record (the line is what `recomputeRecord` gives, S9), writes it and
+ * its line. Every return of a run (a line, a refusal) comes through here, so first everything still
+ * in flight (a read stopped by its timeout or the budget whose server is still starting) is ended,
+ * awaited (bounded) and swept under the three conditions, and named in its step's record (round 5).
+ */
 async function finish(state: RunState, record: Record<string, unknown>): Promise<RunLogLine> {
+  for (const entry of [...state.inFlight])
+    for (const note of await endInFlight(state, entry, "the run ends")) state.ports.log(note);
   const result = recomputeRecord(record);
   const units = new Map(result.units.map((unit) => [unit.id, unit]));
   for (const step of (record.steps as StepRecord[]) ?? [])
@@ -2323,9 +2426,10 @@ async function refuse(
 /**
  * After an exception inside a run: the process step that runs (its sidecar, its group and the
  * processes the step can be shown to have started) is ended as at a step's end, else its group
- * gets SIGTERM and SIGKILL at once; a KPI or tally read in flight is aborted, awaited (bounded)
- * and what its server left is stopped under the three conditions (round 4); what was done is
- * written to `defect.json` in the run's record folder and to the log. Never throws.
+ * gets SIGTERM and SIGKILL at once; everything in flight (a sidecar still starting, a KPI or tally
+ * read, a prepare clone) is cancelled, awaited (bounded) and what its server left is stopped under
+ * the three conditions, a half clone named (round 5); what was done is written to `defect.json` in
+ * the run's record folder and to the log. Never throws.
  */
 async function endAfterException(state: RunState, error: unknown): Promise<void> {
   const current = state.current;
@@ -2336,11 +2440,25 @@ async function endAfterException(state: RunState, error: unknown): Promise<void>
     killed: [],
     notes: []
   };
+  /** What each touched record gained during this end, in the order it was touched. */
+  const touched = new Map<StepRecord, { survivors: number; killed: number }>();
+  const touch = (record: StepRecord) => {
+    if (!touched.has(record))
+      touched.set(record, { survivors: record.survivors.length, killed: record.killed.length });
+  };
   if (current !== null) {
-    try {
-      if (current.sidecar !== null) await current.sidecar.stop();
-    } catch (inner) {
-      done.notes.push(`sidecar stop failed: ${(inner as Error).message}`);
+    // The step's own lists go whole into the defect (what its end did and what it found).
+    touched.set(current.record, { survivors: 0, killed: 0 });
+    if (current.sidecar !== null) {
+      const stopped = await beatWhile(state, current.sidecar.stop(), {
+        deadlineMono: state.ports.monotonic() + inFlightSettleMs,
+        stopAtHardEnd: false,
+        stopAtBudget: false
+      });
+      if (stopped.kind === "error")
+        done.notes.push(`sidecar stop failed: ${(stopped.error as Error).message}`);
+      else if (stopped.kind === "stopped")
+        done.notes.push(`sidecar stop not answered in ${inFlightSettleMs / 1000} s`);
     }
     try {
       await endOfStep(
@@ -2354,44 +2472,33 @@ async function endAfterException(state: RunState, error: unknown): Promise<void>
       done.notes.push(
         `the step's end failed (${(inner as Error).message}): its group is signalled at once`
       );
-      for (const signal of ["SIGTERM", "SIGKILL"] as const)
-        try {
-          signalGroup(state, current.record, current.spawned.pid, signal, " (after an exception)");
-        } catch (again) {
-          done.notes.push(`${signal} failed: ${(again as Error).message}`);
-        }
+      if (current.spawned !== null)
+        for (const signal of ["SIGTERM", "SIGKILL"] as const)
+          try {
+            signalGroup(
+              state,
+              current.record,
+              current.spawned.pid,
+              signal,
+              " (after an exception)"
+            );
+          } catch (again) {
+            done.notes.push(`${signal} failed: ${(again as Error).message}`);
+          }
     }
-    done.survivors = [...current.record.survivors];
-    done.killed = [...current.record.killed];
   }
-  const read = state.currentRead;
-  state.currentRead = null;
-  if (read !== null) {
-    done.step ??= read.record.id;
-    const survivors = read.record.survivors.length;
-    const killed = read.record.killed.length;
+  for (const entry of [...state.inFlight]) {
+    done.step ??= entry.record.id;
+    touch(entry.record);
     try {
-      read.controller.abort();
-      read.record.killed.push(`${read.what} aborted (after an exception)`);
-      // The aborted read settles once its server is stopped (one still starting, once it is up).
-      const settled = await beatWhile(state, read.settled, {
-        deadlineMono: state.ports.monotonic() + pgStopCallMs,
-        stopAtHardEnd: false,
-        stopAtBudget: false
-      });
-      if (settled.kind === "stopped")
-        done.notes.push(`${read.what} did not settle in ${pgStopCallMs / 1000} s after its abort`);
-      await stopOwnPostmasters(state, read.record, read.folders, read.roots, read.notBeforeMs);
+      done.notes.push(...(await endInFlight(state, entry, "after an exception")));
     } catch (inner) {
-      done.notes.push(`${read.what}: its end failed: ${(inner as Error).message}`);
+      done.notes.push(`${entry.what}: its end failed: ${(inner as Error).message}`);
     }
-    if (read.record !== current?.record) {
-      done.survivors.push(...read.record.survivors.slice(survivors));
-      done.killed.push(...read.record.killed.slice(killed));
-    } else {
-      done.survivors = [...read.record.survivors];
-      done.killed = [...read.record.killed];
-    }
+  }
+  for (const [record, before] of touched) {
+    done.survivors.push(...record.survivors.slice(before.survivors));
+    done.killed.push(...record.killed.slice(before.killed));
   }
   const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
   state.ports.log(
@@ -2430,12 +2537,14 @@ export const signalExitCode = (signal: "SIGTERM" | "SIGINT" | "SIGHUP") =>
 /**
  * SIGTERM, SIGINT or SIGHUP to the runner, in every mode (round 3): the same path as an exception.
  * Each run in flight is marked (no new step starts), its build's group or its running step (group,
- * sidecar, the processes the step can be shown to have started) is ended and listed in
- * `defect.json`, its lock line is released and `caffeinate` stopped; then `exit` with 128 + the
- * signal's number. The folder keeps no line: `recover` reads it.
+ * sidecar, the processes the step can be shown to have started) is ended, and everything still in
+ * flight (a sidecar still starting, a read and its server, a prepare clone: round 5) is cancelled
+ * and awaited, each wait bounded, and listed in `defect.json`; only after that end (awaited, never
+ * fired and forgotten) is its lock line released and `caffeinate` stopped; then `exit` with 128 +
+ * the signal's number. The folder keeps no line: `recover` reads it.
  */
 export async function endOnSignal(
-  signal: "SIGTERM" | "SIGINT" | "SIGHUP",
+  signal: RunnerSignal,
   log: (message: string) => void,
   exit: (code: number) => void
 ): Promise<void> {
@@ -2474,15 +2583,80 @@ export async function endOnSignal(
   exit(signalExitCode(signal));
 }
 
-/** Installs `endOnSignal` for SIGTERM, SIGINT and SIGHUP (every mode: `--nightly`, `--at`, a plain run). */
+type RunnerSignal = "SIGTERM" | "SIGINT" | "SIGHUP";
+
+/**
+ * The most data directories one cleanup is bounded for (a step's clones, its journeys run, a read's
+ * server): each may take one `pg_ctl` call (`pgStopCallMs`).
+ */
+const cleanupDataDirs = 6;
+
+/**
+ * The bound of the one cleanup a signal starts (round 5), the sum of its bounded waits: the step's
+ * sidecar stop (`inFlightSettleMs`), the step's end windows (`survivorWindowMs` + `stopGraceMs`),
+ * two things in flight at once (`inFlightSettleMs` each: a read and its step's sidecar never
+ * overlap, so two is the most), a `pg_ctl` call per data directory (`pgStopCallMs` each, up to
+ * `cleanupDataDirs`), and one minute for `defect.json`, the lock line and `caffeinate`: 15.5 min.
+ * Past it the runner exits with the first signal's code whatever is left.
+ */
+export const signalCleanupBoundMs =
+  inFlightSettleMs +
+  survivorWindowMs +
+  stopGraceMs +
+  2 * inFlightSettleMs +
+  cleanupDataDirs * pgStopCallMs +
+  60_000;
+
+/**
+ * Installs the signal handlers for SIGTERM, SIGINT and SIGHUP (every mode: `--nightly`, `--at`, a
+ * plain run), for the life of the process (round 5: never `once`, so no later signal falls back to
+ * Node's default and kills the runner mid-cleanup). The first signal starts the one cleanup
+ * (`endOnSignal`); any later one, of any kind, is logged and otherwise ignored until that cleanup
+ * ends or its bound (`signalCleanupBoundMs`) expires; then `exit` runs once, with the first
+ * signal's code.
+ */
 export function installSignalHandlers(
   log: (message: string) => void,
   exit: (code: number) => void,
-  on: (signal: "SIGTERM" | "SIGINT" | "SIGHUP", handler: () => void) => void = (signal, handler) =>
-    void process.once(signal, handler)
+  on: (signal: RunnerSignal, handler: () => void) => void = (signal, handler) =>
+    void process.on(signal, handler),
+  {
+    boundMs = signalCleanupBoundMs,
+    end = endOnSignal
+  }: { boundMs?: number; end?: typeof endOnSignal } = {}
 ): void {
+  let first: RunnerSignal | null = null;
+  let exited = false;
+  const exitOnce = (code: number) => {
+    if (exited) return;
+    exited = true;
+    exit(code);
+  };
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
-    on(signal, () => void endOnSignal(signal, log, exit));
+    on(signal, () => {
+      if (first !== null) {
+        log(
+          `${signal} during the cleanup of ${first}: ignored (the cleanup goes on, bounded at ${boundMs / 1000} s)`
+        );
+        return;
+      }
+      first = signal;
+      const code = signalExitCode(signal);
+      const timer = setTimeout(() => {
+        log(
+          `the cleanup on ${signal} did not end within its bound (${boundMs / 1000} s): the runner exits`
+        );
+        exitOnce(code);
+      }, boundMs);
+      end(signal, log, (endCode) => {
+        clearTimeout(timer);
+        exitOnce(endCode);
+      }).catch((error: unknown) => {
+        clearTimeout(timer);
+        log(`the cleanup on ${signal} failed: ${(error as Error).message}`);
+        exitOnce(code);
+      });
+    });
 }
 
 export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunResult> {
@@ -2585,7 +2759,7 @@ async function runOneInner(
     hardEnded: false,
     awake: { lastWall: startMs, lastMono: ports.monotonic(), afterHardEndMs: null },
     budgetLogged: false,
-    currentRead: null,
+    inFlight: new Set(),
     signalled: null,
     signalEnding: null,
     lockLine: null,
@@ -2763,7 +2937,7 @@ async function runOneInner(
   // The lock instant: the delegated hold (C1's holder), C1's processes, then C2-C4.
   let hold: Awaited<ReturnType<typeof acquireDelegatedHold>>;
   try {
-    hold = await acquireDelegatedHold({
+    hold = await (ports.acquireHold ?? acquireDelegatedHold)({
       lockPath: options.lockPath,
       runId: state.runId,
       pid: options.pid,
@@ -2883,19 +3057,21 @@ async function runOneInner(
         const readStartWall = ports.wall();
         const controller = new AbortController();
         const work = ports.tally.readDatabase(folder, since, fatalJobs, controller.signal);
-        if (tallied !== null)
-          trackRead(
-            state,
-            {
-              what: `the tally's read of ${folder}`,
-              controller,
-              record: tallied,
-              folders: [folder],
-              roots: runRoots(state, tallied),
-              notBeforeMs: startResolutionFloor(readStartWall)
-            },
-            work
-          );
+        const entry =
+          tallied === null
+            ? null
+            : track(
+                state,
+                {
+                  what: `the tally's read of ${folder}`,
+                  abort: () => controller.abort(),
+                  record: tallied,
+                  folders: [folder],
+                  roots: runRoots(state, tallied),
+                  notBeforeMs: startResolutionFloor(readStartWall)
+                },
+                work
+              );
         const read = await beatWhile(
           state,
           work,
@@ -2905,15 +3081,9 @@ async function runOneInner(
         throwIfSignalled(state, `the tally's read of ${folder} was aborted`);
         if (read.kind === "value") return read.value;
         if (read.kind === "error") throw read.error;
-        // Aborted: the server this read started is stopped under the three conditions.
-        if (tallied !== null)
-          await stopOwnPostmasters(
-            state,
-            tallied,
-            [folder],
-            runRoots(state, tallied),
-            startResolutionFloor(readStartWall)
-          );
+        // Aborted: awaited (bounded), and the server it started is stopped under the three
+        // conditions (round 5).
+        if (entry !== null) await endInFlight(state, entry, `stopped (${read.by})`);
         throw new Error(
           `${read.by === "budget" ? `${pastBudgetReason}: ` : ""}the read of ${folder} stopped (${read.by})`
         );

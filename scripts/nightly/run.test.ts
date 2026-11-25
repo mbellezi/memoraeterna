@@ -25,6 +25,7 @@ import {
   dataDirOfCommand,
   endOnSignal,
   hardEndOf,
+  inFlightSettleMs,
   installSignalHandlers,
   pastBudgetReason,
   pastWallEndRefusal,
@@ -40,12 +41,14 @@ import {
   provenInside,
   RunnerDefect,
   runSeries,
+  signalCleanupBoundMs,
   StartRefused,
   type RunPlan,
   type RunPlanStep,
   type RunResult
 } from "./run.ts";
 import { measuredLine } from "../kpi/lines.ts";
+import { acquireDelegatedHold } from "./lock.ts";
 import { readRunLog, recover, runLogName, writeProgress, type Progress } from "./runlog.ts";
 import { commitA, commitB } from "./test-fixtures.ts";
 
@@ -1309,9 +1312,13 @@ describe("T194b round 3", () => {
     const saved = record(m, "I-01");
     const endAt = Date.parse(saved.times.endAt);
     // The ratchet's read times out (30 min), the first run's runs into the budget: aborted both.
+    // Round 5: an aborted read is awaited before the next thing, bounded by `inFlightSettleMs`;
+    // these never settle, so the one stopped by the budget adds that bound past it.
     expect(endAt).toBeGreaterThanOrEqual(budgetEnd);
-    expect(endAt).toBeLessThanOrEqual(budgetEnd + heartbeatMs);
-    expect(m.caffeinated[0]?.stopMs).toBeLessThanOrEqual(budgetEnd + heartbeatMs);
+    expect(endAt).toBeLessThanOrEqual(budgetEnd + inFlightSettleMs + heartbeatMs);
+    expect(m.caffeinated[0]?.stopMs).toBeLessThanOrEqual(
+      budgetEnd + inFlightSettleMs + heartbeatMs
+    );
     expect(aborted).toBe(2);
     expect(missingReason(saved, "firstrun.replay1.minutes")).toMatchObject({
       status: "missing",
@@ -1369,7 +1376,10 @@ describe("T194b round 3", () => {
         expect(shifted).toBe(true);
         expect(missingReason(saved, "pollers")?.reason).toBe(pastBudgetReason);
         expect(monoAfter).toBeGreaterThanOrEqual(plan.postHardEndMinutes * 60_000);
-        expect(monoAfter).toBeLessThanOrEqual(plan.postHardEndMinutes * 60_000 + 2 * heartbeatMs);
+        // Plus the bounded wait for the read the budget aborted (it never settles; round 5).
+        expect(monoAfter).toBeLessThanOrEqual(
+          plan.postHardEndMinutes * 60_000 + inFlightSettleMs + 2 * heartbeatMs
+        );
       } finally {
         await m.cleanup();
       }
@@ -1556,9 +1566,10 @@ describe("T194b round 3", () => {
     );
     expect([...handlers.keys()]).toEqual(["SIGTERM", "SIGINT", "SIGHUP"]);
     handlers.get("SIGHUP")?.();
+    // Round 5: a later signal is ignored (the first one's cleanup, here empty, decides the exit).
     handlers.get("SIGINT")?.();
     await new Promise((resolveTick) => setImmediate(resolveTick));
-    expect(codes).toEqual([129, 130]);
+    expect(codes).toEqual([129]);
     expect(readFileSync(new URL("./run.ts", import.meta.url), "utf8")).toMatch(
       /installSignalHandlers\(ports\.log, \(code\) => process\.exit\(code\)\);\n {2}if \(values\.nightly\)/u
     );
@@ -1701,5 +1712,292 @@ describe("T194b round 4: a signal while a read is in flight", () => {
     expect(order[exit]).toBe("exit 143 lock:false");
     expect(order.indexOf("caffeinate stop lock:false")).toBeLessThan(exit);
     expect(lines(m)).toEqual([]);
+  });
+});
+
+describe("T194b round 5: what the runner starts is ended before the lock line goes", () => {
+  const sidecarPlan = () =>
+    fakePlan(
+      {},
+      fakePlan().steps.map((step) => (step.id === "firstrun" ? { ...step, sidecar: "fr" } : step))
+    );
+  /**
+   * The run's ends in order, each with the lock's state. The lock's release is recorded at its call
+   * ("release": an immediate release), so the order does not hang on how slow the real one is (F4).
+   */
+  const watch = (m: FakeMachine) => {
+    const order: string[] = [];
+    const lock = () => existsSync(m.lockPath);
+    m.ports.acquireHold = async (options) => {
+      const hold = await acquireDelegatedHold(options);
+      return {
+        ...hold,
+        release: () => {
+          order.push("release");
+          return hold.release();
+        }
+      };
+    };
+    const caffeinate = m.ports.caffeinate;
+    m.ports.caffeinate = (pid) => {
+      const held = caffeinate(pid);
+      return {
+        stop: () => {
+          order.push("caffeinate stop");
+          held.stop();
+        }
+      };
+    };
+    const signalGroup = m.ports.signalGroup;
+    m.ports.signalGroup = (pgid, signal) => {
+      order.push(`${signal} group lock:${lock()}`);
+      signalGroup(pgid, signal);
+    };
+    const pgStop = m.ports.pgStopImmediate;
+    m.ports.pgStopImmediate = async (dir) => {
+      order.push(`pg_ctl ${dir} lock:${lock()}`);
+      return pgStop(dir);
+    };
+    const exit = (code: number) => order.push(`exit ${code} lock:${lock()}`);
+    const signalled: { done: Promise<void> | null } = { done: null };
+    const fire = () => {
+      setImmediate(() => {
+        signalled.done = endOnSignal("SIGTERM", () => undefined, exit);
+      });
+    };
+    return { order, lock, exit, signalled, fire };
+  };
+  /** Resolves once the runner's clock has moved `ms` past now, or after `realMs` of real time. */
+  const clockOrReal = (m: FakeMachine, ms: number, realMs: number) =>
+    new Promise<"clock" | "real">((resolveWhen) => {
+      const from = m.monoMs;
+      const until = Date.now() + realMs;
+      const poll = () => {
+        if (m.monoMs >= from + ms) resolveWhen("clock");
+        else if (Date.now() >= until) resolveWhen("real");
+        else setImmediate(poll);
+      };
+      poll();
+    });
+  const defectOf = (m: FakeMachine) =>
+    JSON.parse(readFileSync(join(m.logDir, "I-01", "defect.json"), "utf8")) as {
+      killed: string[];
+      survivors: string[];
+      notes: string[];
+    };
+  const serverUp = (m: FakeMachine, data: string, pid: number) => {
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, "postmaster.pid"), pidFile(pid, data, m.wallMs));
+    m.rows.push({
+      pid,
+      ppid: 1,
+      startedAtMs: m.wallMs,
+      command: `${m.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data}`
+    });
+  };
+
+  it("F2: SIGTERM while the step's sidecar is still starting waits for it to come up and stops it before the lock line, caffeinate and the exit", async () => {
+    const m = await make(sidecarPlan());
+    const w = watch(m);
+    m.ports.startSidecar = async () => {
+      w.fire();
+      // It comes up 30 s later on the runner's clock (a bounded wait beats it) or after 300 ms of
+      // real time (nothing waits for it).
+      await clockOrReal(m, 30_000, 300);
+      w.order.push("sidecar up");
+      return { stop: async () => void w.order.push(`sidecar stop lock:${w.lock()}`) };
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow(/SIGTERM/u);
+    await w.signalled.done;
+    const { order } = w;
+    const exit = order.findIndex((entry) => entry.startsWith("exit"));
+    expect(order.filter((entry) => entry.startsWith("sidecar stop"))).toEqual([
+      "sidecar stop lock:true"
+    ]);
+    expect(order.indexOf("sidecar stop lock:true")).toBeLessThan(order.indexOf("release"));
+    expect(order.indexOf("release")).toBeLessThan(exit);
+    expect(order.indexOf("caffeinate stop")).toBeLessThan(exit);
+    expect(order[exit]).toBe("exit 143 lock:false");
+    expect(defectOf(m).killed.join("\n")).toContain("the sidecar of firstrun (starting) aborted");
+    expect(lines(m)).toEqual([]);
+  });
+
+  it("F2: SIGTERM during a prepare clone aborts its cp and names the half clone left in the run's folder, before the lock line goes", async () => {
+    const m = await make();
+    const w = watch(m);
+    const clone = m.ports.clone;
+    let half = "";
+    m.ports.clone = async (from, to, signal) => {
+      if (!to.endsWith("firstrun-hybrid-f6")) return clone(from, to, signal);
+      half = to;
+      w.fire();
+      return new Promise<void>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => {
+          mkdirSync(join(to, "partial"), { recursive: true });
+          w.order.push(`cp aborted lock:${w.lock()}`);
+          reject(new Error("The operation was aborted"));
+        });
+      });
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow();
+    await w.signalled.done;
+    const { order } = w;
+    const exit = order.findIndex((entry) => entry.startsWith("exit"));
+    expect(half).not.toBe("");
+    expect(order.indexOf("cp aborted lock:true")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("cp aborted lock:true")).toBeLessThan(order.indexOf("release"));
+    expect(order[exit]).toBe("exit 143 lock:false");
+    const defect = defectOf(m);
+    expect(defect.survivors).toContain(
+      `half clone ${half} left inside the run's folder (its cp -cR was aborted)`
+    );
+    expect(existsSync(half)).toBe(true); // named, never deleted
+  });
+
+  it("F3: a second signal during the cleanup is logged and ignored; the runner exits once, with the first signal's code, after the lock line goes", async () => {
+    const m = await make(sidecarPlan());
+    const w = watch(m);
+    const handlers = new Map<string, () => void>();
+    const logs: string[] = [];
+    const codes: number[] = [];
+    installSignalHandlers(
+      (message) => logs.push(message),
+      (code) => {
+        codes.push(code);
+        w.exit(code);
+      },
+      (signal, handler) => handlers.set(signal, handler)
+    );
+    m.ports.startSidecar = async () => ({
+      stop: async () => {
+        // Inside the first signal's cleanup: two more, of another kind and of the same kind.
+        handlers.get("SIGINT")?.();
+        handlers.get("SIGTERM")?.();
+        w.order.push(`sidecar stop lock:${w.lock()}`);
+      }
+    });
+    const sleep = m.ports.sleep;
+    let fired = false;
+    m.ports.sleep = async (ms) => {
+      await sleep(ms);
+      if (fired || !m.spawned.some((spawned) => spawned.spec.stepId === "firstrun")) return;
+      fired = true;
+      handlers.get("SIGTERM")?.();
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow(/SIGTERM/u);
+    for (let tick = 0; tick < 200 && codes.length === 0; tick += 1)
+      await new Promise((resolveTick) => setImmediate(resolveTick));
+    expect(codes).toEqual([143]);
+    const exit = w.order.findIndex((entry) => entry.startsWith("exit"));
+    expect(w.order[exit]).toBe("exit 143 lock:false");
+    expect(w.order.indexOf("sidecar stop lock:true")).toBeLessThan(exit);
+    expect(logs.filter((line) => line.includes("ignored"))).toEqual([
+      expect.stringMatching(/^SIGINT during the cleanup of SIGTERM: ignored/u),
+      expect.stringMatching(/^SIGTERM during the cleanup of SIGTERM: ignored/u)
+    ]);
+  });
+
+  it("F3: a cleanup past its own bound is cut short: the runner exits once, with the first signal's code", async () => {
+    const handlers = new Map<string, () => void>();
+    const logs: string[] = [];
+    const codes: number[] = [];
+    installSignalHandlers(
+      (message) => logs.push(message),
+      (code) => codes.push(code),
+      (signal, handler) => handlers.set(signal, handler),
+      { boundMs: 20, end: () => new Promise<void>(() => undefined) }
+    );
+    handlers.get("SIGHUP")?.();
+    handlers.get("SIGTERM")?.();
+    await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+    expect(codes).toEqual([129]);
+    expect(
+      logs.some((line) => line.startsWith("SIGTERM during the cleanup of SIGHUP: ignored"))
+    ).toBe(true);
+    expect(logs.some((line) => line.includes("did not end within its bound"))).toBe(true);
+    // The real bound: the sum of the cleanup's bounded waits (run.ts says which).
+    expect(signalCleanupBoundMs).toBeGreaterThanOrEqual(15 * 60_000);
+  });
+
+  it("F4: the lock line goes and the runner exits only after the step's end (an immediate release)", async () => {
+    const m = await make(sidecarPlan());
+    const w = watch(m);
+    m.ports.startSidecar = async () => ({
+      stop: async () => void w.order.push(`sidecar stop lock:${w.lock()}`)
+    });
+    const sleep = m.ports.sleep;
+    let fired = false;
+    m.ports.sleep = async (ms) => {
+      await sleep(ms);
+      if (fired || !m.spawned.some((spawned) => spawned.spec.stepId === "firstrun")) return;
+      fired = true;
+      w.order.length = 0; // the earlier steps' own ends are not this signal's
+      await endOnSignal("SIGTERM", () => undefined, w.exit);
+      throw new Error("the process has exited"); // process.exit: nothing runs after it
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow();
+    const { order } = w;
+    const release = order.indexOf("release");
+    expect(order.indexOf("SIGKILL group lock:true")).toBeGreaterThan(0);
+    expect(order.indexOf("SIGKILL group lock:true")).toBeLessThan(release);
+    expect(order.indexOf("caffeinate stop")).toBeGreaterThan(release);
+    expect(order[order.findIndex((entry) => entry.startsWith("exit"))]).toBe("exit 143 lock:false");
+  });
+
+  it("F4: the lock line goes and the runner exits only after the read's end (an immediate release)", async () => {
+    const m = await make();
+    const w = watch(m);
+    const data = join(runDir(m), "steps", "ratchet", "read-server", "pg");
+    const read = m.ports.readKpis;
+    m.ports.readKpis = (planRead, context) => {
+      if (context.step.id !== "ratchet") return read(planRead, context);
+      w.fire();
+      return new Promise<never>((_resolve, reject) => {
+        context.signal?.addEventListener("abort", () => {
+          setImmediate(() => {
+            serverUp(m, data, 7310);
+            reject(new Error("aborted"));
+          });
+        });
+      });
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow(/SIGTERM/u);
+    await w.signalled.done;
+    const { order } = w;
+    expect(order.indexOf(`pg_ctl ${data} lock:true`)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(`pg_ctl ${data} lock:true`)).toBeLessThan(order.indexOf("release"));
+    expect(order.indexOf("release")).toBeLessThan(order.indexOf("caffeinate stop"));
+  });
+
+  it("F5: a read stopped by its own timeout is awaited (bounded) before the record and the line, and the server it brought up after the abort is stopped", async () => {
+    const m = await make(fakePlan({ readTimeoutMinutes: 1 }));
+    const data = join(runDir(m), "steps", "ratchet", "read-server", "pg");
+    let aborted = false;
+    let settled = false;
+    const read = m.ports.readKpis;
+    m.ports.readKpis = (planRead, context) => {
+      if (context.step.id !== "ratchet") return read(planRead, context);
+      return new Promise<never>((_resolve, reject) => {
+        context.signal?.addEventListener("abort", () => {
+          aborted = true;
+          // Its server is still starting: it is up 30 s later on the runner's clock, then the
+          // read settles (nothing waits for it: it never settles).
+          void clockOrReal(m, 30_000, 300).then((by) => {
+            if (by === "real") return;
+            serverUp(m, data, 7400);
+            settled = true;
+            reject(new Error("aborted"));
+          });
+        });
+      });
+    };
+    const result = await runOne(m.options(), m.ports);
+    expect(aborted).toBe(true);
+    expect(settled).toBe(true);
+    expect(m.pgStops).toEqual([data]);
+    expect(stepOf(record(m, "I-01"), "ratchet").killed.join("\n")).toContain(
+      `pg_ctl stop -m immediate ${data}`
+    );
+    expect(result.line).not.toBeNull();
   });
 });

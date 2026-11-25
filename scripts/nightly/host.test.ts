@@ -10,6 +10,8 @@ import {
   defaultMinFreeDiskGiB,
   defaultStartLoadThreshold,
   firstRefusal,
+  HostReaderTimeout,
+  hostReaderTimeoutMs,
   isMemoraElectron,
   mergeSleepEvents,
   parseBootTime,
@@ -21,6 +23,7 @@ import {
   pidLive,
   pmsetSleepLines,
   readerEnvironment,
+  readHost,
   runsFromWorktree,
   sightSlotConflicts,
   sleepEventsFromPmset,
@@ -544,5 +547,26 @@ describe("sleep from pmset Sleep lines, merged with the heartbeat's (ruling 3)",
     state.wall += 30_000 + 60_000;
     state.mono += 30_000;
     expect(detector.beat()).toMatchObject({ kind: "sleep", atMs: t0 + 5 * minute });
+  });
+});
+
+describe("T194b round 5: a host reader is bounded", () => {
+  it("a hung reader fails with HostReaderTimeout at its bound (60 s for every reader), never a silent value", () => {
+    expect(hostReaderTimeoutMs).toBe(60_000);
+    const started = Date.now();
+    let caught: unknown = null;
+    try {
+      // `sleep 5` stands for a hung `ps`, `pmset` or `df`; the bound here is 200 ms.
+      readHost("/bin/sleep", ["5"], undefined, 200);
+    } catch (error) {
+      caught = error;
+    }
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(caught).toBeInstanceOf(HostReaderTimeout);
+    expect((caught as Error).message).toBe("the host reader /bin/sleep 5 did not answer in 0.2 s");
+    // A reader that answers reads as before; one that fails keeps its own error.
+    expect(readHost("/bin/echo", ["ok"])).toBe("ok\n");
+    expect(() => readHost("/usr/bin/false", [])).toThrow(/Command failed/u);
+    expect(() => readHost("/usr/bin/false", [])).not.toThrow(HostReaderTimeout);
   });
 });

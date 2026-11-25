@@ -373,7 +373,10 @@ export async function readThroughServer<S extends { stop(): Promise<void> }, T>(
   use: (server: S, onEnd: (close: () => Promise<unknown>) => void) => Promise<T>
 ): Promise<T> {
   const abortedError = () => new Error("the read was aborted: the runner stopped waiting for it");
-  if (signal?.aborted === true) throw abortedError();
+  // A function, not a property read: TypeScript narrows `signal.aborted` to false after the first
+  // check and would drop the re-check after `await start()` (an abort may come while it starts).
+  const aborted = () => signal?.aborted === true;
+  if (aborted()) throw abortedError();
   const server = await start();
   const closers: (() => Promise<unknown>)[] = [];
   let ending: Promise<void> | null = null;
@@ -382,7 +385,7 @@ export async function readThroughServer<S extends { stop(): Promise<void> }, T>(
       for (const close of closers) await close().catch(() => undefined);
       await server.stop();
     })());
-  if (signal?.aborted === true) {
+  if (aborted()) {
     await end();
     throw abortedError();
   }

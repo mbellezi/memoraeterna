@@ -702,14 +702,49 @@ export interface HostReaders {
 /** Every reader runs with `LC_ALL=C TZ=UTC` (B2): English `ps` dates in UTC, whatever the Mac's locale and zone. */
 export const readerEnvironment: Readonly<Record<string, string>> = { LC_ALL: "C", TZ: "UTC" };
 
-export function realHostReaders(): HostReaders {
-  const run = (file: string, args: string[], cwd?: string) =>
-    execFileSync(file, args, {
+/**
+ * The bound of one host reader (`ps`, `sysctl`, `df`, `pmset`, `git worktree list`): a reader runs
+ * synchronously, so a hung one would block the event loop, and with it the heartbeat, the budget
+ * and the hard end, while `caffeinate` keeps the Mac awake (round 5).
+ */
+export const hostReaderTimeoutMs = 60_000;
+
+/**
+ * A host reader that did not answer within its bound. Thrown as any failed reader is: its caller
+ * reads the fact as unreadable (unmeasured, or a refusal), never as a value.
+ */
+export class HostReaderTimeout extends Error {
+  public constructor(command: string, boundMs: number) {
+    super(`the host reader ${command} did not answer in ${boundMs / 1000} s`);
+    this.name = "HostReaderTimeout";
+  }
+}
+
+/** Runs one host reader with `readerEnvironment`, killed at `timeoutMs` (`HostReaderTimeout`). */
+export function readHost(
+  file: string,
+  args: string[],
+  cwd?: string,
+  timeoutMs = hostReaderTimeoutMs
+): string {
+  try {
+    return execFileSync(file, args, {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin", ...readerEnvironment },
+      timeout: timeoutMs,
+      killSignal: "SIGKILL",
       ...(cwd === undefined ? {} : { cwd })
     });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ETIMEDOUT")
+      throw new HostReaderTimeout([file, ...args].join(" "), timeoutMs);
+    throw error;
+  }
+}
+
+export function realHostReaders(): HostReaders {
+  const run = (file: string, args: string[], cwd?: string) => readHost(file, args, cwd);
   return {
     processes: () => parsePsRows(run("ps", ["-axo", "pid=,ppid=,lstart=,command="])),
     isAlive: realIsAlive,
