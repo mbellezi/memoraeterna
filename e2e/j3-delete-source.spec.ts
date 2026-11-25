@@ -11,6 +11,9 @@
 //   - "Excluir fonte": the panel closes; the profile's database no longer holds the source, its
 //     parts, its text, its passages, its notes or their relations and embeddings; another source and
 //     its notes are untouched, the topics are all still there, and that other source still opens.
+// BASE-J holds one imported paper with its sections, each a source of its own with notes made from it:
+// a section is the source deleted (a section's panel is a source panel, with the same menu), and another
+// section, or the paper itself, is the one that must stay as it was.
 // A deletion asks for no AI call: the harness fails the launch on any cassette miss.
 import { createTranslator } from "@app/i18n";
 import { expect, test } from "@playwright/test";
@@ -28,10 +31,12 @@ import { openObject } from "./support/workspace-steps.js";
 
 const t = createTranslator(defaultLocale);
 
-/** A top-level source and what its tree holds, as the database counts it. */
+/** A source and what its tree holds (itself and every part under it), as the database counts it. */
 type Tree = {
   id: string;
   title: string;
+  /** The source's parent, null for a source of the library's top level. */
+  parent: string | null;
   /** The source and every part under it. */
   sources: string[];
   notes: number;
@@ -52,15 +57,17 @@ interface Footprint {
   treeRuns: number;
 }
 
+/** Every source whose tree holds a current note made from it, the smallest first (the notes are the point). */
 async function treesWithNotes(db: ProfileDb): Promise<Tree[]> {
   return db.query<Tree>(
     `with recursive tree(root, id) as (
-       select id, id from source_items where parent_source_item_id is null
+       select id, id from source_items
        union all
        select tree.root, child.id from source_items child join tree on child.parent_source_item_id = tree.id
      )
      select tree.root::text as id,
             min(root.title) as title,
+            min(root.parent_source_item_id::text) as parent,
             array_agg(distinct tree.id::text) as sources,
             count(distinct note.id)::int as notes,
             (select count(*)::int from source_items part where part.parent_source_item_id = tree.root) as children
@@ -123,16 +130,28 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     await waitForDatabase(page, 180_000);
     db = await openProfileDb(session.userDataDir);
 
-    // Two top-level sources with notes made from them: the smaller tree goes, the larger stays.
+    // BASE-J holds one imported paper with its sections, each a source of its own with notes made from
+    // it. A section goes (the smallest one with notes: it has the notes, passages and connections the
+    // confirmation talks about); what stays is another section, or the paper itself.
     const trees = await treesWithNotes(db);
-    expect(
-      trees.length,
-      "the clone holds two sources with notes of their own"
-    ).toBeGreaterThanOrEqual(2);
-    const victim = trees[0]!;
-    const kept = trees[trees.length - 1]!;
-    expect(victim.id).not.toBe(kept.id);
-    expect(victim.sources.some((id) => kept.sources.includes(id))).toBe(false);
+    const parts = trees.filter((tree) => tree.parent !== null);
+    const first = (parts.length > 0 ? parts : trees)[0];
+    if (!first) throw new Error("The clone holds no source with notes made from it");
+    const victim: Tree = first;
+    const apart = trees
+      .filter((tree) => tree.sources.every((id) => !victim.sources.includes(id)))
+      .at(-1);
+    let kept: Tree;
+    if (apart) kept = apart;
+    else {
+      expect(victim.parent, "the clone holds nothing but the one source with notes").not.toBeNull();
+      const [parent] = await db.query<{ id: string; title: string }>(
+        `select id::text as id, title from source_items where id = $1`,
+        [victim.parent]
+      );
+      kept = { ...victim, id: parent!.id, title: parent!.title, sources: [parent!.id] };
+    }
+    expect(kept.sources.some((id) => victim.sources.includes(id))).toBe(false);
 
     const victimBefore = await footprint(db, victim.sources);
     const keptBefore = await footprint(db, kept.sources);
@@ -202,6 +221,10 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     // In the database: the source, its parts, its text, its passages, its notes and what hangs on
     // them are gone.
     const victimAfter = await footprint(db, victim.sources);
+    test.info().annotations.push({
+      type: "deleted source",
+      description: `${victim.title}: ${victim.sources.length} source(s), ${victimBefore.treeNotes} notes, ${victimBefore.treeDocuments} text(s), ${victimBefore.treeChunks} passages, ${victimBefore.treeRelations} relations, ${victimBefore.treeEmbeddings} embeddings; kept ${kept.title} (${keptBefore.treeNotes} notes, ${keptBefore.treeChunks} passages)`
+    });
     expect(victimAfter).toMatchObject({
       treeSources: 0,
       treeDocuments: 0,
