@@ -24,6 +24,7 @@ import {
   ProvisionError,
   provisioningRecordPath,
   rankerValidationOf,
+  readDropVerify,
   readProvisioningRecord,
   treeDigest,
   type ProvisionPorts
@@ -407,6 +408,26 @@ describe("pure parts", () => {
       /parity failed/u
     );
     expect(() => rankerValidationOf("env-g", [], helper)).toThrow(/rankerRevalidation false/u);
+  });
+
+  it("T241's drop verifier: ok, not applicable past 0068, or failed with its error", () => {
+    const command = "verify";
+    expect(readDropVerify('noise\n{"ok":true,"gate":{"passed":true}}\n', command)).toMatchObject({
+      ok: true
+    });
+    expect(
+      readDropVerify(
+        '{"ok":false,"error":"the clone already holds 70 migrations (0068 is number 69): clone the base again"}',
+        command
+      )
+    ).toMatchObject({ ok: true, detail: expect.stringContaining("not applicable") });
+    expect(
+      readDropVerify('{"ok":false,"error":"Refusing x: it has no database"}', command)
+    ).toMatchObject({
+      ok: false,
+      detail: "Refusing x: it has no database"
+    });
+    expect(readDropVerify("npm ERR! missing script", command).ok).toBe(false);
   });
 
   it("a ProvisionError is what a refusal throws", () => {

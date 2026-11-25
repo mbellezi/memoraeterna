@@ -855,13 +855,59 @@ export async function check(
 // ---------------------------------------------------------------------------------------------
 // The real ports (run at night by the orchestrator; never by the tests).
 
-/** The base's database: start on the clone, `runMigrations`, `cleanupLegacyClaimNodes` (T210), verify, stop. */
+/**
+ * `npm run db:f6-drop:verify -w @app/db -- --profile <clone>` (T241's verifier) reads as the
+ * provisioning records it: its last stdout line is `{ok, …}`; a base already past 0068 makes it
+ * refuse ("already holds N migrations"), which is no failure here: the drop was verified when that
+ * base was migrated, and the verifier exists for bases before it.
+ */
+export function readDropVerify(
+  stdout: string,
+  command: string
+): { command: string; ok: boolean; detail: string } {
+  const last = stdout.trim().split("\n").at(-1) ?? "";
+  let json: { ok?: unknown; error?: unknown; gate?: unknown; migrations?: unknown };
+  try {
+    json = JSON.parse(last) as typeof json;
+  } catch {
+    return { command, ok: false, detail: `no JSON line: ${last.slice(0, 200)}` };
+  }
+  if (json.ok === true)
+    return {
+      command,
+      ok: true,
+      detail: `verified (gate ${JSON.stringify(json.gate ?? null).slice(0, 120)})`
+    };
+  const error = String(json.error ?? "failed");
+  if (/already holds \d+ migrations/u.test(error))
+    return { command, ok: true, detail: `not applicable: ${error.slice(0, 200)}` };
+  return { command, ok: false, detail: error.slice(0, 300) };
+}
+
+/**
+ * The base's database on its clone: T241's drop verifier first (it needs the history before 0068
+ * and migrates to it itself), then a server on the clone, the migrations with the seed folder,
+ * `cleanupLegacyClaimNodes` (T210), stop.
+ */
 async function realPrepareDatabase(worktree: string, clone: string) {
   for (const stale of [
     join(clone, "DevToolsActivePort"),
     join(clone, "database", "postgres-data", "postmaster.pid")
   ])
     if (existsSync(stale)) await rename(stale, `${stale}.copied`);
+  const command = `npm run db:f6-drop:verify -w @app/db -- --profile ${clone}`;
+  let stdout: string;
+  try {
+    stdout = execFileSync(
+      "npm",
+      ["run", "--silent", "db:f6-drop:verify", "-w", "@app/db", "--", "--profile", clone],
+      { cwd: worktree, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
+    );
+  } catch (error) {
+    // It exits 1 with its JSON line on stdout.
+    stdout = String((error as { stdout?: unknown }).stdout ?? "");
+  }
+  const verify = readDropVerify(stdout, command);
   const server = await startProfileServer(clone, { repoRoot: worktree, allowIncomplete: true });
   const pool = createPgPool({ connectionString: server.connectionString, max: 2 });
   try {
@@ -885,36 +931,9 @@ async function realPrepareDatabase(worktree: string, clone: string) {
     });
     const after = await count();
     const legacyCleanup = null;
-    await closePgPool(pool);
-    const connectionFile = join(dirname(clone), `${clone.split(sep).at(-1)}.connection.json`);
-    const url = new URL(server.connectionString);
-    await writeFile(
-      connectionFile,
-      `${JSON.stringify({ host: url.hostname, port: Number(url.port), user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), database: server.database })}\n`,
-      { mode: 0o600 }
-    );
-    const command = "npm run db:f6-drop:verify -w @app/db -- --db <connection>";
-    let verify: { command: string; ok: boolean; detail: string };
-    try {
-      const out = execFileSync(
-        "npm",
-        ["run", "db:f6-drop:verify", "-w", "@app/db", "--", "--db", connectionFile],
-        {
-          cwd: worktree,
-          encoding: "utf8"
-        }
-      );
-      verify = { command, ok: true, detail: out.split("\n").slice(-3).join(" ").slice(0, 300) };
-    } catch (error) {
-      verify = {
-        command,
-        ok: false,
-        detail: (error as Error).message.split("\n")[0]?.slice(0, 300) ?? "failed"
-      };
-    }
     return { migrations: { before, after }, legacyCleanup, verify };
   } finally {
-    await pool.end().catch(() => undefined);
+    await closePgPool(pool).catch(() => undefined);
     await server.stop();
   }
 }
