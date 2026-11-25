@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { RefreshCw, Sparkles } from "lucide-react";
-import type { TopicNoteLeaf, TopicPage } from "@app/domain";
+import { formatObjectAddress, type TopicNoteLeaf, type TopicPage } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
@@ -21,6 +21,9 @@ const rowButton =
   "flex w-full gap-3 rounded-md px-3 py-2.5 text-left text-foreground hover:bg-surface-hover";
 const pill =
   "inline-flex h-5 items-center gap-1 rounded-full border border-border px-2 text-xs font-medium text-secondary-foreground";
+
+/** A member note's address, on its row for a journey's selector and the panel's own lookup (as the Source page's rows). */
+const noteAddress = (id: string) => formatObjectAddress({ kind: "note", id });
 
 /** Who wrote the note: the AI badge of the Library, or the person's own mark. */
 function Provenance({ t, provenance }: { t: Translator; provenance: "ai" | "human" }) {
@@ -176,7 +179,12 @@ function CentralNote({
   // statement is the lead line under it, as on the note page (gate U2 b, 26/37).
   const idea = note.idea.trim() !== "" && note.idea !== note.title ? note.idea : null;
   return (
-    <button type="button" className={rowButton} onClick={() => actions.openNote(note.id)}>
+    <button
+      type="button"
+      data-address={noteAddress(note.id)}
+      className={rowButton}
+      onClick={() => actions.openNote(note.id)}
+    >
       <ObjectKindGlyph kind="note" className="mt-0.5 text-object-note" />
       <span className="sr-only">{t("objects.kinds.note")}: </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -296,6 +304,7 @@ function ListedNote({
   return (
     <button
       type="button"
+      data-address={noteAddress(note.id)}
       className={cn(rowButton, "items-center")}
       onClick={() => actions.openNote(note.id)}
     >

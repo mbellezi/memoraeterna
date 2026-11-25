@@ -10,6 +10,19 @@
 //      "ready": "[data-surface=\"settings\"] [data-section=\"ai\"][aria-current=\"true\"]" },
 //    { "id": "onboarding", "profile": "first-run", "ready": "main form select" }]
 //
+// The base is BASE-J, cloned per surface from the run's `profiles/base`: for the gate's captures it is the stub base
+// the teardown of the journeys record run made (`<run>/stub/profiles/base`, D79 names the current one), given as
+// MEMORA_JOURNEYS_BASE_FROM=<that path>; never a borrowed base of an earlier phase, which holds other topics and no
+// overview the cassette serves (F6 T224, FU-05). A BASE-J clone starts with autonomy Off, so a Topic page it opens
+// writes no overview on its own: a Topic surface that must draw one asks for it as a person does, with the page's own
+// action (`writeOverviewWhenOff`), as a `click:` token and a `wait:` for the section it fills:
+//   { "id": "topic", "address": "memora://topic/<the topic J3 walked>",
+//     "keys": ["click:[data-surface=\"topic\"][data-panel-top] section[aria-labelledby] button",
+//              "wait:[data-surface=\"topic\"][data-panel-top] section[aria-busy=\"false\"][aria-labelledby]"] }
+// The cassette serves the writing only for a topic one of the journeys wrote it for. The context panel starts shown
+// (D8) on a profile with no stored choice, hidden on one that stored it hidden: a `Meta+Shift+\\` token shows it
+// either way (`support/live-screens.ts`, `pressKeyStep`).
+//
 // `id` is the surface's `data-surface`; it is the frame waited for, unless `ready` names another
 // (the first-run view has no frame: it needs `ready`, as above).
 // `profile` (`support/live-screens.ts`): `base` a BASE-J clone, `empty` its empty-library twin,

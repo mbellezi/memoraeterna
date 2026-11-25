@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import { navigationDirectionFromInput } from "../../apps/desktop/src/main/window-navigation.js";
-import { acceleratorOf, historyKeyInput, isMenuShortcut, menuAccelerators } from "./shortcuts.js";
+import {
+  acceleratorOf,
+  historyKeyInput,
+  isContextToggle,
+  isMenuShortcut,
+  menuAccelerators
+} from "./shortcuts.js";
+
+describe("isContextToggle", () => {
+  it("is Cmd-Shift-Backslash in either spelling and no other chord", () => {
+    expect(isContextToggle("Meta+Shift+\\")).toBe(true);
+    expect(isContextToggle("ControlOrMeta+Shift+\\")).toBe(true);
+    for (const combo of ["Meta+\\", "Meta+Shift+T", "Shift+\\", "Meta+Alt+1", "Tab"])
+      expect(isContextToggle(combo), combo).toBe(false);
+  });
+});
 
 describe("historyKeyInput", () => {
   it("is the input main's own reader takes as back and forward, on macOS and elsewhere", () => {

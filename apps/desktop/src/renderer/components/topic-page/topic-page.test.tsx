@@ -372,6 +372,38 @@ describe("Topic page map of content", () => {
     expect(html.indexOf("Retention falls fast")).toBeLessThan(html.indexOf("Retention drops"));
   });
 
+  it("gives every member row its object's address, the page's central and listed notes and the compact panel's rows", () => {
+    const page = topicPage();
+    const addressOf = (id: string) => `data-address="memora://note/${id}"`;
+    const rows = (html: string) => [...html.matchAll(/data-address="([^"]*)"/gu)].map((m) => m[1]);
+    // The central notes of the page.
+    const central = render(ready());
+    for (const note of page.centralNotes) expect(central).toContain(addressOf(note.id));
+    // The whole list below them.
+    const listed = render(
+      ready(),
+      {},
+      {
+        notes: {
+          status: "ready",
+          notes: [noteLeaf({ id: topicFixtureId(301), title: "Second" })],
+          nextCursor: null,
+          more: "idle"
+        }
+      }
+    );
+    expect(listed).toContain(addressOf(topicFixtureId(301)));
+    // The previous panel's compact rows: the subtopics (topic addresses) first, then the notes.
+    const compact = render(ready(), { compact: true, embedded: true, onOpenNoteAddress: noop });
+    expect(rows(compact)).toEqual([
+      ...page.subtopics.map((subtopic) => `memora://topic/${subtopic.id}`),
+      ...page.centralNotes.map((note) => `memora://note/${note.id}`)
+    ]);
+    // A row's address is the one it opens: one attribute, never a list.
+    for (const address of rows(central))
+      expect(address).toMatch(/^memora:\/\/(note|topic)\/[0-9a-f-]{36}$/u);
+  });
+
   it("falls back to the title when a note has no idea statement", () => {
     const page = topicPage();
     const html = render(
@@ -571,7 +603,10 @@ describe("Topic page copy", () => {
       expect(html, language).not.toContain("topics.page.");
       expect(html, language).not.toContain("topics.changeSets");
       expect(text(html), language).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
-      expect(html, language).not.toContain("memora://");
+      // An address is a row's `data-address` attribute (a selector's hook), never a word on the page.
+      expect(html.replaceAll(/ data-address="memora:\/\/[^"]*"/gu, ""), language).not.toContain(
+        "memora://"
+      );
       expect(html, language).toContain(escaped(messages[language].topics.page.map.title));
       expect(html, language).toContain(escaped(messages[language].topics.page.close));
       expect(html, language).toContain(escaped(messages[language].topics.page.map.hint));

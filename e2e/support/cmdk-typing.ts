@@ -18,6 +18,16 @@ export function cmdkKeystrokes(query: string): string[] {
   return [...query];
 }
 
+/**
+ * Whether Playwright's keyboard types `keystroke` as a key (a keydown, then the text): a printable ASCII character is on
+ * its US layout. Any other character (an accented letter, a combining mark, a symbol) it types as inserted text, with
+ * no keydown, and the palette writes its `omni:key` mark on keydown: the key would never be measured (33 of the 942 keys
+ * of the query set, F6 FU-19). The spec sends those through `keydownThenText` instead.
+ */
+export function typedAsKey(keystroke: string): boolean {
+  return /^[\u0020-\u007e]$/u.test(keystroke);
+}
+
 const keyName = "omni:key";
 const sendName = "omni:send";
 const paintName = "omni:paint";

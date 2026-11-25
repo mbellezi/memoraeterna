@@ -264,7 +264,8 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
       topic.locator('section[aria-busy="false"][aria-labelledby]').first(),
       "the Topic panel does not draw its overview"
     ).toBeVisible({ timeout: 30_000 });
-    const members = topic.locator("button:has(svg.text-object-note)");
+    // The member rows carry their note's address (`TopicMap.tsx`, `data-address`), as the Source page's rows do.
+    const members = topic.locator('button[data-address^="memora://note/"]');
     await expect(members.first(), "the Topic panel lists no member note").toBeVisible({
       timeout: 30_000
     });

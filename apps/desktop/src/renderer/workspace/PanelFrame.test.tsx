@@ -442,6 +442,39 @@ describe("the path ribbon", () => {
     expect(html).not.toContain("<button");
   });
 
+  it("sets the leaf, where the object sits, in the charts' accent type and no other crumb", () => {
+    const read = located([
+      ref("topic", 1, ""),
+      ref("topic", 2, "Life sciences"),
+      ref("topic", 3, "Microbiology"),
+      ref("note", 5, "Lactic acid")
+    ]);
+    const html = ribbon(noteAddress, { status: "ready", located: read });
+    const anchors = html
+      .split("<a ")
+      .slice(1)
+      .map((tag) => tag.slice(0, tag.indexOf(">")));
+    const crumb = (id: number) =>
+      anchors.find((tag) => tag.includes(`data-segment="memora://topic/${uuid(id)}"`)) ?? "";
+    const leaf = crumb(3);
+    expect(leaf).toContain('aria-current="location"');
+    expect(leaf).toMatch(/class="[^"]*\bfont-semibold text-accent\b/u);
+    // The root of the shown path is a plain link: only the hover turns it accent.
+    expect(crumb(2)).not.toContain("aria-current");
+    expect(crumb(2)).not.toMatch(/(^|\s)text-accent(\s|")/u);
+    expect(crumb(2)).not.toContain("font-semibold");
+    // A topic's own panel shows its ancestors only: none of them is "here".
+    const topicHtml = ribbon(`memora://topic/${uuid(3)}`, {
+      status: "ready",
+      located: located([
+        ref("topic", 1, ""),
+        ref("topic", 2, "Life sciences"),
+        ref("topic", 3, "Microbiology")
+      ])
+    });
+    expect(topicHtml).not.toContain("aria-current");
+  });
+
   it("keeps the separator of a trailing clause inside the clause, never on the last crumb", () => {
     const read = located([
       ref("topic", 1, ""),

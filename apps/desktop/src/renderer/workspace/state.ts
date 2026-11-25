@@ -165,7 +165,11 @@ function emptyStack(destination: DestinationId): Stack {
   return { root: destinationRoots[destination], panels: [], focus: -1, closed: [] };
 }
 
-/** A fresh workspace: Home, empty stacks, the default navigators and no context panel. */
+/**
+ * A fresh workspace: Home, empty stacks, the default navigators and the context panel shown, as D8 reads (docked from
+ * 1280 px; below that, its 40 px strip). Only a workspace with no stored state starts from this: a stored one (the
+ * person's own choice, hidden or shown) is loaded as it is (`persist.ts`).
+ */
 export function defaultWorkspace(today: string): WorkspaceState {
   const stacks = {} as Record<DestinationId, Stack>;
   for (const destination of destinationIds) stacks[destination] = emptyStack(destination);
@@ -174,7 +178,7 @@ export function defaultWorkspace(today: string): WorkspaceState {
     destination: "home",
     stacks,
     navigator: { ...navigatorDefaults },
-    context: false,
+    context: true,
     lastHomeDay: today,
     lastHomeOpenAt: null,
     contextTab: {},

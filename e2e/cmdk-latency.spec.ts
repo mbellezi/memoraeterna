@@ -13,7 +13,8 @@
 // palette sends nothing for it and its "answer" would be the paint of the next key, 80 ms later:
 // those keys are left out of the figure and counted (`idleKeys`, `withoutIdleKeys`). Beside the
 // gate, `byKeyPosition` reports the first key, the second key and the later keys of a query
-// apart (`analyzeKeyPositions`); it gates nothing.
+// apart (`analyzeKeyPositions`); it gates nothing. A character outside Playwright's US layout (an accented letter)
+// is sent through a keydown too (`typeKeystroke`), so every key of the set is measured, none left out (F6 FU-19).
 //
 // Profile: `MEMORA_CMDK_PROFILE` (an absolute ENV-C clone under `.cache/f<N>/scratch/`, closed, no
 // `postmaster.pid`) is cloned into the run. It is required: the bar is stated on ENV-C's library, so a
@@ -25,7 +26,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 
 import { currentNoteSql } from "@app/db";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   analyzeOmniLatency,
@@ -45,7 +46,12 @@ import {
   waitForDatabase,
   type MemoraSession
 } from "./support/app.js";
-import { analyzeKeyPositions, cmdkKeystrokes, withoutIdleKeys } from "./support/cmdk-typing.js";
+import {
+  analyzeKeyPositions,
+  cmdkKeystrokes,
+  typedAsKey,
+  withoutIdleKeys
+} from "./support/cmdk-typing.js";
 import { openProfileDb } from "./support/db.js";
 import { clearMarks, readMarks, type MarkEntry } from "./support/perf.js";
 import { cloneProfile, journeysRun, profileDir } from "./support/profile.js";
@@ -67,6 +73,28 @@ const titleSql: Record<OmniQueryKind, string> = {
   entity: "select id::text as id, canonical_name as title from entities",
   question: "select id::text as id, left(text, 200) as title from questions"
 };
+
+/**
+ * Types one keystroke of a query. A printable ASCII character is a key of Playwright's US layout (a keydown, then the
+ * text). Any other (an accented letter, a combining mark) Playwright types as inserted text with no keydown, and the
+ * palette marks a key on keydown (`omni:key`), so those keys (33 of the set's 942) would never be measured: they are sent
+ * as a real key is, a keydown on the focused box and, in the same task, the text it inserts (`execCommand`, which the
+ * page sees as the trusted `beforeinput` and `input` of a typed character); when the page refuses the insert, as inserted
+ * text.
+ */
+async function typeKeystroke(page: Page, keystroke: string): Promise<void> {
+  if (typedAsKey(keystroke)) {
+    await page.keyboard.type(keystroke);
+    return;
+  }
+  const inserted = await page.evaluate((char) => {
+    const box = document.activeElement;
+    if (!box) return false;
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: char, bubbles: true, cancelable: true }));
+    return document.execCommand("insertText", false, char);
+  }, keystroke);
+  if (!inserted) await page.keyboard.insertText(keystroke);
+}
 
 /** The ENV-C clone this run measures; the spec refuses to run without one. */
 function profileSource(): string {
@@ -117,7 +145,7 @@ test("cmdk-latency: Cmd-K p95 from a key to its paint stays within 100 ms", asyn
       // One keystroke per character, from the first to the last, 80 ms after each: the pace the bar
       // is stated for. (The wait after the last one is the start of the final wait below.)
       for (const keystroke of cmdkKeystrokes(query.query)) {
-        await page.keyboard.type(keystroke);
+        await typeKeystroke(page, keystroke);
         await page.waitForTimeout(keyDelayMs);
       }
       // The last answer reaches the screen: a paint of a request sent at or after the last key. (The

@@ -16,7 +16,7 @@ import {
 } from "./app.js";
 import { readGestures } from "./gestures.js";
 import { recordTimeout } from "./record.js";
-import { pressShortcut } from "./shortcuts.js";
+import { contextPanelHidden, pressShortcut } from "./shortcuts.js";
 import { journeysWindowMode } from "./window-mode.js";
 
 /** The device-local layout key of the workspace (`R/workspace/persist.ts`, D8). */
@@ -102,7 +102,8 @@ export async function expectStack(
 }
 
 /**
- * Shows the context panel (it starts hidden: Cmd-Shift-\ toggles it). From 1280 px it docks beside
+ * Shows the context panel. It is shown by default (D8) unless the profile stored a choice to hide it, so the step
+ * reads the state first and presses Cmd-Shift-\ (a toggle) only when the panel is hidden. From 1280 px it docks beside
  * the stack; below that it is a 40 px strip, and `open` also opens the strip's overlay.
  */
 export async function showContextPanel(
@@ -110,8 +111,7 @@ export async function showContextPanel(
   options: { open?: boolean } = {}
 ): Promise<void> {
   const panel = session.page.locator('[data-surface="context-panel"]');
-  const hidden = await panel.evaluate((node) => node.hasAttribute("hidden")).catch(() => true);
-  if (hidden) await pressShortcut(session, "Meta+Shift+\\");
+  if (await contextPanelHidden(session.page)) await pressShortcut(session, "Meta+Shift+\\");
   await expect(panel, "the context panel did not show").toBeVisible({ timeout: 15_000 });
   if (!options.open) return;
   const strip = panel.locator("button[aria-expanded]").first();

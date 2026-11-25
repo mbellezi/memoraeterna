@@ -241,6 +241,7 @@ function TopicCompact(props: TopicPageViewProps & { page: TopicPage }) {
               <CompactRow
                 key={subtopic.id}
                 kind="topic"
+                address={address}
                 label={topicTitle(t, subtopic, false)}
                 count={countLabel(t, "items", subtopic.items)}
                 current={address === current}
@@ -254,6 +255,7 @@ function TopicCompact(props: TopicPageViewProps & { page: TopicPage }) {
               <CompactRow
                 key={note.id}
                 kind="note"
+                address={address}
                 label={note.title}
                 current={address === current}
                 onOpen={() => props.onOpenNoteAddress?.(address)}
@@ -305,12 +307,15 @@ function TopicCompact(props: TopicPageViewProps & { page: TopicPage }) {
 /** One row of the compact list; the row that opened the panel to the right is marked. */
 function CompactRow({
   kind,
+  address,
   label,
   count,
   current,
   onOpen
 }: {
   kind: "topic" | "note";
+  /** The row's object, as the full page's member rows carry it (`data-address`). */
+  address: string;
   label: string;
   count?: string;
   current: boolean;
@@ -320,6 +325,7 @@ function CompactRow({
     <li>
       <button
         type="button"
+        data-address={address}
         aria-current={current ? "true" : undefined}
         onClick={onOpen}
         className={cn(
