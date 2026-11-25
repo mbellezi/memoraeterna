@@ -829,7 +829,10 @@ async function realPrepareDatabase(worktree: string, clone: string) {
       }
     };
     const before = await count();
-    await runMigrations(pool, join(worktree, "packages", "db", "drizzle"));
+    // As the app's database service does (database-service.ts): the migrations with the seed folder.
+    await runMigrations(pool, join(worktree, "packages", "db", "drizzle"), {
+      seedFolder: join(worktree, "packages", "db", "seed")
+    });
     const after = await count();
     const legacyCleanup = null;
     await closePgPool(pool);
