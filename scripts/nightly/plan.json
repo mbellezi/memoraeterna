@@ -1,0 +1,814 @@
+{
+  "schema": "memora-nightly-plan/v1",
+  "description": "The steps of one nightly run (F6 exit-runs.md 2, spec 3.8; T194b). Read by scripts/nightly/run.ts from the commit it runs. Every step's environment is an empty base (PATH of the provisioned node, HOME, TMPDIR, LANG) plus `env` below and MEMORA_SLOT_HOLDER; templates: {worktree}, {run} (the run's scratch folder), {step} (the step's folder in it), {runId}, {clone:<alias>}, {cassette:<name>}, {connection} (a step with `sidecar`), {journeysRun}.",
+  "hardEndOverrunFactor": 1.5,
+  "soakStyleShapeGating": null,
+  "registeredLengthMinutes": null,
+  "startLoadThreshold": 8,
+  "minFreeDiskGiB": 40,
+  "hardEndHours": 9,
+  "f7HardEnd": "08:00",
+  "build": [
+    { "command": "npx", "argv": ["tsc", "-b"], "timeoutMinutes": 20 },
+    { "command": "npm", "argv": ["run", "build", "-w", "@app/desktop"], "timeoutMinutes": 20 }
+  ],
+  "bases": {
+    "env-g": { "source": ".cache/profiles/env-g", "layout": "profile", "rankerRevalidation": true },
+    "env-f": { "source": ".cache/profiles/env-f", "layout": "profile", "rankerRevalidation": true },
+    "env-c": { "source": ".cache/profiles/env-c", "layout": "profile", "rankerRevalidation": true },
+    "env-g-local-m2b": {
+      "source": ".cache/profiles/env-g-local-m2b",
+      "layout": "soak",
+      "rankerRevalidation": true,
+      "areasAsk": true
+    },
+    "base-j": {
+      "source": ".cache/f6/orec/basej/20261125T062714Z-orec3",
+      "layout": "journeys",
+      "cassette": "journeys-f6",
+      "rankerRevalidation": false
+    }
+  },
+  "cassettes": {
+    "firstrun-hybrid-f6": { "root": ".cache/topics/cassettes" },
+    "journeys-f6": { "root": ".cache/topics/cassettes" },
+    "e2e-plos-f6": { "root": ".cache/topics/cassettes" },
+    "m2-s0n2": { "root": ".cache/golden/cassettes" },
+    "m2-tpg1": { "root": ".cache/golden/cassettes" }
+  },
+  "inputs": [
+    {
+      "id": "golden",
+      "path": ".cache/golden",
+      "kind": "tree",
+      "readBy": ["s0", "s0-evaluate", "tpg", "firstrun"]
+    },
+    {
+      "id": "m0-digests",
+      "path": ".cache/f3/m0/digests.json",
+      "kind": "file",
+      "readBy": ["s0", "tpg"]
+    },
+    {
+      "id": "corpus-notitle",
+      "path": ".cache/spikes/topic-tree/vectors",
+      "kind": "files",
+      "files": ["corpus-notitle.f32", "corpus-notitle.index.jsonl", "corpus-notitle.meta.json"],
+      "readBy": ["replay", "replay-undo"]
+    },
+    {
+      "id": "corpus-wikipedia",
+      "path": ".cache/corpus/wikipedia",
+      "kind": "tree",
+      "requiredFiles": ["en.jsonl", "pt.jsonl"],
+      "readBy": ["soak"]
+    },
+    {
+      "id": "models",
+      "path": ".cache/models",
+      "kind": "tree",
+      "readBy": ["firstrun", "j1", "j2", "j5", "jidle", "cmdk"]
+    },
+    {
+      "id": "sidecars",
+      "path": "vendor/sidecars",
+      "kind": "tree",
+      "readBy": [
+        "s0",
+        "s0-evaluate",
+        "tpg",
+        "envc",
+        "soak",
+        "j1",
+        "j2",
+        "j5",
+        "jidle",
+        "omni",
+        "cmdk",
+        "firstrun"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "prepare",
+      "kind": "prepare",
+      "profile": "runner",
+      "gating": false,
+      "timing": false,
+      "fatalJobs": [],
+      "timeoutMinutes": 30,
+      "kpis": []
+    },
+    {
+      "id": "ratchet",
+      "kind": "process",
+      "profile": "tree",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "node",
+      "argv": ["scripts/quality-ratchet.mjs"],
+      "env": {},
+      "timeoutMinutes": 10,
+      "exitCodeReported": true,
+      "reads": [{ "reader": "ratchet" }],
+      "kpis": [
+        {
+          "id": "rawPaletteClasses",
+          "profile": "tree",
+          "bar": "<=200",
+          "gating": true,
+          "computes": ["scripts/quality-ratchet.mjs", "scripts/kpi/reads-files.ts"]
+        },
+        {
+          "id": "pollers",
+          "profile": "tree",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/quality-ratchet.mjs", "scripts/kpi/reads-files.ts"]
+        },
+        { "id": "ratchet.exitCode", "profile": "tree", "bar": "reported", "gating": false }
+      ]
+    },
+    {
+      "id": "contrast",
+      "kind": "process",
+      "profile": "tree",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["tsx", "scripts/contrast/check-contrast.ts"],
+      "env": {},
+      "timeoutMinutes": 10,
+      "kpis": []
+    },
+    {
+      "id": "parity",
+      "kind": "process",
+      "profile": "tree",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["vitest", "run", "--config", "scripts/nightly/vitest.parity.config.ts"],
+      "env": {},
+      "timeoutMinutes": 10,
+      "kpis": []
+    },
+    {
+      "id": "replay",
+      "kind": "process",
+      "profile": "replay",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": [
+        "tsx",
+        "scripts/topics/replay.ts",
+        "weekly",
+        "--engine",
+        "real",
+        "--audit",
+        "--dataset",
+        "corpus-notitle",
+        "--seeds",
+        "evaluation",
+        "--role",
+        "evaluation",
+        "--arrival",
+        "chronological",
+        "--out",
+        "{step}/reports"
+      ],
+      "env": {},
+      "timeoutMinutes": 60,
+      "reads": [{ "reader": "replay", "dir": "{step}/reports", "lines": ["shape"] }],
+      "kpis": [
+        {
+          "id": "unsorted.replay",
+          "profile": "replay",
+          "bar": "<=2%",
+          "gating": true,
+          "computes": ["scripts/topics/replay.ts", "scripts/kpi/reads-replay.ts"]
+        },
+        {
+          "id": "shape.replay.meanDepth",
+          "profile": "replay",
+          "bar": "<=4.5",
+          "gating": true,
+          "computes": ["scripts/topics/replay.ts", "scripts/kpi/reads-replay.ts"]
+        },
+        {
+          "id": "shape.replay.fanOutInTarget",
+          "profile": "replay",
+          "bar": ">=80%",
+          "gating": true,
+          "computes": ["scripts/topics/replay.ts", "scripts/kpi/reads-replay.ts"]
+        },
+        {
+          "id": "shape.replay.fanOutLowestSeed",
+          "profile": "replay",
+          "bar": ">=75%",
+          "gating": true,
+          "computes": ["scripts/topics/replay.ts", "scripts/kpi/reads-replay.ts"]
+        },
+        {
+          "id": "shape.replay.singleChildChains",
+          "profile": "replay",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/topics/replay.ts", "scripts/kpi/reads-replay.ts"]
+        },
+        {
+          "id": "churn.replay",
+          "profile": "replay",
+          "bar": "<=3%",
+          "gating": true,
+          "computes": ["scripts/topics/replay.ts", "scripts/kpi/reads-replay.ts"]
+        },
+        { "id": "reachability.replay", "profile": "replay", "bar": "=100%", "gating": false }
+      ]
+    },
+    {
+      "id": "firstrun",
+      "kind": "process",
+      "profile": "fr2",
+      "gating": true,
+      "timing": true,
+      "fatalJobs": [],
+      "units": ["firstrun.replay1", "firstrun.replay2"],
+      "command": "npm",
+      "argv": [
+        "run",
+        "firstrun:e2e",
+        "--",
+        "--replays",
+        "2",
+        "--cassette-dir",
+        "{cassette:firstrun-hybrid-f6}",
+        "--seed-dir",
+        "{worktree}/.cache/models",
+        "--work-dir",
+        "{step}/work",
+        "--keep",
+        "--report",
+        "{step}/report"
+      ],
+      "env": {},
+      "timeoutMinutes": 180,
+      "cassettes": ["firstrun-hybrid-f6"],
+      "reads": [{ "reader": "firstrun", "dir": "{step}/report" }],
+      "kpis": [
+        {
+          "id": "firstrun.replay1.minutes",
+          "profile": "fr2",
+          "gatingUnit": "firstrun.replay1",
+          "bar": "<=10",
+          "gating": true,
+          "computes": [
+            "apps/desktop/src/main/services/firstrun-e2e/assertions.ts",
+            "scripts/nightly/run.ts"
+          ]
+        },
+        {
+          "id": "firstrun.replay2.minutes",
+          "profile": "fr2",
+          "gatingUnit": "firstrun.replay2",
+          "bar": "<=10",
+          "gating": true,
+          "computes": [
+            "apps/desktop/src/main/services/firstrun-e2e/assertions.ts",
+            "scripts/nightly/run.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s0",
+      "kind": "process",
+      "profile": "env-f",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npm",
+      "argv": ["run", "dev", "-w", "@app/desktop"],
+      "env": {
+        "MEMORA_USER_DATA_DIR": "{clone:env-f}",
+        "MEMORA_WORKSPACE_ROOT": "{worktree}",
+        "MEMORA_DEV_BACKGROUND": "1",
+        "MEMORA_WINDOW_BACKGROUND": "1",
+        "MEMORA_AI_CASSETTE": "replay",
+        "MEMORA_AI_CASSETTE_DIR": "{cassette:m2-s0n2}",
+        "MEMORA_RELATIONS_REMATCH": "arrival:manifest",
+        "MEMORA_RELATIONS_REMATCH_OUT": "{step}/rematch",
+        "MEMORA_RELATIONS_REMATCH_DRAIN_MS": "3600000"
+      },
+      "timeoutMinutes": 80,
+      "cassettes": ["m2-s0n2"],
+      "clones": { "env-f": "env-f" },
+      "reads": [{ "reader": "tree-db", "clone": "env-f", "profile": "env-f" }],
+      "kpis": [
+        {
+          "id": "reachability.tree",
+          "profile": "env-f",
+          "bar": "=100%",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        },
+        {
+          "id": "topicsOnPath.tree",
+          "profile": "env-f",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        }
+      ]
+    },
+    {
+      "id": "s0-evaluate",
+      "kind": "process",
+      "profile": "env-f",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": [
+        "tsx",
+        "scripts/golden/evaluate-matching.ts",
+        "--db",
+        "{connection}",
+        "--label",
+        "env-f",
+        "--json",
+        "{step}/matching.json"
+      ],
+      "env": {},
+      "timeoutMinutes": 20,
+      "sidecar": "env-f",
+      "clones": { "env-f": "env-f" },
+      "reads": [{ "reader": "matching", "file": "{step}/matching.json", "profile": "env-f" }],
+      "kpis": [
+        {
+          "id": "matching.heldOutFound",
+          "profile": "env-f",
+          "bar": ">=27",
+          "gating": true,
+          "computes": ["scripts/golden/evaluate-matching.ts", "scripts/kpi/reads-files.ts"]
+        },
+        {
+          "id": "matching.forbiddenFound",
+          "profile": "env-f",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/golden/evaluate-matching.ts", "scripts/kpi/reads-files.ts"]
+        }
+      ]
+    },
+    {
+      "id": "tpg",
+      "kind": "process",
+      "profile": "env-g",
+      "gating": true,
+      "timing": true,
+      "fatalJobs": [],
+      "command": "npm",
+      "argv": ["run", "dev", "-w", "@app/desktop"],
+      "env": {
+        "MEMORA_USER_DATA_DIR": "{clone:env-g}",
+        "MEMORA_WORKSPACE_ROOT": "{worktree}",
+        "MEMORA_DEV_BACKGROUND": "1",
+        "MEMORA_WINDOW_BACKGROUND": "1",
+        "MEMORA_AI_CASSETTE": "replay",
+        "MEMORA_AI_CASSETTE_DIR": "{cassette:m2-tpg1}",
+        "MEMORA_AI_CASSETTE_TIMING": "recorded",
+        "MEMORA_AI_LANES": "product",
+        "MEMORA_RELATIONS_REMATCH": "arrival:manifest",
+        "MEMORA_RELATIONS_REMATCH_LINK": "product",
+        "MEMORA_RELATIONS_REMATCH_OUT": "{step}/rematch",
+        "MEMORA_RELATIONS_REMATCH_DRAIN_MS": "3600000"
+      },
+      "timeoutMinutes": 60,
+      "cassettes": ["m2-tpg1"],
+      "clones": { "env-g": "env-g" },
+      "reads": [
+        { "reader": "tpg", "file": "{step}/rematch/summary.json", "profile": "env-g" },
+        { "reader": "tree-db", "clone": "env-g", "profile": "env-g" }
+      ],
+      "kpis": [
+        {
+          "id": "tpg.minutes",
+          "profile": "env-g",
+          "bar": "<=4",
+          "gating": true,
+          "computes": [
+            "apps/desktop/src/main/services/dev/relations-rematch.ts",
+            "scripts/kpi/reads-files.ts"
+          ]
+        },
+        {
+          "id": "reachability.tree",
+          "profile": "env-g",
+          "bar": "=100%",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        },
+        {
+          "id": "topicsOnPath.tree",
+          "profile": "env-g",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        }
+      ]
+    },
+    {
+      "id": "envc",
+      "kind": "read",
+      "profile": "env-c",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "timeoutMinutes": 40,
+      "clones": { "env-c": "env-c" },
+      "reads": [
+        {
+          "reader": "tree-db",
+          "clone": "env-c",
+          "profile": "env-c",
+          "inboxCount": true,
+          "stuckJobs": true
+        }
+      ],
+      "kpis": [
+        {
+          "id": "reachability.tree",
+          "profile": "env-c",
+          "bar": "=100%",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        },
+        {
+          "id": "topicsOnPath.tree",
+          "profile": "env-c",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        },
+        { "id": "unsorted.tree", "profile": "env-c", "bar": "<=2%", "gating": false },
+        { "id": "shape.tree.meanDepth", "profile": "env-c", "bar": "<=4.5", "gating": false },
+        { "id": "inbox.countMs", "profile": "env-c", "bar": "reported", "gating": false },
+        { "id": "jobs.stuck.db", "profile": "env-c", "bar": "=0", "gating": false }
+      ]
+    },
+    {
+      "id": "soak",
+      "kind": "process",
+      "profile": "soak-style",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npm",
+      "argv": ["run", "dev", "-w", "@app/desktop"],
+      "env": {
+        "MEMORA_USER_DATA_DIR": "{clone:env-g-local-m2b}",
+        "MEMORA_WORKSPACE_ROOT": "{worktree}",
+        "MEMORA_DEV_BACKGROUND": "1",
+        "MEMORA_WINDOW_BACKGROUND": "1",
+        "MEMORA_FAKE_REMOTE": "scripts/soak/plan.json",
+        "MEMORA_SOAK": "scripts/soak/plan.json",
+        "MEMORA_SOAK_PROFILE": "nightly2h",
+        "MEMORA_SOAK_DATA_ROOT": "{run}/soak",
+        "MEMORA_SOAK_RUN": "{runId}"
+      },
+      "timeoutMinutes": 170,
+      "clones": { "env-g-local-m2b": "env-g-local-m2b" },
+      "reads": [{ "reader": "tree-db", "clone": "env-g-local-m2b", "profile": "soak-style" }],
+      "kpis": [
+        {
+          "id": "reachability.tree",
+          "profile": "soak-style",
+          "bar": "=100%",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        },
+        {
+          "id": "topicsOnPath.tree",
+          "profile": "soak-style",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/kpi/reads-db.ts"]
+        }
+      ]
+    },
+    {
+      "id": "soak-report",
+      "kind": "process",
+      "profile": "soak-style",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": [
+        "tsx",
+        "scripts/soak/report.ts",
+        "{run}/soak/f6/soak/{runId}",
+        "--json",
+        "{step}/soak-report.json",
+        "--out",
+        "{step}/soak-report.md"
+      ],
+      "env": {},
+      "timeoutMinutes": 20,
+      "exitCodeReported": true,
+      "reads": [
+        {
+          "reader": "soak-style",
+          "file": "{step}/soak-report.json",
+          "run": "{runId}",
+          "profile": "soak-style"
+        }
+      ],
+      "kpis": [
+        {
+          "id": "undoDrill",
+          "profile": "soak-style",
+          "bar": "pass",
+          "gating": true,
+          "computes": [
+            "apps/desktop/src/main/services/dev/soak-style.ts",
+            "scripts/soak/report-style.ts",
+            "scripts/kpi/reads-soak.ts"
+          ]
+        },
+        {
+          "id": "e1.blocked",
+          "profile": "soak-style",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        {
+          "id": "jobs.stuck",
+          "profile": "soak-style",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        {
+          "id": "quarantine.share",
+          "profile": "soak-style",
+          "bar": "<=1%",
+          "gating": true,
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        {
+          "id": "unsorted.soak",
+          "profile": "soak-style",
+          "bar": "<=2%",
+          "gating": "soakStyleShapeGating",
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        {
+          "id": "shape.soak.meanDepth",
+          "profile": "soak-style",
+          "bar": "<=4.5",
+          "gating": "soakStyleShapeGating",
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        {
+          "id": "shape.soak.fanOutInTarget",
+          "profile": "soak-style",
+          "bar": ">=80%",
+          "gating": "soakStyleShapeGating",
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        {
+          "id": "shape.soak.singleChildChains",
+          "profile": "soak-style",
+          "bar": "=0",
+          "gating": "soakStyleShapeGating",
+          "computes": ["scripts/soak/report-style.ts", "scripts/kpi/reads-soak.ts"]
+        },
+        { "id": "e1.exposure", "profile": "soak-style", "bar": "reported", "gating": false },
+        {
+          "id": "undoDrill.exactShare",
+          "profile": "soak-style",
+          "bar": "reported",
+          "gating": false
+        },
+        {
+          "id": "soakStyle.hostSleeps",
+          "profile": "soak-style",
+          "bar": "reported",
+          "gating": false
+        }
+      ]
+    },
+    {
+      "id": "j1",
+      "kind": "process",
+      "profile": "base-j",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["playwright", "test", "-c", "e2e/playwright.config.ts", "e2e/j1-first-run.spec.ts"],
+      "env": {
+        "MEMORA_JOURNEYS_RUN": "{journeysRun}",
+        "MEMORA_JOURNEYS_BUILD": "skip",
+        "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
+        "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
+      },
+      "timeoutMinutes": 30,
+      "journeys": { "cassette": "journeys-f6", "spec": "e2e/j1-first-run.spec.ts" },
+      "clones": { "base-j": "base-j" },
+      "reads": [{ "reader": "playwright" }],
+      "kpis": []
+    },
+    {
+      "id": "j2",
+      "kind": "process",
+      "profile": "base-j",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["playwright", "test", "-c", "e2e/playwright.config.ts", "e2e/j2-import.spec.ts"],
+      "env": {
+        "MEMORA_JOURNEYS_RUN": "{journeysRun}",
+        "MEMORA_JOURNEYS_BUILD": "skip",
+        "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
+        "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
+      },
+      "timeoutMinutes": 30,
+      "journeys": { "cassette": "journeys-f6", "spec": "e2e/j2-import.spec.ts" },
+      "clones": { "base-j": "base-j" },
+      "reads": [{ "reader": "playwright" }, { "reader": "gestures", "firstRunStep": "j1" }],
+      "kpis": [
+        {
+          "id": "import.gestures",
+          "profile": "base-j",
+          "bar": "<=2",
+          "gating": true,
+          "computes": [
+            "e2e/j1-first-run.spec.ts",
+            "e2e/j2-import.spec.ts",
+            "e2e/support/gestures.ts",
+            "scripts/nightly/run.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "j5",
+      "kind": "process",
+      "profile": "base-j",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["playwright", "test", "-c", "e2e/playwright.config.ts", "e2e/j5-inbox.spec.ts"],
+      "env": {
+        "MEMORA_JOURNEYS_RUN": "{journeysRun}",
+        "MEMORA_JOURNEYS_BUILD": "skip",
+        "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
+        "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
+      },
+      "timeoutMinutes": 30,
+      "journeys": { "cassette": "journeys-f6", "spec": "e2e/j5-inbox.spec.ts" },
+      "clones": { "base-j": "base-j" },
+      "reads": [{ "reader": "playwright", "kpi": "j5.verdict" }],
+      "kpis": [
+        {
+          "id": "j5.verdict",
+          "profile": "base-j",
+          "bar": "pass",
+          "gating": true,
+          "computes": ["e2e/j5-inbox.spec.ts", "scripts/nightly/run.ts"]
+        }
+      ]
+    },
+    {
+      "id": "jidle",
+      "kind": "process",
+      "profile": "base-j",
+      "gating": true,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["playwright", "test", "-c", "e2e/playwright.config.ts", "e2e/j-idle.spec.ts"],
+      "env": {
+        "MEMORA_JOURNEYS_RUN": "{journeysRun}",
+        "MEMORA_JOURNEYS_BUILD": "skip",
+        "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
+        "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
+      },
+      "timeoutMinutes": 30,
+      "journeys": { "cassette": "journeys-f6", "spec": "e2e/j-idle.spec.ts" },
+      "clones": { "base-j": "base-j" },
+      "reads": [{ "reader": "playwright" }, { "reader": "jidle" }],
+      "kpis": [
+        {
+          "id": "jidle.uncaused",
+          "profile": "base-j",
+          "bar": "=0",
+          "gating": true,
+          "computes": ["e2e/j-idle.spec.ts", "e2e/support/ipc-trace.ts", "scripts/nightly/run.ts"]
+        }
+      ]
+    },
+    {
+      "id": "replay-undo",
+      "kind": "process",
+      "profile": "replay",
+      "gating": false,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": [
+        "tsx",
+        "scripts/topics/replay.ts",
+        "weekly",
+        "--engine",
+        "real",
+        "--audit",
+        "--dataset",
+        "corpus-notitle",
+        "--seeds",
+        "evaluation",
+        "--role",
+        "evaluation",
+        "--arrival",
+        "chronological",
+        "--undo-check",
+        "--naming",
+        "--out",
+        "{step}/reports"
+      ],
+      "env": {},
+      "timeoutMinutes": 90,
+      "reads": [{ "reader": "replay", "dir": "{step}/reports", "lines": ["undo", "renameDrift"] }],
+      "kpis": [
+        { "id": "undo.replay.exactShare", "profile": "replay", "bar": "reported", "gating": false },
+        { "id": "renameDrift.replay", "profile": "replay", "bar": "reported", "gating": false }
+      ]
+    },
+    {
+      "id": "omni",
+      "kind": "process",
+      "profile": "env-c",
+      "gating": false,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npm",
+      "argv": ["run", "bench:omni", "--", "--profile", "{clone:env-c}", "--out-dir", "{step}/omni"],
+      "env": {},
+      "timeoutMinutes": 40,
+      "clones": { "env-c": "env-c" },
+      "reads": [{ "reader": "omni", "dir": "{step}/omni", "profile": "env-c" }],
+      "kpis": [
+        { "id": "omni.question.p95", "profile": "env-c", "bar": "reported", "gating": false },
+        {
+          "id": "omni.search.worstKind.p95",
+          "profile": "env-c",
+          "bar": "reported",
+          "gating": false
+        }
+      ]
+    },
+    {
+      "id": "cmdk",
+      "kind": "process",
+      "profile": "base-j",
+      "gating": false,
+      "timing": false,
+      "fatalJobs": [],
+      "command": "npx",
+      "argv": ["playwright", "test", "-c", "e2e/playwright.config.ts", "e2e/cmdk-latency.spec.ts"],
+      "env": {
+        "MEMORA_JOURNEYS_RUN": "{journeysRun}",
+        "MEMORA_JOURNEYS_BUILD": "skip",
+        "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
+        "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base",
+        "MEMORA_CMDK_PROFILE": "{clone:env-c-cmdk}"
+      },
+      "timeoutMinutes": 30,
+      "journeys": { "cassette": "journeys-f6", "spec": "e2e/cmdk-latency.spec.ts" },
+      "clones": { "base-j": "base-j", "env-c-cmdk": "env-c" },
+      "reads": [{ "reader": "cmdk", "profile": "base-j" }],
+      "kpis": [
+        { "id": "cmdk.p95", "profile": "base-j", "bar": "reported", "gating": false },
+        {
+          "id": "cmdk.longestInterKeyWait",
+          "profile": "base-j",
+          "bar": "reported",
+          "gating": false
+        },
+        { "id": "cmdk.keysWaitedOver1s", "profile": "base-j", "bar": "reported", "gating": false }
+      ]
+    }
+  ]
+}

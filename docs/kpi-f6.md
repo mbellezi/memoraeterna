@@ -286,9 +286,39 @@ table follows with T194b's merge, before provisioning.
 
 ### Step table
 
-*To fill:* the step table of `scripts/nightly/plan.json` — T194b (chain link 4), with its merge: after T210 (the night
-of Wed 11-25 or Thu 11-26), before provisioning and I-01 (the night of Fri 11-27). T194b's
-doc-sync test asserts that this table equals the file.
+The steps of `scripts/nightly/plan.json` (T194b), in run order. `scripts/nightly/plan.test.ts` renders this table from
+the file (`stepTableMarkdown`) and asserts that the lines between the markers equal it; edit the file, then the table.
+Templates: `{worktree}` the runner worktree, `{run}` the run's scratch folder
+(`.cache/f6/scratch/nightly/<run-id>`), `{step}` the step's folder in it, `{clone:<alias>}` the run's APFS clone of a
+provisioned base, `{cassette:<name>}` the run's clone of a cassette, `{connection}` a read-only sidecar's 0600
+connection file, `{journeysRun}` the step's journeys run id. Every step also gets `PATH` (the provisioned node first),
+`HOME`, `TMPDIR` (in the run), `LANG` and `MEMORA_SLOT_HOLDER=nightly:<run-id>`, and nothing else. The prepare step
+clones every base and cassette the plan names; the gating KPI read runs after the last gating step (`jidle`), the
+reported steps after it.
+
+<!-- plan-step-table:start -->
+| Step | Kind | Command (argv) | Environment (an empty base plus) | Timeout (min) | Cassettes | Bases (clones) | KPI lines |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| prepare | prepare | prepare | - | 30 | - | - | - |
+| ratchet | gating | `node scripts/quality-ratchet.mjs` | - | 10 | - | - | rawPaletteClasses@tree, pollers@tree, ratchet.exitCode@tree |
+| contrast | gating | `npx tsx scripts/contrast/check-contrast.ts` | - | 10 | - | - | - |
+| parity | gating | `npx vitest run --config scripts/nightly/vitest.parity.config.ts` | - | 10 | - | - | - |
+| replay | gating | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --out {step}/reports` | - | 60 | - | - | unsorted.replay@replay, shape.replay.meanDepth@replay, shape.replay.fanOutInTarget@replay, shape.replay.fanOutLowestSeed@replay, shape.replay.singleChildChains@replay, churn.replay@replay, reachability.replay@replay |
+| firstrun | gating, timing | `npm run firstrun:e2e -- --replays 2 --cassette-dir {cassette:firstrun-hybrid-f6} --seed-dir {worktree}/.cache/models --work-dir {step}/work --keep --report {step}/report` | - | 180 | firstrun-hybrid-f6 | - | firstrun.replay1.minutes@fr2, firstrun.replay2.minutes@fr2 |
+| s0 | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 80 | m2-s0n2 | env-f | reachability.tree@env-f, topicsOnPath.tree@env-f |
+| s0-evaluate | gating | `npx tsx scripts/golden/evaluate-matching.ts --db {connection} --label env-f --json {step}/matching.json` | - | 20 | - | env-f | matching.heldOutFound@env-f, matching.forbiddenFound@env-f |
+| tpg | gating, timing | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_AI_CASSETTE_TIMING, MEMORA_AI_LANES, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_LINK, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 60 | m2-tpg1 | env-g | tpg.minutes@env-g, reachability.tree@env-g, topicsOnPath.tree@env-g |
+| envc | gating | read | - | 40 | - | env-c | reachability.tree@env-c, topicsOnPath.tree@env-c, unsorted.tree@env-c, shape.tree.meanDepth@env-c, inbox.countMs@env-c, jobs.stuck.db@env-c |
+| soak | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_FAKE_REMOTE, MEMORA_SOAK, MEMORA_SOAK_PROFILE, MEMORA_SOAK_DATA_ROOT, MEMORA_SOAK_RUN | 170 | - | env-g-local-m2b | reachability.tree@soak-style, topicsOnPath.tree@soak-style |
+| soak-report | gating | `npx tsx scripts/soak/report.ts {run}/soak/f6/soak/{runId} --json {step}/soak-report.json --out {step}/soak-report.md` | - | 20 | - | - | undoDrill@soak-style, e1.blocked@soak-style, jobs.stuck@soak-style, quarantine.share@soak-style, unsorted.soak@soak-style, shape.soak.meanDepth@soak-style, shape.soak.fanOutInTarget@soak-style, shape.soak.singleChildChains@soak-style, e1.exposure@soak-style, undoDrill.exactShare@soak-style, soakStyle.hostSleeps@soak-style |
+| j1 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j1-first-run.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | journeys-f6 (journeys) | base-j | - |
+| j2 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j2-import.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | journeys-f6 (journeys) | base-j | import.gestures@base-j |
+| j5 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j5-inbox.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | journeys-f6 (journeys) | base-j | j5.verdict@base-j |
+| jidle | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j-idle.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | journeys-f6 (journeys) | base-j | jidle.uncaused@base-j |
+| replay-undo | reported | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --undo-check --naming --out {step}/reports` | - | 90 | - | - | undo.replay.exactShare@replay, renameDrift.replay@replay |
+| omni | reported | `npm run bench:omni -- --profile {clone:env-c} --out-dir {step}/omni` | - | 40 | - | env-c | omni.question.p95@env-c, omni.search.worstKind.p95@env-c |
+| cmdk | reported | `npx playwright test -c e2e/playwright.config.ts e2e/cmdk-latency.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM, MEMORA_CMDK_PROFILE | 30 | journeys-f6 (journeys) | base-j, env-c-cmdk=env-c | cmdk.p95@base-j, cmdk.longestInterKeyWait@base-j, cmdk.keysWaitedOver1s@base-j |
+<!-- plan-step-table:end -->
 
 What the file holds (spec 3.8):
 
