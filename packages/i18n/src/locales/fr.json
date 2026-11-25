@@ -7789,8 +7789,8 @@
         "context": "Contexte",
         "details": "Détails de l’exécution",
         "parameters": "Paramètres",
-        "providerValue": "Fournisseur, tel qu’enregistré",
-        "runtimeValue": "Où il a tourné, tel qu’enregistré",
+        "providerValue": "Valeur de « Fournisseur »",
+        "runtimeValue": "Valeur de « Où il a tourné »",
         "sourceId": "Identifiant de la source"
       },
       "text": {

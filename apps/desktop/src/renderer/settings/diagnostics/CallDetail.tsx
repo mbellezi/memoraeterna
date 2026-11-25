@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../components/ui/button";
@@ -20,12 +20,12 @@ import { useCallDetail } from "./use-call-log";
 const groupTitle = "m-0 text-sm font-semibold text-foreground";
 
 /**
- * The label column of a fact list: it ends where the table's Job column ends (the table's own
- * columns, 6.25 rem and 7 rem, and the panel's 20 px inset), so a value starts under the Model
- * column. Inside "Technical data" the disclosure's own indent (22 px) comes off.
+ * The label column of a fact list: with the 12 px gap it ends where the table's Job column ends (the
+ * table's own columns, 6.25 rem and 7 rem, less the panel's 20 px inset), so a value starts under
+ * the Model column. Inside "Technical data" the disclosure's own indent (22 px) comes off too.
  */
-const factColumns = "grid-cols-[12rem_minmax(0,1fr)]";
-const technicalFactColumns = "grid-cols-[10.625rem_minmax(0,1fr)]";
+const factColumns = "grid-cols-[11.25rem_minmax(0,1fr)]";
+const technicalFactColumns = "grid-cols-[9.875rem_minmax(0,1fr)]";
 
 /** A list of facts: the label on the left, the value on the right, wrapped where it must be to be read whole. */
 function Facts({
@@ -78,6 +78,22 @@ function PayloadBlock({
 }) {
   const [limit, setLimit] = useState(payloadStep);
   const shown = payloadSlice(payload.text, limit);
+  // Whether the box has more text below what it shows: said by a shade along its bottom edge (a
+  // scrollbar is no sign on a Mac that hides it until the pointer scrolls).
+  const box = useRef<HTMLPreElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  const measure = useCallback(() => {
+    const node = box.current;
+    if (node) setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 1);
+  }, []);
+  useLayoutEffect(measure, [measure, shown]);
+  useEffect(() => {
+    const node = box.current;
+    if (!node || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [measure]);
   const number = new Intl.NumberFormat(t.locale);
   const total = number.format(payload.text.length);
   const remaining = payload.text.length - shown.length;
@@ -86,23 +102,24 @@ function PayloadBlock({
     <section data-payload={id} className="grid min-w-0 gap-1.5">
       <h5 className="m-0 text-xs font-medium text-secondary-foreground">{title}</h5>
       <pre
+        ref={box}
+        onScroll={measure}
+        data-more-below={moreBelow ? "" : undefined}
         tabIndex={0}
         role="region"
         aria-label={title}
         className={cn(
-          // The box scrolls: its scrollbar is always drawn (a classic thin bar, not the overlay one that
-          // hides until the pointer scrolls), and the keyboard ring shows only for the keyboard.
+          // The box scrolls: a shade along its bottom edge says there is more, and the keyboard ring
+          // shows only for the keyboard (the kit's ring).
           "focus-ring m-0 max-h-72 min-w-0 overflow-auto whitespace-pre-wrap rounded-md p-3",
           "border border-border-strong bg-background font-mono text-xs leading-5 text-foreground",
-          "[overflow-wrap:anywhere] [scrollbar-width:auto] [&::-webkit-scrollbar]:size-2.5",
-          "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong",
-          "[&::-webkit-scrollbar-track]:bg-transparent"
+          "[overflow-wrap:anywhere] data-[more-below]:[box-shadow:inset_0_-1.25rem_0.75rem_-0.75rem_var(--border-strong)]"
         )}
       >
         {shown}
       </pre>
       {shown.length < payload.text.length ? (
-        <div className="flex flex-wrap items-center gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-3 pt-3">
           <Button size="sm" variant="secondary" onClick={() => setLimit(limit + payloadStep)}>
             {t(
               remaining <= payloadStep

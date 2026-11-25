@@ -324,6 +324,28 @@ describe("the call log's row detail", () => {
     expect(press()?.textContent).toBe("Show the remaining 4,000 characters");
   });
 
+  it("shades the bottom edge of a text box that holds more than it shows, and only then", async () => {
+    details.set(idOf(1), detail(1, { input: "the prompt", output: "the answer" }));
+    await mount();
+    const proto = dom.window.HTMLElement.prototype;
+    const metrics = { scrollHeight: 400, clientHeight: 100, scrollTop: 0 };
+    for (const key of ["scrollHeight", "clientHeight", "scrollTop"] as const)
+      Object.defineProperty(proto, key, { configurable: true, get: () => metrics[key] });
+    await open(1);
+    const boxes = () => [...panels()[0]!.querySelectorAll<HTMLElement>("[data-payload] pre")];
+    expect(boxes().every((box) => box.hasAttribute("data-more-below"))).toBe(true);
+    // Scrolled to its end, the shade goes.
+    metrics.scrollTop = 300;
+    await dom.act(() => void boxes()[0]?.dispatchEvent(new dom.window.Event("scroll")));
+    expect(boxes()[0]?.hasAttribute("data-more-below")).toBe(false);
+    expect(boxes()[1]?.hasAttribute("data-more-below")).toBe(true);
+    // A box that holds all it has is not shaded.
+    metrics.scrollHeight = 100;
+    metrics.scrollTop = 0;
+    await dom.act(() => void boxes()[1]?.dispatchEvent(new dom.window.Event("scroll")));
+    expect(boxes()[1]?.hasAttribute("data-more-below")).toBe(false);
+  });
+
   it("shows a prompt or an answer that is JSON text exactly as main returned it", async () => {
     const answer = '{"2":"b","1":"a","big":12345678901234567890}';
     const prompt = '```json\n{"a":1,"a":2}\n```';

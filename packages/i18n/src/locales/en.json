@@ -7789,8 +7789,8 @@
         "context": "Context",
         "details": "Run details",
         "parameters": "Parameters",
-        "providerValue": "Provider, as recorded",
-        "runtimeValue": "Where it ran, as recorded",
+        "providerValue": "Value of “Provider”",
+        "runtimeValue": "Value of “Where it ran”",
         "sourceId": "Source id"
       },
       "text": {

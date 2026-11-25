@@ -7789,8 +7789,8 @@
         "context": "Contexto",
         "details": "Detalles de la ejecución",
         "parameters": "Parámetros",
-        "providerValue": "Proveedor, tal como se registró",
-        "runtimeValue": "Dónde se ejecutó, tal como se registró",
+        "providerValue": "Valor de “Proveedor”",
+        "runtimeValue": "Valor de “Dónde se ejecutó”",
         "sourceId": "Identificador de la fuente"
       },
       "text": {

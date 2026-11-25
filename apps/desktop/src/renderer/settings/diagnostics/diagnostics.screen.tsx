@@ -138,11 +138,12 @@ const detailFixture = (callId: string) => {
           parameters: { temperature: 0.2, maxOutputTokens: 1_024 },
           details: { attempts: 2, retriedUsage: { inputTokens: 1_190, outputTokens: 0 } },
           input: `${longParagraph}\n\n“As ruas são o espaço público mais extenso de qualquer cidade.”`,
-          output: JSON.stringify({
+          // A structure (main's jsonb) is pretty-printed; a string would be shown as it came.
+          output: {
             summary:
               "As ruas são o maior espaço público de uma cidade e podem priorizar quem anda a pé.",
             sentences: 1
-          })
+          }
         }
       );
     case id(2):
