@@ -1,23 +1,39 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- records read back from JSON are walked loosely in assertions */
 // The run process (T194b): one run through `runOne` on a fake machine (run-fakes.ts), the run's
 // series (`--runs`), the nightly loop (`--nightly`), templates and the step environment.
-import { readFileSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { fakeMachine, fakePlan, observation, runnerPid, type FakeMachine } from "./run-fakes.ts";
 import {
+  fakeClone,
+  fakeMachine,
+  fakePlan,
+  fakeT0,
+  observation,
+  passingBehaviours,
+  runnerPid,
+  writeFirstrunReport,
+  type FakeMachine
+} from "./run-fakes.ts";
+import {
+  atOnce,
+  hardEndOf,
+  isLocalTime,
   journeysRunId,
   nextLocalTime,
   nightlyLoop,
   nightlySkipMs,
   realRunPorts,
   runOne,
+  provenInside,
+  RunnerDefect,
   runSeries,
   StartRefused,
   type RunPlan,
+  type RunPlanStep,
   type RunResult
 } from "./run.ts";
 import { measuredLine } from "../kpi/lines.ts";
@@ -403,7 +419,7 @@ describe("--runs and --nightly", () => {
       skipped,
       3
     );
-    expect(outcome).toEqual({ ran: 2, skipped: 1 });
+    expect(outcome).toEqual({ ran: 2, skipped: 1, failed: 0 });
     expect(new Set(commits)).toEqual(new Set([commitA]));
     expect(
       ranAt.every((at) => new Date(at).getHours() === 2 && new Date(at).getMinutes() === 0)
@@ -467,5 +483,546 @@ describe("the real spawn port", () => {
       }
     }
     expect(alive).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Round 2 (the review of 60bbefe3): each test fails on that commit.
+
+const runDir = (m: FakeMachine, id = "I-01") =>
+  join(m.worktree, ".cache", "f6", "scratch", "nightly", id);
+const unitsOf = (saved: Record<string, any>, id: string) => stepOf(saved, id).units as any[];
+const kindsOf = (saved: Record<string, any>) =>
+  (saved.hostEvents as { kind: string }[]).map((event) => event.kind);
+const neverSettles = <T>() => new Promise<T>(() => undefined);
+const pmsetLine = (atMs: number) =>
+  `${new Date(atMs).toISOString().slice(0, 19).replace("T", " ")} +0000 Sleep               \tEntering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using AC (Charge:100%) 1800 secs`;
+
+describe("M1: a run's scratch folder is its alone", () => {
+  it("P1: an existing {run} at the claim refuses the start, and the runner neither reuses nor deletes it", async () => {
+    const m = await make();
+    const stale = join(runDir(m), "steps", "firstrun", "report");
+    await writeFirstrunReport(stale, 1, true);
+    await writeFirstrunReport(stale, 2, true);
+    m.behaviours.firstrun = { durationMs: 60_000 };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(saved.refused).toMatchObject({ condition: "no-step-started" });
+    expect(saved.refused.detail).toContain(runDir(m));
+    expect(result.line?.verdict).toBe("inconclusive");
+    expect(m.spawned).toEqual([]);
+    expect(existsSync(join(stale, "replay-1", "report.json"))).toBe(true);
+  });
+
+  it("a report older than its step's start (the file system's clock) is not read: the unit fails", async () => {
+    const m = await make();
+    const pass = m.behaviours.firstrun;
+    m.behaviours.firstrun = {
+      ...pass,
+      act: async (spec, fake) => {
+        await pass?.act?.(spec, fake);
+        const report = spec.argv[spec.argv.indexOf("--report") + 1] as string;
+        const old = new Date(Date.now() - 3_600_000);
+        for (const index of [1, 2])
+          await utimes(join(report, `replay-${index}`, "report.json"), old, old);
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(unitsOf(saved, "firstrun").map((unit) => unit.reportReadable)).toEqual([false, false]);
+    expect(stepOf(saved, "firstrun").unitReports["firstrun.replay1"].detail).toContain(
+      "before its step started"
+    );
+    expect(
+      (saved.kpis as { id: string; status: string }[]).find(
+        (line) => line.id === "firstrun.replay1.minutes"
+      )?.status
+    ).toBe("missing");
+    expect(result.line?.verdict).toBe("red");
+  });
+
+  it("a clone target that exists is a runner defect (no line, recover reads it), never a merge", async () => {
+    const m = await make();
+    const clone = m.ports.clone;
+    let first = true;
+    m.ports.clone = async (from, to, signal) => {
+      if (first) await mkdir(join(runDir(m), "fr"), { recursive: true });
+      first = false;
+      return clone(from, to, signal);
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toBeInstanceOf(RunnerDefect);
+    expect(lines(m)).toEqual([]);
+    expect(m.caffeinated[0]?.lockAtStop).toBe(false);
+  });
+
+  it("the fake clone behaves as the real cp -cR: it nests into an existing folder and fails on a missing source", async () => {
+    const m = await make();
+    const source = join(m.root, "src");
+    await mkdir(join(source, "a"), { recursive: true });
+    await writeFile(join(source, "a", "f.txt"), "x");
+    for (const [label, copy] of [
+      ["real", (from: string, to: string) => realRunPorts(m.worktree).clone(from, to)],
+      ["fake", fakeClone]
+    ] as const) {
+      const fresh = join(m.root, `${label}-fresh`);
+      await copy(source, fresh);
+      expect(existsSync(join(fresh, "a", "f.txt"))).toBe(true);
+      const existing = join(m.root, `${label}-existing`);
+      await mkdir(existing);
+      await copy(source, existing);
+      expect(existsSync(join(existing, "src", "a", "f.txt"))).toBe(true);
+      await expect(copy(join(m.root, "absent"), join(m.root, `${label}-x`))).rejects.toThrow();
+    }
+  });
+});
+
+describe("M3: the runner signals only what it can show it started", () => {
+  const worktreeRow = (m: FakeMachine, pid: number, startedAtMs: number) => ({
+    pid,
+    ppid: 1,
+    startedAtMs,
+    command: `node ${m.worktree}/scripts/nightly/provision.ts --check`
+  });
+
+  it("P3: a worktree process started before the step is listed and left alone", async () => {
+    const m = await make();
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: (_spec, fake) => {
+        fake.rows.push(worktreeRow(fake, 55_555, fakeT0 - 3_600_000));
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.signals.some((signal) => signal.startsWith("55555 "))).toBe(false);
+    expect(stepOf(record(m, "I-01"), "ratchet").survivors[0]).toContain("left alone");
+  });
+
+  it("a SIGKILL needs the same pid AND start: a reused pid is never killed (M13)", async () => {
+    const m = await make();
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: (_spec, fake) => {
+        fake.rows.push(worktreeRow(fake, 55_555, fake.wallMs));
+      }
+    };
+    const signal = m.ports.signal;
+    m.ports.signal = (pid, name) => {
+      signal(pid, name);
+      // The process ended on SIGTERM and its pid went to a new process at once.
+      if (pid === 55_555 && name === "SIGTERM")
+        m.rows.push(worktreeRow(m, 55_555, m.wallMs + 5_000));
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.signals).toContain("55555 SIGTERM");
+    expect(m.signals).not.toContain("55555 SIGKILL");
+  });
+
+  it("the step's own process that ignores SIGTERM gets SIGKILL after the grace", async () => {
+    const m = await make();
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: (_spec, fake) => {
+        fake.rows.push(worktreeRow(fake, 55_556, fake.wallMs));
+      }
+    };
+    const signal = m.ports.signal;
+    m.ports.signal = (pid, name) => {
+      if (name === "SIGKILL") signal(pid, name);
+      else m.signals.push(`${pid} ${name}`);
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.signals).toEqual(expect.arrayContaining(["55556 SIGTERM", "55556 SIGKILL"]));
+  });
+
+  it("a PostgreSQL of the step is never signalled: pg_ctl stops it on its data directory (M12)", async () => {
+    const m = await make();
+    const pass = m.behaviours.firstrun;
+    let dataDir = "";
+    m.behaviours.firstrun = {
+      ...pass,
+      act: async (spec, fake) => {
+        await pass?.act?.(spec, fake);
+        const report = spec.argv[spec.argv.indexOf("--report") + 1] as string;
+        dataDir = join(report, "..", "work", "profile", "database", "postgres-data");
+        await writeFile(join(dataDir, "postmaster.pid"), "7777\n");
+        fake.rows.push({
+          pid: 7777,
+          ppid: 1,
+          startedAtMs: fake.wallMs,
+          command: `${fake.worktree}/vendor/sidecars/postgres/darwin-arm64/postgresql-18.4/bin/postgres -D ${dataDir}`
+        });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.signals.some((signal) => signal.startsWith("7777 "))).toBe(false);
+    expect(m.pgStops).toEqual([dataDir]);
+  });
+
+  it("pg_ctl never follows a link out of the run: a data directory reached through one is left alone", async () => {
+    const m = await make();
+    const outside = join(m.root, "outside", "pgdata");
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, "postmaster.pid"), "7778\n");
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: async (_spec, fake) => {
+        await symlink(join(m.root, "outside"), join(runDir(fake), "steps", "ratchet", "linked"));
+        fake.rows.push({
+          pid: 7778,
+          ppid: 1,
+          startedAtMs: fake.wallMs,
+          command: `${fake.worktree}/vendor/sidecars/postgres/bin/postgres -D ${outside}`
+        });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.pgStops).toEqual([]);
+    expect(m.signals.some((signal) => signal.startsWith("7778 "))).toBe(false);
+    expect(provenInside(join(runDir(m), "steps", "ratchet", "linked", "pgdata"), [runDir(m)])).toBe(
+      false
+    );
+    expect(provenInside(join(runDir(m), "steps", "ratchet"), [runDir(m)])).toBe(true);
+    expect(provenInside(outside, [runDir(m)])).toBe(false);
+  });
+
+  it("a PostgreSQL left in {run}/tmp is stopped at the step's end", async () => {
+    const m = await make();
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: async (_spec, fake) => {
+        const data = join(runDir(fake), "tmp", "pg");
+        await mkdir(data, { recursive: true });
+        await writeFile(join(data, "postmaster.pid"), "7779\n");
+        fake.rows.push({
+          pid: 7779,
+          ppid: 1,
+          startedAtMs: fake.wallMs,
+          command: `${fake.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data}`
+        });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.pgStops).toEqual([join(runDir(m), "tmp", "pg")]);
+  });
+
+  it("a failed spawn (pid -1) never reaches a signal", async () => {
+    const m = await make();
+    m.behaviours.ratchet = { durationMs: 0, code: 127, pid: -1 };
+    await runOne(m.options(), m.ports);
+    expect(m.signals.filter((signal) => /(?:^| )-1 |group -1/u.test(signal))).toEqual([]);
+    expect(stepOf(record(m, "I-01"), "ratchet").killed.join(" ")).toContain("not signalled");
+  });
+});
+
+describe("M4: the hard end, in every phase, on clocks that diverge", () => {
+  it("is the earlier of start + 9 h and 08:30 (F7 08:00, or --hard-end)", () => {
+    const plan = fakePlan();
+    const evening = new Date(2026, 11, 2, 21, 30).getTime();
+    const late = new Date(2026, 11, 3, 1, 0).getTime();
+    expect(hardEndOf(plan, "informational", evening)).toBe(evening + 9 * 3_600_000);
+    expect(hardEndOf(plan, "exit", late)).toBe(new Date(2026, 11, 3, 8, 30).getTime());
+    expect(hardEndOf(plan, "f7", late)).toBe(new Date(2026, 11, 3, 8, 0).getTime());
+    expect(hardEndOf(plan, "exit", late, "07:15")).toBe(new Date(2026, 11, 3, 7, 15).getTime());
+    for (const bad of ["7:15", "24:00", "08:60", "x"]) expect(isLocalTime(bad)).toBe(false);
+    expect(() => hardEndOf(plan, "exit", late, "25:00")).toThrow(/hh:mm/u);
+  });
+
+  it("inside a step: a sleep past the hard end stops it there, not at its timeout (M14)", async () => {
+    const m = await make();
+    m.behaviours.firstrun = {
+      durationMs: 4 * 3_600_000,
+      act: (_spec, fake) => {
+        fake.wallMs += 9 * 3_600_000;
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(stepOf(saved, "firstrun").stoppedBy).toBe("hard-end");
+    expect(unitsOf(saved, "firstrun").at(-1).state).toBe("interrupted");
+    expect(kindsOf(saved)).toEqual(expect.arrayContaining(["sleep", "hard-end"]));
+    expect(stepOf(saved, "j1").started).toBe(false);
+    expect(result.line?.verdict).toBe("inconclusive");
+  });
+
+  it("inside a read step: it stops at the hard end (interrupted), and at its own timeout otherwise", async () => {
+    const plan = fakePlan({}, [
+      ...fakePlan().steps.slice(0, 2),
+      {
+        id: "frread",
+        kind: "read",
+        profile: "fr2",
+        gating: true,
+        timing: false,
+        fatalJobs: [],
+        timeoutMinutes: 40,
+        clones: { fr: "fr" },
+        reads: [{ reader: "tree-db", clone: "fr", profile: "fr2" }],
+        kpis: []
+      } as RunPlanStep
+    ]);
+    for (const jump of [true, false]) {
+      const m = await fakeMachine(plan);
+      try {
+        m.ports.readKpis = async () => {
+          if (jump) m.wallMs += 10 * 3_600_000;
+          return neverSettles();
+        };
+        await runOne(m.options(), m.ports);
+        const saved = record(m, "I-01");
+        expect(stepOf(saved, "frread").stoppedBy).toBe(jump ? "hard-end" : "timeout");
+        expect(unitsOf(saved, "frread")[0].state).toBe(jump ? "interrupted" : "timeout");
+        if (!jump)
+          expect(unitsOf(saved, "frread")[0].runningMs).toBeGreaterThanOrEqual(40 * 60_000);
+      } finally {
+        await m.cleanup();
+      }
+    }
+  });
+
+  it("inside the tally's wait: no retry after the hard end; the read is unmeasured at once", async () => {
+    const m = await make();
+    m.databases.firstrun = "unreadable";
+    const read = m.ports.tally.readDatabase;
+    m.ports.tally = {
+      ...m.ports.tally,
+      readDatabase: async (folder, since, fatal) => {
+        m.wallMs += 10 * 3_600_000;
+        return read(folder, since, fatal);
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(saved.tallyReads.firstrun[0]).toMatchObject({ tries: 1, ok: false });
+    expect(
+      (saved.tally.unmeasured as { step: string; reason: string }[]).find(
+        (entry) => entry.step === "firstrun"
+      )?.reason
+    ).toContain("hard end");
+    expect(kindsOf(saved)).toContain("hard-end");
+    expect(result.line).toMatchObject({ verdict: "red", rule: 1 });
+  });
+
+  it("inside prepare: a clone past the hard end is aborted, the heartbeat beat meanwhile, and no step follows", async () => {
+    const m = await make();
+    const clone = m.ports.clone;
+    let aborted = false;
+    const beats = new Set<string>();
+    m.ports.clone = async (from, to, signal) => {
+      if (!to.endsWith("firstrun-hybrid-f6")) return clone(from, to, signal);
+      signal?.addEventListener("abort", () => {
+        aborted = true;
+      });
+      const until = m.monoMs + 5 * 60_000;
+      await new Promise<void>((resolveWait) => {
+        const tick = () => {
+          try {
+            beats.add(progressOf(m, "I-01").heartbeatAt);
+          } catch {
+            /* being renamed */
+          }
+          if (m.monoMs >= until) resolveWait();
+          else setImmediate(tick);
+        };
+        tick();
+      });
+      m.wallMs += 10 * 3_600_000;
+      return neverSettles();
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(stepOf(saved, "prepare").stoppedBy).toBe("hard-end");
+    expect(aborted).toBe(true);
+    expect(beats.size).toBeGreaterThan(3);
+    expect(stepOf(saved, "ratchet").started).toBe(false);
+    expect(progressOf(m, "I-01").heartbeatMonotonicMs).toBeGreaterThan(0);
+    expect(result.line?.verdict).toBe("inconclusive");
+  });
+
+  it("prepare past its own timeout stops there (no step follows)", async () => {
+    const m = await make();
+    const clone = m.ports.clone;
+    m.ports.clone = async (from, to, signal) =>
+      to.endsWith("firstrun-hybrid-f6") ? neverSettles() : clone(from, to, signal);
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(stepOf(saved, "prepare").stoppedBy).toBe("timeout");
+    expect(stepOf(saved, "ratchet").started).toBe(false);
+    expect(result.line?.verdict).toBe("red");
+  });
+
+  it("during the build: no step started (inconclusive), the build's group killed", async () => {
+    const m = await make();
+    m.behaviours["build-0"] = {
+      durationMs: 15 * 60_000,
+      act: (_spec, fake) => {
+        fake.wallMs += 10 * 3_600_000;
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    expect(record(m, "I-01").refused).toMatchObject({ condition: "no-step-started" });
+    expect(record(m, "I-01").refused.detail).toContain("hard end");
+    expect(result.line?.verdict).toBe("inconclusive");
+    expect(m.signals.some((signal) => /^group \d+ SIGKILL$/u.test(signal))).toBe(true);
+  });
+
+  it("battery and a lost slot after a sleep are recorded at their wall instants; the sleep comes first", async () => {
+    const m = await make();
+    let jumpedTo = 0;
+    m.behaviours.firstrun = {
+      ...m.behaviours.firstrun,
+      act: async (spec, fake) => {
+        await passingBehaviours().firstrun?.act?.(spec, fake);
+        fake.wallMs += 10 * 60_000;
+        jumpedTo = fake.wallMs;
+        fake.power = "battery";
+        await writeFile(fake.lockPath, "someone pid 1 run x\n");
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    const events = record(m, "I-01").hostEvents as { kind: string; at: string }[];
+    const at = (kind: string) => Date.parse(events.find((event) => event.kind === kind)?.at ?? "");
+    expect(at("battery")).toBeGreaterThanOrEqual(jumpedTo);
+    expect(at("slot-lost")).toBeGreaterThanOrEqual(jumpedTo);
+    expect(at("sleep")).toBeLessThan(jumpedTo);
+    expect(result.line?.verdict).toBe("inconclusive");
+  });
+
+  it("a pmset Sleep line inside the heartbeat's sleep is one event at the earlier instant", async () => {
+    const m = await make();
+    let lineAt = 0;
+    m.behaviours.firstrun = {
+      ...m.behaviours.firstrun,
+      act: async (spec, fake) => {
+        await passingBehaviours().firstrun?.act?.(spec, fake);
+        lineAt = Math.floor(fake.wallMs / 1000) * 1000 + 2000;
+        fake.pmset = `${pmsetLine(lineAt)}\n`;
+        fake.wallMs += 2 * 3_600_000;
+      }
+    };
+    await runOne(m.options(), m.ports);
+    const sleeps = (record(m, "I-01").hostEvents as { kind: string; evidence: string }[]).filter(
+      (event) => event.kind === "sleep"
+    );
+    expect(sleeps).toHaveLength(1);
+    expect(sleeps[0]?.evidence).toContain("pmset:");
+  });
+
+  it("--at without --nightly: a first wake after --at + 30 min starts nothing and writes skipped.txt", async () => {
+    const m = await make();
+    await mkdir(m.logDir, { recursive: true });
+    let wall = new Date(2026, 11, 3, 0, 0).getTime();
+    const target = nextLocalTime(wall, "00:30");
+    const ports = {
+      wall: () => wall,
+      sleep: async (ms: number) => {
+        wall = wall + ms >= target ? target + 45 * 60_000 : wall + ms;
+      },
+      log: () => undefined
+    };
+    const skipped = join(m.logDir, "skipped.txt");
+    expect(await atOnce("00:30", ports, skipped)).toEqual({ late: true });
+    expect(readFileSync(skipped, "utf8")).toContain("after --at + 30 min");
+    wall = new Date(2026, 11, 4, 0, 0).getTime();
+    const onTime = { ...ports, sleep: async (ms: number) => void (wall += ms) };
+    expect(await atOnce("00:30", onTime, skipped)).toEqual({ late: false });
+  });
+});
+
+describe("also now", () => {
+  it("an unreadable pmset -g log is not 'no sleep': the run is not green (rule 4)", async () => {
+    const m = await make();
+    m.pmset = new Error("pmset: command failed");
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    const sleep = (saved.hostEvents as { kind: string; evidence: string }[]).find(
+      (event) => event.kind === "sleep"
+    );
+    expect(sleep?.evidence).toContain("pmset -g log unreadable");
+    expect(result.line).toMatchObject({ verdict: "inconclusive", rule: 4 });
+  });
+
+  it("--nightly survives a refusal and a runner defect: both in skipped.txt, the next night runs", async () => {
+    const m = await make();
+    await mkdir(m.logDir, { recursive: true });
+    let wall = new Date(2026, 11, 3, 12, 0).getTime();
+    const ports = {
+      wall: () => wall,
+      sleep: async (ms: number) => void (wall += ms),
+      log: () => undefined
+    };
+    const outcomes = [
+      () => {
+        throw new StartRefused("log-lock", "runs.jsonl.lock is held");
+      },
+      () => {
+        throw new RunnerDefect("the clone target exists");
+      },
+      () => ({ runId: "F7-03", line: null, notLogged: null }) as RunResult
+    ];
+    const skipped = join(m.logDir, "skipped.txt");
+    const outcome = await nightlyLoop(
+      "00:30",
+      ports,
+      async () => {
+        wall += 3_600_000;
+        return (outcomes.shift() as () => RunResult)();
+      },
+      skipped,
+      3
+    );
+    expect(outcome).toEqual({ ran: 1, skipped: 0, failed: 2 });
+    const text = readFileSync(skipped, "utf8").trim().split("\n");
+    expect(text[0]).toContain("not started (log-lock)");
+    expect(text[1]).toContain("runner defect");
+  });
+
+  it("on an exception the step's group is ended and listed before the lock and caffeinate go", async () => {
+    const m = await make();
+    const order: string[] = [];
+    const signalGroup = m.ports.signalGroup;
+    m.ports.signalGroup = (pgid, signal) => {
+      order.push(
+        `${signal} lock:${existsSync(m.lockPath)} caffeinated:${m.caffeinated[0]?.stopMs === null}`
+      );
+      signalGroup(pgid, signal);
+    };
+    const caffeinate = m.ports.caffeinate;
+    m.ports.caffeinate = (pid) => {
+      const held = caffeinate(pid);
+      return {
+        stop: () => {
+          order.push("caffeinate stop");
+          held.stop();
+        }
+      };
+    };
+    const power = m.ports.host.power;
+    let broken = false;
+    m.ports.host.power = () => {
+      if (broken) throw new Error("pmset batt unreadable");
+      return power();
+    };
+    m.behaviours.firstrun = {
+      ...m.behaviours.firstrun,
+      act: () => {
+        broken = true;
+      }
+    };
+    await expect(runOne(m.options(), m.ports)).rejects.toThrow("pmset batt unreadable");
+    expect(order[0]).toBe("SIGTERM lock:true caffeinated:true");
+    expect(order.at(-1)).toBe("caffeinate stop");
+    const defect = JSON.parse(readFileSync(join(m.logDir, "I-01", "defect.json"), "utf8"));
+    expect(defect).toMatchObject({ step: "firstrun" });
+    expect(defect.killed.join(" ")).toContain("SIGTERM group");
+    expect(lines(m)).toEqual([]);
+  });
+
+  it("progress.json records both clocks", async () => {
+    const m = await make();
+    await runOne(m.options(), m.ports);
+    const progress = progressOf(m, "I-01");
+    expect(Date.parse(progress.heartbeatAt)).toBeGreaterThan(fakeT0);
+    expect(progress.heartbeatMonotonicMs).toBeGreaterThan(0);
+    expect(progress.heartbeatMonotonicMs).toBeLessThanOrEqual(m.monoMs);
   });
 });

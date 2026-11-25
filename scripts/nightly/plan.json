@@ -7,7 +7,10 @@
   "startLoadThreshold": 8,
   "minFreeDiskGiB": 40,
   "hardEndHours": 9,
+  "nightHardEnd": "08:30",
   "f7HardEnd": "08:00",
+  "readTimeoutMinutes": 15,
+  "observeTimeoutMinutes": 30,
   "build": [
     { "command": "npx", "argv": ["tsc", "-b"], "timeoutMinutes": 20 },
     { "command": "npm", "argv": ["run", "build", "-w", "@app/desktop"], "timeoutMinutes": 20 }
@@ -238,7 +241,15 @@
       "profile": "fr2",
       "gating": true,
       "timing": true,
-      "fatalJobs": [],
+      "fatalJobs": [
+        "topic-name",
+        "topic-areas",
+        "relation-match",
+        "relation-link",
+        "relation-promote",
+        "relation-retype",
+        "relation-composite"
+      ],
       "units": ["firstrun.replay1", "firstrun.replay2"],
       "command": "npm",
       "argv": [
@@ -292,7 +303,7 @@
       "profile": "env-f",
       "gating": true,
       "timing": false,
-      "fatalJobs": [],
+      "fatalJobs": ["any"],
       "command": "npm",
       "argv": ["run", "dev", "-w", "@app/desktop"],
       "env": {
@@ -373,7 +384,7 @@
       "profile": "env-g",
       "gating": true,
       "timing": true,
-      "fatalJobs": [],
+      "fatalJobs": ["any"],
       "command": "npm",
       "argv": ["run", "dev", "-w", "@app/desktop"],
       "env": {
@@ -522,7 +533,6 @@
       ],
       "env": {},
       "timeoutMinutes": 20,
-      "exitCodeReported": true,
       "reads": [
         {
           "reader": "soak-style",

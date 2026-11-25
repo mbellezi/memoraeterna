@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { gardenerTaskKinds } from "../../packages/domain/src/gardener/kinds.ts";
 import { fakePlan } from "./run-fakes.ts";
 import { PlanError, readRunPlan, stepTableMarkdown, templatesOf, type RunPlan } from "./run.ts";
 import { parityTests } from "./vitest.parity.config.ts";
@@ -104,9 +105,76 @@ describe("plan.json", () => {
   });
 });
 
+describe("plan.json's registered rulings (T194b round 2, M5)", () => {
+  const step = (id: string) => plan.steps.find((candidate) => candidate.id === id);
+
+  it("fatal jobs: any in s0 and tpg, topic naming and relations in firstrun, none elsewhere", () => {
+    expect(step("s0")?.fatalJobs).toEqual(["any"]);
+    expect(step("tpg")?.fatalJobs).toEqual(["any"]);
+    const firstrun = step("firstrun")?.fatalJobs as string[];
+    expect(firstrun).toEqual(
+      expect.arrayContaining(["topic-name", "topic-areas", "relation-match", "relation-link"])
+    );
+    for (const type of firstrun) expect(Object.keys(gardenerTaskKinds)).toContain(type);
+    expect(firstrun.every((type) => /^(?:topic-name|topic-areas|relation-)/u.test(type))).toBe(
+      true
+    );
+    for (const other of plan.steps)
+      if (!["s0", "tpg", "firstrun"].includes(other.id)) expect(other.fatalJobs).toEqual([]);
+  });
+
+  it("only the ratchet's exit code is reported: soak-report's non-zero exit fails its unit", () => {
+    expect(
+      plan.steps.filter((candidate) => candidate.exitCodeReported).map((candidate) => candidate.id)
+    ).toEqual(["ratchet"]);
+  });
+
+  it("the hard ends: start + 9 h, 08:30 for informational and exit, 08:00 for F7", () => {
+    expect(plan).toMatchObject({ hardEndHours: 9, nightHardEnd: "08:30", f7HardEnd: "08:00" });
+  });
+});
+
+const refuses = (why: RegExp, edit: (value: Record<string, any>) => void) =>
+  expect(() => readRunPlan(edited(edit))).toThrow(why);
+
 describe("readRunPlan refuses", () => {
-  const refuses = (why: RegExp, edit: (value: Record<string, any>) => void) =>
-    expect(() => readRunPlan(edited(edit))).toThrow(why);
+  it("a step id or clone alias that is not a plain folder name", () => {
+    for (const id of ["../escape", "a/b", ".hidden", "Upper", "x-"])
+      refuses(/step id/u, (value) => {
+        value.steps[1].id = id;
+      });
+    refuses(/reserved/u, (value) => {
+      value.steps[2].clones = { tmp: "fr" };
+      value.steps[2].env = {};
+    });
+  });
+
+  it("a fatal-job declaration that is not any, job types or none", () => {
+    refuses(/fatalJobs/u, (value) => {
+      value.steps[1].fatalJobs = ["any", "relation-match"];
+    });
+    refuses(/fatalJobs/u, (value) => {
+      value.steps[1].fatalJobs = "any";
+    });
+    refuses(/fatalJobs/u, (value) => {
+      value.steps[1].fatalJobs = ["Relation Match"];
+    });
+  });
+
+  it("a wall-clock hard end that is not hh:mm, and a read or observe bound that is not positive", () => {
+    refuses(/nightHardEnd/u, (value) => {
+      value.nightHardEnd = "8:30";
+    });
+    refuses(/f7HardEnd/u, (value) => {
+      value.f7HardEnd = "24:00";
+    });
+    refuses(/readTimeoutMinutes/u, (value) => {
+      value.readTimeoutMinutes = 0;
+    });
+    refuses(/observeTimeoutMinutes/u, (value) => {
+      delete value.observeTimeoutMinutes;
+    });
+  });
 
   it("a step that sets a variable the runner owns or never sets", () => {
     refuses(/MEMORA_AI_CASSETTE_LOCAL_MISSES/u, (value) => {

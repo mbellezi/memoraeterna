@@ -6,7 +6,7 @@
 // (`verdict.ts`): this file only observes and records; it never decides a row itself.
 //
 //   npx tsx scripts/nightly/run.ts --kind <informational|exit|f7> --commit <sha> [--runs <n>]
-//       [--at <hh:mm>] [--nightly] [--log-dir <dir>]
+//       [--at <hh:mm>] [--hard-end <hh:mm>] [--nightly] [--log-dir <dir>]
 //   npx tsx scripts/nightly/run.ts recover <run-id> [--assume-foreign <pid>…] [--log-dir <dir>]
 //   npx tsx scripts/nightly/run.ts gate-x --commit <sha> [--log-dir <dir>]
 //
@@ -17,11 +17,22 @@
 // process inherited. Every refusal is a typed record with the reason a person can act on; nothing is
 // deleted outside the run's own folder; a step is stopped by its process group, and what outlived it
 // is listed, then stopped (`pg_ctl stop -m immediate` for a PostgreSQL, never a SIGKILL).
-import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync } from "node:fs";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
 import { appendFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -154,7 +165,14 @@ export interface RunPlanStep extends PlanStep {
 export interface RunPlan extends PlanJson {
   schema: typeof planSchema;
   hardEndHours: number;
+  /** The wall-clock hard end of `informational` and `exit` runs (local hh:mm; the earlier of it and start + hardEndHours). */
+  nightHardEnd: string;
+  /** The wall-clock hard end of `f7` runs (local hh:mm). */
   f7HardEnd: string;
+  /** The bound of one KPI read of a process step (a read step uses its own timeout). */
+  readTimeoutMinutes: number;
+  /** The bound of C7/C8's observation (the digests), at the start and after the tally. */
+  observeTimeoutMinutes: number;
   startLoadThreshold: number;
   minFreeDiskGiB: number;
   registeredLengthMinutes: number | null;
@@ -222,6 +240,16 @@ const readers = new Set([
   "omni"
 ]);
 
+/** A step id or clone alias: a plain folder name (no `/`, no `..`, not hidden). */
+export const stepIdPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
+/** The run folder's own entries: a clone alias never takes one (its target would exist). */
+const reservedAliases = new Set(["tmp", "cassettes", "steps", "soak"]);
+
+/** A local wall-clock time `hh:mm` (00:00-23:59). */
+export function isLocalTime(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(value);
+}
+
 const templatePattern = /\{([a-zA-Z]+)(?::([^}]+))?\}/gu;
 const templateNames = new Set([
   "worktree",
@@ -255,10 +283,17 @@ export function readRunPlan(value: unknown): RunPlan {
     throw new PlanError(`plan.json: ${why}`);
   };
   if (raw.schema !== planSchema) bad(`schema is not ${planSchema}`);
-  for (const field of ["hardEndHours", "startLoadThreshold", "minFreeDiskGiB"] as const)
+  for (const field of [
+    "hardEndHours",
+    "startLoadThreshold",
+    "minFreeDiskGiB",
+    "readTimeoutMinutes",
+    "observeTimeoutMinutes"
+  ] as const)
     if (!(typeof raw[field] === "number" && raw[field] > 0))
       bad(`${field} must be a positive number`);
-  if (!/^\d{2}:\d{2}$/u.test(String(raw.f7HardEnd))) bad("f7HardEnd must be hh:mm");
+  for (const field of ["f7HardEnd", "nightHardEnd"] as const)
+    if (!isLocalTime(raw[field])) bad(`${field} must be a local time hh:mm (00:00-23:59)`);
   if (raw.registeredLengthMinutes !== null && !(typeof raw.registeredLengthMinutes === "number"))
     bad("registeredLengthMinutes must be a number or null");
   if (!Array.isArray(raw.build) || raw.build.length === 0) bad("build must list its commands");
@@ -267,8 +302,27 @@ export function readRunPlan(value: unknown): RunPlan {
   let seenReported = false;
   for (const step of raw.steps) {
     const where = `step ${step.id}`;
+    // A step id names folders ({step}, the step's logs): no `/`, no `..`, nothing hidden.
+    if (!stepIdPattern.test(step.id))
+      bad(
+        `${where}: a step id is lower-case letters, digits and inner dashes (${stepIdPattern.source})`
+      );
     if (!["prepare", "process", "read"].includes(step.kind))
       bad(`${where}: kind ${String(step.kind)}`);
+    // The fatal-job declaration (registered before I-01): ["any"], job types, or [] (none).
+    const fatal = step.fatalJobs as unknown;
+    if (
+      !Array.isArray(fatal) ||
+      fatal.some((type) => typeof type !== "string" || !/^[a-z][a-z0-9-]*$/u.test(type)) ||
+      (fatal.includes("any") && fatal.length !== 1) ||
+      new Set(fatal).size !== fatal.length
+    )
+      bad(`${where}: fatalJobs is ["any"], a list of job types, or []`);
+    if (step.kind === "prepare" && (fatal as string[]).length > 0)
+      bad(`${where}: a prepare step declares no fatal jobs`);
+    for (const alias of Object.keys(step.clones ?? {}))
+      if (reservedAliases.has(alias) || !stepIdPattern.test(alias))
+        bad(`${where}: clone alias ${alias} is reserved or not a folder name`);
     if (!(typeof step.timeoutMinutes === "number" && step.timeoutMinutes > 0))
       bad(`${where}: timeoutMinutes must be positive`);
     if (step.kind === "prepare" && step.gating) bad(`${where}: prepare does not gate`);
@@ -466,13 +520,17 @@ export function stepTableMarkdown(plan: RunPlan): string {
     const kpis = step.kpis.map(
       (kpi) => `${kpi.id}${kpi.profile === null ? "" : `@${kpi.profile}`}`
     );
-    return `| ${step.id} | ${step.kind === "prepare" ? "prepare" : step.gating ? "gating" : "reported"}${step.timing ? ", timing" : ""} | ${command} | ${cell(
+    const fatal = (step.fatalJobs as readonly string[] | undefined) ?? [];
+    const fatalCell =
+      step.kind === "prepare" ? "-" : fatal.length === 0 ? "none" : fatal.join(", ");
+    const kind = `${step.kind === "prepare" ? "prepare" : step.gating ? "gating" : "reported"}${step.timing ? ", timing" : ""}${step.exitCodeReported ? ", exit code reported" : ""}`;
+    return `| ${step.id} | ${kind} | ${command} | ${cell(
       Object.keys(step.env ?? {}).join(", ")
-    )} | ${step.timeoutMinutes} | ${cell(cassettes.join(", "))} | ${cell(clones.join(", "))} | ${cell(kpis.join(", "))} |`;
+    )} | ${step.timeoutMinutes} | ${fatalCell} | ${cell(cassettes.join(", "))} | ${cell(clones.join(", "))} | ${cell(kpis.join(", "))} |`;
   });
   return [
-    "| Step | Kind | Command (argv) | Environment (an empty base plus) | Timeout (min) | Cassettes | Bases (clones) | KPI lines |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Step | Kind | Command (argv) | Environment (an empty base plus) | Timeout (min) | Fatal jobs | Cassettes | Bases (clones) | KPI lines |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...rows
   ].join("\n");
 }
@@ -531,8 +589,12 @@ export interface RunPorts {
   signal(pid: number, signal: "SIGTERM" | "SIGKILL"): void;
   /** `pg_ctl stop -m immediate -D <dataDir>` with the worktree's sidecar binaries. */
   pgStopImmediate(dataDir: string): Promise<string>;
-  /** `cp -cR <from> <to>` (APFS clone). */
-  clone(from: string, to: string): Promise<void>;
+  /**
+   * `cp -cR <from> <to>` (APFS clone): a missing source fails; an existing `<to>` directory gets
+   * the copy nested inside it (which the runner never asks for: an existing target is a defect).
+   * The signal stops the copy (a prepare stopped at its timeout or the hard end).
+   */
+  clone(from: string, to: string, signal?: AbortSignal): Promise<void>;
   /** C7/C8's observation and the provisioning problems (`provision.ts` observe). */
   observe(): Promise<{ observation: Observation; problems: string[] }>;
   provisioning(): ProvisioningRecord;
@@ -591,6 +653,11 @@ export interface StepRecord {
   killed: string[];
   artifacts: string[];
   dataFolders: string[];
+  /**
+   * The step's start on the file system's clock (the mtime of `{step}/.started`, written before
+   * the step's process): a report or KPI file older than it is not this step's (M1).
+   */
+  fileClockStartMs: number | null;
   reportReadable: boolean;
   unitReports: Record<string, { readable: boolean; passed: boolean | null; detail: string }>;
 }
@@ -607,6 +674,31 @@ export interface RunOptions {
   pid: number;
   nodeBinDir: string;
   home: string;
+  /** `--hard-end hh:mm`: replaces the kind's wall-clock end (08:30, F7 08:00); start + 9 h still bounds it. */
+  hardEnd?: string | null;
+}
+
+/**
+ * A defect of the runner itself (exit 2): the run folder keeps no line and `recover` reads it red.
+ * Never a refusal: something the runner was built to rule out happened.
+ */
+export class RunnerDefect extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = "RunnerDefect";
+  }
+}
+
+/** The run's hard end (M4): the earlier of start + `hardEndHours` and the kind's wall-clock end. */
+export function hardEndOf(
+  plan: RunPlan,
+  kind: RunKind,
+  startMs: number,
+  override: string | null = null
+): number {
+  const wallEnd = override ?? (kind === "f7" ? plan.f7HardEnd : plan.nightHardEnd);
+  if (!isLocalTime(wallEnd)) throw new PlanError(`the hard end ${wallEnd} is not hh:mm`);
+  return Math.min(startMs + plan.hardEndHours * 3_600_000, nextLocalTime(startMs, wallEnd));
 }
 
 export interface RunResult {
@@ -677,6 +769,7 @@ function emptyStep(step: RunPlanStep): StepRecord {
     killed: [],
     artifacts: [],
     dataFolders: [],
+    fileClockStartMs: null,
     reportReadable: true,
     unitReports: {}
   };
@@ -704,6 +797,14 @@ interface RunState {
   lastProgressWrite: number;
   sleepDetector: { beat(): SleepEvent | null };
   repositoryRoots: string[];
+  /** The process step that runs now: on an exception its group is ended before the lock goes. */
+  current: {
+    step: RunPlanStep;
+    record: StepRecord;
+    spawned: Spawned;
+    startWall: number;
+    sidecar: { stop(): Promise<void> } | null;
+  } | null;
 }
 
 async function heartbeat(state: RunState): Promise<void> {
@@ -712,7 +813,12 @@ async function heartbeat(state: RunState): Promise<void> {
     state.heartbeatSleeps.push(event);
     state.ports.log(`sleep: ${event.evidence}`);
   }
-  state.progress = { ...state.progress, heartbeatAt: new Date(state.ports.wall()).toISOString() };
+  // Both clocks (3.1): the wall instant and the monotonic reading the sleep rule compares it with.
+  state.progress = {
+    ...state.progress,
+    heartbeatAt: new Date(state.ports.wall()).toISOString(),
+    heartbeatMonotonicMs: Math.max(0, Math.round(state.ports.monotonic()))
+  };
   await writeProgress(state.paths.record, state.progress);
 }
 
@@ -754,6 +860,38 @@ function minuteChecks(state: RunState): void {
   state.onBattery = battery !== null;
 }
 
+/**
+ * Whether the hard end has come (M4), read on the wall clock in every phase; its first observation
+ * is the recorded event (ruling 6: the event's instant, not the planned one).
+ */
+function hardEndReached(state: RunState): boolean {
+  if (state.hardEnded) return true;
+  const now = state.ports.wall();
+  if (now < state.hardEndMs) return false;
+  state.hardEnded = true;
+  state.hostEvents.push({
+    kind: "hard-end",
+    atMs: now,
+    evidence: `the hard end ${iso(state.hardEndMs)}`
+  });
+  state.ports.log(`the hard end ${iso(state.hardEndMs)} reached at ${iso(now)}`);
+  return true;
+}
+
+type StopReason = "hard-end" | "f7-electron" | "timeout";
+
+/** What stops a bounded phase now: the hard end, F7's owner, or its own deadline (monotonic). */
+function stopReason(
+  state: RunState,
+  limits: { deadlineMono: number | null; stopAtHardEnd: boolean }
+): StopReason | null {
+  if (limits.stopAtHardEnd && hardEndReached(state)) return "hard-end";
+  if (limits.stopAtHardEnd && state.f7Stopped) return "f7-electron";
+  if (limits.deadlineMono !== null && state.ports.monotonic() >= limits.deadlineMono)
+    return "timeout";
+  return null;
+}
+
 /** Waits `ms` in heartbeats, with the minute checks; returns early when `until()` holds. */
 async function waitBeating(
   state: RunState,
@@ -772,37 +910,136 @@ async function waitBeating(
   }
 }
 
+type Bounded<T> =
+  | { kind: "value"; value: T }
+  | { kind: "error"; error: unknown }
+  | { kind: "stopped"; by: StopReason };
+
+/**
+ * Awaits `work` with the heartbeat and the minute checks running (M4: heartbeats continue during
+ * prepare, reads and the tally), and stops waiting at the hard end (when the phase stops there)
+ * or at its own deadline. A stopped wait aborts the work when it can (`abort`).
+ */
+async function beatWhile<T>(
+  state: RunState,
+  work: Promise<T>,
+  limits: { deadlineMono: number | null; stopAtHardEnd: boolean },
+  abort?: () => void
+): Promise<Bounded<T>> {
+  const box: { settled: Bounded<T> | null } = { settled: null };
+  const done = work.then(
+    (value) => {
+      box.settled = { kind: "value", value };
+    },
+    (error: unknown) => {
+      box.settled = { kind: "error", error };
+    }
+  );
+  // Work that settles at once (a file read) is taken without a heartbeat's wait.
+  for (let tick = 0; tick < 5 && box.settled === null; tick += 1)
+    await new Promise((resolveTick) => setImmediate(resolveTick));
+  let lastMinute = state.ports.monotonic();
+  while (box.settled === null) {
+    const stop = stopReason(state, limits);
+    if (stop !== null) {
+      abort?.();
+      return { kind: "stopped", by: stop };
+    }
+    await Promise.race([done, state.ports.sleep(heartbeatMs)]);
+    if (box.settled !== null) break;
+    await heartbeat(state);
+    if (state.ports.monotonic() - lastMinute >= 60_000) {
+      lastMinute = state.ports.monotonic();
+      minuteChecks(state);
+    }
+  }
+  return box.settled;
+}
+
+/** A pid or process group the runner may signal: a real one (a failed spawn's -1 never reaches kill). */
+const signallable = (pid: number) => Number.isInteger(pid) && pid > 1;
+
+function signalGroup(
+  state: RunState,
+  record: StepRecord,
+  pgid: number,
+  signal: "SIGTERM" | "SIGKILL",
+  why = ""
+) {
+  if (!signallable(pgid)) {
+    record.killed.push(`not signalled: group ${pgid} is no process group (a failed spawn)`);
+    return;
+  }
+  state.ports.signalGroup(pgid, signal);
+  record.killed.push(`${signal} group ${pgid}${why}`);
+}
+
+/**
+ * A folder's PostgreSQL data directories (`postmaster.pid`), walked without following a symbolic
+ * link (lstat): a link inside a run folder never leads `pg_ctl` outside it.
+ */
 function postmasterDirs(root: string, depth = 6): string[] {
   const out: string[] = [];
   const walk = (dir: string, level: number) => {
     if (level > depth) return;
     let names: string[];
     try {
+      if (!lstatSync(dir).isDirectory()) return;
       names = readdirSync(dir);
     } catch {
       return;
     }
     if (names.includes("postmaster.pid")) out.push(dir);
     for (const name of names)
-      if (!name.startsWith(".") && name !== "node_modules") {
-        const path = join(dir, name);
-        try {
-          if (readdirSync(path)) walk(path, level + 1);
-        } catch {
-          /* a file */
-        }
-      }
+      if (!name.startsWith(".") && name !== "node_modules") walk(join(dir, name), level + 1);
   };
   walk(root, 0);
   return out;
 }
 
-/** Profile-shaped data folders (`<folder>/database/postgres-data`) under the given roots. */
+/**
+ * Whether `dir` lies inside one of `roots` with no symbolic link on the way from that root (lstat
+ * of every component) and the same answer from `realpath` (M3: `pg_ctl` only on the run's own).
+ */
+export function provenInside(dir: string, roots: readonly string[]): boolean {
+  for (const root of roots) {
+    const rel = relative(root, dir);
+    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) continue;
+    let path = root;
+    let linked = false;
+    try {
+      if (lstatSync(root).isSymbolicLink()) continue;
+      for (const part of rel.split(sep)) {
+        path = join(path, part);
+        if (lstatSync(path).isSymbolicLink()) {
+          linked = true;
+          break;
+        }
+      }
+      if (linked) continue;
+      const realRoot = realpathSync(root);
+      const realDir = realpathSync(dir);
+      if (realDir.startsWith(`${realRoot}${sep}`)) return true;
+    } catch {
+      /* gone: not proven */
+    }
+  }
+  return false;
+}
+
+/** Profile-shaped data folders (`<folder>/database/postgres-data`) under the given roots, links not followed. */
 export function dataFoldersUnder(roots: readonly string[], depth = 5): string[] {
   const out = new Set<string>();
+  const isDir = (path: string) => {
+    try {
+      return lstatSync(path).isDirectory();
+    } catch {
+      return false;
+    }
+  };
   const walk = (dir: string, level: number) => {
-    if (level > depth) return;
-    if (existsSync(join(dir, "database", "postgres-data"))) {
+    if (level > depth || !isDir(dir)) return;
+    if (isDir(join(dir, "database")) && isDir(join(dir, "database", "postgres-data"))) {
       out.add(dir);
       return;
     }
@@ -842,45 +1079,58 @@ export function livePostmasters(
 const isPostgres = (row: HostProcess) =>
   /(?:^|\/)postgres$/u.test(row.command.split(/\s+/u)[0] ?? "");
 
+/** `ps lstart` has whole seconds: a step's own process may read up to a second before its start. */
+const startResolutionFloor = (ms: number) => Math.floor(ms / 1000) * 1000;
+
 /**
- * A step's end (3.1). What still runs worktree code outside the runner is listed, 30 s after the
- * main process exited if anything is left (a Memora Electron of the worktree is a survivor: the
- * step's last unit fails). Then the step's process group and those processes get SIGTERM; after 30
- * s a PostgreSQL still running on one of the step's folders gets `pg_ctl stop -m immediate` (never
- * a signal), and only then the group and what is left (same pid and start) get SIGKILL.
+ * A step's end (3.1, M3). The runner signals only what it can show it started: the step's own
+ * process group, and processes that run the provisioned worktree's code with a readable start at or
+ * after the step's start. Anything else running worktree code is listed as a survivor and left
+ * alone. 30 s after the main process, what is the step's and still alive is listed (a Memora
+ * Electron of the worktree is a survivor that fails the last unit); then SIGTERM to the group and
+ * to those processes; after 30 s a PostgreSQL still running on a data directory proven inside the
+ * run's folders gets `pg_ctl stop -m immediate` (a PostgreSQL is never signalled), and only then
+ * the group and what is left with the same pid AND start get SIGKILL.
  */
 async function endOfStep(
   state: RunState,
   spawned: Spawned | null,
   record: StepRecord,
-  folders: string[]
+  folders: string[],
+  stepStartWall: number
 ) {
   const { ports, options } = state;
-  const strays = () => {
+  const notBefore = startResolutionFloor(stepStartWall);
+  const classify = () => {
     const rows = ports.host.processes();
     const own = runnerOwn(rows, options.pid);
-    return rows.filter(
-      (row) => !own.has(row.pid) && runsFromWorktree(row.command, options.worktree)
+    const worktreeRows = rows.filter(
+      (row) =>
+        !own.has(row.pid) && signallable(row.pid) && runsFromWorktree(row.command, options.worktree)
     );
+    const started = (row: HostProcess) => row.startedAtMs !== null && row.startedAtMs >= notBefore;
+    return {
+      ours: worktreeRows.filter(started),
+      others: worktreeRows.filter((row) => !started(row))
+    };
   };
-  let left = strays();
-  if (left.length > 0) {
+  let found = classify();
+  if (found.ours.length > 0) {
     await waitBeating(state, survivorWindowMs);
-    left = strays();
+    found = classify();
   }
-  for (const row of left) {
+  for (const row of found.ours) {
     const electron = isMemoraElectron(row.command, [options.worktree]);
-    record.survivors.push(`${identity(row)}${electron ? " (Memora Electron: survivor)" : ""}`);
+    record.survivors.push(`${identity(row)}${electron ? survivorElectronMark : ""}`);
   }
-  if (spawned !== null) {
-    ports.signalGroup(spawned.pid, "SIGTERM");
-    record.killed.push(`SIGTERM group ${spawned.pid}`);
-  }
-  const toKill = left.filter((row) => !isPostgres(row));
+  for (const row of found.others) record.survivors.push(`${identity(row)}${notTheStepsMark}`);
+  if (spawned !== null) signalGroup(state, record, spawned.pid, "SIGTERM");
+  const toKill = found.ours.filter((row) => !isPostgres(row));
   for (const row of toKill) {
     ports.signal(row.pid, "SIGTERM");
     record.killed.push(`SIGTERM ${identity(row)}`);
   }
+  // The same process: its pid AND its start (a reused pid is another process, never signalled).
   const stillThere = () =>
     ports.host
       .processes()
@@ -892,9 +1142,22 @@ async function endOfStep(
             killed.startedAtMs === row.startedAtMs
         )
       );
-  if (stillThere().length > 0 || livePostmasters(folders, ports.host.processes()).length > 0)
-    await waitBeating(state, stopGraceMs);
-  for (const { dir } of livePostmasters(folders, ports.host.processes())) {
+  const roots = [
+    state.paths.run,
+    ...(record.journeysRun === null
+      ? []
+      : [join(options.worktree, ".cache", "f6", "scratch", "journeys", record.journeysRun)])
+  ];
+  const postmasters = () =>
+    livePostmasters(folders, ports.host.processes()).filter(({ dir }) => {
+      if (provenInside(dir, roots)) return true;
+      record.survivors.push(
+        `PostgreSQL on ${dir}: not proven inside the run's folders (a link, or outside): left alone`
+      );
+      return false;
+    });
+  if (stillThere().length > 0 || postmasters().length > 0) await waitBeating(state, stopGraceMs);
+  for (const { dir } of postmasters()) {
     const detail = await ports
       .pgStopImmediate(dir)
       .catch((error: unknown) => `failed: ${(error as Error).message}`);
@@ -904,12 +1167,18 @@ async function endOfStep(
     ports.signal(row.pid, "SIGKILL");
     record.killed.push(`SIGKILL ${identity(row)}`);
   }
-  if (spawned !== null) ports.signalGroup(spawned.pid, "SIGKILL");
+  if (spawned !== null && signallable(spawned.pid)) ports.signalGroup(spawned.pid, "SIGKILL");
+  record.survivors = [...new Set(record.survivors)];
 }
 
-/** The step's folders that may hold a database or a server (its clones, its outputs, its journeys run). */
+/** A Memora Electron of the worktree that outlived its step (fails the step's last unit). */
+const survivorElectronMark = " (Memora Electron: survivor)";
+/** Worktree code the step cannot be shown to have started: listed, never signalled. */
+const notTheStepsMark = " (not shown started by this step: left alone)";
+
+/** The step's folders that may hold a database or a server (its clones, its outputs, `{run}/tmp`, its journeys run). */
 function stepFolders(state: RunState, step: RunPlanStep, record: StepRecord): string[] {
-  const out = [stepDir(state.paths, step.id)];
+  const out = [stepDir(state.paths, step.id), join(state.paths.run, "tmp")];
   for (const [alias, base] of Object.entries(step.clones ?? {}))
     out.push(clonePath(state.options.plan, state.paths, alias, base));
   if (record.journeysRun !== null)
@@ -919,7 +1188,16 @@ function stepFolders(state: RunState, step: RunPlanStep, record: StepRecord): st
   return out;
 }
 
-async function prepareRun(state: RunState, record: StepRecord): Promise<void> {
+/**
+ * The prepare step: the run's clones of every base, the soak corpus and every cassette. A clone
+ * target that exists is a runner defect (the run folder is the run's alone and new). Bounded by
+ * the step's timeout and the hard end; a stopped clone is aborted.
+ */
+async function prepareRun(
+  state: RunState,
+  record: StepRecord,
+  deadlineMono: number
+): Promise<StopReason | null> {
   const { plan } = state.options;
   const provisioning = state.ports.provisioning();
   await mkdir(join(state.paths.run, "tmp"), { recursive: true });
@@ -928,34 +1206,56 @@ async function prepareRun(state: RunState, record: StepRecord): Promise<void> {
   const aliases = new Map<string, string>();
   for (const step of plan.steps)
     for (const [alias, base] of Object.entries(step.clones ?? {})) aliases.set(alias, base);
+  const clones: { from: string; to: string }[] = [];
   for (const [alias, base] of [...aliases].sort()) {
     if (!(base in provisioning.bases)) throw new Error(`base ${base} is not provisioned (duty 1)`);
-    const to = clonePath(plan, state.paths, alias, base);
-    await mkdir(dirname(to), { recursive: true });
-    await state.ports.clone(join(bases, base), to);
-    record.artifacts.push(to);
+    clones.push({ from: join(bases, base), to: clonePath(plan, state.paths, alias, base) });
   }
-  if (Object.values(plan.bases).some((base) => base.layout === "soak")) {
-    const corpus = join(state.paths.run, "soak", "corpus", "wikipedia");
-    await mkdir(dirname(corpus), { recursive: true });
-    await state.ports.clone(join(state.options.worktree, ".cache", "corpus", "wikipedia"), corpus);
-  }
+  if (Object.values(plan.bases).some((base) => base.layout === "soak"))
+    clones.push({
+      from: join(state.options.worktree, ".cache", "corpus", "wikipedia"),
+      to: join(state.paths.run, "soak", "corpus", "wikipedia")
+    });
   const cassettes = new Set(plan.steps.flatMap((step) => step.cassettes ?? []));
   for (const name of [...cassettes].sort()) {
     const root = plan.cassettes[name]?.root as string;
-    await state.ports.clone(
-      join(state.options.worktree, root, name),
-      join(state.paths.run, "cassettes", name)
-    );
+    clones.push({
+      from: join(state.options.worktree, root, name),
+      to: join(state.paths.run, "cassettes", name)
+    });
   }
+  for (const { from, to } of clones) {
+    const stop = stopReason(state, { deadlineMono, stopAtHardEnd: true });
+    if (stop !== null) return stop;
+    if (existsSync(to))
+      throw new RunnerDefect(
+        `the clone target ${to} exists before its clone: cp -cR would nest the copy inside it (the run folder is the run's alone)`
+      );
+    await mkdir(dirname(to), { recursive: true });
+    const controller = new AbortController();
+    const result = await beatWhile(
+      state,
+      state.ports.clone(from, to, controller.signal),
+      { deadlineMono, stopAtHardEnd: true },
+      () => controller.abort()
+    );
+    if (result.kind === "error") throw result.error;
+    if (result.kind === "stopped") {
+      record.killed.push(`the clone of ${from} stopped (${result.by})`);
+      return result.by;
+    }
+    record.artifacts.push(to);
+  }
+  return null;
 }
 
 /**
  * The units of a finished step. A unit with a readable report takes its state from it (passed:
  * done, exit 0; not passed: failed, exit 1) when the process ended by itself, and keeps `done` when
  * it passed before a stop; a unit without one takes the process's outcome. 3.1: a step exiting != 0
- * with every unit report passed observes its last unit with that exit code. A survivor is a failure
- * of the last unit.
+ * with every unit report passed observes its last unit with that exit code; a crash (a signal the
+ * runner did not send) or a timeout charges the last unit whatever its report says (U3, U7). A
+ * survivor is a failure of the last unit.
  */
 export function unitsAfter(
   step: RunPlanStep,
@@ -964,6 +1264,7 @@ export function unitsAfter(
 ): UnitRecord[] {
   const ids = step.units ?? [step.id];
   const ended = outcome.state === "done" || outcome.state === "failed";
+  const charged = outcome.state === "crashed" || outcome.state === "timeout";
   const allPassed = ids.every(
     (id) => record.unitReports[id]?.readable === true && record.unitReports[id]?.passed === true
   );
@@ -978,10 +1279,14 @@ export function unitsAfter(
       if (report.readable && ended) {
         state = report.passed === true ? "done" : "failed";
         exitCode = report.passed === true ? 0 : 1;
-      } else if (report.readable && report.passed === true) {
+      } else if (report.readable && report.passed === true && !(last && charged)) {
         state = "done";
         exitCode = 0;
       }
+    }
+    if (last && charged) {
+      state = outcome.state;
+      exitCode = outcome.exitCode;
     }
     if (
       last &&
@@ -996,7 +1301,7 @@ export function unitsAfter(
     }
     const failures = last
       ? record.survivors
-          .filter((text) => text.includes("survivor"))
+          .filter((text) => text.endsWith(survivorElectronMark))
           .map((text) => ({ reason: `survivor: ${text}` }))
       : [];
     return {
@@ -1015,6 +1320,11 @@ export function unitsAfter(
   });
 }
 
+/** The outcome of a stopped or ended phase as a unit state (prepare, a read step). */
+function stoppedOutcome(stop: StopReason | null): UnitState {
+  return stop === null ? "done" : stop === "timeout" ? "timeout" : "interrupted";
+}
+
 async function runStep(
   state: RunState,
   step: RunPlanStep,
@@ -1024,9 +1334,14 @@ async function runStep(
   const { ports, options } = state;
   const startWall = ports.wall();
   const startMono = ports.monotonic();
+  const deadlineMono = startMono + step.timeoutMinutes * 60_000;
   record.started = true;
   record.startedAt = new Date(startWall).toISOString();
   await mkdir(stepDir(state.paths, step.id), { recursive: true });
+  // The step's start on the file system's clock: reports older than this stamp are not the step's.
+  const stamp = join(stepDir(state.paths, step.id), ".started");
+  writeFileSync(stamp, `${record.startedAt}\n`);
+  record.fileClockStartMs = statSync(stamp).mtimeMs;
   const logs = join(state.paths.record, "steps", step.id);
   await mkdir(logs, { recursive: true });
   if (step.journeys) record.journeysRun = journeysRunId(startWall, state.runId, step.id);
@@ -1041,12 +1356,25 @@ async function runStep(
   };
   let outcome: { state: UnitState; exitCode: number | null; runningMs: number };
   if (step.kind === "prepare") {
-    await prepareRun(state, record);
-    outcome = { state: "done", exitCode: 0, runningMs: ports.monotonic() - startMono };
+    const stop = await prepareRun(state, record, deadlineMono);
+    record.stoppedBy = stop;
+    outcome = {
+      state: stoppedOutcome(stop),
+      exitCode: stop === null ? 0 : null,
+      runningMs: ports.monotonic() - startMono
+    };
   } else if (step.kind === "read") {
-    const lines = await readStep(state, step, record, steps);
+    const { lines, stop } = await readStep(state, step, record, steps, {
+      deadlineMono,
+      stopAtHardEnd: true
+    });
+    record.stoppedBy = stop;
     record.artifacts.push(`${lines.length} KPI lines`);
-    outcome = { state: "done", exitCode: 0, runningMs: ports.monotonic() - startMono };
+    outcome = {
+      state: stoppedOutcome(stop),
+      exitCode: stop === null ? 0 : null,
+      runningMs: ports.monotonic() - startMono
+    };
   } else {
     let sidecar: { stop(): Promise<void> } | null = null;
     if (step.sidecar !== undefined) {
@@ -1073,11 +1401,11 @@ async function runStep(
       stdout: join(logs, "stdout.log"),
       stderr: join(logs, "stderr.log")
     });
+    state.current = { step, record, spawned, startWall, sidecar };
     let exit: { code: number | null; signal: string | null } | null = null;
     void spawned.exited.then((value) => {
       exit = value;
     });
-    const timeoutMs = step.timeoutMinutes * 60_000;
     let lastMinute = ports.monotonic();
     let stopped: StepRecord["stoppedBy"] = null;
     while (exit === null) {
@@ -1088,23 +1416,14 @@ async function runStep(
         lastMinute = ports.monotonic();
         minuteChecks(state);
       }
-      if (ports.wall() >= state.hardEndMs) {
-        stopped = "hard-end";
-        state.hardEnded = true;
-        state.hostEvents.push({
-          kind: "hard-end",
-          atMs: ports.wall(),
-          evidence: `the hard end ${iso(state.hardEndMs)}`
-        });
-      } else if (state.f7Stopped) stopped = "f7-electron";
-      else if (ports.monotonic() - startMono >= timeoutMs) stopped = "timeout";
+      if (hardEndReached(state)) stopped = "hard-end";
+      else if (state.f7Stopped) stopped = "f7-electron";
+      else if (ports.monotonic() >= deadlineMono) stopped = "timeout";
       if (stopped !== null) {
-        ports.signalGroup(spawned.pid, "SIGTERM");
-        record.killed.push(`SIGTERM group ${spawned.pid} (${stopped})`);
+        signalGroup(state, record, spawned.pid, "SIGTERM", ` (${stopped})`);
         await waitBeating(state, stopGraceMs, () => exit !== null);
         if (exit === null) {
-          ports.signalGroup(spawned.pid, "SIGKILL");
-          record.killed.push(`SIGKILL group ${spawned.pid} (${stopped})`);
+          signalGroup(state, record, spawned.pid, "SIGKILL", ` (${stopped})`);
           await Promise.race([spawned.exited, ports.sleep(5_000)]);
         }
         break;
@@ -1117,7 +1436,9 @@ async function runStep(
     const runningMs = ports.monotonic() - startMono;
     record.endedAt = new Date(ports.wall()).toISOString();
     if (sidecar !== null) await sidecar.stop();
-    await endOfStep(state, spawned, record, stepFolders(state, step, record));
+    state.current = { step, record, spawned, startWall, sidecar: null };
+    await endOfStep(state, spawned, record, stepFolders(state, step, record), startWall);
+    state.current = null;
     const reported = step.exitCodeReported === true;
     if (reported)
       await writeFile(
@@ -1133,6 +1454,7 @@ async function runStep(
       unitState = "timeout";
       exitCode = final?.code ?? null;
     } else if (final?.signal) {
+      // A signal the runner did not send (it sent none before this point): an app crash, an OS kill.
       unitState = "crashed";
       exitCode = null;
     } else if (final?.code === 0 || (reported && final?.code !== null)) {
@@ -1176,7 +1498,16 @@ export function playwrightPassed(report: PlaywrightJson): { passed: boolean; det
 export const journeysEvidence = (worktree: string, journeysRun: string) =>
   join(worktree, ".cache", "f6", "journeys", journeysRun);
 
-async function readJson(path: string): Promise<unknown> {
+/**
+ * A report's JSON, only when the file was written at or after its step's start on the file
+ * system's clock (`fileClockStartMs`): an older file is an earlier run's, never this step's (M1).
+ */
+export async function readFreshJson(path: string, notBeforeMs: number | null): Promise<unknown> {
+  const info = await stat(path);
+  if (notBeforeMs === null || info.mtimeMs < notBeforeMs)
+    throw new Error(
+      `written ${new Date(info.mtimeMs).toISOString()}, before its step started (${notBeforeMs === null ? "no start stamp" : new Date(notBeforeMs).toISOString()}): not this run's: ${path}`
+    );
   return JSON.parse(await readFile(path, "utf8"));
 }
 
@@ -1204,8 +1535,9 @@ async function readUnitReports(
       const units = step.units ?? [step.id];
       for (const [index, unit] of units.entries()) {
         try {
-          const json = (await readJson(
-            firstrunReportPath(expand(String(read.dir)), index + 1, units.length)
+          const json = (await readFreshJson(
+            firstrunReportPath(expand(String(read.dir)), index + 1, units.length),
+            record.fileClockStartMs
           )) as {
             report?: { passed?: unknown };
           };
@@ -1225,8 +1557,9 @@ async function readUnitReports(
     }
     if (read.reader === "playwright" && record.journeysRun !== null) {
       try {
-        const json = (await readJson(
-          join(journeysEvidence(state.options.worktree, record.journeysRun), "report.json")
+        const json = (await readFreshJson(
+          join(journeysEvidence(state.options.worktree, record.journeysRun), "report.json"),
+          record.fileClockStartMs
         )) as PlaywrightJson;
         const verdict = playwrightPassed(json);
         record.unitReports[step.id] = {
@@ -1246,13 +1579,22 @@ async function readUnitReports(
 }
 
 /** The KPI lines of one step's reads; a read that throws gives each of its KPIs a missing line. */
+/**
+ * The KPI lines of one step's reads, each read bounded (M4): a read step by its own timeout and the
+ * hard end (it stops there, `interrupted`); the KPI reads of a process step by
+ * `readTimeoutMinutes` each, also after the hard end (as the tally, ruling 12: they read what was
+ * done, and a done unit left unread would fail by the runner's choice). A read that throws or is
+ * stopped gives each of its KPIs a missing line.
+ */
 async function readStep(
   state: RunState,
   step: RunPlanStep,
   record: StepRecord,
-  steps: ReadonlyMap<string, StepRecord>
-): Promise<KpiLine[]> {
+  steps: ReadonlyMap<string, StepRecord>,
+  bound: { deadlineMono: number; stopAtHardEnd: boolean } | null = null
+): Promise<{ lines: KpiLine[]; stop: StopReason | null }> {
   const lines: KpiLine[] = [];
+  let stop: StopReason | null = null;
   const context: ReadContext = {
     plan: state.options.plan,
     step,
@@ -1260,7 +1602,8 @@ async function readStep(
     steps,
     paths: state.paths,
     runId: state.runId,
-    notBefore: new Date(state.startMs),
+    // Files older than the step's start on the file system's clock are not this run's (M1).
+    notBefore: new Date(record.fileClockStartMs ?? state.startMs),
     expand: (text) =>
       expandTemplate(text, {
         plan: state.options.plan,
@@ -1272,10 +1615,22 @@ async function readStep(
       })
   };
   for (const read of step.reads ?? []) {
-    try {
-      lines.push(...(await state.ports.readKpis(read, context)));
-    } catch (error) {
-      state.ports.log(`read ${read.reader} of ${step.id} failed: ${(error as Error).message}`);
+    const limits = bound ?? {
+      deadlineMono: state.ports.monotonic() + state.options.plan.readTimeoutMinutes * 60_000,
+      stopAtHardEnd: false
+    };
+    const result = await beatWhile(state, state.ports.readKpis(read, context), limits);
+    if (result.kind === "value") lines.push(...result.value);
+    else if (result.kind === "error")
+      state.ports.log(
+        `read ${read.reader} of ${step.id} failed: ${(result.error as Error).message}`
+      );
+    else {
+      state.ports.log(`read ${read.reader} of ${step.id} stopped (${result.by})`);
+      if (bound !== null) {
+        stop = result.by;
+        break;
+      }
     }
   }
   // Only the lines the plan gives this step enter the record (a reader may produce more, such as
@@ -1298,11 +1653,16 @@ async function readStep(
     if (!kept.has(key(kpi.id, kpi.profile)))
       kept.set(
         key(kpi.id, kpi.profile),
-        missingLine(kpi.id, kpi.profile, step.id, "the step's read gave no line")
+        missingLine(
+          kpi.id,
+          kpi.profile,
+          step.id,
+          stop === null ? "the step's read gave no line" : `the step's read stopped (${stop})`
+        )
       );
   const out = [...kept.values()];
   readLines.set(state.runId, [...(readLines.get(state.runId) ?? []), ...out]);
-  return out;
+  return { lines: out, stop };
 }
 
 const readLines = new Map<string, KpiLine[]>();
@@ -1318,8 +1678,9 @@ export async function runnerLines(read: PlanRead, context: ReadContext): Promise
         const kpi = step.kpis.find((candidate) => candidate.gatingUnit === unit);
         if (kpi === undefined) continue;
         try {
-          const json = (await readJson(
-            firstrunReportPath(context.expand(String(read.dir)), index + 1, units.length)
+          const json = (await readFreshJson(
+            firstrunReportPath(context.expand(String(read.dir)), index + 1, units.length),
+            stepRecord.fileClockStartMs
           )) as {
             report?: { reported?: { withDownloadMs?: unknown } };
           };
@@ -1347,17 +1708,18 @@ export async function runnerLines(read: PlanRead, context: ReadContext): Promise
       if (kpi === undefined) return [];
       const j1 = steps.get(String(read.firstRunStep));
       const read1 = async (
-        run: string | null | undefined,
+        owner: StepRecord | undefined,
         file: string,
         pick: (json: Record<string, unknown>) => unknown
       ) => {
+        const run = owner?.journeysRun;
         if (!run) return null;
         try {
           const value = pick(
-            (await readJson(join(journeysEvidence(paths.worktree, run), file))) as Record<
-              string,
-              unknown
-            >
+            (await readFreshJson(
+              join(journeysEvidence(paths.worktree, run), file),
+              owner?.fileClockStartMs ?? null
+            )) as Record<string, unknown>
           );
           return typeof value === "number" ? value : null;
         } catch {
@@ -1365,12 +1727,12 @@ export async function runnerLines(read: PlanRead, context: ReadContext): Promise
         }
       };
       const first = await read1(
-        j1?.journeysRun,
+        j1,
         join("j1", "report.json"),
         (json) => (json.x1FirstRun as { fromFileChoice?: unknown } | undefined)?.fromFileChoice
       );
       const add = await read1(
-        stepRecord.journeysRun,
+        stepRecord,
         join("j2", "report.json"),
         (json) => (json.x1 as { fromFileChoice?: unknown } | undefined)?.fromFileChoice
       );
@@ -1407,8 +1769,9 @@ export async function runnerLines(read: PlanRead, context: ReadContext): Promise
       const kpi = step.kpis.find((candidate) => candidate.id === "jidle.uncaused");
       if (kpi === undefined || stepRecord.journeysRun === null) return [];
       try {
-        const json = (await readJson(
-          join(journeysEvidence(paths.worktree, stepRecord.journeysRun), "j-idle", "report.json")
+        const json = (await readFreshJson(
+          join(journeysEvidence(paths.worktree, stepRecord.journeysRun), "j-idle", "report.json"),
+          stepRecord.fileClockStartMs
         )) as {
           reports?: { uncaused?: unknown[] }[];
         };
@@ -1676,6 +2039,63 @@ async function refuse(
 }
 
 /**
+ * After an exception inside a run: the process step that runs (its sidecar, its group and the
+ * processes the step can be shown to have started) is ended as at a step's end, else its group
+ * gets SIGTERM and SIGKILL at once; what was done is written to `defect.json` in the run's record
+ * folder and to the log. Never throws.
+ */
+async function endAfterException(state: RunState, error: unknown): Promise<void> {
+  const current = state.current;
+  state.current = null;
+  const done: { step: string | null; survivors: string[]; killed: string[]; notes: string[] } = {
+    step: current?.step.id ?? null,
+    survivors: [],
+    killed: [],
+    notes: []
+  };
+  if (current !== null) {
+    try {
+      if (current.sidecar !== null) await current.sidecar.stop();
+    } catch (inner) {
+      done.notes.push(`sidecar stop failed: ${(inner as Error).message}`);
+    }
+    try {
+      await endOfStep(
+        state,
+        current.spawned,
+        current.record,
+        stepFolders(state, current.step, current.record),
+        current.startWall
+      );
+    } catch (inner) {
+      done.notes.push(
+        `the step's end failed (${(inner as Error).message}): its group is signalled at once`
+      );
+      for (const signal of ["SIGTERM", "SIGKILL"] as const)
+        try {
+          signalGroup(state, current.record, current.spawned.pid, signal, " (after an exception)");
+        } catch (again) {
+          done.notes.push(`${signal} failed: ${(again as Error).message}`);
+        }
+    }
+    done.survivors = [...current.record.survivors];
+    done.killed = [...current.record.killed];
+  }
+  const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  state.ports.log(
+    `runner defect in ${state.runId}${done.step === null ? "" : ` during ${done.step}`}: ${message.split("\n")[0] ?? ""}; ended: ${done.killed.join("; ") || "nothing running"}`
+  );
+  try {
+    await writeFile(
+      join(state.paths.record, "defect.json"),
+      `${JSON.stringify({ at: iso(state.ports.wall()), error: message.slice(0, 4000), ...done }, null, 2)}\n`
+    );
+  } catch {
+    /* the log line above holds it */
+  }
+}
+
+/**
  * One run, from its start refusals to its log line (the ports carry every machine effect). Throws
  * only on a runner defect (then the folder has no line and `recover` reads it red, 3.4).
  */
@@ -1721,15 +2141,27 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
           detail: `run ${run.runId} has no log line and no live runner: run \`npx tsx scripts/nightly/run.ts recover ${run.runId}\` first`
         }))
       ];
+      // M1: the run's scratch folder is the run's alone. One that exists at the claim (an earlier
+      // run with this id under another --log-dir, a reset log) is never reused and never deleted
+      // by the runner: the start is refused with where it lies.
+      if (refusals.length === 0) {
+        mkdirSync(dirname(paths.run), { recursive: true });
+        try {
+          mkdirSync(paths.run, { recursive: false });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          refusals.push({
+            condition: "no-step-started",
+            detail: `the run's scratch folder ${paths.run} exists already (an earlier run with the id ${runId}, another --log-dir or a reset log): a run's scratch folder is its alone; read it, move it to ~/.Trash, and launch again`
+          });
+        }
+      }
       return { runId, paths, progress, refusals };
     },
     liveness(ports)
   );
   const plan = options.plan;
-  const hardEndMs =
-    options.kind === "f7"
-      ? Math.min(startMs + plan.hardEndHours * 3_600_000, nextLocalTime(startMs, plan.f7HardEnd))
-      : startMs + plan.hardEndHours * 3_600_000;
+  const hardEndMs = hardEndOf(plan, options.kind, startMs, options.hardEnd ?? null);
   const state: RunState = {
     options,
     ports,
@@ -1748,7 +2180,8 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     lockAtMs: null,
     lastProgressWrite: startMs,
     sleepDetector: createSleepDetector({ wall: ports.wall, monotonic: ports.monotonic }),
-    repositoryRoots: []
+    repositoryRoots: [],
+    current: null
   };
   readLines.set(state.runId, []);
   const first = firstRefusal(claimed.refusals);
@@ -1770,19 +2203,27 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
       notLogged: null
     };
   let start: { observation: Observation; problems: string[] };
-  try {
-    start = await ports.observe();
-  } catch (error) {
+  const observed = await beatWhile(state, ports.observe(), {
+    deadlineMono: ports.monotonic() + plan.observeTimeoutMinutes * 60_000,
+    stopAtHardEnd: false
+  });
+  if (observed.kind === "value") start = observed.value;
+  else
     return {
       runId: state.runId,
       line: await refuse(
         state,
-        { condition: "C8", detail: `the provisioning cannot be read: ${(error as Error).message}` },
+        {
+          condition: "C8",
+          detail:
+            observed.kind === "error"
+              ? `the provisioning cannot be read: ${(observed.error as Error).message}`
+              : `the provisioning was not read in ${plan.observeTimeoutMinutes} min (observeTimeoutMinutes)`
+        },
         null
       ),
       notLogged: null
     };
-  }
   if (start.observation.head !== options.commit || start.observation.statusPorcelain !== "")
     return {
       runId: state.runId,
@@ -1843,12 +2284,33 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
       exit = value;
     });
     const started = ports.monotonic();
+    let hardEndInBuild = false;
     while (exit === null && ports.monotonic() - started < command.timeoutMinutes * 60_000) {
+      if (hardEndReached(state)) {
+        hardEndInBuild = true;
+        break;
+      }
       await Promise.race([spawned.exited, ports.sleep(heartbeatMs)]);
       if (exit === null) await heartbeat(state);
     }
-    if (exit === null) ports.signalGroup(spawned.pid, "SIGKILL");
+    if (exit === null && signallable(spawned.pid)) ports.signalGroup(spawned.pid, "SIGKILL");
     const final = exit as { code: number | null; signal: string | null } | null;
+    if (hardEndInBuild && final === null) {
+      state.progress = { ...state.progress, build: "done" };
+      await writeProgress(state.paths.record, state.progress);
+      return {
+        runId: state.runId,
+        line: await refuse(
+          state,
+          {
+            condition: "no-step-started",
+            detail: `the hard end ${iso(state.hardEndMs)} came during the build (${command.command} ${command.argv.join(" ")}): no step started`
+          },
+          start.observation
+        ),
+        notLogged: null
+      };
+    }
     if (final === null || final.code !== 0) {
       state.progress = { ...state.progress, build: "done" };
       await writeProgress(state.paths.record, state.progress);
@@ -1958,23 +2420,19 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     const readPhase = async (filter: (step: RunPlanStep) => boolean) => {
       for (const step of plan.steps)
         if (filter(step) && step.kind === "process" && steps.get(step.id)?.started)
-          kpiLines.push(...(await readStep(state, step, steps.get(step.id) as StepRecord, steps)));
+          kpiLines.push(
+            ...(await readStep(state, step, steps.get(step.id) as StepRecord, steps)).lines
+          );
     };
     for (const [index, step] of plan.steps.entries()) {
-      if (ports.wall() >= state.hardEndMs && !state.hardEnded) {
-        state.hardEnded = true;
-        state.hostEvents.push({
-          kind: "hard-end",
-          atMs: ports.wall(),
-          evidence: `the hard end ${iso(state.hardEndMs)}`
-        });
-      }
-      if (state.hardEnded || state.f7Stopped) break;
+      if (hardEndReached(state) || state.f7Stopped) break;
       state.progress = { ...state.progress, steps: [...state.progress.steps, step.id] };
       await writeProgress(state.paths.record, state.progress);
       firstStepAt ??= ports.wall();
       ports.log(`step ${step.id} starts`);
       await runStep(state, step, steps.get(step.id) as StepRecord, steps);
+      // A prepare that did not finish leaves the steps without their clones: none starts.
+      if (step.kind === "prepare" && steps.get(step.id)?.stoppedBy !== null) break;
       if (step.kind === "read")
         kpiLines.push(
           ...(readLines.get(state.runId) ?? []).filter((line) => line.step === step.id)
@@ -1992,9 +2450,30 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     const byStep: Record<string, Record<string, number>> = {};
     const unmeasured: { step: string; reason: string }[] = [];
     const tallies: Record<string, StepTallyResult> = {};
+    // The tally's own ports (M4): its waits beat and end at the hard end, after which a failed read
+    // is not retried (ruling 12: the tally still runs, its first tries included); each database
+    // read beats while it runs.
+    const tallyPorts: TallyPorts = {
+      ...ports.tally,
+      readDatabase: async (folder, since, fatalJobs) => {
+        const read = await beatWhile(state, ports.tally.readDatabase(folder, since, fatalJobs), {
+          deadlineMono: null,
+          stopAtHardEnd: false
+        });
+        if (read.kind === "value") return read.value;
+        if (read.kind === "error") throw read.error;
+        throw new Error(`the read of ${folder} stopped (${read.by})`);
+      },
+      sleep: (ms) => waitBeating(state, ms, () => hardEndReached(state)),
+      retryAllowed: () =>
+        hardEndReached(state)
+          ? `the hard end ${iso(state.hardEndMs)} has come: no retry after it`
+          : null
+    };
     for (const step of plan.steps) {
       const record = steps.get(step.id) as StepRecord;
       if (!record.started) continue;
+      await heartbeat(state);
       const copies = (step.cassettes ?? []).map((name) => ({
         name,
         dir: join(state.paths.run, "cassettes", name)
@@ -2036,7 +2515,7 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
           since: new Date(Date.parse(record.startedAt as string)),
           fatalJobs: (step.fatalJobs as string[]) ?? []
         },
-        ports.tally
+        tallyPorts
       );
       tallies[step.id] = result;
       if (result.tally.measured) {
@@ -2060,23 +2539,39 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     }
 
     // C7 and C8 again after the tally (within the run).
+    // Bounded by its own timeout; it still runs after the hard end (ruling 12). Not read: the
+    // record has no observation after the tally, so every started tally is unmeasured (row 1).
     let after: Observation | null = null;
-    try {
-      after = (await ports.observe()).observation;
-    } catch (error) {
-      ports.log(`C7/C8 after the tally could not be read: ${(error as Error).message}`);
-    }
+    const repeated = await beatWhile(state, ports.observe(), {
+      deadlineMono: ports.monotonic() + plan.observeTimeoutMinutes * 60_000,
+      stopAtHardEnd: false
+    });
+    if (repeated.kind === "value") after = repeated.value.observation;
+    else
+      ports.log(
+        `C7/C8 after the tally could not be read: ${repeated.kind === "error" ? (repeated.error as Error).message : `not read in ${plan.observeTimeoutMinutes} min`}`
+      );
     const endMs = ports.wall();
-    const pmset = (() => {
-      try {
-        return sleepEventsFromPmset(ports.host.pmsetLog(), startMs, endMs);
-      } catch {
-        return [];
-      }
-    })();
+    // An unreadable `pmset -g log` is not "no sleep" (3.1, ruling 5): sleeps the heartbeat did not
+    // see are unmeasured from the run's start, recorded as a sleep host event at the start, so the
+    // run cannot be green on it: row 4 (inconclusive) unless row 1 applies first.
+    let pmset: SleepEvent[] = [];
+    const unmeasuredSleep: HostEvent[] = [];
+    try {
+      pmset = sleepEventsFromPmset(ports.host.pmsetLog(), startMs, endMs);
+    } catch (error) {
+      const reason = (error as Error).message.split("\n")[0]?.slice(0, 160) ?? "error";
+      unmeasuredSleep.push({
+        kind: "sleep",
+        atMs: startMs,
+        evidence: `unmeasured: pmset -g log unreadable (${reason}); a sleep the heartbeat did not see cannot be ruled out from the run's start (rule 4, inconclusive)`
+      });
+      ports.log(`pmset -g log unreadable: ${reason}`);
+    }
     const sleeps = mergeSleepEvents(state.heartbeatSleeps, pmset);
     const hostEvents = [
       ...state.hostEvents,
+      ...unmeasuredSleep,
       ...sleeps.map(({ kind, atMs, evidence }) => ({ kind, atMs, evidence }))
     ].sort((a, b) => a.atMs - b.atMs);
     const totals = {
@@ -2160,6 +2655,11 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     };
     const line = await finish(state, record);
     return { runId: state.runId, line, notLogged: null };
+  } catch (error) {
+    // A runner defect inside the run: the step that runs is ended and listed before the lock line
+    // and caffeinate go (the finally below), and the folder keeps no line (recover reads it).
+    await endAfterException(state, error);
+    throw error;
   } finally {
     // The line is written (or the runner died): the lock line goes, then caffeinate.
     await hold.release();
@@ -2169,14 +2669,6 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
 
 // ---------------------------------------------------------------------------------------------
 // --runs, --at, --nightly.
-
-/** Waits until the wall clock reaches `atMs`, polling each minute (the Mac may sleep meanwhile). */
-export async function waitUntil(
-  atMs: number,
-  ports: Pick<RunPorts, "wall" | "sleep">
-): Promise<void> {
-  while (ports.wall() < atMs) await ports.sleep(Math.min(60_000, atMs - ports.wall()));
-}
 
 /** `--runs n`: the second run after the first's line, never after a red (exit-runs.md 6). */
 export async function runSeries(
@@ -2196,9 +2688,49 @@ export async function runSeries(
 export const nightlySkipMs = 30 * 60_000;
 
 /**
+ * Waits for the next local `at` reading the wall clock each minute; the first wake after it is
+ * late when it comes after `at` + 30 min (the Mac slept through the start): the night is skipped.
+ */
+export async function waitForAt(
+  at: string,
+  ports: Pick<RunPorts, "wall" | "sleep">,
+  fromMs: number = ports.wall()
+): Promise<{ targetMs: number; wokeMs: number; late: boolean }> {
+  const targetMs = nextLocalTime(fromMs, at);
+  while (ports.wall() < targetMs) await ports.sleep(Math.min(60_000, targetMs - ports.wall()));
+  const wokeMs = ports.wall();
+  return { targetMs, wokeMs, late: wokeMs > targetMs + nightlySkipMs };
+}
+
+const skippedLine = (targetMs: number, why: string) => `${iso(targetMs)} ${why}\n`;
+
+/**
+ * `--at` without `--nightly` (M4): the same late-wake rule as a night of `--nightly`. A first wake
+ * after `--at` + 30 min starts nothing: a line in `skipped.txt`, and the caller exits 3.
+ */
+export async function atOnce(
+  at: string,
+  ports: Pick<RunPorts, "wall" | "sleep" | "log">,
+  skippedPath: string
+): Promise<{ late: boolean }> {
+  const { targetMs, wokeMs, late } = await waitForAt(at, ports);
+  if (late) {
+    await appendFile(
+      skippedPath,
+      skippedLine(targetMs, `skipped: first woken at ${iso(wokeMs)}, after --at + 30 min`)
+    );
+    ports.log(`not started: the start ${iso(targetMs)} was first woken at ${iso(wokeMs)}`);
+  }
+  return { late };
+}
+
+/**
  * `--nightly` (exit-runs.md 9): each night waits for `--at` reading the wall clock each minute; a
  * night first woken after `--at` + 30 min is skipped (a line in `skipped.txt`, no run); every run is
- * on the same commit. `nights` bounds the loop (tests; the real loop passes Infinity).
+ * on the same commit. A night's refusal before its folder (`StartRefused`) or a runner defect
+ * (the folder keeps no line) is logged and written to `skipped.txt`, and the loop waits for the
+ * next night: it ends only on a signal or when it cannot write its own state (`skipped.txt`),
+ * which it says in the log. `nights` bounds the loop (tests; the real loop passes Infinity).
  */
 export async function nightlyLoop(
   at: string,
@@ -2206,27 +2738,44 @@ export async function nightlyLoop(
   one: () => Promise<RunResult>,
   skippedPath: string,
   nights = Number.POSITIVE_INFINITY
-): Promise<{ ran: number; skipped: number }> {
+): Promise<{ ran: number; skipped: number; failed: number }> {
   let ran = 0;
   let skipped = 0;
-  let target = nextLocalTime(ports.wall(), at);
-  for (let night = 0; night < nights; night += 1) {
-    while (ports.wall() < target) await ports.sleep(Math.min(60_000, target - ports.wall()));
-    const woke = ports.wall();
-    if (woke > target + nightlySkipMs) {
-      skipped += 1;
-      await appendFile(
-        skippedPath,
-        `${iso(target)} skipped: first woken at ${iso(woke)}, after --at + 30 min\n`
+  let failed = 0;
+  let from = ports.wall();
+  const note = async (targetMs: number, why: string) => {
+    try {
+      await appendFile(skippedPath, skippedLine(targetMs, why));
+    } catch (error) {
+      ports.log(
+        `--nightly ends: its own state ${skippedPath} cannot be written (${(error as Error).message})`
       );
-      ports.log(`skipped the night of ${iso(target)}`);
-    } else {
-      await one();
-      ran += 1;
+      throw error;
     }
-    target = nextLocalTime(Math.max(ports.wall(), target + 60_000), at);
+  };
+  for (let night = 0; night < nights; night += 1) {
+    const { targetMs, wokeMs, late } = await waitForAt(at, ports, from);
+    if (late) {
+      skipped += 1;
+      await note(targetMs, `skipped: first woken at ${iso(wokeMs)}, after --at + 30 min`);
+      ports.log(`skipped the night of ${iso(targetMs)}`);
+    } else {
+      try {
+        await one();
+        ran += 1;
+      } catch (error) {
+        failed += 1;
+        const why =
+          error instanceof StartRefused
+            ? `not started (${error.condition}): ${error.message}`
+            : `runner defect: ${(error as Error).message.split("\n")[0] ?? ""} (its folder has no line: recover it)`;
+        ports.log(`the night of ${iso(targetMs)}: ${why}; waiting for the next night`);
+        await note(targetMs, why);
+      }
+    }
+    from = Math.max(ports.wall(), targetMs + 60_000);
   }
-  return { ran, skipped };
+  return { ran, skipped, failed };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2285,6 +2834,8 @@ export function realRunPorts(worktree: string): RunPorts {
       };
     },
     signalGroup: (pgid, signal) => {
+      // Never -1 or -0 (every process of the user), never launchd's group.
+      if (!signallable(pgid)) return;
       try {
         process.kill(-pgid, signal);
       } catch {
@@ -2292,6 +2843,7 @@ export function realRunPorts(worktree: string): RunPorts {
       }
     },
     signal: (pid, signal) => {
+      if (!signallable(pid)) return;
       try {
         process.kill(pid, signal);
       } catch {
@@ -2302,9 +2854,13 @@ export function realRunPorts(worktree: string): RunPorts {
       execFileSync(join(binDir, "pg_ctl"), ["stop", "-m", "immediate", "-D", dataDir], {
         encoding: "utf8"
       }).trim(),
-    clone: async (from, to) => {
-      execFileSync("cp", ["-cR", from, to]);
-    },
+    clone: (from, to, signal) =>
+      new Promise<void>((resolveClone, rejectClone) => {
+        // Asynchronous, so the heartbeat runs during a long clone; the signal stops it.
+        execFile("cp", ["-cR", from, to], { ...(signal ? { signal } : {}) }, (error) =>
+          error ? rejectClone(error) : resolveClone()
+        );
+      }),
     observe: async () =>
       observe(worktree, readProvisioningRecord(worktree), loadPlan(), observePorts),
     provisioning: () => readProvisioningRecord(worktree),
@@ -2356,7 +2912,7 @@ export const headAtLoad = (() => {
 })();
 
 export const usage = `Usage:
-  npx tsx scripts/nightly/run.ts --kind <informational|exit|f7> --commit <sha> [--runs <n>] [--at <hh:mm>] [--nightly] [--log-dir <dir>]
+  npx tsx scripts/nightly/run.ts --kind <informational|exit|f7> --commit <sha> [--runs <n>] [--at <hh:mm>] [--hard-end <hh:mm>] [--nightly] [--log-dir <dir>]
   npx tsx scripts/nightly/run.ts recover <run-id> [--assume-foreign <pid> ...] [--log-dir <dir>]
   npx tsx scripts/nightly/run.ts gate-x --commit <sha> [--log-dir <dir>]`;
 
@@ -2434,6 +2990,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       commit: { type: "string" },
       runs: { type: "string" },
       at: { type: "string" },
+      "hard-end": { type: "string" },
       nightly: { type: "boolean" },
       "log-dir": { type: "string" }
     },
@@ -2452,8 +3009,10 @@ export async function main(argv: readonly string[]): Promise<number> {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error(`--commit needs a full sha\n${usage}`);
   const runs = Number(values.runs ?? "1");
   if (!(Number.isInteger(runs) && runs >= 1)) throw new Error("--runs is a positive integer");
-  if (values.at !== undefined && !/^\d{2}:\d{2}$/u.test(values.at))
-    throw new Error("--at is hh:mm");
+  if (values.at !== undefined && !isLocalTime(values.at))
+    throw new Error("--at is a local time hh:mm (00:00-23:59)");
+  if (values["hard-end"] !== undefined && !isLocalTime(values["hard-end"]))
+    throw new Error("--hard-end is a local time hh:mm (00:00-23:59)");
   if (values.nightly && values.at === undefined) throw new Error("--nightly needs --at");
   const plan = readRunPlan(
     JSON.parse(await readFile(join(worktreeOfThisFile, "scripts", "nightly", "plan.json"), "utf8"))
@@ -2469,7 +3028,8 @@ export async function main(argv: readonly string[]): Promise<number> {
     plan,
     pid: process.pid,
     nodeBinDir: dirname(process.execPath),
-    home: homedir()
+    home: homedir(),
+    hardEnd: values["hard-end"] ?? null
   };
   const one = async () => {
     const result = await runOne(options, ports);
@@ -2478,11 +3038,18 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
     return result;
   };
+  const skippedPath = join(logDir, "skipped.txt");
+  await mkdir(logDir, { recursive: true });
   if (values.nightly) {
-    await nightlyLoop(values.at as string, ports, one, join(logDir, "skipped.txt"));
+    for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+      process.once(signal, () => {
+        ports.log(`--nightly ends on ${signal}`);
+        process.exit(128 + (signal === "SIGTERM" ? 15 : signal === "SIGINT" ? 2 : 1));
+      });
+    await nightlyLoop(values.at as string, ports, one, skippedPath);
     return 0;
   }
-  if (values.at !== undefined) await waitUntil(nextLocalTime(ports.wall(), values.at), ports);
+  if (values.at !== undefined && (await atOnce(values.at, ports, skippedPath)).late) return 3;
   const results = await runSeries(runs, one);
   return results.some((result) => result.line?.verdict === "red") ? 1 : 0;
 }

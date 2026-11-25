@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   collectStepTally,
   countMissFiles,
+  readDatabaseFacts,
   remoteFigures,
+  TallyTablesMissing,
   tallyRetryWaitMs,
   type DatabaseFacts,
   type StepTallySources,
@@ -169,5 +171,51 @@ describe("collectStepTally", () => {
       { ...ports(() => facts()), exists: async () => false }
     );
     expect(result.tally.measured).toBe(false);
+  });
+});
+
+describe("a database the tally cannot count (T194b round 2)", () => {
+  const query =
+    (tables: readonly string[]) =>
+    async (sql: string, params: unknown[]): Promise<{ rows: Record<string, unknown>[] }> => {
+      if (sql.includes("to_regclass"))
+        return { rows: [{ t: tables.includes(String(params[0])) ? String(params[0]) : null }] };
+      if (sql.includes("from ai_task_runs r")) return { rows: [] };
+      return { rows: [{ n: 0 }] };
+    };
+
+  it("without ai_task_runs or jobs it is unmeasured, never 0, and not retried", async () => {
+    for (const tables of [["jobs"], ["ai_task_runs"], []]) {
+      await expect(
+        readDatabaseFacts(query(tables), "/clone", new Date(0), ["any"])
+      ).rejects.toBeInstanceOf(TallyTablesMissing);
+    }
+    await expect(
+      readDatabaseFacts(query(["ai_task_runs", "jobs"]), "/clone", new Date(0), ["any"])
+    ).resolves.toMatchObject({ remoteRows: [], fatalJobs: 0, deciderSkips: 0 });
+    const slept: number[] = [];
+    const result = await collectStepTally(sources(), {
+      ...ports(() => facts(), slept),
+      readDatabase: (folder, since, fatal) =>
+        readDatabaseFacts(query(["jobs"]), folder, since, fatal)
+    });
+    expect(result.tally).toMatchObject({ measured: false });
+    expect((result.tally as { reason: string }).reason).toContain("no ai_task_runs");
+    expect(result.reads[0]).toMatchObject({ tries: 1, ok: false });
+    expect(result.fatalJobs).toBeNull();
+    expect(slept).toEqual([]);
+  });
+
+  it("a failed read is not retried once retries are refused (the run's hard end)", async () => {
+    const slept: number[] = [];
+    const result = await collectStepTally(sources(), {
+      ...ports(() => {
+        throw new Error("connection refused");
+      }, slept),
+      retryAllowed: () => "the hard end has come: no retry after it"
+    });
+    expect(result.reads[0]).toMatchObject({ tries: 1, ok: false });
+    expect((result.tally as { reason: string }).reason).toContain("no retry after it");
+    expect(slept).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@
 // `runOne` on the fake machine. Each must leave the run not green, for the reason named: a miss
 // counts, an absent copy or an unreadable database is unmeasured, a real remote row counts, a file
 // changed after the lock unmeasures every tally, and a missing report, an exit 1 with passing
-// replays, a SIGKILL and a survivor each fail their unit.
+// replays, a SIGKILL, a crash or a timeout with passing reports and a survivor each fail their unit.
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,13 +12,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   fakeMachine,
+  fakePlan,
   observation,
   remoteRow,
   writeFirstrunReport,
   writeJourneys,
   type FakeMachine
 } from "../run-fakes.ts";
-import { runOne } from "../run.ts";
+import { runOne, type RunPlan } from "../run.ts";
 import { commitA } from "../test-fixtures.ts";
 
 let machine: FakeMachine | null = null;
@@ -28,8 +29,8 @@ afterEach(async () => {
   machine = null;
 });
 
-async function run(setup: (m: FakeMachine) => void) {
-  machine = await fakeMachine();
+async function run(setup: (m: FakeMachine) => void, plan?: RunPlan) {
+  machine = await fakeMachine(plan);
   setup(machine);
   const result = await runOne(machine.options(), machine.ports);
   const record = JSON.parse(
@@ -169,6 +170,29 @@ describe("negative controls: the runner", () => {
       (step) => step.id === "ratchet"
     );
     expect(ratchet?.units[0]).toMatchObject({ state: "crashed", exitCode: null });
+    expect(line?.verdict).toBe("red");
+  });
+
+  it("a crash with passing reports (a signal the runner did not send) fails the last unit (U3)", async () => {
+    const { line, record } = await run((m) => {
+      m.behaviours.firstrun = { ...m.behaviours.firstrun, signal: "SIGSEGV" };
+    });
+    expect(firstrunUnits(record).map((unit) => unit.state)).toEqual(["done", "crashed"]);
+    expect(firstrunUnits(record)[1]).toMatchObject({ exitCode: null });
+    expect(line).toMatchObject({ verdict: "red", rule: 3 });
+  });
+
+  it("a timeout with passing reports fails the last unit too", async () => {
+    // The first run's timeout shortened to 25 min, so the fake clock beats fewer times.
+    const plan = fakePlan({}, [
+      ...fakePlan().steps.map((step) =>
+        step.id === "firstrun" ? { ...step, timeoutMinutes: 25 } : step
+      )
+    ]);
+    const { line, record } = await run((m) => {
+      m.behaviours.firstrun = { ...m.behaviours.firstrun, durationMs: 60 * 60_000 };
+    }, plan);
+    expect(firstrunUnits(record).map((unit) => unit.state)).toEqual(["done", "timeout"]);
     expect(line?.verdict).toBe("red");
   });
 

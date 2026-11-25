@@ -2,10 +2,10 @@
 // moves only when the runner sleeps, scripted step processes, a process table, and the tally and
 // observation ports. Files are real, in a temporary folder (the run's clones, cassette copies,
 // reports, the run log and the lock file), so that the runner's own file handling is what is tested.
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cpSync, existsSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { measuredLine, missingLine, type KpiLine } from "../kpi/lines.ts";
 import { countMissFiles, type CostedRemoteRow, type DatabaseFacts } from "./cassette-stats.ts";
@@ -40,6 +40,8 @@ export interface Behaviour {
   act?: (spec: SpawnSpec, machine: FakeMachine) => Promise<void> | void;
   /** Throws at spawn (a runner defect in the step). */
   throws?: string;
+  /** The pid the spawn reports (-1: a spawn that failed, as node gives it). */
+  pid?: number;
 }
 
 export function fakePlan(overrides: Partial<RunPlan> = {}, steps?: RunPlanStep[]): RunPlan {
@@ -51,7 +53,10 @@ export function fakePlan(overrides: Partial<RunPlan> = {}, steps?: RunPlanStep[]
     startLoadThreshold: 8,
     minFreeDiskGiB: 40,
     hardEndHours: 9,
+    nightHardEnd: "08:30",
     f7HardEnd: "08:00",
+    readTimeoutMinutes: 15,
+    observeTimeoutMinutes: 30,
     build: [{ command: "npx", argv: ["tsc", "-b"], timeoutMinutes: 20 }],
     bases: {
       fr: { source: ".cache/profiles/fr", layout: "profile", rankerRevalidation: false },
@@ -190,6 +195,8 @@ export interface FakeMachine {
   }[];
   logs: string[];
   power: "ac" | "battery";
+  /** What `pmset -g log` reads (an Error: unreadable). */
+  pmset: string | Error;
   ports: RunPorts;
   options(overrides?: Partial<RunOptions>): RunOptions;
   plan: RunPlan;
@@ -333,6 +340,22 @@ function provisioningFor(plan: RunPlan, commit: string): ProvisioningRecord {
   };
 }
 
+/**
+ * `cp -cR <from> <to>` as the real one behaves (a test compares them): a missing source fails;
+ * an existing `<to>` directory gets the copy nested at `<to>/<basename of from>`; else `<to>`
+ * becomes the copy. Synchronous inside, so a clone settles at once on the fake clock.
+ */
+export async function fakeClone(from: string, to: string): Promise<void> {
+  if (!existsSync(from)) throw new Error(`cp: ${from}: No such file or directory`);
+  let target = to;
+  try {
+    if (statSync(to).isDirectory()) target = join(to, basename(from));
+  } catch {
+    /* absent: the copy is <to> */
+  }
+  cpSync(from, target, { recursive: true });
+}
+
 export async function fakeMachine(plan: RunPlan = fakePlan()): Promise<FakeMachine> {
   const root = await mkdtemp(join(tmpdir(), "nightly-run-"));
   const worktree = join(root, "memoraeterna-f6-nightly");
@@ -343,7 +366,7 @@ export async function fakeMachine(plan: RunPlan = fakePlan()): Promise<FakeMachi
       recursive: true
     });
   for (const [name, cassette] of Object.entries(plan.cassettes))
-    await mkdir(join(worktree, cassette.root, name, "requests"), { recursive: true });
+    await mkdir(join(worktree, cassette.root, name, "entries"), { recursive: true });
   const processes = new Map<
     number,
     {
@@ -406,6 +429,7 @@ export async function fakeMachine(plan: RunPlan = fakePlan()): Promise<FakeMachi
     caffeinated: [],
     logs: [],
     power: "ac",
+    pmset: "",
     plan,
     ports: undefined as unknown as RunPorts,
     options: (overrides = {}) => ({
@@ -448,7 +472,10 @@ export async function fakeMachine(plan: RunPlan = fakePlan()): Promise<FakeMachi
         source: machine.power,
         text: `Now drawing from '${machine.power === "ac" ? "AC Power" : "Battery Power"}'`
       }),
-      pmsetLog: () => "",
+      pmsetLog: () => {
+        if (machine.pmset instanceof Error) throw machine.pmset;
+        return machine.pmset;
+      },
       repositoryRoots: () => [worktree]
     },
     gitHead: () => machine.head,
@@ -457,7 +484,7 @@ export async function fakeMachine(plan: RunPlan = fakePlan()): Promise<FakeMachi
       const behaviour = machine.behaviours[spec.stepId] ?? {};
       if (behaviour.throws !== undefined) throw new Error(behaviour.throws);
       machine.spawned.push({ spec, atMs: machine.wallMs });
-      const pid = nextPid;
+      const pid = behaviour.pid ?? nextPid;
       nextPid += 10;
       machine.alive.add(pid);
       let resolve!: (value: { code: number | null; signal: string | null }) => void;
@@ -491,12 +518,16 @@ export async function fakeMachine(plan: RunPlan = fakePlan()): Promise<FakeMachi
     },
     pgStopImmediate: async (dir) => {
       machine.pgStops.push(dir);
+      // The server on that data directory stops (its postmaster.pid names it).
+      try {
+        const pid = Number(readFileSync(join(dir, "postmaster.pid"), "utf8").split("\n")[0]);
+        machine.rows = machine.rows.filter((row) => row.pid !== pid);
+      } catch {
+        /* no pid file */
+      }
       return "stopped";
     },
-    clone: async (from, to) => {
-      if (existsSync(from)) await cp(from, to, { recursive: true });
-      else await mkdir(to, { recursive: true });
-    },
+    clone: (from, to) => fakeClone(from, to),
     observe: async () => {
       const value =
         machine.observations[observeCalls] ??

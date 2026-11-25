@@ -75,6 +75,22 @@ export interface TallyPorts {
   exists(path: string): Promise<boolean>;
   readDatabase(folder: string, since: Date, fatalJobs: readonly string[]): Promise<DatabaseFacts>;
   sleep(ms: number): Promise<void>;
+  /** null: a failed read may be tried again; else why not (the run's hard end, M4). */
+  retryAllowed?(): string | null;
+}
+
+/**
+ * A data folder whose database lacks a table the tally reads (`ai_task_runs`, `jobs`): what it
+ * did cannot be counted, so the step's tally is unmeasured, never 0. Not retried: a table does not
+ * appear by waiting.
+ */
+export class TallyTablesMissing extends Error {
+  public constructor(folder: string, tables: readonly string[]) {
+    super(
+      `${folder}: no ${tables.join(", ")} table (not a migrated Memora database): unmeasured, not 0`
+    );
+    this.name = "TallyTablesMissing";
+  }
 }
 
 export interface StepTallyResult {
@@ -120,9 +136,27 @@ async function readWithTries(
       });
       return { facts, attempts, error: null };
     } catch (error) {
-      lastError = `${folder}: ${(error as Error).message.split("\n")[0]?.slice(0, 200) ?? "error"}`;
+      lastError =
+        error instanceof TallyTablesMissing
+          ? error.message
+          : `${folder}: ${(error as Error).message.split("\n")[0]?.slice(0, 200) ?? "error"}`;
       attempts.push({ ok: false, error: lastError });
-      if (attempt < tallyReadTries) await ports.sleep(tallyRetryWaitMs);
+      if (error instanceof TallyTablesMissing) break;
+      if (attempt < tallyReadTries) {
+        const refused = ports.retryAllowed?.() ?? null;
+        if (refused !== null) {
+          lastError = `${lastError}; ${refused}`;
+          attempts[attempts.length - 1] = { ok: false, error: lastError };
+          break;
+        }
+        await ports.sleep(tallyRetryWaitMs);
+        const after = ports.retryAllowed?.() ?? null;
+        if (after !== null) {
+          lastError = `${lastError}; ${after}`;
+          attempts[attempts.length - 1] = { ok: false, error: lastError };
+          break;
+        }
+      }
     }
   }
   return { facts: null, attempts, error: lastError };
@@ -160,7 +194,14 @@ export async function collectStepTally(
       ok: read.facts !== null,
       error: read.error
     });
-    const tally = tallyFromReadAttempts(read.attempts);
+    // Three failed tries, or fewer when a retry is not allowed (missing tables, the hard end).
+    const tally: StepTally =
+      read.facts === null && read.attempts.length < tallyReadTries
+        ? {
+            measured: false,
+            reason: `unreadable after ${read.attempts.length} ${read.attempts.length === 1 ? "try" : "tries"}: ${read.error ?? folder}`
+          }
+        : tallyFromReadAttempts(read.attempts);
     if (!tally.measured || read.facts === null) {
       unmeasured.push(tally.measured ? `${folder}: unreadable` : tally.reason);
       fatalJobs = null;
@@ -239,6 +280,50 @@ export const tallySql = {
       as n`
 } as const;
 
+/** A query on a read-only connection (`pg`'s `client.query`, or a fake in the tests). */
+export type TallyQuery = (
+  sql: string,
+  params: unknown[]
+) => Promise<{ rows: Record<string, unknown>[] }>;
+
+/**
+ * One kept data folder's facts over a read-only connection. A database without `ai_task_runs` or
+ * `jobs` is unmeasured (`TallyTablesMissing`), never read as 0; `ingestion_runs` is optional (a
+ * database before it has no matching stage to skip).
+ */
+export async function readDatabaseFacts(
+  query: TallyQuery,
+  folder: string,
+  since: Date,
+  fatalJobs: readonly string[]
+): Promise<DatabaseFacts> {
+  const has = async (table: string) =>
+    ((await query("select to_regclass($1)::text as t", [table])).rows[0]?.t ?? null) !== null;
+  const count = async (sql: string, params: unknown[]) =>
+    Number((await query(sql, params)).rows[0]?.n ?? 0);
+  const missing: string[] = [];
+  for (const table of ["ai_task_runs", "jobs"]) if (!(await has(table))) missing.push(table);
+  if (missing.length > 0) throw new TallyTablesMissing(folder, missing);
+  const remoteRows: CostedRemoteRow[] = (await query(tallySql.remoteRows, [since])).rows.map(
+    (row) => ({
+      lane: String(row.lane),
+      baseUrl: (row.baseUrl as string | null) ?? null,
+      provider: (row.provider as string | null) ?? null,
+      marks: row.replayed === true ? ["cassette.replayed"] : [],
+      status: String(row.status),
+      tokens: Number(row.tokens),
+      costEstimate: Number(row.costEstimate),
+      budgetEstimateUsd: Number(row.budgetEstimateUsd)
+    })
+  );
+  return {
+    remoteRows,
+    fatalJobs: fatalJobs.length > 0 ? await count(tallySql.fatalJobs, [since, [...fatalJobs]]) : 0,
+    deciderSkips: (await has("ingestion_runs")) ? await count(tallySql.deciderSkips, [since]) : 0,
+    rankerNotValidated: await count(tallySql.rankerNotValidated, [since])
+  };
+}
+
 /**
  * Reads one kept data folder through a read-only sidecar started on it (the folder is the run's
  * clone, under the runner worktree's `.cache/f6/scratch/`, which `startProfileServer` checks).
@@ -254,49 +339,14 @@ export function realDatabaseReader(worktree: string): TallyPorts["readDatabase"]
     });
     try {
       await client.connect();
-      const has = async (table: string) =>
-        (await client.query<{ t: string | null }>("select to_regclass($1)::text as t", [table]))
-          .rows[0]?.t !== null;
-      const count = async (sql: string, params: unknown[]) =>
-        Number((await client.query<{ n: string | number }>(sql, params)).rows[0]?.n ?? 0);
-      const remoteRows: CostedRemoteRow[] = (await has("ai_task_runs"))
-        ? (
-            await client.query<{
-              lane: string;
-              baseUrl: string | null;
-              provider: string | null;
-              replayed: boolean;
-              status: string;
-              tokens: string | number;
-              costEstimate: string | number;
-              budgetEstimateUsd: string | number;
-            }>(tallySql.remoteRows, [since])
-          ).rows.map((row) => ({
-            lane: row.lane,
-            baseUrl: row.baseUrl,
-            provider: row.provider,
-            marks: row.replayed ? ["cassette.replayed"] : [],
-            status: row.status,
-            tokens: Number(row.tokens),
-            costEstimate: Number(row.costEstimate),
-            budgetEstimateUsd: Number(row.budgetEstimateUsd)
-          }))
-        : [];
-      const jobs = await has("jobs");
-      return {
-        remoteRows,
-        fatalJobs:
-          jobs && fatalJobs.length > 0
-            ? await count(tallySql.fatalJobs, [since, [...fatalJobs]])
-            : 0,
-        deciderSkips: (await has("ingestion_runs"))
-          ? await count(tallySql.deciderSkips, [since])
-          : 0,
-        rankerNotValidated:
-          jobs && (await has("ai_task_runs"))
-            ? await count(tallySql.rankerNotValidated, [since])
-            : 0
-      };
+      return await readDatabaseFacts(
+        async (sql, params) => ({
+          rows: (await client.query(sql, params)).rows as Record<string, unknown>[]
+        }),
+        folder,
+        since,
+        fatalJobs
+      );
     } finally {
       await client.end().catch(() => undefined);
       await server.stop();
