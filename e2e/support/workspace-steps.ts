@@ -135,8 +135,12 @@ export interface OverviewRead {
   status?: string;
   canWrite?: boolean;
   messageKey?: string;
+  reasonKey?: string;
   support?: { status?: string };
 }
+
+/** The reason an absent overview gives when autonomy is Off (`topicOverviewMessageKeys.autonomyOff`). */
+const overviewAutonomyOffKey = "topics.overview.reasons.autonomyOff";
 
 /**
  * Where a topic's overview has come to, or null while it is on its way: not read yet, `writing`,
@@ -163,6 +167,48 @@ export function overviewOutcome(overview: OverviewRead | null | undefined): stri
 
 /** How long a Topic panel's overview may take in a replay (a record run waits `recordTimeout` more). */
 export const overviewTimeoutMs = 60_000;
+
+/**
+ * Under autonomy Off a Topic page that opens with no overview writes nothing on its own (F6 T189,
+ * D12, `topic-overview.ts` `offState`): it says why and offers the action that writes it, the
+ * person's act. A clone of BASE-J is such a profile (BASE-J's last step pauses the queue with
+ * autonomy Off, `record-summary.ts` `queueHeldSince`), so a journey that needs the overview asks for
+ * it as a person does: it presses the one button of the panel's overview section, and only when
+ * `topics.page` reads absent, writable, for that reason. Returns what it did, for the journey's
+ * annotations. Under any other state (an overview stored or being written, autonomy not Off, where
+ * the page asks by itself) it presses nothing.
+ */
+export async function writeOverviewWhenOff(
+  page: Page,
+  panel: Locator,
+  topicId: string
+): Promise<"pressed" | "not offered"> {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const read = await invokeApp<{ overview?: OverviewRead } | null>(page, "topics.page", {
+      id: topicId
+    }).catch(() => null);
+    const overview = read?.overview;
+    if (overview && overview.status !== undefined) {
+      const off =
+        overview.status === "absent" &&
+        overview.canWrite === true &&
+        overview.reasonKey === overviewAutonomyOffKey;
+      if (!off) return "not offered";
+      // The overview section is the panel's first labelled section; absent and writable, its one
+      // button is the write action (`TopicOverviewSlot.tsx` `OverviewBody`).
+      const write = panel.locator("section[aria-labelledby]").first().getByRole("button");
+      await expect(
+        write,
+        "the Topic panel offers no way to write its overview under Off"
+      ).toHaveCount(1, { timeout: 30_000 });
+      await write.click();
+      return "pressed";
+    }
+    if (Date.now() >= deadline) return "not offered";
+    await page.waitForTimeout(500);
+  }
+}
 
 /**
  * Waits until the overview of `topicId` settles (`overviewOutcome`), reading `topics.page` (the

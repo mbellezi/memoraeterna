@@ -40,7 +40,11 @@ import { installGestureCounter, readGestures, resetGestures } from "./support/ge
 import { pathMustShow, ribbonFailures } from "./support/path-ribbon.js";
 import { journeysRun } from "./support/profile.js";
 import { pressHistoryKey, pressShortcut } from "./support/shortcuts.js";
-import { revealTopicRow, waitForOverview } from "./support/workspace-steps.js";
+import {
+  revealTopicRow,
+  waitForOverview,
+  writeOverviewWhenOff
+} from "./support/workspace-steps.js";
 
 const workspaceKey = "memora.workspace.v1";
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -245,8 +249,14 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
       "the Topic panel is on the stack",
       (s) => s.panels.length === before + 1
     );
-    // Opening the panel asks the writer for the topic's overview (the only AI call of a Topic page):
-    // the cassette must serve it, so the panel captured below shows the overview, never a failure.
+    // The topic's overview is the only AI call of a Topic page. On a clone of BASE-J autonomy is Off,
+    // so opening the page writes nothing (F6 T189): the journey presses the page's own "write" action,
+    // the person's act (`writeOverviewWhenOff`). The cassette must serve the writing, so the panel
+    // captured below shows the overview, never a failure.
+    test.info().annotations.push({
+      type: "overview asked",
+      description: await writeOverviewWhenOff(page, topic, topicId)
+    });
     const overview = await waitForOverview(page, topicId);
     test.info().annotations.push({ type: "overview", description: overview });
     expect(overview, "the Topic panel's overview was not written").toBe("ready");

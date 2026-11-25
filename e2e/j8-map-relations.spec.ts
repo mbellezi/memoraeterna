@@ -26,7 +26,8 @@ import {
   showContextPanel,
   StepLog,
   surface,
-  waitForOverview
+  waitForOverview,
+  writeOverviewWhenOff
 } from "./support/workspace-steps.js";
 
 interface Branch {
@@ -168,8 +169,17 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
       page.locator('[data-surface="topic"][data-panel-top]'),
       "the topic panel did not reach success"
     ).toHaveAttribute("data-state", "success", { timeout: 60_000 });
-    // The panel asks the writer for the topic's overview; the cassette must serve it, so the panel
-    // captured at this step shows the overview, never a failure (as J3's).
+    // The topic's overview: on a clone of BASE-J autonomy is Off, so the journey presses the page's
+    // own "write" action (as J3's, `writeOverviewWhenOff`); the cassette must serve the writing, so
+    // the panel captured at this step shows the overview, never a failure.
+    test.info().annotations.push({
+      type: "overview asked",
+      description: await writeOverviewWhenOff(
+        page,
+        page.locator('[data-surface="topic"][data-panel-top]'),
+        topic.id
+      )
+    });
     const overview = await waitForOverview(page, topic.id);
     test.info().annotations.push({ type: "overview", description: overview });
     expect(overview, "the Topic panel's overview was not written").toBe("ready");
