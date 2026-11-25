@@ -7754,6 +7754,65 @@
       "captureTitle": "Garder les prompts et les réponses complets ?",
       "captureWarning": "Les journaux peuvent contenir tout le texte de vos sources et prendre beaucoup de place. Désactivez-le après le diagnostic."
     },
+    "detail": {
+      "call": {
+        "audit": "Enregistrement d’audit",
+        "duration": "Durée",
+        "errorCode": "Code d’erreur",
+        "finished": "Fin",
+        "id": "Identifiant",
+        "model": "Modèle",
+        "operation": "Opération",
+        "profile": "Profil du modèle",
+        "provider": "Fournisseur",
+        "runtime": "Runtime",
+        "stage": "Étape",
+        "started": "Début",
+        "taskType": "Type de tâche"
+      },
+      "errorTitle": "Impossible de lire les détails de cet appel.",
+      "groups": {
+        "call": "L’appel",
+        "sources": "Sources",
+        "technical": "Données techniques",
+        "text": "Prompt et réponse",
+        "usage": "Consommation"
+      },
+      "hide": "Masquer les détails",
+      "missingBody": "Ses détails ne sont plus conservés, sans doute parce que les anciens enregistrements ont été supprimés.",
+      "missingTitle": "Cet appel n’est plus dans le journal.",
+      "none": "Non enregistré",
+      "region": "Détails de l’appel {job}, {time}",
+      "running": "Toujours en cours",
+      "show": "Afficher les détails",
+      "technical": {
+        "context": "Contexte",
+        "details": "Détails de l’exécution",
+        "parameters": "Paramètres"
+      },
+      "text": {
+        "answer": "Réponse",
+        "noAnswerEnded": "L’appel s’est terminé sans réponse conservée.",
+        "noAnswerKept": "La réponse de cet appel n’a pas été conservée.",
+        "noAnswerRunning": "L’appel n’est pas terminé ; la réponse apparaît à la fin.",
+        "noPrompt": "Le prompt de cet appel n’a pas été conservé.",
+        "none": "Le prompt et la réponse de cet appel n’ont pas été conservés. Ils ne le sont que lorsque « Prompts et réponses complets » est activé, dans Avancé.",
+        "prompt": "Prompt",
+        "showMore": "Afficher la suite du texte",
+        "shown": "{shown} sur {total} caractères"
+      },
+      "usage": {
+        "cached": "Entrée en cache",
+        "cost": "Coût estimé",
+        "input": "Entrée",
+        "note": "L’entrée en cache et le raisonnement sont déjà comptés dans le total ; ils n’ajoutent rien.",
+        "output": "Sortie",
+        "reasoning": "Raisonnement",
+        "tokens": "Tokens",
+        "total": "Total",
+        "unknown": "Non communiqué"
+      }
+    },
     "errorKept": "Les enregistrements sont toujours conservés ; rien n’a été supprimé.",
     "errorTitle": "Le diagnostic n’a pas pu être lu.",
     "jobTypes": {

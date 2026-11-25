@@ -7754,6 +7754,65 @@
       "captureTitle": "Keep complete prompts and responses?",
       "captureWarning": "The logs may hold the whole text of your sources and take a lot of space. Turn this off after the diagnosis."
     },
+    "detail": {
+      "call": {
+        "audit": "Audit record",
+        "duration": "Duration",
+        "errorCode": "Error code",
+        "finished": "Finished",
+        "id": "Identifier",
+        "model": "Model",
+        "operation": "Operation",
+        "profile": "Model profile",
+        "provider": "Provider",
+        "runtime": "Runtime",
+        "stage": "Stage",
+        "started": "Started",
+        "taskType": "Task type"
+      },
+      "errorTitle": "The details of this call could not be read.",
+      "groups": {
+        "call": "The call",
+        "sources": "Sources",
+        "technical": "Technical data",
+        "text": "Prompt and response",
+        "usage": "Usage"
+      },
+      "hide": "Hide details",
+      "missingBody": "Its details are no longer kept, most likely because old records were deleted.",
+      "missingTitle": "This call is no longer in the log.",
+      "none": "Not recorded",
+      "region": "Details of the {job} call, {time}",
+      "running": "Still running",
+      "show": "Show details",
+      "technical": {
+        "context": "Context",
+        "details": "Run details",
+        "parameters": "Parameters"
+      },
+      "text": {
+        "answer": "Response",
+        "noAnswerEnded": "The call ended without a stored response.",
+        "noAnswerKept": "This call's response was not stored.",
+        "noAnswerRunning": "The call has not finished; its response appears when it does.",
+        "noPrompt": "This call's prompt was not stored.",
+        "none": "The prompt and the response of this call were not stored. They are kept only while “Full prompts and responses” is on, in Advanced.",
+        "prompt": "Prompt",
+        "showMore": "Show more of the text",
+        "shown": "{shown} of {total} characters"
+      },
+      "usage": {
+        "cached": "Cached input",
+        "cost": "Estimated cost",
+        "input": "Input",
+        "note": "Cached input and reasoning are already counted in the total; they add nothing more.",
+        "output": "Output",
+        "reasoning": "Reasoning",
+        "tokens": "Tokens",
+        "total": "Total",
+        "unknown": "Not reported"
+      }
+    },
     "errorKept": "The records are still stored; nothing was deleted.",
     "errorTitle": "The diagnostics could not be read.",
     "jobTypes": {

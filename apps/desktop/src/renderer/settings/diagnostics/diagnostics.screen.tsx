@@ -1,5 +1,9 @@
 import { jobRecordSchema, type JobRecord } from "../../../shared/ipc";
-import { monitoringRowSchema, type MonitoringRow } from "../../../shared/monitoring";
+import {
+  monitoringDetailSchema,
+  monitoringRowSchema,
+  type MonitoringRow
+} from "../../../shared/monitoring";
 import { screenTranslator } from "../../workspace/screen-locale";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { SettingsSurface } from "../SettingsSurface";
@@ -77,6 +81,93 @@ const calls: MonitoringRow[] = [
   call(10, 60 * 27, "embed", "Qwen3-Embedding-0.6B", 40, 505)
 ];
 
+/** A word-wrapped paragraph of a prompt; repeated, it is the long text a "Show more" is for. */
+const longParagraph =
+  "Resuma o trecho a seguir em até três frases, mantendo os nomes próprios e os números exatamente como aparecem no texto. " +
+  "Não acrescente nada que o texto não diga e não traduza as citações. ";
+
+/**
+ * What `monitoring.detail` answers for the rows above (`monitoring-service.ts` `detail`: the stored
+ * record plus `parameters`, `details`, `input` and `output`; null for a record that is gone, a
+ * rejection for a failed read). The calls differ on purpose, one state each: 1 was made with full
+ * capture on (a prompt, a response, the sources), 2 without it (`input` and `output` are null:
+ * `MonitoringService.start` and `finish` store them only while the switch is on), 3 is gone, 4
+ * fails to read, 5 failed after its prompt was stored (no response) and 6 holds a text longer than
+ * one block shows, a long source title and an unbroken value.
+ */
+const detailOf = (row: MonitoringRow, more: Record<string, unknown>) =>
+  monitoringDetailSchema.parse({
+    ...row,
+    parameters: {},
+    details: {},
+    input: null,
+    output: null,
+    ...more
+  });
+
+const detailFixture = (id: string) => {
+  const row = calls.find((candidate) => candidate.id === id);
+  if (!row) return null;
+  const source = {
+    id: "70000000-0000-4000-8000-000000000001",
+    title: "Streets for People: how cities can put walking first"
+  };
+  switch (id) {
+    case calls[0]?.id:
+      return detailOf(
+        { ...row, sources: [source], context: { origin: "ingestion", chunkIndex: 12 } },
+        {
+          tokenUsage: {
+            inputTokens: 1_212,
+            outputTokens: 628,
+            reasoningTokens: 240,
+            cachedInputTokens: 512,
+            totalTokens: 1_840
+          },
+          costEstimate: 0.0042,
+          aiTaskRunId: "80000000-0000-4000-8000-000000000001",
+          profileId: "default",
+          parameters: { temperature: 0.2, maxOutputTokens: 1_024 },
+          details: { attempts: 2, retriedUsage: { inputTokens: 1_190, outputTokens: 0 } },
+          input: `${longParagraph}\n\n“As ruas são o espaço público mais extenso de qualquer cidade.”`,
+          output: JSON.stringify({
+            summary:
+              "As ruas são o maior espaço público de uma cidade e podem priorizar quem anda a pé.",
+            sentences: 1
+          })
+        }
+      );
+    case calls[1]?.id:
+      return detailOf(row, { details: {} });
+    case calls[2]?.id:
+      return null;
+    case calls[3]?.id:
+      throw new Error("monitoring.detail: the read failed");
+    case calls[4]?.id:
+      return detailOf(row, { input: `${longParagraph}`, details: { attempts: 3 } });
+    case calls[5]?.id:
+      return detailOf(
+        {
+          ...row,
+          sources: [
+            {
+              ...source,
+              title: `${source.title} (a very long title that has to wrap inside the detail without being cut: ${"Ruas e calçadas, ".repeat(8)})`
+            }
+          ],
+          context: { origin: "job", trace: `https://example.test/${"segment-".repeat(30)}end` }
+        },
+        {
+          tokenUsage: { totalTokens: 4_406 },
+          input: longParagraph.repeat(240),
+          output: "A resposta cabe em um bloco."
+        }
+      );
+    default:
+      return detailOf(row, {});
+  }
+};
+
 const totals = (rows: readonly MonitoringRow[]) => ({
   count: rows.length === 0 ? 0 : 1_284,
   failed: rows.filter((row) => row.status === "failed").length,
@@ -143,6 +234,7 @@ export const fixtures: ScreenModule["fixtures"] = {
         query?.status === "failed" ? calls.filter((row) => row.status === "failed") : calls;
       return { rows, totals: totals(rows) };
     },
+    "monitoring.detail": detailFixture,
     "jobs.list": jobs
   },
   empty: { ...settings, "monitoring.list": emptyPage, "jobs.list": [] },

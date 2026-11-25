@@ -7754,6 +7754,65 @@
       "captureTitle": "Conservare prompt e risposte complete?",
       "captureWarning": "I registri possono contenere tutto il testo delle tue fonti e occupare molto spazio. Disattivala dopo la diagnosi."
     },
+    "detail": {
+      "call": {
+        "audit": "Registro di audit",
+        "duration": "Durata",
+        "errorCode": "Codice dell’errore",
+        "finished": "Fine",
+        "id": "Identificatore",
+        "model": "Modello",
+        "operation": "Operazione",
+        "profile": "Profilo del modello",
+        "provider": "Provider",
+        "runtime": "Runtime",
+        "stage": "Fase",
+        "started": "Inizio",
+        "taskType": "Tipo di attività"
+      },
+      "errorTitle": "Non è stato possibile leggere i dettagli di questa chiamata.",
+      "groups": {
+        "call": "La chiamata",
+        "sources": "Fonti",
+        "technical": "Dati tecnici",
+        "text": "Prompt e risposta",
+        "usage": "Consumo"
+      },
+      "hide": "Nascondi i dettagli",
+      "missingBody": "I suoi dettagli non sono più conservati, probabilmente perché i vecchi registri sono stati eliminati.",
+      "missingTitle": "Questa chiamata non è più nel registro.",
+      "none": "Non registrato",
+      "region": "Dettagli della chiamata {job}, {time}",
+      "running": "Ancora in corso",
+      "show": "Mostra i dettagli",
+      "technical": {
+        "context": "Contesto",
+        "details": "Dettagli dell’esecuzione",
+        "parameters": "Parametri"
+      },
+      "text": {
+        "answer": "Risposta",
+        "noAnswerEnded": "La chiamata è terminata senza una risposta salvata.",
+        "noAnswerKept": "La risposta di questa chiamata non è stata salvata.",
+        "noAnswerRunning": "La chiamata non è ancora terminata; la risposta compare alla fine.",
+        "noPrompt": "Il prompt di questa chiamata non è stato salvato.",
+        "none": "Il prompt e la risposta di questa chiamata non sono stati salvati. Restano solo finché “Prompt e risposte completi” è attivo, in Avanzate.",
+        "prompt": "Prompt",
+        "showMore": "Mostra altro testo",
+        "shown": "{shown} di {total} caratteri"
+      },
+      "usage": {
+        "cached": "Input in cache",
+        "cost": "Costo stimato",
+        "input": "Input",
+        "note": "L’input in cache e il ragionamento sono già contati nel totale; non si sommano di nuovo.",
+        "output": "Output",
+        "reasoning": "Ragionamento",
+        "tokens": "Token",
+        "total": "Totale",
+        "unknown": "Non indicato"
+      }
+    },
     "errorKept": "I registri restano salvati; non è stato eliminato nulla.",
     "errorTitle": "Non è stato possibile leggere la diagnostica.",
     "jobTypes": {

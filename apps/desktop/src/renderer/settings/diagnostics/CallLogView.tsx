@@ -1,4 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../components/ui/button";
@@ -6,8 +7,11 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { RunningRing, SolidCheck, SolidTriangle } from "../../components/ui/solid-glyphs";
 import { LoadingState, Skeleton } from "../../components/ui/skeleton";
+import { TableRow, useRovingRows } from "../../components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { cn } from "../../lib/cn";
+import { CallDetail } from "./CallDetail";
+import { openCallAfter } from "./call-detail-model";
 import {
   callLogState,
   callRowsOf,
@@ -46,6 +50,20 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
     () => (read.status === "ready" ? callRowsOf(read.value, t, new Date()) : []),
     [read, t]
   );
+  // One row is open at a time. A table read again keeps it open while its call is still listed; a call
+  // that is gone (deleted, or not in this filter) leaves nothing open that could return by surprise.
+  const root = useId();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = openCallAfter(openId, rows);
+  const roving = useRovingRows(rows.length);
+  const rowNodes = useRef(new Map<string, HTMLTableRowElement>());
+  useEffect(() => {
+    if (read.status === "ready" && openId !== null && open === null) setOpenId(null);
+  }, [read.status, openId, open]);
+  const closeOpen = (focusId: string) => {
+    setOpenId(null);
+    rowNodes.current.get(focusId)?.focus();
+  };
 
   const filters: ReadonlyArray<{ id: CallFilter; label: string }> = [
     { id: "all", label: t("diagnostics.callLog.filterAll") },
@@ -167,16 +185,64 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {rows.map((row, index) => {
+                const isOpen = row.id === open;
+                const panelId = `${root}-detail-${row.id}`;
                 // The reason a call failed reads across the table under its row, not in the narrow
                 // Result column where it would wrap word by word.
                 const cell = row.error ? cn(cellClass, "pb-1") : cellClass;
+                // The rule under a call sits under its last line: the error, or the open detail.
+                const ruled = !row.error && !isOpen;
+                const rowProps = roving.getRowProps(index);
                 return (
                   <Fragment key={row.id}>
-                    <tr
-                      className={row.error ? undefined : "border-b border-border last:border-b-0"}
+                    <TableRow
+                      {...rowProps}
+                      ref={(node) => {
+                        rowProps.ref(node);
+                        if (node) rowNodes.current.set(row.id, node);
+                        else rowNodes.current.delete(row.id);
+                      }}
+                      data-call-id={row.id}
+                      aria-expanded={isOpen}
+                      aria-controls={isOpen ? panelId : undefined}
+                      onActivate={() => setOpenId(isOpen ? null : row.id)}
+                      onKeyDown={(event: KeyboardEvent<HTMLTableRowElement>) => {
+                        rowProps.onKeyDown(event);
+                        if (
+                          event.key === "Escape" &&
+                          isOpen &&
+                          event.target === event.currentTarget
+                        ) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setOpenId(null);
+                        }
+                      }}
+                      className={cn(
+                        "focus-ring-inset",
+                        ruled ? undefined : "border-b-0!",
+                        isOpen && "bg-soft"
+                      )}
                     >
-                      <WhenCell className={cell} row={row} />
+                      <WhenCell
+                        className={cell}
+                        row={row}
+                        marker={
+                          <>
+                            <ChevronRight
+                              aria-hidden="true"
+                              className={cn(
+                                "mt-0.5 size-3.5 shrink-0 text-secondary-foreground transition-transform",
+                                isOpen && "rotate-90"
+                              )}
+                            />
+                            <span className="sr-only">
+                              {t(isOpen ? "diagnostics.detail.hide" : "diagnostics.detail.show")}
+                            </span>
+                          </>
+                        }
+                      />
                       <td className={cn(cell, nameCell, "font-mono text-xs")} title={row.job}>
                         {row.job}
                       </td>
@@ -197,14 +263,42 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
                           <span className="min-w-0">{row.resultLabel}</span>
                         </span>
                       </td>
-                    </tr>
+                    </TableRow>
                     {row.error ? (
-                      <tr className="border-b border-border last:border-b-0">
+                      <tr
+                        className={cn(
+                          isOpen ? "bg-soft" : "border-b border-border last:border-b-0"
+                        )}
+                      >
                         <td
                           colSpan={6}
                           className="pb-2 pr-0 pt-0 text-xs text-secondary-foreground [overflow-wrap:anywhere]"
                         >
                           {row.error}
+                        </td>
+                      </tr>
+                    ) : null}
+                    {isOpen ? (
+                      <tr
+                        id={panelId}
+                        data-call-detail={row.id}
+                        className="border-b border-border bg-soft last:border-b-0"
+                        onKeyDown={(event) => {
+                          if (event.key !== "Escape") return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          closeOpen(row.id);
+                        }}
+                      >
+                        <td colSpan={6} className="px-3 pb-4 pt-2">
+                          <div
+                            role="region"
+                            aria-label={t("diagnostics.detail.region", {
+                              values: { job: row.job, time: row.when }
+                            })}
+                          >
+                            <CallDetail t={t} row={row} />
+                          </div>
                         </td>
                       </tr>
                     ) : null}
@@ -252,6 +346,8 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
         onOpenChange={setPruning}
         onDeleted={(count) => {
           setDeleted(count);
+          // What was open may have lost its stored text or its record: it closes, the table is read again.
+          setOpenId(null);
           state.refresh();
         }}
       />

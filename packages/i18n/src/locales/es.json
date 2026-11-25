@@ -7754,6 +7754,65 @@
       "captureTitle": "¿Guardar prompts y respuestas completos?",
       "captureWarning": "Los registros pueden contener el texto entero de tus fuentes y ocupar mucho espacio. Desactívalo tras el diagnóstico."
     },
+    "detail": {
+      "call": {
+        "audit": "Registro de auditoría",
+        "duration": "Duración",
+        "errorCode": "Código del error",
+        "finished": "Fin",
+        "id": "Identificador",
+        "model": "Modelo",
+        "operation": "Operación",
+        "profile": "Perfil del modelo",
+        "provider": "Proveedor",
+        "runtime": "Runtime",
+        "stage": "Etapa",
+        "started": "Inicio",
+        "taskType": "Tipo de trabajo"
+      },
+      "errorTitle": "No se pudieron leer los detalles de esta llamada.",
+      "groups": {
+        "call": "La llamada",
+        "sources": "Fuentes",
+        "technical": "Datos técnicos",
+        "text": "Prompt y respuesta",
+        "usage": "Consumo"
+      },
+      "hide": "Ocultar los detalles",
+      "missingBody": "Sus detalles ya no se conservan, probablemente porque se borraron los registros antiguos.",
+      "missingTitle": "Esta llamada ya no está en el registro.",
+      "none": "Sin registrar",
+      "region": "Detalles de la llamada {job}, {time}",
+      "running": "Todavía en curso",
+      "show": "Mostrar los detalles",
+      "technical": {
+        "context": "Contexto",
+        "details": "Detalles de la ejecución",
+        "parameters": "Parámetros"
+      },
+      "text": {
+        "answer": "Respuesta",
+        "noAnswerEnded": "La llamada terminó sin una respuesta guardada.",
+        "noAnswerKept": "La respuesta de esta llamada no se guardó.",
+        "noAnswerRunning": "La llamada aún no ha terminado; la respuesta aparece cuando termine.",
+        "noPrompt": "El prompt de esta llamada no se guardó.",
+        "none": "El prompt y la respuesta de esta llamada no se guardaron. Solo se conservan mientras “Prompts y respuestas completos” está activado, en Avanzado.",
+        "prompt": "Prompt",
+        "showMore": "Mostrar más del texto",
+        "shown": "{shown} de {total} caracteres"
+      },
+      "usage": {
+        "cached": "Entrada en caché",
+        "cost": "Costo estimado",
+        "input": "Entrada",
+        "note": "La entrada en caché y el razonamiento ya están contados en el total; no suman de más.",
+        "output": "Salida",
+        "reasoning": "Razonamiento",
+        "tokens": "Tokens",
+        "total": "Total",
+        "unknown": "No informado"
+      }
+    },
     "errorKept": "Los registros siguen guardados; no se borró nada.",
     "errorTitle": "No se pudo leer el diagnóstico.",
     "jobTypes": {
