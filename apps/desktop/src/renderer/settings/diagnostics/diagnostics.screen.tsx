@@ -1,5 +1,9 @@
 import { jobRecordSchema, type JobRecord } from "../../../shared/ipc";
-import { monitoringRowSchema, type MonitoringRow } from "../../../shared/monitoring";
+import {
+  monitoringDetailSchema,
+  monitoringRowSchema,
+  type MonitoringRow
+} from "../../../shared/monitoring";
 import { screenTranslator } from "../../workspace/screen-locale";
 import type { ScreenModule } from "../../workspace/surfaces";
 import { SettingsSurface } from "../SettingsSurface";
@@ -18,6 +22,10 @@ const t = screenTranslator();
 
 const minutesAgo = (minutes: number): string =>
   new Date(Date.now() - minutes * 60_000).toISOString();
+/** A call's start: whole minutes ago plus seconds of its own, as real calls have (never all ":00"). */
+const secondsOf = (n: number): number => 7 + ((n * 13) % 47);
+const startOf = (n: number, minutes: number): number =>
+  Date.now() - minutes * 60_000 - secondsOf(n) * 1_000;
 const id = (n: number, prefix = "5"): string =>
   `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -39,14 +47,16 @@ const call = (
     stage: "run",
     context: {},
     sources: [],
-    provider: modelId.startsWith("gpt") ? "openai" : "local",
+    // What main records: the provider id the adapter reports and the runtime of the model's route.
+    provider: modelId.startsWith("gpt") ? "openai-codex" : "local-mlx",
     modelId,
     runtime: modelId.startsWith("gpt") ? "remote" : "mlx",
     profileId: null,
     aiTaskRunId: null,
     status,
-    startedAt: minutesAgo(minutes),
-    finishedAt: durationMs === null ? null : minutesAgo(minutes),
+    startedAt: new Date(startOf(n, minutes)).toISOString(),
+    finishedAt:
+      durationMs === null ? null : new Date(startOf(n, minutes) + durationMs).toISOString(),
     durationMs,
     tokenUsage: tokens === null ? {} : { totalTokens: tokens },
     costEstimate: null,
@@ -56,6 +66,7 @@ const call = (
   });
 
 const calls: MonitoringRow[] = [
+  call(11, 1, "write-quality", "gpt-5.6-luna", null, null, "running"),
   call(1, 3, "write-fast", "gpt-5.6-luna", 1_240, 1_840),
   call(2, 4, "embed", "Qwen3-Embedding-0.6B", 38, 512),
   call(3, 4, "decide", "Qwen3-Reranker-0.6B", 96, 2_048),
@@ -65,7 +76,7 @@ const calls: MonitoringRow[] = [
     9,
     "answer",
     "gpt-5.6-luna",
-    null,
+    2_310,
     null,
     "failed",
     "errors.relations.decisions.breakerOpen"
@@ -76,6 +87,98 @@ const calls: MonitoringRow[] = [
   call(9, 60 * 26, "write-fast", "gpt-5.6-luna", 1_100, 1_760),
   call(10, 60 * 27, "embed", "Qwen3-Embedding-0.6B", 40, 505)
 ];
+
+/** A word-wrapped paragraph of a prompt; repeated, it is the long text a "Show more" is for. */
+const longParagraph =
+  "Resuma o trecho a seguir em até três frases, mantendo os nomes próprios e os números exatamente como aparecem no texto. " +
+  "Não acrescente nada que o texto não diga e não traduza as citações. ";
+
+/**
+ * What `monitoring.detail` answers for the rows above (`monitoring-service.ts` `detail`: the stored
+ * record plus `parameters`, `details`, `input` and `output`; null for a record that is gone, a
+ * rejection for a failed read). The calls differ on purpose, one state each: 1 was made with full
+ * capture on (a prompt, a response, the sources), 2 without it (`input` and `output` are null:
+ * `MonitoringService.start` and `finish` store them only while the switch is on), 3 is gone, 4
+ * fails to read, 5 failed after its prompt was stored (no response), 6 holds a text longer than
+ * one block shows, a long source title and an unbroken value, and 11 still runs (its prompt is
+ * stored, nothing else is reported yet).
+ */
+const detailOf = (row: MonitoringRow, more: Record<string, unknown>) =>
+  monitoringDetailSchema.parse({
+    ...row,
+    parameters: {},
+    details: {},
+    input: null,
+    output: null,
+    ...more
+  });
+
+const detailFixture = (callId: string) => {
+  const row = calls.find((candidate) => candidate.id === callId);
+  if (!row) return null;
+  const source = {
+    id: "70000000-0000-4000-8000-000000000001",
+    title: "Streets for People: how cities can put walking first"
+  };
+  switch (callId) {
+    case id(1):
+      return detailOf(
+        { ...row, sources: [source], context: { origin: "ingestion", chunkIndex: 12 } },
+        {
+          tokenUsage: {
+            inputTokens: 1_212,
+            outputTokens: 628,
+            reasoningTokens: 240,
+            cachedInputTokens: 512,
+            totalTokens: 1_840
+          },
+          costEstimate: 0.0042,
+          aiTaskRunId: "80000000-0000-4000-8000-000000000001",
+          profileId: "default",
+          parameters: { temperature: 0.2, maxOutputTokens: 1_024 },
+          details: { attempts: 2, retriedUsage: { inputTokens: 1_190, outputTokens: 0 } },
+          input: `${longParagraph}\n\n“As ruas são o espaço público mais extenso de qualquer cidade.”`,
+          // A structure (main's jsonb) is pretty-printed; a string would be shown as it came.
+          output: {
+            summary:
+              "As ruas são o maior espaço público de uma cidade e podem priorizar quem anda a pé.",
+            sentences: 1
+          }
+        }
+      );
+    case id(2):
+      return detailOf(row, { details: {} });
+    case id(3):
+      return null;
+    case id(4):
+      throw new Error("monitoring.detail: the read failed");
+    case id(5):
+      return detailOf(row, { input: `${longParagraph}`, details: { attempts: 3 } });
+    case id(6):
+      return detailOf(
+        {
+          ...row,
+          sources: [
+            {
+              ...source,
+              title: `${source.title} (a very long title that has to wrap inside the detail without being cut: ${Array.from({ length: 8 }, () => "Ruas e calçadas").join(", ")})`
+            }
+          ],
+          context: { origin: "job", trace: `https://example.test/${"segment-".repeat(30)}end` }
+        },
+        {
+          tokenUsage: { totalTokens: 4_406 },
+          input: longParagraph.repeat(240),
+          output: "A resposta cabe em um bloco."
+        }
+      );
+    case id(11):
+      // Still running: its prompt is stored (full capture was on), nothing else is reported yet.
+      return detailOf(row, { input: longParagraph });
+    default:
+      return detailOf(row, {});
+  }
+};
 
 const totals = (rows: readonly MonitoringRow[]) => ({
   count: rows.length === 0 ? 0 : 1_284,
@@ -143,6 +246,7 @@ export const fixtures: ScreenModule["fixtures"] = {
         query?.status === "failed" ? calls.filter((row) => row.status === "failed") : calls;
       return { rows, totals: totals(rows) };
     },
+    "monitoring.detail": detailFixture,
     "jobs.list": jobs
   },
   empty: { ...settings, "monitoring.list": emptyPage, "jobs.list": [] },

@@ -4,6 +4,7 @@ import type { AppEventOf } from "../../../shared/app-events";
 import type { JobRecord } from "../../../shared/ipc";
 import type { MonitoringPage } from "../../../shared/monitoring";
 import { readOnEvents } from "../../lib/status-followers";
+import type { CallDetailRead } from "./call-detail-model";
 import { callPageSize, type CallFilter, type PageRead } from "./call-log-model";
 
 /**
@@ -83,6 +84,47 @@ export function useCallLog(active: boolean): CallLogState {
   }, []);
   const refresh = useCallback(() => setToken((value) => value + 1), []);
   return { read, switching, filter, limit, setFilter, showMore: setLimit, retry, refresh };
+}
+
+export interface CallDetailState {
+  read: CallDetailRead;
+  retry: () => void;
+}
+
+/**
+ * The read of one call's detail (`monitoring.detail`), made when a row opens. `again` changes when the
+ * call's list row changed (it finished): the read is made again and the facts on screen stay until
+ * the new ones arrive. A failed read is the detail's error, with a retry; an answer of null is a
+ * record that is gone.
+ */
+export function useCallDetail(id: string, again: string): CallDetailState {
+  const [stored, setStored] = useState<{ id: string; read: CallDetailRead }>({
+    id,
+    read: { status: "loading" }
+  });
+  const [token, setToken] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    window.app.monitoring.detail(id).then(
+      (value) => {
+        if (current)
+          setStored({ id, read: value ? { status: "found", value } : { status: "missing" } });
+      },
+      () => {
+        if (current) setStored({ id, read: { status: "error" } });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, again, token]);
+
+  const retry = useCallback(() => {
+    setStored({ id, read: { status: "loading" } });
+    setToken((value) => value + 1);
+  }, [id]);
+  return { read: stored.id === id ? stored.read : { status: "loading" }, retry };
 }
 
 export interface TaskHistoryState {
