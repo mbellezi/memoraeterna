@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
@@ -50,16 +50,13 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
     () => (read.status === "ready" ? callRowsOf(read.value, t, new Date()) : []),
     [read, t]
   );
-  // One row is open at a time. A table read again keeps it open while its call is still listed; a call
-  // that is gone (deleted, or not in this filter) leaves nothing open that could return by surprise.
+  // One row is open at a time. A table read again keeps it open while its call is still listed, and
+  // shows nothing open when the call is gone (deleted); a new filter or a deletion closes it.
   const root = useId();
   const [openId, setOpenId] = useState<string | null>(null);
   const open = openCallAfter(openId, rows);
   const roving = useRovingRows(rows.length);
   const rowNodes = useRef(new Map<string, HTMLTableRowElement>());
-  useEffect(() => {
-    if (read.status === "ready" && openId !== null && open === null) setOpenId(null);
-  }, [read.status, openId, open]);
   const closeOpen = (focusId: string) => {
     setOpenId(null);
     rowNodes.current.get(focusId)?.focus();
@@ -73,7 +70,10 @@ export function CallLogView({ t, state }: { t: Translator; state: CallLogState }
     <ToggleGroup
       label={t("diagnostics.callLog.filterLabel")}
       value={filter}
-      onValueChange={state.setFilter}
+      onValueChange={(next) => {
+        setOpenId(null);
+        state.setFilter(next);
+      }}
     >
       {filters.map((option) => (
         <ToggleGroupItem key={option.id} value={option.id}>

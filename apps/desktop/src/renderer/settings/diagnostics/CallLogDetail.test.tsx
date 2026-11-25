@@ -369,18 +369,35 @@ describe("the call log's row detail", () => {
     expect(stateOf(panels()[0])).toBe("found");
   });
 
-  it("closes the detail of a call that left the table, and does not reopen it if it comes back", async () => {
+  it("shows nothing open for a call that left the table (deleted), and closes the row on a new filter", async () => {
     await mount();
     await open(2);
     rows = rows.filter((entry) => entry.id !== idOf(2));
     events.emit({ type: "monitoring.changed", since: new Date().toISOString() });
     await settle();
     expect(panels()).toHaveLength(0);
+    expect(dom.document.querySelector(`[data-call-id="${idOf(2)}"]`)).toBeNull();
+
+    // A new filter closes the open row: the list it shows is another one.
     rows = [row(1), row(2), row(3)];
     events.emit({ type: "monitoring.changed", since: new Date().toISOString() });
     await settle();
-    expect(callRow(2).getAttribute("aria-expanded")).toBe("false");
+    await open(1);
+    expect(panels()).toHaveLength(1);
+    const failedOnly = [...dom.document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Failed only"
+    );
+    await dom.act(
+      () => void failedOnly?.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
+    );
+    await settle();
     expect(panels()).toHaveLength(0);
+    const all = [...dom.document.querySelectorAll("button")].find(
+      (button) => button.textContent === "All"
+    );
+    await dom.act(() => void all?.dispatchEvent(new dom.window.Event("click", { bubbles: true })));
+    await settle();
+    expect(callRow(1).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("reads the detail again when the open call finishes, keeping the facts until the new ones arrive", async () => {
